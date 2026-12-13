@@ -14,8 +14,8 @@
  * limitations under the License.
  */
 
-import type { DocumentDataModel, LocaleService, Nullable } from '@univerjs/core';
-import { Disposable } from '@univerjs/core';
+import type { DocumentReviewView, IDocumentData, IDocumentReviewFilter, LocaleService, Nullable } from '@univerjs/core';
+import { Disposable, DisposableCollection, DocumentDataModel } from '@univerjs/core';
 import type { IDocumentSkeletonCached, IDocumentSkeletonPage } from './basics/i-document-skeleton-cached';
 import type { DocumentPageReferenceReader, IDocumentPageReferenceResult } from './components/docs/document-reference-layout';
 import type {
@@ -35,7 +35,9 @@ import type {
     IDocumentLayoutPageRange,
     IDocumentLayoutProgress,
 } from './components/docs/layout/document-layout-types';
-import { getDocumentReferenceLayoutResolver } from './components/docs/document-reference-layout';
+import type { IDocumentRevisionAppearance } from './components/docs/layout/revision-layout-projection';
+import { getDocumentReferenceLayoutResolver, registerDocumentReferenceLayoutResolver } from './components/docs/document-reference-layout';
+import { getDocumentHeaderFooterReferenceResolver, registerDocumentHeaderFooterReferenceResolver } from './components/docs/header-footer-reference';
 import { DocumentSkeleton } from './components/docs/layout/doc-skeleton';
 import { hashDocumentSkeletonPageGeometry } from './components/docs/layout/document-layout-page-hash';
 import {
@@ -45,7 +47,8 @@ import {
     serializeDocumentSkeletonPage,
 } from './components/docs/layout/document-layout-page-patch';
 import { formatNoteNumber } from './components/docs/layout/note-numbering';
-import { diffReferenceLayout } from './components/docs/layout/reference-layout-projection';
+import { diffReferenceLayout, getReferenceLayoutInvalidation } from './components/docs/layout/reference-layout-projection';
+import { getReviewDisplayOffset, getReviewEditAnchor, projectDocumentRevisionSnapshot, setDocumentReviewFilter, setDocumentReviewView, setDocumentRevisionAppearance } from './components/docs/layout/revision-layout-projection';
 import { DocumentViewModel } from './components/docs/view-model/document-view-model';
 
 const MAX_PAGES_PER_PUBLICATION = 4;
@@ -56,6 +59,12 @@ interface IPaginatedBaseline {
 }
 
 export interface IDocumentLayoutSessionStartOptions {
+    /** Per-view state, never persisted on the shared document. */
+    review?: {
+        view: DocumentReviewView;
+        filter: Readonly<IDocumentReviewFilter>;
+        appearance?: IDocumentRevisionAppearance;
+    };
     reason?: DocumentLayoutReason;
     anchor?: number;
     priorityAnchor?: number;
@@ -90,6 +99,10 @@ export interface IDocumentLayoutPageResolution {
  * Scheduling, transport, presentation and model revision ordering belong to callers.
  */
 export class DocumentLayoutSession extends Disposable {
+    private _source: DocumentDataModel;
+    private _review?: ReturnType<typeof projectDocumentRevisionSnapshot>;
+    private _reviewResources?: DisposableCollection;
+    private _completedReview?: IDocumentData;
     private readonly _viewModel: DocumentViewModel;
     private readonly _skeleton: DocumentSkeleton;
     private _lastPublishedPageCount = 0;
@@ -118,6 +131,7 @@ export class DocumentLayoutSession extends Disposable {
 
     constructor(dataModel: DocumentDataModel, localeService: LocaleService) {
         super();
+        this._source = dataModel;
         this._viewModel = new DocumentViewModel(dataModel);
         this._skeleton = DocumentSkeleton.create(this._viewModel, localeService, {
             isolateIncrementalPublications: false,
@@ -128,7 +142,70 @@ export class DocumentLayoutSession extends Disposable {
         });
     }
 
-    start(options?: IDocumentLayoutSessionStartOptions): number {
+    private _prepareReview(options: IDocumentLayoutSessionStartOptions): IDocumentLayoutSessionStartOptions {
+        const previous = this._review;
+        const { review } = options;
+        if (!review && !previous && !this._completedReview) return options;
+        const source = this._source;
+        if (review) {
+            setDocumentReviewView(source, review.view);
+            setDocumentReviewFilter(source, review.filter);
+            setDocumentRevisionAppearance(source, review.appearance);
+        }
+        const projection = review && projectDocumentRevisionSnapshot(source);
+        this._setReviewProjection(projection);
+        if (!previous && !projection && !this._completedReview) return options;
+        return this._reviewLayoutOptions(options);
+    }
+
+    private _setReviewProjection(projection: ReturnType<typeof projectDocumentRevisionSnapshot>): void {
+        const source = this._source;
+        const previous = this._review;
+        this._review = projection;
+        const resources = this._reviewResources;
+        this._reviewResources = undefined;
+        if (projection) {
+            const owned = new DisposableCollection();
+            this._reviewResources = owned;
+            const model = new DocumentDataModel(projection.document);
+            owned.add(model);
+            const resolver = getDocumentReferenceLayoutResolver(source);
+            const header = getDocumentHeaderFooterReferenceResolver(source);
+            if (resolver) owned.add(registerDocumentReferenceLayoutResolver(model, resolver));
+            if (header) owned.add(registerDocumentHeaderFooterReferenceResolver(model, header));
+            this._viewModel.reset(model);
+        } else if (previous) {
+            this._viewModel.reset(source);
+        }
+        resources?.dispose();
+    }
+
+    private _reviewLayoutOptions(options: IDocumentLayoutSessionStartOptions): IDocumentLayoutSessionStartOptions {
+        const projection = this._review;
+        // A deletion occupies display space even though its editable range is empty.
+        // Never interpret a model-space invalidation as a display-space delta.
+        const layout = projection?.layouts.get('');
+        const toDisplay = (offset: number) => layout ? getReviewDisplayOffset(layout, offset) ?? offset : offset;
+        const priorityAnchor = toDisplay(options.priorityAnchor ?? options.anchor ?? 0);
+        const before = this._completedReview;
+        const after = projection?.document ?? this._source.getSnapshot();
+        let invalidation: IDocumentLayoutInvalidation | undefined;
+        if (options.reason === 'edit' && before?.body && after.body) {
+            const anchor = getReviewEditAnchor(before.body, after.body);
+            invalidation = getReferenceLayoutInvalidation(before, after, anchor);
+        } else if (!before && layout && projection?.layouts.size === 1 && options.invalidation && layout.view === 'allMarkup') {
+            // First tracked edit against an unmarked baseline. Include all removed
+            // glyphs attached to the trailing boundary in the new interval.
+            const edit = options.invalidation;
+            let end = toDisplay(edit.newEnd);
+            while (layout.offsets[end + 1] === edit.newEnd) end++;
+            invalidation = { ...edit, newEnd: end };
+        }
+        return { ...options, anchor: invalidation?.oldStart ?? 0, priorityAnchor, invalidation };
+    }
+
+    start(request?: IDocumentLayoutSessionStartOptions): number {
+        const options = this._prepareReview(request ?? {});
         this._lastPublishedPageCount = 0;
         this._layoutReason = options?.reason ?? 'initial';
         this._paginationRevision = 0;
@@ -236,16 +313,19 @@ export class DocumentLayoutSession extends Disposable {
         while (low <= high) {
             const pageIndex = Math.floor((low + high) / 2);
             const page = pages[pageIndex];
-            if (offset < page.st) {
+            const offsets = this._review?.layouts.get('')?.offsets;
+            const start = offsets?.[page.st] ?? page.st;
+            const end = offsets ? (offsets[page.ed + 1] ?? page.ed + 1) - 1 : page.ed;
+            if (offset < start) {
                 high = pageIndex - 1;
-            } else if (offset > page.ed) {
+            } else if (offset > end) {
                 low = pageIndex + 1;
             } else if (!page.isLayoutPlaceholder) {
                 return {
                     pageIndex,
                     pageNumber: page.pageNumber,
-                    startOffset: page.st,
-                    endOffset: page.ed,
+                    startOffset: start,
+                    endOffset: end,
                 };
             } else {
                 return null;
@@ -268,7 +348,8 @@ export class DocumentLayoutSession extends Disposable {
 
     resetDataModel(dataModel: DocumentDataModel): void {
         this.cancel();
-        this._viewModel.reset(dataModel);
+        this._source = dataModel;
+        if (!this._review) this._viewModel.reset(dataModel);
         this._skeleton.makeDirty(true);
         this._lastPublishedPageCount = 0;
         this._continuousPageSnapshot = null;
@@ -296,6 +377,9 @@ export class DocumentLayoutSession extends Disposable {
         this._paginatedEditBase = undefined;
         this._paginatedResult = undefined;
         this._skeleton.dispose();
+        this._reviewResources?.dispose();
+        this._review = undefined;
+        this._completedReview = undefined;
         super.dispose();
     }
 
@@ -521,6 +605,7 @@ export class DocumentLayoutSession extends Disposable {
 
         if (progress.complete) {
             const result = this._paginatedResult;
+            this._completedReview = this._review?.document;
             if (result) result.pages.length = progress.pageCount;
             this._completedPaginatedLayout = result && Array.from(result.pages).every((page) => page != null) ? result : undefined;
         }
@@ -544,10 +629,19 @@ export class DocumentLayoutSession extends Disposable {
             }
         }
 
+        const offsets = this._review?.layouts.get('')?.offsets;
+        const through = (index: number) => offsets?.[index + 1] == null ? index : offsets[index + 1] - 1;
         return {
-            progress,
+            progress: offsets
+                ? {
+                    ...progress,
+                    laidOutThrough: through(progress.laidOutThrough),
+                    stableLaidOutThrough: through(progress.stableLaidOutThrough),
+                }
+                : progress,
             publication: {
                 kind: 'page',
+                ...(this._review ? { review: true } : {}),
                 ...(reusedPages.length ? { baseLayoutVersion: this._paginatedEditBase!.version, reusedPages } : {}),
                 ...(progress.complete && this._completedPaginatedLayout ? { completedLayoutVersion: this._completedPaginatedLayout.version } : {}),
                 referenceLayout,

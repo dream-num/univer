@@ -23,6 +23,8 @@ import {
     JSONX,
     LifecycleService,
     LifecycleStages,
+    LocaleService,
+    LocaleType,
     ObjectRelativeFromH,
     ObjectRelativeFromV,
     PositionedObjectLayoutType,
@@ -36,6 +38,8 @@ import {
     registerDocumentReferenceLayoutResolver,
     RenderManagerService,
     setDocsCustomBlockRenderViewportProvider,
+    setDocumentReviewFilter,
+    setDocumentReviewView,
 } from '@univerjs/engine-render';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { IDocLayoutExecutor, IDocLayoutMountIdentity, IDocLayoutStartResult } from '../doc-layout-executor.service';
@@ -156,6 +160,27 @@ describe('DocLayoutExecutorService', () => {
     afterEach(() => {
         univer.dispose();
         vi.restoreAllMocks();
+    });
+
+    it('keeps the pending review start when locale changes before the initial snapshot transfer', async () => {
+        const injector = univer.__getInjector();
+        const service = injector.get(DocLayoutExecutorService);
+        const executor = createExecutor();
+        const registration = service.register(executor);
+        const snapshot = createDocumentData('traditional-doc', DocumentFlavor.TRADITIONAL);
+        snapshot.body!.revisions = { r: { kind: 'insert', author: { name: 'Ada' }, spans: [{ start: 0, end: 1 }] } };
+        const model = univer.createUnit<IDocumentData, DocumentDataModel>(UniverInstanceType.UNIVER_DOC, snapshot);
+        setDocumentReviewView(model, 'original');
+        setDocumentReviewFilter(model, { kind: 'insert' });
+        const start = service.startLayout(createMountIdentity(), { reason: 'initial' }, 32);
+        const locale = injector.get(LocaleService);
+        locale.setLocale(locale.getCurrentLocale() === LocaleType.ZH_CN ? LocaleType.EN_US : LocaleType.ZH_CN);
+        expect((await start)?.status).toBe(DocLayoutSessionStatus.ACCEPTED);
+        expect(executor.createSession).toHaveBeenCalledOnce();
+        expect(executor.startLayout).toHaveBeenCalledWith(expect.objectContaining({
+            review: expect.objectContaining({ view: 'original', filter: { kind: 'insert' } }),
+        }));
+        registration.dispose();
     });
 
     it('owns Worker sessions only for paginated and modern documents', async () => {

@@ -752,7 +752,8 @@ export class DocRenderController extends RxDisposable implements IRenderModule {
             undefined,
             false
         );
-        if (options.reuseMainBaseline) {
+        const reviewLayout = skeleton.requiresReviewLayout;
+        if (options.reuseMainBaseline && !reviewLayout) {
             // Offset-preserving render metadata does not change Worker geometry.
             // Keep any older pending batch intact, but do not create a false
             // background-layout task for this Main-only publication.
@@ -767,6 +768,21 @@ export class DocRenderController extends RxDisposable implements IRenderModule {
         const workerOptions = isInitialLayout
             ? options
             : this._accumulateWorkerEditBatch(options);
+        // A foreground pass over the editable body would publish the wrong
+        // glyphs (and caret) where a deleted fragment occupies display space.
+        if (reviewLayout) {
+            this._scheduleWorkerLayout(
+                layoutRequestId,
+                unitId,
+                skeleton,
+                options,
+                workerOptions,
+                undefined,
+                mainThreadCallbacks,
+                preserveInactiveViewportAnchor
+            );
+            return;
+        }
         if (isInitialLayout) {
             this._pendingWorkerEditBatch = null;
             this._scheduleInitialInteractionWindow(
@@ -1284,6 +1300,7 @@ export class DocRenderController extends RxDisposable implements IRenderModule {
                 true
             ));
         };
+        const refreshReviewSelection = skeleton.requiresReviewLayout;
         this._layoutCoordinator.scheduleWorker(
             unitId,
             skeleton,
@@ -1303,8 +1320,8 @@ export class DocRenderController extends RxDisposable implements IRenderModule {
                     unitId,
                     skeleton,
                     options,
-                    false,
-                    false,
+                    refreshReviewSelection,
+                    refreshReviewSelection,
                     preserveInactiveViewportAnchor,
                     layoutRequestId,
                     true,
@@ -1337,6 +1354,15 @@ export class DocRenderController extends RxDisposable implements IRenderModule {
         );
     }
 
+    private _fallbackLayout(skeleton: DocumentSkeleton, options: IDocLayoutScheduleOptions, callbacks: DocLayoutCoordinatorCallbacks): void {
+        if (skeleton.requiresReviewLayout) {
+            skeleton.makeDirty(true);
+            this._docSkeletonManagerService.recalculate();
+            return;
+        }
+        this._layoutCoordinator.schedule(skeleton, options, callbacks);
+    }
+
     private _handleWorkerLayoutFailure(
         layoutRequestId: number,
         unitId: string,
@@ -1363,7 +1389,7 @@ export class DocRenderController extends RxDisposable implements IRenderModule {
                     : '[DocRenderController]: Worker layout failed; using main-thread layout.',
                 error
             );
-            this._layoutCoordinator.schedule(skeleton, options, mainThreadCallbacks);
+            this._fallbackLayout(skeleton, options, mainThreadCallbacks);
             return;
         }
 
@@ -1392,7 +1418,7 @@ export class DocRenderController extends RxDisposable implements IRenderModule {
                 return;
             }
             this._logService.error('[DocRenderController]: document layout Worker recovery failed; using main-thread layout.', recoveryError);
-            this._layoutCoordinator.schedule(skeleton, options, mainThreadCallbacks);
+            this._fallbackLayout(skeleton, options, mainThreadCallbacks);
         });
     }
 

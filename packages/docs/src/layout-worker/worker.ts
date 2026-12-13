@@ -251,6 +251,7 @@ export class DocsLayoutWorkerRuntime implements IDocsLayoutWorkerRuntime {
             mount.viewportEpoch = request.viewportEpoch;
         }
         const generation = mount.layoutSession.start({
+            review: request.review,
             waitForHyphenationPatterns: true,
             reason: request.reason,
             anchor: request.anchor,

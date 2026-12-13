@@ -105,7 +105,7 @@ export class DocSkeletonManagerService extends RxDisposable implements IRenderMo
         return this._docLayoutExecutorService.getExecutor() != null &&
             !isInternalEditorID(this._context.unitId) &&
             !getDocumentLayoutPresentation(this._context.unit) &&
-            !hasDocumentReviewMarkup(this._context.unit) &&
+            (documentFlavor === DocumentFlavor.TRADITIONAL || !hasDocumentReviewMarkup(this._context.unit)) &&
             (this._docLayoutExecutorService.supportsReferenceLayout(this._context.unit) ||
                 this._docLayoutExecutorService.getPendingReferenceLayout(this._context.unit) != null) &&
             (documentFlavor === DocumentFlavor.TRADITIONAL || documentFlavor === DocumentFlavor.MODERN);

@@ -40,6 +40,21 @@ const fragmentLayout = new WeakMap<IDocumentSkeletonCached, {
     stories: ReadonlyMap<string, IDocumentRevisionLayout>;
 }>();
 
+// Page materialization can replace a page without replacing its skeleton.
+// Index only the mounted glyphs and let eviction release the old parent graph.
+const publishedFragments = new WeakMap<IDocumentSkeletonPage, Map<string, IFragmentLayout[]>>();
+const mappedStories = new WeakMap<IDocumentSkeletonPage, Set<number>>();
+
+function sortFragmentGlyphs(fragments: Map<string, IFragmentLayout[]>): void {
+    for (const layouts of fragments.values()) {
+        for (const { glyphs } of layouts) glyphs.sort((a, b) => a.reviewLocation!.offset - b.reviewLocation!.offset);
+    }
+}
+
+export function clearPublishedReview(skeleton: IDocumentSkeletonCached): void {
+    fragmentLayout.delete(skeleton);
+}
+
 export function getRenderedRevisionLayout(skeleton: IDocumentSkeletonCached, segmentId: string) {
     return fragmentLayout.get(skeleton)?.stories.get(segmentId);
 }
@@ -74,8 +89,18 @@ export function getRevisionCaretStep(skeleton: IDocumentSkeletonCached, segmentI
 }
 
 export function getRevisionFragmentGlyph(skeleton: IDocumentSkeletonCached, position: IDocumentRevisionPosition, segmentPage: number): { glyph: IDocumentSkeletonGlyph; page: number } | undefined {
-    const layouts = fragmentLayout.get(skeleton)?.glyphs.get(position.revisionId);
-    const layout = layouts?.find((entry) => entry.pages?.has(segmentPage)) ?? layouts?.[0];
+    const review = fragmentLayout.get(skeleton);
+    if (!review) return;
+    const layouts = review.glyphs.get(position.revisionId) ?? skeleton.pages.flatMap((page) =>
+        publishedFragments.get(page)?.get(position.revisionId) ?? []
+    );
+    const layout = layouts.length === 1
+        ? layouts[0]
+        : layouts.find((entry) => entry.pages?.has(segmentPage)) ?? layouts.find(({ glyphs }) => {
+            const first = glyphs[0].reviewLocation!;
+            const last = glyphs[glyphs.length - 1].reviewLocation!;
+            return position.offset >= first.offset && position.offset < last.offset + last.length;
+        });
     if (!layout) return;
     const { glyphs, pages } = layout;
     let from = 0;
@@ -235,8 +260,10 @@ export function getReferenceLayoutInvalidation(
     current: IDocumentData,
     anchor: number
 ): IDocumentLayoutInvalidation | undefined {
-    const { body: before, ...previousResources } = previous;
-    const { body: after, ...currentResources } = current;
+    // Decisions and the collaboration sequence are audit data. Including
+    // them would discard the entire field checkpoint on each accept/reject.
+    const { body: before, review: _previousReview, rev: _previousRev, ...previousResources } = previous;
+    const { body: after, review: _currentReview, rev: _currentRev, ...currentResources } = current;
     if (!before || !after || !Tools.diffValue(previousResources, currentResources)) {
         return undefined;
     }
@@ -271,7 +298,14 @@ export function getReferenceLayoutInvalidation(
     return { oldStart: start, oldEnd: oldText.length - suffix, newEnd: newText.length - suffix };
 }
 
-export function remapReferenceLayout(original: IDocumentData, projected: IDocumentData, skeleton: IDocumentSkeletonCached, reviews?: ReadonlyMap<string, IDocumentRevisionLayout>, undo?: Array<() => void>): boolean {
+export function remapReferenceLayout(
+    original: IDocumentData,
+    projected: IDocumentData,
+    skeleton: IDocumentSkeletonCached,
+    reviews?: ReadonlyMap<string, IDocumentRevisionLayout>,
+    undo?: Array<() => void>,
+    published?: { indices: number[]; complete: boolean; materialization?: boolean }
+): boolean {
     const maps = new Map<string, { original: IDocumentBody; projected: IDocumentBody; offsets: number[]; paragraphIndex: (index: number) => number }>();
     const stories: [string, IDocumentBody | undefined][] = [
         ['', original.body],
@@ -286,7 +320,7 @@ export function remapReferenceLayout(original: IDocumentData, projected: IDocume
         maps.set(id, { original: body, projected: target, offsets, paragraphIndex: createReferenceParagraphMapper(body, target, offsets) });
     }
     const main = maps.get('')!;
-    const fragments = new Map<string, IFragmentLayout[]>();
+    let fragments = new Map<string, IFragmentLayout[]>();
     function marker(review: IDocumentRevisionLayout, pages?: Set<number>): (glyph: IDocumentSkeletonGlyph, index: number, line: IDocumentSkeletonLine) => void {
         return (glyph, index, line) => {
             const part = findMarkedRun(review, index);
@@ -311,7 +345,11 @@ export function remapReferenceLayout(original: IDocumentData, projected: IDocume
     const mainReview = reviews?.get('');
     const mainMarker = mainReview && marker(mainReview);
     const repeated = new Map<IDocumentSkeletonPage, Set<number>>();
-    for (const [pageIndex, page] of skeleton.pages.entries()) {
+    const entries = published
+        ? published.indices.map((index) => [index, skeleton.pages[index]] as const)
+        : skeleton.pages.entries();
+    for (const [pageIndex, page] of entries) {
+        if (published) fragments = new Map();
         remapHeaderFooterReferenceSkeleton(page, main.original, main.projected, main.offsets, main.paragraphIndex, undo, mainMarker);
         if (reviews?.size) {
             for (const story of [
@@ -319,6 +357,11 @@ export function remapReferenceLayout(original: IDocumentData, projected: IDocume
                 reviews.has(page.footerId) && skeleton.skeFooters.get(page.footerId)?.get(page.footerLayoutKey ?? page.pageWidth),
             ]) {
                 if (!story) continue;
+                const mounted = published && mappedStories.get(story);
+                if (mounted) {
+                    mounted.add(pageIndex);
+                    continue;
+                }
                 const pageIndices = repeated.get(story);
                 if (pageIndices) pageIndices.add(pageIndex);
                 else repeated.set(story, new Set([pageIndex]));
@@ -332,22 +375,30 @@ export function remapReferenceLayout(original: IDocumentData, projected: IDocume
                 remapHeaderFooterReferenceSkeleton(note.page, mapping.original, mapping.projected, mapping.offsets, mapping.paragraphIndex, undo, review && marker(review));
             }
         }
+        if (published && fragments.size) {
+            sortFragmentGlyphs(fragments);
+            publishedFragments.set(page, fragments);
+        }
+    }
+    if (published) {
+        const current = fragmentLayout.get(skeleton);
+        fragments = current && current.stories === reviews ? current.glyphs : new Map();
     }
     for (const [storyPage, indices] of repeated) {
         const id = storyPage.segmentId!;
         const body = (original.headers?.[id] ?? original.footers?.[id])?.body;
         const review = reviews?.get(id);
         if (!body || !review) continue;
+        if (published) mappedStories.set(storyPage, indices);
         maps.set(id, { original: body, projected: review.body, offsets: review.offsets, paragraphIndex: createReferenceParagraphMapper(body, review.body, review.offsets) });
         remapHeaderFooterReferenceSkeleton(storyPage, body, review.body, review.offsets, maps.get(id)!.paragraphIndex, undo, marker(review, indices));
     }
-    if (reviews && fragments.size) {
-        for (const layouts of fragments.values()) {
-            for (const { glyphs } of layouts) glyphs.sort((a, b) => a.reviewLocation!.offset - b.reviewLocation!.offset);
-        }
+    if (reviews && (published || fragments.size)) {
+        sortFragmentGlyphs(fragments);
         fragmentLayout.set(skeleton, { glyphs: fragments, stories: reviews });
     }
-    for (const [segmentId, anchors] of skeleton.drawingAnchor ?? []) {
+    if (published?.materialization) return true;
+    for (const [segmentId, anchors] of (!published || published.complete ? skeleton.drawingAnchor : undefined) ?? []) {
         const mapping = maps.get(segmentId) ?? (original.tableSource?.[segmentId] || projected.tableSource?.[segmentId] ? main : undefined);
         if (mapping) {
             const entries = [...anchors];

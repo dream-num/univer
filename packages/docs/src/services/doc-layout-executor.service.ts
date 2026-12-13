@@ -48,7 +48,7 @@ import {
     toDisposable,
     UniverInstanceType,
 } from '@univerjs/core';
-import { getDocsCustomBlockRenderViewport, getDocumentReferenceLayoutResolver, getHeaderFooterReferenceWorkerId, hasDocumentHeaderFooterReferenceLayout, hasDocumentReferenceLayout } from '@univerjs/engine-render';
+import { getDocsCustomBlockRenderViewport, getDocumentReferenceLayoutResolver, getDocumentReviewFilter, getDocumentReviewView, getDocumentRevisionAppearance, getHeaderFooterReferenceWorkerId, hasDocumentHeaderFooterReferenceLayout, hasDocumentReferenceLayout, hasDocumentReviewMarkup } from '@univerjs/engine-render';
 import { BehaviorSubject } from 'rxjs';
 import type { IRichTextEditingMutationParams } from '../commands/mutations/core-editing.mutation';
 import { RICH_TEXT_EDITING_MUTATION_ID } from '../commands/mutations/core-editing.mutation-id';
@@ -123,6 +123,7 @@ export interface IDocLayoutReferenceStories {
 }
 
 export interface IDocLayoutStartRequest extends IDocLayoutMountIdentity {
+    review?: IDocumentLayoutSessionStartOptions['review'];
     materializedPageRange?: IDocumentLayoutPageRange;
     protectedPageRange?: IDocumentLayoutPageRange;
     referenceStories?: IDocLayoutReferenceStories;
@@ -452,7 +453,10 @@ export class DocLayoutExecutorService extends Disposable {
             this._enqueueCommittedMutation(params);
         }));
         this.disposeWithMe(this._localeService.localeChanged$.subscribe(() => {
-            for (const unitId of this._sessions.keys()) {
+            for (const [unitId, session] of this._sessions) {
+                // Deferred creation reads the current locale alongside the snapshot.
+                // Replacing it before that transfer would orphan a queued layout.
+                if (!session.documentStyle) continue;
                 const dataModel = this._getEligibleModel(unitId);
                 if (dataModel != null) {
                     this._replaceSession(dataModel).catch((error: unknown) => {
@@ -808,6 +812,15 @@ export class DocLayoutExecutorService extends Disposable {
             const request: IDocLayoutStartRequest = {
                 ...identity,
                 metricsRevision: startId,
+                ...(hasDocumentReviewMarkup(currentModel) && currentModel.documentStyle.documentFlavor === DocumentFlavor.TRADITIONAL
+                    ? {
+                        review: {
+                            view: getDocumentReviewView(currentModel),
+                            filter: getDocumentReviewFilter(currentModel),
+                            appearance: getDocumentRevisionAppearance(currentModel),
+                        },
+                    }
+                    : {}),
                 ...(executor.referenceLayoutId
                     ? {
                         referenceStories: {

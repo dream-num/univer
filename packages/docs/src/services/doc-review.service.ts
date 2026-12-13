@@ -1357,6 +1357,17 @@ function matchesLegacyParagraphSplit(document: DocumentDataModel, canonical: JSO
 
 function matchesStoredDecision(canonical: JSONXActions, actions: JSONXActions, decision: 'accept' | 'reject'): boolean {
     if (decision === 'reject' && Tools.diffValue(orderSiblingDeletionUpdates(canonical), orderSiblingDeletionUpdates(actions))) return true;
+    // JSON1 transform replaces removed values with true. Derive that wire form from
+    // the trusted decision so paths, inserted values and text edits still match exactly.
+    const transformed = Tools.deepClone(canonical);
+    let hasRemoval = false;
+    JSON1.type.readCursor(transformed).traverse(null, (component) => {
+        if ('r' in component && component.r !== true) {
+            component.r = true;
+            hasRemoval = true;
+        }
+    });
+    if (hasRemoval && Tools.diffValue(transformed, actions)) return true;
     // Older clients marked the captured DELETE body while constructing their inverse INSERT.
     const legacy = Tools.deepClone(canonical);
     let markedParagraphs = false;

@@ -129,6 +129,28 @@ describe.each(['', 'header', 'footer', 'note'])('tracked drawing in story "%s"',
         }
     });
 
+    it('validates a drawing removal transformed against an unrelated text insertion', () => {
+        const { bed, add, suggest, remove, decide } = fixture(DrawingTypeEnum.DRAWING_SHAPE);
+        try {
+            const [insertion] = suggest(add('picture'));
+            decide(insertion, 'accept');
+            const [revisionId] = suggest(remove(), reviewer);
+            const vote = { revisionId, decision: 'accept', kind: 'decision', author, date: '2026-11-29T10:00:00Z' } as const;
+            const decision = buildDocumentReviewActions(bed.doc, segmentId, vote);
+            const peer = JSONX.getInstance().editOp([
+                { t: TextXActionType.RETAIN, len: 4 },
+                { t: TextXActionType.INSERT, len: 1, body: { dataStream: 'A' } },
+            ], getRichTextEditPath(bed.doc, segmentId));
+            const wire = JSON.parse(JSON.stringify(JSONX.transform(decision, peer, 'right')));
+            bed.doc.apply(peer);
+            expect(() => validateDocumentReviewSubmission(bed.doc, segmentId, wire, vote, author.id)).not.toThrow();
+            const extra = JSONX.compose(wire, JSONX.getInstance().removeOp(['drawings', 'other'], true));
+            expect(() => validateDocumentReviewSubmission(bed.doc, segmentId, extra, vote, author.id)).toThrow();
+        } finally {
+            bed.univer.dispose();
+        }
+    });
+
     it('releases a rejected insertion and cancels a writer’s own newly inserted picture', () => {
         const { bed, content, resources, add, suggest, remove, decide } = fixture();
         try {

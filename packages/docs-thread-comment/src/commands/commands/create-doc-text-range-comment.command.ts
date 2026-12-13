@@ -24,7 +24,6 @@ import {
     generateRandomId,
     getRichTextEditPath,
     ICommandService,
-    IConfigService,
     IPermissionService,
     IUniverInstanceService,
     JSONX,
@@ -45,9 +44,7 @@ import {
     normalizeThreadCommentContent,
     ThreadCommentModel,
 } from '@univerjs/thread-comment';
-import type { IUniverDocsThreadCommentConfig } from '../../config/config';
 import { DEFAULT_DOC_SUBUNIT_ID } from '../../common/const';
-import { DOCS_THREAD_COMMENT_PLUGIN_CONFIG_KEY } from '../../config/config';
 
 export interface IAddDocTextRangeCommentParams {
     unitId: string;
@@ -194,8 +191,7 @@ export async function prepareDocTextRangeComment(
             return false;
         }
         if (deriveDocumentCommentAnchor) {
-            const config = accessor.get(IConfigService).getConfig<IUniverDocsThreadCommentConfig>(DOCS_THREAD_COMMENT_PLUGIN_CONFIG_KEY);
-            return config?.serverAddsCommentAnchor === true;
+            return source.dataSource?.derivesDocumentCommentAnchors === true;
         }
         return canEditDocumentTargets(permissions, unitId, () => getDocumentEditTargetObjectIds(document, range.segmentId ?? '', range));
     };

@@ -18,7 +18,6 @@ import type { DocumentDataModel, IDocumentData } from '@univerjs/core';
 import type { IThreadComment } from '@univerjs/thread-comment';
 import {
     ICommandService,
-    IConfigService,
     Injector,
     IPermissionService,
     IUniverInstanceService,
@@ -38,7 +37,6 @@ import {
     AddDocCommentDecorationMutation,
     CreateDocTextRangeCommentCommand,
     DEFAULT_DOC_SUBUNIT_ID,
-    DOCS_THREAD_COMMENT_PLUGIN_CONFIG_KEY,
 } from '@univerjs/docs-thread-comment';
 import { FDocument } from '@univerjs/docs/facade';
 import { IRenderManagerService, RenderManagerService } from '@univerjs/engine-render';
@@ -185,7 +183,19 @@ describe('AddDocCommentComment', () => {
         });
     });
 
-    it('requires server opt-in for a commenter and sends only an anchored root through the range facade', async () => {
+    function useServerComments(derivesDocumentCommentAnchors?: boolean) {
+        get(IThreadCommentDataSourceService).dataSource = {
+            derivesDocumentCommentAnchors,
+            addComment: async (comment) => comment,
+            updateComment: async () => true,
+            resolveComment: async () => true,
+            deleteComment: async () => true,
+            listComments: async () => [],
+            saveCommentToSnapshot: (comment) => comment,
+        };
+    }
+
+    it('uses the data source to derive commenter anchors through the range facade', async () => {
         const permissions = get(IPermissionService);
         setDocumentPermissionValue(permissions, DOC_ID, DOC_ID, UnitAction.Edit, false);
         setDocumentPermissionValue(permissions, DOC_ID, DOC_ID, UnitAction.Comment, true);
@@ -203,7 +213,11 @@ describe('AddDocCommentComment', () => {
             expect(await range.createCommentAsync('No anchor provider')).toBe(false);
             expect(add).not.toHaveBeenCalled();
             expect(get(ThreadCommentModel).getAll()).toEqual([]);
-            get(IConfigService).setConfig(DOCS_THREAD_COMMENT_PLUGIN_CONFIG_KEY, { serverAddsCommentAnchor: true });
+            useServerComments();
+            expect(await range.createCommentAsync('Legacy data source')).toBe(false);
+            expect(add).not.toHaveBeenCalled();
+            expect(outgoing).toEqual([]);
+            useServerComments(true);
             expect(await range.createCommentAsync('', { attachments: ['file'], id: 'file-only' })).toBe(true);
             expect(range.getComments()).toMatchObject([{ root: { id: 'file-only', attachments: ['file'] } }]);
             expect(outgoing).toEqual([AddCommentMutation.id]);
@@ -217,7 +231,7 @@ describe('AddDocCommentComment', () => {
     });
 
     it('previews a commenter anchor and synchronizes only the range request', async () => {
-        get(IConfigService).setConfig(DOCS_THREAD_COMMENT_PLUGIN_CONFIG_KEY, { serverAddsCommentAnchor: true });
+        useServerComments(true);
         const permissions = get(IPermissionService);
         setDocumentPermissionValue(permissions, DOC_ID, DOC_ID, UnitAction.Edit, false);
         const outgoing: Array<{ id: string; params?: object }> = [];
@@ -246,7 +260,7 @@ describe('AddDocCommentComment', () => {
         const permissions = get(IPermissionService);
         setDocumentPermissionValue(permissions, DOC_ID, DOC_ID, UnitAction.Edit, false);
         setDocumentPermissionValue(permissions, DOC_ID, DOC_ID, UnitAction.Comment, true);
-        get(IConfigService).setConfig(DOCS_THREAD_COMMENT_PLUGIN_CONFIG_KEY, { serverAddsCommentAnchor: true }, { merge: true });
+        useServerComments(true);
         const document = get(IUniverInstanceService).getUnit<DocumentDataModel>(DOC_ID, UniverInstanceType.UNIVER_DOC)!;
         const doc = injector.createInstance(FDocument, document);
         const outgoing: object[] = [];

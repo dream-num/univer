@@ -109,7 +109,7 @@ export function setReferenceCoordinate<T, K extends keyof T>(target: T, key: K, 
 export function createReferenceParagraphMapper(original: IDocumentBody, projected: IDocumentBody, offsets: readonly number[]): (index: number) => number {
     const byId = new Map<string | undefined, number>();
     for (const paragraph of original.paragraphs ?? []) {
-        if (!byId.has(paragraph.paragraphId)) byId.set(paragraph.paragraphId, paragraph.startIndex);
+        if (paragraph.paragraphId && !byId.has(paragraph.paragraphId)) byId.set(paragraph.paragraphId, paragraph.startIndex);
     }
     const byIndex = new Map<number, number>();
     for (const paragraph of projected.paragraphs ?? []) {

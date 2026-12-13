@@ -117,6 +117,13 @@ describe.each(['', 'header', 'footer', 'note'])('tracked drawing in story "%s"',
             expect(() => validateDocumentReviewSubmission(bed.doc, segmentId, JSONX.compose(resize, json.insertOp([...prefix, 'description'], 'other')), change.submission, author.id)).toThrow();
             bed.doc.apply(change.actions);
             expect(resources().drawings?.picture.docTransform.size).toEqual({ width: 150, height: 100 });
+            const angle = [...prefix, 'docTransform', 'angle'];
+            const rotation = buildSuggestedDocumentEdit(bed.doc, segmentId, json.replaceOp(angle, 0, 15), author);
+            expect(rotation.submission).toMatchObject({ preparation, revisionIds: [] });
+            validateDocumentReviewSubmission(bed.doc, segmentId, rotation.actions, rotation.submission, author.id);
+            expect(() => validateDocumentReviewSubmission(bed.doc, segmentId, json.replaceOp(angle, 0, '15'), rotation.submission, author.id)).toThrow();
+            bed.doc.apply(rotation.actions);
+            expect(resources().drawings?.picture.docTransform.angle).toBe(15);
         } finally {
             bed.univer.dispose();
         }

@@ -20,6 +20,7 @@ import {
     ColumnLayoutType,
     ColumnResponsiveType,
     createDocumentModelWithStyle,
+    CustomDecorationType,
     CustomRangeType,
     DashStyleType,
     DataStreamTreeTokenType,
@@ -185,6 +186,40 @@ function collectNestedElementIds(skeleton: ReturnType<DocumentSkeleton['getSkele
 }
 
 describe('worker document layout session', () => {
+    it('projects active and hidden decorations by identity without writing view state into the document', () => {
+        mockWorkerCanvas();
+        const decoration = { id: 'thread', type: CustomDecorationType.COMMENT, startIndex: 2, endIndex: 3 };
+        const { injector, dataModel } = createSectionLayoutTestBed(['abcd'], {
+            body: {
+                customDecorations: [{ ...decoration }],
+                revisions: { removed: { kind: 'delete', author: { name: 'Ada' }, at: { offset: 1, bias: 'left' }, fragment: { dataStream: 'old' } } },
+            },
+            documentStyle: { documentFlavor: DocumentFlavor.TRADITIONAL },
+        });
+        const session = injector.createInstance(DocumentLayoutSession, dataModel, injector.get(LocaleService));
+        const target = injector.get(DocumentSkeleton);
+        try {
+            for (const mode of ['active', 'hidden', 'normal'] as const) {
+                const generation = session.start({
+                    review: { view: mode === 'hidden' ? 'current' : 'allMarkup', filter: {} },
+                    decorationPresentations: mode === 'normal' ? undefined : [{ segmentId: '', id: decoration.id, active: mode === 'active', show: mode !== 'hidden' }],
+                });
+                const result = session.step(generation, 1000, 10);
+                expect(result.progress.complete).toBe(true);
+                target.applyLayoutPublication(structuredClone(result.publication!), result.progress);
+                const { lines } = target.getSkeletonData()!.pages[0].sections[0].columns[0];
+                const glyphs = lines.flatMap((line) => line.divides.flatMap((divide) => divide.glyphGroup));
+                const glyph = glyphs.find((item) => item.content === 'c')!;
+                expect(glyph).toBeDefined();
+                expect(glyph.ts?.bg?.rgb).toBe(mode === 'active' ? '#faedc2' : undefined);
+                expect(glyph.ts?.bbl?.cl?.rgb).toBe(mode === 'hidden' ? undefined : '#fcdf7e');
+                expect(dataModel.getCustomDecorations()).toEqual([decoration]);
+            }
+        } finally {
+            session.dispose();
+        }
+    });
+
     it.each(['accept', 'reject'])('reuses unaffected pages on the first tracked edit and last %s', (decision) => {
         mockWorkerCanvas();
         const create = (text: string, pending: boolean, rev: number) => createSectionLayoutTestBed([

@@ -272,6 +272,17 @@ function getTrackedEditParts(body: IDocumentBody, action: IInsertAction | IDelet
             if (!indices.has(at + (inserting ? 0 : source))) throw new Error('Unsupported tracked inline object.');
         }
     }
+    // A field refresh replaces the result between the existing field delimiters.
+    // Its internal paragraph marks must travel with the nested ranges on rejection.
+    // Keep the validation above even when the result is a single review unit.
+    if (parts.length > 1 && action.valueRangeId && body.customRanges?.some((range) =>
+        range.rangeType === CustomRangeType.FIELD && range.rangeId === action.valueRangeId &&
+        (inserting
+            ? source === range.startIndex + 1 || source === range.endIndex
+            : source === range.startIndex + 1 && source + action.len === range.endIndex)
+    )) {
+        return [text];
+    }
     return parts;
 }
 

@@ -67,14 +67,22 @@ export {
     hydrateDocumentDrawingText,
 } from './docs/data-model/drawing-text';
 export {
+    getDocumentParagraphStyleForUpdate,
+    resolveDocumentParagraphBullet,
+    resolveDocumentParagraphStyle,
+    resolveDocumentParagraphWordWrap,
+    resolveDocumentTextStyle,
+} from './docs/data-model/paragraph-style';
+export type { IResolveDocumentParagraphStyleOptions } from './docs/data-model/paragraph-style';
+export {
     DocumentReviewView,
     getDocumentNestedInsertionContent,
     getDocumentReviewBody,
     getDocumentReviewCardGroups,
     getDocumentReviewDecisionDependencies,
+    getDocumentReviewedText,
     getDocumentReviewKind,
     getDocumentReviewTextRuns,
-    getDocumentReviewedText,
     getDocumentTrackedChangeIds,
     getDocumentTrackedChangeLocations,
     getDocumentTrackedChangesById,
@@ -136,14 +144,6 @@ export type {
 export {
     trackWordRunFormatting,
 } from './docs/data-model/text-x/word-run-format';
-export {
-    getDocumentParagraphStyleForUpdate,
-    resolveDocumentParagraphBullet,
-    resolveDocumentParagraphStyle,
-    resolveDocumentParagraphWordWrap,
-    resolveDocumentTextStyle,
-} from './docs/data-model/paragraph-style';
-export type { IResolveDocumentParagraphStyleOptions } from './docs/data-model/paragraph-style';
 export { getSdtBindingKey, getSdtBindingValue } from './docs/sdt-binding';
 export { EventState, EventSubject, fromEventSubject } from './observer/observable';
 export type { IEventObserver } from './observer/observable';

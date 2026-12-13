@@ -46,6 +46,8 @@ describe('DocLayoutProgressService', () => {
         service.setProgress('doc-1', 20, 'initial');
         service.setProgress('doc-1', null, 'edit');
         service.setProgress('doc-1', null, 'edit');
+        service.setProgress('doc-1', null, 'resolving');
+        service.setProgress('doc-1', null, 'resolving');
         service.setProgress('doc-2', 40, 'edit');
         document$.next(secondDocument);
         service.clearProgress('doc-1');
@@ -55,9 +57,10 @@ describe('DocLayoutProgressService', () => {
 
         expect(values).toEqual([
             null,
-            { progress: 20, reason: 'initial', unitId: 'doc-1' },
-            { progress: null, reason: 'edit', unitId: 'doc-1' },
-            { progress: 40, reason: 'edit', unitId: 'doc-2' },
+            { progress: 20, phase: 'initial', unitId: 'doc-1' },
+            { progress: null, phase: 'edit', unitId: 'doc-1' },
+            { progress: null, phase: 'resolving', unitId: 'doc-1' },
+            { progress: 40, phase: 'edit', unitId: 'doc-2' },
             null,
         ]);
 

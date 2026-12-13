@@ -111,6 +111,8 @@ const locale: typeof enUS = {
             progress: 'Dokument wird formatiert…',
             updating: 'Layout wird aktualisiert…',
             editedProgress: 'Geändertes Dokument wird formatiert…',
+            resolvingPagination: 'Seitenumbrüche werden berechnet…',
+            updatingPages: 'Seiten werden aktualisiert…',
             recovering: 'Dokumentlayout wird wiederhergestellt…',
         },
         toolbar: {

@@ -239,6 +239,49 @@ describe('document layout progress', () => {
         controller.dispose();
     });
 
+    it('discards provisional block progress and counts only final pages during publication', () => {
+        vi.useFakeTimers();
+        const { layoutProgress$, setProgress, clearProgress } = createController(true);
+        const edit = (overrides: Partial<IDocumentLayoutProgress>) => layoutProgress$.next(createProgress({
+            reason: 'edit',
+            processedBlockCount: 100,
+            estimatedPageCount: 12,
+            pageCount: 8,
+            ...overrides,
+        }));
+        edit({ processedBlockCount: 60 });
+        vi.advanceTimersByTime(DOC_LAYOUT_PROGRESS_DELAY_MS);
+        expect(setProgress).toHaveBeenLastCalledWith('doc-1', 60, 'edit');
+        edit({ paginationPhase: 'resolving', publishedPageCount: 0, didPublish: false });
+        expect(setProgress).toHaveBeenLastCalledWith('doc-1', null, 'resolving');
+        edit({ paginationPhase: 'publishing', publishedPageCount: 2 });
+        expect(setProgress).toHaveBeenLastCalledWith('doc-1', 25, 'publishing');
+        edit({ paginationPhase: 'publishing', publishedPageCount: 6 });
+        expect(setProgress).toHaveBeenLastCalledWith('doc-1', 75, 'publishing');
+        expect(clearProgress).not.toHaveBeenCalled();
+        edit({ publishedPageCount: 8, complete: true });
+        expect(clearProgress).toHaveBeenCalledOnce();
+    });
+
+    it('keeps initial layout and continuous edits on their existing block progress', () => {
+        for (const paginationPhase of ['resolving', 'publishing'] as const) {
+            expect(resolveDocLayoutProgressPercent(createProgress({
+                paginationPhase,
+                processedBlockCount: 30,
+                publishedPageCount: 1,
+            }))).toBe(30);
+            expect(resolveDocLayoutProgressPercent(createProgress({
+                paginationPhase,
+                reason: 'edit',
+                mode: 'continuous',
+                processedBlockCount: 30,
+                pageCount: 1,
+                estimatedPageCount: 1,
+                publishedPageCount: 1,
+            }))).toBe(30);
+        }
+    });
+
     it('advances with reused page publications without treating a continuous page as completed work', () => {
         expect(resolveDocLayoutProgressPercent(createProgress({
             reason: 'edit',

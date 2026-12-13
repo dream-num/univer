@@ -111,6 +111,8 @@ const locale: typeof enUS = {
             progress: '正在排版文档…',
             updating: '正在更新排版…',
             editedProgress: '正在排版修改后的文档…',
+            resolvingPagination: '正在校准分页…',
+            updatingPages: '正在更新页面…',
             recovering: '正在恢复文档排版…',
         },
         toolbar: {

@@ -111,6 +111,8 @@ const locale: typeof enUS = {
             progress: 'جارٍ تنسيق المستند…',
             updating: 'جارٍ تحديث التخطيط…',
             editedProgress: 'جارٍ تنسيق المستند المعدّل…',
+            resolvingPagination: 'جارٍ ضبط فواصل الصفحات…',
+            updatingPages: 'جارٍ تحديث الصفحات…',
             recovering: 'جارٍ استعادة تخطيط المستند…',
         },
         toolbar: {

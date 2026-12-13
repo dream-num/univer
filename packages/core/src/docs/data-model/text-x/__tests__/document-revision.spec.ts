@@ -352,6 +352,15 @@ describe('tracked document text', () => {
         });
     });
 
+    it('does not copy deletion anchors from a peer decision into a direct insertion', () => {
+        const decision: TextXAction[] = [
+            ...insert(2, 'abc'),
+            { t: TextXActionType.RETAIN, len: 0, revisionUpdates: [{ revisionId: 'group', revision: null, decision: 'reject' }] },
+            { t: TextXActionType.RETAIN, len: 0, revisionAnchors: [{ id: 'sibling', bias: 'left', before: 2, after: 3 }] },
+        ];
+        expect(TextX.transform(insert(0, 'B'), decision, 'right')).toEqual([{ t: TextXActionType.INSERT, len: 1, body: { dataStream: 'B' } }]);
+    });
+
     it('normalizes a tracked replacement at its original deletion anchor', () => {
         const body: IDocumentBody = { dataStream: 'ABC\r\n' };
         const replacement = track(body, [...insert(1, '123'), { t: TextXActionType.DELETE, len: 1 }], 'A');

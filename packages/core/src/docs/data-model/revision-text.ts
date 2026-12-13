@@ -61,7 +61,9 @@ export function hasDocumentReviewData(doc: Partial<IDocumentData>): boolean {
         if (Object.values(stories ?? {}).some((story) => hasEntries(story?.body?.revisions))) return true;
     }
     if (Object.values(doc.notes ?? {}).some((note) =>
-        Object.values(note.drawings ?? {}).some((drawing) => hasEntries(drawing.textBox?.body.revisions)))) return true;
+        Object.values(note.drawings ?? {}).some((drawing) => hasEntries(drawing.textBox?.body.revisions)))) {
+        return true;
+    }
     return Object.values(doc.drawings ?? {}).some((drawing) => hasEntries(drawing?.textBox?.body?.revisions));
 }
 

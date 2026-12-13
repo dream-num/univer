@@ -2618,12 +2618,13 @@ describe('worker document layout session', () => {
 
     it('keeps the edit anchor pending during a provisional page-field retry', () => {
         mockWorkerCanvas();
-        const { injector, dataModel } = createParagraphLayoutTestBed('A\rB\rC', {
-            body: { paragraphs: [
-                { paragraphId: 'a', startIndex: 1 },
-                { paragraphId: 'b', startIndex: 3, paragraphStyle: { pageBreakBefore: BooleanNumber.TRUE } },
-                { paragraphId: 'c', startIndex: 5, paragraphStyle: { pageBreakBefore: BooleanNumber.TRUE } },
-            ] },
+        const pages = ['A', 'B', 'C', 'D', 'E', 'F'];
+        const { injector, dataModel } = createParagraphLayoutTestBed(pages.join('\r'), {
+            body: { paragraphs: pages.map((paragraphId, index) => ({
+                paragraphId,
+                startIndex: 2 * index + 1,
+                paragraphStyle: index ? { pageBreakBefore: BooleanNumber.TRUE } : undefined,
+            })) },
             footers: { footer: { footerId: 'footer', body: {
                 dataStream: '\u001F9\u001E\r\n',
                 paragraphs: [{ paragraphId: 'footer-p', startIndex: 3 }],
@@ -2635,17 +2636,26 @@ describe('worker document layout session', () => {
         try {
             const generation = session.start({ reason: 'edit', anchor: 0, priorityAnchor: 1 });
             let observedRetry = false;
+            let observedPublication = false;
             for (let step = 0; step < 100; step++) {
                 const { progress, publication } = session.step(generation, 0, 1);
                 if (progress.paginationRevision === 1 && progress.pageCount === 2) {
                     observedRetry = true;
+                    expect(progress.paginationPhase).toBe('resolving');
                     expect(progress.anchorReady).toBe(false);
                     expect(publication).toBeNull();
                 }
+                if (observedRetry && publication && !progress.complete) {
+                    observedPublication = true;
+                    expect(progress.paginationPhase).toBe('publishing');
+                    expect(progress.publishedPageCount).toBeLessThan(pages.length);
+                }
                 if (progress.complete) {
                     expect(observedRetry).toBe(true);
+                    expect(observedPublication).toBe(true);
+                    expect(progress.paginationPhase).toBeUndefined();
                     expect(progress.anchorReady).toBe(true);
-                    expect(progress.pageCount).toBe(3);
+                    expect(progress.pageCount).toBe(pages.length);
                     return;
                 }
             }

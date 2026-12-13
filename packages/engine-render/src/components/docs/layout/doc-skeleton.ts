@@ -6894,6 +6894,13 @@ export class DocumentSkeleton extends Skeleton {
         this._findLiquid.translatePage(page, pageLayoutType, pageMarginLeft, pageMarginTop);
     }
 
+    private _getPaginationPhase(state: IIncrementalLayoutState): IDocumentLayoutProgress['paginationPhase'] {
+        if (state.mode !== 'paginated') return;
+        if (state.complete) return 'publishing';
+        // The current pass may still replace the entire page set.
+        if (state.ctx.fieldCountCandidates || state.fieldRefresh || state.referencePagination) return 'resolving';
+    }
+
     private _getLayoutProgress(
         state: IIncrementalLayoutState,
         didPublish = false,
@@ -6939,6 +6946,7 @@ export class DocumentSkeleton extends Skeleton {
             generation: state.generation,
             publicationRevision: state.publicationRevision,
             paginationRevision: state.paginationRevision,
+            paginationPhase: publicationComplete ? undefined : this._getPaginationPhase(state),
             didPublish,
             didPublishAnchor,
             publishedPageCount: state.lastPublishedPageCount,

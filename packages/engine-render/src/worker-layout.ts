@@ -626,6 +626,7 @@ export class DocumentLayoutSession extends Disposable {
             ? {
                 ...baseProgress,
                 publicationRevision: baseProgress.publicationRevision + endPageIndex,
+                paginationPhase: complete ? undefined : 'publishing',
                 didPublish: true,
                 didPublishAnchor,
                 publishedPageCount: endPageIndex,

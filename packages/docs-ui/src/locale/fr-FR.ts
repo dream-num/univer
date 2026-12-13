@@ -111,6 +111,8 @@ const locale: typeof enUS = {
             progress: 'Mise en page du document…',
             updating: 'Mise à jour de la mise en page…',
             editedProgress: 'Mise en page du document modifié…',
+            resolvingPagination: 'Ajustement de la pagination…',
+            updatingPages: 'Mise à jour des pages…',
             recovering: 'Restauration de la mise en page du document…',
         },
         toolbar: {

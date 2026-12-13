@@ -111,6 +111,8 @@ const locale: typeof enUS = {
             progress: 'Выполняется разметка документа…',
             updating: 'Обновление разметки…',
             editedProgress: 'Выполняется разметка изменённого документа…',
+            resolvingPagination: 'Уточняется разбивка на страницы…',
+            updatingPages: 'Обновление страниц…',
             recovering: 'Восстановление макета документа…',
         },
         toolbar: {

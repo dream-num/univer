@@ -60,6 +60,8 @@ export interface IDocumentLayoutProgress {
     publicationRevision: number;
     /** Pagination may restart when a total-page field changes the available body space. */
     paginationRevision?: number;
+    /** When block counts no longer describe pending work, page totals are either provisional or final. */
+    paginationPhase?: 'resolving' | 'publishing';
     didPublish: boolean;
     /** The publication atomically replaced the page containing the edit anchor. */
     didPublishAnchor: boolean;

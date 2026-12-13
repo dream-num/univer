@@ -111,6 +111,8 @@ const locale: typeof enUS = {
             progress: 'Đang dàn trang tài liệu…',
             updating: 'Đang cập nhật bố cục…',
             editedProgress: 'Đang dàn trang tài liệu đã chỉnh sửa…',
+            resolvingPagination: 'Đang điều chỉnh ngắt trang…',
+            updatingPages: 'Đang cập nhật các trang…',
             recovering: 'Đang khôi phục bố cục tài liệu…',
         },
         toolbar: {

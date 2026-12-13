@@ -111,6 +111,8 @@ const locale: typeof enUS = {
             progress: 'Menata dokumen…',
             updating: 'Memperbarui tata letak…',
             editedProgress: 'Menata dokumen yang telah diedit…',
+            resolvingPagination: 'Menyesuaikan pemenggalan halaman…',
+            updatingPages: 'Memperbarui halaman…',
             recovering: 'Memulihkan tata letak dokumen…',
         },
         toolbar: {

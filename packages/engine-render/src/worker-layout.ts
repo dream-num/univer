@@ -59,6 +59,7 @@ interface IPaginatedBaseline {
 }
 
 export interface IDocumentLayoutSessionStartOptions {
+    decorationPresentations?: Array<{ segmentId: string; id: string; active: boolean; show: boolean }>;
     /** Per-view state, never persisted on the shared document. */
     review?: {
         view: DocumentReviewView;
@@ -102,6 +103,7 @@ export class DocumentLayoutSession extends Disposable {
     private _source: DocumentDataModel;
     private _review?: ReturnType<typeof projectDocumentRevisionSnapshot>;
     private _reviewResources?: DisposableCollection;
+    private _decorationInterceptors?: DisposableCollection;
     private _completedReview?: IDocumentData;
     private readonly _viewModel: DocumentViewModel;
     private readonly _skeleton: DocumentSkeleton;
@@ -204,8 +206,42 @@ export class DocumentLayoutSession extends Disposable {
         return { ...options, anchor: invalidation?.oldStart ?? 0, priorityAnchor, invalidation };
     }
 
+    private _setDecorationPresentations(entries: IDocumentLayoutSessionStartOptions['decorationPresentations']): void {
+        this._decorationInterceptors?.dispose();
+        this._decorationInterceptors = undefined;
+        if (!entries?.length) return;
+
+        // Projected stories can shift or split a decoration. Match its identity,
+        // never the source offset, and leave the shared Worker model untouched.
+        const { headerTreeMap, footerTreeMap } = this._viewModel.getHeaderFooterTreeMap();
+        const owned = new DisposableCollection();
+        this._decorationInterceptors = owned;
+        const presentations = new Map<string, Map<string, { active: boolean; show: boolean }>>();
+        for (const { segmentId, id, active, show } of entries) {
+            const states = presentations.get(segmentId) ?? new Map();
+            states.set(id, { active, show });
+            presentations.set(segmentId, states);
+        }
+        for (const [segmentId, states] of presentations) {
+            const story = segmentId
+                ? headerTreeMap.get(segmentId) ?? footerTreeMap.get(segmentId) ?? this._viewModel.getNoteTreeMap().get(segmentId)
+                : this._viewModel;
+            if (!story) continue;
+            owned.add(story.registerCustomRangeInterceptor({
+                getCustomRange: (index) => story.getCustomRangeRaw(index),
+                getCustomDecoration: (index) => {
+                    const decoration = story.getCustomDecorationRaw(index);
+                    if (!decoration) return;
+                    const state = states.get(decoration.id);
+                    return state ? { ...decoration, ...state } : decoration;
+                },
+            }));
+        }
+    }
+
     start(request?: IDocumentLayoutSessionStartOptions): number {
         const options = this._prepareReview(request ?? {});
+        this._setDecorationPresentations(options.decorationPresentations);
         this._lastPublishedPageCount = 0;
         this._layoutReason = options?.reason ?? 'initial';
         this._paginationRevision = 0;
@@ -376,6 +412,7 @@ export class DocumentLayoutSession extends Disposable {
         this._acknowledgedPaginatedLayout = undefined;
         this._paginatedEditBase = undefined;
         this._paginatedResult = undefined;
+        this._decorationInterceptors?.dispose();
         this._skeleton.dispose();
         this._reviewResources?.dispose();
         this._review = undefined;

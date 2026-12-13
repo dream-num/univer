@@ -33,6 +33,7 @@ function enumValue(values: object, value: unknown): boolean {
 }
 
 function geometry(key: string, value: unknown): boolean {
+    if (key === 'angle') return typeof value === 'number' && Number.isFinite(value);
     if (key === 'layoutType') return enumValue(PositionedObjectLayoutType, value);
     if (key === 'behindDoc') return value === BooleanNumber.TRUE || value === BooleanNumber.FALSE;
     if (!value || typeof value !== 'object' || Array.isArray(value)) return false;
@@ -85,7 +86,7 @@ export function getReviewDrawingLayout(document: DocumentDataModel, segmentId: s
         }
         const key = path[path.length - 1];
         if (typeof key !== 'string' || !geometry(key, component.i)) return;
-        const transform = key === 'size' || key === 'positionH' || key === 'positionV';
+        const transform = key === 'size' || key === 'positionH' || key === 'positionV' || key === 'angle';
         const source = transform ? drawing.docTransform : drawing;
         if (!source || path.length !== start + (transform ? 4 : 3) || (transform && path[start + 2] !== 'docTransform')) return;
         const current = Reflect.get(source, key);

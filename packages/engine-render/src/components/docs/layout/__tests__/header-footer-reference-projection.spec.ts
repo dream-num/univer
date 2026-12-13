@@ -17,9 +17,17 @@
 import type { IDocumentBody } from '@univerjs/core';
 import { CustomRangeType, DataStreamTreeTokenType, TextX, Tools } from '@univerjs/core';
 import { describe, expect, it } from 'vitest';
-import { getHeaderFooterReferenceOffsetMap } from '../header-footer-reference-projection';
+import { createReferenceParagraphMapper, getHeaderFooterReferenceOffsetMap } from '../header-footer-reference-projection';
 
 describe('header/footer reference projection', () => {
+    it('maps paragraphs without IDs by offset instead of folding them into the first paragraph', () => {
+        const original = { dataStream: 'a\rb\r\n', paragraphs: [{ startIndex: 1, paragraphId: '' }, { startIndex: 3, paragraphId: '' }] };
+        const projected = { dataStream: 'a\rxb\r\n', paragraphs: [{ startIndex: 1, paragraphId: '' }, { startIndex: 4, paragraphId: '' }] };
+        const map = createReferenceParagraphMapper(original, projected, [0, 1, 2, 2, 3, 4, 5]);
+        expect(map(1)).toBe(1);
+        expect(map(4)).toBe(3);
+    });
+
     it('keeps unchanged directory text and nested field boundaries at their editable offsets', () => {
         const start = DataStreamTreeTokenType.CUSTOM_RANGE_START;
         const end = DataStreamTreeTokenType.CUSTOM_RANGE_END;

@@ -123,6 +123,7 @@ export interface IDocLayoutReferenceStories {
 }
 
 export interface IDocLayoutStartRequest extends IDocLayoutMountIdentity {
+    decorationPresentations?: IDocumentLayoutSessionStartOptions['decorationPresentations'];
     review?: IDocumentLayoutSessionStartOptions['review'];
     materializedPageRange?: IDocumentLayoutPageRange;
     protectedPageRange?: IDocumentLayoutPageRange;
@@ -392,6 +393,7 @@ function collectCustomBlockViewports(
 }
 
 export interface IDocLayoutStartOptions {
+    decorationPresentations?: IDocumentLayoutSessionStartOptions['decorationPresentations'];
     materializedPageRange?: IDocumentLayoutPageRange;
     protectedPageRange?: IDocumentLayoutPageRange;
     reason: 'initial' | 'edit';

@@ -35,9 +35,17 @@ interface IFragmentLayout {
     pages?: Set<number>;
 }
 
+interface IStoryOffsetMap {
+    original: IDocumentBody;
+    projected: IDocumentBody;
+    offsets: number[];
+    paragraphIndex: (index: number) => number;
+}
+
 const fragmentLayout = new WeakMap<IDocumentSkeletonCached, {
     glyphs: Map<string, IFragmentLayout[]>;
     stories: ReadonlyMap<string, IDocumentRevisionLayout>;
+    maps: Map<string, IStoryOffsetMap>;
 }>();
 
 // Page materialization can replace a page without replacing its skeleton.
@@ -306,12 +314,17 @@ export function remapReferenceLayout(
     undo?: Array<() => void>,
     published?: { indices: number[]; complete: boolean; materialization?: boolean }
 ): boolean {
-    const maps = new Map<string, { original: IDocumentBody; projected: IDocumentBody; offsets: number[]; paragraphIndex: (index: number) => number }>();
+    // Worker page batches and lazy pages share one projection. The next
+    // projection owns a new layouts map, even when the model object is reused.
+    const current = published && fragmentLayout.get(skeleton);
+    const cached = current && current.stories === reviews ? current : undefined;
+    const maps = cached?.maps ?? new Map<string, IStoryOffsetMap>();
     const stories: [string, IDocumentBody | undefined][] = [
         ['', original.body],
         ...Object.entries(original.notes ?? {}).map(([id, note]): [string, IDocumentBody] => [id, note.body]),
     ];
     for (const [id, body] of stories) {
+        if (maps.has(id)) continue;
         const target = id ? projected.notes?.[id]?.body : projected.body;
         const offsets = reviews?.get(id)?.offsets ?? (body && target && getHeaderFooterReferenceOffsetMap(body, target));
         if (!body || !target || !offsets) {
@@ -381,8 +394,7 @@ export function remapReferenceLayout(
         }
     }
     if (published) {
-        const current = fragmentLayout.get(skeleton);
-        fragments = current && current.stories === reviews ? current.glyphs : new Map();
+        fragments = cached?.glyphs ?? new Map();
     }
     for (const [storyPage, indices] of repeated) {
         const id = storyPage.segmentId!;
@@ -390,12 +402,14 @@ export function remapReferenceLayout(
         const review = reviews?.get(id);
         if (!body || !review) continue;
         if (published) mappedStories.set(storyPage, indices);
-        maps.set(id, { original: body, projected: review.body, offsets: review.offsets, paragraphIndex: createReferenceParagraphMapper(body, review.body, review.offsets) });
+        if (!maps.has(id)) {
+            maps.set(id, { original: body, projected: review.body, offsets: review.offsets, paragraphIndex: createReferenceParagraphMapper(body, review.body, review.offsets) });
+        }
         remapHeaderFooterReferenceSkeleton(storyPage, body, review.body, review.offsets, maps.get(id)!.paragraphIndex, undo, marker(review, indices));
     }
     if (reviews && (published || fragments.size)) {
-        sortFragmentGlyphs(fragments);
-        fragmentLayout.set(skeleton, { glyphs: fragments, stories: reviews });
+        if (!published || repeated.size) sortFragmentGlyphs(fragments);
+        fragmentLayout.set(skeleton, { glyphs: fragments, stories: reviews, maps });
     }
     if (published?.materialization) return true;
     for (const [segmentId, anchors] of (!published || published.complete ? skeleton.drawingAnchor : undefined) ?? []) {

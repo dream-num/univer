@@ -62,6 +62,7 @@ import {
 } from '../commands/commands/update-document-section.command';
 import { RichTextEditingMutation } from '../commands/mutations/core-editing.mutation';
 import { DocsRenameMutation } from '../commands/mutations/docs-rename.mutation';
+import { inspectDocCommentDecorationMutation } from '../services/permission/doc-comment-decoration';
 import {
     canEditDocumentTargets,
     clearDocumentPermissionValuesForUnit,
@@ -155,6 +156,19 @@ export class DocPermissionController extends Disposable {
             UniverInstanceType.UNIVER_DOC
         );
         if (!documentDataModel) {
+            return;
+        }
+        if (
+            commandInfo.id === RichTextEditingMutation.id &&
+            inspectDocCommentDecorationMutation(commandInfo.params, {
+                unitId,
+                documentData: documentDataModel.getSnapshot(),
+            }) !== null
+        ) {
+            if (!getDocumentPermissionValue(this._permissionService, unitId, unitId, UnitAction.Comment)) {
+                this._injector.get(ErrorService).emitPermissionDenied(unitId);
+                throw new CustomCommandExecutionError(`Document ${UnitAction[UnitAction.Comment]} permission denied.`);
+            }
             return;
         }
         if (getDocumentPermissionValue(this._permissionService, unitId, unitId, UnitAction.Edit) &&

@@ -29,9 +29,6 @@ export type ThreadCommentJSON = {
 type Success = boolean;
 
 export interface IThreadCommentDataSource {
-    /** The collaboration server validates commenter ranges and derives their Docs decorations. */
-    readonly derivesDocumentCommentAnchors?: boolean;
-
     /**
      * handler for add-comment, throw error means fail and stop the process.
      */

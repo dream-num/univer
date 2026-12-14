@@ -15,8 +15,6 @@
  */
 
 import type { DocumentDataModel } from '@univerjs/core';
-import type { IAddDocCommentComment } from '../commands/commands/add-doc-comment.command';
-import type { IDeleteDocCommentComment } from '../commands/commands/delete-doc-comment.command';
 import { ICommandService, Injector, IPermissionService, isInternalEditorID, IUniverInstanceService, UniverInstanceType, UserManagerService } from '@univerjs/core';
 import { DocSelectionManagerService, RichTextEditingMutation } from '@univerjs/docs';
 import { DEFAULT_DOC_SUBUNIT_ID } from '@univerjs/docs-thread-comment';
@@ -25,6 +23,8 @@ import { ThreadCommentDraftService, ThreadCommentPanel } from '@univerjs/thread-
 import { useDependency, useObservable } from '@univerjs/ui';
 import { useEffect, useMemo, useState } from 'react';
 import { debounceTime, filter, map, merge, Observable } from 'rxjs';
+import type { IAddDocCommentComment } from '../commands/commands/add-doc-comment.command';
+import type { IDeleteDocCommentComment } from '../commands/commands/delete-doc-comment.command';
 import { AddDocCommentComment } from '../commands/commands/add-doc-comment.command';
 import { DeleteDocCommentComment } from '../commands/commands/delete-doc-comment.command';
 import { StartAddCommentOperation } from '../commands/operations/show-comment-panel.operation';
@@ -157,17 +157,22 @@ export const DocThreadCommentPanel = () => {
 
                 return true;
             }}
-            onAfterDeleteComment={async (comment) => {
-                if (!comment.parentId) {
-                    if (isDrawingComment(comment)) {
-                        return;
-                    }
+            onDeleteComment={async (comment) => {
+                if (!comment.parentId && !isDrawingComment(comment)) {
                     const params: IDeleteDocCommentComment = {
                         unitId,
+                        subUnitId: comment.subUnitId,
                         commentId: comment.id,
+                        segmentId: comment.segmentId,
+                        deleteThread: true,
                     };
-                    await commandService.executeCommand(DeleteDocCommentComment.id, params);
+                    const success = await commandService.executeCommand(DeleteDocCommentComment.id, params);
+                    if (!success) {
+                        throw new Error('Failed to delete document comment.');
+                    }
+                    return false;
                 }
+                return true;
             }}
             showComments={[
                 ...commentIds,

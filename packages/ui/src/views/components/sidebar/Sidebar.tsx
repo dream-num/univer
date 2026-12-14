@@ -38,8 +38,17 @@ export interface ISidebarMethodOptions {
     width?: number | string;
 
     /**
-     * Focus the close button when the desktop sidebar opens. Defaults to true.
-     * Set to false for panels that follow the editor selection so typing can continue uninterrupted.
+     * Focus the close button when the desktop sidebar opens. Defaults to `true`.
+     * Set to `false` to keep focus in the editor when a panel follows the selection.
+     * This stable option has no effect on mobile dialogs.
+     * @example
+     * ```ts
+     * univerAPI.openSidebar({
+     *     id: 'selection-details',
+     *     children: { label: 'SelectionDetails' },
+     *     autoFocus: false,
+     * });
+     * ```
      */
     autoFocus?: boolean;
 

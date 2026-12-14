@@ -39,8 +39,10 @@ function renderWithDependencies(element: ReactElement) {
     injector.add([ISidebarService, { useClass: DesktopSidebarService }]);
     injector.add([ILogService, { useClass: DesktopLogService }]);
     injector.add([LocaleService]);
-    injector.get(LocaleService).load({ [LocaleType.EN_US]: enUS });
-    injector.get(LocaleService).setLocale(LocaleType.EN_US);
+    const localeService = injector.get(LocaleService);
+    localeService.load({ [LocaleType.EN_US]: enUS });
+    localeService.setLocale(LocaleType.EN_US);
+    localeService.setDirection('ltr');
     injector.add([ComponentManager]);
     injector.add([IconManager]);
 

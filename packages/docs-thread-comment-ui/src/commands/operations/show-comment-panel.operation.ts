@@ -30,7 +30,17 @@ import { DocThreadCommentService } from '../../services/doc-thread-comment.servi
 
 export interface IShowCommentPanelOperationParams {
     activeComment: ActiveCommentInfo;
-    /** Disable initial sidebar focus when the caret enters a comment range during editing. */
+    /**
+     * Controls initial focus when opening the desktop comment sidebar.
+     * This stable option defaults to `true`. Use `false` when following the caret.
+     * @example
+     * ```ts
+     * await univerAPI.executeCommand(ShowCommentPanelOperation.id, {
+     *     activeComment: { unitId, subUnitId, commentId },
+     *     autoFocus: false,
+     * });
+     * ```
+     */
     autoFocus?: boolean;
 }
 

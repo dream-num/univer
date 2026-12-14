@@ -51,16 +51,6 @@ export function getDocCommentPanelSubUnitId(draft: { unitId: string; subUnitId: 
     return draft && draft.unitId === unitId ? draft.subUnitId : DEFAULT_DOC_SUBUNIT_ID;
 }
 
-function getCommentIds(doc: DocumentDataModel, segmentId?: string) {
-    const ids = new Set<string>();
-    for (const range of doc.getSelfOrHeaderFooterModel(segmentId)?.getCustomDecorations() ?? []) {
-        if (range.type === CustomDecorationType.COMMENT) {
-            ids.add(range.id);
-        }
-    }
-    return ids;
-}
-
 export const DocThreadCommentPanel = () => {
     const univerInstanceService = useDependency(IUniverInstanceService);
     const injector = useDependency(Injector);
@@ -121,9 +111,19 @@ export const DocThreadCommentPanel = () => {
         return null;
     }
 
-    const unitId = doc.getUnitId();
     // Headers and footers share the document's comment subunit but store their own decorations.
-    const bodyCommentIds = getCommentIds(doc);
+    const getCommentIds = (segmentId?: string) => {
+        const ids = new Set<string>();
+        for (const range of doc.getSelfOrHeaderFooterModel(segmentId)?.getCustomDecorations() ?? []) {
+            if (range.type === CustomDecorationType.COMMENT) {
+                ids.add(range.id);
+            }
+        }
+        return ids;
+    };
+
+    const unitId = doc.getUnitId();
+    const bodyCommentIds = getCommentIds();
     const commentIdsBySegment = new Map([['', bodyCommentIds]]);
 
     // The decoration controls placement, but removing the quoted text does not delete the discussion.
@@ -131,7 +131,7 @@ export const DocThreadCommentPanel = () => {
     for (const { root, subUnitId } of threadCommentModel.getUnit(unitId)) {
         if (subUnitId === DEFAULT_DOC_SUBUNIT_ID || isDrawingComment(root)) {
             if (root.segmentId && !commentIdsBySegment.has(root.segmentId)) {
-                commentIdsBySegment.set(root.segmentId, getCommentIds(doc, root.segmentId));
+                commentIdsBySegment.set(root.segmentId, getCommentIds(root.segmentId));
             }
             visibleIds.add(root.id);
         }

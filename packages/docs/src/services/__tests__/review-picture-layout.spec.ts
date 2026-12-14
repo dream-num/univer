@@ -25,7 +25,7 @@ import {
     PositionedObjectLayoutType,
     TextXActionType,
 } from '@univerjs/core';
-import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import { createDocumentData, createTestBed } from '../../facade/__tests__/create-test-bed';
 import {
     buildDocumentReviewActions,
@@ -113,7 +113,7 @@ describe.each(['', 'header', 'footer', 'note'])('tracked drawing in story "%s"',
             const prefix = segmentId === 'note' ? ['notes', 'note', 'drawings', 'picture'] : ['drawings', 'picture'];
             const resize = json.replaceOp([...prefix, 'docTransform', 'size'], { width: 120, height: 80 }, { width: 150, height: 100 });
             const service = bed.get(DocReviewService);
-            vi.spyOn(service, 'getWriteMode').mockReturnValue('suggest');
+            service.setWriteMode(bed.doc, 'suggest');
             const mode = (actions: JSONXActions) => service.getMutationWriteMode(bed.doc, segmentId, actions);
             expect(mode(resize)).toBe('direct');
             expect(mode(JSONX.compose(resize, json.insertOp([...prefix, 'description'], 'other')))).toBe('suggest');

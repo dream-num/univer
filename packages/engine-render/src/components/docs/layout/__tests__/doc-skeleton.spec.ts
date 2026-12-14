@@ -23,6 +23,7 @@ import {
     ColumnResponsiveType,
     ColumnSeparatorType,
     createDocumentModelWithStyle,
+    CustomDecorationType,
     CustomRangeType,
     DashStyleType,
     DataStreamTreeTokenType,
@@ -51,6 +52,7 @@ import {
     TabStopAlignment,
     TabStopLeader,
     TextX,
+    TextXActionType,
     Tools,
     Univer,
     VerticalAlignmentType,
@@ -342,6 +344,46 @@ describe('doc skeleton', () => {
         skeleton.makeDirty(true);
         skeleton.calculate();
         expect(paginate).not.toHaveBeenCalled();
+    });
+
+    it('clears the comment highlight before reusing synchronous review pages', () => {
+        mockCanvasTextMetrics();
+        const { injector, dataModel } = createSectionLayoutTestBed([...Array.from({ length: 80 }, () => 'abcdef'), 'end'], {
+            body: {
+                customDecorations: [{ id: 'thread', type: CustomDecorationType.COMMENT, startIndex: 2, endIndex: 3 }],
+                revisions: { added: { kind: 'insert', author: { name: 'A' }, spans: [{ start: 10, end: 11 }] } },
+            },
+            documentStyle: { documentFlavor: DocumentFlavor.TRADITIONAL, pageSize: { width: 250, height: 105 } },
+        });
+        const target = injector.get(DocumentSkeleton);
+        const view = target.getViewModel();
+        let active = true;
+        const interceptor = view.registerCustomRangeInterceptor({
+            getCustomRange: (index) => view.getCustomRangeRaw(index),
+            getCustomDecoration: (index) => {
+                const decoration = view.getCustomDecorationRaw(index);
+                return decoration && { ...decoration, active, show: active };
+            },
+        });
+        try {
+            target.calculate();
+            const highlighted = target.findNodeByCharIndex(2)!.ts;
+            expect(highlighted?.bg).toBeDefined();
+            expect(highlighted?.bbl?.s).toBe(BooleanNumber.TRUE);
+            active = false;
+            const offset = dataModel.getBody()!.dataStream.indexOf('end') + 3;
+            dataModel.apply(JSONX.getInstance().editOp([
+                { t: TextXActionType.RETAIN, len: offset },
+                { t: TextXActionType.INSERT, len: 1, body: { dataStream: '!' } },
+            ], ['body']));
+            target.makeDirty(true);
+            target.calculate();
+            const style = target.findNodeByCharIndex(2)!.ts;
+            expect(style?.bg).toBeUndefined();
+            expect(style?.bbl).toBeUndefined();
+        } finally {
+            interceptor.dispose();
+        }
     });
 
     it('invalidates only requested font measurements before laying out loaded fonts again', () => {

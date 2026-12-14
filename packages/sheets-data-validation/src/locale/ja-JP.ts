@@ -85,6 +85,9 @@ const locale: typeof enUS = {
             },
             title: '日付',
         },
+        time: {
+            title: '時刻',
+        },
         textLength: {
             errorMsg: {
                 between: '文字列の長さは {0} と {1} の間である必要があります',

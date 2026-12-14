@@ -85,6 +85,9 @@ const locale: typeof enUS = {
             },
             title: 'Дата',
         },
+        time: {
+            title: 'Время',
+        },
         textLength: {
             errorMsg: {
                 between: 'Длина текста должна быть между {0} и {1}',

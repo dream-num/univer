@@ -66,7 +66,7 @@ export class DecimalValidator extends BaseSheetValidator {
     scopes: string | string[] = ['sheet'];
 
     private _isFormulaOrNumber(formula: string) {
-        return !Tools.isBlank(formula) && (isFormulaString(formula) || !Number.isNaN(+formula));
+        return !Tools.isBlank(formula) && (isFormulaString(formula) || !Number.isNaN(this._parseNumber(formula)));
     }
 
     override async isValidType(cellInfo: IValidatorCellInfo<CellValue>, formula: IFormulaResult, rule: IDataValidationRule) {
@@ -84,7 +84,7 @@ export class DecimalValidator extends BaseSheetValidator {
         };
     }
 
-    private _parseNumber(formula: Nullable<string | number | boolean>) {
+    protected _parseNumber(formula: Nullable<string | number | boolean>) {
         if (formula === undefined || formula === null) {
             return Number.NaN;
         }

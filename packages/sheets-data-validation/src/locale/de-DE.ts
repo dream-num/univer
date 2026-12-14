@@ -85,6 +85,9 @@ const locale: typeof enUS = {
             },
             title: 'Datum',
         },
+        time: {
+            title: 'Zeit',
+        },
         textLength: {
             errorMsg: {
                 between: 'Textlänge muss zwischen {0} und {1} liegen',

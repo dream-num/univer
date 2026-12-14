@@ -22,10 +22,17 @@ import type { DependencyManagerService } from '../../../services/dependency-mana
 import type { LexerNode } from '../../analysis/lexer-node';
 import type { BaseAstNode } from '../../ast-node/base-ast-node';
 import { If } from '../../../functions/logical/if';
+import { Column } from '../../../functions/lookup/column';
 import { Index } from '../../../functions/lookup/index/index';
+import { Indirect } from '../../../functions/lookup/indirect';
+import { Offset } from '../../../functions/lookup/offset';
+import { Row } from '../../../functions/lookup/row';
+import { Rand } from '../../../functions/math/rand';
 import { Sum } from '../../../functions/math/sum';
+import { Sumif } from '../../../functions/math/sumif';
 import { UniverFormulaEnginePlugin } from '../../../plugin';
 import { createIndexedFormulaTestBed } from '../../../services/__tests__/create-indexed-formula-test-bed';
+import { ICalculateFormulaService } from '../../../services/calculate-formula.service';
 import { IFormulaCurrentConfigService } from '../../../services/current-data.service';
 import { IDependencyManagerService } from '../../../services/dependency-manager.service';
 import { IFunctionService } from '../../../services/function.service';
@@ -310,6 +317,167 @@ describe('FormulaDependencyGenerator feature formula dependencies', () => {
             }
         } finally {
             bed.univer.dispose();
+        }
+    });
+
+    it.each([
+        { forceCalculate: false, edited: false, queried: false },
+        { forceCalculate: false, edited: false, queried: true },
+        { forceCalculate: true, edited: false, queried: false },
+        { forceCalculate: false, edited: true, queried: false },
+    ])('keeps cell dependencies for other formulas with %o', async ({ forceCalculate, edited, queried }) => {
+        const { univer, get, unitId, sheetId } = createIndexedFormulaTestBed();
+        try {
+            get(IFunctionService).registerExecutors(univer.__getInjector().createInstance(Indirect, 'INDIRECT'));
+            const generator = get(IFormulaDependencyGenerator) as FormulaDependencyGenerator;
+            const manager = get(IDependencyManagerService);
+            const range = { startRow: 0, endRow: 0, startColumn: 0, endColumn: 0 };
+            get(IOtherFormulaManagerService).register({
+                unitId,
+                subUnitId: sheetId,
+                formulaId: 'rule',
+                item: { f: '=C1>1', ranges: [range] },
+            });
+            get(IFormulaCurrentConfigService).load({
+                formulaData: { [unitId]: { [sheetId]: { 0: { 2: { f: '=INDIRECT("A1")*2' } } } } },
+                arrayFormulaCellData: {},
+                arrayFormulaRange: {},
+                forceCalculate,
+                dirtyRanges: edited ? [{ unitId, sheetId, range }] : [],
+                dirtyNameMap: {},
+                dirtyDefinedNameMap: {},
+                dirtyUnitFeatureMap: {},
+                dirtyUnitOtherFormulaMap: { [unitId]: { [sheetId]: { rule: true } } },
+            });
+            if (queried) {
+                await generator.getCellDependencyJson(unitId, sheetId, 0, 2);
+                const index = manager.getFormulaDependency(unitId, sheetId, 0, 2)!;
+                expect(generator.getCachedCalculationNodeData(index)?.node).toBeDefined();
+            }
+            const { dependencyTree, calculationOrderResult } = await generator.generatePro();
+            const index = manager.getFormulaDependency(unitId, sheetId, 0, 2)!;
+            expect(dependencyTree.get(index)?.formula).toBe('=INDIRECT("A1")*2');
+            expect(calculationOrderResult.calculationForest).not.toHaveLength(0);
+            expect(generator.getCachedCalculationNodeData(index)?.node != null).toBe(forceCalculate || edited);
+        } finally {
+            univer.dispose();
+        }
+    });
+
+    it.each(['INDIRECT("A1")', 'OFFSET($B$1,0,-1)'])('tracks %s at each rule coordinate across separate ranges', async (reference) => {
+        const { univer, get, unitId, sheetId, sheetData } = createIndexedFormulaTestBed();
+        const injector = univer.__getInjector();
+        const service = get(ICalculateFormulaService);
+        const results: unknown[] = [];
+        const subscription = service.executionCompleteListener$.subscribe(({ unitOtherData }) => {
+            const values = unitOtherData[unitId]?.[sheetId]?.rule;
+            results.push([values?.[0]?.[0]?.[0]?.[0]?.v, values?.[1]?.[1]?.[0]?.[0]?.v, values?.[4]?.[4]?.[0]?.[0]?.v]);
+        });
+        try {
+            get(IFunctionService).registerExecutors(
+                injector.createInstance(Row, 'ROW'),
+                injector.createInstance(Column, 'COLUMN'),
+                injector.createInstance(Indirect, 'INDIRECT'),
+                injector.createInstance(Offset, 'OFFSET')
+            );
+            get(IOtherFormulaManagerService).register({
+                unitId,
+                subUnitId: sheetId,
+                formulaId: 'rule',
+                item: {
+                    f: `=ROW()*100+COLUMN()+${reference}`,
+                    ranges: [
+                        { startRow: 4, endRow: 5, startColumn: 2, endColumn: 3 },
+                        { startRow: 8, endRow: 8, startColumn: 6, endColumn: 6 },
+                    ],
+                },
+            });
+            const config = {
+                formulaData: {},
+                arrayFormulaCellData: {},
+                arrayFormulaRange: {},
+                forceCalculate: false,
+                dirtyNameMap: {},
+                dirtyDefinedNameMap: {},
+                dirtyUnitFeatureMap: {},
+                allUnitData: { [unitId]: sheetData },
+                unitSheetNameMap: { [unitId]: { Sheet1: sheetId } },
+                unitStylesData: {},
+            };
+            await service.execute({
+                ...config,
+                dirtyRanges: [],
+                dirtyUnitOtherFormulaMap: { [unitId]: { [sheetId]: { rule: true } } },
+            });
+            sheetData[sheetId].cellData.setValue(0, 0, { v: 5 });
+            await service.execute({
+                ...config,
+                dirtyRanges: [{ unitId, sheetId, range: { startRow: 0, endRow: 0, startColumn: 0, endColumn: 0 } }],
+                dirtyUnitOtherFormulaMap: {},
+            });
+            expect(results).toEqual([[504, 605, 908], [508, 609, 912]]);
+        } finally {
+            subscription.unsubscribe();
+            univer.dispose();
+        }
+    });
+
+    it.each([false, true])('propagates edits through dynamic references to a rule (volatile precedent: %s)', async (volatile) => {
+        const { univer, get, unitId, sheetId, sheetData } = createIndexedFormulaTestBed();
+        try {
+            const injector = univer.__getInjector();
+            get(IFunctionService).registerExecutors(
+                injector.createInstance(Indirect, 'INDIRECT'),
+                injector.createInstance(Rand, 'RAND')
+            );
+            const cells = sheetData[sheetId].cellData;
+            const source = volatile ? '=A1+0*RAND()' : '=A1';
+            const dependent = '=INDIRECT("C1")*2+1';
+            cells.setValue(0, 2, { f: source, v: 1 });
+            // A volatile precedent forces execution of the dependent even in the rule-only pass.
+            cells.setValue(0, 3, { f: dependent, v: volatile ? 99 : 3 });
+            const range = { startRow: 0, endRow: 0, startColumn: 0, endColumn: 0 };
+            get(IOtherFormulaManagerService).register({
+                unitId,
+                subUnitId: sheetId,
+                formulaId: 'rule',
+                item: { f: '=D1*2', ranges: [range] },
+            });
+            const service = get(ICalculateFormulaService);
+            const results: unknown[] = [];
+            const subscription = service.executionCompleteListener$.subscribe(({ unitOtherData }) => {
+                results.push(unitOtherData[unitId]?.[sheetId]?.rule?.[0]?.[0]?.[0]?.[0]?.v);
+            });
+            const config = {
+                formulaData: { [unitId]: { [sheetId]: { 0: { 2: { f: source }, 3: { f: dependent } } } } },
+                arrayFormulaCellData: {},
+                arrayFormulaRange: {},
+                forceCalculate: false,
+                dirtyNameMap: {},
+                dirtyDefinedNameMap: {},
+                dirtyUnitFeatureMap: {},
+                allUnitData: { [unitId]: sheetData },
+                unitSheetNameMap: { [unitId]: { Sheet1: sheetId } },
+                unitStylesData: {},
+            };
+            try {
+                await service.execute({
+                    ...config,
+                    dirtyRanges: [],
+                    dirtyUnitOtherFormulaMap: { [unitId]: { [sheetId]: { rule: true } } },
+                });
+                cells.setValue(0, 0, { v: 5 });
+                await service.execute({
+                    ...config,
+                    dirtyRanges: [{ unitId, sheetId, range }],
+                    dirtyUnitOtherFormulaMap: {},
+                });
+                expect(results).toEqual([6, 22]);
+            } finally {
+                subscription.unsubscribe();
+            }
+        } finally {
+            univer.dispose();
         }
     });
 
@@ -716,6 +884,57 @@ describe('FormulaDependencyGenerator feature formula dependencies', () => {
 
         expect(astFallbackCount).toBe(1);
         expect(tree.rangeList).toEqual([]);
+    });
+
+    it('resolves bare Unicode sheet references like quoted ones without consuming defined names', async () => {
+        const { univer, get, unitId, sheetId, sheetData } = createIndexedFormulaTestBed();
+        try {
+            const generator = get(IFormulaDependencyGenerator) as FormulaDependencyGenerator;
+            const manager = get(IDependencyManagerService);
+            const formula = '=SUM(明细2!$A$1:$A$3)+SUM(明细2!$B:$B)';
+            const injector = univer.__getInjector();
+            get(IFunctionService).registerExecutors(
+                injector.createInstance(Sum, 'SUM'),
+                injector.createInstance(Sumif, 'SUMIF'),
+                injector.createInstance(Offset, 'OFFSET')
+            );
+            get(IFormulaCurrentConfigService).load({
+                formulaData: { [unitId]: { [sheetId]: { 0: {
+                    2: { f: formula },
+                    3: { f: formula.replaceAll('明细2', '\'明细2\'') },
+                    4: { f: '=明细2!A1+税率' },
+                    5: { f: '=明细2!A1+"明细2!B1"' },
+                    6: { f: '=SUMIF(明细2!A1:A3,1,明细2!B1)' },
+                    7: { f: '=OFFSET(明细2!A1,1,0)' },
+                    8: { f: '=@明细2!A1:A3' },
+                } } } },
+                allUnitData: { [unitId]: { ...sheetData, source: sheetData[sheetId] } },
+                unitSheetNameMap: { [unitId]: { Sheet1: sheetId, 明细2: 'source' } },
+                unitStylesData: {},
+                arrayFormulaCellData: {},
+                arrayFormulaRange: {},
+                forceCalculate: true,
+                dirtyRanges: [],
+                dirtyNameMap: {},
+                dirtyDefinedNameMap: {},
+                dirtyUnitFeatureMap: {},
+                dirtyUnitOtherFormulaMap: {},
+            });
+            const { dependencyTree } = await generator.generatePro(false, false, true);
+            const index = (column: number) => manager.getFormulaDependency(unitId, sheetId, 0, column)!;
+            const ranges = dependencyTree.get(index(2))?.rangeList;
+            expect(ranges).toHaveLength(2);
+            expect(ranges?.every((item) => item.sheetId === 'source')).toBe(true);
+            expect(ranges).toEqual(dependencyTree.get(index(3))?.rangeList);
+            expect(generator.getCachedCalculationNodeData(index(2))).toBeUndefined();
+            expect(generator.getCachedCalculationNodeData(index(4))?.node).toBeDefined();
+            expect(dependencyTree.get(index(5))?.rangeList).toHaveLength(1);
+            expect(dependencyTree.get(index(6))?.hasDynamicDeps).toBe(true);
+            expect(dependencyTree.get(index(7))?.hasDynamicDeps).toBe(true);
+            expect(generator.getCachedCalculationNodeData(index(8))?.node).toBeDefined();
+        } finally {
+            univer.dispose();
+        }
     });
 
     it('preserves reference movement metadata in static dependency ranges', async () => {

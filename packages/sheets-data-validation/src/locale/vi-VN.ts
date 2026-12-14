@@ -85,6 +85,9 @@ const locale: typeof enUS = {
             },
             title: 'Ngày',
         },
+        time: {
+            title: 'Thời gian',
+        },
         textLength: {
             errorMsg: {
                 between: 'Độ dài văn bản phải nằm giữa {0} và {1}',

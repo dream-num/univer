@@ -1384,6 +1384,182 @@ describe('SheetCanvasFloatDomManagerService', () => {
         expect(findFloatDom(canvasFloatDomService, 'range-card')).toBeDefined();
     });
 
+    describe('late chart render object factories', () => {
+        class ChartRect extends Rect { }
+        const createChartRect = ({ key, config }: ISheetFloatDomRenderObjectFactoryContext) => new ChartRect(key, config);
+
+        it('upgrades restored chart placeholders when the renderer registers after the first sheet is visible', () => {
+            const bed = createChartDrawingTestBed(BASE_WORKBOOK_DATA, createAbsoluteChart('late-chart', 'sheet1'));
+            const placeholder = bed.manager.getFloatDomInfo('late-chart')!.rect;
+            const snapshot = bed.save();
+            const selected = bed.render.scene.getTransformerByCreate();
+            selected.setSelectedControl(placeholder);
+            const commands: string[] = [];
+            const subscription = bed.commandService.onCommandExecuted((command) => commands.push(command.id));
+            onTestFinished(() => subscription.dispose());
+            const rebound: Array<ICanvasFloatDomInfo['rect'] | undefined> = [];
+            const renderSubscription = bed.manager.add$.subscribe(({ id }) => rebound.push(bed.manager.getFloatDomInfo(id)?.rect));
+            onTestFinished(() => renderSubscription.unsubscribe());
+
+            const factory = vi.fn(createChartRect);
+            bed.manager.registerRenderObjectFactory(DrawingTypeEnum.DRAWING_CHART, factory);
+
+            // The plugin must finish constructing before it is asked to render an existing chart.
+            expect(factory).not.toHaveBeenCalled();
+            vi.advanceTimersToNextFrame();
+
+            const upgraded = bed.manager.getFloatDomInfo('late-chart')!.rect;
+            expect(upgraded).toBeInstanceOf(ChartRect);
+            expect(upgraded).not.toBe(placeholder);
+            expect(rebound).toEqual([upgraded]);
+            expect(selected.getSelectedObjectMap().get(upgraded.oKey)).toBe(upgraded);
+            expect(bed.render.scene.getObjectIncludeInGroup(upgraded.oKey)).toBe(upgraded);
+            expect(bed.save()).toEqual(snapshot);
+            expect(commands).toEqual([]);
+            expect(factory).toHaveBeenCalledTimes(1);
+
+            bed.manager.registerRenderObjectFactory(DrawingTypeEnum.DRAWING_CHART, factory);
+            vi.advanceTimersToNextFrame();
+            expect(bed.manager.getFloatDomInfo('late-chart')!.rect).toBe(upgraded);
+            expect(factory).toHaveBeenCalledTimes(1);
+        });
+
+        it('preserves chart grouping, order and other selections during late renderer registration', () => {
+            const bed = createChartDrawingTestBed(BASE_WORKBOOK_DATA);
+            const drawing = { ...createAbsoluteChart('grouped-chart', 'sheet1'), groupId: 'chart-group' };
+            bed.commandService.syncExecuteCommand(InsertSheetDrawingCommand.id, {
+                unitId: 'test',
+                drawings: [
+                    {
+                        unitId: 'test',
+                        subUnitId: 'sheet1',
+                        drawingId: 'chart-group',
+                        drawingType: DrawingTypeEnum.DRAWING_GROUP,
+                        transform: { left: 150, top: 120, width: 200, height: 140 },
+                        groupBaseBound: { left: 150, top: 120, width: 200, height: 140 },
+                    },
+                    drawing,
+                    { ...createAbsoluteChart('ordinary-dom', 'sheet1'), drawingType: DrawingTypeEnum.DRAWING_DOM },
+                ],
+            });
+            const rect = bed.manager.getFloatDomInfo('grouped-chart')!.rect;
+            const geometry = rect.toJson();
+            const zIndex = rect.zIndex;
+            const group = rect.parent;
+            const ordinary = bed.manager.getFloatDomInfo('ordinary-dom')!.rect;
+            const transformer = bed.render.scene.getTransformerByCreate();
+            transformer.setSelectedControl(rect);
+            transformer.setSelectedControl(ordinary);
+            const snapshot = bed.save();
+
+            bed.manager.registerRenderObjectFactory(DrawingTypeEnum.DRAWING_CHART, createChartRect);
+            vi.advanceTimersToNextFrame();
+            const next = bed.manager.getFloatDomInfo('grouped-chart')!.rect;
+            expect(next).toBeInstanceOf(ChartRect);
+            expect(next.parent).toBe(group);
+            expect(next.zIndex).toBe(zIndex);
+            expect(next.isInGroup).toBe(true);
+            expect(next.toJson()).toEqual(geometry);
+            expect(bed.manager.getFloatDomInfo('ordinary-dom')!.rect).toBe(ordinary);
+            expect([...transformer.getSelectedObjectMap().values()]).toEqual([group, ordinary]);
+            expect(bed.save()).toEqual(snapshot);
+        });
+
+        it('uses the latest drawing locks and active factory when replacing a chart placeholder', () => {
+            const bed = createChartDrawingTestBed(undefined, createAbsoluteChart());
+            const search = { unitId: 'test', subUnitId: 'chart', drawingId: 'child' };
+            const first = vi.fn(({ key, config }: ISheetFloatDomRenderObjectFactoryContext) => new Rect(key, config));
+            bed.manager.registerRenderObjectFactory(DrawingTypeEnum.DRAWING_CHART, first);
+            bed.manager.registerRenderObjectFactory(DrawingTypeEnum.DRAWING_CHART, ({ key, config }) => {
+                const rect = new ChartRect(key, config);
+                rect.transformerConfig = { ...rect.transformerConfig, moveEnabled: false, resizeEnabled: false };
+                return rect;
+            });
+            bed.commandService.syncExecuteCommand(SetSheetDrawingCommand.id, {
+                unitId: 'test',
+                drawings: [{ ...search, locks: { noChangeAspect: true } }],
+            });
+            vi.advanceTimersToNextFrame();
+            const rect = bed.manager.getFloatDomInfo('child')!.rect;
+            expect(first).not.toHaveBeenCalled();
+            expect(rect).toBeInstanceOf(ChartRect);
+            expect(rect.transformerConfig).toMatchObject({ keepRatio: true, moveEnabled: false, resizeEnabled: false, rotateEnabled: false });
+        });
+
+        it.each(['removed', 'hidden', 'switched', 'disposed'] as const)('does not resurrect a %s chart while renderer registration is pending', (action) => {
+            const bed = createChartDrawingTestBed(TWO_SHEET_WORKBOOK_DATA);
+            bed.commandService.syncExecuteCommand(InsertSheetDrawingCommand.id, { unitId: 'test', drawings: [createAbsoluteChart('late-chart', 'sheet1')] });
+            const factory = vi.fn(createChartRect);
+            bed.manager.registerRenderObjectFactory(DrawingTypeEnum.DRAWING_CHART, factory);
+            if (action === 'removed') {
+                bed.manager.removeFloatDom('late-chart');
+            } else if (action === 'hidden') {
+                bed.commandService.syncExecuteCommand(SetSheetDrawingCommand.id, {
+                    unitId: 'test',
+                    drawings: [{ unitId: 'test', subUnitId: 'sheet1', drawingId: 'late-chart', hidden: true }],
+                });
+            } else if (action === 'switched') {
+                bed.activate('sheet2');
+            } else {
+                bed.manager.dispose();
+            }
+            vi.advanceTimersToNextFrame();
+            expect(factory).not.toHaveBeenCalled();
+            expect(bed.manager.getFloatDomInfo('late-chart')).toBeUndefined();
+            if (action === 'switched') {
+                bed.activate('sheet1');
+                expect(bed.manager.getFloatDomInfo('late-chart')?.rect).toBeInstanceOf(ChartRect);
+                expect(factory).toHaveBeenCalledTimes(1);
+            }
+        });
+
+        it('keeps pending charts when a factory is unregistered before its scheduled frame', () => {
+            const bed = createChartDrawingTestBed(BASE_WORKBOOK_DATA);
+            bed.commandService.syncExecuteCommand(InsertSheetDrawingCommand.id, { unitId: 'test', drawings: [createAbsoluteChart('late-chart', 'sheet1')] });
+            const placeholder = bed.manager.getFloatDomInfo('late-chart')!.rect;
+            const factory = vi.fn(createChartRect);
+            bed.manager.registerRenderObjectFactory(DrawingTypeEnum.DRAWING_CHART, factory).dispose();
+            vi.advanceTimersToNextFrame();
+            expect(factory).not.toHaveBeenCalled();
+            expect(bed.manager.getFloatDomInfo('late-chart')!.rect).toBe(placeholder);
+            bed.manager.registerRenderObjectFactory(DrawingTypeEnum.DRAWING_CHART, factory);
+            vi.advanceTimersToNextFrame();
+            expect(bed.manager.getFloatDomInfo('late-chart')!.rect).toBeInstanceOf(ChartRect);
+        });
+
+        it('leaves range overlays without a backing drawing alone', () => {
+            const bed = createChartDrawingTestBed(BASE_WORKBOOK_DATA);
+            bed.manager.addFloatDomToRange(
+                { startRow: 1, endRow: 2, startColumn: 1, endColumn: 2 },
+                {
+                    componentKey: 'ChartCard',
+                    initPosition: { startX: 0, startY: 0, endX: 0, endY: 0 },
+                    type: DrawingTypeEnum.DRAWING_CHART,
+                },
+                { width: 120, height: 72 },
+                'chart-overlay'
+            );
+            const overlay = bed.manager.getFloatDomInfo('chart-overlay')!.rect;
+            const factory = vi.fn(createChartRect);
+            bed.manager.registerRenderObjectFactory(DrawingTypeEnum.DRAWING_CHART, factory);
+            vi.advanceTimersToNextFrame();
+            expect(bed.manager.getFloatDomInfo('chart-overlay')!.rect).toBe(overlay);
+            expect(factory).not.toHaveBeenCalled();
+        });
+
+        it('does not replace a Rect intentionally returned by a chart factory', () => {
+            const bed = createChartDrawingTestBed(BASE_WORKBOOK_DATA);
+            bed.manager.registerRenderObjectFactory(DrawingTypeEnum.DRAWING_CHART, ({ key, config }) => new Rect(key, config));
+            bed.commandService.syncExecuteCommand(InsertSheetDrawingCommand.id, { unitId: 'test', drawings: [createAbsoluteChart('dom-chart', 'sheet1')] });
+            const rect = bed.manager.getFloatDomInfo('dom-chart')!.rect;
+            const nextFactory = vi.fn(({ key, config }: ISheetFloatDomRenderObjectFactoryContext) => new Rect(key, config));
+            bed.manager.registerRenderObjectFactory(DrawingTypeEnum.DRAWING_CHART, nextFactory);
+            vi.advanceTimersToNextFrame();
+            expect(bed.manager.getFloatDomInfo('dom-chart')!.rect).toBe(rect);
+            expect(nextFactory).not.toHaveBeenCalled();
+        });
+    });
+
     it('uses the registered render object factory for chart float dom rects without affecting normal float doms', () => {
         const fixture = setup();
         disposables.push(fixture);

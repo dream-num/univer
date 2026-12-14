@@ -14,12 +14,11 @@
  * limitations under the License.
  */
 
-import type { IUniverInstanceService } from '@univerjs/core';
-import type { IRenderManagerService } from '@univerjs/engine-render';
+import type { IAccessor } from '@univerjs/core';
 import type { IShortcutItem } from '@univerjs/ui';
-import { UniverInstanceType } from '@univerjs/core';
+import { IUniverInstanceService, UniverInstanceType } from '@univerjs/core';
 import { DocSkeletonManagerService } from '@univerjs/docs';
-import { DocumentEditArea } from '@univerjs/engine-render';
+import { DocumentEditArea, IRenderManagerService, withCurrentTypeOfRenderer } from '@univerjs/engine-render';
 import { KeyCode, MetaKeys } from '@univerjs/ui';
 import { EnterCommand } from '../commands/commands/auto-format.command';
 import { BreakLineCommand } from '../commands/commands/break-line.command';
@@ -51,7 +50,7 @@ export const DeleteRightShortcut: IShortcutItem = {
     binding: KeyCode.DELETE,
 };
 
-export function createCloseHeaderFooterShortcut(instances: IUniverInstanceService, renders: IRenderManagerService): IShortcutItem {
+export function createCloseHeaderFooterShortcut(accessor: IAccessor): IShortcutItem {
     return {
         id: CloseHeaderFooterCommand.id,
         binding: KeyCode.ESC,
@@ -60,10 +59,14 @@ export function createCloseHeaderFooterShortcut(instances: IUniverInstanceServic
             // Leave it available to an open sidebar while the caret is in the body.
             if (!whenDocAndEditorFocused(context)) return false;
 
-            const doc = instances.getCurrentUnitOfType(UniverInstanceType.UNIVER_DOC);
-            if (!doc) return false;
-
-            const area = renders.getRenderUnitById(doc.getUnitId())?.with(DocSkeletonManagerService)?.getViewModel()?.getEditArea();
+            // Formula editors also register Docs shortcuts without a document renderer.
+            const skeleton = withCurrentTypeOfRenderer(
+                UniverInstanceType.UNIVER_DOC,
+                DocSkeletonManagerService,
+                accessor.get(IUniverInstanceService),
+                accessor.get(IRenderManagerService)
+            );
+            const area = skeleton?.getViewModel()?.getEditArea();
             return area === DocumentEditArea.HEADER || area === DocumentEditArea.FOOTER;
         },
     };

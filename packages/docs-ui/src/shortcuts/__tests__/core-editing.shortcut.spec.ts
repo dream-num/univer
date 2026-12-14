@@ -14,9 +14,9 @@
  * limitations under the License.
  */
 
-import { FOCUSING_DOC, FOCUSING_UNIVER_EDITOR, IContextService, IUniverInstanceService, LocaleService, LocaleType } from '@univerjs/core';
+import { FOCUSING_DOC, FOCUSING_UNIVER_EDITOR, IContextService, LocaleService, LocaleType } from '@univerjs/core';
 import { DocSkeletonManagerService } from '@univerjs/docs';
-import { DocumentEditArea, IRenderManagerService } from '@univerjs/engine-render';
+import { DocumentEditArea } from '@univerjs/engine-render';
 import {
     ComponentManager,
     ContextMenuHostService,
@@ -73,7 +73,7 @@ describe('docs core editing shortcuts', () => {
             context.setContextValue(FOCUSING_DOC, true);
             context.setContextValue(FOCUSING_UNIVER_EDITOR, true);
             const shortcuts = injector.get(IShortcutService);
-            shortcuts.registerShortcut(createCloseHeaderFooterShortcut(injector.get(IUniverInstanceService), injector.get(IRenderManagerService)));
+            shortcuts.registerShortcut(createCloseHeaderFooterShortcut(injector));
             const sidebar = injector.get(ISidebarService);
             const viewModel = injector.get(DocSkeletonManagerService).getViewModel();
             const escape = (isComposing = false) => injector.createInstance(KeyboardEvent, 'keydown', {

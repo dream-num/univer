@@ -454,7 +454,7 @@ export class UniverDocsUIPlugin extends Plugin {
             DeleteLineStartShortcut,
             DeleteLineEndShortcut,
             DeleteRightShortcut,
-            createCloseHeaderFooterShortcut(this._injector.get(IUniverInstanceService), this._renderManagerSrv),
+            createCloseHeaderFooterShortcut(this._injector),
             BreakLineShortcut,
             SoftBreakLineShortcut,
             ShiftTabShortCut,

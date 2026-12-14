@@ -57,7 +57,7 @@ describe('DocThreadCommentSelectionController', () => {
 
     afterEach(() => univer.dispose());
 
-    it('follows the innermost comment without opening the sidebar until explicitly requested', async () => {
+    it('opens the innermost comment without requesting focus when the caret enters its range', async () => {
         const data = createDocData([]);
         data.body!.customDecorations = [
             { id: 'outer', type: CustomDecorationType.COMMENT, startIndex: 0, endIndex: 10 },
@@ -70,9 +70,14 @@ describe('DocThreadCommentSelectionController', () => {
         await moveCaret(1);
 
         expect(panelService.activeCommentId?.commentId).toBe('newest');
-        expect(get(ISidebarService).visible).toBe(false);
+        const sidebar = get(ISidebarService);
+        expect(sidebar.visible).toBe(true);
+        expect(sidebar.options.autoFocus).toBe(false);
+
+        sidebar.close();
         await commands.executeCommand(ShowCommentPanelOperation.id);
-        expect(get(ISidebarService).visible).toBe(true);
+        expect(sidebar.visible).toBe(true);
+        expect(sidebar.options.autoFocus).not.toBe(false);
     });
 
     it('clears the active comment when the caret moves outside its range', async () => {

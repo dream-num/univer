@@ -93,6 +93,38 @@ describe('Sidebar', () => {
         rendered.dispose();
     });
 
+    it('keeps the editor focused throughout a selection-triggered sidebar opening', () => {
+        let blurCount = 0;
+        const rendered = renderWithDependencies(
+            <>
+                <input aria-label="Editor" onBlur={() => { blurCount += 1; }} />
+                <Sidebar />
+            </>
+        );
+        const sidebarService = rendered.injector.get(ISidebarService);
+        const editor = screen.getByRole('textbox', { name: 'Editor' });
+        editor.focus();
+
+        act(() => {
+            sidebarService.open({
+                id: 'inspector',
+                autoFocus: false,
+                header: { title: <span>Inspector</span> },
+                children: { title: <span>Selection details</span> },
+            });
+        });
+
+        const closeButton = screen.getByRole('button', { name: 'Close sidebar' });
+        expect(document.activeElement).toBe(editor);
+        expect(blurCount).toBe(0);
+
+        closeButton.focus();
+        fireEvent.keyDown(closeButton, { key: 'Escape' });
+        expect(sidebarService.visible).toBe(false);
+        expect(document.activeElement).toBe(editor);
+        rendered.dispose();
+    });
+
     it('restores the opener and removes closed content from keyboard navigation', () => {
         const rendered = renderWithDependencies(
             <>

@@ -30,6 +30,8 @@ import { DocThreadCommentService } from '../../services/doc-thread-comment.servi
 
 export interface IShowCommentPanelOperationParams {
     activeComment: ActiveCommentInfo;
+    /** Disable initial sidebar focus when the caret enters a comment range during editing. */
+    autoFocus?: boolean;
 }
 
 export const ShowCommentPanelOperation: ICommand<IShowCommentPanelOperationParams> = {
@@ -41,6 +43,7 @@ export const ShowCommentPanelOperation: ICommand<IShowCommentPanelOperationParam
 
         if (!panelService.panelVisible || sidebarService.options.children?.label !== DOCS_THREAD_COMMENT_PANEL) {
             sidebarService.open({
+                autoFocus: params?.autoFocus,
                 header: { title: 'docs-thread-comment-ui.panel.title' },
                 children: { label: DOCS_THREAD_COMMENT_PANEL },
                 width: 320,

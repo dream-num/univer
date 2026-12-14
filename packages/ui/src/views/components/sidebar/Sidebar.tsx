@@ -37,6 +37,12 @@ export interface ISidebarMethodOptions {
 
     width?: number | string;
 
+    /**
+     * Focus the close button when the desktop sidebar opens. Defaults to true.
+     * Set to false for panels that follow the editor selection so typing can continue uninterrupted.
+     */
+    autoFocus?: boolean;
+
     onClose?: (id?: string) => void;
     onOpen?: () => void;
 }
@@ -96,7 +102,9 @@ export function Sidebar() {
             ) {
                 returnFocusElementRef.current = activeElement;
             }
-            closeButtonRef.current?.focus();
+            if (options?.autoFocus !== false) {
+                closeButtonRef.current?.focus();
+            }
         } else if (!isVisible && wasVisibleRef.current) {
             const activeElement = document.activeElement;
             const shouldRestoreFocus = activeElement === document.body || !!sidebarRef.current?.contains(activeElement);
@@ -109,7 +117,7 @@ export function Sidebar() {
 
         wasVisibleRef.current = isVisible;
         previousSidebarIdRef.current = options?.id;
-    }, [options?.id, options?.visible]);
+    }, [options?.id, options?.visible, options?.autoFocus]);
 
     // ESC key to close sidebar
     useEffect(() => {

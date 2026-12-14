@@ -43,6 +43,7 @@ import {
     JSONX,
     matchesDocumentReviewFilter,
     projectRemovedTableCell,
+    projectRemovedTableRows,
     restoreFormatActions,
     TextDecoration,
     TextX,
@@ -243,7 +244,8 @@ export function projectDocumentRevisionSnapshot(model: DocumentDataModel): { doc
             const positions = (positionsById.get(id) ?? getTableFormatPositions(body, id))?.rows;
             const table = tables[id];
             if (!positions || !table) continue;
-            const rows = table.tableRows.filter((_row, i) => !anchors.has(positions[i]?.start));
+            const removed = new Set(positions.flatMap((row, i) => anchors.has(row.start) ? [i] : []));
+            const rows = projectRemovedTableRows(table, removed) ?? table.tableRows.filter((_, i) => !removed.has(i));
             tables = { ...tables };
             if (rows.length) tables[id] = { ...table, tableRows: rows };
             else delete tables[id];

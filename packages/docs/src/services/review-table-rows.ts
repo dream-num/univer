@@ -34,6 +34,7 @@ import {
     JSONX,
     PRESERVE_INSERTED_PARAGRAPH_IDS,
     projectRemovedTableCell,
+    projectRemovedTableRows,
     TextX,
     TextXActionType,
     DataStreamTreeTokenType as Token,
@@ -110,6 +111,70 @@ function getNewTableRows(edit: TextXAction[], table: ITable, story: IDocumentBod
     return { starts, marks, trailingParagraphId };
 }
 
+function isMergeMarker(path: (string | number)[], prefix: string[]): boolean {
+    const [id, rows, row, cells, cell, key] = path.slice(prefix.length);
+    return path.length === prefix.length + 6 && prefix.every((value, i) => path[i] === value) &&
+        typeof id === 'string' && rows === 'tableRows' && typeof row === 'number' && cells === 'tableCells' &&
+        typeof cell === 'number' && (key === 'rowSpan' || key === 'columnSpan');
+}
+
+// Derive span changes from the original grid. Never take an arbitrary
+// property change from the submitted operation into a suggestion.
+function getRowInsertionPlan(table: ITable, path: string[], first: number, count: number) {
+    const adjacent = [table.tableRows[first - 1], table.tableRows[first]].filter(Boolean);
+    if (table.tableRows.some((row) => row.tableCells.length !== table.tableColumns.length)) {
+        // A compact Word row carries its own horizontal spans.
+        if (table.tableRows.some((r, i) => i < first && r.tableCells.some((c) => i + (c.rowSpan ?? 1) > first))) return;
+        return { adjacent, metadata: null };
+    }
+    const covered = new Set<number>();
+    const json = JSONX.getInstance();
+    let metadata: JSONXActions = null;
+    for (let i = 0; i < first; i++) {
+        for (const [column, cell] of table.tableRows[i].tableCells.entries()) {
+            const height = cell.rowSpan ?? 1;
+            if (i + height <= first) continue;
+            const width = cell.columnSpan ?? 1;
+            if (!Number.isSafeInteger(height) || !Number.isSafeInteger(width) || width < 1 ||
+                i + height > table.tableRows.length || column + width > table.tableColumns.length) {
+                return;
+            }
+            for (let x = column; x < column + width; x++) {
+                const next = table.tableRows[first].tableCells[x];
+                if (covered.has(x) || next.rowSpan !== 0 || next.columnSpan !== 0) return;
+                covered.add(x);
+            }
+            const key = [...path, 'tableRows', i, 'tableCells', column, 'rowSpan'];
+            metadata = JSONX.compose(metadata, json.replaceOp(key, height, height + count));
+        }
+    }
+    // Horizontal merges end at the row boundary. Only a merge crossing
+    // the insertion point owns cells in the newly inserted row.
+    const templates = adjacent.map((row) => ({
+        ...row,
+        tableCells: row.tableCells.map((cell, column) => {
+            const copy = { ...cell };
+            delete copy.rowSpan;
+            delete copy.columnSpan;
+            return covered.has(column) ? { ...copy, rowSpan: 0, columnSpan: 0 } : copy;
+        }),
+    }));
+    return { adjacent: templates, metadata };
+}
+
+function isValidInsertedRow(row: ITableRow, columns: number): boolean {
+    if (row.tableCells.some((cell) => 'docxVerticalMerge' in cell)) return false;
+    // Native rows have already been checked against the computed merge grid.
+    if (row.tableCells.length === columns) return true;
+    let width = 0;
+    for (const cell of row.tableCells) {
+        const span = cell.columnSpan ?? 1;
+        if (!Number.isSafeInteger(span) || span < 1 || (cell.rowSpan ?? 1) !== 1) return false;
+        width += span;
+    }
+    return width === columns;
+}
+
 /** The table ribbon inserts complete rows with one TextX edit and corresponding row sources. */
 export function getInsertedTableRows(document: DocumentDataModel, segmentId: string, actions: JSONXActions) {
     const snapshot = document.getSnapshot();
@@ -132,6 +197,7 @@ export function getInsertedTableRows(document: DocumentDataModel, segmentId: str
             return;
         }
         const [id, key, index] = path.slice(tablePath.length);
+        if (isMergeMarker(path, tablePath)) return;
         if (path.length === tablePath.length + 1 && tablePath.every((k, i) => path[i] === k) &&
             typeof id === 'string' && !created && !inserted.size && !tables?.[id] && component.i && Object.keys(component).length === 1) {
             tableId = id;
@@ -162,19 +228,18 @@ export function getInsertedTableRows(document: DocumentDataModel, segmentId: str
     const first = Math.min(...inserted.keys());
     if (first > rows.length) return;
     const position = first === rows.length ? rows[first - 1].end : rows[first].start;
-    const adjacent = [table.tableRows[first - 1], table.tableRows[first]].filter(Boolean);
+    const plan = getRowInsertionPlan(table, [...tablePath, tableId], first, inserted.size);
+    if (!plan) return;
     // Imported horizontal merges can represent several grid columns with one
     // physical cell. The body must contain one empty cell per physical cell.
     const cellCount = inserted.get(first)?.tableCells?.length;
     if (!cellCount) return;
     const json = JSONX.getInstance();
-    let metadata: JSONXActions = null;
+    let metadata = plan.metadata;
     for (let index = first; index < first + inserted.size; index++) {
         const row = inserted.get(index);
-        if (!row || !adjacent.some((r) => Tools.diffValue(r, row)) || row.tableCells.length !== cellCount ||
-            row.tableCells.some((c) => !Number.isSafeInteger(c.columnSpan ?? 1) || (c.columnSpan ?? 1) < 1 ||
-                (c.rowSpan ?? 1) !== 1 || 'docxVerticalMerge' in c) ||
-            row.tableCells.reduce((width, cell) => width + (cell.columnSpan ?? 1), 0) !== table.tableColumns.length) {
+        if (!row || !plan.adjacent.some((r) => Tools.diffValue(r, row)) || row.tableCells.length !== cellCount ||
+            !isValidInsertedRow(row, table.tableColumns.length)) {
             return;
         }
         metadata = JSONX.compose(metadata, json.insertOp([...tablePath, tableId, 'tableRows', index], row));
@@ -236,6 +301,25 @@ export function removeRevisedRows(document: DocumentDataModel, segmentId: string
         if (indexes.length === rows.length) {
             result = JSONX.compose(result, json.removeOp(path, table));
         } else {
+            const removed = new Set(indexes);
+            const retained = projectRemovedTableRows(table, removed);
+            if (!retained) throw new Error('The selection crosses an unsupported merged cell.');
+            let next = 0;
+            for (const [rowIndex, row] of table.tableRows.entries()) {
+                if (removed.has(rowIndex)) continue;
+                const target = retained[next++];
+                if (row === target) continue;
+                for (const [column, cell] of row.tableCells.entries()) {
+                    const updated = target.tableCells[column];
+                    if (cell === updated) continue;
+                    for (const key of ['rowSpan', 'columnSpan'] as const) {
+                        if (cell[key] === updated[key]) continue;
+                        const field = [...path, 'tableRows', rowIndex, 'tableCells', column, key];
+                        const op = cell[key] === undefined ? json.insertOp(field, updated[key]) : json.replaceOp(field, cell[key], updated[key]);
+                        result = JSONX.compose(result, op);
+                    }
+                }
+            }
             for (const i of indexes) result = JSONX.compose(result, json.removeOp([...path, 'tableRows', i], table.tableRows[i]));
         }
     }
@@ -311,16 +395,19 @@ export function deletedRowRequest(document: DocumentDataModel, segmentId: string
             edit = component.e;
             return;
         }
-        if (!prefix.every((key, i) => path[i] === key) || Object.keys(component).length !== 1 || !('r' in component)) {
-            valid = false;
-            return;
-        }
         const [id, key, index] = path.slice(prefix.length);
         if (typeof id !== 'string' || (tableId !== undefined && id !== tableId) || !tables || !Object.prototype.hasOwnProperty.call(tables, id)) {
             valid = false;
             return;
         }
         tableId = id;
+        // Direct deletion also changes the merge owner. A proposal retains
+        // the entire grid and recomputes those markers only on acceptance.
+        if (isMergeMarker(path, prefix)) return;
+        if (!prefix.every((key, i) => path[i] === key) || Object.keys(component).length !== 1 || !('r' in component)) {
+            valid = false;
+            return;
+        }
         if (path.length === prefix.length + 1) whole = true;
         else if (key === 'tableRows' && path.length === prefix.length + 3 && typeof index === 'number') positions.push(index);
         else valid = false;
@@ -350,14 +437,8 @@ export function trackDeletedRows(document: DocumentDataModel, segmentId: string,
     if (Object.values(body.revisions ?? {}).some((r) => 'tableRow' in r && r.tableRow?.tableId === tableId && r.spans.some((a) => selected.has(a.start)))) {
         throw new Error('Review the pending row operation first.');
     }
-    for (let i = 0; i < source.tableRows.length; i++) {
-        for (const cell of source.tableRows[i].tableCells) {
-            const end = i + (cell.rowSpan ?? 1);
-            if (end > i + 1 && ((i < first && end > first) || (i < first + starts.length && end > first + starts.length))) {
-                throw new Error('The selection crosses a vertically merged cell.');
-            }
-        }
-    }
+    const removed = new Set(starts.map((_, index) => first + index));
+    if (!projectRemovedTableRows(source, removed)) throw new Error('The selection crosses an unsupported merged cell.');
     const revision: IDocumentDeletedTableRowRevision = {
         kind: 'deleteTableRow',
         author,

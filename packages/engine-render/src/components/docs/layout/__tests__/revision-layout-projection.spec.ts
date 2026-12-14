@@ -23,6 +23,7 @@ import {
     SpacingRule,
     TextX,
     ThemeService,
+    DataStreamTreeTokenType as Token,
 } from '@univerjs/core';
 import { describe, expect, it, onTestFinished, vi } from 'vitest';
 import { PageLayoutType } from '../../../../basics/i-document-skeleton-cached';
@@ -41,6 +42,39 @@ import {
     setDocumentReviewView,
     setDocumentRevisionAppearance,
 } from '../revision-layout-projection';
+
+it.each(['original', 'current'] as const)('projects merged rows and their text together in %s without changing the document', (view) => {
+    const cell = (text: string) => `${Token.TABLE_CELL_START}${text}\r\n${Token.TABLE_CELL_END}`;
+    const row = (text: string) => Token.TABLE_ROW_START + cell('') + cell(text) + Token.TABLE_ROW_END;
+    const table = Token.TABLE_START + row('A') + row('B') + row('C') + Token.TABLE_END;
+    const start = view === 'current' ? 1 : 1 + row('A').length;
+    const dataStream = `${table}\r\n`;
+    const { dataModel } = createParagraphLayoutTestBed('', {
+        body: {
+            dataStream,
+            paragraphs: Array.from(dataStream.matchAll(/\r/g), (m, i) => ({ startIndex: m.index!, paragraphId: `p${i}` })),
+            sectionBreaks: Array.from(dataStream.matchAll(/\n/g), (m, i) => ({ startIndex: m.index!, sectionId: `s${i}` })),
+            tables: [{ tableId: 't', startIndex: 0, endIndex: table.length }],
+            revisions: { row: {
+                kind: view === 'current' ? 'deleteTableRow' : 'insert',
+                tableRow: { tableId: 't' },
+                author: { name: 'Alice' },
+                spans: [{ start, end: start + 1 }],
+            } },
+        },
+        tableSource: { t: {
+            tableId: 't',
+            tableColumns: [{}, {}],
+            tableRows: [0, 1, 2].map((i) => ({ tableCells: [{ rowSpan: i ? 0 : 3, columnSpan: i ? 0 : 1 }, {}] })),
+        } },
+    });
+    setDocumentReviewView(dataModel, view);
+    const projected = projectDocumentRevisionSnapshot(dataModel)!.document;
+    expect(projected.tableSource!.t.tableRows.map((r) => r.tableCells[0].rowSpan)).toEqual([2, 0]);
+    expect(projected.body!.dataStream).toBe(dataStream.replace(row(view === 'current' ? 'A' : 'B'), ''));
+    expect(dataModel.getBody()!.dataStream).toBe(dataStream);
+    expect(dataModel.getSnapshot().tableSource!.t.tableRows[0].tableCells[0].rowSpan).toBe(3);
+});
 
 it('maps inline deletions before and on terminators like the rich text projection', () => {
     const author = { name: 'Ada' };

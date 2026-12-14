@@ -17,6 +17,7 @@
 import type {
     DocumentDataModel,
     ICommand,
+    IDocumentBody,
     IMutationInfo,
     JSONXActions,
     SectionHeaderFooterKind,
@@ -50,6 +51,12 @@ export interface ISetSectionHeaderFooterLinkCommandParams {
     linkedToPrevious: boolean;
     /** Stable id to use when unlinking. Generated automatically when omitted. */
     segmentId?: string;
+}
+
+/** Word replaces a different, unmarked story directly, even while tracking changes. */
+export function isDirectHeaderFooterReplacement(current?: IDocumentBody, previous?: IDocumentBody): boolean {
+    return !!current && !!previous && !Tools.diffValue(current, previous) &&
+        !Object.keys(current.revisions ?? {}).length && !Object.keys(previous.revisions ?? {}).length;
 }
 
 export const SetSectionHeaderFooterLinkCommand: ICommand<ISetSectionHeaderFooterLinkCommandParams> = {
@@ -93,9 +100,7 @@ export const SetSectionHeaderFooterLinkCommand: ICommand<ISetSectionHeaderFooter
             const previousId = resolveSectionHeaderFooterReference(snapshot.documentStyle, sections, sectionIndex - 1, key).segmentId;
             const current = currentId ? stories?.[currentId]?.body : undefined;
             const previous = previousId ? stories?.[previousId]?.body : undefined;
-            if (current && previous && !Tools.diffValue(current, previous) &&
-                !Object.keys(current.revisions ?? {}).length && !Object.keys(previous.revisions ?? {}).length) {
-                // Word replaces the independent story without creating a reviewable deletion.
+            if (isDirectHeaderFooterReplacement(current, previous)) {
                 if (!getDocumentPermissionValue(accessor.get(IPermissionService), params.unitId, params.unitId, UnitAction.Edit)) return false;
                 directLink = true;
             }

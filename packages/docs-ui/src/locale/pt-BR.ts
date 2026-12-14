@@ -206,6 +206,7 @@ const locale: typeof enUS = {
 
             linkToPrevious: 'Vincular ao anterior',
             confirmLinkToPrevious: 'Substituir este cabeçalho ou rodapé pelo da seção anterior?',
+            confirmDirectLink: '{0} A substituição será imediata, não será registrada e não poderá ser rejeitada na revisão.',
             header: 'Cabeçalho',
             footer: 'Rodapé',
             panel: 'Configurações de cabeçalho e rodapé',

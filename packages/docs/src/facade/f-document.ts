@@ -288,12 +288,21 @@ export class FDocument extends FBaseInitialable {
                 changes.push(this._trackedChangeHandle(body, segmentId, members, content, seenRevision));
             }
         }
-        const decideAll = (decision: 'accept' | 'reject'): IFDocumentReviewResult[] =>
-            decideDocumentRevisionCollection(this._documentDataModel, this._commandService, targets, decision, seenRevision);
+        const decideAll = (decision: 'accept' | 'reject'): IFDocumentReviewResult[] => {
+            if (!this._ownsReviewHandles()) {
+                return targets.map(({ revisionId }) => ({ revisionId, success: false, error: 'Refresh the document before reviewing it.' }));
+            }
+            return decideDocumentRevisionCollection(this._documentDataModel, this._commandService, targets, decision, seenRevision);
+        };
         return Object.freeze(Object.defineProperties(changes, {
             acceptAll: { value: () => decideAll('accept') },
             rejectAll: { value: () => decideAll('reject') },
         })) as IFDocumentTrackedChanges;
+    }
+
+    private _ownsReviewHandles(): boolean {
+        // Commands look up their target by ID. A reopened document can reuse both the ID and revision numbers.
+        return this._univerInstanceService.getUnit<DocumentDataModel>(this.id) === this._documentDataModel;
     }
 
     /** Read and decide one exact source revision, including a marker with no separate review card. */
@@ -331,6 +340,7 @@ export class FDocument extends FBaseInitialable {
             if (sourceSpans.length) displayed.sourceSpans = sourceSpans;
         }
         const decide = (decision: 'accept' | 'reject'): boolean => {
+            if (!this._ownsReviewHandles()) throw new Error('Refresh the document before reviewing it.');
             const latest = this._documentDataModel.getSelfOrHeaderFooterModel(segmentId)?.getBody();
             if (latest) {
                 const pending = members.filter((id) => latest.revisions?.[id]);

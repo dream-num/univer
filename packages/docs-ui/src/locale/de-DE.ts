@@ -206,6 +206,7 @@ const locale: typeof enUS = {
 
             linkToPrevious: 'Mit vorheriger verknüpfen',
             confirmLinkToPrevious: 'Diese Kopf- oder Fußzeile durch die des vorherigen Abschnitts ersetzen?',
+            confirmDirectLink: '{0} Die Ersetzung erfolgt sofort, wird nicht nachverfolgt und kann bei der Überprüfung nicht abgelehnt werden.',
             header: 'Kopfzeile',
             footer: 'Fußzeile',
             panel: 'Kopf- und Fußzeileneinstellungen',

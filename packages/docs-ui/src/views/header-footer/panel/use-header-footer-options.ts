@@ -29,7 +29,13 @@ import {
     Tools,
     UniverInstanceType,
 } from '@univerjs/core';
-import { DocSkeletonManagerService, RichTextEditingMutation, SetSectionHeaderFooterLinkCommand } from '@univerjs/docs';
+import {
+    DocReviewService,
+    DocSkeletonManagerService,
+    isDirectHeaderFooterReplacement,
+    RichTextEditingMutation,
+    SetSectionHeaderFooterLinkCommand,
+} from '@univerjs/docs';
 import { DocumentEditArea, IRenderManagerService } from '@univerjs/engine-render';
 import { ILayoutService, useDependency } from '@univerjs/ui';
 import { useEffect, useReducer, useRef } from 'react';
@@ -85,6 +91,7 @@ export function useHeaderFooterOptions(unitId: string) {
 
     const layoutService = useDependency(ILayoutService);
     const confirmService = useDependency(IConfirmService);
+    const review = useDependency(DocReviewService);
     const localeService = useDependency(LocaleService);
 
     const docSelectionRenderService = renderManagerService.getRenderUnitById(unitId)!.with(DocSelectionRenderService)!;
@@ -260,6 +267,8 @@ export function useHeaderFooterOptions(unitId: string) {
             key
         ).segmentId;
         const resources = kind === 'header' ? docDataModel.getSnapshot().headers : docDataModel.getSnapshot().footers;
+        const current = currentSegmentId ? resources?.[currentSegmentId] : undefined;
+        const previous = previousSegmentId ? resources?.[previousSegmentId] : undefined;
         return {
             sectionId: context.sectionId,
             previousSectionId: context.sections[context.sectionIndex - 1].sectionId,
@@ -267,8 +276,9 @@ export function useHeaderFooterOptions(unitId: string) {
             variant: currentVariant,
             currentSegmentId,
             previousSegmentId,
-            current: currentSegmentId ? resources?.[currentSegmentId] : undefined,
-            previous: previousSegmentId ? resources?.[previousSegmentId] : undefined,
+            current,
+            previous,
+            writeMode: review.getWriteMode(docDataModel),
         };
     };
 
@@ -279,10 +289,14 @@ export function useHeaderFooterOptions(unitId: string) {
             // The dialog only authorizes replacing the stories that were shown when it opened.
             const pending = Tools.deepClone(target);
             pendingLinkRef.current = pending;
+            const direct = pending.writeMode === 'suggest' && isDirectHeaderFooterReplacement(pending.current?.body, pending.previous?.body);
+            const question = localeService.t<LocaleKey>('docs-ui.headerFooter.confirmLinkToPrevious');
             const confirmed = await confirmService.confirm({
                 id: 'doc.confirm.link-header-footer',
                 title: { title: localeService.t<LocaleKey>('docs-ui.headerFooter.linkToPrevious') },
-                children: { title: localeService.t<LocaleKey>('docs-ui.headerFooter.confirmLinkToPrevious') },
+                children: {
+                    title: direct ? localeService.t<LocaleKey>('docs-ui.headerFooter.confirmDirectLink', question) : question,
+                },
             });
             if (pendingLinkRef.current !== pending) return;
             pendingLinkRef.current = undefined;

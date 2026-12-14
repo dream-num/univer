@@ -206,6 +206,7 @@ const locale: typeof enUS = {
 
             linkToPrevious: 'Połącz z poprzednim',
             confirmLinkToPrevious: 'Zastąpić ten nagłówek lub stopkę zawartością z poprzedniej sekcji?',
+            confirmDirectLink: '{0} Zamiana nastąpi od razu. Nie będzie śledzona i nie będzie można jej odrzucić podczas recenzji.',
             header: 'Nagłówek',
             footer: 'Stopka',
             panel: 'Ustawienia nagłówka i stopki',

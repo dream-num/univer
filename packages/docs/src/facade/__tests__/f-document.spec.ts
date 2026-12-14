@@ -1279,6 +1279,36 @@ describe('FDocument review and resource lifecycle', () => {
         expect(doc.save().body?.revisions).toBeUndefined();
     });
 
+    it('invalidates single and bulk review handles when a document reopens under the same ID', async () => {
+        const bed = createTestBed(createDocumentData('reopened-revision', { dataStream: '\r\n' }));
+        univer = bed.univer;
+        const api = bed.univerAPI;
+        const users = bed.get(UserManagerService);
+        users.setCurrentUser({ ...users.getCurrentUser(), userID: 'writer', name: 'Writer' });
+        const original = api.getActiveDocument()!;
+        await original.getPermission().setPoint(UnitAction.SuggestChanges, true);
+        original.setWriteMode('suggest');
+        expect(original.insertText(0, 'Alpha')).toBe(true);
+        const cards = original.getAllTrackedChanges();
+        const id = cards[0].revisionId;
+        const handle = original.getTrackedChangeById(id)!;
+        const saved = original.save();
+        api.disposeUnit(saved.id);
+        const reopened = api.createDocument(saved);
+        await reopened.getPermission().setPoint(UnitAction.SuggestChanges, true);
+        await reopened.getPermission().setPoint(UnitAction.ReviewChanges, true);
+        reopened.setWriteMode('suggest');
+        expect(reopened.getTextRange(1, 2).setText('')).toBe(true);
+        expect(() => handle.reject()).toThrow('Refresh');
+        expect(() => cards[0].accept()).toThrow('Refresh');
+        const stale = [{ revisionId: id, success: false, error: expect.stringContaining('Refresh') }];
+        expect(cards.acceptAll()).toEqual(stale);
+        expect(cards.rejectAll()).toEqual(stale);
+        expect(reopened.getBody().dataStream).toBe('Apha\r\n');
+        expect(reopened.save().review?.decisions?.[id]).toBeUndefined();
+        expect(reopened.getTrackedChangeById(id)!.accept()).toBe(true);
+    });
+
     it.each(['accept', 'reject'] as const)('can %s successive IME commits and Latin keystrokes as one insertion', async (decision) => {
         const bed = createTestBed(createDocumentData('continuous-typing', { dataStream: 'X\r\n' }));
         univer = bed.univer;

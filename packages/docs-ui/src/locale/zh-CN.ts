@@ -206,6 +206,7 @@ const locale: typeof enUS = {
 
             linkToPrevious: '链接到上一节',
             confirmLinkToPrevious: '用上一节的页眉或页脚替换本节的内容吗？',
+            confirmDirectLink: '{0} 本次替换会直接生效，不会生成修订，之后无法在审阅中拒绝。',
             header: '页眉',
             footer: '页脚',
             panel: '页眉页脚设置',

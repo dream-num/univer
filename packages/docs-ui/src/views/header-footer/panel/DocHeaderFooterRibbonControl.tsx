@@ -15,7 +15,6 @@
  */
 
 import type { DocumentDataModel } from '@univerjs/core';
-import type { LocaleKey } from '../../../locale/types';
 import {
     BooleanNumber,
     ICommandService,
@@ -30,6 +29,7 @@ import { DocumentEditArea, IRenderManagerService } from '@univerjs/engine-render
 import { UnitAction } from '@univerjs/protocol';
 import { useDependency, useObservable } from '@univerjs/ui';
 import { useEffect, useRef, useState } from 'react';
+import type { LocaleKey } from '../../../locale/types';
 import { OpenHeaderFooterPanelCommand } from '../../../commands/commands/doc-header-footer.command';
 import { DocHeaderFooterFields } from './DocHeaderFooterFields';
 import { useHeaderFooterOptions } from './use-header-footer-options';
@@ -60,27 +60,35 @@ export function DocHeaderFooterRibbonControl(props: IHeaderFooterRibbonControlPr
     if (!document) {
         return null;
     }
-    const content = <HeaderFooterRibbonControl key={document.getUnitId()} {...props} unitId={document.getUnitId()} />;
     return (
         <div
             ref={containerRef}
             data-u-command={OpenHeaderFooterPanelCommand.id}
             className="univer-flex univer-items-center univer-whitespace-nowrap"
         >
-            {compact && kind !== 'insertion'
-                ? (
-                    <DropdownMenu items={[{ type: 'custom', className: 'univer-p-2', children: content }]}>
-                        <Button data-u-command={OpenHeaderFooterPanelCommand.id} size="small" variant="text" onMouseDown={(event) => event.preventDefault()}>
-                            {localeService.t<LocaleKey>(`docs-ui.headerFooter.${kind}`)}
-                        </Button>
-                    </DropdownMenu>
-                )
-                : content}
+            <HeaderFooterRibbonControl key={document.getUnitId()} {...props} unitId={document.getUnitId()} compact={compact} />
         </div>
     );
 }
 
-function HeaderFooterRibbonControl({ kind, unitId }: IHeaderFooterRibbonControlProps & { unitId: string }) {
+type IUnitControlProps = IHeaderFooterRibbonControlProps & { unitId: string };
+
+function HeaderFooterRibbonControl({ compact, ...props }: IUnitControlProps & { compact: boolean }) {
+    // The dropdown closes when the dialog opens. The ribbon owns the pending confirmation.
+    const state = useHeaderFooterOptions(props.unitId);
+    const localeService = useDependency(LocaleService);
+    const content = <HeaderFooterRibbonContent {...props} state={state} />;
+    if (!compact || props.kind === 'insertion') return content;
+    return (
+        <DropdownMenu items={[{ type: 'custom', className: 'univer-p-2', children: content }]}>
+            <Button data-u-command={OpenHeaderFooterPanelCommand.id} size="small" variant="text" onMouseDown={(event) => event.preventDefault()}>
+                {localeService.t<LocaleKey>(`docs-ui.headerFooter.${props.kind}`)}
+            </Button>
+        </DropdownMenu>
+    );
+}
+
+function HeaderFooterRibbonContent({ kind, unitId, state }: IUnitControlProps & { state: ReturnType<typeof useHeaderFooterOptions> }) {
     const localeService = useDependency(LocaleService);
     const commandService = useDependency(ICommandService);
     const renders = useDependency(IRenderManagerService);
@@ -88,7 +96,7 @@ function HeaderFooterRibbonControl({ kind, unitId }: IHeaderFooterRibbonControlP
     useObservable(permissionService.permissionPointUpdate$);
     const instances = useDependency(IUniverInstanceService);
     const disabled = Boolean(instances.getUnit<DocumentDataModel>(unitId)?.getSnapshot().disabled) || !getDocumentPermissionValue(permissionService, unitId, unitId, UnitAction.Edit);
-    const { canLinkToPrevious, linkedToPrevious, options, handleLinkToPreviousChange, handleCheckboxChange, handleMarginChange } = useHeaderFooterOptions(unitId);
+    const { canLinkToPrevious, linkedToPrevious, options, handleLinkToPreviousChange, handleCheckboxChange, handleMarginChange } = state;
     const area = renders.getRenderUnitById(unitId)?.with(DocSkeletonManagerService).getViewModel().getEditArea();
 
     if (kind === 'insertion') {

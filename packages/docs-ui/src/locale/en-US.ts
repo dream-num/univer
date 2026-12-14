@@ -207,6 +207,7 @@ const locale = {
             panel: 'Header & Footer Settings',
             linkToPrevious: 'Link to previous',
             confirmLinkToPrevious: 'Replace this header or footer with the one from the previous section?',
+            confirmDirectLink: '{0} This replacement takes effect immediately. It will not be tracked and cannot be rejected in review.',
             firstPageCheckBox: 'Different first page',
             oddEvenCheckBox: 'Different odd and even pages',
             headerTopMargin: 'Header top margin(px)',

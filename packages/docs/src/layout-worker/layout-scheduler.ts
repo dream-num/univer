@@ -15,8 +15,8 @@
  */
 
 import type { IDocumentLayoutPageRange, IDocumentLayoutPublicationLimits } from '@univerjs/engine-render';
-import type { DocumentLayoutSession } from '@univerjs/engine-render/worker';
 import { requestImmediateMacroTask, Tools } from '@univerjs/core';
+import { DocumentLayoutSession } from '@univerjs/engine-render/worker';
 import type { IDocLayoutMountIdentity, IDocLayoutStepRequest, IDocLayoutStepResult } from './protocol';
 import { DOCS_LAYOUT_WORKER_SLICE_MS } from './protocol';
 
@@ -43,6 +43,7 @@ export async function runWorkerLayoutStep(
 ): Promise<IDocLayoutStepResult> {
     const { layout, identity, allowBatching, hasReferences, isCurrent, runWithViewport } = context;
     const { generation, budgetMs, materializedPageRange, publicationLimits } = request;
+    DocumentLayoutSession.validatePublicationLimits(publicationLimits);
     const progress = layout.getProgress();
     const backgroundMode = progress?.anchorReady ? progress.mode : undefined;
     if (
@@ -77,7 +78,17 @@ export async function runWorkerLayoutStep(
             ));
         await yieldForWorkerMessage();
         if (!isCurrent()) {
-            return { ...identity, publication: null, progress: { ...result.progress, didPublish: false, cancelled: true } };
+            return {
+                ...identity,
+                publication: null,
+                progress: {
+                    ...result.progress,
+                    complete: false,
+                    didPublish: false,
+                    didPublishAnchor: false,
+                    cancelled: true,
+                },
+            };
         }
         remaining = deadline - Tools.now();
         if (!allowBatching || (!continuousBackground && !hasReferences) || result.publication ||
@@ -98,22 +109,29 @@ async function runPaginatedBatch(
     const deadline = Tools.now() + budgetMs;
     const paginationRevision = layout.getProgress()?.paginationRevision;
     let remaining = budgetMs;
-    let didPublish = false;
     while (true) {
         const progress = runWithViewport(() =>
             layout.advance(generation, Math.min(remaining, DOCS_LAYOUT_WORKER_SLICE_MS)));
         const restartedPagination = progress.paginationRevision !== paginationRevision;
-        didPublish = progress.didPublish || (!restartedPagination && didPublish);
         const shouldPublish = progress.complete || progress.cancelled || progress.didPublishAnchor ||
-            restartedPagination || layout.shouldPublishPaginatedBatch(progress, range, limits);
+            restartedPagination || layout.shouldPublishPaginatedBatch(generation, range, limits);
         await yieldForWorkerMessage();
         if (!isCurrent()) {
-            return { publication: null, progress: { ...progress, didPublish: false, cancelled: true } };
+            return {
+                publication: null,
+                progress: {
+                    ...progress,
+                    complete: false,
+                    didPublish: false,
+                    didPublishAnchor: false,
+                    cancelled: true,
+                },
+            };
         }
         remaining = deadline - Tools.now();
         if (shouldPublish || remaining <= 0) {
             return runWithViewport(() =>
-                layout.collectPublication({ ...progress, didPublish }, range, limits));
+                layout.collectPublication(generation, range, limits));
         }
     }
 }

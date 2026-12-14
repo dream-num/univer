@@ -18,7 +18,7 @@
 
 import type { IDocumentData } from '@univerjs/core';
 import type { IDocLayoutExecutor } from '@univerjs/docs';
-import type { Documents, IPointerEvent, RenderUnit } from '@univerjs/engine-render';
+import type { DocBackground, Documents, IPointerEvent, RenderUnit } from '@univerjs/engine-render';
 import {
     BooleanNumber,
     CustomRangeType,
@@ -35,6 +35,7 @@ import {
     ObjectRelativeFromH,
     ObjectRelativeFromV,
     PositionedObjectLayoutType,
+    SectionType,
     SpacingRule,
     Univer,
     UniverInstanceType,
@@ -55,6 +56,7 @@ import {
     FontCache,
     ICanvasColorService,
     IRenderManagerService,
+    PageLayoutType,
     registerDocumentReferenceLayoutResolver,
     RenderManagerService,
 } from '@univerjs/engine-render';
@@ -63,7 +65,7 @@ import { CanvasPopupService, ContextMenuService, ICanvasPopupService, IContextMe
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { VIEWPORT_KEY } from '../../../basics/docs-view-key';
+import { DOCS_VIEW_KEY, VIEWPORT_KEY } from '../../../basics/docs-view-key';
 import { AfterSpaceCommand } from '../../../commands/commands/auto-format.command';
 import { BreakLineCommand } from '../../../commands/commands/break-line.command';
 import { IMEInputCommand } from '../../../commands/commands/ime-input.command';
@@ -1123,6 +1125,207 @@ describe('DocRenderController bounded input publication', () => {
             expect(await preparation).toBe(false);
         } finally {
             editor.dispose();
+        }
+    });
+
+    it.each([
+        { direction: PageLayoutType.VERTICAL, visible: true, delivery: 'placeholder' },
+        { direction: PageLayoutType.HORIZONTAL, visible: true, delivery: 'placeholder' },
+        { direction: PageLayoutType.VERTICAL, visible: false, delivery: 'placeholder' },
+        { direction: PageLayoutType.VERTICAL, visible: true, delivery: 'reuse' },
+        { direction: PageLayoutType.VERTICAL, visible: false, delivery: 'reuse' },
+        { direction: PageLayoutType.VERTICAL, visible: false, delivery: 'full' },
+    ])('repaints paper inside the draw bounds ($direction, visible=$visible, $delivery)', async ({ direction, visible, delivery }) => {
+        const vertical = direction === PageLayoutType.VERTICAL;
+        const paragraph = 'Page\r';
+        const text = `${paragraph.repeat(11)}\n${paragraph.repeat(9)}\n`;
+        const docData: IDocumentData = {
+            id: 'repaint-bounds-test',
+            documentStyle: { documentFlavor: DocumentFlavor.TRADITIONAL, pageSize: { width: 600, height: 800 } },
+            body: {
+                dataStream: text,
+                paragraphs: [...text.matchAll(/\r/g)].map(({ index }, i) => ({
+                    paragraphId: String(i),
+                    startIndex: index!,
+                    paragraphStyle: { pageBreakBefore: i && i !== 11 ? BooleanNumber.TRUE : BooleanNumber.FALSE },
+                })),
+                sectionBreaks: [
+                    { startIndex: paragraph.length * 11, sectionId: 'first' },
+                    {
+                        startIndex: text.length - 1,
+                        sectionId: 'second',
+                        sectionType: SectionType.NEXT_PAGE,
+                        pageSize: vertical ? { width: 500, height: 800 } : { width: 600, height: 700 },
+                    },
+                ],
+            },
+        };
+        const univer = new Univer();
+        const injector = univer.__getInjector();
+        const locale = injector.get(LocaleService);
+        locale.load({ [LocaleType.EN_US]: {} });
+        locale.setLocale(LocaleType.EN_US);
+        locale.setDirection('ltr');
+        const root = document.createElement('div');
+        document.body.appendChild(root);
+        injector.add([ILayoutService, { useValue: {
+            rootContainerElement: root,
+            registerContainerElement: () => ({ dispose() {} }),
+        } as unknown as ILayoutService }]);
+        injector.add([IRenderManagerService, { useClass: RenderManagerService }]);
+        injector.add([ICanvasPopupService, { useClass: CanvasPopupService }]);
+        injector.add([IContextMenuService, { useClass: ContextMenuService }]);
+        injector.add([DocCanvasPopManagerService]);
+        injector.add([DocMobileElementMenuService]);
+        injector.add([ICanvasColorService, { useClass: CanvasColorService }]);
+        injector.add([DocLayoutExecutorService]);
+        injector.add([DocSelectionManagerService]);
+        injector.add([DocAutoFormatService]);
+        injector.add([DocStateEmitService]);
+        injector.add([DocMenuStyleService]);
+        injector.add([IEditorService, { useClass: EditorService }]);
+        const commands = injector.get(ICommandService);
+        [InsertTextCommand, AfterSpaceCommand, BreakLineCommand, IMEInputCommand, RichTextEditingMutation, SetTextSelectionsOperation]
+            .forEach((command) => commands.registerCommand(command));
+
+        const workerModel = injector.createInstance(DocumentDataModel, structuredClone(docData));
+        const worker = injector.createInstance(DocumentLayoutSession, workerModel, locale);
+        const generation = worker.start({ reason: 'initial' });
+        const range = { startPageIndex: 4, endPageIndex: 8 };
+        const packet = (count: number, requestedRange = range) => {
+            const { publication, progress } = worker.step(generation, Number.POSITIVE_INFINITY, undefined, requestedRange, {
+                maxMaterializedPages: count,
+                maxPlaceholderPages: count,
+            });
+            if (publication?.kind !== 'page' || publication.pages.length !== count) {
+                throw new Error('Expected a partial page publication');
+            }
+            return { publication, progress: { ...progress, estimatedPageCount: 20 } };
+        };
+        const first = packet(11);
+        // A full packet requested before scrolling can arrive outside the current window.
+        const second = packet(3, delivery === 'full' ? { startPageIndex: 11, endPageIndex: 15 } : range);
+
+        let resolveStart!: (value: Awaited<ReturnType<IDocLayoutExecutor['startLayout']>>) => void;
+        let capturedIdentity: {
+            unitId: string;
+            mountId: string;
+            mountEpoch: number;
+            viewportEpoch: number;
+            modelRevision: number;
+            metricsRevision: number;
+        } | undefined;
+        const registration = injector.get(DocLayoutExecutorService).register({
+            type: 'worker',
+            initialize: async () => {},
+            createSession: async () => {},
+            startLayout: async (request: Parameters<IDocLayoutExecutor['startLayout']>[0]) => {
+                capturedIdentity = {
+                    unitId: request.unitId,
+                    mountId: request.mountId,
+                    mountEpoch: request.mountEpoch,
+                    viewportEpoch: request.viewportEpoch,
+                    modelRevision: request.modelRevision,
+                    metricsRevision: request.metricsRevision,
+                };
+                return new Promise((resolve) => {
+                    resolveStart = resolve;
+                });
+            },
+            stepLayout: () => new Promise(() => {}),
+            publishBacklog: () => new Promise(() => {}),
+            getLayoutPage: () => new Promise(() => {}),
+            cancelLayout: async () => {},
+            disposeLayoutMount: async () => {},
+            disposeSession: async () => {},
+        } as unknown as IDocLayoutExecutor);
+
+        const model = univer.createUnit<IDocumentData, DocumentDataModel>(UniverInstanceType.UNIVER_DOC, structuredClone(docData));
+        const unitId = model.getUnitId();
+        const instances = injector.get(IUniverInstanceService);
+        instances.setCurrentUnitForType(unitId);
+        instances.focusUnit(unitId);
+        const render = injector.get(IRenderManagerService).createRender(unitId) as RenderUnit;
+        render.engine.resizeBySize(800, 600);
+        render.deactivate();
+        render.addRenderDependencies([
+            [DocSkeletonManagerService],
+            [DocSelectionRenderService],
+            [DocViewScaleService],
+            [DocPageLayoutService],
+            [DocLayoutInteractionService],
+            [DocRenderController],
+            [DocBackScrollRenderController],
+            [DocSelectionRenderController],
+            [DocInputController],
+            [DocIMEInputManagerService],
+            [DocIMEInputController],
+        ]);
+        const skeleton = render.with(DocSkeletonManagerService).getSkeleton();
+        const mainComponent = render.mainComponent as Documents;
+        const background = render.components.get(DOCS_VIEW_KEY.BACKGROUND) as DocBackground;
+        const viewport = render.scene.getViewport(VIEWPORT_KEY.VIEW_MAIN)!;
+        mainComponent.pageLayoutType = direction;
+        background.pageLayoutType = direction;
+
+        try {
+            await vi.advanceTimersByTimeAsync(200);
+            expect(capturedIdentity).toBeDefined();
+
+            skeleton.beginExternalLayout({ reason: 'initial' });
+            skeleton.applyLayoutPublication(first.publication, first.progress, range);
+            if (delivery === 'reuse') {
+                // Reuse the first changed page from a previous delivery in this generation.
+                // The explicit pages that follow it are outside the draw bounds.
+                skeleton.applyLayoutPublication({ ...second.publication, pages: second.publication.pages.slice(0, 1) }, {
+                    ...second.progress,
+                    publishedPageCount: 12,
+                }, range);
+                second.publication.pages = second.publication.pages.slice(1);
+                second.publication.reusedPages = [{
+                    start: 11,
+                    end: 12,
+                    publicationRevision: second.progress.publicationRevision,
+                    offsetDelta: 1,
+                }];
+                second.progress.publicationRevision++;
+            }
+
+            const { docsLeft, docsTop } = mainComponent.getOffsetConfig();
+            const viewBound = {
+                top: docsTop,
+                bottom: docsTop + (visible ? 9_400 : 8_400),
+                left: docsLeft,
+                right: docsLeft + (vertical ? 800 : 6_400),
+            };
+            const baseViewportInfo = viewport.calcViewportInfo();
+            vi.spyOn(viewport, 'calcViewportInfo').mockImplementation(() => ({
+                ...baseViewportInfo,
+                viewBound,
+                cacheBound: vertical ? viewBound : { ...viewBound, right: docsLeft + 7_400 },
+            }));
+
+            const dirty = vi.spyOn(background, 'makeDirty');
+            dirty.mockClear();
+            resolveStart({
+                status: DocLayoutSessionStatus.ACCEPTED,
+                step: { ...capturedIdentity!, ...second },
+            });
+            await vi.advanceTimersByTimeAsync(200);
+            render.engine._beginFrame(200);
+            await vi.advanceTimersByTimeAsync(20);
+
+            const page = skeleton.getSkeletonData()!.pages[11];
+            expect(page.isMaterializationPlaceholder).toBe(true);
+            expect(vertical ? page.pageWidth : page.pageHeight).toBe(vertical ? 500 : 700);
+            expect(dirty.mock.calls.length > 0).toBe(visible);
+        } finally {
+            worker.dispose();
+            workerModel.dispose();
+            registration.dispose();
+            render.dispose();
+            univer.dispose();
+            root.remove();
         }
     });
 });

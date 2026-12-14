@@ -15,6 +15,7 @@
  */
 
 import {
+    BooleanNumber,
     createDocumentModelWithStyle,
     CustomRangeType,
     DataStreamTreeTokenType,
@@ -307,5 +308,247 @@ describe('DocsLayoutWorkerRuntime paginated scheduling', () => {
             expect(restarted.step.progress.generation).not.toBe(generation);
             expect(restarted.step.progress.cancelled).toBe(false);
         }
+    });
+
+    it.each([
+        { field: 'maxMaterializedPages', invalidLimits: { maxMaterializedPages: 0, maxPlaceholderPages: 64 } },
+        { field: 'maxPlaceholderPages', invalidLimits: { maxMaterializedPages: 4, maxPlaceholderPages: 0 } },
+    ])('rejects $field=0 in Worker batching before advancing the final page and allows retrying', async ({ field, invalidLimits }) => {
+        const run = async (withInvalidAttempt: boolean) => {
+            const injector = new Injector();
+            const runtime = injector.createInstance(DocsLayoutWorkerRuntime);
+            const model = createDocumentModelWithStyle('A\rB\rC', {});
+            model.updateDocumentStyle({
+                documentFlavor: DocumentFlavor.TRADITIONAL,
+                pageSize: { width: 240, height: 180 },
+                marginTop: 8,
+                marginBottom: 8,
+            });
+            const snapshot = structuredClone(model.getSnapshot());
+            snapshot.id = MOUNT.unitId;
+            snapshot.body!.sectionBreaks![0].sectionId = 'three-page-section';
+            snapshot.body!.paragraphs = [
+                { startIndex: 1, paragraphId: 'a' },
+                { startIndex: 3, paragraphId: 'b', paragraphStyle: { pageBreakBefore: BooleanNumber.TRUE } },
+                { startIndex: 5, paragraphId: 'c', paragraphStyle: { pageBreakBefore: BooleanNumber.TRUE } },
+            ];
+            model.dispose();
+            onTestFinished(() => {
+                runtime.dispose();
+                injector.dispose();
+            });
+            await runtime.createSession({
+                unitId: MOUNT.unitId,
+                sessionEpoch: 1,
+                snapshot,
+                modelRevision: 0,
+                locale: LocaleType.EN_US,
+                localeData: {},
+                direction: 'ltr',
+            });
+            const visible = { startPageIndex: 0, endPageIndex: 2 };
+            const started = await runtime.startLayout({
+                ...MOUNT,
+                baseRevision: 0,
+                modelRevision: 0,
+                metricsRevision: 0,
+                reason: 'initial',
+                budgetMs: 128,
+                materializedPageRange: visible,
+                mutations: [],
+            });
+            if (started.status !== DocLayoutSessionStatus.ACCEPTED) {
+                throw new Error('Expected Worker to accept three-page document.');
+            }
+            const generation = started.step.progress.generation;
+            expect(started.step.progress).toMatchObject({ publishedPageCount: 2, complete: false, anchorReady: true });
+
+            if (withInvalidAttempt) {
+                await expect(runtime.stepLayout({
+                    ...MOUNT,
+                    generation,
+                    budgetMs: 128,
+                    materializedPageRange: visible,
+                    publicationLimits: invalidLimits,
+                })).rejects.toThrowError(new RegExp(field));
+            }
+
+            const finalStep = await runtime.stepLayout({
+                ...MOUNT,
+                generation,
+                budgetMs: 128,
+                materializedPageRange: visible,
+                publicationLimits: LIMITS,
+            });
+            expect(finalStep.progress).toMatchObject({
+                cancelled: false,
+                complete: true,
+                publishedPageCount: 3,
+            });
+            expect(finalStep.publication).toMatchObject({
+                kind: 'page',
+                pages: [{ pageIndex: 2 }],
+            });
+            return finalStep.publication;
+        };
+
+        const control = await run(false);
+        const retried = await run(true);
+        expect(retried).toEqual(control);
+    });
+
+    it.each([true, false])('clears complete and didPublishAnchor when cancelling the final slice during yield (batched: %s)', async (batched) => {
+        const injector = new Injector();
+        const runtime = injector.createInstance(DocsLayoutWorkerRuntime);
+        const model = createDocumentModelWithStyle('A\rB\rC', {});
+        model.updateDocumentStyle({
+            documentFlavor: DocumentFlavor.TRADITIONAL,
+            pageSize: { width: 240, height: 180 },
+            marginTop: 8,
+            marginBottom: 8,
+        });
+        const snapshot = structuredClone(model.getSnapshot());
+        snapshot.id = MOUNT.unitId;
+        snapshot.body!.paragraphs = [
+            { startIndex: 1, paragraphId: 'a' },
+            { startIndex: 3, paragraphId: 'b', paragraphStyle: { pageBreakBefore: BooleanNumber.TRUE } },
+            { startIndex: 5, paragraphId: 'c', paragraphStyle: { pageBreakBefore: BooleanNumber.TRUE } },
+        ];
+        model.dispose();
+        onTestFinished(() => {
+            runtime.dispose();
+            injector.dispose();
+        });
+        await runtime.createSession({
+            unitId: MOUNT.unitId,
+            sessionEpoch: 1,
+            snapshot,
+            modelRevision: 0,
+            locale: LocaleType.EN_US,
+            localeData: {},
+            direction: 'ltr',
+        });
+        const visible = { startPageIndex: 0, endPageIndex: 2 };
+        const started = await runtime.startLayout({
+            ...MOUNT,
+            baseRevision: 0,
+            modelRevision: 0,
+            metricsRevision: 0,
+            reason: 'initial',
+            budgetMs: 128,
+            materializedPageRange: visible,
+            mutations: [],
+        });
+        if (started.status !== DocLayoutSessionStatus.ACCEPTED) {
+            throw new Error('Expected Worker to accept three-page document.');
+        }
+        const generation = started.step.progress.generation;
+        expect(started.step.progress).toMatchObject({ publishedPageCount: 2, complete: false });
+
+        const pendingFinal = runtime.stepLayout({
+            ...MOUNT,
+            generation,
+            budgetMs: 128,
+            materializedPageRange: visible,
+            ...(batched ? { publicationLimits: LIMITS } : {}),
+        });
+        await runtime.cancelLayout({ ...MOUNT, generation });
+        const result = await pendingFinal;
+        expect(result.publication).toBeNull();
+        expect(result.progress).toMatchObject({
+            cancelled: true,
+            complete: false,
+            didPublish: false,
+            didPublishAnchor: false,
+        });
+    });
+
+    it('bounds distant edit anchor packets to explicit limits through DocsLayoutWorkerRuntime', async () => {
+        const injector = new Injector();
+        const runtime = injector.createInstance(DocsLayoutWorkerRuntime);
+        const pageCount = 96;
+        const content = Array.from({ length: pageCount }, (_, i) => `Page ${i}`).join('\r');
+        const model = createDocumentModelWithStyle(content, {});
+        model.updateDocumentStyle({
+            documentFlavor: DocumentFlavor.TRADITIONAL,
+            pageSize: { width: 240, height: 180 },
+            marginTop: 8,
+            marginBottom: 8,
+        });
+        const snapshot = structuredClone(model.getSnapshot());
+        snapshot.id = MOUNT.unitId;
+        snapshot.body!.paragraphs = Array.from({ length: pageCount }, (_, i) => ({
+            startIndex: content.indexOf(`Page ${i}`) + `Page ${i}`.length,
+            paragraphId: `p-${i}`,
+            paragraphStyle: i > 0 ? { pageBreakBefore: BooleanNumber.TRUE } : {},
+        }));
+        model.dispose();
+        onTestFinished(() => {
+            runtime.dispose();
+            injector.dispose();
+        });
+        await runtime.createSession({
+            unitId: MOUNT.unitId,
+            sessionEpoch: 1,
+            snapshot,
+            modelRevision: 0,
+            locale: LocaleType.EN_US,
+            localeData: {},
+            direction: 'ltr',
+        });
+
+        const anchorPageIndex = 80;
+        const priorityAnchor = content.indexOf(`Page ${anchorPageIndex}`);
+        const visible = { startPageIndex: 76, endPageIndex: 80 };
+        const started = await runtime.startLayout({
+            ...MOUNT,
+            baseRevision: 0,
+            modelRevision: 0,
+            metricsRevision: 0,
+            reason: 'edit',
+            anchor: 0,
+            priorityAnchor,
+            budgetMs: 0,
+            materializedPageRange: visible,
+            mutations: [],
+        });
+        if (started.status !== DocLayoutSessionStatus.ACCEPTED) {
+            throw new Error('Expected Worker to accept 96-page edit.');
+        }
+
+        const delivered: number[] = [];
+        let anchorBatchCount = 0;
+        let current = started.step;
+        for (let iter = 0; iter < 100; iter++) {
+            if (current.publication?.kind === 'page') {
+                const batch = current.publication.pages;
+                const materialized = batch.filter(({ page }) => !page.isMaterializationPlaceholder);
+                expect(batch.length).toBeLessThanOrEqual(LIMITS.maxPlaceholderPages);
+                expect(materialized.length).toBeLessThanOrEqual(LIMITS.maxMaterializedPages);
+                delivered.push(...batch.map(({ pageIndex }) => pageIndex));
+
+                if (current.progress.didPublishAnchor) {
+                    anchorBatchCount++;
+                    const anchorPage = batch.find(({ pageIndex }) => pageIndex === anchorPageIndex);
+                    expect(anchorPage).toBeDefined();
+                    expect(anchorPage?.page.isMaterializationPlaceholder).toBeFalsy();
+                    expect(current.progress.anchorReady).toBe(true);
+                }
+            }
+            if (current.progress.complete) {
+                break;
+            }
+            current = await runtime.stepLayout({
+                ...MOUNT,
+                generation: current.progress.generation,
+                budgetMs: 128,
+                materializedPageRange: visible,
+                publicationLimits: LIMITS,
+            });
+        }
+
+        expect(current.progress.complete).toBe(true);
+        expect(anchorBatchCount).toBe(1);
+        expect(delivered).toEqual(Array.from({ length: pageCount }, (_, index) => index));
     });
 });

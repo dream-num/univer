@@ -85,6 +85,9 @@ const locale: typeof enUS = {
             },
             title: 'Tanggal',
         },
+        time: {
+            title: 'Waktu',
+        },
         textLength: {
             errorMsg: {
                 between: 'Panjang teks harus di antara {0} dan {1}',

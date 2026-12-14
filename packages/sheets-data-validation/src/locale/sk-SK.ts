@@ -85,6 +85,9 @@ const locale: typeof enUS = {
             },
             title: 'Dátum',
         },
+        time: {
+            title: 'Čas',
+        },
         textLength: {
             errorMsg: {
                 between: 'Dĺžka textu musí byť medzi {0} a {1}',

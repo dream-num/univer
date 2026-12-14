@@ -15,7 +15,7 @@
  */
 
 import type { ICellData, IRange } from '@univerjs/core';
-
+import { DateSystem, Inject, Injector } from '@univerjs/core';
 import type { BaseFunction } from '../../functions/base-function';
 import type { ArgumentArrayContext } from '../../functions/implicit-intersection-arguments';
 import type { LexerNode } from '../analysis/lexer-node';
@@ -29,7 +29,6 @@ import type {
 import type { MultiAreaReferenceObject } from '../reference-object/multi-area-reference-object';
 import type { BaseValueObject } from '../value-object/base-value-object';
 import type { FormulaFunctionResultValueType } from '../value-object/primitive-object';
-import { DateSystem, Inject, Injector } from '@univerjs/core';
 import { AstNodePromiseType } from '../../basics/common';
 import { ErrorType } from '../../basics/error-type';
 import { normalizeFunctionToken } from '../../basics/function';
@@ -311,6 +310,10 @@ export class FunctionNode extends BaseAstNode {
     isAffectedBySheetMetadata(sheetOrderChanged: boolean, sheetSizeChanged: boolean): boolean {
         return (sheetOrderChanged && this._functionExecutor.needsSheetsInfo) ||
             (sheetSizeChanged && this._functionExecutor.needsSheetRowColumnCount);
+    }
+
+    isCustomFunction() {
+        return this._functionExecutor.isCustom();
     }
 
     isFunctionExecutorArgumentsIgnoreNumberPattern() {

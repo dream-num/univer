@@ -14,13 +14,42 @@
  * limitations under the License.
  */
 
-import type { IDataValidationRuleBase } from '@univerjs/core';
+import type { IDataValidationRule, IDataValidationRuleBase } from '@univerjs/core';
+import type { IValidatorCellInfo } from '@univerjs/data-validation';
 import type { ISheetLocationBase } from '@univerjs/sheets';
+import { DataValidationType } from '@univerjs/core';
 import { BaseDataValidator } from '@univerjs/data-validation';
 import type { LocaleKey } from '../locale/types';
 import { OperatorErrorTitleMap, OperatorTextMap, OperatorTitleMap } from '../types/const/operator-text-map';
 
 export abstract class BaseSheetValidator extends BaseDataValidator {
+    override async validator(cellInfo: IValidatorCellInfo, rule: IDataValidationRule): Promise<boolean> {
+        if (rule.allowBlank !== false || !this.isEmptyCellValue(cellInfo.value)) {
+            return super.validator(cellInfo, rule);
+        }
+
+        // With Ignore blank disabled Excel evaluates the rule, including custom ISBLANK tests.
+        switch (rule.type) {
+            case DataValidationType.CUSTOM:
+                return this._validateValue(cellInfo, rule);
+            case DataValidationType.TEXT_LENGTH:
+                return this._validateValue({ ...cellInfo, value: '' }, rule);
+            case DataValidationType.WHOLE:
+            case DataValidationType.DECIMAL:
+            case DataValidationType.DATE:
+            case DataValidationType.TIME: {
+                // An empty string returned by a formula is text, unlike an empty cell.
+                const cell = cellInfo.worksheet.getCellRaw(cellInfo.row, cellInfo.column);
+                if (cell?.f || cell?.si) {
+                    return false;
+                }
+                return this._validateValue({ ...cellInfo, value: 0 }, rule);
+            }
+            default:
+                return false;
+        }
+    }
+
     override get operatorNames() {
         return this.operators.map((operator) => this.localeService.t(OperatorTextMap[operator]));
     }

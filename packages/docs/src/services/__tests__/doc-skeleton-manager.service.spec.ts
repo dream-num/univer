@@ -206,6 +206,21 @@ describe('DocSkeletonManagerService', () => {
         expect(service.getSkeleton().getSkeletonData()).toBeUndefined();
     });
 
+    it.each([DocumentFlavor.TRADITIONAL, DocumentFlavor.MODERN])('routes tracked text to a supported layout and restores incremental edits: %s', (documentFlavor) => {
+        const document = createDocument({ documentFlavor });
+        const body = document.getBody()!;
+        body.revisions = {
+            removed: { kind: 'delete', author: { name: 'A' }, at: { offset: 2, bias: 'left' }, fragment: { dataStream: '旧' } },
+        };
+        const service = createService(document, true);
+        expect(service.supportsIncrementalLayout()).toBe(documentFlavor === DocumentFlavor.TRADITIONAL);
+        if (documentFlavor === DocumentFlavor.MODERN) {
+            expect(service.getSkeleton().findNodePositionByRevision({ revisionId: 'removed', offset: 0 }, true)).toBeDefined();
+        }
+        delete body.revisions;
+        expect(service.supportsIncrementalLayout()).toBe(true);
+    });
+
     it('keeps a host layout projection synchronous while ordinary Docs can use the registered executor', () => {
         const document = createDocument({ documentFlavor: DocumentFlavor.TRADITIONAL });
         const registration = registerDocumentLayoutPresentation(document, {

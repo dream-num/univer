@@ -24,6 +24,7 @@ import {
     BooleanNumber,
     DataStreamTreeTokenType,
     DocumentFlavor,
+    DrawingTypeEnum,
     getRichTextEditPath,
     ICommandService,
     IConfirmService,
@@ -31,6 +32,7 @@ import {
     JSONX,
     LocaleService,
     LocaleType,
+    PositionedObjectLayoutType,
     registerDependencies,
     SectionType,
     TestConfirmService,
@@ -321,6 +323,54 @@ describe('DocHeaderFooterOptions', () => {
         await act(async () => confirm(true));
         expect(model.getBody()!.sectionBreaks![1].defaultHeaderId).toBe(independent);
         expect(model.getSnapshot().headers?.[independent]).toBeDefined();
+    });
+
+    it.each(['current', 'previous', 'unrelated'])('checks edits to the %s text box during link confirmation', async (owner) => {
+        const { container, injector, model } = await renderHeaderFooterOptions();
+        const link = () => container.querySelector<HTMLInputElement>('input[type="checkbox"]')!;
+        await act(async () => link().click());
+        const section = () => model.getBody()!.sectionBreaks![1];
+        const independent = section().defaultHeaderId!;
+        const json = JSONX.getInstance();
+        const drawing = {
+            drawingId: 'box',
+            unitId: UNIT_ID,
+            subUnitId: UNIT_ID,
+            drawingType: DrawingTypeEnum.DRAWING_SHAPE,
+            layoutType: PositionedObjectLayoutType.INLINE,
+            docTransform: {
+                size: { width: 20, height: 10 },
+                angle: 0,
+                positionH: { relativeFrom: 0, posOffset: 0 },
+                positionV: { relativeFrom: 0, posOffset: 0 },
+            },
+            textBox: { body: { dataStream: 'Box\r\n' } },
+        };
+        const drawings = model.getSnapshot().drawings;
+        model.apply(drawings ? json.insertOp(['drawings', 'box'], drawing) : json.insertOp(['drawings'], { box: drawing }));
+        if (owner !== 'unrelated') {
+            const id = owner === 'previous' ? 'default-header' : independent;
+            model.apply(json.editOp([{
+                t: TextXActionType.INSERT,
+                len: 1,
+                body: { dataStream: '\b', customBlocks: [{ startIndex: 0, blockId: 'box' }] },
+            }], getRichTextEditPath(model, id)));
+        }
+        let confirm!: (value: boolean) => void;
+        vi.spyOn(injector.get(IConfirmService), 'confirm').mockImplementationOnce(() => new Promise((resolve) => {
+            confirm = resolve;
+        }));
+        await act(async () => link().click());
+        const segmentId = 'textBox/box';
+        const actions = json.editOp([
+            { t: TextXActionType.INSERT, len: 5, body: { dataStream: 'Peer ' } },
+        ], getRichTextEditPath(model, segmentId));
+        await act(async () => {
+            await injector.get(ICommandService).executeCommand(RichTextEditingMutation.id, { unitId: UNIT_ID, segmentId, actions }, { fromCollab: true });
+            confirm(true);
+        });
+        expect(model.getSnapshot().drawings?.box.textBox?.body.dataStream).toBe('Peer Box\r\n');
+        expect(section().defaultHeaderId).toBe(owner === 'unrelated' ? undefined : independent);
     });
 
     it.each(['replace', 'edit', 'previous', 'body'])('revalidates the pending link after a peer edit (%s)', async (action) => {

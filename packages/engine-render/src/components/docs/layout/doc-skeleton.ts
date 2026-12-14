@@ -1390,6 +1390,21 @@ type PageFieldInputs = Pick<ILayoutContext, 'fieldPageCount' | 'headerFooterFiel
     references?: { resources: Omit<IDocumentData, 'body'>; bodies: Map<string, IDocumentBody> };
 };
 
+function getVisibleDecorationStates(view: DocumentViewModel, decorations: NonNullable<IDocumentBody['customDecorations']>) {
+    // The interceptor resolves one decoration at an offset. A second comment
+    // can start under the first and become visible only after its inclusive end.
+    const states = new Map<string, IDecorationPresentation>();
+    const capture = (offset: number) => {
+        const state = view.getCustomDecoration(offset);
+        if (state) states.set(state.id, { id: state.id, segmentId: '', active: state.active, show: state.show });
+    };
+    for (const { startIndex } of decorations) capture(startIndex);
+    if (states.size < decorations.length) {
+        for (const { endIndex } of decorations) capture(endIndex + 1);
+    }
+    return [...states.values()];
+}
+
 interface IReviewCheckpoint {
     document: IDocumentData;
     skeleton: IDocumentSkeletonCached;
@@ -2569,10 +2584,7 @@ export class DocumentSkeleton extends Skeleton {
         const model = this.getViewModel().getDataModel();
         const input = getReviewPaginationInput(document);
         // Interceptors hold comment visibility outside the document snapshot.
-        const decorations = input?.body?.customDecorations?.map(({ id, startIndex }) => {
-            const state = target.getViewModel().getCustomDecoration(startIndex);
-            return { id, segmentId: '', active: state?.active, show: state?.show };
-        });
+        const decorations = input?.body?.customDecorations && getVisibleDecorationStates(target.getViewModel(), input.body.customDecorations);
         // A paint invalidation without a model edit can mean fonts have changed.
         let invalidation: IDocumentLayoutInvalidation | undefined;
         if (previous && input && this._calculatedDataModel === model && this._calculatedMutationRevision !== model.getMutationRevision()) {
@@ -5980,7 +5992,7 @@ export class DocumentSkeleton extends Skeleton {
         const skeleton = this.getSkeletonData();
         const hit = skeleton && getRevisionFragmentGlyph(skeleton, position, segmentPage);
         const node = hit && this.findPositionByGlyph(hit.glyph, hit.page);
-        return node ? { ...node, isBack } : undefined;
+        return node ? { ...node, fragmentPosition: { revisionId: position.revisionId, offset: position.offset }, isBack } : undefined;
     }
 
     findNodeByCharIndex(charIndex: number, segmentId = '', segmentPageIndex = -1): Nullable<IDocumentSkeletonGlyph> {

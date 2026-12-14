@@ -279,6 +279,7 @@ export function useHeaderFooterOptions(unitId: string) {
             current,
             previous,
             writeMode: review.getWriteMode(docDataModel),
+            resources: review.getStoryResources(docDataModel, current?.body, previous?.body),
         };
     };
 

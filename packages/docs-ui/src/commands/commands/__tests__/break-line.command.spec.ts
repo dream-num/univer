@@ -408,9 +408,19 @@ describe('break line command', () => {
         }
     });
 
-    it.each(['accept', 'reject'] as const)('can %s Enter at the end of a checked item', async (decision) => {
+    it.each([
+        ['accept', 0],
+        ['accept', 1],
+        ['accept', 2],
+        ['reject', 0],
+        ['reject', 1],
+        ['reject', 2],
+    ] as const)('can %s Enter at offset %i of a checked item', async (decision, offset) => {
         univer.dispose();
         const data = getStyledListDocumentData(DocumentFlavor.MODERN);
+        data.body!.dataStream = 'AB\r\n';
+        data.body!.paragraphs![0].startIndex = 2;
+        data.body!.sectionBreaks![0].startIndex = 3;
         data.body!.paragraphs![0].bullet!.listType = PresetListType.CHECK_LIST_CHECKED;
         const bed = createCommandTestBed(data);
         univer = bed.univer;
@@ -421,7 +431,7 @@ describe('break line command', () => {
         commandService.registerCommand(RichTextEditingMutation as unknown as ICommand);
         const selection = get(DocSelectionManagerService);
         selection.__TEST_ONLY_setCurrentSelection({ unitId: data.id, subUnitId: data.id });
-        selection.__TEST_ONLY_add([{ startOffset: 1, endOffset: 1, collapsed: true, isActive: true, segmentId: '' }]);
+        selection.__TEST_ONLY_add([{ startOffset: offset, endOffset: offset, collapsed: true, isActive: true, segmentId: '' }]);
         const document = get(IUniverInstanceService).getUnit<DocumentDataModel>(data.id, UniverInstanceType.UNIVER_DOC)!;
         get(DocReviewService).setWriteMode(document, 'suggest');
         expect(await commandService.executeCommand(BreakLineCommand.id)).toBe(true);
@@ -435,6 +445,7 @@ describe('break line command', () => {
                 decision,
             })).toBe(true);
         }
+        expect(getBody()?.dataStream).toBe(decision === 'accept' ? `${'AB'.slice(0, offset)}\r${'AB'.slice(offset)}\r\n` : 'AB\r\n');
         expect(getParagraphs().map((paragraph) => paragraph.bullet?.listType)).toEqual(decision === 'accept'
             ? [PresetListType.CHECK_LIST_CHECKED, PresetListType.CHECK_LIST]
             : [PresetListType.CHECK_LIST_CHECKED]);

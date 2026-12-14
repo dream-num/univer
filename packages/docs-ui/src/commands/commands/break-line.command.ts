@@ -227,7 +227,8 @@ export const BreakLineCommand: ICommand<IBreakLineCommandParams> = {
 
         const tracking = accessor.has(DocReviewService) && accessor.get(DocReviewService).getWriteMode(docDataModel) === 'suggest';
         // At the end of a heading Word tracks both the inserted mark and the following paragraph's style.
-        const resetTrackedParagraph = preserveEmptyParagraphStyle && Boolean(resetParagraphType);
+        const resetTrackedParagraph = previousBullet?.listType === PresetListType.CHECK_LIST_CHECKED ||
+            (preserveEmptyParagraphStyle && Boolean(prevParagraph?.paragraphStyle?.headingId));
         if (prevParagraph && (resetTrackedParagraph || (!tracking && (preserveEmptyParagraphStyle || resetParagraphType)))) {
             if (prevParagraphIndex != null && activeTextRange.endOffset < prevParagraphIndex) {
                 textX.push({

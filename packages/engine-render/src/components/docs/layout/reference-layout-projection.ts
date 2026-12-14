@@ -30,7 +30,7 @@ import { formatNoteNumber } from './note-numbering';
 import { getReviewDisplayOffset } from './revision-layout-projection';
 
 interface IFragmentLayout {
-    glyphs: IDocumentSkeletonGlyph[];
+    hits: Array<{ glyph: IDocumentSkeletonGlyph; offset: number; length: number }>;
     /** A header or footer can use a different layout on different pages. */
     pages?: Set<number>;
 }
@@ -55,7 +55,7 @@ const mappedStories = new WeakMap<IDocumentSkeletonPage, Set<number>>();
 
 function sortFragmentGlyphs(fragments: Map<string, IFragmentLayout[]>): void {
     for (const layouts of fragments.values()) {
-        for (const { glyphs } of layouts) glyphs.sort((a, b) => a.reviewLocation!.offset - b.reviewLocation!.offset);
+        for (const { hits } of layouts) hits.sort((a, b) => a.offset - b.offset);
     }
 }
 
@@ -67,7 +67,7 @@ export function getRenderedRevisionLayout(skeleton: IDocumentSkeletonCached, seg
     return fragmentLayout.get(skeleton)?.stories.get(segmentId);
 }
 
-function findMarkedRun(layout: IDocumentRevisionLayout, index: number, count = 1) {
+function firstMarkedRunIndex(layout: IDocumentRevisionLayout, index: number) {
     let low = 0;
     let high = layout.markedRuns.length;
     while (low < high) {
@@ -75,8 +75,7 @@ function findMarkedRun(layout: IDocumentRevisionLayout, index: number, count = 1
         if (layout.markedRuns[mid].to <= index) low = mid + 1;
         else high = mid;
     }
-    const part = layout.markedRuns[low];
-    return part && part.from < index + count ? part : undefined;
+    return low;
 }
 
 /** Move one glyph, retaining the side of a deletion even when its two edges share a body offset. */
@@ -87,8 +86,8 @@ export function getRevisionCaretStep(skeleton: IDocumentSkeletonCached, segmentI
     if (edge == null) return;
 
     const fragmentAt = (index: number, leading: boolean) => {
-        const part = findMarkedRun(layout, index);
-        if (part?.run.source !== 'fragment' || !part.run.revisionId) return;
+        const part = layout.markedRuns[firstMarkedRunIndex(layout, index)];
+        if (part?.run.source !== 'fragment' || part.from > index || !part.run.revisionId) return;
         return { revisionId: part.run.revisionId, offset: part.run.start + index - part.from, isBack: leading };
     };
 
@@ -104,24 +103,23 @@ export function getRevisionFragmentGlyph(skeleton: IDocumentSkeletonCached, posi
     );
     const layout = layouts.length === 1
         ? layouts[0]
-        : layouts.find((entry) => entry.pages?.has(segmentPage)) ?? layouts.find(({ glyphs }) => {
-            const first = glyphs[0].reviewLocation!;
-            const last = glyphs[glyphs.length - 1].reviewLocation!;
+        : layouts.find((entry) => entry.pages?.has(segmentPage)) ?? layouts.find(({ hits }) => {
+            const first = hits[0];
+            const last = hits[hits.length - 1];
             return position.offset >= first.offset && position.offset < last.offset + last.length;
         });
     if (!layout) return;
-    const { glyphs, pages } = layout;
+    const { hits, pages } = layout;
     let from = 0;
-    let to = glyphs.length;
+    let to = hits.length;
     while (from < to) {
         const middle = (from + to) >>> 1;
-        if (glyphs[middle].reviewLocation!.offset <= position.offset) from = middle + 1;
+        if (hits[middle].offset <= position.offset) from = middle + 1;
         else to = middle;
     }
-    const glyph = glyphs[from - 1];
-    const location = glyph?.reviewLocation;
-    if (location && position.offset < location.offset + location.length) {
-        return { glyph, page: pages && !pages.has(segmentPage) ? pages.values().next().value ?? -1 : segmentPage };
+    const hit = hits[from - 1];
+    if (hit && position.offset < hit.offset + hit.length) {
+        return { glyph: hit.glyph, page: pages && !pages.has(segmentPage) ? pages.values().next().value ?? -1 : segmentPage };
     }
 }
 
@@ -413,27 +411,33 @@ function createRevisionMarker(
     pages?: Set<number>
 ): (glyph: IDocumentSkeletonGlyph, index: number, line: IDocumentSkeletonLine) => void {
     return (glyph, index, line) => {
-        const part = findMarkedRun(review, index, glyph.count);
-        if (part?.run.revisionId !== undefined) {
-            // A joined glyph can start before the marked character. Keep it
-            // shaped as one unit and map only its intersection with the edit.
+        // Shaping may join several authors' changes into a single glyph. Index
+        // each deletion independently while retaining a single pointer target.
+        let primary: IDocumentSkeletonGlyph['reviewLocation'];
+        for (let i = firstMarkedRunIndex(review, index); i < review.markedRuns.length; i++) {
+            const part = review.markedRuns[i];
+            if (part.from >= index + glyph.count) break;
+            if (part.run.revisionId === undefined) continue;
             const start = Math.max(index, part.from);
             if (start > index && part.style) setReferenceCoordinate(glyph, 'ts', { ...glyph.ts, ...part.style }, undo);
-            glyph.reviewLocation = {
+            const location = {
                 revisionId: part.run.revisionId,
                 source: part.run.source,
                 offset: part.run.start + start - part.from,
                 length: Math.min(index + glyph.count, part.to) - start,
             };
+            if (!primary || (primary.source === 'body' && location.source === 'fragment')) primary = location;
             if (review.view === 'allMarkup') line.reviewMarker ??= { revisionId: part.run.revisionId, expanded: true };
             if (part.run.source === 'fragment' && glyph.count > 0) {
                 const entries = fragments.get(part.run.revisionId);
                 const entry = entries?.[entries.length - 1];
-                if (entry && entry.pages === pages) entry.glyphs.push(glyph);
-                else if (entries) entries.push({ glyphs: [glyph], pages });
-                else fragments.set(part.run.revisionId, [{ glyphs: [glyph], pages }]);
+                const hit = { glyph, offset: location.offset, length: location.length };
+                if (entry && entry.pages === pages) entry.hits.push(hit);
+                else if (entries) entries.push({ hits: [hit], pages });
+                else fragments.set(part.run.revisionId, [{ hits: [hit], pages }]);
             }
         }
+        if (primary) glyph.reviewLocation = primary;
     };
 }
 

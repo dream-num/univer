@@ -215,9 +215,28 @@ describe('temporal replacement adversarial matrix', () => {
         { pattern: 'yyyy/mm/dd', find: '2024/07', replacement: '2024/08', expected: 45511.5 },
         { pattern: 'm"42"d', find: '7', replacement: '12', expected: 45638.5 },
         { pattern: 'yyyy"24"', find: '24', replacement: '25', expected: 45845.5 },
+        { pattern: 'yyyy-m"22"d', find: '2024-7', replacement: '2024-12', expected: 45633.5 },
+        { pattern: 'yyyy-mm"24"dd', find: '2024-07', replacement: '2025-1', expected: 45664.5 },
     ])('binds identical displayed digits to their actual fields in $pattern', ({ pattern, find, replacement, expected }) => {
         const { result } = replaceInValuesMode(45480.5, pattern, find, replacement);
         expect(result).toEqual({ v: expected, t: CellValueType.NUMBER });
+    });
+
+    it('maps multi-field span edits against adjacent fields and non-space meridiem separators cleanly', () => {
+        // 2024-07-09 formatted as yyyy-mmdd -> "2024-0709": resizing Month must keep Day 09 intact.
+        const adj = replaceInValuesMode(45482.5, 'yyyy-mmdd', '2024-07', '2025-1');
+        expect(adj.canReplace).toBe(true);
+        expect(adj.result).toEqual({ v: 45666.5, t: CellValueType.NUMBER });
+        expect(numfmt.format('yyyy-mm-dd', adj.result!.v as number)).toBe('2025-01-09');
+
+        // Directly adjacent fields (yyyymmdd) still reject ambiguous cross-boundary length changes.
+        expect(replaceInValuesMode(45482.5, 'yyyymmdd', '2407', '258').result).toBeNull();
+        expect(replaceInValuesMode(45482.5, 'yyyymmdd', '2407', '2508').result).toEqual({ v: 45878.5, t: CellValueType.NUMBER });
+
+        // Meridiem followed by a non-space separator (hh:mm AM/PM-dd -> "06:00 AM-07").
+        const meridiem = replaceInValuesMode(45480.25, 'hh:mm AM/PM-dd', 'AM', 'PM');
+        expect(meridiem.canReplace).toBe(true);
+        expect(meridiem.result).toEqual({ v: 45480.75, t: CellValueType.NUMBER });
     });
 
     it('keeps hidden day untouched when replacing year on yyyy with colliding digits', () => {

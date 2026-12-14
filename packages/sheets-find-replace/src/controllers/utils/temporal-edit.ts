@@ -16,13 +16,14 @@
 
 import type { DateSystem, INumfmtLocaleTag } from '@univerjs/core';
 import { numfmt } from '@univerjs/core';
-import type { ISpanReplaceResult, IVisibleSpanBuffer } from './visible-spans';
+import type { IVisibleSpanBuffer } from './visible-spans';
 import {
     ALL_VISIBLE_SPANS,
     EditFieldBits,
     finalizeVisibleSpans,
     pushFieldBound,
     pushVisibleSpan,
+    replaceVisibleSpans,
     resetVisibleSpans,
 } from './visible-spans';
 
@@ -61,18 +62,44 @@ export interface ITemporalProjection {
     readonly canonical: ITemporalField[];
 }
 
-function fieldEnd(text: string, start: number, field: EditFieldBits): number {
-    let end = start;
+export interface ITemporalReplaceResult {
+    readonly text: string;
+    readonly displayedText: string;
+    readonly touchedFields: number;
+}
+
+interface ISpanLengthEdit {
+    readonly start: number;
+    readonly end: number;
+    readonly delta: number;
+}
+
+function readFieldBeforeGap(text: string, start: number, field: EditFieldBits, gap: string): number {
     if (field === EditFieldBits.Meridiem) {
-        while (end < text.length && text[end] !== ' ') {
-            end++;
-        }
-    } else {
-        while (end < text.length && text[end] >= '0' && text[end] <= '9') {
-            end++;
-        }
+        return text.indexOf(gap, start);
+    }
+    let end = start;
+    while (end < text.length && text[end] >= '0' && text[end] <= '9') {
+        end++;
     }
     return end;
+}
+
+function shiftedBoundaryOffset(
+    boundary: number,
+    spanStart: number,
+    edits: ReadonlyArray<ISpanLengthEdit>
+): number | null {
+    let offset = boundary - spanStart;
+    for (const edit of edits) {
+        if (edit.start < boundary && edit.end > boundary) {
+            return null;
+        }
+        if (edit.end <= boundary) {
+            offset += edit.delta;
+        }
+    }
+    return offset;
 }
 
 const editableFields: Partial<Record<ReturnType<typeof numfmt.formatToParts>[number]['type'], EditFieldBits>> = {
@@ -159,71 +186,139 @@ function hasSameFieldOrder(fields: ITemporalField[], canonical: ITemporalField[]
     );
 }
 
-function readDisplayedChanges(
-    { fields, text }: ITemporalProjection,
-    { text: replaced, widthChanges }: ISpanReplaceResult
-): Map<EditFieldBits, string> | null {
-    let cursor = 0;
+function extractSpanFieldUpdates(
+    text: string,
+    fields: ITemporalField[],
+    firstFieldIdx: number,
+    lastFieldIdx: number,
+    spanStart: number,
+    nextSegment: string,
+    edits: ReadonlyArray<ISpanLengthEdit>,
+    updates: Map<EditFieldBits, string>
+): boolean {
     let pos = 0;
-    const updates = new Map<EditFieldBits, string>();
-    for (let i = 0; i < fields.length; i++) {
-        const { start, end, field, value } = fields[i];
-        const literal = text.slice(cursor, start);
-        if (!replaced.startsWith(literal, pos)) {
-            return null;
-        }
-        pos += literal.length;
-        // Never consume numeric literals as digits of the preceding field.
-        // A match spanning several fields can only be split at a known separator.
-        const adjacent = fields[i + 1]?.start === end;
-        const fixedBoundary = adjacent || /[0-9]/.test(text.charAt(end));
+    for (let f = firstFieldIdx; f <= lastFieldIdx; f++) {
+        const { field, end, value } = fields[f];
         let next: number;
-        if (i === fields.length - 1) {
-            next = replaced.length - (text.length - end);
-        } else if (fixedBoundary) {
-            next = pos + value.length + (widthChanges?.get(field) ?? 0);
+        let gap = '';
+        if (f === lastFieldIdx) {
+            next = nextSegment.length;
         } else {
-            next = fieldEnd(replaced, pos, field);
+            const nextField = fields[f + 1];
+            gap = text.slice(end, nextField.start);
+            const exactEnd = shiftedBoundaryOffset(end, spanStart, edits);
+            const exactNextStart = gap ? shiftedBoundaryOffset(nextField.start, spanStart, edits) : exactEnd;
+            if (exactEnd !== null && exactNextStart !== null) {
+                next = exactEnd;
+            } else if (!gap) {
+                // Directly adjacent fields (e.g. yyyymmdd) cannot split a length-changing cross-boundary match.
+                return false;
+            } else {
+                next = readFieldBeforeGap(nextSegment, pos, field, gap);
+            }
         }
-        const changed = replaced.slice(pos, next);
+        if (next <= pos) {
+            return false;
+        }
+        const changed = nextSegment.slice(pos, next);
         if (!changed || (field !== EditFieldBits.Meridiem && !/^\d+$/.test(changed))) {
-            return null;
+            return false;
         }
         if (changed !== value) {
             updates.set(field, changed);
         }
-        cursor = end;
         pos = next;
+        if (gap) {
+            if (!nextSegment.startsWith(gap, pos)) {
+                return false;
+            }
+            pos += gap.length;
+        }
     }
-    return replaced.slice(pos) === text.slice(cursor) ? updates : null;
+    return pos === nextSegment.length;
 }
 
 /**
- * Keep the original order, separators and omitted fields in the completed edit
- * text. If a separator disappears, variable-width fields cannot be attributed.
+ * Replace visible spans in a temporal display string and map each span's field
+ * changes back onto the canonical edit string without crossing external literals.
  */
+// eslint-disable-next-line max-lines-per-function, complexity -- cohesive span-scoped temporal replacement and field remapping.
 export function applyTemporalDisplayEdit(
     projection: ITemporalProjection,
-    replaced: ISpanReplaceResult
-): string | null {
+    replaceString: string,
+    expression: RegExp,
+    buffer: IVisibleSpanBuffer
+): ITemporalReplaceResult | null {
     const { fields, canonical, text, editText: original } = projection;
     if (text === original && hasSameFieldOrder(fields, canonical)) {
-        return replaced.text;
-    }
-    if (replaced.widthChanges) {
-        for (const mask of replaced.widthChanges.keys()) {
-            if (fields.some(({ field, end }, i) => (mask & field) && (mask & fields[i + 1]?.field) && fields[i + 1].start === end)) {
-                return null;
-            }
-        }
+        const replaced = replaceVisibleSpans(text, replaceString, expression, buffer);
+        return replaced && { text: replaced.text, displayedText: replaced.text, touchedFields: replaced.touchedFields };
     }
 
-    const updates = readDisplayedChanges(projection, replaced);
-    if (!updates) {
+    const updates = new Map<EditFieldBits, string>();
+    let validUpdates = true;
+    let touchedFields = EditFieldBits.None;
+    let displayedText = '';
+    let displayCursor = 0;
+    let fieldCursor = 0;
+    const all = buffer.count === ALL_VISIBLE_SPANS;
+    const spanCount = all ? 1 : buffer.count;
+
+    for (let i = 0; i < spanCount; i++) {
+        const spanStart = all ? 0 : buffer.offsets[i * 2];
+        const spanEnd = all ? text.length : buffer.offsets[i * 2 + 1];
+        displayedText += text.slice(displayCursor, spanStart);
+
+        const firstFieldIdx = fieldCursor;
+        while (fieldCursor < fields.length && fields[fieldCursor].end <= spanEnd) {
+            fieldCursor++;
+        }
+        const lastFieldIdx = fieldCursor - 1;
+        const segment = text.slice(spanStart, spanEnd);
+        const edits: ISpanLengthEdit[] = [];
+        const nextSegment = segment.replace(expression, (match, offset: number) => {
+            const matchStart = spanStart + offset;
+            const matchEnd = matchStart + match.length;
+            for (let f = firstFieldIdx; f <= lastFieldIdx; f++) {
+                if (matchStart < fields[f].end && matchEnd > fields[f].start) {
+                    touchedFields |= fields[f].field;
+                }
+            }
+            const delta = replaceString.length - match.length;
+            if (delta !== 0) {
+                edits.push({ start: matchStart, end: matchEnd, delta });
+            }
+            return replaceString;
+        });
+
+        displayedText += nextSegment;
+        displayCursor = spanEnd;
+        if (validUpdates && lastFieldIdx >= firstFieldIdx && nextSegment !== segment) {
+            validUpdates = extractSpanFieldUpdates(
+                text,
+                fields,
+                firstFieldIdx,
+                lastFieldIdx,
+                spanStart,
+                nextSegment,
+                edits,
+                updates
+            );
+        }
+    }
+    displayedText += text.slice(displayCursor);
+    if (displayedText === text) {
+        return null;
+    }
+
+    if (!validUpdates) {
         // If all calendar fields were shown, a non-date input can keep the
         // user's original separators without inventing any hidden values.
-        return projection.kind === 'date' && hasSameFieldOrder(fields, canonical) ? replaced.text : null;
+        return projection.kind === 'date' && hasSameFieldOrder(fields, canonical)
+            ? { text: displayedText, displayedText, touchedFields }
+            : null;
     }
+
     let output = '';
     let cursor = 0;
     for (const { field, start, end, value } of canonical) {
@@ -238,7 +333,7 @@ export function applyTemporalDisplayEdit(
         output += original.slice(cursor, start) + changed;
         cursor = end;
     }
-    return output + original.slice(cursor);
+    return { text: output + original.slice(cursor), displayedText, touchedFields };
 }
 
 /**

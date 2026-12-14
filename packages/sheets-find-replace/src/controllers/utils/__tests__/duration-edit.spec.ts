@@ -271,12 +271,17 @@ describe('duration replacement adversarial matrix', () => {
         }
     });
 
-    it('rejects negative durations whose source or target cannot round-trip through the formatter', () => {
-        const source = replaceDurationInValuesMode(-1.25, '[s]', '64800', '64801');
-        expect(source.canReplace).toBe(false);
-        expect(source.result).toBeNull();
-        // -25 hours would display as -23 while -48 hours renders faithfully.
-        expect(replaceDurationInValuesMode(-1, '[h]', '24', '25').result).toBeNull();
+    it('matches and replaces negative multi-day elapsed durations faithfully', () => {
+        const negMultiDaySec = replaceDurationInValuesMode(-1.25, '[s]', '108000', '108001');
+        expect(negMultiDaySec.canReplace).toBe(true);
+        expect(negMultiDaySec.result?.v).toBeCloseTo(-108001 / 86400, 12);
+        expect(numfmt.format('[s]', negMultiDaySec.result!.v as number)).toBe('-108001');
+
+        const neg25Hours = replaceDurationInValuesMode(-1, '[h]', '24', '25');
+        expect(neg25Hours.canReplace).toBe(true);
+        expect(neg25Hours.result?.v).toBeCloseTo(-25 / 24, 12);
+        expect(numfmt.format('[h]', neg25Hours.result!.v as number)).toBe('-25');
+
         expect(replaceDurationInValuesMode(-1, '[h]', '24', '48').result?.v).toBe(-2);
     });
 

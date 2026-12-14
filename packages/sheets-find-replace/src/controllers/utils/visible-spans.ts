@@ -46,7 +46,6 @@ export interface IVisibleSpanBuffer {
 export interface ISpanReplaceResult {
     readonly text: string;
     readonly touchedFields: number;
-    readonly widthChanges?: Map<EditFieldBits, number>;
 }
 
 export function createVisibleSpanBuffer(): IVisibleSpanBuffer {
@@ -138,7 +137,6 @@ export function replaceVisibleSpans(
     buffer: IVisibleSpanBuffer
 ): ISpanReplaceResult | null {
     let touchedFields = EditFieldBits.None;
-    let widthChanges: Map<EditFieldBits, number> | undefined;
     let output = '';
     let cursor = 0;
     const all = buffer.count === ALL_VISIBLE_SPANS;
@@ -148,16 +146,11 @@ export function replaceVisibleSpans(
         const end = all ? text.length : buffer.offsets[i * 2 + 1];
         output += text.slice(cursor, start);
         output += text.slice(start, end).replace(expression, (match, offset: number) => {
-            const fields = collectTouchedFields(buffer, start + offset, start + offset + match.length);
-            touchedFields |= fields;
-            if (fields && match.length !== replaceString.length) {
-                widthChanges ??= new Map();
-                widthChanges.set(fields, (widthChanges.get(fields) ?? 0) + replaceString.length - match.length);
-            }
+            touchedFields |= collectTouchedFields(buffer, start + offset, start + offset + match.length);
             return replaceString;
         });
         cursor = end;
     }
     output += text.slice(cursor);
-    return output === text ? null : { text: output, touchedFields, widthChanges };
+    return output === text ? null : { text: output, touchedFields };
 }

@@ -108,7 +108,7 @@ import {
     getNumericCellValue,
     replaceCellValue,
 } from './utils/cell-replacement';
-import { getCellForEdit, getEffectiveNumberFormat } from './utils/effective-format';
+import { getCellForEdit, getEffectiveNumberFormat, getSemanticCell, isRawBackedCell } from './utils/effective-format';
 
 export interface IHitCellOptions extends ICellReplacementOptions {
     getNumberFormat: (
@@ -1191,6 +1191,7 @@ export function hitCell(
     VALUE_PASSING_OBJECT.rawData = rawData;
     VALUE_PASSING_OBJECT.isFormula = isFormula;
 
+    let semantic: Nullable<ICellDataForSheetInterceptor> | undefined;
     if (findByFormula) {
         if (isFormula) {
             const hit = matchText(rawData?.f, query);
@@ -1198,30 +1199,31 @@ export function hitCell(
             VALUE_PASSING_OBJECT.replaceable = hit && !!rawData && !!getCellForEdit(worksheet, row, col, rawData);
             return VALUE_PASSING_OBJECT;
         }
-        if (rawData) {
-            const serial = getNumericCellValue(rawData);
-            if (serial !== undefined) {
-                const editable = getCellForEdit(worksheet, row, col, rawData);
-                const pattern = options.getNumberFormat(worksheet, row, col, editable ?? rawData);
-                const hit = canReplaceNumericCell(
-                    rawData,
-                    pattern,
-                    query.findString,
-                    query.expression,
-                    query.matchesTheWholeCell,
-                    true,
-                    options
-                );
-                VALUE_PASSING_OBJECT.hit = hit;
-                VALUE_PASSING_OBJECT.replaceable = hit && !!editable;
-                return VALUE_PASSING_OBJECT;
-            }
+        semantic = getSemanticCell(worksheet, row, col);
+        if (semantic && getNumericCellValue(semantic) !== undefined) {
+            const pattern = options.getNumberFormat(worksheet, row, col, semantic);
+            const hit = canReplaceNumericCell(
+                semantic,
+                pattern,
+                query.findString,
+                query.expression,
+                query.matchesTheWholeCell,
+                true,
+                options
+            );
+            VALUE_PASSING_OBJECT.hit = hit;
+            VALUE_PASSING_OBJECT.replaceable = hit && isRawBackedCell(semantic, rawData);
+            return VALUE_PASSING_OBJECT;
         }
     }
 
     const display = extractPureValue(cellData);
     const hit = matchText(display, query);
-    const editable = hit && rawData && !isFormula && getCellForEdit(worksheet, row, col, rawData);
+    const editable = hit && rawData && !isFormula
+        ? (semantic !== undefined
+            ? (isRawBackedCell(semantic, rawData) ? semantic : null)
+            : getCellForEdit(worksheet, row, col, rawData))
+        : null;
     let replaceable = false;
     if (editable) {
         const serial = getNumericCellValue(editable);

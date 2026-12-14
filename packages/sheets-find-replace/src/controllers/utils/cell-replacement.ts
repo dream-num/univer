@@ -313,19 +313,29 @@ export function replaceCellValue(
         return null;
     }
 
-    const source = edit.projection?.text ?? edit.text;
-    const replaced = replaceVisibleSpans(source, replaceString, expression, SCRATCH_SPAN_BUFFER);
-    if (!replaced) {
-        return null;
+    let nextText: string;
+    let displayedInput: string;
+    let touchedFields: number;
+    if (edit.projection && !findByFormula) {
+        const temporal = applyTemporalDisplayEdit(edit.projection, replaceString, expression, SCRATCH_SPAN_BUFFER);
+        if (!temporal) {
+            return null;
+        }
+        nextText = temporal.text;
+        displayedInput = temporal.displayedText;
+        touchedFields = temporal.touchedFields;
+    } else {
+        const replaced = replaceVisibleSpans(edit.text, replaceString, expression, SCRATCH_SPAN_BUFFER);
+        if (!replaced) {
+            return null;
+        }
+        nextText = replaced.text;
+        displayedInput = replaced.text;
+        touchedFields = replaced.touchedFields;
     }
-
-    const nextText = edit.projection && !findByFormula
-        ? applyTemporalDisplayEdit(edit.projection, replaced)
-        : replaced.text;
-    if (nextText === null) return null;
     if (nextText === edit.text) return null;
     const wholeInput = findString.length === edit.text.length && (!edit.projection || edit.projection.text === edit.text);
-    const result = buildReplacedCellData(nextText, cell, pattern, edit, options, replaced.touchedFields, wholeInput, replaced.text);
+    const result = buildReplacedCellData(nextText, cell, pattern, edit, options, touchedFields, wholeInput, displayedInput);
     if (edit.kind === 'duration' && !findByFormula && typeof result.v === 'number' && result.v < 0) {
         // A negative result must still represent the same elapsed total after formatting.
         if (!prepareCellEdit(result, matchPattern, options)) return null;

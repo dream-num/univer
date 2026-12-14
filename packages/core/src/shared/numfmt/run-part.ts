@@ -597,20 +597,20 @@ export function runPart(
             if (numericValue < 0) {
                 output.push(l10n.negative);
             }
-            const elapsedHours = (date * 24) + Math.floor(Math.abs(time) / (60 * 60));
-            output.push(String(Math.abs(elapsedHours)).padStart(token.pad as number, '0'));
+            const elapsedHours = (Math.abs(date) * 24) + Math.floor(Math.abs(time) / (60 * 60));
+            output.push(String(elapsedHours).padStart(token.pad as number, '0'));
         } else if (tokenType === 'min-elap') {
             if (numericValue < 0) {
                 output.push(l10n.negative);
             }
-            const elapsedMinutes = (date * 1440) + Math.floor(Math.abs(time) / 60);
-            output.push(String(Math.abs(elapsedMinutes)).padStart(token.pad as number, '0'));
+            const elapsedMinutes = (Math.abs(date) * 1440) + Math.floor(Math.abs(time) / 60);
+            output.push(String(elapsedMinutes).padStart(token.pad as number, '0'));
         } else if (tokenType === 'sec-elap') {
             if (numericValue < 0) {
                 output.push(l10n.negative);
             }
-            const elapsedSeconds = (date * DAYSIZE) + Math.abs(time);
-            output.push(String(Math.abs(elapsedSeconds)).padStart(token.pad as number, '0'));
+            const elapsedSeconds = (Math.abs(date) * DAYSIZE) + Math.abs(time);
+            output.push(String(elapsedSeconds).padStart(token.pad as number, '0'));
         } else if (tokenType === 'b-year') {
             output.push(year + 543);
         } else if (tokenType === 'b-year-short') {

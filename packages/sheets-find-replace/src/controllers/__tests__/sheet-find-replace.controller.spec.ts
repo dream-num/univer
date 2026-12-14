@@ -909,6 +909,33 @@ describe('SheetFindModel workbook replacement', () => {
             model.start({ ...query, findBy });
             expect(model.getMatches()).toMatchObject([{ replaceable: false }]);
         }
+
+        // Formulas mode must search the semantic value (2024-07-24), never the overridden raw day (09).
+        model.start({ ...baseQuery, findBy: FindBy.FORMULA, findString: '09' });
+        expect(model.getMatches()).toEqual([]);
+        model.start({ ...baseQuery, findBy: FindBy.FORMULA, findString: '07/24' });
+        expect(model.getMatches()).toMatchObject([{ replaceable: false }]);
+    });
+
+    it('does not leak raw numeric values in Formulas mode when a view interceptor hides the cell', () => {
+        const { model, interceptor } = createWorkbookModel({
+            0: { v: 45482.5, t: CellValueType.NUMBER, s: 'year' },
+        });
+        interceptor.intercept(INTERCEPTOR_POINT.CELL_CONTENT, {
+            priority: 999,
+            handler: (cell, _location, next) => {
+                if (!cell) return next(cell);
+                const hidden = { ...cell };
+                delete hidden.s;
+                delete hidden.v;
+                delete hidden.p;
+                return hidden;
+            },
+        });
+        model.start({ ...baseQuery, findBy: FindBy.FORMULA, findString: '2024' });
+        expect(model.getMatches()).toEqual([]);
+        model.start({ ...baseQuery, findBy: FindBy.FORMULA, findString: '07/09' });
+        expect(model.getMatches()).toEqual([]);
     });
 
     it('edits grouped digits without changing an identical literal or the hidden fraction', async () => {

@@ -15,6 +15,7 @@
  */
 
 import type {
+    ICellData,
     ICellDataForSheetInterceptor,
     ICellInterceptor,
     Nullable,
@@ -27,6 +28,28 @@ import { isTextFormat } from '@univerjs/core';
 
 const EDIT_CELL_INTERCEPTOR_KEY = 'sheets-find-replace.edit-cell';
 
+export function getSemanticCell(
+    worksheet: Worksheet,
+    row: number,
+    column: number
+): Nullable<ICellDataForSheetInterceptor> {
+    return worksheet.getCellWithFilteredInterceptors(
+        row,
+        column,
+        EDIT_CELL_INTERCEPTOR_KEY,
+        (interceptor: ICellInterceptor<unknown, unknown>) => !interceptor.displayOnly
+    );
+}
+
+export function isRawBackedCell(
+    semantic: Nullable<ICellDataForSheetInterceptor>,
+    raw: Nullable<ICellData>
+): semantic is ICellDataForSheetInterceptor {
+    if (!raw || !semantic || semantic.f !== raw.f || semantic.si !== raw.si) return false;
+    if (raw.f) return true;
+    return semantic.v === raw.v && semantic.t === raw.t && semantic.p?.body?.dataStream === raw.p?.body?.dataStream;
+}
+
 /** Style overrides are editable. A different semantic value has no inverse write mapping. */
 export function getCellForEdit(
     worksheet: Worksheet,
@@ -35,16 +58,8 @@ export function getCellForEdit(
     raw = worksheet.getCellRaw(row, column)
 ): Nullable<ICellDataForSheetInterceptor> {
     if (!raw) return null;
-    const cell = worksheet.getCellWithFilteredInterceptors(
-        row,
-        column,
-        EDIT_CELL_INTERCEPTOR_KEY,
-        (interceptor: ICellInterceptor<unknown, unknown>) => !interceptor.displayOnly
-    );
-    if (!cell || cell.f !== raw.f || cell.si !== raw.si) return null;
-    if (raw.f) return cell;
-    if (cell.v !== raw.v || cell.t !== raw.t || cell.p?.body?.dataStream !== raw.p?.body?.dataStream) return null;
-    return cell;
+    const cell = getSemanticCell(worksheet, row, column);
+    return isRawBackedCell(cell, raw) ? cell : null;
 }
 
 function getInheritedTextFormat(

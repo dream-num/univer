@@ -96,7 +96,7 @@ import type {
     IDocumentLayoutProtectedPageRange,
     IDocumentLayoutProtectedRange,
 } from './document-layout-types';
-import type { IDocumentRevisionLayout } from './revision-layout-projection';
+import type { IDecorationPresentation, IDocumentRevisionLayout } from './revision-layout-projection';
 import type { IDocumentPaginationMetrics, IHeaderFooterFieldPageNumber, ILayoutContext } from './tools';
 import {
     BreakType,
@@ -178,6 +178,7 @@ import {
     remapReferenceLayout,
 } from './reference-layout-projection';
 import {
+    getDecorationLayoutChange,
     getDocumentReviewView,
     getReviewDisplayOffset,
     getReviewEditAnchor,
@@ -1392,6 +1393,7 @@ type PageFieldInputs = Pick<ILayoutContext, 'fieldPageCount' | 'headerFooterFiel
 interface IReviewCheckpoint {
     document: IDocumentData;
     skeleton: IDocumentSkeletonCached;
+    decorations?: IDecorationPresentation[];
 }
 
 interface IIncrementalLayoutState {
@@ -2566,11 +2568,18 @@ export class DocumentSkeleton extends Skeleton {
     private _paginateReview(target: DocumentSkeleton, document: IDocumentData, previous?: IReviewCheckpoint): IDocumentSkeletonCached {
         const model = this.getViewModel().getDataModel();
         const input = getReviewPaginationInput(document);
+        // Interceptors hold comment visibility outside the document snapshot.
+        const decorations = input?.body?.customDecorations?.map(({ id, startIndex }) => {
+            const state = target.getViewModel().getCustomDecoration(startIndex);
+            return { id, segmentId: '', active: state?.active, show: state?.show };
+        });
         // A paint invalidation without a model edit can mean fonts have changed.
         let invalidation: IDocumentLayoutInvalidation | undefined;
         if (previous && input && this._calculatedDataModel === model && this._calculatedMutationRevision !== model.getMutationRevision()) {
             const anchor = getReviewEditAnchor(previous.document.body!, input.body!);
             invalidation = getReferenceLayoutInvalidation(previous.document, input, anchor);
+            const change = getDecorationLayoutChange(input.body, previous.decorations, decorations, invalidation);
+            if (change) invalidation = change.invalidation;
         }
         if (previous && invalidation) {
             target._lastCompleteSkeletonData = previous.skeleton;
@@ -2590,7 +2599,7 @@ export class DocumentSkeleton extends Skeleton {
 
         // Mapping modifies glyphs and parent ranges in place. Keep native
         // display coordinates private for the next incremental pagination.
-        this._reviewCheckpoint = { document: input, skeleton: measured };
+        this._reviewCheckpoint = { document: input, skeleton: measured, decorations };
         const lines = new WeakMap<IDocumentSkeletonLine, IDocumentSkeletonLine>();
         const published = getNullSkeleton();
         published.st = measured.st;

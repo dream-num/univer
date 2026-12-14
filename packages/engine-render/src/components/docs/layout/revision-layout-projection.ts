@@ -55,6 +55,7 @@ import type {
     IDocumentSkeletonPage,
 } from '../../../basics/i-document-skeleton-cached';
 import type { ICanvasColorService } from '../../../services/canvas-color.service';
+import type { IDocumentLayoutInvalidation } from './document-layout-types';
 
 export interface IDocumentRevisionAppearance {
     /** Author slots in allocation order. Each has a distinct RGB fallback for print. */
@@ -286,6 +287,47 @@ export function getReviewPaginationInput(document: IDocumentData): IDocumentData
     // The projected body is already a private copy. Audit decisions and the
     // collaboration revision do not affect line geometry.
     return { ...Tools.deepClone(resources), settings: { ...settings, zoomRatio: settings?.zoomRatio ?? 1 }, body };
+}
+
+export interface IDecorationPresentation {
+    id: string;
+    segmentId: string;
+    active?: boolean;
+    show?: boolean;
+}
+
+export function getDecorationLayoutChange(
+    body: IDocumentBody | undefined,
+    before: IDecorationPresentation[] | undefined,
+    after: IDecorationPresentation[] | undefined,
+    edit: IDocumentLayoutInvalidation | undefined
+): { anchor: number; invalidation?: IDocumentLayoutInvalidation } | undefined {
+    if (!before?.length && !after?.length) return;
+    const previous = new Map(before?.map((item) => [item.id, item]));
+    const changed = new Set<string>();
+    for (const item of after ?? []) {
+        const old = previous.get(item.id);
+        previous.delete(item.id);
+        if (old && old.segmentId === item.segmentId && old.active === item.active && old.show === item.show) continue;
+        if (old?.segmentId || item.segmentId) return { anchor: 0, invalidation: undefined };
+        changed.add(item.id);
+    }
+    for (const item of previous.values()) {
+        if (item.segmentId) return { anchor: 0, invalidation: undefined };
+        changed.add(item.id);
+    }
+    if (!changed.size) return;
+    if (!edit) return { anchor: 0 };
+    // Presentation ranges are already projected. Expand both ends by the
+    // same suffix so the incremental layout retains the actual edit delta.
+    let { oldStart, newEnd } = edit;
+    for (const decoration of body?.customDecorations ?? []) {
+        if (!changed.has(decoration.id)) continue;
+        oldStart = Math.min(oldStart, decoration.startIndex);
+        newEnd = Math.max(newEnd, decoration.endIndex + 1);
+    }
+    const invalidation = { ...edit, oldStart, newEnd, oldEnd: edit.oldEnd + (newEnd - edit.newEnd) };
+    return { anchor: oldStart, invalidation };
 }
 
 export function getReviewEditAnchor(before: IDocumentBody, after: IDocumentBody): number {

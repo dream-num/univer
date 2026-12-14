@@ -24,13 +24,16 @@ import {
     BooleanNumber,
     DataStreamTreeTokenType,
     DocumentFlavor,
+    getRichTextEditPath,
     ICommandService,
     IConfirmService,
     IUniverInstanceService,
+    JSONX,
     LocaleService,
     LocaleType,
     SectionType,
     TestConfirmService,
+    TextXActionType,
     Univer,
     UniverInstanceType,
 } from '@univerjs/core';
@@ -216,6 +219,48 @@ describe('DocHeaderFooterOptions', () => {
         confirm.mockResolvedValueOnce(true);
         await act(async () => link().click());
         expect(model.getBody()!.sectionBreaks![1].defaultHeaderId).toBeUndefined();
+    });
+
+    it.each(['replace', 'edit', 'previous', 'body'])('revalidates the pending link after a peer edit (%s)', async (action) => {
+        const { container, injector, model } = await renderHeaderFooterOptions();
+        const link = () => container.querySelector<HTMLInputElement>('input[type="checkbox"]')!;
+        await act(async () => link().click());
+        const section = () => model.getBody()!.sectionBreaks![1];
+        const commands = injector.get(ICommandService);
+        const params = { unitId: UNIT_ID, sectionId: section().sectionId, kind: 'header', variant: 'default' };
+        let confirm!: (result: boolean) => void;
+        vi.spyOn(injector.get(IConfirmService), 'confirm').mockImplementationOnce(() => new Promise((resolve) => {
+            confirm = resolve;
+        }));
+        await act(async () => link().click());
+        await act(async () => {
+            if (action === 'replace') {
+                expect(await commands.executeCommand(SetSectionHeaderFooterLinkCommand.id, {
+                    ...params,
+                    linkedToPrevious: true,
+                })).toBe(true);
+                expect(await commands.executeCommand(SetSectionHeaderFooterLinkCommand.id, {
+                    ...params,
+                    linkedToPrevious: false,
+                    segmentId: 'peerId',
+                })).toBe(true);
+            }
+            const segmentId = action === 'body' ? '' : action === 'previous' ? 'default-header' : section().defaultHeaderId!;
+            const actions = JSONX.getInstance().editOp([
+                { t: TextXActionType.INSERT, len: 5, body: { dataStream: 'Peer ' } },
+            ], getRichTextEditPath(model, segmentId));
+            await commands.executeCommand(RichTextEditingMutation.id, { unitId: UNIT_ID, segmentId, actions }, { fromCollab: true });
+        });
+        const peerId = section().defaultHeaderId;
+        await act(async () => confirm(true));
+        if (action === 'body') {
+            expect(section().defaultHeaderId).toBeUndefined();
+            expect(model.getBody()!.dataStream.startsWith('Peer ')).toBe(true);
+        } else {
+            expect(section().defaultHeaderId).toBe(peerId);
+            const edited = action === 'previous' ? 'default-header' : peerId;
+            expect(model.getSelfOrHeaderFooterModel(edited)!.getBody()!.dataStream).toBe('Peer Header\r\n');
+        }
     });
 
     it('persists section margin edits and returns the caret to the body when closed', async () => {

@@ -22,6 +22,7 @@ const locale: typeof enUS = {
             title: 'Manajemen komentar',
             addComment: 'Tambah komentar',
             openComments: 'Buka komentar',
+            textUnavailable: 'Teks asli tidak tersedia',
         },
     },
 };

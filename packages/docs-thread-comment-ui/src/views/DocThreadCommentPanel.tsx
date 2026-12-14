@@ -15,13 +15,13 @@
  */
 
 import type { DocumentDataModel } from '@univerjs/core';
-import { ICommandService, Injector, IPermissionService, isInternalEditorID, IUniverInstanceService, UniverInstanceType, UserManagerService } from '@univerjs/core';
-import { DocSelectionManagerService, RichTextEditingMutation } from '@univerjs/docs';
+import { ICommandService, Injector, IPermissionService, isInternalEditorID, IUniverInstanceService, LocaleService, UniverInstanceType, UserManagerService } from '@univerjs/core';
+import { DocSelectionManagerService } from '@univerjs/docs';
 import { DEFAULT_DOC_SUBUNIT_ID } from '@univerjs/docs-thread-comment';
 import { deserializeThreadCommentAnchor, serializeThreadCommentAnchor, ThreadCommentAnchorKind, ThreadCommentModel } from '@univerjs/thread-comment';
 import { ThreadCommentDraftService, ThreadCommentPanel } from '@univerjs/thread-comment-ui';
 import { useDependency, useObservable } from '@univerjs/ui';
-import { useEffect, useMemo, useState } from 'react';
+import { useMemo } from 'react';
 import { debounceTime, filter, map, merge, Observable } from 'rxjs';
 import type { IAddDocCommentComment } from '../commands/commands/add-doc-comment.command';
 import type { IDeleteDocCommentComment } from '../commands/commands/delete-doc-comment.command';
@@ -38,6 +38,7 @@ export function getDocCommentPanelSubUnitId(draft: { unitId: string; subUnitId: 
 export const DocThreadCommentPanel = () => {
     const univerInstanceService = useDependency(IUniverInstanceService);
     const injector = useDependency(Injector);
+    const localeService = useDependency(LocaleService);
     const doc$ = useMemo(() => univerInstanceService.getCurrentTypeOfUnit$<DocumentDataModel>(UniverInstanceType.UNIVER_DOC).pipe(filter((doc) => !!doc && !isInternalEditorID(doc.getUnitId()))), [univerInstanceService]);
     const doc = useObservable(doc$);
     const draftService = useDependency(ThreadCommentDraftService);
@@ -87,43 +88,21 @@ export const DocThreadCommentPanel = () => {
         return anchor?.kind === ThreadCommentAnchorKind.DOC_DRAWING
             || (comment.ref.startsWith('#') && drawingIds.has(comment.ref.slice(1)));
     };
-    const drawingCommentIds = doc
-        ? threadCommentModel.getUnit(doc.getUnitId())
-            .filter((thread) => isDrawingComment(thread.root))
-            .map((thread) => thread.root.id)
-        : [];
-    const [commentIds, setCommentIds] = useState<string[]>([]);
-
-    useEffect(() => {
-        const set = new Set<string>();
-        const customRanges = doc?.getCustomDecorations();
-        setCommentIds(customRanges?.map((r) => r.id).filter((i) => {
-            const hasRepeat = set.has(i);
-            set.add(i);
-            return !hasRepeat;
-        }) ?? []);
-
-        const dispose = commandService.onCommandExecuted((command) => {
-            if (command.id === RichTextEditingMutation.id) {
-                const set = new Set<string>();
-                const customRanges = doc?.getCustomDecorations();
-                setCommentIds(customRanges?.map((r) => r.id).filter((i) => {
-                    const hasRepeat = set.has(i);
-                    set.add(i);
-                    return !hasRepeat;
-                }) ?? []);
-            }
-        });
-        return () => {
-            dispose.dispose();
-        };
-    }, [commandService, doc]);
+    useObservable(doc?.change$);
 
     if (!doc) {
         return null;
     }
 
     const unitId = doc.getUnitId();
+    // The decoration controls placement, but removing the quoted text does not delete the discussion.
+    const commentIds = new Set(doc.getCustomDecorations()?.map((range) => range.id));
+    const visibleIds = new Set(commentIds);
+    for (const { root, subUnitId } of threadCommentModel.getUnit(unitId)) {
+        if (subUnitId === DEFAULT_DOC_SUBUNIT_ID || isDrawingComment(root)) {
+            visibleIds.add(root.id);
+        }
+    }
 
     return (
         <ThreadCommentPanel
@@ -170,12 +149,12 @@ export const DocThreadCommentPanel = () => {
                     await commandService.executeCommand(DeleteDocCommentComment.id, params);
                 }
             }}
-            showComments={[
-                ...commentIds,
-                ...drawingCommentIds,
-            ]}
+            showComments={Array.from(visibleIds)}
             onTempCommentClose={() => draftService.cancel()}
             formatRef={(comment) => {
+                if (comment.id && !commentIds.has(comment.id) && !isDrawingComment(comment)) {
+                    return localeService.t('docs-thread-comment-ui.panel.textUnavailable');
+                }
                 const anchor = deserializeThreadCommentAnchor(comment.ref);
                 return anchor?.kind === ThreadCommentAnchorKind.DOC_DRAWING ? `#${anchor.elementId}` : comment.ref;
             }}

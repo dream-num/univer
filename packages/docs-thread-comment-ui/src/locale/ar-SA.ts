@@ -22,6 +22,7 @@ const locale: typeof enUS = {
             title: 'إدارة التعليقات',
             addComment: 'إضافة تعليق',
             openComments: 'فتح التعليقات',
+            textUnavailable: 'النص الأصلي غير متاح',
         },
     },
 };

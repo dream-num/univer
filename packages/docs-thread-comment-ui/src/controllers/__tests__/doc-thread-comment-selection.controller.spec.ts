@@ -20,70 +20,9 @@ import { DEFAULT_DOC_SUBUNIT_ID } from '@univerjs/docs-thread-comment';
 import { SetActiveCommentOperation } from '@univerjs/thread-comment-ui';
 import { Subject } from 'rxjs';
 import { describe, expect, it, vi } from 'vitest';
-import { ShowCommentPanelOperation } from '../../commands/operations/show-comment-panel.operation';
 import { DocThreadCommentSelectionController } from '../doc-thread-comment-selection.controller';
 
 describe('DocThreadCommentSelectionController', () => {
-    it('should show comment panel when selection enters a comment decoration', () => {
-        const activeCommentId$ = new Subject<any>();
-        const threadCommentPanelService = {
-            activeCommentId: null,
-            activeCommentId$,
-        };
-
-        const doc = {
-            getBody: () => ({
-                customDecorations: [
-                    { id: 'outer', type: CustomDecorationType.COMMENT, startIndex: 0, endIndex: 10 },
-                    { id: 'older', type: CustomDecorationType.COMMENT, startIndex: 0, endIndex: 5 },
-                    { id: 'not-comment', type: CustomDecorationType.DELETED, startIndex: 0, endIndex: 5 },
-                    { id: 'newest', type: CustomDecorationType.COMMENT, startIndex: 0, endIndex: 5 },
-                ],
-            }),
-        };
-
-        const univerInstanceService = {
-            getUnit: vi.fn(() => doc),
-        };
-
-        let onExecutedHandler: any;
-        const executeCommand = vi.fn();
-        const commandService = {
-            onCommandExecuted: vi.fn((fn) => {
-                onExecutedHandler = fn;
-                return { dispose: vi.fn() };
-            }),
-            executeCommand,
-        };
-
-        const docThreadCommentService = { addingComment: null, endAdd: vi.fn() };
-        const renderManagerService = { getRenderUnitById: vi.fn(() => null) };
-        const threadCommentModel = { getComment: vi.fn(() => ({ resolved: false })) };
-
-        const controller = new DocThreadCommentSelectionController(
-            threadCommentPanelService as any,
-            univerInstanceService as any,
-            commandService as any,
-            docThreadCommentService as any,
-            renderManagerService as any,
-            threadCommentModel as any
-        );
-
-        onExecutedHandler({
-            id: SetTextSelectionsOperation.id,
-            params: {
-                unitId: 'doc-1',
-                ranges: [{ startOffset: 1, endOffset: 2, collapsed: true }],
-            },
-        });
-
-        expect(executeCommand).toHaveBeenCalledWith(ShowCommentPanelOperation.id, {
-            activeComment: { unitId: 'doc-1', subUnitId: DEFAULT_DOC_SUBUNIT_ID, commentId: 'newest' },
-        });
-
-        controller.dispose();
-    });
-
     it('should reset active comment when selection moves out', () => {
         const activeCommentId$ = new Subject<any>();
         const threadCommentPanelService = {

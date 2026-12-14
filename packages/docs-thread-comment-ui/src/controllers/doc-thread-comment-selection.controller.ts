@@ -32,7 +32,6 @@ import { DocBackScrollRenderController } from '@univerjs/docs-ui';
 import { IRenderManagerService } from '@univerjs/engine-render';
 import { ThreadCommentModel } from '@univerjs/thread-comment';
 import { SetActiveCommentOperation, ThreadCommentPanelService } from '@univerjs/thread-comment-ui';
-import { ShowCommentPanelOperation } from '../commands/operations/show-comment-panel.operation';
 import { DocThreadCommentService } from '../services/doc-thread-comment.service';
 
 export class DocThreadCommentSelectionController extends Disposable {
@@ -70,12 +69,11 @@ export class DocThreadCommentSelectionController extends Disposable {
                         const customRange = this._findActiveCommentDecoration(doc, unitId, startOffset, selectionEnd);
 
                         if (customRange) {
-                            this._commandService.executeCommand(ShowCommentPanelOperation.id, {
-                                activeComment: {
-                                    unitId,
-                                    subUnitId: DEFAULT_DOC_SUBUNIT_ID,
-                                    commentId: customRange.id,
-                                },
+                            // Follow the caret without opening a sidebar and moving focus out of the editor.
+                            this._commandService.executeCommand(SetActiveCommentOperation.id, {
+                                unitId,
+                                subUnitId: DEFAULT_DOC_SUBUNIT_ID,
+                                commentId: customRange.id,
                             });
                             return;
                         }

@@ -30,7 +30,7 @@ import {
     UniverInstanceType,
     UserManagerService,
 } from '@univerjs/core';
-import { DocSelectionManagerService } from '@univerjs/docs';
+import { DocSelectionManagerService, SetTextSelectionsOperation } from '@univerjs/docs';
 import { DEFAULT_DOC_SUBUNIT_ID } from '@univerjs/docs-thread-comment';
 import { IRenderManagerService } from '@univerjs/engine-render';
 import { IThreadCommentAuthzService, IThreadCommentDataSourceService, ThreadCommentAuthzService, ThreadCommentDataSourceService, ThreadCommentModel } from '@univerjs/thread-comment';
@@ -41,6 +41,9 @@ import { act } from 'react';
 import { createRoot } from 'react-dom/client';
 import { Subject } from 'rxjs';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { ShowCommentPanelOperation } from '../../commands/operations/show-comment-panel.operation';
+import { DocThreadCommentSelectionController } from '../../controllers/doc-thread-comment-selection.controller';
+import docsThreadCommentEnUS from '../../locale/en-US';
 import { DocThreadCommentService } from '../../services/doc-thread-comment.service';
 import { DocThreadCommentPanel, getDocCommentPanelSubUnitId } from '../DocThreadCommentPanel';
 
@@ -168,7 +171,7 @@ function createPanelTestBed(decorationIds: string[]) {
     const univer = new Univer({
         locale: LocaleType.EN_US,
         locales: {
-            [LocaleType.EN_US]: threadCommentEnUS,
+            [LocaleType.EN_US]: { ...threadCommentEnUS, ...docsThreadCommentEnUS },
         },
     });
     const injector = univer.__getInjector();
@@ -245,7 +248,40 @@ describe('DocThreadCommentPanel', () => {
         univer = undefined;
     });
 
-    it('renders only thread comments attached to document custom ranges', () => {
+    it('follows the innermost comment without opening the sidebar until explicitly requested', async () => {
+        const testBed = createPanelTestBed([]);
+        univer = testBed.univer;
+        const { get, injector, panelService, threadCommentModel } = testBed;
+        const doc = get(IUniverInstanceService).getUnit<DocumentDataModel>(DOC_ID)!;
+        const data = createDocData([]);
+        data.body!.customDecorations = [
+            { id: 'outer', type: CustomDecorationType.COMMENT, startIndex: 0, endIndex: 10 },
+            { id: 'older', type: CustomDecorationType.COMMENT, startIndex: 0, endIndex: 5 },
+            { id: 'newest', type: CustomDecorationType.COMMENT, startIndex: 0, endIndex: 5 },
+            { id: 'not-comment', type: CustomDecorationType.DELETED, startIndex: 0, endIndex: 5 },
+        ];
+        doc.reset(data);
+        for (const { id } of data.body!.customDecorations) {
+            threadCommentModel.addComment(DOC_ID, DEFAULT_DOC_SUBUNIT_ID, createThread(id, id));
+        }
+
+        const commands = get(ICommandService);
+        commands.registerCommand(SetTextSelectionsOperation);
+        commands.registerCommand(ShowCommentPanelOperation);
+        injector.add([DocThreadCommentSelectionController]);
+        get(DocThreadCommentSelectionController);
+        await commands.executeCommand(SetTextSelectionsOperation.id, {
+            unitId: DOC_ID,
+            ranges: [{ startOffset: 1, endOffset: 1, collapsed: true }],
+        });
+
+        expect(panelService.activeCommentId?.commentId).toBe('newest');
+        expect(get(ISidebarService).visible).toBe(false);
+        await commands.executeCommand(ShowCommentPanelOperation.id);
+        expect(get(ISidebarService).visible).toBe(true);
+    });
+
+    it('keeps detached discussions after anchored ones without duplicating repeated ranges', () => {
         const testBed = createPanelTestBed(['visible-thread', 'visible-thread']);
         univer = testBed.univer;
         testBed.threadCommentModel.addComment(DOC_ID, DEFAULT_DOC_SUBUNIT_ID, createThread('visible-thread', 'Visible document feedback'));
@@ -256,8 +292,36 @@ describe('DocThreadCommentPanel', () => {
         container = rendered.container;
 
         expect(container.textContent).toContain('Visible document feedback');
-        expect(container.textContent).not.toContain('Detached feedback');
+        expect(container.textContent).toContain('Detached feedback');
+        expect(container.textContent).toContain('Original text unavailable');
+        expect(container.textContent).not.toContain('Range detached-thread');
+        expect(container.textContent!.indexOf('Visible document feedback')).toBeLessThan(container.textContent!.indexOf('Detached feedback'));
         expect(container.textContent?.match(/Visible document feedback/g)).toHaveLength(1);
+    });
+
+    it('renders a retained thread without any ranges until the thread itself is deleted', () => {
+        const testBed = createPanelTestBed([]);
+        univer = testBed.univer;
+        const model = testBed.get(ThreadCommentModel);
+        model.addComment(DOC_ID, DEFAULT_DOC_SUBUNIT_ID, createThread('retained', 'Check this figure'));
+        const rendered = renderPanel(testBed.injector);
+        root = rendered.root;
+        container = rendered.container;
+        expect(container.textContent).toContain('Check this figure');
+        expect(container.textContent).toContain('Original text unavailable');
+
+        const doc = testBed.get(IUniverInstanceService).getUnit<DocumentDataModel>(DOC_ID)!;
+        act(() => doc.reset(createDocData(['retained'])));
+        expect(container.textContent).not.toContain('Original text unavailable');
+        expect(container.textContent).toContain('Range retained');
+        act(() => doc.reset(createDocData([])));
+        expect(container.textContent).toContain('Original text unavailable');
+        expect(container.textContent?.match(/Check this figure/g)).toHaveLength(1);
+
+        act(() => {
+            model.deleteThread(DOC_ID, DEFAULT_DOC_SUBUNIT_ID, 'retained');
+        });
+        expect(container.textContent).not.toContain('Check this figure');
     });
 
     it('uses the drawing subunit while a drawing comment draft is active', () => {

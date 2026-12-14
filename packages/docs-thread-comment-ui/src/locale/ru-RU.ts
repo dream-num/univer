@@ -22,6 +22,7 @@ const locale: typeof enUS = {
             title: 'Управление комментариями',
             addComment: 'Добавить комментарий',
             openComments: 'Открыть комментарии',
+            textUnavailable: 'Исходный текст недоступен',
         },
     },
 };

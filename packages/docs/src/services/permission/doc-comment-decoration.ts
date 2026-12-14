@@ -30,6 +30,25 @@ const ALLOWED_DECORATION_KEYS = new Set(['id', 'type', 'startIndex', 'endIndex',
 
 type DocBodyCollection = 'body' | 'headers' | 'footers' | 'notes';
 
+interface ITargetBodyEdit {
+    readonly collection: DocBodyCollection;
+    readonly segmentId: string;
+    readonly edits: readonly unknown[];
+}
+
+interface ICommentDecorationMark {
+    readonly id: string;
+    readonly type: CustomDecorationType.COMMENT | CustomDecorationType.DELETED;
+    readonly startIndex: number;
+    readonly endIndex: number;
+    readonly show?: boolean;
+}
+
+interface IParsedDecorationEdits {
+    readonly totalLen: number;
+    readonly marks: readonly ICommentDecorationMark[];
+}
+
 export interface IDocCommentDecorationMutationOptions {
     readonly unitId?: string;
     readonly documentData?: IDocumentData;
@@ -44,146 +63,42 @@ export function isDocCommentDecorationMutation(
     mutation: { readonly id: string; readonly params?: unknown },
     options: IDocCommentDecorationMutationOptions = {}
 ): boolean {
-    if (mutation.id !== RichTextEditingMutation.id) {
+    if (mutation.id !== RichTextEditingMutation.id || !isRecord(mutation.params)) {
         return false;
     }
 
-    const params = mutation.params;
-    if (!isRecord(params)) {
-        return false;
-    }
-
-    const unitId = params.unitId;
+    const { unitId, segmentId, actions } = mutation.params;
     if (typeof unitId !== 'string' || unitId.length === 0) {
         return false;
     }
     if (options.unitId !== undefined && unitId !== options.unitId) {
         return false;
     }
-
-    const segmentId = params.segmentId;
     if (segmentId !== undefined && typeof segmentId !== 'string') {
         return false;
     }
 
-    const parsedActions = parseTargetBodyEditOp(params.actions, segmentId);
-    if (!parsedActions) {
+    const target = parseTargetBodyEdit(actions, segmentId);
+    if (!target) {
         return false;
     }
 
-    const collected = collectDecorationEdits(parsedActions.edits);
-    if (!collected) {
+    const parsedEdits = parseCommentDecorationEdits(target.edits);
+    if (!parsedEdits) {
         return false;
     }
 
-    if (
-        options.documentData &&
-        !validateAgainstDocumentData(
-            options.documentData,
-            parsedActions.collection,
-            parsedActions.segmentId,
-            collected.totalLen,
-            collected.addedIds,
-            collected.deletedIds
-        )
-    ) {
-        return false;
-    }
-
-    return true;
+    return options.documentData
+        ? matchesDocumentData(options.documentData, target, parsedEdits)
+        : true;
 }
 
-function collectDecorationEdits(edits: readonly unknown[]): {
-    readonly addedIds: Set<string>;
-    readonly deletedIds: Set<string>;
-    readonly totalLen: number;
-} | null {
-    const addedIds = new Set<string>();
-    const deletedIds = new Set<string>();
-    let totalLen = 0;
+// --- Layer 1: JSONX path & TextX envelope (stateless) ---
 
-    for (const edit of edits) {
-        const len = inspectRetainEdit(edit, addedIds, deletedIds);
-        if (len === null) {
-            return null;
-        }
-        totalLen += len;
-    }
-
-    if (addedIds.size === 0 && deletedIds.size === 0) {
-        return null;
-    }
-
-    return { addedIds, deletedIds, totalLen };
-}
-
-function inspectRetainEdit(
-    edit: unknown,
-    addedIds: Set<string>,
-    deletedIds: Set<string>
-): number | null {
-    if (!isRecord(edit) || !hasOnlyAllowedKeys(edit, ALLOWED_ACTION_KEYS)) {
-        return null;
-    }
-    if (edit.t !== TextXActionType.RETAIN) {
-        return null;
-    }
-    // REPLACE wipes unrelated existing decorations in the span; only COVER (or omitted) is safe.
-    if (edit.coverType !== undefined && edit.coverType !== UpdateDocsAttributeType.COVER) {
-        return null;
-    }
-
-    const len = edit.len;
-    if (!isNonNegativeSafeInteger(len)) {
-        return null;
-    }
-
-    if (edit.body === undefined) {
-        return edit.oldBody === undefined ? len : null;
-    }
-
-    if (len <= 0 || !validateDecorationBody(edit.body, len, addedIds, deletedIds)) {
-        return null;
-    }
-    if (edit.oldBody !== undefined && !validateOldBody(edit.oldBody)) {
-        return null;
-    }
-
-    return len;
-}
-
-function validateAgainstDocumentData(
-    documentData: IDocumentData,
-    collection: DocBodyCollection,
-    segmentId: string,
-    totalLen: number,
-    addedIds: ReadonlySet<string>,
-    deletedIds: ReadonlySet<string>
-): boolean {
-    const targetBody = resolveDocumentBody(documentData, collection, segmentId);
-    if (!targetBody || totalLen > targetBody.dataStream.length) {
-        return false;
-    }
-
-    const existing = targetBody.customDecorations ?? [];
-    for (const id of addedIds) {
-        if (existing.some((mark) => mark.id === id)) {
-            return false;
-        }
-    }
-    for (const id of deletedIds) {
-        if (existing.some((mark) => mark.id === id && mark.type !== CustomDecorationType.COMMENT)) {
-            return false;
-        }
-    }
-
-    return true;
-}
-
-function parseTargetBodyEditOp(
+function parseTargetBodyEdit(
     actions: unknown,
     segmentId: string | undefined
-): { readonly collection: DocBodyCollection; readonly segmentId: string; readonly edits: readonly unknown[] } | null {
+): ITargetBodyEdit | null {
     if (!Array.isArray(actions)) {
         return null;
     }
@@ -201,8 +116,7 @@ function parseTargetBodyEditOp(
         editNode = actions[1];
     } else if (
         actions.length === 4 &&
-        typeof actions[0] === 'string' &&
-        SEGMENT_COLLECTIONS.has(actions[0]) &&
+        isSegmentCollection(actions[0]) &&
         typeof actions[1] === 'string' &&
         actions[1].length > 0 &&
         actions[2] === 'body'
@@ -210,13 +124,18 @@ function parseTargetBodyEditOp(
         if (segmentId !== undefined && segmentId !== actions[1]) {
             return null;
         }
-        collection = actions[0] as DocBodyCollection;
+        collection = actions[0];
         resolvedSegmentId = actions[1];
         editNode = actions[3];
     } else {
         return null;
     }
 
+    const edits = extractTextXEdits(editNode);
+    return edits ? { collection, segmentId: resolvedSegmentId, edits } : null;
+}
+
+function extractTextXEdits(editNode: unknown): readonly unknown[] | null {
     if (!isRecord(editNode)) {
         return null;
     }
@@ -224,88 +143,124 @@ function parseTargetBodyEditOp(
     if (keys.length !== 2 || editNode.et !== TextX.name || !Array.isArray(editNode.e) || editNode.e.length === 0) {
         return null;
     }
-
-    return { collection, segmentId: resolvedSegmentId, edits: editNode.e };
+    return editNode.e;
 }
 
-function validateDecorationBody(
-    body: unknown,
-    len: number,
-    addedIds: Set<string>,
-    deletedIds: Set<string>
-): boolean {
-    if (!isRecord(body) || !hasOnlyAllowedKeys(body, ALLOWED_BODY_KEYS)) {
-        return false;
-    }
-    if (body.dataStream !== '') {
-        return false;
-    }
-    if (!Array.isArray(body.customDecorations) || body.customDecorations.length === 0) {
-        return false;
-    }
+// --- Layer 2: TextX comment decoration payload (stateless, pure) ---
 
-    for (const mark of body.customDecorations) {
-        const parsed = parseCommentDecorationMeta(mark);
-        if (!parsed || parsed.startIndex !== 0 || parsed.endIndex !== len - 1) {
-            return false;
+function parseCommentDecorationEdits(edits: readonly unknown[]): IParsedDecorationEdits | null {
+    const marks: ICommentDecorationMark[] = [];
+    let totalLen = 0;
+
+    for (const edit of edits) {
+        const parsed = parseRetainEdit(edit);
+        if (!parsed) {
+            return null;
         }
-
-        if (parsed.type === CustomDecorationType.COMMENT) {
-            addedIds.add(parsed.id);
-        } else {
-            deletedIds.add(parsed.id);
-        }
+        totalLen += parsed.len;
+        marks.push(...parsed.marks);
     }
 
-    return true;
+    return marks.length > 0 ? { totalLen, marks } : null;
 }
 
-function validateOldBody(oldBody: unknown): boolean {
-    if (!isRecord(oldBody) || !hasOnlyAllowedKeys(oldBody, ALLOWED_BODY_KEYS) || oldBody.dataStream !== '') {
+function parseRetainEdit(
+    edit: unknown
+): { readonly len: number; readonly marks: readonly ICommentDecorationMark[] } | null {
+    if (!isRecord(edit) || !hasOnlyAllowedKeys(edit, ALLOWED_ACTION_KEYS)) {
+        return null;
+    }
+    if (edit.t !== TextXActionType.RETAIN) {
+        return null;
+    }
+    // REPLACE wipes unrelated existing decorations in the span; only COVER (or omitted) is safe.
+    if (edit.coverType !== undefined && edit.coverType !== UpdateDocsAttributeType.COVER) {
+        return null;
+    }
+
+    const len = edit.len;
+    if (!isNonNegativeSafeInteger(len)) {
+        return null;
+    }
+
+    if (edit.body === undefined) {
+        return edit.oldBody === undefined ? { len, marks: [] } : null;
+    }
+    if (len <= 0 || (edit.oldBody !== undefined && !isValidOldBody(edit.oldBody))) {
+        return null;
+    }
+
+    const marks = parseDecorationBody(edit.body, len);
+    return marks ? { len, marks } : null;
+}
+
+function parseDecorationBody(body: unknown, len: number): readonly ICommentDecorationMark[] | null {
+    if (!isDecorationBodyEnvelope(body) || !Array.isArray(body.customDecorations) || body.customDecorations.length === 0) {
+        return null;
+    }
+
+    const marks = body.customDecorations;
+    const isValid = marks.every(
+        (mark): mark is ICommentDecorationMark =>
+            isCommentDecorationMark(mark) && mark.startIndex === 0 && mark.endIndex === len - 1
+    );
+    return isValid ? marks : null;
+}
+
+function isValidOldBody(oldBody: unknown): boolean {
+    if (!isDecorationBodyEnvelope(oldBody)) {
         return false;
     }
     if (oldBody.customDecorations === undefined) {
         return true;
     }
-    if (!Array.isArray(oldBody.customDecorations)) {
+    return Array.isArray(oldBody.customDecorations) && oldBody.customDecorations.every(isCommentDecorationMark);
+}
+
+function isDecorationBodyEnvelope(value: unknown): value is { customDecorations?: unknown } {
+    return isRecord(value) && hasOnlyAllowedKeys(value, ALLOWED_BODY_KEYS) && value.dataStream === '';
+}
+
+function isCommentDecorationMark(mark: unknown): mark is ICommentDecorationMark {
+    if (!isRecord(mark) || !hasOnlyAllowedKeys(mark, ALLOWED_DECORATION_KEYS)) {
+        return false;
+    }
+    if (typeof mark.id !== 'string' || mark.id.length === 0) {
+        return false;
+    }
+    if (mark.type !== CustomDecorationType.COMMENT && mark.type !== CustomDecorationType.DELETED) {
+        return false;
+    }
+    if (mark.show !== undefined && typeof mark.show !== 'boolean') {
+        return false;
+    }
+    return isNonNegativeSafeInteger(mark.startIndex) &&
+        isNonNegativeSafeInteger(mark.endIndex) &&
+        mark.endIndex >= mark.startIndex;
+}
+
+// --- Layer 3: Document snapshot consistency (stateful) ---
+
+function matchesDocumentData(
+    documentData: IDocumentData,
+    target: ITargetBodyEdit,
+    edits: IParsedDecorationEdits
+): boolean {
+    const targetBody = resolveDocumentBody(documentData, target.collection, target.segmentId);
+    if (!targetBody || edits.totalLen > targetBody.dataStream.length) {
         return false;
     }
 
-    return oldBody.customDecorations.every((mark) => parseCommentDecorationMeta(mark) !== null);
-}
-
-function parseCommentDecorationMeta(mark: unknown): {
-    readonly id: string;
-    readonly type: CustomDecorationType.COMMENT | CustomDecorationType.DELETED;
-    readonly startIndex: number;
-    readonly endIndex: number;
-} | null {
-    if (!isRecord(mark) || !hasOnlyAllowedKeys(mark, ALLOWED_DECORATION_KEYS)) {
-        return null;
-    }
-    if (typeof mark.id !== 'string' || mark.id.length === 0) {
-        return null;
-    }
-    if (mark.type !== CustomDecorationType.COMMENT && mark.type !== CustomDecorationType.DELETED) {
-        return null;
-    }
-    if (mark.show !== undefined && typeof mark.show !== 'boolean') {
-        return null;
-    }
-    if (!isNonNegativeSafeInteger(mark.startIndex) || !isNonNegativeSafeInteger(mark.endIndex) || mark.endIndex < mark.startIndex) {
-        return null;
+    const existing = targetBody.customDecorations;
+    if (!existing?.length) {
+        return true;
     }
 
-    return {
-        id: mark.id,
-        type: mark.type,
-        startIndex: mark.startIndex,
-        endIndex: mark.endIndex,
-    };
-}
-
-function isNonNegativeSafeInteger(value: unknown): value is number {
-    return typeof value === 'number' && Number.isSafeInteger(value) && value >= 0;
+    return edits.marks.every((mark) =>
+        mark.type === CustomDecorationType.COMMENT
+            ? !existing.some((item) => item.id === mark.id)
+            : !existing.some((item) => item.id === mark.id && item.type !== CustomDecorationType.COMMENT)
+    );
 }
 
 function resolveDocumentBody(
@@ -321,6 +276,14 @@ function resolveDocumentBody(
         return undefined;
     }
     return stories[segmentId]?.body;
+}
+
+function isSegmentCollection(value: unknown): value is Exclude<DocBodyCollection, 'body'> {
+    return typeof value === 'string' && SEGMENT_COLLECTIONS.has(value);
+}
+
+function isNonNegativeSafeInteger(value: unknown): value is number {
+    return typeof value === 'number' && Number.isSafeInteger(value) && value >= 0;
 }
 
 function hasOnlyAllowedKeys(record: Record<string, unknown>, allowed: ReadonlySet<string>): boolean {

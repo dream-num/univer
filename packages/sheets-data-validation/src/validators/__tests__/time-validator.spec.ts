@@ -18,9 +18,10 @@ import type { CellValue, IDataValidationRule, Workbook } from '@univerjs/core';
 import type { IValidatorCellInfo } from '@univerjs/data-validation';
 import { CellValueType, DataValidationOperator, DataValidationType } from '@univerjs/core';
 import { DataValidatorRegistryService } from '@univerjs/data-validation';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ITestBed } from '../../facade/__tests__/create-test-bed';
 import { createFacadeTestBed } from '../../facade/__tests__/create-test-bed';
+import { DataValidationCustomFormulaService } from '../../services/dv-custom-formula.service';
 
 describe('Sheet time and blank validation', () => {
     let bed: ITestBed;
@@ -73,6 +74,16 @@ describe('Sheet time and blank validation', () => {
         await expect(validate(0.5, { operator: DataValidationOperator.EQUAL, formula1: '0.500000000001' })).resolves.toBe(false);
     });
 
+    it('accepts numeric formula bounds and rejects missing bounds for a time interval', async () => {
+        const service = bed.get(DataValidationCustomFormulaService);
+        vi.spyOn(service, 'getCellFormulaValue').mockResolvedValue({ v: 0.25, t: CellValueType.NUMBER });
+        await expect(validate(0.25, { formula1: '=B1' })).resolves.toBe(true);
+        await expect(validate(0.2, { formula1: '=B1' })).resolves.toBe(false);
+        await expect(validate(0.5, { formula2: undefined })).resolves.toBe(false);
+        await expect(validate(0.5, { operator: undefined })).resolves.toBe(true);
+        await expect(validate('invalid', { operator: undefined })).resolves.toBe(false);
+    });
+
     it('orders logical results above finite times', async () => {
         for (const value of [true, false]) {
             await expect(validate(value, { operator: DataValidationOperator.GREATER_THAN, formula1: '1' }, CellValueType.BOOLEAN)).resolves.toBe(true);
@@ -88,6 +99,26 @@ describe('Sheet time and blank validation', () => {
             await expect(validate(null, { type, operator: DataValidationOperator.GREATER_THAN, formula1: '0' })).resolves.toBe(false);
         }
         await expect(validate(null, { type: DataValidationType.LIST, formula1: 'a,b' })).resolves.toBe(false);
+    });
+
+    it('distinguishes a blank from a formula returning empty text when comparing against midnight', async () => {
+        const bounds = { operator: DataValidationOperator.EQUAL, formula1: '00:00' };
+        await expect(validate(null, bounds)).resolves.toBe(true);
+        const worksheet = (bed.sheet as Workbook).getSheetBySheetId('sheet1')!;
+        worksheet.getCellMatrix().setValue(0, 0, { f: '=""', v: '' });
+        await expect(validate('', bounds)).resolves.toBe(false);
+        worksheet.getCellMatrix().setValue(0, 0, { si: 'shared', v: '' });
+        await expect(validate('', bounds)).resolves.toBe(false);
+    });
+
+    it('uses the custom formula result on a blank cell when ignore blank is disabled', async () => {
+        const service = bed.get(DataValidationCustomFormulaService);
+        vi.spyOn(service, 'getCellFormulaValue')
+            .mockResolvedValueOnce({ v: 1, t: CellValueType.BOOLEAN })
+            .mockResolvedValueOnce({ v: 0, t: CellValueType.BOOLEAN });
+        const custom = { type: DataValidationType.CUSTOM, operator: undefined };
+        await expect(validate(null, { ...custom, formula1: '=ISBLANK(A1)' })).resolves.toBe(true);
+        await expect(validate(null, { ...custom, formula1: '=NOT(ISBLANK(A1))' })).resolves.toBe(false);
     });
 
     it('compares negative date serials without parsing the display text as a date', async () => {

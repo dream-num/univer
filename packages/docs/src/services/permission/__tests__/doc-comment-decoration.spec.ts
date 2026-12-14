@@ -23,7 +23,12 @@ import {
     UpdateDocsAttributeType,
 } from '@univerjs/core';
 import { describe, expect, it } from 'vitest';
-import { inspectDocCommentDecorationMutation } from '../doc-comment-decoration';
+import { RichTextEditingMutation } from '../../../commands/mutations/core-editing.mutation';
+import { isDocCommentDecorationMutation } from '../doc-comment-decoration';
+
+function richTextMutation(params: unknown) {
+    return { id: RichTextEditingMutation.id, params };
+}
 
 function createDocSnapshot(): IDocumentData {
     return {
@@ -48,7 +53,7 @@ function createDocSnapshot(): IDocumentData {
     };
 }
 
-describe('inspectDocCommentDecorationMutation', () => {
+describe('isDocCommentDecorationMutation', () => {
     it('accepts pure comment decoration add and delete mutations for body and headers', () => {
         const snapshot = createDocSnapshot();
         const addTextX = BuildTextUtils.customDecoration.add({
@@ -56,14 +61,10 @@ describe('inspectDocCommentDecorationMutation', () => {
             id: 'comment-new',
             type: CustomDecorationType.COMMENT,
         });
-        expect(inspectDocCommentDecorationMutation({
+        expect(isDocCommentDecorationMutation(richTextMutation({
             unitId: 'doc-1',
             actions: JSONX.getInstance().editOp(addTextX.serialize(), ['body']),
-        }, { unitId: 'doc-1', documentData: snapshot })).toEqual({
-            segmentId: '',
-            addedIds: ['comment-new'],
-            deletedIds: [],
-        });
+        }), { unitId: 'doc-1', documentData: snapshot })).toBe(true);
 
         // Derives segmentId from 4-element header path even when params.segmentId is omitted.
         const headerAddTextX = BuildTextUtils.customDecoration.add({
@@ -71,17 +72,13 @@ describe('inspectDocCommentDecorationMutation', () => {
             id: 'header-comment',
             type: CustomDecorationType.COMMENT,
         });
-        expect(inspectDocCommentDecorationMutation({
+        expect(isDocCommentDecorationMutation(richTextMutation({
             unitId: 'doc-1',
             actions: JSONX.getInstance().editOp(headerAddTextX.serialize(), ['headers', 'header-1', 'body']),
-        }, { unitId: 'doc-1', documentData: snapshot })).toEqual({
-            segmentId: 'header-1',
-            addedIds: ['header-comment'],
-            deletedIds: [],
-        });
+        }), { unitId: 'doc-1', documentData: snapshot })).toBe(true);
 
         // Accepts deletion of an existing comment decoration, including leading zero-length RETAIN.
-        expect(inspectDocCommentDecorationMutation({
+        expect(isDocCommentDecorationMutation(richTextMutation({
             unitId: 'doc-1',
             actions: JSONX.getInstance().editOp([
                 { t: TextXActionType.RETAIN, len: 0 },
@@ -99,26 +96,45 @@ describe('inspectDocCommentDecorationMutation', () => {
                     },
                 },
             ], ['body']),
-        }, { unitId: 'doc-1', documentData: snapshot })).toEqual({
-            segmentId: '',
-            addedIds: [],
-            deletedIds: ['existing-comment'],
-        });
+        }), { unitId: 'doc-1', documentData: snapshot })).toBe(true);
     });
 
-    it('rejects text edits, REPLACE coverType, mismatched segments, and invalid documentData targets', () => {
+    it('rejects non-RichTextEditingMutation ids, text edits, REPLACE coverType, mismatched segments, and invalid documentData targets', () => {
         const snapshot = createDocSnapshot();
 
+        // Rejects non-RichTextEditingMutation IDs even with valid decoration params.
+        expect(isDocCommentDecorationMutation({
+            id: 'doc.mutation.other',
+            params: {
+                unitId: 'doc-1',
+                actions: JSONX.getInstance().editOp([
+                    {
+                        t: TextXActionType.RETAIN,
+                        len: 5,
+                        body: {
+                            dataStream: '',
+                            customDecorations: [{
+                                id: 'c1',
+                                type: CustomDecorationType.COMMENT,
+                                startIndex: 0,
+                                endIndex: 4,
+                            }],
+                        },
+                    },
+                ], ['body']),
+            },
+        })).toBe(false);
+
         // Rejects text insertion mixed with decoration.
-        expect(inspectDocCommentDecorationMutation({
+        expect(isDocCommentDecorationMutation(richTextMutation({
             unitId: 'doc-1',
             actions: JSONX.getInstance().editOp([
                 { t: TextXActionType.INSERT, len: 1, body: { dataStream: 'X' } },
             ], ['body']),
-        })).toBeNull();
+        }))).toBe(false);
 
         // Rejects UpdateDocsAttributeType.REPLACE.
-        expect(inspectDocCommentDecorationMutation({
+        expect(isDocCommentDecorationMutation(richTextMutation({
             unitId: 'doc-1',
             actions: JSONX.getInstance().editOp([
                 {
@@ -136,10 +152,10 @@ describe('inspectDocCommentDecorationMutation', () => {
                     },
                 },
             ], ['body']),
-        })).toBeNull();
+        }))).toBe(false);
 
         // Rejects mismatched explicit segmentId vs path.
-        expect(inspectDocCommentDecorationMutation({
+        expect(isDocCommentDecorationMutation(richTextMutation({
             unitId: 'doc-1',
             segmentId: 'other-header',
             actions: JSONX.getInstance().editOp([
@@ -157,10 +173,31 @@ describe('inspectDocCommentDecorationMutation', () => {
                     },
                 },
             ], ['headers', 'header-1', 'body']),
-        })).toBeNull();
+        }))).toBe(false);
+
+        // Rejects empty explicit segmentId targeting a 4-element segment path.
+        expect(isDocCommentDecorationMutation(richTextMutation({
+            unitId: 'doc-1',
+            segmentId: '',
+            actions: JSONX.getInstance().editOp([
+                {
+                    t: TextXActionType.RETAIN,
+                    len: 3,
+                    body: {
+                        dataStream: '',
+                        customDecorations: [{
+                            id: 'c1',
+                            type: CustomDecorationType.COMMENT,
+                            startIndex: 0,
+                            endIndex: 2,
+                        }],
+                    },
+                },
+            ], ['headers', 'header-1', 'body']),
+        }))).toBe(false);
 
         // Rejects duplicate addedId against documentData.
-        expect(inspectDocCommentDecorationMutation({
+        expect(isDocCommentDecorationMutation(richTextMutation({
             unitId: 'doc-1',
             actions: JSONX.getInstance().editOp([
                 {
@@ -177,10 +214,10 @@ describe('inspectDocCommentDecorationMutation', () => {
                     },
                 },
             ], ['body']),
-        }, { documentData: snapshot })).toBeNull();
+        }), { documentData: snapshot })).toBe(false);
 
         // Rejects deleting a non-COMMENT decoration against documentData.
-        expect(inspectDocCommentDecorationMutation({
+        expect(isDocCommentDecorationMutation(richTextMutation({
             unitId: 'doc-1',
             actions: JSONX.getInstance().editOp([
                 { t: TextXActionType.RETAIN, len: 6 },
@@ -198,10 +235,10 @@ describe('inspectDocCommentDecorationMutation', () => {
                     },
                 },
             ], ['body']),
-        }, { documentData: snapshot })).toBeNull();
+        }), { documentData: snapshot })).toBe(false);
 
         // Rejects out-of-bounds retain length against documentData.
-        expect(inspectDocCommentDecorationMutation({
+        expect(isDocCommentDecorationMutation(richTextMutation({
             unitId: 'doc-1',
             actions: JSONX.getInstance().editOp([
                 {
@@ -218,6 +255,6 @@ describe('inspectDocCommentDecorationMutation', () => {
                     },
                 },
             ], ['body']),
-        }, { documentData: snapshot })).toBeNull();
+        }), { documentData: snapshot })).toBe(false);
     });
 });

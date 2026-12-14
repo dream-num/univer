@@ -43,7 +43,7 @@ import { DeleteDocumentSectionBreakCommand } from '../../commands/commands/updat
 import { RichTextEditingMutation } from '../../commands/mutations/core-editing.mutation';
 import { DocsRenameMutation } from '../../commands/mutations/docs-rename.mutation';
 import { createDocumentData, createTableDocument, createTestBed } from '../../facade/__tests__/create-test-bed';
-import { inspectDocCommentDecorationMutation } from '../../services/permission/doc-comment-decoration';
+import { isDocCommentDecorationMutation } from '../../services/permission/doc-comment-decoration';
 import {
     createDocumentPermissionPoint,
     DOCUMENT_UNIT_PERMISSION_ACTIONS,
@@ -610,11 +610,7 @@ describe('DocPermissionController', () => {
             actions: JSONX.getInstance().editOp(addTextX.serialize(), ['body']),
             textRanges: null,
         };
-        expect(inspectDocCommentDecorationMutation(addParams, { unitId })).toEqual({
-            segmentId: '',
-            addedIds: ['comment-1'],
-            deletedIds: [],
-        });
+        expect(isDocCommentDecorationMutation({ id: RichTextEditingMutation.id, params: addParams }, { unitId })).toBe(true);
         expect(commandService.syncExecuteCommand(RichTextEditingMutation.id, addParams)).toBeTruthy();
 
         // REPLACE coverType can wipe other decorations and must still require Edit.
@@ -633,7 +629,7 @@ describe('DocPermissionController', () => {
             ], ['body']),
             textRanges: null,
         };
-        expect(inspectDocCommentDecorationMutation(replaceParams, { unitId })).toBeNull();
+        expect(isDocCommentDecorationMutation({ id: RichTextEditingMutation.id, params: replaceParams }, { unitId })).toBe(false);
         expect(commandService.syncExecuteCommand(RichTextEditingMutation.id, replaceParams)).toBe(false);
 
         // Deleting an existing COMMENT decoration is authorized by UnitAction.Comment.

@@ -21,6 +21,7 @@ import {
     TextXActionType,
     UpdateDocsAttributeType,
 } from '@univerjs/core';
+import { RichTextEditingMutation } from '../../commands/mutations/core-editing.mutation';
 
 const SEGMENT_COLLECTIONS = new Set(['headers', 'footers', 'notes']);
 const ALLOWED_ACTION_KEYS = new Set(['t', 'len', 'body', 'oldBody', 'coverType']);
@@ -29,51 +30,50 @@ const ALLOWED_DECORATION_KEYS = new Set(['id', 'type', 'startIndex', 'endIndex',
 
 type DocBodyCollection = 'body' | 'headers' | 'footers' | 'notes';
 
-export interface IInspectDocCommentDecorationOptions {
+export interface IDocCommentDecorationMutationOptions {
     readonly unitId?: string;
     readonly documentData?: IDocumentData;
 }
 
-export interface IDocCommentDecorationMutationResult {
-    readonly segmentId: string;
-    readonly addedIds: readonly string[];
-    readonly deletedIds: readonly string[];
-}
-
 /**
- * Inspects a `RichTextEditingMutation` payload and returns the comment decoration IDs it adds or
- * removes when the mutation exclusively modifies `CustomDecorationType.COMMENT` decorations with
- * zero text, style, paragraph, or structural edits. Returns `null` for any other edit.
+ * Returns `true` when `mutation` is a `RichTextEditingMutation` whose payload exclusively adds or
+ * removes `CustomDecorationType.COMMENT` decorations with zero text, style, paragraph, or
+ * structural edits.
  */
-export function inspectDocCommentDecorationMutation(
-    params: unknown,
-    options: IInspectDocCommentDecorationOptions = {}
-): IDocCommentDecorationMutationResult | null {
+export function isDocCommentDecorationMutation(
+    mutation: { readonly id: string; readonly params?: unknown },
+    options: IDocCommentDecorationMutationOptions = {}
+): boolean {
+    if (mutation.id !== RichTextEditingMutation.id) {
+        return false;
+    }
+
+    const params = mutation.params;
     if (!isRecord(params)) {
-        return null;
+        return false;
     }
 
     const unitId = params.unitId;
     if (typeof unitId !== 'string' || unitId.length === 0) {
-        return null;
+        return false;
     }
     if (options.unitId !== undefined && unitId !== options.unitId) {
-        return null;
+        return false;
     }
 
     const segmentId = params.segmentId;
     if (segmentId !== undefined && typeof segmentId !== 'string') {
-        return null;
+        return false;
     }
 
     const parsedActions = parseTargetBodyEditOp(params.actions, segmentId);
     if (!parsedActions) {
-        return null;
+        return false;
     }
 
     const collected = collectDecorationEdits(parsedActions.edits);
     if (!collected) {
-        return null;
+        return false;
     }
 
     if (
@@ -87,14 +87,10 @@ export function inspectDocCommentDecorationMutation(
             collected.deletedIds
         )
     ) {
-        return null;
+        return false;
     }
 
-    return {
-        segmentId: parsedActions.segmentId,
-        addedIds: [...collected.addedIds],
-        deletedIds: [...collected.deletedIds],
-    };
+    return true;
 }
 
 function collectDecorationEdits(edits: readonly unknown[]): {

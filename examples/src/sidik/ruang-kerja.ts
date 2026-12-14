@@ -25,7 +25,7 @@ import type { IWorkbookData, Univer } from '@univerjs/core';
 import type { FUniver } from '@univerjs/core/facade';
 import type { IPreset } from '@univerjs/presets';
 import { imporFile, tambalXlsx } from '@sidik/xlsx-import';
-import { IContextService, LocaleType } from '@univerjs/core';
+import { DOCS_NORMAL_EDITOR_UNIT_ID_KEY, ICommandService, IContextService, LocaleType } from '@univerjs/core';
 import { CalculationMode, UniverSheetsCorePreset } from '@univerjs/preset-sheets-core';
 import { UniverSheetsFindReplacePreset } from '@univerjs/preset-sheets-find-replace';
 import { createUniver } from '@univerjs/presets';
@@ -697,7 +697,9 @@ export function createRuangKerja(opsi: IRuangKerjaOpsi): IRuangKerja {
 
     /** Touch: tap and drag only select, a double tap opens the keyboard (see ketuk-ganda.ts). Mouse is untouched. */
     function pasangKetukSentuh(host: HTMLElement, univer: Univer, api: FUniver): () => void {
-        const konteks = univer.__getInjector().get(IContextService);
+        const injector = univer.__getInjector();
+        const konteks = injector.get(IContextService);
+        const perintah = injector.get(ICommandService);
         // The sheets UI facade methods are read at call time, never assumed.
         const fasad = api as unknown as {
             getActiveWorkbook: () => { startEditing?: () => boolean } | null;
@@ -707,6 +709,14 @@ export function createRuangKerja(opsi: IRuangKerjaOpsi): IRuangKerja {
         return pasangKetukGanda({
             host,
             setTanpaFokusOtomatis: (nilai) => konteks.setContextValue(DISABLE_AUTO_FOCUS_KEY, nilai),
+            // The same command the mouse wheel uses (SetScrollRelativeCommand in sheets-ui).
+            gulir: (offsetX, offsetY) => {
+                void perintah.executeCommand('sheet.command.set-scroll-relative', { offsetX, offsetY });
+            },
+            fokusInput: () => {
+                const input = host.ownerDocument.getElementById(`__editor_${DOCS_NORMAL_EDITOR_UNIT_ID_KEY}`);
+                input?.focus({ preventScroll: true });
+            },
             mulaiEdit: () => {
                 fasad.getActiveWorkbook()?.startEditing?.();
             },

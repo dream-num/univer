@@ -37,7 +37,9 @@ export interface IKetukPointer {
     readonly clientY: number;
     readonly timeStamp: number;
     readonly target: unknown;
+    readonly isPrimary?: boolean;
     stopPropagation?: () => void;
+    stopImmediatePropagation?: () => void;
 }
 
 export interface IKetukTarget {
@@ -50,6 +52,10 @@ export interface IKetukGandaDeps {
     host: IKetukTarget;
     /** Sets the Univer context value that stops auto focus (true = keyboard never opens by itself). */
     setTanpaFokusOtomatis: (nilai: boolean) => void;
+    /** Scrolls the viewport by this offset (a finger dragging down by 30 px calls it with offsetY -30). */
+    gulir: (offsetX: number, offsetY: number) => void;
+    /** Focuses the hidden cell-editor input. Called synchronously inside the second tap's handler (a browser only opens the keyboard from a user gesture). */
+    fokusInput: () => void;
     /** Starts editing the selected cell. The editor must take focus (the keyboard opens). */
     mulaiEdit: () => void;
     /** Whether the page is driven by a finger from the start (`(pointer: coarse)`). */
@@ -66,6 +72,8 @@ export function pasangKetukGanda(deps: IKetukGandaDeps): () => void {
     let modeSentuh = deps.layarSentuh();
     let awal: { x: number; y: number } | undefined;
     let geser = false;
+    let terakhir: { x: number; y: number } | undefined;
+    let jariBanyak = false;
     let ketukTerakhir: { x: number; y: number; t: number } | undefined;
     let telanSampai = Number.NEGATIVE_INFINITY;
 
@@ -88,7 +96,15 @@ export function pasangKetukGanda(deps: IKetukGandaDeps): () => void {
             return;
         }
         modeSentuh = true;
+        if (e.isPrimary === false) {
+            // A second finger (pinch): leave it to the default and stop treating this as a drag or a tap.
+            jariBanyak = true;
+            saatBatal();
+            return;
+        }
+        jariBanyak = false;
         awal = { x: e.clientX, y: e.clientY };
+        terakhir = awal;
         geser = false;
         if (!deps.dalamEditor(e.target)) {
             atur(true);
@@ -96,12 +112,20 @@ export function pasangKetukGanda(deps: IKetukGandaDeps): () => void {
     }
 
     function saatGeser(e: IKetukPointer): void {
-        if (e.pointerType !== 'touch' || awal === undefined || geser) {
+        if (e.pointerType !== 'touch' || awal === undefined || terakhir === undefined || jariBanyak) {
             return;
         }
-        if (Math.hypot(e.clientX - awal.x, e.clientY - awal.y) > JARAK_GESER_PX) {
+        if (!geser && Math.hypot(e.clientX - awal.x, e.clientY - awal.y) > JARAK_GESER_PX) {
             geser = true;
             ketukTerakhir = undefined;
+            // The scroll counts from where the finger first touched, so 100 px of drag is 100 px of scroll.
+        }
+        if (geser) {
+            // The drag scrolls; the canvas never sees it, so no range is selected.
+            e.stopPropagation?.();
+            e.stopImmediatePropagation?.();
+            deps.gulir(terakhir.x - e.clientX, terakhir.y - e.clientY);
+            terakhir = { x: e.clientX, y: e.clientY };
         }
     }
 
@@ -126,6 +150,8 @@ export function pasangKetukGanda(deps: IKetukGandaDeps): () => void {
             telanSampai = e.timeStamp + JEDA_TELAN_DBLCLICK_MS;
             // The flag must be off before the edit starts, so the editor takes focus. It goes back on when the edit ends.
             atur(false);
+            // Focus inside this very handler, then start the edit: the keyboard needs the focus to come from the gesture.
+            deps.fokusInput();
             deps.mulaiEdit();
             return;
         }
@@ -134,6 +160,7 @@ export function pasangKetukGanda(deps: IKetukGandaDeps): () => void {
 
     function saatBatal(): void {
         awal = undefined;
+        terakhir = undefined;
         geser = false;
         ketukTerakhir = undefined;
     }

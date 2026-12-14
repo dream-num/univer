@@ -27,6 +27,7 @@ function siapkan(opsi: { sentuh?: boolean; dalamEditor?: (t: unknown) => boolean
     let akhirEdit: (() => void) | undefined;
     let flag = false;
     let sedangEdit = false;
+    const gulir: Array<[number, number]> = [];
     const lepas = pasangKetukGanda({
         host: {
             addEventListener: (tipe, fn) => penangan.set(tipe, fn),
@@ -35,6 +36,12 @@ function siapkan(opsi: { sentuh?: boolean; dalamEditor?: (t: unknown) => boolean
         setTanpaFokusOtomatis: (n) => {
             flag = n;
             log.push(`flag:${n}`);
+        },
+        gulir: (x, y) => {
+            gulir.push([x, y]);
+        },
+        fokusInput: () => {
+            log.push('fokus-input');
         },
         mulaiEdit: () => {
             // The editor only takes focus (keyboard) when the flag is off at this moment.
@@ -55,6 +62,7 @@ function siapkan(opsi: { sentuh?: boolean; dalamEditor?: (t: unknown) => boolean
     };
     return {
         kirim,
+        gulir,
         log,
         lepas,
         penangan,
@@ -95,6 +103,60 @@ describe('ketuk ganda (sentuh)', () => {
         expect(s.sedangEdit).toBe(false);
     });
 
+    it('seret 100 px menggulir sebesar selisih, tidak sampai ke kanvas, tidak ada edit', () => {
+        const s = siapkan();
+        const diteruskan: string[] = [];
+        s.kirim('pointerdown', { pointerType: 'touch', timeStamp: 1000, clientY: 300 });
+        for (let y = 290; y >= 200; y -= 10) {
+            s.kirim('pointermove', {
+                pointerType: 'touch',
+                timeStamp: 1000 + (300 - y),
+                clientY: y,
+                stopPropagation: () => diteruskan.push('stop'),
+                stopImmediatePropagation: () => diteruskan.push('stopImm'),
+            });
+        }
+        s.kirim('pointerup', { pointerType: 'touch', timeStamp: 1200, clientY: 200 });
+        // Finger up 100 px: the sheet moves 100 px (offsetY +100), counted from the first touch.
+        const jumlahY = s.gulir.reduce((a, [, y]) => a + y, 0);
+        expect(jumlahY).toBe(100);
+        expect(s.gulir.every(([x]) => x === 0)).toBe(true);
+        expect(s.sedangEdit).toBe(false);
+        expect(diteruskan.length).toBeGreaterThan(0);
+    });
+
+    it('seret kecil (<= batas) tidak menggulir', () => {
+        const s = siapkan();
+        s.kirim('pointerdown', { pointerType: 'touch', timeStamp: 1000 });
+        s.kirim('pointermove', { pointerType: 'touch', timeStamp: 1010, clientY: 105 });
+        expect(s.gulir).toEqual([]);
+    });
+
+    it('jari kedua (cubit) membatalkan gulir dan ketuk', () => {
+        const s = siapkan();
+        s.kirim('pointerdown', { pointerType: 'touch', timeStamp: 1000 });
+        s.kirim('pointerdown', { pointerType: 'touch', timeStamp: 1010, isPrimary: false });
+        s.kirim('pointermove', { pointerType: 'touch', timeStamp: 1020, clientY: 200 });
+        expect(s.gulir).toEqual([]);
+    });
+
+    it('mouse yang menyeret tidak menggulir lewat kode ini', () => {
+        const s = siapkan();
+        s.kirim('pointerdown', { pointerType: 'mouse', timeStamp: 1000 });
+        s.kirim('pointermove', { pointerType: 'mouse', timeStamp: 1010, clientY: 300 });
+        expect(s.gulir).toEqual([]);
+    });
+
+    it('fokus input dipanggil sinkron di dalam handler pointerup ketukan kedua, sebelum edit', () => {
+        const s = siapkan();
+        ketuk(s, 1000);
+        s.kirim('pointerdown', { pointerType: 'touch', timeStamp: 1150 });
+        s.log.length = 0;
+        s.kirim('pointerup', { pointerType: 'touch', timeStamp: 1190 });
+        // Everything happened before kirim() returned, i.e. inside the handler.
+        expect(s.log).toEqual(['flag:false', 'fokus-input', 'edit:fokus']);
+    });
+
     it('seret jari (lebih dari batas) tidak pernah membuka editor, juga bukan setengah ketuk ganda', () => {
         const s = siapkan();
         s.kirim('pointerdown', { pointerType: 'touch', timeStamp: 1000 });
@@ -109,7 +171,7 @@ describe('ketuk ganda (sentuh)', () => {
         const s = siapkan();
         ketuk(s, 1000);
         ketuk(s, 1150, 104, 103);
-        expect(s.log).toEqual(['flag:true', 'flag:false', 'edit:fokus']);
+        expect(s.log).toEqual(['flag:true', 'flag:false', 'fokus-input', 'edit:fokus']);
         expect(s.sedangEdit).toBe(true);
         s.selesaiEdit();
         expect(s.flag).toBe(true);

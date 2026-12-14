@@ -41,14 +41,13 @@ import {
 } from '@univerjs/core';
 import { UnitAction, UnitObject } from '@univerjs/protocol';
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
-import { DocPermissionController } from '../doc-permission.controller';
 import type { FDocument } from '../../facade/f-document';
 import { InsertTextCommand } from '../../commands/commands/core-editing.command';
 import { DeleteDocumentSectionBreakCommand } from '../../commands/commands/update-document-section.command';
 import { RichTextEditingMutation } from '../../commands/mutations/core-editing.mutation';
 import { DocsRenameMutation } from '../../commands/mutations/docs-rename.mutation';
 import { createDocumentData, createTableDocument, createTestBed } from '../../facade/__tests__/create-test-bed';
-import { DocReviewService, registerDocumentReviewCommentLookup } from '../../services/doc-review.service';
+import { registerDocumentReviewCommentLookup } from '../../services/doc-review.service';
 import {
     createDocumentPermissionPoint,
     DOCUMENT_UNIT_PERMISSION_ACTIONS,
@@ -57,6 +56,7 @@ import {
     getDocumentSectionPermissionObjectId,
     hasDocumentObjectEditPoints,
 } from '../../services/permission/document-permission';
+import { DocPermissionController } from '../doc-permission.controller';
 
 function createTwoSectionDocument(): IDocumentData {
     const data = createDocumentData('permission-test', {
@@ -318,9 +318,7 @@ describe('DocPermissionController', () => {
         const bed = createTestBed(createDrawingDocument());
         univer = bed.univer;
         const doc = bed.univerAPI.getActiveDocument()!;
-        const review = bed.get(DocReviewService);
-        vi.spyOn(review, 'supportsAuthoring').mockReturnValue(true);
-        review.setWriteMode(doc.getDocumentDataModel(), 'suggest');
+        doc.setWriteMode('suggest');
         await doc.getPermission().setPoint(UnitAction.SuggestChanges, true);
         await doc.getPermission().setPoint(UnitAction.Edit, false);
         const rotate = () => bed.get(ICommandService).syncExecuteCommand(RichTextEditingMutation.id, {

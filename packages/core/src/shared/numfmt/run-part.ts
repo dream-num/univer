@@ -21,6 +21,7 @@ import type { IDecimalValue, IRoundedDecimalParts } from './decimal';
 import type {
     ErrorFormatSection,
     FormatSection,
+    IFormatPart,
     LocaleData,
     ParsedFormatSection,
     ResolvedFormatOptions,
@@ -70,13 +71,47 @@ function legacyRound(number: number, places = 0): number {
     return Math.round(number);
 }
 
+const partTypes: Readonly<Record<string, IFormatPart['type']>> = {
+    general: 'general',
+    text: 'text',
+    int: 'integer',
+    frac: 'fraction',
+    point: 'decimal',
+    minus: 'minusSign',
+    plus: 'plusSign',
+    exp: 'exponentSeparator',
+    man: 'exponent',
+    num: 'numerator',
+    den: 'denominator',
+    year: 'year',
+    'year-short': 'year',
+    'b-year': 'year',
+    'b-year-short': 'year',
+    month: 'month',
+    monthname: 'monthName',
+    'monthname-single': 'monthName',
+    'monthname-short': 'monthName',
+    day: 'day',
+    weekday: 'weekday',
+    'weekday-short': 'weekday',
+    hour: 'hour',
+    min: 'minute',
+    sec: 'second',
+    ampm: 'dayPeriod',
+    subsec: 'fractionalSecond',
+    'hour-elap': 'elapsedHour',
+    'min-elap': 'elapsedMinute',
+    'sec-elap': 'elapsedSecond',
+};
+
 // eslint-disable-next-line max-lines-per-function, complexity
 export function runPart(
     value: unknown,
     part: FormatSection,
     options: ResolvedFormatOptions,
     locale?: LocaleData | null,
-    decimalValue: IDecimalValue | null = null
+    decimalValue: IDecimalValue | null = null,
+    parts?: IFormatPart[]
 ): string {
     // Error sections intentionally contain only tokens and an error. The
     // upstream renderer treats every other property as undefined until the
@@ -329,6 +364,7 @@ export function runPart(
     for (let tokenIndex = 0, tokenLength = section.tokens.length; tokenIndex < tokenLength; tokenIndex++) {
         const token = section.tokens[tokenIndex];
         const tokenType = token.type;
+        let partStart = output.length;
         const length = token.num ? token.num.length : 0;
 
         if (tokenType === 'string') {
@@ -440,6 +476,14 @@ export function runPart(
                             : pad('?', options.nbsp);
                     }
                     digits += (digit || pad(patternDigit, options.nbsp)) + separator;
+                    if (parts && separator) {
+                        const segment = digits.slice(0, -separator.length);
+                        if (segment) parts.push({ type: 'integer', value: segment });
+                        parts.push({ type: 'group', value: separator });
+                        output.push(digits);
+                        partStart = output.length;
+                        digits = '';
+                    }
                 }
                 output.push(digits);
             } else {
@@ -534,6 +578,10 @@ export function runPart(
             output.push(token.pad && second < 10 ? '0' : '', second);
         } else if (tokenType === 'subsec') {
             output.push(l10n.decimal);
+            if (parts) {
+                parts.push({ type: 'decimal', value: l10n.decimal });
+                partStart = output.length;
+            }
             // decimals is pre-determined by longest subsec token
             // but the number emitted is per-token
             const formattedSubseconds = subsec.toFixed(section.sec_decimals);
@@ -569,6 +617,18 @@ export function runPart(
             const shortYear = (year + 543) % 100;
             output.push(shortYear < 10 ? '0' : '', shortYear);
         }
+        // Attribute the actual output, including locale and rounding, to its parsed field.
+        if (parts && output.length > partStart) {
+            const value = partStart + 1 === output.length
+                ? String(output[partStart] ?? '')
+                : output.slice(partStart).join('');
+            if (value) {
+                const type = section.date && (tokenType === 'minus' || tokenType === 'plus' || tokenType === 'point')
+                    ? 'literal'
+                    : token.percent ? 'percentSign' : partTypes[tokenType] ?? 'literal';
+                parts.push({ type, value });
+            }
+        }
     }
-    return output.join('');
+    return parts ? '' : output.join('');
 }

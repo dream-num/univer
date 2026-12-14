@@ -53,7 +53,7 @@ import { Subject } from 'rxjs';
 import { describe, expect, it, onTestFinished, vi } from 'vitest';
 import type { IHitCellOptions, ISheetCellMatch } from '../sheet-find-replace.controller';
 import { SheetReplaceCommand } from '../../commands/commands/sheet-replace.command';
-import { hitCell, SheetFindModel, SheetsFindReplaceController } from '../sheet-find-replace.controller';
+import { compileSheetFindQuery, hitCell, SheetFindModel, SheetsFindReplaceController } from '../sheet-find-replace.controller';
 import { getEffectiveNumberFormat } from '../utils/effective-format';
 
 vi.mock('@univerjs/sheets-ui', async (importOriginal) => {
@@ -761,13 +761,204 @@ describe('SheetFindModel workbook replacement', () => {
         { pattern: 'yyyy-mm-dd hh:mm:ss', serial: 45482 + 48270.125 / 86400, find: '13:', replacement: '14:', expected: 45482 + 51870.125 / 86400 },
         { pattern: 'yyyy-mm-dd hh:mm:ss', serial: 45482 + 59.75 / 86400, find: '01:', replacement: '00:', expected: 45482 },
         { pattern: '[h]:mm', serial: 1.25, find: '30', replacement: '31', expected: 31 / 24 },
-    ])('edits the serial using the active $pattern section', async ({ pattern, serial, find, replacement, expected }) => {
+        { pattern: '0.00', serial: 1.23456789012345, find: '1.', replacement: '2.', expected: 2.23456789012345 },
+        { pattern: 'hh:mm:ss.0', serial: 3612.121 / 86400, find: '12', replacement: '13', expected: 3613.121 / 86400 },
+        { pattern: '[h]:mm:ss', serial: 4271.11 / 86400, find: '11', replacement: '12', expected: 4332.11 / 86400 },
+        { pattern: 'yyyy-mm-dd hh:mm:ss', serial: 45482 + 86399.75 / 86400, find: '2024', replacement: '2025', expected: 45847 + 86399.75 / 86400, display: '2024-07-09 00:00:00' },
+        { pattern: '[h]:mm:ss', serial: 3612.75 / 86400, find: '1:', replacement: '2:', expected: 7212.75 / 86400, findBy: FindBy.FORMULA },
+        { pattern: '[h]:mm:ss.0', serial: 7215.9499 / 86400, find: '15.9', replacement: '17.9', expected: 7217.9 / 86400, display: '2:00:15.9' },
+    ])('replaces $find in $pattern at serial $serial', async ({ pattern, serial, find, replacement, expected, display, findBy = FindBy.VALUE }) => {
         const { model, worksheet } = createWorkbookModel({ 0: { v: serial, t: CellValueType.NUMBER, s: { n: { pattern } } } });
-        model.start({ ...baseQuery, findString: find });
+        if (display) expect(worksheet.getCell(0, 0)?.v).toBe(display);
+        model.start({ ...baseQuery, findString: find, findBy });
 
         await expect(model.replaceAll(replacement)).resolves.toEqual({ success: 1, failure: 0 });
         expect(worksheet.getCellRaw(0, 0)?.t).toBe(CellValueType.NUMBER);
-        expect(worksheet.getCellRaw(0, 0)?.v).toBeCloseTo(expected, 9);
+        const actual = worksheet.getCellRaw(0, 0)?.v;
+        if (pattern === '0.00') {
+            expect(actual).toBe(expected);
+        } else {
+            expect(actual).toBeCloseTo(expected, 11);
+        }
+    });
+
+    it.each([LocaleType.EN_US, LocaleType.FR_FR])('edits the displayed month/year across July without changing the day in %s', async (locale) => {
+        const days = Array.from({ length: 31 }, (_, index) => 45474.5 + index);
+        const cells = ['ddd dd/mm/yy', 'dd/mm/yy'].flatMap((pattern) =>
+            days.map((v) => ({ v, t: CellValueType.NUMBER, s: { n: { pattern } } }))
+        );
+        const { model, worksheet, commandService } = createWorkbookModel({ ...cells }, DateSystem.Date1900, 1, locale);
+        const verify = (offset: number) => cells.forEach((_, col) => {
+            const v = days[col % days.length] + offset;
+            expect(worksheet.getCellRaw(0, col)).toMatchObject({ v, t: CellValueType.NUMBER });
+        });
+        model.start({ ...baseQuery, findString: '07/24' });
+        await expect(model.replaceAll('07/25')).resolves.toEqual({ success: cells.length, failure: 0 });
+        verify(365);
+        expect(commandService.syncExecuteCommand(UndoCommand.id)).toBe(true);
+        verify(0);
+        expect(commandService.syncExecuteCommand(RedoCommand.id)).toBe(true);
+        verify(365);
+    });
+
+    it.each([LocaleType.EN_US, LocaleType.FR_FR])('keeps invalid DMY dates as text without retrying another date order in %s', async (locale) => {
+        const cells = Array.from({ length: 31 }, (_, index) => ({
+            v: 45474.5 + index,
+            t: CellValueType.NUMBER,
+            s: { n: { pattern: 'dd/mm/yyyy' } },
+        }));
+        const { model, worksheet, commandService } = createWorkbookModel({ ...cells }, DateSystem.Date1900, 1, locale);
+        model.start({ ...baseQuery, findString: '/07/' });
+        await expect(model.replaceAll('/13/')).resolves.toEqual({ success: cells.length, failure: 0 });
+        const verify = () => cells.forEach((_, col) => {
+            const day = String(col + 1).padStart(2, '0');
+            expect(worksheet.getCellRaw(0, col)).toMatchObject({ v: `${day}/13/2024`, t: CellValueType.STRING });
+        });
+        verify();
+        expect(commandService.syncExecuteCommand(UndoCommand.id)).toBe(true);
+        cells.forEach((_, col) => expect(worksheet.getCellRaw(0, col)).toMatchObject({ v: 45474.5 + col, t: CellValueType.NUMBER }));
+        expect(commandService.syncExecuteCommand(RedoCommand.id)).toBe(true);
+        verify();
+    });
+
+    it.each([
+        { pattern: 'ddd dd/mm/yy', serial: 45497.5, find: '07/24', replacement: '07/25', v: 45862.5, t: CellValueType.NUMBER },
+        { pattern: 'dd/mm/yyyy', serial: 45482.5, find: '07', replacement: '13', v: '09/13/2024', t: CellValueType.STRING },
+        { pattern: 'yyyy-mm-dd', serial: 45482.5, find: '24', replacement: '222', v: '20222-07-09', t: CellValueType.STRING },
+        { pattern: '[$-409]yyyy-mm-dd', serial: 45482.5, find: '24', replacement: '222', v: '20222-07-09', t: CellValueType.STRING },
+        { pattern: 'yyyy"24"mm', serial: 45482.5, find: '2024', replacement: '2025', v: 45847.5, t: CellValueType.NUMBER },
+        { pattern: '0000', serial: 12, find: '12', replacement: '34', v: 34, t: CellValueType.NUMBER },
+        { pattern: '[s]', serial: -77.76 / 86400, find: '-', replacement: '', v: 77.76 / 86400, t: CellValueType.NUMBER },
+        { pattern: '0.00', serial: 1.2323, find: '23', replacement: '45', v: 1.4523, t: CellValueType.NUMBER },
+        { pattern: '0.00%', serial: 0.012323, find: '23', replacement: '45', v: 0.014523, t: CellValueType.NUMBER },
+        { pattern: '0.0000000%', serial: 1e-9, find: '1', replacement: '2', v: 2e-9, t: CellValueType.NUMBER },
+        { pattern: '0.00', serial: 1.2345678901234567, find: '1.', replacement: '2.', v: 2.234567890123457, t: CellValueType.NUMBER },
+        { pattern: '0.00%', serial: 0.012345678901234567, find: '1.', replacement: '2.', v: 0.022345678901234567, t: CellValueType.NUMBER },
+    ])('replaces only the displayed occurrence of $find in $pattern', async ({ pattern, serial, find, replacement, v, t }) => {
+        const { model, worksheet, commandService } = createWorkbookModel({
+            0: { v: serial, t: CellValueType.NUMBER, s: { n: { pattern } } },
+        });
+        model.start({ ...baseQuery, findString: find });
+        model.moveToNextMatch({ noFocus: true, ignoreSelection: true });
+        await expect(model.replace(replacement)).resolves.toBe(true);
+        expect(worksheet.getCellRaw(0, 0)).toMatchObject({ v, t });
+        expect(commandService.syncExecuteCommand(UndoCommand.id)).toBe(true);
+        expect(worksheet.getCellRaw(0, 0)).toMatchObject({ v: serial, t: CellValueType.NUMBER });
+        expect(commandService.syncExecuteCommand(RedoCommand.id)).toBe(true);
+        expect(worksheet.getCellRaw(0, 0)).toMatchObject({ v, t });
+    });
+
+    it('skips digits supplied by a format literal, even when identical to the raw number', async () => {
+        const { model, worksheet, commandService } = createWorkbookModel({
+            0: { v: 12, t: CellValueType.NUMBER, s: { n: { pattern: '"12"' } } },
+            1: { v: 45482.5, t: CellValueType.NUMBER, s: 'date' },
+        });
+        model.start({ ...baseQuery, findString: '12' });
+        expect(model.getMatches()).toMatchObject([{ replaceable: false }]);
+        await expect(model.replaceAll('13')).resolves.toEqual({ success: 0, failure: 0 });
+        expect(worksheet.getCellRaw(0, 0)?.v).toBe(12);
+
+        model.start({ ...baseQuery, findString: '2024' });
+        await expect(model.replaceAll('2025')).resolves.toEqual({ success: 1, failure: 0 });
+        model.start({ ...baseQuery, findString: '-07-' });
+        await expect(model.replaceAll('-7-')).resolves.toEqual({ success: 0, failure: 0 });
+        expect(commandService.syncExecuteCommand(UndoCommand.id)).toBe(true);
+        expect(worksheet.getCellRaw(0, 1)?.v).toBe(45482.5);
+    });
+
+    it('replaces every digit across literal separators without editing synthetic padding', async () => {
+        const { model, worksheet, commandService } = createWorkbookModel({
+            0: { v: 111111111, t: CellValueType.NUMBER, s: { n: { pattern: '0"-"0"-"0"-"0"-"0"-"0"-"0"-"0"-"0' } } },
+            1: { v: 12, t: CellValueType.NUMBER, s: { n: { pattern: '0000' } } },
+        });
+        model.start({ ...baseQuery, findString: '00' });
+        expect(model.getMatches()).toMatchObject([{ replaceable: false }]);
+        model.start({ ...baseQuery, findString: '1' });
+        await expect(model.replaceAll('2')).resolves.toEqual({ success: 2, failure: 0 });
+        expect(worksheet.getCellRaw(0, 0)?.v).toBe(222222222);
+        expect(worksheet.getCell(0, 1)?.v).toBe('0022');
+        expect(commandService.syncExecuteCommand(UndoCommand.id)).toBe(true);
+        expect(worksheet.getCellRaw(0, 0)?.v).toBe(111111111);
+        expect(commandService.syncExecuteCommand(RedoCommand.id)).toBe(true);
+        expect(worksheet.getCellRaw(0, 0)?.v).toBe(222222222);
+    });
+
+    it('uses the same case-insensitive match for ordinary and final sigma', async () => {
+        const { model, worksheet } = createWorkbookModel({ 0: { v: 'σΣς' }, 1: { v: 'ς' } });
+        model.start({ ...baseQuery, findString: 'σ' });
+        await expect(model.replaceAll('X')).resolves.toEqual({ success: 2, failure: 0 });
+        expect(worksheet.getCellRaw(0, 0)?.v).toBe('XXX');
+        expect(worksheet.getCellRaw(0, 1)?.v).toBe('X');
+    });
+
+    it('refuses a semantic override that renders the same year, including one installed after search', async () => {
+        const { model, worksheet, interceptor } = createWorkbookModel({
+            0: { v: 45482.5, t: CellValueType.NUMBER, s: 'year' },
+        });
+        const query = { ...baseQuery, findString: '2024' };
+        model.start(query);
+        expect(model.getMatches()).toMatchObject([{ replaceable: true }]);
+        interceptor.intercept(INTERCEPTOR_POINT.CELL_CONTENT, {
+            priority: InterceptCellContentPriority.NUMFMT + 1,
+            handler: (cell, _location, next) => next({ ...cell, v: 45497.5 }),
+        });
+        expect(worksheet.getCell(0, 0)?.v).toBe('2024');
+        await expect(model.replaceAll('2025')).resolves.toEqual({ success: 0, failure: 0 });
+        expect(worksheet.getCellRaw(0, 0)?.v).toBe(45482.5);
+        for (const findBy of [FindBy.VALUE, FindBy.FORMULA]) {
+            model.start({ ...query, findBy });
+            expect(model.getMatches()).toMatchObject([{ replaceable: false }]);
+        }
+    });
+
+    it('edits grouped digits without changing an identical literal or the hidden fraction', async () => {
+        const { model, worksheet } = createWorkbookModel({
+            0: { v: 1234.234, t: CellValueType.NUMBER, s: { n: { pattern: '#,##0.0"234"' } } },
+        });
+        expect(worksheet.getCell(0, 0)?.v).toBe('1,234.2234');
+        model.start({ ...baseQuery, findString: '234' });
+        await expect(model.replaceAll('345')).resolves.toEqual({ success: 1, failure: 0 });
+        expect(worksheet.getCellRaw(0, 0)?.v).toBe(1345.234);
+        expect(worksheet.getCell(0, 0)?.v).toBe('1,345.2234');
+    });
+
+    it('rejects a whole-cell match when a literal happens to equal the hidden decimal', async () => {
+        const { model, worksheet } = createWorkbookModel({
+            0: { v: 1.22, t: CellValueType.NUMBER, s: { n: { pattern: '0.0"2"' } } },
+        });
+        model.start({ ...baseQuery, findString: '1.22', matchesTheWholeCell: true });
+        expect(model.getMatches()).toMatchObject([{ replaceable: false }]);
+        await expect(model.replaceAll('2.33')).resolves.toEqual({ success: 0, failure: 0 });
+        expect(worksheet.getCellRaw(0, 0)?.v).toBe(1.22);
+    });
+
+    it('does not edit a raw number through a different intercepted value with overlapping digits', async () => {
+        const { model, worksheet, interceptor } = createWorkbookModel({
+            0: { v: 12.34, t: CellValueType.NUMBER, s: 'decimal' },
+        });
+        interceptor.intercept(INTERCEPTOR_POINT.CELL_CONTENT, {
+            priority: InterceptCellContentPriority.NUMFMT + 1,
+            handler: (cell, _location, next) => next({ ...cell, v: 12.99 }),
+        });
+        expect(worksheet.getCell(0, 0)?.v).toBe('12.99');
+        model.start({ ...baseQuery, findString: '12' });
+        expect(model.getMatches()).toMatchObject([{ replaceable: false }]);
+        await expect(model.replaceAll('13')).resolves.toEqual({ success: 0, failure: 0 });
+        expect(worksheet.getCellRaw(0, 0)?.v).toBe(12.34);
+    });
+
+    it('does not write a matching hidden day for a quoted literal or an ambiguous month initial', async () => {
+        const { model, worksheet } = createWorkbookModel({
+            0: { v: 45497.5, t: CellValueType.NUMBER, s: { n: { pattern: 'yyyy "07/24"' } } },
+            1: { v: 45497.5, t: CellValueType.NUMBER, s: { n: { pattern: 'mmmmm' } } },
+        });
+        for (const findString of ['07/24', 'J']) {
+            model.start({ ...baseQuery, findString });
+            expect(model.getMatches()).toMatchObject([{ replaceable: false }]);
+            await expect(model.replaceAll('07/25')).resolves.toEqual({ success: 0, failure: 0 });
+        }
+        expect(worksheet.getCellRaw(0, 0)?.v).toBe(45497.5);
+        expect(worksheet.getCellRaw(0, 1)?.v).toBe(45497.5);
     });
 
     it('distinguishes displayed text from editable values', async () => {
@@ -965,68 +1156,56 @@ describe('SheetFindModel workbook replacement', () => {
         expect(worksheet.getCellRaw(0, 1)).toMatchObject({ v: '00123', t: CellValueType.FORCE_STRING });
     });
 
-    it('ignores a displayOnly text format interceptor when writing back a numeric cell', async () => {
-        const { model, worksheet, interceptor } = createWorkbookModel({
-            0: { v: 12.5, t: CellValueType.NUMBER },
-        });
-        interceptor.intercept(INTERCEPTOR_POINT.CELL_CONTENT, {
-            displayOnly: true,
-            handler: (cell, _location, next) => next({ ...cell, s: { n: { pattern: '@' } } }),
-        });
-        model.start({ ...baseQuery, findString: '12.5', matchesTheWholeCell: true });
-        expect(model.getMatches()).toMatchObject([{ replaceable: true }]);
-        await expect(model.replaceAll('13.5')).resolves.toEqual({ success: 1, failure: 0 });
-        expect(worksheet.getCellRaw(0, 0)).toMatchObject({ v: 13.5, t: CellValueType.NUMBER });
-    });
+    it.each([InterceptCellContentPriority.NUMFMT + 1, InterceptCellContentPriority.NUMFMT - 1])(
+        'ignores a displayOnly text format at priority %s when writing a number',
+        async (priority) => {
+            const { model, worksheet, interceptor } = createWorkbookModel({
+                0: { v: 12.5, t: CellValueType.NUMBER },
+            });
+            interceptor.intercept(INTERCEPTOR_POINT.CELL_CONTENT, {
+                displayOnly: true,
+                priority,
+                handler: (cell, _location, next) => next({ ...cell, s: { n: { pattern: '@' } } }),
+            });
+            model.start({ ...baseQuery, findString: '12.5', matchesTheWholeCell: true });
+            expect(model.getMatches()).toMatchObject([{ replaceable: true }]);
+            await expect(model.replaceAll('13.5')).resolves.toEqual({ success: 1, failure: 0 });
+            expect(worksheet.getCellRaw(0, 0)).toMatchObject({ v: 13.5, t: CellValueType.NUMBER });
+        }
+    );
 
-    it('preserves 15-digit edits, yy century, hidden milliseconds, elapsed [m]/[s], and post-format interceptor matches', async () => {
+    it('keeps the hidden century and the format used before a late style override', async () => {
         const { model, worksheet, interceptor, commandService } = createWorkbookModel({
-            0: { v: 1.23456789012345, t: CellValueType.NUMBER, s: { n: { pattern: '0.00' } } },
-            1: { v: 45482.5, t: CellValueType.NUMBER, s: { n: { pattern: 'yy' } } },
-            2: { v: (3600 + 12.121) / 86400, t: CellValueType.NUMBER, s: { n: { pattern: 'hh:mm:ss.0' } } },
-            3: { v: (3600 + 11 * 60 + 11.11) / 86400, t: CellValueType.NUMBER, s: { n: { pattern: '[h]:mm:ss' } } },
-            4: { v: 75 / 1440, t: CellValueType.NUMBER, s: { n: { pattern: '[m]' } } },
-            5: { v: 75 / 86400, t: CellValueType.NUMBER, s: { n: { pattern: '[s]' } } },
-            6: { v: 45482.5, t: CellValueType.NUMBER, s: { n: { pattern: 'yyyy' } } },
+            0: { v: 45482.5, t: CellValueType.NUMBER, s: { n: { pattern: 'yy' } } },
+            1: { v: 45482.5, t: CellValueType.NUMBER, s: 'year' },
         });
-        // Post-format style interceptor replaces cell.s on col 6 after NUMFMT has already formatted "2024".
         interceptor.intercept(INTERCEPTOR_POINT.CELL_CONTENT, {
             priority: InterceptCellContentPriority.NUMFMT - 1,
-            handler: (cell, location, next) => (
-                location.col === 6 ? next({ ...cell, s: { bg: { rgb: '#eeeeee' } } }) : next(cell)
-            ),
+            handler: (cell, { col }, next) => col === 1 ? next({ ...cell, s: { bg: { rgb: '#eeeeee' } } }) : next(cell),
         });
-
-        model.start({ ...baseQuery, findString: '1.' });
-        await expect(model.replaceAll('2.')).resolves.toEqual({ success: 1, failure: 0 });
-        expect(worksheet.getCellRaw(0, 0)).toMatchObject({ v: 2.23456789012345, t: CellValueType.NUMBER });
-
         model.start({ ...baseQuery, findString: '24' });
         await expect(model.replaceAll('34')).resolves.toEqual({ success: 2, failure: 0 });
-        expect(worksheet.getCellRaw(0, 1)).toMatchObject({ v: 49134.5, t: CellValueType.NUMBER });
-        expect(worksheet.getCellRaw(0, 6)).toMatchObject({ v: 49134.5, t: CellValueType.NUMBER });
+        for (const col of [0, 1]) {
+            expect(worksheet.getCellRaw(0, col)).toMatchObject({ v: 49134.5, t: CellValueType.NUMBER });
+        }
         expect(commandService.syncExecuteCommand(UndoCommand.id)).toBe(true);
-        expect(worksheet.getCellRaw(0, 1)).toMatchObject({ v: 45482.5, t: CellValueType.NUMBER });
-        expect(worksheet.getCellRaw(0, 6)).toMatchObject({ v: 45482.5, t: CellValueType.NUMBER });
-
+        for (const col of [0, 1]) {
+            expect(worksheet.getCellRaw(0, col)).toMatchObject({ v: 45482.5, t: CellValueType.NUMBER });
+        }
         model.start({ ...baseQuery, findString: '2024' });
         await expect(model.replaceAll('2025')).resolves.toEqual({ success: 1, failure: 0 });
-        expect(worksheet.getCellRaw(0, 6)).toMatchObject({ v: 45847.5, t: CellValueType.NUMBER });
+        expect(worksheet.getCellRaw(0, 1)).toMatchObject({ v: 45847.5, t: CellValueType.NUMBER });
+    });
 
-        model.start({ ...baseQuery, findString: '12' });
-        await expect(model.replaceAll('13')).resolves.toEqual({ success: 1, failure: 0 });
-        expect((worksheet.getCellRaw(0, 2)!.v as number) * 86400).toBeCloseTo(3613.121, 6);
-
-        model.start({ ...baseQuery, findString: '11' });
-        await expect(model.replaceAll('12')).resolves.toEqual({ success: 1, failure: 0 });
-        expect((worksheet.getCellRaw(0, 3)!.v as number) * 86400).toBeCloseTo(3600 + 12 * 60 + 12.11, 6);
-
+    it('keeps the elapsed unit of each cell in a mixed batch', async () => {
+        const { model, worksheet } = createWorkbookModel({
+            0: { v: 75 / 1440, t: CellValueType.NUMBER, s: { n: { pattern: '[m]' } } },
+            1: { v: 75 / 86400, t: CellValueType.NUMBER, s: { n: { pattern: '[s]' } } },
+        });
         model.start({ ...baseQuery, findString: '75' });
         await expect(model.replaceAll('76')).resolves.toEqual({ success: 2, failure: 0 });
-        expect(worksheet.getCellRaw(0, 4)?.t).toBe(CellValueType.NUMBER);
-        expect(worksheet.getCellRaw(0, 4)!.v as number).toBeCloseTo(76 / 1440, 12);
-        expect(worksheet.getCellRaw(0, 5)?.t).toBe(CellValueType.NUMBER);
-        expect(worksheet.getCellRaw(0, 5)!.v as number).toBeCloseTo(76 / 86400, 12);
+        expect(worksheet.getCellRaw(0, 0)).toMatchObject({ v: 76 / 1440, t: CellValueType.NUMBER });
+        expect(worksheet.getCellRaw(0, 1)).toMatchObject({ v: 76 / 86400, t: CellValueType.NUMBER });
     });
 
     it('inherits text number format from row, column, and default styles while honoring explicit null clears', async () => {
@@ -1168,13 +1347,33 @@ describe('SheetFindModel workbook replacement', () => {
         ]);
     });
 
-    it('replaces a year in a historical string date serial', async () => {
-        const { model, worksheet } = createWorkbookModel({ 0: { v: '45482.5', t: CellValueType.NUMBER, s: 'year' } });
-        expect(worksheet.getCell(0, 0)?.v).toBe('2024');
-        model.start({ ...baseQuery, findString: '24' });
-        await expect(model.replaceAll('25')).resolves.toEqual({ success: 1, failure: 0 });
-        expect(worksheet.getCellRaw(0, 0)).toMatchObject({ v: 45847.5, t: CellValueType.NUMBER });
-        expect(worksheet.getCell(0, 0)?.v).toBe('2025');
+    it('edits the formatted year of string-backed serials and restores the original date on undo', async () => {
+        const { model, worksheet, commandService } = createWorkbookModel({
+            0: { v: '45482', s: 'year' },
+            1: { v: '45482', t: CellValueType.STRING, s: 'year' },
+            2: { v: 45482, t: CellValueType.NUMBER, s: { n: { pattern: '[$-409]yyyy-mm-dd' } } },
+            3: { v: '45482.5', t: CellValueType.NUMBER, s: 'year' },
+        });
+        const values = () => [0, 1, 2, 3].map((col) => worksheet.getCell(0, col)?.v);
+        expect(values()).toEqual(['2024', '2024', '2024-07-09', '2024']);
+        model.start({ ...baseQuery, findString: '4' });
+        await expect(model.replaceAll('5')).resolves.toEqual({ success: 4, failure: 0 });
+        expect(values()).toEqual(['2025', '2025', '2025-07-09', '2025']);
+        expect(worksheet.getCellRaw(0, 0)?.v).toBe(45847);
+        expect(worksheet.getCellRaw(0, 3)).toMatchObject({ v: 45847.5, t: CellValueType.NUMBER });
+        expect(commandService.syncExecuteCommand(UndoCommand.id)).toBe(true);
+        expect(values()).toEqual(['2024', '2024', '2024-07-09', '2024']);
+        expect(worksheet.getCellRaw(0, 1)).toMatchObject({ v: '45482', t: CellValueType.STRING });
+        expect(commandService.syncExecuteCommand(RedoCommand.id)).toBe(true);
+        expect(values()).toEqual(['2025', '2025', '2025-07-09', '2025']);
+    });
+
+    it('matches the exponent casing supplied by the General display interceptor', async () => {
+        const { model, worksheet } = createWorkbookModel({ 0: { v: 1e-7, t: CellValueType.NUMBER } });
+        expect(worksheet.getCell(0, 0)?.v).toBe('1E-7');
+        model.start({ ...baseQuery, findString: '1E', caseSensitive: true });
+        await expect(model.replaceAll('2E')).resolves.toEqual({ success: 1, failure: 0 });
+        expect(worksheet.getCellRaw(0, 0)).toMatchObject({ v: 2e-7, t: CellValueType.NUMBER });
     });
 
     it('uses the workbook locale for displayed date replacement', async () => {
@@ -1356,38 +1555,6 @@ describe('SheetFindModel workbook replacement', () => {
         expect(worksheet.getCellRaw(0, 0)?.v).toBe('alpha');
         expect(worksheet.getCellRaw(0, 1)?.v).toBe('omega');
     });
-
-    it('preserves time across midnight carry, unrounded Formulas duration, and sub-ms duration matching', async () => {
-        // 1. Year-only edit on 2024-07-09 23:59:59.750 formatted as yyyy-mm-dd hh:mm:ss preserves the time fraction.
-        const midnightOrig = 45482 + 86399.75 / 86400;
-        const { model: dtModel, worksheet: dtSheet } = createWorkbookModel({
-            0: { v: midnightOrig, t: CellValueType.NUMBER, s: { n: { pattern: 'yyyy-mm-dd hh:mm:ss' } } },
-        });
-        expect(dtSheet.getCell(0, 0)?.v).toBe('2024-07-09 00:00:00');
-        dtModel.start({ ...baseQuery, findString: '2024' });
-        await expect(dtModel.replaceAll('2025')).resolves.toEqual({ success: 1, failure: 0 });
-        expect(dtSheet.getCellRaw(0, 0)?.t).toBe(CellValueType.NUMBER);
-        expect(dtSheet.getCellRaw(0, 0)?.v as number).toBeCloseTo(45847 + 86399.75 / 86400, 9);
-
-        // 2. Formulas-mode hour edit on 01:00:12.750 formatted as [h]:mm:ss keeps exact seconds without adding 1s.
-        const { model: formulaDurModel, worksheet: formulaDurSheet } = createWorkbookModel({
-            0: { v: (3600 + 12.75) / 86400, t: CellValueType.NUMBER, s: { n: { pattern: '[h]:mm:ss' } } },
-        });
-        formulaDurModel.start({ ...baseQuery, findBy: FindBy.FORMULA, findString: '1:' });
-        await expect(formulaDurModel.replaceAll('2:')).resolves.toEqual({ success: 1, failure: 0 });
-        expect(formulaDurSheet.getCellRaw(0, 0)?.t).toBe(CellValueType.NUMBER);
-        expect((formulaDurSheet.getCellRaw(0, 0)?.v as number) * 86400).toBeCloseTo(7212.75, 6);
-
-        // 3. Values-mode replacement on 7215.9499 / 86400 formatted as [h]:mm:ss.0 matches 15.9 and writes 1 cell.
-        const { model: valDurModel, worksheet: valDurSheet } = createWorkbookModel({
-            0: { v: 7215.9499 / 86400, t: CellValueType.NUMBER, s: { n: { pattern: '[h]:mm:ss.0' } } },
-        });
-        expect(valDurSheet.getCell(0, 0)?.v).toBe('2:00:15.9');
-        valDurModel.start({ ...baseQuery, findString: '15.9' });
-        await expect(valDurModel.replaceAll('17.9')).resolves.toEqual({ success: 1, failure: 0 });
-        expect(valDurSheet.getCellRaw(0, 0)?.t).toBe(CellValueType.NUMBER);
-        expect((valDurSheet.getCellRaw(0, 0)?.v as number) * 86400).toBeCloseTo(7217.9, 6);
-    });
 });
 
 describe('SheetFindModel navigation', () => {
@@ -1419,7 +1586,6 @@ describe('hitCell', () => {
             locale: 'en',
             dateSystem: DateSystem.Date1900,
             region: 'en',
-            sections: new Map(),
             getNumberFormat: (worksheet, row, column, rawCell, displayedCell) => getEffectiveNumberFormat(
                 workbook,
                 worksheet,
@@ -1432,18 +1598,28 @@ describe('hitCell', () => {
         };
     }
 
+    it('matches the raw serial in Values when no number format plugin renders the saved date style', () => {
+        const cell = { v: 45482.5, t: CellValueType.NUMBER, s: { n: { pattern: 'yyyy' } } };
+        const worksheet = createWorksheet('sheet-1', { '0,0': cell });
+        const options = createHitCellOptions(createWorkbook(worksheet));
+        const values = { ...baseQuery, findString: '45482' };
+        const formulas = { ...baseQuery, findBy: FindBy.FORMULA, findString: '2024' };
+        expect(hitCell(worksheet, 0, 0, compileSheetFindQuery(values), cell, options)).toMatchObject({ hit: true, replaceable: true });
+        expect(hitCell(worksheet, 0, 0, compileSheetFindQuery(formulas), cell, options)).toMatchObject({ hit: true, replaceable: true });
+    });
+
     it('should mark formula matches replaceable only in formula mode', () => {
         const worksheet = createWorksheet('sheet-1', { '0,0': { f: '=ABC()' } });
         const options = createHitCellOptions(createWorkbook(worksheet));
 
         const formulaQuery: IFindQuery = { ...baseQuery, findBy: FindBy.FORMULA, findString: '=abc' };
-        const res1 = hitCell(worksheet, 0, 0, formulaQuery, { v: 'xxx' }, options);
+        const res1 = hitCell(worksheet, 0, 0, compileSheetFindQuery(formulaQuery), { v: 'xxx' }, options);
         expect(res1.hit).toBe(true);
         expect(res1.replaceable).toBe(true);
         expect(res1.isFormula).toBe(true);
 
         const valueQuery: IFindQuery = { ...baseQuery, findBy: FindBy.VALUE, findString: 'xxx' };
-        const res2 = hitCell(worksheet, 0, 0, valueQuery, { v: 'xxx' }, options);
+        const res2 = hitCell(worksheet, 0, 0, compileSheetFindQuery(valueQuery), { v: 'xxx' }, options);
         expect(res2.hit).toBe(true);
         expect(res2.replaceable).toBe(false);
         expect(res2.isFormula).toBe(true);
@@ -1451,12 +1627,12 @@ describe('hitCell', () => {
 
     it('should mark non-formula matches replaceable only when rawData exists', () => {
         const worksheetWithRaw = createWorksheet('sheet-1', { '0,0': { v: 'abc' } });
-        const res1 = hitCell(worksheetWithRaw, 0, 0, baseQuery, { v: 'abc' }, createHitCellOptions(createWorkbook(worksheetWithRaw)));
+        const res1 = hitCell(worksheetWithRaw, 0, 0, compileSheetFindQuery(baseQuery), { v: 'abc' }, createHitCellOptions(createWorkbook(worksheetWithRaw)));
         expect(res1.hit).toBe(true);
         expect(res1.replaceable).toBe(true);
 
         const worksheetNoRaw = createWorksheet('sheet-1', {});
-        const res2 = hitCell(worksheetNoRaw, 0, 0, baseQuery, { v: 'abc' }, createHitCellOptions(createWorkbook(worksheetNoRaw)));
+        const res2 = hitCell(worksheetNoRaw, 0, 0, compileSheetFindQuery(baseQuery), { v: 'abc' }, createHitCellOptions(createWorkbook(worksheetNoRaw)));
         expect(res2.hit).toBe(true);
         expect(res2.replaceable).toBe(false);
     });
@@ -1465,11 +1641,11 @@ describe('hitCell', () => {
         const worksheet = createWorksheet('sheet-1', { '0,0': { v: '  abc  ' } });
         const options = createHitCellOptions(createWorkbook(worksheet));
 
-        const res = hitCell(worksheet, 0, 0, {
+        const res = hitCell(worksheet, 0, 0, compileSheetFindQuery({
             ...baseQuery,
             matchesTheWholeCell: true,
             findString: '  abc  ',
-        }, { v: '  abc  ' }, options);
+        }), { v: '  abc  ' }, options);
 
         expect(res.hit).toBe(true);
         expect(res.replaceable).toBe(true);
@@ -1482,28 +1658,28 @@ describe('hitCell', () => {
         });
         const options = createHitCellOptions(createWorkbook(worksheet));
 
-        expect(hitCell(worksheet, 0, 0, { ...baseQuery, findString: '23' }, { v: 123 }, options)).toMatchObject({ hit: true, replaceable: true });
-        expect(hitCell(worksheet, 0, 1, { ...baseQuery, findString: 'true' }, { v: true }, options)).toMatchObject({ hit: true, replaceable: true });
+        expect(hitCell(worksheet, 0, 0, compileSheetFindQuery({ ...baseQuery, findString: '23' }), { v: 123 }, options)).toMatchObject({ hit: true, replaceable: true });
+        expect(hitCell(worksheet, 0, 1, compileSheetFindQuery({ ...baseQuery, findString: 'true' }), { v: true }, options)).toMatchObject({ hit: true, replaceable: true });
     });
 
     it('should report misses for empty values and unmatched formula display values', () => {
         const formulaWorksheet = createWorksheet('sheet-1', { '0,0': { f: '=SUM(1)' } });
         const formulaOptions = createHitCellOptions(createWorkbook(formulaWorksheet));
-        const formulaRawMiss = hitCell(formulaWorksheet, 0, 0, {
+        const formulaRawMiss = hitCell(formulaWorksheet, 0, 0, compileSheetFindQuery({
             ...baseQuery,
             findBy: FindBy.FORMULA,
             findString: '=missing',
-        }, { v: 'alpha' }, formulaOptions);
+        }), { v: 'alpha' }, formulaOptions);
         expect(formulaRawMiss.hit).toBe(false);
         expect(formulaRawMiss.replaceable).toBe(false);
 
-        const formulaMiss = hitCell(formulaWorksheet, 0, 0, { ...baseQuery, findString: 'missing' }, { v: 'alpha' }, formulaOptions);
+        const formulaMiss = hitCell(formulaWorksheet, 0, 0, compileSheetFindQuery({ ...baseQuery, findString: 'missing' }), { v: 'alpha' }, formulaOptions);
         expect(formulaMiss.hit).toBe(false);
         expect(formulaMiss.replaceable).toBe(false);
         expect(formulaMiss.isFormula).toBe(true);
 
         const emptyWorksheet = createWorksheet('sheet-1', { '0,0': { v: '' } });
-        const emptyMiss = hitCell(emptyWorksheet, 0, 0, baseQuery, { v: '' }, createHitCellOptions(createWorkbook(emptyWorksheet)));
+        const emptyMiss = hitCell(emptyWorksheet, 0, 0, compileSheetFindQuery(baseQuery), { v: '' }, createHitCellOptions(createWorkbook(emptyWorksheet)));
         expect(emptyMiss.hit).toBe(false);
         expect(emptyMiss.replaceable).toBe(false);
     });
@@ -1522,7 +1698,6 @@ describe('hitCell formula case sensitivity', () => {
             locale: 'en',
             dateSystem: DateSystem.Date1900,
             region: 'en',
-            sections: new Map(),
             getNumberFormat: (sheet, row, column, rawCell, displayedCell) => getEffectiveNumberFormat(
                 workbook,
                 sheet,
@@ -1533,7 +1708,7 @@ describe('hitCell formula case sensitivity', () => {
                 displayedCell
             ),
         };
-        expect(hitCell(worksheet, 0, 0, { ...baseQuery, findBy: FindBy.FORMULA, findString, caseSensitive }, cell, options))
+        expect(hitCell(worksheet, 0, 0, compileSheetFindQuery({ ...baseQuery, findBy: FindBy.FORMULA, findString, caseSensitive }), cell, options))
             .toMatchObject({ hit, replaceable: hit });
     });
 });

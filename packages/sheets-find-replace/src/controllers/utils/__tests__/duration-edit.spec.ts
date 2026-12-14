@@ -21,7 +21,7 @@ import { canReplaceNumericCell, prepareCellEdit, replaceCellValue } from '../cel
 import { ALL_VISIBLE_SPANS, createVisibleSpanBuffer } from '../visible-spans';
 
 function createOptions(locale: ICellReplacementOptions['locale'] = 'en'): ICellReplacementOptions {
-    return { locale, dateSystem: DateSystem.Date1900, region: locale, sections: new Map() };
+    return { locale, dateSystem: DateSystem.Date1900, region: locale };
 }
 
 function replaceDurationInValuesMode(
@@ -37,13 +37,22 @@ function replaceDurationInValuesMode(
     expect(displayMatched, `display "${displayed}" should match "${findString}" for "${pattern}"`).toBe(true);
 
     const cell = { v: serial, t: CellValueType.NUMBER };
-    const canReplace = canReplaceNumericCell(cell, pattern, findString, false, matchesTheWholeCell, false, options);
     const expr = regexp.createLiteralRegExp(findString, 'gi');
-    const result = replaceCellValue(cell, pattern, findString, replaceString, expr, false, matchesTheWholeCell, false, options);
+    const canReplace = canReplaceNumericCell(cell, pattern, findString, expr, matchesTheWholeCell, false, options);
+    const result = replaceCellValue(cell, pattern, findString, replaceString, expr, matchesTheWholeCell, false, options);
     return { displayed, canReplace, result };
 }
 
 describe('duration replacement adversarial matrix', () => {
+    it.each([
+        { pattern: '[h]', seconds: -7199.75, find: '2', replacement: '3', expected: -10799.75 },
+        { pattern: '[m]', seconds: -4559.75, find: '76', replacement: '77', expected: -4619.75 },
+        { pattern: '[h]:mm:ss', seconds: 86399.75, find: '24:', replacement: '25:', expected: 89999.75 },
+    ])('preserves the original rounding delta across a carry in $pattern', ({ pattern, seconds, find, replacement, expected }) => {
+        const { result } = replaceDurationInValuesMode(seconds / 86400, pattern, find, replacement);
+        expect((result!.v as number) * 86400).toBeCloseTo(expected, 6);
+    });
+
     it('replaces cumulative elapsed minutes ([m]) and seconds ([s]) as numeric serials', () => {
         const min75 = replaceDurationInValuesMode(75 / 1440, '[m]', '75', '76');
         expect(min75.canReplace).toBe(true);
@@ -186,7 +195,7 @@ describe('duration replacement adversarial matrix', () => {
         for (const pattern of ['[h]:mm:ss', '[h]:mm', '[h]', '[h]:mm:ss.0']) {
             const cell = { v: hourSerial, t: CellValueType.NUMBER };
             const expr = regexp.createLiteralRegExp('1:', 'gi');
-            const replaced = replaceCellValue(cell, pattern, '1:', '2:', expr, false, false, true, createOptions());
+            const replaced = replaceCellValue(cell, pattern, '1:', '2:', expr, false, true, createOptions());
             expect(replaced?.t).toBe(CellValueType.NUMBER);
             expect((replaced!.v as number) * 86400).toBeCloseTo(7212.75, 6);
         }
@@ -195,7 +204,7 @@ describe('duration replacement adversarial matrix', () => {
         for (const pattern of ['[m]:ss', '[m]', '[m]:ss.0']) {
             const cell = { v: minSerial, t: CellValueType.NUMBER };
             const expr = regexp.createLiteralRegExp('75:', 'gi');
-            const replaced = replaceCellValue(cell, pattern, '75:', '76:', expr, false, false, true, createOptions());
+            const replaced = replaceCellValue(cell, pattern, '75:', '76:', expr, false, true, createOptions());
             expect(replaced?.t).toBe(CellValueType.NUMBER);
             expect((replaced!.v as number) * 86400).toBeCloseTo(76 * 60 + 12.75, 6);
         }
@@ -203,12 +212,12 @@ describe('duration replacement adversarial matrix', () => {
         const secSerial = 74.75 / 86400;
         const secCell = { v: secSerial, t: CellValueType.NUMBER };
         expect(prepareCellEdit(secCell, '[s]', createOptions(), true)?.text).toBe('74.75');
-        const secReplaced = replaceCellValue(secCell, '[s]', '74', '76', regexp.createLiteralRegExp('74', 'gi'), false, false, true, createOptions());
+        const secReplaced = replaceCellValue(secCell, '[s]', '74', '76', regexp.createLiteralRegExp('74', 'gi'), false, true, createOptions());
         expect((secReplaced!.v as number) * 86400).toBeCloseTo(76.75, 6);
 
         // Negative duration in Formulas mode also stays unrounded.
         const negCell = { v: -(3600 + 12.75) / 86400, t: CellValueType.NUMBER };
-        const negReplaced = replaceCellValue(negCell, '[h]:mm:ss', '1:', '2:', regexp.createLiteralRegExp('1:', 'gi'), false, false, true, createOptions());
+        const negReplaced = replaceCellValue(negCell, '[h]:mm:ss', '1:', '2:', regexp.createLiteralRegExp('1:', 'gi'), false, true, createOptions());
         expect((negReplaced!.v as number) * 86400).toBeCloseTo(-(7200 + 12.75), 6);
     });
 
@@ -260,6 +269,15 @@ describe('duration replacement adversarial matrix', () => {
                 }
             }
         }
+    });
+
+    it('rejects negative durations whose source or target cannot round-trip through the formatter', () => {
+        const source = replaceDurationInValuesMode(-1.25, '[s]', '64800', '64801');
+        expect(source.canReplace).toBe(false);
+        expect(source.result).toBeNull();
+        // -25 hours would display as -23 while -48 hours renders faithfully.
+        expect(replaceDurationInValuesMode(-1, '[h]', '24', '25').result).toBeNull();
+        expect(replaceDurationInValuesMode(-1, '[h]', '24', '48').result?.v).toBe(-2);
     });
 
     it('matches and replaces negative and large-serial elapsed-only durations in Values mode', () => {

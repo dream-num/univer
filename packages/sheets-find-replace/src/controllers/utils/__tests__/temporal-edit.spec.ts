@@ -23,7 +23,7 @@ function createOptions(
     locale: ICellReplacementOptions['locale'] = 'en',
     dateSystem: DateSystem = DateSystem.Date1900
 ): ICellReplacementOptions {
-    return { locale, dateSystem, region: locale, sections: new Map() };
+    return { locale, dateSystem, region: locale };
 }
 
 /**
@@ -44,13 +44,25 @@ function replaceInValuesMode(
     expect(displayMatched, `display "${displayed}" should match "${findString}" for "${pattern}"`).toBe(true);
 
     const cell = { v: serial, t: CellValueType.NUMBER };
-    const canReplace = canReplaceNumericCell(cell, pattern, findString, false, matchesTheWholeCell, false, options);
     const expr = regexp.createLiteralRegExp(findString, 'gi');
-    const result = replaceCellValue(cell, pattern, findString, replaceString, expr, false, matchesTheWholeCell, false, options);
+    const canReplace = canReplaceNumericCell(cell, pattern, findString, expr, matchesTheWholeCell, false, options);
+    const result = replaceCellValue(cell, pattern, findString, replaceString, expr, matchesTheWholeCell, false, options);
     return { displayed, canReplace, result };
 }
 
 describe('temporal replacement adversarial matrix', () => {
+    it.each([
+        { pattern: 'mm-dd', serial: 45482.5, find: '07', replacement: '08', expected: 45513.5 },
+        { pattern: 'mm:ss', serial: 45482.5 + 75 / 86400, find: '01', replacement: '02', expected: 45482.5 + 135 / 86400 },
+        { pattern: 'mmmmm yyyy', serial: 45482.5, find: '2024', replacement: '2025', expected: 45847.5 },
+        { pattern: '[$-409]yyyy-mm-dd', serial: 45482.5, find: '2024', replacement: '2025', expected: 45847.5 },
+        { pattern: '[<1][h]:mm;yyyy-mm-dd', serial: 45482.5, find: '07', replacement: '08', expected: 45513.5 },
+        { pattern: 'm"月"d"日"', serial: 45482.5, find: '9', replacement: '10', expected: 45483.5 },
+    ])('edits the active displayed field of $pattern', ({ pattern, serial, find, replacement, expected }) => {
+        const { result } = replaceInValuesMode(serial, pattern, find, replacement);
+        expect(result?.v).toBeCloseTo(expected, 9);
+    });
+
     it('preserves hidden century when replacing digits in a two-digit year (yy)', () => {
         // July 9, 2024 at noon formatted as yy -> displays "24".
         const { canReplace, result } = replaceInValuesMode(45482.5, 'yy', '2', '3');
@@ -170,6 +182,15 @@ describe('temporal replacement adversarial matrix', () => {
         expect((secFracEdit.result!.v as number) * 86400).toBeCloseTo(3600 + 120 + 5.5, 6);
     });
 
+    it.each([
+        { pattern: 'yyyy-mm-dd', find: '2024', replacement: '1', expected: '1-07-09' },
+        { pattern: 'yyyy-mm-dd', find: '2024-', replacement: '', expected: '07-09' },
+        { pattern: 'dd/mm/yyyy', find: '07/', replacement: '', expected: '09/2024' },
+    ])('does not reinterpret abbreviated calendar fields in $expected', ({ pattern, find, replacement, expected }) => {
+        const { result } = replaceInValuesMode(45482.5, pattern, find, replacement);
+        expect(result).toEqual({ v: expected, t: CellValueType.STRING });
+    });
+
     it('preserves day/month order when editing dd/mm/yyyy or YMD dates to a 2-digit year across locales', () => {
         // 2024-07-09 formatted as dd/mm/yyyy -> "09/07/2024", replace "2024" -> "25" => 2025-07-09 (NOT Sep 7).
         const { canReplace, result } = replaceInValuesMode(45482.5, 'dd/mm/yyyy', '2024', '25', createOptions('en'));
@@ -187,6 +208,16 @@ describe('temporal replacement adversarial matrix', () => {
                 expect(numfmt.format('yyyy-mm-dd', ymd2.result!.v as number)).toBe('2025-07-09');
             }
         }
+    });
+
+    it.each([
+        { pattern: 'yyyy/dd/mm', find: '2024/07', replacement: '2024/08', expected: 45481.5 },
+        { pattern: 'yyyy/mm/dd', find: '2024/07', replacement: '2024/08', expected: 45511.5 },
+        { pattern: 'm"42"d', find: '7', replacement: '12', expected: 45638.5 },
+        { pattern: 'yyyy"24"', find: '24', replacement: '25', expected: 45845.5 },
+    ])('binds identical displayed digits to their actual fields in $pattern', ({ pattern, find, replacement, expected }) => {
+        const { result } = replaceInValuesMode(45480.5, pattern, find, replacement);
+        expect(result).toEqual({ v: expected, t: CellValueType.NUMBER });
     });
 
     it('keeps hidden day untouched when replacing year on yyyy with colliding digits', () => {
@@ -212,6 +243,19 @@ describe('temporal replacement adversarial matrix', () => {
         }
     });
 
+    it('retains hidden milliseconds when a whole datetime edit leaves the rounded clock unchanged', () => {
+        const serial = 45482 + 86399.75 / 86400;
+        const { result } = replaceInValuesMode(
+            serial,
+            'yyyy-mm-dd hh:mm:ss',
+            '2024-07-09 00:00:00',
+            '2025-07-09 00:00:00',
+            createOptions(),
+            true
+        );
+        expect(result).toEqual({ v: serial + 365, t: CellValueType.NUMBER });
+    });
+
     it('preserves original time across midnight carry when only calendar fields change', () => {
         const patterns = [
             'yyyy-mm-dd hh:mm:ss',
@@ -234,7 +278,7 @@ describe('temporal replacement adversarial matrix', () => {
                     for (const findByFormula of [false, true]) {
                         const cell = { v: orig, t: CellValueType.NUMBER };
                         const expr = regexp.createLiteralRegExp('2024', 'gi');
-                        const result = replaceCellValue(cell, pattern, '2024', '2025', expr, false, false, findByFormula, options);
+                        const result = replaceCellValue(cell, pattern, '2024', '2025', expr, false, findByFormula, options);
                         expect(result?.t).toBe(CellValueType.NUMBER);
                         expect(result!.v as number).toBeCloseTo(expected, 9);
                     }
@@ -265,7 +309,7 @@ describe('temporal replacement adversarial matrix', () => {
             for (const findByFormula of [false, true]) {
                 const cell = { v: serial, t: CellValueType.NUMBER };
                 const expr = regexp.createLiteralRegExp('01:', 'gi');
-                const result = replaceCellValue(cell, 'hh:mm:ss', '01:', '02:', expr, false, false, findByFormula, createOptions());
+                const result = replaceCellValue(cell, 'hh:mm:ss', '01:', '02:', expr, false, findByFormula, createOptions());
                 expect(result?.t).toBe(CellValueType.NUMBER);
                 expect((result!.v as number) - 45482).toBeCloseTo(expected - 45482, 9);
             }

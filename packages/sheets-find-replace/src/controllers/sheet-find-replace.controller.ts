@@ -108,22 +108,29 @@ import {
     getNumericCellValue,
     replaceCellValue,
 } from './utils/cell-replacement';
-import { getEffectiveNumberFormat } from './utils/effective-format';
+import { getCellForEdit, getEffectiveNumberFormat } from './utils/effective-format';
 
 export interface IHitCellOptions extends ICellReplacementOptions {
     getNumberFormat: (
         worksheet: Worksheet,
         row: number,
         column: number,
-        rawCell: ICellData,
+        rawCell: ICellDataForSheetInterceptor,
         displayedCell?: ICellDataForSheetInterceptor
     ) => string | undefined;
 }
 
-interface ICellReplacement {
-    query: IFindQuery;
-    replaceString: string;
+interface ISheetFindQuery extends IFindQuery {
     expression: RegExp;
+}
+
+export function compileSheetFindQuery(query: IFindQuery): ISheetFindQuery {
+    return { ...query, expression: regexp.createLiteralRegExp(query.findString, query.caseSensitive ? 'g' : 'gi') };
+}
+
+interface ICellReplacement {
+    query: ISheetFindQuery;
+    replaceString: string;
     options: IHitCellOptions;
 }
 
@@ -482,6 +489,7 @@ export class SheetFindModel extends FindModel {
         const results: ISheetCellMatch[] = [];
         const subUnitId = worksheet.getSheetId();
 
+        const compiled = compileSheetFindQuery(query);
         const iter = (query.findDirection === FindDirection.COLUMN
             ? worksheet.iterateByColumn
             : worksheet.iterateByRow
@@ -498,7 +506,7 @@ export class SheetFindModel extends FindModel {
                 continue;
             }
 
-            const { hit, replaceable, isFormula } = hitCell(worksheet, row, col, query, cellData, options);
+            const { hit, replaceable, isFormula } = hitCell(worksheet, row, col, compiled, cellData, options);
             if (hit) {
                 const result: ISheetCellMatch = {
                     provider: SHEETS_FIND_REPLACE_PROVIDER_NAME,
@@ -1001,7 +1009,6 @@ export class SheetFindModel extends FindModel {
                 ?? getNumfmtLocaleTag(this._workbook.getSnapshot().locale ?? this._localeService.getCurrentLocale()),
             dateSystem: this._workbook.getDateSystem(),
             region: this._regionService.getCurrentRegion(),
-            sections: new Map(),
             getNumberFormat: (worksheet, row, column, rawCell, displayedCell) => getEffectiveNumberFormat(
                 this._workbook,
                 worksheet,
@@ -1017,9 +1024,8 @@ export class SheetFindModel extends FindModel {
 
     private _createReplacement(query: IFindQuery, replaceString: string): ICellReplacement {
         return {
-            query,
+            query: compileSheetFindQuery(query),
             replaceString,
-            expression: regexp.createLiteralRegExp(query.findString, query.caseSensitive ? 'g' : 'gi'),
             options: this._createHitCellOptions(),
         };
     }
@@ -1027,7 +1033,7 @@ export class SheetFindModel extends FindModel {
     private _getReplacedCellData(match: ISheetCellMatch, worksheet: Worksheet, replacement: ICellReplacement): Nullable<ICellData> {
         const { startRow, startColumn } = match.range.range;
         const { query, replaceString, options } = replacement;
-        const currentContent = worksheet.getCellRaw(startRow, startColumn);
+        const currentContent = getCellForEdit(worksheet, startRow, startColumn);
         if (!currentContent) {
             return null;
         }
@@ -1051,7 +1057,7 @@ export class SheetFindModel extends FindModel {
                     text,
                     currentContent,
                     pattern,
-                    { text: formula, flags: 0, dateOrder: 0, hiddenPrefixCount: 0 },
+                    { text: formula },
                     options
                 ),
                 f: null,
@@ -1063,8 +1069,9 @@ export class SheetFindModel extends FindModel {
         }
 
         const displayedContent = worksheet.getCell(startRow, startColumn);
+        const display = displayedContent && extractPureValue(displayedContent);
         const matchesDisplayedValue = query.findBy === FindBy.VALUE || getNumericCellValue(currentContent) === undefined;
-        if (!displayedContent || (matchesDisplayedValue && !matchText(extractPureValue(displayedContent), query))) {
+        if (!displayedContent || (matchesDisplayedValue && !matchText(display, query))) {
             return null;
         }
 
@@ -1078,17 +1085,22 @@ export class SheetFindModel extends FindModel {
             return updated.body.dataStream === richText.body.dataStream ? null : { p: updated };
         }
 
-        const pattern = options.getNumberFormat(worksheet, startRow, startColumn, currentContent, displayedContent);
+        // The display stage owns match positions. Only semantic styles may
+        // decide whether input is text (including an inherited @ format).
+        const pattern = options.getNumberFormat(worksheet, startRow, startColumn, currentContent);
+        const visible = query.findBy === FindBy.VALUE && display != null
+            ? { text: display, pattern: options.getNumberFormat(worksheet, startRow, startColumn, currentContent, displayedContent) }
+            : undefined;
         return replaceCellValue(
             currentContent,
             pattern,
             query.findString,
             replaceString,
-            replacement.expression,
-            query.caseSensitive,
+            query.expression,
             query.matchesTheWholeCell,
             query.findBy === FindBy.FORMULA,
-            options
+            options,
+            visible
         );
     }
 }
@@ -1130,11 +1142,10 @@ class SheetsFindReplaceProvider extends Disposable implements IFindReplaceProvid
         const workbook = this._univerInstanceService.getCurrentUnitOfType<Workbook>(UniverInstanceType.UNIVER_SHEET);
         if (!workbook) return [];
 
-        const parsedQuery = this._preprocessQuery(query);
         const skeletonManagerService = this._renderManagerService.getRenderUnitById(workbook.getUnitId())!.with(SheetSkeletonManagerService);
         const sheetFind = this._injector.createInstance(SheetFindModel, workbook, skeletonManagerService);
         this._findModelsByUnitId.set(workbook.getUnitId(), sheetFind);
-        sheetFind.start(parsedQuery);
+        sheetFind.start(query);
 
         return [sheetFind];
     }
@@ -1146,22 +1157,6 @@ class SheetsFindReplaceProvider extends Disposable implements IFindReplaceProvid
     private _terminate(): void {
         this._findModelsByUnitId.forEach((model) => model.dispose());
         this._findModelsByUnitId.clear();
-    }
-
-    /**
-     * Parsed the query object before do actual searching in favor of performance.
-     * @param query the raw query object
-     * @returns the parsed query object
-     */
-    private _preprocessQuery(query: Readonly<IFindQuery>): IFindQuery {
-        const findString = query.caseSensitive
-            ? query.findString
-            : query.findString.toLowerCase();
-
-        return {
-            ...query,
-            findString,
-        };
     }
 }
 
@@ -1186,7 +1181,7 @@ export function hitCell(
     worksheet: Worksheet,
     row: number,
     col: number,
-    query: IFindQuery,
+    query: ISheetFindQuery,
     cellData: ICellDataForSheetInterceptor,
     options: IHitCellOptions
 ): IValuePassingObject {
@@ -1200,44 +1195,50 @@ export function hitCell(
         if (isFormula) {
             const hit = matchText(rawData?.f, query);
             VALUE_PASSING_OBJECT.hit = hit;
-            VALUE_PASSING_OBJECT.replaceable = hit;
+            VALUE_PASSING_OBJECT.replaceable = hit && !!rawData && !!getCellForEdit(worksheet, row, col, rawData);
             return VALUE_PASSING_OBJECT;
         }
         if (rawData) {
             const serial = getNumericCellValue(rawData);
             if (serial !== undefined) {
-                const pattern = options.getNumberFormat(worksheet, row, col, rawData, cellData);
+                const editable = getCellForEdit(worksheet, row, col, rawData);
+                const pattern = options.getNumberFormat(worksheet, row, col, editable ?? rawData);
                 const hit = canReplaceNumericCell(
                     rawData,
                     pattern,
                     query.findString,
-                    query.caseSensitive,
+                    query.expression,
                     query.matchesTheWholeCell,
                     true,
                     options
                 );
                 VALUE_PASSING_OBJECT.hit = hit;
-                VALUE_PASSING_OBJECT.replaceable = hit;
+                VALUE_PASSING_OBJECT.replaceable = hit && !!editable;
                 return VALUE_PASSING_OBJECT;
             }
         }
     }
 
-    const hit = matchText(extractPureValue(cellData), query);
-    let replaceable = hit && !!rawData && !isFormula && matchText(extractPureValue(rawData), query);
-    if (hit && rawData && !isFormula) {
-        const serial = getNumericCellValue(rawData);
+    const display = extractPureValue(cellData);
+    const hit = matchText(display, query);
+    const editable = hit && rawData && !isFormula && getCellForEdit(worksheet, row, col, rawData);
+    let replaceable = false;
+    if (editable) {
+        const serial = getNumericCellValue(editable);
         if (serial !== undefined) {
-            const pattern = options.getNumberFormat(worksheet, row, col, rawData, cellData);
+            const pattern = options.getNumberFormat(worksheet, row, col, editable, cellData);
             replaceable = canReplaceNumericCell(
-                rawData,
+                editable,
                 pattern,
                 query.findString,
-                query.caseSensitive,
+                query.expression,
                 query.matchesTheWholeCell,
                 false,
-                options
+                options,
+                display ?? undefined
             );
+        } else {
+            replaceable = matchText(extractPureValue(editable), query);
         }
     }
 
@@ -1246,20 +1247,19 @@ export function hitCell(
     return VALUE_PASSING_OBJECT;
 }
 
-function matchText(value: Nullable<string>, query: IFindQuery): boolean {
+function matchText(value: Nullable<string>, query: ISheetFindQuery): boolean {
     if (!value || !query.findString) {
         return false;
     }
 
-    const needle = query.caseSensitive ? query.findString : query.findString.toLowerCase();
-    const text = query.caseSensitive ? value : value.toLowerCase();
-    return query.matchesTheWholeCell ? text === needle : text.includes(needle);
+    query.expression.lastIndex = 0;
+    return (!query.matchesTheWholeCell || value.length === query.findString.length) && query.expression.test(value);
 }
 
-function replaceMatchedText(source: string, { query, replaceString, expression }: ICellReplacement): string | null {
+function replaceMatchedText(source: string, { query, replaceString }: ICellReplacement): string | null {
     if (!matchText(source, query)) {
         return null;
     }
-    const text = query.matchesTheWholeCell ? replaceString : source.replace(expression, () => replaceString);
+    const text = query.matchesTheWholeCell ? replaceString : source.replace(query.expression, () => replaceString);
     return text === source ? null : text;
 }

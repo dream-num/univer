@@ -28,7 +28,7 @@ import {
 import { createVisibleSpanBuffer } from '../visible-spans';
 
 function options(locale: ICellReplacementOptions['locale'] = 'en'): ICellReplacementOptions {
-    return { locale, dateSystem: DateSystem.Date1900, region: locale, sections: new Map() };
+    return { locale, dateSystem: DateSystem.Date1900, region: locale };
 }
 
 function getVisibleSubstrings(text: string, spanBuffer: ReturnType<typeof createVisibleSpanBuffer>): string[] {
@@ -78,12 +78,11 @@ describe('cell replacement', () => {
             regexp.createLiteralRegExp('1.', 'gi'),
             false,
             false,
-            false,
             context
         );
         expect(highPrecReplaced).toEqual({ v: 2.23456789012345, t: CellValueType.NUMBER });
 
-        // N1 (aligned with Excel 16.115.2): 1.2323 formatted as 0.00, replace "23" -> "45" => 1.4545.
+        // Formulas edits the complete numeric text (Excel 16.115.2 N1): 1.2323 formatted as 0.00, replace "23" -> "45" => 1.4545.
         const n1Cell = { v: 1.2323, t: CellValueType.NUMBER };
         const n1Replaced = replaceCellValue(
             n1Cell,
@@ -92,8 +91,7 @@ describe('cell replacement', () => {
             '45',
             regexp.createLiteralRegExp('23', 'gi'),
             false,
-            false,
-            false,
+            true,
             context
         );
         expect(n1Replaced).toEqual({ v: 1.4545, t: CellValueType.NUMBER });
@@ -193,7 +191,8 @@ describe('cell replacement', () => {
         const spans = createVisibleSpanBuffer();
         const edit = prepareCellEdit(cell, pattern, context, false, spans)!;
         expect(edit.text).toBe('1:24:30 PM');
-        expect(getVisibleSubstrings(edit.text, spans)).toEqual(['1:24', ' PM']);
+        expect(canReplaceNumericCell(cell, pattern, '24 PM', regexp.createLiteralRegExp('24 PM', 'gi'), false, false, context)).toBe(true);
+        expect(canReplaceNumericCell(cell, pattern, '30', regexp.createLiteralRegExp('30', 'gi'), false, false, context)).toBe(false);
         const replacement = buildReplacedCellData('1:24:30 AM', cell, pattern, edit, context);
         expect(replacement.v).toBeCloseTo(45482 + 5070 / 86400, 9);
 
@@ -213,22 +212,16 @@ describe('cell replacement', () => {
         const context = options();
         const spans = createVisibleSpanBuffer();
 
-        const yearEdit = prepareCellEdit({ v: 45497.5, t: CellValueType.NUMBER }, 'yyyy', context, false, spans)!;
-        expect(yearEdit.text).toBe('2024/07/24');
-        expect(getVisibleSubstrings(yearEdit.text, spans)).toEqual(['2024']);
-
-        const shortYearEdit = prepareCellEdit({ v: 45482.5, t: CellValueType.NUMBER }, 'yy', context, false, spans)!;
-        expect(shortYearEdit.text).toBe('2024/07/09');
-        expect(getVisibleSubstrings(shortYearEdit.text, spans)).toEqual(['24']);
-
-        const monthInitialEdit = prepareCellEdit({ v: 39272.5, t: CellValueType.NUMBER }, 'mmmmm yyyy', context, false, spans)!;
-        expect(monthInitialEdit.text).toBe('2007/07/09');
-        expect(getVisibleSubstrings(monthInitialEdit.text, spans)).toEqual(['2007']);
+        const date = { v: 45497.5, t: CellValueType.NUMBER };
+        expect(canReplaceNumericCell(date, 'yyyy', '07', regexp.createLiteralRegExp('07', 'gi'), false, false, context)).toBe(false);
+        expect(canReplaceNumericCell(date, 'yy', '20', regexp.createLiteralRegExp('20', 'gi'), false, false, context)).toBe(false);
+        expect(canReplaceNumericCell(date, 'yy', '20', regexp.createLiteralRegExp('20', 'gi'), false, true, context)).toBe(true);
+        expect(canReplaceNumericCell(date, 'mmmmm yyyy', '07', regexp.createLiteralRegExp('07', 'gi'), false, false, context)).toBe(false);
 
         const durationEdit = prepareCellEdit({ v: (30 * 3600 + 30) / 86400, t: CellValueType.NUMBER }, '[h]:mm', context, false, spans)!;
         expect(durationEdit.text).toBe('30:00:30');
         expect(getVisibleSubstrings(durationEdit.text, spans)).toEqual(['30:00']);
-        expect(canReplaceNumericCell({ v: (30 * 3600 + 30) / 86400, t: CellValueType.NUMBER }, '[h]:mm', '30', false, false, false, context)).toBe(true);
+        expect(canReplaceNumericCell({ v: (30 * 3600 + 30) / 86400, t: CellValueType.NUMBER }, '[h]:mm', '30', regexp.createLiteralRegExp('30', 'gi'), false, false, context)).toBe(true);
     });
 
     it('preserves hidden milliseconds when non-second fields change in time or datetime formats', () => {

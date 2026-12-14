@@ -31,47 +31,29 @@ export enum EditFieldBits {
     Meridiem = 0x80,
 }
 
-export const editFieldBitsUtils = {
-    has(mask: number, field: EditFieldBits): boolean {
-        return (mask & field) === field;
-    },
-    hasAny(mask: number, fields: number): boolean {
-        return (mask & fields) !== 0;
-    },
-    add(mask: number, field: number): number {
-        return mask | field;
-    },
-    remove(mask: number, field: number): number {
-        return mask & ~field;
-    },
-};
-
-// Maximum pairs of [start, end) visible intervals and field bounds for a single formatted cell.
-const MAX_VISIBLE_SPAN_PAIRS = 8;
-const MAX_FIELD_BOUNDS = 8;
-
 /**
  * Reusable synchronous scratch buffer for visible [start, end) character offsets and
  * semantic field boundaries `[start, end, fieldBit]`.
  * Consumers must read it synchronously before evaluating the next cell.
  */
 export interface IVisibleSpanBuffer {
-    readonly offsets: Int32Array;
+    readonly offsets: number[];
     count: number;
-    readonly fieldBounds: Int32Array;
+    readonly fieldBounds: number[];
     fieldCount: number;
 }
 
 export interface ISpanReplaceResult {
     readonly text: string;
     readonly touchedFields: number;
+    readonly widthChanges?: Map<EditFieldBits, number>;
 }
 
 export function createVisibleSpanBuffer(): IVisibleSpanBuffer {
     return {
-        offsets: new Int32Array(MAX_VISIBLE_SPAN_PAIRS * 2),
+        offsets: [],
         count: 0,
-        fieldBounds: new Int32Array(MAX_FIELD_BOUNDS * 3),
+        fieldBounds: [],
         fieldCount: 0,
     };
 }
@@ -86,13 +68,11 @@ export function pushFieldBound(buffer: IVisibleSpanBuffer, start: number, end: n
         return;
     }
     const index = buffer.fieldCount;
-    if (index < MAX_FIELD_BOUNDS) {
-        const base = index * 3;
-        buffer.fieldBounds[base] = start;
-        buffer.fieldBounds[base + 1] = end;
-        buffer.fieldBounds[base + 2] = fieldBit;
-        buffer.fieldCount = index + 1;
-    }
+    const base = index * 3;
+    buffer.fieldBounds[base] = start;
+    buffer.fieldBounds[base + 1] = end;
+    buffer.fieldBounds[base + 2] = fieldBit;
+    buffer.fieldCount = index + 1;
 }
 
 function collectTouchedFields(buffer: IVisibleSpanBuffer, matchStart: number, matchEnd: number): number {
@@ -105,27 +85,25 @@ function collectTouchedFields(buffer: IVisibleSpanBuffer, matchStart: number, ma
     for (let i = 0; i < count; i++) {
         const base = i * 3;
         if (matchStart < bounds[base + 1] && matchEnd > bounds[base]) {
-            mask = editFieldBitsUtils.add(mask, bounds[base + 2]);
+            mask |= bounds[base + 2];
         }
     }
     return mask;
 }
 
-export function pushVisibleSpan(buffer: IVisibleSpanBuffer, start: number, end: number): void {
+export function pushVisibleSpan(buffer: IVisibleSpanBuffer, start: number, end: number, contiguous = true): void {
     if (end <= start) {
         return;
     }
     const count = buffer.count;
-    if (count > 0 && buffer.offsets[(count - 1) * 2 + 1] === start) {
+    if (contiguous && count > 0 && buffer.offsets[(count - 1) * 2 + 1] === start) {
         // Merge contiguous visible intervals in place.
         buffer.offsets[(count - 1) * 2 + 1] = end;
         return;
     }
-    if (count < MAX_VISIBLE_SPAN_PAIRS) {
-        buffer.offsets[count * 2] = start;
-        buffer.offsets[count * 2 + 1] = end;
-        buffer.count = count + 1;
-    }
+    buffer.offsets[count * 2] = start;
+    buffer.offsets[count * 2 + 1] = end;
+    buffer.count = count + 1;
 }
 
 export function finalizeVisibleSpans(buffer: IVisibleSpanBuffer, textLength: number): number {
@@ -135,179 +113,51 @@ export function finalizeVisibleSpans(buffer: IVisibleSpanBuffer, textLength: num
     return buffer.count;
 }
 
-/**
- * Zero-slice substring check across visible spans.
- * When `hasAlpha` is false, pure numeric/punctuation text skips `.toLowerCase()` allocation.
- */
+/** Search and replace use the same escaped literal and the same source offsets. */
 export function matchVisibleSpans(
     text: string,
-    needle: string,
-    caseSensitive: boolean,
-    matchesWholeCell: boolean,
-    hasAlpha: boolean,
+    expression: RegExp,
     buffer: IVisibleSpanBuffer
 ): boolean {
-    if (!text || !needle) {
-        return false;
+    if (buffer.count === ALL_VISIBLE_SPANS) {
+        expression.lastIndex = 0;
+        return expression.test(text);
     }
-
-    const searchNeedle = caseSensitive ? needle : needle.toLowerCase();
-    const haystack = caseSensitive || !hasAlpha ? text : text.toLowerCase();
-
-    if (matchesWholeCell || buffer.count === ALL_VISIBLE_SPANS) {
-        return matchesWholeCell ? haystack === searchNeedle : haystack.includes(searchNeedle);
-    }
-
-    const needleLen = searchNeedle.length;
-    const count = buffer.count;
-    const offsets = buffer.offsets;
-    for (let i = 0; i < count; i++) {
-        const start = offsets[i * 2];
-        const end = offsets[i * 2 + 1];
-        if (end - start < needleLen) {
-            continue;
-        }
-        const idx = haystack.indexOf(searchNeedle, start);
-        if (idx !== -1 && idx + needleLen <= end) {
-            return true;
-        }
+    for (let i = 0; i < buffer.count; i++) {
+        expression.lastIndex = buffer.offsets[i * 2];
+        if (expression.test(text) && expression.lastIndex <= buffer.offsets[i * 2 + 1]) return true;
     }
     return false;
 }
 
-function replaceLiteralSpanFast(
-    text: string,
-    haystack: string,
-    searchNeedle: string,
-    replaceString: string,
-    start: number,
-    end: number,
-    firstIdx: number,
-    buffer: IVisibleSpanBuffer,
-    result: { text: string; touchedFields: number }
-): void {
-    const needleLen = searchNeedle.length;
-    let cursor = start;
-    let idx = firstIdx;
-    let out = '';
-    let touchedFields = result.touchedFields;
-
-    while (idx !== -1 && idx + needleLen <= end) {
-        if (idx > cursor) {
-            out += text.slice(cursor, idx);
-        }
-        out += replaceString;
-        touchedFields = editFieldBitsUtils.add(touchedFields, collectTouchedFields(buffer, idx, idx + needleLen));
-        cursor = idx + needleLen;
-        idx = haystack.indexOf(searchNeedle, cursor);
-    }
-
-    if (cursor < end) {
-        out += text.slice(cursor, end);
-    }
-    result.text += out;
-    result.touchedFields = touchedFields;
-}
-
-function replaceRegexSegment(
-    text: string,
-    start: number,
-    end: number,
-    replaceString: string,
-    expression: RegExp,
-    buffer: IVisibleSpanBuffer,
-    result: { text: string; touchedFields: number }
-): void {
-    const segment = start === 0 && end === text.length ? text : text.slice(start, end);
-    result.text += segment.replace(expression, (match, offset: number) => {
-        result.touchedFields = editFieldBitsUtils.add(
-            result.touchedFields,
-            collectTouchedFields(buffer, start + offset, start + offset + match.length)
-        );
-        return replaceString;
-    });
-}
-
-/**
- * Replace literal occurrences only inside visible spans, preserving hidden characters untouched,
- * and return the updated string together with the bitmask of semantic fields touched by matches.
- * Uses a fast `indexOf` literal loop whenever case folding preserves character length (all numeric,
- * temporal, duration, and ASCII inputs) and falls back to `expression` for length-changing Unicode folding.
- */
-// eslint-disable-next-line complexity -- cohesive literal replacement across whole-cell, full-string, and multi-span modes.
+/** Keep hidden characters and record the original fields touched by each literal match. */
 export function replaceVisibleSpans(
     text: string,
-    needle: string,
     replaceString: string,
     expression: RegExp,
-    caseSensitive: boolean,
-    matchesWholeCell: boolean,
-    hasAlpha: boolean,
     buffer: IVisibleSpanBuffer
 ): ISpanReplaceResult | null {
-    if (!text || !needle) {
-        return null;
-    }
-
-    const searchNeedle = caseSensitive ? needle : needle.toLowerCase();
-    const haystack = caseSensitive || !hasAlpha ? text : text.toLowerCase();
-
-    if (matchesWholeCell) {
-        if (haystack !== searchNeedle || replaceString === text) {
-            return null;
-        }
-        return { text: replaceString, touchedFields: collectTouchedFields(buffer, 0, text.length) };
-    }
-
-    const canUseFastLiteral = haystack.length === text.length && searchNeedle.length === needle.length;
-    const acc = { text: '', touchedFields: EditFieldBits.None as number };
-
-    if (buffer.count === ALL_VISIBLE_SPANS) {
-        const firstIdx = haystack.indexOf(searchNeedle);
-        if (firstIdx === -1) {
-            return null;
-        }
-        if (canUseFastLiteral) {
-            replaceLiteralSpanFast(text, haystack, searchNeedle, replaceString, 0, text.length, firstIdx, buffer, acc);
-        } else {
-            replaceRegexSegment(text, 0, text.length, replaceString, expression, buffer, acc);
-        }
-        return acc.text === text ? null : acc;
-    }
-
-    const needleLen = searchNeedle.length;
-    const count = buffer.count;
-    const offsets = buffer.offsets;
+    let touchedFields = EditFieldBits.None;
+    let widthChanges: Map<EditFieldBits, number> | undefined;
+    let output = '';
     let cursor = 0;
-    let matched = false;
-
+    const all = buffer.count === ALL_VISIBLE_SPANS;
+    const count = all ? 1 : buffer.count;
     for (let i = 0; i < count; i++) {
-        const start = offsets[i * 2];
-        const end = offsets[i * 2 + 1];
-        if (end - start < needleLen) {
-            continue;
-        }
-        const idx = haystack.indexOf(searchNeedle, start);
-        if (idx === -1 || idx + needleLen > end) {
-            continue;
-        }
-        matched = true;
-        if (start > cursor) {
-            acc.text += text.slice(cursor, start);
-        }
-        if (canUseFastLiteral) {
-            replaceLiteralSpanFast(text, haystack, searchNeedle, replaceString, start, end, idx, buffer, acc);
-        } else {
-            replaceRegexSegment(text, start, end, replaceString, expression, buffer, acc);
-        }
+        const start = all ? 0 : buffer.offsets[i * 2];
+        const end = all ? text.length : buffer.offsets[i * 2 + 1];
+        output += text.slice(cursor, start);
+        output += text.slice(start, end).replace(expression, (match, offset: number) => {
+            const fields = collectTouchedFields(buffer, start + offset, start + offset + match.length);
+            touchedFields |= fields;
+            if (fields && match.length !== replaceString.length) {
+                widthChanges ??= new Map();
+                widthChanges.set(fields, (widthChanges.get(fields) ?? 0) + replaceString.length - match.length);
+            }
+            return replaceString;
+        });
         cursor = end;
     }
-
-    if (!matched) {
-        return null;
-    }
-    if (cursor < text.length) {
-        acc.text += text.slice(cursor);
-    }
-    return acc.text === text ? null : acc;
+    output += text.slice(cursor);
+    return output === text ? null : { text: output, touchedFields, widthChanges };
 }

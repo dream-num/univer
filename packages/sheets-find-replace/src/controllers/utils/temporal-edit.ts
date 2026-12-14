@@ -16,36 +16,20 @@
 
 import type { DateSystem, INumfmtLocaleTag } from '@univerjs/core';
 import { numfmt } from '@univerjs/core';
-import type { ICompiledFormatSection, ITemporalEditToken } from './format-descriptor';
-import type { IVisibleSpanBuffer } from './visible-spans';
-import {
-    DATE_ORDER_DMY,
-    DATE_ORDER_MDY,
-    FIELD_NUMERIC,
-    FIELD_PADDED,
-    FMT_DAY_SHIFT,
-    FMT_HOUR_SHIFT,
-    FMT_MINUTE_SHIFT,
-    FMT_MONTH_SHIFT,
-    FMT_SECOND_SHIFT,
-    FMT_YEAR_SHIFT,
-    getFormatField,
-    getFormatFracDigits,
-    getFormatMeridiemMode,
-    MERIDIEM_NONE,
-    MERIDIEM_PREFIX,
-} from './format-descriptor';
+import type { ISpanReplaceResult, IVisibleSpanBuffer } from './visible-spans';
 import {
     ALL_VISIBLE_SPANS,
     EditFieldBits,
-    editFieldBitsUtils,
     finalizeVisibleSpans,
     pushFieldBound,
     pushVisibleSpan,
     resetVisibleSpans,
 } from './visible-spans';
 
-const SECONDS_PER_DAY = 24 * 60 * 60;
+export const SECONDS_PER_DAY = 24 * 60 * 60;
+export const SECOND_TOLERANCE = 1e-6;
+const SERIAL_DAY_TOLERANCE = 1e-9;
+const SUBSECOND_NOISE = 1e-9;
 const TIME_FIELD_BITS =
     EditFieldBits.Hour |
     EditFieldBits.Minute |
@@ -60,469 +44,253 @@ export interface ITemporalFormatContext {
     lastParsedDate?: { text: string; serial: number | undefined; includesTime: boolean };
 }
 
-// Synchronous scratch buffer storing up to 4 hidden prefix entries `[start, length, expandDigits]`:
-// - synthetic leading '0' on unpadded m/d/h/s: `[tokenStart, 1, 2]`
-// - hidden 2-digit century on `yy`: `[tokenStart, 2, 4]`
-const MAX_HIDDEN_PREFIXES = 4;
-const HIDDEN_PREFIX_BUFFER = new Int32Array(MAX_HIDDEN_PREFIXES * 3);
-
-const TOK_LITERAL = 0;
-const TOK_YEAR = 1;
-const TOK_MONTH = 2;
-const TOK_DAY = 3;
-const TOK_HOUR = 4;
-const TOK_MINUTE = 5;
-const TOK_SECOND = 6;
-const TOK_MERIDIEM = 7;
-
-const CHAR_ZERO = 48;
-const CHAR_NINE = 57;
-const CHAR_SPACE = 32;
-const CHAR_COLON = 58;
-
-function isDigitCode(code: number): boolean {
-    return code >= CHAR_ZERO && code <= CHAR_NINE;
+interface ITemporalField {
+    readonly field: EditFieldBits;
+    readonly start: number;
+    readonly end: number;
+    readonly value: string;
 }
 
-function hasLeadingDigits(text: string, count: number): boolean {
-    if (text.length < count) {
-        return false;
-    }
-    for (let i = 0; i < count; i++) {
-        if (!isDigitCode(text.charCodeAt(i))) {
-            return false;
+export interface ITemporalProjection {
+    readonly kind: 'date' | 'time' | 'datetime';
+    readonly editText: string;
+    readonly fractionalSecondDigits: number;
+    readonly prefixMeridiem: boolean;
+    readonly text: string;
+    readonly fields: ITemporalField[];
+    readonly canonical: ITemporalField[];
+}
+
+function fieldEnd(text: string, start: number, field: EditFieldBits): number {
+    let end = start;
+    if (field === EditFieldBits.Meridiem) {
+        while (end < text.length && text[end] !== ' ') {
+            end++;
         }
-    }
-    return true;
-}
-
-function pushHiddenPrefix(count: number, start: number, length: number, expandDigits: number): number {
-    if (count < MAX_HIDDEN_PREFIXES) {
-        const base = count * 3;
-        HIDDEN_PREFIX_BUFFER[base] = start;
-        HIDDEN_PREFIX_BUFFER[base + 1] = length;
-        HIDDEN_PREFIX_BUFFER[base + 2] = expandDigits;
-        return count + 1;
-    }
-    return count;
-}
-
-function compileTemporalEditPlan(editPattern: string): readonly ITemporalEditToken[] {
-    const { AMPM, DATETIME } = numfmt.tokenTypes;
-    const rawTokens = numfmt.tokenize(editPattern);
-    const plan: ITemporalEditToken[] = [];
-    let prevWasHours = false;
-
-    for (let i = 0; i < rawTokens.length; i++) {
-        const token = rawTokens[i];
-        if (token.type === AMPM) {
-            plan.push({ kind: TOK_MERIDIEM });
-            prevWasHours = false;
-        } else if (token.type === DATETIME) {
-            const first = String(token.value).toLowerCase()[0];
-            if (first === 'y') {
-                plan.push({ kind: TOK_YEAR });
-                prevWasHours = false;
-            } else if (first === 'd') {
-                plan.push({ kind: TOK_DAY });
-                prevWasHours = false;
-            } else if (first === 'h') {
-                plan.push({ kind: TOK_HOUR });
-                prevWasHours = true;
-            } else if (first === 'm') {
-                plan.push({ kind: prevWasHours ? TOK_MINUTE : TOK_MONTH });
-                prevWasHours = false;
-            } else if (first === 's') {
-                plan.push({ kind: TOK_SECOND });
-                prevWasHours = false;
-            } else {
-                plan.push({ kind: TOK_LITERAL, literal: String(token.value) });
-                prevWasHours = false;
-            }
-        } else {
-            plan.push({ kind: TOK_LITERAL, literal: String(token.value) });
+    } else {
+        while (end < text.length && text[end] >= '0' && text[end] <= '9') {
+            end++;
         }
-    }
-    return plan;
-}
-
-function getTemporalEditPlan(section: ICompiledFormatSection, editPattern: string): readonly ITemporalEditToken[] {
-    if (section.editPlan === undefined) {
-        section.editPlan = compileTemporalEditPlan(editPattern);
-    }
-    return section.editPlan;
-}
-
-function scanDigits(text: string, pos: number, maxLen: number): number {
-    let end = pos;
-    const limit = Math.min(text.length, pos + maxLen);
-    while (end < limit && isDigitCode(text.charCodeAt(end))) {
-        end++;
     }
     return end;
 }
 
-function scanNonSpaceColon(text: string, pos: number): number {
-    let end = pos;
-    while (end < text.length) {
-        const code = text.charCodeAt(end);
-        if (code === CHAR_SPACE || code === CHAR_COLON) {
-            break;
-        }
-        end++;
+const editableFields: Partial<Record<ReturnType<typeof numfmt.formatToParts>[number]['type'], EditFieldBits>> = {
+    year: EditFieldBits.Year,
+    month: EditFieldBits.Month,
+    day: EditFieldBits.Day,
+    hour: EditFieldBits.Hour,
+    minute: EditFieldBits.Minute,
+    second: EditFieldBits.Second,
+    fractionalSecond: EditFieldBits.Fraction,
+    dayPeriod: EditFieldBits.Meridiem,
+};
+
+function readTemporalFields(parts: ReturnType<typeof numfmt.formatToParts>) {
+    let text = '';
+    const fields: ITemporalField[] = [];
+    for (const { type, value } of parts) {
+        const start = text.length;
+        text += value;
+        const field = editableFields[type];
+        if (field) fields.push({ field, start, end: text.length, value });
     }
-    return end;
+    return { text, fields };
 }
 
-function getTemporalDisplayPattern(editPattern: string, fracDigits: number): string {
-    if (fracDigits <= 0) {
-        return editPattern;
-    }
-    const suffix = fracDigits === 1 ? 'ss.0' : fracDigits === 2 ? 'ss.00' : 'ss.000';
-    return editPattern.replace(/ss/i, suffix);
-}
-
-/**
- * Format a temporal serial into its canonical editable string at the section's displayed
- * fractional-second precision (so hidden millisecond digits never enter the editable string).
- */
-export function formatTemporalEditText(
+/** Match rendered fields to complete edit fields by role, never by coincident digits. */
+export function prepareTemporalProjection(
     serial: number,
-    kind: 'date' | 'time' | 'datetime',
+    pattern: string,
     editPattern: string,
-    section: ICompiledFormatSection,
-    context: ITemporalFormatContext
-): string {
-    if (kind === 'date') {
-        const day = Math.floor(serial);
-        if (section.lastDaySerial !== day || section.lastDayText === undefined) {
-            section.lastDaySerial = day;
-            section.lastDayText = numfmt.format(editPattern, day, context);
+    format: NonNullable<ReturnType<typeof numfmt.getValueFormatInfo>>,
+    context: ITemporalFormatContext,
+    buffer: IVisibleSpanBuffer,
+    findByFormula: boolean
+): ITemporalProjection | null {
+    const { fractionalSecondDigits, type } = format;
+    if (type !== 'date' && type !== 'time' && type !== 'datetime') return null;
+    const completePattern = fractionalSecondDigits
+        ? editPattern.replace(/ss/i, `ss.${'0'.repeat(fractionalSecondDigits)}`)
+        : editPattern;
+    const edit = readTemporalFields(numfmt.formatToParts(completePattern, serial, context));
+    if (!edit.fields.length) return null;
+    const display = findByFormula || pattern === completePattern
+        ? edit
+        : readTemporalFields(numfmt.formatToParts(pattern, serial, context));
+
+    resetVisibleSpans(buffer);
+    let seen = EditFieldBits.None;
+    let previousEnd = 0;
+    for (const { field, start, end, value } of display.fields) {
+        const source = edit.fields.find((entry) => entry.field === field);
+        if (!source || (seen & field)) return null;
+        // A different calendar or localized day period cannot safely be written
+        // through an edit pattern that uses different values.
+        const expected = field === EditFieldBits.Year && value.length === 2 ? source.value.slice(-2) : source.value;
+        if (value !== expected && (field === EditFieldBits.Meridiem || Number(value) !== Number(expected))) return null;
+
+        const gap = display.text.slice(previousEnd, start);
+        const separator = seen && /^[-/:. ,]+$/.test(gap);
+        pushVisibleSpan(buffer, separator ? previousEnd : start, end);
+        pushFieldBound(buffer, start, end, field);
+        previousEnd = end;
+        seen |= field;
+    }
+    if (findByFormula) {
+        buffer.count = ALL_VISIBLE_SPANS;
+    } else {
+        finalizeVisibleSpans(buffer, display.text.length);
+    }
+    return {
+        ...display,
+        kind: type,
+        canonical: edit.fields,
+        editText: edit.text,
+        fractionalSecondDigits,
+        prefixMeridiem: format.dayPeriod === 'prefix',
+    };
+}
+
+/** Equal strings can still mean different fields (yyyy/dd/mm on July 7). */
+function hasSameFieldOrder(fields: ITemporalField[], canonical: ITemporalField[]): boolean {
+    return fields.length === canonical.length && fields.every(({ field, start, end }, i) =>
+        field === canonical[i].field && start === canonical[i].start && end === canonical[i].end
+    );
+}
+
+function readDisplayedChanges(
+    { fields, text }: ITemporalProjection,
+    { text: replaced, widthChanges }: ISpanReplaceResult
+): Map<EditFieldBits, string> | null {
+    let cursor = 0;
+    let pos = 0;
+    const updates = new Map<EditFieldBits, string>();
+    for (let i = 0; i < fields.length; i++) {
+        const { start, end, field, value } = fields[i];
+        const literal = text.slice(cursor, start);
+        if (!replaced.startsWith(literal, pos)) {
+            return null;
         }
-        return section.lastDayText;
+        pos += literal.length;
+        // Never consume numeric literals as digits of the preceding field.
+        // A match spanning several fields can only be split at a known separator.
+        const adjacent = fields[i + 1]?.start === end;
+        const fixedBoundary = adjacent || /[0-9]/.test(text.charAt(end));
+        let next: number;
+        if (i === fields.length - 1) {
+            next = replaced.length - (text.length - end);
+        } else if (fixedBoundary) {
+            next = pos + value.length + (widthChanges?.get(field) ?? 0);
+        } else {
+            next = fieldEnd(replaced, pos, field);
+        }
+        const changed = replaced.slice(pos, next);
+        if (!changed || (field !== EditFieldBits.Meridiem && !/^\d+$/.test(changed))) {
+            return null;
+        }
+        if (changed !== value) {
+            updates.set(field, changed);
+        }
+        cursor = end;
+        pos = next;
     }
-
-    const fracDigits = getFormatFracDigits(section.flags);
-    if (fracDigits === 0) {
-        return numfmt.format(editPattern, serial, context);
-    }
-
-    if (section.displayPattern === undefined) {
-        section.displayPattern = getTemporalDisplayPattern(editPattern, fracDigits);
-    }
-    return numfmt.format(section.displayPattern, serial, context);
+    return replaced.slice(pos) === text.slice(cursor) ? updates : null;
 }
 
 /**
- * Populate `spanBuffer` with exact character offsets of visible fields in `text` without
- * allocating a RegExp or `IEditSegment[]` array.
- * Returns the number of hidden prefixes recorded in `HIDDEN_PREFIX_BUFFER`.
+ * Keep the original order, separators and omitted fields in the completed edit
+ * text. If a separator disappears, variable-width fields cannot be attributed.
  */
-// eslint-disable-next-line max-lines-per-function, complexity
-export function populateTemporalVisibleSpans(
-    text: string,
-    editPattern: string,
-    section: ICompiledFormatSection,
-    decimal: string,
-    spanBuffer: IVisibleSpanBuffer
-): number {
-    resetVisibleSpans(spanBuffer);
-    const flags = section.flags;
-    const yearMode = getFormatField(flags, FMT_YEAR_SHIFT);
-    const monthMode = getFormatField(flags, FMT_MONTH_SHIFT);
-    const dayMode = getFormatField(flags, FMT_DAY_SHIFT);
-    const hourMode = getFormatField(flags, FMT_HOUR_SHIFT);
-    const minuteMode = getFormatField(flags, FMT_MINUTE_SHIFT);
-    const secondMode = getFormatField(flags, FMT_SECOND_SHIFT);
-    const fracDigits = getFormatFracDigits(flags);
-    const meridiemVisible = getFormatMeridiemMode(flags) !== MERIDIEM_NONE;
-
-    const plan = getTemporalEditPlan(section, editPattern);
-
-    let pos = 0;
-    let prevVisible = false;
-    let prevWasMeridiem = false;
-    let pendingSepStart = -1;
-    let pendingSepEnd = -1;
-    let pendingSepIsSpace = false;
-    let hiddenPrefixCount = 0;
-
-    for (let i = 0; i < plan.length; i++) {
-        const token = plan[i];
-        const tokenStart = pos;
-        let tokenEnd = pos;
-        let visibleStart = pos;
-        let visibleEnd = pos;
-        let isField = false;
-        let isMeridiem = false;
-
-        if (token.kind === TOK_LITERAL) {
-            const literal = token.literal!;
-            if (!text.startsWith(literal, pos)) {
-                spanBuffer.count = ALL_VISIBLE_SPANS;
-                return 0;
+export function applyTemporalDisplayEdit(
+    projection: ITemporalProjection,
+    replaced: ISpanReplaceResult
+): string | null {
+    const { fields, canonical, text, editText: original } = projection;
+    if (text === original && hasSameFieldOrder(fields, canonical)) {
+        return replaced.text;
+    }
+    if (replaced.widthChanges) {
+        for (const mask of replaced.widthChanges.keys()) {
+            if (fields.some(({ field, end }, i) => (mask & field) && (mask & fields[i + 1]?.field) && fields[i + 1].start === end)) {
+                return null;
             }
-            tokenEnd = pos + literal.length;
-            if (pendingSepStart < 0) {
-                pendingSepStart = tokenStart;
-                pendingSepIsSpace = literal === ' ';
-            } else {
-                pendingSepIsSpace = false;
-            }
-            pendingSepEnd = tokenEnd;
-            pos = tokenEnd;
+        }
+    }
+
+    const updates = readDisplayedChanges(projection, replaced);
+    if (!updates) {
+        // If all calendar fields were shown, a non-date input can keep the
+        // user's original separators without inventing any hidden values.
+        return projection.kind === 'date' && hasSameFieldOrder(fields, canonical) ? replaced.text : null;
+    }
+    let output = '';
+    let cursor = 0;
+    for (const { field, start, end, value } of canonical) {
+        let changed = updates.get(field);
+        if (changed === undefined) {
             continue;
         }
-
-        isField = true;
-        if (token.kind === TOK_MERIDIEM) {
-            isMeridiem = true;
-            tokenEnd = scanNonSpaceColon(text, pos);
-            visibleStart = tokenStart;
-            visibleEnd = meridiemVisible ? tokenEnd : tokenStart;
-            pushFieldBound(spanBuffer, tokenStart, tokenEnd, EditFieldBits.Meridiem);
-        } else if (token.kind === TOK_YEAR) {
-            tokenEnd = scanDigits(text, pos, 4);
-            pushFieldBound(spanBuffer, tokenStart, tokenEnd, EditFieldBits.Year);
-            if (yearMode === FIELD_PADDED) {
-                visibleStart = tokenStart;
-                visibleEnd = tokenEnd;
-            } else if (yearMode === FIELD_NUMERIC && tokenEnd - tokenStart >= 2) {
-                // Two-digit `yy`: expose only the trailing 2 year digits, hiding the century.
-                visibleStart = tokenEnd - 2;
-                visibleEnd = tokenEnd;
-                if (tokenEnd - tokenStart === 4) {
-                    hiddenPrefixCount = pushHiddenPrefix(hiddenPrefixCount, tokenStart, 2, 4);
-                }
-            }
-        } else if (token.kind === TOK_DAY) {
-            tokenEnd = scanDigits(text, pos, 2);
-            pushFieldBound(spanBuffer, tokenStart, tokenEnd, EditFieldBits.Day);
-            if (dayMode === FIELD_PADDED) {
-                visibleStart = tokenStart;
-                visibleEnd = tokenEnd;
-            } else if (dayMode === FIELD_NUMERIC) {
-                if (tokenEnd - tokenStart === 2 && text.charCodeAt(tokenStart) === CHAR_ZERO) {
-                    hiddenPrefixCount = pushHiddenPrefix(hiddenPrefixCount, tokenStart, 1, 2);
-                    visibleStart = tokenStart + 1;
-                } else {
-                    visibleStart = tokenStart;
-                }
-                visibleEnd = tokenEnd;
-            }
-        } else if (token.kind === TOK_HOUR) {
-            tokenEnd = scanDigits(text, pos, 2);
-            pushFieldBound(spanBuffer, tokenStart, tokenEnd, EditFieldBits.Hour);
-            if (hourMode === FIELD_PADDED) {
-                visibleStart = tokenStart;
-                visibleEnd = tokenEnd;
-            } else if (hourMode === FIELD_NUMERIC) {
-                if (tokenEnd - tokenStart === 2 && text.charCodeAt(tokenStart) === CHAR_ZERO) {
-                    hiddenPrefixCount = pushHiddenPrefix(hiddenPrefixCount, tokenStart, 1, 2);
-                    visibleStart = tokenStart + 1;
-                } else {
-                    visibleStart = tokenStart;
-                }
-                visibleEnd = tokenEnd;
-            }
-        } else if (token.kind === TOK_MONTH || token.kind === TOK_MINUTE) {
-            tokenEnd = scanDigits(text, pos, 2);
-            const isMinute = token.kind === TOK_MINUTE;
-            const mode = isMinute ? minuteMode : monthMode;
-            pushFieldBound(spanBuffer, tokenStart, tokenEnd, isMinute ? EditFieldBits.Minute : EditFieldBits.Month);
-            if (mode === FIELD_PADDED) {
-                visibleStart = tokenStart;
-                visibleEnd = tokenEnd;
-            } else if (mode === FIELD_NUMERIC) {
-                if (tokenEnd - tokenStart === 2 && text.charCodeAt(tokenStart) === CHAR_ZERO) {
-                    hiddenPrefixCount = pushHiddenPrefix(hiddenPrefixCount, tokenStart, 1, 2);
-                    visibleStart = tokenStart + 1;
-                } else {
-                    visibleStart = tokenStart;
-                }
-                visibleEnd = tokenEnd;
-            }
-        } else if (token.kind === TOK_SECOND) {
-            const intEnd = scanDigits(text, pos, 2);
-            tokenEnd = intEnd;
-            pushFieldBound(spanBuffer, tokenStart, intEnd, EditFieldBits.Second);
-            if (fracDigits > 0 && text.startsWith(decimal, intEnd)) {
-                const fracStart = intEnd + decimal.length;
-                tokenEnd = scanDigits(text, fracStart, fracDigits);
-                pushFieldBound(spanBuffer, fracStart, tokenEnd, EditFieldBits.Fraction);
-            }
-            if (secondMode === FIELD_PADDED) {
-                visibleStart = tokenStart;
-                visibleEnd = tokenEnd;
-            } else if (secondMode === FIELD_NUMERIC) {
-                if (intEnd - tokenStart === 2 && text.charCodeAt(tokenStart) === CHAR_ZERO) {
-                    hiddenPrefixCount = pushHiddenPrefix(hiddenPrefixCount, tokenStart, 1, 2);
-                    visibleStart = tokenStart + 1;
-                } else {
-                    visibleStart = tokenStart;
-                }
-                visibleEnd = tokenEnd;
-            } else if (fracDigits > 0 && intEnd < tokenEnd) {
-                visibleStart = intEnd;
-                visibleEnd = tokenEnd;
-            }
+        if (field === EditFieldBits.Year && changed.length === 2 &&
+            fields.some((source) => source.field === field && source.value.length === 2)) {
+            changed = value.slice(0, -2) + changed;
         }
-
-        if (!isField || tokenEnd === tokenStart) {
-            spanBuffer.count = ALL_VISIBLE_SPANS;
-            return 0;
-        }
-
-        const currentVisible = visibleEnd > visibleStart;
-        if (pendingSepStart >= 0) {
-            const sepVisible =
-                (prevVisible && currentVisible && visibleStart === tokenStart) ||
-                (pendingSepIsSpace && ((prevWasMeridiem && prevVisible) || (isMeridiem && currentVisible)));
-            if (sepVisible) {
-                pushVisibleSpan(spanBuffer, pendingSepStart, pendingSepEnd);
-            }
-            pendingSepStart = -1;
-            pendingSepEnd = -1;
-            pendingSepIsSpace = false;
-        }
-
-        if (currentVisible) {
-            pushVisibleSpan(spanBuffer, visibleStart, visibleEnd);
-        }
-
-        prevVisible = currentVisible;
-        prevWasMeridiem = isMeridiem;
-        pos = tokenEnd;
+        output += original.slice(cursor, start) + changed;
+        cursor = end;
     }
-
-    if (pos !== text.length) {
-        spanBuffer.count = ALL_VISIBLE_SPANS;
-        return 0;
-    }
-
-    finalizeVisibleSpans(spanBuffer, text.length);
-    return hiddenPrefixCount;
+    return output + original.slice(cursor);
 }
 
 /**
- * After replacing visible spans in a temporal string that had hidden prefixes
- * (synthetic leading `'0'` on unpadded `m`/`d`/`h`/`s`, or hidden 2-digit century on `yy`),
- * strip a hidden prefix when its visible span expanded cleanly (`'9' -> '15'` drops `'0'`,
- * `'24' -> '2025'` drops `'20'`).
+ * Preserve the three original calendar roles before asking numfmt to parse.
+ * Never let a shortened year become a month or a deleted field default to today.
  */
-export function stripExpandedHiddenPrefixes(
-    originalText: string,
-    replacedText: string,
-    hiddenPrefixCount: number,
-    spanBuffer: IVisibleSpanBuffer,
-    replaceString: string,
-    expression: RegExp
-): string {
-    if (hiddenPrefixCount === 0 || spanBuffer.count <= 0) {
-        return replacedText;
-    }
-
-    let cursor = 0;
-    let out = '';
-    const offsets = spanBuffer.offsets;
-    const count = spanBuffer.count;
-
-    for (let i = 0; i < count; i++) {
-        const start = offsets[i * 2];
-        const end = offsets[i * 2 + 1];
-        const segment = originalText.slice(start, end);
-        const nextSegment = segment.replace(expression, () => replaceString);
-
-        let hiddenEnd = start;
-        if (nextSegment !== segment) {
-            for (let p = 0; p < hiddenPrefixCount; p++) {
-                const base = p * 3;
-                const prefixStart = HIDDEN_PREFIX_BUFFER[base];
-                const prefixLen = HIDDEN_PREFIX_BUFFER[base + 1];
-                const expandDigits = HIDDEN_PREFIX_BUFFER[base + 2];
-                const matchedExpand = expandDigits === 4
-                    ? hasLeadingDigits(nextSegment, 4) && (nextSegment.length === 4 || !isDigitCode(nextSegment.charCodeAt(4)))
-                    : hasLeadingDigits(nextSegment, expandDigits);
-                if (prefixStart + prefixLen === start && matchedExpand) {
-                    hiddenEnd = prefixStart;
-                    break;
-                }
-            }
-        }
-
-        if (hiddenEnd > cursor) {
-            out += originalText.slice(cursor, hiddenEnd);
-        }
-        out += nextSegment;
-        cursor = end;
-    }
-
-    if (cursor < originalText.length) {
-        out += originalText.slice(cursor);
-    }
-    return out;
-}
-
-function normalizeCalendarOrder(text: string, dateOrder: number, locale: INumfmtLocaleTag): string {
-    if (dateOrder === 0) {
-        // YMD edit pattern (`yyyy/mm/dd` or `yyyy-mm-dd`): 4-digit years parse unambiguously,
-        // but a 2-digit year edit (`25/07/09`) would otherwise be misread as DMY (`2009-07-25`)
-        // or MDY (invalid month). Reorder to the locale's expected MDY/DMY with trailing 2-digit
-        // year so `numfmt.parseDate` preserves day/month and owns the century pivot rule.
-        const ymd2 = /^(\d{2})([-/.])(\d{1,2})\2(\d{1,2})(?=\s|$)/.exec(text);
-        if (!ymd2) {
-            return text;
-        }
-        const [, year, sep, month, day] = ymd2;
-        const tail = text.slice(ymd2[0].length);
-        const preferMDY = Boolean(numfmt.getLocale(locale)?.preferMDY);
-        return preferMDY
-            ? `${month}${sep}${day}${sep}${year}${tail}`
-            : `${day}${sep}${month}${sep}${year}${tail}`;
-    }
-    const match = /^(\d{1,2})([-/.])(\d{1,2})\2(\d{2}|\d{4})(?=\s|$)/.exec(text);
+function normalizeCalendarOrder(text: string, firstField: EditFieldBits, locale: INumfmtLocaleTag): string | null {
+    const match = /^(\d+)([-/.])(\d+)\2(\d+)(?=\s|$)/.exec(text);
     if (!match) {
-        return text;
+        return null;
     }
-    const [, first, sep, second, rawYear] = match;
+    const [, first, sep, second, third] = match;
+    let year = third;
+    let month = first;
+    let day = second;
+    if (firstField === EditFieldBits.Year) {
+        [year, month, day] = [first, second, third];
+    } else if (firstField === EditFieldBits.Day) {
+        [day, month] = [first, second];
+    }
+    if (month.length > 2 || day.length > 2 || (year.length !== 2 && year.length !== 4)) {
+        return null;
+    }
     const tail = text.slice(match[0].length);
-    if (rawYear.length === 4) {
-        const [month, day] = dateOrder === DATE_ORDER_DMY ? [second, first] : [first, second];
-        return `${rawYear}${sep}${month}${sep}${day}${tail}`;
+    if (year.length === 4) {
+        return `${year}${sep}${month}${sep}${day}${tail}`;
     }
-
-    // For 2-digit years, delegate the century pivot rule to `numfmt.parseDate` by only
-    // aligning day/month order with the locale's `preferMDY` expectation.
-    const preferMDY = Boolean(numfmt.getLocale(locale)?.preferMDY);
-    const needsSwap =
-        (dateOrder === DATE_ORDER_DMY && preferMDY) ||
-        (dateOrder === DATE_ORDER_MDY && !preferMDY);
-    if (!needsSwap) {
-        return text;
-    }
-    return `${second}${sep}${first}${sep}${rawYear}${tail}`;
+    // numfmt owns the century pivot. Its two-digit year input is locale ordered.
+    return numfmt.getLocale(locale)?.preferMDY
+        ? `${month}${sep}${day}${sep}${year}${tail}`
+        : `${day}${sep}${month}${sep}${year}${tail}`;
 }
 
-function normalizePrefixMeridiem(text: string, flags: number): string {
-    if (getFormatMeridiemMode(flags) !== MERIDIEM_PREFIX) {
-        return text;
-    }
+function normalizePrefixMeridiem(text: string): string {
     return text.replace(/(^| )([^: ]+) (\d{1,2}:\d{1,2}(?::\d{1,2})?(?:\.\d+)?)$/, '$1$3 $2');
 }
 
 export function normalizeTemporalInput(
     text: string,
-    dateOrder: number,
-    flags: number,
+    projection: ITemporalProjection,
     decimal: string,
     locale: INumfmtLocaleTag
-): string {
-    const ordered = normalizeCalendarOrder(text, dateOrder, locale);
+): string | null {
+    const ordered = projection.kind === 'time' ? text : normalizeCalendarOrder(text, projection.canonical[0].field, locale);
+    if (ordered === null) {
+        return null;
+    }
     const colon = ordered.indexOf(':');
     const normalizedDecimal = colon < 0 || decimal === '.'
         ? ordered
         : ordered.slice(0, colon) + ordered.slice(colon).replace(decimal, '.');
-    return normalizePrefixMeridiem(normalizedDecimal, flags);
+    return projection.prefixMeridiem ? normalizePrefixMeridiem(normalizedDecimal) : normalizedDecimal;
 }
 
 /**
@@ -531,7 +299,7 @@ export function normalizeTemporalInput(
  * Driven directly by `touchedFields` and the exact `displayedOriginalSeconds` parsed from the
  * formatter-produced `edit.text` (zero mirrored `numfmt` rounding thresholds):
  * - If `FRACTION` was touched (e.g. `.1 -> .5`, `12.1 -> 13.1`, or whole-cell `01:00:12.1 -> 02:00:13.1`),
- *   drop the old hidden tail and commit the parsed value directly (Option A).
+ *   drop the old hidden tail and commit the parsed value directly.
  * - For Formulas-mode exact duration text (`hasExactOriginalText === true`), preserve only the
  *   sub-millisecond residual when neither seconds nor fraction were touched.
  * - For Values/display-rounded text, preserve the exact float delta (`origAbsSec - origDispAbsSec`),
@@ -548,7 +316,7 @@ export function restoreHiddenSubseconds(
     hasExactOriginalText: boolean,
     maxSeconds?: number
 ): number {
-    if (touchedFields !== undefined && editFieldBitsUtils.has(touchedFields, EditFieldBits.Fraction)) {
+    if (touchedFields !== undefined && (touchedFields & EditFieldBits.Fraction)) {
         return parsedTotalSeconds;
     }
 
@@ -571,25 +339,25 @@ export function restoreHiddenSubseconds(
     }
 
     const subsecDelta = origAbsSec - origDispAbsSec;
-    if (Math.abs(subsecDelta) < 1e-9 || Math.abs(subsecDelta) >= 1) {
+    if (Math.abs(subsecDelta) < SUBSECOND_NOISE || Math.abs(subsecDelta) >= 1) {
         return parsedTotalSeconds;
     }
 
     if (hasExactOriginalText) {
         const editedLowUnit = touchedFields !== undefined
-            ? editFieldBitsUtils.hasAny(touchedFields, EditFieldBits.Second | EditFieldBits.Fraction)
-            : Math.abs((parsedAbsSec % 1) - (origDispAbsSec % 1)) > 1e-6;
+            ? (touchedFields & (EditFieldBits.Second | EditFieldBits.Fraction)) !== 0
+            : Math.abs((parsedAbsSec % 1) - (origDispAbsSec % 1)) > SECOND_TOLERANCE;
         if (editedLowUnit) {
             return parsedTotalSeconds;
         }
     } else if (fracDigits === 0) {
         const secondEdited = touchedFields !== undefined
-            ? editFieldBitsUtils.has(touchedFields, EditFieldBits.Second)
+            ? (touchedFields & EditFieldBits.Second) !== 0
             : (Math.round(parsedAbsSec) % 60) !== (Math.round(origDispAbsSec) % 60);
         if (hasExplicitFraction || (subsecDelta < 0 && secondEdited)) {
             return parsedTotalSeconds;
         }
-    } else if (touchedFields === undefined && Math.abs((parsedAbsSec % 1) - (origDispAbsSec % 1)) > 1e-6) {
+    } else if (touchedFields === undefined && Math.abs((parsedAbsSec % 1) - (origDispAbsSec % 1)) > SECOND_TOLERANCE) {
         return parsedTotalSeconds;
     }
 
@@ -606,15 +374,15 @@ function hasTwoColons(text: string): boolean {
 }
 
 function parseDisplayedTemporalTime(
-    originalEditText: string,
-    kind: 'time' | 'datetime',
-    dateOrder: number,
-    flags: number,
+    projection: ITemporalProjection,
     decimal: string,
     context: ITemporalFormatContext
 ): number | undefined {
-    const normalized = normalizeTemporalInput(originalEditText, dateOrder, flags, decimal, context.locale);
-    if (kind === 'time') {
+    const normalized = normalizeTemporalInput(projection.editText, projection, decimal, context.locale);
+    if (normalized === null) {
+        return undefined;
+    }
+    if (projection.kind === 'time') {
         return numfmt.parseTime(normalized, context)?.v;
     }
     const spaceIdx = normalized.indexOf(' ');
@@ -653,24 +421,21 @@ function combineDateTimeSerial(
     parsedDate: number,
     originalTime: number,
     normalizedText: string,
-    dateOrder: number,
-    flags: number,
+    projection: ITemporalProjection,
     decimal: string,
-    originalEditText: string,
     context: ITemporalFormatContext,
     touchedFields?: number
 ): number {
     const parsedDay = Math.floor(parsedDate);
     const parsedTime = parsedDate - parsedDay;
-    if (touchedFields !== undefined && !editFieldBitsUtils.hasAny(touchedFields, TIME_FIELD_BITS)) {
+    if (touchedFields !== undefined && !(touchedFields & TIME_FIELD_BITS)) {
         return parsedDay + originalTime;
     }
 
-    const displayedOriginalTime = parseDisplayedTemporalTime(originalEditText, 'datetime', dateOrder, flags, decimal, context);
+    const displayedOriginalTime = parseDisplayedTemporalTime(projection, decimal, context);
     if (
-        touchedFields === undefined &&
         displayedOriginalTime !== undefined &&
-        Math.abs(parsedTime - displayedOriginalTime) < 1e-9
+        Math.abs(parsedTime - displayedOriginalTime) < SERIAL_DAY_TOLERANCE
     ) {
         return parsedDay + originalTime;
     }
@@ -680,7 +445,7 @@ function combineDateTimeSerial(
         originalTime,
         displayedOriginalTime ?? parsedTime,
         normalizedText,
-        getFormatFracDigits(flags),
+        projection.fractionalSecondDigits,
         touchedFields
     );
     return parsedDay + adjustedTime;
@@ -689,30 +454,27 @@ function combineDateTimeSerial(
 export function parseTemporalReplacement(
     normalizedText: string,
     serial: number,
-    kind: 'date' | 'time' | 'datetime',
-    dateOrder: number,
-    flags: number,
+    projection: ITemporalProjection,
     decimal: string,
-    originalEditText: string,
     context: ITemporalFormatContext,
     touchedFields?: number
 ): number | undefined {
     const originalDay = Math.floor(serial);
     const originalTime = serial - originalDay;
 
-    if (kind === 'time') {
+    if (projection.kind === 'time') {
         const time = numfmt.parseTime(normalizedText, context)?.v;
         if (time === undefined) {
             return undefined;
         }
-        const displayedOriginalTime = parseDisplayedTemporalTime(originalEditText, 'time', dateOrder, flags, decimal, context);
+        const displayedOriginalTime = parseDisplayedTemporalTime(projection, decimal, context);
         // Keep integer serialDay intact so Excel's fictitious 1900-02-29 (serial 60) is never normalized.
         const adjustedTime = restoreTemporalTimeSubseconds(
             time,
             originalTime,
             displayedOriginalTime ?? time,
             normalizedText,
-            getFormatFracDigits(flags),
+            projection.fractionalSecondDigits,
             touchedFields
         );
         return originalDay + adjustedTime;
@@ -733,18 +495,16 @@ export function parseTemporalReplacement(
         return undefined;
     }
 
-    if (kind === 'date' && !includesTime) {
+    if (projection.kind === 'date' && !includesTime) {
         return parsedDate + originalTime;
     }
-    if (kind === 'datetime' && includesTime) {
+    if (projection.kind === 'datetime' && includesTime) {
         return combineDateTimeSerial(
             parsedDate,
             originalTime,
             normalizedText,
-            dateOrder,
-            flags,
+            projection,
             decimal,
-            originalEditText,
             context,
             touchedFields
         );

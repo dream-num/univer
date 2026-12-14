@@ -26,37 +26,27 @@ import {
     willLoseNumericPrecision,
 } from '@univerjs/core';
 import { stripErrorMargin } from '@univerjs/engine-formula';
-import type { FormatDescriptorCache } from './format-descriptor';
+import { checkCellValueType } from '@univerjs/sheets';
+import type { ITemporalProjection } from './temporal-edit';
 import type { IVisibleSpanBuffer } from './visible-spans';
 import { parseDurationReplacement, serializeDurationForEdit } from './duration-edit';
 import {
-    FMT_HAS_ALPHA_BIT,
-    FMT_KIND_DURATION,
-    FMT_KIND_NUMBER,
-    FMT_KIND_PERCENT,
-    FMT_KIND_TEMPORAL,
-    getFormatKind,
-    hasFormatAlpha,
-    isSafeNumfmtPattern,
-    resolveTemporalEditPattern,
-    selectCompiledSection,
-} from './format-descriptor';
-import {
-    formatTemporalEditText,
+    applyTemporalDisplayEdit,
     normalizeTemporalInput,
     parseTemporalReplacement,
-    populateTemporalVisibleSpans,
-    stripExpandedHiddenPrefixes,
+    prepareTemporalProjection,
 } from './temporal-edit';
 import {
     ALL_VISIBLE_SPANS,
     createVisibleSpanBuffer,
+    finalizeVisibleSpans,
     matchVisibleSpans,
+    pushVisibleSpan,
     replaceVisibleSpans,
     resetVisibleSpans,
 } from './visible-spans';
 
-const EDIT_SIGNIFICANT_DIGITS = 15;
+const PERCENT_DECIMAL_PLACES = 2;
 const WRITE_SIGNIFICANT_DIGITS = 16;
 
 // Synchronous scratch buffer shared across single-cell match/replace calls to avoid per-cell GC.
@@ -67,7 +57,6 @@ export interface ICellReplacementOptions {
     dateSystem: DateSystem;
     region: string;
     decimal?: string;
-    sections: FormatDescriptorCache;
     lastParsedDate?: { text: string; serial: number | undefined; includesTime: boolean };
 }
 
@@ -76,9 +65,9 @@ export interface IPreparedCellEdit {
     generalNumber?: boolean;
     serial?: number;
     kind?: 'date' | 'time' | 'datetime' | 'duration' | 'percent';
-    flags: number;
-    dateOrder: number;
-    hiddenPrefixCount: number;
+    formattedText?: string;
+    durationFormat?: NonNullable<ReturnType<typeof numfmt.getValueFormatInfo>>;
+    projection?: ITemporalProjection;
     hasExactDurationText?: boolean;
 }
 
@@ -87,26 +76,39 @@ export function extractPureValue(cell: ICellData): string | null {
 }
 
 export function getNumericCellValue(cell: ICellData): number | undefined {
-    if (
-        cell.p ||
-        cell.t === CellValueType.BOOLEAN ||
-        cell.t === CellValueType.FORCE_STRING ||
-        cell.t === CellValueType.STRING
-    ) {
+    if (cell.p || cell.t === CellValueType.FORCE_STRING || cell.t === CellValueType.BOOLEAN) {
         return undefined;
     }
-
-    // Existing workbooks can store a number as a string with an explicit NUMBER type.
-    if (typeof cell.v === 'number' || (cell.t === CellValueType.NUMBER && typeof cell.v === 'string' && cell.v.trim())) {
-        const serial = Number(cell.v);
-        return Number.isFinite(serial) ? serial : undefined;
+    const { v, t } = cell;
+    if (typeof v === 'number') return Number.isFinite(v) ? v : undefined;
+    // Match SheetsNumfmtCellContentController for historical string-backed numbers.
+    if (typeof v !== 'string' || !v.trim() || (t !== CellValueType.NUMBER && checkCellValueType(v, t) !== CellValueType.NUMBER)) {
+        return undefined;
     }
-    return undefined;
+    const serial = Number(v);
+    return Number.isFinite(serial) ? serial : undefined;
 }
 
-function formatFloatForEdit(value: number): string {
-    const raw = String(value);
-    return raw.length <= EDIT_SIGNIFICANT_DIGITS ? raw : String(stripErrorMargin(value, EDIT_SIGNIFICANT_DIGITS));
+function isSafeNumfmtPattern(pattern: string): boolean {
+    return !isDefaultFormat(pattern) && !(pattern in Object.prototype) && numfmt.isValidFormat(pattern);
+}
+
+/**
+ * Shift the shortest round-tripping decimal string. Multiplication by 100
+ * introduces spurious digits, while rounding to remove them loses real ones.
+ */
+function formatDecimalForEdit(value: number, shift = 0): string {
+    const [mantissa, exponent] = String(Math.abs(value)).split('e');
+    const [whole, fraction = ''] = mantissa.split('.');
+    const digits = whole + fraction;
+    const point = whole.length + Number(exponent ?? 0) + shift;
+    const sign = value < 0 ? '-' : '';
+    if (point <= 0) {
+        return `${sign}0.${'0'.repeat(-point)}${digits}`;
+    }
+    const integer = digits.slice(0, point).padEnd(point, '0').replace(/^0+(?=\d)/, '');
+    const tail = digits.slice(point);
+    return sign + integer + (tail ? `.${tail}` : '');
 }
 
 function decimalForLocale(options: ICellReplacementOptions): string {
@@ -120,8 +122,6 @@ function decimalForLocale(options: ICellReplacementOptions): string {
  * Prepare a cell's canonical editable string and populate `spanBuffer` with visible character
  * intervals (or `ALL_VISIBLE_SPANS` when the entire string is editable).
  */
-// Cohesive single-pass dispatcher across cell value types; splitting would scatter span-buffer setup.
-// eslint-disable-next-line max-lines-per-function, complexity
 export function prepareCellEdit(
     cell: ICellData,
     pattern: string | undefined,
@@ -129,131 +129,167 @@ export function prepareCellEdit(
     findByFormula = false,
     spanBuffer: IVisibleSpanBuffer = SCRATCH_SPAN_BUFFER
 ): IPreparedCellEdit | null {
+    resetVisibleSpans(spanBuffer);
+    spanBuffer.count = ALL_VISIBLE_SPANS;
     const serial = getNumericCellValue(cell);
     if (serial === undefined || isTextFormat(pattern)) {
         const text = extractPureValue(cell);
-        if (text == null) {
-            return null;
-        }
-        resetVisibleSpans(spanBuffer);
-        spanBuffer.count = ALL_VISIBLE_SPANS;
-        return { text, flags: FMT_HAS_ALPHA_BIT, dateOrder: 0, hiddenPrefixCount: 0 };
+        return text == null ? null : { text };
     }
 
-    if (isDefaultFormat(pattern)) {
-        resetVisibleSpans(spanBuffer);
-        spanBuffer.count = ALL_VISIBLE_SPANS;
-        return {
-            text: formatFloatForEdit(serial),
-            generalNumber: true,
-            flags: FMT_KIND_NUMBER,
-            dateOrder: 0,
-            hiddenPrefixCount: 0,
-        };
+    if (!pattern || isDefaultFormat(pattern)) {
+        const text = typeof cell.v === 'string' && cell.t !== CellValueType.NUMBER ? cell.v : String(serial);
+        return { text, generalNumber: true };
     }
 
-    const section = pattern ? selectCompiledSection(pattern, serial, options.sections) : undefined;
-    const decimal = decimalForLocale(options);
-    const sectionKind = section ? getFormatKind(section.flags) : FMT_KIND_NUMBER;
+    const format = isSafeNumfmtPattern(pattern) ? numfmt.getValueFormatInfo(pattern, serial) : null;
+    if (format?.isDuration) {
+        const duration = serializeDurationForEdit(serial, pattern, format, decimalForLocale(options), options, spanBuffer, findByFormula);
+        return duration && { ...duration, serial, kind: 'duration', durationFormat: format };
+    }
 
-    if (section && sectionKind === FMT_KIND_TEMPORAL && pattern && serial >= 0) {
-        const temporal = resolveTemporalEditPattern(pattern, serial, section);
-        if (temporal) {
-            const text = formatTemporalEditText(serial, temporal.kind, temporal.editPattern, section, options);
-            const hiddenPrefixCount = populateTemporalVisibleSpans(
-                text,
-                temporal.editPattern,
-                section,
-                decimal,
-                spanBuffer
-            );
-            if (findByFormula) {
-                spanBuffer.count = ALL_VISIBLE_SPANS;
-            }
-            return {
-                text,
+    if (format?.isDate) {
+        const editPattern = serial >= 0 && numfmt.getDateTimeEditPattern(pattern, serial);
+        if (editPattern) {
+            const projection = prepareTemporalProjection(
                 serial,
-                kind: temporal.kind,
-                flags: section.flags,
-                dateOrder: temporal.dateOrder,
-                hiddenPrefixCount: findByFormula ? 0 : hiddenPrefixCount,
-            };
+                pattern,
+                editPattern,
+                format,
+                options,
+                spanBuffer,
+                findByFormula
+            );
+            if (!projection) return null;
+            return { text: projection.editText, serial, kind: projection.kind, projection };
         }
+        if (!findByFormula) return null;
     }
 
-    if (section && sectionKind === FMT_KIND_DURATION) {
-        const { text, hasExactDurationText } = serializeDurationForEdit(
-            serial,
-            section.flags,
-            decimal,
-            options,
-            spanBuffer,
-            findByFormula
-        );
-        if (findByFormula) {
-            spanBuffer.count = ALL_VISIBLE_SPANS;
-        }
-        return {
-            text,
-            serial,
-            kind: 'duration',
-            flags: section.flags,
-            dateOrder: 0,
-            hiddenPrefixCount: 0,
-            hasExactDurationText,
-        };
-    }
-
-    if (section && sectionKind === FMT_KIND_PERCENT) {
-        const text = `${formatFloatForEdit(serial * 100)}%`;
-        resetVisibleSpans(spanBuffer);
-        spanBuffer.count = ALL_VISIBLE_SPANS;
-        return {
-            text: decimal === '.' ? text : text.replace('.', decimal),
-            kind: 'percent',
-            flags: FMT_KIND_PERCENT,
-            dateOrder: 0,
-            hiddenPrefixCount: 0,
-        };
-    }
-
-    const text = formatFloatForEdit(serial);
-    resetVisibleSpans(spanBuffer);
-    spanBuffer.count = ALL_VISIBLE_SPANS;
-    return {
-        text: decimal === '.' ? text : text.replace('.', decimal),
-        flags: FMT_KIND_NUMBER,
-        dateOrder: 0,
-        hiddenPrefixCount: 0,
-    };
+    return prepareNumberEdit(serial, pattern, format, options, spanBuffer, findByFormula);
 }
 
-/**
- * Determine whether a numeric cell is replaceable under the current search query.
- * Reuses the module-level `Int32Array` span buffer with zero intermediate segment allocations.
- */
+function prepareNumberEdit(
+    serial: number,
+    pattern: string,
+    format: ReturnType<typeof numfmt.getValueFormatInfo>,
+    options: ICellReplacementOptions,
+    spanBuffer: IVisibleSpanBuffer,
+    findByFormula: boolean
+): IPreparedCellEdit | null {
+    const decimal = decimalForLocale(options);
+    const percent = format?.isPercent;
+    const raw = String(serial);
+    const input = percent
+        ? `${formatDecimalForEdit(serial, PERCENT_DECIMAL_PLACES)}%`
+        : format && raw.includes('e') ? formatDecimalForEdit(serial) : raw;
+    const text = decimal === '.' ? input : input.replace('.', decimal);
+    const edit: IPreparedCellEdit = { text, kind: percent ? 'percent' : undefined };
+    if (!findByFormula && format) {
+        // Other scales change the place value of every digit.
+        if (format.scale !== (percent ? 10 ** PERCENT_DECIMAL_PLACES : 1)) return null;
+        const parts = numfmt.formatToParts(pattern, serial, options);
+        edit.formattedText = parts.map(({ value }) => value).join('');
+        if (format.type === 'general' && parts.length === 1 && parts[0].type === 'general') {
+            return edit.formattedText === text ? edit : null;
+        }
+        if (!limitNumberSpans(text, parts, decimal, spanBuffer)) resetVisibleSpans(spanBuffer);
+    }
+    return edit;
+}
+
+/** Rounding may change the last visible digit and carry into earlier places. */
+function matchingFractionEnd(text: string, cursor: number, rendered: string): number {
+    let end = cursor;
+    while (end - cursor < rendered.length && text[end] === rendered[end - cursor]) {
+        end++;
+    }
+    return end;
+}
+
+/** Only digits in the same place may be edited. A literal or group breaks a match. */
+function limitNumberSpans(
+    text: string,
+    parts: ReturnType<typeof numfmt.formatToParts>,
+    decimal: string,
+    buffer: IVisibleSpanBuffer
+): boolean {
+    resetVisibleSpans(buffer);
+    const start = text.startsWith('-') ? 1 : 0;
+    const point = text.indexOf(decimal);
+    const integerEnd = point < 0 ? text.replace(/%$/, '').length : point;
+    // Align from the decimal point. Padding is synthetic, and # can hide a leading zero.
+    const digits = parts.reduce((out, part) => part.type === 'integer' ? out + part.value : out, '');
+    if ((digits || '0') !== text.slice(start, integerEnd).padStart(digits.length, '0')) return false;
+    const integerStart = integerEnd - digits.length;
+    let cursor = integerStart;
+    let contiguous = false;
+    for (const { type, value } of parts) {
+        if (type === 'integer') {
+            pushVisibleSpan(buffer, Math.max(cursor, start), cursor + value.length, contiguous && cursor >= start);
+            cursor += value.length;
+        } else if (type === 'decimal' || type === 'fraction') {
+            if (cursor < integerEnd) return false;
+            const end = matchingFractionEnd(text, cursor, value);
+            pushVisibleSpan(buffer, cursor, end, contiguous);
+            if (end < cursor + value.length) break;
+            cursor = end;
+        } else if (type === 'minusSign' && start && cursor === integerStart) {
+            pushVisibleSpan(buffer, 0, start);
+        } else if (type === 'percentSign' && text[cursor] === value) {
+            pushVisibleSpan(buffer, cursor, cursor + 1, contiguous);
+            cursor++;
+        } else if (type === 'group' || type === 'literal' || type === 'percentSign') {
+            contiguous = false;
+            continue;
+        } else {
+            return false;
+        }
+        contiguous = true;
+    }
+    return cursor >= integerEnd && finalizeVisibleSpans(buffer, text.length) !== 0;
+}
+
+/** Both search and write revalidate the same display against the current raw cell. */
+function prepareMatch(
+    cell: ICellData,
+    pattern: string | undefined,
+    options: ICellReplacementOptions,
+    findByFormula: boolean,
+    matchesWholeCell: boolean,
+    findString: string,
+    display?: string
+): IPreparedCellEdit | null {
+    const edit = prepareCellEdit(cell, pattern, options, findByFormula, SCRATCH_SPAN_BUFFER);
+    if (!edit || !findString || (matchesWholeCell && edit.text.length !== findString.length)) return null;
+    if (findByFormula) return edit;
+    if (!SCRATCH_SPAN_BUFFER.count) return null;
+    // General may capitalize the exponent, but must not expose other raw digits.
+    if (edit.generalNumber && display === edit.text.toUpperCase()) edit.text = display;
+    const expected = edit.projection?.text ?? edit.formattedText ?? edit.text;
+    if (display !== undefined && expected !== display) return null;
+    if (matchesWholeCell && (expected !== edit.text || SCRATCH_SPAN_BUFFER.count !== ALL_VISIBLE_SPANS)) return null;
+    if (edit.kind !== 'duration' || expected === edit.text) return edit;
+
+    const { count, offsets } = SCRATCH_SPAN_BUFFER;
+    return count === 1 && edit.text.slice(offsets[0], offsets[1]) === expected ? edit : null;
+}
+
 export function canReplaceNumericCell(
     cell: ICellData,
     pattern: string | undefined,
     findString: string,
-    caseSensitive: boolean,
+    expression: RegExp,
     matchesTheWholeCell: boolean,
     findByFormula: boolean,
-    options: ICellReplacementOptions
+    options: ICellReplacementOptions,
+    display?: string
 ): boolean {
-    const edit = prepareCellEdit(cell, pattern, options, findByFormula, SCRATCH_SPAN_BUFFER);
+    const edit = prepareMatch(cell, pattern, options, findByFormula, matchesTheWholeCell, findString, display);
     if (!edit) {
         return false;
     }
-    const hasAlpha = hasFormatAlpha(edit.flags);
-    return matchVisibleSpans(
-        edit.text,
-        findString,
-        caseSensitive,
-        matchesTheWholeCell,
-        hasAlpha,
-        SCRATCH_SPAN_BUFFER
-    );
+    return matchVisibleSpans(edit.projection?.text ?? edit.text, expression, SCRATCH_SPAN_BUFFER);
 }
 
 /**
@@ -266,44 +302,40 @@ export function replaceCellValue(
     findString: string,
     replaceString: string,
     expression: RegExp,
-    caseSensitive: boolean,
     matchesTheWholeCell: boolean,
     findByFormula: boolean,
-    options: ICellReplacementOptions
+    options: ICellReplacementOptions,
+    visible?: { text: string; pattern: string | undefined }
 ): ICellData | null {
-    const edit = prepareCellEdit(cell, pattern, options, findByFormula, SCRATCH_SPAN_BUFFER);
+    const matchPattern = visible ? visible.pattern : pattern;
+    const edit = prepareMatch(cell, matchPattern, options, findByFormula, matchesTheWholeCell, findString, visible?.text);
     if (!edit) {
         return null;
     }
 
-    const hasAlpha = hasFormatAlpha(edit.flags);
-    const replaced = replaceVisibleSpans(
-        edit.text,
-        findString,
-        replaceString,
-        expression,
-        caseSensitive,
-        matchesTheWholeCell,
-        hasAlpha,
-        SCRATCH_SPAN_BUFFER
-    );
+    const source = edit.projection?.text ?? edit.text;
+    const replaced = replaceVisibleSpans(source, replaceString, expression, SCRATCH_SPAN_BUFFER);
     if (!replaced) {
         return null;
     }
 
-    let nextText = replaced.text;
-    if (!findByFormula && !matchesTheWholeCell && edit.hiddenPrefixCount > 0) {
-        nextText = stripExpandedHiddenPrefixes(
-            edit.text,
-            nextText,
-            edit.hiddenPrefixCount,
-            SCRATCH_SPAN_BUFFER,
-            replaceString,
-            expression
-        );
+    const nextText = edit.projection && !findByFormula
+        ? applyTemporalDisplayEdit(edit.projection, replaced)
+        : replaced.text;
+    if (nextText === null) return null;
+    if (nextText === edit.text) return null;
+    const wholeInput = findString.length === edit.text.length && (!edit.projection || edit.projection.text === edit.text);
+    const result = buildReplacedCellData(nextText, cell, pattern, edit, options, replaced.touchedFields, wholeInput, replaced.text);
+    if (edit.kind === 'duration' && !findByFormula && typeof result.v === 'number' && result.v < 0) {
+        // A negative result must still represent the same elapsed total after formatting.
+        if (!prepareCellEdit(result, matchPattern, options)) return null;
     }
+    return isUnchangedValue(cell, result) ? null : result;
+}
 
-    return buildReplacedCellData(nextText, cell, pattern, edit, options, replaced.touchedFields);
+function isUnchangedValue(cell: ICellData, result: ICellData): boolean {
+    if (result.f || result.s || result.v !== cell.v) return false;
+    return result.t === cell.t || (cell.t == null && typeof cell.v === 'number' && result.t === CellValueType.NUMBER);
 }
 
 function normalizeGeneralOrNumericInput(
@@ -318,15 +350,15 @@ function normalizeGeneralOrNumericInput(
     return text;
 }
 
-// Cohesive standard cell-input commit pipeline matching Excel/Univer precedence order.
-// eslint-disable-next-line complexity
 export function buildReplacedCellData(
     text: string,
     cell: ICellData,
     pattern: string | undefined,
     edit: IPreparedCellEdit,
     options: ICellReplacementOptions,
-    touchedFields?: number
+    touchedFields?: number,
+    wholeInput = false,
+    displayedInput = text
 ): ICellData {
     if (text === '') {
         return { v: null, f: null, p: null, t: null };
@@ -346,11 +378,11 @@ export function buildReplacedCellData(
 
     const decimal = decimalForLocale(options);
 
-    if (edit.serial !== undefined && edit.kind === 'duration') {
+    if (edit.serial !== undefined && edit.durationFormat) {
         const durationSerial = parseDurationReplacement(
             text,
             edit.serial,
-            edit.flags,
+            edit.durationFormat,
             decimal,
             edit.text,
             Boolean(edit.hasExactDurationText),
@@ -359,39 +391,70 @@ export function buildReplacedCellData(
         if (durationSerial !== undefined) {
             return { v: durationSerial, t: CellValueType.NUMBER };
         }
-    } else if (edit.serial !== undefined && (edit.kind === 'date' || edit.kind === 'time' || edit.kind === 'datetime')) {
-        const normalized = normalizeTemporalInput(text, edit.dateOrder, edit.flags, decimal, options.locale);
-        const temporalSerial = parseTemporalReplacement(
-            normalized,
-            edit.serial,
-            edit.kind,
-            edit.dateOrder,
-            edit.flags,
-            decimal,
-            edit.text,
-            options,
-            touchedFields
-        );
-        if (temporalSerial !== undefined) {
-            return { v: temporalSerial, t: CellValueType.NUMBER };
+    } else if (edit.serial !== undefined && edit.projection) {
+        const normalized = normalizeTemporalInput(text, edit.projection, decimal, options.locale);
+        if (normalized !== null) {
+            const temporalSerial = parseTemporalReplacement(
+                normalized,
+                edit.serial,
+                edit.projection,
+                decimal,
+                options,
+                touchedFields
+            );
+            if (temporalSerial !== undefined) {
+                return { v: temporalSerial, t: CellValueType.NUMBER };
+            }
+        }
+        // A failed calendar edit is final. Only a complete new input outside
+        // the date layout (e.g. replacing the entire date with 2025) may infer a new type.
+        if (edit.kind !== 'time' && (!wholeInput || normalized !== null)) {
+            // Preserve the user's separators when the display contains the complete calendar.
+            const complete = edit.projection.fields.length === edit.projection.canonical.length;
+            return { v: complete ? displayedInput : text, t: CellValueType.STRING };
         }
     }
 
+    return parseGeneralInput(text, cell, pattern, edit, options);
+}
+
+function shouldPreserveNumericText(input: string, value: number, existingNumber: boolean): boolean {
+    // General input protects long identifiers. An existing fractional number
+    // can keep its type when every digit of the edited value round-trips.
+    const exactDecimal = existingNumber && !Number.isInteger(value) && String(value) === input;
+    return !exactDecimal && willLoseNumericPrecision(input);
+}
+
+function parseGeneralInput(
+    text: string,
+    cell: ICellData,
+    pattern: string | undefined,
+    edit: IPreparedCellEdit,
+    options: ICellReplacementOptions
+): ICellData {
     const boolean = numfmt.parseBool(text, options);
     if (boolean) {
         return { v: boolean.v ? 1 : 0, t: CellValueType.BOOLEAN };
     }
 
+    const decimal = decimalForLocale(options);
     const input = normalizeGeneralOrNumericInput(text, edit, decimal);
     const parsed = getNumfmtParseValueFilter(input, options);
     if (parsed && typeof parsed.v === 'number' && Number.isFinite(parsed.v)) {
-        if (!parsed.z && isDefaultFormat(pattern) && willLoseNumericPrecision(text.replace(decimal, '.'))) {
+        const numeric = input.replace(decimal, '.');
+        const existingNumber = getNumericCellValue(cell) !== undefined && !cell.f;
+        if (!parsed.z && isDefaultFormat(pattern) && shouldPreserveNumericText(numeric, parsed.v, existingNumber)) {
             return { v: text, t: CellValueType.FORCE_STRING };
         }
-        const data: ICellData = { v: stripErrorMargin(parsed.v, WRITE_SIGNIFICANT_DIGITS), t: CellValueType.NUMBER };
+        let value = existingNumber && !parsed.z ? parsed.v : stripErrorMargin(parsed.v, WRITE_SIGNIFICANT_DIGITS);
+        if (edit.kind === 'percent' && /^-?\d+(?:\.\d+)?%$/.test(numeric)) {
+            // Parse the scaled decimal in one step to avoid a second floating-point rounding.
+            value = Number(`${numeric.slice(0, -1)}e-${PERCENT_DECIMAL_PLACES}`);
+        }
+        const data: ICellData = { v: value, t: CellValueType.NUMBER };
         if (parsed.z) {
             const type = numfmt.getFormatInfo(parsed.z).type;
-            if (type !== edit.kind && (!pattern || !isSafeNumfmtPattern(pattern) || type !== numfmt.getFormatInfo(pattern).type)) {
+            if (type !== edit.kind && (!pattern || !isSafeNumfmtPattern(pattern) || type !== numfmt.getValueFormatInfo(pattern, value)?.type)) {
                 data.s = { n: { pattern: parsed.z } };
             }
         }

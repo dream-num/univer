@@ -17,16 +17,13 @@
 import { regexp } from '@univerjs/core';
 import { describe, expect, it } from 'vitest';
 import {
-    ALL_VISIBLE_SPANS,
     createVisibleSpanBuffer,
     EditFieldBits,
-    editFieldBitsUtils,
     finalizeVisibleSpans,
     matchVisibleSpans,
     pushFieldBound,
     pushVisibleSpan,
     replaceVisibleSpans,
-    resetVisibleSpans,
 } from '../visible-spans';
 
 describe('visible span buffer', () => {
@@ -37,23 +34,12 @@ describe('visible span buffer', () => {
         pushVisibleSpan(buffer, 2, 4);
         finalizeVisibleSpans(buffer, 10);
 
-        expect(matchVisibleSpans('2024/07/24', '2', false, false, false, buffer)).toBe(true);
-        expect(matchVisibleSpans('2024/07/24', '07', false, false, false, buffer)).toBe(false);
-        expect(matchVisibleSpans('2024/07/24', '2024', false, false, false, buffer)).toBe(false);
+        expect(matchVisibleSpans('2024/07/24', regexp.createLiteralRegExp('2', 'gi'), buffer)).toBe(true);
+        expect(matchVisibleSpans('2024/07/24', regexp.createLiteralRegExp('07', 'gi'), buffer)).toBe(false);
+        expect(matchVisibleSpans('2024/07/24', regexp.createLiteralRegExp('2024', 'gi'), buffer)).toBe(false);
 
-        const replaced = replaceVisibleSpans(
-            '2024/07/24',
-            '2',
-            '3',
-            regexp.createLiteralRegExp('2', 'gi'),
-            false,
-            false,
-            false,
-            buffer
-        );
+        const replaced = replaceVisibleSpans('2024/07/24', '3', regexp.createLiteralRegExp('2', 'gi'), buffer);
         expect(replaced).toEqual({ text: '2034/07/24', touchedFields: EditFieldBits.Year });
-        expect(editFieldBitsUtils.has(replaced!.touchedFields, EditFieldBits.Year)).toBe(true);
-        expect(editFieldBitsUtils.has(replaced!.touchedFields, EditFieldBits.Day)).toBe(false);
     });
 
     it('tracks touched fields accurately for single-field, cross-field, and whole-cell matches', () => {
@@ -67,22 +53,18 @@ describe('visible span buffer', () => {
         finalizeVisibleSpans(buffer, 10);
 
         expect(
-            replaceVisibleSpans('01:00:12.1', '12', '13', regexp.createLiteralRegExp('12', 'gi'), false, false, false, buffer)
+            replaceVisibleSpans('01:00:12.1', '13', regexp.createLiteralRegExp('12', 'gi'), buffer)
         ).toEqual({ text: '01:00:13.1', touchedFields: EditFieldBits.Second });
 
         expect(
-            replaceVisibleSpans('01:00:12.1', '12.1', '13.1', regexp.createLiteralRegExp('12.1', 'gi'), false, false, false, buffer)
+            replaceVisibleSpans('01:00:12.1', '13.1', regexp.createLiteralRegExp('12.1', 'gi'), buffer)
         ).toEqual({ text: '01:00:13.1', touchedFields: EditFieldBits.Second | EditFieldBits.Fraction });
 
-        const whole = replaceVisibleSpans('01:00:12.1', '01:00:12.1', '02:00:13.1', regexp.createLiteralRegExp('01:00:12.1', 'gi'), false, true, false, buffer);
+        const whole = replaceVisibleSpans('01:00:12.1', '02:00:13.1', regexp.createLiteralRegExp('01:00:12.1', 'gi'), buffer);
         expect(whole).toEqual({
             text: '02:00:13.1',
             touchedFields: EditFieldBits.Hour | EditFieldBits.Minute | EditFieldBits.Second | EditFieldBits.Fraction,
         });
-        expect(editFieldBitsUtils.hasAny(whole!.touchedFields, EditFieldBits.Second | EditFieldBits.Fraction)).toBe(true);
-        expect(editFieldBitsUtils.remove(whole!.touchedFields, EditFieldBits.Fraction)).toBe(
-            EditFieldBits.Hour | EditFieldBits.Minute | EditFieldBits.Second
-        );
     });
 
     it('merges contiguous visible spans so a match crossing the join replaces cleanly', () => {
@@ -91,35 +73,16 @@ describe('visible span buffer', () => {
         pushVisibleSpan(buffer, 4, 10);
         finalizeVisibleSpans(buffer, 10);
 
-        expect(matchVisibleSpans('2024/07/09', '4/07', false, false, false, buffer)).toBe(true);
-        const replaced = replaceVisibleSpans(
-            '2024/07/09',
-            '4/07',
-            '5/08',
-            regexp.createLiteralRegExp('4/07', 'gi'),
-            false,
-            false,
-            false,
-            buffer
-        );
+        expect(matchVisibleSpans('2024/07/09', regexp.createLiteralRegExp('4/07', 'gi'), buffer)).toBe(true);
+        const replaced = replaceVisibleSpans('2024/07/09', '5/08', regexp.createLiteralRegExp('4/07', 'gi'), buffer);
         expect(replaced).toEqual({ text: '2025/08/09', touchedFields: EditFieldBits.None });
     });
 
     it('preserves literal $ sequences in replacement strings across visible spans', () => {
         const buffer = createVisibleSpanBuffer();
-        resetVisibleSpans(buffer);
-        buffer.count = ALL_VISIBLE_SPANS;
-
-        const replaced = replaceVisibleSpans(
-            'price',
-            'price',
-            '$100 $$ $&',
-            regexp.createLiteralRegExp('price', 'gi'),
-            false,
-            false,
-            true,
-            buffer
-        );
-        expect(replaced).toEqual({ text: '$100 $$ $&', touchedFields: EditFieldBits.None });
+        pushVisibleSpan(buffer, 0, 1);
+        pushVisibleSpan(buffer, 2, 3);
+        const replaced = replaceVisibleSpans('xxx', '$100 $$ $&', regexp.createLiteralRegExp('x', 'gi'), buffer);
+        expect(replaced?.text).toBe('$100 $$ $&x$100 $$ $&');
     });
 });

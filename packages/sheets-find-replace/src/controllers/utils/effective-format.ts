@@ -15,7 +15,6 @@
  */
 
 import type {
-    ICellData,
     ICellDataForSheetInterceptor,
     ICellInterceptor,
     Nullable,
@@ -26,24 +25,26 @@ import type { INumfmtService } from '@univerjs/sheets';
 import type { SheetsNumfmtCellContentController } from '@univerjs/sheets-numfmt';
 import { isTextFormat } from '@univerjs/core';
 
-const EDIT_STYLE_INTERCEPTOR_KEY = 'sheets-find-replace.edit-style';
+const EDIT_CELL_INTERCEPTOR_KEY = 'sheets-find-replace.edit-cell';
 
-function getFallbackStyleCell(
+/** Style overrides are editable. A different semantic value has no inverse write mapping. */
+export function getCellForEdit(
     worksheet: Worksheet,
     row: number,
     column: number,
-    rawCell: ICellData,
-    displayedCell?: ICellDataForSheetInterceptor
+    raw = worksheet.getCellRaw(row, column)
 ): Nullable<ICellDataForSheetInterceptor> {
-    if (displayedCell) {
-        return displayedCell;
-    }
-    return worksheet.getCellWithFilteredInterceptors(
+    if (!raw) return null;
+    const cell = worksheet.getCellWithFilteredInterceptors(
         row,
         column,
-        EDIT_STYLE_INTERCEPTOR_KEY,
+        EDIT_CELL_INTERCEPTOR_KEY,
         (interceptor: ICellInterceptor<unknown, unknown>) => !interceptor.displayOnly
-    ) ?? rawCell;
+    );
+    if (!cell || cell.f !== raw.f || cell.si !== raw.si) return null;
+    if (raw.f) return cell;
+    if (cell.v !== raw.v || cell.t !== raw.t || cell.p?.body?.dataStream !== raw.p?.body?.dataStream) return null;
+    return cell;
 }
 
 function getInheritedTextFormat(
@@ -75,14 +76,11 @@ export function getEffectiveNumberFormat(
     numfmtService: INumfmtService,
     row: number,
     column: number,
-    rawCell: ICellData,
+    rawCell: ICellDataForSheetInterceptor,
     displayedCell?: ICellDataForSheetInterceptor,
     numfmtController?: SheetsNumfmtCellContentController
 ): string | undefined {
-    const styleCell = getFallbackStyleCell(worksheet, row, column, rawCell, displayedCell);
-    if (!styleCell) {
-        return undefined;
-    }
+    const styleCell = displayedCell ?? rawCell;
 
     const resolved = numfmtController
         ? numfmtController.getNumfmtValue(styleCell, {
@@ -95,6 +93,11 @@ export function getEffectiveNumberFormat(
         })
         : workbook.getStyles().get(styleCell.s)?.n ?? numfmtService.getValue(workbook.getUnitId(), worksheet.getSheetId(), row, column);
 
+    // Without the optional number format plugin, Values sees the raw serial.
+    // The stored style still controls typed input and Formulas-mode editing.
+    if (displayedCell && !numfmtController && !isTextFormat(resolved?.pattern)) {
+        return undefined;
+    }
     if (resolved?.pattern !== undefined) {
         return resolved.pattern;
     }

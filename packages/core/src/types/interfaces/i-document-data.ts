@@ -219,7 +219,11 @@ export interface IDocumentInsertRevision extends IDocumentRevisionBase {
     /** Identity transferred to the left paragraph by an interior split. */
     splitParagraphId?: string;
     /** A row is anchored on its opening token. Text inside it has independent ownership. */
-    tableRow?: { tableId: string };
+    tableRow?: {
+        tableId: string;
+        /** Empty terminal paragraph created when appending a table after the last paragraph. */
+        trailingParagraphId?: string;
+    };
     /** A cell is anchored on its opening token, independently of its text. */
     tableCell?: { tableId: string; controlContents?: true };
     spans: IDocumentRevisionSpan[];

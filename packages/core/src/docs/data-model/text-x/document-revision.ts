@@ -252,9 +252,17 @@ function buildDeletion(body: IDocumentBody, start: number, end: number, offset: 
     return { revision: deletion, captured };
 }
 
-function getTrackedEditParts(body: IDocumentBody, action: IInsertAction | IDeleteAction, source: number): string[] {
+function getTrackedEditParts(body: IDocumentBody, action: IInsertAction | IDeleteAction, source: number, trackMove: boolean): string[] {
     const inserting = action.t === TextXActionType.INSERT;
     const text = inserting ? action.body.dataStream : body.dataStream.slice(source, source + action.len);
+    if (trackMove && text.startsWith(DataStreamTreeTokenType.TABLE_START) && text.endsWith(DataStreamTreeTokenType.TABLE_END)) {
+        const start = inserting ? 0 : source;
+        const table = (inserting ? action.body : body).tables?.find((t) => t.startIndex === start && t.endIndex === start + action.len);
+        if (table && text.length === action.len && body.tables?.some((t) => t.tableId === table.tableId &&
+            body.dataStream.slice(t.startIndex, t.endIndex) === text)) {
+            return [text];
+        }
+    }
     const sections = inserting ? action.body.sectionBreaks : body.sectionBreaks;
     const fieldSections = text.includes('\n') && action.valueRangeId && body.customRanges?.some((range) =>
         range.rangeId === action.valueRangeId && range.properties?.fieldType === 'INDEX' &&
@@ -297,6 +305,19 @@ function assignMoveId(body: IDocumentBody, actions: TextXAction[], changes: IDoc
     }
     if (inserted.length !== 1 || removed.length !== 1 || inserted[0].body.dataStream !== deletedText) {
         throw new Error('A move must insert the same text it removes.');
+    }
+    if (deletedText.startsWith(DataStreamTreeTokenType.TABLE_START)) {
+        const target = inserted[0].body.tables?.[0];
+        const source = changes.find((item) => item.revision?.kind === 'delete')?.revision;
+        const destination = changes.find((item) => item.revision?.kind === 'insert')?.revision;
+        if (!target || inserted[0].body.tables?.length !== 1 || source?.kind !== 'delete' || destination?.kind !== 'insert' ||
+            !Tools.diffValue(source.fragment.tables, inserted[0].body.tables) || source.fragment.dataStream !== deletedText) {
+            throw new Error('A table move must preserve the complete table.');
+        }
+        // The SDK relocates the table instead of storing a second table at the source.
+        // A rejection returns the live destination, including subsequent cell edits.
+        source.moveRange = { start: source.at.offset, end: source.at.offset, children: [] };
+        destination.moveRange = { ...destination.spans[0], tableId: target.tableId, children: [] };
     }
     if (changes.some((u) => u.revision && 'at' in u.revision) && changes.every((u) => u.revision && u.revision.kind !== 'format')) {
         const name = `move-${changes[0].revisionId}`;
@@ -413,7 +434,7 @@ export function trackDocumentTextActions(
             precedingInsert = 0;
             continue;
         }
-        const parts = getTrackedEditParts(body, action, source);
+        const parts = getTrackedEditParts(body, action, source, trackMove);
         let offset = 0;
         for (const part of parts) {
             if (action.t === TextXActionType.INSERT) {

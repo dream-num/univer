@@ -841,7 +841,7 @@ export class TextX {
             }
             if (action.t === TextXActionType.INSERT) {
                 normalizeInsertActionParagraphIds(action.body, doc, index, reservedParagraphIds);
-                normalizeInsertedSectionIdsForDocument(doc.sectionBreaks, action.body.sectionBreaks, reservedSectionIds);
+                normalizeInsertedSectionIdsForDocument(doc, action.body, reservedSectionIds);
             }
 
             if (action.t === TextXActionType.DELETE && (action.body == null || (action.body && action.body.dataStream.length !== action.len))) {

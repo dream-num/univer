@@ -163,7 +163,10 @@ export function getRemovableInsertionSpans(body: IDocumentBody, revision: IDocum
         const nextParagraph = body.paragraphs?.find((p) => p.startIndex >= end);
         const separator = body.dataStream[end] === '\r' && body.dataStream[end + 1] !== '\n' &&
             nextParagraph && nextParagraph.startIndex > end;
-        return [{ start: range.startIndex, end: separator ? end + 1 : end }];
+        const trailingId = revision.kind === 'insert' && revision.tableRow.trailingParagraphId;
+        const emptyTail = trailingId && nextParagraph?.paragraphId === trailingId && nextParagraph.startIndex === end &&
+            body.dataStream[range.startIndex - 1] === '\r' && body.dataStream.startsWith('\r\n', end);
+        return [{ start: range.startIndex, end: separator || emptyTail ? end + 1 : end }];
     }
     if (revision.kind !== 'insertParagraphMark') return revision.spans;
     // Both stories and table cells keep their final paragraph when its insertion mark is rejected.
@@ -184,6 +187,29 @@ export function getRemovableInsertionSpans(body: IDocumentBody, revision: IDocum
     });
 }
 
+// Word may mark each row separately. Only the complete projection removes the
+// table delimiters together with the last row. A single decision stays local.
+function getProjectedTableSpans(body: IDocumentBody, view: DocumentReviewView) {
+    if (!body.tables?.length || view === 'allMarkup') return;
+    const groups = new Map<string, Array<IDocumentInsertRevision | IDocumentDeletedTableRowRevision>>();
+    const projected = new Map<IDocumentRevision, IDocumentRevisionSpan[]>();
+    for (const revision of Object.values(body.revisions ?? {})) {
+        if (revision.kind !== (view === 'original' ? 'insert' : 'deleteTableRow') || !revision.tableRow) continue;
+        const id = revision.tableRow.tableId;
+        const group = groups.get(id) ?? [];
+        group.push(revision);
+        groups.set(id, group);
+    }
+    for (const group of groups.values()) {
+        if (group.length < 2) continue;
+        const combined = { ...group[0], spans: group.flatMap((revision) => revision.spans) };
+        const spans = getRemovableInsertionSpans(body, combined);
+        if (spans.length !== 1) continue;
+        for (const revision of group) projected.set(revision, revision === group[0] ? spans : []);
+    }
+    return projected;
+}
+
 /** Projects a slice of the current body, retaining the source offsets needed for hit testing. */
 export function getDocumentReviewTextRuns(
     body: IDocumentBody,
@@ -194,12 +220,13 @@ export function getDocumentReviewTextRuns(
     const runs: IDocumentReviewTextRun[] = [];
     const boundaries: IReviewBoundary[] = [];
     if (body.revisions) {
+        const tableSpans = getProjectedTableSpans(body, view);
         for (const [id, revision] of Object.entries(body.revisions)) {
             if (revision.kind === 'format') continue;
             const structuralDeletion = revision.kind === 'deleteTableRow' || revision.kind === 'deleteTableCell';
             if (structuralDeletion ? view === 'original' : view === 'simpleMarkup' || view === 'current') continue;
             if ('spans' in revision) {
-                const spans = view === 'original' || structuralDeletion ? getRemovableInsertionSpans(body, revision) : revision.spans;
+                const spans = tableSpans?.get(revision) ?? (view === 'original' || structuralDeletion ? getRemovableInsertionSpans(body, revision) : revision.spans);
                 for (const span of spans) {
                     if (Math.max(start, span.start) < Math.min(end, span.end)) {
                         boundaries.push({ offset: Math.max(start, span.start), edge: 'start', id, revision });

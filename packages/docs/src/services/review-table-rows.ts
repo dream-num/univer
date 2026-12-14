@@ -21,6 +21,7 @@ import type {
     IDocumentInsertRevision,
     IDocumentRevision,
     IDocumentRevisionAuthor,
+    ITable,
     ITableRow,
     JSONXActions,
     TextXAction,
@@ -37,6 +38,7 @@ import {
     TextXActionType,
     DataStreamTreeTokenType as Token,
     Tools,
+    validateDocBodyStructure,
     withoutRevisionUpdates,
 } from '@univerjs/core';
 
@@ -64,17 +66,61 @@ function isEmptyRowContent(body: IDocumentBody, cells: number, count: number): b
     });
 }
 
+function getTableInsertion(edit: TextXAction[]) {
+    const retain = edit.length === 2 ? edit[0] : undefined;
+    if (retain && (retain.t !== TextXActionType.RETAIN || Object.keys(retain).length !== 2)) return;
+    const insert = edit[retain ? 1 : 0];
+    if (edit.length > 2 || insert?.t !== TextXActionType.INSERT || insert.len !== insert.body.dataStream.length ||
+        Object.keys(insert).some((key) => !['t', 'len', 'body'].includes(key))) {
+        return;
+    }
+    return { body: insert.body, offset: retain?.len ?? 0 };
+}
+
+function getInsertedTableRange(body: IDocumentBody, tableId: string) {
+    const range = body.tables?.[0];
+    if (!range || body.tables?.length !== 1 || range.tableId !== tableId) return;
+    if (body.revisions || body.customBlocks?.length || body.customRanges?.length || body.blockRanges?.length) return;
+    // The table command may split the containing paragraph on either side.
+    if (!/^\r?$/u.test(body.dataStream.slice(0, range.startIndex)) || !/^\r?$/u.test(body.dataStream.slice(range.endIndex))) return;
+    return range;
+}
+
+function getNewTableRows(edit: TextXAction[], table: ITable, story: IDocumentBody) {
+    const insertion = getTableInsertion(edit);
+    if (!insertion) return;
+    const { body, offset } = insertion;
+    const range = getInsertedTableRange(body, table.tableId);
+    if (!range) return;
+    const rows = getTableFormatPositions(body, range.tableId)?.rows;
+    if (!rows?.length || !Array.isArray(table.tableRows) || !Array.isArray(table.tableColumns)) return;
+    if (!table.tableColumns.length || rows.length !== table.tableRows.length) return;
+    for (const [index, row] of rows.entries()) {
+        const cells = table.tableRows[index]?.tableCells;
+        if (!Array.isArray(cells) || !row.end || row.cells.length !== cells.length) return;
+        if (cells.reduce((width, cell) => width + (cell.columnSpan ?? 1), 0) !== table.tableColumns.length) return;
+    }
+    const starts = rows.map((row) => offset + row.start);
+    const trailingParagraphId = offset === story.dataStream.length - 1 && story.dataStream.endsWith('\r\n')
+        ? body.paragraphs?.find((p) => p.startIndex === range.endIndex)?.paragraphId
+        : undefined;
+    const marks = (body.paragraphs ?? [])
+        .filter((p) => p.startIndex < range.startIndex || (!trailingParagraphId && p.startIndex >= range.endIndex))
+        .map((p) => offset + p.startIndex);
+    return { starts, marks, trailingParagraphId };
+}
+
 /** The table ribbon inserts complete rows with one TextX edit and corresponding row sources. */
 export function getInsertedTableRows(document: DocumentDataModel, segmentId: string, actions: JSONXActions) {
     const snapshot = document.getSnapshot();
     const body = document.getSelfOrHeaderFooterModel(segmentId)?.getBody();
-    if (!actions || !body?.tables?.length) return;
+    if (!actions || !body) return;
     const notes = snapshot.notes?.[segmentId];
     const tables = notes ? notes.tableSource : snapshot.tableSource;
-    if (!tables) return;
     const tablePath = notes ? ['notes', segmentId, 'tableSource'] : ['tableSource'];
     const textPath = getRichTextEditPath(document, segmentId);
     const inserted = new Map<number, ITableRow>();
+    let created: ITable | undefined;
     let tableId: string | undefined;
     let edit: TextXAction[] | undefined;
     let valid = true;
@@ -86,7 +132,13 @@ export function getInsertedTableRows(document: DocumentDataModel, segmentId: str
             return;
         }
         const [id, key, index] = path.slice(tablePath.length);
-        if (path.length !== tablePath.length + 3 || !tablePath.every((k, i) => path[i] === k) || typeof id !== 'string' ||
+        if (path.length === tablePath.length + 1 && tablePath.every((k, i) => path[i] === k) &&
+            typeof id === 'string' && !created && !inserted.size && !tables?.[id] && component.i && Object.keys(component).length === 1) {
+            tableId = id;
+            created = component.i as unknown as ITable;
+            return;
+        }
+        if (!tables || created || path.length !== tablePath.length + 3 || !tablePath.every((k, i) => path[i] === k) || typeof id !== 'string' ||
             !Object.prototype.hasOwnProperty.call(tables, id) || (tableId !== undefined && id !== tableId) || key !== 'tableRows' ||
             !Number.isSafeInteger(index) || typeof index !== 'number' || index < 0 || Object.keys(component).length !== 1 || !component.i) {
             valid = false;
@@ -95,7 +147,15 @@ export function getInsertedTableRows(document: DocumentDataModel, segmentId: str
         tableId = id;
         inserted.set(index, component.i as unknown as ITableRow);
     });
-    if (!valid || !tableId || !edit || !inserted.size) return;
+    if (!valid || !tableId || !edit) return;
+    if (created) {
+        if (created.tableId !== tableId || body.tables?.some((t) => t.tableId === tableId)) return;
+        const rows = getNewTableRows(edit, created, body);
+        if (!rows || validateDocBodyStructure(TextX.apply(Tools.deepClone(body), Tools.deepClone(edit))).length) return;
+        const metadata = JSONX.getInstance().insertOp([...tablePath, tableId], created);
+        return { body, tableId, textPath, metadata, edit, ...rows };
+    }
+    if (!tables || !inserted.size) return;
     const rows = getTableFormatPositions(body, tableId)?.rows;
     const table = tables[tableId];
     if (!rows?.length || rows.length !== table.tableRows.length) return;
@@ -140,7 +200,9 @@ export function trackInsertedRows(change: NonNullable<ReturnType<typeof getInser
         used.add(revisionId);
         return { revisionId, revision };
     }
-    const updates = change.starts.map((start) => insert({ kind: 'insert', author, date, tableRow: { tableId: change.tableId }, spans: [{ start, end: start + 1 }] }));
+    const trailingParagraphId = 'trailingParagraphId' in change && change.trailingParagraphId;
+    const tableRow = { tableId: change.tableId, ...(trailingParagraphId ? { trailingParagraphId } : {}) };
+    const updates = change.starts.map((start) => insert({ kind: 'insert', author, date, tableRow, spans: [{ start, end: start + 1 }] }));
     for (const start of change.marks) {
         updates.push(insert({ kind: 'insertParagraphMark', author, date, spans: [{ start, end: start + 1 }] }));
     }

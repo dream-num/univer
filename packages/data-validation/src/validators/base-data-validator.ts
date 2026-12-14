@@ -238,13 +238,16 @@ export abstract class BaseDataValidator {
     }
 
     async validator(cellInfo: IValidatorCellInfo, rule: IDataValidationRule): Promise<boolean> {
-        const { value: cellValue, unitId, subUnitId } = cellInfo;
-        const isEmpty = this.isEmptyCellValue(cellValue);
-        const { allowBlank = true, operator } = rule;
-        if (isEmpty) {
-            return allowBlank;
+        if (this.isEmptyCellValue(cellInfo.value)) {
+            return rule.allowBlank ?? true;
         }
 
+        return this._validateValue(cellInfo, rule);
+    }
+
+    protected async _validateValue(cellInfo: IValidatorCellInfo, rule: IDataValidationRule): Promise<boolean> {
+        const { unitId, subUnitId } = cellInfo;
+        const { operator } = rule;
         const formulaInfo = await this.parseFormula(rule, unitId, subUnitId, cellInfo.row, cellInfo.column);
 
         if (!formulaInfo.isFormulaValid) {

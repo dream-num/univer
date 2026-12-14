@@ -85,6 +85,9 @@ const locale: typeof enUS = {
             },
             title: 'Data',
         },
+        time: {
+            title: 'Ora',
+        },
         textLength: {
             errorMsg: {
                 between: 'La lunghezza del testo deve essere tra {0} e {1}',

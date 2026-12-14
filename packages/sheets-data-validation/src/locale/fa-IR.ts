@@ -85,6 +85,9 @@ const locale: typeof enUS = {
             },
             title: 'تاریخ',
         },
+        time: {
+            title: 'زمان',
+        },
         textLength: {
             errorMsg: {
                 between: 'طول متن باید بین {0} و {1} باشد',

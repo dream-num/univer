@@ -85,6 +85,9 @@ const locale: typeof enUS = {
             },
             title: '날짜',
         },
+        time: {
+            title: '시간',
+        },
         textLength: {
             errorMsg: {
                 between: '텍스트 길이는 {0}와 {1} 사이여야 합니다',

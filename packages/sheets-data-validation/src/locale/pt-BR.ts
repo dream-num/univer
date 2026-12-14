@@ -85,6 +85,9 @@ const locale: typeof enUS = {
             },
             title: 'Data',
         },
+        time: {
+            title: 'Hora',
+        },
         textLength: {
             errorMsg: {
                 between: 'O comprimento do texto deve estar entre {0} e {1}',

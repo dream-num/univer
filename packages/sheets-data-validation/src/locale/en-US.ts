@@ -83,6 +83,9 @@ const locale = {
             },
             title: 'Date',
         },
+        time: {
+            title: 'Time',
+        },
         textLength: {
             errorMsg: {
                 between: 'Text length must be between {0} and {1}',

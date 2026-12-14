@@ -29,8 +29,11 @@ describe('ConditionalFormattingFormulaService', () => {
     let formulaResults: Map<string, unknown>;
     let formulaResult$: Subject<Record<string, Record<string, unknown[]>>>;
     let ruleChange$: Subject<any>;
+    let isSyncReplica: boolean;
 
     class TestRegisterOtherFormulaService {
+        get isSyncReplica() { return isSyncReplica; }
+
         formulaResult$ = formulaResult$;
         registerFormulaWithRange = registerFormulaWithRange;
         getFormulaValueSync = (_unitId: string, _subUnitId: string, formulaId: string) => formulaResults.get(formulaId);
@@ -55,6 +58,7 @@ describe('ConditionalFormattingFormulaService', () => {
     }
 
     beforeEach(() => {
+        isSyncReplica = false;
         formulaResults = new Map();
         registerFormulaWithRange = vi.fn(() => 'formula-1');
         deleteFormula = vi.fn();
@@ -66,6 +70,23 @@ describe('ConditionalFormattingFormulaService', () => {
         injector.add([IUniverInstanceService, { useClass: TestUniverInstanceService as never }]);
         injector.add([ConditionalFormattingFormulaService]);
         service = injector.get(ConditionalFormattingFormulaService);
+    });
+
+    it('leaves rule registration and removal to the primary on a sync replica', () => {
+        isSyncReplica = true;
+        const rule = {
+            cfId: 'cf-1',
+            ranges: [{ startRow: 0, endRow: 1, startColumn: 0, endColumn: 0 }],
+            rule: { type: CFRuleType.highlightCell, subType: CFSubRuleType.formula, value: '=A1>0' },
+        };
+        const change = { unitId: 'book-1', subUnitId: 'sheet-1', rule };
+        ruleChange$.next({ ...change, type: 'add' });
+        ruleChange$.next({ ...change, type: 'set', oldRule: rule });
+        service.registerFormulaWithRange('book-1', 'sheet-1', rule.cfId, rule.rule.value, rule.ranges);
+        ruleChange$.next({ ...change, type: 'delete' });
+        expect(registerFormulaWithRange).not.toHaveBeenCalled();
+        expect(deleteFormula).not.toHaveBeenCalled();
+        expect(service.getSubUnitFormulaMap('book-1', 'sheet-1')).toBeUndefined();
     });
 
     it('registers conditional-formatting formulas with a stable top-left anchor range', () => {

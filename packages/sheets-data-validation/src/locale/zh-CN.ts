@@ -85,6 +85,9 @@ const locale: typeof enUS = {
             },
             title: '日期',
         },
+        time: {
+            title: '时间',
+        },
         textLength: {
             errorMsg: {
                 between: '文本长度必须介于 {0} 和 {1} 之间',

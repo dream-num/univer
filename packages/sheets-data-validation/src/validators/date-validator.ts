@@ -17,7 +17,7 @@
 import type { CellValue, IDataValidationRule, IDataValidationRuleBase, ISheetDataValidationRule, Nullable, ParseOptions, Workbook } from '@univerjs/core';
 import type { IFormulaResult, IFormulaValidResult, IValidatorCellInfo } from '@univerjs/data-validation';
 import type { ISheetLocationBase } from '@univerjs/sheets';
-import { DataValidationOperator, DataValidationType, DateSystem, excelSerialToDateTimeParts, getNumfmtLocaleTag, isFormulaString, IUniverInstanceService, numfmt, Tools, UniverInstanceType } from '@univerjs/core';
+import { CellValueType, DataValidationOperator, DataValidationType, DateSystem, excelSerialToDateTimeParts, getNumfmtLocaleTag, isFormulaString, IUniverInstanceService, numfmt, Tools, UniverInstanceType } from '@univerjs/core';
 import { LexerTreeBuilder } from '@univerjs/engine-formula';
 import type { LocaleKey } from '../locale/types';
 import { DateOperatorErrorTitleMap, DateOperatorNameMap, DateOperatorTitleMap } from '../common/date-text-map';
@@ -87,16 +87,21 @@ export class DateValidator extends BaseSheetValidator {
         };
     }
 
-    override async isValidType(info: IValidatorCellInfo): Promise<boolean> {
+    override async isValidType(info: IValidatorCellInfo, _formula?: IFormulaResult, rule?: IDataValidationRule): Promise<boolean> {
         const { interceptValue, value } = info;
-        const options = this._getParseOptions(info.unitId, info.workbook);
-
-        if (typeof value === 'number' && typeof interceptValue === 'string') {
-            return Boolean(numfmt.parseDate(interceptValue, options));
+        // A date comparison uses serials (including negative ones). A date-only rule
+        // still requires a recognizable date rather than an unformatted number.
+        if (rule?.operator) {
+            if (info.t === CellValueType.NUMBER || typeof value === 'number') {
+                return Number.isFinite(transformDate2SerialNumber(value));
+            }
+            if (typeof value === 'string' && Number.isFinite(+value)) {
+                return false;
+            }
         }
 
         if (typeof interceptValue === 'string') {
-            return Boolean(numfmt.parseDate(interceptValue, options));
+            return Boolean(numfmt.parseDate(interceptValue, this._getParseOptions(info.unitId, info.workbook)));
         }
 
         return false;

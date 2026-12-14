@@ -424,7 +424,7 @@ export function insertSectionBreaks(
     body.sectionBreaks ??= [];
     const { sectionBreaks } = body;
     const insertSectionBreaks = insertBody.sectionBreaks;
-    normalizeInsertedSectionIdsForDocument(sectionBreaks, insertSectionBreaks);
+    normalizeInsertedSectionIdsForDocument(body, insertBody);
 
     for (let i = 0, len = sectionBreaks.length; i < len; i++) {
         const sectionBreak = sectionBreaks[i];
@@ -453,15 +453,25 @@ export function insertSectionBreaks(
 }
 
 export function normalizeInsertedSectionIdsForDocument(
-    sectionBreaks: ISectionBreak[] | undefined,
-    insertSectionBreaks: ISectionBreak[] | undefined,
+    body: IDocumentBody,
+    insertBody: IDocumentBody,
     reservedSectionIds: Set<string> = new Set()
 ): void {
+    const insertSectionBreaks = insertBody.sectionBreaks;
     if (!insertSectionBreaks?.length) {
         return;
     }
 
-    const existingSectionIds = new Set(sectionBreaks?.map((sectionBreak) => sectionBreak.sectionId) ?? []);
+    // A move can insert a table before deleting its previous occurrence. Its
+    // cell sections retain their identities, just like the moved paragraphs.
+    const moving = insertBody.tables?.length === 1 && Reflect.get(insertBody, PRESERVE_INSERTED_PARAGRAPH_IDS)
+        ? body.tables?.find((table) => table.tableId === insertBody.tables![0].tableId)
+        : undefined;
+    const existingSectionIds = new Set<string>();
+    for (const section of body.sectionBreaks ?? []) {
+        if (moving && section.startIndex >= moving.startIndex && section.startIndex < moving.endIndex) continue;
+        existingSectionIds.add(section.sectionId);
+    }
     for (const sectionId of reservedSectionIds) {
         existingSectionIds.add(sectionId);
     }

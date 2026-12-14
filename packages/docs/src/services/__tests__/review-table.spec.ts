@@ -17,6 +17,7 @@
 import type { IDocumentBody, JSONXActions } from '@univerjs/core';
 import {
     CustomRangeType,
+    getBodySliceForTextXAction,
     getDocumentReviewCardGroups,
     getDocumentReviewedText,
     JSONX,
@@ -36,6 +37,7 @@ import { createDocumentData, createTestBed } from '../../facade/__tests__/create
 import {
     buildDocumentReviewActions,
     buildSuggestedDocumentEdit,
+    getDocumentRevisionContent,
     validateDocumentReviewSubmission,
 } from '../doc-review.service';
 
@@ -67,6 +69,129 @@ function tableDocument(revisions?: IDocumentBody['revisions'], importedSeparator
 function tableFixture(revisions?: IDocumentBody['revisions'], importedSeparator = '') {
     return createTestBed(tableDocument(revisions, importedSeparator));
 }
+
+describe('tracked whole tables', () => {
+    it.each(['insert', 'deleteTableRow'] as const)('projects the Word separator only when every row has a %s revision', (kind) => {
+        const row = `${T.TABLE_ROW_START}${T.TABLE_CELL_START}A\r\n${T.TABLE_CELL_END}${T.TABLE_ROW_END}`;
+        const table = T.TABLE_START + row + row + T.TABLE_END;
+        const body: IDocumentBody = {
+            dataStream: `${table}\rNext\r\n`,
+            paragraphs: [{ startIndex: 4, paragraphId: 'para_a' }, { startIndex: 4 + row.length, paragraphId: 'para_b' }, { startIndex: table.length + 5, paragraphId: 'para_next' }],
+            tables: [{ tableId: 't', startIndex: 0, endIndex: table.length }],
+        };
+        const view = kind === 'insert' ? 'original' : 'current';
+        const common = { author: editor, tableRow: { tableId: 't' }, source: { part: 'word/document.xml' } };
+        body.revisions = { first: { ...common, kind, spans: [{ start: 1, end: 2 }] } };
+        expect(getDocumentReviewedText(body, view)).toBe(`${T.TABLE_START}${row}${T.TABLE_END}\rNext\r\n`);
+        body.revisions.second = { ...common, kind, spans: [{ start: row.length + 1, end: row.length + 2 }] };
+        expect(getDocumentReviewedText(body, view)).toBe('Next\r\n');
+        expect(getDocumentReviewedText(body, view, table.length - 1, table.length + 2)).toBe('N');
+        expect(getDocumentReviewedText(body, kind === 'insert' ? 'current' : 'original')).toBe(body.dataStream);
+    });
+
+    it.each(['accept', 'reject'] as const)('reviews a new two-row table at the end of a story with %s', (decision) => {
+        const source = createDocumentData('new-table', {
+            dataStream: 'A\r\n',
+            paragraphs: [{ startIndex: 1, paragraphId: 'before' }],
+            sectionBreaks: [{ startIndex: 2, sectionId: 'story' }],
+        });
+        source.tableSource = {};
+        const bed = createTestBed(source);
+        try {
+            const table = tableDocument().tableSource!.t;
+            table.tableRows.push(structuredClone(table.tableRows[0]));
+            const row = `${T.TABLE_ROW_START}${T.TABLE_CELL_START}A\r\n${T.TABLE_CELL_END}${T.TABLE_ROW_END}`;
+            const text = T.TABLE_START + row + row + T.TABLE_END;
+            const body = {
+                dataStream: `${text}\r`,
+                paragraphs: [{ startIndex: 4, paragraphId: 'para_one' }, { startIndex: 4 + row.length, paragraphId: 'para_two' }, { startIndex: text.length, paragraphId: 'para_tail' }],
+                sectionBreaks: [{ startIndex: 5, sectionId: 'section_c1' }, { startIndex: 5 + row.length, sectionId: 'section_c2' }],
+                tables: [{ tableId: 't', startIndex: 0, endIndex: text.length }],
+            };
+            const json = JSONX.getInstance();
+            const edit = json.editOp([
+                { t: TextXActionType.RETAIN, len: 2 },
+                { t: TextXActionType.INSERT, len: body.dataStream.length, body },
+            ], ['body']);
+            const raw = JSONX.compose(edit, json.insertOp(['tableSource', 't'], table));
+            const proposal = buildSuggestedDocumentEdit(bed.doc, '', raw, editor);
+            validateDocumentReviewSubmission(bed.doc, '', JSON.parse(JSON.stringify(proposal.actions)), proposal.submission, editor.id);
+            bed.doc.apply(proposal.actions);
+            expect(proposal.submission.revisionIds).toHaveLength(2);
+            expect(getDocumentReviewedText(bed.doc.getBody()!, 'original')).toBe('A\r\n');
+            const changed = structuredClone(bed.doc.getBody()!);
+            changed.dataStream = `${changed.dataStream.slice(0, -2)}B\r\n`;
+            changed.paragraphs!.at(-1)!.startIndex++;
+            expect(getDocumentReviewedText(changed, 'original')).toBe('A\rB\r\n');
+            const second = proposal.submission.revisionIds[1];
+            const lastRow = (body: IDocumentBody) => getDocumentRevisionContent(body, body.revisions![second]);
+            const observed = lastRow(bed.doc.getBody()!);
+            const edited = structuredClone(bed.doc.getBody()!);
+            const cellOffset = edited.dataStream.lastIndexOf('A');
+            edited.dataStream = `${edited.dataStream.slice(0, cellOffset)}B${edited.dataStream.slice(cellOffset + 1)}`;
+            expect(lastRow(edited)).not.toBe(observed);
+            for (const revisionId of proposal.submission.revisionIds) {
+                if (revisionId === second) expect(lastRow(bed.doc.getBody()!)).toBe(observed);
+                const vote = { kind: 'decision', revisionId, decision, author: editor, date: proposal.submission.date } as const;
+                const actions = buildDocumentReviewActions(bed.doc, '', vote);
+                validateDocumentReviewSubmission(bed.doc, '', JSON.parse(JSON.stringify(actions)), vote, editor.id);
+                bed.doc.apply(actions);
+            }
+            expect(bed.doc.getBody()!.dataStream).toBe(decision === 'accept' ? `A\r${text}\r\n` : 'A\r\n');
+            expect(bed.doc.getSnapshot().tableSource?.t).toEqual(decision === 'accept' ? table : undefined);
+        } finally {
+            bed.univer.dispose();
+        }
+    });
+
+    it.each(['accept', 'reject'] as const)('preserves table identity across a move and %s', (decision) => {
+        const snapshot = tableDocument();
+        const body = snapshot.body!;
+        const len = body.tables![0].endIndex;
+        body.paragraphs![0].paragraphId = 'para_cell';
+        body.sectionBreaks![0].sectionId = 'section_cell';
+        body.dataStream = `${body.dataStream.slice(0, len)}A\r\r\n`;
+        body.paragraphs![1].startIndex += 2;
+        body.paragraphs!.splice(1, 0, { startIndex: len + 1, paragraphId: 'middle' });
+        body.sectionBreaks![1].startIndex += 2;
+        const bed = createTestBed(snapshot);
+        try {
+            const fragment = getBodySliceForTextXAction(body, 0, len, false);
+            const move = (content: IDocumentBody) => JSONX.getInstance().editOp([
+                { t: TextXActionType.DELETE, len },
+                { t: TextXActionType.RETAIN, len: 2 },
+                { t: TextXActionType.INSERT, len, body: content },
+            ], ['body']);
+            expect(() => buildSuggestedDocumentEdit(bed.doc, '', move({ ...fragment, tables: [] }), editor, true)).toThrow();
+            const proposal = buildSuggestedDocumentEdit(bed.doc, '', move(fragment), editor, true);
+            validateDocumentReviewSubmission(bed.doc, '', JSON.parse(JSON.stringify(proposal.actions)), proposal.submission, editor.id);
+            bed.doc.apply(proposal.actions);
+            const writer = { id: 'bob', name: 'Bob' };
+            const cell = buildSuggestedDocumentEdit(bed.doc, '', JSONX.getInstance().editOp([
+                { t: TextXActionType.RETAIN, len: 6 },
+                { t: TextXActionType.INSERT, len: 1, body: { dataStream: 'B' } },
+            ], ['body']), writer);
+            bed.doc.apply(cell.actions);
+            const [revisionId] = proposal.submission.revisionIds;
+            const vote = { kind: 'decision', revisionId, decision, author: editor, date: proposal.submission.date } as const;
+            const actions = buildDocumentReviewActions(bed.doc, '', vote);
+            validateDocumentReviewSubmission(bed.doc, '', JSON.parse(JSON.stringify(actions)), vote, editor.id);
+            bed.doc.apply(actions);
+            const startIndex = decision === 'accept' ? 2 : 0;
+            const current = bed.doc.getBody()!;
+            expect(current.tables).toEqual([{ tableId: 't', startIndex, endIndex: startIndex + len + 1 }]);
+            expect(current.dataStream.slice(startIndex + 3, startIndex + 5)).toBe('AB');
+            expect(current.sectionBreaks![0]).toMatchObject({ startIndex: startIndex + 6, sectionId: 'section_cell' });
+            expect(current.revisions?.[cell.submission.revisionIds[0]]).toMatchObject({
+                author: writer,
+                spans: [{ start: startIndex + 4, end: startIndex + 5 }],
+            });
+            expect(bed.doc.getSnapshot().tableSource?.t).toEqual(snapshot.tableSource!.t);
+        } finally {
+            bed.univer.dispose();
+        }
+    });
+});
 
 describe('tracked table formatting', () => {
     it.each(['accept', 'reject'] as const)('reviews the final paragraph in a deleted cell control with %s', (decision) => {

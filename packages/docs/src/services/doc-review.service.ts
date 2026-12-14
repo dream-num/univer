@@ -57,6 +57,7 @@ import {
     getRemovableInsertionSpans,
     getRevisionUpdates,
     getRichTextEditPath,
+    getTableFormatPositions,
     ICommandService,
     Inject,
     Injector,
@@ -147,8 +148,16 @@ export function getDocumentRevisionContent(body: IDocumentBody, revision: IDocum
         const parts = (nested ?? getDocumentNestedInsertionContent(body)).get(revision) ?? revision.spans.map(({ start, end }) => ({ body, start, end }));
         return serializeRevisionContent([revision.kind, revision.author, revision.target, revision.properties, parts.map(({ body: source, start, end }) => source.dataStream.slice(start, end)).join('')]);
     }
-    if ((revision.kind === 'insert' || revision.kind === 'deleteTableRow' || revision.kind === 'deleteTableCell') && (revision.tableRow || revision.tableCell)) {
-        return serializeRevisionContent([revision.kind, revision.tableRow ?? revision.tableCell, revision.author, getRemovableInsertionSpans(body, revision).map(({ start, end }) => getBodySliceForTextXAction(body, start, end, false))]);
+    if ((revision.kind === 'insert' || revision.kind === 'deleteTableRow') && revision.tableRow) {
+        // Removing a sibling can make this the last row. Table delimiters and
+        // the following paragraph belong to cleanup, not to the reviewed row.
+        const anchors = new Set(revision.spans.map(({ start }) => start));
+        const rows = getTableFormatPositions(body, revision.tableRow.tableId)?.rows;
+        const content = rows?.filter(({ start }) => anchors.has(start)).map(({ start, end }) => getBodySliceForTextXAction(body, start, end, false));
+        return serializeRevisionContent([revision.kind, revision.tableRow, revision.author, content]);
+    }
+    if ((revision.kind === 'insert' || revision.kind === 'deleteTableCell') && revision.tableCell) {
+        return serializeRevisionContent([revision.kind, revision.tableCell, revision.author, getRemovableInsertionSpans(body, revision).map(({ start, end }) => getBodySliceForTextXAction(body, start, end, false))]);
     }
     if ('spans' in revision) {
         // Ordinary edits can split a revision without changing its rich content.

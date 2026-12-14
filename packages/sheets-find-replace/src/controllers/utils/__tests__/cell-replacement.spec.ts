@@ -14,9 +14,8 @@
  * limitations under the License.
  */
 
-import { CellValueType, DateSystem, regexp } from '@univerjs/core';
+import { CellValueType, regexp } from '@univerjs/core';
 import { describe, expect, it } from 'vitest';
-import type { ICellReplacementOptions } from '../cell-replacement';
 import {
     buildReplacedCellData,
     canReplaceNumericCell,
@@ -26,10 +25,7 @@ import {
     replaceCellValue,
 } from '../cell-replacement';
 import { createVisibleSpanBuffer } from '../visible-spans';
-
-function options(locale: ICellReplacementOptions['locale'] = 'en'): ICellReplacementOptions {
-    return { locale, dateSystem: DateSystem.Date1900, region: locale };
-}
+import { createOptions } from './replacement-test-utils';
 
 function getVisibleSubstrings(text: string, spanBuffer: ReturnType<typeof createVisibleSpanBuffer>): string[] {
     if (spanBuffer.count < 0) {
@@ -57,7 +53,7 @@ describe('cell replacement', () => {
 
     it('chooses among conditional, fallback and quoted percent sections of one format', () => {
         const pattern = '[>1]0"%;";[<0]0.0%;0';
-        const context = options();
+        const context = createOptions();
         const text = (v: number) => prepareCellEdit({ v }, pattern, context)?.text;
         expect(text(12)).toBe('12');
         expect(text(-0.15)).toBe('-15%');
@@ -65,7 +61,7 @@ describe('cell replacement', () => {
     });
 
     it('preserves 15 significant digits when editing existing numeric and percentage cells (Excel N1/N2)', () => {
-        const context = options();
+        const context = createOptions();
 
         // N2: 1.23456789012345 formatted as 0.00 (displays 1.23), replace "1." -> "2." => 2.23456789012345.
         const highPrecCell = { v: 1.23456789012345, t: CellValueType.NUMBER };
@@ -104,7 +100,7 @@ describe('cell replacement', () => {
     it('retains the calendar day when editing a time shown with rounded midnight seconds', () => {
         const pattern = 'yyyy-mm-dd hh:mm:ss';
         const cell = { v: 45482 + 86399.75 / 86400, t: CellValueType.NUMBER };
-        const context = options();
+        const context = createOptions();
         const edit = prepareCellEdit(cell, pattern, context)!;
         expect(edit.text).toBe('2024-07-09 00:00:00');
         const replacement = buildReplacedCellData('2024-07-09 00:00:05', cell, pattern, edit, context);
@@ -115,7 +111,7 @@ describe('cell replacement', () => {
     it('reads the clock on serial day 60 without normalizing it to March', () => {
         const pattern = 'hh:mm:ss';
         const cell = { v: 60.558689236111114, t: CellValueType.NUMBER };
-        const context = options();
+        const context = createOptions();
         const edit = prepareCellEdit(cell, pattern, context)!;
         expect(edit.text).toBe('13:24:31');
         const replacement = buildReplacedCellData('13:24:35', cell, pattern, edit, context);
@@ -123,7 +119,7 @@ describe('cell replacement', () => {
     });
 
     it('keeps elapsed time and explicit seconds fractions with a localized decimal', () => {
-        const context = options('fr');
+        const context = createOptions('fr');
         for (const [pattern, hour, serialDay] of [['[h]:mm', 30, 0], ['hh:mm:ss.000', 6, 60]] as const) {
             const cell = { v: serialDay + (hour * 3600 + 0.125) / 86400, t: CellValueType.NUMBER };
             const edit = prepareCellEdit(cell, pattern, context, true)!;
@@ -136,7 +132,7 @@ describe('cell replacement', () => {
     it('preserves the date component order chosen by the edit pattern', () => {
         const pattern = 'dd/mm/yyyy';
         const cell = { v: 45482.5, t: CellValueType.NUMBER };
-        const context = options();
+        const context = createOptions();
         const edit = prepareCellEdit(cell, pattern, context)!;
         expect(edit.text).toBe('09/07/2024');
         const replacement = buildReplacedCellData('09/07/2025', cell, pattern, edit, context);
@@ -150,7 +146,7 @@ describe('cell replacement', () => {
     ])('commits $text with its supplied or hidden time', ({ text, fraction }) => {
         const pattern = 'yyyy-mm-dd';
         const cell = { v: 45482.25, t: CellValueType.NUMBER };
-        const context = options();
+        const context = createOptions();
         const edit = prepareCellEdit(cell, pattern, context)!;
         expect(buildReplacedCellData(text, cell, pattern, edit, context)).toEqual({
             v: 45847 + fraction,
@@ -160,7 +156,7 @@ describe('cell replacement', () => {
 
     it('stores a lone equals sign as text and consumes leading apostrophe on write', () => {
         const cell = { v: 'label' };
-        const context = options();
+        const context = createOptions();
         const edit = prepareCellEdit(cell, undefined, context)!;
 
         expect(buildReplacedCellData('=', cell, undefined, edit, context)).toEqual({ v: '=', t: CellValueType.STRING });
@@ -187,7 +183,7 @@ describe('cell replacement', () => {
     it('keeps AM/PM meridiem in the editable time and handles fractional seconds with meridiem', () => {
         const cell = { v: 45482 + 48270 / 86400, t: CellValueType.NUMBER };
         const pattern = 'h:mm AM/PM';
-        const context = options();
+        const context = createOptions();
         const spans = createVisibleSpanBuffer();
         const edit = prepareCellEdit(cell, pattern, context, false, spans)!;
         expect(edit.text).toBe('1:24:30 PM');
@@ -209,7 +205,7 @@ describe('cell replacement', () => {
     });
 
     it('partitions hidden date and duration components out of visible spans', () => {
-        const context = options();
+        const context = createOptions();
         const spans = createVisibleSpanBuffer();
 
         const date = { v: 45497.5, t: CellValueType.NUMBER };
@@ -225,7 +221,7 @@ describe('cell replacement', () => {
     });
 
     it('preserves hidden milliseconds when non-second fields change in time or datetime formats', () => {
-        const context = options();
+        const context = createOptions();
         for (const [pattern, seconds, expectedDisplay] of [
             ['yyyy-mm-dd hh:mm:ss', 48270.125, '2024-07-09 13:24:30'],
             ['yyyy-mm-dd hh:mm:ss', 48270.625, '2024-07-09 13:24:31'],
@@ -261,7 +257,7 @@ describe('cell replacement', () => {
     });
 
     it('ignores Object.prototype keys when inspecting number format patterns', () => {
-        const context = options();
+        const context = createOptions();
         for (const pattern of ['constructor', 'toString', '__proto__']) {
             const cell = { v: 123, t: CellValueType.NUMBER };
             const edit = prepareCellEdit(cell, pattern, context)!;

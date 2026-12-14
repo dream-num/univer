@@ -16,39 +16,8 @@
 
 import { CellValueType, DateSystem, numfmt, regexp } from '@univerjs/core';
 import { describe, expect, it } from 'vitest';
-import type { ICellReplacementOptions } from '../cell-replacement';
-import { buildReplacedCellData, canReplaceNumericCell, prepareCellEdit, replaceCellValue } from '../cell-replacement';
-
-function createOptions(
-    locale: ICellReplacementOptions['locale'] = 'en',
-    dateSystem: DateSystem = DateSystem.Date1900
-): ICellReplacementOptions {
-    return { locale, dateSystem, region: locale };
-}
-
-/**
- * Adversarial oracle helper mirroring production Values-mode hitCell + replace:
- * verifies the displayed value actually matches `findString` via `numfmt.format`,
- * verifies `canReplaceNumericCell`, and runs real visible-span global replace.
- */
-function replaceInValuesMode(
-    serial: number,
-    pattern: string,
-    findString: string,
-    replaceString: string,
-    options: ICellReplacementOptions = createOptions(),
-    matchesTheWholeCell = false
-) {
-    const displayed = numfmt.format(pattern, serial, options);
-    const displayMatched = matchesTheWholeCell ? displayed === findString : displayed.includes(findString);
-    expect(displayMatched, `display "${displayed}" should match "${findString}" for "${pattern}"`).toBe(true);
-
-    const cell = { v: serial, t: CellValueType.NUMBER };
-    const expr = regexp.createLiteralRegExp(findString, 'gi');
-    const canReplace = canReplaceNumericCell(cell, pattern, findString, expr, matchesTheWholeCell, false, options);
-    const result = replaceCellValue(cell, pattern, findString, replaceString, expr, matchesTheWholeCell, false, options);
-    return { displayed, canReplace, result };
-}
+import { buildReplacedCellData, prepareCellEdit, replaceCellValue } from '../cell-replacement';
+import { createOptions, replaceInValuesMode } from './replacement-test-utils';
 
 describe('temporal replacement adversarial matrix', () => {
     it.each([
@@ -72,83 +41,39 @@ describe('temporal replacement adversarial matrix', () => {
         expect(numfmt.format('yyyy-mm-dd hh:mm', result!.v as number)).toBe('2034-07-09 12:00');
     });
 
-    it('preserves hidden century in compound yy formats (yy-mm-dd and dd/mm/yy)', () => {
-        const ymd = replaceInValuesMode(45482.5, 'yy-mm-dd', '24', '34');
-        expect(ymd.canReplace).toBe(true);
-        expect(ymd.result).toEqual({ v: 49134.5, t: CellValueType.NUMBER });
-
-        const dmy = replaceInValuesMode(45482.5, 'dd/mm/yy', '24', '34');
-        expect(dmy.canReplace).toBe(true);
-        expect(dmy.result).toEqual({ v: 49134.5, t: CellValueType.NUMBER });
-
-        // Replacing a 2-digit yy display with a full 4-digit year ("24" -> "2025") strips the hidden century
-        // instead of producing "202025/07/09".
-        for (const pattern of ['yy', 'yy-mm-dd', 'dd/mm/yy']) {
-            const expanded = replaceInValuesMode(45482.5, pattern, '24', '2025');
-            expect(expanded.canReplace).toBe(true);
-            expect(expanded.result).toEqual({ v: 45847.5, t: CellValueType.NUMBER });
-            expect(numfmt.format('yyyy-mm-dd', expanded.result!.v as number)).toBe('2025-07-09');
-        }
+    it.each(['yy-mm-dd', 'dd/mm/yy'])('keeps the century on a two-digit edit in %s', (pattern) => {
+        const { canReplace, result } = replaceInValuesMode(45482.5, pattern, '24', '34');
+        expect(canReplace).toBe(true);
+        expect(result).toEqual({ v: 49134.5, t: CellValueType.NUMBER });
     });
 
-    it('limits fractional-second replacement to displayed digits and preserves hidden milliseconds', () => {
-        // 01:00:12.121 formatted as hh:mm:ss.0 displays "01:00:12.1".
-        const serial = (3600 + 12.121) / 86400;
-        const { canReplace, result } = replaceInValuesMode(serial, 'hh:mm:ss.0', '12', '13');
+    it.each(['yy', 'yy-mm-dd', 'dd/mm/yy'])('accepts a complete replacement year in %s', (pattern) => {
+        const { canReplace, result } = replaceInValuesMode(45482.5, pattern, '24', '2025');
+        expect(canReplace).toBe(true);
+        expect(result).toEqual({ v: 45847.5, t: CellValueType.NUMBER });
+        expect(numfmt.format('yyyy-mm-dd', result!.v as number)).toBe('2025-07-09');
+    });
+
+    // Editing only seconds keeps the hidden tail. Explicitly replacing the displayed
+    // fraction, including a match that spans both fields, supplies a new fraction.
+    it.each([
+        { pattern: 'hh:mm:ss.0', seconds: 3612.121, find: '12', replacement: '13', expected: 3613.121 },
+        { pattern: 'hh:mm:ss.0', seconds: 3612.121, find: '.1', replacement: '.5', expected: 3612.5 },
+        { pattern: 'hh:mm:ss.0', seconds: 3612.121, find: '12.1', replacement: '13.1', expected: 3613.1 },
+        { pattern: 'hh:mm:ss.0', seconds: 3612.121, find: '01:00:12.1', replacement: '02:00:13.1', expected: 7213.1, whole: true },
+        { pattern: 'hh:mm:ss', seconds: 3612.121, find: '12', replacement: '13', expected: 3613.121 },
+        { pattern: 'hh:mm:ss', seconds: 3611.6, find: '01', replacement: '02', expected: 7211.6 },
+        { pattern: 'hh:mm:ss', seconds: 3611.6, find: '12', replacement: '13', expected: 3613 },
+        { pattern: 'yyyy-mm-dd hh:mm:ss.0', day: 45482, seconds: 3612.121, find: '12', replacement: '13', expected: 3613.121 },
+        { pattern: 'yyyy-mm-dd hh:mm:ss.0', day: 45482, seconds: 3612.121, find: '.1', replacement: '.5', expected: 3612.5 },
+        { pattern: 'hh:mm:ss.0', seconds: 3612.16, find: '12', replacement: '13', expected: 3613.16 },
+        { pattern: 'hh:mm:ss.0', seconds: 3612.16, find: '.2', replacement: '.5', expected: 3612.5 },
+    ])('edits $find in $pattern at $seconds seconds', ({ pattern, day = 0, seconds, find, replacement, expected, whole }) => {
+        const serial = day + seconds / 86400;
+        const { canReplace, result } = replaceInValuesMode(serial, pattern, find, replacement, createOptions(), whole);
         expect(canReplace).toBe(true);
         expect(result?.t).toBe(CellValueType.NUMBER);
-        // Stored time must become 01:00:13.121, NOT 01:00:13.131.
-        expect((result!.v as number) * 86400).toBeCloseTo(3613.121, 6);
-
-        // Option A: explicitly replacing visible fractional digit (.1 -> .5) drops old hidden tail (21).
-        const fracEdit = replaceInValuesMode(serial, 'hh:mm:ss.0', '.1', '.5');
-        expect(fracEdit.canReplace).toBe(true);
-        expect(fracEdit.result?.t).toBe(CellValueType.NUMBER);
-        expect((fracEdit.result!.v as number) * 86400).toBeCloseTo(3612.5, 6);
-
-        // Cross-field replacement touching the visible fraction (12.1 -> 13.1, non-whole-cell)
-        // drops old hidden tail even when the numeric tenth digit stayed `.1`.
-        const crossFieldEdit = replaceInValuesMode(serial, 'hh:mm:ss.0', '12.1', '13.1');
-        expect(crossFieldEdit.canReplace).toBe(true);
-        expect((crossFieldEdit.result!.v as number) * 86400).toBeCloseTo(3613.1, 6);
-
-        // Whole-cell replacement touches FRACTION and commits the exact new literal without old hidden ms.
-        const wholeEdit = replaceInValuesMode(serial, 'hh:mm:ss.0', '01:00:12.1', '02:00:13.1', createOptions(), true);
-        expect(wholeEdit.canReplace).toBe(true);
-        expect((wholeEdit.result!.v as number) * 86400).toBeCloseTo(7213.1, 6);
-
-        // Unfractionated hh:mm:ss preserves hidden milliseconds (< 500ms) when replacing displayed seconds,
-        // consistent with [h]:mm:ss.
-        const hiddenMsEdit = replaceInValuesMode(serial, 'hh:mm:ss', '12', '13');
-        expect(hiddenMsEdit.canReplace).toBe(true);
-        expect((hiddenMsEdit.result!.v as number) * 86400).toBeCloseTo(3613.121, 6);
-
-        // Unfractionated hh:mm:ss with rounded carry (>= 500ms): hour edit keeps .600, second edit drops carry.
-        const roundedSerial = (3600 + 11.6) / 86400;
-        const roundedHourEdit = replaceInValuesMode(roundedSerial, 'hh:mm:ss', '01', '02');
-        expect(roundedHourEdit.canReplace).toBe(true);
-        expect((roundedHourEdit.result!.v as number) * 86400).toBeCloseTo(7211.6, 6);
-        const roundedSecEdit = replaceInValuesMode(roundedSerial, 'hh:mm:ss', '12', '13');
-        expect(roundedSecEdit.canReplace).toBe(true);
-        expect((roundedSecEdit.result!.v as number) * 86400).toBeCloseTo(3613, 6);
-
-        // Datetime with fractional seconds also preserves hidden tail on second edit and drops on fraction edit.
-        const dtSerial = 45482 + (3600 + 12.121) / 86400;
-        const dtSec = replaceInValuesMode(dtSerial, 'yyyy-mm-dd hh:mm:ss.0', '12', '13');
-        expect((dtSec.result!.v as number - 45482) * 86400).toBeCloseTo(3613.121, 6);
-        const dtFrac = replaceInValuesMode(dtSerial, 'yyyy-mm-dd hh:mm:ss.0', '.1', '.5');
-        expect((dtFrac.result!.v as number - 45482) * 86400).toBeCloseTo(3612.5, 6);
-    });
-
-    it('handles rounded display fractional seconds (.160 displayed as .2 under hh:mm:ss.0)', () => {
-        const serial = (3600 + 12.16) / 86400;
-        const secEdit = replaceInValuesMode(serial, 'hh:mm:ss.0', '12', '13');
-        expect(secEdit.canReplace).toBe(true);
-        expect((secEdit.result!.v as number) * 86400).toBeCloseTo(3613.16, 6);
-
-        const fracEdit = replaceInValuesMode(serial, 'hh:mm:ss.0', '.2', '.5');
-        expect(fracEdit.canReplace).toBe(true);
-        expect((fracEdit.result!.v as number) * 86400).toBeCloseTo(3612.5, 6);
+        expect(((result!.v as number) - day) * 86400).toBeCloseTo(expected, 6);
     });
 
     it('strips synthetic leading zeros when single-digit unpadded date/time fields expand to two digits', () => {

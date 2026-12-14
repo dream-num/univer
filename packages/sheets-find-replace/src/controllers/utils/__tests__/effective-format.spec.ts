@@ -14,7 +14,7 @@
  * limitations under the License.
  */
 
-import type { IWorkbookData, Workbook } from '@univerjs/core';
+import type { ICellData, IWorkbookData, Workbook } from '@univerjs/core';
 import {
     CellValueType,
     InterceptorEffectEnum,
@@ -31,11 +31,12 @@ import {
     UniverSheetsPlugin,
 } from '@univerjs/sheets';
 import { SheetsNumfmtCellContentController, UniverSheetsNumfmtPlugin } from '@univerjs/sheets-numfmt';
-import { afterEach, describe, expect, it } from 'vitest';
+import { describe, expect, it, onTestFinished } from 'vitest';
 import { getEffectiveNumberFormat } from '../effective-format';
 
-function createHost(cellData: Record<number, Record<number, Record<string, unknown>>>) {
+function createHost(cellData: Record<number, Record<number, ICellData>>) {
     const univer = new Univer();
+    onTestFinished(() => univer.dispose());
     univer.registerPlugin(UniverSheetsPlugin);
     univer.registerPlugin(UniverSheetsNumfmtPlugin);
 
@@ -52,7 +53,7 @@ function createHost(cellData: Record<number, Record<number, Record<string, unkno
                 name: 'Sheet1',
                 rowCount: 10,
                 columnCount: 10,
-                cellData: cellData as IWorkbookData['sheets']['sheet1']['cellData'],
+                cellData,
             },
         },
     };
@@ -64,22 +65,21 @@ function createHost(cellData: Record<number, Record<number, Record<string, unkno
     const interceptorService = injector.get(SheetInterceptorService);
     injector.get(IUniverInstanceService).focusUnit('test-wb');
 
-    return { univer, workbook, worksheet, numfmtService, numfmtController, interceptorService };
+    function readFormat(column: number) {
+        const raw = worksheet.getCellRaw(0, column)!;
+        const displayed = worksheet.getCell(0, column)!;
+        const pattern = getEffectiveNumberFormat(workbook, worksheet, numfmtService, 0, column, raw, displayed, numfmtController);
+        return { value: displayed.v, pattern };
+    }
+
+    return { worksheet, interceptorService, readFormat };
 }
 
 describe('getEffectiveNumberFormat', () => {
-    let activeUniver: Univer | null = null;
-
-    afterEach(() => {
-        activeUniver?.dispose();
-        activeUniver = null;
-    });
-
     it('retains the display-stage format when a post-format interceptor replaces the cell style', () => {
-        const { univer, workbook, worksheet, numfmtService, numfmtController, interceptorService } = createHost({
+        const { interceptorService, readFormat } = createHost({
             0: { 0: { v: 45482.5, t: CellValueType.NUMBER, s: { n: { pattern: 'yyyy' } } } },
         });
-        activeUniver = univer;
 
         // Post-format style interceptor (runs after NUMFMT) replaces cell.s with a non-date style.
         interceptorService.intercept(INTERCEPTOR_POINT.CELL_CONTENT, {
@@ -88,19 +88,13 @@ describe('getEffectiveNumberFormat', () => {
             handler: (cell, _location, next) => next({ ...cell, s: { bg: { rgb: '#ffeeaa' } } }),
         });
 
-        const displayed = worksheet.getCell(0, 0)!;
-        const raw = worksheet.getCellRaw(0, 0)!;
-        expect(displayed.v).toBe('2024');
-        expect(
-            getEffectiveNumberFormat(workbook, worksheet, numfmtService, 0, 0, raw, displayed, numfmtController)
-        ).toBe('yyyy');
+        expect(readFormat(0)).toEqual({ value: '2024', pattern: 'yyyy' });
     });
 
     it('retains a format supplied by a pre-format interceptor even when a post-format interceptor mutates style', () => {
-        const { univer, workbook, worksheet, numfmtService, numfmtController, interceptorService } = createHost({
+        const { interceptorService, readFormat } = createHost({
             0: { 0: { v: 45482.5, t: CellValueType.NUMBER } },
         });
-        activeUniver = univer;
 
         // Pre-format style interceptor supplies yyyy so NUMFMT formats the cell as "2024".
         interceptorService.intercept(INTERCEPTOR_POINT.CELL_CONTENT, {
@@ -116,23 +110,17 @@ describe('getEffectiveNumberFormat', () => {
             handler: (cell, _location, next) => next({ ...cell, s: { cl: { rgb: '#ff0000' } } }),
         });
 
-        const displayed = worksheet.getCell(0, 0)!;
-        const raw = worksheet.getCellRaw(0, 0)!;
-        expect(displayed.v).toBe('2024');
-        expect(
-            getEffectiveNumberFormat(workbook, worksheet, numfmtService, 0, 0, raw, displayed, numfmtController)
-        ).toBe('yyyy');
+        expect(readFormat(0)).toEqual({ value: '2024', pattern: 'yyyy' });
     });
 
     it('honors explicit s.n = null clears over table themeStyle and row-inherited text formats', () => {
-        const { univer, workbook, worksheet, numfmtService, numfmtController, interceptorService } = createHost({
+        const { worksheet, interceptorService, readFormat } = createHost({
             0: {
                 0: { v: 'label' },
                 1: { v: 'label', s: { n: null } },
                 2: { v: 9, t: CellValueType.NUMBER, s: { n: null } },
             },
         });
-        activeUniver = univer;
 
         worksheet.setRowStyle(0, { n: { pattern: '@' } });
         interceptorService.intercept(INTERCEPTOR_POINT.CELL_CONTENT, {
@@ -142,41 +130,8 @@ describe('getEffectiveNumberFormat', () => {
             ),
         });
 
-        expect(
-            getEffectiveNumberFormat(
-                workbook,
-                worksheet,
-                numfmtService,
-                0,
-                0,
-                worksheet.getCellRaw(0, 0)!,
-                worksheet.getCell(0, 0)!,
-                numfmtController
-            )
-        ).toBe('@');
-        expect(
-            getEffectiveNumberFormat(
-                workbook,
-                worksheet,
-                numfmtService,
-                0,
-                1,
-                worksheet.getCellRaw(0, 1)!,
-                worksheet.getCell(0, 1)!,
-                numfmtController
-            )
-        ).toBeUndefined();
-        expect(
-            getEffectiveNumberFormat(
-                workbook,
-                worksheet,
-                numfmtService,
-                0,
-                2,
-                worksheet.getCellRaw(0, 2)!,
-                worksheet.getCell(0, 2)!,
-                numfmtController
-            )
-        ).toBeUndefined();
+        expect(readFormat(0).pattern).toBe('@');
+        expect(readFormat(1).pattern).toBeUndefined();
+        expect(readFormat(2).pattern).toBeUndefined();
     });
 });

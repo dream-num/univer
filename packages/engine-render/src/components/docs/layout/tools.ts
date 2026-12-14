@@ -21,11 +21,14 @@ import type {
     IDocDrawingBase,
     IDocStyles,
     IDocumentBody,
+    IDocumentData,
     IDocumentStyle,
     INumberUnit,
     IObjectPositionH,
     IObjectPositionV,
+    IParagraph,
     IParagraphBorder,
+    IParagraphStyle,
     Nullable,
     PositionedObjectLayoutType,
 } from '@univerjs/core';
@@ -104,7 +107,7 @@ import {
     hasDocsTableHorizontalViewport,
 } from '../table-render-viewport';
 import { updateInlineDrawingPosition } from './block/paragraph/layout-ruler';
-import { getGlyphGroupFontBoundingBox } from './model/glyph';
+import { getGlyphGroupFontBoundingBox, internLayoutGlyphStyle } from './model/glyph';
 import { getCustomDecorationStyle } from './style/custom-decoration';
 import { getCustomRangeStyle } from './style/custom-range';
 
@@ -1658,14 +1661,22 @@ export function getPositionHorizon(
     }
 }
 
+export interface IStoryPageVerticalGeometry {
+    pageHeight: number;
+    marginTop: number;
+    marginBottom: number;
+    storyOriginTop: number;
+}
+
 export function getPositionVertical(
     positionV: IObjectPositionV,
-    page: IDocumentSkeletonPage,
+    page: Pick<IDocumentSkeletonPage, 'pageHeight' | 'marginTop' | 'marginBottom'>,
     lineTop: number,
     lineHeight: number,
     objectHeight: number,
     blockAnchorTop?: number,
-    isPageBreak: boolean = false
+    isPageBreak: boolean = false,
+    storyPage?: IStoryPageVerticalGeometry
 ) {
     const { relativeFrom, align, posOffset, percent } = positionV;
 
@@ -1683,7 +1694,20 @@ export function getPositionVertical(
         } else if (relativeFrom === ObjectRelativeFromV.TOP_MARGIN) {
             // TODO
         } else if (relativeFrom === ObjectRelativeFromV.MARGIN) {
-            // TODO
+            const { pageHeight, marginTop = 0, marginBottom = 0 } = storyPage ?? page;
+            const topAlignedTop = storyPage ? marginTop - storyPage.storyOriginTop : 0;
+            // An auto-height cell or pageless area has no lower edge during measurement.
+            if (!Number.isFinite(pageHeight)) {
+                return topAlignedTop;
+            }
+            const availableHeight = pageHeight - marginTop - marginBottom - objectHeight;
+            if (align === AlignTypeV.BOTTOM) {
+                return topAlignedTop + availableHeight;
+            }
+            if (align === AlignTypeV.CENTER) {
+                return topAlignedTop + availableHeight / 2;
+            }
+            return topAlignedTop;
         } else if (relativeFrom === ObjectRelativeFromV.BOTTOM_MARGIN) {
             // TODO
         } else if (relativeFrom === ObjectRelativeFromV.INSIDE_MARGIN) {
@@ -1692,6 +1716,9 @@ export function getPositionVertical(
             // TODO
         } else if (relativeFrom === ObjectRelativeFromV.PAGE) {
             const { pageHeight } = page;
+            if (!Number.isFinite(pageHeight)) {
+                return 0;
+            }
             let absoluteTop = 0;
             if (align === AlignTypeV.BOTTOM) {
                 absoluteTop = pageHeight - objectHeight;
@@ -1766,6 +1793,7 @@ export function getGlyphGroupWidth(divide: IDocumentSkeletonDivide, excludeTrail
 }
 
 interface IFontCreateConfig {
+    glyphStylePool?: ISectionBreakConfig['glyphStylePool'];
     stackedText?: boolean;
     documentCompatibilityPolicy?: IDocumentCompatibilityPolicy;
     fontStyle: IDocumentSkeletonFontStyle;
@@ -1852,6 +1880,18 @@ function isTocHyperlinkCharacterStyle(
             field.startIndex < link.startIndex && link.endIndex <= field.endIndex));
 }
 
+export function getLayoutBaseParagraphStyle(
+    section: ISectionBreakConfig,
+    snapshot: IDocumentData,
+    paragraph: Pick<IParagraph, 'paragraphStyle' | 'styleId'>
+): Readonly<IParagraphStyle> {
+    return section.getBaseParagraphStyle?.(snapshot, paragraph) ??
+        resolveDocumentParagraphStyle(snapshot.documentStyle, paragraph.paragraphStyle, {
+            styles: snapshot.styles,
+            paragraphStyleId: paragraph.styleId,
+        });
+}
+
 export function getFontCreateConfig(
     index: number,
     viewModel: DocumentViewModel,
@@ -1909,7 +1949,7 @@ export function getFontCreateConfig(
 
     const bullet = resolveDocumentParagraphBullet(snapshot ?? {}, paragraph);
     const paragraphStyle = snapshot
-        ? resolveDocumentParagraphStyle(snapshot.documentStyle, paragraph.paragraphStyle, { styles: snapshot.styles, paragraphStyleId: paragraph.styleId })
+        ? getLayoutBaseParagraphStyle(sectionBreakConfig, snapshot, paragraph)
         : paragraph.paragraphStyle ?? {};
     const { snapToGrid = BooleanNumber.TRUE, namedStyleType, textStyle: paragraphTextStyle } = paragraphStyle;
     const bulletTextStyle = bullet ? getBulletParagraphTextStyle(bullet, viewModel) : null;
@@ -1956,10 +1996,12 @@ export function getFontCreateConfig(
 
     const pageWidth = pageSize.width || Number.POSITIVE_INFINITY - marginLeft - marginRight;
 
+    const glyphStylePool = sectionBreakConfig.glyphStylePool;
     const result = {
-        fontStyle,
+        glyphStylePool,
+        fontStyle: internLayoutGlyphStyle(glyphStylePool?.fontStyles, fontStyle),
         stackedText: renderConfig.stackedText,
-        textStyle: mixTextStyle,
+        textStyle: internLayoutGlyphStyle(glyphStylePool?.textStyles, mixTextStyle),
         eastAsiaFontScheme: sectionBreakConfig.eastAsiaFontScheme,
         balanceSingleByteDoubleByteWidth: sectionBreakConfig.balanceSingleByteDoubleByteWidth,
         charSpace,
@@ -2105,6 +2147,8 @@ export interface IHeaderFooterFieldPageNumber {
 }
 
 export interface ILayoutContext {
+    /** Physical margins for floating drawings in the current header or footer story. */
+    storyPageVerticalGeometry?: IStoryPageVerticalGeometry;
     headerFooterReferenceResolver?: DocumentHeaderFooterReferenceResolver;
     headerFooterReferenceBodies?: Map<string, IDocumentBody>;
     headerFooterReferenceCandidates?: Set<string>;
@@ -2159,6 +2203,9 @@ export interface ILayoutContext {
         floatObject: IFloatObject;
     }>;
     paragraphConfigCache: Map<string, Map<number, IParagraphConfig>>;
+    paragraphConfigCheckpoint?: Map<string, Map<number, IParagraphConfig | undefined>>;
+    glyphStylePool?: ISectionBreakConfig['glyphStylePool'];
+    getBaseParagraphStyle?: ISectionBreakConfig['getBaseParagraphStyle'];
     sectionBreakConfigCache: Map<number, ISectionBreakConfig>;
     paragraphsOpenNewPage: Set<number>;
     paginationMetrics?: IDocumentPaginationMetrics;
@@ -2363,6 +2410,8 @@ export function prepareSectionBreakConfig(ctx: ILayoutContext, nodeIndex: number
     }
 
     const sectionBreakConfig: ISectionBreakConfig = {
+        getBaseParagraphStyle: ctx.getBaseParagraphStyle,
+        glyphStylePool: ctx.glyphStylePool,
         sectionId,
         fontFamilyFallbacks: documentStyle.fontFamilyFallbacks,
         fontFamilyClasses: documentStyle.fontFamilyClasses,

@@ -21,6 +21,7 @@ import { SheetExtension, SpreadsheetExtensionRegistry } from '@univerjs/engine-r
 import { drawCanvasIcon } from '@univerjs/icons-svg';
 import type { IConditionalFormattingIcon } from '../models/icon-map';
 import type { IConditionalFormattingRenderRangeResolver, IIconSetCellData } from './type';
+import { DEFAULT_PADDING, DEFAULT_WIDTH } from '../base/const';
 import { conditionalFormattingIcons } from '../models/icon-map';
 import { ConditionalFormattingRasterCache } from './conditional-formatting-raster-cache';
 import { resolveRenderRanges } from './resolve-render-ranges';
@@ -30,8 +31,6 @@ const canvasIcons = new Map<string, IConditionalFormattingIcon>(Object.entries(c
     icons.map((icon, index) => [`${type}_${index}`, icon] as const)));
 
 const EXTENSION_Z_INDEX = 35;
-export const DEFAULT_WIDTH = 15;
-export const DEFAULT_PADDING = 2;
 
 const stringifyRange = (range: IRange) => {
     const { startRow, endRow, startColumn, endColumn } = range;

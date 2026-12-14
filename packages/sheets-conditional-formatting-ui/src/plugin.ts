@@ -45,12 +45,8 @@ import { AddTimePeriodCfCommand } from './commands/commands/add-time-period-cf.c
 import { AddUniqueValuesCfCommand } from './commands/commands/add-unique-values-cf.command';
 import { OpenConditionalFormattingOperator } from './commands/operations/open-conditional-formatting-panel';
 import { defaultPluginConfig, SHEETS_CONDITIONAL_FORMATTING_UI_PLUGIN_CONFIG_KEY } from './config/config';
-import { ConditionalFormattingFormulaRefRangeController } from './controllers/cf-formula-ref-range.controller';
-import { ConditionalFormattingAutoFillController } from './controllers/cf.auto-fill.controller';
-import { ConditionalFormattingClearController } from './controllers/cf.clear.controller';
 import { ConditionalFormattingCopyPasteController } from './controllers/cf.copy-paste.controller';
 import { ConditionalFormattingEditorController } from './controllers/cf.editor.controller';
-import { ConditionalFormattingI18nController } from './controllers/cf.i18n.controller';
 import { ConditionalFormattingPainterController } from './controllers/cf.painter.controller';
 import { ConditionalFormattingPanelController } from './controllers/cf.panel.controller';
 import { SheetsCfRenderController } from './controllers/cf.render.controller';
@@ -99,20 +95,15 @@ export class UniverSheetsConditionalFormattingUIPlugin extends Plugin {
         registerDependencies(this._injector, [
             [SheetsCfRenderController],
             [ConditionalFormattingCopyPasteController],
-            [ConditionalFormattingAutoFillController],
             [ConditionalFormattingPanelController],
             [ConditionalFormattingMenuController],
-            [ConditionalFormattingI18nController],
             [ConditionalFormattingEditorController],
-            [ConditionalFormattingClearController],
             [ConditionalFormattingPainterController],
             [ConditionalFormattingViewportController],
-            [ConditionalFormattingFormulaRefRangeController],
         ]);
 
         touchDependencies(this._injector, [
             [SheetsCfRenderController],
-            [ConditionalFormattingFormulaRefRangeController],
         ]);
     }
 
@@ -125,11 +116,8 @@ export class UniverSheetsConditionalFormattingUIPlugin extends Plugin {
 
     override onRendered(): void {
         touchDependencies(this._injector, [
-            [ConditionalFormattingAutoFillController],
-            [ConditionalFormattingClearController],
             [ConditionalFormattingCopyPasteController],
             [ConditionalFormattingEditorController],
-            [ConditionalFormattingI18nController],
             [ConditionalFormattingPainterController],
             [ConditionalFormattingViewportController],
         ]);

@@ -39,7 +39,7 @@ import {
     UpdateSheetDataValidationSettingCommand,
 } from '@univerjs/sheets-data-validation';
 import { FRange } from '@univerjs/sheets/facade';
-import { FDataValidationBuilder } from './f-data-validation-builder';
+import { copyValidationRule, FDataValidationBuilder } from './f-data-validation-builder';
 
 /**
  * @hideconstructor
@@ -170,7 +170,7 @@ export class FDataValidation {
      * ```
      */
     copy(): FDataValidationBuilder {
-        return new FDataValidationBuilder(this.rule);
+        return new FDataValidationBuilder(copyValidationRule(this.rule, this.getUnitId()));
     }
 
     /**

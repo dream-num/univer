@@ -54,6 +54,7 @@ import { DocumentSkeleton } from '../../../doc-skeleton';
 import { Lang } from '../../../hyphenation/lang';
 import { BreakPointType } from '../../../line-breaker/break';
 import { createSkeletonCustomBlockGlyph } from '../../../model/glyph';
+import { createSkeletonSection } from '../../../model/section';
 import { FontCache } from '../../../shaping-engine/font-cache';
 import { clearFontCreateConfigCache, updateBlockIndex, updateInlineDrawingCoordsAndBorder } from '../../../tools';
 import { createTableSkeleton } from '../../table';
@@ -1092,11 +1093,39 @@ describe('layout-ruler', () => {
         expect(alignment === TabStopAlignment.END ? end : (start + end) / 2).toBeCloseTo(offset);
     });
 
+    it.each(['ABCDEF', '123456'])('moves an overflowing end tab with its first token %s and realigns it on the next line', (token) => {
+        const prefix = 'ax'.repeat(24);
+        const content = `${prefix}\t${token}`;
+        const { ctx, viewModel, paragraphNode, sectionBreakConfig, curPage } = createParagraphLayoutTestBed(content, {
+            documentStyle: {
+                documentFlavor: DocumentFlavor.TRADITIONAL,
+                compatibilitySettings: { compatibilityMode: '15' },
+                pageSize: { width: 400, height: 800 },
+                marginLeft: 0,
+                marginRight: 0,
+                defaultTabStop: 5,
+                textStyle: { fs: 11 },
+            },
+            body: {
+                paragraphs: [{ startIndex: content.length, paragraphStyle: {
+                    tabStops: [{ offset: 395, alignment: TabStopAlignment.END }],
+                } }],
+            },
+        });
+        const shaped = shaping(ctx, paragraphNode.content!, viewModel, paragraphNode, sectionBreakConfig);
+        const pages = lineBreaking(ctx, viewModel, shaped, curPage, paragraphNode, sectionBreakConfig, null);
+        const lines = pages.flatMap((page) => page.sections.flatMap((section) => section.columns.flatMap((column) => column.lines)));
+        const lineGlyphs = lines.map((line) => line.divides.flatMap((divide) => divide.glyphGroup));
+        expect(lineGlyphs.map((glyphs) => glyphs.map((glyph) => glyph.content).join('').replace(/\r$/, ''))).toEqual([prefix, `\t${token}`]);
+        const lastLetter = lineGlyphs[1].findLast((glyph) => glyph.content.trim().length > 0)!;
+        expect(lastLetter.left + lastLetter.width).toBeCloseTo(395);
+    });
+
     it.each([
         { mode: '14', count: 49, offset: 400, suffix: '93', ends: ['93'] },
         { mode: '15', count: 49, offset: 400, suffix: '93', ends: ['b', '93'] },
         { mode: '15', count: 44, offset: 384, suffix: '93, 94', ends: ['93,', '94'] },
-    ])('matches Word numeric end-tab wrapping in compatibility mode $mode ($suffix)', ({ mode, count, offset, suffix, ends }) => {
+    ])('matches Word end-tab wrapping in compatibility mode $mode ($suffix)', ({ mode, count, offset, suffix, ends }) => {
         const content = `${'ax'.repeat(Math.floor(count / 2))}${count % 2 ? 'b' : ''}\t${suffix}`;
         const { ctx, viewModel, paragraphNode, sectionBreakConfig, curPage } = createParagraphLayoutTestBed(content, {
             documentStyle: {
@@ -1119,6 +1148,147 @@ describe('layout-ruler', () => {
         expect(lines).toHaveLength(ends.length);
         const text = lines.map((line) => line.divides.flatMap((divide) => divide.glyphGroup.map((glyph) => glyph.content)).join('').trim());
         expect(text.map((value, index) => value.endsWith(ends[index]))).toEqual(ends.map(() => true));
+    });
+
+    it.each([260, 300])('keeps ordinary text on one line when it cannot right-align at the %s px tab stop', (offset) => {
+        const content = 'Exhibit\tA sample paragraph with a label and several words';
+        const { ctx, viewModel, paragraphNode, sectionBreakConfig, curPage } = createParagraphLayoutTestBed(content, {
+            documentStyle: {
+                documentFlavor: DocumentFlavor.TRADITIONAL,
+                compatibilitySettings: { compatibilityMode: '15' },
+                pageSize: { width: 520, height: 800 },
+                marginLeft: 20,
+                marginRight: 20,
+                textStyle: { fs: 11 },
+            },
+            body: {
+                paragraphs: [{ startIndex: content.length, paragraphStyle: {
+                    tabStops: [{ offset, alignment: TabStopAlignment.END }],
+                } }],
+            },
+        });
+        const shaped = shaping(ctx, paragraphNode.content!, viewModel, paragraphNode, sectionBreakConfig);
+        const pages = lineBreaking(ctx, viewModel, shaped, curPage, paragraphNode, sectionBreakConfig, null);
+        const lines = pages.flatMap((page) => page.sections.flatMap((section) => section.columns.flatMap((column) => column.lines)));
+        expect(lines).toHaveLength(1);
+        const glyphs = lines[0].divides.flatMap((divide) => divide.glyphGroup);
+        expect(glyphs.map((glyph) => glyph.content).join('').trimEnd()).toBe(content);
+        expect(glyphs.find((glyph) => glyph.glyphType === GlyphType.TAB)?.width).toBe(0);
+    });
+
+    it('lays out wrapping alignment tabs without Array.prototype.findLastIndex', () => {
+        const descriptor = Object.getOwnPropertyDescriptor(Array.prototype, 'findLastIndex');
+        try {
+            delete (Array.prototype as { findLastIndex?: unknown }).findLastIndex;
+            const content = 'Prefix\tFirst Second Third Fourth Fifth';
+            const { ctx, viewModel, paragraphNode, sectionBreakConfig, curPage } = createParagraphLayoutTestBed(content, {
+                documentStyle: {
+                    documentFlavor: DocumentFlavor.TRADITIONAL,
+                    compatibilitySettings: { compatibilityMode: '15' },
+                    pageSize: { width: 200, height: 400 },
+                    marginLeft: 20,
+                    marginRight: 20,
+                    textStyle: { fs: 11 },
+                },
+                body: {
+                    paragraphs: [{ startIndex: content.length, paragraphStyle: {
+                        tabStops: [{ offset: 160, alignment: TabStopAlignment.END }],
+                    } }],
+                },
+            });
+            const shaped = shaping(ctx, paragraphNode.content!, viewModel, paragraphNode, sectionBreakConfig);
+            const pages = lineBreaking(ctx, viewModel, shaped, curPage, paragraphNode, sectionBreakConfig, null);
+            const lines = pages.flatMap((page) => page.sections.flatMap((section) => section.columns.flatMap((column) => column.lines)));
+            expect(lines.length).toBeGreaterThan(1);
+        } finally {
+            if (descriptor) {
+                Reflect.defineProperty(Array.prototype, 'findLastIndex', descriptor);
+            }
+        }
+    });
+
+    it('keeps line glyphs monotonic and within column bounds when an unbreakable word follows an end tab', () => {
+        const content = 'A\thttps://ex-verylongsegmentexceedingwidth1234567890';
+        const { ctx, viewModel, paragraphNode, sectionBreakConfig, curPage } = createParagraphLayoutTestBed(content, {
+            documentStyle: {
+                documentFlavor: DocumentFlavor.TRADITIONAL,
+                compatibilitySettings: { compatibilityMode: '15' },
+                autoHyphenation: BooleanNumber.FALSE,
+                pageSize: { width: 240, height: 400 },
+                marginLeft: 20,
+                marginRight: 20,
+                textStyle: { fs: 11 },
+            },
+            body: {
+                paragraphs: [{ startIndex: content.length, paragraphStyle: {
+                    tabStops: [{ offset: 200, alignment: TabStopAlignment.END }],
+                } }],
+            },
+        });
+        const shaped = shaping(ctx, paragraphNode.content!, viewModel, paragraphNode, sectionBreakConfig);
+        const pages = lineBreaking(ctx, viewModel, shaped, curPage, paragraphNode, sectionBreakConfig, null);
+        const lines = pages.flatMap((page) => page.sections.flatMap((section) => section.columns.flatMap((column) => column.lines)));
+        expect(lines.length).toBeGreaterThan(1);
+        const firstLineGlyphs = lines[0].divides.flatMap((divide) => divide.glyphGroup);
+        for (let index = 0; index < firstLineGlyphs.length; index++) {
+            const glyph = firstLineGlyphs[index];
+            expect(glyph.left + glyph.width).toBeLessThanOrEqual(200.01);
+            if (index > 0) {
+                const prev = firstLineGlyphs[index - 1];
+                expect(glyph.left).toBeGreaterThanOrEqual(prev.left + prev.width - 0.01);
+            }
+        }
+    });
+
+    it.each([160, 200])('clamps a CENTER tab stop at or past the column right edge (%s)', (offset) => {
+        const content = 'AA\tBBBBBBBBBB';
+        const { ctx, viewModel, paragraphNode, sectionBreakConfig, curPage } = createParagraphLayoutTestBed(content, {
+            documentStyle: {
+                documentFlavor: DocumentFlavor.TRADITIONAL,
+                pageSize: { width: 200, height: 400 },
+                marginLeft: 20,
+                marginRight: 20,
+                textStyle: { fs: 11 },
+            },
+            body: {
+                paragraphs: [{ startIndex: content.length, paragraphStyle: {
+                    tabStops: [{ offset, alignment: TabStopAlignment.CENTER }],
+                } }],
+            },
+        });
+        const shaped = shaping(ctx, paragraphNode.content!, viewModel, paragraphNode, sectionBreakConfig);
+        const pages = lineBreaking(ctx, viewModel, shaped, curPage, paragraphNode, sectionBreakConfig, null);
+        const lines = pages.flatMap((page) => page.sections.flatMap((section) => section.columns.flatMap((column) => column.lines)));
+        expect(lines).toHaveLength(1);
+        const visibleGlyphs = lines[0].divides.flatMap((divide) => divide.glyphGroup).filter((glyph) => glyph.content.trim().length > 0);
+        const lastVisible = visibleGlyphs[visibleGlyphs.length - 1];
+        expect(lastVisible.left + lastVisible.width).toBeCloseTo(160, 1);
+    });
+
+    it('does not emit a blank tab-only line for an oversized word after an end tab', () => {
+        const content = 'AA\tSupercalifragilisticexpialidocious';
+        const { ctx, viewModel, paragraphNode, sectionBreakConfig, curPage } = createParagraphLayoutTestBed(content, {
+            documentStyle: {
+                documentFlavor: DocumentFlavor.TRADITIONAL,
+                autoHyphenation: BooleanNumber.FALSE,
+                pageSize: { width: 200, height: 400 },
+                marginLeft: 20,
+                marginRight: 20,
+                textStyle: { fs: 11 },
+            },
+            body: {
+                paragraphs: [{ startIndex: content.length, paragraphStyle: {
+                    tabStops: [{ offset: 160, alignment: TabStopAlignment.END }],
+                } }],
+            },
+        });
+        const shaped = shaping(ctx, paragraphNode.content!, viewModel, paragraphNode, sectionBreakConfig);
+        const pages = lineBreaking(ctx, viewModel, shaped, curPage, paragraphNode, sectionBreakConfig, null);
+        const lines = pages.flatMap((page) => page.sections.flatMap((section) => section.columns.flatMap((column) => column.lines)));
+        const lineTexts = lines.map((line) => line.divides.flatMap((divide) => divide.glyphGroup).map((glyph) => glyph.content).join('').replace(/\r$/, ''));
+        for (const lineText of lineTexts) {
+            expect(lineText).not.toBe('\t');
+        }
     });
 
     it.each([
@@ -2571,6 +2741,43 @@ describe('layout-ruler', () => {
         expect(gap).toBeCloseTo(documentFlavor === DocumentFlavor.DRAWINGML ? before + after : Math.max(before, after), 4);
     });
 
+    it('requires the full Word minimum line height when the line grid is disabled', () => {
+        const { ctx, curPage, sectionBreakConfig } = createParagraphLayoutTestBed('AB', {
+            documentStyle: {
+                documentFlavor: DocumentFlavor.TRADITIONAL,
+                pageSize: { width: 200, height: 57 },
+                marginTop: 0,
+                marginBottom: 0,
+            },
+        });
+        const first = createGlyph('A', 10);
+        const second = createGlyph('B', 10);
+        for (const glyph of [first, second]) {
+            glyph.bBox = { ...glyph.bBox, ba: 15, bd: 5, normalLineHeight: 28 };
+        }
+        const paragraphConfig: IParagraphConfig = {
+            paragraphIndex: 0,
+            paragraphStyle: {
+                spacingRule: SpacingRule.EXACT,
+                lineSpacing: 20,
+                snapToGrid: BooleanNumber.FALSE,
+            },
+            documentCompatibilityPolicy: getDocumentCompatibilityPolicy(DocumentFlavor.TRADITIONAL),
+            useWordStyleLineHeight: true,
+            skeHeaders: ctx.skeletonResourceReference.skeHeaders,
+            skeFooters: ctx.skeletonResourceReference.skeFooters,
+        };
+        const firstPages = layoutParagraph(ctx, [first], [curPage], sectionBreakConfig, paragraphConfig, true);
+        const pages = layoutParagraph(ctx, [second], firstPages, sectionBreakConfig, {
+            ...paragraphConfig,
+            paragraphIndex: 1,
+            paragraphStyle: { ...paragraphConfig.paragraphStyle, spacingRule: SpacingRule.AT_LEAST, lineSpacing: 40 },
+        }, true);
+
+        expect(pages).toHaveLength(2);
+        expect(pages[1].sections[0].columns[0].lines[0].lineHeight).toBe(40);
+    });
+
     it('uses the font normal line height as the base for Word auto spacing', () => {
         const metrics = getLineHeightMetrics(17, 0, 24, GridType.DEFAULT, 1.5, SpacingRule.AUTO, BooleanNumber.FALSE, true, true, 18.6666666667);
 
@@ -2726,6 +2933,57 @@ describe('layout-ruler', () => {
         expect(metrics.contentHeight).toBe(20);
         expect(metrics.paddingTop).toBe((Math.max(minimum, 28) - 20) / 2);
         expect(metrics.paddingBottom).toBe(metrics.paddingTop);
+    });
+
+    it('uses the grid line box as the floor for traditional at-least spacing and keeps excess above the text', () => {
+        const linePitch = 16.3 / 0.75;
+        const glyphHeight = 9 / 0.75;
+        const normalLineHeight = (9 * 83 / 64) / 0.75;
+        const expectedPaddingBottom = (linePitch - glyphHeight) / 2;
+
+        for (const minimumPt of [10, 16, 20, 30, 35]) {
+            const minimumPx = minimumPt / 0.75;
+            const expectedTotal = Math.max(minimumPx, linePitch);
+            const metrics = getLineHeightMetrics(
+                glyphHeight,
+                0,
+                linePitch,
+                GridType.LINES,
+                minimumPx,
+                SpacingRule.AT_LEAST,
+                BooleanNumber.TRUE,
+                true,
+                true,
+                normalLineHeight,
+                false,
+                undefined,
+                false,
+                true
+            );
+
+            expect(getLineBoxHeight(metrics)).toBeCloseTo(expectedTotal, 6);
+            expect(metrics.paddingBottom).toBeCloseTo(expectedPaddingBottom, 6);
+            expect(metrics.paddingTop).toBeCloseTo(expectedTotal - glyphHeight - expectedPaddingBottom, 6);
+        }
+
+        // Modern docs (minimumSpacingBeforeText = false) keep their non-grid at-least box.
+        const modernMetrics = getLineHeightMetrics(
+            glyphHeight,
+            0,
+            linePitch,
+            GridType.LINES,
+            16 / 0.75,
+            SpacingRule.AT_LEAST,
+            BooleanNumber.TRUE,
+            true,
+            true,
+            normalLineHeight,
+            false,
+            undefined,
+            false,
+            false
+        );
+        expect(getLineBoxHeight(modernMetrics)).toBeCloseTo(16 / 0.75, 6);
     });
 
     it('treats exact spacing as the requested line box height even when glyphs are taller', () => {
@@ -3084,8 +3342,8 @@ describe('layout-ruler', () => {
             height: 100,
         } as any;
         const page = { skeDrawings: new Map(), skeTables: new Map() } as any;
-        const column = { left: 17, width: 554 } as any;
-        const section = { top: 0, height: 900 } as any;
+        const section = createSkeletonSection([], undefined, 0, 17, 554, 900);
+        const [column] = section.columns;
         const cache = [{ table, tableId: table.tableId, hasPositioned: false, isSlideTable: false, tableNode: {} }] as any;
         const source = JSON.stringify(table.tableSource);
         const sectionBreakConfig = flavor != null ? { documentCompatibilityPolicy: getDocumentCompatibilityPolicy(flavor) } : {};

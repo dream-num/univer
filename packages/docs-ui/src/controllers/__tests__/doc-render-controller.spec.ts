@@ -16,19 +16,21 @@
 
 // @vitest-environment jsdom
 
-import type { DocumentDataModel, ICommandInfo, IDocumentData, IExecutionOptions } from '@univerjs/core';
-import type { IDocLayoutMountIdentity } from '@univerjs/docs';
-import type { DocumentSkeleton, IRenderContext } from '@univerjs/engine-render';
+import type { ICommandInfo, IDocumentData, IExecutionOptions } from '@univerjs/core';
+import type { IDocumentLayoutStepResult, IDocumentSkeletonPage, IRenderContext } from '@univerjs/engine-render';
 import {
+    BooleanNumber,
     CustomDecorationType,
     CustomRangeType,
     DOCS_NORMAL_EDITOR_UNIT_ID_KEY,
+    DocumentDataModel,
     DocumentFlavor,
     ICommandService,
     ILogService,
     Injector,
     IUniverInstanceService,
     JSONX,
+    LocaleService,
     ObjectRelativeFromH,
     ObjectRelativeFromV,
     PositionedObjectLayoutType,
@@ -36,7 +38,8 @@ import {
     ThemeService,
 } from '@univerjs/core';
 import { DocLayoutExecutorService, DocLayoutSessionStatus, DocSelectionManagerService, DocSkeletonManagerService, RichTextEditingMutation } from '@univerjs/docs';
-import { IRenderManagerService } from '@univerjs/engine-render';
+import { DocumentSkeleton, DocumentViewModel, IRenderManagerService } from '@univerjs/engine-render';
+import { DocumentLayoutSession } from '@univerjs/engine-render/worker';
 import { BehaviorSubject, NEVER, Subject } from 'rxjs';
 import { describe, expect, it, onTestFinished, vi } from 'vitest';
 import { DOCS_VIEW_KEY } from '../../basics/docs-view-key';
@@ -49,6 +52,7 @@ import { DocBackScrollRenderController } from '../render-controllers/back-scroll
 import { DocRenderController } from '../render-controllers/doc.render-controller';
 
 const mockScrollBarProps = vi.hoisted(() => [] as unknown[]);
+const mockScrollAfterCallbacks = vi.hoisted(() => [] as Array<() => void>);
 
 vi.mock('@univerjs/engine-render', async (importOriginal) => {
     const actual = await importOriginal<typeof import('@univerjs/engine-render')>();
@@ -101,6 +105,8 @@ vi.mock('@univerjs/engine-render', async (importOriginal) => {
             return {
                 docsLeft: 0,
                 docsTop: 0,
+                pageMarginLeft: this.pageMarginLeft,
+                pageMarginTop: this.pageMarginTop,
             };
         }
     }
@@ -121,7 +127,17 @@ vi.mock('@univerjs/engine-render', async (importOriginal) => {
         },
         Viewport: class MockViewport {
             onScrollAfter$ = {
-                subscribeEvent: vi.fn(() => ({ dispose: vi.fn() })),
+                subscribeEvent: vi.fn((callback: () => void) => {
+                    mockScrollAfterCallbacks.push(callback);
+                    return {
+                        dispose: vi.fn(() => {
+                            const index = mockScrollAfterCallbacks.indexOf(callback);
+                            if (index >= 0) {
+                                mockScrollAfterCallbacks.splice(index, 1);
+                            }
+                        }),
+                    };
+                }),
             };
 
             constructor(..._args: unknown[]) { }
@@ -192,6 +208,7 @@ function createControllerFixture(options?: {
     initialSkeletonDataMissing?: boolean;
     useWorker?: boolean;
     workerCompletes?: boolean;
+    publicationTarget?: DocumentSkeleton;
     workerCompletionPromise?: Promise<void>;
     workerReplacesProtectedPages?: boolean;
     focusedUnitId?: string;
@@ -203,6 +220,7 @@ function createControllerFixture(options?: {
     onWorkerStart?: (layoutInteractionService: DocLayoutInteractionService) => void;
 }) {
     mockScrollBarProps.length = 0;
+    mockScrollAfterCallbacks.length = 0;
     const commandCallbacks: Array<(command: ICommandInfo, options?: IExecutionOptions) => void> = [];
     const darkMode$ = new BehaviorSubject<boolean>(false);
     const currentTheme$ = new BehaviorSubject<unknown>({});
@@ -262,10 +280,16 @@ function createControllerFixture(options?: {
         cancelExternalLayout: vi.fn(),
         getAppliedPaginatedLayoutVersion: vi.fn<() => string | undefined>(() => undefined),
         getAppliedContinuousLayoutVersion: vi.fn<() => string | undefined>(() => undefined),
-        applyLayoutPublication: vi.fn((): ReturnType<DocumentSkeleton['applyLayoutPublication']> => {
+        applyLayoutPublication: vi.fn<DocumentSkeleton['applyLayoutPublication']>((...args) => {
             publicationApplied = true;
+            if (options?.publicationTarget) {
+                return options.publicationTarget.applyLayoutPublication(...args);
+            }
             return { didReplaceProtectedPages: options?.workerReplacesProtectedPages ?? false };
         }),
+        applyLayoutPagePublication: vi.fn<DocumentSkeleton['applyLayoutPagePublication']>((...args) =>
+            options?.publicationTarget?.applyLayoutPagePublication(...args) ?? false
+        ),
         getLayoutProgress: vi.fn(() => null),
         hasCompleteLayout: vi.fn(() => options?.hasCompleteLayout ?? true),
         findNodePositionByCharIndex: vi.fn(() => ({
@@ -277,6 +301,9 @@ function createControllerFixture(options?: {
         getSkeletonData: vi.fn(() => {
             if (options?.initialSkeletonDataMissing && skeletonDataReadCount++ === 0) {
                 return null;
+            }
+            if (options?.publicationTarget) {
+                return options.publicationTarget.getSkeletonData();
             }
             return {
                 pages: options?.pages ?? [{
@@ -310,6 +337,12 @@ function createControllerFixture(options?: {
             return skeleton;
         }),
     };
+    let activeViewBound = options?.viewBound ?? {
+        bottom: 1_000,
+        left: 0,
+        right: 1_500,
+        top: 0,
+    };
     const viewport = {
         scrollX: 24,
         scrollY: 6_400,
@@ -317,12 +350,7 @@ function createControllerFixture(options?: {
         viewportScrollY: 12_800,
         scrollByViewportDeltaVal: vi.fn(),
         calcViewportInfo: vi.fn(() => ({
-            viewBound: options?.viewBound ?? {
-                bottom: 1_000,
-                left: 0,
-                right: 1_500,
-                top: 0,
-            },
+            viewBound: activeViewBound,
         })),
     };
     const context = {
@@ -419,19 +447,26 @@ function createControllerFixture(options?: {
         recoverExecutor: vi.fn(() => Promise.resolve()),
         completeRecovery: vi.fn(),
         recordHydrationDuration: vi.fn(),
-        startLayout: vi.fn((identity: IDocLayoutMountIdentity, _options: unknown, _budgetMs: number) => {
+        startLayout: vi.fn<DocLayoutExecutorService['startLayout']>((identity) => {
             options?.onWorkerStart?.(layoutInteractionService);
             if (!options?.workerCompletes) {
                 return new Promise(() => {});
             }
 
-            const result = {
+            const result: Awaited<ReturnType<DocLayoutExecutorService['startLayout']>> = {
                 status: DocLayoutSessionStatus.ACCEPTED,
                 step: {
                     ...identity,
                     modelRevision: 1,
                     metricsRevision: 1,
-                    publication: { pages: [] },
+                    publication: {
+                        kind: 'page',
+                        left: 0,
+                        top: 0,
+                        st: 0,
+                        resources: { reset: false, skeHeaders: [], skeFooters: [], skeListLevel: null, drawingAnchor: null },
+                        pages: [],
+                    },
                     progress: {
                         generation: 2,
                         publicationRevision: 1,
@@ -462,6 +497,7 @@ function createControllerFixture(options?: {
         }),
         stepLayout: vi.fn(),
         publishBacklog: vi.fn(),
+        getLayoutPage: vi.fn<DocLayoutExecutorService['getLayoutPage']>(),
         cancelLayout: vi.fn(() => Promise.resolve()),
         disposeLayoutMount: vi.fn(() => Promise.resolve()),
     };
@@ -515,6 +551,14 @@ function createControllerFixture(options?: {
         compositionEnd$,
         layoutExecutorService,
         layoutInteractionService,
+        setViewBound: (viewBound: { bottom: number; left: number; right: number; top: number }) => {
+            activeViewBound = viewBound;
+        },
+        triggerScrollAfter: () => {
+            for (const callback of mockScrollAfterCallbacks) {
+                callback();
+            }
+        },
     };
 }
 
@@ -1795,6 +1839,8 @@ describe('doc render controller', () => {
                 reason: 'edit',
                 anchor: 2_630,
                 priorityAnchor: 2_630,
+                materializedPageRange: { startPageIndex: 0, endPageIndex: 4 },
+                protectedPageRange: { startPageIndex: 0, endPageIndex: 4 },
                 invalidation: {
                     oldStart: 2_630,
                     oldEnd: 2_630,
@@ -1804,6 +1850,396 @@ describe('doc render controller', () => {
 
             controller.dispose();
         } finally {
+            vi.useRealTimers();
+        }
+    });
+
+    function createPaginatedTestDocumentData(texts: string[]): IDocumentData {
+        let offset = 0;
+        const paragraphs = texts.map((text, index) => {
+            offset += text.length;
+            return {
+                paragraphId: `p${index}`,
+                startIndex: offset - 1,
+                paragraphStyle: { pageBreakBefore: index > 0 ? BooleanNumber.TRUE : BooleanNumber.FALSE },
+            };
+        });
+        return {
+            id: 'doc-unit',
+            documentStyle: {
+                documentFlavor: DocumentFlavor.TRADITIONAL,
+                pageSize: { width: 640, height: 900 },
+            },
+            body: {
+                dataStream: `${texts.join('')}\n`,
+                paragraphs,
+                sectionBreaks: [{ startIndex: offset, sectionId: 'body' }],
+            },
+        };
+    }
+
+    function extractSkeletonPageText(page: IDocumentSkeletonPage): string {
+        return page.sections.flatMap((section) =>
+            section.columns.flatMap((column) =>
+                column.lines.flatMap((line) =>
+                    line.divides.flatMap((divide) =>
+                        divide.glyphGroup.map((glyph) => glyph.content)
+                    )
+                )
+            )
+        ).join('');
+    }
+
+    function createPaginatedWorkerTestHarness(options: {
+        initialTexts: string[];
+        anchorPage: number;
+        activeRange: { startOffset: number; endOffset: number; isActive: boolean };
+        viewBound: { bottom: number; left: number; right: number; top: number };
+        foregroundSteps: number;
+        seedInitialWorkerRange?: { startPageIndex: number; endPageIndex: number };
+        startWorkUnits?: number;
+        stepWorkUnits?: number;
+        modelRevision?: number;
+        getLayoutVersion: () => string;
+        onBeforeStep?: () => void;
+        onPacket?: (step: IDocumentLayoutStepResult) => Promise<void> | void;
+        onGetPage?: (pageIndex: number, page: ReturnType<DocumentLayoutSession['getPage']>) => Promise<void> | void;
+    }) {
+        const injector = new Injector([[LocaleService]]);
+        const model = injector.createInstance(DocumentDataModel, createPaginatedTestDocumentData(options.initialTexts));
+        const locale = injector.get(LocaleService);
+        const viewModel = injector.createInstance(DocumentViewModel, model);
+        const main = DocumentSkeleton.create(viewModel, locale);
+        const worker = injector.createInstance(DocumentLayoutSession, model, locale);
+        onTestFinished(() => {
+            worker.dispose();
+            main.dispose();
+            model.dispose();
+            injector.dispose();
+        });
+
+        const pageCount = options.initialTexts.length;
+        if (options.seedInitialWorkerRange != null) {
+            const range = options.seedInitialWorkerRange;
+            main.beginExternalLayout({ reason: 'initial' });
+            const generation = worker.start({ reason: 'initial', layoutVersion: 'v0' });
+            for (let i = 0; i < pageCount * 2; i++) {
+                const step = worker.step(generation, 100, 4, range);
+                if (step.publication) {
+                    main.applyLayoutPublication(step.publication, step.progress, range);
+                }
+                if (step.progress.complete) {
+                    break;
+                }
+            }
+        } else {
+            main.calculate();
+        }
+
+        const fixture = createControllerFixture({
+            useWorker: true,
+            publicationTarget: main,
+            anchorPage: options.anchorPage,
+            activeRange: options.activeRange,
+            viewBound: options.viewBound,
+            layoutProgress: Array.from({ length: options.foregroundSteps }, () => ({
+                complete: false,
+                anchorReady: true,
+                didPublishAnchor: true,
+                interactionWindowComplete: true,
+                elapsedTime: 1,
+                pageCount,
+                publishedPageCount: 1,
+                laidOutThrough: 10,
+            })),
+        });
+        const { commandCallbacks, layoutExecutorService } = fixture;
+        const modelRevision = options.modelRevision ?? 1;
+        const startWorkUnits = options.startWorkUnits ?? 1;
+        const stepWorkUnits = options.stepWorkUnits ?? 2;
+
+        layoutExecutorService.getLayoutPage.mockImplementation(async (request) => {
+            const page = worker.getPage(request.pageIndex);
+            await options.onGetPage?.(request.pageIndex, page);
+            return { ...request, modelRevision, metricsRevision: 1, page };
+        });
+        layoutExecutorService.startLayout.mockImplementation(async (identity, startOptions) => {
+            main.beginExternalLayout({ reason: startOptions.reason });
+            const generation = worker.start({ ...startOptions, layoutVersion: options.getLayoutVersion() });
+            let step = worker.step(generation, 100, startWorkUnits, startOptions.materializedPageRange);
+            while (!step.progress.didPublish && !step.progress.complete) {
+                step = worker.step(generation, 100, startWorkUnits, startOptions.materializedPageRange);
+            }
+            return {
+                status: DocLayoutSessionStatus.ACCEPTED,
+                step: { ...identity, modelRevision, metricsRevision: 1, ...step },
+            };
+        });
+        layoutExecutorService.stepLayout.mockImplementation(async (request) => {
+            options.onBeforeStep?.();
+            const step = worker.step(request.generation, 100, stepWorkUnits, request.materializedPageRange);
+            await options.onPacket?.(step);
+            return { ...request, modelRevision, metricsRevision: 1, ...step };
+        });
+        layoutExecutorService.publishBacklog.mockImplementation(async (request) => {
+            options.onBeforeStep?.();
+            const step = worker.publishBacklog(request.generation, request.materializedPageRange);
+            await options.onPacket?.(step);
+            return { ...request, modelRevision, metricsRevision: 1, ...step };
+        });
+
+        const applyEdit = (nextTexts: string[], offset: number, actions: unknown[]) => {
+            model.reset(createPaginatedTestDocumentData(nextTexts));
+            viewModel.reset(model);
+            worker.resetDataModel(model);
+            commandCallbacks[0]({
+                id: RichTextEditingMutation.id,
+                params: {
+                    unitId: 'doc-unit',
+                    textRanges: [{ startOffset: offset, endOffset: offset, collapsed: true, isActive: true }],
+                    actions,
+                },
+            } satisfies ICommandInfo);
+        };
+
+        const runUntilAppliedVersion = async (version: string, maxTicks = 60) => {
+            for (let tick = 0; tick < maxTicks && main.getAppliedPaginatedLayoutVersion() !== version; tick++) {
+                await vi.advanceTimersByTimeAsync(150);
+            }
+        };
+
+        return { ...fixture, main, worker, applyEdit, runUntilAppliedVersion };
+    }
+
+    it('keeps the last visible pages and a newly added visible page materialized when editing at the end of a document', async () => {
+        vi.useFakeTimers();
+        let controller: DocRenderController | undefined;
+        try {
+            const pageCount = 20;
+            const paragraph = 'Page\r';
+            const initialTexts = Array.from({ length: pageCount }, () => paragraph);
+            const anchor = paragraph.length * pageCount - 1;
+            const layoutVersion = 'last-page-growth';
+            const harness = createPaginatedWorkerTestHarness({
+                initialTexts,
+                anchorPage: pageCount - 1,
+                activeRange: { startOffset: anchor, endOffset: anchor, isActive: true },
+                viewBound: { top: 17_600, bottom: 17_800, left: 0, right: 640 },
+                foregroundSteps: 1,
+                startWorkUnits: 4,
+                stepWorkUnits: 4,
+                getLayoutVersion: () => layoutVersion,
+            });
+            controller = harness.controller;
+            expect(harness.main.getSkeletonData()!.pages).toHaveLength(pageCount);
+
+            // Apply a real edit that appends a new page at the end of the document.
+            harness.applyEdit(
+                [...initialTexts, 'Added\r'],
+                anchor + 6,
+                ['body', { et: 'text-x', e: [{ t: 'r', len: anchor }, { t: 'i', len: 6, body: { dataStream: 'Added\r' } }] }]
+            );
+            await harness.runUntilAppliedVersion(layoutVersion, 30);
+
+            const pages = harness.main.getSkeletonData()!.pages;
+            expect(harness.main.getAppliedPaginatedLayoutVersion()).toBe(layoutVersion);
+            expect(pages).toHaveLength(pageCount + 1);
+            expect(harness.layoutExecutorService.getLayoutPage).not.toHaveBeenCalled();
+            expect(pages.slice(-5).every((page) =>
+                page.sections.length > 0 && !page.isMaterializationPlaceholder && !page.isLayoutPlaceholder
+            )).toBe(true);
+            expect(extractSkeletonPageText(pages[pageCount])).toContain('Added');
+        } finally {
+            controller?.dispose();
+            vi.useRealTimers();
+        }
+    });
+
+    it.each([
+        ['insert-first-paragraph', (texts: string[]) => [`X${texts[0]}`, ...texts.slice(1)]],
+        ['replace-all-paragraphs', (texts: string[]) => texts.map((_, index) => `Updated${index}\r`)],
+    ])('does not issue empty page fetches for unpublished pages when scrolling during %s', async (label, buildEditedTexts) => {
+        vi.useFakeTimers();
+        let controller: DocRenderController | undefined;
+        try {
+            const pageCount = 18;
+            const initialTexts = Array.from({ length: pageCount }, (_, index) => `Page${index}\r`);
+            let emptyFetchCount = 0;
+            let didScrollMidLayout = false;
+            const layoutVersion = 'v1';
+
+            const harness = createPaginatedWorkerTestHarness({
+                initialTexts,
+                anchorPage: 0,
+                activeRange: { startOffset: 0, endOffset: 0, isActive: true },
+                viewBound: { top: 0, bottom: 800, left: 0, right: 640 },
+                foregroundSteps: 2,
+                seedInitialWorkerRange: { startPageIndex: 0, endPageIndex: 4 },
+                modelRevision: 2,
+                getLayoutVersion: () => layoutVersion,
+                onGetPage: (_pageIndex, page) => {
+                    if (page == null) {
+                        emptyFetchCount++;
+                    }
+                },
+                onBeforeStep: () => {
+                    if (didScrollMidLayout) {
+                        return;
+                    }
+                    const progress = harness.main.getLayoutProgress();
+                    if (progress == null || progress.complete || progress.publishedPageCount >= pageCount) {
+                        return;
+                    }
+                    didScrollMidLayout = true;
+                    const unpublished = harness.main.getSkeletonData()!.pages.slice(progress.publishedPageCount);
+                    expect(unpublished.length).toBeGreaterThan(0);
+                    expect(unpublished.every((page) =>
+                        page.isLayoutPlaceholder && !page.isMaterializationPlaceholder && page.characterIndex === undefined
+                    )).toBe(true);
+                    // Scroll to the last 5 pages while trailing pages are still unpublished.
+                    harness.setViewBound({ top: 15_000, bottom: 15_800, left: 0, right: 640 });
+                    harness.triggerScrollAfter();
+                },
+            });
+            controller = harness.controller;
+            expect(harness.main.getSkeletonData()!.pages).toHaveLength(pageCount);
+            expect(harness.main.getSkeletonData()!.pages.slice(5).every((page) => page.isMaterializationPlaceholder)).toBe(true);
+
+            const editedTexts = buildEditedTexts(initialTexts);
+            const oldBodyText = initialTexts.join('');
+            const newBodyText = editedTexts.join('');
+            harness.applyEdit(
+                editedTexts,
+                1,
+                label === 'replace-all-paragraphs'
+                    ? ['body', { et: 'text-x', e: [{ t: 'd', len: oldBodyText.length }, { t: 'i', len: newBodyText.length, body: { dataStream: newBodyText } }] }]
+                    : ['body', { et: 'text-x', e: [{ t: 'i', len: 1, body: { dataStream: 'X' } }] }]
+            );
+            await harness.runUntilAppliedVersion(layoutVersion);
+
+            expect(didScrollMidLayout).toBe(true);
+            expect(emptyFetchCount).toBe(0);
+            expect(harness.main.getAppliedPaginatedLayoutVersion()).toBe(layoutVersion);
+            const finalPages = harness.main.getSkeletonData()!.pages;
+            expect(finalPages).toHaveLength(pageCount);
+            expect(finalPages.slice(-5).every((page) =>
+                page.sections.length > 0 && !page.isMaterializationPlaceholder && !page.isLayoutPlaceholder
+            )).toBe(true);
+            expect(extractSkeletonPageText(finalPages[pageCount - 1])).toContain(editedTexts[pageCount - 1].replace('\r', ''));
+        } finally {
+            controller?.dispose();
+            vi.useRealTimers();
+        }
+    });
+
+    it('materializes an already-published compact page when scrolling during flight and ignores stale fetches after a newer edit', async () => {
+        vi.useFakeTimers();
+        let controller: DocRenderController | undefined;
+        try {
+            const pageCount = 12;
+            const initialTexts = Array.from({ length: pageCount }, (_, index) => `Page${index}\r`);
+            let layoutVersion = 'v1';
+            let holdCompactPacket = true;
+            let inFlightCompactPageIndex = -1;
+            let releaseStep: (() => void) | null = null;
+            let deferPageFetch = false;
+            let deferredPageIndex = -1;
+            let resolveDeferredFetch: (() => void) | null = null;
+            const fetchedPages: number[] = [];
+
+            const harness = createPaginatedWorkerTestHarness({
+                initialTexts,
+                anchorPage: 0,
+                activeRange: { startOffset: 0, endOffset: 0, isActive: true },
+                viewBound: { top: 0, bottom: 800, left: 0, right: 640 },
+                foregroundSteps: 2,
+                getLayoutVersion: () => layoutVersion,
+                onGetPage: async (pageIndex) => {
+                    fetchedPages.push(pageIndex);
+                    if (deferPageFetch) {
+                        deferPageFetch = false;
+                        deferredPageIndex = pageIndex;
+                        await new Promise<void>((resolve) => {
+                            resolveDeferredFetch = resolve;
+                        });
+                    }
+                },
+                onPacket: async (step) => {
+                    if (!holdCompactPacket || step.progress.complete || step.publication?.kind !== 'page') {
+                        return;
+                    }
+                    const compactEntry = step.publication.pages.find((entry) => entry.page.isMaterializationPlaceholder);
+                    if (compactEntry == null) {
+                        return;
+                    }
+                    holdCompactPacket = false;
+                    inFlightCompactPageIndex = compactEntry.pageIndex;
+                    // Scroll the viewport onto the already-published compact page before Main receives this packet.
+                    const targetTop = inFlightCompactPageIndex * 910;
+                    harness.setViewBound({ top: targetTop, bottom: targetTop + 800, left: 0, right: 640 });
+                    await new Promise<void>((resolve) => {
+                        releaseStep = resolve;
+                    });
+                },
+            });
+            controller = harness.controller;
+
+            const editedV1 = initialTexts.map((_, index) => `First${index}\r`);
+            const v1BodyText = editedV1.join('');
+            harness.applyEdit(
+                editedV1,
+                0,
+                ['body', { et: 'text-x', e: [{ t: 'd', len: initialTexts.join('').length }, { t: 'i', len: v1BodyText.length, body: { dataStream: v1BodyText } }] }]
+            );
+
+            for (let i = 0; i < 30; i++) {
+                if (releaseStep != null) {
+                    break;
+                }
+                await vi.advanceTimersByTimeAsync(100);
+            }
+            expect(releaseStep).not.toBeNull();
+            expect(inFlightCompactPageIndex).toBeGreaterThanOrEqual(5);
+            releaseStep!();
+            await vi.advanceTimersByTimeAsync(100);
+
+            // The compact page arrived while layout is still incomplete and with zero reused pages;
+            // Main must fetch and materialize it immediately.
+            expect(fetchedPages).toContain(inFlightCompactPageIndex);
+            const materializedPage = harness.main.getSkeletonData()!.pages[inFlightCompactPageIndex];
+            expect(materializedPage.sections.length).toBeGreaterThan(0);
+            expect(materializedPage.isMaterializationPlaceholder).toBeFalsy();
+            expect(extractSkeletonPageText(materializedPage)).toContain(`First${inFlightCompactPageIndex}`);
+
+            // Finish v1, then trigger a deferred fetch and supersede it with a newer edit (v2).
+            await harness.runUntilAppliedVersion('v1', 30);
+            expect(harness.main.getSkeletonData()!.pages[10].isMaterializationPlaceholder).toBe(true);
+
+            deferPageFetch = true;
+            harness.setViewBound({ top: 9_100, bottom: 9_900, left: 0, right: 640 });
+            harness.triggerScrollAfter();
+            await vi.advanceTimersByTimeAsync(10);
+            expect(resolveDeferredFetch).not.toBeNull();
+            expect(deferredPageIndex).toBeGreaterThanOrEqual(7);
+
+            layoutVersion = 'v2';
+            const editedV2 = initialTexts.map((_, index) => `Second${index}\r`);
+            const v2BodyText = editedV2.join('');
+            harness.applyEdit(
+                editedV2,
+                0,
+                ['body', { et: 'text-x', e: [{ t: 'd', len: v1BodyText.length }, { t: 'i', len: v2BodyText.length, body: { dataStream: v2BodyText } }] }]
+            );
+            await harness.runUntilAppliedVersion('v2', 40);
+            expect(harness.main.getAppliedPaginatedLayoutVersion()).toBe('v2');
+            expect(extractSkeletonPageText(harness.main.getSkeletonData()!.pages[deferredPageIndex])).toContain(`Second${deferredPageIndex}`);
+
+            // Resolving the stale v1 fetch must not overwrite v2's page at the exact deferred index.
+            resolveDeferredFetch!();
+            await vi.advanceTimersByTimeAsync(50);
+            expect(extractSkeletonPageText(harness.main.getSkeletonData()!.pages[deferredPageIndex])).toContain(`Second${deferredPageIndex}`);
+        } finally {
+            controller?.dispose();
             vi.useRealTimers();
         }
     });
@@ -2222,12 +2658,12 @@ describe('doc render controller', () => {
 
             expect(layoutExecutorService.startLayout).toHaveBeenCalledWith(
                 expect.anything(),
-                {
+                expect.objectContaining({
                     reason: 'edit',
                     anchor: 4_000,
                     priorityAnchor: 4_000,
                     invalidation: { oldStart: 4_000, oldEnd: 8_000, newEnd: 8_000 },
-                },
+                }),
                 expect.any(Number)
             );
             controller.dispose();

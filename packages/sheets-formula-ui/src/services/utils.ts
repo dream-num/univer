@@ -14,36 +14,31 @@
  * limitations under the License.
  */
 
-import type { LocaleService } from '@univerjs/core';
-import type { IFunctionInfo, IFunctionParam } from '@univerjs/engine-formula';
+import type { IFunctionParam } from '@univerjs/engine-formula';
 import { FunctionType } from '@univerjs/engine-formula';
+import type { LocaleKey } from '../locale/types';
 
-export function getFunctionTypeValues(
-    localeService: LocaleService,
-    customFormula: boolean
-): Array<{ label: string; value: string }> {
-    // Exclude the DefinedName key
-    return Object.keys(FunctionType)
-        .filter((key) => isNaN(Number(key)) && key !== 'DefinedName' && key !== 'Table' && (customFormula || key !== 'User'))
-        .map((key) => ({
-            label: localeService.t(`sheets-formula-ui.functionType.${key.toLocaleLowerCase()}`),
-            value: `${FunctionType[key as keyof typeof FunctionType]}`,
-        }));
-}
+const FUNCTION_CATEGORIES = [
+    { id: FunctionType.Financial, labelKey: 'sheets-formula-ui.functionType.financial' },
+    { id: FunctionType.Date, labelKey: 'sheets-formula-ui.functionType.date' },
+    { id: FunctionType.Math, labelKey: 'sheets-formula-ui.functionType.math' },
+    { id: FunctionType.Statistical, labelKey: 'sheets-formula-ui.functionType.statistical' },
+    { id: FunctionType.Lookup, labelKey: 'sheets-formula-ui.functionType.lookup' },
+    { id: FunctionType.Database, labelKey: 'sheets-formula-ui.functionType.database' },
+    { id: FunctionType.Text, labelKey: 'sheets-formula-ui.functionType.text' },
+    { id: FunctionType.Logical, labelKey: 'sheets-formula-ui.functionType.logical' },
+    { id: FunctionType.Information, labelKey: 'sheets-formula-ui.functionType.information' },
+    { id: FunctionType.Engineering, labelKey: 'sheets-formula-ui.functionType.engineering' },
+    { id: FunctionType.Cube, labelKey: 'sheets-formula-ui.functionType.cube' },
+    { id: FunctionType.Compatibility, labelKey: 'sheets-formula-ui.functionType.compatibility' },
+    { id: FunctionType.Web, labelKey: 'sheets-formula-ui.functionType.web' },
+    { id: FunctionType.Array, labelKey: 'sheets-formula-ui.functionType.array' },
+    { id: FunctionType.Univer, labelKey: 'sheets-formula-ui.functionType.univer' },
+    { id: FunctionType.User, labelKey: 'sheets-formula-ui.functionType.user' },
+] satisfies Array<{ id: FunctionType; labelKey: LocaleKey }>;
 
-export function getFunctionName(item: IFunctionInfo, localeService: LocaleService) {
-    let functionName = '';
-    if (item.aliasFunctionName) {
-        functionName = localeService.t(item.aliasFunctionName);
-
-        if (functionName === item.aliasFunctionName) {
-            functionName = item.functionName;
-        }
-    } else {
-        functionName = item.functionName;
-    }
-
-    return functionName;
+export function getFunctionCategories(includeUser: boolean) {
+    return includeUser ? FUNCTION_CATEGORIES : FUNCTION_CATEGORIES.filter((category) => category.id !== FunctionType.User);
 }
 
 export function generateParam(param: IFunctionParam) {

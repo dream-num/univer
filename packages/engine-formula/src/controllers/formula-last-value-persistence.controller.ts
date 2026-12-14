@@ -31,9 +31,8 @@ export class FormulaLastValuePersistenceController extends Disposable {
     ) {
         super();
         this.disposeWithMe(this._commandService.registerCommand(PersistFormulaLastValuesCommand));
-        this.disposeWithMe(this._sessionService.resultApplied$.subscribe(() => {
-            const sessionId = this._sessionService.state.id;
-            if (sessionId < 1 || sessionId === this._lastPersistedSessionId) {
+        this.disposeWithMe(this._sessionService.appliedSession$.subscribe((sessionId) => {
+            if (sessionId <= this._lastPersistedSessionId) {
                 return;
             }
             this._lastPersistedSessionId = sessionId;

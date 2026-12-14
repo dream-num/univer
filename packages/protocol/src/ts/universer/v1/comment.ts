@@ -28,12 +28,21 @@ import type {
     IReviewCommentQueryResponse,
 } from './comment-review';
 
+export interface ICommentReaction {
+    emoji: string;
+    count: number;
+    mine: boolean;
+}
+
 export interface IReply {
     threadId: string;
     replyId: string;
     content: string;
     userId: string;
     createTimestamp: number;
+    replyToCommentId?: string | undefined;
+    attachments?: string[];
+    reactions?: ICommentReaction[];
 }
 
 export interface IThread {
@@ -47,6 +56,7 @@ export interface IAddCommentRequest {
     unitId: string;
     content: string;
     mention: string[];
+    attachments?: string[];
 }
 
 export interface IAddCommentResponse {
@@ -63,6 +73,8 @@ export interface IListCommentsResponse {
     error: IError | undefined;
     comments: { [key: string]: IThread };
     users: { [key: string]: IUser };
+    supportsCommentAttachments?: boolean;
+    supportsCommentReactions?: boolean;
 }
 
 export interface IReplyCommentRequest {
@@ -71,6 +83,8 @@ export interface IReplyCommentRequest {
     threadId: string;
     content: string;
     mention: string[];
+    replyToCommentId?: string | undefined;
+    attachments?: string[];
 }
 
 export interface IReplyCommentResponse {
@@ -96,6 +110,8 @@ export interface IEditCommentRequest {
     replyId: string;
     content: string;
     mention: string[];
+    attachments?: string[];
+    replaceAttachments?: boolean;
 }
 
 export interface IEditCommentResponse {
@@ -111,6 +127,20 @@ export interface IDeleteCommentRequest {
 
 export interface IDeleteCommentResponse {
     error: IError | undefined;
+}
+
+export interface ISetCommentReactionRequest {
+    memberId: string;
+    unitId: string;
+    threadId: string;
+    replyId: string;
+    emoji: string;
+    active: boolean;
+}
+
+export interface ISetCommentReactionResponse {
+    error: IError | undefined;
+    reactions: ICommentReaction[];
 }
 
 export interface ICommentService {
@@ -131,5 +161,6 @@ export interface ICommentService {
     ReplyComment(request: IReplyCommentRequest, metadata?: Metadata): Observable<IReplyCommentResponse>;
     SolvedComment(request: ISolvedCommentRequest, metadata?: Metadata): Observable<ISolvedCommentResponse>;
     EditComment(request: IEditCommentRequest, metadata?: Metadata): Observable<IEditCommentResponse>;
+    SetCommentReaction?(request: ISetCommentReactionRequest, metadata?: Metadata): Observable<ISetCommentReactionResponse>;
     DeleteComment(request: IDeleteCommentRequest, metadata?: Metadata): Observable<IDeleteCommentResponse>;
 }

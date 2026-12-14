@@ -63,10 +63,12 @@ import { act } from 'react';
 import { createRoot } from 'react-dom/client';
 import { BehaviorSubject, Subject } from 'rxjs';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { IThreadCommentHeaderProps } from '../thread-comment-host';
 import { SetActiveCommentOperation } from '../../commands/operations/comment.operations';
 import { ThreadCommentPanelService } from '../../services/thread-comment-panel.service';
 import { MobileThreadCommentPanel } from '../mobile/MobileThreadCommentPanel';
 import { transformTextNodes2Document } from '../thread-comment-editor/util';
+import { THREAD_COMMENT_HEADER_COMPONENT } from '../thread-comment-host';
 import { ThreadCommentPanel } from '../ThreadCommentPanel';
 import { ThreadCommentTree, ThreadCommentTreeLocation } from '../ThreadCommentTree';
 
@@ -470,6 +472,38 @@ describe('ThreadCommentPanel', () => {
         container = undefined;
     });
 
+    it('navigates only visible threads across the open and resolved sections', async () => {
+        const bed = createPanelTestBed();
+        const headers = new Map<string, IThreadCommentHeaderProps>();
+        bed.injector.get(ComponentManager).register(THREAD_COMMENT_HEADER_COMPONENT, (props: IThreadCommentHeaderProps) => {
+            headers.set(props.commentId, props);
+            return null;
+        });
+        for (const id of ['closed', 'hidden', 'open']) {
+            addRootComment(bed.threadCommentModel, createComment({ id, threadId: id, resolved: id === 'closed' }));
+        }
+        const rendered = renderPanel(
+            bed.injector,
+            <ThreadCommentPanel
+                unitId={UNIT_ID}
+                subUnitId$={new BehaviorSubject<string | undefined>(SHEET_ID)}
+                type={UniverInstanceType.UNIVER_SHEET}
+                onAdd={() => undefined}
+                getSubUnitName={(subUnitId) => subUnitId}
+                filterComment={(comment) => comment.id !== 'hidden'}
+            />
+        );
+        root = rendered.root;
+        container = rendered.container;
+        expect(headers.has('hidden')).toBe(false);
+        expect(headers.get('open')?.onPrevious).toBeUndefined();
+        expect(headers.get('closed')?.onNext).toBeUndefined();
+        await act(async () => headers.get('open')?.onNext?.());
+        expect(bed.panelService.activeCommentId?.commentId).toBe('closed');
+        await act(async () => headers.get('closed')?.onPrevious?.());
+        expect(bed.panelService.activeCommentId?.commentId).toBe('open');
+    });
+
     it('keeps unresolved comments before resolved comments after applying caller sorting', () => {
         const testBed = createPanelTestBed();
         addRootComment(testBed.threadCommentModel, createComment({
@@ -694,6 +728,11 @@ describe('ThreadCommentPanel', () => {
             commentId: 'open-thread',
             temp: false,
         });
+
+        act(() => {
+            getPanelItem(container!, 'resolved-thread').dispatchEvent(new MouseEvent('pointerdown', { bubbles: true, button: 0 }));
+        });
+        expect(testBed.panelService.activeCommentId?.commentId).toBe('open-thread');
 
         act(() => {
             getPanelItem(container!, 'resolved-thread').dispatchEvent(new MouseEvent('click', { bubbles: true }));

@@ -79,6 +79,63 @@ describe('render primitive raster cache', () => {
         });
     }
 
+    it.each([false, true])('stabilizes clipped document decorations only at scaled zoom (%s)', (scaled) => {
+        const nativeStroke = vi.spyOn(native, 'stroke');
+        const image = vi.spyOn(native, 'drawImage');
+        cache.draw(ctx, () => {
+            ctx.beginPath();
+            ctx.moveTo(12, 20);
+            ctx.lineTo(38, 20);
+            ctx.stroke();
+        }, { left: 3, right: 48, top: 2, bottom: 26 }, undefined, scaled);
+        expect(nativeStroke).toHaveBeenCalledTimes(scaled ? 0 : 1);
+        expect(image).toHaveBeenCalledTimes(scaled ? 1 : 0);
+    });
+
+    it('rotates transient decoration surfaces and caches repeated physical strokes', () => {
+        const smallCache = injector.createInstance(RenderPrimitiveCache, 2);
+        const image = vi.spyOn(native, 'drawImage');
+        const clip = { left: 0, top: 0, right: 100, bottom: 20 };
+        const draw = (end: number) => smallCache.draw(ctx, () => {
+            ctx.beginPath();
+            ctx.moveTo(2, 5);
+            ctx.lineTo(end, 5);
+            ctx.stroke();
+        }, clip, undefined, true);
+        try {
+            draw(31);
+            draw(31);
+            draw(31);
+            draw(31);
+            draw(21);
+            draw(17);
+            const [, first, promoted, hit, second, recycled] = image.mock.calls;
+            expect(hit[0]).toBe(promoted[0]);
+            expect(hit[0]).not.toBe(first[0]);
+            expect(second[0]).not.toBe(first[0]);
+            expect(recycled[0]).toBe(first[0]);
+            expect(recycled.slice(1, 3)).toEqual([0, 0]);
+            expect(recycled[3]).toBeLessThan(first[3]);
+            expect(recycled.slice(7)).toEqual(recycled.slice(3, 5));
+            expect((hit[0] as HTMLCanvasElement).getContext('2d')!.stroke).toHaveBeenCalledTimes(1);
+            // An undecorated document between two cells keeps both strokes on the transient path.
+            smallCache.draw(ctx, () => {}, clip, undefined, true);
+            draw(23);
+            smallCache.draw(ctx, () => {}, clip, undefined, true);
+            draw(23);
+            const [isolated, repeated] = image.mock.calls.slice(-2);
+            expect(repeated[0]).toBe(isolated[0]);
+            expect(repeated).toHaveLength(9);
+            smallCache.clear();
+            for (const [source] of image.mock.calls) {
+                expect((source as HTMLCanvasElement).width).toBe(0);
+                expect((source as HTMLCanvasElement).height).toBe(0);
+            }
+        } finally {
+            smallCache.dispose();
+        }
+    });
+
     it('reuses identical physical strokes after integral translations and restores the native context', () => {
         const stroke = vi.spyOn(native, 'stroke');
         const image = vi.spyOn(native, 'drawImage');
@@ -462,6 +519,44 @@ describe('render primitive raster cache', () => {
     function text(): void {
         cache.draw(ctx, () => ctx.fillText('Merged title', 10, 20));
     }
+
+    it.each([
+        { name: 'horizontal subpixel midpoint', scale: 1.5, x: 64.12499999, y: 1006, left: 0, cached: true },
+        { name: 'interior quarter-pixel position', scale: 1.5, x: 64.24999999, y: 1006, left: 0, cached: false },
+        { name: 'Float32 baseline', scale: 1.7999999523162842, y: 1006.8999742269516, left: 0, cached: true },
+        { name: 'quarter-pixel merged baseline', scale: 1.100000023841858, y: 259.05000323057175, textY: 427, left: 0, cached: true },
+        { name: 'interior text', scale: 1.7999999523162842, y: 1006, left: 0, cached: false },
+    ])('stabilizes $name without rasterizing safe interior glyphs', ({ scale, x = 0, y, textY = 22, left, cached }) => {
+        native.canvas.width = 3000;
+        native.canvas.height = 3000;
+        vi.spyOn(native, 'measureText').mockReturnValue({
+            actualBoundingBoxLeft: 0,
+            actualBoundingBoxRight: 10,
+            actualBoundingBoxAscent: 10,
+            actualBoundingBoxDescent: 2,
+        } as TextMetrics);
+        const fill = vi.spyOn(native, 'fillText');
+        const image = vi.spyOn(native, 'drawImage');
+        ctx.setTransform(scale, 0, 0, scale, x, y);
+        const paint = () => cache.draw(ctx, () => ctx.fillText('stable', 20, textY), {
+            left,
+            top: 0,
+            right: 3000,
+            bottom: 3000,
+        }, undefined, true);
+        paint();
+        if (!cached) {
+            expect(fill).toHaveBeenCalledOnce();
+            expect(image).not.toHaveBeenCalled();
+            return;
+        }
+        expect(fill).not.toHaveBeenCalled();
+        const bitmap = image.mock.calls[0][0] as HTMLCanvasElement;
+        ctx.setTransform(scale, 0, 0, scale, x + 174, y + 174);
+        paint();
+        expect(image).toHaveBeenCalledTimes(2);
+        expect(bitmap.getContext('2d')!.fillText).toHaveBeenCalledOnce();
+    });
 
     it('preserves the native text transform when matrix readback loses precision', () => {
         const implementation = vi.mocked(native.getTransform).getMockImplementation()!;

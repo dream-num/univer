@@ -43,9 +43,13 @@ import {
     SetNumfmtMutation,
     SetRangeValuesMutation,
     SheetInterceptorService,
+    SplitDelimiterEnum,
+    SplitTextToColumnsCommand,
+    UniverSheetsPlugin,
 } from '@univerjs/sheets';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import { SHEETS_NUMFMT_PLUGIN_CONFIG_KEY } from '../../config/config';
+import { UniverSheetsNumfmtPlugin } from '../../plugin';
 import { SheetsNumfmtCellContentController } from '../numfmt-cell-content.controller';
 
 function createWorkbookData(
@@ -128,6 +132,7 @@ function createControllerTestBed(workbookData?: IWorkbookData) {
             ];
 
             dependencies.forEach((dependency) => this._injector.add(dependency));
+            this._injector.get(SheetInterceptorService);
         }
     }
 
@@ -210,6 +215,130 @@ describe('SheetsNumfmtCellContentController', () => {
         expect(getInterceptedCell(worksheet, workbook, 1, 0, get)?.v).toBe('123');
     });
 
+    it('exposes effective cell numfmt via getNumfmtValue and skips locale/dateSystem lookup for General cells', () => {
+        const controller = get(SheetsNumfmtCellContentController);
+        const worksheet = workbook.getSheetBySheetId('sheet1')!;
+
+        // General cell returns early before resolving locale or date system.
+        const getLocaleSpy = vi.spyOn(controller, 'getLocale');
+        const getDateSystemSpy = vi.spyOn(workbook, 'getDateSystem');
+        expect(getInterceptedCell(worksheet, workbook, 1, 2, get)?.v).toBe(-12.3);
+        expect(getLocaleSpy).not.toHaveBeenCalled();
+        expect(getDateSystemSpy).not.toHaveBeenCalled();
+
+        // Direct format wins over interceptorStyle.n when no table theme is present.
+        numfmtService.setValues('test', 'sheet1', [{ pattern: '0.00', ranges: [cellToRange(1, 1)] }]);
+        const rawFormatted = worksheet.getCellRaw(1, 1)!;
+        expect(controller.getNumfmtValue(
+            { ...rawFormatted, interceptorStyle: { n: { pattern: 'yyyy-mm-dd' } } },
+            { unitId: 'test', subUnitId: 'sheet1', row: 1, col: 1, workbook, worksheet }
+        )).toEqual({ pattern: '0.00' });
+
+        // With table theme, interceptorStyle.n overrides themeStyle.n and explicit null resets it.
+        expect(controller.getNumfmtValue(
+            {
+                v: 20,
+                t: CellValueType.NUMBER,
+                themeStyle: { n: { pattern: '0.000' } },
+                interceptorStyle: { n: { pattern: 'yyyy-mm-dd' } },
+            },
+            { unitId: 'test', subUnitId: 'sheet1', row: 1, col: 0, workbook, worksheet }
+        )).toEqual({ pattern: 'yyyy-mm-dd' });
+        expect(controller.getNumfmtValue(
+            { v: 20, t: CellValueType.NUMBER, s: { n: null }, themeStyle: { n: { pattern: '0.000' } } },
+            { unitId: 'test', subUnitId: 'sheet1', row: 1, col: 0, workbook, worksheet }
+        )).toBeNull();
+    });
+
+    it('preserves effective interceptorStyle numfmt across uncached and cached worksheet.getCell reads', () => {
+        const controller = get(SheetsNumfmtCellContentController);
+        const themeService = get(ThemeService);
+        const worksheet = workbook.getSheetBySheetId('sheet1')!;
+        const location = { unitId: 'test', subUnitId: 'sheet1', row: 1, col: 2, workbook, worksheet };
+        const interceptorService = get(SheetInterceptorService);
+
+        const tableIntercept = interceptorService.intercept(INTERCEPTOR_POINT.CELL_CONTENT, {
+            priority: InterceptCellContentPriority.TABLE_STYLE,
+            effect: InterceptorEffectEnum.Style | InterceptorEffectEnum.Value,
+            handler: (cell, _location, next) => next({ ...cell, themeStyle: { n: { pattern: '0.000' } } }),
+        });
+        const upstreamStyleIntercept = interceptorService.intercept(INTERCEPTOR_POINT.CELL_CONTENT, {
+            priority: InterceptCellContentPriority.NUMFMT + 1,
+            effect: InterceptorEffectEnum.Style | InterceptorEffectEnum.Value,
+            handler: (cell, _location, next) => next({
+                ...cell,
+                interceptorStyle: {
+                    ...cell?.interceptorStyle,
+                    n: { pattern: '[Red]0.00' },
+                },
+            }),
+        });
+
+        try {
+            const firstCell = worksheet.getCell(1, 2)!;
+            expect(firstCell.v).toBe('-12.30');
+            expect(firstCell.interceptorStyle).toEqual({
+                n: { pattern: '[Red]0.00' },
+                cl: { rgb: themeService.getColorFromTheme('red.500') },
+            });
+            expect(controller.getNumfmtValue(firstCell, location)).toEqual({ pattern: '[Red]0.00' });
+
+            // Second read hits the render cache and must still preserve the effective format and color.
+            const cachedCell = worksheet.getCell(1, 2)!;
+            expect(cachedCell.v).toBe('-12.30');
+            expect(cachedCell.interceptorStyle).toEqual({
+                n: { pattern: '[Red]0.00' },
+                cl: { rgb: themeService.getColorFromTheme('red.500') },
+            });
+            expect(controller.getNumfmtValue(cachedCell, location)).toEqual({ pattern: '[Red]0.00' });
+        } finally {
+            upstreamStyleIntercept.dispose();
+            tableIntercept.dispose();
+        }
+    });
+
+    it('reports the format used for display when a later interceptor replaces the cell style', () => {
+        const controller = get(SheetsNumfmtCellContentController);
+        const worksheet = workbook.getSheetBySheetId('sheet1')!;
+        const location = { unitId: 'test', subUnitId: 'sheet1', row: 1, col: 2, workbook, worksheet };
+        const dateStyle = { n: { pattern: 'yyyy-mm-dd' } };
+        get(SheetInterceptorService).intercept(INTERCEPTOR_POINT.CELL_CONTENT, {
+            priority: InterceptCellContentPriority.NUMFMT - 1,
+            effect: InterceptorEffectEnum.Style,
+            handler: (cell, _location, next) => next({ ...cell, s: dateStyle }),
+        });
+
+        const general = worksheet.getCell(1, 2)!;
+        expect(general.v).toBe(-12.3);
+        expect(controller.getNumfmtValue(general, location)?.pattern).toBeUndefined();
+
+        numfmtService.setValues('test', 'sheet1', [{ pattern: '0.00', ranges: [cellToRange(1, 2)] }]);
+        for (let read = 0; read < 2; read++) {
+            const cell = worksheet.getCell(1, 2)!;
+            expect(cell.s).toEqual(dateStyle);
+            expect(cell.v).toBe('-12.30');
+            expect(controller.getNumfmtValue(cell, location)?.pattern).toBe('0.00');
+        }
+    });
+
+    it('formats repeated reads without rewriting a numeric cell supplied by another interceptor', () => {
+        get(SheetsNumfmtCellContentController);
+        const worksheet = workbook.getSheetBySheetId('sheet1')!;
+        const cell = { v: 12.345, t: CellValueType.NUMBER };
+        const intercept = get(SheetInterceptorService).intercept(INTERCEPTOR_POINT.CELL_CONTENT, {
+            priority: InterceptCellContentPriority.TABLE_STYLE,
+            handler: (_cell, _location, next) => next(cell),
+        });
+        try {
+            numfmtService.setValues('test', 'sheet1', [{ pattern: '0.00', ranges: [cellToRange(1, 1)] }]);
+            expect(getInterceptedCell(worksheet, workbook, 1, 1, get)?.v).toBe('12.35');
+            expect(getInterceptedCell(worksheet, workbook, 1, 1, get)?.v).toBe('12.35');
+            expect(cell.v).toBe(12.345);
+        } finally {
+            intercept.dispose();
+        }
+    });
+
     it('refreshes already formatted cells when the number grouping region changes', async () => {
         get(SheetsNumfmtCellContentController);
         const worksheet = workbook.getSheetBySheetId('sheet1')!;
@@ -284,9 +413,9 @@ describe('SheetsNumfmtCellContentController', () => {
 
         expect(getInterceptedCell(worksheet, workbook, 0, 0, get)).toEqual({ v: true, t: CellValueType.BOOLEAN });
         expect(getInterceptedCell(worksheet, workbook, 0, 1, get)).toEqual({ v: '001', t: CellValueType.FORCE_STRING });
-        expect(getInterceptedCell(worksheet, workbook, 0, 2, get)).toEqual({ v: 'text', t: CellValueType.STRING });
+        expect(getInterceptedCell(worksheet, workbook, 0, 2, get)).toMatchObject({ v: 'text', t: CellValueType.STRING });
 
-        expect(getInterceptedCell(worksheet, workbook, 1, 0, get)).toEqual({
+        expect(getInterceptedCell(worksheet, workbook, 1, 0, get)).toMatchObject({
             v: '123',
             t: CellValueType.STRING,
             s: 'textStyle',
@@ -298,7 +427,7 @@ describe('SheetsNumfmtCellContentController', () => {
             },
         });
 
-        expect(getInterceptedCell(worksheet, workbook, 1, 3, get)).toEqual({
+        expect(getInterceptedCell(worksheet, workbook, 1, 3, get)).toMatchObject({
             v: '20%',
             t: CellValueType.STRING,
             s: 'textStyle',
@@ -310,7 +439,7 @@ describe('SheetsNumfmtCellContentController', () => {
             },
         });
 
-        expect(getInterceptedCell(worksheet, workbook, 1, 5, get)).toEqual({
+        expect(getInterceptedCell(worksheet, workbook, 1, 5, get)).toMatchObject({
             v: 0.01,
             t: CellValueType.NUMBER,
             s: 'textStyle',
@@ -324,21 +453,15 @@ describe('SheetsNumfmtCellContentController', () => {
 
         get(IConfigService).setConfig(SHEETS_NUMFMT_PLUGIN_CONFIG_KEY, { disableTextFormatMark: true });
 
-        expect(getInterceptedCell(worksheet, workbook, 1, 0, get)).toEqual({
-            v: '123',
-            t: CellValueType.STRING,
-            s: 'textStyle',
-        });
-        expect(getInterceptedCell(worksheet, workbook, 1, 3, get)).toEqual({
-            v: '20%',
-            t: CellValueType.STRING,
-            s: 'textStyle',
-        });
-        expect(getInterceptedCell(worksheet, workbook, 1, 5, get)).toEqual({
-            v: 0.01,
-            t: CellValueType.NUMBER,
-            s: 'textStyle',
-        });
+        for (const [col, value, type] of [
+            [0, '123', CellValueType.STRING],
+            [3, '20%', CellValueType.STRING],
+            [5, 0.01, CellValueType.NUMBER],
+        ] as const) {
+            const cell = getInterceptedCell(worksheet, workbook, 1, col, get);
+            expect(cell).toMatchObject({ v: value, t: type, s: 'textStyle' });
+            expect(cell?.markers).toBeUndefined();
+        }
     });
 
     it('formats numeric values and clears render cache on numfmt or value mutations', async () => {
@@ -365,6 +488,7 @@ describe('SheetsNumfmtCellContentController', () => {
             },
         });
 
+        expect(worksheet.getCell(1, 4)).toMatchObject({ v: 0, t: CellValueType.NUMBER });
         await commandService.executeCommand(SetNumfmtMutation.id, {
             unitId: 'test',
             subUnitId: 'sheet1',
@@ -372,15 +496,19 @@ describe('SheetsNumfmtCellContentController', () => {
                 1: {
                     pattern: '0.0',
                 },
+                2: { pattern: '$#,##0;(#,##0)' },
             },
             values: {
                 1: {
                     ranges: [cellToRange(1, 1)],
                 },
+                2: { ranges: [cellToRange(1, 4)] },
             },
         });
 
         expect(getInterceptedCell(worksheet, workbook, 1, 1, get)).toMatchObject({ v: '1234.5' });
+
+        expect(worksheet.getCell(1, 4)).toMatchObject({ v: '$0', t: CellValueType.NUMBER });
 
         await commandService.executeCommand(SetRangeValuesMutation.id, {
             unitId: 'test',
@@ -493,5 +621,56 @@ describe('SheetsNumfmtCellContentController', () => {
         controller.setNumfmtLocal('fr');
         expect(getInterceptedCell(sheet1, workbook, 1, 1, get)).toMatchObject({ v: '1234,50' });
         expect(getInterceptedCell(sheet2, workbook, 1, 1, get)).toMatchObject({ v: '9,9' });
+    });
+
+    it('preserves a thousands-formatted formula cell and neighbor during SplitTextToColumnsCommand', () => {
+        const instance = new Univer({ locale: LocaleType.EN_US, locales: { [LocaleType.EN_US]: {} }, logLevel: LogLevel.SILENT });
+        onTestFinished(() => instance.dispose());
+        instance.registerPlugin(UniverSheetsPlugin);
+        instance.registerPlugin(UniverSheetsNumfmtPlugin);
+        instance.createUnit(UniverInstanceType.UNIVER_SHEET, {
+            id: 'numfmt-split',
+            name: 'Test',
+            appVersion: '',
+            locale: LocaleType.EN_US,
+            styles: {
+                thousands: { n: { pattern: '#,##0' } },
+            },
+            sheetOrder: ['sheet1'],
+            sheets: {
+                sheet1: {
+                    id: 'sheet1',
+                    name: 'Sheet1',
+                    rowCount: 10,
+                    columnCount: 6,
+                    cellData: {
+                        4: {
+                            1: { f: '=1200+34', v: 1234, t: CellValueType.NUMBER, s: 'thousands' },
+                            2: { v: 'KEEP', t: CellValueType.STRING },
+                        },
+                        5: {
+                            1: { v: 'East,West', t: CellValueType.STRING },
+                        },
+                    },
+                },
+            },
+        });
+        const injector = instance.__getInjector();
+        const commands = injector.get(ICommandService);
+        const unit = injector.get(IUniverInstanceService).getUnit<Workbook>('numfmt-split', UniverInstanceType.UNIVER_SHEET)!;
+        const worksheet = unit.getSheetBySheetId('sheet1')!;
+
+        expect(worksheet.getCell(4, 1)?.v).toBe('1,234');
+        expect(commands.syncExecuteCommand(SplitTextToColumnsCommand.id, {
+            unitId: 'numfmt-split',
+            subUnitId: 'sheet1',
+            range: { startRow: 4, endRow: 5, startColumn: 1, endColumn: 1 },
+            delimiter: SplitDelimiterEnum.Comma,
+        })).toBe(true);
+
+        expect(worksheet.getCellRaw(4, 1)).toEqual({ f: '=1200+34', v: 1234, t: CellValueType.NUMBER, s: 'thousands' });
+        expect(worksheet.getCellRaw(4, 2)?.v).toBe('KEEP');
+        expect(worksheet.getCellRaw(5, 1)?.v).toBe('East');
+        expect(worksheet.getCellRaw(5, 2)?.v).toBe('West');
     });
 });

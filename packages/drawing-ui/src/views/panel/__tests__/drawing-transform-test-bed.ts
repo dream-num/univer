@@ -69,6 +69,10 @@ class TestScene {
         };
     }
 
+    getObject() {
+        return undefined;
+    }
+
     getTransformerByCreate() {
         return this._transformer;
     }
@@ -118,7 +122,7 @@ export function createDrawingTransformTestBed() {
 
     return {
         univer,
-        drawingManagerService: injector.get(IDrawingManagerService),
+        drawingManagerService: injector.get(IDrawingManagerService) as DrawingManagerService,
         renderManagerService: injector.get(IRenderManagerService) as unknown as TestRenderManagerService,
     };
 }

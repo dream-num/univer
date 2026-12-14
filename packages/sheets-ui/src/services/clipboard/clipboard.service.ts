@@ -78,6 +78,7 @@ import {
     SheetInterceptorService,
     SheetSkeletonService,
     SheetsSelectionsService,
+    virtualizeDiscreteRanges,
 } from '@univerjs/sheets';
 import {
     FILE__BMP_CLIPBOARD_MIME_TYPE,
@@ -107,7 +108,6 @@ import type {
     ISheetDiscreteRangeLocation,
     IUniverSheetCopyDataModel,
 } from './type';
-import { virtualizeDiscreteRanges } from '../../controllers/utils/range-tools';
 import { IMarkSelectionService } from '../mark-selection/mark-selection.service';
 import { SheetSkeletonManagerService } from '../sheet-skeleton-manager.service';
 import { createCopyPasteSelectionStyle } from '../utils/selection-util';

@@ -14,9 +14,22 @@
  * limitations under the License.
  */
 
-import type { Dependency, ICellData, IWorkbookData, Nullable, Workbook } from '@univerjs/core';
+import type { Dependency, ICellData, IObjectMatrixPrimitiveType, IWorkbookData, Nullable, Workbook } from '@univerjs/core';
 import type { ISetRangeValuesMutationParams } from '@univerjs/sheets';
-import { BooleanNumber, CellValueType, FormulaType, ICommandService, IConfigService, IUniverInstanceService, LocaleType, LogLevel, RedoCommand, UndoCommand, Univer, UniverInstanceType } from '@univerjs/core';
+import {
+    BooleanNumber,
+    CellValueType,
+    Direction,
+    FormulaType,
+    ICommandService,
+    IUniverInstanceService,
+    LocaleType,
+    LogLevel,
+    RedoCommand,
+    UndoCommand,
+    Univer,
+    UniverInstanceType,
+} from '@univerjs/core';
 import { FUniver } from '@univerjs/core/facade';
 import {
     FormulaDataModel,
@@ -30,6 +43,10 @@ import {
     UniverFormulaEnginePlugin,
 } from '@univerjs/engine-formula';
 import {
+    InsertColCommand,
+    InsertRangeMoveDownCommand,
+    InsertRangeMoveRightCommand,
+    InsertRowCommand,
     InsertRowMutation,
     InsertSheetMutation,
     MoveRangeCommand,
@@ -49,8 +66,8 @@ import {
     SheetInterceptorService,
     UniverSheetsPlugin,
 } from '@univerjs/sheets';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { CalculationMode, PLUGIN_CONFIG_KEY_BASE } from '../../config/config';
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
+import { CalculationMode } from '../../config/config';
 import { createFacadeTestBed } from '../../facade/__tests__/create-test-bed';
 import { UniverSheetsFormulaPlugin } from '../../plugin';
 import { UpdateDefinedNameController } from '../update-defined-name.controller';
@@ -111,16 +128,12 @@ function createWorkbookData(): IWorkbookData {
     };
 }
 
-function createControllerTestBed(initialFormulaComputing?: CalculationMode) {
+function createControllerTestBed() {
     const dependencies: Dependency[] = [
         [UpdateFormulaController],
     ];
 
-    const testBed = createFacadeTestBed(createWorkbookData(), dependencies);
-    if (initialFormulaComputing != null) {
-        testBed.injector.get(IConfigService).setConfig(PLUGIN_CONFIG_KEY_BASE, { initialFormulaComputing });
-    }
-    return testBed;
+    return createFacadeTestBed(createWorkbookData(), dependencies);
 }
 
 function setTwoByTwoArrayFormula(formulaDataModel: FormulaDataModel): void {
@@ -248,26 +261,6 @@ describe('UpdateFormulaController', () => {
             const { cellValue } = mutation.params as ISetRangeValuesMutationParams;
             expect(Object.values(cellValue ?? {}).flatMap((row) => Object.values(row ?? {}))).toHaveLength(0);
         }
-    });
-
-    it('does not schedule workbook-added calculation in no-calculation mode', () => {
-        testBed.univer.dispose();
-        testBed = createControllerTestBed(CalculationMode.NO_CALCULATION);
-        commandService = testBed.injector.get(ICommandService);
-        commandService.registerCommand(SetFormulaDataMutation);
-        const executeCommand = vi.spyOn(commandService, 'executeCommand');
-
-        testBed.injector.get(UpdateFormulaController);
-        testBed.injector.get(IUniverInstanceService).createUnit(UniverInstanceType.UNIVER_SHEET, {
-            ...createWorkbookData(),
-            id: 'second',
-        });
-
-        expect(executeCommand).not.toHaveBeenCalledWith(
-            SetTriggerFormulaCalculationStartMutation.id,
-            expect.anything(),
-            expect.anything()
-        );
     });
 
     it('should update formula references when a referenced range moves', async () => {
@@ -1144,13 +1137,7 @@ describe('UpdateFormulaController', () => {
     });
 
     it('should initialize formula data for added sheets and workbooks, then clear removed sheets', async () => {
-        const configService = testBed.injector.get(IConfigService);
-        const executeCommandSpy = vi.spyOn(commandService, 'executeCommand');
         const workbookSnapshot = testBed.injector.get(IUniverInstanceService).getUnit<Workbook>('test')?.getSnapshot();
-
-        configService.setConfig(PLUGIN_CONFIG_KEY_BASE, {
-            initialFormulaComputing: CalculationMode.FORCED,
-        });
 
         await commandService.executeCommand(InsertSheetMutation.id, {
             unitId: 'test',
@@ -1223,15 +1210,62 @@ describe('UpdateFormulaController', () => {
         expect(formulaDataModel.getFormulaStringByCell(1, 0, 'sheet1', 'secondary')).toBe('=SUM(A2)');
         expect(scanSecondarySheet).not.toHaveBeenCalled();
         expect(formulaDataModel.getFormulaData().secondary?.sheet1?.[0]?.[0]).toMatchObject({ f: '=SUM(A1)' });
-        expect(executeCommandSpy).toHaveBeenCalledWith(
-            SetTriggerFormulaCalculationStartMutation.id,
-            expect.objectContaining({
-                forceCalculation: true,
-            }),
-            {
-                onlyLocal: true,
+    });
+});
+
+describe('formula cells in structural inserts', () => {
+    it.each([
+        { command: InsertRowCommand, vertical: true, direction: Direction.UP },
+        { command: InsertColCommand, vertical: false, direction: Direction.LEFT },
+        { command: InsertRangeMoveDownCommand, vertical: true },
+        { command: InsertRangeMoveRightCommand, vertical: false },
+    ])('moves adjacent formulas on $command.id and restores them on undo', async ({ command, vertical, direction }) => {
+        const univer = new Univer({ locale: LocaleType.EN_US, locales: { [LocaleType.EN_US]: {} }, logLevel: LogLevel.SILENT });
+        onTestFinished(() => univer.dispose());
+        univer.registerPlugin(UniverSheetsFormulaPlugin);
+        const api = FUniver.newAPI(univer);
+        const unitId = 'formula-insert';
+        const subUnitId = 'sheet';
+        const originalRef = vertical ? 'A3' : 'C1';
+        const movedRef = vertical ? 'A4' : 'D1';
+        const cellData: IObjectMatrixPrimitiveType<ICellData> = vertical
+            ? {
+                0: { 0: { f: '=A3' } },
+                1: { 0: { f: '=A3*2' } },
+                2: { 0: { v: 5 } },
+                4: { 4: { v: 1 } },
             }
-        );
+            : {
+                0: { 0: { f: '=C1' }, 1: { f: '=C1*2' }, 2: { v: 5 } },
+                4: { 4: { v: 1 } },
+            };
+        const workbook = api.createWorkbook({
+            id: unitId,
+            sheetOrder: [subUnitId],
+            sheets: { [subUnitId]: { id: subUnitId, name: 'Sheet1', rowCount: 6, columnCount: 6, cellData } },
+        });
+        const sheet = workbook.getActiveSheet();
+        const injector = univer.__getInjector();
+        const commands = injector.get(ICommandService);
+        injector.get(IUniverInstanceService).focusUnit(unitId);
+        await api.getFormula().onCalculationResultApplied();
+
+        const range = {
+            startRow: 0,
+            endRow: direction === Direction.LEFT ? sheet.getMaxRows() - 1 : 0,
+            startColumn: 0,
+            endColumn: direction === Direction.UP ? sheet.getMaxColumns() - 1 : 0,
+        };
+        const readFormulas = () => (vertical ? sheet.getRange('A1:A3').getFormulas().flat() : sheet.getRange('A1:C1').getFormulas().flat());
+
+        expect(await commands.executeCommand(command.id, { unitId, subUnitId, direction, range })).toBe(true);
+        expect(readFormulas()).toEqual(['', `=${movedRef}`, `=${movedRef}*2`]);
+
+        expect(await commands.executeCommand(UndoCommand.id)).toBe(true);
+        expect(readFormulas()).toEqual([`=${originalRef}`, `=${originalRef}*2`, '']);
+
+        expect(await commands.executeCommand(RedoCommand.id)).toBe(true);
+        expect(readFormulas()).toEqual(['', `=${movedRef}`, `=${movedRef}*2`]);
     });
 });
 

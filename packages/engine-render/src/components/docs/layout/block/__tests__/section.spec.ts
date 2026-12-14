@@ -14,13 +14,13 @@
  * limitations under the License.
  */
 
-import type { IDocumentSkeletonPage } from '../../../../../basics/i-document-skeleton-cached';
 import { BooleanNumber, ColumnLayoutType, ColumnResponsiveType, DashStyleType, DataStreamTreeNodeType, DataStreamTreeTokenType, DocumentBlockRangeType, TableAlignmentType, TableRowHeightRule, TableSizeType, TableTextWrapType, VerticalAlignmentType } from '@univerjs/core';
 import { describe, expect, it } from 'vitest';
+import type { IDocumentSkeletonPage } from '../../../../../basics/i-document-skeleton-cached';
 import { DataStreamTreeNode } from '../../../view-model/data-stream-tree-node';
 import { updateBlockIndex } from '../../tools';
 import { createSectionLayoutTestBed } from '../paragraph/__tests__/create-paragraph-layout-test-bed';
-import { dealWithSection } from '../section';
+import { dealWithSection, rollbackSectionPages } from '../section';
 
 function getLastPage(pages: IDocumentSkeletonPage[]) {
     return pages[pages.length - 1];
@@ -105,6 +105,36 @@ describe('section', () => {
             // After rollback, lines at or after the dirty paragraphIndex should be removed.
             const rolledBackLines = lines.filter((line) => line.paragraphIndex >= paragraphEndIndex);
             expect(rolledBackLines.length).toBe(0);
+        });
+
+        it('clears rolled-back page tables while keeping preceding and retained floating tables', () => {
+            const page = {
+                sections: [{
+                    columns: [{
+                        isFull: true,
+                        lines: [
+                            { paragraphIndex: 4 },
+                            { paragraphIndex: 10 },
+                        ],
+                    }, {
+                        left: 100,
+                        width: 160,
+                        isFull: true,
+                        lines: [{ paragraphIndex: 15 }],
+                    }],
+                }],
+                skeTables: new Map([
+                    ['before', { tableId: 'before', ed: 3, tableSource: { tableId: 'before' } }],
+                    ['stale', { tableId: 'stale', ed: 12, tableSource: { tableId: 'stale' } }],
+                    ['retained#-#0', { tableId: 'retained#-#0', ed: 15, tableSource: { tableId: 'retained' } }],
+                ]),
+            } as unknown as IDocumentSkeletonPage;
+
+            rollbackSectionPages(10, [page], new Set(['retained']));
+
+            expect([...page.skeTables.keys()]).toEqual(['before', 'retained#-#0']);
+            expect(page.sections[0].columns[0].lines).toEqual([{ paragraphIndex: 4 }]);
+            expect(page.sections[0].columns[1]).toEqual({ left: 100, width: 160, isFull: false, lines: [] });
         });
 
         it('opens a new page when paragraphsOpenNewPage contains the paragraph endIndex', () => {

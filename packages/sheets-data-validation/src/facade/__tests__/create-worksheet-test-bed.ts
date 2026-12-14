@@ -34,6 +34,7 @@ import { UniverDataValidationPlugin } from '@univerjs/data-validation';
 import {
     ActiveDirtyManagerService,
     DefinedNamesService,
+    FormulaCalculationSessionService,
     FormulaDataModel,
     IActiveDirtyManagerService,
     IDefinedNamesService,
@@ -142,6 +143,7 @@ export function createWorksheetTestBed(workbookData?: IWorkbookData, dependencie
                 [DataValidationFormulaService],
                 [DataValidationListCacheService],
                 [DataValidationCustomFormulaService],
+                [FormulaCalculationSessionService],
                 [RegisterOtherFormulaService],
                 [IActiveDirtyManagerService, { useClass: ActiveDirtyManagerService }],
                 [ISheetRowFilteredService, { useClass: SheetRowFilteredService }],

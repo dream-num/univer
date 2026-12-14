@@ -15,7 +15,7 @@
  */
 
 import type { IDrawingParam, Univer } from '@univerjs/core';
-import type { IDrawingManagerService } from '@univerjs/drawing';
+import type { DrawingManagerService } from '@univerjs/drawing';
 import type { Root } from 'react-dom/client';
 import { DrawingTypeEnum, FOCUSING_PANEL_EDITOR, IContextService } from '@univerjs/core';
 import { getDrawingShapeKeyByDrawingSearch } from '@univerjs/drawing';
@@ -70,7 +70,7 @@ async function waitForDebouncedInput() {
 
 describe('DrawingTransform behavior', () => {
     let univer: Univer;
-    let drawingManagerService: IDrawingManagerService;
+    let drawingManagerService: DrawingManagerService;
     let renderManagerService: ReturnType<typeof createDrawingTransformTestBed>['renderManagerService'];
     let root: Root | undefined;
     let container: HTMLElement | undefined;
@@ -130,7 +130,19 @@ describe('DrawingTransform behavior', () => {
             getLockRatioInput(container!).click();
         });
 
-        expect(renderManagerService.transformer.keepRatio).toBe(false);
+        expect(renderManagerService.transformer.keepRatio).toBe(true);
+        expect(updates).toEqual([[
+            {
+                unitId,
+                subUnitId,
+                drawingId: 'image-1',
+                drawingType: DrawingTypeEnum.DRAWING_IMAGE,
+                locks: {
+                    noChangeAspect: false,
+                },
+            },
+        ]]);
+        updates.length = 0;
 
         setInputValue(getNumberInput(container, 0), '120');
         await waitForDebouncedInput();
@@ -148,6 +160,73 @@ describe('DrawingTransform behavior', () => {
         ]]);
         expect(renderManagerService.transformer.refreshCount).toBe(1);
         expect(renderManagerService.transformer.notificationCount).toBe(1);
+    });
+
+    it('restores the persisted aspect ratio lock without changing the shared transformer', () => {
+        const drawing = {
+            ...createDrawing('image-1'),
+            locks: {
+                noChangeAspect: false,
+            },
+        };
+        const updates: IDrawingParam[][] = [];
+        drawingManagerService.featurePluginUpdate$.subscribe((update) => updates.push(update));
+
+        const rendered = renderWithRediContext(univer.__getInjector(), drawing);
+        root = rendered.root;
+        container = rendered.container;
+
+        expect(getLockRatioInput(container).checked).toBe(false);
+        expect(renderManagerService.transformer.keepRatio).toBe(true);
+
+        act(() => {
+            getLockRatioInput(container!).click();
+        });
+        expect(updates).toEqual([[
+            expect.objectContaining({
+                unitId,
+                subUnitId,
+                drawingId: 'image-1',
+                locks: {
+                    noChangeAspect: true,
+                },
+            }),
+        ]]);
+    });
+
+    it('applies collaborative aspect ratio lock updates to the panel without changing the shared transformer', () => {
+        const drawing = {
+            ...createDrawing('image-1'),
+            locks: {
+                noChangeAspect: false,
+            },
+        };
+        drawingManagerService.registerDrawingData(unitId, {
+            [subUnitId]: {
+                data: {
+                    [drawing.drawingId]: drawing,
+                },
+                order: [drawing.drawingId],
+            },
+        });
+        const rendered = renderWithRediContext(univer.__getInjector(), drawing);
+        root = rendered.root;
+        container = rendered.container;
+        renderManagerService.transformer.keepRatio = false;
+
+        const update = drawingManagerService.getBatchUpdateOp([{
+            ...drawing,
+            locks: {
+                noChangeAspect: true,
+            },
+        }]);
+        act(() => {
+            drawingManagerService.applyJson1(unitId, subUnitId, update.redo);
+            drawingManagerService.updateNotification(update.objects);
+        });
+
+        expect(getLockRatioInput(container).checked).toBe(true);
+        expect(renderManagerService.transformer.keepRatio).toBe(false);
     });
 
     it('emits the requested rotation for the focused drawing', () => {

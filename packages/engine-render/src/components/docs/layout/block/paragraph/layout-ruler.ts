@@ -60,6 +60,7 @@ import { getDocsCustomBlockRenderViewport } from '../../../custom-block-render-v
 import {
     getDocumentCompatibilityPolicy,
     getNominalFontLineHeight,
+    isLegacyWordCompatibilityMode,
     isTraditionalDocumentCompatibility,
     shouldAllowImportedTableMarginOverflow,
 } from '../../../document-compatibility';
@@ -107,7 +108,13 @@ import {
     reachesNextDocumentGridLine,
     resolveParagraphCharacterIndents,
 } from '../../tools';
-import { cachePrecomputedTableSkeleton, createTableSkeletons, getTableLeft } from '../table';
+import {
+    cachePrecomputedTableSkeleton,
+    createTableSkeletons,
+    getTableLeft,
+    isSameTableLayoutWidth,
+    remeasureTableForColumn,
+} from '../table';
 
 const LINE_LAYOUT_OVERFLOW_TOLERANCE = 2;
 const FLOAT_OBJECT_RELAYOUT_LIMIT = 5;
@@ -197,7 +204,7 @@ function isGlyphGroupBeyondDivideWidth(
             hanging = punctuationGlyph.width;
         } else if (hangingPunctuation && punctuationGlyph && /^[.,]$/.test(punctuationGlyph.content) &&
             (punctuationLanguage == null || /^(?:ja|zh|ko)(?:-|$)/i.test(punctuationLanguage) ||
-                (wordCompatibilityMode != null && wordCompatibilityMode >= 11 && wordCompatibilityMode < 15))) {
+                (wordCompatibilityMode != null && isLegacyWordCompatibilityMode(wordCompatibilityMode)))) {
             // Word 2003–2010 also hangs Latin punctuation with the authored overflow flag.
             hanging = punctuationGlyph.width * 0.8;
         }
@@ -494,6 +501,14 @@ function _divideOperator(
         const { preOffsetLeft } = fit;
         const { hyphenationZone } = sectionBreakConfig;
         if (fit.beyondWidth) {
+            if (fit.alignmentTab && !shouldKeepOverflowingTextOnLine(sectionBreakConfig)) {
+                const retry = tryMoveWordAlignmentTabToNextLine(divide, glyphGroup, fit.alignmentTab);
+                if (retry) {
+                    updateDivideInfo(divide, { isFull: true });
+                    _divideOperator(ctx, retry, pages, sectionBreakConfig, paragraphConfig, isParagraphFirstShapedText, breakPointType, defaultSpanMetrics);
+                    return;
+                }
+            }
             _appendOverflowingGlyphs(
                 ctx,
                 glyphGroup,
@@ -565,13 +580,13 @@ function _fitGlyphsToDivide(
     const wordCompatibilityMode = Number(ctx.dataModel.documentStyle.compatibilitySettings?.compatibilityMode);
     // Word 2013 compatibility uses the exact column edge for authored tab stops.
     const columnTabTolerance = wordCompatibilityMode >= 15 ? 0 : 1 / 15;
-    const legacyWordLayout = wordCompatibilityMode >= 11 && wordCompatibilityMode < 15;
+    const legacyWordLayout = isLegacyWordCompatibilityMode(wordCompatibilityMode);
     _adjustExplicitTabStop(divide, glyphGroup, paragraphConfig, tabStops, columnTabTolerance, legacyWordLayout);
     const lastGlyph = divide?.glyphGroup?.[divide.glyphGroup.length - 1];
     const lastWidth = lastGlyph?.width || 0;
     const lastLeft = lastGlyph?.left || 0;
     const preOffsetLeft = lastWidth + lastLeft;
-    _adjustIncomingTabStops(divide, glyphGroup, preOffsetLeft, sectionBreakConfig, paragraphConfig, tabStops, columnTabTolerance, legacyWordLayout);
+    const wrapIncomingTab = _adjustIncomingTabStops(divide, glyphGroup, preOffsetLeft, sectionBreakConfig, paragraphConfig, tabStops, columnTabTolerance, legacyWordLayout);
     const fitOffsetLeft = preOffsetLeft + getGlyphPairKerningAdjustment(lastGlyph, glyphGroup[0]) -
         (lastGlyph?.kerningAdjustment ?? 0);
     const drawingML = sectionBreakConfig.documentCompatibilityPolicy?.mode === 'drawingml';
@@ -621,7 +636,10 @@ function _fitGlyphsToDivide(
         allowLineCompression,
         preserveWordSpacing,
         lineWrapTolerance,
-        beyondWidth,
+        beyondWidth: wrapIncomingTab || beyondWidth,
+        alignmentTab: wrapIncomingTab || beyondWidth
+            ? getLastWordAlignmentTab(divide, paragraphConfig, tabStops, columnTabTolerance)
+            : undefined,
         wordCompatibilityMode,
     };
 }
@@ -671,6 +689,11 @@ function _appendOverflowingGlyphs(
     updateDivideInfo(divide, {
         isFull: true,
     });
+    const sealAlignmentTab = () => {
+        if (fit.alignmentTab) {
+            alignWordTabOnSealedDivide(divide, fit.alignmentTab);
+        }
+    };
     const hyphenLineCount = _getConsecutiveHyphenLineCount(divideInfo.divide);
     const { consecutiveHyphenLimit = Number.POSITIVE_INFINITY } = sectionBreakConfig;
 
@@ -686,12 +709,14 @@ function _appendOverflowingGlyphs(
             glyphGroup[0].content === DataStreamTreeTokenType.PARAGRAPH)
     ) {
         addGlyphToDivide(divide, glyphGroup, preOffsetLeft);
+        sealAlignmentTab();
     } else if (
         // If a line of text ends with consecutive spaces, the spaces should not be placed on the second line.
         divideInfo.isLast && !isGlyphGroupBeyondContentBox(glyphGroup, fitOffsetLeft, divide.width, drawingML) &&
         isGlyphGroupEndWithWhiteSpaces(glyphGroup, drawingML)
     ) {
         addGlyphToDivide(divide, glyphGroup, preOffsetLeft);
+        sealAlignmentTab();
     } else if (
         !isLast &&
         divide?.glyphGroup.length === 0 &&
@@ -734,6 +759,7 @@ function _appendOverflowingGlyphs(
         ) {
             // Preserve the shaped word when the obstacle, rather than the
             // column, is too narrow. Normal long-word breaking still applies.
+            sealAlignmentTab();
             _lineOperator(ctx, glyphGroup, pages, sectionBreakConfig, paragraphConfig, isParagraphFirstShapedText, breakPointType, defaultSpanMetrics);
             return;
         }
@@ -789,6 +815,7 @@ function _appendOverflowingGlyphs(
             }
             addGlyphToDivide(divide, sliceGlyphGroup, preOffsetLeft);
         }
+        sealAlignmentTab();
 
         if (glyphGroup.length) {
             if (!canStreamGlyphs) {
@@ -819,6 +846,7 @@ function _appendOverflowingGlyphs(
         }
     } else if (hyphenLineCount > consecutiveHyphenLimit) {
         const hyphenSliceGlyphGroup = _popHyphenSlice(divide);
+        sealAlignmentTab();
 
         if (hyphenSliceGlyphGroup.length > 0) {
             updateDivideInfo(divide, {
@@ -840,6 +868,7 @@ function _appendOverflowingGlyphs(
             defaultSpanMetrics
         );
     } else {
+        sealAlignmentTab();
         _divideOperator(
             ctx,
             glyphGroup,
@@ -1115,7 +1144,7 @@ function _getLegacyParagraphWrapSpacing(
     spaceBelow: number = 0
 ): number {
     const mode = Number(ctx.dataModel.documentStyle.compatibilitySettings?.compatibilityMode);
-    return paragraphEnd && isTraditionalDocumentCompatibility(paragraphConfig.documentCompatibilityPolicy) && mode >= 11 && mode < 15
+    return paragraphEnd && isTraditionalDocumentCompatibility(paragraphConfig.documentCompatibilityPolicy) && isLegacyWordCompatibilityMode(mode)
         ? Math.max(0, spaceBelow)
         : 0;
 }
@@ -1143,6 +1172,98 @@ function getParagraphTabStops(
     return [...(stops ?? []), { offset, alignment: TabStopAlignment.START }];
 }
 
+function isAlignmentTabStop(stop: ITabStop): boolean {
+    return stop.alignment === TabStopAlignment.CENTER || stop.alignment === TabStopAlignment.END;
+}
+
+function getNextExplicitTabStop(tabStops: ITabStop[] | undefined, position: number): ITabStop | undefined {
+    return tabStops?.filter((stop) => !stop.clear && stop.offset > position)
+        .sort((left, right) => left.offset - right.offset)[0];
+}
+
+function getLastWordAlignmentTab(
+    divide: IDocumentSkeletonDivide,
+    paragraphConfig: IParagraphConfig,
+    tabStops: ITabStop[] | undefined,
+    columnTabTolerance: number
+) {
+    if (!tabStops?.length || paragraphConfig.paragraphStyle?.fixedTabStops === BooleanNumber.TRUE ||
+        !isTraditionalDocumentCompatibility(paragraphConfig.documentCompatibilityPolicy)) {
+        return;
+    }
+    let index = -1;
+    for (let i = divide.glyphGroup.length - 1; i >= 0; i--) {
+        if (divide.glyphGroup[i].glyphType === GlyphType.TAB) {
+            index = i;
+            break;
+        }
+    }
+    const tab = divide.glyphGroup[index];
+    if (!tab || tab.ts?.positionedTab) {
+        return;
+    }
+    const origin = divide.left + divide.paddingLeft;
+    const start = origin + tab.left;
+    const stop = getNextExplicitTabStop(tabStops, start);
+    if (stop && isAlignmentTabStop(stop)) {
+        const boundary = getExplicitTabBoundary(divide, paragraphConfig, origin, start, stop, columnTabTolerance);
+        return { index, start, stop, boundary };
+    }
+}
+
+function getLastVisibleGlyphIndexAfterTab(glyphs: IDocumentSkeletonGlyph[], tabIndex: number): number {
+    let last = glyphs.length - 1;
+    while (last > tabIndex && (glyphs[last].width === 0 || !glyphs[last].content.trim())) {
+        last -= 1;
+    }
+    return last;
+}
+
+function tryMoveWordAlignmentTabToNextLine(
+    divide: IDocumentSkeletonDivide,
+    followingGlyphs: IDocumentSkeletonGlyph[],
+    alignmentTab: NonNullable<ReturnType<typeof getLastWordAlignmentTab>>
+): IDocumentSkeletonGlyph[] | undefined {
+    const { index } = alignmentTab;
+    const glyphs = divide.glyphGroup;
+    if (getLastVisibleGlyphIndexAfterTab(glyphs, index) !== index) {
+        return;
+    }
+    // The break is before the tab, provided the old divide has something to
+    // keep. On an empty line the usual long-word fallback makes progress.
+    const hasTextBefore = glyphs.slice(0, index).some((glyph) => glyph.width > 0);
+    const hasTextAfter = followingGlyphs.some((glyph) => glyph.width > 0 && glyph.content.trim());
+    if (hasTextBefore && hasTextAfter) {
+        return [...glyphs.splice(index), ...followingGlyphs];
+    }
+}
+
+function alignWordTabOnSealedDivide(
+    divide: IDocumentSkeletonDivide,
+    alignmentTab: NonNullable<ReturnType<typeof getLastWordAlignmentTab>>
+): void {
+    const { index, start, stop, boundary } = alignmentTab;
+    const glyphs = divide.glyphGroup;
+    const tab = glyphs[index];
+    if (!tab || tab.tabAlignedNumberWidth != null) {
+        return;
+    }
+    const last = getLastVisibleGlyphIndexAfterTab(glyphs, index);
+    if (last <= index) {
+        return;
+    }
+    // Only the part of the field that stayed in this divide contributes to alignment.
+    const lastGlyph = glyphs[last];
+    const visibleWidth = lastGlyph.left + lastGlyph.width - tab.left - tab.width;
+    const width = Math.max(0, getWordAlignmentTabOffset(stop, start, visibleWidth, boundary) - start);
+    const delta = width - tab.width;
+    tab.width = width;
+    tab.bBox.width = width;
+    for (let indexAfterTab = index + 1; indexAfterTab < glyphs.length; indexAfterTab++) {
+        glyphs[indexAfterTab].left += delta;
+    }
+}
+
 function _adjustIncomingTabStops(
     divide: IDocumentSkeletonDivide,
     glyphs: IDocumentSkeletonGlyph[],
@@ -1152,17 +1273,20 @@ function _adjustIncomingTabStops(
     tabStops: ITabStop[] | undefined,
     columnTabTolerance: number,
     allowNumericTabOverflow: boolean
-): void {
+): boolean {
     if (!isTraditionalDocumentCompatibility(paragraphConfig.documentCompatibilityPolicy) ||
         !glyphs.some((glyph) => glyph.glyphType === GlyphType.TAB)) {
-        return;
+        return false;
     }
     const { charSpace, defaultTabStop } = getCharSpaceConfig(sectionBreakConfig, paragraphConfig);
     const step = getCharSpaceApply(charSpace, defaultTabStop, sectionBreakConfig.gridType, paragraphConfig.paragraphStyle?.snapToGrid);
     if (!Number.isFinite(step) || step <= 0) {
-        return;
+        return false;
     }
-    let position = divide.left + divide.paddingLeft + offsetLeft;
+    const origin = divide.left + divide.paddingLeft;
+    const allowWordAlignment = paragraphConfig.paragraphStyle?.fixedTabStops !== BooleanNumber.TRUE;
+    let wrapTab = false;
+    let position = origin + offsetLeft;
     for (const glyph of glyphs) {
         const positionedWidth = glyph.ts?.positionedTab == null
             ? undefined
@@ -1171,16 +1295,22 @@ function _adjustIncomingTabStops(
             glyph.width = positionedWidth;
             glyph.bBox.width = positionedWidth;
         } else if (glyph.glyphType === GlyphType.TAB && glyph.ts?.positionedTab == null) {
-            const stop = tabStops?.filter((stop) => !stop.clear && stop.offset > position)
-                .sort((left, right) => left.offset - right.offset)[0];
+            const stop = getNextExplicitTabStop(tabStops, position);
             // Resolve before fitting: a provisional default-width tab can create a false line break.
             if (stop) {
                 const followingWidth = glyph.tabAlignedTextWidth ?? 0;
-                const origin = divide.left + divide.paddingLeft;
-                const width = getExplicitTabOffset(divide, paragraphConfig, origin, position, stop, followingWidth, columnTabTolerance, glyph.tabAlignedNumberWidth, allowNumericTabOverflow) - position;
-                if (width > 0 || (width === 0 && stop.alignment === TabStopAlignment.END && glyph.tabAlignedNumberWidth != null)) {
-                    glyph.width = width;
+                const width = getExplicitTabOffset(divide, paragraphConfig, origin, position, stop, followingWidth, columnTabTolerance, glyph, allowNumericTabOverflow) - position;
+                const wordAlignment = allowWordAlignment && isAlignmentTabStop(stop);
+                if (width > 0 || wordAlignment) {
+                    glyph.width = Math.max(0, width);
                     glyph.tabLeader = stop.leader;
+                }
+                const fullColumnWidth = divide.parent?.parent?.width ?? divide.width;
+                if (wordAlignment && width <= 0 && glyph.tabFirstTokenWidth && position > origin &&
+                    glyph.tabFirstTokenWidth <= fullColumnWidth &&
+                    !(allowNumericTabOverflow && glyph.tabAlignedNumberWidth != null)) {
+                    const boundary = getExplicitTabBoundary(divide, paragraphConfig, origin, position, stop, columnTabTolerance);
+                    wrapTab ||= position + glyph.tabFirstTokenWidth > Math.max(origin + divide.width, boundary);
                 }
             } else {
                 // Default stops are a grid measured from the column/cell origin, not fixed-width spaces.
@@ -1190,6 +1320,7 @@ function _adjustIncomingTabStops(
         }
         position += glyph.width;
     }
+    return wrapTab;
 }
 
 function getPositionedTabWidth(divide: IDocumentSkeletonDivide, tabGlyph: IDocumentSkeletonGlyph, offset: number): number | undefined {
@@ -1237,27 +1368,42 @@ function getExplicitTabOffset(
     stop: ITabStop,
     followingWidth: number,
     columnTabTolerance: number,
-    numberWidth: number | undefined,
+    tab: IDocumentSkeletonGlyph,
     allowNumericTabOverflow: boolean
 ): number {
+    const { tabAlignedNumberWidth: numberWidth } = tab;
     const boundary = getExplicitTabBoundary(divide, paragraphConfig, origin, tabStart, stop, columnTabTolerance);
     const target = Math.min(stop.offset, boundary);
+    if (stop.alignment === TabStopAlignment.END &&
+        numberWidth != null && numberWidth > 0 && numberWidth <= divide.width &&
+        isTraditionalDocumentCompatibility(paragraphConfig.documentCompatibilityPolicy) &&
+        paragraphConfig.paragraphStyle?.fixedTabStops !== BooleanNumber.TRUE &&
+        tabStart <= target && target - followingWidth < tabStart &&
+        (allowNumericTabOverflow || tabStart + numberWidth <= boundary + 1e-6)) {
+        // A page list can wrap after its first number when the whole list cannot align to the stop.
+        return Math.max(tabStart, target - numberWidth);
+    }
+    if (isAlignmentTabStop(stop) && isTraditionalDocumentCompatibility(paragraphConfig.documentCompatibilityPolicy) &&
+        paragraphConfig.paragraphStyle?.fixedTabStops !== BooleanNumber.TRUE) {
+        return getWordAlignmentTabOffset(stop, tabStart, followingWidth, boundary);
+    }
     if (stop.alignment === TabStopAlignment.END) {
-        if (numberWidth != null && numberWidth > 0 && numberWidth <= divide.width &&
-            isTraditionalDocumentCompatibility(paragraphConfig.documentCompatibilityPolicy) &&
-            paragraphConfig.paragraphStyle?.fixedTabStops !== BooleanNumber.TRUE &&
-            tabStart <= target && target - followingWidth < tabStart) {
-            // A page list can wrap after its first number when the whole list cannot align to the stop.
-            if (allowNumericTabOverflow || tabStart + numberWidth <= boundary + 1e-6) {
-                return Math.max(tabStart, target - numberWidth);
-            }
-        }
         return target - followingWidth;
     }
     if (stop.alignment === TabStopAlignment.CENTER) {
         return Math.min(target - followingWidth / 2, boundary - followingWidth);
     }
     return target;
+}
+
+function getWordAlignmentTabOffset(stop: ITabStop, tabStart: number, fieldWidth: number, boundary: number): number {
+    const alignmentWidth = stop.alignment === TabStopAlignment.CENTER ? fieldWidth / 2 : fieldWidth;
+    // The column boundary remains the usable stop for imported positions just
+    // outside the column, including the permitted legacy twip roundoff.
+    const offset = Math.min(stop.offset, boundary) - alignmentWidth;
+    return offset + fieldWidth > boundary && offset > tabStart
+        ? boundary - fieldWidth
+        : offset;
 }
 
 function getExplicitTabFitWidth(
@@ -1293,8 +1439,7 @@ function getExplicitTabFitWidth(
         return divide.width;
     }
     const tabStart = tabLeft;
-    const stop = tabStops?.filter((stop) => !stop.clear && stop.offset > tabStart)
-        .sort((left, right) => left.offset - right.offset)[0];
+    const stop = getNextExplicitTabStop(tabStops, tabStart);
     if (stop == null) {
         return divide.width;
     }
@@ -1359,20 +1504,19 @@ function _adjustExplicitTabStop(
     const followingWidth = tabGlyph.tabAlignedTextWidth
         ?? followingGlyphs.reduce((width, glyph) => width + glyph.width, 0);
 
-    const width = getExplicitTabOffset(divide, paragraphConfig, origin, tabLeft, tabStop, followingWidth, columnTabTolerance, tabGlyph.tabAlignedNumberWidth, allowNumericTabOverflow) - tabLeft;
-    if (width < 0 || (width === 0 && (tabStop.alignment !== TabStopAlignment.END || tabGlyph.tabAlignedNumberWidth == null))) {
-        if (usesFixedTabStops) {
-            tabGlyph.width = 0;
-            tabGlyph.bBox.width = 0;
-            tabGlyph.tabLeader = tabStop.leader;
-        }
+    const width = getExplicitTabOffset(divide, paragraphConfig, origin, tabLeft, tabStop, followingWidth, columnTabTolerance, tabGlyph, allowNumericTabOverflow) - tabLeft;
+    const canCollapse = usesFixedTabStops ||
+        (isTraditionalDocumentCompatibility(paragraphConfig.documentCompatibilityPolicy) &&
+            isAlignmentTabStop(tabStop));
+    if (width <= 0 && !canCollapse) {
         return;
     }
 
-    tabGlyph.width = width;
-    tabGlyph.bBox.width = width;
+    const tabWidth = Math.max(0, width);
+    tabGlyph.width = tabWidth;
+    tabGlyph.bBox.width = tabWidth;
     tabGlyph.tabLeader = tabStop.leader;
-    shiftTrailingRangeMarkers(divide.glyphGroup, tabIndex, width - previousWidth);
+    shiftTrailingRangeMarkers(divide.glyphGroup, tabIndex, tabWidth - previousWidth);
 }
 
 function isCustomRangeMarker(glyph: IDocumentSkeletonGlyph | undefined): boolean {
@@ -1711,8 +1855,8 @@ function _getParagraphContentMetrics(
         paddingTop,
         paddingBottom,
         contentHeight,
+        normalLineHeight,
         lineSpacingApply,
-        wordAutoLeading,
     };
 }
 
@@ -1754,7 +1898,7 @@ function _getParagraphLineMetrics(
         isEmptyFramedParagraph,
         isStandalonePageBoundary,
         isEmptyContinuousSectionParagraph,
-        wordAutoLeading,
+        normalLineHeight,
     } = metrics;
     let { paddingTop, paddingBottom, contentHeight, lineSpacingApply } = metrics;
 
@@ -1855,6 +1999,7 @@ function _getParagraphLineMetrics(
         paddingTop,
         paddingBottom,
         contentHeight,
+        normalLineHeight,
         marginTop,
         spaceBeforeTable,
         spaceBelowApply,
@@ -1862,7 +2007,6 @@ function _getParagraphLineMetrics(
         borderTopSpace,
         borderBottomSpace,
         minimumLineLeading,
-        wordAutoLeading: Math.min(wordAutoLeading, Math.max(0, paddingBottom - borderBottomSpace)),
     };
 }
 
@@ -2054,7 +2198,16 @@ function _getLineOverflowHeight(
     metrics: ReturnType<typeof _getParagraphLineMetrics>,
     lineHeight: number
 ): number {
-    const { paragraphStyle, paragraphEnd, spaceBelowApply, borderBottomSpace, wordAutoLeading } = metrics;
+    const {
+        paragraphStyle,
+        paragraphEnd,
+        spaceBelowApply,
+        borderBottomSpace,
+        spacingRule,
+        paddingBottom,
+        contentHeight,
+        normalLineHeight,
+    } = metrics;
     // Empty paragraphs and a wrapped paragraph's final continuation carry their
     // after-spacing with the mark. Short sibling cells can end at the page edge.
     const cellParagraphEndSpace = lastPage.type === DocumentSkeletonPageType.CELL &&
@@ -2064,10 +2217,18 @@ function _getLineOverflowHeight(
             (!isParagraphFirstShapedText && paragraphEnd && paragraphStyle.afterAutoSpacing !== BooleanNumber.TRUE))
         ? Math.max(0, spaceBelowApply)
         : 0;
-    // Blank multiple-line leading can hang below the last body line. Keep cell
-    // height and painted paragraph borders inside their full layout extent.
-    const trailingLeading = lastPage.type === DocumentSkeletonPageType.BODY && borderBottomSpace === 0 ? wordAutoLeading : 0;
-    return lineHeight - trailingLeading + cellParagraphEndSpace;
+    // Blank trailing spacing below the natural font line box may overhang the
+    // body margin for auto and grid-snapped at-least lines; keep exact heights and borders inside.
+    if (
+        lastPage.type === DocumentSkeletonPageType.BODY &&
+        borderBottomSpace === 0 &&
+        isTraditionalDocumentCompatibility(paragraphConfig.documentCompatibilityPolicy) &&
+        (spacingRule === SpacingRule.AUTO || spacingRule === SpacingRule.AT_LEAST)
+    ) {
+        const fontLeading = Math.max(0, (normalLineHeight ?? 0) - contentHeight);
+        return lineHeight - Math.max(0, paddingBottom - fontLeading / 2);
+    }
+    return lineHeight + cellParagraphEndSpace;
 }
 
 function _getLineOverflowTolerance(lastPage: IDocumentSkeletonPage, paragraphConfig: IParagraphConfig): number {
@@ -2183,6 +2344,7 @@ function _lineOperator(
         isParagraphFirstShapedText
     );
 
+    const pendingTableInLine = skeTablesInParagraph?.find((item) => !item.hasPositioned);
     if (skeTablesInParagraph != null && skeTablesInParagraph.length > 0) {
         needOpenNewPageByTableLayout = _updateAndPositionTable(ctx, lineTop + spaceBeforeTable, lineHeight, lastPage, pages, column, section, skeTablesInParagraph, paragraphConfig.paragraphIndex, sectionBreakConfig, pDrawingAnchor?.get(paragraphIndex)?.top);
     }
@@ -2241,12 +2403,15 @@ function _lineOperator(
     const lineOverflowsSection = !clipsSameParagraphInlineDrawing &&
         _getLineOverflowHeight(lastPage, paragraphConfig, glyphGroup, isParagraphFirstShapedText, lineMetrics, lineHeight) + newLineTop - availableSectionHeight > lineOverflowTolerance;
 
-    if (
-        (lineOverflowsSection &&
-            (column.lines.length > 0 || initialFootnoteTop > 0 || section.top > 0 || (lastPage.footnoteHeight ?? 0) > 0 || footnoteBodyLimit === -1) &&
-            lastPage.sections.length > 0) ||
-        needOpenNewPageByTableLayout
-    ) {
+    const moveLineToNextColumn = lineOverflowsSection &&
+        (column.lines.length > 0 || initialFootnoteTop > 0 || section.top > 0 || (lastPage.footnoteHeight ?? 0) > 0 || footnoteBodyLimit === -1) &&
+        lastPage.sections.length > 0;
+    // A rejected float must not invalidate text on the page it is about to leave.
+    if ((!moveLineToNextColumn || needOpenNewPageByTableLayout) && pendingTableInLine?.hasPositioned &&
+        !pendingTableInLine.isSlideTable && pendingTableInLine.table.tableSource.textWrap === TableTextWrapType.WRAP) {
+        _checkWrapTableRelayout(ctx, pendingTableInLine.table, column, paragraphIndex, pendingTableInLine.tableId);
+    }
+    if (moveLineToNextColumn || needOpenNewPageByTableLayout) {
         // Cell after-spacing contributes to the fragment's height when it fits.
         // Never let a trial next paragraph inflate the fragment beyond its capacity.
         const keepCellAfterSpacing = lastPage.type === DocumentSkeletonPageType.CELL && preLine != null &&
@@ -2260,6 +2425,18 @@ function _lineOperator(
         // the old page before its real mark made the complete first line overflow.
         if (isParagraphFirstShapedText) {
             pDrawingAnchor?.delete(paragraphIndex);
+        }
+        // Revert a floating table committed during this line attempt before retrying in the next column/page.
+        // Fitted inline tables precede the following paragraph and stay on the current page when that paragraph overflows.
+        if (
+            !needOpenNewPageByTableLayout &&
+            pendingTableInLine?.hasPositioned &&
+            pendingTableInLine.table.parent === lastPage &&
+            pendingTableInLine.table.tableSource.textWrap === TableTextWrapType.WRAP
+        ) {
+            lastPage.skeTables.delete(pendingTableInLine.tableId);
+            pendingTableInLine.table.parent = undefined;
+            pendingTableInLine.hasPositioned = false;
         }
         setColumnFullState(column, true);
         _columnOperator(
@@ -2455,26 +2632,16 @@ function __updateAndPositionDrawings(
     );
 }
 
-function __updateWrapTablePosition(
+function _checkWrapTableRelayout(
     ctx: ILayoutContext,
     table: IDocumentSkeletonTable,
-    lineTop: number,
-    lineHeight: number,
     column: IDocumentSkeletonColumn,
     paragraphIndex: number,
-    drawingAnchorTop?: number
+    floatId: string = table.tableId
 ) {
-    const wrapTablePosition = __getWrapTablePosition(table, column, lineTop, lineHeight, drawingAnchorTop);
-
-    if (wrapTablePosition == null) {
-        return;
-    }
-
-    const { tableId: id, width, height, tableSource } = table;
-    const { left, top } = wrapTablePosition;
-
+    const { top, left, width, height, tableSource } = table;
     const floatObject: IFloatObject = {
-        id,
+        id: floatId,
         top,
         left,
         width,
@@ -2485,28 +2652,16 @@ function __updateWrapTablePosition(
     };
 
     _reLayoutCheck(ctx, [floatObject], column, paragraphIndex);
-
-    table.top = top;
-    table.left = left;
 }
 
-function __getWrapTablePosition(
+function __getWrapTableLeft(
     table: IDocumentSkeletonTable,
     column: IDocumentSkeletonColumn,
-    lineTop: number,
-    lineHeight: number,
-    drawingAnchorTop?: number
-) {
-    const page = column.parent?.parent;
-    const sectionTop = column.parent?.top ?? 0;
-    if (page == null) {
-        return;
-    }
-
-    const isPageBreak = __checkPageBreak(column);
-    const { tableSource, width, height } = table;
-    const { positionH, positionV } = tableSource.position;
-
+    page: IDocumentSkeletonPage,
+    isPageBreak = false
+): number {
+    const { positionH } = table.tableSource.position;
+    const { width } = table;
     // An omitted table offset starts at its anchor, not at the physical page edge.
     const horizontalPosition = positionH.align == null && positionH.posOffset == null && positionH.percent == null
         ? { ...positionH, posOffset: 0 }
@@ -2519,18 +2674,48 @@ function __getWrapTablePosition(
     const computedLeft = (getPositionHorizon(horizontalPosition, column, page, width, isPageBreak) ?? 0) - horizontalOrigin;
     // Word keeps an oversized, aligned nested table at the cell's content start.
     // Explicit offsets still allow authored positioning outside that cell.
-    const left = page.type === DocumentSkeletonPageType.CELL && positionH.align != null
+    return page.type === DocumentSkeletonPageType.CELL && positionH.align != null
         ? Math.max(0, computedLeft)
         : computedLeft;
-    const computedTop = getPositionVertical(
+}
+
+function __getWrapTablePosition(
+    table: IDocumentSkeletonTable,
+    column: IDocumentSkeletonColumn,
+    lineTop: number,
+    lineHeight: number,
+    drawingAnchorTop?: number,
+    compatibility?: ISectionBreakConfig['documentCompatibilityPolicy']
+) {
+    const page = column.parent?.parent;
+    const sectionTop = column.parent?.top ?? 0;
+    if (page == null) {
+        return;
+    }
+
+    const isPageBreak = __checkPageBreak(column);
+    const { positionV } = table.tableSource.position;
+
+    const left = __getWrapTableLeft(table, column, page, isPageBreak);
+    let computedTop = getPositionVertical(
         positionV,
         page,
         sectionTop + lineTop,
         lineHeight,
-        height,
+        table.height,
         drawingAnchorTop == null ? undefined : sectionTop + drawingAnchorTop,
         isPageBreak
     ) ?? 0;
+    if (positionV.relativeFrom === ObjectRelativeFromV.PAGE && page.type === DocumentSkeletonPageType.BODY &&
+        isTraditionalDocumentCompatibility(compatibility) && Number.isFinite(page.pageHeight)) {
+        // Alignments are paper-relative; numeric offsets already include the body-origin translation.
+        if (positionV.posOffset == null) {
+            computedTop -= page.marginTop;
+        }
+        if (table.height <= page.pageHeight) {
+            computedTop = Math.max(-page.marginTop, Math.min(computedTop, page.pageHeight - page.marginTop - table.height));
+        }
+    }
     const top =
         page.type === DocumentSkeletonPageType.CELL &&
         (positionV.relativeFrom === ObjectRelativeFromV.PARAGRAPH ||
@@ -2630,9 +2815,14 @@ function _updateAndPositionTable(
         return false;
     }
 
-    const { tableId, table, tableNode } = firstUnPositionedTable;
+    const { tableId, tableNode } = firstUnPositionedTable;
+    if (!firstUnPositionedTable.isSlideTable && section.columns.length > 1) {
+        firstUnPositionedTable.table = remeasureTableForColumn(ctx, page, tableNode, sectionBreakConfig, firstUnPositionedTable.table);
+    }
+    const { table } = firstUnPositionedTable;
     const { tableSource } = table;
 
+    let hasWrapTablePosition = false;
     if (firstUnPositionedTable.isSlideTable === false || tableSource.textWrap === TableTextWrapType.NONE) {
         switch (tableSource.textWrap) {
             case TableTextWrapType.NONE: {
@@ -2649,20 +2839,22 @@ function _updateAndPositionTable(
                 break;
             }
             case TableTextWrapType.WRAP: {
-                __updateWrapTablePosition(
-                    ctx,
-                    table,
-                    lineTop,
-                    lineHeight,
-                    column,
-                    paragraphIndex,
-                    drawingAnchorTop
-                );
+                const wrapTablePosition = __getWrapTablePosition(table, column, lineTop, lineHeight, drawingAnchorTop, sectionBreakConfig.documentCompatibilityPolicy);
+                if (wrapTablePosition != null) {
+                    table.top = wrapTablePosition.top;
+                    table.left = wrapTablePosition.left;
+                    hasWrapTablePosition = true;
+                }
                 break;
             }
             default: {
                 throw new Error(`Unsupported table text wrap type: ${tableSource.textWrap}`);
             }
+        }
+    } else if (tableSource.textWrap === TableTextWrapType.WRAP) {
+        table.top = section.top;
+        if (tableSource.position.positionH.relativeFrom === ObjectRelativeFromH.COLUMN) {
+            table.left = __getWrapTableLeft(table, column, page);
         }
     }
 
@@ -2684,40 +2876,49 @@ function _updateAndPositionTable(
     }
 
     const verticalPosition = tableSource.position?.positionV;
-    const usesPhysicalPageBounds = tableSource.textWrap === TableTextWrapType.WRAP &&
-        verticalPosition?.relativeFrom === ObjectRelativeFromV.PAGE &&
-        (verticalPosition.posOffset != null || verticalPosition.align != null || verticalPosition.percent != null) &&
-        top < 0;
+    const documentStyle = ctx.dataModel?.documentStyle;
+    const legacyWordLayout = isLegacyWordCompatibilityMode(Number(documentStyle?.compatibilitySettings?.compatibilityMode));
+    const floating = tableSource.textWrap === TableTextWrapType.WRAP;
+    // Legacy Word can keep an intact table in the bottom margin. Oversized tables still paginate by body height.
+    const usesPhysicalPageBounds = floating && verticalPosition?.relativeFrom === ObjectRelativeFromV.PAGE &&
+        (top < 0 || (legacyWordLayout && page.type === DocumentSkeletonPageType.BODY &&
+            height <= page.pageHeight && localTop + height > section.height));
     const fitsPhysicalPage = usesPhysicalPageBounds &&
         top + height <= page.pageHeight - page.marginTop + LINE_LAYOUT_OVERFLOW_TOLERANCE;
-    const documentStyle = ctx.dataModel?.documentStyle;
-    const wordCompatibilityMode = Number(documentStyle?.compatibilitySettings?.compatibilityMode);
-    const legacyWordLayout = wordCompatibilityMode >= 11 && wordCompatibilityMode < 15;
-    const floating = tableSource.textWrap === TableTextWrapType.WRAP;
     // Keep an already split Word table on its anchor page when there is room
     // for its first rows. Choose the row break using the current layout.
     const renderedTableBreak = floating && legacyWordLayout &&
         ctx.viewModel.getSelfOrHeaderFooterViewModel(page.segmentId).getBody()?.renderedPageBreaks?.some((index) => !tableNode.exclude(index)) === true;
     const keepFloatingTableTogether = floating &&
         documentStyle?.compatibilityFlags?.doNotBreakWrappedTables === BooleanNumber.TRUE;
-    if (
-        (tableSource.textWrap === TableTextWrapType.NONE ||
-            (page.type === DocumentSkeletonPageType.BODY &&
-                isTraditionalDocumentCompatibility(sectionBreakConfig.documentCompatibilityPolicy))) &&
+    const canPaginateTable = (tableSource.textWrap === TableTextWrapType.NONE ||
+        (page.type === DocumentSkeletonPageType.BODY &&
+            isTraditionalDocumentCompatibility(sectionBreakConfig.documentCompatibilityPolicy))) &&
         ((localTop + height > section.height && !fitsPhysicalPage && !keepFloatingTableTogether) || table.hasPageBreak === true) &&
-        firstUnPositionedTable.isSlideTable === false
-    ) {
-        if (floating && !renderedTableBreak &&
-            (verticalPosition?.relativeFrom === ObjectRelativeFromV.PARAGRAPH ||
-                verticalPosition?.relativeFrom === ObjectRelativeFromV.LINE) &&
-            table.hasPageBreak !== true && column.lines.length > 0) {
+        firstUnPositionedTable.isSlideTable === false;
+    // Word keeps wrapped tables intact inside their anchored column in multi-column
+    // sections instead of flowing rows into the adjacent column.
+    const canSliceTable = canPaginateTable && (!floating || section.columns.length <= 1 || table.hasPageBreak === true);
+    const isTextAnchoredVertical = verticalPosition?.relativeFrom === ObjectRelativeFromV.PARAGRAPH ||
+        verticalPosition?.relativeFrom === ObjectRelativeFromV.LINE;
+    if (canPaginateTable &&
+        floating && !renderedTableBreak &&
+        isTextAnchoredVertical &&
+        table.hasPageBreak !== true) {
+        if (column.lines.length > 0) {
             const nextPosition = __getWrapTablePosition(table, column, 0, lineHeight, 0);
             // A text-anchored float that fits a fresh column moves with its anchor;
-            // only oversized floats need the row-slicing path below.
+            // only oversized floats fall through to row slicing.
             if (nextPosition != null && nextPosition.top - section.top + height <= section.height + LINE_LAYOUT_OVERFLOW_TOLERANCE) {
                 return true;
             }
         }
+        const pageHasContent = page.sections.some((sec) => sec.columns.some((col) => col.lines.length > 0));
+        if (!canSliceTable && pageHasContent) {
+            return true;
+        }
+    }
+    if (canSliceTable) {
         // Need split table.
         skeTablesInParagraph.pop();
         // A page-edge float can occupy the margins, including when its content
@@ -2744,6 +2945,15 @@ function _updateAndPositionTable(
             sectionBreakConfig,
             availableHeight
         );
+        if (!fromCurrentPage && skeTables.length > 0 && section.columns.length > 1 && column.lines.length > 0) {
+            const nextColumn = section.columns[section.columns.indexOf(column) + 1] ?? section.columns[0];
+            if (!isSameTableLayoutWidth(nextColumn.width, column.width)) {
+                // No slice was placed here, so the table starts with the next column's width.
+                skeTablesInParagraph.push(firstUnPositionedTable);
+                return true;
+            }
+        }
+
         // Reset the position of the first table.
         skeTables.forEach((table, i) => {
             table.top = i === 0 && fromCurrentPage ? top : 0;
@@ -2753,6 +2963,12 @@ function _updateAndPositionTable(
         if (fromCurrentPage) {
             const firstTable = skeTables.shift()!;
 
+            if (hasWrapTablePosition) {
+                _checkWrapTableRelayout(ctx, firstTable, column, paragraphIndex, tableId);
+            }
+
+            // The first published slice supersedes an intact table retained for text wrapping.
+            page.skeTables.delete(tableId);
             page.skeTables.set(firstTable.tableId, firstTable);
             firstTable.parent = page;
             ctx.footnoteLayout?.getTableBodyLimit(page, pages, sectionBreakConfig, firstTable);
@@ -2784,9 +3000,19 @@ function _updateAndPositionTable(
         firstUnPositionedTable.hasPositioned = true;
 
         if (
-            tableSource.textWrap === TableTextWrapType.WRAP &&
-            tableSource.overlap === BooleanNumber.FALSE &&
-            top + height >= section.top + section.height
+            floating &&
+            (
+                (tableSource.overlap === BooleanNumber.FALSE && top + height >= section.top + section.height) ||
+                (
+                    section.columns.length > 1 &&
+                    page.type === DocumentSkeletonPageType.BODY &&
+                    page.isNaturalPageOverflow === true &&
+                    // In legacy Word layout the following text can use the next column.
+                    !legacyWordLayout &&
+                    isTextAnchoredVertical &&
+                    localTop + height > section.height + LINE_LAYOUT_OVERFLOW_TOLERANCE
+                )
+            )
         ) {
             const nextParagraphEnd = ctx.viewModel.getBody()?.dataStream.indexOf(
                 DataStreamTreeTokenType.PARAGRAPH,
@@ -2936,6 +3162,16 @@ function __hasFlowGlyph(glyphGroup: IDocumentSkeletonGlyph[]) {
     });
 }
 
+function _isTableTouchingLineWithoutOverlap(
+    floatObject: IFloatObject,
+    lineHeight: number,
+    lineTop: number
+): boolean {
+    return floatObject.type === FloatObjectType.TABLE &&
+        lineHeight > 0 &&
+        (floatObject.top >= lineTop + lineHeight || floatObject.top + floatObject.height <= lineTop);
+}
+
 function _reLayoutCheck(
     ctx: ILayoutContext,
     floatObjects: IFloatObject[],
@@ -2968,6 +3204,13 @@ function _reLayoutCheck(
         }
         if (floatObjectCache.page.pageNumber !== page.pageNumber) {
             floatObjectCache.page.skeDrawings.delete(floatObject.id);
+            if (floatObject.type === FloatObjectType.TABLE && floatObjectCache.page.skeTables != null) {
+                for (const tableId of floatObjectCache.page.skeTables.keys()) {
+                    if (tableId === floatObject.id || tableId.startsWith(`${floatObject.id}#`)) {
+                        floatObjectCache.page.skeTables.delete(tableId);
+                    }
+                }
+            }
             ctx.floatObjectsCache.delete(floatObject.id);
 
             lineIterator([floatObjectCache.page], (line) => {
@@ -2980,6 +3223,9 @@ function _reLayoutCheck(
 
                 const { width: columnWidth, left: columnLeft } = column;
                 const top = (column.parent?.top ?? 0) + line.top;
+                if (_isTableTouchingLineWithoutOverlap(floatObjectCache.floatObject, lineHeight, top)) {
+                    return;
+                }
                 const collision = collisionDetection(floatObjectCache.floatObject, lineHeight, top, columnLeft, columnWidth);
                 if (collision) {
                     // No need to loop next line.
@@ -3021,6 +3267,10 @@ function _reLayoutCheck(
                 } else {
                     continue;
                 }
+            }
+
+            if (_isTableTouchingLineWithoutOverlap(targetObject, lineHeight, top)) {
+                continue;
             }
 
             const collision = collisionDetection(targetObject, lineHeight, top, columnLeft, columnWidth);
@@ -3395,9 +3645,16 @@ export function getLineHeightMetrics(
 
     if (spacingRule === SpacingRule.AT_LEAST) {
         const naturalLineHeight = Math.max(glyphLineHeight, normalLineHeight ?? 0);
-        const lineSpacingApply = Math.max(lineSpacing, naturalLineHeight);
-        // Word places excess minimum spacing above the natural font box.
-        const paddingBottom = ((minimumSpacingBeforeText ? naturalLineHeight : lineSpacingApply) - glyphLineHeight) / 2;
+        const usesGrid = minimumSpacingBeforeText &&
+            snapToGrid === BooleanNumber.TRUE &&
+            usesLineGridType &&
+            linePitch > 0;
+        const baseLineHeight = usesGrid
+            ? Math.ceil((naturalLineHeight - 1e-6) / linePitch) * linePitch
+            : naturalLineHeight;
+        const lineSpacingApply = Math.max(lineSpacing, baseLineHeight);
+        // Word places excess minimum spacing above the natural/grid line box.
+        const paddingBottom = ((minimumSpacingBeforeText ? baseLineHeight : lineSpacingApply) - glyphLineHeight) / 2;
 
         return {
             paddingTop: lineSpacingApply - glyphLineHeight - paddingBottom,
@@ -3642,7 +3899,10 @@ function __getDrawingPosition(
             lineHeight,
             drawingHeight,
             absoluteBlockAnchorTop,
-            isPageBreak
+            isPageBreak,
+            page.type === DocumentSkeletonPageType.HEADER || page.type === DocumentSkeletonPageType.FOOTER
+                ? ctx.storyPageVerticalGeometry
+                : undefined
         ) ?? 0;
         drawing.width = drawingWidth;
         drawing.height = drawingHeight;

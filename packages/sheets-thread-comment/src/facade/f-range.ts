@@ -18,7 +18,7 @@ import * as UniverCore from '@univerjs/core';
 import { SheetsThreadCommentModel } from '@univerjs/sheets-thread-comment';
 import { FRange } from '@univerjs/sheets/facade';
 import * as ThreadComment from '@univerjs/thread-comment';
-import { FTheadCommentBuilder, FThreadComment } from './f-thread-comment';
+import { FTheadCommentBuilder, FThreadComment, getSheetCommentTime } from './f-thread-comment';
 
 export type ISheetCellCommentCreateOptions = Pick<
     ThreadComment.ICreateThreadCommentOptions,
@@ -174,11 +174,11 @@ export class FRangeSheetsThreadCommentMixin extends FRange implements IFRangeShe
 
     override getComment(): UniverCore.Nullable<FThreadComment> {
         const comment = this._getStartCellCommentData();
-        return comment ? this._injector.createInstance(FThreadComment, comment) : null;
+        return comment ? this._injector.createInstance(FThreadComment, comment, undefined) : null;
     }
 
     override getComments(): FThreadComment[] {
-        return this._getCommentDataInRange().map((comment) => this._injector.createInstance(FThreadComment, comment));
+        return this._getCommentDataInRange().map((comment) => this._injector.createInstance(FThreadComment, comment, undefined));
     }
 
     override addCommentAsync(
@@ -197,7 +197,7 @@ export class FRangeSheetsThreadCommentMixin extends FRange implements IFRangeShe
             commentData = content.build();
             text = commentData.text;
         } else {
-            text = ThreadComment.normalizeThreadCommentContent(content);
+            text = ThreadComment.normalizeThreadCommentContent(content, options.attachments);
         }
 
         return commandService.executeCommand(ThreadComment.AddCommentCommand.id, {
@@ -205,7 +205,7 @@ export class FRangeSheetsThreadCommentMixin extends FRange implements IFRangeShe
             subUnitId: sheetId,
             comment: {
                 text,
-                dT: options.dateTime ? ThreadComment.getDT(options.dateTime) : commentData?.dT || ThreadComment.getDT(),
+                ...getSheetCommentTime(commentData, options.dateTime),
                 attachments: options.attachments ?? commentData?.attachments ?? [],
                 id: firstNonEmpty(options.id, commentData?.id),
                 ref: refStr,

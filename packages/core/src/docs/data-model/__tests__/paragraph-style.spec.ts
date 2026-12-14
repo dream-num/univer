@@ -606,4 +606,34 @@ describe('inherited paragraph tab stops', () => {
         expect(resolveDocumentParagraphStyle(documentStyle, { tabStops: [restored] }, options).tabStops).toEqual([restored]);
         expect(documentStyle.defaultParagraphStyle?.tabStops).toEqual([original]);
     });
+
+    it('returns isolated tab stops and preserves eastAsiaFontTheme null clearing across repeated calls', () => {
+        const defaultStop = { offset: 72, alignment: TabStopAlignment.START, leader: TabStopLeader.DOT };
+        const directStop = { offset: 144, alignment: TabStopAlignment.END };
+        const documentStyle: IDocumentStyle = {
+            documentFlavor: DocumentFlavor.TRADITIONAL,
+            textStyle: { eastAsiaFontTheme: 'major' },
+            defaultParagraphStyle: {
+                tabStops: [defaultStop],
+            },
+        };
+        const directStyle: IParagraphStyle = {
+            tabStops: [directStop],
+            textStyle: { eastAsiaFontTheme: null },
+        };
+
+        const first = resolveDocumentParagraphStyle(documentStyle, directStyle);
+        expect(first.textStyle?.eastAsiaFontTheme).toBeNull();
+        expect(first.tabStops).toEqual([defaultStop, directStop]);
+
+        // Mutate the returned stops and verify inputs and subsequent calls remain untouched.
+        first.tabStops![0].offset = 999;
+        first.tabStops!.push({ offset: 360, alignment: TabStopAlignment.CENTER });
+
+        const second = resolveDocumentParagraphStyle(documentStyle, directStyle);
+        expect(defaultStop.offset).toBe(72);
+        expect(directStop.offset).toBe(144);
+        expect(second.tabStops).toEqual([defaultStop, directStop]);
+        expect(second.textStyle?.eastAsiaFontTheme).toBeNull();
+    });
 });

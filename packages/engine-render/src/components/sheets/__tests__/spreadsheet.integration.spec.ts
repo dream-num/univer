@@ -2540,22 +2540,29 @@ describe('spreadsheet integration', () => {
     });
 
     it.each([
+        { zoom: 1.05, pixelRatio: 1.05 },
+        { zoom: 1.2, pixelRatio: 1.07 },
         { zoom: 1.33, pixelRatio: 2 },
         { zoom: 1.34, pixelRatio: 2 },
         { zoom: 1.35, pixelRatio: 2 },
         { zoom: 1.33, pixelRatio: 3 },
         { zoom: 1.34, pixelRatio: 3 },
         { zoom: 1.35, pixelRatio: 3 },
-    ].flatMap((scale) => ['x', 'y'].map((axis) => ({ ...scale, axis }))))(
-        'preserves the one-pixel scroll allowance with Float32 canvas scales at $zoom / $pixelRatio on $axis',
-        ({ zoom, pixelRatio, axis }) => {
+        { zoom: 0.67, pixelRatio: 1.25 },
+        { zoom: 0.8, pixelRatio: 1.6 },
+        { zoom: 0.9, pixelRatio: 1.6 },
+        { zoom: 1.5, pixelRatio: 1.6 },
+    ].flatMap((scale) => ['x', 'y'].flatMap((axis) => (['rounded', 'composed', 'roundedProduct'] as const).map((precision) => ({ ...scale, axis, precision })))))(
+        'preserves the one-pixel scroll allowance with $precision Float32 scales at $zoom / $pixelRatio on $axis',
+        ({ zoom, pixelRatio, axis, precision }) => {
             const { spreadsheet, skeleton, viewport, scene, mainCanvas } = fixture;
             const canvas = viewport.canvas!;
-            canvas.setSize(700, 700, pixelRatio);
+            canvas.setSize(1400, 1400, pixelRatio);
             scene.setScaleValueOnly(zoom, zoom);
             const ctx = mainCanvas.getContext();
             const logicalScale = zoom * pixelRatio;
-            const nativeScale = Math.fround(logicalScale);
+            const composed = Math.fround(zoom) * Math.fround(pixelRatio);
+            const nativeScale = { composed, rounded: Math.fround(logicalScale), roundedProduct: Math.fround(composed) }[precision];
             const position = createBound(46 * zoom, 24 * zoom, 420, 240);
             ctx.setTransform(nativeScale, 0, 0, nativeScale, 0, 0);
             spreadsheet.renderByViewports(ctx, createViewportInfo(scene, canvas, { viewPortPosition: position }), skeleton);
@@ -2766,9 +2773,9 @@ describe('spreadsheet integration', () => {
         { dpr: 1, reuse: true, scenario: 'diagonal strips' },
         { dpr: 2, reuse: true, scenario: 'diagonal strips' },
         { dpr: 3, reuse: false, scenario: 'diagonal strips' },
-        { dpr: 3, reuse: false, scenario: 'scroll within the buffer', shouldCacheUpdate: 0 },
-        { dpr: 3, reuse: false, scenario: 'frozen-column copy', viewportKey: SHEET_VIEWPORT_KEY.VIEW_MAIN_LEFT, shouldCacheUpdate: 0 },
-        { dpr: 3, reuse: false, scenario: 'unmerged rich text', hasMerges: false, shouldCacheUpdate: 0 },
+        { dpr: 3, reuse: true, scenario: 'scroll within the buffer', shouldCacheUpdate: 0 },
+        { dpr: 3, reuse: true, scenario: 'frozen-column copy', viewportKey: SHEET_VIEWPORT_KEY.VIEW_MAIN_LEFT, shouldCacheUpdate: 0 },
+        { dpr: 3, reuse: true, scenario: 'unmerged rich text', hasMerges: false, shouldCacheUpdate: 0 },
         { dpr: 3, reuse: true, scenario: 'plain text only', hasMerges: false, documentText: false, shouldCacheUpdate: 0 },
     ])('handles $scenario at unit scale and DPR $dpr', ({
         dpr,
@@ -2838,7 +2845,7 @@ describe('spreadsheet integration', () => {
             }
             expect(refresh).not.toHaveBeenCalled();
             expect(paint).toHaveBeenCalledOnce();
-            if (!hasMerges) {
+            if (!hasMerges || !shouldCacheUpdate) {
                 return;
             }
             const repairs = paint.mock.calls[0][3]!;

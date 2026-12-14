@@ -22,6 +22,7 @@ import type { DataStreamTreeNode } from '../../view-model/data-stream-tree-node'
 import type { DocumentViewModel } from '../../view-model/document-view-model';
 import type { ILayoutContext } from '../tools';
 import { createSkeletonPage, getNextSkeletonPageNumber } from '../model/page';
+import { FloatObjectType } from '../tools';
 import { dealWithBlockError } from './block-error';
 import { appendColumnGroupBlockLine, createColumnGroupSkeleton } from './column';
 import { dealWidthParagraph } from './paragraph/paragraph-layout';
@@ -135,7 +136,11 @@ export function dealWithSection(
 
     if (ctx.isDirty && ctx.layoutStartPointer[segmentId] != null) {
         // Rollback the skeleton to the layout start point.
-        rollbackSectionPages(ctx.layoutStartPointer[segmentId] as number, allCurrentSkeletonPages);
+        rollbackSectionPages(
+            ctx.layoutStartPointer[segmentId] as number,
+            allCurrentSkeletonPages,
+            getRetainedFloatTableIds(ctx, segmentId)
+        );
     }
 
     return {
@@ -146,8 +151,22 @@ export function dealWithSection(
     };
 }
 
+export function getRetainedFloatTableIds(ctx: ILayoutContext, segmentId: string): Set<string> {
+    const retainedTableIds = new Set<string>();
+    for (const [id, entry] of ctx.floatObjectsCache) {
+        if (entry.floatObject.type === FloatObjectType.TABLE && entry.page.segmentId === segmentId) {
+            retainedTableIds.add(id);
+        }
+    }
+    return retainedTableIds;
+}
+
 // Roll back pages to the state it was in before the dirty paragraph.
-export function rollbackSectionPages(paragraphIndex: number, allCurrentSkeletonPages: IDocumentSkeletonPage[]): void {
+export function rollbackSectionPages(
+    paragraphIndex: number,
+    allCurrentSkeletonPages: IDocumentSkeletonPage[],
+    retainedTableIds?: ReadonlySet<string>
+): void {
     let findFirstDirtyLine = false;
     for (let pageIndex = 0; pageIndex < allCurrentSkeletonPages.length; pageIndex++) {
         const page = allCurrentSkeletonPages[pageIndex];
@@ -169,13 +188,15 @@ export function rollbackSectionPages(paragraphIndex: number, allCurrentSkeletonP
                 }
 
                 if (findFirstDirtyLine) {
-                    let columnSplitIndex = column.lines.length ? columnIndex + 1 : columnIndex;
-                    columnSplitIndex = Math.max(columnSplitIndex, 1);
-                    const preColumnIndex = columnSplitIndex - 1;
-                    if (preColumnIndex >= 0) {
-                        section.columns[preColumnIndex].isFull = false;
+                    // Reflow invalidates line content. Later columns retain their section-defined widths and offsets.
+                    if (column.lines.length === 0 && columnIndex > 0) {
+                        section.columns[columnIndex - 1].isFull = false;
                     }
-                    section.columns.splice(columnSplitIndex);
+                    column.isFull = false;
+                    for (let i = columnIndex + 1; i < section.columns.length; i++) {
+                        section.columns[i].lines.length = 0;
+                        section.columns[i].isFull = false;
+                    }
                     break;
                 }
             }
@@ -188,6 +209,14 @@ export function rollbackSectionPages(paragraphIndex: number, allCurrentSkeletonP
         }
 
         if (findFirstDirtyLine) {
+            for (const [tableId, table] of page.skeTables.entries()) {
+                const sourceTableId = table.tableSource?.tableId;
+                const isRetained = retainedTableIds?.has(tableId) === true ||
+                    (sourceTableId != null && retainedTableIds?.has(sourceTableId) === true);
+                if (table.ed >= paragraphIndex && !isRetained) {
+                    page.skeTables.delete(tableId);
+                }
+            }
             // Even if all the rows are removed, leave an empty page with an empty section and column.
             // This is because this keeps the image cache(skeDrawings) on the page.
             const pageSplitIndex = pageIndex + 1;

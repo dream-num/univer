@@ -28,7 +28,7 @@ describe('range-tools', () => {
                 rows: [7, 9],
                 cols: [20, 30],
             },
-        ] as any);
+        ]);
 
         expect(ranges).toEqual([
             { startRow: 0, endRow: 1, startColumn: 0, endColumn: 1 },

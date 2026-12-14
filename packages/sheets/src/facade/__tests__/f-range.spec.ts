@@ -90,6 +90,8 @@ import type { FWorksheet } from '../f-worksheet';
 import { SetBorderBasicCommand, SetBorderCommand } from '../../commands/commands/set-border.command';
 import { NumberCellDisplayController } from '../../controllers/number-cell.controller';
 import { BorderStyleManagerService } from '../../services/border-style-manager.service';
+import { INTERCEPTOR_POINT } from '../../services/sheet-interceptor/interceptor-const';
+import { SheetInterceptorService } from '../../services/sheet-interceptor/sheet-interceptor.service';
 import { SHEETS_CUSTOM_FIELD_WARNING_MESSAGE } from '../const';
 import { createFacadeTestBed } from './create-test-bed';
 
@@ -169,6 +171,26 @@ describe('FRange style-only text preservation', () => {
 });
 
 describe('FRange effective values', () => {
+    it('preserves a cached numeric cell across repeated General display reads', () => {
+        const bed = createFacadeTestBed(undefined, [[NumberCellDisplayController]]);
+        try {
+            bed.get(NumberCellDisplayController);
+            const value = 0.30000000000000004;
+            const cached = { v: value, t: CellValueType.NUMBER };
+            bed.get(SheetInterceptorService).intercept(INTERCEPTOR_POINT.CELL_CONTENT, {
+                priority: 20,
+                handler: (cell, { row, col }, next) => next(row === 0 && col === 0 ? cached : cell),
+            });
+            const range = bed.univerAPI.getActiveWorkbook()!.getActiveSheet().getRange('A1');
+
+            expect(range.getDisplayValue()).toBe('0.3');
+            expect(range.getDisplayValue()).toBe('0.3');
+            expect(cached.v).toBe(value);
+        } finally {
+            bed.univer.dispose();
+        }
+    });
+
     it('reads legacy typed cells without display formatting', () => {
         const bed = createFacadeTestBed({
             id: 'test',

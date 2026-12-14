@@ -193,6 +193,8 @@ export const ThreadCommentPanel = (props: IThreadCommentPanelProps) => {
             });
             if (
                 isInsideActiveComment ||
+                // Collapsing the editor above another card here moves it before pointerup and loses the click.
+                (!scopedTempComment && target.closest('[data-comment-thread-id]')) ||
                 target.closest('button, input, textarea, select, a, [contenteditable="true"], [role="menu"], [role="menuitem"], [role="option"], [role="listbox"], [role="combobox"], [role="separator"]')
             ) {
                 return;
@@ -221,6 +223,23 @@ export const ThreadCommentPanel = (props: IThreadCommentPanelProps) => {
         document.getElementById(id)?.scrollIntoView({ block: 'center' });
     }, [activeCommentId, location]);
 
+    const navigateTo = (index: number) => {
+        const target = renderComments[index];
+        if (!target?.id) {
+            return;
+        }
+
+        return () => {
+            shouldScrollRef.current = true;
+            commandService.executeCommand(SetActiveCommentOperation.id, {
+                unitId: target.unitId,
+                subUnitId: target.subUnitId,
+                commentId: target.id,
+                temp: false,
+            });
+        };
+    };
+
     const renderComment = (section: ThreadCommentPanelSection) => (comment: IThreadComment, index: number) => (
         <ThreadCommentTree
             full
@@ -232,6 +251,8 @@ export const ThreadCommentPanel = (props: IThreadCommentPanelProps) => {
             subUnitId={comment.subUnitId}
             refStr={comment.ref}
             displayRef={formatRef?.(comment)}
+            onPrevious={navigateTo((section === 'solved' ? unSolvedComments.length : 0) + index - 1)}
+            onNext={navigateTo((section === 'solved' ? unSolvedComments.length : 0) + index + 1)}
             type={type}
             showEdit={!comment.id || isSameThreadCommentTarget(activeCommentId, comment)}
             showHighlight={isSameThreadCommentTarget(activeCommentId, comment)}

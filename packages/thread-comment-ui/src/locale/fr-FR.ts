@@ -29,10 +29,16 @@ const locale: typeof enUS = {
         editor: {
             placeholder: 'Répondre ou ajouter d\'autres avec @',
             reply: 'Commenter',
+            cancelReply: 'Annuler la réponse à ce commentaire',
             cancel: 'Annuler',
             save: 'Enregistrer',
+            saveUnconfirmed: 'Enregistrement non confirmé. Votre brouillon est conservé ici. Aucun nouvel essai automatique. Vérifiez le fil avant de réessayer.',
         },
         item: {
+            reply: 'Répondre',
+            showOriginal: 'Voir le commentaire d’origine',
+            backToReply: 'Retour à la réponse',
+            deletedComment: 'Commentaire supprimé',
             markResolved: 'Marquer comme résolu',
             markUnresolved: 'Marquer comme non résolu',
             edit: 'Modifier',

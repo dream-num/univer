@@ -20,7 +20,6 @@ import {
     IConfigService,
     Inject,
     Injector,
-    isNodeEnv,
     merge,
     Plugin,
     touchDependencies,
@@ -129,14 +128,9 @@ export class UniverSheetsFormulaPlugin extends Plugin {
             [FormulaReorderController],
             [UnitQualifierRenameController],
             [SheetFormulaCalculationResultApplyController],
+            // Queue startup work at Ready. The browser trigger still dispatches at Rendered.
+            [TriggerCalculationController],
         ]);
-
-        // There is no rendering in the nodejs environment, so initialize it here
-        if (isNodeEnv()) {
-            touchDependencies(this._injector, [
-                [TriggerCalculationController],
-            ]);
-        }
     }
 
     override onRendered(): void {
@@ -144,12 +138,5 @@ export class UniverSheetsFormulaPlugin extends Plugin {
             [DefinedNameController],
             [SuperTableController],
         ]);
-
-        // Wait for rendering to complete before initializing formula calculation
-        if (!isNodeEnv()) {
-            touchDependencies(this._injector, [
-                [TriggerCalculationController],
-            ]);
-        }
     }
 }

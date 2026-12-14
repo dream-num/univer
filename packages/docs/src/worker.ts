@@ -14,13 +14,23 @@
  * limitations under the License.
  */
 
-import { IConfigService, Inject, Injector, merge, Plugin } from '@univerjs/core';
-import type { IUniverDocsWorkerConfig } from './config/config';
+import type { DocumentDataModel, IDisposable, LocaleService } from '@univerjs/core';
+import { createIdentifier, IConfigService, Inject, Injector, merge, Plugin, Quantity } from '@univerjs/core';
 import pkg from '../package.json';
 import { defaultPluginWorkerConfig, DOCS_WORKER_PLUGIN_CONFIG_KEY } from './config/config';
 import { startDocsLayoutWorker } from './layout-worker/worker';
 
-export type { IDocsWorkerReferenceLayout, IUniverDocsWorkerConfig } from './config/config';
+export interface IDocsWorkerReferenceLayout {
+    id: string;
+    registerBody(model: DocumentDataModel, locale: LocaleService): IDisposable;
+    registerHeaderFooter(model: DocumentDataModel, locale: LocaleService): IDisposable;
+}
+
+export const IDocsWorkerReferenceLayout = createIdentifier<IDocsWorkerReferenceLayout>('docs.worker.reference-layout');
+
+export interface IUniverDocsWorkerConfig {
+    referenceLayout?: IDocsWorkerReferenceLayout;
+}
 
 export class UniverDocsWorkerPlugin extends Plugin {
     static override pluginName = 'UNIVER_DOCS_WORKER_PLUGIN';
@@ -38,6 +48,8 @@ export class UniverDocsWorkerPlugin extends Plugin {
     }
 
     override onStarting(): void {
-        this.disposeWithMe(startDocsLayoutWorker(this._config.referenceLayout));
+        this.disposeWithMe(startDocsLayoutWorker(() =>
+            this._config.referenceLayout ?? this._injector.get(IDocsWorkerReferenceLayout, Quantity.OPTIONAL)
+        ));
     }
 }

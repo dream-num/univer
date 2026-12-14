@@ -46,7 +46,8 @@ export enum InterceptCellContentPriority {
     TABLE_STYLE = 12,
     DISPLAY_VALUE = 99,
 }
-// used for define the range theme interceptor, it will also use to ignore the range theme interceptor
+
+export const ConditionalFormattingInterceptorId = 'sheet.interceptor.conditional-formatting-id';
 export const RangeThemeInterceptorId = 'sheet.interceptor.range-theme-id';
 
-export const IgnoreRangeThemeInterceptorKey = 'sheet.interceptor.ignore-range-theme';
+export const CopyRangeStylesInterceptorKey = 'sheet.interceptor.copy-range-styles';

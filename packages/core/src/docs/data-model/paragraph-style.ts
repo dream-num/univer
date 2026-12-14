@@ -86,8 +86,18 @@ function _definedStyle(style: Nullable<IParagraphStyle>): IParagraphStyle {
         return {};
     }
 
-    const definedStyle = Tools.deepClone(style);
-    Tools.removeNull(definedStyle);
+    let definedStyle: IParagraphStyle;
+    if (style.tabStops == null) {
+        definedStyle = Tools.deepClone(style);
+        Tools.removeNull(definedStyle);
+    } else {
+        // Tab stops are a flat array. Skip cloning them across intermediate layers
+        // and clone the final selected stops once after inheritance merges.
+        const { tabStops, ...rest } = style;
+        definedStyle = Tools.deepClone(rest);
+        Tools.removeNull(definedStyle);
+        definedStyle.tabStops = tabStops;
+    }
     for (const key of ['textStyle', 'paragraphMarkTextStyle'] as const) {
         if (style[key]?.eastAsiaFontTheme === null) {
             (definedStyle[key] ??= {}).eastAsiaFontTheme = null;
@@ -317,7 +327,15 @@ export function resolveDocumentParagraphStyle(
             result.paragraphMarkTextStyle = { ...markTextStyle, ...result.paragraphMarkTextStyle };
         }
     }
-    return Tools.deepClone(result);
+    if (result.tabStops == null) {
+        return Tools.deepClone(result);
+    }
+    // Clone the selected tab stops once, after the inheritance layers merge.
+    const { tabStops } = result;
+    delete result.tabStops;
+    const independent: IParagraphStyle = Tools.deepClone(result);
+    independent.tabStops = tabStops.map((stop) => stop == null ? stop : { ...stop });
+    return independent;
 }
 
 /** Applies absolute edits while clearing Word's inherited relative components. */

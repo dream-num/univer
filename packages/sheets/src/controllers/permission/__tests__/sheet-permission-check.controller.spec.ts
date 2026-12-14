@@ -15,7 +15,7 @@
  */
 
 import type { IPermissionPoint, IRange } from '@univerjs/core';
-import { ICommandService, IPermissionService, RANGE_TYPE } from '@univerjs/core';
+import { CellValueType, ICommandService, IPermissionService, RANGE_TYPE } from '@univerjs/core';
 import {
     DefinedNamesService,
     FormulaDataModel,
@@ -24,7 +24,8 @@ import {
     LexerTreeBuilder,
 } from '@univerjs/engine-formula';
 import { UnitObject } from '@univerjs/protocol';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, onTestFinished } from 'vitest';
+import { SplitDelimiterEnum } from '../../../basics/split-range-text';
 import { createCommandTestBed } from '../../../commands/commands/__tests__/create-command-test-bed';
 import { AddRangeProtectionCommand } from '../../../commands/commands/add-range-protection.command';
 import { AddWorksheetMergeCommand } from '../../../commands/commands/add-worksheet-merge.command';
@@ -83,6 +84,8 @@ import { WorksheetSetRowStylePermission } from '../../../services/permission/per
 import { WorksheetSortPermission } from '../../../services/permission/permission-point/worksheet/sort';
 import { WorksheetProtectionRuleModel } from '../../../services/permission/worksheet-permission/worksheet-permission-rule.model';
 import { SheetsSelectionsService } from '../../../services/selections/selection.service';
+import { INTERCEPTOR_POINT } from '../../../services/sheet-interceptor/interceptor-const';
+import { SheetInterceptorService } from '../../../services/sheet-interceptor/sheet-interceptor.service';
 import { SheetPermissionCheckController } from '../sheet-permission-check.controller';
 
 describe('SheetPermissionCheckController sheet commands', () => {
@@ -484,19 +487,35 @@ describe('SheetPermissionCheckController sheet commands', () => {
         }
     });
 
-    it('checks the extended destination range when splitting text to columns', async () => {
+    it('returns false for a multi-column split with permission checking enabled', async () => {
+        const testBed = createPermissionTestBed();
+        const commandService = testBed.get(ICommandService);
+        commandService.registerCommand(SplitTextToColumnsCommand);
+
+        await expect(commandService.executeCommand(SplitTextToColumnsCommand.id, {
+            unitId: testBed.sheet.getUnitId(),
+            subUnitId: testBed.sheet.getActiveSheet().getSheetId(),
+            range: { startRow: 0, endRow: 0, startColumn: 0, endColumn: 1 },
+            delimiter: SplitDelimiterEnum.Comma,
+        })).resolves.toBe(false);
+    });
+
+    it.each([
+        { protectedColumn: 3, allowed: false },
+        { protectedColumn: 4, allowed: true },
+    ])('checks the split destination at row 5 with protection at column $protectedColumn', async ({ protectedColumn, allowed }) => {
         const testBed = createPermissionTestBed();
         const commandService = testBed.get(ICommandService);
         const permissionService = testBed.get(IPermissionService);
         const unitId = testBed.sheet.getUnitId();
         const subUnitId = testBed.sheet.getActiveSheet().getSheetId();
         const worksheet = testBed.sheet.getActiveSheet();
-        worksheet.getCellMatrix().setValue(0, 0, { v: 'a,b,c' });
+        worksheet.getCellMatrix().setValue(4, 1, { v: 'a,b,c' });
 
         testBed.get(RangeProtectionRuleModel).addRule(unitId, subUnitId, {
             id: 'split-protected',
             permissionId: 'split-protected',
-            ranges: [{ startRow: 0, endRow: 0, startColumn: 2, endColumn: 2 }],
+            ranges: [{ startRow: 4, endRow: 4, startColumn: protectedColumn, endColumn: protectedColumn }],
             unitType: UnitObject.Worksheet,
             unitId,
             subUnitId,
@@ -505,13 +524,224 @@ describe('SheetPermissionCheckController sheet commands', () => {
         });
         setPoint(permissionService, new RangeProtectionPermissionEditPoint(unitId, subUnitId, 'split-protected'), false);
         commandService.registerCommand(SplitTextToColumnsCommand);
+        commandService.registerCommand(SetRangeValuesMutation);
 
         await expect(commandService.executeCommand(SplitTextToColumnsCommand.id, {
             unitId,
             subUnitId,
-            range: { startRow: 0, endRow: 0, startColumn: 0, endColumn: 0 },
-            delimiter: 2,
-        } as never)).resolves.toBe(false);
+            range: { startRow: 4, endRow: 4, startColumn: 1, endColumn: 1 },
+            delimiter: SplitDelimiterEnum.Comma,
+        })).resolves.toBe(allowed);
+        expect(worksheet.getCellRaw(4, 3)?.v).toBe(allowed ? 'c' : undefined);
+    });
+
+    it.each([
+        { protectedRow: 4, allowed: true },
+        { protectedRow: 5, allowed: false },
+    ])('checks only the rows written by a split with protection at row index $protectedRow', async ({ protectedRow, allowed }) => {
+        const testBed = createPermissionTestBed();
+        onTestFinished(() => testBed.univer.dispose());
+        const commandService = testBed.get(ICommandService);
+        const worksheet = testBed.sheet.getActiveSheet();
+        const unitId = testBed.sheet.getUnitId();
+        const subUnitId = worksheet.getSheetId();
+        worksheet.getCellMatrix().setValue(2, 1, { v: 'a,b' });
+        worksheet.getCellMatrix().setValue(4, 1, { v: 123 });
+        worksheet.getCellMatrix().setValue(4, 2, { v: 'protected text' });
+        worksheet.getCellMatrix().setValue(5, 1, { v: 'c,d' });
+
+        const permissionId = 'split-protected';
+        testBed.get(RangeProtectionRuleModel).addRule(unitId, subUnitId, {
+            id: permissionId,
+            permissionId,
+            ranges: [{ startRow: protectedRow, endRow: protectedRow, startColumn: 2, endColumn: 2 }],
+            unitType: UnitObject.Worksheet,
+            unitId,
+            subUnitId,
+            viewState: ViewStateEnum.OthersCanView,
+            editState: EditStateEnum.OnlyMe,
+        });
+        setPoint(testBed.get(IPermissionService), new RangeProtectionPermissionEditPoint(unitId, subUnitId, permissionId), false);
+        commandService.registerCommand(SplitTextToColumnsCommand);
+        commandService.registerCommand(SetRangeValuesMutation);
+
+        await expect(commandService.executeCommand(SplitTextToColumnsCommand.id, {
+            unitId,
+            subUnitId,
+            range: { startRow: 2, endRow: 5, startColumn: 1, endColumn: 1 },
+            delimiter: SplitDelimiterEnum.Comma,
+        })).resolves.toBe(allowed);
+        expect(worksheet.getCellRaw(2, 1)?.v).toBe(allowed ? 'a' : 'a,b');
+        expect(worksheet.getCellRaw(2, 2)?.v).toBe(allowed ? 'b' : undefined);
+        expect(worksheet.getCellRaw(4, 1)?.v).toBe(123);
+        expect(worksheet.getCellRaw(4, 2)?.v).toBe('protected text');
+        expect(worksheet.getCellRaw(5, 1)?.v).toBe(allowed ? 'c' : 'c,d');
+        expect(worksheet.getCellRaw(5, 2)?.v).toBe(allowed ? 'd' : undefined);
+    });
+
+    it('does not report a permission error for a protected range without text to split', async () => {
+        const testBed = createPermissionTestBed();
+        const errors: string[] = [];
+        const subscription = testBed.get(SheetPermissionCheckController).triggerPermissionUIEvent$.subscribe((error) => errors.push(error));
+        onTestFinished(() => {
+            subscription.unsubscribe();
+            testBed.univer.dispose();
+        });
+        const commandService = testBed.get(ICommandService);
+        const worksheet = testBed.sheet.getActiveSheet();
+        const unitId = testBed.sheet.getUnitId();
+        const subUnitId = worksheet.getSheetId();
+        const range = { startRow: 2, endRow: 3, startColumn: 1, endColumn: 1 };
+        worksheet.getCellMatrix().setValue(2, 1, { v: 123 });
+
+        const permissionId = 'split-protected';
+        testBed.get(RangeProtectionRuleModel).addRule(unitId, subUnitId, {
+            id: permissionId,
+            permissionId,
+            ranges: [range],
+            unitType: UnitObject.Worksheet,
+            unitId,
+            subUnitId,
+            viewState: ViewStateEnum.OthersCanView,
+            editState: EditStateEnum.OnlyMe,
+        });
+        setPoint(testBed.get(IPermissionService), new RangeProtectionPermissionEditPoint(unitId, subUnitId, permissionId), false);
+        commandService.registerCommand(SplitTextToColumnsCommand);
+
+        await expect(commandService.executeCommand(SplitTextToColumnsCommand.id, {
+            unitId,
+            subUnitId,
+            range,
+            delimiter: SplitDelimiterEnum.Comma,
+        })).resolves.toBe(false);
+        expect(errors).toEqual([]);
+        expect(worksheet.getCellRaw(2, 1)?.v).toBe(123);
+    });
+
+    it('does not report a permission error for protected delimiter-free text', async () => {
+        const testBed = createPermissionTestBed();
+        const errors: string[] = [];
+        const subscription = testBed.get(SheetPermissionCheckController).triggerPermissionUIEvent$.subscribe((error) => errors.push(error));
+        onTestFinished(() => {
+            subscription.unsubscribe();
+            testBed.univer.dispose();
+        });
+        const commandService = testBed.get(ICommandService);
+        const worksheet = testBed.sheet.getActiveSheet();
+        const unitId = testBed.sheet.getUnitId();
+        const subUnitId = worksheet.getSheetId();
+        const range = { startRow: 4, endRow: 4, startColumn: 1, endColumn: 1 };
+        worksheet.getCellMatrix().setValue(4, 1, { v: 'North' });
+
+        const permissionId = 'split-protected';
+        testBed.get(RangeProtectionRuleModel).addRule(unitId, subUnitId, {
+            id: permissionId,
+            permissionId,
+            ranges: [range],
+            unitType: UnitObject.Worksheet,
+            unitId,
+            subUnitId,
+            viewState: ViewStateEnum.OthersCanView,
+            editState: EditStateEnum.OnlyMe,
+        });
+        setPoint(testBed.get(IPermissionService), new RangeProtectionPermissionEditPoint(unitId, subUnitId, permissionId), false);
+        commandService.registerCommand(SplitTextToColumnsCommand);
+        commandService.registerCommand(SetRangeValuesMutation);
+
+        await expect(commandService.executeCommand(SplitTextToColumnsCommand.id, {
+            unitId,
+            subUnitId,
+            range,
+            delimiter: SplitDelimiterEnum.Comma,
+        })).resolves.toBe(false);
+        expect(errors).toEqual([]);
+        expect(worksheet.getCellRaw(4, 1)?.v).toBe('North');
+    });
+
+    it.each([
+        { protectedColumn: 1, allowed: true },
+        { protectedColumn: 2, allowed: false },
+    ])('skips a single-field source column during permission checks (protected column $protectedColumn)', async ({ protectedColumn, allowed }) => {
+        const testBed = createPermissionTestBed();
+        onTestFinished(() => testBed.univer.dispose());
+        const commandService = testBed.get(ICommandService);
+        const worksheet = testBed.sheet.getActiveSheet();
+        const unitId = testBed.sheet.getUnitId();
+        const subUnitId = worksheet.getSheetId();
+        worksheet.getCellMatrix().setValue(4, 1, { v: 'North' });
+        worksheet.getCellMatrix().setValue(4, 2, { v: 'old' });
+        worksheet.getCellMatrix().setValue(5, 1, { v: 'East,West' });
+
+        const permissionId = 'split-protected';
+        testBed.get(RangeProtectionRuleModel).addRule(unitId, subUnitId, {
+            id: permissionId,
+            permissionId,
+            ranges: [{ startRow: 4, endRow: 4, startColumn: protectedColumn, endColumn: protectedColumn }],
+            unitType: UnitObject.Worksheet,
+            unitId,
+            subUnitId,
+            viewState: ViewStateEnum.OthersCanView,
+            editState: EditStateEnum.OnlyMe,
+        });
+        setPoint(testBed.get(IPermissionService), new RangeProtectionPermissionEditPoint(unitId, subUnitId, permissionId), false);
+        commandService.registerCommand(SplitTextToColumnsCommand);
+        commandService.registerCommand(SetRangeValuesMutation);
+
+        await expect(commandService.executeCommand(SplitTextToColumnsCommand.id, {
+            unitId,
+            subUnitId,
+            range: { startRow: 4, endRow: 5, startColumn: 1, endColumn: 1 },
+            delimiter: SplitDelimiterEnum.Comma,
+        })).resolves.toBe(allowed);
+        expect(worksheet.getCellRaw(4, 1)?.v).toBe('North');
+        expect(worksheet.getCellRaw(4, 2)?.v).toBe(allowed ? undefined : 'old');
+        expect(worksheet.getCellRaw(5, 1)?.v).toBe(allowed ? 'East' : 'East,West');
+        expect(worksheet.getCellRaw(5, 2)?.v).toBe(allowed ? 'West' : undefined);
+    });
+
+    it('uses semantic cell values for SplitTextToColumnsCommand permission checks under display-only formatting', async () => {
+        const testBed = createPermissionTestBed();
+        const disposable = testBed.get(SheetInterceptorService).intercept(INTERCEPTOR_POINT.CELL_CONTENT, {
+            displayOnly: true,
+            handler: (cell, _pos, next) => (cell?.v === 1234 ? next({ ...cell, v: '1,234' }) : next(cell)),
+        });
+        onTestFinished(() => {
+            disposable.dispose();
+            testBed.univer.dispose();
+        });
+        const commandService = testBed.get(ICommandService);
+        const worksheet = testBed.sheet.getActiveSheet();
+        const unitId = testBed.sheet.getUnitId();
+        const subUnitId = worksheet.getSheetId();
+        worksheet.getCellMatrix().setValue(4, 1, { f: '=1200+34', v: 1234, t: CellValueType.NUMBER });
+        worksheet.getCellMatrix().setValue(4, 2, { v: 'KEEP', t: CellValueType.STRING });
+        worksheet.getCellMatrix().setValue(5, 1, { v: 'East,West', t: CellValueType.STRING });
+
+        const permissionId = 'split-protected';
+        testBed.get(RangeProtectionRuleModel).addRule(unitId, subUnitId, {
+            id: permissionId,
+            permissionId,
+            ranges: [{ startRow: 4, endRow: 4, startColumn: 1, endColumn: 2 }],
+            unitType: UnitObject.Worksheet,
+            unitId,
+            subUnitId,
+            viewState: ViewStateEnum.OthersCanView,
+            editState: EditStateEnum.OnlyMe,
+        });
+        setPoint(testBed.get(IPermissionService), new RangeProtectionPermissionEditPoint(unitId, subUnitId, permissionId), false);
+        commandService.registerCommand(SplitTextToColumnsCommand);
+        commandService.registerCommand(SetRangeValuesMutation);
+
+        await expect(commandService.executeCommand(SplitTextToColumnsCommand.id, {
+            unitId,
+            subUnitId,
+            range: { startRow: 4, endRow: 5, startColumn: 1, endColumn: 1 },
+            delimiter: SplitDelimiterEnum.Comma,
+        })).resolves.toBe(true);
+        expect(worksheet.getCellRaw(4, 1)).toEqual({ f: '=1200+34', v: 1234, t: CellValueType.NUMBER });
+        expect(worksheet.getCellRaw(4, 2)?.v).toBe('KEEP');
+        expect(worksheet.getCellRaw(5, 1)?.v).toBe('East');
+        expect(worksheet.getCellRaw(5, 2)?.v).toBe('West');
     });
 
     it('requires workbook insert-column permission when splitting adds columns', async () => {
@@ -520,16 +750,52 @@ describe('SheetPermissionCheckController sheet commands', () => {
         const permissionService = testBed.get(IPermissionService);
         const unitId = testBed.sheet.getUnitId();
         const subUnitId = testBed.sheet.getActiveSheet().getSheetId();
-        testBed.sheet.getActiveSheet().getCellMatrix().setValue(0, 0, { v: 'a,b,c' });
+        const worksheet = testBed.sheet.getActiveSheet();
+        const lastColumn = worksheet.getColumnCount() - 1;
+        worksheet.getCellMatrix().setValue(0, lastColumn, { v: 'a,b,c' });
         setPoint(permissionService, new WorkbookInsertColumnPermission(unitId), false);
         commandService.registerCommand(SplitTextToColumnsCommand);
 
         await expect(commandService.executeCommand(SplitTextToColumnsCommand.id, {
             unitId,
             subUnitId,
-            range: { startRow: 0, endRow: 0, startColumn: 0, endColumn: 0 },
-            delimiter: 2,
-        } as never)).resolves.toBe(false);
+            range: { startRow: 0, endRow: 0, startColumn: lastColumn, endColumn: lastColumn },
+            delimiter: SplitDelimiterEnum.Comma,
+        })).resolves.toBe(false);
+    });
+
+    it('checks SplitTextToColumnsCommand destinations without Array.prototype.at', async () => {
+        const testBed = createPermissionTestBed();
+        const descriptor = Object.getOwnPropertyDescriptor(Array.prototype, 'at');
+        onTestFinished(() => {
+            if (descriptor) {
+                Reflect.defineProperty(Array.prototype, 'at', descriptor);
+            }
+            testBed.univer.dispose();
+        });
+
+        const commandService = testBed.get(ICommandService);
+        const worksheet = testBed.sheet.getActiveSheet();
+        const unitId = testBed.sheet.getUnitId();
+        const subUnitId = worksheet.getSheetId();
+        worksheet.getCellMatrix().setValue(0, 0, { v: 'a,b' });
+        worksheet.getCellMatrix().setValue(1, 0, { v: 'c,d' });
+        worksheet.getCellMatrix().setValue(2, 0, { v: 123 });
+        worksheet.getCellMatrix().setValue(3, 0, { v: 'e,f' });
+        commandService.registerCommand(SplitTextToColumnsCommand);
+        commandService.registerCommand(SetRangeValuesMutation);
+
+        delete (Array.prototype as { at?: unknown }).at;
+        await expect(commandService.executeCommand(SplitTextToColumnsCommand.id, {
+            unitId,
+            subUnitId,
+            range: { startRow: 0, endRow: 3, startColumn: 0, endColumn: 0 },
+            delimiter: SplitDelimiterEnum.Comma,
+        })).resolves.toBe(true);
+        expect(worksheet.getCellRaw(0, 1)?.v).toBe('b');
+        expect(worksheet.getCellRaw(1, 1)?.v).toBe('d');
+        expect(worksheet.getCellRaw(2, 0)?.v).toBe(123);
+        expect(worksheet.getCellRaw(3, 1)?.v).toBe('f');
     });
 
     it('blocks API-only commands that bypass the menu gates', async () => {

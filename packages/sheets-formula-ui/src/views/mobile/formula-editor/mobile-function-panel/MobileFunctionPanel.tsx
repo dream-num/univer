@@ -17,11 +17,12 @@
 import type { IFunctionInfo, ISearchItem } from '@univerjs/engine-formula';
 import { LocaleService } from '@univerjs/core';
 import { Button, clsx, Input, MobileDialog, scrollbarClassName } from '@univerjs/design';
-import { FunctionType, IDescriptionService } from '@univerjs/engine-formula';
-import { useDependency } from '@univerjs/ui';
+import { IDescriptionService } from '@univerjs/engine-formula';
+import { useDependency, useObservable } from '@univerjs/ui';
 import { useEffect, useMemo, useState } from 'react';
+import { map, startWith } from 'rxjs';
 import type { LocaleKey } from '../../../../locale/types';
-import { getFunctionTypeValues } from '../../../../services/utils';
+import { getFunctionCategories } from '../../../../services/utils';
 
 const RECENT_FUNCTIONS_KEY = 'univer-mobile-recent-formula-functions';
 const RECOMMENDED_FUNCTIONS = ['SUM', 'AVERAGE', 'COUNT', 'MAX', 'MIN', 'IF', 'XLOOKUP', 'ROUND'];
@@ -66,51 +67,50 @@ export function MobileFunctionPanel(props: {
     };
     const [query, setQuery] = useState('');
     const [category, setCategory] = useState<MobileFunctionCategory>('recommended');
-    const [details, setDetails] = useState<IFunctionInfo | null>(null);
+    const [detailName, setDetailName] = useState<string | null>(null);
+    const details = detailName ? descriptionService.getFunctionInfo(detailName) : undefined;
     const [recentVersion, setRecentVersion] = useState(0);
 
     useEffect(() => {
         if (!open) return;
         setQuery('');
         setCategory('recommended');
-        setDetails(null);
+        setDetailName(null);
     }, [open]);
 
-    const categories = useMemo(() => {
-        if (!open) return [];
+    const availableCategories = useMemo(() => open
+        ? getFunctionCategories(false).filter(({ id }) => descriptionService.getSearchListByType(id).length > 0)
+        : [], [descriptionService, open]);
+    const categories = [
+        { label: copy.recommended, value: 'recommended' as const },
+        { label: copy.recent, value: 'recent' as const },
+        { label: copy.all, value: 'all' as const },
+        ...availableCategories.map(({ id, labelKey }) => ({ label: localeService.t<LocaleKey>(labelKey), value: id })),
+    ];
 
-        return [
-            { label: copy.recommended, value: 'recommended' as const },
-            { label: copy.recent, value: 'recent' as const },
-            { label: copy.all, value: 'all' as const },
-            ...getFunctionTypeValues(localeService, false).map((item) => ({ label: item.label, value: Number(item.value) })),
-        ].filter((item) => typeof item.value !== 'number' || (
-            item.value !== FunctionType.DefinedName &&
-            item.value !== FunctionType.Table &&
-            descriptionService.getSearchListByType(item.value).length > 0
-        ));
-    }, [copy.all, copy.recent, copy.recommended, descriptionService, localeService, open]);
+    const functions = useObservable(() => localeService.localeChanged$.pipe(
+        startWith(localeService.getCurrentLocale()),
+        map((): ISearchItem[] => {
+            if (!open) return [];
+            if (query.trim()) return descriptionService.getSearchListByName(query).slice(0, 60);
 
-    const functions = useMemo<ISearchItem[]>(() => {
-        if (!open) return [];
-        if (query.trim()) return descriptionService.getSearchListByName(query).slice(0, 60);
+            if (category === 'recommended') {
+                return RECOMMENDED_FUNCTIONS
+                    .map((name) => descriptionService.getFunctionInfo(name))
+                    .filter((item): item is IFunctionInfo => Boolean(item))
+                    .map((item) => ({ name: item.functionName, desc: item.abstract }));
+            }
 
-        if (category === 'recommended') {
-            return RECOMMENDED_FUNCTIONS
-                .map((name) => descriptionService.getFunctionInfo(name))
-                .filter((item): item is IFunctionInfo => Boolean(item))
-                .map((item) => ({ name: item.functionName, desc: item.abstract }));
-        }
+            if (category === 'recent') {
+                return readRecentFunctions()
+                    .map((name) => descriptionService.getFunctionInfo(name))
+                    .filter((item): item is IFunctionInfo => Boolean(item))
+                    .map((item) => ({ name: item.functionName, desc: item.abstract }));
+            }
 
-        if (category === 'recent') {
-            return readRecentFunctions()
-                .map((name) => descriptionService.getFunctionInfo(name))
-                .filter((item): item is IFunctionInfo => Boolean(item))
-                .map((item) => ({ name: item.functionName, desc: item.abstract }));
-        }
-
-        return descriptionService.getSearchListByType(category === 'all' ? -1 : category).slice(0, 100);
-    }, [category, descriptionService, open, query, recentVersion]);
+            return descriptionService.getSearchListByType(category === 'all' ? -1 : category).slice(0, 100);
+        })
+    ), [], false, [category, descriptionService, localeService, open, query, recentVersion]);
 
     const handleInsert = (name: string) => {
         rememberFunction(name);
@@ -133,7 +133,7 @@ export function MobileFunctionPanel(props: {
                 onPointerDown={(event) => event.stopPropagation()}
             >
                 {details && (
-                    <Button variant="text" size="extra-large" className="univer-self-start" onClick={() => setDetails(null)}>
+                    <Button variant="text" size="extra-large" className="univer-self-start" onClick={() => setDetailName(null)}>
                         {copy.back}
                     </Button>
                 )}
@@ -274,7 +274,7 @@ export function MobileFunctionPanel(props: {
                                             variant="text"
                                             size="extra-large"
                                             className="univer-shrink-0 univer-text-sm"
-                                            onClick={() => setDetails(descriptionService.getFunctionInfo(item.name) ?? null)}
+                                            onClick={() => setDetailName(item.name)}
                                         >
                                             {copy.details}
                                         </Button>

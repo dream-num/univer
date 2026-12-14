@@ -27,6 +27,7 @@ import type {
 import type {
     IDocsCustomBlockRenderViewport,
     IDocumentLayoutPagePublication,
+    IDocumentLayoutPageRange,
     IDocumentLayoutSessionStartOptions,
     IDocumentLayoutStepResult,
 } from '@univerjs/engine-render';
@@ -122,6 +123,8 @@ export interface IDocLayoutReferenceStories {
 }
 
 export interface IDocLayoutStartRequest extends IDocLayoutMountIdentity {
+    materializedPageRange?: IDocumentLayoutPageRange;
+    protectedPageRange?: IDocumentLayoutPageRange;
     referenceStories?: IDocLayoutReferenceStories;
     normalFontLineHeights?: Record<string, number>;
     metricsRevision: number;
@@ -186,6 +189,7 @@ export type IDocLayoutStartResult =
     | { status: DocLayoutSessionStatus.RESNAPSHOT_REQUIRED; modelRevision: number };
 
 export interface IDocLayoutStepRequest extends IDocLayoutMountIdentity {
+    materializedPageRange?: IDocumentLayoutPageRange;
     generation: number;
     budgetMs: number;
 }
@@ -387,6 +391,8 @@ function collectCustomBlockViewports(
 }
 
 export interface IDocLayoutStartOptions {
+    materializedPageRange?: IDocumentLayoutPageRange;
+    protectedPageRange?: IDocumentLayoutPageRange;
     reason: 'initial' | 'edit';
     anchor?: number;
     priorityAnchor?: number;

@@ -15,8 +15,8 @@
  */
 
 import type { IRange, Worksheet } from '@univerjs/core';
-import type { IDiscreteRange } from '@univerjs/sheets';
 import { RANGE_TYPE } from '@univerjs/core';
+import type { IDiscreteRange } from './interfaces/selection-config';
 
 interface ILine {
     start: number;

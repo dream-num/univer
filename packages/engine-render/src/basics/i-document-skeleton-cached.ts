@@ -378,6 +378,8 @@ export interface IDocumentSkeletonGlyph {
     kerningAdjustment?: number;
     tabLeader?: TabStopLeader;
     tabAlignedTextWidth?: number;
+    /** Layout width of the first breakable group after a Word alignment tab. */
+    tabFirstTokenWidth?: number;
     /** Width of the first breakable numeric group after an alignment tab. */
     tabAlignedNumberWidth?: number;
     /** Runtime-only positions for tracked text that shares one shaping glyph. */

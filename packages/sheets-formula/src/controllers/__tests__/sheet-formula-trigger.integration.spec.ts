@@ -104,19 +104,16 @@ describe('standalone Sheet formula calculation trigger', () => {
         };
         const sheet = api.createWorkbook(data).getActiveSheet();
         const results = sheet.getRange('A1:A7');
-        const initial = api.getFormula().onCalculationResultApplied(10_000);
         univer.__getInjector().get(LifecycleService).stage = LifecycleStages.Rendered;
-        await initial;
+        await api.getFormula().onCalculationResultApplied(10_000);
         expect(results.getValues()).toEqual([[30], [30], [30], [30], [3], [2], [30]]);
 
-        const switched = api.getFormula().onCalculationResultApplied(10_000);
         sheet.getRange('B1').setValue(0);
-        await switched;
+        await api.getFormula().onCalculationResultApplied(10_000);
         expect(results.getValues()).toEqual([[60], [60], [60], [60], [3], [2], [60]]);
 
-        const edited = api.getFormula().onCalculationResultApplied(10_000);
         sheet.getRange('C6').setValue(61);
-        await edited;
+        await api.getFormula().onCalculationResultApplied(10_000);
         expect(results.getValues()).toEqual([[61], [61], [61], [61], [3], [2], [61]]);
     });
 
@@ -148,19 +145,16 @@ describe('standalone Sheet formula calculation trigger', () => {
         };
         const sheet = api.createWorkbook(data).getActiveSheet();
         const results = sheet.getRange('H1:R1');
-        const initial = api.getFormula().onCalculationResultApplied(10_000);
         univer.__getInjector().get(LifecycleService).stage = LifecycleStages.Rendered;
-        await initial;
+        await api.getFormula().onCalculationResultApplied(10_000);
         expect(results.getValues()).toEqual([[3, 2, 2, 2, 1, '=1+1', 1, 1, 2, 1, 2]]);
 
-        const switched = api.getFormula().onCalculationResultApplied(10_000);
         sheet.getRange('B1').setValue(0);
-        await switched;
+        await api.getFormula().onCalculationResultApplied(10_000);
         expect(results.getValues()).toEqual([[2, 3, 5, 3, 1, '=2+2', 1, 1, 5, 1, 4]]);
 
-        const edited = api.getFormula().onCalculationResultApplied(10_000);
         sheet.getRange('C5').setValue(8);
-        await edited;
+        await api.getFormula().onCalculationResultApplied(10_000);
         expect(results.getValues()).toEqual([[2, 3, 5, 3, 1, '#N/A', 1, 1, 5, 0, 8]]);
     });
 
@@ -188,19 +182,16 @@ describe('standalone Sheet formula calculation trigger', () => {
         };
         const sheet = api.createWorkbook(data).getActiveSheet();
         const results = sheet.getRange('E1:M1');
-        const initial = api.getFormula().onCalculationResultApplied(10_000);
         univer.__getInjector().get(LifecycleService).stage = LifecycleStages.Rendered;
-        await initial;
+        await api.getFormula().onCalculationResultApplied(10_000);
         expect(results.getValues()).toEqual([[2, 8, 4, 2, 8, 4, 3, 5, 9]]);
 
-        const switched = api.getFormula().onCalculationResultApplied(10_000);
         sheet.getRange('B1').setValue(0);
-        await switched;
+        await api.getFormula().onCalculationResultApplied(10_000);
         expect(results.getValues()).toEqual([[3, 22, 22 / 3, 2, 10, 22 / 3, 4, 12, 22]]);
 
-        const edited = api.getFormula().onCalculationResultApplied(10_000);
         sheet.getRange('C4').setValue(8);
-        await edited;
+        await api.getFormula().onCalculationResultApplied(10_000);
         expect(results.getValues()).toEqual([[3, 18, 6, 3, 18, 6, 4, 8, 18]]);
     });
 
@@ -239,16 +230,14 @@ describe('standalone Sheet formula calculation trigger', () => {
         }
         data.sheets['sheet-1']!.cellData = cells;
         const sheet = api.createWorkbook(data).getActiveSheet();
-        const initial = api.getFormula().onCalculationResultApplied(10_000);
         univer.__getInjector().get(LifecycleService).stage = LifecycleStages.Rendered;
-        await initial;
+        await api.getFormula().onCalculationResultApplied(10_000);
         for (const row of [1, 3, 8]) {
             expect(sheet.getRange(`J${row}:Q${row}`).getValues()[0])
                 .toEqual([9, 9, 5, 7, 3, 2, ...(row === 3 ? [3, 4] : ['#VALUE!', '#VALUE!'])]);
         }
-        const edited = api.getFormula().onCalculationResultApplied(10_000);
         sheet.getRange('B1').setValue(0);
-        await edited;
+        await api.getFormula().onCalculationResultApplied(10_000);
         for (const row of [1, 3, 8]) {
             expect(sheet.getRange(`J${row}:Q${row}`).getValues()[0]).toEqual([60, 60, 30, 50, 3, 1, '#VALUE!', '#VALUE!']);
         }
@@ -266,9 +255,8 @@ describe('standalone Sheet formula calculation trigger', () => {
         const sheet = api.createWorkbook(data).getActiveSheet();
         const custom = api.getFormula().registerFunction('SORT', (value) => Array.isArray(value) ? value.flat().reduce<number>((sum, cell) => sum + Number(cell), 0) : Number(value));
         try {
-            const initial = api.getFormula().onCalculationResultApplied(10_000);
             univer.__getInjector().get(LifecycleService).stage = LifecycleStages.Rendered;
-            await initial;
+            await api.getFormula().onCalculationResultApplied(10_000);
             expect(sheet.getRange('A2').getValue()).toBe(3);
             expect(sheet.getRange('C2').getValue()).toBe(9);
         } finally {
@@ -309,17 +297,15 @@ describe('standalone Sheet formula calculation trigger', () => {
         const custom = api.getFormula().registerFunction('REVIEW_RANGE_SUM', (value) =>
             Array.isArray(value) ? value.flat().reduce<number>((sum, cell) => sum + Number(cell), 0) : Number(value));
         try {
-            const initial = api.getFormula().onCalculationResultApplied(10_000);
             univer.__getInjector().get(LifecycleService).stage = LifecycleStages.Rendered;
-            await initial;
+            await api.getFormula().onCalculationResultApplied(10_000);
             const expected = (sum: number, scalar: number | string, second: number) =>
                 [[sum, sum, sum, scalar, sum, scalar, second, sum, sum, sum, scalar, sum, sum, sum]];
             expect(sheet.getRange('J3:W3').getValues()).toEqual(expected(9, 3, 3));
             expect(sheet.getRange('J8:W8').getValues()).toEqual(expected(9, '#VALUE!', 3));
             for (const [address, value, sum, second] of [['B1', 0, 60, 20], ['B6', 44, 84, 44]] as const) {
-                const applied = api.getFormula().onCalculationResultApplied(10_000);
                 sheet.getRange(address).setValue(value);
-                await applied;
+                await api.getFormula().onCalculationResultApplied(10_000);
                 expect(sheet.getRange('J3:W3').getValues()).toEqual(expected(sum, '#VALUE!', second));
                 expect(sheet.getRange('J8:W8').getValues()).toEqual(expected(sum, '#VALUE!', second));
             }
@@ -346,18 +332,17 @@ describe('standalone Sheet formula calculation trigger', () => {
         };
         const sheet = api.createWorkbook(data).getActiveSheet();
         const results = sheet.getRange('B1:G1');
-        const initial = api.getFormula().onCalculationResultApplied(10_000);
         univer.__getInjector().get(LifecycleService).stage = LifecycleStages.Rendered;
-        await initial;
+        await api.getFormula().onCalculationResultApplied(10_000);
         expect(results.getValues()).toEqual([[2, 1, 33, 24, 12, 34]]);
 
-        const edited = api.getFormula().onCalculationResultApplied(10_000);
         sheet.getRange('A1').setValue(2);
-        await edited;
+        await api.getFormula().onCalculationResultApplied(10_000);
         expect(results.getValues()).toEqual([[3, 2, 34, 25, 13, 35]]);
     });
 
-    it('calculates on cold start and recalculates after value and formula edits', async () => {
+    it.each([false, true])('waits for startup and edited formulas and returns immediately after style edits (headless: %s)', async (headless) => {
+        vi.mocked(isNodeEnv).mockReturnValue(headless);
         const injector = univer.__getInjector();
         univer.registerPlugin(UniverSheetsFormulaPlugin);
 
@@ -374,26 +359,31 @@ describe('standalone Sheet formula calculation trigger', () => {
         const input = sheet.getRange('A1');
         const output = sheet.getRange('B1');
 
-        const startupResultApplied = api.getFormula().onCalculationResultApplied(10_000);
-        injector.get(LifecycleService).stage = LifecycleStages.Rendered;
-        await startupResultApplied;
+        const startup = api.getFormula().onCalculationResultApplied(10_000);
+        if (!headless) {
+            injector.get(LifecycleService).stage = LifecycleStages.Rendered;
+        }
+        await startup;
         expect(output.getValue()).toBe(4);
         expect(calculationStarts).toBe(1);
 
-        const valueEditResultApplied = api.getFormula().onCalculationResultApplied(10_000);
         input.setValue(3);
-        await valueEditResultApplied;
+        await api.getFormula().onCalculationResultApplied(10_000);
         expect(output.getValue()).toBe(6);
         expect(calculationStarts).toBe(2);
 
-        const formulaEditResultApplied = api.getFormula().onCalculationResultApplied(10_000);
         output.setFormula('=A1*3');
-        await formulaEditResultApplied;
+        await api.getFormula().onCalculationResultApplied(10_000);
+        expect(output.getValue()).toBe(9);
+        expect(calculationStarts).toBe(3);
+
+        input.setBackground('#ffffff');
+        await api.getFormula().onCalculationResultApplied(0);
         expect(output.getValue()).toBe(9);
         expect(calculationStarts).toBe(3);
     });
 
-    it('learns region reads once for cached formulas and follows edits and their dependents', async () => {
+    it.each([false, true])('learns region reads for cached formulas and follows edits and dependents (all inputs cached: %s)', async (allCached) => {
         univer.registerPlugin(UniverSheetsFormulaPlugin, { initialFormulaComputing: CalculationMode.WHEN_EMPTY });
         const api = FUniver.newAPI(univer);
         const data = createWorkbookData();
@@ -404,7 +394,7 @@ describe('standalone Sheet formula calculation trigger', () => {
             3: { f: '=E1+0', v: 10 },
             4: { v: 10 },
             5: { f: '=2+3', v: 5 },
-            6: { f: '=1+1' },
+            6: allCached ? { f: '=1+1', v: 2 } : { f: '=1+1' },
             7: { f: '=LET(x,100001,TEXT(x,"#,##0"))', v: '100,001' },
             8: { f: '=LAMBDA(x,TEXT(x,"#,##0"))(100001)', v: '100,001' },
             9: { f: '=LET(x,3,x)', v: 3 },
@@ -418,16 +408,14 @@ describe('standalone Sheet formula calculation trigger', () => {
             calculated.add(runtime.currentColumn);
             return setRuntimeData(value);
         });
-        const initial = api.getFormula().onCalculationResultApplied(10_000);
         injector.get(LifecycleService).stage = LifecycleStages.Rendered;
-        await initial;
-        expect([...calculated]).toEqual([6]);
+        await api.getFormula().onCalculationResultApplied(10_000);
+        expect([...calculated]).toEqual(allCached ? [] : [6]);
 
         const switchRegion = async (region: string) => {
             calculated.clear();
-            const applied = api.getFormula().onCalculationResultApplied(10_000);
             api.setRegion(region);
-            await applied;
+            await api.getFormula().onCalculationResultApplied(10_000);
             return [...calculated].sort();
         };
         expect(await switchRegion('en-IN')).toEqual([1, 2, 3, 7, 8]);
@@ -436,10 +424,9 @@ describe('standalone Sheet formula calculation trigger', () => {
         expect(await switchRegion('en-US')).toEqual([1, 2, 7, 8]);
         expect(sheet.getRange('B1:C1').getValues()).toEqual([['#VALUE!', -1]]);
 
-        const edit = api.getFormula().onCalculationResultApplied(10_000);
         sheet.getRange('B1').setFormula('=E1+1');
         sheet.getRange('G1').setFormula('=TEXT(100001,"#,##0")');
-        await edit;
+        await api.getFormula().onCalculationResultApplied(10_000);
         expect(await switchRegion('en-IN')).toEqual([6, 7, 8]);
         expect(sheet.getRange('G1').getValue()).toBe('1,00,001');
     });
@@ -475,22 +462,19 @@ describe('standalone Sheet formula calculation trigger', () => {
         });
         const sheet = api.createWorkbook(data).getActiveSheet();
 
-        const initialResult = api.getFormula().onCalculationResultApplied(10_000);
         injector.get(LifecycleService).stage = LifecycleStages.Rendered;
-        await initialResult;
+        await api.getFormula().onCalculationResultApplied(10_000);
         expect(sheet.getRange('B1:E1').getValues()).toEqual([['1,00,000', '1,00,000.00', '100000.00', '₹1,00,000.00']]);
 
         expect(sheet.getRange('O1:Q1').getValues()).toEqual([['100000.0', '100001.0', '1,2,3']]);
         expect(sheet.getRange('F1:N1').getValues()).toEqual([[100000, 100000, 100001, 100002, '#VALUE!', 12345678, '#VALUE!', 12345.67, 123456700]]);
 
-        const switched = api.getFormula().onCalculationResultApplied(10_000);
         api.setRegion('en-US');
-        await switched;
+        await api.getFormula().onCalculationResultApplied(10_000);
         expect(sheet.getRange('O1:Q1').getValues()).toEqual([['100000.0', '1,00,001', '1,2,3']]);
         expect(sheet.getRange('B1:I1').getValues()).toEqual([['100,000', '100,000.00', '100000.00', '$100,000.00', 100000, 100000, '#VALUE!', -1]]);
-        const editResult = api.getFormula().onCalculationResultApplied(10_000);
         sheet.getRange('A1').setValue(100001);
-        await editResult;
+        await api.getFormula().onCalculationResultApplied(10_000);
         expect(sheet.getRange('B1:E1').getValues()).toEqual([['100,001', '100,001.00', '100001.00', '$100,001.00']]);
     });
 });

@@ -14,7 +14,8 @@
  * limitations under the License.
  */
 
-import type { IConditionalFormattingRuleConfig } from '@univerjs/sheets-conditional-formatting';
+// @vitest-environment node
+
 import {
     Direction,
     ICommandService,
@@ -27,19 +28,112 @@ import {
     UniverInstanceType,
 } from '@univerjs/core';
 import { InsertRowCommand, MoveRowsCommand, RemoveRowCommand, SheetsSelectionsService } from '@univerjs/sheets';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import type { IConditionalFormattingRuleConfig } from '../../models/type';
 import {
-    AddConditionalRuleMutation,
     CFNumberOperator,
     CFRuleType,
     CFSubRuleType,
     CFValueType,
-    ConditionalFormattingRuleModel,
-    IIconSetType,
-    UniverSheetsConditionalFormattingPlugin,
-} from '@univerjs/sheets-conditional-formatting';
-import { UniverSheetsFormulaPlugin } from '@univerjs/sheets-formula';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { ConditionalFormattingFormulaRefRangeController } from '../cf-formula-ref-range.controller';
+    SHEET_CONDITIONAL_FORMATTING_PLUGIN,
+} from '../../base/const';
+import { AddConditionalRuleMutation } from '../../commands/mutations/add-conditional-rule.mutation';
+import { ConditionalFormattingRuleModel } from '../../models/conditional-formatting-rule-model';
+import { IIconSetType } from '../../models/icon-map';
+import { UniverSheetsConditionalFormattingPlugin } from '../../plugin';
+import { createHeadlessCfTestBed } from './create-headless-cf-test-bed';
+
+it.each([
+    ['deleteRows', 'A2', 'A2:A4', 'A2:A6'],
+    ['deleteColumns', 'B1', 'B1:D1', 'B1:F1'],
+] as const)('restores the original priority and style after undoing %s', (remove, address, short, long) => {
+    const { univer, active, workbook, api } = createHeadlessCfTestBed();
+    try {
+        active.getRange(address).setValue(5);
+        const add = (range: string, threshold: number, color: string) => {
+            active.addConditionalFormattingRule(active.newConditionalFormattingRule()
+                .whenNumberGreaterThan(threshold)
+                .setBackground(color)
+                .setRanges([active.getRange(range).getRange()])
+                .build());
+        };
+        add(short, 0, '#0000ff');
+        add(long, 0, '#00ff00');
+        add(short, 10, '#ff0000');
+        const ids = () => active.getConditionalFormattingRules().map((rule) => rule.cfId);
+        const before = ids();
+        expect(active.getRange(address).getBackground()).toBe('rgb(0,255,0)');
+        active[remove](1, 3);
+        expect(ids()).toEqual([before[1]]);
+        workbook.undo();
+        expect(ids()).toEqual(before);
+        workbook.redo().undo();
+        expect(ids()).toEqual(before);
+        const copy = api.createWorkbook({ ...workbook.save(), id: 'copy' }).getActiveSheet();
+        expect(copy.getConditionalFormattingRules().map((rule) => rule.cfId)).toEqual(before);
+        expect(copy.getRange(address).getBackground()).toBe('rgb(0,255,0)');
+    } finally {
+        univer.dispose();
+    }
+});
+
+describe('cross-sheet conditional formatting in headless mode', () => {
+    let bed: ReturnType<typeof createHeadlessCfTestBed>;
+    beforeEach(() => {
+        bed = createHeadlessCfTestBed();
+    });
+    afterEach(() => bed.univer.dispose());
+
+    function addFormula(formula: string) {
+        const { active } = bed;
+        active.addConditionalFormattingRule(active.newConditionalFormattingRule()
+            .whenFormulaSatisfied(formula)
+            .setBackground('#00ff00')
+            .setRanges([active.getRange('A2:A5').getRange()])
+            .build());
+    }
+
+    it('renames only references to the target sheet and keeps tracking them through undo and redo', () => {
+        const { active, other, workbook } = bed;
+        const original = '=AND(Other!$B$2>0,A2<>"Other!B2")';
+        const renamed = '=AND(\'New Name\'!$B$2>0,A2<>"Other!B2")';
+        addFormula(original);
+        other.setName('New Name');
+        expect(active.getConditionalFormattingRules()).toMatchObject([{ rule: { value: renamed } }]);
+        workbook.undo();
+        expect(active.getConditionalFormattingRules()).toMatchObject([{ rule: { value: original } }]);
+        workbook.redo();
+        expect(active.getConditionalFormattingRules()).toMatchObject([{ rule: { value: renamed } }]);
+        other.insertRowsBefore(0, 1);
+        expect(active.getConditionalFormattingRules()).toMatchObject([{ rule: { value: '=AND(\'New Name\'!$B$3>0,A2<>"Other!B2")' } }]);
+    });
+
+    it('invalidates deleted sheet references and still shifts the rule and its local reference', () => {
+        const { active, other, workbook } = bed;
+        addFormula('=Other!A1+A2>0');
+        expect(workbook.deleteSheet(other)).toBe(true);
+        expect(active.getConditionalFormattingRules()).toMatchObject([{ rule: { value: '=#REF!+A2>0' } }]);
+        workbook.undo();
+        expect(active.getConditionalFormattingRules()).toMatchObject([{ rule: { value: '=Other!A1+A2>0' } }]);
+        workbook.redo();
+        active.insertRowsAfter(0, 1);
+        expect(active.getConditionalFormattingRules()).toMatchObject([{
+            ranges: [{ startRow: 2, endRow: 5 }],
+            rule: { value: '=#REF!+A3>0' },
+        }]);
+    });
+
+    it('allows structural edits when an imported rule already references a missing sheet', () => {
+        const { active } = bed;
+        addFormula('=Missing!A1+A2>0');
+        active.insertRowsAfter(0, 1);
+        active.insertColumnsBefore(0, 1);
+        expect(active.getConditionalFormattingRules()).toMatchObject([{
+            ranges: [{ startRow: 2, endRow: 5, startColumn: 1, endColumn: 1 }],
+            rule: { value: '=Missing!A1+B3>0' },
+        }]);
+    });
+});
 
 describe('conditional formatting after a structural edit', () => {
     let univer: Univer;
@@ -50,13 +144,10 @@ describe('conditional formatting after a structural edit', () => {
 
     beforeEach(() => {
         univer = new Univer({ locale: LocaleType.EN_US, locales: { [LocaleType.EN_US]: {} } });
-        univer.registerPlugin(UniverSheetsFormulaPlugin);
         univer.registerPlugin(UniverSheetsConditionalFormattingPlugin);
         univer.createUnit(UniverInstanceType.UNIVER_SHEET, { id: 'test', sheetOrder: ['items'], sheets: { items: { id: 'items', name: 'Items' } } });
         const injector = univer.__getInjector();
         injector.get(IUniverInstanceService).focusUnit('test');
-        injector.add([ConditionalFormattingFormulaRefRangeController]);
-        injector.get(ConditionalFormattingFormulaRefRangeController);
         commands = injector.get(ICommandService);
         model = injector.get(ConditionalFormattingRuleModel);
     });
@@ -65,6 +156,56 @@ describe('conditional formatting after a structural edit', () => {
     function add(cfId: string, rule: IConditionalFormattingRuleConfig) {
         commands.syncExecuteCommand(AddConditionalRuleMutation.id, { ...target, rule: { cfId, stopIfTrue: true, ranges: [range], rule } });
     }
+
+    it('updates the rule from the current snapshot after a workbook is reopened', async () => {
+        const oldRule = { type: CFRuleType.highlightCell, subType: CFSubRuleType.formula, style: {}, value: '=C2' } as const;
+        add('formula', oldRule);
+        const instances = univer.__getInjector().get(IUniverInstanceService);
+        expect(instances.disposeUnit(target.unitId)).toBe(true);
+
+        const appliesTo = { startRow: 4, endRow: 9, startColumn: 0, endColumn: 0 };
+        const rule = {
+            cfId: 'formula',
+            ranges: [appliesTo],
+            stopIfTrue: false,
+            rule: { ...oldRule, value: '=AND($A5>3,$A$1<>"x")' },
+        };
+        univer.createUnit(UniverInstanceType.UNIVER_SHEET, {
+            id: target.unitId,
+            sheetOrder: [target.subUnitId],
+            sheets: { items: { id: target.subUnitId, name: 'Items' } },
+            resources: [{ name: SHEET_CONDITIONAL_FORMATTING_PLUGIN, data: JSON.stringify({ items: [rule] }) }],
+        });
+        instances.focusUnit(target.unitId);
+        expect(await commands.executeCommand(InsertRowCommand.id, {
+            ...target,
+            direction: Direction.UP,
+            range: { startRow: 0, endRow: 1, startColumn: 0, endColumn: 25 },
+        })).toBe(true);
+        expect(model.getSubunitRules(target.unitId, target.subUnitId)).toMatchObject([{
+            ranges: [{ ...appliesTo, startRow: 6, endRow: 11 }],
+            rule: { value: '=AND($A7>3,$A$3<>"x")' },
+        }]);
+        expect(await commands.executeCommand(UndoCommand.id)).toBe(true);
+        expect(model.getRule(target.unitId, target.subUnitId, rule.cfId)).toEqual(rule);
+    });
+
+    it('removes a numeric rule when all its rows are deleted and restores its range on undo', async () => {
+        add('numeric', {
+            type: CFRuleType.highlightCell,
+            subType: CFSubRuleType.number,
+            operator: CFNumberOperator.greaterThan,
+            value: 2,
+            style: {},
+        });
+        expect(await commands.executeCommand(RemoveRowCommand.id, {
+            ...target,
+            range: { startRow: range.startRow, endRow: range.endRow, startColumn: 0, endColumn: 25 },
+        })).toBe(true);
+        expect(model.getSubunitRules('test', 'items')).toEqual([]);
+        expect(await commands.executeCommand(UndoCommand.id)).toBe(true);
+        expect(model.getRule('test', 'items', 'numeric')?.ranges).toEqual([range]);
+    });
 
     it('rewrites every formula threshold while retaining numeric stops and their positions', async () => {
         const low = { type: CFValueType.formula, value: '=$H$2' };

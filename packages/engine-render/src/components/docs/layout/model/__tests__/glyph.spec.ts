@@ -15,7 +15,7 @@
  */
 
 import type { ITextStyle } from '@univerjs/core';
-import { BooleanNumber, DataStreamTreeTokenType, DocumentFlavor, GridType } from '@univerjs/core';
+import { BooleanNumber, DataStreamTreeTokenType, DocumentFlavor, GridType, Tools } from '@univerjs/core';
 import { describe, expect, it, onTestFinished, vi } from 'vitest';
 import type { IDocumentSkeletonGlyph } from '../../../../../basics/i-document-skeleton-cached';
 import type { IFontCreateConfig } from '../../../../../basics/interfaces';
@@ -32,6 +32,7 @@ import {
     getGlyphGroupShrinkability,
     glyphShrinkLeft,
     glyphShrinkRight,
+    internLayoutGlyphStyle,
     isJustifiable,
     isSpace,
     measureTextWithCharacterSpacing,
@@ -40,6 +41,39 @@ import {
 } from '../glyph';
 
 describe('Glyph utils test cases', () => {
+    it.each([true, false])('reuses both style shapes that serialize to the same JSON (explicit undefined first: %s)', (explicitFirst) => {
+        const pool = { buckets: new Map(), size: 0 };
+        const explicit = { ff: 'Arial', fs: 12, fontHint: undefined };
+        const omitted = { ff: 'Arial', fs: 12 };
+        const styles = explicitFirst ? [explicit, omitted] : [omitted, explicit];
+
+        const [first, second] = styles.map((style) => internLayoutGlyphStyle(pool, { ...style }));
+        for (const [index, cached] of [first, second].entries()) {
+            const input = styles[index];
+            expect(internLayoutGlyphStyle(pool, { ...input })).toBe(cached);
+            expect(Object.keys(cached)).toEqual(Object.keys(input));
+            expect(Tools.diffValue(cached, input)).toBe(true);
+            expect('fontHint' in cached).toBe('fontHint' in input);
+        }
+        expect(Tools.diffValue(first, second)).toBe(false);
+    });
+
+    it('keeps sharing cached styles after a bucket or the layout pool fills', () => {
+        const pool = { buckets: new Map(), size: 0 };
+        const cache = (style: Record<string, number | undefined>) => internLayoutGlyphStyle(pool, style);
+        const shared = cache({ fs: 12 });
+        const collisions = Array.from({ length: 8 }, (_, index) => cache({ fs: 12, [`optional${index}`]: undefined }));
+        expect(cache({ ...collisions[0] })).toBe(collisions[0]);
+        expect(cache({ ...collisions[7] })).not.toBe(collisions[7]);
+
+        // The seven added collision variants count toward the same limit as single entries.
+        const unique = Array.from({ length: 4096 - 8 }, (_, index) => cache({ fs: 13 + index }));
+        expect(cache({ ...unique[unique.length - 1] })).toBe(unique[unique.length - 1]);
+        const overflow = cache({ fs: 10_000 });
+        expect(cache({ ...overflow })).not.toBe(overflow);
+        expect(cache({ fs: 12 })).toBe(shared);
+    });
+
     it.each([DocumentFlavor.TRADITIONAL, DocumentFlavor.MODERN])('keeps font leading separate from ink and bare inline object bounds in %s', (flavor) => {
         const policy = getDocumentCompatibilityPolicy(flavor);
         const picture = {

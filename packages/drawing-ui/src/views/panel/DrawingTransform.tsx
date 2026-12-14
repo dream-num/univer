@@ -28,6 +28,7 @@ import { MIN_DRAWING_HEIGHT_LIMIT, MIN_DRAWING_WIDTH_LIMIT, RANGE_DRAWING_ROTATI
 import { getUpdateParams } from '../../utils/get-update-params';
 import { resolveDrawingUIRotateEnabled } from '../../utils/rotate-enabled';
 import { createDrawingTransformRotationChangeHandler, isDrawingTransformRotationDisabled } from './drawing-transform-rotation';
+import { useDrawingLockRatio } from './use-drawing-lock-ratio';
 
 export interface IDrawingTransformProps {
     transformShow: boolean;
@@ -81,7 +82,7 @@ function DrawingTransformContent(props: IDrawingTransformProps) {
     const [xPosition, setXPosition] = useState(originX);
     const [yPosition, setYPosition] = useState(originY);
     const [rotation, setRotation] = useState(originRotation);
-    const [lockRatio, setLockRatio] = useState(transformer.keepRatio);
+    const { lockRatio, handleLockRatioChange } = useDrawingLockRatio(drawingParam);
     const ownsPanelEditorFocusRef = useRef(false);
     const rotateEnabled = resolveDrawingUIRotateEnabled(drawingParam, {
         getChildren: (drawing) => drawingManagerService.getDrawingsByGroup(drawing),
@@ -359,14 +360,6 @@ function DrawingTransformContent(props: IDrawingTransformProps) {
         emitUpdate: (updateParams) => drawingManagerService.featurePluginUpdateNotification(updateParams),
         notifyChange: () => transformer.refreshControls().changeNotification(),
     });
-
-    const handleLockRatioChange = (val: string | number | boolean) => {
-        if (typeof val !== 'boolean') {
-            return;
-        }
-        setLockRatio(val);
-        transformer.keepRatio = val;
-    };
 
     const handlePanelFocus = () => {
         ownsPanelEditorFocusRef.current = true;

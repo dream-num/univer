@@ -15,7 +15,7 @@
  */
 
 import type { ICustomRangeForInterceptor, IDisposable } from '@univerjs/core';
-import type { IDocsCustomBlockRenderViewport } from '@univerjs/engine-render';
+import type { IDocsCustomBlockRenderViewport, IDocumentLayoutPageRange } from '@univerjs/engine-render';
 import type { IMessageProtocol } from '@univerjs/rpc';
 import { DocumentDataModel, LocaleService, requestImmediateMacroTask, Tools } from '@univerjs/core';
 import {
@@ -26,7 +26,6 @@ import {
 } from '@univerjs/engine-render/worker';
 import { ChannelService, fromModule } from '@univerjs/rpc';
 import { Observable, share } from 'rxjs';
-import type { IDocsWorkerReferenceLayout } from '../config/config';
 import type {
     IDocLayoutCancelRequest,
     IDocLayoutCreateSessionRequest,
@@ -42,6 +41,7 @@ import type {
     IDocLayoutStepRequest,
     IDocLayoutStepResult,
 } from '../services/doc-layout-executor.service';
+import type { IDocsWorkerReferenceLayout } from '../worker';
 import type { IDocsLayoutFontFace } from './config/config';
 import type { IDocsLayoutWorkerCapabilities, IDocsLayoutWorkerRuntime } from './protocol';
 import { DocLayoutExecutorType, DocLayoutSessionStatus } from '../services/doc-layout-executor.service';
@@ -121,14 +121,17 @@ function applyRecordPatch<T>(
 export class DocsLayoutWorkerRuntime implements IDocsLayoutWorkerRuntime {
     private readonly _sessions = new Map<string, IDocsLayoutWorkerSession>();
     private readonly _fontLoader = new DocsLayoutFontLoader();
+    private _references: IDocsWorkerReferenceLayout | null = null;
     readonly type = DocLayoutExecutorType.WORKER;
 
     constructor(
         private readonly _performanceTracker = new DocsLayoutWorkerPerformanceTracker(),
-        private readonly _references?: IDocsWorkerReferenceLayout
+        private readonly _getReferences?: () => IDocsWorkerReferenceLayout | null
     ) {}
 
     initialize(fontFaces: IDocsLayoutFontFace[] = []): Promise<void> {
+        // Worker entry points can register optional layout plugins after starting the RPC channel.
+        this._references = this._getReferences?.() ?? null;
         return this._fontLoader.load(fontFaces);
     }
 
@@ -252,6 +255,7 @@ export class DocsLayoutWorkerRuntime implements IDocsLayoutWorkerRuntime {
             reason: request.reason,
             anchor: request.anchor,
             priorityAnchor: request.priorityAnchor,
+            protectedPageRange: request.protectedPageRange,
             invalidation: request.invalidation,
             modernPageWidth: request.modernPageWidth,
             modernHorizontalMargin: request.modernHorizontalMargin,
@@ -265,7 +269,7 @@ export class DocsLayoutWorkerRuntime implements IDocsLayoutWorkerRuntime {
         mount.cancelledGeneration = null;
         return {
             status: DocLayoutSessionStatus.ACCEPTED,
-            step: await this._runLayoutStep(session, mount, generation, request.budgetMs),
+            step: await this._runLayoutStep(session, mount, generation, request.budgetMs, request.materializedPageRange),
         };
     }
 
@@ -376,14 +380,14 @@ export class DocsLayoutWorkerRuntime implements IDocsLayoutWorkerRuntime {
     async stepLayout(request: IDocLayoutStepRequest): Promise<IDocLayoutStepResult> {
         const session = this._getSession(request.unitId);
         const mount = this._getLayoutMount(session, request);
-        return await this._runLayoutStep(session, mount, request.generation, request.budgetMs);
+        return await this._runLayoutStep(session, mount, request.generation, request.budgetMs, request.materializedPageRange);
     }
 
     async publishBacklog(request: Omit<IDocLayoutStepRequest, 'budgetMs'>): Promise<IDocLayoutStepResult> {
         const session = this._getSession(request.unitId);
         const mount = this._getLayoutMount(session, request);
         return this._runWithCustomBlockViewports(session, mount, () => ({
-            ...mount.layoutSession.publishBacklog(request.generation),
+            ...mount.layoutSession.publishBacklog(request.generation, request.materializedPageRange),
             unitId: request.unitId,
             mountId: request.mountId,
             mountEpoch: mount.mountEpoch,
@@ -490,12 +494,13 @@ export class DocsLayoutWorkerRuntime implements IDocsLayoutWorkerRuntime {
         session: IDocsLayoutWorkerSession,
         mount: IDocsLayoutWorkerMount,
         generation: number,
-        budgetMs: number
+        budgetMs: number,
+        materializedPageRange?: IDocumentLayoutPageRange
     ): Promise<IDocLayoutStepResult> {
         const deadline = Tools.now() + budgetMs;
         const step = (remaining: number, maxWorkUnits: number) =>
             this._runWithCustomBlockViewports(session, mount, () => ({
-                ...mount.layoutSession.step(generation, remaining, maxWorkUnits),
+                ...mount.layoutSession.step(generation, remaining, maxWorkUnits, materializedPageRange),
                 unitId: session.dataModel.getUnitId(),
                 mountId: mount.mountId,
                 mountEpoch: mount.mountEpoch,
@@ -573,9 +578,9 @@ class DocsLayoutWorkerChannelService extends ChannelService {
     }
 }
 
-export function startDocsLayoutWorker(references?: IDocsWorkerReferenceLayout): ChannelService {
+export function startDocsLayoutWorker(getReferences: () => IDocsWorkerReferenceLayout | null): ChannelService {
     const performanceTracker = new DocsLayoutWorkerPerformanceTracker();
-    const runtime = new DocsLayoutWorkerRuntime(performanceTracker, references);
+    const runtime = new DocsLayoutWorkerRuntime(performanceTracker, getReferences);
     const channelService = new DocsLayoutWorkerChannelService(createDocsLayoutWorkerMessageProtocol(performanceTracker), runtime);
     channelService.registerChannel(
         DOCS_LAYOUT_WORKER_CHANNEL,

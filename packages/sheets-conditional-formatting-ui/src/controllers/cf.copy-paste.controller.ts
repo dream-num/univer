@@ -17,10 +17,8 @@
 import type { IRange, Nullable } from '@univerjs/core';
 import type { IDiscreteRange } from '@univerjs/sheets';
 import type {
-    IAddConditionalRuleMutationParams,
     IConditionFormattingRule,
     IDeleteConditionalRuleMutationParams,
-    ISetConditionalRuleMutationParams,
 } from '@univerjs/sheets-conditional-formatting';
 import type { ICopyPastePayload, IPasteHookValueType, ISheetDiscreteRangeLocation } from '@univerjs/sheets-ui';
 import {
@@ -30,24 +28,21 @@ import {
     IUniverInstanceService,
     Rectangle,
 } from '@univerjs/core';
-import { LexerTreeBuilder } from '@univerjs/engine-formula';
 import {
     getSheetCommandTarget,
     rangeToDiscreteRange,
+    virtualizeDiscreteRanges,
 } from '@univerjs/sheets';
 import {
-    AddConditionalRuleMutation,
-    AddConditionalRuleMutationUndoFactory,
     ConditionalFormattingRangeTransformService,
     ConditionalFormattingRuleModel,
     DeleteConditionalRuleMutation,
     DeleteConditionalRuleMutationUndoFactory,
-    SetConditionalRuleMutation,
-    setConditionalRuleMutationUndoFactory,
+    getRuleFormulas,
+    getRuleRangeMutations,
     SHEET_CONDITIONAL_FORMATTING_PLUGIN,
 } from '@univerjs/sheets-conditional-formatting';
-import { COPY_TYPE, getRepeatRange, ISheetClipboardService, PREDEFINED_HOOK_NAME_PASTE, virtualizeDiscreteRanges } from '@univerjs/sheets-ui';
-import { getRuleFormulas, updateRuleFormulas } from '../utils/rule-formulas';
+import { COPY_TYPE, getRepeatRange, ISheetClipboardService, PREDEFINED_HOOK_NAME_PASTE } from '@univerjs/sheets-ui';
 
 interface ICopyInfoType {
     rules: Map<string, IRange[]>;
@@ -268,46 +263,16 @@ export class ConditionalFormattingCopyPasteController extends Disposable {
             }
 
             const waitAdd = waitAddRule.get(cfId);
-            if (waitAdd) {
-                const addParams: IAddConditionalRuleMutationParams = {
-                    unitId: pastedUnitId,
-                    subUnitId: pastedSubUnitId,
-                    rule: this._rebaseRule(waitAdd, ranges),
-                };
-                redos.push({ id: AddConditionalRuleMutation.id, params: addParams });
-                undos.push(AddConditionalRuleMutationUndoFactory(this._injector, addParams));
-            } else {
-                const rule = this._conditionalFormattingRuleModel.getRule(unitId, subUnitId, cfId);
-                if (!rule) {
-                    continue;
-                }
-                const setParams: ISetConditionalRuleMutationParams = {
-                    unitId,
-                    subUnitId,
-                    rule: this._rebaseRule(rule, ranges),
-                };
-                redos.push({ id: SetConditionalRuleMutation.id, params: setParams });
-                undos.push(...setConditionalRuleMutationUndoFactory(this._injector, setParams));
-            }
+            const rule = waitAdd ?? this._conditionalFormattingRuleModel.getRule(unitId, subUnitId, cfId);
+            if (!rule) continue;
+            const changes = getRuleRangeMutations(this._injector, { unitId, subUnitId, rule }, ranges, !!waitAdd);
+            redos.push(...changes.redos);
+            undos.push(...changes.undos);
         }
 
         return {
             redos,
             undos,
         };
-    }
-
-    private _rebaseRule(rule: IConditionFormattingRule, ranges: IRange[]) {
-        // The CF engine anchors a formula at the top-left area, including after an overwrite
-        // removes that area from an existing rule. Saved range order need not be canonical.
-        const anchor = Rectangle.sort([...rule.ranges])[0];
-        const x = ranges[0].startColumn - anchor.startColumn;
-        const y = ranges[0].startRow - anchor.startRow;
-        const formulas = getRuleFormulas(rule);
-        if ((!x && !y) || !formulas.length) {
-            return { ...rule, ranges };
-        }
-        const lexer = this._injector.get(LexerTreeBuilder);
-        return { ...updateRuleFormulas(rule, formulas.map((f) => lexer.moveFormulaRefOffset(f, x, y))), ranges };
     }
 }

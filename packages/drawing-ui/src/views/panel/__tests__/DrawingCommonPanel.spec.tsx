@@ -16,7 +16,7 @@
 
 import type { IDrawingParam } from '@univerjs/core';
 import type { Root } from 'react-dom/client';
-import { DrawingTypeEnum, LocaleType, Univer } from '@univerjs/core';
+import { DrawingTypeEnum, LocaleService, LocaleType, Univer } from '@univerjs/core';
 import { DrawingManagerService, getDrawingShapeKeyByDrawingSearch, IDrawingManagerService } from '@univerjs/drawing';
 import { IRenderManagerService } from '@univerjs/engine-render';
 import { ComponentManager, IconManager, RediContext } from '@univerjs/ui';
@@ -24,9 +24,10 @@ import { act } from 'react';
 import { createRoot } from 'react-dom/client';
 import { Subject } from 'rxjs';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { ComponentsController } from '../../controllers/components.controller';
-import { DrawingImageClipService } from '../../services/drawing-image-clip.service';
-import { DrawingCommonPanel } from '../panel/DrawingCommonPanel';
+import { ComponentsController } from '../../../controllers/components.controller';
+import enUS from '../../../locale/en-US';
+import { DrawingImageClipService } from '../../../services/drawing-image-clip.service';
+import { DrawingCommonPanel } from '../DrawingCommonPanel';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -60,6 +61,10 @@ class TestScene {
                 height: 400,
             },
         };
+    }
+
+    getObject() {
+        return undefined;
     }
 
     getTransformerByCreate() {
@@ -130,8 +135,12 @@ describe('DrawingCommonPanel behavior', () => {
     let container: HTMLElement | undefined;
 
     beforeEach(() => {
-        univer = new Univer({ locales: { [LocaleType.ZH_CN]: {} } });
+        univer = new Univer();
         const injector = univer.__getInjector();
+        const localeService = injector.get(LocaleService);
+        localeService.load({ [LocaleType.EN_US]: enUS });
+        localeService.setLocale(LocaleType.EN_US);
+        localeService.setDirection('ltr');
         injector.add([IDrawingManagerService, { useClass: DrawingManagerService }]);
         injector.add([IRenderManagerService, { useClass: TestRenderManagerService as never }]);
         injector.add([IconManager]);

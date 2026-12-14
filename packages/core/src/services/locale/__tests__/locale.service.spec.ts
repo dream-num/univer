@@ -14,7 +14,7 @@
  * limitations under the License.
  */
 
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, onTestFinished } from 'vitest';
 import { Injector } from '../../../common/di';
 import { LocaleType } from '../../../types/enum/locale-type';
 import { LocaleService } from '../locale.service';
@@ -87,6 +87,21 @@ describe('LocaleService', () => {
         expect(localeService.t('withParams', '世界')).toBe('你好, 世界!');
         localeService.setLocale(LocaleType.EN_US);
         expect(localeService.t('withParams', 'World')).toBe('Hello, World!');
+    });
+
+    it('inserts arguments literally when they contain dollar sequences or placeholder text', () => {
+        const injector = new Injector([[LocaleService]]);
+        onTestFinished(() => injector.dispose());
+        const service = injector.get(LocaleService);
+        service.load({ [LocaleType.EN_US]: { between: 'From {0} to {1}', repeated: '{1} / {0} / {1} / {2}' } });
+        service.setLocale(LocaleType.EN_US);
+        service.setDirection('ltr');
+
+        const fieldName = "A$&B $$ $` $'";
+        expect(service.t('between', fieldName, '85')).toBe(`From ${fieldName} to 85`);
+        expect(service.t('between', '$&')).toBe('From $& to {1}');
+        expect(service.t('between', '="{1}"', '85')).toBe('From ="{1}" to 85');
+        expect(service.t('repeated', 'A', 'B')).toBe('B / A / {1} / {2}');
     });
 
     it('should return the key if translation is not found', () => {

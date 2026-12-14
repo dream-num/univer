@@ -148,7 +148,8 @@ const groups: { title: LocaleKey; group: { name: IIconSetType; list: IconPresetK
             },
             {
                 name: IIconSetType.fiveBoxes,
-                list: ['cell100', 'cell75', 'cell50', 'cell25', 'cell0'],
+                // The Cell icon suffix counts empty tiles. The highest rating needs four filled tiles.
+                list: ['cell0', 'cell25', 'cell50', 'cell75', 'cell100'],
             },
             {
                 name: IIconSetType.threeStars,

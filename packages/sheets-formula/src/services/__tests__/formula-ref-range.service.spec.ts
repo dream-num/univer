@@ -165,13 +165,13 @@ describe('FormulaRefRangeService', () => {
         expect(resFormula).toBe('=SUM(Sheet2!A1)+SUM(B3)');
     });
 
-    it('throws when the referenced sheet cannot be resolved', () => {
+    it('keeps unresolved references and still moves valid references in the same formula', () => {
         const formulaRefRangeService = testBed.get(FormulaRefRangeService);
 
-        expect(() => formulaRefRangeService.transformFormulaByEffectCommand(
+        const result = formulaRefRangeService.transformFormulaByEffectCommand(
             'test',
             'sheet1',
-            '=SUM(Sheet2!A1)',
+            '=SUM(Missing!A1)+SUM(A1)',
             {
                 id: MoveRangeCommandId,
                 params: {
@@ -189,7 +189,18 @@ describe('FormulaRefRangeService', () => {
                     },
                 },
             }
-        )).toThrowError('Sheet not found');
+        );
+
+        expect(result).toBe('=SUM(Missing!A1)+SUM(B3)');
+    });
+
+    it('rewrites only matching sheet references in the same workbook and escapes the new name', () => {
+        const service = testBed.get(FormulaRefRangeService);
+        const formula = '=SUM([test]Sheet1!$A1:B$3)+[external]Sheet1!A1+Sheet1!A1+A1';
+        const renamed = service.transformFormulaBySheetChange('test', formula, 'Sheet1', "O'Brien");
+        expect(renamed).toBe("=SUM('[test]O''Brien'!$A1:B$3)+[external]Sheet1!A1+'O''Brien'!A1+A1");
+        expect(service.transformFormulaBySheetChange('test', renamed, "O'Brien", null))
+            .toBe('=SUM(#REF!)+[external]Sheet1!A1+#REF!+A1');
     });
 
     it('transform range formula string with move range', async () => {

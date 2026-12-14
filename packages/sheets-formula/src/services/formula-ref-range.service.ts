@@ -262,20 +262,20 @@ export class FormulaRefRangeService extends Disposable {
         }
     }
 
-    private _transform(owner: ISheetAddress, formula: string, edit: IEdit) {
+    private _mapReferences(formula: string, transform: (node: ISequenceNode) => ISequenceNode) {
         const nodes = this._lexerTreeBuilder.sequenceNodesBuilder(formula);
         if (!nodes) {
             return formula;
         }
-        const result = nodes.map((node) => {
-            if (typeof node === 'string' || node.nodeType !== sequenceNodeType.REFERENCE) {
-                return node;
-            }
+        const result = nodes.map((node) => typeof node !== 'string' && node.nodeType === sequenceNodeType.REFERENCE ? transform(node) : node);
+        return result.every((node, i) => node === nodes[i]) ? formula : serializeFormula(result);
+    }
+
+    private _transform(owner: ISheetAddress, formula: string, edit: IEdit) {
+        return this._mapReferences(formula, (node) => {
             const ref = this._reference(owner, node.token);
-            if (!ref) {
-                throw new Error('Sheet not found');
-            }
-            if (!sameSheet(ref, edit.source)) {
+            // An unresolved qualifier may point to an unloaded workbook. Keep it and process the other references.
+            if (!ref || !sameSheet(ref, edit.source)) {
                 return node;
             }
             const parsed = deserializeRangeWithSheetWithCache(node.token);
@@ -299,10 +299,21 @@ export class FormulaRefRangeService extends Disposable {
             const range = { ...ref.range, startRow: next.startRow, endRow: next.endRow, startColumn: next.startColumn, endColumn: next.endColumn };
             return { ...node, token: serializeRangeToRefString({ range, unitId, sheetName }) };
         });
-        if (result.every((node, i) => node === nodes[i])) {
+    }
+
+    /** Rewrite explicit references within the workbook. A null name denotes a sheet deletion. */
+    transformFormulaBySheetChange(unitId: string, formula: string, oldName: string, newName: string | null) {
+        if (!isFormulaString(formula) || !formula.includes('!')) {
             return formula;
         }
-        return serializeFormula(result);
+        return this._mapReferences(formula, (node) => {
+            const ref = deserializeRangeWithSheetWithCache(node.token);
+            if (ref.sheetName !== oldName || (ref.unitId && ref.unitId !== unitId)) {
+                return node;
+            }
+            const token = newName === null ? ErrorType.REF : serializeRangeToRefString({ ...ref, sheetName: newName });
+            return { ...node, token };
+        });
     }
 
     transformFormulaByEffectCommand(unitId: string, subUnitId: string, formula: string, command: EffectRefRangeParams) {

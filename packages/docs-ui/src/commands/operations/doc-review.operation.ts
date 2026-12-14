@@ -24,7 +24,6 @@ export const DOC_REVIEW_COMMENTS = 'univer.doc.thread-comment-panel';
 export const DOC_REVIEW_RIBBON_TAB = 'doc.ribbon.review';
 
 export const DOC_REVIEW_LIST = 'doc.review-panel.list';
-export const DOC_REVIEW_OPERATION_ID = 'doc.operation.review';
 
 export function openDocReviewPanel(sidebar: ISidebarService, title = 'docs-ui.review.panel', width = 360): void {
     if (sidebar.visible && sidebar.options.children?.label === DOC_REVIEW_PANEL) return;

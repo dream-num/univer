@@ -67,7 +67,7 @@ export function getRenderedRevisionLayout(skeleton: IDocumentSkeletonCached, seg
     return fragmentLayout.get(skeleton)?.stories.get(segmentId);
 }
 
-function findMarkedRun(layout: IDocumentRevisionLayout, index: number) {
+function findMarkedRun(layout: IDocumentRevisionLayout, index: number, count = 1) {
     let low = 0;
     let high = layout.markedRuns.length;
     while (low < high) {
@@ -76,7 +76,7 @@ function findMarkedRun(layout: IDocumentRevisionLayout, index: number) {
         else high = mid;
     }
     const part = layout.markedRuns[low];
-    return part && part.from <= index ? part : undefined;
+    return part && part.from < index + count ? part : undefined;
 }
 
 /** Move one glyph, retaining the side of a deletion even when its two edges share a body offset. */
@@ -336,13 +336,17 @@ export function remapReferenceLayout(
     let fragments = new Map<string, IFragmentLayout[]>();
     function marker(review: IDocumentRevisionLayout, pages?: Set<number>): (glyph: IDocumentSkeletonGlyph, index: number, line: IDocumentSkeletonLine) => void {
         return (glyph, index, line) => {
-            const part = findMarkedRun(review, index);
+            const part = findMarkedRun(review, index, glyph.count);
             if (part?.run.revisionId !== undefined) {
+                // A joined glyph can start before the marked character. Keep it
+                // shaped as one unit and map only its intersection with the edit.
+                const start = Math.max(index, part.from);
+                if (start > index && part.style) setReferenceCoordinate(glyph, 'ts', { ...glyph.ts, ...part.style }, undo);
                 glyph.reviewLocation = {
                     revisionId: part.run.revisionId,
                     source: part.run.source,
-                    offset: part.run.start + index - part.from,
-                    length: Math.min(glyph.count, part.to - index),
+                    offset: part.run.start + start - part.from,
+                    length: Math.min(index + glyph.count, part.to) - start,
                 };
                 if (review.view === 'allMarkup') line.reviewMarker ??= { revisionId: part.run.revisionId, expanded: true };
                 if (part.run.source === 'fragment' && glyph.count > 0) {
@@ -358,28 +362,10 @@ export function remapReferenceLayout(
     const mainReview = reviews?.get('');
     const mainMarker = mainReview && marker(mainReview);
     const repeated = new Map<IDocumentSkeletonPage, Set<number>>();
-    const entries = published
-        ? published.indices.map((index) => [index, skeleton.pages[index]] as const)
-        : skeleton.pages.entries();
-    for (const [pageIndex, page] of entries) {
+    const pages = published ? published.indices.map((index) => skeleton.pages[index]) : skeleton.pages;
+    for (const page of pages) {
         if (published) fragments = new Map();
         remapHeaderFooterReferenceSkeleton(page, main.original, main.projected, main.offsets, main.paragraphIndex, undo, mainMarker);
-        if (reviews?.size) {
-            for (const story of [
-                reviews.has(page.headerId) && skeleton.skeHeaders.get(page.headerId)?.get(page.headerLayoutKey ?? page.pageWidth),
-                reviews.has(page.footerId) && skeleton.skeFooters.get(page.footerId)?.get(page.footerLayoutKey ?? page.pageWidth),
-            ]) {
-                if (!story) continue;
-                const mounted = published && mappedStories.get(story);
-                if (mounted) {
-                    mounted.add(pageIndex);
-                    continue;
-                }
-                const pageIndices = repeated.get(story);
-                if (pageIndices) pageIndices.add(pageIndex);
-                else repeated.set(story, new Set([pageIndex]));
-            }
-        }
         for (const note of page.notes ?? []) {
             setReferenceCoordinate(note, 'referenceIndex', main.offsets[note.referenceIndex], undo);
             const mapping = maps.get(note.noteId);
@@ -393,8 +379,45 @@ export function remapReferenceLayout(
             publishedFragments.set(page, fragments);
         }
     }
+    // Completion can replace resources used exclusively on earlier pages.
+    // Revisit their bindings without projecting already published body pages twice.
+    const replaceBindings = published?.complete && !published.materialization;
+    const retained = replaceBindings && cached ? new Set<Set<number>>() : undefined;
+    const bindings = published && !replaceBindings
+        ? published.indices.map((index) => [index, skeleton.pages[index]] as const)
+        : skeleton.pages.entries();
+    for (const [pageIndex, page] of bindings) {
+        if (page && reviews?.size) {
+            for (const story of [
+                reviews.has(page.headerId) && skeleton.skeHeaders.get(page.headerId)?.get(page.headerLayoutKey ?? page.pageWidth),
+                reviews.has(page.footerId) && skeleton.skeFooters.get(page.footerId)?.get(page.footerLayoutKey ?? page.pageWidth),
+            ]) {
+                if (!story) continue;
+                const mounted = published && mappedStories.get(story);
+                if (mounted) {
+                    if (retained && !retained.has(mounted)) {
+                        mounted.clear();
+                        retained.add(mounted);
+                    }
+                    mounted.add(pageIndex);
+                    continue;
+                }
+                const pageIndices = repeated.get(story);
+                if (pageIndices) pageIndices.add(pageIndex);
+                else repeated.set(story, new Set([pageIndex]));
+            }
+        }
+    }
     if (published) {
         fragments = cached?.glyphs ?? new Map();
+        // Superseded header resources must not win a later revision hit test.
+        if (retained) {
+            for (const [id, layouts] of fragments) {
+                const current = layouts.filter(({ pages }) => !pages || retained.has(pages));
+                if (current.length) fragments.set(id, current);
+                else fragments.delete(id);
+            }
+        }
     }
     for (const [storyPage, indices] of repeated) {
         const id = storyPage.segmentId!;

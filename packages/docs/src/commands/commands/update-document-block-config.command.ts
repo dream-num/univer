@@ -16,10 +16,10 @@
 
 import type { DocumentDataModel, IAccessor, IDocumentBlockRange, IMutationInfo, JSONXActions } from '@univerjs/core';
 import { generateRandomId, ICommandService, Injector, IUndoRedoService, JSONX, TextX } from '@univerjs/core';
-import type { IRichTextEditingMutationParams } from '../commands/mutations/core-editing.mutation';
-import { RichTextEditingMutation } from '../commands/mutations/core-editing.mutation';
-import { DocReviewService } from './doc-review.service';
-import { DocStateChangeManagerService } from './doc-state-change-manager.service';
+import type { IRichTextEditingMutationParams } from '../mutations/core-editing.mutation';
+import { DocReviewService } from '../../services/doc-review.service';
+import { DocStateChangeManagerService } from '../../services/doc-state-change-manager.service';
+import { RichTextEditingMutation } from '../mutations/core-editing.mutation';
 
 interface IBlockConfigEdit<T extends object> {
     document: DocumentDataModel;

@@ -21,7 +21,7 @@ import { CustomRangeType, DocStyleType } from '../../../../../types/interfaces';
 import { resolveDocumentParagraphBullet } from '../../../paragraph-style';
 import { TextXActionType } from '../../action-types';
 import { TextX } from '../../text-x';
-import { updateAttribute } from '../update-apply';
+import { coverTextRuns, updateAttribute } from '../update-apply';
 
 describe('retained inherited numbering', () => {
     it('preserves named styles without creating numbering during a paragraph format update', () => {
@@ -64,6 +64,11 @@ describe('retained inherited numbering', () => {
 });
 
 describe('retained text formatting', () => {
+    it('clears existing formatting when the incoming text run list is explicitly empty', () => {
+        const updateTextRuns = [{ st: 1, ed: 3, ts: { fs: 28 } }];
+        expect(coverTextRuns([], updateTextRuns, UpdateDocsAttributeType.COVER)).toEqual([]);
+    });
+
     it.each([UpdateDocsAttributeType.COVER, UpdateDocsAttributeType.REPLACE])('keeps absent decorations absent for unrelated formatting (%s)', (coverType) => {
         const body: IDocumentBody = { dataStream: 'A\r\n' };
         updateAttribute(body, { dataStream: '', textRuns: [{ st: 0, ed: 1, ts: { bl: 1 } }] }, 1, 0, coverType);

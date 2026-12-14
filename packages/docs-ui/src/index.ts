@@ -149,13 +149,20 @@ export { DocCreateTableOperation } from './commands/operations/doc-create-table.
 export { MoveSelectionOperation } from './commands/operations/doc-cursor.operation';
 export type { IMoveCursorOperationParams } from './commands/operations/doc-cursor.operation';
 export { MoveCursorOperation } from './commands/operations/doc-cursor.operation';
-export { DOC_REVIEW_COMMENTS, DOC_REVIEW_LIST, DOC_REVIEW_OPERATION_ID, DOC_REVIEW_PANEL, DOC_REVIEW_RIBBON_TAB, openDocReviewPanel } from './commands/operations/doc-review.operation';
+export {
+    DOC_REVIEW_COMMENTS,
+    DOC_REVIEW_LIST,
+    DOC_REVIEW_PANEL,
+    DOC_REVIEW_RIBBON_TAB,
+    openDocReviewPanel,
+} from './commands/operations/doc-review.operation';
 export type { IDocReviewComments, IDocReviewCommentsPanelProps, IDocReviewListProps, IDocReviewReplyEditorProps } from './commands/operations/doc-review.operation';
 export { SetDocZoomRatioOperation } from './commands/operations/set-doc-zoom-ratio.operation';
 export type { ISetDocZoomRatioOperationParams } from './commands/operations/set-doc-zoom-ratio.operation';
 export { getCommandSkeleton } from './commands/util';
 export type { DocFitAlign, DocFitMode, DocFitTarget, IDocFitToWidthOptions, IUniverDocsUIConfig } from './config/config';
 export { DEFAULT_DOC_FIT_TO_WIDTH_OPTIONS, DOCS_UI_PLUGIN_CONFIG_KEY } from './config/config';
+export { DOC_REVIEW_OPERATION_ID } from './consts/doc-review';
 export { DocBackScrollRenderController } from './controllers/render-controllers/back-scroll.render-controller';
 export {
     DocParagraphPlaceholderRenderController,

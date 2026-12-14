@@ -91,20 +91,8 @@ export function removeDrawingReferences(
     return removeDrawingsById(documentData, ids, segmentId, retained);
 }
 
-export function removeDrawingsById(
-    documentData: Pick<IDocumentData, 'drawings' | 'drawingsOrder' | 'notes'>,
-    ids: Iterable<string>,
-    segmentId: string,
-    retained: ReadonlySet<string> = new Set(),
-    onRemove?: (id: string, drawing: NonNullable<IDocumentData['drawings']>[string]) => void
-): JSONXActions[] {
-    const removedIds = new Set(ids);
-    if (!removedIds.size) return [];
-    const footnote = documentData.notes?.[segmentId];
-    const source = footnote ?? documentData;
-    const prefix = footnote ? ['notes', segmentId] : [];
-    const drawings = source.drawings ?? {};
-    const drawingOrder = source.drawingsOrder ?? [];
+/** Resolve group membership and live or pending nested drawing anchors in the same drawing store. */
+export function getDrawingDependencies(drawings: NonNullable<IDocumentData['drawings']>, segmentId = '') {
     const children = new Map<string, string[]>();
     const textBoxes: string[] = [];
     function addChild(owner: string, child: string) {
@@ -137,6 +125,24 @@ export function removeDrawingsById(
             if (parent) ids.add(parent);
         }
     }
+    return { expand, textBoxes };
+}
+
+export function removeDrawingsById(
+    documentData: Pick<IDocumentData, 'drawings' | 'drawingsOrder' | 'notes'>,
+    ids: Iterable<string>,
+    segmentId: string,
+    retained: ReadonlySet<string> = new Set(),
+    onRemove?: (id: string, drawing: NonNullable<IDocumentData['drawings']>[string]) => void
+): JSONXActions[] {
+    const removedIds = new Set(ids);
+    if (!removedIds.size) return [];
+    const footnote = documentData.notes?.[segmentId];
+    const source = footnote ?? documentData;
+    const prefix = footnote ? ['notes', segmentId] : [];
+    const drawings = source.drawings ?? {};
+    const drawingOrder = source.drawingsOrder ?? [];
+    const { expand, textBoxes } = getDrawingDependencies(drawings, segmentId);
     // When the last independently anchored child goes away its group may also be unreferenced.
     expand(removedIds);
     const kept = new Set(retained);

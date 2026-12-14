@@ -24,6 +24,7 @@ import {
     NumberUnitType,
     ObjectRelativeFromH,
     ObjectRelativeFromV,
+    PositionedObjectLayoutType,
     DataStreamTreeTokenType as T,
     TableAlignmentType,
     TableRowHeightRule,
@@ -32,8 +33,9 @@ import {
     TextXActionType,
     VerticalAlignmentType,
 } from '@univerjs/core';
+import { UnitAction } from '@univerjs/protocol';
 import { describe, expect, it } from 'vitest';
-import { createDocumentData, createTestBed } from '../../facade/__tests__/create-test-bed';
+import { createDocumentData, createDrawingData, createTestBed } from '../../facade/__tests__/create-test-bed';
 import {
     buildDocumentReviewActions,
     buildSuggestedDocumentEdit,
@@ -71,6 +73,43 @@ function tableFixture(revisions?: IDocumentBody['revisions'], importedSeparator 
 }
 
 describe('tracked whole tables', () => {
+    it.each(['deleteTableRow', 'deleteTableCell'] as const)('archives nested revisions when accepting %s', async (kind) => {
+        const author = { name: 'Ada' };
+        const data = tableDocument({ parent: kind === 'deleteTableRow'
+            ? { kind, author, tableRow: { tableId: 't' }, spans: [{ start: 1, end: 2 }] }
+            : { kind, author, tableCell: { tableId: 't' }, spans: [{ start: 2, end: 3 }] } });
+        data.body!.dataStream = data.body!.dataStream.replace('A', '\b');
+        data.body!.customBlocks = [{ startIndex: 3, blockId: 'root' }];
+        data.drawingsOrder = ['root'];
+        data.drawings = { root: {
+            ...createDrawingData(data.id, 'root'),
+            layoutType: PositionedObjectLayoutType.INLINE,
+            textBox: { body: {
+                dataStream: 'X\r\n',
+                revisions: { child: { kind: 'insert', author, spans: [{ start: 0, end: 1 }] } },
+            } },
+        } };
+        const bed = createTestBed(data);
+        try {
+            const doc = bed.univerAPI.getActiveDocument()!;
+            await doc.getPermission().setPoint(UnitAction.ReviewChanges, true);
+            expect(doc.getAllTrackedChanges()).toHaveLength(2);
+            expect(doc.getTrackedChangeById('parent')!.accept()).toBe(true);
+            const saved = doc.save();
+            expect(saved.drawingsOrder).toEqual([]);
+            expect(saved.drawings?.root).toBeUndefined();
+            expect(saved.review?.decisions?.child).toMatchObject({ segmentId: 'textBox/root', result: 'invalidated' });
+            const reopened = createTestBed(saved);
+            try {
+                expect(reopened.univerAPI.getActiveDocument()!.getAllTrackedChanges()).toHaveLength(0);
+            } finally {
+                reopened.univer.dispose();
+            }
+        } finally {
+            bed.univer.dispose();
+        }
+    });
+
     it.each(['insert', 'deleteTableRow'] as const)('projects the Word separator only when every row has a %s revision', (kind) => {
         const row = `${T.TABLE_ROW_START}${T.TABLE_CELL_START}A\r\n${T.TABLE_CELL_END}${T.TABLE_ROW_END}`;
         const table = T.TABLE_START + row + row + T.TABLE_END;

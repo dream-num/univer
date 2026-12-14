@@ -17,7 +17,10 @@
 import type { IDocumentBody } from '@univerjs/core';
 import { CustomRangeType, DataStreamTreeTokenType, TextX, Tools } from '@univerjs/core';
 import { describe, expect, it } from 'vitest';
-import { createReferenceParagraphMapper, getHeaderFooterReferenceOffsetMap } from '../header-footer-reference-projection';
+import {
+    createReferenceParagraphMapper,
+    getHeaderFooterReferenceOffsetMap,
+} from '../header-footer-reference-projection';
 
 describe('header/footer reference projection', () => {
     it('maps paragraphs without IDs by offset instead of folding them into the first paragraph', () => {

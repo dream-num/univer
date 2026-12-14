@@ -17,7 +17,16 @@
 import type { IDocumentData } from '@univerjs/core';
 import { CustomRangeType } from '@univerjs/core';
 import { expect, it, vi } from 'vitest';
-import { applyReferenceLayoutPatch, diffReferenceLayout, getInitialReferenceLayoutInvalidation, getReferenceLayoutInvalidation, projectDocumentReferenceLayout } from '../reference-layout-projection';
+import type { IDocumentSkeletonPage } from '../../../../basics/i-document-skeleton-cached';
+import {
+    applyReferenceLayoutPatch,
+    diffReferenceLayout,
+    getInitialReferenceLayoutInvalidation,
+    getReferenceLayoutInvalidation,
+    projectDocumentReferenceLayout,
+    remapReferenceLayout,
+} from '../reference-layout-projection';
+import { projectDocumentRevisionBody } from '../revision-layout-projection';
 import { getNullSkeleton } from '../tools';
 
 it('stops on a repeated projection without serializing document resources', () => {
@@ -98,4 +107,36 @@ it('checks range priority before reusing an initial field projection', () => {
         .toBeGreaterThan(field.startIndex);
     expect(getInitialReferenceLayoutInvalidation(previous, { ...next, body: { ...next.body!, paragraphs: [{ startIndex: 5, paragraphId: 'first' }] } }, true))
         .toBeUndefined();
+});
+
+it.each(['insert', 'delete'] as const)('marks a %s inside a joined Arabic glyph without splitting it', (kind) => {
+    const author = { name: 'Ada' };
+    const original: IDocumentData = {
+        id: 'joined',
+        documentStyle: {},
+        body: {
+            dataStream: kind === 'insert' ? 'لا\r\n' : 'ل\r\n',
+            revisions: { change: kind === 'insert'
+                ? { kind, author, spans: [{ start: 1, end: 2 }] }
+                : { kind, author, at: { offset: 1, bias: 'left' }, fragment: { dataStream: 'ا' } } },
+        },
+    };
+    const review = projectDocumentRevisionBody(original.body!, 'allMarkup')!;
+    const skeleton = getNullSkeleton();
+    const range = { st: 0, ed: 1 };
+    const glyph = { content: 'لا', count: 2 };
+    const line = { ...range, paragraphIndex: 2, divides: [{ ...range, glyphGroup: [glyph] }] };
+    skeleton.pages.push({
+        ...range,
+        sections: [{ ...range, columns: [{ ...range, lines: [line] }] }],
+        skeTables: new Map(),
+    } as unknown as IDocumentSkeletonPage);
+    expect(remapReferenceLayout(original, { ...original, body: review.body }, skeleton, new Map([['', review]]))).toBe(true);
+    expect(glyph).toMatchObject({
+        content: 'لا',
+        count: kind === 'insert' ? 2 : 1,
+        ts: { [kind === 'insert' ? 'ul' : 'st']: { s: 1 } },
+        reviewLocation: { revisionId: 'change', length: 1, offset: kind === 'insert' ? 1 : 0 },
+    });
+    expect(line).toMatchObject({ reviewMarker: { revisionId: 'change', expanded: true } });
 });

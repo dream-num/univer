@@ -59,7 +59,7 @@ import { BehaviorSubject, distinctUntilChanged, filter, map, Subject, switchMap,
 import type { IDocHoverRangeGeometry } from './doc-hover-range-geometry';
 import type { IDocIntervalIndex } from './doc-range-interval-index';
 import { VIEWPORT_KEY } from '../basics/docs-view-key';
-import { DOC_REVIEW_OPERATION_ID } from '../commands/operations/doc-review.operation';
+import { DOC_REVIEW_OPERATION_ID } from '../consts/doc-review';
 import { DOC_VERTICAL_PADDING } from '../types/const/padding';
 import { buildDocHoverRangeGeometry, findDocHoverRangeCandidates } from './doc-hover-range-geometry';
 import { transformOffset2Bound } from './doc-popup-manager.service';

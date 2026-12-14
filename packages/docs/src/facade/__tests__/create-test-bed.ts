@@ -18,10 +18,12 @@ import type { DocumentDataModel, IDocumentData, Injector } from '@univerjs/core'
 import {
     DisposableCollection,
     DocumentBlockRangeType,
+    DrawingTypeEnum,
     ICommandService,
     ILogService,
     IUniverInstanceService,
     LogLevel,
+    PositionedObjectLayoutType,
     PresetListType,
     Univer,
     UniverInstanceType,
@@ -216,5 +218,21 @@ export function createTestBed(documentConfig?: IDocumentData, { render = true } 
         get: injector.get.bind(injector),
         doc,
         univerAPI: FUniver.newAPI(injector),
+    };
+}
+
+export function createDrawingData(unitId: string, drawingId: string) {
+    return {
+        drawingId,
+        drawingType: DrawingTypeEnum.DRAWING_SHAPE,
+        docTransform: {
+            angle: 0,
+            positionH: { posOffset: 0, relativeFrom: 0 },
+            positionV: { posOffset: 0, relativeFrom: 0 },
+            size: { height: 40, width: 80 },
+        },
+        layoutType: PositionedObjectLayoutType.WRAP_SQUARE,
+        subUnitId: unitId,
+        unitId,
     };
 }

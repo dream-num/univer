@@ -17,6 +17,7 @@
 import type { ICustomRange, IDocumentBody } from '@univerjs/core';
 import { CustomRangeType } from '@univerjs/core';
 import type {
+    IDocumentPageCharacterIndex,
     IDocumentSkeletonGlyph,
     IDocumentSkeletonLine,
     IDocumentSkeletonPage,
@@ -119,6 +120,24 @@ export function createReferenceParagraphMapper(original: IDocumentBody, projecte
     return (index) => byIndex.get(index) ?? original.paragraphs?.find((paragraph) => paragraph.startIndex >= offsets[index])?.startIndex ?? offsets[index];
 }
 
+// Compact child ranges share the top-level page origin and have inclusive ends.
+// Keep the published index intact for the Worker's next display-space checkpoint.
+function remapCharacterIndex(index: IDocumentPageCharacterIndex, offsets: readonly number[], origin: number): IDocumentPageCharacterIndex {
+    const relative = (value: number) => offsets[origin + value] - offsets[origin];
+    const ranges: number[] = [];
+    for (let i = 0; i < index.ranges.length; i += 2) {
+        const start = relative(index.ranges[i]);
+        const end = relative(index.ranges[i + 1] + 1);
+        if (end > start) ranges.push(start, end - 1);
+    }
+    const children = index.children?.map((child) => ({
+        start: relative(child.start),
+        end: relative(child.end + 1) - 1,
+        index: remapCharacterIndex(child.index, offsets, origin),
+    }));
+    return children ? { ranges, children } : { ranges };
+}
+
 export function remapHeaderFooterReferenceSkeleton(
     page: IDocumentSkeletonPage,
     original: IDocumentBody,
@@ -175,6 +194,9 @@ export function remapHeaderFooterReferenceSkeleton(
             mapRange(column);
         }
         mapRange(group);
+    }
+    if (page.characterIndex) {
+        setReferenceCoordinate(page, 'characterIndex', remapCharacterIndex(page.characterIndex, offsets, page.st), undo);
     }
     mapRange(page);
 }

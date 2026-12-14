@@ -17,7 +17,6 @@
 import type {
     DocumentDataModel,
     ICustomRange,
-    IDocumentBody,
     IDocumentData,
     IExecutionOptions,
     IMutation,
@@ -68,6 +67,7 @@ import {
 import { DocSelectionManagerService } from '../../services/doc-selection-manager.service';
 import { DocSkeletonManagerService } from '../../services/doc-skeleton-manager.service';
 import { DocStateEmitService } from '../../services/doc-state-emit.service';
+import { collectReferencedNotes } from '../../utils/note-references';
 import { RICH_TEXT_EDITING_MUTATION_ID } from './core-editing.mutation-id';
 import { isDocSdtMutationAllowed, validateDocStructureMutation } from './doc-structure-mutation-validation';
 
@@ -222,25 +222,7 @@ function includeFootnoteCleanup(before: IDocumentData, actions: JSONXActions): J
     // TextX edits mutate their body. Isolate the cleanup preview, and only run it
     // for edits that can remove a reference; ordinary typing keeps the fast path.
     const after = JSONX.apply(Tools.deepClone(before), actions) as unknown as IDocumentData;
-    const remaining = new Set<string>();
-    function collect(part: IDocumentBody): void {
-        for (const range of part.customRanges ?? []) {
-            if (range.rangeType === CustomRangeType.FOOTNOTE || range.rangeType === CustomRangeType.ENDNOTE) {
-                const id = range.properties?.noteId;
-                if (typeof id === 'string') remaining.add(id);
-            }
-        }
-        for (const { noteType, noteId } of part.customBlocks ?? []) {
-            if (noteType && noteId) remaining.add(after.notes?.[noteId] ? noteId : `${noteType}-${noteId}`);
-        }
-    }
-    for (const story of [after, ...Object.values(after.headers ?? {}), ...Object.values(after.footers ?? {}), ...Object.values(after.notes ?? {})]) {
-        if (!story.body) continue;
-        collect(story.body);
-        for (const revision of Object.values(story.body.revisions ?? {})) {
-            if ('fragment' in revision) collect(revision.fragment);
-        }
-    }
+    const remaining = collectReferencedNotes(after);
     let cleanup: JSONXActions = null;
     const previousIds = new Set(references.map((reference) => reference.properties?.noteId));
     for (const id of previousIds) {

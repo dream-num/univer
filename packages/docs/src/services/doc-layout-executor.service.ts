@@ -48,7 +48,17 @@ import {
     toDisposable,
     UniverInstanceType,
 } from '@univerjs/core';
-import { getDocsCustomBlockRenderViewport, getDocumentReferenceLayoutResolver, getDocumentReviewFilter, getDocumentReviewView, getDocumentRevisionAppearance, getHeaderFooterReferenceWorkerId, hasDocumentHeaderFooterReferenceLayout, hasDocumentReferenceLayout, hasDocumentReviewMarkup } from '@univerjs/engine-render';
+import {
+    getDocsCustomBlockRenderViewport,
+    getDocumentReferenceLayoutResolver,
+    getDocumentReviewFilter,
+    getDocumentReviewView,
+    getDocumentRevisionAppearance,
+    getHeaderFooterReferenceWorkerId,
+    hasDocumentHeaderFooterReferenceLayout,
+    hasDocumentReferenceLayout,
+    hasDocumentReviewMarkup,
+} from '@univerjs/engine-render';
 import { BehaviorSubject } from 'rxjs';
 import type { IRichTextEditingMutationParams } from '../commands/mutations/core-editing.mutation';
 import { RICH_TEXT_EDITING_MUTATION_ID } from '../commands/mutations/core-editing.mutation-id';

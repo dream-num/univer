@@ -125,6 +125,7 @@ interface IProjectedRevisionRun {
     from: number;
     to: number;
     run: IDocumentReviewTextRun;
+    style?: ITextStyle;
 }
 
 export interface IDocumentRevisionLayout {
@@ -647,7 +648,8 @@ export function projectDocumentRevisionBody(body: IDocumentBody, view: DocumentR
         }
         for (let i = 0; i < length; i++) offsets[displayed + i] = deletion || placeholder ? anchor : anchor + i;
         if (revision) {
-            markedRuns.push({ from: displayed, to: displayed + length, run });
+            const marked: IProjectedRevisionRun = { from: displayed, to: displayed + length, run };
+            markedRuns.push(marked);
             if (colors) {
                 const rgb = colors.get(revisionAuthorKey(revision.author))!;
                 const removed = deletion || revision.kind === 'deleteTableRow' || revision.kind === 'deleteTableCell';
@@ -656,6 +658,7 @@ export function projectDocumentRevisionBody(body: IDocumentBody, view: DocumentR
                 if (line !== TextDecoration.NONE) {
                     style[removed ? 'st' : 'ul'] = line === undefined ? { s: BooleanNumber.TRUE } : { s: BooleanNumber.TRUE, t: line };
                 }
+                marked.style = style;
                 marks.push({ st: displayed, ed: displayed + length, ts: style });
             }
         }

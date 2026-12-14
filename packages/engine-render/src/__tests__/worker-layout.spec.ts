@@ -185,6 +185,96 @@ function collectNestedElementIds(skeleton: ReturnType<DocumentSkeleton['getSkele
 }
 
 describe('worker document layout session', () => {
+    it('maps the first header on completion and keeps compact character ranges in model coordinates', () => {
+        mockWorkerCanvas();
+        const author = { name: 'Ada' };
+        const create = () => createSectionLayoutTestBed(Array.from({ length: 60 }, () => 'abcdef'), {
+            headers: { h: { headerId: 'h', body: {
+                dataStream: 'axb\r\n',
+                paragraphs: [{ startIndex: 3, paragraphId: 'header' }],
+                revisions: { header: { kind: 'delete', author, at: { offset: 1, bias: 'left' }, fragment: { dataStream: 'old' } } },
+            } } },
+            body: {
+                sectionBreaks: [{ sectionId: 'first', startIndex: 420, useFirstPageHeaderFooter: BooleanNumber.TRUE, firstPageHeaderId: 'h' }],
+                revisions: { removed: { kind: 'delete', author, at: { offset: 183, bias: 'left' }, fragment: { dataStream: 'old ' } } },
+            },
+            documentStyle: {
+                documentFlavor: DocumentFlavor.TRADITIONAL,
+                marginTop: 25,
+                marginHeader: 5,
+                pageSize: { width: 250, height: 105 },
+            },
+        });
+        const main = create();
+        const remote = create();
+        const reference = create();
+        const target = main.injector.get(DocumentSkeleton);
+        const sync = reference.injector.get(DocumentSkeleton);
+        sync.calculate();
+        expect(sync.findNodeByCharIndex(2, 'h', 0)?.content).toBe('b');
+        const worker = remote.injector.createInstance(DocumentLayoutSession, remote.dataModel, remote.injector.get(LocaleService));
+        try {
+            const visible = { startPageIndex: 0, endPageIndex: 0 };
+            const generation = worker.start({ review: { view: 'allMarkup', filter: {} } });
+            for (let step = 0; step < 200; step++) {
+                const result = worker.step(generation, 0, 1, visible);
+                if (result.publication) target.applyLayoutPublication(structuredClone(result.publication), result.progress, visible);
+                if (result.progress.complete) break;
+            }
+            expect(target.findNodeByCharIndex(2, 'h', 0)?.content).toBe('b');
+            expect(target.findNodePositionByRevision({ revisionId: 'header', offset: 1 }, true)).toBeDefined();
+            const pages = target.getSkeletonData()!.pages;
+            const index = pages.findIndex((page) => page.st <= 183 && page.ed >= 183);
+            expect(index).toBeGreaterThan(0);
+            expect(pages[index].characterIndex).toEqual(getPageCharacterIndex(sync.getSkeletonData()!.pages[index]));
+            target.applyLayoutPagePublication(structuredClone(worker.getPage(index)!), { startPageIndex: index, endPageIndex: index });
+            expect(target.findNodeByCharIndex(2, 'h', 0)?.content).toBe('b');
+        } finally {
+            worker.dispose();
+        }
+    });
+
+    it.each(['hidden', 'removed'])('refreshes a %s decoration on a reused page during a later edit', (mode) => {
+        mockWorkerCanvas();
+        const create = (tail: string) => createSectionLayoutTestBed([...Array.from({ length: 80 }, () => 'abcdef'), tail], {
+            body: {
+                customDecorations: [{ id: 'thread', type: CustomDecorationType.COMMENT, startIndex: 2, endIndex: 3 }],
+                revisions: { added: { kind: 'insert', author: { name: 'A' }, spans: [{ start: 10, end: 11 }] } },
+            },
+            documentStyle: { documentFlavor: DocumentFlavor.TRADITIONAL, pageSize: { width: 250, height: 105 } },
+        });
+        const initial = create('end');
+        const worker = initial.injector.createInstance(DocumentLayoutSession, initial.dataModel, initial.injector.get(LocaleService));
+        const target = initial.injector.get(DocumentSkeleton);
+        const run = (active: boolean) => {
+            const generation = worker.start({
+                reason: active ? 'initial' : 'edit',
+                anchor: active ? 0 : 562,
+                layoutVersion: active ? 'v1' : 'v2',
+                appliedLayoutVersion: active ? undefined : 'v1',
+                review: { view: 'allMarkup', filter: {} },
+                decorationPresentations: !active && mode === 'removed' ? [] : [{ segmentId: '', id: 'thread', active, show: active }],
+            });
+            for (let step = 0; step < 200; step++) {
+                const result = worker.step(generation, 100, 1);
+                if (result.publication) target.applyLayoutPublication(structuredClone(result.publication), result.progress);
+                if (result.progress.complete) return target.findNodeByCharIndex(2)?.ts;
+            }
+            throw new Error('Incomplete Worker layout');
+        };
+        try {
+            expect(run(true)?.bg?.rgb).toBe('#faedc2');
+            const next = create('end!');
+            worker.resetDataModel(next.dataModel);
+            target.getViewModel().reset(next.dataModel);
+            const style = run(false);
+            expect(style?.bg?.rgb).toBeUndefined();
+            expect(style?.bbl?.cl?.rgb).toBe(mode === 'hidden' ? undefined : '#fcdf7e');
+        } finally {
+            worker.dispose();
+        }
+    });
+
     it('projects active and hidden decorations by identity without writing view state into the document', () => {
         mockWorkerCanvas();
         const decoration = { id: 'thread', type: CustomDecorationType.COMMENT, startIndex: 2, endIndex: 3 };

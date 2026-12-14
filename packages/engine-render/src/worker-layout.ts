@@ -17,7 +17,10 @@
 import type { DocumentReviewView, IDocumentData, IDocumentReviewFilter, LocaleService, Nullable } from '@univerjs/core';
 import { Disposable, DisposableCollection, DocumentDataModel } from '@univerjs/core';
 import type { IDocumentSkeletonCached, IDocumentSkeletonPage } from './basics/i-document-skeleton-cached';
-import type { DocumentPageReferenceReader, IDocumentPageReferenceResult } from './components/docs/document-reference-layout';
+import type {
+    DocumentPageReferenceReader,
+    IDocumentPageReferenceResult,
+} from './components/docs/document-reference-layout';
 import type {
     IDocumentSkeletonContinuousBaseline,
     IDocumentSkeletonContinuousSnapshot,
@@ -36,8 +39,14 @@ import type {
     IDocumentLayoutProgress,
 } from './components/docs/layout/document-layout-types';
 import type { IDocumentRevisionAppearance } from './components/docs/layout/revision-layout-projection';
-import { getDocumentReferenceLayoutResolver, registerDocumentReferenceLayoutResolver } from './components/docs/document-reference-layout';
-import { getDocumentHeaderFooterReferenceResolver, registerDocumentHeaderFooterReferenceResolver } from './components/docs/header-footer-reference';
+import {
+    getDocumentReferenceLayoutResolver,
+    registerDocumentReferenceLayoutResolver,
+} from './components/docs/document-reference-layout';
+import {
+    getDocumentHeaderFooterReferenceResolver,
+    registerDocumentHeaderFooterReferenceResolver,
+} from './components/docs/header-footer-reference';
 import { DocumentSkeleton } from './components/docs/layout/doc-skeleton';
 import { hashDocumentSkeletonPageGeometry } from './components/docs/layout/document-layout-page-hash';
 import {
@@ -47,8 +56,18 @@ import {
     serializeDocumentSkeletonPage,
 } from './components/docs/layout/document-layout-page-patch';
 import { formatNoteNumber } from './components/docs/layout/note-numbering';
-import { diffReferenceLayout, getReferenceLayoutInvalidation } from './components/docs/layout/reference-layout-projection';
-import { getReviewDisplayOffset, getReviewEditAnchor, projectDocumentRevisionSnapshot, setDocumentReviewFilter, setDocumentReviewView, setDocumentRevisionAppearance } from './components/docs/layout/revision-layout-projection';
+import {
+    diffReferenceLayout,
+    getReferenceLayoutInvalidation,
+} from './components/docs/layout/reference-layout-projection';
+import {
+    getReviewDisplayOffset,
+    getReviewEditAnchor,
+    projectDocumentRevisionSnapshot,
+    setDocumentReviewFilter,
+    setDocumentReviewView,
+    setDocumentRevisionAppearance,
+} from './components/docs/layout/revision-layout-projection';
 import { DocumentViewModel } from './components/docs/view-model/document-view-model';
 
 const MAX_PAGES_PER_PUBLICATION = 4;
@@ -105,6 +124,8 @@ export class DocumentLayoutSession extends Disposable {
     private _reviewResources?: DisposableCollection;
     private _decorationInterceptors?: DisposableCollection;
     private _completedReview?: IDocumentData;
+    private _completedDecorations?: IDocumentLayoutSessionStartOptions['decorationPresentations'];
+    private _decorations?: IDocumentLayoutSessionStartOptions['decorationPresentations'];
     private readonly _viewModel: DocumentViewModel;
     private readonly _skeleton: DocumentSkeleton;
     private _lastPublishedPageCount = 0;
@@ -206,6 +227,38 @@ export class DocumentLayoutSession extends Disposable {
         return { ...options, anchor: invalidation?.oldStart ?? 0, priorityAnchor, invalidation };
     }
 
+    private _includeDecorationChanges(options: IDocumentLayoutSessionStartOptions): IDocumentLayoutSessionStartOptions {
+        const before = this._completedDecorations;
+        const after = options.decorationPresentations;
+        if (options.reason !== 'edit' || (!before?.length && !after?.length)) return options;
+        const previous = new Map(before?.map((item) => [item.id, item]));
+        const changed = new Set<string>();
+        for (const item of after ?? []) {
+            const old = previous.get(item.id);
+            previous.delete(item.id);
+            if (old && old.segmentId === item.segmentId && old.active === item.active && old.show === item.show) continue;
+            if (old?.segmentId || item.segmentId) return { ...options, anchor: 0, invalidation: undefined };
+            changed.add(item.id);
+        }
+        for (const item of previous.values()) {
+            if (item.segmentId) return { ...options, anchor: 0, invalidation: undefined };
+            changed.add(item.id);
+        }
+        if (!changed.size) return options;
+        const edit = options.invalidation;
+        if (!edit) return { ...options, anchor: 0 };
+        // Presentation ranges are already projected. Expand both ends by the
+        // same suffix so the incremental layout retains the actual edit delta.
+        let { oldStart, newEnd } = edit;
+        for (const decoration of this._viewModel.getSnapshot().body?.customDecorations ?? []) {
+            if (!changed.has(decoration.id)) continue;
+            oldStart = Math.min(oldStart, decoration.startIndex);
+            newEnd = Math.max(newEnd, decoration.endIndex + 1);
+        }
+        const invalidation = { ...edit, oldStart, newEnd, oldEnd: edit.oldEnd + (newEnd - edit.newEnd) };
+        return { ...options, anchor: oldStart, invalidation };
+    }
+
     private _setDecorationPresentations(entries: IDocumentLayoutSessionStartOptions['decorationPresentations']): void {
         this._decorationInterceptors?.dispose();
         this._decorationInterceptors = undefined;
@@ -240,7 +293,8 @@ export class DocumentLayoutSession extends Disposable {
     }
 
     start(request?: IDocumentLayoutSessionStartOptions): number {
-        const options = this._prepareReview(request ?? {});
+        const options = this._includeDecorationChanges(this._prepareReview(request ?? {}));
+        this._decorations = options.decorationPresentations;
         this._setDecorationPresentations(options.decorationPresentations);
         this._lastPublishedPageCount = 0;
         this._layoutReason = options?.reason ?? 'initial';
@@ -417,6 +471,8 @@ export class DocumentLayoutSession extends Disposable {
         this._reviewResources?.dispose();
         this._review = undefined;
         this._completedReview = undefined;
+        this._completedDecorations = undefined;
+        this._decorations = undefined;
         super.dispose();
     }
 
@@ -541,6 +597,7 @@ export class DocumentLayoutSession extends Disposable {
                 }
             );
             if (progress.complete) {
+                this._completedDecorations = this._decorations;
                 const version = this._layoutVersion;
                 this._completedContinuousLayout = version != null && snapshot.baselineSections != null && snapshot.tables != null
                     ? { version, height: snapshot.height, sections: snapshot.baselineSections, tables: snapshot.tables }
@@ -644,6 +701,7 @@ export class DocumentLayoutSession extends Disposable {
         if (progress.complete) {
             const result = this._paginatedResult;
             this._completedReview = this._review?.document;
+            this._completedDecorations = this._decorations;
             if (result) result.pages.length = progress.pageCount;
             this._completedPaginatedLayout = result && Array.from(result.pages).every((page) => page != null) ? result : undefined;
         }

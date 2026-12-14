@@ -174,12 +174,16 @@ function resolveReviewedRowCells(row: ITable['tableRows'][number], columns: ITab
 
 function hasMergePlaceholders(table: ITable, start: number, end: number, column: number, width: number): boolean {
     if (!Number.isSafeInteger(width) || width < 1 || column + width > table.tableColumns.length) return false;
+    // Word vertical continuations retain their single grid track. Native
+    // placeholders consume zero tracks. A merge must use one convention throughout.
+    const continuation = table.tableRows[start + 1].tableCells[column]?.columnSpan;
+    if (continuation !== 0 && !(width === 1 && continuation === 1)) return false;
     for (let index = start; index < end; index++) {
-        const cells = table.tableRows[index].tableCells;
-        if (cells.length !== table.tableColumns.length) return false;
+        const { tableCells: cells, gridBefore, gridAfter } = table.tableRows[index];
+        if (gridBefore || gridAfter || cells.length !== table.tableColumns.length) return false;
         for (let x = column; x < column + width; x++) {
             if (index === start && column === x) continue;
-            if (cells[x].rowSpan !== 0 || cells[x].columnSpan !== 0) return false;
+            if (cells[x].rowSpan !== 0 || cells[x].columnSpan !== continuation) return false;
         }
     }
     return true;

@@ -234,11 +234,53 @@ describe('worker document layout session', () => {
         }
     });
 
-    it.each(['hidden', 'removed'])('refreshes a %s decoration on a reused page during a later edit', (mode) => {
+    it.each([
+        ['سلم', 'ا', false],
+        ['slm', 'a', false],
+        ['لم', 'ا', true],
+    ] as const)('publishes the deletion position inside %s alongside another edit', (text, deleted, twoDeletions) => {
+        mockWorkerCanvas();
+        const create = () => createSectionLayoutTestBed([text], {
+            documentStyle: { documentFlavor: DocumentFlavor.TRADITIONAL },
+            body: {
+                revisions: {
+                    first: twoDeletions
+                        ? { kind: 'delete', author: { name: 'A' }, at: { offset: 0, bias: 'left' }, fragment: { dataStream: 'س' } }
+                        : { kind: 'insert', author: { name: 'A' }, spans: [{ start: 0, end: 1 }] },
+                    removed: { kind: 'delete', author: { name: 'B' }, at: { offset: twoDeletions ? 1 : 2, bias: 'left' }, fragment: { dataStream: deleted } },
+                },
+            },
+        });
+        const remote = create();
+        const target = create().injector.get(DocumentSkeleton);
+        const sync = create().injector.get(DocumentSkeleton);
+        sync.calculate();
+        const worker = remote.injector.createInstance(DocumentLayoutSession, remote.dataModel, remote.injector.get(LocaleService));
+        try {
+            const visible = { startPageIndex: 0, endPageIndex: 0 };
+            const generation = worker.start({ review: { view: 'allMarkup', filter: {} } });
+            for (let step = 0; step < 200; step++) {
+                const result = worker.step(generation, 100, 1, visible);
+                if (result.publication) target.applyLayoutPublication(structuredClone(result.publication), result.progress, visible);
+                if (result.progress.complete) break;
+            }
+            const location = { revisionId: 'removed', offset: 0 };
+            const expected = sync.findNodePositionByRevision(location, true);
+            expect(expected?.fragmentPosition).toEqual(location);
+            expect(target.findNodePositionByRevision(location, true)).toEqual(expected);
+        } finally {
+            worker.dispose();
+        }
+    });
+
+    it.each(['hidden', 'removed', 'overlapping'])('refreshes a %s decoration on a reused page during a later edit', (mode) => {
         mockWorkerCanvas();
         const create = (tail: string) => createSectionLayoutTestBed([...Array.from({ length: 80 }, () => 'abcdef'), tail], {
             body: {
-                customDecorations: [{ id: 'thread', type: CustomDecorationType.COMMENT, startIndex: 2, endIndex: 3 }],
+                customDecorations: [
+                    ...(mode === 'overlapping' ? [{ id: 'other', type: CustomDecorationType.COMMENT, startIndex: 1, endIndex: 2 }] : []),
+                    { id: 'thread', type: CustomDecorationType.COMMENT, startIndex: 2, endIndex: 3 },
+                ],
                 revisions: { added: { kind: 'insert', author: { name: 'A' }, spans: [{ start: 10, end: 11 }] } },
             },
             documentStyle: { documentFlavor: DocumentFlavor.TRADITIONAL, pageSize: { width: 250, height: 105 } },
@@ -258,7 +300,7 @@ describe('worker document layout session', () => {
             for (let step = 0; step < 200; step++) {
                 const result = worker.step(generation, 100, 1);
                 if (result.publication) target.applyLayoutPublication(structuredClone(result.publication), result.progress);
-                if (result.progress.complete) return target.findNodeByCharIndex(2)?.ts;
+                if (result.progress.complete) return target.findNodeByCharIndex(mode === 'overlapping' ? 3 : 2)?.ts;
             }
             throw new Error('Incomplete Worker layout');
         };
@@ -269,7 +311,7 @@ describe('worker document layout session', () => {
             target.getViewModel().reset(next.dataModel);
             const style = run(false);
             expect(style?.bg?.rgb).toBeUndefined();
-            expect(style?.bbl?.cl?.rgb).toBe(mode === 'hidden' ? undefined : '#fcdf7e');
+            expect(style?.bbl?.cl?.rgb).toBe(mode === 'removed' ? '#fcdf7e' : undefined);
         } finally {
             worker.dispose();
         }

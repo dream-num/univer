@@ -345,11 +345,14 @@ describe('doc skeleton', () => {
         expect(paginate).not.toHaveBeenCalled();
     });
 
-    it('clears the comment highlight before reusing synchronous review pages', () => {
+    it.each([false, true])('clears the comment highlight before reusing synchronous review pages (overlap %s)', (overlap) => {
         mockCanvasTextMetrics();
         const { injector, dataModel } = createSectionLayoutTestBed([...Array.from({ length: 80 }, () => 'abcdef'), 'end'], {
             body: {
-                customDecorations: [{ id: 'thread', type: CustomDecorationType.COMMENT, startIndex: 2, endIndex: 3 }],
+                customDecorations: [
+                    ...(overlap ? [{ id: 'first', type: CustomDecorationType.COMMENT, startIndex: 1, endIndex: 2 }] : []),
+                    { id: 'thread', type: CustomDecorationType.COMMENT, startIndex: 2, endIndex: 4 },
+                ],
                 revisions: { added: { kind: 'insert', author: { name: 'A' }, spans: [{ start: 10, end: 11 }] } },
             },
             documentStyle: { documentFlavor: DocumentFlavor.TRADITIONAL, pageSize: { width: 250, height: 105 } },
@@ -361,12 +364,13 @@ describe('doc skeleton', () => {
             getCustomRange: (index) => view.getCustomRangeRaw(index),
             getCustomDecoration: (index) => {
                 const decoration = view.getCustomDecorationRaw(index);
-                return decoration && { ...decoration, active, show: active };
+                const visible = decoration?.id === 'first' || active;
+                return decoration && { ...decoration, active: visible, show: visible };
             },
         });
         try {
             target.calculate();
-            const highlighted = target.findNodeByCharIndex(2)!.ts;
+            const highlighted = target.findNodeByCharIndex(3)!.ts;
             expect(highlighted?.bg).toBeDefined();
             expect(highlighted?.bbl?.s).toBe(BooleanNumber.TRUE);
             active = false;
@@ -377,7 +381,8 @@ describe('doc skeleton', () => {
             ], ['body']));
             target.makeDirty(true);
             target.calculate();
-            const style = target.findNodeByCharIndex(2)!.ts;
+            if (overlap) expect(target.findNodeByCharIndex(2)!.ts?.bg).toBeDefined();
+            const style = target.findNodeByCharIndex(3)!.ts;
             expect(style?.bg).toBeUndefined();
             expect(style?.bbl).toBeUndefined();
         } finally {

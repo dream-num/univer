@@ -126,6 +126,23 @@ describe('tracked whole tables', () => {
         }
     });
 
+    it.each([0, 1, 2])('preserves Word vertical continuations when removing row %i', (index) => {
+        const table = tableDocument().tableSource!.t;
+        const template = table.tableRows[0];
+        table.tableColumns.push(structuredClone(table.tableColumns[0]));
+        table.tableRows = [3, 0, 0].map((rowSpan, i) => ({
+            ...template,
+            tableCells: [{}, { rowSpan, columnSpan: 1, backgroundColor: { rgb: `#00000${i}` } }],
+        }));
+        const rows = projectRemovedTableRows(table, new Set([index]));
+        expect(rows?.map((row) => row.tableCells[1].rowSpan)).toEqual([2, 0]);
+        expect(rows?.[0].tableCells[1].backgroundColor?.rgb).toBe(index === 0 ? '#000001' : '#000000');
+        expect(rows?.[1].tableCells[1].columnSpan).toBe(1);
+        expect(table.tableRows[0].tableCells[1].rowSpan).toBe(3);
+        table.tableRows[1].tableCells[1].rowSpan = 1;
+        expect(projectRemovedTableRows(table, new Set([index]))).toBeUndefined();
+    });
+
     it('promotes the first surviving cell and refuses ambiguous vertical placeholders', () => {
         const table = tableDocument().tableSource!.t;
         const template = table.tableRows[0];

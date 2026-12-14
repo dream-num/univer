@@ -16,7 +16,9 @@
 
 import type { ICommand, IDocumentData, TextXAction, Univer } from '@univerjs/core';
 import {
+    BuildTextUtils,
     CommandType,
+    CustomDecorationType,
     CustomRangeType,
     DocumentFlavor,
     DrawingTypeEnum,
@@ -31,6 +33,7 @@ import {
     TextXActionType,
     UndoCommand,
     UniverInstanceType,
+    UpdateDocsAttributeType,
 } from '@univerjs/core';
 import { UnitAction, UnitObject } from '@univerjs/protocol';
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
@@ -40,6 +43,7 @@ import { DeleteDocumentSectionBreakCommand } from '../../commands/commands/updat
 import { RichTextEditingMutation } from '../../commands/mutations/core-editing.mutation';
 import { DocsRenameMutation } from '../../commands/mutations/docs-rename.mutation';
 import { createDocumentData, createTableDocument, createTestBed } from '../../facade/__tests__/create-test-bed';
+import { isDocCommentDecorationMutation } from '../../services/permission/doc-comment-decoration';
 import {
     createDocumentPermissionPoint,
     DOCUMENT_UNIT_PERMISSION_ACTIONS,
@@ -588,5 +592,63 @@ describe('DocPermissionController', () => {
         expect(get(IUniverInstanceService).disposeUnit(document.getId())).toBe(true);
         expect(unitPermission.getPoint(UnitAction.Edit)).toBe(true);
         expect(paragraphPermission.canEdit()).toBe(true);
+    });
+
+    it('authorizes pure comment decoration RichTextEditingMutation with UnitAction.Comment', async () => {
+        const commandService = get(ICommandService);
+        const unitId = document.getId();
+        await document.getPermission().setPoint(UnitAction.Edit, false);
+        await document.getPermission().setPoint(UnitAction.Comment, true);
+
+        const addTextX = BuildTextUtils.customDecoration.add({
+            ranges: [{ startOffset: 0, endOffset: 3, collapsed: false }],
+            id: 'comment-1',
+            type: CustomDecorationType.COMMENT,
+        });
+        const addParams = {
+            unitId,
+            actions: JSONX.getInstance().editOp(addTextX.serialize(), ['body']),
+            textRanges: null,
+        };
+        expect(isDocCommentDecorationMutation({ id: RichTextEditingMutation.id, params: addParams }, { unitId })).toBe(true);
+        expect(commandService.syncExecuteCommand(RichTextEditingMutation.id, addParams)).toBeTruthy();
+
+        // REPLACE coverType can wipe other decorations and must still require Edit.
+        const replaceParams = {
+            unitId,
+            actions: JSONX.getInstance().editOp([
+                {
+                    t: TextXActionType.RETAIN,
+                    len: 3,
+                    coverType: UpdateDocsAttributeType.REPLACE,
+                    body: {
+                        dataStream: '',
+                        customDecorations: [{ id: 'comment-2', type: CustomDecorationType.COMMENT, startIndex: 0, endIndex: 2 }],
+                    },
+                },
+            ], ['body']),
+            textRanges: null,
+        };
+        expect(isDocCommentDecorationMutation({ id: RichTextEditingMutation.id, params: replaceParams }, { unitId })).toBe(false);
+        expect(commandService.syncExecuteCommand(RichTextEditingMutation.id, replaceParams)).toBe(false);
+
+        // Deleting an existing COMMENT decoration is authorized by UnitAction.Comment.
+        const model = get(IUniverInstanceService).getUnit(unitId, UniverInstanceType.UNIVER_DOC);
+        const deleteTextX = BuildTextUtils.customDecoration.delete({
+            id: 'comment-1',
+            documentDataModel: model as never,
+        });
+        expect(deleteTextX).not.toBe(false);
+        const deleteParams = {
+            unitId,
+            actions: JSONX.getInstance().editOp((deleteTextX as TextX).serialize(), ['body']),
+            textRanges: null,
+        };
+        expect(commandService.syncExecuteCommand(RichTextEditingMutation.id, deleteParams)).toBeTruthy();
+
+        // Denying UnitAction.Comment blocks comment decoration even when UnitAction.Edit is true.
+        await document.getPermission().setPoint(UnitAction.Edit, true);
+        await document.getPermission().setPoint(UnitAction.Comment, false);
+        expect(commandService.syncExecuteCommand(RichTextEditingMutation.id, addParams)).toBe(false);
     });
 });

@@ -28,7 +28,6 @@ import {
 } from '@univerjs/core';
 import {
     DocSelectionManagerService,
-    getDocumentParagraphPermissionObjectId,
     RichTextEditingMutation,
     setDocumentPermissionValue,
     UniverDocsPlugin,
@@ -183,9 +182,8 @@ describe('AddDocCommentComment', () => {
         });
     });
 
-    function useServerComments(derivesDocumentCommentAnchors?: boolean) {
+    function useServerComments() {
         get(IThreadCommentDataSourceService).dataSource = {
-            derivesDocumentCommentAnchors,
             addComment: async (comment) => comment,
             updateComment: async () => true,
             resolveComment: async () => true,
@@ -195,7 +193,8 @@ describe('AddDocCommentComment', () => {
         };
     }
 
-    it('uses the data source to derive commenter anchors through the range facade', async () => {
+    it('allows a commenter to create an anchored comment through the range facade', async () => {
+        useServerComments();
         const permissions = get(IPermissionService);
         setDocumentPermissionValue(permissions, DOC_ID, DOC_ID, UnitAction.Edit, false);
         setDocumentPermissionValue(permissions, DOC_ID, DOC_ID, UnitAction.Comment, true);
@@ -206,21 +205,12 @@ describe('AddDocCommentComment', () => {
         const listener = get(ICommandService).onMutationExecutedForCollab((info, options) => {
             if (!options?.onlyLocal && !options?.fromCollab) {
                 outgoing.push(info.id);
-                expect(info.params).toMatchObject({ deriveDocumentCommentAnchor: true });
             }
         });
         try {
-            expect(await range.createCommentAsync('No anchor provider')).toBe(false);
-            expect(add).not.toHaveBeenCalled();
-            expect(get(ThreadCommentModel).getAll()).toEqual([]);
-            useServerComments();
-            expect(await range.createCommentAsync('Legacy data source')).toBe(false);
-            expect(add).not.toHaveBeenCalled();
-            expect(outgoing).toEqual([]);
-            useServerComments(true);
             expect(await range.createCommentAsync('', { attachments: ['file'], id: 'file-only' })).toBe(true);
             expect(range.getComments()).toMatchObject([{ root: { id: 'file-only', attachments: ['file'] } }]);
-            expect(outgoing).toEqual([AddCommentMutation.id]);
+            expect(outgoing).toEqual([RichTextEditingMutation.id, AddCommentMutation.id]);
             setDocumentPermissionValue(permissions, DOC_ID, DOC_ID, UnitAction.Comment, false);
             expect(await range.createCommentAsync('Denied')).toBe(false);
             expect(add).toHaveBeenCalledTimes(1);
@@ -230,8 +220,8 @@ describe('AddDocCommentComment', () => {
         }
     });
 
-    it('previews a commenter anchor and synchronizes only the range request', async () => {
-        useServerComments(true);
+    it('allows a commenter to add a comment anchor and synchronizes decoration and comment together', async () => {
+        useServerComments();
         const permissions = get(IPermissionService);
         setDocumentPermissionValue(permissions, DOC_ID, DOC_ID, UnitAction.Edit, false);
         const outgoing: Array<{ id: string; params?: object }> = [];
@@ -244,9 +234,13 @@ describe('AddDocCommentComment', () => {
         try {
             setDocumentPermissionValue(permissions, DOC_ID, DOC_ID, UnitAction.Comment, false);
             expect(await commandService.executeCommand(AddDocCommentComment.id, params)).toBe(false);
+            expect(outgoing).toEqual([]);
             setDocumentPermissionValue(permissions, DOC_ID, DOC_ID, UnitAction.Comment, true);
             expect(await commandService.executeCommand(AddDocCommentComment.id, params)).toBe(true);
-            expect(outgoing).toMatchObject([{ id: AddCommentMutation.id, params: { deriveDocumentCommentAnchor: true } }]);
+            expect(outgoing).toMatchObject([
+                { id: RichTextEditingMutation.id },
+                { id: AddCommentMutation.id, params: { unitId: DOC_ID, subUnitId: DEFAULT_DOC_SUBUNIT_ID } },
+            ]);
             expect(getDocBody()).toMatchObject({
                 dataStream: 'Hello world\r\n',
                 customDecorations: [{ id: params.comment.id, startIndex: 1, endIndex: 4 }],
@@ -256,11 +250,11 @@ describe('AddDocCommentComment', () => {
         }
     });
 
-    it.each(['ui', 'range'])('moves the pending %s anchor with remote edits and publishes just the derived root', async (entry) => {
+    it.each(['ui', 'range'])('moves the pending %s anchor with remote edits and publishes both mutations together', async (entry) => {
         const permissions = get(IPermissionService);
         setDocumentPermissionValue(permissions, DOC_ID, DOC_ID, UnitAction.Edit, false);
         setDocumentPermissionValue(permissions, DOC_ID, DOC_ID, UnitAction.Comment, true);
-        useServerComments(true);
+        useServerComments();
         const document = get(IUniverInstanceService).getUnit<DocumentDataModel>(DOC_ID, UniverInstanceType.UNIVER_DOC)!;
         const doc = injector.createInstance(FDocument, document);
         const outgoing: object[] = [];
@@ -296,10 +290,10 @@ describe('AddDocCommentComment', () => {
             });
             expect(doc.getTextRange(0, 2).getComments()).toEqual([]);
             expect(doc.getTextRange(2, 7).getComments()).toHaveLength(1);
-            expect(outgoing).toMatchObject([{
-                id: AddCommentMutation.id,
-                params: { deriveDocumentCommentAnchor: true, comment: { startOffset: 2, endOffset: 7 } },
-            }]);
+            expect(outgoing).toMatchObject([
+                { id: RichTextEditingMutation.id },
+                { id: AddCommentMutation.id, params: { comment: { startOffset: 2, endOffset: 7 } } },
+            ]);
         } finally {
             listener.dispose();
         }
@@ -310,7 +304,7 @@ describe('AddDocCommentComment', () => {
         const cleanup = vi.spyOn(source, 'deleteComment');
         vi.spyOn(source, 'addComment').mockImplementationOnce(async (comment) => {
             if (change === 'permission') {
-                setDocumentPermissionValue(get(IPermissionService), DOC_ID, getDocumentParagraphPermissionObjectId('', 'greeting'), UnitAction.Edit, false);
+                setDocumentPermissionValue(get(IPermissionService), DOC_ID, DOC_ID, UnitAction.Comment, false);
             } else {
                 commandService.syncExecuteCommand(RichTextEditingMutation.id, {
                     unitId: DOC_ID,
@@ -489,6 +483,37 @@ describe('AddDocCommentComment', () => {
             },
         });
         expect(document.getTextRange(0, 5).getComments()).toEqual([]);
+    });
+
+    it('rolls back the local decoration without Edit permission when AddCommentMutation fails', async () => {
+        useServerComments();
+        const permissions = get(IPermissionService);
+        setDocumentPermissionValue(permissions, DOC_ID, DOC_ID, UnitAction.Edit, false);
+        setDocumentPermissionValue(permissions, DOC_ID, DOC_ID, UnitAction.Comment, true);
+
+        const cleanup = vi.spyOn(get(IThreadCommentDataSourceService), 'deleteComment');
+        const addModelSpy = vi.spyOn(get(ThreadCommentModel), 'addComment').mockReturnValueOnce(false);
+        const outgoing: string[] = [];
+        const listener = commandService.onMutationExecutedForCollab((info, options) => {
+            if (!options?.onlyLocal && !options?.fromCollab) {
+                outgoing.push(info.id);
+            }
+        });
+        try {
+            const result = await commandService.executeCommand(AddDocCommentComment.id, {
+                unitId: DOC_ID,
+                comment: createComment('rollback-1'),
+                range: { startOffset: 0, endOffset: 5, collapsed: false },
+            });
+            expect(result).toBe(false);
+            expect(getDocBody()?.customDecorations).toEqual([]);
+            expect(cleanup).toHaveBeenCalledTimes(1);
+            // Rollback undo is local-only and must not emit a second RichTextEditingMutation to collab.
+            expect(outgoing.filter((id) => id === RichTextEditingMutation.id)).toHaveLength(1);
+        } finally {
+            addModelSpy.mockRestore();
+            listener.dispose();
+        }
     });
 
     it('rejects an incomplete add-comment request without changing the document', async () => {

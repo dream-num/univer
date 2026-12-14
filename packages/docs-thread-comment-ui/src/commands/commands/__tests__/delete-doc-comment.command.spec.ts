@@ -15,9 +15,14 @@
  */
 
 import type { DocumentDataModel, IDocumentData } from '@univerjs/core';
-import { CustomDecorationType, ICommandService, IUniverInstanceService, Univer, UniverInstanceType } from '@univerjs/core';
-import { DocSelectionManagerService, DocStateEmitService, RichTextEditingMutation } from '@univerjs/docs';
+import { CustomDecorationType, ICommandService, IPermissionService, IUniverInstanceService, Univer, UniverInstanceType } from '@univerjs/core';
+import {
+    RichTextEditingMutation,
+    setDocumentPermissionValue,
+    UniverDocsPlugin,
+} from '@univerjs/docs';
 import { IRenderManagerService, RenderManagerService } from '@univerjs/engine-render';
+import { UnitAction } from '@univerjs/protocol';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { DeleteDocCommentComment } from '../delete-doc-comment.command';
 
@@ -27,6 +32,15 @@ function createDocData(id: string): IDocumentData {
         body: {
             dataStream: 'Hello world\r\n',
             customDecorations: [{ id: 'c1', startIndex: 0, endIndex: 5, type: CustomDecorationType.COMMENT }],
+        },
+        headers: {
+            'header-1': {
+                headerId: 'header-1',
+                body: {
+                    dataStream: 'Header text\r\n',
+                    customDecorations: [{ id: 'h1', startIndex: 0, endIndex: 5, type: CustomDecorationType.COMMENT }],
+                },
+            },
         },
         documentStyle: {
             pageSize: { width: 100, height: 100 },
@@ -45,13 +59,11 @@ describe('DeleteDocCommentComment', () => {
 
     beforeEach(() => {
         univer = new Univer();
+        univer.registerPlugin(UniverDocsPlugin);
         injector = univer.__getInjector();
-        injector.add([DocSelectionManagerService]);
-        injector.add([DocStateEmitService]);
         injector.add([IRenderManagerService, { useClass: RenderManagerService }]);
         commandService = injector.get(ICommandService);
         commandService.registerCommand(DeleteDocCommentComment);
-        commandService.registerCommand(RichTextEditingMutation);
     });
 
     afterEach(() => {
@@ -76,5 +88,54 @@ describe('DeleteDocCommentComment', () => {
 
         expect(ok).toBe(false);
         expect(doc.getBody()?.customDecorations).toEqual([{ id: 'c1', startIndex: 0, endIndex: 5, type: CustomDecorationType.COMMENT }]);
+    });
+
+    it('allows a commenter without Edit permission to remove body and header comment decorations', async () => {
+        const doc = univer.createUnit<IDocumentData, DocumentDataModel>(UniverInstanceType.UNIVER_DOC, createDocData('doc-1'));
+        injector.get(IUniverInstanceService).focusUnit(doc.getUnitId());
+        const permissions = injector.get(IPermissionService);
+        setDocumentPermissionValue(permissions, 'doc-1', 'doc-1', UnitAction.Edit, false);
+        setDocumentPermissionValue(permissions, 'doc-1', 'doc-1', UnitAction.Comment, true);
+
+        const outgoing: string[] = [];
+        const listener = commandService.onMutationExecutedForCollab((info, options) => {
+            if (!options?.onlyLocal && !options?.fromCollab) {
+                outgoing.push(info.id);
+            }
+        });
+        try {
+            const bodyOk = await commandService.executeCommand(DeleteDocCommentComment.id, {
+                unitId: 'doc-1',
+                commentId: 'c1',
+            });
+            const headerOk = await commandService.executeCommand(DeleteDocCommentComment.id, {
+                unitId: 'doc-1',
+                commentId: 'h1',
+                segmentId: 'header-1',
+            });
+
+            expect(bodyOk).toBe(true);
+            expect(headerOk).toBe(true);
+            expect(outgoing).toEqual([RichTextEditingMutation.id, RichTextEditingMutation.id]);
+            expect(doc.getBody()?.customDecorations).toEqual([]);
+            expect(doc.getSelfOrHeaderFooterModel('header-1')?.getBody()?.customDecorations).toEqual([]);
+        } finally {
+            listener.dispose();
+        }
+    });
+
+    it('denies deleting a comment decoration when UnitAction.Comment is false even if Edit is true', async () => {
+        const doc = univer.createUnit<IDocumentData, DocumentDataModel>(UniverInstanceType.UNIVER_DOC, createDocData('doc-1'));
+        injector.get(IUniverInstanceService).focusUnit(doc.getUnitId());
+        const permissions = injector.get(IPermissionService);
+        setDocumentPermissionValue(permissions, 'doc-1', 'doc-1', UnitAction.Edit, true);
+        setDocumentPermissionValue(permissions, 'doc-1', 'doc-1', UnitAction.Comment, false);
+
+        const ok = await commandService.executeCommand(DeleteDocCommentComment.id, {
+            unitId: 'doc-1',
+            commentId: 'c1',
+        });
+        expect(ok).toBe(false);
+        expect(doc.getBody()?.customDecorations).toHaveLength(1);
     });
 });

@@ -17,7 +17,7 @@
 import type { CustomDecorationType, DocumentDataModel, IAccessor, IMutationInfo } from '@univerjs/core';
 import type { IRichTextEditingMutationParams } from '@univerjs/docs';
 import type { ITextRangeWithStyle } from '@univerjs/engine-render';
-import { BuildTextUtils, IUniverInstanceService, JSONX, UniverInstanceType } from '@univerjs/core';
+import { BuildTextUtils, getRichTextEditPath, IUniverInstanceService, JSONX, UniverInstanceType } from '@univerjs/core';
 import { DocSelectionManagerService, RichTextEditingMutation } from '@univerjs/docs';
 
 interface IAddCustomDecorationParam {
@@ -123,6 +123,6 @@ export function deleteCustomDecorationFactory(accessor: IAccessor, params: IDele
     }
     const jsonX = JSONX.getInstance();
 
-    doMutation.params.actions = jsonX.editOp(textX.serialize());
+    doMutation.params.actions = jsonX.editOp(textX.serialize(), getRichTextEditPath(documentDataModel, segmentId));
     return doMutation;
 }

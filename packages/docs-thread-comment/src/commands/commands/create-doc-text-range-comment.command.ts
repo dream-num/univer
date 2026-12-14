@@ -31,9 +31,7 @@ import {
     UserManagerService,
 } from '@univerjs/core';
 import {
-    canEditDocumentTargets,
     getDocumentCommentPermission,
-    getDocumentEditTargetObjectIds,
     RichTextEditingMutation,
     transformDocumentTextRanges,
 } from '@univerjs/docs';
@@ -72,7 +70,6 @@ interface IValidTextRange extends ITextRangeParam {
 export interface IPreparedDocTextRangeComment {
     comment: IThreadComment;
     commentMutation: IMutationInfo;
-    deriveDocumentCommentAnchor?: boolean;
     decorationMutationParams: IDocCommentDecorationMutationParams;
 }
 
@@ -185,16 +182,10 @@ export async function prepareDocTextRangeComment(
     if (!document) {
         return null;
     }
-    const deriveDocumentCommentAnchor = !canEditDocumentTargets(permissions, unitId, []);
-    const canAnchor = () => {
-        if (instances.getUnit(unitId) !== document || document.getSnapshot().disabled || !getDocumentCommentPermission(permissions, unitId)) {
-            return false;
-        }
-        if (deriveDocumentCommentAnchor) {
-            return source.dataSource?.derivesDocumentCommentAnchors === true;
-        }
-        return canEditDocumentTargets(permissions, unitId, () => getDocumentEditTargetObjectIds(document, range.segmentId ?? '', range));
-    };
+    const canAnchor = () =>
+        instances.getUnit(unitId) === document &&
+        !document.getSnapshot().disabled &&
+        getDocumentCommentPermission(permissions, unitId);
     if (!canAnchor() || model.getComment(unitId, DEFAULT_DOC_SUBUNIT_ID, params.comment.id)) {
         return null;
     }
@@ -237,27 +228,25 @@ export async function prepareDocTextRangeComment(
 
     return {
         comment,
-        deriveDocumentCommentAnchor,
         commentMutation: {
             id: AddCommentMutation.id,
-            params: { unitId, subUnitId: DEFAULT_DOC_SUBUNIT_ID, comment, ...(deriveDocumentCommentAnchor ? { deriveDocumentCommentAnchor } : {}) },
+            params: { unitId, subUnitId: DEFAULT_DOC_SUBUNIT_ID, comment },
         },
         decorationMutationParams,
     };
 }
 
-/** Apply the anchor before publishing a root. Only the server may derive a shared anchor for a commenter. */
+/** Apply the decoration and root comment in the same synchronous turn so collaboration batches them together. */
 export async function executeDocTextRangeComment(
     accessor: IAccessor,
     prepared: IPreparedDocTextRangeComment,
     decoration: IMutationInfo
 ): Promise<boolean> {
-    const { commentMutation, deriveDocumentCommentAnchor, comment } = prepared;
+    const { commentMutation, comment } = prepared;
     const commands = accessor.get(ICommandService);
-    const local = deriveDocumentCommentAnchor ? { onlyLocal: true, fromCollab: true } : undefined;
     let added = false;
     try {
-        const undo = commands.syncExecuteCommand<object, IDocCommentDecorationMutationParams | false>(decoration.id, decoration.params, local);
+        const undo = commands.syncExecuteCommand<object, IDocCommentDecorationMutationParams | false>(decoration.id, decoration.params);
         if (!undo || JSONX.isNoop(undo.actions)) {
             return false;
         }
@@ -266,7 +255,7 @@ export async function executeDocTextRangeComment(
             return added;
         } finally {
             if (!added) {
-                commands.syncExecuteCommand(decoration.id, undo, local);
+                commands.syncExecuteCommand(decoration.id, undo, { onlyLocal: true, fromCollab: true });
             }
         }
     } finally {
@@ -318,9 +307,20 @@ export const CreateDocTextRangeCommentCommand: ICommand<ICreateDocTextRangeComme
         if (!prepared) {
             return false;
         }
-        return executeDocTextRangeComment(accessor, prepared, {
-            id: AddDocCommentDecorationMutation.id,
-            params: prepared.decorationMutationParams,
-        });
+        const commandService = accessor.get(ICommandService);
+        const decoration: IMutationInfo = commandService.hasCommand(RichTextEditingMutation.id)
+            ? {
+                id: RichTextEditingMutation.id,
+                params: {
+                    ...prepared.decorationMutationParams,
+                    textRanges: null,
+                    noNeedSetTextRange: true,
+                },
+            }
+            : {
+                id: AddDocCommentDecorationMutation.id,
+                params: prepared.decorationMutationParams,
+            };
+        return executeDocTextRangeComment(accessor, prepared, decoration);
     },
 };

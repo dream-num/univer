@@ -226,33 +226,48 @@ export function getDocumentReviewCardContent(
     nested?: ReadonlyMap<IDocumentRevision, IDocumentRevisionContentPart[]>,
     snapshot?: Pick<IDocumentData, 'notes' | 'drawings'>
 ): string {
-    const parts = ids.map((id) => getDocumentRevisionContent(body, body.revisions![id], nested));
+    const captured = nested ?? (ids.some((id) => 'spans' in body.revisions![id]) ? getDocumentNestedInsertionContent(body) : undefined);
+    const parts = ids.map((id) => getDocumentRevisionContent(body, body.revisions![id], captured));
     const content = parts.length === 1 ? parts[0] : JSON.stringify(parts);
     if (!snapshot?.notes && !snapshot?.drawings) return content;
 
-    // Placeholder text alone cannot detect edits inside the resource a decision may remove.
-    const drawings = new Set<string>();
-    const notes = new Set<string>();
-    const add = (set: Set<string>, id: string) => set.add(id);
+    const references: IDocumentRevisionContentPart[] = [];
     for (const id of ids) {
         const revision = body.revisions![id];
         if ('fragment' in revision) {
-            visitRevisionResources(snapshot, drawings, notes, revision.fragment, add);
-        } else if (revision.kind !== 'format' && (body.customBlocks?.length || body.customRanges?.length)) {
+            references.push({ body: revision.fragment, start: 0, end: revision.fragment.dataStream.length });
+            continue;
+        }
+        if (revision.kind === 'format') continue;
+        // A peer deletion may hold all or only part of this insertion. Its other
+        // references belong to different edits and must not invalidate this card.
+        for (const part of captured?.get(revision) ?? []) {
+            if (part.deletionId) references.push(part);
+        }
+        if (body.customBlocks?.length || body.customRanges?.length) {
             for (const { start, end } of getRemovableInsertionSpans(body, revision)) {
-                visitRevisionResources(snapshot, drawings, notes, body, add, start, end);
+                references.push({ body, start, end });
             }
         }
     }
-    if (!notes.size && !drawings.size) return content;
+    const resources = getReferencedStoryContent(snapshot, references);
+    return resources ? serializeRevisionContent([content, ...resources]) : content;
+}
+
+function getReferencedStoryContent(snapshot: Pick<IDocumentData, 'notes' | 'drawings'>, parts: IDocumentRevisionContentPart[]) {
+    if (!parts.length) return;
+    const drawings = new Set<string>();
+    const notes = new Set<string>();
+    const add = (set: Set<string>, id: string) => set.add(id);
+    for (const { body, start, end } of parts) visitRevisionResources(snapshot, drawings, notes, body, add, start, end);
+    if (!notes.size && !drawings.size) return;
     if (drawings.size && snapshot.drawings) {
         BuildTextUtils.drawing.getDependencies(snapshot.drawings).expand(drawings);
     }
-    return serializeRevisionContent([
-        content,
+    return [
         [...notes].map((id) => snapshot.notes?.[id]),
         [...drawings].sort().map((id) => [id, snapshot.drawings?.[id]?.textBox?.body]),
-    ]);
+    ];
 }
 
 interface IDocumentReviewIndex {
@@ -285,6 +300,19 @@ export class DocReviewService extends RxDisposable {
     override dispose(): void {
         this._updates.complete();
         super.dispose();
+    }
+
+    /** Content outside the story that can become inaccessible when replacing it. */
+    getStoryResources(document: DocumentDataModel, ...stories: Array<IDocumentBody | undefined>) {
+        const parts: IDocumentRevisionContentPart[] = [];
+        for (const body of stories) {
+            if (!body) continue;
+            parts.push({ body, start: 0, end: body.dataStream.length });
+            for (const revision of Object.values(body.revisions ?? {})) {
+                if ('fragment' in revision) parts.push({ body: revision.fragment, start: 0, end: revision.fragment.dataStream.length });
+            }
+        }
+        return getReferencedStoryContent(document.getSnapshot(), parts);
     }
 
     getWriteMode(document: DocumentDataModel): DocumentWriteMode {

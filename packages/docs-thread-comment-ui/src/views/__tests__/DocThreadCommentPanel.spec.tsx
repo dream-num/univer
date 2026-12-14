@@ -16,7 +16,7 @@
 
 import type { Injector, Univer } from '@univerjs/core';
 import type { Root } from 'react-dom/client';
-import { LocaleService, LocaleType } from '@univerjs/core';
+import { getRichTextEditPath, JSONX, LocaleService, LocaleType, TextXActionType } from '@univerjs/core';
 import { DEFAULT_DOC_SUBUNIT_ID } from '@univerjs/docs-thread-comment';
 import threadCommentZhCN from '@univerjs/thread-comment-ui/locale/zh-CN';
 import { RediContext } from '@univerjs/ui';
@@ -128,6 +128,46 @@ describe('DocThreadCommentPanel', () => {
             model.deleteThread(DOC_ID, DEFAULT_DOC_SUBUNIT_ID, 'retained');
         });
         expect(container.textContent).not.toContain('Check this figure');
+    });
+
+    it.each(['header', 'footer'])('tracks the %s quote through deletion and undo', (segmentId) => {
+        const data = createDocData([]);
+        data.headers = { header: { headerId: 'header', body: createDocData(['header']).body! } };
+        data.footers = { footer: { footerId: 'footer', body: createDocData(['footer']).body! } };
+        const testBed = createDocCommentTestBed(data);
+        univer = testBed.univer;
+        const { doc, threadCommentModel } = testBed;
+        for (const id of ['header', 'footer']) {
+            threadCommentModel.addComment(DOC_ID, DEFAULT_DOC_SUBUNIT_ID, {
+                ...createThread(id, `Check the ${id}`),
+                segmentId: id,
+            });
+        }
+
+        const rendered = renderPanel(testBed.injector);
+        root = rendered.root;
+        container = rendered.container;
+        expect(container.textContent).toContain('Range header');
+        expect(container.textContent).toContain('Range footer');
+        expect(container.textContent).not.toContain('Original text unavailable');
+
+        const edit = JSONX.getInstance().editOp([
+            { t: TextXActionType.DELETE, len: 5 },
+        ], getRichTextEditPath(doc, segmentId));
+        const undo = JSONX.invertWithDoc(edit, doc.getSnapshot());
+        act(() => {
+            doc.apply(edit);
+        });
+        expect(container.textContent).toContain(`Check the ${segmentId}`);
+        expect(container.textContent).not.toContain(`Range ${segmentId}`);
+        expect(container.textContent).toContain(segmentId === 'header' ? 'Range footer' : 'Range header');
+        expect(container.textContent).toContain('Original text unavailable');
+
+        act(() => {
+            doc.apply(undo);
+        });
+        expect(container.textContent).toContain(`Range ${segmentId}`);
+        expect(container.textContent).not.toContain('Original text unavailable');
     });
 
     it('uses the drawing subunit while a drawing comment draft is active', () => {

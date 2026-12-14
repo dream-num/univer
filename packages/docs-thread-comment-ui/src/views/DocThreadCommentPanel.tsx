@@ -16,6 +16,7 @@
 
 import type { DocumentDataModel } from '@univerjs/core';
 import {
+    CustomDecorationType,
     ICommandService,
     Injector,
     IPermissionService,
@@ -48,6 +49,16 @@ import { DocThreadCommentService } from '../services/doc-thread-comment.service'
 
 export function getDocCommentPanelSubUnitId(draft: { unitId: string; subUnitId: string } | null, unitId: string | undefined): string {
     return draft && draft.unitId === unitId ? draft.subUnitId : DEFAULT_DOC_SUBUNIT_ID;
+}
+
+function getCommentIds(doc: DocumentDataModel, segmentId?: string) {
+    const ids = new Set<string>();
+    for (const range of doc.getSelfOrHeaderFooterModel(segmentId)?.getCustomDecorations() ?? []) {
+        if (range.type === CustomDecorationType.COMMENT) {
+            ids.add(range.id);
+        }
+    }
+    return ids;
 }
 
 export const DocThreadCommentPanel = () => {
@@ -111,11 +122,17 @@ export const DocThreadCommentPanel = () => {
     }
 
     const unitId = doc.getUnitId();
+    // Headers and footers share the document's comment subunit but store their own decorations.
+    const bodyCommentIds = getCommentIds(doc);
+    const commentIdsBySegment = new Map([['', bodyCommentIds]]);
+
     // The decoration controls placement, but removing the quoted text does not delete the discussion.
-    const commentIds = new Set(doc.getCustomDecorations()?.map((range) => range.id));
-    const visibleIds = new Set(commentIds);
+    const visibleIds = new Set(bodyCommentIds);
     for (const { root, subUnitId } of threadCommentModel.getUnit(unitId)) {
         if (subUnitId === DEFAULT_DOC_SUBUNIT_ID || isDrawingComment(root)) {
+            if (root.segmentId && !commentIdsBySegment.has(root.segmentId)) {
+                commentIdsBySegment.set(root.segmentId, getCommentIds(doc, root.segmentId));
+            }
             visibleIds.add(root.id);
         }
     }
@@ -168,7 +185,7 @@ export const DocThreadCommentPanel = () => {
             showComments={Array.from(visibleIds)}
             onTempCommentClose={() => draftService.cancel()}
             formatRef={(comment) => {
-                if (comment.id && !commentIds.has(comment.id) && !isDrawingComment(comment)) {
+                if (comment.id && !commentIdsBySegment.get(comment.segmentId ?? '')?.has(comment.id) && !isDrawingComment(comment)) {
                     return localeService.t<LocaleKey>('docs-thread-comment-ui.panel.textUnavailable');
                 }
                 const anchor = deserializeThreadCommentAnchor(comment.ref);

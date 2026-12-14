@@ -93,7 +93,7 @@ import {
     isReviewHeaderFooterLink,
 } from './review-header-footer';
 import { getReviewNoteResources, noteResourceActions, trackedNoteResource } from './review-notes';
-import { getReviewDrawingLayout } from './review-picture-layout';
+import { isReviewDrawingLayout } from './review-picture-layout';
 import { getTableFormatEdit, rejectTableFormat, reviewCompetingResizes, trackTableFormatEdit } from './review-table';
 import {
     deletedRowRequest,
@@ -122,7 +122,7 @@ export interface IDeletedFragmentRange {
 export type IDocumentReviewSubmission = (
     | { kind: 'decision'; revisionId: string; decision: 'accept' | 'reject'; author: IDocumentRevisionAuthor; date: string; seenRevision?: number; fieldTimezoneOffset?: number; afterDecisions?: string[]; groupRevisionIds?: string[]; preserveCommentAnchors?: string[] }
     | { kind: 'reply'; revisionId: string; messageId: string; parentId?: string; body: IDocumentBody; author: IDocumentRevisionAuthor; date: string }
-    | { kind: 'suggest'; author: IDocumentRevisionAuthor; date: string; revisionIds: string[]; fragmentDelete?: IDeletedFragmentRange; preparation?: 'headerFooter' | 'headerFooterOptions' | 'headerFooterLink' | 'pictureLayout' | 'note' | 'move' | 'deleteRows' | 'wordRunFormat' | 'drawingLayout' }
+    | { kind: 'suggest'; author: IDocumentRevisionAuthor; date: string; revisionIds: string[]; fragmentDelete?: IDeletedFragmentRange; preparation?: 'headerFooter' | 'headerFooterOptions' | 'headerFooterLink' | 'note' | 'move' | 'deleteRows' | 'wordRunFormat' }
 ) & { operationId?: string; fromRevision?: number };
 
 export interface IDocumentReviewReplay {
@@ -287,6 +287,17 @@ export class DocReviewService extends RxDisposable {
 
     getWriteMode(document: DocumentDataModel): DocumentWriteMode {
         return this._writeModes.get(document) ?? 'direct';
+    }
+
+    /** Resolve an implicit write identically for the permission check and the mutation. */
+    getMutationWriteMode(document: DocumentDataModel, segmentId: string, actions: JSONXActions): DocumentWriteMode {
+        const mode = this.getWriteMode(document);
+        // Layout of an existing object has no review decision. It must use Edit on both peers.
+        if (mode === 'suggest' && (actions?.[0] === 'drawings' || actions?.[0] === 'notes') &&
+            isReviewDrawingLayout(document, segmentId, actions)) {
+            return 'direct';
+        }
+        return mode;
     }
 
     setWriteMode(document: DocumentDataModel, mode: DocumentWriteMode): void {
@@ -1159,11 +1170,6 @@ export function buildSuggestedDocumentEdit(document: DocumentDataModel, segmentI
     };
     if (!getDocumentReviewTextEdit(actions, getRichTextEditPath(document, segmentId))) {
         const snapshot = document.getSnapshot();
-        const layout = getReviewDrawingLayout(document, segmentId, actions);
-        if (layout) {
-            submission.preparation = layout;
-            return { actions, submission };
-        }
         const removed = deletedRowRequest(document, segmentId, actions);
         if (removed) {
             submission.preparation = 'deleteRows';
@@ -1343,9 +1349,7 @@ function validatePreparedSuggestion(
     } else if (submission.preparation !== undefined) {
         const valid = submission.preparation === 'headerFooter'
             ? isEmptyHeaderFooterCreation(document.getSnapshot(), segmentId, actions)
-            : submission.preparation === 'headerFooterLink'
-                ? isReviewHeaderFooterLink(document.getSnapshot(), segmentId, actions)
-                : (submission.preparation === 'pictureLayout' || submission.preparation === 'drawingLayout') && submission.preparation === getReviewDrawingLayout(document, segmentId, actions);
+            : submission.preparation === 'headerFooterLink' && isReviewHeaderFooterLink(document.getSnapshot(), segmentId, actions);
         if (!valid || submission.revisionIds.length) throw new Error('Invalid review preparation.');
         return true;
     }

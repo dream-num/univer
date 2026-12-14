@@ -48,8 +48,7 @@ import { DeleteDocumentSectionBreakCommand } from '../../commands/commands/updat
 import { RichTextEditingMutation } from '../../commands/mutations/core-editing.mutation';
 import { DocsRenameMutation } from '../../commands/mutations/docs-rename.mutation';
 import { createDocumentData, createTableDocument, createTestBed } from '../../facade/__tests__/create-test-bed';
-import { registerDocumentReviewCommentLookup } from '../../services/doc-review.service';
-import { isDocCommentDecorationMutation } from '../../services/permission/doc-comment-decoration';
+import { DocReviewService, registerDocumentReviewCommentLookup } from '../../services/doc-review.service';
 import {
     createDocumentPermissionPoint,
     DOCUMENT_UNIT_PERMISSION_ACTIONS,
@@ -312,6 +311,39 @@ describe('DocPermissionController', () => {
 
         expect(document.getEntityPermission('', 'table', 'table-1').canEdit()).toBe(false);
         expect(document.getTextRange(0, 2).setText('Denied')).toBe(false);
+    });
+
+    it('requires direct edit permission for untracked drawing layout in suggest mode', async () => {
+        univer.dispose();
+        const bed = createTestBed(createDrawingDocument());
+        univer = bed.univer;
+        const doc = bed.univerAPI.getActiveDocument()!;
+        const review = bed.get(DocReviewService);
+        vi.spyOn(review, 'supportsAuthoring').mockReturnValue(true);
+        review.setWriteMode(doc.getDocumentDataModel(), 'suggest');
+        await doc.getPermission().setPoint(UnitAction.SuggestChanges, true);
+        await doc.getPermission().setPoint(UnitAction.Edit, false);
+        const rotate = () => bed.get(ICommandService).syncExecuteCommand(RichTextEditingMutation.id, {
+            unitId: doc.getId(),
+            segmentId: '',
+            actions: JSONX.getInstance().replaceOp(['drawings', 'drawing-one', 'docTransform', 'angle'], 0, 15),
+            textRanges: [],
+        });
+        const angle = () => doc.getDocumentDataModel().getSnapshot().drawings?.['drawing-one'].docTransform?.angle;
+        expect(rotate()).toBe(false);
+        expect(angle()).toBe(0);
+        await doc.getPermission().setPoint(UnitAction.Edit, true);
+        expect(rotate()).toBeTruthy();
+        expect(angle()).toBe(15);
+        await doc.getPermission().setPoint(UnitAction.Edit, false);
+        const replay = bed.get(ICommandService).syncExecuteCommand(RichTextEditingMutation.id, {
+            unitId: doc.getId(),
+            trigger: UndoCommand.id,
+            actions: JSONX.getInstance().removeOp(['drawings', 'drawing-one', 'docTransform', 'angle'], 15),
+            textRanges: [],
+        });
+        expect(replay).toBe(false);
+        expect(angle()).toBe(15);
     });
 
     it('enforces Drawing entity permission on direct JSONX transform mutations', async () => {

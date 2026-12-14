@@ -388,8 +388,8 @@ export const RichTextEditingMutation: IMutation<IRichTextEditingMutationParams, 
                 }
                 actions = buildDocumentReviewActions(documentDataModel, segmentId, submission);
             } else {
-                const mode = params.writeMode ?? (accessor.has(DocReviewService)
-                    ? accessor.get(DocReviewService).getWriteMode(documentDataModel)
+                const mode = submission ? 'suggest' : params.writeMode ?? (accessor.has(DocReviewService)
+                    ? accessor.get(DocReviewService).getMutationWriteMode(documentDataModel, segmentId, actions)
                     : 'direct');
                 if (mode === 'suggest') {
                     if (!submission) accessor.get(DocReviewService).requireAuthoring();

@@ -26,6 +26,7 @@ import {
     IUniverInstanceService,
     LocaleService,
     resolveSectionHeaderFooterReference,
+    Tools,
     UniverInstanceType,
 } from '@univerjs/core';
 import { DocSkeletonManagerService, RichTextEditingMutation, SetSectionHeaderFooterLinkCommand } from '@univerjs/docs';
@@ -235,42 +236,62 @@ export function useHeaderFooterOptions(unitId: string) {
         });
     };
 
-    const handleLinkToPreviousChange = async (linked: boolean) => {
+    const getLinkTarget = () => {
         const context = getCurrentSectionContext();
-        if (!context?.sectionId || context.sectionIndex <= 0 || !docDataModel) {
+        if (!context?.sectionId || context.sectionIndex <= 0 || !docDataModel ||
+            univerInstanceService.getUnit(unitId, UniverInstanceType.UNIVER_DOC) !== docDataModel) {
             return;
         }
         const currentEditArea = renderManagerService.getRenderUnitById(unitId)?.with(DocSkeletonManagerService)?.getViewModel()?.getEditArea();
         const kind = currentEditArea === DocumentEditArea.FOOTER ? 'footer' : 'header';
         const currentVariant = getHeaderFooterVariant(context.config, docSelectionRenderService.getSegmentPage(), context.page);
         const key = getSectionHeaderFooterReferenceKey(kind, currentVariant);
-        const segmentId = generateRandomId(6);
+        const currentSegmentId = context.section?.[key];
         const previousSegmentId = resolveSectionHeaderFooterReference(
             docDataModel.getDocumentStyle(),
             context.sections,
             context.sectionIndex - 1,
             key
         ).segmentId;
+        const resources = kind === 'header' ? docDataModel.getSnapshot().headers : docDataModel.getSnapshot().footers;
+        return {
+            sectionId: context.sectionId,
+            previousSectionId: context.sections[context.sectionIndex - 1].sectionId,
+            kind,
+            variant: currentVariant,
+            currentSegmentId,
+            previousSegmentId,
+            current: currentSegmentId ? resources?.[currentSegmentId] : undefined,
+            previous: previousSegmentId ? resources?.[previousSegmentId] : undefined,
+        };
+    };
+
+    const handleLinkToPreviousChange = async (linked: boolean) => {
+        const target = getLinkTarget();
+        if (!target) return;
         if (linked) {
+            // The dialog only authorizes replacing the stories that were shown when it opened.
+            const pending = Tools.deepClone(target);
             const confirmed = await confirmService.confirm({
                 id: 'doc.confirm.link-header-footer',
                 title: { title: localeService.t<LocaleKey>('docs-ui.headerFooter.linkToPrevious') },
                 children: { title: localeService.t<LocaleKey>('docs-ui.headerFooter.confirmLinkToPrevious') },
             });
-            if (!confirmed) return;
+            if (!confirmed || !Tools.diffValue(pending, getLinkTarget())) return;
         }
+        const segmentId = generateRandomId(6);
         const success = await commandService.executeCommand(SetSectionHeaderFooterLinkCommand.id, {
             unitId,
-            sectionId: context.sectionId,
-            kind,
-            variant: currentVariant,
+            sectionId: target.sectionId,
+            kind: target.kind,
+            variant: target.variant,
             linkedToPrevious: linked,
             ...(linked ? {} : { segmentId }),
         });
         if (!success) {
             return;
         }
-        docSelectionRenderService.setSegment(linked ? previousSegmentId ?? '' : segmentId);
+        docSelectionRenderService.setSegment(linked ? target.previousSegmentId ?? '' : segmentId);
         layoutService.focus();
     };
 

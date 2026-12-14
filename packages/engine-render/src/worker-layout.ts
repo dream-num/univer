@@ -61,6 +61,7 @@ import {
     getReferenceLayoutInvalidation,
 } from './components/docs/layout/reference-layout-projection';
 import {
+    getDecorationLayoutChange,
     getReviewDisplayOffset,
     getReviewEditAnchor,
     projectDocumentRevisionSnapshot,
@@ -228,35 +229,14 @@ export class DocumentLayoutSession extends Disposable {
     }
 
     private _includeDecorationChanges(options: IDocumentLayoutSessionStartOptions): IDocumentLayoutSessionStartOptions {
-        const before = this._completedDecorations;
-        const after = options.decorationPresentations;
-        if (options.reason !== 'edit' || (!before?.length && !after?.length)) return options;
-        const previous = new Map(before?.map((item) => [item.id, item]));
-        const changed = new Set<string>();
-        for (const item of after ?? []) {
-            const old = previous.get(item.id);
-            previous.delete(item.id);
-            if (old && old.segmentId === item.segmentId && old.active === item.active && old.show === item.show) continue;
-            if (old?.segmentId || item.segmentId) return { ...options, anchor: 0, invalidation: undefined };
-            changed.add(item.id);
-        }
-        for (const item of previous.values()) {
-            if (item.segmentId) return { ...options, anchor: 0, invalidation: undefined };
-            changed.add(item.id);
-        }
-        if (!changed.size) return options;
-        const edit = options.invalidation;
-        if (!edit) return { ...options, anchor: 0 };
-        // Presentation ranges are already projected. Expand both ends by the
-        // same suffix so the incremental layout retains the actual edit delta.
-        let { oldStart, newEnd } = edit;
-        for (const decoration of this._viewModel.getSnapshot().body?.customDecorations ?? []) {
-            if (!changed.has(decoration.id)) continue;
-            oldStart = Math.min(oldStart, decoration.startIndex);
-            newEnd = Math.max(newEnd, decoration.endIndex + 1);
-        }
-        const invalidation = { ...edit, oldStart, newEnd, oldEnd: edit.oldEnd + (newEnd - edit.newEnd) };
-        return { ...options, anchor: oldStart, invalidation };
+        if (options.reason !== 'edit') return options;
+        const change = getDecorationLayoutChange(
+            this._viewModel.getSnapshot().body,
+            this._completedDecorations,
+            options.decorationPresentations,
+            options.invalidation
+        );
+        return change ? { ...options, ...change } : options;
     }
 
     private _setDecorationPresentations(entries: IDocumentLayoutSessionStartOptions['decorationPresentations']): void {

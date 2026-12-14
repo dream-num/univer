@@ -94,6 +94,27 @@ describe('SheetsTableThemeController', () => {
         expect(service.getAppliedRangeThemeStyle({ unitId: 'book', subUnitId: 'sheet', range })).toBe('table-default-1');
     });
 
+    it('keeps the overlapping range fill when switching the table theme', () => {
+        const model = univer.__getInjector().get(SheetRangeThemeModel);
+        const range = { startRow: 0, endRow: 5, startColumn: 0, endColumn: 1 };
+        const tableId = manager.addTable('book', 'sheet', 'Orders', range, ['Name', 'Amount']);
+        const fill = '#aabbcc';
+        const theme = new RangeThemeStyle('highlight', { wholeStyle: { bg: { rgb: fill } } });
+        model.registerRangeThemeStyle('book', theme);
+        model.registerRangeThemeRule(theme.getName(), {
+            unitId: 'book',
+            subUnitId: 'sheet',
+            range: { ...range, startRow: 2, endRow: 4 },
+        });
+        const sheet = workbook.getActiveSheet();
+        const headerFill = sheet.getComposedCellStyle(0, 0).bg?.rgb;
+        manager.setTableByConfig('book', tableId, { theme: 'table-default-1' });
+        expect(sheet.getComposedCellStyle(2, 0).bg?.rgb).toBe(fill);
+        const switchedFill = sheet.getComposedCellStyle(0, 0).bg?.rgb;
+        expect(switchedFill).toBeDefined();
+        expect(switchedFill).not.toBe(headerFill);
+    });
+
     it('reuses sheet row visibility across repeated table theme switches while still invalidating on hidden rows and deleting on table removal', () => {
         const injector = univer.__getInjector();
         const commands = injector.get(ICommandService);
@@ -149,8 +170,8 @@ describe('SheetsTableThemeController', () => {
         expect(model.getCellStyle('book', 'sheet', 1, 0)?.bg?.rgb).toBe('#555555');
         expect(model.getCellStyle('book', 'sheet', 2, 0)?.bd?.b).toBeDefined();
         expect(model.getCellStyle('book', 'sheet', 3, 0)?.bd?.b).toBeUndefined();
-        expect(scanVisibility).toHaveBeenCalledTimes(1);
-        expect(getRowVisible).toHaveBeenCalledTimes(rowCount);
+        expect(scanVisibility).not.toHaveBeenCalled();
+        expect(getRowVisible).toHaveBeenCalledExactlyOnceWith(3);
 
         // Truly deleting the sole table cleans up cached visibility, so a later table re-scans current state.
         getRowVisible.mockClear();

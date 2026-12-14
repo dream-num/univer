@@ -233,6 +233,32 @@ describe('test controller of sheets filter', () => {
         expect(sheet.getRowFiltered(5)).toBe(true);
     });
 
+    it.each([true, false])('filters by the published stripe colors with an intervening style read: %s', (readStyle) => {
+        const target = { unitId: 'test', subUnitId: 'sheet1' };
+        const sheet = instanceService.getUnit<Workbook>(target.unitId)!.getSheetBySheetId(target.subUnitId)!;
+        const range = { startRow: 0, endRow: 4, startColumn: 0, endColumn: 1 };
+        get(SheetRangeThemeModel).registerRangeThemeRule('default', { ...target, range });
+        const fill = sheet.getComposedCellStyle(1, 0).bg!.rgb!;
+        expect(commandService.syncExecuteCommand(SetSheetsFilterRangeMutation.id, { ...target, range })).toBe(true);
+        expect(commandService.syncExecuteCommand(SetSheetsFilterCriteriaMutation.id, {
+            ...target,
+            col: 0,
+            criteria: { colId: 0, filters: { filters: ['A3', 'A', 'H'] } },
+        })).toBe(true);
+        expect(sheet.isRowFiltered(1)).toBe(true);
+        if (readStyle) {
+            expect(sheet.getComposedCellStyle(2, 0).bg?.rgb).toBe(fill);
+        }
+
+        expect(commandService.syncExecuteCommand(SetSheetsFilterCriteriaMutation.id, {
+            ...target,
+            col: 0,
+            criteria: { colId: 0, colorFilters: { cellFillColors: [fill] } },
+        })).toBe(true);
+        const model = sheetsFilterService.getFilterModel(target.unitId, target.subUnitId)!;
+        expect(model.serialize().cachedFilteredOut).toEqual([3]);
+    });
+
     it('updates a background sheet’s stripe parity and last row border when its filter is changed or removed', () => {
         const headless = new Univer();
         try {

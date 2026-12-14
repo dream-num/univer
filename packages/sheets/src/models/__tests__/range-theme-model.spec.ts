@@ -15,14 +15,25 @@
  */
 
 import type { Injector, IRange, Univer, Workbook } from '@univerjs/core';
-import { BooleanNumber, ICommandService, IUniverInstanceService, Tools, UniverInstanceType } from '@univerjs/core';
+import {
+    BooleanNumber,
+    ICommandService,
+    IUniverInstanceService,
+    Tools,
+    UndoCommand,
+    UniverInstanceType,
+} from '@univerjs/core';
 import { ISheetRowFilteredService } from '@univerjs/engine-formula';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { SetRowDataCommand } from '../../commands/commands/set-row-data.command';
 import { MoveRowsMutation } from '../../commands/mutations/move-rows-cols.mutation';
 import { SetRowDataMutation } from '../../commands/mutations/set-row-data.mutation';
 import { SetRowHiddenMutation } from '../../commands/mutations/set-row-visible.mutation';
 import { SetWorksheetRowCountMutation } from '../../commands/mutations/set-worksheet-row-count.mutation';
-import { SetWorksheetRowIsAutoHeightMutation } from '../../commands/mutations/set-worksheet-row-height.mutation';
+import {
+    SetWorksheetRowAutoHeightMutation,
+    SetWorksheetRowIsAutoHeightMutation,
+} from '../../commands/mutations/set-worksheet-row-height.mutation';
 import { ZebraCrossingCacheController } from '../../controllers/zebar-crossing.controller';
 import { createTestBase, TEST_WORKBOOK_DATA_DEMO } from '../../services/__tests__/util';
 import { INTERCEPTOR_POINT } from '../../services/sheet-interceptor/interceptor-const';
@@ -196,7 +207,7 @@ describe('SheetRangeThemeModel', () => {
             expect(refreshStripes).toHaveBeenCalledTimes(ruleCount);
             expect(model.getCellStyle(unitId, subUnitId, 2, 0)?.bg?.rgb).toBe(firstStripe);
             expect(model.getCellStyle(unitId, subUnitId, rowsPerRule + 2, 0)?.bg?.rgb).toBe(secondStripe);
-            expect(getRowVisible).toHaveBeenCalledTimes(2 * rowCount);
+            expect(getRowVisible).toHaveBeenCalledTimes(rowCount + 1);
         } finally {
             refreshStripes.mockRestore();
         }
@@ -289,6 +300,11 @@ describe('SheetRangeThemeModel', () => {
         const reentrantUnitId = reentrantBook.getUnitId();
         const worksheet = reentrantBook.getSheetBySheetId('sheet1')!;
 
+        const commands = get(ICommandService);
+        commands.registerCommand(SetRowDataMutation);
+        get(ZebraCrossingCacheController);
+        const target = { unitId: reentrantUnitId, subUnitId: 'sheet1' };
+        let hidePreviousRow = false;
         let hiddenToken = 'hide-1';
         let reentrantReads = 0;
         const disposable = interceptorService.intercept(INTERCEPTOR_POINT.ROW_FILTERED, {
@@ -298,6 +314,13 @@ describe('SheetRangeThemeModel', () => {
                 }
                 if (row <= 3) {
                     reentrantReads++;
+                }
+                if (hidePreviousRow && row === 2) {
+                    hidePreviousRow = false;
+                    commands.syncExecuteCommand(SetRowDataMutation.id, {
+                        ...target,
+                        rowData: { 1: { hd: BooleanNumber.TRUE } },
+                    });
                 }
                 return next(filtered || worksheet.getCell(row, 0)?.v === hiddenToken);
             },
@@ -335,6 +358,15 @@ describe('SheetRangeThemeModel', () => {
                 expect(model.getCellStyle(reentrantUnitId, 'sheet1', 2, 0)?.bd?.b).toBeDefined();
                 expect(model.getCellStyle(reentrantUnitId, 'sheet1', 3, 0)?.bd?.b).toBeUndefined();
             }
+
+            // Row 3 is filtered. Checking row 2 hides the already checked row 1, leaving only row 0.
+            hidePreviousRow = true;
+            expect(commands.syncExecuteCommand(SetRowDataMutation.id, {
+                ...target,
+                rowData: { 1: { h: 23 }, 2: { h: 0 } },
+            })).toBe(true);
+            expect(model.getCellStyle(reentrantUnitId, 'sheet1', 0, 0)?.bd?.b).toBeDefined();
+            expect(model.getCellStyle(reentrantUnitId, 'sheet1', 1, 0)?.bd?.b).toBeUndefined();
         } finally {
             disposable.dispose();
         }
@@ -438,25 +470,26 @@ describe('SheetRangeThemeModel', () => {
             expect(getRowVisible).not.toHaveBeenCalled();
             expect(refreshStripes).not.toHaveBeenCalled();
 
-            // First read after hiding a row scans visibility once and rebuilds only the accessed 21-row rule.
+            // First read after hiding a row checks just the changed row and rebuilds only the accessed 21-row rule.
             expect(model.getCellStyle(unitId, subUnitId, 2, 0)?.bg?.rgb).toBe(firstStripe);
-            expect(getRowVisible).toHaveBeenCalledTimes(rowCount);
+            expect(getRowVisible).toHaveBeenCalledExactlyOnceWith(1);
             expect(refreshStripes).toHaveBeenCalledTimes(1);
             expect(refreshStripes.mock.calls[0][0]).toEqual(visibleRange);
 
             // Reading a previously untouched rule reuses visibility and initializes only that rule.
             expect(model.getCellStyle(unitId, subUnitId, 2, 1)?.bg?.rgb).toBe(firstStripe);
-            expect(getRowVisible).toHaveBeenCalledTimes(rowCount);
+            expect(getRowVisible).toHaveBeenCalledExactlyOnceWith(1);
             expect(refreshStripes).toHaveBeenCalledTimes(2);
         } finally {
             refreshStripes.mockRestore();
         }
     });
 
-    it('invalidates visibility cache on MoveRowsMutation and visibility-changing SetRowDataMutation, but not style-only SetRowDataMutation', () => {
+    it('updates the last border after moves and row changes without rebuilding stripes for style edits or undo', async () => {
         const worksheet = get(IUniverInstanceService).getUnit<Workbook>(unitId)!.getSheetBySheetId(subUnitId)!;
         const commands = get(ICommandService);
         commands.registerCommand(MoveRowsMutation);
+        commands.registerCommand(SetRowDataCommand);
         commands.registerCommand(SetRowHiddenMutation);
         commands.registerCommand(SetRowDataMutation);
         get(ZebraCrossingCacheController);
@@ -489,22 +522,104 @@ describe('SheetRangeThemeModel', () => {
         expect(model.getCellStyle(unitId, subUnitId, 6, 0)?.bd?.b).toBeUndefined();
 
         const getRowVisible = vi.spyOn(worksheet, 'getRowVisible');
-        expect(commands.syncExecuteCommand(SetRowDataMutation.id, {
-            unitId,
-            subUnitId,
-            rowData: { 3: { s: 'row-style-only' } },
-        })).toBe(true);
-        expect(model.getCellStyle(unitId, subUnitId, 5, 0)?.bd?.b).toBeDefined();
-        expect(getRowVisible).not.toHaveBeenCalled();
+        const refreshStripes = vi.spyOn(ZebraCrossingCache.prototype, 'refresh');
+        try {
+            expect(commands.syncExecuteCommand(SetRowDataCommand.id, {
+                unitId,
+                subUnitId,
+                rowData: { 3: { s: 'row-style-only' } },
+            })).toBe(true);
+            expect(model.getCellStyle(unitId, subUnitId, 5, 0)?.bd?.b).toBeDefined();
+            expect(getRowVisible).not.toHaveBeenCalled();
+
+            expect(await commands.executeCommand(UndoCommand.id)).toBe(true);
+            expect(worksheet.getRowManager().getRow(3)).toBeUndefined();
+            expect(model.getCellStyle(unitId, subUnitId, 5, 0)?.bd?.b).toBeDefined();
+            expect(getRowVisible).toHaveBeenCalledExactlyOnceWith(3);
+            expect(refreshStripes).not.toHaveBeenCalled();
+        } finally {
+            refreshStripes.mockRestore();
+        }
 
         expect(commands.syncExecuteCommand(SetRowDataMutation.id, {
             unitId,
             subUnitId,
-            rowData: { 5: { hd: BooleanNumber.TRUE } },
+            rowData: { 3: { s: 'row-style-only' }, 5: { hd: BooleanNumber.TRUE } },
         })).toBe(true);
+        getRowVisible.mockClear();
         expect(model.getCellStyle(unitId, subUnitId, 4, 0)?.bd?.b).toBeDefined();
         expect(model.getCellStyle(unitId, subUnitId, 5, 0)?.bd?.b).toBeUndefined();
-        expect(getRowVisible).toHaveBeenCalled();
+        expect(getRowVisible).toHaveBeenCalledExactlyOnceWith(5);
+        expect(commands.syncExecuteCommand(SetRowDataMutation.id, {
+            unitId,
+            subUnitId,
+            rowData: { 5: null },
+        })).toBe(true);
+        expect(model.getCellStyle(unitId, subUnitId, 5, 0)?.bd?.b).toBeDefined();
+    });
+
+    it('defers one full scan when many pending row edits accumulate before the next theme read', () => {
+        const worksheet = get(IUniverInstanceService).getUnit<Workbook>(unitId)!.getSheetBySheetId(subUnitId)!;
+        const commands = get(ICommandService);
+        commands.registerCommand(SetRowHiddenMutation);
+        get(ZebraCrossingCacheController);
+        const target = { unitId, subUnitId };
+        const rowCount = 10_000;
+        worksheet.setRowCount(rowCount);
+        const range = { startRow: 0, endRow: rowCount - 1, startColumn: 0, endColumn: 1 };
+        model.registerRangeThemeRule('default-last-row', { ...target, range });
+        const border = (row: number) => model.getCellStyle(unitId, subUnitId, row, 0)?.bd?.t;
+        expect(border(rowCount - 1)).toBeDefined();
+        const getRowVisible = vi.spyOn(worksheet, 'getRowVisible');
+        for (const startRow of [4000, 7000]) {
+            expect(commands.syncExecuteCommand(SetRowHiddenMutation.id, {
+                ...target,
+                ranges: [{ ...range, startRow, endRow: startRow + 2999 }],
+            })).toBe(true);
+        }
+        expect(getRowVisible).not.toHaveBeenCalled();
+        expect(border(3999)).toBeDefined();
+        expect(border(rowCount - 1)).toBeUndefined();
+        expect(getRowVisible).toHaveBeenCalledTimes(rowCount);
+    });
+
+    it.each([SetWorksheetRowAutoHeightMutation.id, SetRowDataMutation.id])('moves the last visible border when %s changes the measured height', (id) => {
+        const commands = get(ICommandService);
+        commands.registerCommand(SetWorksheetRowAutoHeightMutation);
+        commands.registerCommand(SetRowDataMutation);
+        get(ZebraCrossingCacheController);
+        const target = { unitId, subUnitId };
+        const range = { startRow: 0, endRow: 5, startColumn: 0, endColumn: 1 };
+        model.registerRangeThemeRule('default-last-row', { ...target, range });
+        expect(commands.syncExecuteCommand(SetRowDataMutation.id, {
+            ...target,
+            rowData: { 5: { ia: BooleanNumber.TRUE, h: 0, ah: 0 } },
+        })).toBe(true);
+        const border = (row: number) => model.getCellStyle(unitId, subUnitId, row, 0)?.bd?.t;
+        expect(border(4)).toBeDefined();
+
+        const setMeasuredHeight = (autoHeight: number) => {
+            const params = id === SetWorksheetRowAutoHeightMutation.id
+                ? { ...target, rowsAutoHeightInfo: [{ row: 5, autoHeight }] }
+                : { ...target, rowData: { 5: { ah: autoHeight } } };
+            expect(commands.syncExecuteCommand(id, params)).toBe(true);
+        };
+        setMeasuredHeight(23);
+        expect(border(5)).toBeDefined();
+        expect(border(4)).toBeUndefined();
+
+        const refreshStripes = vi.spyOn(ZebraCrossingCache.prototype, 'refresh');
+        try {
+            setMeasuredHeight(30);
+            expect(border(5)).toBeDefined();
+            expect(refreshStripes).not.toHaveBeenCalled();
+        } finally {
+            refreshStripes.mockRestore();
+        }
+
+        setMeasuredHeight(0);
+        expect(border(4)).toBeDefined();
+        expect(border(5)).toBeUndefined();
     });
 
     it('invalidates visibility cache on SetWorksheetRowIsAutoHeightMutation and SetWorksheetRowCountMutation', () => {

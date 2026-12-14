@@ -25,10 +25,11 @@ import type { IWorkbookData, Univer } from '@univerjs/core';
 import type { FUniver } from '@univerjs/core/facade';
 import type { IPreset } from '@univerjs/presets';
 import { imporFile, tambalXlsx } from '@sidik/xlsx-import';
-import { LocaleType } from '@univerjs/core';
+import { IContextService, LocaleType } from '@univerjs/core';
 import { CalculationMode, UniverSheetsCorePreset } from '@univerjs/preset-sheets-core';
 import { UniverSheetsFindReplacePreset } from '@univerjs/preset-sheets-find-replace';
 import { createUniver } from '@univerjs/presets';
+import { DISABLE_AUTO_FOCUS_KEY } from '@univerjs/ui';
 import type { LoadExampleLocale } from '../mount-example';
 import type { IWorkbenchMountOptions } from '../workbench-settings';
 import type { IStudioClient } from './api/client';
@@ -51,7 +52,9 @@ import { bacaKesehatan, bacaKesehatanLengkap } from './api/kesehatan';
 import { alamatApi, VERSI_KLIEN } from './api/konfigurasi';
 import { bolehBagian, cariBagian } from './bagian';
 import { rumusUntukExcel, siapkanUnduhan } from './ekspor-xlsx';
+import { pasangKetukGanda } from './ketuk-ganda';
 import { muatMasterSunting } from './master-loader';
+import { mulaiPantauFokus } from './pantau-fokus';
 import { daftarkanPenjagaPerubahan } from './pembaruan-versi';
 import { bacaPetaProteksi, bukaProteksi } from './proteksi-lembar';
 import { bersihkanSandi, bolehSimpanVersi, galatAlasan, hitungPerubahan, pesanGalatSimpan, ringkasPerubahan, susunOpsiImpor, TEKS_SIMPAN_BERHASIL, teksDaftarPerubahan } from './simpan-versi-logika';
@@ -59,13 +62,11 @@ import { createAcuan } from './ui/acuan';
 import { cobaKirim } from './ui/aksi-akun';
 import { createAkunMenunggu } from './ui/akun-menunggu';
 import { createBeranda } from './ui/beranda';
-import { mulaiPantauFokus } from './pantau-fokus';
 import { createCangkang } from './ui/cangkang';
 import { createDaftarWorkbook } from './ui/daftar-workbook';
 import { bukaDialogIsian } from './ui/dialog-isian';
 import { createDialogSesi } from './ui/dialog-sesi';
 import { createFitur } from './ui/fitur';
-import { createRumus } from './ui/rumus';
 import { createFormulir } from './ui/formulir';
 import { createImpor, JUDUL_IMPOR } from './ui/impor';
 import { createKelola } from './ui/kelola';
@@ -76,6 +77,7 @@ import { createPengaturan } from './ui/pengaturan';
 import { createPengesahan } from './ui/pengesahan';
 import { createPengguna } from './ui/pengguna';
 import { createRiwayat } from './ui/riwayat';
+import { createRumus } from './ui/rumus';
 import { createSesiSertifikat } from './ui/sesi-sertifikat';
 import { createStandarAlat } from './ui/standar-alat';
 import { pasangTelusurSel } from './ui/telusur-sel';
@@ -689,7 +691,33 @@ export function createRuangKerja(opsi: IRuangKerjaOpsi): IRuangKerja {
             ],
         });
         applyWorkbenchUIChrome(api, uiChrome);
+        univer.onDispose(pasangKetukSentuh(host, univer, api));
         return { univer, api };
+    }
+
+    /** Touch: tap and drag only select, a double tap opens the keyboard (see ketuk-ganda.ts). Mouse is untouched. */
+    function pasangKetukSentuh(host: HTMLElement, univer: Univer, api: FUniver): () => void {
+        const konteks = univer.__getInjector().get(IContextService);
+        // The sheets UI facade methods are read at call time, never assumed.
+        const fasad = api as unknown as {
+            getActiveWorkbook: () => { startEditing?: () => boolean } | null;
+            addEvent?: (nama: string, panggil: () => void) => { dispose: () => void };
+            Event?: { SheetEditEnded?: string };
+        };
+        return pasangKetukGanda({
+            host,
+            setTanpaFokusOtomatis: (nilai) => konteks.setContextValue(DISABLE_AUTO_FOCUS_KEY, nilai),
+            mulaiEdit: () => {
+                fasad.getActiveWorkbook()?.startEditing?.();
+            },
+            layarSentuh: () => typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches,
+            dalamEditor: (target) => target instanceof Element && target.closest('[data-u-comp="editor"]') !== null,
+            saatEditSelesai: (panggil) => {
+                const nama = fasad.Event?.SheetEditEnded;
+                const langganan = nama === undefined ? undefined : fasad.addEvent?.(nama, panggil);
+                return () => langganan?.dispose();
+            },
+        });
     }
 
     /** Creates Univer the first time a sheet needs it, once the stage is visible and has its size. */

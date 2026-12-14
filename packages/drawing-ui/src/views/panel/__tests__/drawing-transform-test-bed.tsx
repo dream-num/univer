@@ -15,10 +15,23 @@
  */
 
 import type { IDrawingParam } from '@univerjs/core';
-import { DrawingTypeEnum, LocaleService, LocaleType, Univer } from '@univerjs/core';
+import type { ComponentType } from 'react';
+import type { Root } from 'react-dom/client';
+import {
+    DrawingTypeEnum,
+    FOCUSING_PANEL_EDITOR,
+    IContextService,
+    LocaleService,
+    LocaleType,
+    Univer,
+} from '@univerjs/core';
 import { DrawingManagerService, IDrawingManagerService } from '@univerjs/drawing';
 import { IRenderManagerService } from '@univerjs/engine-render';
+import { RediContext } from '@univerjs/ui';
+import { act, Fragment, StrictMode, useLayoutEffect } from 'react';
 import { Subject } from 'rxjs';
+import { expect } from 'vitest';
+import type { IDrawingTransformProps } from '../DrawingTransform';
 import locale from '../../../locale/en-US';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -125,4 +138,56 @@ export function createDrawingTransformTestBed() {
         drawingManagerService: injector.get(IDrawingManagerService) as DrawingManagerService,
         renderManagerService: injector.get(IRenderManagerService) as unknown as TestRenderManagerService,
     };
+}
+
+interface ITransformHostProps {
+    Panel: ComponentType<IDrawingTransformProps>;
+    drawing: IDrawingParam;
+    container: HTMLElement;
+    panelKey: string;
+}
+
+function TransformHost({ Panel, drawing, container, panelKey }: ITransformHostProps) {
+    useLayoutEffect(() => {
+        getNumberInput(container, 0).focus();
+    }, [container, panelKey]);
+
+    return <Panel key={panelKey} transformShow drawings={[drawing]} />;
+}
+
+export function expectWidthFocusHandoff(
+    Panel: ComponentType<IDrawingTransformProps>,
+    univer: Univer,
+    root: Root,
+    container: HTMLElement,
+    strict: boolean
+) {
+    const injector = univer.__getInjector();
+    const contextService = injector.get(IContextService);
+    const drawing = createDrawing('image-focus');
+    const Mode = strict ? StrictMode : Fragment;
+    const renderPanel = (panelKey: string) => {
+        act(() => {
+            root.render(
+                <Mode>
+                    <RediContext.Provider value={{ injector }}>
+                        <TransformHost Panel={Panel} drawing={drawing} container={container} panelKey={panelKey} />
+                    </RediContext.Provider>
+                </Mode>
+            );
+        });
+        return getNumberInput(container, 0);
+    };
+
+    const original = renderPanel('original');
+    expect(document.activeElement).toBe(original);
+    expect(contextService.getContextValue(FOCUSING_PANEL_EDITOR)).toBe(true);
+
+    const replacement = renderPanel('replacement');
+    expect(replacement).not.toBe(original);
+    expect(document.activeElement).toBe(replacement);
+    expect(contextService.getContextValue(FOCUSING_PANEL_EDITOR)).toBe(true);
+
+    act(() => replacement.blur());
+    expect(contextService.getContextValue(FOCUSING_PANEL_EDITOR)).toBe(false);
 }

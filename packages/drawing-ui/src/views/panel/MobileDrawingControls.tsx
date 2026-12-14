@@ -16,22 +16,34 @@
 
 import type { IDrawingParam, Nullable } from '@univerjs/core';
 import type { IChangeObserverConfig, Scene } from '@univerjs/engine-render';
-import type { ComponentProps, FocusEvent } from 'react';
-import { debounce, DrawingTypeEnum, FOCUSING_PANEL_EDITOR, ICommandService, IContextService, LocaleService } from '@univerjs/core';
+import type { ComponentProps } from 'react';
+import {
+    debounce,
+    DrawingTypeEnum,
+    ICommandService,
+    LocaleService,
+} from '@univerjs/core';
 import { Button, Checkbox, clsx, InputNumber, MobileSelect } from '@univerjs/design';
 import { IDrawingManagerService } from '@univerjs/drawing';
 import { IRenderManagerService } from '@univerjs/engine-render';
 import { IconManager, useDependency, useObservable } from '@univerjs/ui';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { filter, map, merge } from 'rxjs';
 import type { LocaleKey } from '../../locale/types';
 import { AlignType, SetDrawingAlignOperation } from '../../commands/operations/drawing-align.operation';
-import { CancelDrawingGroupOperation, SetDrawingGroupOperation } from '../../commands/operations/drawing-group.operation';
+import {
+    CancelDrawingGroupOperation,
+    SetDrawingGroupOperation,
+} from '../../commands/operations/drawing-group.operation';
 import { MIN_DRAWING_HEIGHT_LIMIT, MIN_DRAWING_WIDTH_LIMIT, RANGE_DRAWING_ROTATION_LIMIT } from '../../utils/config';
 import { getUpdateParams } from '../../utils/get-update-params';
 import { resolveDrawingUIRotateEnabled } from '../../utils/rotate-enabled';
-import { createDrawingTransformRotationChangeHandler, isDrawingTransformRotationDisabled } from './drawing-transform-rotation';
+import {
+    createDrawingTransformRotationChangeHandler,
+    isDrawingTransformRotationDisabled,
+} from './drawing-transform-rotation';
 import { useDrawingLockRatio } from './use-drawing-lock-ratio';
+import { useDrawingTransformFocus } from './use-drawing-transform-focus';
 
 const INPUT_DEBOUNCE_TIME = 300;
 
@@ -91,7 +103,6 @@ export function MobileDrawingTransform(props: IMobileDrawingTransformProps) {
 
 function MobileDrawingTransformContent(props: IMobileDrawingTransformProps) {
     const localeService = useDependency(LocaleService);
-    const contextService = useDependency(IContextService);
     const drawingManagerService = useDependency(IDrawingManagerService);
     const renderManagerService = useDependency(IRenderManagerService);
     const { drawings, transformShow } = props;
@@ -114,7 +125,7 @@ function MobileDrawingTransformContent(props: IMobileDrawingTransformProps) {
     const [yPosition, setYPosition] = useState(originY);
     const [rotation, setRotation] = useState(originRotation);
     const { lockRatio, handleLockRatioChange } = useDrawingLockRatio(drawingParam);
-    const ownsPanelEditorFocusRef = useRef(false);
+    const focusHandlers = useDrawingTransformFocus(transformShow);
     const rotateEnabled = resolveDrawingUIRotateEnabled(drawingParam, {
         getChildren: (drawing) => drawingManagerService.getDrawingsByGroup(drawing),
     });
@@ -187,21 +198,6 @@ function MobileDrawingTransformContent(props: IMobileDrawingTransformProps) {
 
         return () => subscriptions.forEach((subscription) => subscription.unsubscribe());
     }, []);
-
-    const releasePanelEditorFocus = useCallback(() => {
-        if (ownsPanelEditorFocusRef.current) {
-            ownsPanelEditorFocusRef.current = false;
-            contextService.setContextValue(FOCUSING_PANEL_EDITOR, false);
-        }
-    }, [contextService]);
-
-    useEffect(() => {
-        if (!transformShow) {
-            releasePanelEditorFocus();
-        }
-    }, [releasePanelEditorFocus, transformShow]);
-
-    useEffect(() => releasePanelEditorFocus, [releasePanelEditorFocus]);
 
     const notifyTransformChange = (updateParam: IDrawingParam) => {
         drawingManagerService.featurePluginUpdateNotification([updateParam]);
@@ -278,25 +274,12 @@ function MobileDrawingTransformContent(props: IMobileDrawingTransformProps) {
         notifyChange: () => transformer.refreshControls().changeNotification(),
     });
 
-    const handlePanelFocus = () => {
-        ownsPanelEditorFocusRef.current = true;
-        contextService.setContextValue(FOCUSING_PANEL_EDITOR, true);
-    };
-
-    const handlePanelBlur = (event: FocusEvent<HTMLDivElement>) => {
-        const nextTarget = event.relatedTarget;
-        if (!(nextTarget instanceof Node) || !event.currentTarget.contains(nextTarget)) {
-            releasePanelEditorFocus();
-        }
-    };
-
     return (
         <div
             className={clsx('univer-grid univer-gap-2 univer-py-2 univer-text-gray-400', {
                 'univer-hidden': !transformShow,
             })}
-            onFocusCapture={handlePanelFocus}
-            onBlurCapture={handlePanelBlur}
+            {...focusHandlers}
         >
             <header
                 className="

@@ -27,6 +27,7 @@ import { DrawingTransform } from '../DrawingTransform';
 import {
     createDrawing,
     createDrawingTransformTestBed,
+    expectWidthFocusHandoff,
     getNumberInput,
     subUnitId,
     unitId,
@@ -418,5 +419,12 @@ describe('DrawingTransform behavior', () => {
         });
         root = undefined;
         expect(contextService.getContextValue(FOCUSING_PANEL_EDITOR)).toBe(true);
+    });
+
+    it.each([false, true])('protects the drawing until the new width field blurs (StrictMode %s)', (strict) => {
+        container = document.createElement('div');
+        document.body.appendChild(container);
+        root = createRoot(container);
+        expectWidthFocusHandoff(DrawingTransform, univer, root, container, strict);
     });
 });

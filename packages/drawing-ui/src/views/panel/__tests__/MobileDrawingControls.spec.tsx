@@ -20,14 +20,26 @@ import { FOCUSING_PANEL_EDITOR, IContextService } from '@univerjs/core';
 import { RediContext } from '@univerjs/ui';
 import { act } from 'react';
 import { createRoot } from 'react-dom/client';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { MobileDrawingTransform } from '../MobileDrawingControls';
-import { createDrawing, createDrawingTransformTestBed, getNumberInput } from './drawing-transform-test-bed';
+import {
+    createDrawing,
+    createDrawingTransformTestBed,
+    expectWidthFocusHandoff,
+    getNumberInput,
+} from './drawing-transform-test-bed';
 
 describe('MobileDrawingTransform', () => {
     let univer: Univer;
     let root: Root;
     let container: HTMLDivElement;
+
+    beforeEach(() => {
+        univer = createDrawingTransformTestBed().univer;
+        container = document.createElement('div');
+        document.body.appendChild(container);
+        root = createRoot(container);
+    });
 
     afterEach(() => {
         act(() => root.unmount());
@@ -36,13 +48,9 @@ describe('MobileDrawingTransform', () => {
     });
 
     it('releases panel editor focus when the transform panel is hidden', () => {
-        univer = createDrawingTransformTestBed().univer;
         const drawing = createDrawing('mobile-image-focus');
         const injector = univer.__getInjector();
         const contextService = injector.get(IContextService);
-        container = document.createElement('div');
-        document.body.appendChild(container);
-        root = createRoot(container);
 
         act(() => {
             root.render(
@@ -65,5 +73,9 @@ describe('MobileDrawingTransform', () => {
             );
         });
         expect(contextService.getContextValue(FOCUSING_PANEL_EDITOR)).toBe(false);
+    });
+
+    it.each([false, true])('protects the drawing until the new width field blurs (StrictMode %s)', (strict) => {
+        expectWidthFocusHandoff(MobileDrawingTransform, univer, root, container, strict);
     });
 });

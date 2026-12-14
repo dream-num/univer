@@ -172,6 +172,50 @@ function resolveReviewedRowCells(row: ITable['tableRows'][number], columns: ITab
     });
 }
 
+function hasMergePlaceholders(table: ITable, start: number, end: number, column: number, width: number): boolean {
+    if (!Number.isSafeInteger(width) || width < 1 || column + width > table.tableColumns.length) return false;
+    for (let index = start; index < end; index++) {
+        const cells = table.tableRows[index].tableCells;
+        if (cells.length !== table.tableColumns.length) return false;
+        for (let x = column; x < column + width; x++) {
+            if (index === start && column === x) continue;
+            if (cells[x].rowSpan !== 0 || cells[x].columnSpan !== 0) return false;
+        }
+    }
+    return true;
+}
+
+/**
+ * Project whole-row decisions without editing the source table. If a native
+ * merge loses its first row, promote the first surviving cell in that column.
+ * Compact Word rows do not have a physical placeholder for every grid cell.
+ */
+export function projectRemovedTableRows(table: ITable, removed: ReadonlySet<number>): ITable['tableRows'] | undefined {
+    const rows = table.tableRows.slice();
+    for (const [start, row] of table.tableRows.entries()) {
+        for (const [column, cell] of row.tableCells.entries()) {
+            const height = cell.rowSpan ?? 1;
+            if (height <= 1) continue;
+            const end = start + height;
+            if (!Number.isSafeInteger(height) || end > rows.length) return;
+            let first = end;
+            let remaining = 0;
+            for (let index = start; index < end; index++) {
+                if (removed.has(index)) continue;
+                first = Math.min(index, first);
+                remaining++;
+            }
+            if (!remaining || remaining === height) continue;
+            const width = cell.columnSpan ?? 1;
+            if (!hasMergePlaceholders(table, start, end, column, width)) return;
+            const tableCells = rows[first].tableCells.slice();
+            tableCells[column] = { ...tableCells[column], rowSpan: remaining, columnSpan: width };
+            rows[first] = { ...rows[first], tableCells };
+        }
+    }
+    return rows.filter((_, index) => !removed.has(index));
+}
+
 /** Remove a retained Word cell, keeping grid lines that still separate cells in any row. */
 export function projectRemovedTableCell(table: ITable, positions: ITableFormatPositions, anchor: number): ITable | undefined {
     const rowIndex = positions.rows.findIndex((row) => row.cells.includes(anchor));

@@ -136,6 +136,7 @@ export {
     isTableFormatProperty,
     isTableFormatRevision,
     projectRemovedTableCell,
+    projectRemovedTableRows,
 } from './docs/data-model/text-x/table-format-revision';
 export type {
     ITableFormatPositions,

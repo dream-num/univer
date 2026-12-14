@@ -25,6 +25,7 @@ import {
     ObjectRelativeFromH,
     ObjectRelativeFromV,
     PositionedObjectLayoutType,
+    projectRemovedTableRows,
     DataStreamTreeTokenType as T,
     TableAlignmentType,
     TableRowHeightRule,
@@ -73,6 +74,76 @@ function tableFixture(revisions?: IDocumentBody['revisions'], importedSeparator 
 }
 
 describe('tracked whole tables', () => {
+    it.each(['accept', 'reject'] as const)('recomputes merged row markers from the current grid on %s', (decision) => {
+        const source = tableDocument();
+        const table = source.tableSource!.t;
+        const row = table.tableRows[0];
+        const cell = `${T.TABLE_CELL_START}\r\n${T.TABLE_CELL_END}`;
+        const empty = T.TABLE_ROW_START + cell.repeat(2) + T.TABLE_ROW_END;
+        const data = T.TABLE_START + empty.repeat(2) + T.TABLE_END;
+        source.body!.dataStream = `${data}\r\n`;
+        source.body!.tables![0].endIndex = data.length;
+        source.body!.paragraphs = Array.from(source.body!.dataStream.matchAll(/\r/g), (m, i) => ({ startIndex: m.index!, paragraphId: `p${i}` }));
+        source.body!.sectionBreaks = Array.from(source.body!.dataStream.matchAll(/\n/g), (m, i) => ({ startIndex: m.index!, sectionId: `s${i}` }));
+        table.tableColumns.push(structuredClone(table.tableColumns[0]));
+        const covered = { rowSpan: 0, columnSpan: 0 };
+        table.tableRows = [
+            { ...row, tableCells: [{ rowSpan: 2, columnSpan: 2 }, covered] },
+            { ...row, tableCells: [covered, covered] },
+        ];
+        const bed = createTestBed(source);
+        try {
+            const json = JSONX.getInstance();
+            const path = ['tableSource', 't', 'tableRows'];
+            const marker = [...path, 0, 'tableCells', 0, 'rowSpan'];
+            const edit = json.editOp([
+                { t: TextXActionType.RETAIN, len: 1 + empty.length },
+                { t: TextXActionType.INSERT, len: empty.length, body: {
+                    dataStream: empty,
+                    paragraphs: [{ startIndex: 2, paragraphId: 'a' }, { startIndex: 6, paragraphId: 'b' }],
+                    sectionBreaks: [{ startIndex: 3, sectionId: 'c' }, { startIndex: 7, sectionId: 'd' }],
+                } },
+            ], ['body']);
+            const insert = JSONX.compose(json.insertOp([...path, 1], table.tableRows[1]), edit);
+            const proposal = buildSuggestedDocumentEdit(bed.doc, '', JSONX.compose(json.replaceOp(marker, 2, 3), insert), editor);
+            validateDocumentReviewSubmission(bed.doc, '', JSON.parse(JSON.stringify(proposal.actions)), proposal.submission, editor.id);
+            const forged = JSONX.compose(proposal.actions, json.replaceOp(marker, 3, 4));
+            expect(() => validateDocumentReviewSubmission(bed.doc, '', forged, proposal.submission, editor.id)).toThrow();
+            bed.doc.apply(proposal.actions);
+            const current = bed.doc.getSnapshot().tableSource!.t;
+            expect(current.tableRows[0].tableCells[0].rowSpan).toBe(3);
+            expect(projectRemovedTableRows(current, new Set([1]))).toEqual(table.tableRows);
+            bed.doc.apply(json.insertOp([...path, 2, 'tableCells', 0, 'backgroundColor'], { rgb: '#abcdef' }));
+            const vote = { kind: 'decision', decision, revisionId: proposal.submission.revisionIds[0], author: editor, date: proposal.submission.date } as const;
+            const op = buildDocumentReviewActions(bed.doc, '', vote);
+            validateDocumentReviewSubmission(bed.doc, '', JSON.parse(JSON.stringify(op)), vote, editor.id);
+            bed.doc.apply(op);
+            const rows = bed.doc.getSnapshot().tableSource!.t.tableRows;
+            expect(rows[0].tableCells[0].rowSpan).toBe(decision === 'accept' ? 3 : 2);
+            expect(rows.at(-1)!.tableCells[0].backgroundColor).toEqual({ rgb: '#abcdef' });
+        } finally {
+            bed.univer.dispose();
+        }
+    });
+
+    it('promotes the first surviving cell and refuses ambiguous vertical placeholders', () => {
+        const table = tableDocument().tableSource!.t;
+        const template = table.tableRows[0];
+        table.tableRows = [
+            { ...template, tableCells: [{ rowSpan: 3, columnSpan: 1 }] },
+            { ...template, tableCells: [{ rowSpan: 0, columnSpan: 0, backgroundColor: { rgb: '#abcdef' } }] },
+            { ...template, tableCells: [{ rowSpan: 0, columnSpan: 0 }] },
+        ];
+        expect(projectRemovedTableRows(table, new Set([0]))?.[0].tableCells[0]).toEqual({
+            rowSpan: 2,
+            columnSpan: 1,
+            backgroundColor: { rgb: '#abcdef' },
+        });
+        expect(table.tableRows[1].tableCells[0].rowSpan).toBe(0);
+        table.tableRows[1].tableCells[0].columnSpan = 1;
+        expect(projectRemovedTableRows(table, new Set([0]))).toBeUndefined();
+    });
+
     it.each(['deleteTableRow', 'deleteTableCell'] as const)('archives nested revisions when accepting %s', async (kind) => {
         const author = { name: 'Ada' };
         const data = tableDocument({ parent: kind === 'deleteTableRow'

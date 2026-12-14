@@ -25,11 +25,12 @@ import {
     PositionedObjectLayoutType,
     TextXActionType,
 } from '@univerjs/core';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { createDocumentData, createTestBed } from '../../facade/__tests__/create-test-bed';
 import {
     buildDocumentReviewActions,
     buildSuggestedDocumentEdit,
+    DocReviewService,
     validateDocumentReviewSubmission,
 } from '../doc-review.service';
 
@@ -111,18 +112,22 @@ describe.each(['', 'header', 'footer', 'note'])('tracked drawing in story "%s"',
             const json = JSONX.getInstance();
             const prefix = segmentId === 'note' ? ['notes', 'note', 'drawings', 'picture'] : ['drawings', 'picture'];
             const resize = json.replaceOp([...prefix, 'docTransform', 'size'], { width: 120, height: 80 }, { width: 150, height: 100 });
-            const change = buildSuggestedDocumentEdit(bed.doc, segmentId, resize, author);
-            validateDocumentReviewSubmission(bed.doc, segmentId, change.actions, change.submission, author.id);
-            expect(change.submission).toMatchObject({ preparation, revisionIds: [] });
-            expect(() => validateDocumentReviewSubmission(bed.doc, segmentId, JSONX.compose(resize, json.insertOp([...prefix, 'description'], 'other')), change.submission, author.id)).toThrow();
-            bed.doc.apply(change.actions);
+            const service = bed.get(DocReviewService);
+            vi.spyOn(service, 'getWriteMode').mockReturnValue('suggest');
+            const mode = (actions: JSONXActions) => service.getMutationWriteMode(bed.doc, segmentId, actions);
+            expect(mode(resize)).toBe('direct');
+            expect(mode(JSONX.compose(resize, json.insertOp([...prefix, 'description'], 'other')))).toBe('suggest');
+            expect(() => buildSuggestedDocumentEdit(bed.doc, segmentId, resize, author)).toThrow();
+            const submission = JSON.parse(JSON.stringify({ kind: 'suggest', author, date: '2026-12-14T00:00:00Z', preparation, revisionIds: [] }));
+            expect(() => validateDocumentReviewSubmission(bed.doc, segmentId, resize, submission, author.id)).toThrow();
+            bed.doc.apply(resize);
             expect(resources().drawings?.picture.docTransform.size).toEqual({ width: 150, height: 100 });
             const angle = [...prefix, 'docTransform', 'angle'];
-            const rotation = buildSuggestedDocumentEdit(bed.doc, segmentId, json.replaceOp(angle, 0, 15), author);
-            expect(rotation.submission).toMatchObject({ preparation, revisionIds: [] });
-            validateDocumentReviewSubmission(bed.doc, segmentId, rotation.actions, rotation.submission, author.id);
-            expect(() => validateDocumentReviewSubmission(bed.doc, segmentId, json.replaceOp(angle, 0, '15'), rotation.submission, author.id)).toThrow();
-            bed.doc.apply(rotation.actions);
+            const rotation = json.replaceOp(angle, 0, 15);
+            expect(mode(rotation)).toBe('direct');
+            expect(mode(json.replaceOp(angle, 0, '15'))).toBe('suggest');
+            expect(() => validateDocumentReviewSubmission(bed.doc, segmentId, rotation, submission, author.id)).toThrow();
+            bed.doc.apply(rotation);
             expect(resources().drawings?.picture.docTransform.angle).toBe(15);
         } finally {
             bed.univer.dispose();

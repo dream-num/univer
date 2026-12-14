@@ -27,6 +27,8 @@ import {
     isInternalEditorID,
     IUniverInstanceService,
     ObjectPermissionService,
+    RedoCommandId,
+    UndoCommandId,
     UniverInstanceType,
 } from '@univerjs/core';
 import { UnitAction, UnitObject } from '@univerjs/protocol';
@@ -183,7 +185,10 @@ export class DocPermissionController extends Disposable {
         if (mutation && !review && service.getView(documentDataModel) === 'original') {
             throw new CustomCommandExecutionError('Switch from Original to an editable review view.');
         }
-        const mode = (commandInfo.params as IInsertTextCommandParams | undefined)?.writeMode ?? service.getWriteMode(documentDataModel);
+        const mode = (commandInfo.params as IInsertTextCommandParams | undefined)?.writeMode ??
+            (mutation && !review && !mutation.reviewReplay
+                ? service.getMutationWriteMode(documentDataModel, mutation.segmentId ?? '', mutation.actions)
+                : service.getWriteMode(documentDataModel));
         if (!review && !mutation?.reviewReplay && mode !== 'suggest' &&
             getDocumentPermissionValue(this._permissionService, unitId, unitId, UnitAction.Edit) &&
             !hasDocumentObjectEditPoints(this._permissionService, unitId) &&
@@ -204,6 +209,9 @@ export class DocPermissionController extends Disposable {
                     targetObjectIds.push(...getDocumentRevisionTargetObjectIds(documentDataModel, segment, id));
                 }
             }
+        } else if (!kind && (mutation?.trigger === UndoCommandId || mutation?.trigger === RedoCommandId)) {
+            // Direct history stays direct even when the current toolbar mode is Suggest.
+            required = UnitAction.Edit;
         } else if (kind === 'suggest' || mode === 'suggest') {
             if (isDocumentDataMutation(commandInfo) && !mutation) {
                 throw new CustomCommandExecutionError('This operation cannot be tracked.');

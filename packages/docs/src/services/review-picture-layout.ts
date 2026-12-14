@@ -51,12 +51,11 @@ function geometry(key: string, value: unknown): boolean {
 }
 
 /** Word applies layout changes to existing pictures and shapes without a separate revision. */
-export function getReviewDrawingLayout(document: DocumentDataModel, segmentId: string, actions: JSONXActions): 'pictureLayout' | 'drawingLayout' | undefined {
-    if (!actions) return;
+export function isReviewDrawingLayout(document: DocumentDataModel, segmentId: string, actions: JSONXActions): boolean {
+    if (!actions) return false;
     const snapshot = document.getSnapshot();
     const cursor = JSON1.type.readCursor(actions);
     let count = 0;
-    let requiresDrawingLayout = false;
     let valid = true;
     cursor.traverse(null, (component) => {
         if (!valid) return;
@@ -82,7 +81,6 @@ export function getReviewDrawingLayout(document: DocumentDataModel, segmentId: s
                 || drawing.drawingType === DrawingTypeEnum.DRAWING_CHART
                 || drawing.drawingType === DrawingTypeEnum.DRAWING_SMART_ART;
             if (!supported) return;
-            requiresDrawingLayout = true;
         }
         const key = path[path.length - 1];
         if (typeof key !== 'string' || !geometry(key, component.i)) return;
@@ -94,5 +92,5 @@ export function getReviewDrawingLayout(document: DocumentDataModel, segmentId: s
         valid = true;
         count++;
     });
-    if (valid && count > 0) return requiresDrawingLayout ? 'drawingLayout' : 'pictureLayout';
+    return valid && count > 0;
 }

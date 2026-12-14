@@ -41,6 +41,7 @@ export { SetDocumentPermissionsCommand } from './commands/commands/set-document-
 export { SetHeadingCollapsedCommand } from './commands/commands/set-heading-collapsed.command';
 export { SetSectionHeaderFooterLinkCommand } from './commands/commands/set-section-header-footer-link.command';
 export type { ISetSectionHeaderFooterLinkCommandParams } from './commands/commands/set-section-header-footer-link.command';
+export { updateDocumentBlockConfig } from './commands/commands/update-document-block-config.command';
 export { UpdateDocumentParagraphStyleCommand } from './commands/commands/update-document-paragraph-style.command';
 export { DeleteDocumentSectionBreakCommand, InsertDocumentColumnBreakCommand, InsertDocumentSectionBreakCommand, UpdateDocumentSectionCommand } from './commands/commands/update-document-section.command';
 export type { IDeleteDocumentSectionBreakCommandParams, IDocumentSectionConfig, IDocumentSectionUpdate, IInsertDocumentColumnBreakCommandParams, IInsertDocumentSectionBreakCommandParams, IUpdateDocumentSectionCommandParams } from './commands/commands/update-document-section.command';
@@ -161,7 +162,6 @@ export {
     getDocumentRevisionTargetObjectIds,
 } from './services/permission/document-permission-resolver';
 export { DocumentPermissionRuleModel } from './services/permission/document-permission-rule.model';
-export { updateDocumentBlockConfig } from './services/review-block-settings';
 export { formatShortDateField } from './services/review-date-field';
 export {
     addCustomRangeBySelectionFactory,

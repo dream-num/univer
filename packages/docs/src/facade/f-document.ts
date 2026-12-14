@@ -95,6 +95,25 @@ export type FDocumentTrackedChange = IDocumentRevision & {
 
 export type IFDocumentReviewResult = IDocumentReviewDecisionResult;
 
+/**
+ * Snapshot of pending changes. Query again after editing or reviewing the document.
+ *
+ * In browsers and Node.js, register `UniverDocsPlugin` and import `@univerjs/docs/facade`
+ * to query changes. Register `UniverDocsRevisionPlugin` from `@univerjs-pro/docs-revision`
+ * for single and batch decisions. Without the collection command, each batch result
+ * reports `success: false`. Review permission is required.
+ *
+ * @experimental
+ * @example
+ * ```ts
+ * const doc = univerAPI.getActiveDocument();
+ * if (doc) {
+ *     const changes = doc.getAllTrackedChanges();
+ *     const results = changes.acceptAll();
+ *     const failed = results.filter((result) => !result.success);
+ * }
+ * ```
+ */
 export interface IFDocumentTrackedChanges extends ReadonlyArray<FDocumentTrackedChange> {
     acceptAll(): IFDocumentReviewResult[];
     rejectAll(): IFDocumentReviewResult[];
@@ -233,12 +252,20 @@ export class FDocument extends FBaseInitialable {
         return this._injector.get(DocReviewService).getCompatibilityReport(this._documentDataModel);
     }
 
-    /** List pending review cards in document order, including cards intersecting the range. */
+    /**
+     * List pending review cards in document order, including cards intersecting the range.
+     * @see {@link IFDocumentTrackedChanges} for plugin requirements and an example.
+     * @experimental
+     */
     getTrackedChanges(segmentId = '', range?: { startOffset: number; endOffset: number }): IFDocumentTrackedChanges {
         return this._collectTrackedChanges([segmentId], range);
     }
 
-    /** Capture pending review cards across the entire document, independently of the viewer's display filter. */
+    /**
+     * Capture pending review cards across the entire document, independently of the viewer's display filter.
+     * @see {@link IFDocumentTrackedChanges} for plugin requirements and an example.
+     * @experimental
+     */
     getAllTrackedChanges(): IFDocumentTrackedChanges {
         const locations = this._injector.get(DocReviewService).getChangeLocations(this._documentDataModel);
         const segments = new Set<string>();
@@ -332,8 +359,9 @@ export class FDocument extends FBaseInitialable {
     }
 
     /** Select direct editing or tracked suggestions for this local document instance. */
-    setWriteMode(mode: DocumentWriteMode): void {
+    setWriteMode(mode: DocumentWriteMode): this {
         this._injector.get(DocReviewService).setWriteMode(this._documentDataModel, mode);
+        return this;
     }
 
     getWriteMode(): DocumentWriteMode {
@@ -345,13 +373,15 @@ export class FDocument extends FBaseInitialable {
     }
 
     /** Change the local review presentation without adding a document version. */
-    setReviewView(view: DocumentReviewView): void {
+    setReviewView(view: DocumentReviewView): this {
         this._injector.get(DocReviewService).setView(this._documentDataModel, view);
+        return this;
     }
 
     /** Local display filter for the markup, review panel and navigation. */
-    setReviewFilter(filter: IDocumentReviewFilter): void {
+    setReviewFilter(filter: IDocumentReviewFilter): this {
         this._injector.get(DocReviewService).setFilter(this._documentDataModel, filter);
+        return this;
     }
 
     getReviewFilter(): Readonly<IDocumentReviewFilter> {

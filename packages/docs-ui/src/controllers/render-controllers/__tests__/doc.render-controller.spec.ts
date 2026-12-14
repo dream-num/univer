@@ -281,6 +281,35 @@ describe('DocRenderController bounded input publication', () => {
         expect(mobilePluginSource).toContain('[DocRenderController, { useClass: MobileDocRenderController }]');
     });
 
+    it.each([{ fromCollab: true }, { deferReviewLayout: true }])('coalesces review decisions for %j', async (options) => {
+        const editor = createEditor(8, false);
+        try {
+            const render = vi.spyOn(editor.render.with(DocRenderController), 'reRender');
+            const decide = () => editor.commands.syncExecuteCommand(RichTextEditingMutation.id, {
+                unitId: editor.unitId,
+                isSync: true,
+                actions: [],
+                reviewSubmission: { kind: 'decision' },
+            }, options);
+            decide();
+            if (options.fromCollab) await Promise.resolve();
+            decide();
+            expect(render).not.toHaveBeenCalled();
+            await Promise.resolve();
+            if (options.fromCollab) {
+                const engine = editor.render.engine;
+                engine.resizeBySize(1, 1);
+                engine._beginFrame(1);
+                expect(render).not.toHaveBeenCalled();
+                engine.resizeBySize(800, 600);
+                engine._beginFrame(2);
+            }
+            expect(render).toHaveBeenCalledTimes(1);
+        } finally {
+            editor.dispose();
+        }
+    });
+
     it('uses the mobile render providers without Modern horizontal scrolling', () => {
         const editor = createEditor(8, true, false, DocumentFlavor.MODERN, false, true);
         try {

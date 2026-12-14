@@ -82,6 +82,7 @@ import {
     setDocumentReviewView,
 } from '@univerjs/engine-render';
 import { Subject } from 'rxjs';
+import { collectReferencedNotes } from '../utils/note-references';
 import { DocSkeletonManagerService } from './doc-skeleton-manager.service';
 import { DocTextResolverService } from './doc-text-resolver.service';
 import { refreshAcceptedDateField } from './review-date-field';
@@ -242,10 +243,13 @@ export function getDocumentReviewCardContent(
         }
     }
     if (!notes.size && !drawings.size) return content;
+    if (drawings.size && snapshot.drawings) {
+        BuildTextUtils.drawing.getDependencies(snapshot.drawings).expand(drawings);
+    }
     return serializeRevisionContent([
         content,
         [...notes].map((id) => snapshot.notes?.[id]),
-        [...drawings].map((id) => snapshot.drawings?.[id]?.textBox?.body),
+        [...drawings].sort().map((id) => [id, snapshot.drawings?.[id]?.textBox?.body]),
     ]);
 }
 
@@ -435,7 +439,8 @@ function releaseResolvedResources(
         if (!previous) continue;
         if ('fragment' in previous) {
             visitRevisionResources(snapshot, drawings, notes, previous.fragment, add);
-        } else if (update.decision === 'reject' && previous.kind !== 'format') {
+        } else if ((update.decision === 'reject' && previous.kind !== 'format') ||
+            (update.decision === 'accept' && (previous.kind === 'deleteTableRow' || previous.kind === 'deleteTableCell'))) {
             for (const { start, end } of getRemovableInsertionSpans(body, previous)) visitRevisionResources(snapshot, drawings, notes, body, add, start, end);
         }
     }
@@ -451,8 +456,7 @@ function releaseResolvedResources(
         if (!story) continue;
         const sameDrawings = snapshot.notes?.[segmentId] ? id === segmentId : !snapshot.notes?.[id];
         const keep = (ids: Set<string>, key: string) => {
-            if (ids === notes) ids.delete(key);
-            else if (sameDrawings) retainedDrawings.add(key);
+            if (sameDrawings && ids === drawings) retainedDrawings.add(key);
         };
         visitRevisionResources(snapshot, drawings, notes, story, keep);
         for (const revision of Object.values(story.revisions ?? {})) {
@@ -460,9 +464,11 @@ function releaseResolvedResources(
         }
     }
     let cleanup: JSONXActions = null;
+    const removedStories = new Set<IDocumentBody>();
     const removed = BuildTextUtils.drawing.removeById(snapshot, drawings, segmentId, retainedDrawings, (id, drawing) => {
         const story = drawing.textBox?.body;
         if (!story) return;
+        removedStories.add(story);
         const address = getDrawingTextSegmentId(id);
         if (snapshot.notes?.[segmentId] || getDrawingTextId(snapshot, address) !== id) {
             // This would archive a nested or shadowed text box under another story's identity.
@@ -472,6 +478,9 @@ function releaseResolvedResources(
         resources.onReleaseStory?.(address, story);
     });
     for (const action of removed) cleanup = JSONX.compose(cleanup, action);
+    if (notes.size) {
+        for (const id of collectReferencedNotes(snapshot, { before: body, after, removed: removedStories })) notes.delete(id);
+    }
     for (const id of notes) {
         const note = snapshot.notes?.[id];
         if (note) {

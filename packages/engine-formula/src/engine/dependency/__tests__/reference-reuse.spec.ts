@@ -25,10 +25,15 @@ import { Mod } from '../../../functions/math/mod';
 import { createIndexedFormulaTestBed, getWorkbookData } from '../../../services/__tests__/create-indexed-formula-test-bed';
 import { ICalculateFormulaService } from '../../../services/calculate-formula.service';
 import { IFormulaCurrentConfigService } from '../../../services/current-data.service';
+import { IDefinedNamesService } from '../../../services/defined-names.service';
 import { IDependencyManagerService } from '../../../services/dependency-manager.service';
 import { IFunctionService } from '../../../services/function.service';
 import { IOtherFormulaManagerService } from '../../../services/other-formula-manager.service';
+import { Lexer } from '../../analysis/lexer';
+import { AstTreeBuilder } from '../../analysis/parser';
+import { generateAstNode } from '../../utils/generate-ast-node';
 import { IFormulaDependencyGenerator } from '../formula-dependency';
+import { isAbsoluteIndirect } from '../reference-reuse';
 
 function setup() {
     const bed = createIndexedFormulaTestBed();
@@ -124,6 +129,73 @@ describe('initial formula reference reuse', () => {
             for (const column of [2, 3, 4, 5, 6, 7]) {
                 expect(precedents(0, column)).toEqual([id((column + 1) % 2, 0), id(column < 6 ? 0 : 1, 1)].sort());
             }
+        } finally {
+            univer.dispose();
+        }
+    });
+
+    it('keeps dependencies for lookups outside the supported cyclic selector and for named references', async () => {
+        const { univer, get, unitId, config, formula, precedents, id, generator } = setup();
+        try {
+            get(IDefinedNamesService).registerDefinedName(unitId, {
+                id: 'source',
+                name: 'SourceValue',
+                formulaOrRefString: 'Sheet1!$A$1',
+            });
+            formula(0, 0, '=1', 1);
+            formula(1, 0, '=2', 2);
+            formula(0, 1, '=3', 3);
+            for (const row of [0, 1]) {
+                formula(row, 2, '=@INDEX($A$1,1)+INDIRECT("B1")', 4);
+                formula(row, 3, '=@INDEX($A$1:$A$2,MATCH(ROW(),$A$1:$A$2,1))+INDIRECT("B1")', 4 + row);
+                formula(row, 4, '=@INDEX($A$1:$A$2,MOD(ROW()+COLUMN(),2)+1)+INDIRECT("B1")', 4 + row);
+                formula(row, 5, '=SourceValue+INDIRECT("B1")', 4);
+                formula(row, 6, '=A1%+INDIRECT("B1")', 3.01);
+            }
+            get(IFormulaCurrentConfigService).load(config);
+            await generator.generatePro();
+            for (const row of [0, 1]) {
+                for (const column of [2, 5, 6]) {
+                    expect(precedents(row, column)).toEqual([id(0, 0), id(0, 1)].sort());
+                }
+                for (const column of [3, 4]) {
+                    expect(precedents(row, column)).toEqual([id(row, 0), id(0, 1)].sort());
+                }
+            }
+        } finally {
+            univer.dispose();
+        }
+    });
+
+    it('resolves each lookup after the per-sheet position cache fills up', async () => {
+        const { univer, get, config, formula, precedents, id, generator } = setup();
+        try {
+            formula(0, 0, '=1', 1);
+            formula(1, 0, '=2', 2);
+            formula(0, 1, '=3', 3);
+            for (let row = 0; row < 10; row++) {
+                const lookup = `@INDEX($A$1:$A$${row + 2},MOD(ROW()*COLUMN(),2)+1)`;
+                formula(row, 2, `=${lookup}+INDIRECT("B1")`, 5 - row % 2);
+            }
+            get(IFormulaCurrentConfigService).load(config);
+            await generator.generatePro();
+            for (let row = 0; row < 10; row++) {
+                expect(precedents(row, 2)).toEqual([id((row + 1) % 2, 0), id(0, 1)].sort());
+            }
+        } finally {
+            univer.dispose();
+        }
+    });
+
+    it('does not treat a numeric INDIRECT argument as an absolute cell address', () => {
+        const { univer, get, config, unitId, sheetId } = setup();
+        try {
+            const current = get(IFormulaCurrentConfigService);
+            current.load(config);
+            const node = generateAstNode(unitId, '=INDIRECT(1)', get(Lexer), get(AstTreeBuilder), current, sheetId);
+            const indirect = node.getChildren()[0];
+            expect(indirect.getToken()).toBe('INDIRECT');
+            expect(isAbsoluteIndirect(indirect)).toBe(false);
         } finally {
             univer.dispose();
         }

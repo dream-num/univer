@@ -15,16 +15,31 @@
  */
 
 import type { DocumentDataModel } from '@univerjs/core';
-import { ICommandService, Injector, IPermissionService, isInternalEditorID, IUniverInstanceService, LocaleService, UniverInstanceType, UserManagerService } from '@univerjs/core';
+import {
+    ICommandService,
+    Injector,
+    IPermissionService,
+    isInternalEditorID,
+    IUniverInstanceService,
+    LocaleService,
+    UniverInstanceType,
+    UserManagerService,
+} from '@univerjs/core';
 import { DocSelectionManagerService } from '@univerjs/docs';
 import { DEFAULT_DOC_SUBUNIT_ID } from '@univerjs/docs-thread-comment';
-import { deserializeThreadCommentAnchor, serializeThreadCommentAnchor, ThreadCommentAnchorKind, ThreadCommentModel } from '@univerjs/thread-comment';
+import {
+    deserializeThreadCommentAnchor,
+    serializeThreadCommentAnchor,
+    ThreadCommentAnchorKind,
+    ThreadCommentModel,
+} from '@univerjs/thread-comment';
 import { ThreadCommentDraftService, ThreadCommentPanel } from '@univerjs/thread-comment-ui';
 import { useDependency, useObservable } from '@univerjs/ui';
 import { useMemo } from 'react';
 import { debounceTime, filter, map, merge, Observable } from 'rxjs';
 import type { IAddDocCommentComment } from '../commands/commands/add-doc-comment.command';
 import type { IDeleteDocCommentComment } from '../commands/commands/delete-doc-comment.command';
+import type { LocaleKey } from '../locale/types';
 import { AddDocCommentComment } from '../commands/commands/add-doc-comment.command';
 import { DeleteDocCommentComment } from '../commands/commands/delete-doc-comment.command';
 import { StartAddCommentOperation } from '../commands/operations/show-comment-panel.operation';
@@ -39,6 +54,7 @@ export const DocThreadCommentPanel = () => {
     const univerInstanceService = useDependency(IUniverInstanceService);
     const injector = useDependency(Injector);
     const localeService = useDependency(LocaleService);
+    useObservable(localeService.currentLocale$);
     const doc$ = useMemo(() => univerInstanceService.getCurrentTypeOfUnit$<DocumentDataModel>(UniverInstanceType.UNIVER_DOC).pipe(filter((doc) => !!doc && !isInternalEditorID(doc.getUnitId()))), [univerInstanceService]);
     const doc = useObservable(doc$);
     const draftService = useDependency(ThreadCommentDraftService);
@@ -153,7 +169,7 @@ export const DocThreadCommentPanel = () => {
             onTempCommentClose={() => draftService.cancel()}
             formatRef={(comment) => {
                 if (comment.id && !commentIds.has(comment.id) && !isDrawingComment(comment)) {
-                    return localeService.t('docs-thread-comment-ui.panel.textUnavailable');
+                    return localeService.t<LocaleKey>('docs-thread-comment-ui.panel.textUnavailable');
                 }
                 const anchor = deserializeThreadCommentAnchor(comment.ref);
                 return anchor?.kind === ThreadCommentAnchorKind.DOC_DRAWING ? `#${anchor.elementId}` : comment.ref;

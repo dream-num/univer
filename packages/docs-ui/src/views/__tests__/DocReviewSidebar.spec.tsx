@@ -14,11 +14,11 @@
  * limitations under the License.
  */
 
-import { createTestBed } from '@univerjs/core/services/__tests__/create-test-bed.js';
 import { ComponentManager, IconManager, RediContext } from '@univerjs/ui';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { expect, it, onTestFinished } from 'vitest';
 import type { IDocReviewCommentsPanelProps } from '../../commands/operations/doc-review.operation';
+import { createCommandTestBed } from '../../commands/commands/__tests__/create-command-test-bed';
 import { DOC_REVIEW_COMMENTS, DOC_REVIEW_LIST, DOC_REVIEW_PANEL } from '../../commands/operations/doc-review.operation';
 import { ComponentsController } from '../../controllers/components.controller';
 import { MobileComponentsController } from '../../controllers/mobile/components.controller';
@@ -36,7 +36,12 @@ const Revisions = () => <article>Revisions</article>;
 const HostPanel = () => <aside>Custom panel</aside>;
 
 it.each(['desktop', 'mobile'])('composes the installed views behind a host-overridable sidebar (%s)', (mode) => {
-    const { univer, get } = createTestBed([[ComponentManager], [IconManager], [ComponentsController], [MobileComponentsController]]);
+    const { univer, get } = createCommandTestBed(undefined, [
+        [ComponentManager],
+        [IconManager],
+        [ComponentsController],
+        [MobileComponentsController],
+    ]);
     onTestFinished(() => univer.dispose());
     const components = get(ComponentManager);
     const earlyHost = components.register(DOC_REVIEW_PANEL, HostPanel, { override: true });

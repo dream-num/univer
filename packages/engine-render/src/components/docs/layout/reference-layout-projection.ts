@@ -306,19 +306,64 @@ export function getReferenceLayoutInvalidation(
     return { oldStart: start, oldEnd: oldText.length - suffix, newEnd: newText.length - suffix };
 }
 
-export function remapReferenceLayout(
+interface IReferencePublication {
+    indices: number[];
+    complete: boolean;
+    materialization?: boolean;
+}
+
+function collectStoryBindings(
+    skeleton: IDocumentSkeletonCached,
+    reviews: ReadonlyMap<string, IDocumentRevisionLayout> | undefined,
+    published: IReferencePublication | undefined,
+    fragments: Map<string, IFragmentLayout[]>
+): Map<IDocumentSkeletonPage, Set<number>> {
+    const repeated = new Map<IDocumentSkeletonPage, Set<number>>();
+    if (!reviews?.size) return repeated;
+    // Completion can replace resources used exclusively on earlier pages.
+    // Revisit their bindings without projecting already published body pages twice.
+    const replaceBindings = published?.complete && !published.materialization;
+    const retained = replaceBindings && fragments.size ? new Set<Set<number>>() : undefined;
+    const bind = (story: IDocumentSkeletonPage | undefined, pageIndex: number) => {
+        if (!story) return;
+        const mounted = published && mappedStories.get(story);
+        if (mounted) {
+            if (retained && !retained.has(mounted)) {
+                mounted.clear();
+                retained.add(mounted);
+            }
+            mounted.add(pageIndex);
+            return;
+        }
+        const pageIndices = repeated.get(story);
+        if (pageIndices) pageIndices.add(pageIndex);
+        else repeated.set(story, new Set([pageIndex]));
+    };
+    const bindings = published && !replaceBindings
+        ? published.indices.map((index) => [index, skeleton.pages[index]] as const)
+        : skeleton.pages.entries();
+    for (const [pageIndex, page] of bindings) {
+        if (!page) continue;
+        if (reviews.has(page.headerId)) bind(skeleton.skeHeaders.get(page.headerId)?.get(page.headerLayoutKey ?? page.pageWidth), pageIndex);
+        if (reviews.has(page.footerId)) bind(skeleton.skeFooters.get(page.footerId)?.get(page.footerLayoutKey ?? page.pageWidth), pageIndex);
+    }
+    // Superseded header resources must not win a later revision hit test.
+    if (retained) {
+        for (const [id, layouts] of fragments) {
+            const current = layouts.filter(({ pages }) => !pages || retained.has(pages));
+            if (current.length) fragments.set(id, current);
+            else fragments.delete(id);
+        }
+    }
+    return repeated;
+}
+
+function mapBodyAndNoteOffsets(
     original: IDocumentData,
     projected: IDocumentData,
-    skeleton: IDocumentSkeletonCached,
-    reviews?: ReadonlyMap<string, IDocumentRevisionLayout>,
-    undo?: Array<() => void>,
-    published?: { indices: number[]; complete: boolean; materialization?: boolean }
+    maps: Map<string, IStoryOffsetMap>,
+    reviews?: ReadonlyMap<string, IDocumentRevisionLayout>
 ): boolean {
-    // Worker page batches and lazy pages share one projection. The next
-    // projection owns a new layouts map, even when the model object is reused.
-    const current = published && fragmentLayout.get(skeleton);
-    const cached = current && current.stories === reviews ? current : undefined;
-    const maps = cached?.maps ?? new Map<string, IStoryOffsetMap>();
     const stories: [string, IDocumentBody | undefined][] = [
         ['', original.body],
         ...Object.entries(original.notes ?? {}).map(([id, note]): [string, IDocumentBody] => [id, note.body]),
@@ -332,110 +377,18 @@ export function remapReferenceLayout(
         }
         maps.set(id, { original: body, projected: target, offsets, paragraphIndex: createReferenceParagraphMapper(body, target, offsets) });
     }
+    return true;
+}
+
+function remapDrawingAnchors(
+    original: IDocumentData,
+    projected: IDocumentData,
+    skeleton: IDocumentSkeletonCached,
+    maps: Map<string, IStoryOffsetMap>,
+    undo?: Array<() => void>
+): void {
     const main = maps.get('')!;
-    let fragments = new Map<string, IFragmentLayout[]>();
-    function marker(review: IDocumentRevisionLayout, pages?: Set<number>): (glyph: IDocumentSkeletonGlyph, index: number, line: IDocumentSkeletonLine) => void {
-        return (glyph, index, line) => {
-            const part = findMarkedRun(review, index, glyph.count);
-            if (part?.run.revisionId !== undefined) {
-                // A joined glyph can start before the marked character. Keep it
-                // shaped as one unit and map only its intersection with the edit.
-                const start = Math.max(index, part.from);
-                if (start > index && part.style) setReferenceCoordinate(glyph, 'ts', { ...glyph.ts, ...part.style }, undo);
-                glyph.reviewLocation = {
-                    revisionId: part.run.revisionId,
-                    source: part.run.source,
-                    offset: part.run.start + start - part.from,
-                    length: Math.min(index + glyph.count, part.to) - start,
-                };
-                if (review.view === 'allMarkup') line.reviewMarker ??= { revisionId: part.run.revisionId, expanded: true };
-                if (part.run.source === 'fragment' && glyph.count > 0) {
-                    const entries = fragments.get(part.run.revisionId);
-                    const entry = entries?.[entries.length - 1];
-                    if (entry && entry.pages === pages) entry.glyphs.push(glyph);
-                    else if (entries) entries.push({ glyphs: [glyph], pages });
-                    else fragments.set(part.run.revisionId, [{ glyphs: [glyph], pages }]);
-                }
-            }
-        };
-    }
-    const mainReview = reviews?.get('');
-    const mainMarker = mainReview && marker(mainReview);
-    const repeated = new Map<IDocumentSkeletonPage, Set<number>>();
-    const pages = published ? published.indices.map((index) => skeleton.pages[index]) : skeleton.pages;
-    for (const page of pages) {
-        if (published) fragments = new Map();
-        remapHeaderFooterReferenceSkeleton(page, main.original, main.projected, main.offsets, main.paragraphIndex, undo, mainMarker);
-        for (const note of page.notes ?? []) {
-            setReferenceCoordinate(note, 'referenceIndex', main.offsets[note.referenceIndex], undo);
-            const mapping = maps.get(note.noteId);
-            if (mapping) {
-                const review = reviews?.get(note.noteId);
-                remapHeaderFooterReferenceSkeleton(note.page, mapping.original, mapping.projected, mapping.offsets, mapping.paragraphIndex, undo, review && marker(review));
-            }
-        }
-        if (published && fragments.size) {
-            sortFragmentGlyphs(fragments);
-            publishedFragments.set(page, fragments);
-        }
-    }
-    // Completion can replace resources used exclusively on earlier pages.
-    // Revisit their bindings without projecting already published body pages twice.
-    const replaceBindings = published?.complete && !published.materialization;
-    const retained = replaceBindings && cached ? new Set<Set<number>>() : undefined;
-    const bindings = published && !replaceBindings
-        ? published.indices.map((index) => [index, skeleton.pages[index]] as const)
-        : skeleton.pages.entries();
-    for (const [pageIndex, page] of bindings) {
-        if (page && reviews?.size) {
-            for (const story of [
-                reviews.has(page.headerId) && skeleton.skeHeaders.get(page.headerId)?.get(page.headerLayoutKey ?? page.pageWidth),
-                reviews.has(page.footerId) && skeleton.skeFooters.get(page.footerId)?.get(page.footerLayoutKey ?? page.pageWidth),
-            ]) {
-                if (!story) continue;
-                const mounted = published && mappedStories.get(story);
-                if (mounted) {
-                    if (retained && !retained.has(mounted)) {
-                        mounted.clear();
-                        retained.add(mounted);
-                    }
-                    mounted.add(pageIndex);
-                    continue;
-                }
-                const pageIndices = repeated.get(story);
-                if (pageIndices) pageIndices.add(pageIndex);
-                else repeated.set(story, new Set([pageIndex]));
-            }
-        }
-    }
-    if (published) {
-        fragments = cached?.glyphs ?? new Map();
-        // Superseded header resources must not win a later revision hit test.
-        if (retained) {
-            for (const [id, layouts] of fragments) {
-                const current = layouts.filter(({ pages }) => !pages || retained.has(pages));
-                if (current.length) fragments.set(id, current);
-                else fragments.delete(id);
-            }
-        }
-    }
-    for (const [storyPage, indices] of repeated) {
-        const id = storyPage.segmentId!;
-        const body = (original.headers?.[id] ?? original.footers?.[id])?.body;
-        const review = reviews?.get(id);
-        if (!body || !review) continue;
-        if (published) mappedStories.set(storyPage, indices);
-        if (!maps.has(id)) {
-            maps.set(id, { original: body, projected: review.body, offsets: review.offsets, paragraphIndex: createReferenceParagraphMapper(body, review.body, review.offsets) });
-        }
-        remapHeaderFooterReferenceSkeleton(storyPage, body, review.body, review.offsets, maps.get(id)!.paragraphIndex, undo, marker(review, indices));
-    }
-    if (reviews && (published || fragments.size)) {
-        if (!published || repeated.size) sortFragmentGlyphs(fragments);
-        fragmentLayout.set(skeleton, { glyphs: fragments, stories: reviews, maps });
-    }
-    if (published?.materialization) return true;
-    for (const [segmentId, anchors] of (!published || published.complete ? skeleton.drawingAnchor : undefined) ?? []) {
+    for (const [segmentId, anchors] of skeleton.drawingAnchor ?? []) {
         const mapping = maps.get(segmentId) ?? (original.tableSource?.[segmentId] || projected.tableSource?.[segmentId] ? main : undefined);
         if (mapping) {
             const entries = [...anchors];
@@ -451,6 +404,103 @@ export function remapReferenceLayout(
             }
         }
     }
+}
+
+function createRevisionMarker(
+    review: IDocumentRevisionLayout,
+    fragments: Map<string, IFragmentLayout[]>,
+    undo?: Array<() => void>,
+    pages?: Set<number>
+): (glyph: IDocumentSkeletonGlyph, index: number, line: IDocumentSkeletonLine) => void {
+    return (glyph, index, line) => {
+        const part = findMarkedRun(review, index, glyph.count);
+        if (part?.run.revisionId !== undefined) {
+            // A joined glyph can start before the marked character. Keep it
+            // shaped as one unit and map only its intersection with the edit.
+            const start = Math.max(index, part.from);
+            if (start > index && part.style) setReferenceCoordinate(glyph, 'ts', { ...glyph.ts, ...part.style }, undo);
+            glyph.reviewLocation = {
+                revisionId: part.run.revisionId,
+                source: part.run.source,
+                offset: part.run.start + start - part.from,
+                length: Math.min(index + glyph.count, part.to) - start,
+            };
+            if (review.view === 'allMarkup') line.reviewMarker ??= { revisionId: part.run.revisionId, expanded: true };
+            if (part.run.source === 'fragment' && glyph.count > 0) {
+                const entries = fragments.get(part.run.revisionId);
+                const entry = entries?.[entries.length - 1];
+                if (entry && entry.pages === pages) entry.glyphs.push(glyph);
+                else if (entries) entries.push({ glyphs: [glyph], pages });
+                else fragments.set(part.run.revisionId, [{ glyphs: [glyph], pages }]);
+            }
+        }
+    };
+}
+
+export function remapReferenceLayout(
+    original: IDocumentData,
+    projected: IDocumentData,
+    skeleton: IDocumentSkeletonCached,
+    reviews?: ReadonlyMap<string, IDocumentRevisionLayout>,
+    undo?: Array<() => void>,
+    published?: IReferencePublication
+): boolean {
+    // Worker page batches and lazy pages share one projection. The next
+    // projection owns a new layouts map, even when the model object is reused.
+    const current = published && fragmentLayout.get(skeleton);
+    const cached = current && current.stories === reviews ? current : undefined;
+    const maps = cached?.maps ?? new Map<string, IStoryOffsetMap>();
+    if (!mapBodyAndNoteOffsets(original, projected, maps, reviews)) return false;
+    const main = maps.get('')!;
+    const fragments = cached?.glyphs ?? new Map<string, IFragmentLayout[]>();
+
+    function remapBodyPages(): void {
+        const mainReview = reviews?.get('');
+        const pages = published ? published.indices.map((index) => skeleton.pages[index]) : skeleton.pages;
+        for (const page of pages) {
+            const pageFragments = published ? new Map<string, IFragmentLayout[]>() : fragments;
+            const mainMarker = mainReview && createRevisionMarker(mainReview, pageFragments, undo);
+            remapHeaderFooterReferenceSkeleton(page, main.original, main.projected, main.offsets, main.paragraphIndex, undo, mainMarker);
+            for (const note of page.notes ?? []) {
+                setReferenceCoordinate(note, 'referenceIndex', main.offsets[note.referenceIndex], undo);
+                const mapping = maps.get(note.noteId);
+                if (mapping) {
+                    const review = reviews?.get(note.noteId);
+                    const mark = review && createRevisionMarker(review, pageFragments, undo);
+                    remapHeaderFooterReferenceSkeleton(note.page, mapping.original, mapping.projected, mapping.offsets, mapping.paragraphIndex, undo, mark);
+                }
+            }
+            if (published && pageFragments.size) {
+                sortFragmentGlyphs(pageFragments);
+                publishedFragments.set(page, pageFragments);
+            }
+        }
+    }
+
+    function remapRepeatedStories(repeated: ReadonlyMap<IDocumentSkeletonPage, Set<number>>): void {
+        for (const [storyPage, indices] of repeated) {
+            const id = storyPage.segmentId!;
+            const body = (original.headers?.[id] ?? original.footers?.[id])?.body;
+            const review = reviews?.get(id);
+            if (!body || !review) continue;
+            if (published) mappedStories.set(storyPage, indices);
+            if (!maps.has(id)) {
+                maps.set(id, { original: body, projected: review.body, offsets: review.offsets, paragraphIndex: createReferenceParagraphMapper(body, review.body, review.offsets) });
+            }
+            const mark = createRevisionMarker(review, fragments, undo, indices);
+            remapHeaderFooterReferenceSkeleton(storyPage, body, review.body, review.offsets, maps.get(id)!.paragraphIndex, undo, mark);
+        }
+    }
+
+    remapBodyPages();
+    const repeated = collectStoryBindings(skeleton, reviews, published, fragments);
+    remapRepeatedStories(repeated);
+    if (reviews && (published || fragments.size)) {
+        if (!published || repeated.size) sortFragmentGlyphs(fragments);
+        fragmentLayout.set(skeleton, { glyphs: fragments, stories: reviews, maps });
+    }
+    if (published?.materialization) return true;
+    if (!published || published.complete) remapDrawingAnchors(original, projected, skeleton, maps, undo);
     setReferenceCoordinate(skeleton, 'st', main.offsets[skeleton.st], undo);
     if (skeleton.ed != null) {
         setReferenceCoordinate(skeleton, 'ed', main.offsets[skeleton.ed], undo);

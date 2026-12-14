@@ -32,7 +32,7 @@ import {
 import { DocSkeletonManagerService, RichTextEditingMutation, SetSectionHeaderFooterLinkCommand } from '@univerjs/docs';
 import { DocumentEditArea, IRenderManagerService } from '@univerjs/engine-render';
 import { ILayoutService, useDependency } from '@univerjs/ui';
-import { useEffect, useReducer } from 'react';
+import { useEffect, useReducer, useRef } from 'react';
 import type { LocaleKey } from '../../../locale/types';
 import {
     CloseHeaderFooterCommand,
@@ -97,6 +97,7 @@ export function useHeaderFooterOptions(unitId: string) {
         return snapshot == null ? undefined : { ...getDocPageSectionContext(snapshot, page), page };
     };
     const [, refresh] = useReducer((revision: number) => revision + 1, 0);
+    const pendingLinkRef = useRef<ReturnType<typeof getLinkTarget>>(undefined);
     useEffect(() => {
         const commandListener = commandService.onCommandExecuted((command) => {
             if (command.id === RichTextEditingMutation.id && (command.params as IRichTextEditingMutationParams | undefined)?.unitId === unitId) {
@@ -104,11 +105,16 @@ export function useHeaderFooterOptions(unitId: string) {
             }
         });
         const segmentListener = docSelectionRenderService.segmentContext$.subscribe(() => refresh());
+        const focusListener = univerInstanceService.focused$.subscribe((focusedId) => {
+            if (focusedId !== unitId) pendingLinkRef.current = undefined;
+        });
         return () => {
+            pendingLinkRef.current = undefined;
+            focusListener.unsubscribe();
             commandListener.dispose();
             segmentListener.unsubscribe();
         };
-    }, [commandService, docSelectionRenderService, unitId]);
+    }, [commandService, docSelectionRenderService, unitId, univerInstanceService]);
     const sectionContext = getCurrentSectionContext();
     const config = sectionContext?.config;
     const options: IHeaderFooterProps = {
@@ -237,9 +243,9 @@ export function useHeaderFooterOptions(unitId: string) {
     };
 
     const getLinkTarget = () => {
+        if (!docDataModel || univerInstanceService.getFocusedUnit() !== docDataModel) return;
         const context = getCurrentSectionContext();
-        if (!context?.sectionId || context.sectionIndex <= 0 || !docDataModel ||
-            univerInstanceService.getUnit(unitId, UniverInstanceType.UNIVER_DOC) !== docDataModel) {
+        if (!context?.sectionId || context.sectionIndex <= 0) {
             return;
         }
         const currentEditArea = renderManagerService.getRenderUnitById(unitId)?.with(DocSkeletonManagerService)?.getViewModel()?.getEditArea();
@@ -272,11 +278,14 @@ export function useHeaderFooterOptions(unitId: string) {
         if (linked) {
             // The dialog only authorizes replacing the stories that were shown when it opened.
             const pending = Tools.deepClone(target);
+            pendingLinkRef.current = pending;
             const confirmed = await confirmService.confirm({
                 id: 'doc.confirm.link-header-footer',
                 title: { title: localeService.t<LocaleKey>('docs-ui.headerFooter.linkToPrevious') },
                 children: { title: localeService.t<LocaleKey>('docs-ui.headerFooter.confirmLinkToPrevious') },
             });
+            if (pendingLinkRef.current !== pending) return;
+            pendingLinkRef.current = undefined;
             if (!confirmed || !Tools.diffValue(pending, getLinkTarget())) return;
         }
         const segmentId = generateRandomId(6);
@@ -288,7 +297,7 @@ export function useHeaderFooterOptions(unitId: string) {
             linkedToPrevious: linked,
             ...(linked ? {} : { segmentId }),
         });
-        if (!success) {
+        if (!success || univerInstanceService.getFocusedUnit() !== docDataModel) {
             return;
         }
         docSelectionRenderService.setSegment(linked ? target.previousSegmentId ?? '' : segmentId);

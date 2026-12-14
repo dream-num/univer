@@ -52,6 +52,7 @@ import { bacaKesehatan, bacaKesehatanLengkap } from './api/kesehatan';
 import { alamatApi, VERSI_KLIEN } from './api/konfigurasi';
 import { bolehBagian, cariBagian } from './bagian';
 import { rumusUntukExcel, siapkanUnduhan } from './ekspor-xlsx';
+import { adalahBerkasMaster, galatKunciJenis, hasilGalatImporBaru, susunOpsiImporBaru, TEKS_IMPOR_BARU_BERHASIL } from './impor-jenis-logika';
 import { pasangKetukGanda } from './ketuk-ganda';
 import { muatMasterSunting } from './master-loader';
 import { mulaiPantauFokus } from './pantau-fokus';
@@ -262,7 +263,7 @@ export function createRuangKerja(opsi: IRuangKerjaOpsi): IRuangKerja {
         onKembali: () => bukaBagian('workbookAlat'),
         onBuka: (id) => void controller.buka(id),
     });
-    const impor = createImpor({ onBerkas: (berkas) => tambahBerkas(berkas) });
+    const impor = createImpor({ onBerkas: (berkas) => tambahBerkas(berkas), onJenisBaru: (berkas) => imporJenisBaru(berkas) });
     // One grid screen for the master data lists (Parameter Metode, Standar, Alat, Pelanggan, CMC); the menu item picks the one list it shows. A cell is saved as it is edited.
     const kelola = createKelola({
         client: controller.client,
@@ -631,6 +632,56 @@ export function createRuangKerja(opsi: IRuangKerjaOpsi): IRuangKerja {
                 } catch (error) {
                     controller.tanganiKedaluwarsa(error);
                     return { pesan: pesanGalatSimpan(error, sandi) };
+                }
+            },
+        });
+    }
+
+    /** "Jenis baru": sends a master with no profile on the server as a new kind. The sandi lives only in the dialog call. */
+    function imporJenisBaru(berkas: File): void {
+        if (!bolehBagian(cariBagian('impor'), state.izin.boleh)) {
+            pesanSementara(TEKS_TANPA_IZIN_IMPOR);
+            return;
+        }
+        if (!adalahBerkasMaster(berkas.name)) {
+            pesanSementara('Pilih berkas .xlsx atau .xlsm.');
+            return;
+        }
+        const xlsm = /\.xlsm$/i.test(berkas.name);
+        bukaDialogIsian(cangkang.el, {
+            judul: 'Jenis baru',
+            pengantar: berkas.name,
+            fields: [
+                { nama: 'kunci', label: 'Nama jenis', jenis: 'teks', bantuan: 'Contoh: timbangan:analitik-5kg. Kosong: dibaca dari nama berkas.' },
+                ...(xlsm ? [{ nama: 'sandi', label: 'Sandi (jika ada)', jenis: 'sandi' as const }] : []),
+                { nama: 'alasan', label: 'Alasan', jenis: 'teks', wajib: true },
+            ],
+            labelKirim: 'Simpan',
+            kirim: async (nilai) => {
+                const kunci = nilai.kunci ?? '';
+                const sandi = nilai.sandi ?? '';
+                const alasan = nilai.alasan ?? '';
+                const galat: Record<string, string> = {};
+                const salahKunci = galatKunciJenis(kunci);
+                const salahAlasan = galatAlasan(alasan);
+                if (salahKunci !== undefined) {
+                    galat.kunci = salahKunci;
+                }
+                if (salahAlasan !== undefined) {
+                    galat.alasan = salahAlasan;
+                }
+                if (Object.keys(galat).length > 0) {
+                    return { galat };
+                }
+                try {
+                    const bytes = new Uint8Array(await berkas.arrayBuffer());
+                    const hasil = await controller.client.impor(susunOpsiImporBaru({ namaBerkas: berkas.name, bytes, alasan, kunciJenis: kunci, sandi }));
+                    void controller.muatUlang().catch(() => undefined);
+                    pesanSementara(hasil.status === 'sudah_ada' ? 'Berkas ini sudah ada di server.' : TEKS_IMPOR_BARU_BERHASIL);
+                    return undefined;
+                } catch (error) {
+                    controller.tanganiKedaluwarsa(error);
+                    return hasilGalatImporBaru(error, kunci.trim() !== '', sandi);
                 }
             },
         });

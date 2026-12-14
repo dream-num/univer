@@ -214,6 +214,19 @@ export interface IOpsiImpor {
     enkripsiUlang?: boolean;
 }
 
+/** `GET /studio/ringkasan`: the nine counts of Beranda in one call. A count the server could not read is `null`. */
+export interface IRingkasanStudio {
+    akunMenunggu: number | null;
+    pengajuanAkun: number | null;
+    penetapanMenunggu: number | null;
+    pengguna: number | null;
+    pelanggan: number | null;
+    alat: number | null;
+    kemampuan: number | null;
+    sesiDisetujui: number | null;
+    sesiMenungguApproval: number | null;
+}
+
 export interface IFilterDaftar {
     cari?: string;
     kodeProfil?: string;

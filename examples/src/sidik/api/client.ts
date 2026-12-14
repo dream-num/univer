@@ -101,6 +101,7 @@ import type {
     IQueryPengguna,
     IQuerySesi,
     IRingkasanImpor,
+    IRingkasanStudio,
     IRingkasanSimulasiAcuan,
     IRingkasanUjiAlur,
     IRiwayatFormulir,
@@ -207,6 +208,8 @@ export interface IStudioClient {
     berkasTerbuka: (workbookId: number, sandi: string) => Promise<Uint8Array>;
     hitung: (workbookId: number, edit: IEditSel[], waktuAcuan?: string | null) => Promise<IHasilHitung>;
     impor: (opsi: IOpsiImpor) => Promise<IRingkasanImpor>;
+    /** `GET /studio/ringkasan`: the Beranda counts in one call (older servers answer 404). */
+    ringkasan: () => Promise<IRingkasanStudio>;
     /** `GET /studio/parameter-metode`: every method parameter of the registry with all its decisions. */
     parameterMetode: () => Promise<IParameterMetode[]>;
     /** `POST /studio/parameter-metode/{kunci}/penetapan`: records a decision as `menunggu_tm`. It moves no number. */
@@ -2732,6 +2735,25 @@ export function createStudioClient(opts: IStudioClientOptions): IStudioClient {
 
         async simpanLangsungAcuan(id, isi) {
             return parseHasilSimpanLangsung(unwrapData(await kirimJson('POST', JALUR_SIMPAN_LANGSUNG.simpan(id), { json: isi })));
+        },
+
+        async ringkasan() {
+            const raw = unwrapData(await kirimJson('GET', '/studio/ringkasan'));
+            if (!isRec(raw)) {
+                throw kontrakGalat('ringkasan bukan objek');
+            }
+            const ctx = 'ringkasan';
+            return {
+                akunMenunggu: optNum(raw, 'akun_menunggu', ctx),
+                pengajuanAkun: optNum(raw, 'pengajuan_akun', ctx),
+                penetapanMenunggu: optNum(raw, 'penetapan_menunggu', ctx),
+                pengguna: optNum(raw, 'pengguna', ctx),
+                pelanggan: optNum(raw, 'pelanggan', ctx),
+                alat: optNum(raw, 'alat', ctx),
+                kemampuan: optNum(raw, 'kemampuan', ctx),
+                sesiDisetujui: optNum(raw, 'sesi_disetujui', ctx),
+                sesiMenungguApproval: optNum(raw, 'sesi_menunggu_approval', ctx),
+            };
         },
 
         async impor(opsi) {

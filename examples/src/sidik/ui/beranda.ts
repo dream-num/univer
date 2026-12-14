@@ -16,11 +16,11 @@
 
 import type { IStudioClient } from '../api/client';
 import type { KunciBagian } from '../bagian';
-import type { IBarisBeranda, IRingkasanBeranda, IRingkasanSertifikat, KlienBeranda } from '../beranda-logika';
+import type { IBarisBeranda, IRingkasanBeranda, IRingkasanSertifikat, KlienRingkasan } from '../beranda-logika';
 import type { IHalaman, StateMasuk } from './tipe';
 import { bolehKelolaAkun } from '../akun-logika';
 import { bolehBagian, cariBagian, labelPeran } from '../bagian';
-import { bacaRingkasanBeranda, bacaSertifikatBeranda, bagiBatang, barisData, barisPerhatian, teksJumlah } from '../beranda-logika';
+import { bacaBeranda, bagiBatang, barisData, barisPerhatian, teksJumlah } from '../beranda-logika';
 import { badge, button, el, icon } from '../dom';
 import { ringkasanBeranda } from '../workbook-daftar';
 import { IKON } from './ikon';
@@ -31,7 +31,7 @@ export interface IBerandaOpsi {
     /** Loads the list again after a failure. */
     onCobaLagi: () => void;
     /** Reads the counts of the cards below. */
-    client: KlienBeranda & Pick<IStudioClient, 'parameterMetode' | 'sesi'>;
+    client: KlienRingkasan & Pick<IStudioClient, 'parameterMetode' | 'sesi'>;
     tanganiKedaluwarsa: (error: unknown) => boolean;
     /** Opens another section from a card row. */
     onBukaBagian: (kunci: KunciBagian) => void;
@@ -174,10 +174,7 @@ export function createBeranda(opsi: IBerandaOpsi): IBeranda {
         const saya = urutan;
         memuatRingkasan = true;
         gambarKartuRingkasan();
-        const [hasil, hasilSertifikat] = await Promise.all([
-            bacaRingkasanBeranda(opsi.client, opsi.tanganiKedaluwarsa),
-            bacaSertifikatBeranda(opsi.client, opsi.tanganiKedaluwarsa),
-        ]);
+        const { ringkasan: hasil, sertifikat: hasilSertifikat } = await bacaBeranda(opsi.client, opsi.tanganiKedaluwarsa);
         if (disposed || saya !== urutan) {
             return;
         }

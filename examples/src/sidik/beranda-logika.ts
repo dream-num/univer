@@ -22,6 +22,7 @@
 import type { IStudioClient } from './api/client';
 import type { KunciBagian } from './bagian';
 import { bacaTotalLencana } from './akun-logika';
+import { isApiError } from './api/galat';
 import { jumlahMenunggu } from './penetapan-logika';
 
 export interface IRingkasanBeranda {
@@ -125,4 +126,38 @@ export function bagiBatang(r: IRingkasanSertifikat): { selesai: number; menunggu
     }
     const selesai = Math.round((a / (a + b)) * 100);
     return { selesai, menunggu: 100 - selesai };
+}
+
+export type KlienRingkasan = KlienBeranda & KlienSertifikatBeranda & Pick<IStudioClient, 'ringkasan'>;
+
+/**
+ * The whole dashboard in one call (`GET /studio/ringkasan`). An older server answers 404: then the old parallel
+ * reads run instead. Any other failure gives `null` for every count and goes to `tangani` (an ended session needs it).
+ */
+export async function bacaBeranda(client: KlienRingkasan, tangani?: (error: unknown) => boolean): Promise<{ ringkasan: IRingkasanBeranda; sertifikat: IRingkasanSertifikat }> {
+    try {
+        const r = await client.ringkasan();
+        return {
+            ringkasan: {
+                akunMenunggu: r.akunMenunggu,
+                pengajuanAkun: r.pengajuanAkun,
+                penetapanMenunggu: r.penetapanMenunggu,
+                pengguna: r.pengguna,
+                pelanggan: r.pelanggan,
+                alat: r.alat,
+                kemampuan: r.kemampuan,
+            },
+            sertifikat: { selesai: r.sesiDisetujui, menunggu: r.sesiMenungguApproval },
+        };
+    } catch (error) {
+        if (isApiError(error) && error.status === 404) {
+            const [ringkasan, sertifikat] = await Promise.all([bacaRingkasanBeranda(client, tangani), bacaSertifikatBeranda(client, tangani)]);
+            return { ringkasan, sertifikat };
+        }
+        tangani?.(error);
+        return {
+            ringkasan: { akunMenunggu: null, pengajuanAkun: null, penetapanMenunggu: null, pengguna: null, pelanggan: null, alat: null, kemampuan: null },
+            sertifikat: { selesai: null, menunggu: null },
+        };
+    }
 }

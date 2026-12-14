@@ -22,11 +22,15 @@ import { buatPemilihBerkas, pasangSeret } from './seret';
 export interface IImporOpsi {
     /** Files dropped on the zone or chosen with the button. */
     onBerkas: (berkas: File[]) => void;
+    /** One file chosen with "Jenis baru": it is sent to the server as a new kind of master. */
+    onJenisBaru?: (berkas: File) => void;
 }
 
 export const JUDUL_IMPOR = 'Impor Excel';
 export const PENGANTAR_IMPOR
     = 'Seret satu atau beberapa berkas .xlsx ke sini. Setiap berkas dibuka di Workbook alat, dan rumusnya terlihat di bilah rumus.';
+export const TEKS_JENIS_BARU = 'Jenis baru ke server';
+export const CATATAN_JENIS_BARU = 'Alat yang belum ada: pilih master .xlsx/.xlsm, beri nama jenis, lalu simpan ke server.';
 export const CATATAN_SANDI = 'Berkas terenkripsi tidak dibuka; Studio tidak meminta atau membaca sandi.';
 
 /** The Impor section: a drop zone and a button to choose Excel files. The files open in Workbook Alat. */
@@ -37,13 +41,27 @@ export function createImpor(opsi: IImporOpsi): IHalaman {
     const tombol = button('Pilih berkas Excel', 'sidik-tombol');
     tombol.addEventListener('click', pilih.buka);
 
+    const jenisBaru = buatPemilihBerkas((berkas) => {
+        const pertama = berkas[0];
+        if (pertama !== undefined) {
+            opsi.onJenisBaru?.(pertama);
+        }
+    });
+    jenisBaru.input.multiple = false;
+    const tombolBaru = button(TEKS_JENIS_BARU, 'sidik-tombol-garis');
+    tombolBaru.addEventListener('click', jenisBaru.buka);
+    tombolBaru.hidden = opsi.onJenisBaru === undefined;
+
     zona.append(
         icon(IKON.unggah, 40),
         el('h2', 'sidik-judul-besar', JUDUL_IMPOR),
         el('p', undefined, PENGANTAR_IMPOR),
         tombol,
         el('p', 'sidik-kecil sidik-redup', CATATAN_SANDI),
-        pilih.input
+        tombolBaru,
+        el('p', 'sidik-kecil sidik-redup', CATATAN_JENIS_BARU),
+        pilih.input,
+        jenisBaru.input
     );
     akar.append(zona);
 

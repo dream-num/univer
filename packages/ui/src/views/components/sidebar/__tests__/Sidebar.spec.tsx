@@ -21,6 +21,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { ComponentManager } from '../../../../common/component-manager';
 import { IconManager } from '../../../../common/icon-manager';
 import enUS from '../../../../locale/en-US';
+import zhCN from '../../../../locale/zh-CN';
 import {
     ContextMenuHostService,
     IContextMenuHostService,
@@ -90,6 +91,33 @@ describe('Sidebar', () => {
         expect(closes).toBe(1);
         expect(screen.queryByRole('complementary', { name: 'Sidebar panel' })).toBeNull();
         expect(rendered.container.querySelector('[data-u-comp="sidebar"]')?.getAttribute('aria-expanded')).toBe('false');
+        rendered.dispose();
+    });
+
+    it('updates a translated title and controls without reopening the sidebar or moving focus', () => {
+        const rendered = renderWithDependencies(<Sidebar />);
+        const sidebarService = rendered.injector.get(ISidebarService);
+        const localeService = rendered.injector.get(LocaleService);
+        localeService.load({ [LocaleType.ZH_CN]: zhCN });
+        act(() => {
+            sidebarService.open({
+                header: { title: 'ui.sidebar.panel' },
+                children: { title: <input aria-label="Reply" /> },
+            });
+        });
+
+        const reply = screen.getByRole('textbox', { name: 'Reply' });
+        reply.focus();
+        expect(screen.getByText('Sidebar panel')).toBeTruthy();
+
+        act(() => localeService.setLocale(LocaleType.ZH_CN));
+        expect(screen.getByText('侧边栏')).toBeTruthy();
+        expect(screen.getByRole('button', { name: '关闭侧边栏' })).toBeTruthy();
+        expect(document.activeElement).toBe(reply);
+
+        act(() => localeService.setLocale(LocaleType.EN_US));
+        expect(screen.getByText('Sidebar panel')).toBeTruthy();
+        expect(document.activeElement).toBe(reply);
         rendered.dispose();
     });
 

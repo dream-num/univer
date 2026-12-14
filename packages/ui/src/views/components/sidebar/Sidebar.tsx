@@ -87,7 +87,9 @@ export function Sidebar() {
     const previousSidebarIdRef = useRef<string | undefined>(undefined);
     const wasVisibleRef = useRef(false);
 
-    const options = useMemo(() => renderSidebarOptions(sidebarOptions), [sidebarOptions]);
+    // Refresh translated labels in place without reopening the panel or moving focus.
+    useObservable(localeService.currentLocale$);
+    const options = renderSidebarOptions(sidebarOptions);
 
     useEffect(() => {
         const isVisible = !!options?.visible;
@@ -167,7 +169,7 @@ export function Sidebar() {
         }
 
         return options.width;
-    }, [options, sidebarService]);
+    }, [options?.visible, options?.width, sidebarService]);
 
     function handleClose() {
         sidebarService.close(sidebarOptions?.id);

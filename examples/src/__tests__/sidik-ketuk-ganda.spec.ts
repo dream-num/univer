@@ -21,7 +21,11 @@ import { JARAK_GESER_PX, JEDA_KETUK_GANDA_MS, pasangKetukGanda } from '../sidik/
 
 type Penangan = (e: any) => void;
 
-function siapkan(opsi: { sentuh?: boolean; dalamEditor?: (t: unknown) => boolean } = {}) {
+const KANVAS = { jenis: 'kanvas' };
+const TOOLBAR = { jenis: 'toolbar' };
+const EDITOR = { jenis: 'editor' };
+
+function siapkan(opsi: { sentuh?: boolean; dalamEditor?: (t: unknown) => boolean; sel?: () => string } = {}) {
     const penangan = new Map<string, Penangan>();
     const log: string[] = [];
     let akhirEdit: (() => void) | undefined;
@@ -49,7 +53,9 @@ function siapkan(opsi: { sentuh?: boolean; dalamEditor?: (t: unknown) => boolean
             log.push(flag ? 'edit:tanpa-fokus' : 'edit:fokus');
         },
         layarSentuh: () => opsi.sentuh ?? false,
-        dalamEditor: opsi.dalamEditor ?? (() => false),
+        kanvasSheet: (t) => t === KANVAS,
+        selTerpilih: opsi.sel,
+        dalamEditor: opsi.dalamEditor ?? ((t) => t === EDITOR),
         saatEditSelesai: (panggil) => {
             akhirEdit = panggil;
             return () => {
@@ -58,7 +64,7 @@ function siapkan(opsi: { sentuh?: boolean; dalamEditor?: (t: unknown) => boolean
         },
     });
     const kirim = (tipe: string, e: Partial<IKetukPointer> & { pointerType: string }) => {
-        penangan.get(tipe)?.({ clientX: 100, clientY: 100, timeStamp: 0, target: {}, ...e });
+        penangan.get(tipe)?.({ clientX: 100, clientY: 100, timeStamp: 0, target: KANVAS, ...e });
     };
     return {
         kirim,
@@ -123,6 +129,41 @@ describe('ketuk ganda (sentuh)', () => {
         expect(s.gulir.every(([x]) => x === 0)).toBe(true);
         expect(s.sedangEdit).toBe(false);
         expect(diteruskan.length).toBeGreaterThan(0);
+    });
+
+    it('seret yang mulai di dalam editor tidak dicegat dan tidak menggulir (kursor/seleksi teks)', () => {
+        const s = siapkan();
+        let dicegat = 0;
+        s.kirim('pointerdown', { pointerType: 'touch', timeStamp: 1000, target: EDITOR });
+        s.kirim('pointermove', { pointerType: 'touch', timeStamp: 1010, target: EDITOR, clientY: 250, stopPropagation: () => dicegat++, stopImmediatePropagation: () => dicegat++ });
+        s.kirim('pointerup', { pointerType: 'touch', timeStamp: 1020, target: EDITOR, clientY: 250 });
+        expect(s.gulir).toEqual([]);
+        expect(dicegat).toBe(0);
+    });
+
+    it('seret yang mulai di toolbar tidak dicegat dan tidak menggulir', () => {
+        const s = siapkan();
+        let dicegat = 0;
+        s.kirim('pointerdown', { pointerType: 'touch', timeStamp: 1000, target: TOOLBAR });
+        s.kirim('pointermove', { pointerType: 'touch', timeStamp: 1010, target: TOOLBAR, clientY: 250, stopPropagation: () => dicegat++ });
+        expect(s.gulir).toEqual([]);
+        expect(dicegat).toBe(0);
+    });
+
+    it('dua ketukan di dua sel bersebelahan berjarak 15-20 px bukan ketuk ganda', () => {
+        let sel = 'S:1:1';
+        const s = siapkan({ sel: () => sel });
+        ketuk(s, 1000, 100, 100);
+        sel = 'S:2:1';
+        ketuk(s, 1150, 100, 118);
+        expect(s.sedangEdit).toBe(false);
+    });
+
+    it('dua ketukan di sel yang sama (jarak kecil) adalah ketuk ganda', () => {
+        const s = siapkan({ sel: () => 'S:1:1' });
+        ketuk(s, 1000, 100, 100);
+        ketuk(s, 1150, 103, 105);
+        expect(s.sedangEdit).toBe(true);
     });
 
     it('seret kecil (<= batas) tidak menggulir', () => {

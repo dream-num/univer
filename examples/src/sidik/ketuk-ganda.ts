@@ -25,7 +25,7 @@
 /** Two taps count as a double tap when they come within this many milliseconds. */
 export const JEDA_KETUK_GANDA_MS = 300;
 /** ... and land within this many pixels of each other. */
-export const JARAK_KETUK_GANDA_PX = 20;
+export const JARAK_KETUK_GANDA_PX = 10;
 /** A finger that moved further than this between down and up was a drag, not a tap. */
 export const JARAK_GESER_PX = 10;
 /** A native dblclick this soon after a handled double tap is swallowed (it would open the editor a second time). */
@@ -60,6 +60,10 @@ export interface IKetukGandaDeps {
     mulaiEdit: () => void;
     /** Whether the page is driven by a finger from the start (`(pointer: coarse)`). */
     layarSentuh: () => boolean;
+    /** Whether the event target is the sheet canvas itself (not the toolbar, menus, find box or the open editor). Only touches that start here tap or scroll. */
+    kanvasSheet: (target: unknown) => boolean;
+    /** Key of the selected cell right now (e.g. "Sheet1:3:4"), or undefined when unknown. Two taps must land on the same cell. */
+    selTerpilih?: () => string | undefined;
     /** Whether the event target is inside the cell editor (a tap there moves the caret and must not touch the flag). */
     dalamEditor: (target: unknown) => boolean;
     /** Registers a callback for when a cell edit ends; returns its remover. */
@@ -74,7 +78,7 @@ export function pasangKetukGanda(deps: IKetukGandaDeps): () => void {
     let geser = false;
     let terakhir: { x: number; y: number } | undefined;
     let jariBanyak = false;
-    let ketukTerakhir: { x: number; y: number; t: number } | undefined;
+    let ketukTerakhir: { x: number; y: number; t: number; sel?: string } | undefined;
     let telanSampai = Number.NEGATIVE_INFINITY;
 
     function atur(nilai: boolean): void {
@@ -103,11 +107,18 @@ export function pasangKetukGanda(deps: IKetukGandaDeps): () => void {
             return;
         }
         jariBanyak = false;
-        awal = { x: e.clientX, y: e.clientY };
-        terakhir = awal;
         geser = false;
         if (!deps.dalamEditor(e.target)) {
             atur(true);
+        }
+        if (deps.kanvasSheet(e.target) && !deps.dalamEditor(e.target)) {
+            awal = { x: e.clientX, y: e.clientY };
+            terakhir = awal;
+        } else {
+            // Editor, toolbar, menus, find box: their own touch behaviour. Not a tap and not a scroll.
+            awal = undefined;
+            terakhir = undefined;
+            ketukTerakhir = undefined;
         }
     }
 
@@ -141,8 +152,10 @@ export function pasangKetukGanda(deps: IKetukGandaDeps): () => void {
             return;
         }
         const sebelumnya = ketukTerakhir;
+        const sel = deps.selTerpilih?.();
         if (
             sebelumnya !== undefined
+            && sebelumnya.sel === sel
             && e.timeStamp - sebelumnya.t <= JEDA_KETUK_GANDA_MS
             && Math.hypot(e.clientX - sebelumnya.x, e.clientY - sebelumnya.y) <= JARAK_KETUK_GANDA_PX
         ) {
@@ -155,7 +168,7 @@ export function pasangKetukGanda(deps: IKetukGandaDeps): () => void {
             deps.mulaiEdit();
             return;
         }
-        ketukTerakhir = { x: e.clientX, y: e.clientY, t: e.timeStamp };
+        ketukTerakhir = { x: e.clientX, y: e.clientY, t: e.timeStamp, sel };
     }
 
     function saatBatal(): void {

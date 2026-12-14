@@ -721,6 +721,14 @@ export function createRuangKerja(opsi: IRuangKerjaOpsi): IRuangKerja {
                 fasad.getActiveWorkbook()?.startEditing?.();
             },
             layarSentuh: () => typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches,
+            kanvasSheet: (target) => target instanceof HTMLCanvasElement && target.closest('[data-u-comp="editor"]') === null,
+            selTerpilih: () => {
+                const sel = (fasad.getActiveWorkbook() as unknown as {
+                    getActiveSheet?: () => { getSheetId?: () => string; getSelection?: () => { getActiveRange?: () => { getRow?: () => number; getColumn?: () => number } | null } } | null;
+                } | null)?.getActiveSheet?.();
+                const r = sel?.getSelection?.()?.getActiveRange?.();
+                return r?.getRow === undefined || r.getColumn === undefined ? undefined : `${sel?.getSheetId?.()}:${r.getRow()}:${r.getColumn()}`;
+            },
             dalamEditor: (target) => target instanceof Element && target.closest('[data-u-comp="editor"]') !== null,
             saatEditSelesai: (panggil) => {
                 const nama = fasad.Event?.SheetEditEnded;

@@ -485,6 +485,37 @@ describe('AddDocCommentComment', () => {
         expect(document.getTextRange(0, 5).getComments()).toEqual([]);
     });
 
+    it('rolls back the local decoration without Edit permission when AddCommentMutation fails', async () => {
+        useServerComments();
+        const permissions = get(IPermissionService);
+        setDocumentPermissionValue(permissions, DOC_ID, DOC_ID, UnitAction.Edit, false);
+        setDocumentPermissionValue(permissions, DOC_ID, DOC_ID, UnitAction.Comment, true);
+
+        const cleanup = vi.spyOn(get(IThreadCommentDataSourceService), 'deleteComment');
+        const addModelSpy = vi.spyOn(get(ThreadCommentModel), 'addComment').mockReturnValueOnce(false);
+        const outgoing: string[] = [];
+        const listener = commandService.onMutationExecutedForCollab((info, options) => {
+            if (!options?.onlyLocal && !options?.fromCollab) {
+                outgoing.push(info.id);
+            }
+        });
+        try {
+            const result = await commandService.executeCommand(AddDocCommentComment.id, {
+                unitId: DOC_ID,
+                comment: createComment('rollback-1'),
+                range: { startOffset: 0, endOffset: 5, collapsed: false },
+            });
+            expect(result).toBe(false);
+            expect(getDocBody()?.customDecorations).toEqual([]);
+            expect(cleanup).toHaveBeenCalledTimes(1);
+            // Rollback undo is local-only and must not emit a second RichTextEditingMutation to collab.
+            expect(outgoing.filter((id) => id === RichTextEditingMutation.id)).toHaveLength(1);
+        } finally {
+            addModelSpy.mockRestore();
+            listener.dispose();
+        }
+    });
+
     it('rejects an incomplete add-comment request without changing the document', async () => {
         const result = await commandService.executeCommand(AddDocCommentComment.id);
 

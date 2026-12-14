@@ -15,24 +15,15 @@
  */
 
 import type { DocumentDataModel, IDocumentData } from '@univerjs/core';
-import { CustomDecorationType, ICommandService, IPermissionService, IUniverInstanceService, Univer, UniverInstanceType, UserManagerService } from '@univerjs/core';
+import { CustomDecorationType, ICommandService, IPermissionService, IUniverInstanceService, Univer, UniverInstanceType } from '@univerjs/core';
 import {
     RichTextEditingMutation,
     setDocumentPermissionValue,
     UniverDocsPlugin,
 } from '@univerjs/docs';
-import { DEFAULT_DOC_SUBUNIT_ID } from '@univerjs/docs-thread-comment';
 import { IRenderManagerService, RenderManagerService } from '@univerjs/engine-render';
 import { UnitAction } from '@univerjs/protocol';
-import {
-    DeleteCommentMutation,
-    IThreadCommentAuthzService,
-    IThreadCommentDataSourceService,
-    ThreadCommentAuthzService,
-    ThreadCommentDataSourceService,
-    ThreadCommentModel,
-} from '@univerjs/thread-comment';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { DeleteDocCommentComment } from '../delete-doc-comment.command';
 
 function createDocData(id: string): IDocumentData {
@@ -41,6 +32,15 @@ function createDocData(id: string): IDocumentData {
         body: {
             dataStream: 'Hello world\r\n',
             customDecorations: [{ id: 'c1', startIndex: 0, endIndex: 5, type: CustomDecorationType.COMMENT }],
+        },
+        headers: {
+            'header-1': {
+                headerId: 'header-1',
+                body: {
+                    dataStream: 'Header text\r\n',
+                    customDecorations: [{ id: 'h1', startIndex: 0, endIndex: 5, type: CustomDecorationType.COMMENT }],
+                },
+            },
         },
         documentStyle: {
             pageSize: { width: 100, height: 100 },
@@ -62,12 +62,8 @@ describe('DeleteDocCommentComment', () => {
         univer.registerPlugin(UniverDocsPlugin);
         injector = univer.__getInjector();
         injector.add([IRenderManagerService, { useClass: RenderManagerService }]);
-        injector.add([IThreadCommentAuthzService, { useClass: ThreadCommentAuthzService }]);
-        injector.add([IThreadCommentDataSourceService, { useClass: ThreadCommentDataSourceService }]);
-        injector.add([ThreadCommentModel]);
         commandService = injector.get(ICommandService);
         commandService.registerCommand(DeleteDocCommentComment);
-        commandService.registerCommand(DeleteCommentMutation);
     });
 
     afterEach(() => {
@@ -94,35 +90,12 @@ describe('DeleteDocCommentComment', () => {
         expect(doc.getBody()?.customDecorations).toEqual([{ id: 'c1', startIndex: 0, endIndex: 5, type: CustomDecorationType.COMMENT }]);
     });
 
-    it('deletes the thread and decoration together for a commenter without Edit permission', async () => {
+    it('allows a commenter without Edit permission to remove body and header comment decorations', async () => {
         const doc = univer.createUnit<IDocumentData, DocumentDataModel>(UniverInstanceType.UNIVER_DOC, createDocData('doc-1'));
         injector.get(IUniverInstanceService).focusUnit(doc.getUnitId());
-        injector.get(UserManagerService).setCurrentUser({ userID: 'user-1', name: 'User 1' });
         const permissions = injector.get(IPermissionService);
         setDocumentPermissionValue(permissions, 'doc-1', 'doc-1', UnitAction.Edit, false);
         setDocumentPermissionValue(permissions, 'doc-1', 'doc-1', UnitAction.Comment, true);
-
-        const threadCommentModel = injector.get(ThreadCommentModel);
-        threadCommentModel.addComment('doc-1', DEFAULT_DOC_SUBUNIT_ID, {
-            id: 'c1',
-            threadId: 'thread-1',
-            ref: 'Hello',
-            unitId: 'doc-1',
-            subUnitId: DEFAULT_DOC_SUBUNIT_ID,
-            dT: '2026-06-17T00:00:00.000Z',
-            personId: 'user-1',
-            text: { dataStream: 'Comment\r\n' },
-        });
-        const deleteThread = vi.fn(async () => true);
-        injector.get(IThreadCommentDataSourceService).dataSource = {
-            addComment: async (comment) => comment,
-            updateComment: async () => true,
-            resolveComment: async () => true,
-            deleteComment: async () => true,
-            deleteThread,
-            listComments: async () => [],
-            saveCommentToSnapshot: (comment) => comment,
-        };
 
         const outgoing: string[] = [];
         const listener = commandService.onMutationExecutedForCollab((info, options) => {
@@ -131,60 +104,38 @@ describe('DeleteDocCommentComment', () => {
             }
         });
         try {
-            const ok = await commandService.executeCommand(DeleteDocCommentComment.id, {
+            const bodyOk = await commandService.executeCommand(DeleteDocCommentComment.id, {
                 unitId: 'doc-1',
-                subUnitId: DEFAULT_DOC_SUBUNIT_ID,
                 commentId: 'c1',
-                deleteThread: true,
             });
-            expect(ok).toBe(true);
-            expect(deleteThread).toHaveBeenCalledWith('doc-1', DEFAULT_DOC_SUBUNIT_ID, 'thread-1');
-            expect(outgoing).toEqual([RichTextEditingMutation.id, DeleteCommentMutation.id]);
+            const headerOk = await commandService.executeCommand(DeleteDocCommentComment.id, {
+                unitId: 'doc-1',
+                commentId: 'h1',
+                segmentId: 'header-1',
+            });
+
+            expect(bodyOk).toBe(true);
+            expect(headerOk).toBe(true);
+            expect(outgoing).toEqual([RichTextEditingMutation.id, RichTextEditingMutation.id]);
             expect(doc.getBody()?.customDecorations).toEqual([]);
-            expect(threadCommentModel.getComment('doc-1', DEFAULT_DOC_SUBUNIT_ID, 'c1')).toBeUndefined();
+            expect(doc.getSelfOrHeaderFooterModel('header-1')?.getBody()?.customDecorations).toEqual([]);
         } finally {
             listener.dispose();
         }
     });
 
-    it('rejects deleteThread when comment authz denies deletion', async () => {
+    it('denies deleting a comment decoration when UnitAction.Comment is false even if Edit is true', async () => {
         const doc = univer.createUnit<IDocumentData, DocumentDataModel>(UniverInstanceType.UNIVER_DOC, createDocData('doc-1'));
         injector.get(IUniverInstanceService).focusUnit(doc.getUnitId());
-        const threadCommentModel = injector.get(ThreadCommentModel);
-        threadCommentModel.addComment('doc-1', DEFAULT_DOC_SUBUNIT_ID, {
-            id: 'c1',
-            threadId: 'thread-1',
-            ref: 'Hello',
-            unitId: 'doc-1',
-            subUnitId: DEFAULT_DOC_SUBUNIT_ID,
-            dT: '2026-06-17T00:00:00.000Z',
-            personId: 'user-1',
-            text: { dataStream: 'Comment\r\n' },
-        });
-        injector.get(IThreadCommentAuthzService).registerAuthz(UniverInstanceType.UNIVER_DOC, {
-            canRead: () => true,
-            canWrite: (action) => action !== 'delete',
-        });
-        const deleteThread = vi.fn(async () => true);
-        injector.get(IThreadCommentDataSourceService).dataSource = {
-            addComment: async (comment) => comment,
-            updateComment: async () => true,
-            resolveComment: async () => true,
-            deleteComment: async () => true,
-            deleteThread,
-            listComments: async () => [],
-            saveCommentToSnapshot: (comment) => comment,
-        };
+        const permissions = injector.get(IPermissionService);
+        setDocumentPermissionValue(permissions, 'doc-1', 'doc-1', UnitAction.Edit, true);
+        setDocumentPermissionValue(permissions, 'doc-1', 'doc-1', UnitAction.Comment, false);
 
         const ok = await commandService.executeCommand(DeleteDocCommentComment.id, {
             unitId: 'doc-1',
-            subUnitId: DEFAULT_DOC_SUBUNIT_ID,
             commentId: 'c1',
-            deleteThread: true,
         });
         expect(ok).toBe(false);
-        expect(deleteThread).not.toHaveBeenCalled();
         expect(doc.getBody()?.customDecorations).toHaveLength(1);
-        expect(threadCommentModel.getComment('doc-1', DEFAULT_DOC_SUBUNIT_ID, 'c1')).toBeDefined();
     });
 });

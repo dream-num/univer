@@ -138,7 +138,7 @@ function inspectRetainEdit(
     }
 
     const len = edit.len;
-    if (typeof len !== 'number' || !Number.isSafeInteger(len) || len < 0) {
+    if (!isNonNegativeSafeInteger(len)) {
         return null;
     }
 
@@ -249,25 +249,15 @@ function validateDecorationBody(
     }
 
     for (const mark of body.customDecorations) {
-        if (!isRecord(mark) || !hasOnlyAllowedKeys(mark, ALLOWED_DECORATION_KEYS)) {
-            return false;
-        }
-        if (typeof mark.id !== 'string' || mark.id.length === 0) {
-            return false;
-        }
-        if (mark.startIndex !== 0 || mark.endIndex !== len - 1) {
-            return false;
-        }
-        if (mark.show !== undefined && typeof mark.show !== 'boolean') {
+        const parsed = parseCommentDecorationMeta(mark);
+        if (!parsed || parsed.startIndex !== 0 || parsed.endIndex !== len - 1) {
             return false;
         }
 
-        if (mark.type === CustomDecorationType.COMMENT) {
-            addedIds.add(mark.id);
-        } else if (mark.type === CustomDecorationType.DELETED) {
-            deletedIds.add(mark.id);
+        if (parsed.type === CustomDecorationType.COMMENT) {
+            addedIds.add(parsed.id);
         } else {
-            return false;
+            deletedIds.add(parsed.id);
         }
     }
 
@@ -285,26 +275,37 @@ function validateOldBody(oldBody: unknown): boolean {
         return false;
     }
 
-    return oldBody.customDecorations.every(isValidOldDecoration);
+    return oldBody.customDecorations.every((mark) => parseCommentDecorationMeta(mark) !== null);
 }
 
-function isValidOldDecoration(mark: unknown): boolean {
+function parseCommentDecorationMeta(mark: unknown): {
+    readonly id: string;
+    readonly type: CustomDecorationType.COMMENT | CustomDecorationType.DELETED;
+    readonly startIndex: number;
+    readonly endIndex: number;
+} | null {
     if (!isRecord(mark) || !hasOnlyAllowedKeys(mark, ALLOWED_DECORATION_KEYS)) {
-        return false;
+        return null;
     }
     if (typeof mark.id !== 'string' || mark.id.length === 0) {
-        return false;
+        return null;
     }
     if (mark.type !== CustomDecorationType.COMMENT && mark.type !== CustomDecorationType.DELETED) {
-        return false;
+        return null;
     }
     if (mark.show !== undefined && typeof mark.show !== 'boolean') {
-        return false;
+        return null;
+    }
+    if (!isNonNegativeSafeInteger(mark.startIndex) || !isNonNegativeSafeInteger(mark.endIndex) || mark.endIndex < mark.startIndex) {
+        return null;
     }
 
-    return isNonNegativeSafeInteger(mark.startIndex) &&
-        isNonNegativeSafeInteger(mark.endIndex) &&
-        mark.endIndex >= mark.startIndex;
+    return {
+        id: mark.id,
+        type: mark.type,
+        startIndex: mark.startIndex,
+        endIndex: mark.endIndex,
+    };
 }
 
 function isNonNegativeSafeInteger(value: unknown): value is number {

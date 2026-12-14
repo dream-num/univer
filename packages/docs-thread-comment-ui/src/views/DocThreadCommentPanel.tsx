@@ -157,22 +157,18 @@ export const DocThreadCommentPanel = () => {
 
                 return true;
             }}
-            onDeleteComment={async (comment) => {
-                if (!comment.parentId && !isDrawingComment(comment)) {
+            onAfterDeleteComment={async (comment) => {
+                if (!comment.parentId) {
+                    if (isDrawingComment(comment)) {
+                        return;
+                    }
                     const params: IDeleteDocCommentComment = {
                         unitId,
-                        subUnitId: comment.subUnitId,
                         commentId: comment.id,
                         segmentId: comment.segmentId,
-                        deleteThread: true,
                     };
-                    const success = await commandService.executeCommand(DeleteDocCommentComment.id, params);
-                    if (!success) {
-                        throw new Error('Failed to delete document comment.');
-                    }
-                    return false;
+                    await commandService.executeCommand(DeleteDocCommentComment.id, params);
                 }
-                return true;
             }}
             showComments={[
                 ...commentIds,

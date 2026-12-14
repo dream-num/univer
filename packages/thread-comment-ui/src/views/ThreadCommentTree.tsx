@@ -77,7 +77,7 @@ export interface IThreadCommentTreeProps {
     onMouseEnter?: () => void;
     onMouseLeave?: () => void;
     onAddComment?: (comment: IThreadComment) => boolean | void | Promise<boolean | void>;
-    onDeleteComment?: (comment: IThreadComment) => boolean | Promise<boolean>;
+    onDeleteComment?: (comment: IThreadComment) => boolean;
     onAfterDeleteComment?: (comment: IThreadComment) => void | Promise<void>;
     onResolve?: (resolved: boolean) => void;
     style?: React.CSSProperties;
@@ -101,7 +101,7 @@ export interface IThreadCommentItemProps {
     onReply: (user: IUser | undefined) => void;
     isRoot?: boolean;
     onClose?: () => void;
-    onDeleteComment?: (comment: IThreadComment) => boolean | Promise<boolean>;
+    onDeleteComment?: (comment: IThreadComment) => boolean;
     onAfterDeleteComment?: (comment: IThreadComment) => void | Promise<void>;
     type: UniverInstanceType;
     threadCommentEditorId: string;
@@ -335,14 +335,11 @@ const ThreadCommentItem = (props: IThreadCommentItemProps) => {
     const text = Menu || Footer ? paragraphs.map((line) => line.map((node) => node.type === 'mention' ? node.content.label : node.content).join('')).join('\n') : '';
 
     const handleDeleteItem = async () => {
-        try {
-            if (await onDeleteComment?.(item) === false) {
-                if (isRoot) {
-                    onClose?.();
-                }
-                return;
-            }
+        if (onDeleteComment?.(item) === false) {
+            return;
+        }
 
+        try {
             const success = await commandService.executeCommand(
                 isRoot ? DeleteCommentTreeCommand.id : DeleteCommentCommand.id,
                 {
@@ -733,17 +730,11 @@ export const ThreadCommentTree = (props: IThreadCommentTreeProps) => {
     const handleDeleteRoot: React.MouseEventHandler<HTMLButtonElement> = async (e) => {
         e.stopPropagation();
         const root = comments?.root;
-        if (!root) {
+        if (!root || onDeleteComment?.(root) === false) {
             return;
         }
 
         try {
-            if (await onDeleteComment?.(root) === false) {
-                await commandService.executeCommand(SetActiveCommentOperation.id);
-                onClose?.();
-                return;
-            }
-
             const success = await commandService.executeCommand(
                 DeleteCommentTreeCommand.id,
                 {

@@ -255,7 +255,7 @@ export async function executeDocTextRangeComment(
             return added;
         } finally {
             if (!added) {
-                commands.syncExecuteCommand(decoration.id, undo);
+                commands.syncExecuteCommand(decoration.id, undo, { onlyLocal: true, fromCollab: true });
             }
         }
     } finally {

@@ -27,7 +27,7 @@ import {
     createDrawingTransformTestBed,
     expectWidthFocusHandoff,
     getNumberInput,
-} from './drawing-transform-test-bed';
+} from './DrawingTransformTestBed';
 
 describe('MobileDrawingTransform', () => {
     let univer: Univer;

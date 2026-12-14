@@ -31,7 +31,7 @@ import {
     getNumberInput,
     subUnitId,
     unitId,
-} from './drawing-transform-test-bed';
+} from './DrawingTransformTestBed';
 
 function renderWithRediContext(injector: ReturnType<Univer['__getInjector']>, drawing: IDrawingParam) {
     const container = document.createElement('div');

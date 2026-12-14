@@ -41,11 +41,11 @@ import {
 } from '@univerjs/core';
 import { FontCache, registerDocumentHeaderFooterReferenceResolver, registerDocumentLayoutPresentation, registerDocumentReferenceLayoutResolver } from '@univerjs/engine-render';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { IDocLayoutExecutor } from '../../layout-worker/protocol';
+import type { IDocLayoutExecutor } from '../../common/doc-layout-executor';
 import {
     DocLayoutExecutorType,
     DocLayoutSessionStatus,
-} from '../../layout-worker/protocol';
+} from '../../common/doc-layout-executor';
 import { DocLayoutExecutorService } from '../doc-layout-executor.service';
 import { DocSkeletonManagerService } from '../doc-skeleton-manager.service';
 

@@ -17,14 +17,14 @@
 import type { ICustomRangeForInterceptor, IDisposable } from '@univerjs/core';
 import { Disposable, DocumentDataModel, LocaleService } from '@univerjs/core';
 import { FontCache, getDocumentReferenceLayoutResolver } from '@univerjs/engine-render/worker';
-import type { IDocsWorkerReferenceLayout } from '../worker';
 import type {
     IDocLayoutCancelRequest,
     IDocLayoutCreateSessionRequest,
     IDocLayoutCustomRangePresentationEntry,
     IDocLayoutMountIdentity,
     IDocLayoutStartRequest,
-} from './protocol';
+} from '../common/doc-layout-executor';
+import type { IDocsWorkerReferenceLayout } from '../worker';
 import { WorkerLayoutMount } from './layout-mount';
 
 function getCustomRangePresentationKey(

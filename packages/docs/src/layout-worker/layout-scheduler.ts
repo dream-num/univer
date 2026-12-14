@@ -17,7 +17,7 @@
 import type { IDocumentLayoutPageRange, IDocumentLayoutPublicationLimits } from '@univerjs/engine-render';
 import { requestImmediateMacroTask, Tools } from '@univerjs/core';
 import { DocumentLayoutSession } from '@univerjs/engine-render/worker';
-import type { IDocLayoutMountIdentity, IDocLayoutStepRequest, IDocLayoutStepResult } from './protocol';
+import type { IDocLayoutMountIdentity, IDocLayoutStepRequest, IDocLayoutStepResult } from '../common/doc-layout-executor';
 import { DOCS_LAYOUT_WORKER_SLICE_MS } from './protocol';
 
 const WORKER_LAYOUT_INTERRUPT_INTERVAL = 8;

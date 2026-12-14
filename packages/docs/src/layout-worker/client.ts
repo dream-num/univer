@@ -19,8 +19,6 @@ import { Disposable, Tools } from '@univerjs/core';
 import { FontCache } from '@univerjs/engine-render';
 import { ChannelService, toModule } from '@univerjs/rpc';
 import { Observable, share } from 'rxjs';
-import type { IDocsLayoutFontFace } from './config/config';
-import type { IDocumentFontContext } from './document-font-metrics';
 import type {
     IDocLayoutCancelRequest,
     IDocLayoutCreateSessionRequest,
@@ -34,14 +32,16 @@ import type {
     IDocLayoutStartResult,
     IDocLayoutStepRequest,
     IDocLayoutStepResult,
-    IDocsLayoutWorkerCapabilities,
-    IDocsLayoutWorkerRuntime,
-} from './protocol';
+} from '../common/doc-layout-executor';
+import type { IDocsLayoutFontFace } from './config/config';
+import type { IDocumentFontContext } from './document-font-metrics';
+import type { IDocsLayoutWorkerCapabilities, IDocsLayoutWorkerRuntime } from './protocol';
+import { DocLayoutExecutorType } from '../common/doc-layout-executor';
 import { DEFAULT_DOCS_LAYOUT_WORKER_REQUEST_TIMEOUT_MS } from './config/config';
 import { collectDocumentFontFamilies, measureDocumentFontFamilies } from './document-font-metrics';
 import { DocsLayoutFontLoader } from './font-loader';
 import { DocsLayoutWorkerPerformanceTracker } from './performance-tracker';
-import { DocLayoutExecutorType, DOCS_LAYOUT_WORKER_CHANNEL, DOCS_LAYOUT_WORKER_PROTOCOL_VERSION } from './protocol';
+import { DOCS_LAYOUT_WORKER_CHANNEL, DOCS_LAYOUT_WORKER_PROTOCOL_VERSION } from './protocol';
 
 const FONT_METRICS_TOLERANCE = 1;
 

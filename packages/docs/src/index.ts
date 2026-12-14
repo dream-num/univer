@@ -48,6 +48,29 @@ export { SetDocumentPermissionRuleMutation } from './commands/mutations/set-docu
 export { SetDocumentPermissionRulesMutation } from './commands/mutations/set-document-permission-rules.mutation';
 export { SetTextSelectionsOperation } from './commands/operations/text-selection.operation';
 export type { ISetTextSelectionsOperationParams } from './commands/operations/text-selection.operation';
+export { DocLayoutExecutorState, DocLayoutExecutorType, DocLayoutSessionStatus } from './common/doc-layout-executor';
+export type {
+    IDocLayoutCancelRequest,
+    IDocLayoutCreateSessionRequest,
+    IDocLayoutCustomRangePresentation,
+    IDocLayoutCustomRangePresentationContext,
+    IDocLayoutCustomRangePresentationEntry,
+    IDocLayoutCustomRangePresentationPatch,
+    IDocLayoutDisposeMountRequest,
+    IDocLayoutDisposeSessionRequest,
+    IDocLayoutExecutor,
+    IDocLayoutExecutorStatus,
+    IDocLayoutMountIdentity,
+    IDocLayoutMutationProjection,
+    IDocLayoutPageRequest,
+    IDocLayoutPageResult,
+    IDocLayoutPerformanceMetrics,
+    IDocLayoutRecordPatch,
+    IDocLayoutStartRequest,
+    IDocLayoutStartResult,
+    IDocLayoutStepRequest,
+    IDocLayoutStepResult,
+} from './common/doc-layout-executor';
 export type { IUniverDocsConfig } from './config/config';
 export {
     createDocsCustomBlockDrawing,
@@ -70,28 +93,7 @@ export type {
 export { UniverDocsLayoutWorkerPlugin } from './layout-worker';
 export { DocsLayoutWorkerCapabilityError, DocsLayoutWorkerClientService } from './layout-worker/client';
 export type { IUniverDocsLayoutWorkerConfig } from './layout-worker/config/config';
-export { DocLayoutExecutorState, DocLayoutExecutorType, DocLayoutSessionStatus } from './layout-worker/protocol';
 export type {
-    IDocLayoutCancelRequest,
-    IDocLayoutCreateSessionRequest,
-    IDocLayoutCustomRangePresentation,
-    IDocLayoutCustomRangePresentationContext,
-    IDocLayoutCustomRangePresentationEntry,
-    IDocLayoutCustomRangePresentationPatch,
-    IDocLayoutDisposeMountRequest,
-    IDocLayoutDisposeSessionRequest,
-    IDocLayoutExecutor,
-    IDocLayoutExecutorStatus,
-    IDocLayoutMountIdentity,
-    IDocLayoutMutationProjection,
-    IDocLayoutPageRequest,
-    IDocLayoutPageResult,
-    IDocLayoutPerformanceMetrics,
-    IDocLayoutRecordPatch,
-    IDocLayoutStartRequest,
-    IDocLayoutStartResult,
-    IDocLayoutStepRequest,
-    IDocLayoutStepResult,
     IDocsLayoutWorkerCapabilities,
     IDocsLayoutWorkerFontProbe,
     IDocsLayoutWorkerRuntime,

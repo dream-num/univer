@@ -32,8 +32,8 @@ import {
 import { getDocsCustomBlockRenderViewport } from '@univerjs/engine-render';
 import { createHash } from 'node:crypto';
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
-import type { IDocLayoutStepResult } from '../protocol';
-import { DocLayoutSessionStatus } from '../protocol';
+import type { IDocLayoutStepResult } from '../../common/doc-layout-executor';
+import { DocLayoutSessionStatus } from '../../common/doc-layout-executor';
 import { DocsLayoutWorkerRuntime } from '../worker';
 
 const MOUNT = { unitId: 'scheduling', mountId: 'view', mountEpoch: 1, viewportEpoch: 1 };
@@ -132,6 +132,57 @@ async function openDocument(options: { numberedHeader?: boolean; inlineBlock?: b
         throw new Error('Expected the layout Worker to accept a synchronized document.');
     }
     return { runtime, firstStep: result.step, start, createSession };
+}
+
+async function createWorkerSession(options: {
+    pageCount: number;
+    flavor?: DocumentFlavor;
+    prefix?: string;
+    sectionId?: string;
+}) {
+    const flavor = options.flavor ?? DocumentFlavor.TRADITIONAL;
+    const prefix = options.prefix ?? 'Page ';
+    const injector = new Injector();
+    const runtime = injector.createInstance(DocsLayoutWorkerRuntime);
+    const content = Array.from({ length: options.pageCount }, (_, i) => `${prefix}${i}`).join('\r');
+    const model = createDocumentModelWithStyle(content, {});
+    model.updateDocumentStyle({
+        documentFlavor: flavor,
+        autoHyphenation: BooleanNumber.FALSE,
+        pageSize: flavor === DocumentFlavor.MODERN ? { width: 594, height: 840 } : { width: 240, height: 180 },
+        marginTop: flavor === DocumentFlavor.MODERN ? 20 : 8,
+        marginBottom: flavor === DocumentFlavor.MODERN ? 20 : 8,
+    });
+    const snapshot = structuredClone(model.getSnapshot());
+    snapshot.id = MOUNT.unitId;
+    if (options.sectionId != null && snapshot.body?.sectionBreaks?.[0]) {
+        snapshot.body.sectionBreaks[0].sectionId = options.sectionId;
+    }
+    if (flavor === DocumentFlavor.TRADITIONAL) {
+        snapshot.body!.paragraphs = Array.from({ length: options.pageCount }, (_, i) => {
+            const label = `${prefix}${i}`;
+            return {
+                startIndex: content.indexOf(label) + label.length,
+                paragraphId: `p-${i}`,
+                paragraphStyle: i > 0 ? { pageBreakBefore: BooleanNumber.TRUE } : {},
+            };
+        });
+    }
+    model.dispose();
+    onTestFinished(() => {
+        runtime.dispose();
+        injector.dispose();
+    });
+    await runtime.createSession({
+        unitId: MOUNT.unitId,
+        sessionEpoch: 1,
+        snapshot,
+        modelRevision: 0,
+        locale: LocaleType.EN_US,
+        localeData: {},
+        direction: 'ltr',
+    });
+    return { runtime, content };
 }
 
 describe('DocsLayoutWorkerRuntime paginated scheduling', () => {
@@ -315,37 +366,7 @@ describe('DocsLayoutWorkerRuntime paginated scheduling', () => {
         { field: 'maxPlaceholderPages', invalidLimits: { maxMaterializedPages: 4, maxPlaceholderPages: 0 } },
     ])('rejects $field=0 in Worker batching before advancing the final page and allows retrying', async ({ field, invalidLimits }) => {
         const run = async (withInvalidAttempt: boolean) => {
-            const injector = new Injector();
-            const runtime = injector.createInstance(DocsLayoutWorkerRuntime);
-            const model = createDocumentModelWithStyle('A\rB\rC', {});
-            model.updateDocumentStyle({
-                documentFlavor: DocumentFlavor.TRADITIONAL,
-                pageSize: { width: 240, height: 180 },
-                marginTop: 8,
-                marginBottom: 8,
-            });
-            const snapshot = structuredClone(model.getSnapshot());
-            snapshot.id = MOUNT.unitId;
-            snapshot.body!.sectionBreaks![0].sectionId = 'three-page-section';
-            snapshot.body!.paragraphs = [
-                { startIndex: 1, paragraphId: 'a' },
-                { startIndex: 3, paragraphId: 'b', paragraphStyle: { pageBreakBefore: BooleanNumber.TRUE } },
-                { startIndex: 5, paragraphId: 'c', paragraphStyle: { pageBreakBefore: BooleanNumber.TRUE } },
-            ];
-            model.dispose();
-            onTestFinished(() => {
-                runtime.dispose();
-                injector.dispose();
-            });
-            await runtime.createSession({
-                unitId: MOUNT.unitId,
-                sessionEpoch: 1,
-                snapshot,
-                modelRevision: 0,
-                locale: LocaleType.EN_US,
-                localeData: {},
-                direction: 'ltr',
-            });
+            const { runtime } = await createWorkerSession({ pageCount: 3, sectionId: 'three-page-section' });
             const visible = { startPageIndex: 0, endPageIndex: 2 };
             const started = await runtime.startLayout({
                 ...MOUNT,
@@ -398,36 +419,7 @@ describe('DocsLayoutWorkerRuntime paginated scheduling', () => {
     });
 
     it.each([true, false])('clears complete and didPublishAnchor when cancelling the final slice during yield (batched: %s)', async (batched) => {
-        const injector = new Injector();
-        const runtime = injector.createInstance(DocsLayoutWorkerRuntime);
-        const model = createDocumentModelWithStyle('A\rB\rC', {});
-        model.updateDocumentStyle({
-            documentFlavor: DocumentFlavor.TRADITIONAL,
-            pageSize: { width: 240, height: 180 },
-            marginTop: 8,
-            marginBottom: 8,
-        });
-        const snapshot = structuredClone(model.getSnapshot());
-        snapshot.id = MOUNT.unitId;
-        snapshot.body!.paragraphs = [
-            { startIndex: 1, paragraphId: 'a' },
-            { startIndex: 3, paragraphId: 'b', paragraphStyle: { pageBreakBefore: BooleanNumber.TRUE } },
-            { startIndex: 5, paragraphId: 'c', paragraphStyle: { pageBreakBefore: BooleanNumber.TRUE } },
-        ];
-        model.dispose();
-        onTestFinished(() => {
-            runtime.dispose();
-            injector.dispose();
-        });
-        await runtime.createSession({
-            unitId: MOUNT.unitId,
-            sessionEpoch: 1,
-            snapshot,
-            modelRevision: 0,
-            locale: LocaleType.EN_US,
-            localeData: {},
-            direction: 'ltr',
-        });
+        const { runtime } = await createWorkerSession({ pageCount: 3 });
         const visible = { startPageIndex: 0, endPageIndex: 2 };
         const started = await runtime.startLayout({
             ...MOUNT,
@@ -464,39 +456,8 @@ describe('DocsLayoutWorkerRuntime paginated scheduling', () => {
     });
 
     it('bounds distant edit anchor packets to explicit limits through DocsLayoutWorkerRuntime', async () => {
-        const injector = new Injector();
-        const runtime = injector.createInstance(DocsLayoutWorkerRuntime);
         const pageCount = 96;
-        const content = Array.from({ length: pageCount }, (_, i) => `Page ${i}`).join('\r');
-        const model = createDocumentModelWithStyle(content, {});
-        model.updateDocumentStyle({
-            documentFlavor: DocumentFlavor.TRADITIONAL,
-            pageSize: { width: 240, height: 180 },
-            marginTop: 8,
-            marginBottom: 8,
-        });
-        const snapshot = structuredClone(model.getSnapshot());
-        snapshot.id = MOUNT.unitId;
-        snapshot.body!.paragraphs = Array.from({ length: pageCount }, (_, i) => ({
-            startIndex: content.indexOf(`Page ${i}`) + `Page ${i}`.length,
-            paragraphId: `p-${i}`,
-            paragraphStyle: i > 0 ? { pageBreakBefore: BooleanNumber.TRUE } : {},
-        }));
-        model.dispose();
-        onTestFinished(() => {
-            runtime.dispose();
-            injector.dispose();
-        });
-        await runtime.createSession({
-            unitId: MOUNT.unitId,
-            sessionEpoch: 1,
-            snapshot,
-            modelRevision: 0,
-            locale: LocaleType.EN_US,
-            localeData: {},
-            direction: 'ltr',
-        });
-
+        const { runtime, content } = await createWorkerSession({ pageCount });
         const anchorPageIndex = 80;
         const priorityAnchor = content.indexOf(`Page ${anchorPageIndex}`);
         const visible = { startPageIndex: 76, endPageIndex: 80 };
@@ -550,5 +511,119 @@ describe('DocsLayoutWorkerRuntime paginated scheduling', () => {
         expect(current.progress.complete).toBe(true);
         expect(anchorBatchCount).toBe(1);
         expect(delivered).toEqual(Array.from({ length: pageCount }, (_, index) => index));
+    });
+
+    it('reports didPublishAnchor only on the first anchor packet for Modern continuous edits', async () => {
+        const { runtime } = await createWorkerSession({
+            pageCount: 400,
+            flavor: DocumentFlavor.MODERN,
+            prefix: 'Modern paragraph ',
+        });
+        const started = await runtime.startLayout({
+            ...MOUNT,
+            baseRevision: 0,
+            modelRevision: 0,
+            metricsRevision: 0,
+            reason: 'edit',
+            anchor: 0,
+            priorityAnchor: 1,
+            budgetMs: 32,
+            mutations: [],
+        });
+        if (started.status !== DocLayoutSessionStatus.ACCEPTED) {
+            throw new Error('Expected Worker to accept Modern continuous edit.');
+        }
+
+        const packets: IDocLayoutStepResult[] = [];
+        let current = started.step;
+        if (current.publication != null) {
+            packets.push(current);
+        }
+        for (let iter = 0; iter < 200 && !current.progress.complete; iter++) {
+            current = await runtime.stepLayout({
+                ...MOUNT,
+                generation: current.progress.generation,
+                budgetMs: 128,
+            });
+            if (current.publication != null) {
+                packets.push(current);
+            } else {
+                expect(current.progress.didPublish).toBe(false);
+                expect(current.progress.didPublishAnchor).toBe(false);
+            }
+        }
+
+        expect(current.progress.complete).toBe(true);
+        expect(packets.length).toBeGreaterThan(1);
+        expect(packets[0].progress.didPublishAnchor).toBe(true);
+        expect(packets.slice(1).every((packet) => !packet.progress.didPublishAnchor)).toBe(true);
+    });
+
+    it('keeps previously delivered placeholder and anchor pages queryable via getLayoutPage during prefix reconciliation', async () => {
+        const pageCount = 96;
+        const { runtime, content } = await createWorkerSession({ pageCount });
+        const anchorPageIndex = 80;
+        const placeholderPageIndex = 70;
+        const unshippedPageIndex = 81;
+        const priorityAnchor = content.indexOf(`Page ${anchorPageIndex}`);
+        const visible = { startPageIndex: 76, endPageIndex: 80 };
+        const started = await runtime.startLayout({
+            ...MOUNT,
+            baseRevision: 0,
+            modelRevision: 0,
+            metricsRevision: 0,
+            supportsAppliedLayoutVersion: true,
+            reason: 'edit',
+            anchor: 0,
+            priorityAnchor,
+            budgetMs: 0,
+            materializedPageRange: visible,
+            mutations: [],
+        });
+        if (started.status !== DocLayoutSessionStatus.ACCEPTED) {
+            throw new Error('Expected Worker to accept 96-page edit.');
+        }
+
+        let current = started.step;
+        for (let iter = 0; iter < 200 && !current.progress.didPublishAnchor; iter++) {
+            current = await runtime.stepLayout({
+                ...MOUNT,
+                generation: current.progress.generation,
+                budgetMs: 32,
+                materializedPageRange: visible,
+            });
+        }
+        expect(current.progress.didPublishAnchor).toBe(true);
+        expect(current.progress.complete).toBe(false);
+
+        expect((await runtime.getLayoutPage({ ...MOUNT, pageIndex: placeholderPageIndex })).page?.pageIndex).toBe(placeholderPageIndex);
+        expect((await runtime.getLayoutPage({ ...MOUNT, pageIndex: anchorPageIndex })).page?.pageIndex).toBe(anchorPageIndex);
+        expect((await runtime.getLayoutPage({ ...MOUNT, pageIndex: unshippedPageIndex })).page).toBeNull();
+
+        let observedReplayBeforePlaceholder = false;
+        for (let iter = 0; iter < 100 && !current.progress.complete; iter++) {
+            current = await runtime.stepLayout({
+                ...MOUNT,
+                generation: current.progress.generation,
+                budgetMs: 128,
+                materializedPageRange: visible,
+                publicationLimits: LIMITS,
+            });
+            if (current.publication?.kind === 'page' && !current.progress.complete) {
+                const batchPages = current.publication.pages;
+                const lastIndex = batchPages[batchPages.length - 1]?.pageIndex ?? -1;
+                if (lastIndex < placeholderPageIndex) {
+                    observedReplayBeforePlaceholder = true;
+                }
+                expect((await runtime.getLayoutPage({ ...MOUNT, pageIndex: placeholderPageIndex })).page?.pageIndex).toBe(placeholderPageIndex);
+                expect((await runtime.getLayoutPage({ ...MOUNT, pageIndex: anchorPageIndex })).page?.pageIndex).toBe(anchorPageIndex);
+                if (lastIndex < unshippedPageIndex) {
+                    expect((await runtime.getLayoutPage({ ...MOUNT, pageIndex: unshippedPageIndex })).page).toBeNull();
+                }
+            }
+        }
+        expect(current.progress.complete).toBe(true);
+        expect(observedReplayBeforePlaceholder).toBe(true);
+        expect((await runtime.getLayoutPage({ ...MOUNT, pageIndex: unshippedPageIndex })).page?.pageIndex).toBe(unshippedPageIndex);
     });
 });

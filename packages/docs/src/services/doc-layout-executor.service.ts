@@ -67,7 +67,7 @@ import type {
     IDocLayoutStartResult,
     IDocLayoutStepRequest,
     IDocLayoutStepResult,
-} from '../layout-worker/protocol';
+} from '../common/doc-layout-executor';
 import { RICH_TEXT_EDITING_MUTATION_ID } from '../commands/mutations/core-editing.mutation-id';
 import {
     DocLayoutExecutorState,
@@ -76,7 +76,7 @@ import {
     DOCS_LAYOUT_MAX_PLACEHOLDER_PAGES_PER_PUBLICATION,
     DOCS_LAYOUT_WORKER_BACKGROUND_BUDGET_MS,
     DOCS_LAYOUT_WORKER_FOREGROUND_BUDGET_MS,
-} from '../layout-worker/protocol';
+} from '../common/doc-layout-executor';
 import { createDocumentLayoutSnapshot } from './document-layout-snapshot';
 
 type DocLayoutCustomRangePresentationProvider = (

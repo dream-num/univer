@@ -18,7 +18,7 @@ import type { DocumentDataModel, LocaleService } from '@univerjs/core';
 import type { IDocsCustomBlockRenderViewport } from '@univerjs/engine-render';
 import { Disposable } from '@univerjs/core';
 import { DocumentLayoutSession, setDocsCustomBlockRenderViewportProvider } from '@univerjs/engine-render/worker';
-import type { IDocLayoutMountIdentity, IDocLayoutStartRequest } from './protocol';
+import type { IDocLayoutMountIdentity, IDocLayoutStartRequest } from '../common/doc-layout-executor';
 
 export class WorkerLayoutMount extends Disposable {
     readonly mountId: string;

@@ -19,9 +19,6 @@ import { Tools } from '@univerjs/core';
 import { FontCache } from '@univerjs/engine-render/worker';
 import { ChannelService, fromModule } from '@univerjs/rpc';
 import { Observable, share } from 'rxjs';
-import type { IDocsWorkerReferenceLayout } from '../worker';
-import type { IDocsLayoutFontFace } from './config/config';
-import type { WorkerLayoutMount } from './layout-mount';
 import type {
     IDocLayoutCancelRequest,
     IDocLayoutCreateSessionRequest,
@@ -34,19 +31,17 @@ import type {
     IDocLayoutStartResult,
     IDocLayoutStepRequest,
     IDocLayoutStepResult,
-    IDocsLayoutWorkerCapabilities,
-    IDocsLayoutWorkerRuntime,
-} from './protocol';
+} from '../common/doc-layout-executor';
+import type { IDocsWorkerReferenceLayout } from '../worker';
+import type { IDocsLayoutFontFace } from './config/config';
+import type { WorkerLayoutMount } from './layout-mount';
+import type { IDocsLayoutWorkerCapabilities, IDocsLayoutWorkerRuntime } from './protocol';
+import { DocLayoutExecutorType, DocLayoutSessionStatus } from '../common/doc-layout-executor';
 import { WorkerDocumentSession } from './document-session';
 import { DocsLayoutFontLoader } from './font-loader';
 import { runWorkerLayoutStep } from './layout-scheduler';
 import { DocsLayoutWorkerPerformanceTracker } from './performance-tracker';
-import {
-    DocLayoutExecutorType,
-    DocLayoutSessionStatus,
-    DOCS_LAYOUT_WORKER_CHANNEL,
-    DOCS_LAYOUT_WORKER_PROTOCOL_VERSION,
-} from './protocol';
+import { DOCS_LAYOUT_WORKER_CHANNEL, DOCS_LAYOUT_WORKER_PROTOCOL_VERSION } from './protocol';
 
 const FONT_PROBE_CONTENT = 'Univer 文档 Worker 0123456789';
 const FONT_PROBE_STYLE = '16px Arial';

@@ -38,13 +38,13 @@ import {
     setDocsCustomBlockRenderViewportProvider,
 } from '@univerjs/engine-render';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { IDocLayoutExecutor, IDocLayoutMountIdentity, IDocLayoutStartResult } from '../../layout-worker/protocol';
+import type { IDocLayoutExecutor, IDocLayoutMountIdentity, IDocLayoutStartResult } from '../../common/doc-layout-executor';
 import { RichTextEditingMutation } from '../../commands/mutations/core-editing.mutation';
 import {
     DocLayoutExecutorState,
     DocLayoutExecutorType,
     DocLayoutSessionStatus,
-} from '../../layout-worker/protocol';
+} from '../../common/doc-layout-executor';
 import { UniverDocsPlugin } from '../../plugin';
 import { DocLayoutExecutorService } from '../doc-layout-executor.service';
 

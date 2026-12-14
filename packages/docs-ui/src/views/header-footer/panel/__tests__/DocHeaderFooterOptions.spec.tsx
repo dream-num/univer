@@ -169,7 +169,7 @@ async function renderHeaderFooterOptions() {
             </RediContext.Provider>
         );
     });
-    return { model, injector, selection, skeletonManager, container, state };
+    return { model, injector, selection, skeletonManager, container, state, root };
 }
 
 function changeInput(input: HTMLInputElement, value: string) {
@@ -219,6 +219,32 @@ describe('DocHeaderFooterOptions', () => {
         confirm.mockResolvedValueOnce(true);
         await act(async () => link().click());
         expect(model.getBody()!.sectionBreaks![1].defaultHeaderId).toBeUndefined();
+    });
+
+    it.each(['switch', 'return', 'unmount'])('invalidates a pending link when the initiating panel loses ownership (%s)', async (action) => {
+        const { container, injector, model, root } = await renderHeaderFooterOptions();
+        const link = () => container.querySelector<HTMLInputElement>('input[type="checkbox"]')!;
+        await act(async () => link().click());
+        const independent = model.getBody()!.sectionBreaks![1].defaultHeaderId!;
+        expect(independent).toBeTruthy();
+        let confirm!: (result: boolean) => void;
+        vi.spyOn(injector.get(IConfirmService), 'confirm').mockImplementationOnce(() => new Promise((resolve) => {
+            confirm = resolve;
+        }));
+        await act(async () => link().click());
+        const instances = injector.get(IUniverInstanceService);
+        await act(async () => {
+            if (action === 'unmount') {
+                root.render(null);
+            } else {
+                instances.createUnit<IDocumentData, DocumentDataModel>(UniverInstanceType.UNIVER_DOC, { id: 'other-doc', documentStyle: {} });
+                instances.focusUnit('other-doc');
+                if (action === 'return') instances.focusUnit(UNIT_ID);
+            }
+        });
+        await act(async () => confirm(true));
+        expect(model.getBody()!.sectionBreaks![1].defaultHeaderId).toBe(independent);
+        expect(model.getSnapshot().headers?.[independent]).toBeDefined();
     });
 
     it.each(['replace', 'edit', 'previous', 'body'])('revalidates the pending link after a peer edit (%s)', async (action) => {

@@ -26,8 +26,12 @@ import type { LocaleKey } from '../../locale/types';
 import { MIN_DRAWING_HEIGHT_LIMIT, MIN_DRAWING_WIDTH_LIMIT, RANGE_DRAWING_ROTATION_LIMIT } from '../../utils/config';
 import { getUpdateParams } from '../../utils/get-update-params';
 import { resolveDrawingUIRotateEnabled } from '../../utils/rotate-enabled';
-import { createDrawingTransformRotationChangeHandler, isDrawingTransformRotationDisabled } from './drawing-transform-rotation';
+import {
+    createDrawingTransformRotationChangeHandler,
+    isDrawingTransformRotationDisabled,
+} from './drawing-transform-rotation';
 import { useDrawingLockRatio } from './use-drawing-lock-ratio';
+import { useDrawingTransformFocus } from './use-drawing-transform-focus';
 
 export interface IDrawingTransformProps {
     transformShow: boolean;
@@ -81,6 +85,7 @@ function DrawingTransformContent(props: IDrawingTransformProps) {
     const [yPosition, setYPosition] = useState(originY);
     const [rotation, setRotation] = useState(originRotation);
     const { lockRatio, handleLockRatioChange } = useDrawingLockRatio(drawingParam);
+    const focusHandlers = useDrawingTransformFocus(transformShow);
     const rotateEnabled = resolveDrawingUIRotateEnabled(drawingParam, {
         getChildren: (drawing) => drawingManagerService.getDrawingsByGroup(drawing),
     });
@@ -348,6 +353,7 @@ function DrawingTransformContent(props: IDrawingTransformProps) {
             className={clsx('univer-grid univer-gap-2 univer-py-2 univer-text-gray-400', {
                 'univer-hidden': !transformShow,
             })}
+            {...focusHandlers}
         >
             <header
                 className={`

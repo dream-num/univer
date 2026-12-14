@@ -206,6 +206,7 @@ const locale: typeof enUS = {
 
             linkToPrevious: 'ارتباط بالسابق',
             confirmLinkToPrevious: 'هل تريد استبدال رأس الصفحة أو تذييلها بنظيره من المقطع السابق؟',
+            confirmDirectLink: '{0} يسري الاستبدال فورًا ولن يُسجّل كتعديل، لذا لا يمكن رفضه أثناء المراجعة.',
             header: 'رأس',
             footer: 'تذييل',
             panel: 'إعدادات الرأس والتذييل',

@@ -39,7 +39,10 @@ export { SetDocumentPermissionCommand } from './commands/commands/set-document-p
 export type { ISetDocumentPermissionCommandParams } from './commands/commands/set-document-permission.command';
 export { SetDocumentPermissionsCommand } from './commands/commands/set-document-permissions.command';
 export { SetHeadingCollapsedCommand } from './commands/commands/set-heading-collapsed.command';
-export { SetSectionHeaderFooterLinkCommand } from './commands/commands/set-section-header-footer-link.command';
+export {
+    isDirectHeaderFooterReplacement,
+    SetSectionHeaderFooterLinkCommand,
+} from './commands/commands/set-section-header-footer-link.command';
 export type { ISetSectionHeaderFooterLinkCommandParams } from './commands/commands/set-section-header-footer-link.command';
 export { updateDocumentBlockConfig } from './commands/commands/update-document-block-config.command';
 export { UpdateDocumentParagraphStyleCommand } from './commands/commands/update-document-paragraph-style.command';

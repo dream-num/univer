@@ -31,6 +31,7 @@ import type {
     IDocumentTrackedChangeLocation,
     IDrawingParam,
     ITextRange,
+    ITextRangeParam,
     JSONXActions,
     TextXAction,
 } from '@univerjs/core';
@@ -85,6 +86,7 @@ import { Subject } from 'rxjs';
 import { collectReferencedNotes } from '../utils/note-references';
 import { DocSkeletonManagerService } from './doc-skeleton-manager.service';
 import { DocTextResolverService } from './doc-text-resolver.service';
+import { getDocumentDrawingSegmentId } from './permission/document-permission-resolver';
 import { refreshAcceptedDateField } from './review-date-field';
 import {
     buildHeaderFooterOptionEdit,
@@ -372,6 +374,24 @@ export class DocReviewService extends RxDisposable {
 
     getChangeLocations(document: DocumentDataModel): ReadonlyMap<string, IDocumentTrackedChangeLocation> {
         return this._getReviewIndex(document).changes;
+    }
+
+    /** Text-box offsets are local to the drawing. The host canvas can only navigate to its anchor. */
+    getNavigationRange(document: DocumentDataModel, primaryId: string): ITextRangeParam | undefined {
+        const { changes, cards } = this._getReviewIndex(document);
+        const location = changes.get(primaryId);
+        if (!location) return;
+        const { start, end, segmentId } = location;
+        const drawingId = getDrawingTextId(document.getSnapshot(), segmentId);
+        if (drawingId) {
+            const owner = getDocumentDrawingSegmentId(document, drawingId);
+            const anchor = document.getSelfOrHeaderFooterModel(owner)?.getBody()?.customBlocks?.find((block) => block.blockId === drawingId);
+            if (!anchor) return;
+            return { startOffset: anchor.startIndex, endOffset: anchor.startIndex + 1, segmentId: owner, collapsed: false };
+        }
+        const members = cards.get(primaryId);
+        const endOffset = members?.length ? changes.get(members[members.length - 1])?.end ?? end : end;
+        return { startOffset: start, endOffset, segmentId, collapsed: start === endOffset };
     }
 
     getCardRevisionIds(document: DocumentDataModel, primaryId: string): readonly string[] {
@@ -830,7 +850,7 @@ function replayArchivedDecision(
         throw new Error('Conflicting revision group decision.');
     }
     if (archived.result === result) return null;
-    throw new Error('Conflicting revision decision.', {
+    throw Object.assign(new Error('Conflicting revision decision.'), {
         cause: { reviewDecision: { revisionId, result: archived.result } },
     });
 }

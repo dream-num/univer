@@ -61,7 +61,12 @@ it.each(['desktop', 'mobile'])('composes the installed views behind a host-overr
     expect(render()).toBe('<section>Comments<article>Revisions</article></section>');
     const lateHost = components.register(DOC_REVIEW_PANEL, HostPanel, { override: true });
     expect(render()).toBe('<aside>Custom panel</aside>');
-    revisions.dispose();
     lateHost.dispose();
+    expect(render()).toBe('<section>Comments<article>Revisions</article></section>');
+    const customList = components.register(DOC_REVIEW_LIST, HostPanel, { override: true });
+    expect(render()).toBe('<section>Comments<aside>Custom panel</aside></section>');
+    customList.dispose();
+    expect(render()).toBe('<section>Comments<article>Revisions</article></section>');
+    revisions.dispose();
     expect(render()).toBe('<section>Comments</section>');
 });

@@ -14,9 +14,13 @@
  * limitations under the License.
  */
 
+import type { IUniverInstanceService } from '@univerjs/core';
+import type { IRenderManagerService } from '@univerjs/engine-render';
 import type { IShortcutItem } from '@univerjs/ui';
+import { UniverInstanceType } from '@univerjs/core';
+import { DocSkeletonManagerService } from '@univerjs/docs';
+import { DocumentEditArea } from '@univerjs/engine-render';
 import { KeyCode, MetaKeys } from '@univerjs/ui';
-
 import { EnterCommand } from '../commands/commands/auto-format.command';
 import { BreakLineCommand } from '../commands/commands/break-line.command';
 import { DeleteLeftCommand, DeleteRightCommand } from '../commands/commands/doc-delete.command';
@@ -47,11 +51,23 @@ export const DeleteRightShortcut: IShortcutItem = {
     binding: KeyCode.DELETE,
 };
 
-export const CloseHeaderFooterShortcut: IShortcutItem = {
-    id: CloseHeaderFooterCommand.id,
-    preconditions: whenDocAndEditorFocused,
-    binding: KeyCode.ESC,
-};
+export function createCloseHeaderFooterShortcut(instances: IUniverInstanceService, renders: IRenderManagerService): IShortcutItem {
+    return {
+        id: CloseHeaderFooterCommand.id,
+        binding: KeyCode.ESC,
+        preconditions: (context) => {
+            // Matching a shortcut consumes Escape even when its command returns false.
+            // Leave it available to an open sidebar while the caret is in the body.
+            if (!whenDocAndEditorFocused(context)) return false;
+
+            const doc = instances.getCurrentUnitOfType(UniverInstanceType.UNIVER_DOC);
+            if (!doc) return false;
+
+            const area = renders.getRenderUnitById(doc.getUnitId())?.with(DocSkeletonManagerService)?.getViewModel()?.getEditArea();
+            return area === DocumentEditArea.HEADER || area === DocumentEditArea.FOOTER;
+        },
+    };
+}
 
 export const DeleteWordLeftShortcut: IShortcutItem = {
     id: DeleteLeftCommand.id,

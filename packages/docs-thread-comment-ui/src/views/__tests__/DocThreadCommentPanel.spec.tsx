@@ -105,6 +105,33 @@ describe('DocThreadCommentPanel', () => {
         expect(container.textContent).toContain('Range visible-thread');
     });
 
+    it.each(['header', 'footer'])('orders %s discussions by offset before detached discussions', (segmentId) => {
+        const data = createDocData(['body']);
+        const body = createDocData(['later', 'earlier']).body!;
+        body.customDecorations![0].startIndex = 6;
+        body.customDecorations![0].endIndex = 9;
+        if (segmentId === 'header') {
+            data.headers = { header: { headerId: segmentId, body } };
+        } else {
+            data.footers = { footer: { footerId: segmentId, body } };
+        }
+        const testBed = createDocCommentTestBed(data);
+        univer = testBed.univer;
+        for (const id of ['detached', 'later', 'earlier', 'body']) {
+            testBed.threadCommentModel.addComment(DOC_ID, DEFAULT_DOC_SUBUNIT_ID, {
+                ...createThread(id, `Feedback ${id}`),
+                segmentId: id === 'later' || id === 'earlier' ? segmentId : '',
+            });
+        }
+
+        const rendered = renderPanel(testBed.injector);
+        root = rendered.root;
+        container = rendered.container;
+        const threads = container.querySelectorAll<HTMLElement>('[data-comment-thread-id]');
+        expect(Array.from(threads, (thread) => thread.dataset.commentThreadId)).toEqual(['body', 'earlier', 'later', 'detached']);
+        expect(body.customDecorations?.map((range) => range.id)).toEqual(['later', 'earlier']);
+    });
+
     it('renders a retained thread without any ranges until the thread itself is deleted', () => {
         const testBed = createDocCommentTestBed();
         univer = testBed.univer;

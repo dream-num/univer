@@ -113,29 +113,39 @@ export const DocThreadCommentPanel = () => {
 
     // Headers and footers share the document's comment subunit but store their own decorations.
     const getCommentIds = (segmentId?: string) => {
-        const ids = new Set<string>();
-        for (const range of doc.getSelfOrHeaderFooterModel(segmentId)?.getCustomDecorations() ?? []) {
-            if (range.type === CustomDecorationType.COMMENT) {
-                ids.add(range.id);
-            }
-        }
-        return ids;
+        const ranges = doc.getSelfOrHeaderFooterModel(segmentId)?.getCustomDecorations() ?? [];
+        const comments = ranges.filter((range) => range.type === CustomDecorationType.COMMENT);
+        comments.sort((a, b) => a.startIndex - b.startIndex);
+        return new Set(comments.map((range) => range.id));
     };
 
     const unitId = doc.getUnitId();
-    const bodyCommentIds = getCommentIds();
-    const commentIdsBySegment = new Map([['', bodyCommentIds]]);
-
-    // The decoration controls placement, but removing the quoted text does not delete the discussion.
-    const visibleIds = new Set(bodyCommentIds);
+    const commentIdsBySegment = new Map([['', getCommentIds()]]);
+    const drawingCommentIds: string[] = [];
+    const detachedIds: string[] = [];
     for (const { root, subUnitId } of threadCommentModel.getUnit(unitId)) {
-        if (subUnitId === DEFAULT_DOC_SUBUNIT_ID || isDrawingComment(root)) {
-            if (root.segmentId && !commentIdsBySegment.has(root.segmentId)) {
-                commentIdsBySegment.set(root.segmentId, getCommentIds(root.segmentId));
+        if (isDrawingComment(root)) {
+            drawingCommentIds.push(root.id);
+        } else if (subUnitId === DEFAULT_DOC_SUBUNIT_ID) {
+            const segmentId = root.segmentId ?? '';
+            if (!commentIdsBySegment.has(segmentId)) {
+                commentIdsBySegment.set(segmentId, getCommentIds(segmentId));
             }
-            visibleIds.add(root.id);
+            if (!commentIdsBySegment.get(segmentId)?.has(root.id)) {
+                detachedIds.push(root.id);
+            }
         }
     }
+
+    // Offsets are local to each segment. Keep the body first and detached discussions last.
+    const visibleIds = new Set<string>();
+    for (const ids of commentIdsBySegment.values()) {
+        for (const id of ids) {
+            visibleIds.add(id);
+        }
+    }
+    for (const id of drawingCommentIds) visibleIds.add(id);
+    for (const id of detachedIds) visibleIds.add(id);
 
     return (
         <ThreadCommentPanel

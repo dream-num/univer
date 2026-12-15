@@ -40,8 +40,8 @@ const locale: typeof enUS = {
         permission: {
             dialog: {
                 autoFillErr: '範圍已被保護，目前無自動填入權限。如需自動填充，請聯絡建立者。 ',
-                editErr: '該範圍已被保護，目前無編輯權限。如需編輯，請聯絡創建者。 ',
-                formulaErr: '該範圍或引用範圍已被保護，目前無編輯權限。如需編輯，請聯絡創建者。 ',
+                editErr: '該範圍已被保護，目前無編輯權限。如需編輯，請聯絡建立者。 ',
+                formulaErr: '該範圍或引用範圍已被保護，目前無編輯權限。如需編輯，請聯絡建立者。 ',
                 insertOrDeleteMoveRangeErr: '插入、刪除區域與保護範圍相交，暫不支援此操作。 ',
                 insertRowColErr: '該範圍已被保護，目前無插入欄列權限。如需插入欄列，請聯絡創作者。 ',
                 manageProtectionErr: '目前無管理工作表或範圍保護的權限。如需管理保護，請聯絡建立者。',

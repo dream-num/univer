@@ -40,7 +40,7 @@ const locale: typeof enUS = {
             legal: '是合法類型',
         },
         validFail: {
-            formulaError: '引用範圍內包含不可見的數據，請重新調整範圍',
+            formulaError: '引用範圍內包含不可見的資料，請重新調整範圍',
         },
         panel: {
             title: '管理資料驗證',

@@ -603,7 +603,7 @@ const locale: typeof enUS = {
             },
             searchMode: {
                 name: '搜尋模式',
-                detail: '指定要使用的搜尋模式：1 從第一項開始執行搜索，預設選項。 -1 從最後一項開始執行反向搜尋。 2 執行依賴 lookup_array 按升序排序的二進位搜尋, -2執行依賴於 lookup_array 按降序排序的二進位搜尋',
+                detail: '指定要使用的搜尋模式：1 從第一項開始執行搜尋，預設選項。 -1 從最後一項開始執行反向搜尋。 2 執行依賴 lookup_array 按升序排序的二進位搜尋, -2執行依賴於 lookup_array 按降序排序的二進位搜尋',
             },
         },
     },

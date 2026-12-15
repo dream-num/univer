@@ -39,7 +39,7 @@ const locale: typeof enUS = {
             add: '新增連結',
         },
         permission: {
-            editErr: '該範圍已被保護，目前無編輯權限。如需編輯，請聯絡創建者。 ',
+            editErr: '該範圍已被保護，目前無編輯權限。如需編輯，請聯絡建立者。 ',
         },
         message: {
             noSheet: '該子表已被刪除',

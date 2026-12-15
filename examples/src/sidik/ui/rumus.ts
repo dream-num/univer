@@ -83,8 +83,8 @@ export function createRumus(opsi: IRumusOpsi): IRumusLayar {
     const inputAlasan = el('textarea');
     inputAlasan.rows = 2;
     inputAlasan.placeholder = 'Alasan (wajib, tercatat di audit)';
-    const buat = button('Buat draf versi baru', 'sidik-tombol sidik-kecil-tombol');
-    const info = el('p', 'sidik-kecil sidik-teks2', 'Tanggal dipakai untuk draf baru dan untuk "Pulihkan".');
+    const buat = button('Simpan versi baru', 'sidik-tombol sidik-kecil-tombol');
+    const info = el('p', 'sidik-kecil sidik-teks2', 'Tanggal dipakai untuk versi baru dan untuk "Pulihkan".');
     form.append(inputTanggal, inputParameter, inputCatatan, inputAlasan, buat, info);
 
     akar.append(kepala, pemberitahuan, pengantar, spanduk, badan, rincian, form);
@@ -316,8 +316,9 @@ export function createRumus(opsi: IRumusOpsi): IRumusLayar {
                 ...(p.parameter === undefined ? {} : { parameter: p.parameter }),
                 ...(inputCatatan.value.trim() === '' ? {} : { catatan: inputCatatan.value.trim() }),
                 alasan: a,
+                langsung_aktif: true,
             });
-            return `Draf versi ${baru.nomor_versi} dibuat. Simulasikan lalu setujui.`;
+            return `Versi ${baru.nomor_versi} tersimpan dan aktif.`;
         });
     });
     muatUlang.addEventListener('click', () => {

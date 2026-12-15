@@ -65,7 +65,7 @@ import {
 } from '../acuan-lembar';
 import { bolehKelolaAkun, pesanGalatAkun, TEKS_AKUN_TERTUTUP } from '../akun-logika';
 import { badge, button, el, formatTanggal, icon } from '../dom';
-import { labelButirDiakui, periksaAlasanAlur, teksDampakSimulasi } from '../pengesahan-logika';
+import { periksaAlasanAlur } from '../pengesahan-logika';
 import { pesanSimpanLangsung } from '../standar-alat-logika';
 import { cobaKirim, createPenampungDialog } from './aksi-akun';
 import { IKON } from './ikon';
@@ -1488,8 +1488,9 @@ export function createAcuan(opsi: IAcuanOpsi): IAcuan {
     }
 
     /**
-     * Embedded mode, after the cells are in the draft: simulate, show what would change, and on a yes put the draft in
-     * force with the same reason. Declining leaves the saved draft, which the next Simpan picks up.
+     * Embedded mode, after the cells are in the draft: put the draft in force at once with the same reason (owner
+     * decision 15 Dec 2026: Save = active, no second person, no confirmation). The server runs the simulation as info
+     * only; it is stored in the log and never blocks.
      */
     async function terapkanLangsung(alasan: string): Promise<void> {
         if (paket === undefined || versi === undefined || !bisaDisunting(versi)) {
@@ -1497,51 +1498,11 @@ export function createAcuan(opsi: IAcuanOpsi): IAcuan {
         }
         const kode = paket.kode;
         const id = versi.id;
-        const nomor = versi.nomor;
         sibuk = true;
-        setSpanduk('Menghitung dampak ke sesi dan sertifikat...', 'ok');
-        gambar();
-        let ringkasan;
-        try {
-            ringkasan = await opsi.client.simulasiAcuan(id);
-        } catch (error) {
-            sibuk = false;
-            if (!disposed) {
-                gagal(error, 'Simulasi gagal.');
-                gambar();
-            }
-            return;
-        }
-        sibuk = false;
-        if (disposed) {
-            return;
-        }
-        setSpanduk(undefined);
-        gambar();
-        const wajib = ringkasan.wajib_diakui;
-        const ya = await dialog.tanya(akar, {
-            judul: `Terapkan v${nomor} sekarang?`,
-            teks: `${teksDampakSimulasi(ringkasan)} Sesudah diterapkan, versi ini langsung berlaku. Alasan: ${alasan}`,
-            daftar: wajib.map((w) => `Saya mengakui: ${labelButirDiakui(w)}`),
-            labelYa: 'Terapkan sekarang',
-            labelBatal: 'Belum',
-            bahaya: wajib.length > 0,
-        });
-        if (!ya || disposed) {
-            if (!disposed) {
-                setSpanduk(`Perubahan tersimpan di draf v${nomor}, belum berlaku. Tekan Simpan lagi untuk menerapkannya.`, 'ok');
-            }
-            return;
-        }
-        if (ringkasan.id === null) {
-            setSpanduk('Simulasi tidak mengembalikan nomor. Coba lagi.');
-            return;
-        }
-        const pengakuan = Object.fromEntries(wajib.map((w) => [w, alasan]));
-        sibuk = true;
+        setSpanduk('Menyimpan dan menerapkan...', 'ok');
         gambar();
         try {
-            const hasil = await opsi.client.simpanLangsungAcuan(id, wajib.length > 0 ? { simulasi_id: ringkasan.id, alasan, pengakuan } : { simulasi_id: ringkasan.id, alasan });
+            const hasil = await opsi.client.simpanLangsungAcuan(id, { alasan });
             sibuk = false;
             if (disposed) {
                 return;

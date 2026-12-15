@@ -28,7 +28,7 @@ export const TEKS_RUMUS_TIDAK_MENGUBAH_HASIL
     = 'Rumus hitung resmi ada di sistem (persis master Excel); daftar versi di sini hanya catatan dan tidak mengubah hasil hitung. Untuk mengubah hasil hitung pakai: Saklar metode, Data Acuan, Kemampuan (CMC), atau Workbook alat. Hati-hati: mengubah "versi_rumus" pada parameter bisa membuat validasi sesi menolak.';
 
 export const TEKS_RUMUS_PENGANTAR
-    = 'Versi rumus kalibrasi. Versi baru selalu draf; aktif setelah simulasi dan persetujuan. Versi yang aktif tidak pernah disunting. Rumus tetap dihitung program, versi hanya mencatat parameter.';
+    = 'Versi rumus kalibrasi. Versi baru yang disimpan langsung aktif; draf lama masih bisa disetujui. Versi yang aktif tidak pernah disunting. Rumus tetap dihitung program, versi hanya mencatat parameter.';
 
 const POLA_TANGGAL = /^\d{4}-\d{2}-\d{2}$/;
 const POLA_VERSI = /^\d+(?:\.\d+){0,3}$/;

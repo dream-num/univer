@@ -15,9 +15,10 @@
  */
 
 /**
- * Logic of the "Pengesahan" screen: one queue of everything that waits for a second person. No DOM here. The server
- * decides every rule; this file only picks what goes in the queue, words the state, and counts what a simulation says.
- * Nothing is recalculated: numbers shown here are counters the server sent.
+ * Logic of the "Pengesahan" screen. Since 15 Dec 2026 (owner decision) a save is active at once, so this screen is an info
+ * list: old rows that still wait (`diajukan`, `menunggu_tm`) and what a simulation said (info only, never blocks). No DOM
+ * here. The server decides every rule; this file only picks what goes in the list, words the state, and counts what a
+ * simulation says. Nothing is recalculated: numbers shown here are counters the server sent.
  */
 
 import type { NilaiForm } from './akun-logika';
@@ -77,18 +78,18 @@ export function parameterMenunggu(daftar: readonly IParameterMetode[]): IParamet
         .filter((p) => p.penetapan.length > 0);
 }
 
-/** True when the decision was recorded by the account that is looking at it (a second person should approve). */
+/** True when the decision was recorded by the account that is looking at it (kept for old rows; no longer a gate). */
 export function diajukanOlehSaya(p: IPenetapanParameter, emailSaya: string | null | undefined): boolean {
     return emailSaya !== null && emailSaya !== undefined && emailSaya !== '' && p.pengaju !== null && p.pengaju.toLowerCase() === emailSaya.toLowerCase();
 }
 
-export const TEKS_PENGAJU_SAMA = 'Diajukan oleh akun ini. Persetujuan sebaiknya oleh orang kedua (TM); bila server menolak, pesannya ditampilkan apa adanya.';
+export const TEKS_PENGAJU_SAMA = 'Dicatat oleh akun ini. Boleh disetujui sendiri; pesan server ditampilkan apa adanya.';
 
 // ---------- Data Acuan ----------
 
 const LABEL_STATUS_ACUAN: Readonly<Record<string, string>> = {
     draf: 'Draf (belum diajukan)',
-    diajukan: 'Menunggu pengesahan',
+    diajukan: 'Diajukan (belum aktif)',
     terjadwal: 'Terjadwal',
     aktif: 'Aktif',
     pensiun: 'Pensiun',
@@ -129,7 +130,7 @@ export interface IButirAcuan {
     versi: IVersiAlurAcuan;
 }
 
-/** Versions that are still draft or submitted. Submitted (waiting for the second person) first, then drafts; newest first. */
+/** Versions that are still draft or submitted (old rows). Submitted first, then drafts; newest first. */
 export function antreanAcuan(paket: readonly IPaketAcuan[], alur: Readonly<Record<string, readonly IVersiAlurAcuan[]>>): IButirAcuan[] {
     const hasil: IButirAcuan[] = [];
     for (const p of paket) {
@@ -238,8 +239,10 @@ export async function muatAntreanAcuan(
     const galat: unknown[] = [];
     let berikut = 0;
     let lewat = false;
+    // `lewat` is set from outside the loop when the time limit wins; read it through a function each round.
+    const masihJalan = (): boolean => !lewat;
     const pekerja = async (): Promise<void> => {
-        while (!lewat && berikut < unik.length) {
+        while (masihJalan() && berikut < unik.length) {
             const p = unik[berikut];
             berikut += 1;
             try {
@@ -276,7 +279,7 @@ export function catatanSumber(ringkasan: Readonly<Record<string, unknown>> | nul
 /** The sentence that says what the new version would change. Counts only; the sessions are listed under it. */
 export function teksDampakSimulasi(s: IRingkasanSimulasiAcuan): string {
     if (s.status === 'belum_ada') {
-        return 'Belum disimulasikan: dampak ke sesi dan sertifikat belum diketahui. Jalankan simulasi sebelum mengaktifkan.';
+        return 'Belum disimulasikan: dampak ke sesi dan sertifikat belum diketahui. Simulasi hanya info; versi tetap bisa diaktifkan.';
     }
     const total = angkaRingkasan(s.ringkasan, 'sesi_total');
     const berubah = angkaRingkasan(s.ringkasan, 'sesi_berubah');
@@ -377,7 +380,7 @@ export function periksaFormAktifkan(nilai: NilaiForm, wajibDiakui: readonly stri
     return { galat, isi: { berlaku_mulai: mulai, password: sandi, pengakuan, ...(catatan === '' ? {} : { catatan }) } };
 }
 
-/** Whether the version may be activated now: it waits for the second person and its simulation is the latest. */
+/** Whether the version may be activated now: an old `diajukan` row. The simulation is info only and never blocks (15 Dec 2026). */
 export function bolehAktifkan(versi: Pick<IVersiAlurAcuan, 'status' | 'simulasi'>): boolean {
-    return versi.status === STATUS_ACUAN_DIAJUKAN && versi.simulasi.status === 'terbaru';
+    return versi.status === STATUS_ACUAN_DIAJUKAN;
 }

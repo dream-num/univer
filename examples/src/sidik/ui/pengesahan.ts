@@ -31,10 +31,10 @@ import {
     catatanSumber,
     denganBatas,
     jumlahAntrean,
-    muatAntreanAcuan,
     labelButirDiakui,
     labelStatusAcuan,
     labelStatusSimulasi,
+    muatAntreanAcuan,
     parameterMenunggu,
     periksaAlasanAlur,
     periksaFormAktifkan,
@@ -60,13 +60,13 @@ export interface IPengesahan extends IHalaman {
 }
 
 export const JUDUL_LAYAR_PENGESAHAN = 'Pengesahan';
-export const PENGANTAR_PENGESAHAN = 'Satu antrean untuk semua yang menunggu orang kedua: penetapan metode hitung (TM) dan versi Data Acuan. Server yang memutuskan; pesan penolakannya ditampilkan apa adanya.';
-export const CATATAN_ACUAN = 'Versi yang diajukan disimulasikan dulu, lalu diaktifkan atau ditolak di sini. Draf diubah dan diajukan di menu Standar & acuan per alat (tab Koreksi). Akun yang membuat, menyunting, atau mengajukan sebuah versi tidak boleh mengaktifkannya: server menolak dan pesannya ditampilkan apa adanya.';
+export const PENGANTAR_PENGESAHAN = 'Daftar info: sisa versi lama yang belum aktif dan hasil simulasi. Simpan di layar lain langsung berlaku, tanpa persetujuan.';
+export const CATATAN_ACUAN = 'Versi lama yang berstatus diajukan bisa diaktifkan sekali ketuk atau ditolak. Simulasi hanya info dan tidak menahan.';
 const TEKS_MEMUAT = 'Memuat dari server...';
 const MAKS_SESI_TAMPIL = 100;
 const BATAS_MUAT_MS = 30_000;
 
-/** The "Pengesahan" screen (stage S3): waiting parameter decisions (approve, withdraw) and Data Acuan versions waiting for activation. */
+/** The "Pengesahan" screen: an info list of old rows (parameter decisions, Data Acuan versions) and simulation results. */
 export function createPengesahan(opsi: IPengesahanOpsi): IPengesahan {
     const dialog = createPenampungDialog();
     const akar = el('div', 'sidik-kelola sidik-pengesahan');
@@ -86,8 +86,8 @@ export function createPengesahan(opsi: IPengesahanOpsi): IPengesahan {
     spanduk.append(icon(IKON.galat), teksSpanduk);
 
     const bagianPenetapan = el('section', 'sidik-pengesahan-bagian');
-    const judulPenetapan = el('h3', 'sidik-judul-kecil', 'Penetapan metode hitung menunggu keputusan TM');
-    const kosongPenetapan = el('p', 'sidik-kecil sidik-teks2', 'Tidak ada penetapan yang menunggu.');
+    const judulPenetapan = el('h3', 'sidik-judul-kecil', 'Penetapan metode hitung lama (belum disetujui)');
+    const kosongPenetapan = el('p', 'sidik-kecil sidik-teks2', 'Tidak ada penetapan lama yang tersisa.');
     const galatPenetapan = el('p', 'sidik-isian-galat sidik-kecil');
     galatPenetapan.setAttribute('role', 'alert');
     galatPenetapan.hidden = true;
@@ -100,7 +100,7 @@ export function createPengesahan(opsi: IPengesahanOpsi): IPengesahan {
     bagianPenetapan.append(judulPenetapan, galatPenetapan, kosongPenetapan, panel.el);
 
     const bagianAcuan = el('section', 'sidik-pengesahan-bagian');
-    const judulAcuan = el('h3', 'sidik-judul-kecil', 'Data Acuan menunggu pengesahan');
+    const judulAcuan = el('h3', 'sidik-judul-kecil', 'Data Acuan lama yang belum aktif');
     const catatanAcuan = el('p', 'sidik-kecil sidik-teks2', CATATAN_ACUAN);
     const galatAcuan = el('p', 'sidik-isian-galat sidik-kecil');
     galatAcuan.setAttribute('role', 'alert');
@@ -278,11 +278,12 @@ export function createPengesahan(opsi: IPengesahanOpsi): IPengesahan {
 
     async function aktifkan(butir: IButirAcuan): Promise<void> {
         const v = butir.versi;
-        const wajib = v.simulasi.wajib_diakui;
+        // Acknowledgements are no longer required (15 Dec 2026): the simulation is info only.
+        const wajib: readonly string[] = [];
         const nama = (kode: string): string => `${AWALAN_FIELD_AKUI}${kode}`;
         const ok = await dialog.isian(akar, {
             judul: `Aktifkan ${butir.namaPaket} v${v.nomor}`,
-            pengantar: 'Versi ini menjadi yang berlaku mulai tanggal di bawah. Sertifikat yang sudah terbit tidak berubah. Sandi akun ini diminta sebagai konfirmasi dan tidak disimpan.',
+            pengantar: 'Versi ini berlaku mulai tanggal di bawah. Sertifikat yang sudah terbit tidak berubah. Sandi akun ini diminta untuk konfirmasi dan tidak disimpan.',
             labelKirim: 'Aktifkan versi',
             fields: [
                 { nama: 'berlaku_mulai', label: 'Berlaku mulai', jenis: 'teks', wajib: true, nilai: tanggalHariIni(), bantuan: 'TTTT-BB-HH, tidak boleh sebelum hari ini.' },
@@ -319,14 +320,14 @@ export function createPengesahan(opsi: IPengesahanOpsi): IPengesahan {
             return baris;
         }
         const izin = bisaUbah();
-        const sim = button(v.simulasi.status === 'belum_ada' ? 'Jalankan simulasi' : 'Simulasi ulang', 'sidik-tombol-garis sidik-kecil-tombol');
+        const sim = button(v.simulasi.status === 'belum_ada' ? 'Lihat dampak' : 'Hitung ulang dampak', 'sidik-tombol-garis sidik-kecil-tombol');
         sim.dataset.aksi = 'simulasi';
         sim.disabled = !izin || sibuk || aksiJalan;
         sim.addEventListener('click', () => void simulasikan(v));
         const aktif = button('Aktifkan', 'sidik-tombol sidik-kecil-tombol');
         aktif.dataset.aksi = 'aktifkan';
         aktif.disabled = !izin || sibuk || aksiJalan || !bolehAktifkan(v);
-        aktif.title = bolehAktifkan(v) ? '' : 'Jalankan simulasi dulu; versi hanya bisa diaktifkan dengan simulasi terbaru.';
+        aktif.title = '';
         aktif.addEventListener('click', () => void aktifkan(butir));
         const tolakTombol = button('Tolak', 'sidik-tombol-garis sidik-kecil-tombol sidik-tombol-garis-bahaya');
         tolakTombol.dataset.aksi = 'tolak';
@@ -387,7 +388,7 @@ export function createPengesahan(opsi: IPengesahanOpsi): IPengesahan {
             return;
         }
         if (butir.length === 0) {
-            badanAcuan.replaceChildren(el('p', 'sidik-kecil sidik-teks2', galatAcuan.hidden ? 'Tidak ada versi Data Acuan yang menunggu.' : ''));
+            badanAcuan.replaceChildren(el('p', 'sidik-kecil sidik-teks2', galatAcuan.hidden ? 'Tidak ada versi Data Acuan lama yang tersisa.' : ''));
             return;
         }
         badanAcuan.replaceChildren(...butir.map(kartuAcuan));
@@ -400,8 +401,8 @@ export function createPengesahan(opsi: IPengesahanOpsi): IPengesahan {
         gambarAcuan();
         if (sudahMuat) {
             const j = jumlahAntrean(antreanPenetapan(parameter), antreanAcuan(paket, alur));
-            judulPenetapan.textContent = `Penetapan metode hitung menunggu keputusan TM (${j.penetapan})`;
-            judulAcuan.textContent = `Data Acuan menunggu pengesahan (${j.acuan})`;
+            judulPenetapan.textContent = `Penetapan metode hitung lama, belum disetujui (${j.penetapan})`;
+            judulAcuan.textContent = `Data Acuan lama yang belum aktif (${j.acuan})`;
         }
     }
 

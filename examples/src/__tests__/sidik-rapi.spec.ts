@@ -105,11 +105,11 @@ describe('Data Acuan approval flow: forms', () => {
         expect(ok.isi).toEqual({ berlaku_mulai: '2026-12-10', password: ' sandi dengan spasi ', pengakuan: { sesi_gagal: 'Sesi lama tidak dipakai' } });
     });
 
-    it('activates only a submitted version with the latest simulation', () => {
+    it('activates any old submitted version; the simulation is info only (15 Dec 2026)', () => {
         const sim = (status: string) => ({ status, id: 1, dijalankan_oleh: null, selesai: null, ringkasan: null, wajib_diakui: [] });
         expect(bolehAktifkan({ status: 'diajukan', simulasi: sim('terbaru') })).toBe(true);
-        expect(bolehAktifkan({ status: 'diajukan', simulasi: sim('kedaluwarsa') })).toBe(false);
-        expect(bolehAktifkan({ status: 'diajukan', simulasi: sim('belum_ada') })).toBe(false);
+        expect(bolehAktifkan({ status: 'diajukan', simulasi: sim('kedaluwarsa') })).toBe(true);
+        expect(bolehAktifkan({ status: 'diajukan', simulasi: sim('belum_ada') })).toBe(true);
         expect(bolehAktifkan({ status: 'draf', simulasi: sim('terbaru') })).toBe(false);
     });
 });

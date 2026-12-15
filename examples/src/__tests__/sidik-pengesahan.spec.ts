@@ -119,7 +119,7 @@ describe('pengesahan: antrean Data Acuan', () => {
         expect(j).toEqual({ penetapan: 1, acuan: 1, total: 2 });
     });
     it('words statuses and acknowledgements, and shows an unknown word as it came', () => {
-        expect(labelStatusAcuan('diajukan')).toBe('Menunggu pengesahan');
+        expect(labelStatusAcuan('diajukan')).toBe('Diajukan (belum aktif)');
         expect(labelStatusAcuan('aneh')).toBe('aneh');
         expect(labelButirDiakui('terbit_cetak_berubah')).toContain('sertifikat terbit');
         expect(labelButirDiakui('baru')).toBe('baru');

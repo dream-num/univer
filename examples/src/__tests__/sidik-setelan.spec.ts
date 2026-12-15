@@ -71,6 +71,10 @@ describe('sidik rumus and setelan client', () => {
         const baru = await c.buatVersiRumus(2, { berlaku_dari: '2026-12-15', alasan: 'uji alasan' });
         expect(baru.pembuat).toBe('A');
         expect(p[1]).toMatchObject({ metode: 'POST', path: '/api/studio/rumus/2/versi', isi: { sumber: 'kode', berlaku_dari: '2026-12-15' } });
+        const langsung = await c.buatVersiRumus(2, { berlaku_dari: '2026-12-15', alasan: 'uji alasan', langsung_aktif: true });
+        expect(langsung.pembuat).toBe('A');
+        expect(p[2]).toMatchObject({ metode: 'POST', path: '/api/studio/rumus/2/versi', isi: { langsung_aktif: true } });
+        p.splice(2, 1);
         const sim = await c.simulasiVersiRumus(5);
         expect(sim.ditutup_pada).toBe('2026-12-14');
         expect(sim.hasil_hitung_versi_berlaku).toBe(4);

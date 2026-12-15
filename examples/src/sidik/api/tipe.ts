@@ -947,7 +947,8 @@ export interface IIsiAlatStandar {
 
 /** Body of `POST /studio/data-acuan/versi/{id}/simpan-langsung`. */
 export interface IIsiSimpanLangsung {
-    simulasi_id: number;
+    /** Info only (15 Dec 2026): optional, never blocks. */
+    simulasi_id?: number;
     alasan: string;
     pengakuan?: Record<string, string>;
 }
@@ -1126,7 +1127,8 @@ export interface IIsiRevisiBaruFormulir {
 
 export interface IIsiAktifkanFormulir {
     berlaku_mulai: string;
-    simulasi_id: number;
+    /** Info only (15 Dec 2026): optional, never blocks. */
+    simulasi_id?: number;
     alasan: string;
     pengakuan?: Record<string, string>;
 }

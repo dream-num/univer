@@ -48,6 +48,8 @@ export interface IIsiVersiRumus {
     parameter?: Record<string, unknown>;
     catatan?: string;
     alasan: string;
+    /** True = the saved version is active at once (owner decision 15 Dec 2026). */
+    langsung_aktif?: boolean;
 }
 
 export interface ISimulasiRumus {

@@ -16,7 +16,14 @@
 
 import type { ICellData, IDataValidationRule, Nullable } from '@univerjs/core';
 import type { IOtherFormulaResult } from '@univerjs/engine-formula';
-import { Disposable, Inject, isFormulaString, numfmt } from '@univerjs/core';
+import {
+    Disposable,
+    Inject,
+    isFormulaString,
+    IUniverInstanceService,
+    numfmt,
+    UniverInstanceType,
+} from '@univerjs/core';
 import { DataValidationModel } from '@univerjs/data-validation';
 import { deserializeListOptions } from '@univerjs/sheets';
 import { isLegalFormulaResult } from '../utils/formula';
@@ -44,6 +51,7 @@ export class DataValidationListCacheService extends Disposable {
 
     constructor(
         @Inject(DataValidationFormulaService) private readonly _formulaService: DataValidationFormulaService,
+        @IUniverInstanceService instanceService: IUniverInstanceService,
         @Inject(DataValidationModel) private readonly _dataValidationModel: DataValidationModel
     ) {
         super();
@@ -52,6 +60,10 @@ export class DataValidationListCacheService extends Disposable {
             this.markRuleDirty(unitId, subUnitId, ruleId);
         }));
         this._initRuleChangeListener();
+        this.disposeWithMe(() => this.clear());
+        this.disposeWithMe(instanceService.getTypeOfUnitDisposed$(UniverInstanceType.UNIVER_SHEET).subscribe((unit) => {
+            this._cache.delete(unit.getUnitId());
+        }));
     }
 
     private _initRuleChangeListener(): void {

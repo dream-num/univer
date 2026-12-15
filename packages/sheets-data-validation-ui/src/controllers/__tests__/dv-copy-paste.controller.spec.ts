@@ -15,9 +15,9 @@
  */
 
 import { DataValidationRenderMode, DataValidationType, ObjectMatrix, RANGE_TYPE } from '@univerjs/core';
-import { AddDataValidationMutation } from '@univerjs/data-validation';
+import { AddDataValidationMutation, UpdateDataValidationMutation } from '@univerjs/data-validation';
 import { LexerTreeBuilder } from '@univerjs/engine-formula';
-import { getMoveRangeCommandMutations } from '@univerjs/sheets';
+import { getMoveRangeCommandMutations, MoveRangeCommand } from '@univerjs/sheets';
 import { ListValidator } from '@univerjs/sheets-data-validation';
 import { COPY_TYPE, PREDEFINED_HOOK_NAME_PASTE } from '@univerjs/sheets-ui';
 import { afterEach, describe, expect, it } from 'vitest';
@@ -126,7 +126,12 @@ describe('DataValidationCopyPasteController', () => {
         const source = { startRow: 1, endRow: 3, startColumn: 2, endColumn: 2 };
         const fromRange = { ...source, endRow: 2 };
         const toRange = { startRow: 9, endRow: 10, startColumn: 13, endColumn: 13 };
-        const rule = { uid: 'relative', type: DataValidationType.CUSTOM, ranges: [source], formula1: '=SUM(H2:H4)>0' };
+        const rule = {
+            uid: 'relative',
+            type: DataValidationType.CUSTOM,
+            ranges: [source],
+            formula1: '=SUM(H2:H4)+Sheet1!C2>Sheet1!J2',
+        };
         commandService.syncExecuteCommand(AddDataValidationMutation.id, { unitId, subUnitId, rule });
         const hook = testBed.getClipboardHook();
         hook.onBeforeCopy!(unitId, subUnitId, fromRange, COPY_TYPE.CUT);
@@ -148,6 +153,13 @@ describe('DataValidationCopyPasteController', () => {
             { copyType: COPY_TYPE.CUT, pasteType: PREDEFINED_HOOK_NAME_PASTE.DEFAULT_PASTE, movesCells }
         ));
         for (const key of ['redos', 'undos', 'redos'] as const) {
+            const patch = mutations.flatMap((group) => group[key]).find((m) => m.id === UpdateDataValidationMutation.id);
+            expect(patch?.params).toMatchObject({
+                ruleId: rule.uid,
+                source: 'patched',
+                refRangeCommandId: MoveRangeCommand.id,
+                formulaAnchor: { startRow: key === 'undos' ? 3 : 1, startColumn: 2 },
+            });
             for (const group of mutations) {
                 for (const mutation of group[key]) {
                     expect(commandService.syncExecuteCommand(mutation.id, mutation.params)).toBe(true);
@@ -159,8 +171,11 @@ describe('DataValidationCopyPasteController', () => {
                 expect(left).toEqual([rule]);
                 expect(right).toEqual([]);
             } else {
-                expect(left).toMatchObject([{ ranges: [{ ...source, startRow: 3 }], formula1: '=SUM(H4:H6)>0' }]);
-                expect(right).toMatchObject([{ ranges: [toRange], formula1: '=SUM(S10:S12)>0' }]);
+                expect(left).toMatchObject([{
+                    ranges: [{ ...source, startRow: 3 }],
+                    formula1: '=SUM(H4:H6)+Sheet1!C4>Sheet1!J4',
+                }]);
+                expect(right).toMatchObject([{ ranges: [toRange], formula1: '=SUM(S10:S12)+N10>Sheet1!J2' }]);
             }
         }
     });

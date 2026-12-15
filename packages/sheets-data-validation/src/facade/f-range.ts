@@ -15,7 +15,10 @@
  */
 
 import type { IDataValidationRule, IRange, Nullable } from '@univerjs/core';
-import type { IAddSheetDataValidationCommandParams, IClearRangeDataValidationCommandParams } from '@univerjs/sheets-data-validation';
+import type {
+    IAddSheetDataValidationCommandParams,
+    IClearRangeDataValidationCommandParams,
+} from '@univerjs/sheets-data-validation';
 import { DataValidationStatus } from '@univerjs/core';
 import {
     AddSheetDataValidationCommand,
@@ -268,12 +271,11 @@ export class FRangeSheetsDataValidationMixin extends FRange implements IFRangeSh
                         try {
                             const status = await validatorService.validatorCell(unitId, sheetId, row, col);
 
-                            // Only collect errors (non-VALID status)
-                            if (status !== DataValidationStatus.VALID) {
+                            if (status === DataValidationStatus.INVALID) {
                                 const dataValidationModel = this._injector.get(SheetDataValidationModel);
                                 const rule = dataValidationModel.getRuleByLocation(unitId, sheetId, row, col);
                                 if (rule) {
-                                    const cellValue = worksheet.getCell(row, col)?.v || null;
+                                    const cellValue = worksheet.getCell(row, col)?.v ?? null;
                                     const error = this._createDataValidationError(
                                         sheetName,
                                         row,

@@ -14,8 +14,8 @@
  * limitations under the License.
  */
 
-import type { DataValidationType, ISheetDataValidationRule } from '@univerjs/core';
-import type { IRuleChange, IUpdateRulePayload } from '@univerjs/data-validation';
+import type { DataValidationType, ISheetDataValidationRule, Worksheet } from '@univerjs/core';
+import type { IRuleChange } from '@univerjs/data-validation';
 import type { IRemoveSheetMutationParams, ISheetLocation } from '@univerjs/sheets';
 import { DataValidationStatus, Disposable, ICommandService, Inject, IUniverInstanceService } from '@univerjs/core';
 import { DataValidationModel, DataValidatorRegistryService, UpdateRuleType } from '@univerjs/data-validation';
@@ -36,7 +36,14 @@ export interface IValidStatusChange {
     status: DataValidationStatus;
 }
 
+interface IPendingValidation {
+    pos: ISheetLocation;
+    ruleId: string;
+    callbacks: Array<(status: DataValidationStatus, changed: boolean) => void>;
+}
+
 export class SheetDataValidationModel extends Disposable {
+    private readonly _pending = new Map<Worksheet, Map<string, IPendingValidation>>();
     private readonly _ruleMatrixMap = new Map<string, Map<string, RuleMatrix>>();
     private readonly _validStatusChange$ = new Subject<IValidStatusChange>();
     private readonly _ruleChange$ = new Subject<IRuleChange>();
@@ -57,6 +64,8 @@ export class SheetDataValidationModel extends Disposable {
         this._initRuleUpdateListener();
 
         this.disposeWithMe(() => {
+            this._resetPending();
+            this._ruleMatrixMap.clear();
             this._ruleChange$.complete();
             this._validStatusChange$.complete();
         });
@@ -67,6 +76,7 @@ export class SheetDataValidationModel extends Disposable {
     private _initUniverInstanceListener() {
         this.disposeWithMe(
             this._univerInstanceService.unitDisposed$.subscribe((unit) => {
+                this._resetPending(unit.getUnitId());
                 this._ruleMatrixMap.delete(unit.getUnitId());
             })
         );
@@ -75,6 +85,7 @@ export class SheetDataValidationModel extends Disposable {
             this._commandService.onCommandExecuted((command) => {
                 if (command.id === RemoveSheetMutation.id) {
                     const { unitId, subUnitId } = command.params as IRemoveSheetMutationParams;
+                    this._resetPending(unitId, subUnitId);
                     const subUnitMap = this._ruleMatrixMap.get(unitId);
                     if (subUnitMap) {
                         subUnitMap.delete(subUnitId);
@@ -109,7 +120,7 @@ export class SheetDataValidationModel extends Disposable {
                         this._addRule(ruleChange.unitId, ruleChange.subUnitId, ruleChange.rule);
                         break;
                     case 'update':
-                        this._updateRule(ruleChange.unitId, ruleChange.subUnitId, ruleChange.rule.uid, ruleChange.oldRule!, ruleChange.updatePayload!);
+                        this._updateRule(ruleChange);
                         break;
                     case 'remove':
                         this._removeRule(ruleChange.unitId, ruleChange.subUnitId, ruleChange.rule);
@@ -154,30 +165,27 @@ export class SheetDataValidationModel extends Disposable {
         });
     }
 
-    private _updateRule(unitId: string, subUnitId: string, ruleId: string, oldRule: ISheetDataValidationRule, payload: IUpdateRulePayload) {
-        const ruleMatrix = this._ensureRuleMatrix(unitId, subUnitId);
-        const newRule = {
-            ...oldRule,
-            ...payload.payload,
-        };
-
-        if (payload.type === UpdateRuleType.RANGE) {
-            ruleMatrix.updateRange(ruleId, payload.payload);
-        } else if (payload.type === UpdateRuleType.ALL) {
-            ruleMatrix.updateRange(ruleId, payload.payload.ranges);
+    private _updateRule(change: IRuleChange) {
+        const { unitId, subUnitId, rule: newRule, updatePayload } = change;
+        const oldRule = change.oldRule!;
+        const ruleId = newRule.uid;
+        if (updatePayload?.type === UpdateRuleType.RANGE || updatePayload?.type === UpdateRuleType.ALL) {
+            this._ensureRuleMatrix(unitId, subUnitId).updateRange(ruleId, newRule.ranges);
         }
-
         this._dataValidationCacheService.removeRule(unitId, subUnitId, oldRule);
         this._dataValidationCacheService.addRule(unitId, subUnitId, newRule);
-        this._dataValidationFormulaService.removeRule(unitId, subUnitId, oldRule.uid);
-        this._dataValidationFormulaService.addRule(unitId, subUnitId, newRule);
+        this._dataValidationFormulaService.removeRule(unitId, subUnitId, ruleId);
         this._dataValidationCustomFormulaService.deleteByRuleId(unitId, subUnitId, ruleId);
+        this._dataValidationFormulaService.addRule(unitId, subUnitId, newRule);
         this._dataValidationCustomFormulaService.addRule(unitId, subUnitId, newRule);
+        this._resetPending(unitId, subUnitId, ruleId);
     }
 
     private _removeRule(unitId: string, subUnitId: string, oldRule: ISheetDataValidationRule): void {
         const ruleMatrix = this._ensureRuleMatrix(unitId, subUnitId);
         ruleMatrix.removeRule(oldRule);
+        this._resetPending(unitId, subUnitId, oldRule.uid);
+        this._dataValidationFormulaService.removeRule(unitId, subUnitId, oldRule.uid);
         this._dataValidationCacheService.removeRule(unitId, subUnitId, oldRule);
         this._dataValidationCustomFormulaService.deleteByRuleId(unitId, subUnitId, oldRule.uid);
     }
@@ -200,67 +208,114 @@ export class SheetDataValidationModel extends Disposable {
         return this._dataValidationModel.getRuleById(unitId, subUnitId, ruleId);
     }
 
-    validator(rule: ISheetDataValidationRule, pos: ISheetLocation, _onCompete?: (status: DataValidationStatus, changed: boolean) => void): DataValidationStatus {
+    private _resetPending(unitId?: string, subUnitId?: string, ruleId?: string) {
+        const interrupted: IPendingValidation[] = [];
+        for (const [sheet, pending] of this._pending) {
+            if ((unitId && sheet.getUnitId() !== unitId) || (subUnitId && sheet.getSheetId() !== subUnitId)) {
+                continue;
+            }
+            for (const [key, entry] of pending) {
+                if (!ruleId || entry.ruleId === ruleId) {
+                    pending.delete(key);
+                    interrupted.push(entry);
+                }
+            }
+            if (!pending.size) {
+                this._pending.delete(sheet);
+            }
+        }
+        if (!interrupted.length) {
+            return;
+        }
+
+        // A replacement can shrink/remove one rule and add another in the same command.
+        // The removed formula may never resolve, so resume its readers after all mutations finish.
+        queueMicrotask(() => {
+            for (const { pos, callbacks } of interrupted) {
+                const live = ruleId && !this._disposed
+                    && this._univerInstanceService.getUnit(pos.unitId) === pos.workbook
+                    && pos.workbook.getSheetBySheetId(pos.subUnitId) === pos.worksheet;
+                const current = live && this.getRuleByLocation(pos.unitId, pos.subUnitId, pos.row, pos.col);
+                if (current) {
+                    callbacks.forEach((callback) => this.validator(current, pos, callback));
+                } else {
+                    callbacks.forEach((callback) => callback(DataValidationStatus.VALID, false));
+                }
+            }
+        });
+    }
+
+    validator(
+        rule: ISheetDataValidationRule,
+        pos: ISheetLocation,
+        onComplete?: (status: DataValidationStatus, changed: boolean) => void
+    ): DataValidationStatus {
         const { col, row, unitId, subUnitId, worksheet } = pos;
-        const onCompete = (status: DataValidationStatus, changed: boolean) => {
-            if (_onCompete) {
-                _onCompete(status, changed);
-            }
-            if (changed) {
-                this._validStatusChange$.next({
-                    unitId,
-                    subUnitId,
-                    ruleId: rule.uid,
-                    status,
-                    row,
-                    col,
-                });
-            }
-        };
-
-        const cell = worksheet.getCellValueOnly(row, col);
         const validator = this.getValidator(rule.type);
-        const cellRaw = worksheet.getCellRaw(row, col);
-        const cellValue = getCellValueOrigin(cellRaw);
-
-        if (validator) {
-            const cache = this._dataValidationCacheService.ensureCache(unitId, subUnitId);
-            const current = cache.getValue(row, col);
-            if (current === null || current === undefined) {
-                cache.setValue(row, col, DataValidationStatus.VALIDATING);
-                validator.validator(
-                    {
-                        value: cellValue,
-                        unitId,
-                        subUnitId,
-                        row,
-                        column: col,
-                        worksheet: pos.worksheet,
-                        workbook: pos.workbook,
-                        interceptValue: getCellValueOrigin(cell),
-                        t: cellRaw?.t,
-                    },
-                    rule
-                ).then((status) => {
-                    const realStatus = status ? DataValidationStatus.VALID : DataValidationStatus.INVALID;
-                    const now = cache.getValue(row, col);
-                    if (realStatus === DataValidationStatus.VALID) {
-                        cache.realDeleteValue(row, col);
-                    } else {
-                        cache.setValue(row, col, realStatus);
-                    }
-
-                    onCompete(realStatus, current !== now);
-                });
-                return DataValidationStatus.VALIDATING;
-            }
-
-            onCompete(current ?? DataValidationStatus.VALID, false);
-            return current ?? DataValidationStatus.VALID;
-        } else {
-            onCompete(DataValidationStatus.VALID, false);
+        if (!validator) {
+            onComplete?.(DataValidationStatus.VALID, false);
             return DataValidationStatus.VALID;
         }
+
+        const cache = this._dataValidationCacheService.ensureCache(unitId, subUnitId);
+        const current = cache.getValue(row, col);
+        const key = `${row}:${col}`;
+        const pending = this._pending.get(worksheet) ?? new Map<string, IPendingValidation>();
+        const previous = pending.get(key);
+        if (current === DataValidationStatus.VALIDATING && previous) {
+            if (onComplete) {
+                previous.callbacks.push(onComplete);
+            }
+            return current;
+        }
+        if (current === DataValidationStatus.INVALID) {
+            onComplete?.(current, false);
+            return current;
+        }
+
+        // Carry readers over if a new edit superseded a validation already in flight.
+        const entry: IPendingValidation = { pos, ruleId: rule.uid, callbacks: previous?.callbacks ?? [] };
+        if (onComplete) {
+            entry.callbacks.push(onComplete);
+        }
+        this._pending.set(worksheet, pending);
+        pending.set(key, entry);
+        cache.setValue(row, col, DataValidationStatus.VALIDATING);
+        const cellRaw = worksheet.getCellRaw(row, col);
+        const finish = (valid: boolean) => {
+            if (pending.get(key) !== entry) {
+                return;
+            }
+            pending.delete(key);
+            if (!pending.size) {
+                this._pending.delete(worksheet);
+            }
+            if (cache.getValue(row, col) !== DataValidationStatus.VALIDATING) {
+                // An edit or a formula result invalidated the value while we were waiting.
+                entry.callbacks.forEach((callback) => this.validator(rule, pos, callback));
+                return;
+            }
+            const status = valid ? DataValidationStatus.VALID : DataValidationStatus.INVALID;
+            if (valid) {
+                cache.realDeleteValue(row, col);
+            } else {
+                cache.setValue(row, col, status);
+            }
+            entry.callbacks.forEach((callback) => callback(status, true));
+            this._validStatusChange$.next({ unitId, subUnitId, ruleId: rule.uid, status, row, col });
+        };
+        validator.validator({
+            value: getCellValueOrigin(cellRaw),
+            unitId,
+            subUnitId,
+            row,
+            column: col,
+            worksheet,
+            workbook: pos.workbook,
+            interceptValue: getCellValueOrigin(worksheet.getCellValueOnly(row, col)),
+            t: cellRaw?.t,
+        }, rule).then(finish, () => finish(false));
+        return DataValidationStatus.VALIDATING;
     }
 
     getRuleObjectMatrix(unitId: string, subUnitId: string) {

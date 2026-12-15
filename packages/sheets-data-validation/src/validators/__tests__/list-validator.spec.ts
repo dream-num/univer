@@ -31,7 +31,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { DataValidationFormulaService } from '../../services/dv-formula.service';
 import { DataValidationListCacheService } from '../../services/dv-list-cache.service';
 import { getRuleFormulaResultSet, isValidListFormula, ListValidator } from '../list-validator';
-import { getDataValidationCellValue, getSheetRangeValueSet, getTransformedFormula } from '../util';
+import { getDataValidationCellValue, getSheetRangeValueSet } from '../util';
 
 const univers: Univer[] = [];
 
@@ -316,25 +316,6 @@ describe('list-validator helpers', () => {
         expect(getDataValidationCellValue(null)).toBe('');
         expect(getDataValidationCellValue({ v: 12 })).toBe('12');
         expect(getDataValidationCellValue({ v: true })).toBe('true');
-    });
-
-    it('offsets formula references relative to the validated cell position', () => {
-        const lexer = {
-            moveFormulaRefOffset: vi.fn((formula: string, col: number, row: number) => `${formula}:${col}:${row}`),
-        };
-
-        expect(getTransformedFormula(lexer as any, {
-            formula1: '=A1',
-            formula2: 'B',
-            ranges: [{ startRow: 2, startColumn: 3, endRow: 2, endColumn: 3 }],
-        } as any, {
-            row: 5,
-            col: 7,
-        } as any)).toEqual({
-            transformedFormula1: '=A1:4:3',
-            transformedFormula2: 'B',
-        });
-        expect(lexer.moveFormulaRefOffset).toHaveBeenCalledWith('=A1', 4, 3, true);
     });
 
     it('collects legal formula results from mixed formula result cells', () => {

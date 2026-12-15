@@ -14,10 +14,10 @@
  * limitations under the License.
  */
 
-import type { Workbook } from '@univerjs/core';
-import { Inject, Injector, IUniverInstanceService, RxDisposable, toDisposable, UniverInstanceType } from '@univerjs/core';
+import type { IClearSelectionAllCommandParams } from '@univerjs/sheets';
+import { Inject, Injector, RxDisposable, toDisposable } from '@univerjs/core';
 import { DataValidatorRegistryService } from '@univerjs/data-validation';
-import { ClearSelectionAllCommand, SheetInterceptorService, SheetsSelectionsService } from '@univerjs/sheets';
+import { ClearSelectionAllCommand, SheetInterceptorService } from '@univerjs/sheets';
 import { getDataValidationDiffMutations } from '../commands/commands/data-validation.command';
 import { SheetDataValidationModel } from '../models/sheet-data-validation-model';
 import { CheckboxValidator, DateValidator, DecimalValidator, ListValidator, TextLengthValidator } from '../validators';
@@ -28,10 +28,8 @@ import { WholeValidator } from '../validators/whole-validator';
 
 export class DataValidationController extends RxDisposable {
     constructor(
-        @IUniverInstanceService private readonly _univerInstanceService: IUniverInstanceService,
         @Inject(DataValidatorRegistryService) private readonly _dataValidatorRegistryService: DataValidatorRegistryService,
         @Inject(Injector) private readonly _injector: Injector,
-        @Inject(SheetsSelectionsService) private _selectionManagerService: SheetsSelectionsService,
         @Inject(SheetInterceptorService) private readonly _sheetInterceptorService: SheetInterceptorService,
         @Inject(SheetDataValidationModel) private readonly _sheetDataValidationModel: SheetDataValidationModel
     ) {
@@ -63,38 +61,27 @@ export class DataValidationController extends RxDisposable {
     }
 
     private _initCommandInterceptor() {
-        this._sheetInterceptorService.interceptCommand({
-            getMutations: (commandInfo) => {
-                if (commandInfo.id === ClearSelectionAllCommand.id) {
-                    const workbook = this._univerInstanceService.getCurrentUnitOfType<Workbook>(UniverInstanceType.UNIVER_SHEET)!;
-                    const unitId = workbook.getUnitId();
-                    const worksheet = workbook.getActiveSheet();
-                    if (!worksheet) {
-                        throw new Error('No active sheet found');
-                    }
-
-                    const subUnitId = worksheet.getSheetId();
-                    const selections = this._selectionManagerService.getCurrentSelections()?.map((s) => s.range);
-
-                    const ruleMatrix = this._sheetDataValidationModel.getRuleObjectMatrix(unitId, subUnitId).clone();
-
-                    if (selections) {
-                        ruleMatrix.removeRange(selections);
-                    }
-                    const diffs = ruleMatrix.diff(this._sheetDataValidationModel.getRules(unitId, subUnitId));
-                    const { redoMutations, undoMutations } = getDataValidationDiffMutations(unitId, subUnitId, diffs, this._injector, 'patched');
-
-                    return {
-                        undos: undoMutations,
-                        redos: redoMutations,
-                    };
+        this.disposeWithMe(this._sheetInterceptorService.interceptCommand({
+            getMutations: ({ id, params }) => {
+                if (id !== ClearSelectionAllCommand.id) {
+                    return { redos: [], undos: [] };
                 }
 
-                return {
-                    undos: [],
-                    redos: [],
-                };
+                // The command already resolved the target and excluded filtered rows.
+                const { unitId, subUnitId, ranges } = params as Required<IClearSelectionAllCommandParams>;
+                const matrix = this._sheetDataValidationModel.getRuleObjectMatrix(unitId, subUnitId).clone();
+                matrix.removeRange(ranges);
+                const diffs = matrix.diff(this._sheetDataValidationModel.getRules(unitId, subUnitId));
+                const { redoMutations, undoMutations } = getDataValidationDiffMutations(
+                    unitId,
+                    subUnitId,
+                    diffs,
+                    this._injector,
+                    'patched',
+                    false
+                );
+                return { redos: redoMutations, undos: undoMutations };
             },
-        });
+        }));
     }
 }

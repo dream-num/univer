@@ -18,19 +18,26 @@ import type { IRange, ISheetDataValidationRule, Nullable } from '@univerjs/core'
 import type { IDiscreteRange } from '@univerjs/sheets';
 import type { ICopyPastePayload, IPasteHookValueType, ISheetDiscreteRangeLocation } from '@univerjs/sheets-ui';
 import {
-    DataValidationType,
     Disposable,
-    generateRandomId,
     Inject,
     Injector,
-    isFormulaString,
     IUniverInstanceService,
     Rectangle,
 } from '@univerjs/core';
-import { DataValidatorRegistryService } from '@univerjs/data-validation';
-import { LexerTreeBuilder } from '@univerjs/engine-formula';
-import { getSheetCommandTarget, rangeToDiscreteRange, virtualizeDiscreteRanges } from '@univerjs/sheets';
-import { DATA_VALIDATION_PLUGIN_NAME, getDataValidationDiffMutations, SheetDataValidationModel } from '@univerjs/sheets-data-validation';
+import {
+    discreteRangeToRange,
+    EffectRefRangId,
+    getSheetCommandTarget,
+    rangeToDiscreteRange,
+    virtualizeDiscreteRanges,
+} from '@univerjs/sheets';
+import {
+    copyDataValidationRule,
+    DATA_VALIDATION_PLUGIN_NAME,
+    getDataValidationDiffMutations,
+    moveDataValidationRules,
+    SheetDataValidationModel,
+} from '@univerjs/sheets-data-validation';
 import { COPY_TYPE, getRepeatRange, ISheetClipboardService, PREDEFINED_HOOK_NAME_PASTE } from '@univerjs/sheets-ui';
 
 interface ICopyInfoType {
@@ -60,7 +67,7 @@ export class DataValidationCopyPasteController extends Disposable {
     }
 
     private _initCopyPaste() {
-        this._sheetClipboardService.addClipboardHook({
+        this.disposeWithMe(this._sheetClipboardService.addClipboardHook({
             id: DATA_VALIDATION_PLUGIN_NAME,
             onBeforeCopy: (unitId, subUnitId, range, _copyType, discreteRange) => this._collect(unitId, subUnitId, range, discreteRange),
             onPasteCells: (pasteFrom, pasteTo, data, payload) => {
@@ -69,7 +76,7 @@ export class DataValidationCopyPasteController extends Disposable {
                 }
                 return this._generateMutations(pasteFrom, pasteTo, payload);
             },
-        });
+        }));
     }
 
     private _collect(unitId: string, subUnitId: string, range: IRange, sourceRange?: IDiscreteRange) {
@@ -114,8 +121,9 @@ export class DataValidationCopyPasteController extends Disposable {
             return { redos: [], undos: [] };
         }
 
-        // If it is cut and paste in the same worksheet, do not need to handle the data validation rules, because the move range had handle the ref range of data validation rules, to see dv-formula-ref-range.controller.ts.
-        if (copyType === COPY_TYPE.CUT && pastedUnitId === copyUnitId && pastedSubUnitId === copySubUnitId) {
+        // A cell move transfers validation in the base plugin, including across sheets.
+        const sameSheet = pastedUnitId === copyUnitId && pastedSubUnitId === copySubUnitId;
+        if (copyType === COPY_TYPE.CUT && (payload.movesCells || sameSheet)) {
             this._copyInfo = null;
             return { redos: [], undos: [] };
         }
@@ -129,12 +137,9 @@ export class DataValidationCopyPasteController extends Disposable {
             targetVirtualization.mapRange(Rectangle.moveOffset(sourceRange, startRange.startColumn, startRange.startRow))
         )));
 
-        const sameSheet = pastedUnitId === copyUnitId && pastedSubUnitId === copySubUnitId;
         const ruleMatrix = this._sheetDataValidationModel.getRuleObjectMatrix(pastedUnitId, pastedSubUnitId).clone();
         const additionRules = new Map<string, ISheetDataValidationRule>();
         const additions = [{ id: '', ranges: clearTargetRanges }];
-        const lexer = this._injector.get(LexerTreeBuilder);
-        const registry = this._injector.get(DataValidatorRegistryService);
 
         copyInfo.rules.forEach((ranges, ruleId) => {
             const source = this._sheetDataValidationModel.getRuleById(copyUnitId, copySubUnitId, ruleId);
@@ -142,41 +147,34 @@ export class DataValidationCopyPasteController extends Disposable {
             if (!source || !targetRanges.length) {
                 return;
             }
-            const list = source.type === DataValidationType.LIST || source.type === DataValidationType.LIST_MULTIPLE;
-            const x = targetRanges[0].startColumn - source.ranges[0].startColumn;
-            const y = targetRanges[0].startRow - source.ranges[0].startRow;
-            const offset = (formula: string | undefined) => formula && isFormulaString(formula)
-                ? lexer.moveFormulaRefOffset(formula, x, y)
-                : formula;
-            const translate = list || registry.getValidatorItem(source.type)?.offsetFormulaByRange;
-            const formula1 = translate ? offset(source.formula1) : source.formula1;
-            const formula2 = translate ? offset(source.formula2) : source.formula2;
-            // Copying a dropdown can shift its relative source once. All destination cells
-            // share that source, so give them a separate rule if it differs from the original.
-            if (sameSheet && !(list && formula1 !== source.formula1)) {
-                additions.push({ id: ruleId, ranges: targetRanges });
-                return;
+            const copies = copyType === COPY_TYPE.CUT && copyUnitId === pastedUnitId
+                ? moveDataValidationRules(this._injector, source, targetRanges, {
+                    fromUnitId: copyUnitId,
+                    fromSubUnitId: copySubUnitId,
+                    fromRange: discreteRangeToRange(copyRange),
+                    toSubUnitId: pastedSubUnitId,
+                    toRange: discreteRangeToRange(pastedRange),
+                })
+                : [copyDataValidationRule(this._injector, source, targetRanges, sameSheet)];
+            for (const copied of copies) {
+                if (copied.uid !== source.uid) {
+                    additionRules.set(copied.uid, copied);
+                }
+                additions.push({ id: copied.uid, ranges: copied === source ? targetRanges : copied.ranges });
             }
-            let id = `${copySubUnitId}-${ruleId}`;
-            const existing = this._sheetDataValidationModel.getRuleById(pastedUnitId, pastedSubUnitId, id);
-            if (existing) {
-                id = generateRandomId();
-            }
-            additionRules.set(id, { ...source, uid: id, ranges: targetRanges, formula1, formula2 });
-            additions.push({ id, ranges: targetRanges });
         });
         ruleMatrix.addRangeRules(additions);
         const { redoMutations, undoMutations } = getDataValidationDiffMutations(
             pastedUnitId,
             pastedSubUnitId,
-            ruleMatrix.diffWithAddition(this._sheetDataValidationModel.getRules(pastedUnitId, pastedSubUnitId), additionRules.values())
-                .filter((diff) => !payload.movesCells || diff.type === 'add'),
+            ruleMatrix.diffWithAddition(this._sheetDataValidationModel.getRules(pastedUnitId, pastedSubUnitId), additionRules.values()),
             this._injector,
             'patched',
-            false
+            false,
+            copyType === COPY_TYPE.CUT ? EffectRefRangId.MoveRangeCommandId : undefined
         );
 
-        if (copyType === COPY_TYPE.CUT && !payload.movesCells) {
+        if (copyType === COPY_TYPE.CUT) {
             // Delete rules in copy range
             const copySheetRuleMatrix = this._sheetDataValidationModel.getRuleObjectMatrix(copyUnitId, copySubUnitId).clone();
             copySheetRuleMatrix.addRangeRules([
@@ -191,7 +189,8 @@ export class DataValidationCopyPasteController extends Disposable {
                 copySheetRuleMatrix.diff(this._sheetDataValidationModel.getRules(copyUnitId, copySubUnitId)),
                 this._injector,
                 'patched',
-                false
+                false,
+                EffectRefRangId.MoveRangeCommandId
             );
             redoMutations.push(...cutRedos);
             undoMutations.push(...cutUndos);

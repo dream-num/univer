@@ -54,7 +54,7 @@ export type FormulaChangeCallback = (formulaString: string) => {
     undos: IMutationInfo[];
 };
 
-export type RangeFormulaChangeCallback = (infos: { formulas: string[]; ranges: IRange[] }[]) => {
+export type RangeFormulaChangeCallback = (infos: { formulas: string[]; ranges: IRange[] }[], commandId: EffectRefRangeParams['id']) => {
     redos: IMutationInfo[];
     undos: IMutationInfo[];
 };
@@ -541,7 +541,7 @@ export class FormulaRefRangeService extends Disposable {
             if (!edit || !hosts.length) {
                 return { redos: [], undos: [] };
             }
-            return callback(this._groups(owner, hosts, formulas, refs, edit));
+            return callback(this._groups(owner, hosts, formulas, refs, edit), command.id);
         };
         for (const host of hosts) {
             disposables.add(this._refRangeService.registerRefRange(host, update, unitId, subUnitId));

@@ -3043,6 +3043,26 @@ describe('doc skeleton', () => {
         univer.dispose();
     });
 
+    it('locates the second page in vertical and horizontal layouts', () => {
+        mockCanvasTextMetrics();
+        const { injector } = createParagraphLayoutTestBed('A\rB', {
+            body: {
+                paragraphs: [
+                    { startIndex: 1, paragraphId: 'a' },
+                    { startIndex: 3, paragraphId: 'b', paragraphStyle: { pageBreakBefore: BooleanNumber.TRUE } },
+                ],
+            },
+            documentStyle: { documentFlavor: DocumentFlavor.TRADITIONAL },
+        });
+        const skeleton = injector.get(DocumentSkeleton);
+        skeleton.calculate();
+        const [first, second] = skeleton.getSkeletonData()!.pages;
+        const below = Vector2.FromArray([first.pageWidth / 2, first.pageHeight + second.pageHeight / 2]);
+        const beside = Vector2.FromArray([first.pageWidth + second.pageWidth / 2, first.pageHeight / 2]);
+        expect(skeleton.findEditAreaByCoord(below, PageLayoutType.VERTICAL, 0, 0).page).toBe(second);
+        expect(skeleton.findEditAreaByCoord(beside, PageLayoutType.HORIZONTAL, 0, 0).page).toBe(second);
+    });
+
     it('covers coordinate search helpers and nearest-node strategies', () => {
         const body = createPage(DocumentSkeletonPageType.BODY, 0);
         const header = createPage(DocumentSkeletonPageType.HEADER, 200);
@@ -3113,15 +3133,6 @@ describe('doc skeleton', () => {
             ]
         )).toEqual({ node: body.glyphs.glyphB });
 
-        expect((skeleton as any)._getPageBoundingBox(body.page, PageLayoutType.VERTICAL)).toEqual(
-            expect.objectContaining({ endX: body.page.pageWidth })
-        );
-        expect((skeleton as any)._getPageBoundingBox(body.page, PageLayoutType.HORIZONTAL)).toEqual(
-            expect.objectContaining({ endY: body.page.pageHeight })
-        );
-
-        (skeleton as any)._translatePage(body.page, PageLayoutType.VERTICAL, 1, 2);
-        expect((skeleton as any)._findLiquid.x).toBeGreaterThanOrEqual(0);
         skeleton.dispose();
         model.dispose();
         univer.dispose();

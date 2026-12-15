@@ -5606,25 +5606,6 @@ export class DocumentSkeleton extends Skeleton {
         };
     }
 
-    private _getPageActualWidth(page: IDocumentSkeletonPage) {
-        let maxWidth = Number.NEGATIVE_INFINITY;
-        for (const section of page.sections) {
-            for (const column of section.columns) {
-                for (const line of column.lines) {
-                    let lineWidth = 0;
-                    for (const divide of line.divides) {
-                        for (const glyph of divide.glyphGroup) {
-                            lineWidth += glyph.width;
-                        }
-                    }
-                    maxWidth = Math.max(maxWidth, lineWidth);
-                }
-            }
-        }
-
-        return maxWidth;
-    }
-
     getPageSize() {
         return this.getViewModel().getDataModel().documentStyle.pageSize;
     }
@@ -6727,28 +6708,6 @@ export class DocumentSkeleton extends Skeleton {
         const miniValueIndex = nearestNodeDistanceList.indexOf(miniValue);
 
         return nearestNodeList[miniValueIndex];
-    }
-
-    private _getPageBoundingBox(page: IDocumentSkeletonPage, pageLayoutType: PageLayoutType) {
-        const { pageWidth, pageHeight } = page;
-        const { x: startX, y: startY } = this._findLiquid;
-
-        let endX = -1;
-        let endY = -1;
-        if (pageLayoutType === PageLayoutType.VERTICAL) {
-            endX = pageWidth;
-            endY = startY + pageHeight;
-        } else if (pageLayoutType === PageLayoutType.HORIZONTAL) {
-            endX = startX + pageWidth;
-            endY = pageHeight;
-        }
-
-        return {
-            startX,
-            startY,
-            endX,
-            endY,
-        };
     }
 
     private _translatePage(

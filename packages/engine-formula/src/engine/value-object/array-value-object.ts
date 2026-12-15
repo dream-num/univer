@@ -14,10 +14,9 @@
  * limitations under the License.
  */
 
-import type { NumericTuple } from '@flatten-js/interval-tree';
 import type { Nullable } from '@univerjs/core';
 import { DateSystem, isRealNum } from '@univerjs/core';
-import type { ColumnValueIndex } from '../../basics/inverted-index-cache';
+import type { ColumnValueIndex, RowInterval } from '../../basics/inverted-index-cache';
 import type { FormulaCalculationCache } from '../../services/formula-cache.service';
 import type { callbackMapFnType, IArrayValueObject } from './base-value-object';
 import { reverseCompareOperator } from '../../basics/calculate';
@@ -49,7 +48,7 @@ import {
     StringValueObject,
 } from './primitive-object';
 
-function containsIndexedRow(intervals: NumericTuple[], row: number): boolean {
+function containsIndexedRow(intervals: RowInterval[], row: number): boolean {
     let low = 0;
     let high = intervals.length - 1;
     while (low <= high) {
@@ -1908,7 +1907,7 @@ export class ArrayValueObject extends BaseValueObject {
 
     private _compareIndexedColumn(
         groups: ColumnValueIndex,
-        intervals: NumericTuple[],
+        intervals: RowInterval[],
         column: number,
         result: BaseValueObject[][],
         right: BaseValueObject,

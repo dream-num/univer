@@ -90,7 +90,6 @@
         "rxjs": ">=7.0.0"
     },
     "dependencies": {
-        "@flatten-js/interval-tree": "1.1.3",
         "@univerjs/core": "workspace:*",
         "@univerjs/rpc": "workspace:*",
         "decimal.js": "^10.6.0"

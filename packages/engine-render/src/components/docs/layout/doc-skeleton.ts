@@ -4600,31 +4600,15 @@ export class DocumentSkeleton extends Skeleton {
     ): IDocumentSkeletonCached {
         const source = state.ctx.skeleton;
         const previous = state.publicationBaseSkeleton;
-        let publishedPages = source.pages.slice(0, publishedPageCount);
+        // Worker delivery advances past every published page, so even an
+        // intermediate batch must contain the current layout through the caret.
+        const publishedPages = source.pages.slice(0, publishedPageCount);
         if (
             state.priorityAnchor == null ||
             state.priorityPageIndex < 0 ||
             previous == null
         ) {
             return { ...source, pages: publishedPages };
-        }
-        const currentPriorityPageIndex = this._findBodyPageIndex(
-            source.pages,
-            state.priorityAnchor
-        );
-        if (
-            currentPriorityPageIndex >= 0 &&
-            publishedPageCount <= state.priorityPageIndex + 1
-        ) {
-            const priorityPage = source.pages[currentPriorityPageIndex];
-            const previousPriorityPage = previous.pages[state.priorityPageIndex];
-            publishedPages = [
-                ...source.pages.slice(0, state.stablePageCount),
-                ...previous.pages.slice(state.stablePageCount, state.priorityPageIndex),
-                previousPriorityPage == null
-                    ? priorityPage
-                    : { ...priorityPage, pageNumber: previousPriorityPage.pageNumber },
-            ];
         }
         publishedPages.push(...previous.pages
             .slice(Math.max(state.priorityPageIndex + 1, publishedPageCount))
@@ -6807,19 +6791,18 @@ export class DocumentSkeleton extends Skeleton {
             Math.max(0, state.ctx.skeleton.pages.length - 1)
         );
 
-        const foreground = state.anchorPublished
-            ? null
-            : this._createPublishablePartialSkeleton(state, state.priorityPageIndex + 1);
-        const currentPageIndex = foreground == null
+        // The interaction preview can retain pages from before the edit to keep
+        // the caret steady. Only finalized layout can seed a reusable prefix.
+        const currentPageIndex = state.anchorPublished
             ? state.ctx.skeleton.pages.length - 2
             : state.priorityPageIndex;
-        const currentPage = foreground?.pages[currentPageIndex] ?? state.ctx.skeleton.pages[currentPageIndex];
-        if (currentPageIndex < state.priorityPageIndex || currentPage == null) {
+        const currentPage = state.ctx.skeleton.pages[currentPageIndex];
+        if (currentPageIndex < state.priorityPageIndex || currentPageIndex >= state.finalizedPageCount || currentPage == null) {
             return false;
         }
         const currentPageEnd = currentPage.ed;
         const previousPageEnd = mapCurrentOffsetToPrevious(currentPageEnd, invalidation);
-        const previousPageIndex = foreground == null
+        const previousPageIndex = state.anchorPublished
             ? previous.pages.findIndex((page, pageIndex) =>
                 pageIndex >= state.priorityPageIndex &&
                 page.ed === previousPageEnd
@@ -6839,7 +6822,7 @@ export class DocumentSkeleton extends Skeleton {
             return false;
         }
 
-        const prefix = (foreground?.pages ?? state.ctx.skeleton.pages).slice(0, currentPageIndex + 1);
+        const prefix = state.ctx.skeleton.pages.slice(0, currentPageIndex + 1);
         const tail = previous.pages
             .slice(previousPageIndex + 1)
             .map((page) => {

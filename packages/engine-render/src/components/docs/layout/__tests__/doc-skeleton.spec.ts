@@ -30,6 +30,7 @@ import {
     DrawingTypeEnum,
     GridType,
     HorizontalAlign,
+    JSONX,
     LocaleService,
     LocaleType,
     NamedStyleType,
@@ -4796,6 +4797,53 @@ describe('doc skeleton', () => {
         expected.dispose();
         nextModel.dispose();
         univer.dispose();
+    });
+
+    it('keeps an earlier local edit when typing on a later page interrupts pagination', () => {
+        mockCanvasTextMetrics();
+        const text = 'First\rSecond\rThird\rFourth\rFifth\rSixth';
+        const { injector, dataModel, viewModel } = createParagraphLayoutTestBed(text, {
+            body: {
+                paragraphs: [...`${text}\r`.matchAll(/\r/g)].map((match, i) => ({
+                    startIndex: match.index,
+                    paragraphId: `p${i}`,
+                    paragraphStyle: { pageBreakBefore: i ? BooleanNumber.TRUE : BooleanNumber.FALSE },
+                })),
+            },
+            documentStyle: { documentFlavor: DocumentFlavor.TRADITIONAL },
+        });
+        const skeleton = injector.get(DocumentSkeleton);
+        skeleton.calculate();
+
+        const replace = new TextX().delete(1).insert(1, { dataStream: 'f' });
+        dataModel.apply(JSONX.getInstance().editOp(replace.serialize(), ['body']));
+        viewModel.reset(dataModel);
+        const first = skeleton.startIncrementalLayout({
+            reason: 'edit',
+            anchor: 0,
+            priorityAnchor: 1,
+            invalidation: { oldStart: 0, oldEnd: 1, newEnd: 1 },
+        });
+        expect(skeleton.stepIncrementalLayout(first, 0, 1).complete).toBe(false);
+        skeleton.cancelIncrementalLayout(first);
+
+        const offset = text.indexOf('Third');
+        const insert = new TextX().retain(offset).insert(1, { dataStream: 'X' });
+        dataModel.apply(JSONX.getInstance().editOp(insert.serialize(), ['body']));
+        viewModel.reset(dataModel);
+        const second = skeleton.startIncrementalLayout({
+            reason: 'edit',
+            anchor: offset,
+            priorityAnchor: offset + 1,
+            invalidation: { oldStart: offset, oldEnd: offset, newEnd: offset + 1 },
+        });
+        let progress = skeleton.stepIncrementalLayout(second, 0, 1);
+        for (let i = 0; i < 20 && !progress.complete; i++) {
+            progress = skeleton.stepIncrementalLayout(second, 0, 1);
+        }
+        expect(progress.complete).toBe(true);
+        expect(skeleton.findNodeByCharIndex(0)?.content).toBe('f');
+        expect(skeleton.findNodeByCharIndex(offset)?.content).toBe('X');
     });
 
     it('keeps cancelled typing generations anchored to the first dirty physical page', () => {

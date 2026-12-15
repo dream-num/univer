@@ -3384,6 +3384,61 @@ describe('worker document layout session', () => {
         localeService.dispose();
     });
 
+    it.each([4, 10])('keeps edits before a distant caret after applying all Worker pages (%i pages)', (count) => {
+        mockWorkerCanvas();
+        const story = (prefix: string) => {
+            const text = prefix + Array.from({ length: count }, (_, i) => `Page ${i}`).join('\r');
+            return createParagraphLayoutTestBed(text, {
+                body: {
+                    paragraphs: [...`${text}\r`.matchAll(/\r/g)].map((match, i) => ({
+                        startIndex: match.index,
+                        paragraphId: `p${i}`,
+                        paragraphStyle: { pageBreakBefore: i ? BooleanNumber.TRUE : BooleanNumber.FALSE },
+                    })),
+                },
+                documentStyle: { documentFlavor: DocumentFlavor.TRADITIONAL },
+            });
+        };
+        const initial = story('');
+        const edited = story('X');
+        const main = initial.injector.get(DocumentSkeleton);
+        const cold = edited.injector.get(DocumentSkeleton);
+        cold.calculate();
+        const worker = initial.injector.createInstance(DocumentLayoutSession, initial.dataModel, initial.injector.get(LocaleService));
+        const apply = (generation: number) => {
+            for (let i = 0; i < count * 2; i++) {
+                const { publication, progress } = worker.step(generation, Number.POSITIVE_INFINITY, 1);
+                if (publication) {
+                    expect(main.applyLayoutPublication(structuredClone(publication), progress).requiresFullPublication).toBeFalsy();
+                }
+                if (progress.complete) return;
+            }
+            throw new Error('Unfinished paginated publication');
+        };
+
+        try {
+            main.beginExternalLayout({ reason: 'initial' });
+            apply(worker.start({ reason: 'initial', layoutVersion: 'v1' }));
+            worker.resetDataModel(edited.dataModel);
+            main.getViewModel().reset(edited.dataModel);
+            main.beginExternalLayout({ reason: 'edit' });
+            apply(worker.start({
+                reason: 'edit',
+                anchor: 0,
+                priorityAnchor: edited.dataModel.getBody()!.dataStream.indexOf('Page 2'),
+                invalidation: { oldStart: 0, oldEnd: 0, newEnd: 1 },
+                appliedLayoutVersion: main.getAppliedPaginatedLayoutVersion(),
+                layoutVersion: 'v2',
+            }));
+
+            expect(main.getAppliedPaginatedLayoutVersion()).toBe('v2');
+            expect(main.findNodeByCharIndex(0)?.content).toBe('X');
+            expect(summarizePages(main.getSkeletonData())).toEqual(summarizePages(cold.getSkeletonData()));
+        } finally {
+            worker.dispose();
+        }
+    });
+
     it('publishes every bridge page from the dirty boundary through a transformed collaboration anchor', () => {
         vi.stubGlobal('document', undefined);
         vi.stubGlobal('OffscreenCanvas', class {

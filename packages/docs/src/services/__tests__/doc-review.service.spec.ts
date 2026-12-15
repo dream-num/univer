@@ -684,6 +684,44 @@ it.each(['native', 'nested', 'separate', 'online'] as const)('groups imported te
     }
 });
 
+it('validates the explicit group scope when replaying a filtered acceptance', () => {
+    const part = 'word/document.xml';
+    const deletion = {
+        kind: 'delete' as const,
+        at: { offset: 1, bias: 'left' as const },
+        author: writer,
+        date: '2026-01-01T00:00:00Z',
+    };
+    const bed = createTestBed(createDocumentData('filtered-deletions', {
+        dataStream: 'AB\r\n',
+        revisions: {
+            left: { ...deletion, order: 0, source: { part, id: '0', order: 0 }, fragment: { dataStream: 'L' } },
+            ref: { ...deletion, order: 1, author: { name: 'A' }, source: { part, id: '1', order: 1 }, fragment: { dataStream: '' }, commentReferenceId: 'comment' },
+            right: { ...deletion, order: 2, source: { part, id: '2', order: 2 }, fragment: { dataStream: 'R' } },
+        },
+    }));
+    try {
+        const vote = {
+            kind: 'decision' as const,
+            decision: 'accept' as const,
+            author: writer,
+            date: '2026-01-01T00:00:00Z',
+            revisionId: 'left',
+            groupRevisionIds: ['left', 'right'],
+        };
+        const scoped = { ...vote, groupOnly: true as const };
+        const actions = buildDocumentReviewActions(bed.doc, '', scoped)!;
+        validateDocumentReviewSubmission(bed.doc, '', JSON.parse(JSON.stringify(actions)), scoped, writer.id);
+        const expanded = buildDocumentReviewActions(bed.doc, '', vote)!;
+        expect(() => validateDocumentReviewSubmission(bed.doc, '', expanded, scoped, writer.id)).toThrow();
+        bed.doc.apply(actions);
+        expect(Object.keys(bed.doc.getBody()!.revisions!)).toEqual(['ref']);
+        expect(bed.doc.getSnapshot().review?.decisions?.ref).toBeUndefined();
+    } finally {
+        bed.univer.dispose();
+    }
+});
+
 it.each([true, false])('checks annotation-card membership again after a direct edit (same author: %s)', async (same) => {
     const source = createDocumentData('annotation-card', {
         dataStream: 'X\bY\r\n',

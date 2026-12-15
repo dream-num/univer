@@ -1080,6 +1080,27 @@ describe('FDocument review and resource lifecycle', () => {
         expect(doc.save().notes?.[noteId].body.dataStream).toBe('XNEW\r\n');
     });
 
+    it('stops at a cycle when an unanchored text box belongs to a malformed group', () => {
+        const data = createDocumentData('cyclic-box', { dataStream: 'Body\r\n' });
+        data.drawings = {
+            box: {
+                ...createDrawingData(data.id, 'box'),
+                groupId: 'parent',
+                drawingType: DrawingTypeEnum.DRAWING_SHAPE,
+                textBox: { body: { dataStream: 'X\r\n' } },
+            },
+            parent: { ...createDrawingData(data.id, 'parent'), drawingType: DrawingTypeEnum.DRAWING_GROUP, groupId: 'box' },
+        };
+        const bed = createTestBed(data);
+        univer = bed.univer;
+        expect(bed.get(DocReviewService).getNavigationRange(bed.doc, {
+            segmentId: 'textBox/box',
+            startOffset: 0,
+            endOffset: 1,
+            collapsed: false,
+        })).toBeUndefined();
+    });
+
     it('navigates to the deletion anchor of a reviewed text box until restored', async () => {
         const data = createDocumentData('deleted-box', {
             dataStream: 'Alpha\bB\r\n',

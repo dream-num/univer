@@ -20,7 +20,7 @@ const locale: typeof enUS = {
     design: {
         Accessibility: {
             notifications: '通知',
-            clearInput: '清空輸入',
+            clearInput: '清除輸入',
             closeBadge: '關閉徽章',
             close: '關閉',
             menu: '選單',
@@ -69,12 +69,12 @@ const locale: typeof enUS = {
             hue: '色相',
             opacity: '不透明度',
             spectrum: '色譜',
-            more: '更多顏色',
+            more: '其他色彩',
             cancel: '取消',
             confirm: '確定',
         },
         GradientColorPicker: {
-            add: '新增漸層色標',
+            add: '新增漸層停駐點',
             linear: '線性',
             radial: '徑向',
             angular: '角向',

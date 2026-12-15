@@ -26,7 +26,7 @@ const locale: typeof enUS = {
         },
         permission: {
             dialog: {
-                setStyleErr: '該範圍已被保護，目前無設定樣式權限。如需設定樣式，請聯絡建立者。 ',
+                setStyleErr: '該範圍已被保護，目前無設定樣式權限。如需設定樣式，請聯絡建立者。',
             },
         },
     },

@@ -19,7 +19,7 @@ import type enUS from './en-US';
 const locale: typeof enUS = {
     'sheets-thread-comment': {
         permission: {
-            commentErr: '你沒有權限使用評論。',
+            commentErr: '您沒有權限使用註解。',
         },
     },
 };

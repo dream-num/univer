@@ -19,7 +19,7 @@ import type enUS from './en-US';
 const locale: typeof enUS = {
     'sheets-note': {
         permission: {
-            editErr: '暫無編輯批註的權限。',
+            editErr: '沒有編輯附註的權限。',
         },
     },
 };

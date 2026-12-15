@@ -19,15 +19,15 @@ import type enUS from './en-US';
 const locale: typeof enUS = {
     'sheets-thread-comment-ui': {
         panel: {
-            title: '評論管理',
+            title: '註解管理',
         },
         permission: {
-            commentErr: '你沒有權限使用評論。',
+            commentErr: '您沒有權限使用註解。',
         },
         menu: {
-            addComment: '新增評論',
-            openComments: '開啟評論',
-            commentManagement: '評論管理',
+            addComment: '新增註解',
+            openComments: '開啟註解',
+            commentManagement: '註解管理',
         },
     },
 };

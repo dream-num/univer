@@ -18,19 +18,19 @@ import type enUS from './en-US';
 
 const locale: typeof enUS = {
     'sheets-conditional-formatting-ui': {
-        title: '條件格式',
+        title: '設定格式化的條件',
         menu: {
-            manageConditionalFormatting: '管理條件格式',
-            createConditionalFormatting: '新建條件格式',
-            clearRangeRules: '清除所選區域的規則',
+            manageConditionalFormatting: '管理條件式格式設定規則',
+            createConditionalFormatting: '新增條件式格式設定規則',
+            clearRangeRules: '清除所選範圍的規則',
             clearWorkSheetRules: '清除整個工作表的規則',
 
         },
         form: {
             lessThan: '該值必須小於 {0}',
             lessThanOrEqual: '該值必須小於等於 {0}',
-            greaterThan: '該值必大於 {0}',
-            greaterThanOrEqual: '該值必大於等於 {0}',
+            greaterThan: '該值必須大於 {0}',
+            greaterThanOrEqual: '該值必須大於等於 {0}',
         },
         iconSet: {
             direction: '方向',
@@ -53,10 +53,10 @@ const locale: typeof enUS = {
             lessThanOrEqual: '<=',
         },
         panel: {
-            stopIfTrue: '若為真則停止',
+            stopIfTrue: '如果為真則停止',
             createRule: '新增規則',
-            clear: '清空所有規則',
-            range: '應用範圍',
+            clear: '清除所有規則',
+            range: '套用範圍',
             styleType: '樣式類型',
             submit: '確認',
             cancel: '取消',
@@ -68,15 +68,15 @@ const locale: typeof enUS = {
             lessThanAverage: '小於平均值',
             medianValue: '中間值',
             fillType: '填滿方式',
-            pureColor: '純色',
+            pureColor: '單色',
             gradient: '漸層',
-            colorSet: '顏色設定',
+            colorSet: '色彩設定',
             positive: '正值',
             native: '負值',
             workSheet: '整張工作表',
             selectedRange: '所選儲存格',
             managerRuleSelect: '管理 {0} 的規則',
-            onlyShowDataBar: '僅顯示資料條',
+            onlyShowDataBar: '僅顯示資料橫條',
         },
         preview: {
             describe: {
@@ -141,8 +141,8 @@ const locale: typeof enUS = {
             today: '今日',
         },
         ruleType: {
-            highlightCell: '突出顯示儲存格',
-            dataBar: '資料條',
+            highlightCell: '醒目提示儲存格',
+            dataBar: '資料橫條',
             colorScale: '色階',
             formula: '自訂公式',
             iconSet: '圖示集',
@@ -161,13 +161,13 @@ const locale: typeof enUS = {
             min: '最小值',
             max: '最大值',
             percent: '百分比',
-            percentile: '百分點',
+            percentile: '百分位數',
             formula: '公式',
             none: '無',
         },
         errorMessage: {
             notBlank: '條件不能為空',
-            rangeError: '選區錯誤',
+            rangeError: '選取範圍錯誤',
             formulaError: '公式錯誤',
         },
     },

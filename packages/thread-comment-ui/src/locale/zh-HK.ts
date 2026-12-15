@@ -20,10 +20,10 @@ const locale: typeof enUS = {
     'thread-comment-ui': {
         mobile: { back: '返回' },
         panel: {
-            title: '評論管理',
-            empty: '暫無評論',
-            reset: '重置',
-            addComment: '新增評論',
+            title: '註解管理',
+            empty: '尚無註解',
+            reset: '重設',
+            addComment: '新增註解',
             solved: '已解決',
         },
         editor: {
@@ -32,13 +32,13 @@ const locale: typeof enUS = {
             cancelReply: '取消指定回覆',
             cancel: '取消',
             save: '儲存',
-            saveUnconfirmed: '無法確認評論是否已儲存。草稿已保留，不會自動重試。請先查看評論，再決定是否重試。',
+            saveUnconfirmed: '無法確認註解是否已儲存。草稿已保留，不會自動重試。請先查看註解，再決定是否重試。',
         },
         item: {
             reply: '回覆',
-            showOriginal: '查看原始留言',
+            showOriginal: '查看原始註解',
             backToReply: '返回回覆',
-            deletedComment: '已刪除的留言',
+            deletedComment: '已刪除的註解',
             markResolved: '標記為已解決',
             markUnresolved: '標記為未解決',
             edit: '編輯',
@@ -47,11 +47,11 @@ const locale: typeof enUS = {
         },
         filter: {
             sheet: {
-                all: '所有表格',
-                current: '當前表格',
+                all: '所有工作表',
+                current: '目前工作表',
             },
             status: {
-                all: '所有評論',
+                all: '所有註解',
                 resolved: '已解決',
                 unsolved: '未解決',
                 concernMe: '與我有關',

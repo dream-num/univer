@@ -33,18 +33,18 @@ const locale: typeof enUS = {
             cancel: '取消',
             inputError: '請輸入',
             selectError: '請選擇',
-            linkError: '請輸入合法的連結',
+            linkError: '請輸入有效的連結',
         },
         menu: {
             add: '新增連結',
         },
         permission: {
-            editErr: '該範圍已被保護，目前無編輯權限。如需編輯，請聯絡創建者。 ',
+            editErr: '該範圍已被保護，目前無編輯權限。如需編輯，請聯絡建立者。',
         },
         message: {
-            noSheet: '該子表已被刪除',
-            refError: '錯誤的引用',
-            hiddenSheet: '無法開啟被隱藏的子表',
+            noSheet: '目標工作表已被刪除',
+            refError: '無效的範圍',
+            hiddenSheet: '無法開啟已隱藏的工作表',
             coped: '連結已複製到剪貼簿',
         },
         popup: {

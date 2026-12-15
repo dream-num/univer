@@ -19,10 +19,10 @@ import type enUS from './en-US';
 const locale: typeof enUS = {
     'sheets-filter': {
         command: {
-            'not-valid-filter-range': '選取的區域只有一列，無法進行篩選',
+            'not-valid-filter-range': '選取範圍只有一列，無法進行篩選',
         },
         msg: {
-            'filter-header-forbidden': '無法移動篩選列頭',
+            'filter-header-forbidden': '無法移動篩選標題列',
         },
         permission: {
             filterErr: '該範圍已被保護，目前沒有篩選權限。如需篩選，請聯絡建立者。',

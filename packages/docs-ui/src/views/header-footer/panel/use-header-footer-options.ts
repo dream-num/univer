@@ -29,7 +29,9 @@ import {
     Tools,
     UniverInstanceType,
 } from '@univerjs/core';
+import { MessageType } from '@univerjs/design';
 import {
+    canUnlinkHeaderFooter,
     DocReviewService,
     DocSkeletonManagerService,
     isDirectHeaderFooterReplacement,
@@ -37,7 +39,7 @@ import {
     SetSectionHeaderFooterLinkCommand,
 } from '@univerjs/docs';
 import { DocumentEditArea, IRenderManagerService } from '@univerjs/engine-render';
-import { ILayoutService, useDependency } from '@univerjs/ui';
+import { ILayoutService, IMessageService, useDependency } from '@univerjs/ui';
 import { useEffect, useReducer, useRef } from 'react';
 import type { LocaleKey } from '../../../locale/types';
 import {
@@ -90,6 +92,7 @@ export function useHeaderFooterOptions(unitId: string) {
     const commandService = useDependency(ICommandService);
 
     const layoutService = useDependency(ILayoutService);
+    const messageService = useDependency(IMessageService);
     const confirmService = useDependency(IConfirmService);
     const review = useDependency(DocReviewService);
     const localeService = useDependency(LocaleService);
@@ -286,6 +289,13 @@ export function useHeaderFooterOptions(unitId: string) {
     const handleLinkToPreviousChange = async (linked: boolean) => {
         const target = getLinkTarget();
         if (!target) return;
+        if (!linked && !canUnlinkHeaderFooter(target.previous?.body)) {
+            messageService.show({
+                type: MessageType.Warning,
+                content: localeService.t<LocaleKey>('docs-ui.headerFooter.resolveBeforeUnlink'),
+            });
+            return;
+        }
         if (linked) {
             // The dialog only authorizes replacing the stories that were shown when it opened.
             const pending = Tools.deepClone(target);

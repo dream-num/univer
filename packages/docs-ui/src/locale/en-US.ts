@@ -208,6 +208,7 @@ const locale = {
             linkToPrevious: 'Link to previous',
             confirmLinkToPrevious: 'Replace this header or footer with the one from the previous section?',
             confirmDirectLink: '{0} This replacement takes effect immediately. It will not be tracked and cannot be rejected in review.',
+            resolveBeforeUnlink: 'Accept or reject pending changes in the previous section’s header or footer before unlinking.',
             firstPageCheckBox: 'Different first page',
             oddEvenCheckBox: 'Different odd and even pages',
             headerTopMargin: 'Header top margin(px)',

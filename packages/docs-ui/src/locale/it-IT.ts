@@ -207,6 +207,7 @@ const locale: typeof enUS = {
             linkToPrevious: 'Collega al precedente',
             confirmLinkToPrevious: 'Sostituire questa intestazione o questo piè di pagina con quello della sezione precedente?',
             confirmDirectLink: '{0} La sostituzione sarà immediata, non verrà registrata e non potrà essere rifiutata durante la revisione.',
+            resolveBeforeUnlink: 'Prima di scollegare, accetta o rifiuta le modifiche in sospeso nell’intestazione o nel piè di pagina della sezione precedente.',
             header: 'Intestazione',
             footer: 'Piè di pagina',
             panel: 'Impostazioni intestazione e piè di pagina',

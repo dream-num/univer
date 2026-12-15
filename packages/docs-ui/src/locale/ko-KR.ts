@@ -207,6 +207,7 @@ const locale: typeof enUS = {
             linkToPrevious: '이전 항목에 연결',
             confirmLinkToPrevious: '이 머리글 또는 바닥글을 이전 구역의 내용으로 바꾸시겠습니까?',
             confirmDirectLink: '{0} 바로 적용되며 변경 내용이 기록되지 않아 검토 중에 거부할 수 없습니다.',
+            resolveBeforeUnlink: '연결을 해제하기 전에 이전 구역의 머리글 또는 바닥글에 있는 보류 중인 변경 내용을 적용하거나 거부하세요.',
             header: '머리글',
             footer: '바닥글',
             panel: '머리글 및 바닥글 설정',

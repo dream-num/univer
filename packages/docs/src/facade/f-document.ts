@@ -400,6 +400,7 @@ export class FDocument extends FBaseInitialable {
 
     /** Append an independent message or a child reply to a pending or resolved revision. */
     replyToRevision(revisionId: string, text: string, options: { parentId?: string; messageId?: string; segmentId?: string } = {}): string {
+        if (!this._ownsReviewHandles()) throw new Error('Refresh the document before reviewing it.');
         const messageId = options.messageId ?? generateRandomId();
         const document = this._documentDataModel;
         const segmentId = options.segmentId ?? document.getSnapshot().review?.decisions?.[revisionId]?.segmentId

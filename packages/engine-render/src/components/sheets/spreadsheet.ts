@@ -399,8 +399,6 @@ export class Spreadsheet extends SheetComponent {
 
     private _refreshIncrementalState = false;
 
-    private _dirtyBounds: IBoundRectNoAngle[] = [];
-
     private _forceDisableGridlines = false;
 
     private _documents: Documents = new Documents(OBJECT_KEY, undefined, {
@@ -682,14 +680,11 @@ export class Spreadsheet extends SheetComponent {
     override makeDirty(state: boolean = true) {
         (this.getParent() as Scene)?.getViewports().forEach((vp) => vp.markDirty(state));
         super.makeDirty(state);
-        if (state === false) {
-            this._dirtyBounds = [];
-        }
         return this;
     }
 
-    setDirtyArea(dirtyBounds: IBoundRectNoAngle[]) {
-        this._dirtyBounds = dirtyBounds;
+    setDirtyArea(_dirtyBounds: IBoundRectNoAngle[]) {
+        // The render controller applies dirty bounds to viewports; retain this public entry for existing callers.
     }
 
     renderByViewports(mainCtx: UniverRenderingContext2D, inputViewportInfo: IViewportInfo, spreadsheetSkeleton: SpreadsheetSkeleton) {
@@ -1439,27 +1434,6 @@ export class Spreadsheet extends SheetComponent {
 
     protected override _draw(ctx: UniverRenderingContext2D, bounds?: IViewportInfo) {
         this.draw(ctx, bounds!);
-    }
-
-    private _getAncestorSize() {
-        const parent = this._getAncestorParent();
-        if (!parent) {
-            return;
-        }
-
-        if (parent.classType === RENDER_CLASS_TYPE.ENGINE) {
-            const mainCanvas = (parent as Engine).getCanvas();
-            return {
-                width: mainCanvas.getWidth(),
-                height: mainCanvas.getHeight(),
-            };
-        }
-        if (parent.classType === RENDER_CLASS_TYPE.SCENE_VIEWER) {
-            return {
-                width: parent.width,
-                height: parent.height,
-            };
-        }
     }
 
     private _getAncestorParent(): Nullable<Engine | SceneViewer> {

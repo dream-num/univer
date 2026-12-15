@@ -327,8 +327,6 @@ export interface IGetPosByRowColOptions {
     firstMatch?: boolean;
 }
 
-const CACHE_COUNT = 100;
-
 export class SpreadsheetSkeleton extends SheetSkeleton {
     /**
      * Range viewBounds. only update by viewBounds.
@@ -357,7 +355,6 @@ export class SpreadsheetSkeleton extends SheetSkeleton {
         border: new ObjectMatrix<IBorderCache>(),
     };
 
-    private _clearTaskId: Nullable<number> = null;
     /** A matrix to store if a (row, column) position has render cache. */
     private _handleBgMatrix = new ObjectMatrix<boolean>();
     private _handleBorderMatrix = new ObjectMatrix<boolean>();
@@ -577,34 +574,6 @@ export class SpreadsheetSkeleton extends SheetSkeleton {
     }
 
     /**
-     * Clear cache out of visible range when browser are free.
-     */
-    private _clearCacheOutOfVisibleRange(visibleStartRow: number, visibleEndRow: number, visibleStartColumn: number, visibleEndColumn: number) {
-        if (this._clearTaskId) {
-            cancelIdleCallback(this._clearTaskId);
-        }
-
-        this._clearTaskId = requestIdleCallback(() => {
-            const overflowRows = new Set<number>();
-            this._stylesCache.fontMatrix.forValue((row, col) => {
-                if (
-                    row < (visibleStartRow - CACHE_COUNT) ||
-                    row > (visibleEndRow + CACHE_COUNT) ||
-                    col < (visibleStartColumn - CACHE_COUNT) ||
-                    col > (visibleEndColumn + CACHE_COUNT)
-                ) {
-                    this._stylesCache.fontMatrix.realDeleteValue(row, col);
-                    this._nativeTextClipCache.realDeleteValue(row, col);
-                    if (this._plainTextVerticalOverflowByRow.has(row)) overflowRows.add(row);
-                }
-            });
-            for (const row of overflowRows) this._refreshPlainTextVerticalOverflow(row);
-
-            this._clearTaskId = null;
-        });
-    }
-
-    /**
      * Set border background and font to this._stylesCache by visible range, which derives from bounds)
      * @param vpInfo viewBounds
      * @param options screen scale
@@ -639,9 +608,6 @@ export class SpreadsheetSkeleton extends SheetSkeleton {
         const shortRowVisibleCellOptions: ISetStylesCacheForOneCellOptions = { ...visibleCellOptions, skipFontCache: true };
         const overflowCellOptions: ISetStylesCacheForOneCellOptions = { cacheItem: { bg: false, border: false }, reuseExisting: isIncrementalScroll, hasMergeData, rowVisible: true };
         const hasRenderContext = options !== undefined;
-
-        // clear cache out of visible range
-        // this._clearCacheOutOfVisibleRange(visibleStartRow, visibleEndRow, visibleStartColumn, visibleEndColumn);
 
         for (const styleRange of styleRanges) {
             const { startRow: visibleStartRow, endRow: visibleEndRow, startColumn: visibleStartColumn, endColumn: visibleEndColumn } = styleRange;

@@ -14,7 +14,7 @@
  * limitations under the License.
  */
 
-import type { IFreeze, IRange, Nullable, Workbook } from '@univerjs/core';
+import type { IRange, Nullable, Workbook } from '@univerjs/core';
 import type {
     IRenderContext,
     IRenderModule,
@@ -662,48 +662,8 @@ export class SheetsScrollRenderController extends Disposable implements IRenderM
         this._selectionScrollTimers.add(timer);
     }
 
-    private _getFreeze(): Nullable<IFreeze> {
-        return this._getActiveGridSkeleton()?.worksheet.getFreeze();
-    }
-
     private _getSheetObject() {
         return getSheetObject(this._context.unit, this._context);
-    }
-
-    private _scrollToSelectionByDirection(range: IRange) {
-        const bounds = this._getViewportBounding();
-        if (bounds == null) {
-            return false;
-        }
-        const {
-            startRow: viewportStartRow,
-            startColumn: viewportStartColumn,
-            endRow: viewportEndRow,
-            endColumn: viewportEndColumn,
-        } = bounds;
-
-        let row = 0;
-        let column = 0;
-
-        const { startRow, startColumn, endRow, endColumn } = range;
-
-        if (startRow >= viewportStartRow) {
-            row = endRow;
-        }
-
-        if (endRow <= viewportEndRow) {
-            row = startRow;
-        }
-
-        if (startColumn >= viewportStartColumn) {
-            column = endColumn;
-        }
-
-        if (endColumn <= viewportEndColumn) {
-            column = startColumn;
-        }
-
-        this._scrollToCell(row, column);
     }
 
     private _scrollToSelection(targetIsActualRowAndColumn = true) {

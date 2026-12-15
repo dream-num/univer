@@ -329,6 +329,15 @@ export class Transformer extends Disposable implements ITransformerConfig {
         return this._selectedObjectMap;
     }
 
+    /** A pointer gesture owns the current objects until changeEnd$ (including cancellation). */
+    get isTransforming(): boolean {
+        return this._finishGesture !== null;
+    }
+
+    isAttachedTo(object: BaseObject): boolean {
+        return this._subscriptionObjectMap.has(object.oKey);
+    }
+
     /** Complete the current object transform before another gesture takes ownership of the scene. */
     finishTransform(): void {
         this._finishGesture?.();

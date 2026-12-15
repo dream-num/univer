@@ -37,6 +37,21 @@ export interface ISidebarMethodOptions {
 
     width?: number | string;
 
+    /**
+     * Focus the close button when the desktop sidebar opens. Defaults to `true`.
+     * Set to `false` to keep focus in the editor when a panel follows the selection.
+     * This stable option has no effect on mobile dialogs.
+     * @example
+     * ```ts
+     * univerAPI.openSidebar({
+     *     id: 'selection-details',
+     *     children: { label: 'SelectionDetails' },
+     *     autoFocus: false,
+     * });
+     * ```
+     */
+    autoFocus?: boolean;
+
     onClose?: (id?: string) => void;
     onOpen?: () => void;
 }
@@ -81,7 +96,9 @@ export function Sidebar() {
     const previousSidebarIdRef = useRef<string | undefined>(undefined);
     const wasVisibleRef = useRef(false);
 
-    const options = useMemo(() => renderSidebarOptions(sidebarOptions), [sidebarOptions]);
+    // Refresh translated labels in place without reopening the panel or moving focus.
+    useObservable(localeService.currentLocale$);
+    const options = renderSidebarOptions(sidebarOptions);
 
     useEffect(() => {
         const isVisible = !!options?.visible;
@@ -96,7 +113,9 @@ export function Sidebar() {
             ) {
                 returnFocusElementRef.current = activeElement;
             }
-            closeButtonRef.current?.focus();
+            if (options?.autoFocus !== false) {
+                closeButtonRef.current?.focus();
+            }
         } else if (!isVisible && wasVisibleRef.current) {
             const activeElement = document.activeElement;
             const shouldRestoreFocus = activeElement === document.body || !!sidebarRef.current?.contains(activeElement);
@@ -109,7 +128,7 @@ export function Sidebar() {
 
         wasVisibleRef.current = isVisible;
         previousSidebarIdRef.current = options?.id;
-    }, [options?.id, options?.visible]);
+    }, [options?.id, options?.visible, options?.autoFocus]);
 
     // ESC key to close sidebar
     useEffect(() => {
@@ -159,7 +178,7 @@ export function Sidebar() {
         }
 
         return options.width;
-    }, [options, sidebarService]);
+    }, [options?.visible, options?.width, sidebarService]);
 
     function handleClose() {
         sidebarService.close(sidebarOptions?.id);

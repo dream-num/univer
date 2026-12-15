@@ -22,6 +22,7 @@ const locale: typeof enUS = {
             title: '註解管理',
             addComment: '新增註解',
             openComments: '開啟註解',
+            textUnavailable: '原文已無法使用',
         },
     },
 };

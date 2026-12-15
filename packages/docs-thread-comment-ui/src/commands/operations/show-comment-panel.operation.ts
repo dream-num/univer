@@ -30,6 +30,18 @@ import { DocThreadCommentService } from '../../services/doc-thread-comment.servi
 
 export interface IShowCommentPanelOperationParams {
     activeComment: ActiveCommentInfo;
+    /**
+     * Controls initial focus when opening the desktop comment sidebar.
+     * This stable option defaults to `true`. Use `false` when following the caret.
+     * @example
+     * ```ts
+     * await univerAPI.executeCommand(ShowCommentPanelOperation.id, {
+     *     activeComment: { unitId, subUnitId, commentId },
+     *     autoFocus: false,
+     * });
+     * ```
+     */
+    autoFocus?: boolean;
 }
 
 export const ShowCommentPanelOperation: ICommand<IShowCommentPanelOperationParams> = {
@@ -41,6 +53,7 @@ export const ShowCommentPanelOperation: ICommand<IShowCommentPanelOperationParam
 
         if (!panelService.panelVisible || sidebarService.options.children?.label !== DOCS_THREAD_COMMENT_PANEL) {
             sidebarService.open({
+                autoFocus: params?.autoFocus,
                 header: { title: 'docs-thread-comment-ui.panel.title' },
                 children: { label: DOCS_THREAD_COMMENT_PANEL },
                 width: 320,

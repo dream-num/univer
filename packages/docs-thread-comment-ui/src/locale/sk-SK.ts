@@ -22,6 +22,7 @@ const locale: typeof enUS = {
             title: 'Správa komentárov',
             addComment: 'Pridať komentár',
             openComments: 'Otvoriť komentáre',
+            textUnavailable: 'Pôvodný text nie je k dispozícii',
         },
     },
 };

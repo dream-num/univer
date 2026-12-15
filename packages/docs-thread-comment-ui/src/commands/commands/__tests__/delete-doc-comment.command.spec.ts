@@ -80,6 +80,54 @@ describe('DeleteDocCommentComment', () => {
         expect(doc.getBody()?.customDecorations).toEqual([]);
     });
 
+    it.each([
+        ['header-1', 'h1', 'footer-1'],
+        ['footer-1', 'f1', 'header-1'],
+    ])('only removes the comment decoration in %s', async (segmentId, commentId, otherSegmentId) => {
+        const data = createDocData('doc-1');
+        data.footers = {
+            'footer-1': {
+                footerId: 'footer-1',
+                body: {
+                    dataStream: 'Footer text\r\n',
+                    customDecorations: [{ id: 'f1', startIndex: 0, endIndex: 5, type: CustomDecorationType.COMMENT }],
+                },
+            },
+        };
+        const doc = univer.createUnit<IDocumentData, DocumentDataModel>(UniverInstanceType.UNIVER_DOC, data);
+        const unitId = doc.getUnitId();
+        injector.get(IUniverInstanceService).focusUnit(unitId);
+        const permissions = injector.get(IPermissionService);
+        setDocumentPermissionValue(permissions, unitId, unitId, UnitAction.Edit, false);
+        setDocumentPermissionValue(permissions, unitId, unitId, UnitAction.Comment, true);
+        const beforeBody = structuredClone(doc.getBody());
+        const beforeOther = structuredClone(doc.getSelfOrHeaderFooterModel(otherSegmentId)?.getBody());
+        const beforeText = doc.getSelfOrHeaderFooterModel(segmentId)?.getBody()?.dataStream;
+
+        const ok = await commandService.executeCommand(DeleteDocCommentComment.id, { unitId, commentId, segmentId });
+
+        expect(ok).toBe(true);
+        const target = doc.getSelfOrHeaderFooterModel(segmentId)?.getBody();
+        expect(target?.customDecorations).toEqual([]);
+        expect(target?.dataStream).toBe(beforeText);
+        expect(doc.getBody()).toEqual(beforeBody);
+        expect(doc.getSelfOrHeaderFooterModel(otherSegmentId)?.getBody()).toEqual(beforeOther);
+    });
+
+    it('keeps the body intact when the target segment is missing', async () => {
+        const doc = univer.createUnit<IDocumentData, DocumentDataModel>(UniverInstanceType.UNIVER_DOC, createDocData('doc-1'));
+        injector.get(IUniverInstanceService).focusUnit(doc.getUnitId());
+        const before = structuredClone(doc.getBody());
+        const ok = await commandService.executeCommand(DeleteDocCommentComment.id, {
+            unitId: doc.getUnitId(),
+            commentId: 'c1',
+            segmentId: 'missing',
+        });
+
+        expect(ok).toBe(false);
+        expect(doc.getBody()).toEqual(before);
+    });
+
     it('rejects an incomplete delete request without changing the document', async () => {
         const doc = univer.createUnit<IDocumentData, DocumentDataModel>(UniverInstanceType.UNIVER_DOC, createDocData('doc-1'));
         injector.get(IUniverInstanceService).focusUnit(doc.getUnitId());

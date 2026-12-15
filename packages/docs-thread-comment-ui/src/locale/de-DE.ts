@@ -22,6 +22,7 @@ const locale: typeof enUS = {
             title: 'Kommentarverwaltung',
             addComment: 'Kommentar hinzufügen',
             openComments: 'Kommentare öffnen',
+            textUnavailable: 'Originaltext nicht verfügbar',
         },
     },
 };

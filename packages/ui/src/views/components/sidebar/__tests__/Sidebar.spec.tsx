@@ -21,6 +21,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { ComponentManager } from '../../../../common/component-manager';
 import { IconManager } from '../../../../common/icon-manager';
 import enUS from '../../../../locale/en-US';
+import zhCN from '../../../../locale/zh-CN';
 import {
     ContextMenuHostService,
     IContextMenuHostService,
@@ -38,8 +39,10 @@ function renderWithDependencies(element: ReactElement) {
     injector.add([ISidebarService, { useClass: DesktopSidebarService }]);
     injector.add([ILogService, { useClass: DesktopLogService }]);
     injector.add([LocaleService]);
-    injector.get(LocaleService).load({ [LocaleType.EN_US]: enUS });
-    injector.get(LocaleService).setLocale(LocaleType.EN_US);
+    const localeService = injector.get(LocaleService);
+    localeService.load({ [LocaleType.EN_US]: enUS });
+    localeService.setLocale(LocaleType.EN_US);
+    localeService.setDirection('ltr');
     injector.add([ComponentManager]);
     injector.add([IconManager]);
 
@@ -90,6 +93,65 @@ describe('Sidebar', () => {
         expect(closes).toBe(1);
         expect(screen.queryByRole('complementary', { name: 'Sidebar panel' })).toBeNull();
         expect(rendered.container.querySelector('[data-u-comp="sidebar"]')?.getAttribute('aria-expanded')).toBe('false');
+        rendered.dispose();
+    });
+
+    it('updates a translated title and controls without reopening the sidebar or moving focus', () => {
+        const rendered = renderWithDependencies(<Sidebar />);
+        const sidebarService = rendered.injector.get(ISidebarService);
+        const localeService = rendered.injector.get(LocaleService);
+        localeService.load({ [LocaleType.ZH_CN]: zhCN });
+        act(() => {
+            sidebarService.open({
+                header: { title: 'ui.sidebar.panel' },
+                children: { title: <input aria-label="Reply" /> },
+            });
+        });
+
+        const reply = screen.getByRole('textbox', { name: 'Reply' });
+        reply.focus();
+        expect(screen.getByText('Sidebar panel')).toBeTruthy();
+
+        act(() => localeService.setLocale(LocaleType.ZH_CN));
+        expect(screen.getByText('侧边栏')).toBeTruthy();
+        expect(screen.getByRole('button', { name: '关闭侧边栏' })).toBeTruthy();
+        expect(document.activeElement).toBe(reply);
+
+        act(() => localeService.setLocale(LocaleType.EN_US));
+        expect(screen.getByText('Sidebar panel')).toBeTruthy();
+        expect(document.activeElement).toBe(reply);
+        rendered.dispose();
+    });
+
+    it('keeps the editor focused throughout a selection-triggered sidebar opening', () => {
+        let blurCount = 0;
+        const rendered = renderWithDependencies(
+            <>
+                <input aria-label="Editor" onBlur={() => { blurCount += 1; }} />
+                <Sidebar />
+            </>
+        );
+        const sidebarService = rendered.injector.get(ISidebarService);
+        const editor = screen.getByRole('textbox', { name: 'Editor' });
+        editor.focus();
+
+        act(() => {
+            sidebarService.open({
+                id: 'inspector',
+                autoFocus: false,
+                header: { title: <span>Inspector</span> },
+                children: { title: <span>Selection details</span> },
+            });
+        });
+
+        const closeButton = screen.getByRole('button', { name: 'Close sidebar' });
+        expect(document.activeElement).toBe(editor);
+        expect(blurCount).toBe(0);
+
+        closeButton.focus();
+        fireEvent.keyDown(closeButton, { key: 'Escape' });
+        expect(sidebarService.visible).toBe(false);
+        expect(document.activeElement).toBe(editor);
         rendered.dispose();
     });
 

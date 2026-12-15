@@ -389,13 +389,6 @@ export function createLembarKerjaAlat(opsi: ILembarKerjaAlatOpsi): ILembarKerjaA
                 const baris = el('div', 'sidik-lk-baris');
                 const label = el('div', 'sidik-lk-label');
                 label.append(teksSunting(f.label, `field:${f.id}:label`, 'sidik-lk-label-teks', `label ${f.label}`, ubahTeks({ jenis: 'field', id: f.id, sifat: 'label' })));
-                if (f.terkunci) {
-                    const kunci = el('span', 'sidik-lk-kunci');
-                    kunci.append(icon(IKON.kunci, 12));
-                    kunci.title = 'Dipakai rumus, tidak bisa dihapus';
-                    kunci.setAttribute('aria-label', 'Dipakai rumus, tidak bisa dihapus');
-                    label.append(kunci);
-                }
                 const kotak = el('div', 'sidik-lk-kotak');
                 kotak.append(el('span', 'sidik-lk-ket', f.keterangan));
                 if (f.satuan !== null) {

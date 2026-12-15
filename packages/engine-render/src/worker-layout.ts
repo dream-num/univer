@@ -117,8 +117,6 @@ interface IPublicationTask {
     priorityAnchor?: number;
     open: boolean;
     paginationRevision: number;
-    /** First page taken directly from the previous converged layout. */
-    reusedTailStart?: number;
     /** Next page index to serialize in paginated mode (may reset to 0 on prefix reconciliation). */
     nextPageIndex: number;
     /** Highest delivered page count in the current pagination revision (monotonic within a revision, also tracks continuous logical delivery). */
@@ -255,12 +253,6 @@ export class DocumentLayoutSession extends Disposable {
         this._skeleton = DocumentSkeleton.create(this._viewModel, localeService, {
             isolateIncrementalPublications: false,
             batchContinuousPublications: true,
-            onPaginatedTailReused: (generation, start) => {
-                const task = this._publicationTask;
-                if (task?.generation === generation) {
-                    task.reusedTailStart = start;
-                }
-            },
             onContinuousLayoutInvalidated: (offset) => {
                 this._continuousInvalidatedOffset = Math.min(this._continuousInvalidatedOffset ?? offset, offset);
             },
@@ -710,7 +702,6 @@ export class DocumentLayoutSession extends Disposable {
 
     private _resetTaskForPaginationRevision(task: IPublicationTask, nextRevision: number): void {
         task.paginationRevision = nextRevision;
-        task.reusedTailStart = undefined;
         task.nextPageIndex = 0;
         task.queryablePageCount = 0;
         task.hasUncollectedPublish = false;
@@ -1085,16 +1076,15 @@ export class DocumentLayoutSession extends Disposable {
     }
 
     private _getEditCompletionLimits(
-        task: IPublicationTask,
-        complete: boolean,
+        progress: IDocumentLayoutProgress,
         anchorPageIndex: number | null,
         hasExplicitLimits: boolean
     ): IEditCompletionLimits {
-        const canYield = complete && this._paginatedEditBase && (anchorPageIndex == null || hasExplicitLimits);
+        const canYield = progress.complete && this._paginatedEditBase && (anchorPageIndex == null || hasExplicitLimits);
         const deadline = canYield ? Tools.now() + EDIT_COMPLETION_BUDGET_MS : null;
         return {
-            reusedTailStart: complete && task.paginationRevision === 0
-                ? task.reusedTailStart ?? Number.POSITIVE_INFINITY
+            reusedTailStart: progress.complete && progress.paginationRevision === 0
+                ? progress.reusedTailStart ?? Number.POSITIVE_INFINITY
                 : Number.POSITIVE_INFINITY,
             shouldYield: () => deadline != null && Tools.now() >= deadline,
         };
@@ -1270,7 +1260,7 @@ export class DocumentLayoutSession extends Disposable {
             anchorPageIndex,
             materializedPageRange,
             batchLimits,
-            this._getEditCompletionLimits(task, baseProgress.complete, anchorPageIndex, hasExplicitLimits)
+            this._getEditCompletionLimits(baseProgress, anchorPageIndex, hasExplicitLimits)
         );
 
         const deliveredAnchorNow = anchorPageIndex == null || endPageIndex > anchorPageIndex;

@@ -64,6 +64,8 @@ export interface IDocumentLayoutProgress {
     publicationRevision: number;
     /** Pagination may restart when a total-page field changes the available body space. */
     paginationRevision?: number;
+    /** First zero-based page index carried over from the previous layout after convergence. */
+    reusedTailStart?: number;
     didPublish: boolean;
     /** The publication atomically replaced the page containing the edit anchor. */
     didPublishAnchor: boolean;

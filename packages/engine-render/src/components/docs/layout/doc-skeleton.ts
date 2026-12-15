@@ -1330,7 +1330,6 @@ export interface IDocumentCustomBlockPresentationRefreshResult {
 interface IDocumentSkeletonOptions {
     isolateIncrementalPublications?: boolean;
     batchContinuousPublications?: boolean;
-    onPaginatedTailReused?: (generation: number, startPageIndex: number) => void;
     onContinuousLayoutInvalidated?: (offset: number) => void;
     lineGap?: number;
 }
@@ -1409,7 +1408,7 @@ interface IIncrementalLayoutState {
     paginationRevision: number;
     reuseUnaffectedTail: boolean;
     allowMetadataOnlyStructuralTailReuse: boolean;
-    reusedTail: boolean;
+    reusedTail: { startPageIndex: number } | null;
     tailConvergencePageCount: number;
     dirtyRetries: Map<number, number>;
     preparedHyphenationNodes: WeakSet<DataStreamTreeNode>;
@@ -2350,7 +2349,6 @@ export class DocumentSkeleton extends Skeleton {
     private readonly _openingStableThrough = new WeakMap<IDocumentSkeletonCached, number>();
     private readonly _layoutBodyText = new WeakMap<IDocumentSkeletonCached, string>();
 
-    private readonly _onPaginatedTailReused?: IDocumentSkeletonOptions['onPaginatedTailReused'];
     private readonly _onContinuousLayoutInvalidated?: (offset: number) => void;
 
     private _modernPageWidth: number | undefined;
@@ -2367,7 +2365,6 @@ export class DocumentSkeleton extends Skeleton {
         super(localeService);
         this._isolateIncrementalPublications = options.isolateIncrementalPublications !== false;
         this._batchContinuousPublications = options.batchContinuousPublications === true;
-        this._onPaginatedTailReused = options.onPaginatedTailReused;
         this._onContinuousLayoutInvalidated = options.onContinuousLayoutInvalidated;
         this._lineGap = options.lineGap ?? 0;
     }
@@ -2800,7 +2797,7 @@ export class DocumentSkeleton extends Skeleton {
             reuseUnaffectedTail: layoutOptions?.reuseUnaffectedTail !== false,
             paginationRevision: 0,
             allowMetadataOnlyStructuralTailReuse: layoutOptions?.allowMetadataOnlyStructuralTailReuse === true,
-            reusedTail: false,
+            reusedTail: null,
             tailConvergencePageCount: incrementalStart.ctx.skeleton.pages.length,
             dirtyRetries: new Map(),
             preparedHyphenationNodes: new WeakSet(),
@@ -6808,6 +6805,7 @@ export class DocumentSkeleton extends Skeleton {
             generation: state.generation,
             publicationRevision: state.publicationRevision,
             paginationRevision: state.paginationRevision,
+            ...(publicationComplete && state.reusedTail ? { reusedTailStart: state.reusedTail.startPageIndex } : {}),
             didPublish,
             didPublishAnchor,
             publishedPageCount: state.lastPublishedPageCount,
@@ -6934,8 +6932,7 @@ export class DocumentSkeleton extends Skeleton {
                 });
             }
         }
-        state.reusedTail = true;
-        this._onPaginatedTailReused?.(state.generation, prefix.length);
+        state.reusedTail = { startPageIndex: prefix.length };
         this._finishIncrementalLayout(state);
         return true;
     }
@@ -7979,7 +7976,7 @@ export class DocumentSkeleton extends Skeleton {
         state.pendingParagraphCheckpoint = null;
         ctx.paragraphConfigCheckpoint = undefined;
         state.complete = false;
-        state.reusedTail = false;
+        state.reusedTail = null;
         state.tailConvergencePageCount = ctx.skeleton.pages.length;
         state.interactionPageTail = null;
         state.interactionPageComplete = false;
@@ -8098,7 +8095,7 @@ export class DocumentSkeleton extends Skeleton {
         state.continuousPublicationScheduler?.reset();
         state.anchorPublished = false;
         state.reuseUnaffectedTail = false;
-        state.reusedTail = false;
+        state.reusedTail = null;
         state.tailConvergencePageCount = 0;
         state.interactionPageTail = null;
         state.interactionPageComplete = false;

@@ -15,7 +15,7 @@
  */
 
 import type { DocumentDataModel, LocaleService, Nullable } from '@univerjs/core';
-import { Disposable } from '@univerjs/core';
+import { Disposable, Tools } from '@univerjs/core';
 import type { IDocumentSkeletonCached, IDocumentSkeletonPage } from './basics/i-document-skeleton-cached';
 import type { DocumentPageReferenceReader, IDocumentPageReferenceResult } from './components/docs/document-reference-layout';
 import type {
@@ -50,6 +50,20 @@ import { diffReferenceLayout } from './components/docs/layout/reference-layout-p
 import { DocumentViewModel } from './components/docs/view-model/document-view-model';
 
 const MAX_PAGES_PER_PUBLICATION = 4;
+const EDIT_COMPLETION_BUDGET_MS = 32;
+
+// Convergence shifts body offsets uniformly. Exclude embedded geometry and
+// decorations that may still be updated during finalization across page breaks.
+function canRetainPageDigest(page: IDocumentSkeletonPage): boolean {
+    if (page.skeTables.size || page.skeDrawings.size || page.skeColumnGroups.size ||
+        page.notes?.length || page.noteDecorations?.length || page.sections.length !== 1) {
+        return false;
+    }
+    const { columns } = page.sections[0];
+    return columns.length === 1 && columns[0].lines.every((line) =>
+        !line.paragraphBorders && !line.borderTop && !line.borderBottom && !line.borderBetween &&
+        !line.borderLeft && !line.borderRight && !line.bullet);
+}
 
 /**
  * Publication batch quotas for {@link DocumentLayoutSession}.
@@ -81,6 +95,11 @@ interface IResolvedPublicationLimits {
     maxPlaceholderPages: number;
 }
 
+interface IEditCompletionLimits {
+    reusedTailStart: number;
+    shouldYield: () => boolean;
+}
+
 interface IPaginatedPageDigest {
     start: number;
     digest: string;
@@ -98,6 +117,8 @@ interface IPublicationTask {
     priorityAnchor?: number;
     open: boolean;
     paginationRevision: number;
+    /** First page taken directly from the previous converged layout. */
+    reusedTailStart?: number;
     /** Next page index to serialize in paginated mode (may reset to 0 on prefix reconciliation). */
     nextPageIndex: number;
     /** Highest delivered page count in the current pagination revision (monotonic within a revision, also tracks continuous logical delivery). */
@@ -223,6 +244,7 @@ export class DocumentLayoutSession extends Disposable {
     private _acknowledgedPaginatedLayout?: IPaginatedBaseline;
     private _paginatedEditBase?: IPaginatedBaseline;
     private _paginatedResult?: IPaginatedBaseline;
+    private readonly _stablePageDigests = new WeakMap<IDocumentSkeletonPage, IPaginatedPageDigest>();
     private readonly _deliveredPageRevisions = new Map<number, number>();
     private _reconcilePaginatedPrefix = false;
     private _protectedPageRange?: IDocumentLayoutPageRange;
@@ -233,6 +255,12 @@ export class DocumentLayoutSession extends Disposable {
         this._skeleton = DocumentSkeleton.create(this._viewModel, localeService, {
             isolateIncrementalPublications: false,
             batchContinuousPublications: true,
+            onPaginatedTailReused: (generation, start) => {
+                const task = this._publicationTask;
+                if (task?.generation === generation) {
+                    task.reusedTailStart = start;
+                }
+            },
             onContinuousLayoutInvalidated: (offset) => {
                 this._continuousInvalidatedOffset = Math.min(this._continuousInvalidatedOffset ?? offset, offset);
             },
@@ -682,6 +710,7 @@ export class DocumentLayoutSession extends Disposable {
 
     private _resetTaskForPaginationRevision(task: IPublicationTask, nextRevision: number): void {
         task.paginationRevision = nextRevision;
+        task.reusedTailStart = undefined;
         task.nextPageIndex = 0;
         task.queryablePageCount = 0;
         task.hasUncollectedPublish = false;
@@ -992,19 +1021,28 @@ export class DocumentLayoutSession extends Disposable {
     private _evaluatePaginatedPage(
         index: number,
         page: IDocumentSkeletonPage,
-        protectedPage: boolean
+        protectedPage: boolean,
+        inReusedTail: boolean
     ): {
         digest?: IPaginatedPageDigest;
+        retainDigest?: boolean;
         reuse?: Pick<IDocumentLayoutPageReuse, 'offsetDelta' | 'publicationRevision'>;
     } {
         if (!this._paginatedResult) {
             return {};
         }
         const start = page.st;
-        const digest = hashDocumentSkeletonPageGeometry(page);
+        const retainDigest = canRetainPageDigest(page);
+        const previous = this._paginatedEditBase?.pages[index];
+        // The exact entry ties the object to the same page index in Main's
+        // acknowledged baseline, even if another generation was dropped.
+        const unchanged = inReusedTail && !protectedPage && retainDigest &&
+            previous != null && this._stablePageDigests.get(page) === previous;
+        const digest = unchanged ? previous.digest : hashDocumentSkeletonPageGeometry(page);
         const reuse = protectedPage ? undefined : this._evaluatePaginatedPageReuse(index, start, digest);
         return {
             digest: { start, digest },
+            retainDigest,
             reuse,
         };
     }
@@ -1046,13 +1084,30 @@ export class DocumentLayoutSession extends Disposable {
         return pageCount >= totalLimit || (materialize && materializedCount >= materializedLimit);
     }
 
+    private _getEditCompletionLimits(
+        task: IPublicationTask,
+        complete: boolean,
+        anchorPageIndex: number | null,
+        hasExplicitLimits: boolean
+    ): IEditCompletionLimits {
+        const canYield = complete && this._paginatedEditBase && (anchorPageIndex == null || hasExplicitLimits);
+        const deadline = canYield ? Tools.now() + EDIT_COMPLETION_BUDGET_MS : null;
+        return {
+            reusedTailStart: complete && task.paginationRevision === 0
+                ? task.reusedTailStart ?? Number.POSITIVE_INFINITY
+                : Number.POSITIVE_INFINITY,
+            shouldYield: () => deadline != null && Tools.now() >= deadline,
+        };
+    }
+
     private _serializePaginatedPageRange(
         skeletonData: IDocumentSkeletonCached,
         startPageIndex: number,
         maxEndPageIndex: number,
         anchorPageIndex: number | null,
         materializedPageRange: IDocumentLayoutPageRange | undefined,
-        limits: IResolvedPublicationLimits | null
+        limits: IResolvedPublicationLimits | null,
+        completion: IEditCompletionLimits
     ): {
         pages: IDocumentLayoutPagePublication[];
         reusedPages: IDocumentLayoutPageReuse[];
@@ -1066,6 +1121,11 @@ export class DocumentLayoutSession extends Disposable {
         let endPageIndex = startPageIndex;
 
         while (endPageIndex < maxEndPageIndex) {
+            // Reuse consumes no payload quota. Yield between pages but always
+            // advance the delivery cursor, even if one page exceeds the budget.
+            if (endPageIndex > startPageIndex && completion.shouldYield()) {
+                break;
+            }
             const index = endPageIndex;
             const protectedPage = this._isProtectedPage(index);
             const materialize = this._shouldMaterializePage(index, materializedPageRange) || index === anchorPageIndex;
@@ -1075,13 +1135,17 @@ export class DocumentLayoutSession extends Disposable {
             }
 
             const page = skeletonData.pages[index];
-            const evaluation = this._evaluatePaginatedPage(index, page, protectedPage);
+            const inReusedTail = index >= completion.reusedTailStart && index !== anchorPageIndex;
+            const evaluation = this._evaluatePaginatedPage(index, page, protectedPage, inReusedTail);
             // Keep the digest of the last delivered page until this page can be included.
             if (quotaReached && evaluation.reuse == null) {
                 break;
             }
             if (this._paginatedResult && evaluation.digest != null) {
                 this._paginatedResult.pages[index] = evaluation.digest;
+                if (evaluation.retainDigest) {
+                    this._stablePageDigests.set(page, evaluation.digest);
+                }
             }
 
             if (evaluation.reuse == null) {
@@ -1205,7 +1269,8 @@ export class DocumentLayoutSession extends Disposable {
             batchEndBound,
             anchorPageIndex,
             materializedPageRange,
-            batchLimits
+            batchLimits,
+            this._getEditCompletionLimits(task, baseProgress.complete, anchorPageIndex, hasExplicitLimits)
         );
 
         const deliveredAnchorNow = anchorPageIndex == null || endPageIndex > anchorPageIndex;

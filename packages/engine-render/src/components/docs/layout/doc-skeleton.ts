@@ -1330,6 +1330,7 @@ export interface IDocumentCustomBlockPresentationRefreshResult {
 interface IDocumentSkeletonOptions {
     isolateIncrementalPublications?: boolean;
     batchContinuousPublications?: boolean;
+    onPaginatedTailReused?: (generation: number, startPageIndex: number) => void;
     onContinuousLayoutInvalidated?: (offset: number) => void;
     lineGap?: number;
 }
@@ -2349,6 +2350,7 @@ export class DocumentSkeleton extends Skeleton {
     private readonly _openingStableThrough = new WeakMap<IDocumentSkeletonCached, number>();
     private readonly _layoutBodyText = new WeakMap<IDocumentSkeletonCached, string>();
 
+    private readonly _onPaginatedTailReused?: IDocumentSkeletonOptions['onPaginatedTailReused'];
     private readonly _onContinuousLayoutInvalidated?: (offset: number) => void;
 
     private _modernPageWidth: number | undefined;
@@ -2365,6 +2367,7 @@ export class DocumentSkeleton extends Skeleton {
         super(localeService);
         this._isolateIncrementalPublications = options.isolateIncrementalPublications !== false;
         this._batchContinuousPublications = options.batchContinuousPublications === true;
+        this._onPaginatedTailReused = options.onPaginatedTailReused;
         this._onContinuousLayoutInvalidated = options.onContinuousLayoutInvalidated;
         this._lineGap = options.lineGap ?? 0;
     }
@@ -6932,6 +6935,7 @@ export class DocumentSkeleton extends Skeleton {
             }
         }
         state.reusedTail = true;
+        this._onPaginatedTailReused?.(state.generation, prefix.length);
         this._finishIncrementalLayout(state);
         return true;
     }

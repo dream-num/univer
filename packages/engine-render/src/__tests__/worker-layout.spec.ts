@@ -60,6 +60,7 @@ import {
     createUnequalColumnTableTestBed,
 } from '../components/docs/layout/block/paragraph/__tests__/create-paragraph-layout-test-bed';
 import { DocumentSkeleton } from '../components/docs/layout/doc-skeleton';
+import * as pageHash from '../components/docs/layout/document-layout-page-hash';
 import { getPageCharacterIndex } from '../components/docs/layout/document-layout-page-patch';
 import { FontCache } from '../components/docs/layout/shaping-engine/font-cache';
 import { DocumentViewModel } from '../components/docs/view-model/document-view-model';
@@ -2164,6 +2165,81 @@ describe('worker document layout session', () => {
             expect(main.getAppliedPaginatedLayoutVersion()).toBe('edit');
         } finally {
             worker.dispose();
+        }
+    });
+
+    it('yields a converged tail after a costly border check and resumes at the next undelivered page', () => {
+        mockWorkerCanvas();
+        const story = (first: string) => {
+            const dataStream = `${[first, 'second', 'bordered', 'fourth', 'last'].join('\r')}\r\n`;
+            return createParagraphLayoutTestBed('', {
+                body: {
+                    dataStream,
+                    paragraphs: [...dataStream.matchAll(/\r/g)].map(({ index }, i) => ({
+                        startIndex: index!,
+                        paragraphId: String(i),
+                        paragraphStyle: {
+                            pageBreakBefore: i ? BooleanNumber.TRUE : BooleanNumber.FALSE,
+                            borderBottom: i === 2 ? { color: { rgb: '#555555' }, width: 2, padding: 1, dashStyle: DashStyleType.SOLID } : undefined,
+                        },
+                    })),
+                    sectionBreaks: [{ sectionId: 's', startIndex: dataStream.length - 1 }],
+                },
+                documentStyle: { documentFlavor: DocumentFlavor.TRADITIONAL },
+            });
+        };
+        const initial = story('first');
+        const edited = story('firstx');
+        const worker = initial.injector.createInstance(DocumentLayoutSession, initial.dataModel, initial.injector.get(LocaleService));
+        let now = 0;
+        const clock = vi.spyOn(performance, 'now').mockImplementation(() => now);
+        const originalHash = pageHash.hashDocumentSkeletonPageGeometry;
+        const hash = vi.spyOn(pageHash, 'hashDocumentSkeletonPageGeometry');
+        try {
+            const generation = worker.start({ reason: 'initial', layoutVersion: 'initial' });
+            let initialStep = worker.step(generation, 0);
+            for (let i = 0; i < 50 && !initialStep.progress.complete; i++) {
+                initialStep = worker.step(generation, 0);
+            }
+            expect(initialStep.progress).toMatchObject({ complete: true, pageCount: 5 });
+            hash.mockClear();
+            hash.mockImplementation((page) => {
+                if (page.pageNumber === 3) {
+                    now += 100;
+                }
+                return originalHash(page);
+            });
+
+            worker.resetDataModel(edited.dataModel);
+            const edit = worker.start({
+                reason: 'edit',
+                anchor: 5,
+                priorityAnchor: 6,
+                invalidation: { oldStart: 5, oldEnd: 5, newEnd: 6 },
+                appliedLayoutVersion: 'initial',
+                layoutVersion: 'edit',
+            });
+            let result = worker.step(edit, 0);
+            for (let i = 0; i < 50 && !result.progress.didPublishAnchor; i++) {
+                result = worker.step(edit, 0);
+            }
+            expect(result.progress).toMatchObject({ didPublishAnchor: true, publishedPageCount: 1 });
+            const first = worker.publishBacklog(edit);
+            expect(first.progress).toMatchObject({ complete: false, publishedPageCount: 3 });
+            expect(first.publication).toMatchObject({ reusedPages: [{ start: 1, end: 3, offsetDelta: 1 }] });
+            expect(worker.getPage(2)).not.toBeNull();
+            expect(worker.getPage(3)).toBeNull();
+
+            const last = worker.publishBacklog(edit);
+            expect(last.progress).toMatchObject({ complete: true, publishedPageCount: 5 });
+            expect(last.publication).toMatchObject({ reusedPages: [{ start: 3, end: 5, offsetDelta: 1 }] });
+            expect(hash.mock.calls.map(([page]) => page.pageNumber)).toEqual([1, 3]);
+        } finally {
+            hash.mockRestore();
+            clock.mockRestore();
+            worker.dispose();
+            initial.injector.dispose();
+            edited.injector.dispose();
         }
     });
 

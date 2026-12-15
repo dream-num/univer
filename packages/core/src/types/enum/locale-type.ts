@@ -14,6 +14,8 @@
  * limitations under the License.
  */
 
+import { createUniverError, UniverErrorCode } from '../../common/univer-error';
+
 /**
  * Built-in locales.
  */
@@ -194,7 +196,7 @@ export function getRegionTag(region: string = ''): string {
  */
 export function normalizeLocaleTag(input: string): string {
     const tag = parseLocaleTag(input);
-    if (tag === undefined) throw new RangeError(`Invalid BCP 47 language tag: ${input}`);
+    if (tag === undefined) throw createUniverError(RangeError, UniverErrorCode.MISSING_LOCALE, `Invalid BCP 47 language tag: ${input}`);
     return tag;
 }
 

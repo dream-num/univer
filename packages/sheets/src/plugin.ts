@@ -15,9 +15,9 @@
  */
 
 import type { Dependency } from '@univerjs/core';
-import type { IUniverSheetsConfig } from './config/config';
 import {
     AUTO_HEIGHT_FOR_MERGED_CELLS,
+    createUniverError,
     DependentOn,
     IConfigService,
     Inject,
@@ -29,9 +29,11 @@ import {
     registerDependencies,
     SHEET_TEXT_LINE_GAP,
     touchDependencies,
+    UniverErrorCode,
     UniverInstanceType,
 } from '@univerjs/core';
 import { UniverFormulaEnginePlugin } from '@univerjs/engine-formula';
+import type { IUniverSheetsConfig } from './config/config';
 import pkg from '../package.json';
 import { defaultPluginConfig, SHEETS_PLUGIN_CONFIG_KEY } from './config/config';
 import { ActiveWorksheetController } from './controllers/active-worksheet.controller';
@@ -102,7 +104,11 @@ export class UniverSheetsPlugin extends Plugin {
     private _initConfig(): void {
         const textLineGap = this._config.textLineGap ?? 0;
         if (!Number.isFinite(textLineGap) || textLineGap < 0) {
-            throw new RangeError('textLineGap must be a finite, non-negative number.');
+            throw createUniverError(
+                RangeError,
+                UniverErrorCode.INVALID_PLUGIN_OPTION,
+                'textLineGap must be a finite, non-negative number.'
+            );
         }
         this._configService.setConfig(SHEET_TEXT_LINE_GAP, textLineGap);
 

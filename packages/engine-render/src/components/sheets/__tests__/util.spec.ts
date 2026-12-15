@@ -210,8 +210,11 @@ describe('spreadsheet headers and cell document helpers', () => {
         expect(columnHeader.isHit(Vector2.FromArray([10, 10]))).toBe(false);
         expect(rowHeader.isHit(Vector2.FromArray([10, 40]))).toBe(true);
         expect(rowHeader.isHit(Vector2.FromArray([50, 10]))).toBe(false);
-        expect(() => columnHeader.getDocuments()).toThrow('Method not implemented.');
-        expect(() => rowHeader.getDocuments()).toThrow('Method not implemented.');
+        for (const header of [columnHeader, rowHeader]) {
+            expect(header.getDocuments()).toBeNull();
+            expect(header.getNoMergeCellPositionByIndex(0, 0)).toBeNull();
+            expect(header.getSelectionBounding(0, 0, 1, 1)).toBeNull();
+        }
 
         columnHeader.dispose();
         rowHeader.dispose();

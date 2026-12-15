@@ -15,8 +15,8 @@
  */
 
 import type { IAccessor, IMutation } from '@univerjs/core';
+import { CommandType, IUniverInstanceService, Tools, UniverError, UniverErrorCode } from '@univerjs/core';
 import type { IAddWorksheetMergeMutationParams, IRemoveWorksheetMergeMutationParams } from '../../basics/interfaces/mutation-interface';
-import { CommandType, IUniverInstanceService, Tools } from '@univerjs/core';
 import { getSheetMutationTarget } from '../commands/utils/target-util';
 
 export const AddMergeUndoMutationFactory = (
@@ -25,7 +25,7 @@ export const AddMergeUndoMutationFactory = (
 ): IRemoveWorksheetMergeMutationParams => {
     const target = getSheetMutationTarget(accessor.get(IUniverInstanceService), params);
     if (!target) {
-        throw new Error('Workbook or worksheet is null error!');
+        throw new UniverError(UniverErrorCode.WORKSHEET_NOT_FOUND, 'Workbook or worksheet is null error!');
     }
 
     return {
@@ -41,7 +41,7 @@ export const AddWorksheetMergeMutation: IMutation<IAddWorksheetMergeMutationPara
     handler: (accessor: IAccessor, params: IAddWorksheetMergeMutationParams) => {
         const target = getSheetMutationTarget(accessor.get(IUniverInstanceService), params);
         if (!target) {
-            throw new Error('Workbook or worksheet is null error!');
+            throw new UniverError(UniverErrorCode.WORKSHEET_NOT_FOUND, 'Workbook or worksheet is null error!');
         }
 
         const { worksheet } = target;

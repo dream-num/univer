@@ -42,6 +42,8 @@ import {
     LifecycleStages,
     Optional,
     RegionService,
+    UniverError,
+    UniverErrorCode,
 } from '@univerjs/core';
 import { FBase } from '@univerjs/core/facade';
 import {
@@ -383,13 +385,13 @@ export class FFormula extends FBase {
                 if (params.result != null) {
                     resolve(params.result);
                 } else {
-                    reject(new Error('Formula batch calculation returned no result'));
+                    reject(new UniverError(UniverErrorCode.FORMULA_CALCULATION, 'Formula batch calculation returned no result'));
                 }
             });
 
             const timer = setTimeout(() => {
                 disposable.dispose();
-                reject(new Error('Formula batch calculation timeout'));
+                reject(new UniverError(UniverErrorCode.CALCULATION_TIMEOUT, 'Formula batch calculation timeout'));
             }, timeout);
 
             const region = this._regionService?.getCurrentRegion();
@@ -443,7 +445,7 @@ export class FFormula extends FBase {
 
             const timer = setTimeout(() => {
                 disposable.dispose();
-                reject(new Error('Formula dependency calculation timeout'));
+                reject(new UniverError(UniverErrorCode.CALCULATION_TIMEOUT, 'Formula dependency calculation timeout'));
             }, timeout);
 
             this._commandService.executeCommand(
@@ -509,7 +511,7 @@ export class FFormula extends FBase {
 
             const timer = setTimeout(() => {
                 disposable.dispose();
-                reject(new Error('Cell dependency calculation timeout'));
+                reject(new UniverError(UniverErrorCode.CALCULATION_TIMEOUT, 'Cell dependency calculation timeout'));
             }, timeout);
 
             this._commandService.executeCommand(
@@ -575,7 +577,7 @@ export class FFormula extends FBase {
 
             const timer = setTimeout(() => {
                 disposable.dispose();
-                reject(new Error('Range dependents calculation timeout'));
+                reject(new UniverError(UniverErrorCode.CALCULATION_TIMEOUT, 'Range dependents calculation timeout'));
             }, timeout);
 
             this._commandService.executeCommand(
@@ -645,7 +647,7 @@ export class FFormula extends FBase {
 
             const timer = setTimeout(() => {
                 disposable.dispose();
-                reject(new Error('In-range formulas calculation timeout'));
+                reject(new UniverError(UniverErrorCode.CALCULATION_TIMEOUT, 'In-range formulas calculation timeout'));
             }, timeout);
 
             this._commandService.executeCommand(
@@ -845,7 +847,7 @@ export class FFormula extends FBase {
 
             const timer = setTimeout(() => {
                 disposable.dispose();
-                reject(new Error('Range dependents calculation timeout'));
+                reject(new UniverError(UniverErrorCode.CALCULATION_TIMEOUT, 'Range dependents calculation timeout'));
             }, timeout);
 
             this._commandService.executeCommand(

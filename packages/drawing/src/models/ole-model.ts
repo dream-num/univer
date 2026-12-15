@@ -15,7 +15,7 @@
  */
 
 import type { IBaseAttachment, IDisposable } from '@univerjs/core';
-import { UniverInstanceType } from '@univerjs/core';
+import { UniverError, UniverErrorCode, UniverInstanceType } from '@univerjs/core';
 import type { IImageData } from './image-model-interface';
 
 export const OLE_RESOURCE_NAME = 'UNIVER_OLE_ATTACHMENT_PLUGIN';
@@ -134,32 +134,32 @@ export interface IOleConfig {
 
 export function parseOleResource(json: string): IOleResource {
     if (new TextEncoder().encode(json).byteLength > OLE_MAX_RESOURCE_BYTES) {
-        throw new Error('OLE resource exceeds size limit');
+        throw new UniverError(UniverErrorCode.OLE_ATTACHMENT, 'OLE resource exceeds size limit');
     }
     const value = JSON.parse(json) as IOleResource;
     if (!value.files || !value.objects || Array.isArray(value.files) || Array.isArray(value.objects)) {
-        throw new Error('Invalid OLE resource');
+        throw new UniverError(UniverErrorCode.OLE_ATTACHMENT, 'Invalid OLE resource');
     }
     let total = 0;
     for (const [id, file] of Object.entries(value.files)) {
         if (!/^[a-f0-9]{64}$/.test(id) || id !== file.sha256 || !Number.isSafeInteger(file.size) || file.size < 0 || typeof file.name !== 'string' || typeof file.mimeType !== 'string') {
-            throw new Error('Invalid OLE file record');
+            throw new UniverError(UniverErrorCode.OLE_ATTACHMENT, 'Invalid OLE file record');
         }
         total += file.size;
         if (total > OLE_MAX_RESOURCE_BYTES || (file.data != null && (typeof file.data !== 'string' || file.data.length > Math.ceil(file.size / 3) * 4))) {
-            throw new Error('OLE files exceed size limit');
+            throw new UniverError(UniverErrorCode.OLE_ATTACHMENT, 'OLE files exceed size limit');
         }
         if (file.data == null && (!file.attachment?.source || file.attachment.sourceType !== 'UUID')) {
-            throw new Error('Missing OLE attachment source');
+            throw new UniverError(UniverErrorCode.OLE_ATTACHMENT, 'Missing OLE attachment source');
         }
     }
     for (const [id, object] of Object.entries(value.objects)) {
         if (object.id !== id || typeof object.drawingId !== 'string' || typeof object.subUnitId !== 'string' || (object.fileName != null && typeof object.fileName !== 'string')) {
-            throw new Error('Invalid OLE object identity');
+            throw new UniverError(UniverErrorCode.OLE_ATTACHMENT, 'Invalid OLE object identity');
         }
         for (const fileId of [object.fileId, object.rawFileId, ...Object.values(object.parts)]) {
             if (fileId != null && !Object.prototype.hasOwnProperty.call(value.files, fileId)) {
-                throw new Error('Missing OLE file record');
+                throw new UniverError(UniverErrorCode.OLE_ATTACHMENT, 'Missing OLE file record');
             }
         }
     }
@@ -171,7 +171,7 @@ export function parseOleResource(json: string): IOleResource {
 
 export async function readOleFile(file: IOleFile, io?: IOleAttachmentIo, signal?: AbortSignal): Promise<Uint8Array> {
     if (signal?.aborted) {
-        throw new Error('OLE request aborted');
+        throw new DOMException('OLE request aborted', 'AbortError');
     }
     let bytes: Uint8Array;
     if (file.data != null) {
@@ -180,23 +180,23 @@ export async function readOleFile(file: IOleFile, io?: IOleAttachmentIo, signal?
     } else if (file.attachment && io) {
         bytes = await io.read(file.attachment, signal);
     } else {
-        throw new Error('OLE attachment reader is unavailable');
+        throw new UniverError(UniverErrorCode.OLE_ATTACHMENT, 'OLE attachment reader is unavailable');
     }
     if (signal?.aborted) {
-        throw new Error('OLE request aborted');
+        throw new DOMException('OLE request aborted', 'AbortError');
     }
     if (bytes.byteLength !== file.size || bytes.byteLength > OLE_MAX_RESOURCE_BYTES) {
-        throw new Error('OLE attachment size mismatch');
+        throw new UniverError(UniverErrorCode.OLE_ATTACHMENT, 'OLE attachment size mismatch');
     }
     const hash = globalThis.crypto?.subtle
         ? new Uint8Array(await globalThis.crypto.subtle.digest('SHA-256', bytes as Uint8Array<ArrayBuffer>))
         : (await import('@noble/hashes/sha256')).sha256(bytes);
     if (signal?.aborted) {
-        throw new Error('OLE request aborted');
+        throw new DOMException('OLE request aborted', 'AbortError');
     }
     const digest = Array.from(hash, (byte) => byte.toString(16).padStart(2, '0')).join('');
     if (digest !== file.sha256) {
-        throw new Error('OLE attachment integrity mismatch');
+        throw new UniverError(UniverErrorCode.OLE_ATTACHMENT, 'OLE attachment integrity mismatch');
     }
     return bytes;
 }
@@ -205,7 +205,7 @@ export async function readOleFile(file: IOleFile, io?: IOleAttachmentIo, signal?
 export async function prepareOleResource(resource: IOleResource, mode: 'json' | 'unit', targetUnitId?: string, io?: IOleAttachmentIo): Promise<IOleResource> {
     const candidate = parseOleResource(JSON.stringify(resource));
     if (mode === 'unit' && (!targetUnitId || !io)) {
-        throw new Error('OLE online import requires a target Unit and attachment IO');
+        throw new UniverError(UniverErrorCode.OLE_ATTACHMENT, 'OLE online import requires a target Unit and attachment IO');
     }
     // Upload sequentially to bound memory and follow the existing endpoint's rate limits.
     for (const file of Object.values(candidate.files)) {
@@ -213,7 +213,7 @@ export async function prepareOleResource(resource: IOleResource, mode: 'json' | 
         if (mode === 'unit') {
             const attachment = await io!.upload(new File([bytes as Uint8Array<ArrayBuffer>], file.name, { type: file.mimeType }), targetUnitId!);
             if (!attachment.source || attachment.sourceType !== 'UUID' || attachment.size !== file.size) {
-                throw new Error('Invalid persisted OLE attachment response');
+                throw new UniverError(UniverErrorCode.OLE_ATTACHMENT, 'Invalid persisted OLE attachment response');
             }
             file.attachment = attachment;
             delete file.data;

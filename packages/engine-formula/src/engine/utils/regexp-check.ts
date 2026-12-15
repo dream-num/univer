@@ -14,6 +14,8 @@
  * limitations under the License.
  */
 
+import { createUniverError, UniverErrorCode } from '@univerjs/core';
+
 enum CharTypes {
     ROOT,
     GROUP,
@@ -243,7 +245,11 @@ function tokenizer(regExpString: string, excelSyntax: boolean) {
     let captureCount = 0;
 
     const throwError = (index: number) => {
-        throw new SyntaxError(`Invalid regular expression: /${regExpString}/: Nothing to repeat at column ${index - 1}`);
+        throw createUniverError(
+            SyntaxError,
+            UniverErrorCode.INVALID_PATTERN,
+            `Invalid regular expression: /${regExpString}/: Nothing to repeat at column ${index - 1}`
+        );
     };
 
     const strChars = strToChars(regExpString);
@@ -257,13 +263,17 @@ function tokenizer(regExpString: string, excelSyntax: boolean) {
         switch (char) {
             case '\\':
                 if (i === strChars.length) {
-                    throw new SyntaxError(`Invalid regular expression: /${regExpString}/: \\ at end of pattern`);
+                    throw createUniverError(
+                        SyntaxError,
+                        UniverErrorCode.INVALID_PATTERN,
+                        `Invalid regular expression: /${regExpString}/: \\ at end of pattern`
+                    );
                 }
 
                 char = strChars[i++];
                 // shortcut: named backreferences need to be resolved by the safety tokenizer before allowing them.
                 if (excelSyntax && char === 'k') {
-                    throw new SyntaxError('Named backreferences are unsupported');
+                    throw createUniverError(SyntaxError, UniverErrorCode.INVALID_PATTERN, 'Named backreferences are unsupported');
                 }
 
                 switch (char) {
@@ -388,7 +398,11 @@ function tokenizer(regExpString: string, excelSyntax: boolean) {
                             // RegExp has already validated the capture group name.
                             i = strChars.indexOf('>', i) + 1;
                             if (i === 0) {
-                                throw new SyntaxError('Unterminated named capture group');
+                                throw createUniverError(
+                                    SyntaxError,
+                                    UniverErrorCode.INVALID_PATTERN,
+                                    'Unterminated named capture group'
+                                );
                             }
                         }
                     } else if (nextChar === '=') {
@@ -396,7 +410,11 @@ function tokenizer(regExpString: string, excelSyntax: boolean) {
                     } else if (nextChar === '!') {
                         group.notFollowedBy = true; // Negative lookahead
                     } else if (nextChar !== ':') {
-                        throw new SyntaxError(`Invalid regular expression: /${regExpString}/: Invalid group, character '${nextChar}' after '?' at column ${i - 1}`);
+                        throw createUniverError(
+                            SyntaxError,
+                            UniverErrorCode.INVALID_PATTERN,
+                            `Invalid regular expression: /${regExpString}/: Invalid group, character '${nextChar}' after '?' at column ${i - 1}`
+                        );
                     }
 
                     if (nextChar !== '<') {
@@ -419,14 +437,18 @@ function tokenizer(regExpString: string, excelSyntax: boolean) {
             }
             case ')':
                 if (groups.length === 0) {
-                    throw new SyntaxError(`Invalid regular expression: /${regExpString}/: Unmatched ) at column ${i - 1}`);
+                    throw createUniverError(
+                        SyntaxError,
+                        UniverErrorCode.INVALID_PATTERN,
+                        `Invalid regular expression: /${regExpString}/: Unmatched ) at column ${i - 1}`
+                    );
                 }
 
                 if (currentScope.lookbehind && (currentScope.options || !stack.every((token) =>
                     token.type === CharTypes.CHAR || token.type === CharTypes.SET
                 ))) {
                     // shortcut: only sequences of fixed-width characters or classes are validated for lookbehind.
-                    throw new SyntaxError('Unsupported lookbehind');
+                    throw createUniverError(SyntaxError, UniverErrorCode.INVALID_PATTERN, 'Unsupported lookbehind');
                 }
                 currentScope = groups.pop()!;
                 stack = (currentScope.options ? currentScope.options[currentScope.options.length - 1] : currentScope.stack) as IToken[];
@@ -518,7 +540,11 @@ function tokenizer(regExpString: string, excelSyntax: boolean) {
     }
 
     if (groups.length > 0) {
-        throw new SyntaxError(`Invalid regular expression: /${regExpString}/: Unterminated group`);
+        throw createUniverError(
+            SyntaxError,
+            UniverErrorCode.INVALID_PATTERN,
+            `Invalid regular expression: /${regExpString}/: Unterminated group`
+        );
     }
 
     processReferences(references, captureCount);
@@ -580,7 +606,11 @@ function tokenizeClass(input: string, pattern: string): [Array<CharRange | IChar
         tokens.push(token as CharRange | ICharSet);
     }
 
-    throw new SyntaxError(`Invalid regular expression: /${pattern}/: Unterminated character class`);
+    throw createUniverError(
+        SyntaxError,
+        UniverErrorCode.INVALID_PATTERN,
+        `Invalid regular expression: /${pattern}/: Unterminated character class`
+    );
 };
 
 function strToChars(str: string): string {

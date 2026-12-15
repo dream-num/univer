@@ -30,6 +30,8 @@ import {
     Rectangle,
     requestImmediateMacroTask,
     SerialTaskQueue,
+    UniverError,
+    UniverErrorCode,
 } from '@univerjs/core';
 import { Subject } from 'rxjs';
 import type {
@@ -929,7 +931,7 @@ export class CalculateFormulaService extends Disposable implements ICalculateFor
                 dynamicRescheduleCount++;
 
                 if (dynamicRescheduleCount > DYNAMIC_DEPENDENCY_RESCHEDULE_LIMIT) {
-                    throw new Error('Dynamic dependency did not stabilize');
+                    throw new UniverError(UniverErrorCode.FORMULA_CALCULATION, 'Dynamic dependency did not stabilize');
                 }
 
                 // Provisional INDIRECT/OFFSET evaluation may have materialized a

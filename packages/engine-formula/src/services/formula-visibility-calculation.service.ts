@@ -30,6 +30,8 @@ import {
     ObjectMatrix,
     RxDisposable,
     Tools,
+    UniverError,
+    UniverErrorCode,
     UniverInstanceType,
 } from '@univerjs/core';
 import { map, takeUntil } from 'rxjs';
@@ -194,7 +196,10 @@ export class FormulaVisibilityCalculationService extends RxDisposable implements
             const workbook = univer.createUnit<IWorkbookData, Workbook>(UniverInstanceType.UNIVER_SHEET, snapshot);
             const sheet = workbook.getSheetBySheetId(sheetId);
             if (!sheet) {
-                throw new Error(`Formula visibility calculation requires an existing sheet: ${sheetId}`);
+                throw new UniverError(
+                    UniverErrorCode.WORKSHEET_NOT_FOUND,
+                    `Formula visibility calculation requires an existing sheet: ${sheetId}`
+                );
             }
             const model = injector.get(FormulaDataModel);
             if (request.definedNames) {
@@ -236,7 +241,7 @@ export class FormulaVisibilityCalculationService extends RxDisposable implements
                 subscription.unsubscribe();
             }
             if (!result) {
-                throw new Error('Formula visibility calculation produced no result');
+                throw new UniverError(UniverErrorCode.FORMULA_CALCULATION, 'Formula visibility calculation produced no result');
             }
             return {
                 unitId,

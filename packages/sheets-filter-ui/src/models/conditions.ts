@@ -16,7 +16,7 @@
 
 import type { Nullable } from '@univerjs/core';
 import type { ICustomFilters, IFilterColumn } from '@univerjs/sheets-filter';
-import { BooleanNumber } from '@univerjs/core';
+import { BooleanNumber, UniverError, UniverErrorCode } from '@univerjs/core';
 import { CustomFilterOperator } from '@univerjs/sheets-filter';
 import type { LocaleKey } from '../locale/types';
 import { ExtendCustomFilterOperator, OperatorOrder } from './extended-operators';
@@ -84,7 +84,12 @@ export namespace FilterConditionItems {
         order: OperatorOrder.SECOND,
         numOfParameters: 0,
 
-        getDefaultFormParams: () => { throw new Error('[FilterConditionItems.NONE]: should not have initial form params!'); },
+        getDefaultFormParams: () => {
+            throw new UniverError(
+                UniverErrorCode.INVALID_FILTER,
+                '[FilterConditionItems.NONE]: should not have initial form params!'
+            );
+        },
         testMappingParams: (params) => {
             return params.operator1 === ExtendCustomFilterOperator.NONE;
         },
@@ -105,7 +110,12 @@ export namespace FilterConditionItems {
         order: OperatorOrder.SECOND,
         numOfParameters: 0,
 
-        getDefaultFormParams: () => { throw new Error('[FilterConditionItems.EMPTY]: should not have initial form params!'); },
+        getDefaultFormParams: () => {
+            throw new UniverError(
+                UniverErrorCode.INVALID_FILTER,
+                '[FilterConditionItems.EMPTY]: should not have initial form params!'
+            );
+        },
         testMappingParams: ({ operator1 }) => operator1 === ExtendCustomFilterOperator.EMPTY,
 
         mapToFilterColumn: () => ({ customFilters: { customFilters: [{ val: '' }] } }),
@@ -131,7 +141,12 @@ export namespace FilterConditionItems {
         order: OperatorOrder.SECOND,
         numOfParameters: 0,
 
-        getDefaultFormParams: () => { throw new Error('[FilterConditionItems.NOT_EMPTY]: should not have initial form params!'); },
+        getDefaultFormParams: () => {
+            throw new UniverError(
+                UniverErrorCode.INVALID_FILTER,
+                '[FilterConditionItems.NOT_EMPTY]: should not have initial form params!'
+            );
+        },
         testMappingParams: ({ operator1 }) => operator1 === ExtendCustomFilterOperator.NOT_EMPTY,
 
         mapToFilterColumn: () => ({ customFilters: { customFilters: [{ val: '', operator: CustomFilterOperator.NOT_EQUALS }] } }),
@@ -754,7 +769,7 @@ export namespace FilterConditionItems {
     export function getItemByOperator(operator: FilterOperator): IFilterConditionItem {
         const item = ALL_CONDITIONS.find((condition) => condition.operator === operator);
         if (!item) {
-            throw new Error(`[SheetsFilter]: no condition item found for operator: ${operator}`);
+            throw new UniverError(UniverErrorCode.INVALID_FILTER, `[SheetsFilter]: no condition item found for operator: ${operator}`);
         }
 
         return item;
@@ -776,7 +791,10 @@ export namespace FilterConditionItems {
             }
         }
 
-        throw new Error('[SheetsFilter]: no condition item can be mapped from the filter map params!');
+        throw new UniverError(
+            UniverErrorCode.INVALID_FILTER,
+            '[SheetsFilter]: no condition item can be mapped from the filter map params!'
+        );
     }
 
     export function getInitialFormParams(operator: FilterOperator): IFilterConditionFormParams {
@@ -824,11 +842,11 @@ function hasTrailingWildcard(pattern: string): boolean {
 function getOnlyOperatorAndVal(mapParams: IFilterConditionFormParams): [FilterOperator, string | undefined] {
     const { operator1, operator2, val1, val2 } = mapParams;
     if (operator1 && operator2) {
-        throw new Error('Both operator1 and operator2 are set!');
+        throw new UniverError(UniverErrorCode.INVALID_FILTER, 'Both operator1 and operator2 are set!');
     }
 
     if (!operator1 && !operator2) {
-        throw new Error('Neither operator1 and operator2 and both not set!');
+        throw new UniverError(UniverErrorCode.INVALID_FILTER, 'Neither operator1 and operator2 and both not set!');
     }
 
     return operator1 ? [operator1, val1] : [operator2!, val2];

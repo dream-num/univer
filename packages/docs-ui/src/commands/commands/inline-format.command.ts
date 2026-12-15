@@ -43,6 +43,8 @@ import {
     TextX,
     TextXActionType,
     Tools,
+    UniverError,
+    UniverErrorCode,
     UniverInstanceType,
     UpdateDocsAttributeType,
 } from '@univerjs/core';
@@ -391,7 +393,7 @@ export const SetInlineFormatCommand: ICommand<ISetInlineFormatCommandParams> = {
             }
 
             default: {
-                throw new Error(`Unknown command: ${preCommandId} in handleInlineFormat`);
+                throw new UniverError(UniverErrorCode.COMMAND_UNAVAILABLE, `Unknown command: ${preCommandId} in handleInlineFormat`);
             }
         }
 

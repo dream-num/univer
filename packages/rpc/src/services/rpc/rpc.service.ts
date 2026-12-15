@@ -16,7 +16,7 @@
 
 /* eslint-disable ts/no-explicit-any */
 
-import { RxDisposable } from '@univerjs/core';
+import { RxDisposable, UniverError, UniverErrorBase, UniverErrorCode } from '@univerjs/core';
 import { BehaviorSubject, defer, firstValueFrom, isObservable, Observable, of, Subject } from 'rxjs';
 import { filter, finalize, take, takeUntil, tap } from 'rxjs/operators';
 
@@ -64,7 +64,7 @@ export function fromModule(module: unknown): IChannel {
                 return res;
             }
 
-            throw new Error(`[RPC]: method not found for ${method}!`);
+            throw new UniverError(UniverErrorCode.RPC_FAILURE, `[RPC]: method not found for ${method}!`);
         }
 
         subscribe<T>(eventMethod: string, args?: any): Observable<T> {
@@ -77,7 +77,7 @@ export function fromModule(module: unknown): IChannel {
                 return res as Observable<T>;
             }
 
-            throw new Error(`[RPC]: observable method not found for ${eventMethod}!`);
+            throw new UniverError(UniverErrorCode.RPC_FAILURE, `[RPC]: observable method not found for ${eventMethod}!`);
         }
     })();
 }
@@ -125,9 +125,9 @@ export interface IChannelServer {
 
 const CHANNEL_CLIENT_DISPOSED_ERROR_MESSAGE = '[ChannelClient]: client is disposed!';
 
-export class ChannelClientDisposedError extends Error {
+export class ChannelClientDisposedError extends UniverErrorBase {
     constructor() {
-        super(CHANNEL_CLIENT_DISPOSED_ERROR_MESSAGE);
+        super(UniverErrorCode.DISPOSED, CHANNEL_CLIENT_DISPOSED_ERROR_MESSAGE);
         this.name = 'ChannelClientDisposedError';
     }
 }
@@ -279,7 +279,8 @@ export class ChannelClient extends RxDisposable implements IChannelClient {
                             reject(response.data);
                             break;
                         default:
-                            throw new Error('[ChannelClient]: unknown response type!');
+                            pendingRequests.delete(sequence);
+                            reject(new UniverError(UniverErrorCode.RPC_FAILURE, '[ChannelClient]: unexpected call response.'));
                     }
                 },
                 dispose(error: Error) {
@@ -288,7 +289,12 @@ export class ChannelClient extends RxDisposable implements IChannelClient {
             };
 
             this._pendingRequests.set(sequence, responseHandler);
-            this._sendRequest(request);
+            try {
+                this._sendRequest(request);
+            } catch (error) {
+                pendingRequests.delete(sequence);
+                reject(error);
+            }
         });
     }
 
@@ -316,7 +322,7 @@ export class ChannelClient extends RxDisposable implements IChannelClient {
                                 subscriber.complete();
                                 break;
                             default:
-                                throw new Error('[ChannelClient]: unknown response type!');
+                                subscriber.error(new UniverError(UniverErrorCode.RPC_FAILURE, '[ChannelClient]: unexpected subscription response.'));
                         }
                     },
                     dispose(error: Error) {
@@ -422,11 +428,11 @@ export class ChannelServer extends RxDisposable implements IChannelServer {
         let promise: Promise<any>;
         try {
             if (!channel) {
-                throw new Error(`[ChannelServer]: Channel ${channelName} not found!`);
+                throw new UniverError(UniverErrorCode.RPC_FAILURE, `[ChannelServer]: Channel ${channelName} not found!`);
             }
             promise = args ? channel.call(method, args) : channel.call(method);
         } catch (err: unknown) {
-            promise = Promise.reject(err instanceof Error ? err : new Error(String(err)));
+            promise = Promise.reject(err instanceof Error ? err : new UniverError(UniverErrorCode.RPC_FAILURE, String(err)));
         }
 
         promise
@@ -454,7 +460,7 @@ export class ChannelServer extends RxDisposable implements IChannelServer {
         defer(() => {
             const channel = this._channels.get(channelName);
             if (!channel) {
-                throw new Error(`[ChannelServer]: Channel ${channelName} not found!`);
+                throw new UniverError(UniverErrorCode.RPC_FAILURE, `[ChannelServer]: Channel ${channelName} not found!`);
             }
 
             return channel.subscribe(method, args);

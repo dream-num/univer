@@ -15,6 +15,7 @@
  */
 
 import type { ISocket } from '@univerjs/network';
+import { UniverError, UniverErrorCode } from '@univerjs/core';
 import { FUniver } from '@univerjs/core/facade';
 import { WebSocketService } from '@univerjs/network';
 import { FNetwork } from './f-network';
@@ -90,7 +91,7 @@ export class FUniverNetworkMixin extends FUniver implements IFUniverNetworkMixin
         const ws = wsService.createSocket(url);
 
         if (!ws) {
-            throw new Error('[WebSocketService]: failed to create socket!');
+            throw new UniverError(UniverErrorCode.CONNECTION_FAILED, '[WebSocketService]: failed to create socket!');
         }
 
         return ws;

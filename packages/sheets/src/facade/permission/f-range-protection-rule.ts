@@ -15,11 +15,20 @@
  */
 
 import type { IDeleteRangeProtectionMutationParams, ISetRangeProtectionMutationParams } from '@univerjs/sheets';
-import type { FRange } from '../f-range';
-import type { IRangeProtectionOptions, RangePermissionSnapshot } from './permission-types';
-import { IAuthzIoService, ICommandService, Inject, Injector, IPermissionService, Rectangle } from '@univerjs/core';
+import {
+    IAuthzIoService,
+    ICommandService,
+    Inject,
+    Injector,
+    IPermissionService,
+    Rectangle,
+    UniverError,
+    UniverErrorCode,
+} from '@univerjs/core';
 import { UnitObject, UnitRole } from '@univerjs/protocol';
 import { DeleteRangeProtectionMutation, RangeProtectionRuleModel, SetRangeProtectionMutation } from '@univerjs/sheets';
+import type { FRange } from '../f-range';
+import type { IRangeProtectionOptions, RangePermissionSnapshot } from './permission-types';
 import { RANGE_PERMISSION_POINT_MAP } from './permission-point-map';
 import { RangePermissionPoint } from './permission-types';
 import { handleWorksheetRangePermissionIsEmpty } from './util';
@@ -93,12 +102,12 @@ export class FRangeProtectionRule {
      */
     async updateRanges(ranges: FRange[]): Promise<boolean> {
         if (!ranges || ranges.length === 0) {
-            throw new Error('Ranges cannot be empty');
+            throw new UniverError(UniverErrorCode.INVALID_RANGE, 'Ranges cannot be empty');
         }
 
         const rule = this._rangeProtectionRuleModel.getRule(this._unitId, this._subUnitId, this._ruleId);
         if (!rule) {
-            throw new Error(`Rule ${this._ruleId} not found`);
+            throw new UniverError(UniverErrorCode.OBJECT_NOT_FOUND, `Rule ${this._ruleId} not found`);
         }
 
         // Check for overlap with other rules
@@ -113,7 +122,7 @@ export class FRangeProtectionRule {
         );
 
         if (hasOverlap) {
-            throw new Error('Range protection cannot intersect with other protection rules');
+            throw new UniverError(UniverErrorCode.INVALID_PERMISSION, 'Range protection cannot intersect with other protection rules');
         }
 
         // Execute update
@@ -200,7 +209,7 @@ export class FRangeProtectionRule {
     async setPoint(point: RangePermissionPoint, value: boolean): Promise<void> {
         const PermissionPointClass = RANGE_PERMISSION_POINT_MAP[point];
         if (!PermissionPointClass) {
-            throw new Error(`Unknown range permission point: ${point}`);
+            throw new UniverError(UniverErrorCode.INVALID_PERMISSION, `Unknown range permission point: ${point}`);
         }
 
         const instance = new PermissionPointClass(this._unitId, this._subUnitId, this._permissionId);

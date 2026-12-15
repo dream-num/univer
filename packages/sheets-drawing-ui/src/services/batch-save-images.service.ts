@@ -16,7 +16,18 @@
 
 import type { ICellData, IRange, Workbook } from '@univerjs/core';
 import type { IImageData } from '@univerjs/drawing';
-import { createIdentifier, Disposable, IImageIoService, ImageSourceType, Inject, IUniverInstanceService, IURLImageService, UniverInstanceType } from '@univerjs/core';
+import {
+    createIdentifier,
+    Disposable,
+    IImageIoService,
+    ImageSourceType,
+    Inject,
+    IUniverInstanceService,
+    IURLImageService,
+    UniverError,
+    UniverErrorCode,
+    UniverInstanceType,
+} from '@univerjs/core';
 import { isCellImage, SheetsSelectionsService } from '@univerjs/sheets';
 
 declare global {
@@ -235,7 +246,7 @@ async function imageSourceToBlob(source: string, imageSourceType: ImageSourceTyp
     }
 
     // For UUID type, we need to get the actual URL from the service
-    throw new Error('UUID image type requires additional handling');
+    throw new UniverError(UniverErrorCode.INVALID_IMAGE, 'UUID image type requires additional handling');
 }
 
 async function resolveDownloadName(fileName: string, blob: Blob): Promise<string> {

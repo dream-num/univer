@@ -26,7 +26,23 @@ import type { CommandListenerSkeletonChange } from '@univerjs/sheets';
 import type { IEditorBridgeServiceVisibleParam, ISetZoomRatioCommandParams, ISheetPasteByShortKeyParams, IViewportScrollState } from '@univerjs/sheets-ui';
 import type { FRange } from '@univerjs/sheets/facade';
 import type { Observable } from 'rxjs';
-import { CanceledError, DisposableCollection, DOCS_NORMAL_EDITOR_UNIT_ID_KEY, ICommandService, ILogService, InterceptorEffectEnum, IPermissionService, IUniverInstanceService, LifecycleService, LifecycleStages, RichTextValue, toDisposable, UniverInstanceType } from '@univerjs/core';
+import {
+    CanceledError,
+    DisposableCollection,
+    DOCS_NORMAL_EDITOR_UNIT_ID_KEY,
+    ICommandService,
+    ILogService,
+    InterceptorEffectEnum,
+    IPermissionService,
+    IUniverInstanceService,
+    LifecycleService,
+    LifecycleStages,
+    RichTextValue,
+    toDisposable,
+    UniverError,
+    UniverErrorCode,
+    UniverInstanceType,
+} from '@univerjs/core';
 import { FUniver } from '@univerjs/core/facade';
 import { RichTextEditingMutation } from '@univerjs/docs';
 import { IRenderManagerService } from '@univerjs/engine-render';
@@ -1196,14 +1212,14 @@ export class FUniverSheetsUIMixin extends FUniver implements IFUniverSheetsUIMix
         const renderManagerService = this._injector.get(IRenderManagerService);
         const render = renderManagerService.getRenderUnitById(unitId);
         if (!render) {
-            throw new Error(`Render Unit with unitId ${unitId} not found`);
+            throw new UniverError(UniverErrorCode.RENDERER_NOT_READY, `Render Unit with unitId ${unitId} not found`);
         }
 
         const { components } = render;
 
         const renderComponent = components.get(viewKey);
         if (!renderComponent) {
-            throw new Error('Render component not found');
+            throw new UniverError(UniverErrorCode.RENDERER_NOT_READY, 'Render component not found');
         }
 
         return renderComponent;

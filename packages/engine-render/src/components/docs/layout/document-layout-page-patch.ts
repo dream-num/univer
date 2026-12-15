@@ -15,7 +15,7 @@
  */
 
 import type { IDocDrawingBase, IDocumentData, IReferenceSource, ITable, ITableRow } from '@univerjs/core';
-import { Tools } from '@univerjs/core';
+import { Tools, UniverError, UniverErrorCode } from '@univerjs/core';
 import type {
     IDocumentPageCharacterIndex,
     IDocumentSkeletonCached,
@@ -422,7 +422,10 @@ function requireDrawingOrigin(
         : getDocumentReferenceSource(snapshot, segmentId).drawings?.[source.drawingId] ??
             snapshot.drawings?.[source.drawingId]);
     if (drawingOrigin == null) {
-        throw new Error(`Document layout publication is missing drawing source "${source.drawingId}".`);
+        throw new UniverError(
+            UniverErrorCode.LAYOUT_FAILED,
+            `Document layout publication is missing drawing source "${source.drawingId}".`
+        );
     }
     return drawingOrigin;
 }
@@ -449,7 +452,7 @@ function requireTableSource(
         : getDocumentReferenceSource(snapshot, segmentId).tableSource?.[sourceId] ??
             snapshot.tableSource?.[sourceId]);
     if (tableSource == null) {
-        throw new Error(`Document layout publication is missing table source "${sourceId}".`);
+        throw new UniverError(UniverErrorCode.LAYOUT_FAILED, `Document layout publication is missing table source "${sourceId}".`);
     }
     const resolved = resolveTableCellSpacing(tableSource, snapshot);
     return source.resolvedTableColumns == null || Tools.diffValue(source.resolvedTableColumns, resolved.tableColumns)
@@ -480,7 +483,8 @@ function hydrateTable(
     table.rows = sourceRows.map((sourceRow) => {
         const rowSource = sourceRow.rowSource ?? tableSource.tableRows[sourceRow.rowSourceIndex ?? sourceRow.index];
         if (rowSource == null) {
-            throw new Error(
+            throw new UniverError(
+                UniverErrorCode.LAYOUT_FAILED,
                 `Document layout publication is missing row source ${sourceRow.rowSourceIndex ?? sourceRow.index} ` +
                 `for table "${tableSource.tableId}".`
             );
@@ -980,7 +984,7 @@ export function serializeContinuousFlow(
     const section = currentPage.sections[cursor.sectionIndex];
     const column = section?.columns[cursor.columnIndex];
     if (section == null || column == null) {
-        throw new Error('Continuous document layout requires at least one section and column.');
+        throw new UniverError(UniverErrorCode.LAYOUT_FAILED, 'Continuous document layout requires at least one section and column.');
     }
 
     const serializedSection = withoutParent(section);
@@ -1117,7 +1121,7 @@ function applyContinuousTablePatch(
     for (const key of patch.tableOrder) {
         const table = changedTables.get(key) ?? page.skeTables.get(key);
         if (table == null) {
-            throw new Error('Continuous layout table delta is missing retained geometry.');
+            throw new UniverError(UniverErrorCode.LAYOUT_FAILED, 'Continuous layout table delta is missing retained geometry.');
         }
         tables.set(key, table);
     }
@@ -1185,7 +1189,7 @@ export function applyDocumentSkeletonContinuousBlock(
     let page = target.pages[patch.pageIndex];
     if (page == null) {
         if (patch.tableOrder != null) {
-            throw new Error('Continuous layout table delta requires a baseline page.');
+            throw new UniverError(UniverErrorCode.LAYOUT_FAILED, 'Continuous layout table delta requires a baseline page.');
         }
         page = hydrateDocumentSkeletonPage({
             ...patch.page,

@@ -27,11 +27,14 @@ import type {
 } from '@univerjs/core';
 import {
     CommandType,
+    createUniverError,
     isFormulaId,
     IUniverInstanceService,
     ObjectMatrix,
     Styles,
     Tools,
+    UniverError,
+    UniverErrorCode,
     UniverInstanceType,
 } from '@univerjs/core';
 import { handleStyle, transformStyle } from '../../basics/cell-style';
@@ -95,7 +98,11 @@ export function prepareSetRangeValuesMutation(
         }
         const current = styles.get(id);
         if (current && !Tools.diffValue(current, style)) {
-            throw new TypeError('Prepared style ID collides with an existing style.');
+            throw createUniverError(
+                TypeError,
+                UniverErrorCode.DUPLICATE_REGISTRATION,
+                'Prepared style ID collides with an existing style.'
+            );
         }
         if (!current) {
             addedStyles[id] = Tools.deepClone(style);
@@ -120,12 +127,12 @@ export const SetRangeValuesUndoMutationFactory = (
     const workbook = univerInstanceService.getUnit<Workbook>(unitId, UniverInstanceType.UNIVER_SHEET);
 
     if (workbook == null) {
-        throw new Error('workbook is null error!');
+        throw new UniverError(UniverErrorCode.UNIT_UNAVAILABLE, 'workbook is null error!');
     }
 
     const worksheet = workbook.getSheetBySheetId(subUnitId);
     if (worksheet == null) {
-        throw new Error('worksheet is null error!');
+        throw new UniverError(UniverErrorCode.WORKSHEET_NOT_FOUND, 'worksheet is null error!');
     }
 
     const cellMatrix = worksheet.getCellMatrix();

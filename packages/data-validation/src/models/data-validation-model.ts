@@ -15,9 +15,9 @@
  */
 
 import type { IDataValidationRule } from '@univerjs/core';
-import type { IUpdateRulePayload } from '../types/interfaces/i-update-rule-payload';
-import { Disposable, ILogService, Tools } from '@univerjs/core';
+import { Disposable, ILogService, Tools, UniverError, UniverErrorCode } from '@univerjs/core';
 import { debounceTime, Subject } from 'rxjs';
+import type { IUpdateRulePayload } from '../types/interfaces/i-update-rule-payload';
 import { getRuleOptions, getRuleSetting } from '../common/util';
 import { UpdateRuleType } from '../types/enum/update-rule-type';
 
@@ -99,15 +99,10 @@ export class DataValidationModel extends Disposable {
         }
     }
 
-    private _updateSubUnitRule(subUnit: ISubUnitDataValidation, ruleId: string, payload: IUpdateRulePayload): IDataValidationRule {
+    private _updateSubUnitRule(subUnit: ISubUnitDataValidation, oldRule: IDataValidationRule, payload: IUpdateRulePayload): IDataValidationRule {
         const { map: dataValidationMap, list: dataValidations } = subUnit;
-        const oldRule = dataValidationMap.get(ruleId);
+        const ruleId = oldRule.uid;
         const index = dataValidations.findIndex((rule) => ruleId === rule.uid);
-
-        if (!oldRule) {
-            throw new Error(`Data validation rule is not found, ruleId: ${ruleId}.`);
-        }
-
         const rule = { ...oldRule };
 
         switch (payload.type) {
@@ -174,11 +169,13 @@ export class DataValidationModel extends Disposable {
     updateRule(unitId: string, subUnitId: string, ruleId: string, payload: IUpdateRulePayload, source: DataValidationChangeSource) {
         try {
             const subUnitMap = this._ensureMap(unitId, subUnitId);
-            const oldRule = Tools.deepClone(subUnitMap.map.get(ruleId));
-            if (!oldRule) {
-                throw new Error(`Data validation rule is not found, ruleId: ${ruleId}.`);
+            const existing = subUnitMap.map.get(ruleId);
+            if (!existing) {
+                this._logService.error(new UniverError(UniverErrorCode.OBJECT_NOT_FOUND, 'Cannot update a missing data validation rule.'));
+                return;
             }
-            const rule = this._updateSubUnitRule(subUnitMap, ruleId, payload);
+            const oldRule = Tools.deepClone(existing);
+            const rule = this._updateSubUnitRule(subUnitMap, existing, payload);
             this._ruleChange$.next({
                 rule,
                 type: 'update',

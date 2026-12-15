@@ -42,6 +42,8 @@ import {
     remove,
     toDisposable,
     Tools,
+    UniverError,
+    UniverErrorCode,
     UniverInstanceType,
 } from '@univerjs/core';
 import type { ICellContentLocation } from './interceptor-const';
@@ -201,7 +203,7 @@ export class SheetInterceptorService extends Disposable {
      */
     interceptCommand(interceptor: ICommandInterceptor): IDisposable {
         if (this._commandInterceptors.includes(interceptor)) {
-            throw new Error('[SheetInterceptorService]: Interceptor already exists!');
+            throw new UniverError(UniverErrorCode.DUPLICATE_REGISTRATION, '[SheetInterceptorService]: Interceptor already exists!');
         }
 
         this._commandInterceptors.push(interceptor);
@@ -228,7 +230,7 @@ export class SheetInterceptorService extends Disposable {
 
     interceptAfterCommand(interceptor: ICommandInterceptor): IDisposable {
         if (this._afterCommandInterceptors.includes(interceptor)) {
-            throw new Error('[SheetInterceptorService]: Interceptor already exists!');
+            throw new UniverError(UniverErrorCode.DUPLICATE_REGISTRATION, '[SheetInterceptorService]: Interceptor already exists!');
         }
 
         this._afterCommandInterceptors.push(interceptor);
@@ -248,7 +250,7 @@ export class SheetInterceptorService extends Disposable {
 
     interceptAutoHeight(interceptor: IAutoHeightInterceptors): IDisposable {
         if (this._autoHeightInterceptors.includes(interceptor)) {
-            throw new Error('[SheetInterceptorService]: Interceptor already exists!');
+            throw new UniverError(UniverErrorCode.DUPLICATE_REGISTRATION, '[SheetInterceptorService]: Interceptor already exists!');
         }
 
         this._autoHeightInterceptors.push(interceptor);
@@ -279,7 +281,7 @@ export class SheetInterceptorService extends Disposable {
      */
     interceptBeforeCommand(interceptor: IBeforeCommandInterceptor): IDisposable {
         if (this._beforeCommandInterceptor.includes(interceptor)) {
-            throw new Error('[SheetInterceptorService]: Interceptor already exists!');
+            throw new UniverError(UniverErrorCode.DUPLICATE_REGISTRATION, '[SheetInterceptorService]: Interceptor already exists!');
         }
 
         this._beforeCommandInterceptor.push(interceptor);
@@ -309,7 +311,7 @@ export class SheetInterceptorService extends Disposable {
      */
     interceptRanges(interceptor: IRangeInterceptors): IDisposable {
         if (this._rangeInterceptors.includes(interceptor)) {
-            throw new Error('[SheetInterceptorService]: Interceptor already exists!');
+            throw new UniverError(UniverErrorCode.DUPLICATE_REGISTRATION, '[SheetInterceptorService]: Interceptor already exists!');
         }
 
         this._rangeInterceptors.push(interceptor);

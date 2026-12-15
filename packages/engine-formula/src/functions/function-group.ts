@@ -14,6 +14,7 @@
  * limitations under the License.
  */
 
+import { UniverError, UniverErrorCode } from '@univerjs/core';
 import type { IFunctionNames } from '../basics/function';
 import type { FunctionDefinition } from './base-function';
 import { ALL_IMPLEMENTED_FUNCTIONS } from './index';
@@ -24,7 +25,7 @@ export function getBuiltinFunctionGroup(...names: IFunctionNames[]): FunctionDef
     return names.map((name) => {
         const executor = constructors.get(name);
         if (!executor) {
-            throw new Error(`Unknown built-in formula ${name}`);
+            throw new UniverError(UniverErrorCode.FUNCTION_NOT_REGISTERED, `Unknown built-in formula ${name}`);
         }
         return [executor, name];
     });

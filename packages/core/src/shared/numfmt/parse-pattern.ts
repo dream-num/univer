@@ -22,6 +22,7 @@ import type {
     ParsedPattern,
     RenderToken,
 } from './types';
+import { UniverError, UniverErrorCode } from '../../common/univer-error';
 import { resolveLocale } from './locale';
 import { parseFormatSection } from './parse-format-section';
 import { tokenize } from './tokenize';
@@ -83,7 +84,7 @@ export function parsePattern(pattern: string): ParsedPattern {
             (part.date || part.general) &&
             (part.int_pattern.length || part.frac_pattern.length || part.scale !== 1 || part.text)
         ) {
-            throw new Error('Illegal format');
+            throw new UniverError(UniverErrorCode.INVALID_NUMBER_FORMAT, 'Illegal format');
         }
         if (part.condition) {
             conditions++;
@@ -92,7 +93,7 @@ export function parsePattern(pattern: string): ParsedPattern {
         if (part.text) {
             // only one text partition is allowed per pattern
             if (textPartition) {
-                throw new Error('Unexpected partition');
+                throw new UniverError(UniverErrorCode.INVALID_NUMBER_FORMAT, 'Unexpected partition');
             }
             textPartition = part;
         }
@@ -108,16 +109,16 @@ export function parsePattern(pattern: string): ParsedPattern {
 
     // No more than 4 sections are allowed.
     if (more) {
-        throw new Error('Unexpected partition');
+        throw new UniverError(UniverErrorCode.INVALID_NUMBER_FORMAT, 'Unexpected partition');
     }
     // Only 2 conditional statements are allowed: "1;2;else;txt".
     if (conditions > 2) {
-        throw new Error('Unexpected condition');
+        throw new UniverError(UniverErrorCode.INVALID_NUMBER_FORMAT, 'Unexpected condition');
     }
     // 3rd part must be text or neutral if it is present.
     const fourthPart = partitions[3];
     if (fourthPart && (fourthPart.int_pattern.length || fourthPart.frac_pattern.length || fourthPart.date)) {
-        throw new Error('Unexpected partition');
+        throw new UniverError(UniverErrorCode.INVALID_NUMBER_FORMAT, 'Unexpected partition');
     }
 
     if (conditional) {

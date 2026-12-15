@@ -15,7 +15,7 @@
  */
 
 import type { ICellData, IRange, ISelection, ISelectionCell, Nullable, ObjectMatrix, Worksheet } from '@univerjs/core';
-import { Direction, getReverseDirection, RANGE_TYPE, Rectangle } from '@univerjs/core';
+import { Direction, getReverseDirection, RANGE_TYPE, Rectangle, UniverError, UniverErrorCode } from '@univerjs/core';
 import { alignToMergedCellsBorders } from '@univerjs/sheets';
 
 export enum MergeType {
@@ -465,7 +465,7 @@ function getEdgeOfRange(startRange: IRange, direction: Direction, worksheet: Wor
             };
             break;
         default:
-            throw new Error('Invalid direction');
+            throw new UniverError(UniverErrorCode.INVALID_RANGE, 'Invalid direction');
     }
 
     return alignToMergedCellsBorders(destRange, worksheet, false);

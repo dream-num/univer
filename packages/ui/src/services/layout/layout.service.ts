@@ -24,6 +24,8 @@ import {
     IUniverInstanceService,
     remove,
     toDisposable,
+    UniverError,
+    UniverErrorCode,
     UniverInstanceType,
     Workbook,
 } from '@univerjs/core';
@@ -119,7 +121,10 @@ export class DesktopLayoutService extends Disposable implements ILayoutService {
 
     registerFocusHandler(type: UniverInstanceType, handler: FocusHandlerFn): IDisposable {
         if (this._focusHandlers.has(type)) {
-            throw new Error(`[DesktopLayoutService]: handler of type ${type} bas been registered!`);
+            throw new UniverError(
+                UniverErrorCode.DUPLICATE_REGISTRATION,
+                `[DesktopLayoutService]: handler of type ${type} bas been registered!`
+            );
         }
 
         this._focusHandlers.set(type, handler);
@@ -132,7 +137,7 @@ export class DesktopLayoutService extends Disposable implements ILayoutService {
             return toDisposable(() => remove(this._contentElements, container));
         }
 
-        throw new Error('[DesktopLayoutService]: content container already registered!');
+        throw new UniverError(UniverErrorCode.DUPLICATE_REGISTRATION, '[DesktopLayoutService]: content container already registered!');
     }
 
     getContentElement(): HTMLElement {
@@ -141,7 +146,7 @@ export class DesktopLayoutService extends Disposable implements ILayoutService {
 
     registerRootContainerElement(container: HTMLElement): IDisposable {
         if (this._rootContainerElement) {
-            throw new Error('[DesktopLayoutService]: root container already registered!');
+            throw new UniverError(UniverErrorCode.DUPLICATE_REGISTRATION, '[DesktopLayoutService]: root container already registered!');
         }
 
         this._rootContainerElement = container;
@@ -159,7 +164,7 @@ export class DesktopLayoutService extends Disposable implements ILayoutService {
             return toDisposable(() => remove(this._allContainers, container));
         }
 
-        throw new Error('[LayoutService]: container already registered!');
+        throw new UniverError(UniverErrorCode.DUPLICATE_REGISTRATION, '[LayoutService]: container already registered!');
     }
 
     checkElementInCurrentContainers(element: HTMLElement): boolean {

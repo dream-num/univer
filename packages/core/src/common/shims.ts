@@ -14,6 +14,8 @@
  * limitations under the License.
  */
 
+import { createUniverError, UniverErrorCode } from './univer-error';
+
 const glob = typeof global !== 'undefined' ? global : typeof self !== 'undefined' ? self : window;
 
 /**
@@ -81,10 +83,14 @@ function installArrayFindLastIndex() {
     if (typeof glob.Array.prototype.findLastIndex !== 'function') {
         glob.Array.prototype.findLastIndex = function findLastIndex(callback: (value: any, index: number, array: any[]) => boolean, thisArg?: any): number {
             if (this == null) {
-                throw new TypeError('Array.prototype.findLastIndex called on null or undefined');
+                throw createUniverError(
+                    TypeError,
+                    UniverErrorCode.INVALID_ARGUMENT,
+                    'Array.prototype.findLastIndex called on null or undefined'
+                );
             }
             if (typeof callback !== 'function') {
-                throw new TypeError('callback must be a function');
+                throw createUniverError(TypeError, UniverErrorCode.INVALID_ARGUMENT, 'callback must be a function');
             }
 
             const len = this.length >>> 0;
@@ -111,7 +117,7 @@ function installStringAt() {
     if (typeof glob.String.prototype.at !== 'function') {
         glob.String.prototype.at = function at(index: number): string | undefined {
             if (this == null) {
-                throw new TypeError('String.prototype.at called on null or undefined');
+                throw createUniverError(TypeError, UniverErrorCode.INVALID_ARGUMENT, 'String.prototype.at called on null or undefined');
             }
             const len = this.length;
             if (index < 0) {

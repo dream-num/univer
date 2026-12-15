@@ -24,7 +24,7 @@ import type {
     SpreadsheetRowHeader,
 } from '@univerjs/engine-render';
 import type { IEditorBridgeServiceVisibleParam, IScrollState, SheetSelectionRenderService } from '@univerjs/sheets-ui';
-import { awaitTime, ICommandService, ILogService } from '@univerjs/core';
+import { awaitTime, ICommandService, ILogService, UniverError, UniverErrorCode } from '@univerjs/core';
 import { DeviceInputEventType, IRenderManagerService } from '@univerjs/engine-render';
 import {
     IEditorBridgeService,
@@ -228,13 +228,13 @@ export class FWorkbookSheetsUIMixin extends FWorkbook implements IFWorkbookSheet
         const renderManagerService = this._injector.get(IRenderManagerService);
         const render = renderManagerService.getRenderUnitById(unitId);
         if (!render) {
-            throw new Error(`Render Unit with unitId ${unitId} not found`);
+            throw new UniverError(UniverErrorCode.RENDERER_NOT_READY, `Render Unit with unitId ${unitId} not found`);
         }
 
         const { components } = render;
         const renderComponent = components.get(viewKey);
         if (!renderComponent) {
-            throw new Error('Render component not found');
+            throw new UniverError(UniverErrorCode.RENDERER_NOT_READY, 'Render component not found');
         }
 
         return renderComponent;

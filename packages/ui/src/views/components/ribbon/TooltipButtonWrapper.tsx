@@ -17,7 +17,14 @@
 import type { Workbook } from '@univerjs/core';
 import type { IDropdownMenuProps, IDropdownProps, ITooltipProps } from '@univerjs/design';
 import type { ButtonHTMLAttributes, ComponentType, ReactNode } from 'react';
-import { FOCUSING_SHEET, IContextService, IUniverInstanceService, UniverInstanceType } from '@univerjs/core';
+import {
+    FOCUSING_SHEET,
+    IContextService,
+    IUniverInstanceService,
+    UniverError,
+    UniverErrorCode,
+    UniverInstanceType,
+} from '@univerjs/core';
 import {
     clsx,
     ConfigContext,
@@ -595,7 +602,7 @@ export function DropdownMenuWrapper({
             const { title, id, commandId, icon } = menuItem.item;
 
             if (!title) {
-                throw new Error('Menu item title is required');
+                throw new UniverError(UniverErrorCode.INVALID_UI_OPTION, 'Menu item title is required');
             }
 
             items.push({
@@ -649,7 +656,7 @@ export function DropdownMenuWrapper({
                 const { title, id, commandId, icon } = menuItem.item;
 
                 if (!title) {
-                    throw new Error('Menu item title is required');
+                    throw new UniverError(UniverErrorCode.INVALID_UI_OPTION, 'Menu item title is required');
                 }
 
                 items.push({

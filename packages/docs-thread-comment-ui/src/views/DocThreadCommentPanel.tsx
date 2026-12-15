@@ -23,6 +23,8 @@ import {
     isInternalEditorID,
     IUniverInstanceService,
     LocaleService,
+    UniverError,
+    UniverErrorCode,
     UniverInstanceType,
     UserManagerService,
 } from '@univerjs/core';
@@ -168,7 +170,7 @@ export const DocThreadCommentPanel = () => {
                     };
                     const success = await commandService.executeCommand(AddDocCommentComment.id, params);
                     if (!success) {
-                        throw new Error('Failed to add document comment.');
+                        throw new UniverError(UniverErrorCode.INVALID_COMMENT, 'Failed to add document comment.');
                     }
                     docCommentService.endAdd();
                     return false;

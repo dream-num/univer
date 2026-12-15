@@ -19,6 +19,7 @@ import type { Observable } from 'rxjs';
 import {
     CellValueType,
     ColorKit,
+    createUniverError,
     DataStreamTreeTokenType,
     Disposable,
     extractPureTextFromCell,
@@ -26,6 +27,8 @@ import {
     Rectangle,
     regexp,
     Tools,
+    UniverError,
+    UniverErrorCode,
 } from '@univerjs/core';
 import { COLOR_BLACK_RGB } from '@univerjs/engine-render';
 import { BehaviorSubject } from 'rxjs';
@@ -153,7 +156,7 @@ export class FilterModel extends Disposable {
 
     getRange(): IRange {
         if (!this._range) {
-            throw new Error('[FilterModel] could not get range before a range is set!');
+            throw new UniverError(UniverErrorCode.INVALID_FILTER, '[FilterModel] could not get range before a range is set!');
         }
 
         return this._range;
@@ -211,7 +214,7 @@ export class FilterModel extends Disposable {
      */
     setCriteria(col: number, criteria: Nullable<IFilterColumn>, reCalc = false): void {
         if (!this._range) {
-            throw new Error('[FilterModel] could not set criteria before a range is set!');
+            throw new UniverError(UniverErrorCode.INVALID_FILTER, '[FilterModel] could not set criteria before a range is set!');
         }
 
         if (!criteria) {
@@ -270,12 +273,15 @@ export class FilterModel extends Disposable {
     private _setCriteriaWithoutReCalc(col: number, criteria: IFilterColumn): void {
         const range = this._range;
         if (!range) {
-            throw new Error('[FilterModel] could not set criteria before a range is set!');
+            throw new UniverError(UniverErrorCode.INVALID_FILTER, '[FilterModel] could not set criteria before a range is set!');
         }
 
         const { startColumn, endColumn } = range;
         if (col > endColumn || col < startColumn) {
-            throw new Error(`[FilterModel] could not set criteria on column ${col} which is out of range!`);
+            throw new UniverError(
+                UniverErrorCode.INVALID_FILTER,
+                `[FilterModel] could not set criteria on column ${col} which is out of range!`
+            );
         }
 
         let filterColumn: FilterColumn;
@@ -383,7 +389,7 @@ export class FilterColumn extends Disposable {
 
     serialize(): IFilterColumn {
         if (!this._criteria) {
-            throw new Error('[FilterColumn]: could not serialize without a filter column!');
+            throw new UniverError(UniverErrorCode.INVALID_FILTER, '[FilterColumn]: could not serialize without a filter column!');
         }
 
         return Tools.deepClone({
@@ -427,15 +433,19 @@ export class FilterColumn extends Disposable {
 
     calc(context: IFilterColumnContext): Readonly<Nullable<Set<number>>> {
         if (!this._filterFn) {
-            throw new Error('[FilterColumn] cannot calculate without a filter fn!');
+            throw new UniverError(UniverErrorCode.INVALID_FILTER, '[FilterColumn] cannot calculate without a filter fn!');
         }
 
         if (!this._range) {
-            throw new Error('[FilterColumn] cannot calculate without a range!');
+            throw new UniverError(UniverErrorCode.INVALID_FILTER, '[FilterColumn] cannot calculate without a range!');
         }
 
         if (typeof this._column !== 'number') {
-            throw new TypeError('[FilterColumn] cannot calculate without a column offset!');
+            throw createUniverError(
+                TypeError,
+                UniverErrorCode.INVALID_FILTER,
+                '[FilterColumn] cannot calculate without a column offset!'
+            );
         }
 
         const column = this._column;
@@ -513,7 +523,7 @@ export function generateFilterFn(column: IFilterColumn): FilterFn | ColorFilterF
         return customFilterFnFactory(column.customFilters);
     }
 
-    throw new Error('[FilterModel]: other types of filters are not supported yet.');
+    throw new UniverError(UniverErrorCode.INVALID_FILTER, '[FilterModel]: other types of filters are not supported yet.');
 }
 
 function filterByValuesFnFactory(values: IFilters): FilterFn {
@@ -554,7 +564,7 @@ function filterByColorsFnFactory(colorFilters: IColorFilters): ColorFilterFn {
         };
     }
 
-    throw new Error('[FilterModel]: color filters are not supported yet.');
+    throw new UniverError(UniverErrorCode.INVALID_FILTER, '[FilterModel]: color filters are not supported yet.');
 }
 
 function customFilterFnFactory(customFilters: ICustomFilters): FilterFn {

@@ -15,7 +15,7 @@
  */
 
 import type { IAccessor, IMutation, Workbook } from '@univerjs/core';
-import { CommandType, IUniverInstanceService, UniverInstanceType } from '@univerjs/core';
+import { CommandType, IUniverInstanceService, UniverError, UniverErrorCode, UniverInstanceType } from '@univerjs/core';
 import { getSheetMutationTarget } from '../commands/utils/target-util';
 
 export interface ISetWorksheetNameMutationParams {
@@ -32,7 +32,7 @@ export const SetWorksheetNameUndoMutationFactory = (
 ): ISetWorksheetNameMutationParams => {
     const target = getSheetMutationTarget(accessor.get(IUniverInstanceService), params);
     if (!target) {
-        throw new Error('[SetWorksheetNameUndoMutationFactory]: worksheet is null error!');
+        throw new UniverError(UniverErrorCode.WORKSHEET_NOT_FOUND, '[SetWorksheetNameUndoMutationFactory]: worksheet is null error!');
     }
 
     const { worksheet } = target;

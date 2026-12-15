@@ -166,7 +166,7 @@ describe('Test LifecycleService', () => {
         lifecycleService.stage = LifecycleStages.Rendered;
         lifecycleService.stage = LifecycleStages.Steady;
 
-        expect(reentrantError?.message).toBe('[LifecycleService]: cannot set new stage when related logic is all handled!');
+        expect(reentrantError).toMatchObject({ code: 1015, docsUrl: 'https://docs.univer.ai/errors/1015' });
         expect(stages).toEqual([
             LifecycleStages.Starting,
             LifecycleStages.Ready,

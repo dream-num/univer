@@ -45,6 +45,8 @@ import {
     TableLayoutType,
     TableTextWrapType,
     Tools,
+    UniverError,
+    UniverErrorCode,
     VerticalAlign,
 } from '@univerjs/core';
 import { Subject } from 'rxjs';
@@ -5242,7 +5244,8 @@ export class DocumentSkeleton extends Skeleton {
                 const pendingPage = protectedPages.pendingPages.get(pageIndex);
                 if (pendingPage == null) {
                     if (!protectedPages.publishedPageIndexes.has(pageIndex)) {
-                        throw new Error(
+                        throw new UniverError(
+                            UniverErrorCode.LAYOUT_FAILED,
                             `Paginated layout Worker completed without publishing page ${pageIndex} after a divergent Main boundary.`
                         );
                     }
@@ -5630,7 +5633,7 @@ export class DocumentSkeleton extends Skeleton {
             }
 
             default: {
-                throw new Error('Invalid page type');
+                throw new UniverError(UniverErrorCode.LAYOUT_FAILED, 'Invalid page type');
             }
         }
 
@@ -5711,7 +5714,7 @@ export class DocumentSkeleton extends Skeleton {
             }
 
             default: {
-                throw new Error('Invalid page type');
+                throw new UniverError(UniverErrorCode.LAYOUT_FAILED, 'Invalid page type');
             }
         }
 
@@ -7222,7 +7225,7 @@ export class DocumentSkeleton extends Skeleton {
             state.pendingHyphenation = null;
         }, (error: unknown) => {
             state.pendingHyphenation = null;
-            state.hyphenationError = error instanceof Error ? error : new Error(String(error));
+            state.hyphenationError = error instanceof Error ? error : new UniverError(UniverErrorCode.LAYOUT_FAILED, String(error));
         });
         return false;
     }
@@ -7365,7 +7368,7 @@ export class DocumentSkeleton extends Skeleton {
         const sectionBreakConfig = state.sectionBreakConfig;
         const curSkeletonPage = getLastPage(ctx.skeleton.pages);
         if (sectionBreakConfig == null || curSkeletonPage == null) {
-            throw new Error('Incremental document layout failed to initialize a section page.');
+            throw new UniverError(UniverErrorCode.LAYOUT_FAILED, 'Incremental document layout failed to initialize a section page.');
         }
 
         const paragraphNode = sectionNode.children[state.paragraphIndex];
@@ -7643,7 +7646,7 @@ export class DocumentSkeleton extends Skeleton {
     ): IIncrementalParagraphCheckpoint {
         const pageIndex = ctx.skeleton.pages.indexOf(currentPage);
         if (pageIndex < 0) {
-            throw new Error('Cannot checkpoint a page outside the active document skeleton.');
+            throw new UniverError(UniverErrorCode.LAYOUT_FAILED, 'Cannot checkpoint a page outside the active document skeleton.');
         }
 
         return {

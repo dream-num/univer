@@ -32,6 +32,8 @@ import {
     SpacingRule,
     TableTextWrapType,
     TabStopAlignment,
+    UniverError,
+    UniverErrorCode,
     WrapStrategy,
 } from '@univerjs/core';
 import type {
@@ -2848,7 +2850,7 @@ function _updateAndPositionTable(
                 break;
             }
             default: {
-                throw new Error(`Unsupported table text wrap type: ${tableSource.textWrap}`);
+                throw new UniverError(UniverErrorCode.LAYOUT_FAILED, `Unsupported table text wrap type: ${tableSource.textWrap}`);
             }
         }
     } else if (tableSource.textWrap === TableTextWrapType.WRAP) {

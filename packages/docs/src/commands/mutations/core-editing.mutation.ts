@@ -38,6 +38,8 @@ import {
     TextXActionType,
     Tools,
     UndoCommandId,
+    UniverError,
+    UniverErrorCode,
     UniverInstanceType,
 } from '@univerjs/core';
 import { getDocumentLayoutPresentation, IRenderManagerService } from '@univerjs/engine-render';
@@ -309,7 +311,7 @@ export const RichTextEditingMutation: IMutation<IRichTextEditingMutationParams, 
         const documentDataModel = univerInstanceService.getUnit<DocumentDataModel>(unitId, UniverInstanceType.UNIVER_DOC);
         const documentViewModel = renderManagerService?.getRenderUnitById(unitId)?.with(DocSkeletonManagerService).getViewModel();
         if (documentDataModel == null) {
-            throw new Error(`DocumentDataModel not found for unitId: ${unitId}`);
+            throw new UniverError(UniverErrorCode.UNIT_UNAVAILABLE, `DocumentDataModel not found for unitId: ${unitId}`);
         }
 
         const docSelectionManagerService = accessor.get(DocSelectionManagerService);

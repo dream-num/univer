@@ -16,6 +16,7 @@
 
 import type { ICustomRange, IDocumentBody } from '../../../types/interfaces/i-document-data';
 import type { BookmarkOrder, BookmarkOrderSegment, IRetainAction, TextXAction } from './action-types';
+import { createUniverError, UniverError, UniverErrorCode } from '../../../common/univer-error';
 import { UpdateDocsAttributeType } from '../../../shared/command-enum';
 import { Tools } from '../../../shared/tools';
 import { CustomRangeType } from '../../../types/interfaces/i-document-data';
@@ -59,7 +60,7 @@ export function getChangedPropertyPaths(before: unknown, after: unknown, path: s
 function validatePropertyPaths(paths: string[][]): void {
     if (!Array.isArray(paths) || paths.some((path) => !Array.isArray(path) || !path.length || path.some((key) =>
         typeof key !== 'string' || ['__proto__', 'prototype', 'constructor'].includes(key)))) {
-        throw new Error('Invalid custom range property paths.');
+        throw new UniverError(UniverErrorCode.INVALID_TEXT_OPERATION, 'Invalid custom range property paths.');
     }
 }
 
@@ -143,7 +144,7 @@ export function transformRangeUpdate(
 
 function decodeBookmarkOrders(entries: BookmarkOrder[], expand = true): string[][] {
     if (!Array.isArray(entries)) {
-        throw new TypeError('Invalid bookmark order table.');
+        throw createUniverError(TypeError, UniverErrorCode.INVALID_TEXT_OPERATION, 'Invalid bookmark order table.');
     }
     const orders: string[][] = [];
     let previousLength: number | undefined;
@@ -151,7 +152,7 @@ function decodeBookmarkOrders(entries: BookmarkOrder[], expand = true): string[]
         const previous = orders[orders.length - 1];
         if (!Array.isArray(entry)) {
             if (previousLength === undefined || !entry || !Array.isArray(entry.segments)) {
-                throw new Error('Invalid bookmark order segments.');
+                throw new UniverError(UniverErrorCode.INVALID_TEXT_OPERATION, 'Invalid bookmark order segments.');
             }
             let copied = 0;
             let inserted = 0;
@@ -165,12 +166,12 @@ function decodeBookmarkOrders(entries: BookmarkOrder[], expand = true): string[]
                     continue;
                 }
                 if (!Array.isArray(segment) || segment.length !== 2) {
-                    throw new Error('Invalid bookmark order segment.');
+                    throw new UniverError(UniverErrorCode.INVALID_TEXT_OPERATION, 'Invalid bookmark order segment.');
                 }
                 const [start, count] = segment;
                 if (!Number.isInteger(start) || !Number.isInteger(count) || start < 0 || count < 1 ||
                     start + count > previousLength || copied + count > previousLength) {
-                    throw new Error('Invalid bookmark order segment bounds.');
+                    throw new UniverError(UniverErrorCode.INVALID_TEXT_OPERATION, 'Invalid bookmark order segment bounds.');
                 }
                 copied += count;
                 if (expand) {
@@ -187,7 +188,7 @@ function decodeBookmarkOrders(entries: BookmarkOrder[], expand = true): string[]
         }
         if (typeof entry[0] !== 'number') {
             if (entry.some((id) => typeof id !== 'string')) {
-                throw new Error('Invalid bookmark order table.');
+                throw new UniverError(UniverErrorCode.INVALID_TEXT_OPERATION, 'Invalid bookmark order table.');
             }
             if (expand) {
                 orders.push(entry as string[]);
@@ -200,7 +201,7 @@ function decodeBookmarkOrders(entries: BookmarkOrder[], expand = true): string[]
             !Number.isInteger(prefixCount) || !Number.isInteger(suffixCount) ||
             prefixCount < 0 || suffixCount < 0 || prefixCount + suffixCount > previousLength ||
             !Array.isArray(inserted) || inserted.some((id) => typeof id !== 'string')) {
-            throw new Error('Invalid bookmark order splice.');
+            throw new UniverError(UniverErrorCode.INVALID_TEXT_OPERATION, 'Invalid bookmark order splice.');
         }
         if (expand) {
             orders.push(previous.slice(0, prefixCount).concat(inserted, previous.slice(previous.length - suffixCount)));
@@ -282,7 +283,7 @@ export function getRangeUpdates(actions: TextXAction[]): IRangeUpdate[] {
             let fallbackOrder: IRangeUpdate['fallbackOrder'];
             if (fallbackOrderIndex !== undefined) {
                 if (!orderTable || !Number.isInteger(fallbackOrderIndex) || fallbackOrderIndex < 0 || fallbackOrderIndex >= orderTable.length) {
-                    throw new Error('Invalid bookmark order reference.');
+                    throw new UniverError(UniverErrorCode.INVALID_TEXT_OPERATION, 'Invalid bookmark order reference.');
                 }
                 fallbackOrder = { table: orderTable, index: fallbackOrderIndex };
             }
@@ -402,19 +403,19 @@ export function validateRangeUpdates(updates: IRangeUpdate[], resultLength: numb
     for (const { rangeId, range, nextRangeId, fallbackNextRangeId, fallbackOrder, propertyPaths, bookmarkOrderPosition } of updates) {
         if (fallbackNextRangeId !== undefined && (range?.rangeType !== CustomRangeType.BOOKMARK || propertyPaths || nextRangeId !== undefined ||
             (fallbackNextRangeId !== null && typeof fallbackNextRangeId !== 'string'))) {
-            throw new Error('Invalid bookmark move anchor.');
+            throw new UniverError(UniverErrorCode.INVALID_TEXT_OPERATION, 'Invalid bookmark move anchor.');
         }
         if (fallbackOrder !== undefined && fallbackNextRangeId === undefined) {
-            throw new Error('Invalid bookmark move anchors.');
+            throw new UniverError(UniverErrorCode.INVALID_TEXT_OPERATION, 'Invalid bookmark move anchors.');
         }
         if (bookmarkOrderPosition !== undefined && (range?.rangeType !== CustomRangeType.BOOKMARK || propertyPaths ||
             nextRangeId !== undefined || !Number.isInteger(bookmarkOrderPosition) || bookmarkOrderPosition < 0 || bookmarkOrderPosition > resultLength)) {
-            throw new Error('Invalid bookmark ordering intent.');
+            throw new UniverError(UniverErrorCode.INVALID_TEXT_OPERATION, 'Invalid bookmark ordering intent.');
         }
         if (propertyPaths !== undefined) {
             validatePropertyPaths(propertyPaths);
             if (!range) {
-                throw new Error('Invalid custom range property paths.');
+                throw new UniverError(UniverErrorCode.INVALID_TEXT_OPERATION, 'Invalid custom range property paths.');
             }
         }
         if (typeof rangeId !== 'string' || !rangeId ||
@@ -422,7 +423,7 @@ export function validateRangeUpdates(updates: IRangeUpdate[], resultLength: numb
             (range !== null && (range == null || typeof range !== 'object' || Array.isArray(range) ||
                 range.rangeId !== rangeId || !Number.isInteger(range.startIndex) || !Number.isInteger(range.endIndex) ||
                 range.startIndex < 0 || range.endIndex < range.startIndex || range.endIndex >= resultLength))) {
-            throw new Error('Invalid custom range identity or bounds.');
+            throw new UniverError(UniverErrorCode.INVALID_TEXT_OPERATION, 'Invalid custom range identity or bounds.');
         }
     }
 }

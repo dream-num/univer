@@ -18,6 +18,7 @@
 // See packages/core/src/shared/numfmt/LICENSE.
 
 import type { FormatToken, ParsedFormatSection, RenderToken } from './types';
+import { createUniverError, UniverErrorCode } from '../../common/univer-error';
 import {
     EPOCH_1317,
     EPOCH_1900,
@@ -146,7 +147,11 @@ function isNumOp(token: FormatToken | undefined, activePattern: NumberPatternNam
 
 function assertNumberChunk(token: INumberChunkToken | null): asserts token is INumberChunkToken {
     if (token === null) {
-        throw new TypeError('Cannot read properties of null (reading \'num\')');
+        throw createUniverError(
+            TypeError,
+            UniverErrorCode.INVALID_NUMBER_FORMAT,
+            'A number token is required for the current format section.'
+        );
     }
 }
 
@@ -234,13 +239,21 @@ export function parseFormatSection(inputTokens: FormatToken[]): ParsedFormatSect
             const pattern = getNumberPattern(part, currentPattern);
             if (pattern.length) {
                 if (!lastNumberChunk) { // need to have a numerator present
-                    throw new SyntaxError('Format pattern is missing a numerator');
+                    throw createUniverError(
+                        SyntaxError,
+                        UniverErrorCode.INVALID_NUMBER_FORMAT,
+                        'Format pattern is missing a numerator'
+                    );
                 }
                 part.fractions = true;
                 // ... we just passed the numerator - correct that item
                 const numerator = pattern.pop();
                 if (numerator === undefined) {
-                    throw new SyntaxError('Format pattern is missing a numerator');
+                    throw createUniverError(
+                        SyntaxError,
+                        UniverErrorCode.INVALID_NUMBER_FORMAT,
+                        'Format pattern is missing a numerator'
+                    );
                 }
                 part.num_pattern.push(numerator);
                 lastNumberChunk.type = 'num';
@@ -260,7 +273,7 @@ export function parseFormatSection(inputTokens: FormatToken[]): ParsedFormatSect
                 part.grouping = true;
             }
             if (currentPattern === 'den') {
-                throw new SyntaxError('Cannot group denominator digits');
+                throw createUniverError(SyntaxError, UniverErrorCode.INVALID_NUMBER_FORMAT, 'Cannot group denominator digits');
             }
             // else we just ignore it!
         } else if (type === TOKEN_SPACE) {
@@ -473,9 +486,9 @@ export function parseFormatSection(inputTokens: FormatToken[]): ParsedFormatSect
         } else if (type === TOKEN_DBNUM || type === TOKEN_NATNUM) {
             // Unsupported upstream numeric modifiers are deliberately ignored.
         } else if (type === TOKEN_ERROR) {
-            throw new SyntaxError(`Illegal character: ${patternSource}`);
+            throw createUniverError(SyntaxError, UniverErrorCode.INVALID_NUMBER_FORMAT, `Illegal character: ${patternSource}`);
         } else {
-            throw new SyntaxError(`Unknown token ${type} in ${patternSource}`);
+            throw createUniverError(SyntaxError, UniverErrorCode.INVALID_NUMBER_FORMAT, `Unknown token ${type} in ${patternSource}`);
         }
 
         // advance parser
@@ -497,7 +510,7 @@ export function parseFormatSection(inputTokens: FormatToken[]): ParsedFormatSect
         (haveSlash && !part.fractions && !part.date) ||
         (part.exponential && ((part.int_pattern.length || part.frac_pattern.length) * part.man_pattern.length) === 0)
     ) {
-        throw new SyntaxError(`Invalid pattern: ${patternSource}`);
+        throw createUniverError(SyntaxError, UniverErrorCode.INVALID_NUMBER_FORMAT, `Invalid pattern: ${patternSource}`);
     }
 
     const intPattern = part.int_pattern.join('');

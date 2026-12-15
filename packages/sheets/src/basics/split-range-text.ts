@@ -15,7 +15,7 @@
  */
 
 import type { ICellData, ICellInterceptor, IDocumentData, IRange, Nullable, Worksheet } from '@univerjs/core';
-import { CellValueType, Range, regexp } from '@univerjs/core';
+import { CellValueType, Range, regexp, UniverError, UniverErrorCode } from '@univerjs/core';
 
 const SPLIT_RANGE_TEXT_INTERCEPTOR_KEY = 'sheets.split-range-text';
 const isSemanticCellInterceptor = (interceptor: ICellInterceptor<unknown, unknown>) => !interceptor.displayOnly;
@@ -187,11 +187,11 @@ export function splitRangeText(sheet: Worksheet, range: IRange, delimiter?: Spli
     const { startColumn, startRow, endColumn, endRow } = sourceRange;
 
     if (startColumn !== endColumn) {
-        throw new Error('The range must be in the same column.');
+        throw new UniverError(UniverErrorCode.INVALID_RANGE, 'The range must be in the same column.');
     }
 
     if ((delimiter && (delimiter & SplitDelimiterEnum.Custom) > 0) && (customDelimiter === undefined || customDelimiter.length !== 1)) {
-        throw new Error('The custom delimiter must a character.');
+        throw new UniverError(UniverErrorCode.INVALID_ARGUMENT, 'The custom delimiter must a character.');
     }
 
     const needAutoDelimiter = delimiter === undefined;

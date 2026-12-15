@@ -68,12 +68,7 @@ export class SheetsThreadCommentPopupService extends Disposable {
             this._activePopup$.next(location);
             return;
         }
-        if (this._lastPopup) {
-            this._lastPopup.dispose();
-        };
-
-        this._activePopup = location;
-        this._activePopup$.next(location);
+        this.hidePopup();
 
         const popupDisposable = this._cellPopupManagerService.showPopup(
             {
@@ -97,7 +92,7 @@ export class SheetsThreadCommentPopupService extends Disposable {
         );
 
         if (!popupDisposable) {
-            throw new Error('[SheetsThreadCommentPopupService]: cannot show popup!');
+            return;
         }
 
         const disposableCollection = new DisposableCollection();
@@ -109,6 +104,8 @@ export class SheetsThreadCommentPopupService extends Disposable {
         });
 
         this._lastPopup = disposableCollection;
+        this._activePopup = location;
+        this._activePopup$.next(location);
     }
 
     hidePopup() {

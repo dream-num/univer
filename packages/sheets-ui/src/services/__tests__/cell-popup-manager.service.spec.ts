@@ -14,17 +14,40 @@
  * limitations under the License.
  */
 
-import type { ICellPopupChange } from '../cell-popup-manager.service';
+import { Injector } from '@univerjs/core';
 import { describe, expect, it, vi } from 'vitest';
+import type { ICellPopupChange } from '../cell-popup-manager.service';
+import { SheetCanvasPopManagerService } from '../canvas-pop-manager.service';
 import { CellPopupManagerService } from '../cell-popup-manager.service';
 
+function createInjector(canvas: { attachPopupToCell: ReturnType<typeof vi.fn> }) {
+    return new Injector([
+        [SheetCanvasPopManagerService, { useValue: canvas }],
+        [CellPopupManagerService],
+    ]);
+}
+
 describe('CellPopupManagerService', () => {
+    it('does not cache an unattached popup and allows the same cell to be retried', () => {
+        const attachPopupToCell = vi.fn().mockReturnValueOnce(null).mockReturnValue({ dispose: vi.fn() });
+        const injector = createInjector({ attachPopupToCell });
+        const service = injector.get(CellPopupManagerService);
+        const location = { unitId: 'book', subUnitId: 'sheet', row: 0, col: 0 };
+        const popup = { componentKey: 'note', priority: 1 };
+        expect(service.showPopup(location, popup)).toBeUndefined();
+        expect(service.getPopups('book', 'sheet', 0, 0, 'horizontal')).toEqual([]);
+        const handle = service.showPopup(location, popup);
+        expect(service.getPopups('book', 'sheet', 0, 0, 'horizontal')).toEqual([popup]);
+        handle?.dispose();
+        injector.dispose();
+    });
+
     it('creates/sorts popups and removes them through returned disposables', () => {
         const popupDisposable = { dispose: vi.fn() };
         const sheetPopupService = {
             attachPopupToCell: vi.fn(() => popupDisposable),
         };
-        const service = new CellPopupManagerService(sheetPopupService as never);
+        const service = createInjector(sheetPopupService).get(CellPopupManagerService);
         const changes: ICellPopupChange[] = [];
         service.change$.subscribe((change) => changes.push(change));
 
@@ -44,11 +67,11 @@ describe('CellPopupManagerService', () => {
         expect(service.getPopups('unit-1', 'sheet-1', 4, 5, 'horizontal').map((p) => p.id)).toEqual(['p-high', 'p-low']);
         expect(changes.at(-1)).toEqual({ ...location, direction: 'horizontal' });
 
-        disposeHigh.dispose();
+        disposeHigh?.dispose();
         expect(service.getPopups('unit-1', 'sheet-1', 4, 5, 'horizontal').map((p) => p.id)).toEqual(['p-low']);
         expect(popupDisposable.dispose).not.toHaveBeenCalled();
 
-        disposeLow.dispose();
+        disposeLow?.dispose();
         expect(service.getPopups('unit-1', 'sheet-1', 4, 5, 'horizontal')).toEqual([]);
         expect(popupDisposable.dispose).toHaveBeenCalledTimes(1);
     });
@@ -57,7 +80,7 @@ describe('CellPopupManagerService', () => {
         const sheetPopupService = {
             attachPopupToCell: vi.fn(() => ({ dispose: vi.fn() })),
         };
-        const service = new CellPopupManagerService(sheetPopupService as never);
+        const service = createInjector(sheetPopupService).get(CellPopupManagerService);
         const location = { unitId: 'unit-1', subUnitId: 'sheet-1', row: 4, col: 5 };
 
         service.showPopup(location, {
@@ -86,7 +109,7 @@ describe('CellPopupManagerService', () => {
                 .mockReturnValueOnce(verticalDisposable)
                 .mockReturnValueOnce(leftDisposable),
         };
-        const service = new CellPopupManagerService(sheetPopupService as never);
+        const service = createInjector(sheetPopupService).get(CellPopupManagerService);
         const changes: ICellPopupChange[] = [];
         service.change$.subscribe((change) => changes.push(change));
 
@@ -141,7 +164,7 @@ describe('CellPopupManagerService', () => {
                 .mockReturnValueOnce(disposables[0])
                 .mockReturnValueOnce(disposables[1]),
         };
-        const service = new CellPopupManagerService(sheetPopupService as never);
+        const service = createInjector(sheetPopupService).get(CellPopupManagerService);
 
         service.showPopup({ unitId: 'unit-3', subUnitId: 'sheet-a', row: 1, col: 1 }, {
             id: 'a',

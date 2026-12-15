@@ -28,7 +28,7 @@ import type {
     IDocumentLayoutProgress,
     IDocumentLayoutProtectedRange,
 } from '@univerjs/engine-render';
-import { Disposable } from '@univerjs/core';
+import { Disposable, UniverError, UniverErrorCode } from '@univerjs/core';
 import { DocLayoutSessionStatus } from '@univerjs/docs';
 
 const FOREGROUND_BUDGET_MS = 8;
@@ -819,7 +819,7 @@ export class DocLayoutCoordinatorService extends Disposable {
             return true;
         }
         if (startResult?.status !== DocLayoutSessionStatus.ACCEPTED) {
-            throw new Error('The document layout Worker could not start a synchronized session.');
+            throw new UniverError(UniverErrorCode.LAYOUT_WORKER, 'The document layout Worker could not start a synchronized session.');
         }
 
         this._assertWorkerResultIdentity(scheduledLayout, startResult.step);
@@ -893,10 +893,16 @@ export class DocLayoutCoordinatorService extends Disposable {
         phase: 'backlog' | 'step'
     ): void {
         if (result.modelRevision !== scheduledLayout.modelRevision) {
-            throw new Error(`The document layout Worker returned a stale ${phase} model revision.`);
+            throw new UniverError(
+                UniverErrorCode.LAYOUT_WORKER,
+                `The document layout Worker returned a stale ${phase} model revision.`
+            );
         }
         if (result.metricsRevision !== scheduledLayout.metricsRevision) {
-            throw new Error(`The document layout Worker returned stale ${phase} Custom Block metrics.`);
+            throw new UniverError(
+                UniverErrorCode.LAYOUT_WORKER,
+                `The document layout Worker returned stale ${phase} Custom Block metrics.`
+            );
         }
     }
 
@@ -987,7 +993,7 @@ export class DocLayoutCoordinatorService extends Disposable {
 
     private _getWorkerGeneration(scheduledLayout: IScheduledWorkerLayout): number {
         if (scheduledLayout.generation == null) {
-            throw new Error('The document layout Worker session has not started.');
+            throw new UniverError(UniverErrorCode.LAYOUT_WORKER, 'The document layout Worker session has not started.');
         }
         return scheduledLayout.generation;
     }
@@ -1003,7 +1009,7 @@ export class DocLayoutCoordinatorService extends Disposable {
             result.viewportEpoch !== scheduledLayout.viewportEpoch ||
             (scheduledLayout.generation != null && result.progress.generation !== scheduledLayout.generation)
         ) {
-            throw new Error('The document layout Worker returned a stale publication identity.');
+            throw new UniverError(UniverErrorCode.LAYOUT_WORKER, 'The document layout Worker returned a stale publication identity.');
         }
     }
 

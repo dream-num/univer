@@ -17,7 +17,16 @@
 import type { Dependency } from '@univerjs/core';
 import type { IMessageProtocol } from '@univerjs/rpc';
 import type { ChildProcess, Serializable } from 'node:child_process';
-import { IConfigService, ILogService, Inject, Injector, merge, Plugin } from '@univerjs/core';
+import {
+    IConfigService,
+    ILogService,
+    Inject,
+    Injector,
+    merge,
+    Plugin,
+    UniverError,
+    UniverErrorCode,
+} from '@univerjs/core';
 import {
     ChannelService,
     DataSyncPrimaryController,
@@ -57,7 +66,10 @@ export class UniverRPCNodeMainPlugin extends Plugin {
     override onStarting(): void {
         const { workerSrc } = this._config;
         if (!workerSrc) {
-            throw new Error('[UniverRPCNodeMainPlugin] workerSrc is required for UniverRPCNodeMainPlugin');
+            throw new UniverError(
+                UniverErrorCode.PLUGIN_OPTION_REQUIRED,
+                '[UniverRPCNodeMainPlugin] workerSrc is required for UniverRPCNodeMainPlugin'
+            );
         }
 
         const [messageProtocol, child] = createNodeMessagePortOnMain(this._injector, workerSrc);

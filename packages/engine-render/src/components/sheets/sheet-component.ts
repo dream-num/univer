@@ -106,6 +106,19 @@ export abstract class SheetComponent extends RenderComponent<SpreadsheetSkeleton
 }
 
 export abstract class SpreadsheetHeader extends SheetComponent {
+    // Headers participate in hit testing but have no cell document, cell rectangle or selection of their own.
+    override getDocuments(): null {
+        return null;
+    }
+
+    override getNoMergeCellPositionByIndex(_rowIndex: number, _columnIndex: number): null {
+        return null;
+    }
+
+    override getSelectionBounding(_startRow: number, _startColumn: number, _endRow: number, _endColumn: number): null {
+        return null;
+    }
+
     protected override _draw(ctx: UniverRenderingContext, bounds?: IViewportInfo): void {
         this.draw(ctx, bounds);
     }

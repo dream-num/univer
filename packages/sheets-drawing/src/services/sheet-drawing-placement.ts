@@ -17,7 +17,7 @@
 import type { IGroupBaseBound, ITransformState } from '@univerjs/core';
 import type { SpreadsheetSkeleton } from '@univerjs/engine-render';
 import type { ICellOverGridPosition } from '@univerjs/sheets';
-import { DrawingTypeEnum } from '@univerjs/core';
+import { createUniverError, DrawingTypeEnum, UniverError, UniverErrorCode } from '@univerjs/core';
 import { getGroupState, getTransformBoundingBox, precisionTo } from '@univerjs/engine-render';
 import { convertPositionSheetOverGridToAbsolute } from '@univerjs/sheets';
 import type {
@@ -387,7 +387,7 @@ function resolveSheetDrawingPlacement(
     }
 
     if (!skeleton) {
-        throw new Error('SHEET_DRAWING_PLACEMENT_SKELETON_REQUIRED');
+        throw new UniverError(UniverErrorCode.RENDERER_NOT_READY, 'SHEET_DRAWING_PLACEMENT_SKELETON_REQUIRED');
     }
 
     if (placement.kind === SheetDrawingAnchorType.Position) {
@@ -508,7 +508,7 @@ function normalizePlacement(
         };
     }
     if (!skeleton) {
-        throw new Error('SHEET_DRAWING_PLACEMENT_SKELETON_REQUIRED');
+        throw new UniverError(UniverErrorCode.RENDERER_NOT_READY, 'SHEET_DRAWING_PLACEMENT_SKELETON_REQUIRED');
     }
 
     const sheetTransform = transformToDrawingPosition(input.bounds, skeleton);
@@ -528,7 +528,7 @@ function normalizePlacement(
         };
     }
 
-    throw new Error(PLACEMENT_ERROR.KIND_INVALID);
+    throw new UniverError(UniverErrorCode.INVALID_DRAWING, PLACEMENT_ERROR.KIND_INVALID);
 }
 
 function withExistingTransform(
@@ -617,6 +617,15 @@ function assertValidPlacement(failure: ISheetDrawingPlacementFailure | undefined
 }
 
 function createPlacementError(failure: ISheetDrawingPlacementFailure): Error {
-    const error = failure.reason === PLACEMENT_ERROR.POSITION_INVALID ? new TypeError(failure.reason) : new Error(failure.reason);
+    const error = failure.reason === PLACEMENT_ERROR.POSITION_INVALID
+        ? createUniverError(
+            TypeError,
+            UniverErrorCode.INVALID_DRAWING,
+            failure.reason
+        )
+        : new UniverError(
+            UniverErrorCode.INVALID_DRAWING,
+            failure.reason
+        );
     return Object.assign(error, failure.details);
 }

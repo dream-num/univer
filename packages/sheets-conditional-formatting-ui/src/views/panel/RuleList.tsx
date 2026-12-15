@@ -28,6 +28,8 @@ import {
     IUniverInstanceService,
     LocaleService,
     Rectangle,
+    UniverError,
+    UniverErrorCode,
     UniverInstanceType,
 } from '@univerjs/core';
 import { Checkbox, clsx, DraggableList, Select, Tooltip } from '@univerjs/design';
@@ -162,7 +164,7 @@ export function RuleList(props: IRuleListProps) {
         const unitId = univerInstanceService.getCurrentUnitOfType<Workbook>(UniverInstanceType.UNIVER_SHEET)!.getUnitId();
         const subUnitId = univerInstanceService.getCurrentUnitOfType<Workbook>(UniverInstanceType.UNIVER_SHEET)!.getActiveSheet()?.getSheetId();
         if (!unitId || !subUnitId) {
-            throw new Error('No active sheet found');
+            throw new UniverError(UniverErrorCode.WORKSHEET_NOT_FOUND, 'No active sheet found');
         }
         commandService.executeCommand(DeleteCfCommand.id, { unitId, subUnitId, cfId: rule.cfId } as IDeleteCfCommandParams);
     };
@@ -177,7 +179,7 @@ export function RuleList(props: IRuleListProps) {
         const unitId = univerInstanceService.getCurrentUnitOfType<Workbook>(UniverInstanceType.UNIVER_SHEET)!.getUnitId();
         const subUnitId = univerInstanceService.getCurrentUnitOfType<Workbook>(UniverInstanceType.UNIVER_SHEET)!.getActiveSheet()?.getSheetId();
         if (!unitId || !subUnitId) {
-            throw new Error('No active sheet found');
+            throw new UniverError(UniverErrorCode.WORKSHEET_NOT_FOUND, 'No active sheet found');
         }
 
         const getSaveIndex = (index: number) => {

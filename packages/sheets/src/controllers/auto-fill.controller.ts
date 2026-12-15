@@ -24,6 +24,8 @@ import {
     ObjectMatrix,
     Rectangle,
     Tools,
+    UniverError,
+    UniverErrorCode,
     UniverInstanceType,
 } from '@univerjs/core';
 import type {
@@ -110,7 +112,10 @@ export class AutoFillController extends Disposable {
         const worksheet = this._univerInstanceService.getUnit<Workbook>(unitId)?.getSheetBySheetId(subUnitId);
 
         if (!worksheet) {
-            throw new Error(`Worksheet not found for unitId: ${unitId}, subUnitId: ${subUnitId}`);
+            throw new UniverError(
+                UniverErrorCode.WORKSHEET_NOT_FOUND,
+                `Worksheet not found for unitId: ${unitId}, subUnitId: ${subUnitId}`
+            );
         }
 
         const currentCellDatas = worksheet.getCellMatrix();
@@ -252,7 +257,7 @@ export class AutoFillController extends Disposable {
         const worksheet = this._univerInstanceService.getUnit<Workbook>(unitId)?.getSheetBySheetId(subUnitId);
 
         if (!worksheet) {
-            throw new Error('No worksheet found');
+            throw new UniverError(UniverErrorCode.WORKSHEET_NOT_FOUND, 'No worksheet found');
         }
 
         const currentCellDatas = worksheet.getCellMatrix();
@@ -328,7 +333,7 @@ export class AutoFillController extends Disposable {
         const worksheet = this._univerInstanceService.getUnit<Workbook>(unitId)?.getSheetBySheetId(subUnitId);
 
         if (!worksheet) {
-            throw new Error('No active sheet found');
+            throw new UniverError(UniverErrorCode.WORKSHEET_NOT_FOUND, 'No active sheet found');
         }
 
         const applyMergeRanges = [];

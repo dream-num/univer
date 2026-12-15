@@ -59,6 +59,7 @@ export type { ISequenceExecuteResult } from './common/sequence';
 export { SerialTaskQueue } from './common/serial-task-queue';
 export { mergeSets } from './common/set';
 export { UnitModel, UniverInstanceType } from './common/unit';
+export { createUniverError, UniverError, UniverErrorBase, UniverErrorCode } from './common/univer-error';
 export { isSafeUrl, normalizeUrl, resolveWithBasePath } from './common/url';
 export * from './docs';
 export {

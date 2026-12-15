@@ -15,7 +15,7 @@
  */
 
 import type { IUnitRange } from '@univerjs/core';
-import { Tools } from '@univerjs/core';
+import { Tools, UniverError, UniverErrorCode } from '@univerjs/core';
 import type {
     CalcNodeIndex,
     CellId,
@@ -329,7 +329,7 @@ export class DependencyEngine {
         const decoded = this._tryDecodeFeatureCalculationId(id);
 
         if (decoded === undefined) {
-            throw new Error(`Invalid feature calculation id: ${String(id)}`);
+            throw new UniverError(UniverErrorCode.FORMULA_CALCULATION, `Invalid feature calculation id: ${String(id)}`);
         }
 
         return decoded;
@@ -349,7 +349,7 @@ export class DependencyEngine {
         const decoded = this._tryDecodeOtherFormulaId(id);
 
         if (decoded === undefined) {
-            throw new Error(`Invalid other formula id: ${String(id)}`);
+            throw new UniverError(UniverErrorCode.FORMULA_CALCULATION, `Invalid other formula id: ${String(id)}`);
         }
 
         return decoded;
@@ -2182,7 +2182,7 @@ export class DependencyEngine {
             }
 
             default:
-                throw new Error(`Unknown CalcNodeType: ${type}`);
+                throw new UniverError(UniverErrorCode.FORMULA_CALCULATION, `Unknown CalcNodeType: ${type}`);
         }
 
         return nodeIndex;
@@ -2242,7 +2242,7 @@ export class DependencyEngine {
             const ref = nodeRefs[i];
 
             if (ref.type === CalcNodeType.OtherFormula) {
-                throw new Error('OtherFormula cannot be used as a dependency');
+                throw new UniverError(UniverErrorCode.FORMULA_CALCULATION, 'OtherFormula cannot be used as a dependency');
             }
 
             const idx = this._getOrCreateNodeIndex(ref);

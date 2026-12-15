@@ -15,13 +15,22 @@
  */
 
 import type { IAccessor, IColumnData, IMutation, IObjectArrayPrimitiveType, IRowData, Workbook, Worksheet } from '@univerjs/core';
+import {
+    CommandType,
+    concatMatrixArray,
+    IUniverInstanceService,
+    sliceMatrixArray,
+    spliceArray,
+    UniverError,
+    UniverErrorCode,
+    UniverInstanceType,
+} from '@univerjs/core';
 import type {
     IInsertColMutationParams,
     IInsertRowMutationParams,
     IRemoveColMutationParams,
     IRemoveRowsMutationParams,
 } from '../../basics/interfaces/mutation-interface';
-import { CommandType, concatMatrixArray, IUniverInstanceService, sliceMatrixArray, spliceArray, UniverInstanceType } from '@univerjs/core';
 
 export const RemoveRowsUndoMutationFactory = (
     params: IRemoveRowsMutationParams,
@@ -54,7 +63,7 @@ export const RemoveRowMutation: IMutation<IRemoveRowsMutationParams> = {
         const universheet = univerInstanceService.getUnit<Workbook>(params.unitId, UniverInstanceType.UNIVER_SHEET);
 
         if (universheet == null) {
-            throw new Error('universheet is null error!');
+            throw new UniverError(UniverErrorCode.UNIT_UNAVAILABLE, 'universheet is null error!');
         }
 
         const worksheet = universheet.getSheetBySheetId(params.subUnitId);
@@ -91,13 +100,13 @@ export const RemoveColMutationFactory = (
     const universheet = univerInstanceService.getUnit<Workbook>(params.unitId, UniverInstanceType.UNIVER_SHEET);
 
     if (universheet == null) {
-        throw new Error('universheet is null error!');
+        throw new UniverError(UniverErrorCode.UNIT_UNAVAILABLE, 'universheet is null error!');
     }
 
     const worksheet = universheet.getSheetBySheetId(params.subUnitId);
 
     if (worksheet == null) {
-        throw new Error('worksheet is null error!');
+        throw new UniverError(UniverErrorCode.WORKSHEET_NOT_FOUND, 'worksheet is null error!');
     }
 
     const manager = worksheet.getColumnManager();
@@ -127,7 +136,7 @@ export const RemoveColMutation: IMutation<IRemoveColMutationParams> = {
         const universheet = univerInstanceService.getUnit<Workbook>(params.unitId, UniverInstanceType.UNIVER_SHEET);
 
         if (universheet == null) {
-            throw new Error('universheet is null error!');
+            throw new UniverError(UniverErrorCode.UNIT_UNAVAILABLE, 'universheet is null error!');
         }
 
         const worksheet = universheet.getSheetBySheetId(params.subUnitId);

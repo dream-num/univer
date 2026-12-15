@@ -32,6 +32,8 @@ import {
     remove,
     ThemeService,
     toDisposable,
+    UniverError,
+    UniverErrorCode,
     UniverInstanceType,
 } from '@univerjs/core';
 import { merge, Subject } from 'rxjs';
@@ -209,7 +211,10 @@ export class RenderManagerService extends Disposable implements IRenderManagerSe
         if (renderId !== unitId && (
             !this.getRenderUnitById(unitId) || this._univerInstanceService.getUnit(renderId) || this._renderMap.has(renderId)
         )) {
-            throw new Error('A secondary renderer requires an existing primary renderer and a unique render ID.');
+            throw new UniverError(
+                UniverErrorCode.RENDERER_NOT_READY,
+                'A secondary renderer requires an existing primary renderer and a unique render ID.'
+            );
         }
         const parentInjector = createUnitOptions?.renderParentInjector ?? this._injector;
         const engine = parentInjector.createInstance(Engine, renderId, undefined);

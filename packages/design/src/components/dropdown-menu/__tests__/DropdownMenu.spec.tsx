@@ -115,22 +115,27 @@ describe('DropdownMenu', () => {
         expect(onRadioSelect).toHaveBeenCalledWith('b');
     });
 
-    it('should throw when radio option misses value', () => {
-        const badItems = [
-            {
-                type: 'radio' as const,
-                value: 'a',
-                options: [{ label: 'Missing Value' }],
-            },
-        ];
-
-        expect(() =>
-            render(
-                <DropdownMenu open items={badItems}>
+    it('keeps valid radio options usable when another option has no value', () => {
+        const select = vi.fn();
+        const host = document.createElement('div');
+        render(
+            <ConfigProvider mountContainer={host}>
+                <DropdownMenu
+                    open
+                    items={[{
+                        type: 'radio',
+                        value: 'a',
+                        onSelect: select,
+                        options: [{ label: 'Missing Value' }, { label: 'Available', value: 'b' }],
+                    }]}
+                >
                     <button type="button">Trigger</button>
                 </DropdownMenu>
-            )
-        ).toThrow('[DropdownMenu]: `value` is required');
+            </ConfigProvider>
+        );
+        expect(within(host).queryByText('Missing Value')).toBeNull();
+        fireEvent.click(within(host).getByText('Available'));
+        expect(select).toHaveBeenCalledWith('b');
     });
 
     it('uses logical RTL-safe classes for checkbox, radio, sub-trigger and shortcut primitives', () => {

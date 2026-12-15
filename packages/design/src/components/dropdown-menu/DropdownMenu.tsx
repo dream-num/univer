@@ -148,7 +148,7 @@ export function DropdownMenu(props: IDropdownMenuProps) {
                             }
                         } else {
                             if (option.value === undefined) {
-                                throw new Error('[DropdownMenu]: `value` is required');
+                                return null;
                             }
                             return (
                                 <DropdownMenuRadioItem

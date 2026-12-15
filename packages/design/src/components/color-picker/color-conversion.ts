@@ -143,9 +143,11 @@ export const isLightColor = (hex: string): boolean => {
     return (r * 299 + g * 587 + b * 114) / 1000 > 175;
 };
 
-export const parseRgba = (rgba: string): [number, number, number, number] => {
+export const parseRgba = (rgba: string): [number, number, number, number] | null => {
     const match = rgba.match(/rgba?\((\d+),\s*(\d+),\s*(\d+)(?:,\s*(\d*\.?\d+))?\)/);
-    if (!match) throw new Error('Invalid RGBA string');
+    if (!match) {
+        return null;
+    }
     return [
         Number.parseInt(match[1], 10),
         Number.parseInt(match[2], 10),

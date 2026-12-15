@@ -24,12 +24,13 @@ import {
     Inject,
     RANGE_TYPE,
     ThemeService,
+    UniverError,
+    UniverErrorCode,
 } from '@univerjs/core';
 import { CURSOR_TYPE, Rect } from '@univerjs/engine-render';
 import { SetSelectionsOperation, SheetsSelectionsService } from '@univerjs/sheets';
 import { ContextMenuPosition, IContextMenuService } from '@univerjs/ui';
 import { Subscription } from 'rxjs';
-
 import { SHEET_COMPONENT_HEADER_LAYER_INDEX, SHEET_VIEW_KEY } from '../../common/keys';
 import { HEADER_MENU_SHAPE_TYPE, HeaderMenuShape } from '../../menu/header-menu-shape';
 import { SheetSkeletonManagerService } from '../../services/sheet-skeleton-manager.service';
@@ -250,7 +251,7 @@ export class HeaderMenuRenderController extends Disposable implements IRenderMod
         const workbook = this._context.unit;
         const worksheet = workbook.getActiveSheet();
         if (!worksheet) {
-            throw new Error('No active worksheet');
+            throw new UniverError(UniverErrorCode.WORKSHEET_NOT_FOUND, 'No active worksheet');
         }
 
         return {

@@ -16,7 +16,7 @@
 
 import type { IRange, Nullable, Workbook } from '@univerjs/core';
 import type { IFindComplete, IFindMatch, IFindReplaceState } from '@univerjs/find-replace';
-import { Disposable, Inject, Injector, IUniverInstanceService } from '@univerjs/core';
+import { Disposable, Inject, Injector, IUniverInstanceService, UniverError, UniverErrorCode } from '@univerjs/core';
 import { createInitFindReplaceState, FindBy, FindReplaceModel, FindReplaceState, IFindReplaceService } from '@univerjs/find-replace';
 import { FRange } from '@univerjs/sheets/facade';
 import { filter, firstValueFrom } from 'rxjs';
@@ -411,7 +411,7 @@ export class FTextFinder extends Disposable implements IFTextFinder {
 
     getCurrentMatch(): Nullable<FRange> {
         if (!this._state.findCompleted || !this._complete) {
-            throw new Error('Find operation is not completed.');
+            throw new UniverError(UniverErrorCode.SELECTION_REQUIRED, 'Find operation is not completed.');
         }
         const match = this._model?.currentMatch$.value;
         if (!match) {

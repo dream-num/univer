@@ -14,6 +14,7 @@
  * limitations under the License.
  */
 
+import { UniverError, UniverErrorCode } from '@univerjs/core';
 import type { CellId, IDecodedCell } from './types';
 
 /**
@@ -72,7 +73,7 @@ export class CellCodec {
         const identity = this._sheetIdByKey[sheetKey];
 
         if (!identity) {
-            throw new Error(`Unknown sheet key: ${sheetKey}`);
+            throw new UniverError(UniverErrorCode.WORKSHEET_NOT_FOUND, `Unknown sheet key: ${sheetKey}`);
         }
 
         return identity;

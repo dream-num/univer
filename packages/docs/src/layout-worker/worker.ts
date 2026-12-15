@@ -17,7 +17,14 @@
 import type { ICustomRangeForInterceptor, IDisposable } from '@univerjs/core';
 import type { IDocsCustomBlockRenderViewport, IDocumentLayoutPageRange } from '@univerjs/engine-render';
 import type { IMessageProtocol } from '@univerjs/rpc';
-import { DocumentDataModel, LocaleService, requestImmediateMacroTask, Tools } from '@univerjs/core';
+import {
+    DocumentDataModel,
+    LocaleService,
+    requestImmediateMacroTask,
+    Tools,
+    UniverError,
+    UniverErrorCode,
+} from '@univerjs/core';
 import {
     DocumentLayoutSession,
     FontCache,
@@ -161,7 +168,10 @@ export class DocsLayoutWorkerRuntime implements IDocsLayoutWorkerRuntime {
 
     async createSession(request: IDocLayoutCreateSessionRequest): Promise<void> {
         if (typeof OffscreenCanvas === 'undefined') {
-            throw new Error('Document layout Worker requires OffscreenCanvas text measurement support.');
+            throw new UniverError(
+                UniverErrorCode.LAYOUT_WORKER,
+                'Document layout Worker requires OffscreenCanvas text measurement support.'
+            );
         }
 
         const currentSession = this._sessions.get(request.unitId);
@@ -468,7 +478,7 @@ export class DocsLayoutWorkerRuntime implements IDocsLayoutWorkerRuntime {
     private _getSession(unitId: string): IDocsLayoutWorkerSession {
         const session = this._sessions.get(unitId);
         if (session == null) {
-            throw new Error(`Document layout Worker session not found for unit "${unitId}".`);
+            throw new UniverError(UniverErrorCode.LAYOUT_WORKER, `Document layout Worker session not found for unit "${unitId}".`);
         }
         return session;
     }
@@ -479,13 +489,16 @@ export class DocsLayoutWorkerRuntime implements IDocsLayoutWorkerRuntime {
     ): IDocsLayoutWorkerMount {
         const mount = session.layoutSessions.get(request.mountId);
         if (mount == null) {
-            throw new Error(`Document layout Worker mount not found: "${request.mountId}".`);
+            throw new UniverError(UniverErrorCode.LAYOUT_WORKER, `Document layout Worker mount not found: "${request.mountId}".`);
         }
         if (
             mount.mountEpoch !== request.mountEpoch ||
             mount.viewportEpoch !== request.viewportEpoch
         ) {
-            throw new Error(`Document layout Worker rejected a stale mount publication: "${request.mountId}".`);
+            throw new UniverError(
+                UniverErrorCode.LAYOUT_WORKER,
+                `Document layout Worker rejected a stale mount publication: "${request.mountId}".`
+            );
         }
         return mount;
     }

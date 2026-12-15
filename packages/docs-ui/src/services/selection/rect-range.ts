@@ -16,9 +16,17 @@
 
 import type { Nullable } from '@univerjs/core';
 import type { Documents, DocumentSkeleton, INodePosition, IPoint, ITextSelectionStyle, Scene } from '@univerjs/engine-render';
-import type { IDocRange } from './range-interface';
-import { COLORS, DOC_RANGE_TYPE, generateRandomId, RANGE_DIRECTION, Rectangle } from '@univerjs/core';
+import {
+    COLORS,
+    DOC_RANGE_TYPE,
+    generateRandomId,
+    RANGE_DIRECTION,
+    Rectangle,
+    UniverError,
+    UniverErrorCode,
+} from '@univerjs/core';
 import { getColor, NORMAL_TEXT_SELECTION_PLUGIN_STYLE, RegularPolygon } from '@univerjs/engine-render';
+import type { IDocRange } from './range-interface';
 import { compareNodePositionInTable, NodePositionConvertToRectRange } from './convert-rect-range';
 import { TEXT_RANGE_LAYER_INDEX } from './text-range';
 
@@ -140,7 +148,7 @@ export class RectRange implements IDocRange {
         const table = viewModel.getSnapshot().tableSource?.[this._tableId];
         const { _startCol, _endCol } = this;
         if (table == null) {
-            throw new Error('Table is not found.');
+            throw new UniverError(UniverErrorCode.DOCUMENT_TABLE, 'Table is not found.');
         }
 
         const { tableColumns } = table;
@@ -153,7 +161,7 @@ export class RectRange implements IDocRange {
         const table = viewModel.getSnapshot().tableSource?.[this._tableId];
         const { _startRow, _endRow } = this;
         if (table == null) {
-            throw new Error('Table is not found.');
+            throw new UniverError(UniverErrorCode.DOCUMENT_TABLE, 'Table is not found.');
         }
 
         const { tableRows } = table;

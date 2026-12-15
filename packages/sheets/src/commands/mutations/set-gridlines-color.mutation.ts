@@ -15,7 +15,7 @@
  */
 
 import type { IAccessor, IMutation, Workbook } from '@univerjs/core';
-import { CommandType, IUniverInstanceService, UniverInstanceType } from '@univerjs/core';
+import { CommandType, IUniverInstanceService, UniverError, UniverErrorCode, UniverInstanceType } from '@univerjs/core';
 import { getSheetCommandTarget } from '../commands/utils/target-util';
 
 export interface ISetGridlinesColorMutationParams {
@@ -29,7 +29,7 @@ export const SetGridlinesColorUndoMutationFactory = (accessor: IAccessor, params
     const universheet = univerInstanceService.getUnit<Workbook>(params.unitId, UniverInstanceType.UNIVER_SHEET);
 
     if (universheet == null) {
-        throw new Error('universheet is null error!');
+        throw new UniverError(UniverErrorCode.UNIT_UNAVAILABLE, 'universheet is null error!');
     }
 
     return {

@@ -15,11 +15,7 @@
  */
 
 import type { IRange, IRangeWithCoord, Worksheet } from '@univerjs/core';
-import {
-    HorizontalAlign,
-    RANGE_TYPE,
-    VerticalAlign,
-} from '@univerjs/core';
+import { HorizontalAlign, RANGE_TYPE, UniverError, UniverErrorCode, VerticalAlign } from '@univerjs/core';
 
 export type FDefaultAlignment = 'general';
 /** Horizontal alignment accepted by the Facade API. `normal` means right alignment. */
@@ -40,7 +36,7 @@ export function transformFacadeHorizontalAlignment(value: FHorizontalAlignment):
         case 'normal':
             return HorizontalAlign.RIGHT;
         default:
-            throw new Error(`Invalid horizontal alignment: ${value}`);
+            throw new UniverError(UniverErrorCode.INVALID_STYLE, `Invalid horizontal alignment: ${value}`);
     }
 }
 
@@ -76,7 +72,7 @@ export function transformFacadeVerticalAlignment(value: FVerticalAlignment): Ver
         case 'bottom':
             return VerticalAlign.BOTTOM;
         default:
-            throw new Error(`Invalid vertical alignment: ${value}`);
+            throw new UniverError(UniverErrorCode.INVALID_STYLE, `Invalid vertical alignment: ${value}`);
     }
 }
 

@@ -24,6 +24,7 @@ import type {
     FormatSection,
     ParsedFormatSection,
 } from './types';
+import { createUniverError, UniverErrorCode } from '../../common/univer-error';
 import {
     u_DAY,
     u_HOUR,
@@ -115,7 +116,7 @@ export function info(
 ): FormatInfo {
     const [partPositive, partNegative] = partitions;
     if (!partPositive) {
-        throw new TypeError('Cannot read properties of undefined (reading \'frac_max\')');
+        throw createUniverError(TypeError, UniverErrorCode.INVALID_NUMBER_FORMAT, 'A positive number format section is required.');
     }
 
     const positive = isParsedSection(partPositive) ? partPositive : undefined;
@@ -225,7 +226,7 @@ export function info(
 export function dateInfo(partitions: Array<FormatSection | undefined>): FormatDateInfo {
     const [partPositive] = partitions;
     if (!partPositive) {
-        throw new TypeError('Cannot read properties of undefined (reading \'date\')');
+        throw createUniverError(TypeError, UniverErrorCode.INVALID_NUMBER_FORMAT, 'A positive number format section is required.');
     }
     const positive = isParsedSection(partPositive) ? partPositive : undefined;
     const date = positive?.date ?? 0;

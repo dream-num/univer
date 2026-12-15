@@ -15,7 +15,19 @@
  */
 
 import type { IDocumentBody, Injector, IParagraph, IParagraphStyle } from '@univerjs/core';
-import { getParagraphContentStartOffset, ICommandService, IPermissionService, PresetListType, regexp, resolveDocumentParagraphBullet, RESTORE_INSERTED_PARAGRAPH_IDS, UpdateDocsAttributeType } from '@univerjs/core';
+import {
+    createUniverError,
+    getParagraphContentStartOffset,
+    ICommandService,
+    IPermissionService,
+    PresetListType,
+    regexp,
+    resolveDocumentParagraphBullet,
+    RESTORE_INSERTED_PARAGRAPH_IDS,
+    UniverError,
+    UniverErrorCode,
+    UpdateDocsAttributeType,
+} from '@univerjs/core';
 import { FBaseInitialable } from '@univerjs/core/facade';
 import { getDocumentParagraphParentPermissionObjectIds, getDocumentParagraphPermissionObjectId, UpdateDocumentParagraphStyleCommand } from '@univerjs/docs';
 import type { FDocument } from './f-document';
@@ -148,11 +160,11 @@ export class FDocumentParagraph extends FBaseInitialable {
             .filter(({ paragraph }) => paragraph.paragraphId === this._paragraphId);
 
         if (matches.length === 0) {
-            throw new Error(`Document paragraph with id ${this._paragraphId} not found`);
+            throw new UniverError(UniverErrorCode.STALE_TEXT_HANDLE, `Document paragraph with id ${this._paragraphId} not found`);
         }
 
         if (matches.length > 1) {
-            throw new Error(`Multiple document paragraphs with id ${this._paragraphId} found`);
+            throw new UniverError(UniverErrorCode.STALE_TEXT_HANDLE, `Multiple document paragraphs with id ${this._paragraphId} found`);
         }
 
         const { paragraph, paragraphIndex } = matches[0];
@@ -224,7 +236,7 @@ export class FDocumentParagraph extends FBaseInitialable {
     findText(text: string, options: IFDocumentFindTextOptions = {}): FDocumentTextRange | null {
         const occurrence = options.occurrence ?? 0;
         if (!Number.isInteger(occurrence) || occurrence < 0) {
-            throw new RangeError('Text occurrence must be a non-negative integer.');
+            throw createUniverError(RangeError, UniverErrorCode.INVALID_TEXT_EDIT, 'Text occurrence must be a non-negative integer.');
         }
 
         return this.findAllText(text, options)[occurrence] ?? null;
@@ -258,7 +270,7 @@ export class FDocumentParagraph extends FBaseInitialable {
         options: Omit<IFDocumentFindTextOptions, 'occurrence'> = {}
     ): FDocumentTextRange[] {
         if (text.length === 0) {
-            throw new TypeError('Text to find must not be empty.');
+            throw createUniverError(TypeError, UniverErrorCode.INVALID_TEXT_EDIT, 'Text to find must not be empty.');
         }
 
         const matchCase = options.matchCase ?? true;

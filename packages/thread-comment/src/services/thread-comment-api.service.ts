@@ -15,7 +15,15 @@
  */
 
 import type { IDocumentBody } from '@univerjs/core';
-import { generateRandomId, ICommandService, Inject, Injector, UserManagerService } from '@univerjs/core';
+import {
+    createUniverError,
+    generateRandomId,
+    ICommandService,
+    Inject,
+    Injector,
+    UniverErrorCode,
+    UserManagerService,
+} from '@univerjs/core';
 import type { IThreadCommentQuery, IThreadInfo } from '../models/thread-comment.model';
 import type { IThreadCommentAnchor, ThreadCommentAnchorKind } from '../types/comment-anchor';
 import type { ISetThreadCommentReactionOptions, IThreadCommentReactionResult, IThreadCommentReactionTarget } from '../types/comment-reaction';
@@ -155,15 +163,15 @@ export function isThreadCommentDocumentBody(value: unknown): value is IDocumentB
 
 export function normalizeThreadCommentContent(content: ThreadCommentContent, attachments?: readonly string[]): IDocumentBody {
     if (attachments !== undefined && (!Array.isArray(attachments) || Array.from(attachments).some((id) => typeof id !== 'string' || !id.trim()))) {
-        throw new TypeError('Invalid thread comment attachments');
+        throw createUniverError(TypeError, UniverErrorCode.INVALID_COMMENT, 'Invalid thread comment attachments');
     }
 
     if (typeof content !== 'string') {
         if (!isThreadCommentDocumentBody(content)) {
-            throw new TypeError('Invalid thread comment content');
+            throw createUniverError(TypeError, UniverErrorCode.INVALID_COMMENT, 'Invalid thread comment content');
         }
         if (!content.dataStream.replace(/[\r\n]/g, '').trim() && !attachments?.length) {
-            throw new TypeError('Thread comment content cannot be empty');
+            throw createUniverError(TypeError, UniverErrorCode.INVALID_COMMENT, 'Thread comment content cannot be empty');
         }
         return content;
     }
@@ -172,7 +180,7 @@ export function normalizeThreadCommentContent(content: ThreadCommentContent, att
         if (attachments?.length) {
             return { dataStream: '\r\n' };
         }
-        throw new TypeError('Thread comment content cannot be empty');
+        throw createUniverError(TypeError, UniverErrorCode.INVALID_COMMENT, 'Thread comment content cannot be empty');
     }
 
     const dataStream = content.replace(/\r\n?|\n/g, '\r').replace(/\r*$/, '\r\n');

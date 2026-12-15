@@ -19,6 +19,12 @@ import { findLast, remove } from '../../common/array';
 import { createIdentifier, Inject, Injector } from '../../common/di';
 import { CustomCommandExecutionError } from '../../common/error';
 import { sequence, sequenceAsync } from '../../common/sequence';
+import {
+    createUniverError,
+    formatUniverError,
+    UniverError,
+    UniverErrorCode,
+} from '../../common/univer-error';
 import { Disposable, DisposableCollection, toDisposable } from '../../shared/lifecycle';
 import { IConfigService } from '../config/config.service';
 import { IContextService } from '../context/context.service';
@@ -276,7 +282,7 @@ class CommandRegistry {
 
     registerCommand(command: ICommand): IDisposable {
         if (this._commands.has(command.id)) {
-            throw new Error(`[CommandRegistry]: command "${command.id}" has been registered before.`);
+            throw new UniverError(UniverErrorCode.COMMAND_ALREADY_REGISTERED, command.id);
         }
 
         this._commands.set(command.id, command);
@@ -354,7 +360,8 @@ export class CommandService extends Disposable implements ICommandService {
     }
 
     private _warnCommandSkippedAfterDisposed(id: string): void {
-        this._logService.warn('[CommandService]', `command "${id}" skipped because CommandService is disposed.`);
+        const warning = formatUniverError(UniverErrorCode.COMMAND_SERVICE_DISPOSED, id);
+        this._logService.warn('[CommandService]', warning.message);
     }
 
     hasCommand(commandId: string): boolean {
@@ -384,7 +391,7 @@ export class CommandService extends Disposable implements ICommandService {
             });
         }
 
-        throw new Error('[CommandService]: could not add a listener twice.');
+        throw new UniverError(UniverErrorCode.DUPLICATE_COMMAND_LISTENER, 'listener');
     }
 
     onCommandExecuted(listener: (commandInfo: ICommandInfo) => void): IDisposable {
@@ -397,7 +404,7 @@ export class CommandService extends Disposable implements ICommandService {
             });
         }
 
-        throw new Error('[CommandService]: could not add a listener twice.');
+        throw new UniverError(UniverErrorCode.DUPLICATE_COMMAND_LISTENER, 'listener');
     }
 
     onMutationExecutedForCollab(listener: CommandListener): IDisposable {
@@ -410,7 +417,7 @@ export class CommandService extends Disposable implements ICommandService {
             });
         }
 
-        throw new Error('[CommandService]: could not add a collab mutation listener twice.');
+        throw new UniverError(UniverErrorCode.DUPLICATE_COMMAND_LISTENER, 'collab mutation listener');
     }
 
     async executeCommand<P extends object = object, R = boolean>(
@@ -463,7 +470,7 @@ export class CommandService extends Disposable implements ICommandService {
                 return result;
             }
 
-            throw new Error(`[CommandService]: command "${id}" is not registered.`);
+            throw new UniverError(UniverErrorCode.COMMAND_NOT_REGISTERED, id);
         } catch (error) {
             if (error instanceof CustomCommandExecutionError) {
                 // If need custom logic, can add it here
@@ -524,7 +531,7 @@ export class CommandService extends Disposable implements ICommandService {
                 return result;
             }
 
-            throw new Error(`[CommandService]: command "${id}" is not registered.`);
+            throw new UniverError(UniverErrorCode.COMMAND_NOT_REGISTERED, id);
         } catch (error) {
             if (error instanceof CustomCommandExecutionError) {
                 return false as R;
@@ -559,7 +566,7 @@ export class CommandService extends Disposable implements ICommandService {
         } else {
             const registeredCommand = registry[0];
             if (!(registeredCommand instanceof MultiCommand)) {
-                throw new TypeError('Command has registered as a single command.');
+                throw createUniverError(TypeError, UniverErrorCode.COMMAND_REGISTRATION_CONFLICT, command.id);
             }
             multiCommand = registeredCommand;
         }
@@ -649,7 +656,7 @@ export class CommandService extends Disposable implements ICommandService {
         try {
             result = this._injector.invoke(command.handler, params, options) as R;
             if (result instanceof Promise) {
-                throw new TypeError('[CommandService]: Command handler should not return a promise.');
+                throw createUniverError(TypeError, UniverErrorCode.ASYNC_COMMAND_EXECUTED_SYNC, command.id);
             }
 
             this._commandExecutingLevel--;

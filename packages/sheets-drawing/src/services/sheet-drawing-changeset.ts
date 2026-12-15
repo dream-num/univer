@@ -15,7 +15,7 @@
  */
 
 import type { SpreadsheetSkeleton } from '@univerjs/engine-render';
-import { JSON1, Tools } from '@univerjs/core';
+import { JSON1, Tools, UniverError, UniverErrorCode } from '@univerjs/core';
 import type { ISetDrawingApplyMutationParams } from '../commands/mutations/set-drawing-apply.mutation';
 import type { ISheetDrawing } from './sheet-drawing.service';
 import {
@@ -42,14 +42,14 @@ function hasLegacyDrawingInInsert(value: JSON1.Doc, path: JSON1.Path): boolean {
 /** Only snapshot replay may apply updates authored against the old drawing format. */
 export function assertCurrentSheetDrawingEdit({ op, reference }: Pick<ISetDrawingApplyMutationParams, 'op' | 'reference'>): void {
     if (reference?.legacyPositionDrawingIds !== undefined) {
-        throw new Error('Live sheet drawing edits require the current anchor format.');
+        throw new UniverError(UniverErrorCode.INVALID_DRAWING, 'Live sheet drawing edits require the current anchor format.');
     }
     const cursor = JSON1.type.readCursor(op);
     cursor.traverse(null, (component) => {
         const path = cursor.getPath();
         if ((path[2] === 'data' && path[4] === 'sheetTransform')
             || (path.length <= 4 && component.i !== undefined && hasLegacyDrawingInInsert(component.i, path))) {
-            throw new Error('Live sheet drawing edits require the current anchor format.');
+            throw new UniverError(UniverErrorCode.INVALID_DRAWING, 'Live sheet drawing edits require the current anchor format.');
         }
     });
 }
@@ -213,7 +213,7 @@ function translateHistoricalDrawingEdit(
         return cleaned.filter(([path]) => path[0] !== 'sheetTransform');
     }
     if (editsField(cleaned, 'sheetTransform')) {
-        if (!current) throw new Error('Missing drawing for legacy placement edit.');
+        if (!current) throw new UniverError(UniverErrorCode.INVALID_DRAWING, 'Missing drawing for legacy placement edit.');
         return [[[], { r: true, i: applySheetTransformEdit(current, cleaned, getSkeleton()) as unknown as JSON1.Doc }]];
     }
     return cleaned;

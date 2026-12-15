@@ -14,13 +14,17 @@
  * limitations under the License.
  */
 
+import { UniverError, UniverErrorCode } from '@univerjs/core';
 import { SHEETS_TABLE_FILTER_PANEL_OPENED_KEY, UNIVER_SHEET_TABLE_FILTER_PANEL_ID } from '../../const';
 import { SheetsTableComponentController } from '../sheet-table-component.controller';
 
 export class SheetsTableMobileComponentController extends SheetsTableComponentController {
     protected override _openFilterPopup(): void {
         if (!this.getCurrentTableFilterInfo()) {
-            throw new Error('[SheetsFilterUIController]: no filter model when opening filter popup!');
+            throw new UniverError(
+                UniverErrorCode.INVALID_FILTER,
+                '[SheetsFilterUIController]: no filter model when opening filter popup!'
+            );
         }
 
         this._dialogService.open({

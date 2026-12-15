@@ -15,7 +15,14 @@
  */
 
 import type { IAccessor, IMutation, IRange, Workbook } from '@univerjs/core';
-import { BooleanNumber, CommandType, IUniverInstanceService, UniverInstanceType } from '@univerjs/core';
+import {
+    BooleanNumber,
+    CommandType,
+    IUniverInstanceService,
+    UniverError,
+    UniverErrorCode,
+    UniverInstanceType,
+} from '@univerjs/core';
 
 export interface ISetColHiddenMutationParams {
     unitId: string;
@@ -28,7 +35,7 @@ export const SetColHiddenUndoMutationFactory = (accessor: IAccessor, params: ISe
     const universheet = univerInstanceService.getUnit<Workbook>(params.unitId, UniverInstanceType.UNIVER_SHEET);
 
     if (universheet == null) {
-        throw new Error('universheet is null error!');
+        throw new UniverError(UniverErrorCode.UNIT_UNAVAILABLE, 'universheet is null error!');
     }
 
     return {
@@ -75,7 +82,7 @@ export const SetColVisibleUndoMutationFactory = (accessor: IAccessor, params: IS
     const universheet = univerInstanceService.getUnit<Workbook>(params.unitId, UniverInstanceType.UNIVER_SHEET);
 
     if (universheet == null) {
-        throw new Error('universheet is null error!');
+        throw new UniverError(UniverErrorCode.UNIT_UNAVAILABLE, 'universheet is null error!');
     }
 
     return {

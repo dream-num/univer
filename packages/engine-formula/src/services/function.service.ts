@@ -16,7 +16,15 @@
 
 import type { IAccessor, IDisposable, Nullable } from '@univerjs/core';
 import type { Observable } from 'rxjs';
-import { createIdentifier, Disposable, Inject, Injector, toDisposable } from '@univerjs/core';
+import {
+    createIdentifier,
+    Disposable,
+    Inject,
+    Injector,
+    toDisposable,
+    UniverError,
+    UniverErrorCode,
+} from '@univerjs/core';
 import { Subject } from 'rxjs';
 import type { IFunctionInfo, IFunctionNames } from '../basics/function';
 import type { BaseFunction } from '../functions/base-function';
@@ -116,7 +124,7 @@ export class FunctionService extends Disposable implements IFunctionService {
         const entries = registrations.map(({ name, create }) => {
             const executor = create(this._injector);
             if (executor.name !== name) {
-                throw new Error(`Function factory name mismatch: ${name}`);
+                throw new UniverError(UniverErrorCode.FUNCTION_NOT_REGISTERED, `Function factory name mismatch: ${name}`);
             }
             return { definition: { name, create }, executor };
         });
@@ -136,7 +144,7 @@ export class FunctionService extends Disposable implements IFunctionService {
         return Array.from(this._functionExecutors, ([name, executor]) => {
             const registration = this._registrations.get(name);
             if (registration?.executor !== executor) {
-                throw new Error(`No factory registered for function: ${name}`);
+                throw new UniverError(UniverErrorCode.FUNCTION_NOT_REGISTERED, `No factory registered for function: ${name}`);
             }
             return { ...registration.definition };
         });

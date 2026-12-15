@@ -16,6 +16,7 @@
 
 import type { Observer as RxObserver, Subscription } from 'rxjs';
 import { Observable, Subject } from 'rxjs';
+import { UniverError, UniverErrorCode } from '../common/univer-error';
 
 /**
  * A class serves as a medium between the observable and its observers
@@ -117,7 +118,7 @@ export class EventSubject<T> extends Subject<[T, EventState]> {
             };
         }
 
-        throw new Error('[EventSubject]: cannot emit event on a closed subject.');
+        throw new UniverError(UniverErrorCode.DISPOSED, '[EventSubject]: cannot emit event on a closed subject.');
     }
 }
 

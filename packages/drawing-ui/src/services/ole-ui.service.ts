@@ -31,6 +31,9 @@ import {
     LocaleService,
     ThemeService,
     toDisposable,
+    UniverError,
+    UniverErrorBase,
+    UniverErrorCode,
     UniverInstanceType,
 } from '@univerjs/core';
 import { MessageType } from '@univerjs/design';
@@ -71,7 +74,11 @@ function onlineUnit(drawing: Nullable<IDrawingParam>): IOleOnlineUnit | undefine
     return online ? { unitId: online.unitId, type: online.type } : undefined;
 }
 
-class OleLinkSaveError extends Error {}
+class OleLinkSaveError extends UniverErrorBase {
+    constructor(message: string) {
+        super(UniverErrorCode.OLE_LINK, message);
+    }
+}
 
 /** UI state stays local. Original bytes and collaborative geometry stay in their model resources. */
 export class OleUIService extends Disposable {
@@ -366,11 +373,11 @@ export class OleUIService extends Disposable {
         const object = id ? resource?.objects[id] : undefined;
         const file = object?.fileId ? resource?.files[object.fileId] : undefined;
         if (!id || !file || object?.external) {
-            throw new Error('OLE attachment is unavailable');
+            throw new UniverError(UniverErrorCode.OLE_ATTACHMENT, 'OLE attachment is unavailable');
         }
         const bytes = await readOleFile(file, this._oleConfig().attachmentIo, signal);
         if (attachmentId(this._getDrawing(drawing)) !== id) {
-            throw new Error('OLE object was removed');
+            throw new UniverError(UniverErrorCode.OLE_ATTACHMENT, 'OLE object was removed');
         }
         return { id, file: { ...file, name: this._fileName(drawing) }, bytes };
     }
@@ -397,7 +404,7 @@ export class OleUIService extends Disposable {
 
     private _onlineReference(online: IOleOnlineUnit): IOleOnlineUnit {
         if (typeof online?.unitId !== 'string' || !online.unitId.trim() || ![UniverInstanceType.UNIVER_SHEET, UniverInstanceType.UNIVER_DOC, UniverInstanceType.UNIVER_SLIDE].includes(online.type)) {
-            throw new Error('Invalid OLE online Unit reference');
+            throw new UniverError(UniverErrorCode.OLE_LINK, 'Invalid OLE online Unit reference');
         }
         return { unitId: online.unitId, type: online.type };
     }
@@ -405,9 +412,14 @@ export class OleUIService extends Disposable {
     private _onlineUrl(online: IOleOnlineUnit): string {
         const reference = this._onlineReference(online);
         const link = this._oleConfig().getLink?.(reference.unitId, reference.type);
-        if (typeof link !== 'string' || !link.trim()) throw new Error('Invalid OLE online Unit link');
+        if (typeof link !== 'string' || !link.trim()) throw new UniverError(UniverErrorCode.OLE_LINK, 'Invalid OLE online Unit link');
         const url = new URL(link, window.location.href);
-        if (!['http:', 'https:'].includes(url.protocol)) throw new Error('Invalid OLE online Unit link');
+        if (!['http:', 'https:'].includes(url.protocol)) {
+            throw new UniverError(
+                UniverErrorCode.OLE_LINK,
+                'Invalid OLE online Unit link'
+            );
+        }
         return url.href;
     }
 
@@ -455,16 +467,21 @@ export class OleUIService extends Disposable {
         const type = this._instances.getUnit(drawing.unitId)?.type;
         const host = type == null ? undefined : this._hosts.get(type);
         if (!current || !config.isCollaborative?.(drawing.unitId) || !config.getLink) {
-            throw new Error('OLE online conversion requires a collaborative Unit');
+            throw new UniverError(UniverErrorCode.OLE_LINK, 'OLE online conversion requires a collaborative Unit');
         }
         const existing = onlineUnit(current);
         if (existing) {
             window.open(this._onlineUrl(existing), '_blank', 'noopener,noreferrer');
             return;
         }
-        if (!config.convertToOnline || !host?.saveOnlineUnit) throw new Error('OLE online conversion is unavailable');
+        if (!config.convertToOnline || !host?.saveOnlineUnit) {
+            throw new UniverError(
+                UniverErrorCode.OLE_LINK,
+                'OLE online conversion is unavailable'
+            );
+        }
         if (!(host.isEditable?.(drawing) ?? host.drawingService?.getDrawingEditable() ?? this._drawings.getDrawingEditable())) {
-            throw new Error('OLE link is read-only');
+            throw new UniverError(UniverErrorCode.OLE_LINK, 'OLE link is read-only');
         }
         const objectId = attachmentId(current);
         const resource = this._oleService.getResource(drawing.unitId);
@@ -472,7 +489,7 @@ export class OleUIService extends Disposable {
         const file = record?.fileId ? resource?.files[record.fileId] : undefined;
         const officeType = file ? getOleOfficeType(file.mimeType) : undefined;
         if (!file || record?.external || officeType == null) {
-            throw new Error('Unsupported online conversion');
+            throw new UniverError(UniverErrorCode.OLE_LINK, 'Unsupported online conversion');
         }
         const progress = createOleConversionProgress(this._notifications, this._fileName(drawing));
         const cancelProgress = () => progress.dispose();
@@ -496,7 +513,7 @@ export class OleUIService extends Disposable {
                     online = await config.convertToOnline({ ...request, bytes });
                 }
                 if (online.type !== officeType) {
-                    throw new Error('OLE online Unit type mismatch');
+                    throw new UniverError(UniverErrorCode.OLE_LINK, 'OLE online Unit type mismatch');
                 }
                 online = this._onlineReference(online);
                 if (!controller.signal.aborted) {
@@ -510,7 +527,7 @@ export class OleUIService extends Disposable {
             try {
                 const editable = host.isEditable?.(drawing) ?? host.drawingService?.getDrawingEditable() ?? this._drawings.getDrawingEditable();
                 if (!editable || !await host.saveOnlineUnit(drawing, online)) {
-                    throw new Error('Link persistence rejected');
+                    throw new UniverError(UniverErrorCode.OLE_LINK, 'Link persistence rejected');
                 }
             } catch {
                 throw new OleLinkSaveError('OLE online link could not be saved');
@@ -579,7 +596,7 @@ export class OleUIService extends Disposable {
                 return;
             }
             if (!this._previewFactory(view.type)) {
-                throw new Error('Office preview renderer is unavailable');
+                throw new UniverError(UniverErrorCode.OLE_LINK, 'Office preview renderer is unavailable');
             }
             this._officeViews.set(previewKey, view);
             const dialogId = `ole-preview-${previewKey}`;

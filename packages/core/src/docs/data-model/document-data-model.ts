@@ -30,6 +30,7 @@ import type { JSONXActions } from './json-x/json-x';
 import { isInternalEditorID } from '../../common/const';
 import { mergeWith } from '../../common/lodash';
 import { UnitModel, UniverInstanceType } from '../../common/unit';
+import { UniverError, UniverErrorCode } from '../../common/univer-error';
 import { generateRandomId } from '../../shared/random-id';
 import { Tools } from '../../shared/tools';
 import { createSectionId } from '../section-break-id';
@@ -122,12 +123,8 @@ interface IDrawingUpdateConfig {
     width: number;
 }
 
-class DocumentDataModelSimple extends UnitModel<IDocumentData, UniverInstanceType.UNIVER_DOC> {
+abstract class DocumentDataModelSimple extends UnitModel<IDocumentData, UniverInstanceType.UNIVER_DOC> {
     override type: UniverInstanceType.UNIVER_DOC = UniverInstanceType.UNIVER_DOC;
-
-    override getUnitId(): string {
-        throw new Error('Method not implemented.');
-    }
 
     protected readonly _name$ = new BehaviorSubject<string>('');
     override name$ = this._name$.asObservable();
@@ -399,7 +396,7 @@ export class DocumentDataModel extends DocumentDataModelSimple {
     // TODO: @JOCS do not use reset, please use apply to modify the snapshot.
     reset(snapshot: Partial<IDocumentData>) {
         if (snapshot.id && snapshot.id !== this._unitId) {
-            throw new Error('Cannot reset a document model with a different unit id!');
+            throw new UniverError(UniverErrorCode.INVALID_SNAPSHOT, 'Cannot reset a document model with a different unit id!');
         }
 
         this.snapshot = createDocumentSnapshot(snapshot);

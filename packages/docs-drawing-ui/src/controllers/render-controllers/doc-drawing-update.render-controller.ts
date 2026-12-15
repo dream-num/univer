@@ -39,7 +39,6 @@ import type {
     IRenderModule,
     ITransformerConfig,
 } from '@univerjs/engine-render';
-import type { LocaleKey } from '../../locale/types';
 import {
     BooleanNumber,
     Disposable,
@@ -53,6 +52,8 @@ import {
     IPermissionService,
     LocaleService,
     PositionedObjectLayoutType,
+    UniverError,
+    UniverErrorCode,
     WrapTextType,
 } from '@univerjs/core';
 import { MessageType } from '@univerjs/design';
@@ -90,6 +91,7 @@ import {
 import { DocumentEditArea, IRenderManagerService } from '@univerjs/engine-render';
 import { ILocalFileService, IMessageService } from '@univerjs/ui';
 import { debounceTime } from 'rxjs';
+import type { LocaleKey } from '../../locale/types';
 import { GroupDocDrawingCommand } from '../../commands/commands/group-doc-drawing.command';
 import { UngroupDocDrawingCommand } from '../../commands/commands/ungroup-doc-drawing.command';
 import { DocRefreshDrawingsService } from '../../services/doc-refresh-drawings.service';
@@ -434,7 +436,7 @@ export class DocDrawingUpdateRenderController extends Disposable implements IRen
                 this._docSelectionManagerService.refreshSelection();
             }));
         } else {
-            throw new Error('transformer is not init');
+            throw new UniverError(UniverErrorCode.RENDERER_NOT_READY, 'transformer is not init');
         }
     }
 

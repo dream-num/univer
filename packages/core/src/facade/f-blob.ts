@@ -15,7 +15,7 @@
  */
 
 import type { Nullable } from '@univerjs/core';
-import { Inject, Injector } from '@univerjs/core';
+import { Inject, Injector, UniverError, UniverErrorCode } from '@univerjs/core';
 import { FBase } from './f-base';
 
 export interface IFBlobSource {
@@ -109,7 +109,7 @@ export class FBlob extends FBase {
                 const text = new TextDecoder(charset).decode(arrayBuffer); // Decode to string
                 resolve(text);
             }).catch((error) => {
-                reject(new Error(`Failed to read Blob as ArrayBuffer: ${error.message}`));
+                reject(new UniverError(UniverErrorCode.BLOB_READ_FAILED, `Failed to read Blob as ArrayBuffer: ${error.message}`));
             });
         });
     }
@@ -126,7 +126,7 @@ export class FBlob extends FBase {
      */
     getBytes(): Promise<Uint8Array> {
         if (!this._blob) {
-            return Promise.reject(new Error('Blob is undefined or null.'));
+            return Promise.reject(new UniverError(UniverErrorCode.BLOB_READ_FAILED, 'Blob is undefined or null.'));
         }
         return this._blob.arrayBuffer().then((buffer) => new Uint8Array(buffer));
     }

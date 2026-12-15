@@ -15,7 +15,7 @@
  */
 
 import type { IAccessor, IMutation, IStyleData, Nullable } from '@univerjs/core';
-import { CommandType, IUniverInstanceService } from '@univerjs/core';
+import { CommandType, IUniverInstanceService, UniverError, UniverErrorCode } from '@univerjs/core';
 import { getSheetCommandTarget, getSheetMutationTarget } from '../commands/utils/target-util';
 
 export interface ISetWorksheetDefaultStyleMutationParams {
@@ -41,7 +41,10 @@ export const SetWorksheetDefaultStyleMutation: IMutation<ISetWorksheetDefaultSty
 export const SetWorksheetDefaultStyleMutationFactory = (accessor: IAccessor, params: ISetWorksheetDefaultStyleMutationParams) => {
     const target = getSheetMutationTarget(accessor.get(IUniverInstanceService), params);
     if (!target) {
-        throw new Error('[SetWorksheetDefaultStyleMutationFactory]: worksheet is null error!');
+        throw new UniverError(
+            UniverErrorCode.WORKSHEET_NOT_FOUND,
+            '[SetWorksheetDefaultStyleMutationFactory]: worksheet is null error!'
+        );
     }
 
     const { worksheet } = target;

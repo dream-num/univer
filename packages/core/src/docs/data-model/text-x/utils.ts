@@ -30,6 +30,7 @@ import type {
 import type { DocumentDataModel } from '../document-data-model';
 import type { IRetainAction } from './action-types';
 import { merge } from '../../../common/lodash';
+import { UniverError, UniverErrorCode } from '../../../common/univer-error';
 import { UpdateDocsAttributeType } from '../../../shared/command-enum';
 import { Tools } from '../../../shared/tools';
 import { CustomRangeType } from '../../../types/interfaces/i-document-data';
@@ -651,7 +652,7 @@ export function composeBody(
     coverType: UpdateDocsAttributeType = UpdateDocsAttributeType.COVER
 ): IDocumentBody {
     if (otherBody.dataStream !== '') {
-        throw new Error('Cannot compose other body with non-empty dataStream');
+        throw new UniverError(UniverErrorCode.INVALID_TEXT_OPERATION, 'Cannot compose other body with non-empty dataStream');
     }
 
     const retBody: IDocumentBody = {
@@ -812,7 +813,10 @@ export function getRichTextEditPath(docDataModel: DocumentDataModel, segmentId =
     }
 
     if (headers == null && footers == null) {
-        throw new Error('Document data model must have headers or footers when update by segment id');
+        throw new UniverError(
+            UniverErrorCode.STALE_TEXT_HANDLE,
+            'Document data model must have headers or footers when update by segment id'
+        );
     }
 
     if (headers?.[segmentId] != null) {
@@ -820,6 +824,6 @@ export function getRichTextEditPath(docDataModel: DocumentDataModel, segmentId =
     } else if (footers?.[segmentId] != null) {
         return ['footers', segmentId, 'body'];
     } else {
-        throw new Error('Segment id not found in headers or footers');
+        throw new UniverError(UniverErrorCode.STALE_TEXT_HANDLE, 'Segment id not found in headers or footers');
     }
 }

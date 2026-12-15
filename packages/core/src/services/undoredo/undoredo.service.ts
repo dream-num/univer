@@ -22,6 +22,7 @@ import type { ICommand, IMutationInfo } from '../command/command.service';
 import { DOCS_FORMULA_BAR_EDITOR_UNIT_ID_KEY, DOCS_NORMAL_EDITOR_UNIT_ID_KEY } from '../../common/const';
 import { createIdentifier } from '../../common/di';
 import { UniverInstanceType } from '../../common/unit';
+import { UniverError, UniverErrorCode } from '../../common/univer-error';
 import { Disposable, toDisposable } from '../../shared/lifecycle';
 import { CommandType, ICommandService, sequenceExecute } from '../command/command.service';
 import { IConfigService } from '../config/config.service';
@@ -278,7 +279,10 @@ export class LocalUndoRedoService extends Disposable implements IUndoRedoService
 
     beginUndoRedoGroup(unitId: string, groupId: string, mode: 'replace' | 'append' = 'replace'): IDisposable {
         if (this._activeGroups.has(unitId) || this._batchingStatus.has(unitId)) {
-            throw new Error('[LocalUndoRedoService]: cannot group undo redo twice at the same time!');
+            throw new UniverError(
+                UniverErrorCode.INVALID_UNDO_GROUP,
+                '[LocalUndoRedoService]: cannot group undo redo twice at the same time!'
+            );
         }
 
         const group = { id: groupId, mode };
@@ -363,7 +367,10 @@ export class LocalUndoRedoService extends Disposable implements IUndoRedoService
 
     __tempBatchingUndoRedo(unitId: string): IDisposable {
         if (this._batchingStatus.has(unitId) || this._activeGroups.has(unitId)) {
-            throw new Error('[LocalUndoRedoService]: cannot batching undo redo twice at the same time!');
+            throw new UniverError(
+                UniverErrorCode.INVALID_UNDO_GROUP,
+                '[LocalUndoRedoService]: cannot batching undo redo twice at the same time!'
+            );
         }
 
         this._batchingStatus.set(unitId, BatchingStatus.WAITING);
@@ -409,7 +416,7 @@ export class LocalUndoRedoService extends Disposable implements IUndoRedoService
         const unitID = this._getFocusedUnitId();
 
         if (!unitID) {
-            throw new Error('No focused univer instance!');
+            throw new UniverError(UniverErrorCode.UNIT_UNAVAILABLE, 'No focused univer instance!');
         }
 
         return this._getUndoStack(unitID, true);
@@ -419,7 +426,7 @@ export class LocalUndoRedoService extends Disposable implements IUndoRedoService
         const unitID = this._getFocusedUnitId();
 
         if (!unitID) {
-            throw new Error('No focused univer instance!');
+            throw new UniverError(UniverErrorCode.UNIT_UNAVAILABLE, 'No focused univer instance!');
         }
 
         return this._getRedoStack(unitID, true);

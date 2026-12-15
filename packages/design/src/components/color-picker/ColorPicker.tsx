@@ -57,7 +57,11 @@ export function ColorPicker({ format = 'hex', value, onChange }: IColorPickerPro
                 setHsv(hexToHsv(color || '#000000'));
                 setAlpha(1);
             } else {
-                const [r, g, b, a] = parseRgba(color || 'rgba(0, 0, 0, 1)');
+                const rgba = parseRgba(color || 'rgba(0, 0, 0, 1)');
+                if (!rgba) {
+                    return;
+                }
+                const [r, g, b, a] = rgba;
                 setHsv(rgbToHsv(r, g, b));
                 setAlpha(a);
             }

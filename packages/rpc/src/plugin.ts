@@ -15,7 +15,7 @@
  */
 
 import type { Dependency } from '@univerjs/core';
-import { IConfigService, Inject, Injector, merge, Plugin } from '@univerjs/core';
+import { IConfigService, Inject, Injector, merge, Plugin, UniverError, UniverErrorCode } from '@univerjs/core';
 import type {
     IUniverRPCMainThreadConfig,
 } from './config/config';
@@ -73,7 +73,10 @@ export class UniverRPCMainThreadPlugin extends Plugin {
     override onStarting(): void {
         const { workerURL } = this._config;
         if (!workerURL) {
-            throw new Error('[UniverRPCMainThreadPlugin]: The workerURL is required for the RPC main thread plugin.');
+            throw new UniverError(
+                UniverErrorCode.PLUGIN_OPTION_REQUIRED,
+                '[UniverRPCMainThreadPlugin]: The workerURL is required for the RPC main thread plugin.'
+            );
         }
 
         const worker = workerURL instanceof Worker ? workerURL : new Worker(workerURL);

@@ -16,7 +16,7 @@
 
 import type { IDisposable, Nullable } from '@univerjs/core';
 import type { ISetWorksheetActiveOperationParams } from '@univerjs/sheets';
-import { Disposable, ICommandService, IContextService, Inject } from '@univerjs/core';
+import { Disposable, ICommandService, IContextService, Inject, UniverError, UniverErrorCode } from '@univerjs/core';
 import { SetWorksheetActiveOperation } from '@univerjs/sheets';
 import { SheetCanvasPopManagerService } from '@univerjs/sheets-ui';
 import { IDialogService } from '@univerjs/ui';
@@ -111,7 +111,10 @@ export class SheetsTableComponentController extends Disposable {
     protected _openFilterPopup(): void {
         const currentFilterModel = this._currentTableFilterInfo;
         if (!currentFilterModel) {
-            throw new Error('[SheetsFilterUIController]: no filter model when opening filter popup!');
+            throw new UniverError(
+                UniverErrorCode.INVALID_FILTER,
+                '[SheetsFilterUIController]: no filter model when opening filter popup!'
+            );
         }
 
         const { row: startRow, column: col, unitId, subUnitId, renderId } = currentFilterModel;

@@ -14,6 +14,7 @@
  * limitations under the License.
  */
 
+import { UniverError, UniverErrorCode } from '@univerjs/core';
 import type { IParsedXml, IXmlNode } from './parser';
 
 type Axis = 'child' | 'attribute' | 'namespace' | 'self' | 'parent' | 'descendant' | 'descendant-or-self' |
@@ -49,7 +50,7 @@ function tokenize(path: string): string[] {
     while (pattern.lastIndex < path.length) {
         const token = pattern.exec(path)?.[0];
         if (token === undefined) {
-            throw new Error('Unsupported XPath syntax');
+            throw new UniverError(UniverErrorCode.INVALID_XPATH, 'Unsupported XPath syntax');
         }
         if (!/^[\t\n\r ]/.test(token)) {
             tokens.push(token);
@@ -64,12 +65,12 @@ function nameTest(xml: IParsedXml, name: string, axis: Axis): NodeTest {
         return (node) => node.kind === kind;
     }
     if (!NAME.test(name)) {
-        throw new Error('Invalid XPath name test');
+        throw new UniverError(UniverErrorCode.INVALID_XPATH, 'Invalid XPath name test');
     }
     const [first, second] = name.split(':');
     const namespace = second ? xml.namespaces.get(first) : kind === 'element' ? xml.defaultNamespace : '';
     if (namespace === undefined) {
-        throw new Error('Unknown XPath namespace');
+        throw new UniverError(UniverErrorCode.INVALID_XPATH, 'Unknown XPath namespace');
     }
     const localName = second ?? first;
     return (node) => node.kind === kind && (localName === '*' || node.localName === localName) &&
@@ -114,7 +115,7 @@ class XPathQuery {
     select(): IXmlNode[] {
         const nodes = this._union(0);
         if (this._peek() !== undefined) {
-            throw new Error('Unexpected XPath token');
+            throw new UniverError(UniverErrorCode.INVALID_XPATH, 'Unexpected XPath token');
         }
         return nodes;
     }
@@ -126,7 +127,7 @@ class XPathQuery {
     private _take(): string {
         const token = this._peek();
         if (token === undefined) {
-            throw new Error('Incomplete XPath expression');
+            throw new UniverError(UniverErrorCode.INVALID_XPATH, 'Incomplete XPath expression');
         }
         this._position++;
         return token;
@@ -142,13 +143,13 @@ class XPathQuery {
 
     private _expect(token: string): void {
         if (!this._accept(token)) {
-            throw new Error(`Expected XPath token ${token}`);
+            throw new UniverError(UniverErrorCode.INVALID_XPATH, `Expected XPath token ${token}`);
         }
     }
 
     private _union(depth: number): IXmlNode[] {
         if (depth > 128) {
-            throw new Error('XPath nesting limit exceeded');
+            throw new UniverError(UniverErrorCode.INVALID_XPATH, 'XPath nesting limit exceeded');
         }
         const nodes = this._path(depth);
         while (this._accept('|')) {
@@ -191,7 +192,7 @@ class XPathQuery {
             } else if (this._tokens[this._position + 1] === '::') {
                 const token = this._take();
                 if (!AXES.has(token)) {
-                    throw new Error('Unsupported XPath axis');
+                    throw new UniverError(UniverErrorCode.INVALID_XPATH, 'Unsupported XPath axis');
                 }
                 axis = token as Axis;
                 this._expect('::');
@@ -214,7 +215,7 @@ class XPathQuery {
                         break;
                     }
                     default:
-                        throw new Error('Unsupported XPath node test');
+                        throw new UniverError(UniverErrorCode.INVALID_XPATH, 'Unsupported XPath node test');
                 }
                 this._expect(')');
             } else {
@@ -376,7 +377,7 @@ class XPathQuery {
     private _literal(): string {
         const token = this._take();
         if (!QUOTED.test(token)) {
-            throw new Error('Expected an XPath string literal');
+            throw new UniverError(UniverErrorCode.INVALID_XPATH, 'Expected an XPath string literal');
         }
         return token.slice(1, -1);
     }
@@ -401,7 +402,7 @@ class XPathQuery {
             }
             const number = this._take();
             if (!/^\d+$/.test(number)) {
-                throw new Error('Expected an XPath position');
+                throw new UniverError(UniverErrorCode.INVALID_XPATH, 'Expected an XPath position');
             }
             const index = Number(number);
             return token === 'position' ? index : (_, _position, size) => size === index;
@@ -450,14 +451,14 @@ class XPathQuery {
             case 'name': return (node) => node.name;
             case 'namespace-uri': return (node) => node.namespace;
             case 'text': return (node) => node.children.filter(textNode).map((child) => child.value);
-            default: throw new Error('Unsupported XPath predicate');
+            default: throw new UniverError(UniverErrorCode.INVALID_XPATH, 'Unsupported XPath predicate');
         }
     }
 
     private _visit(count: number): void {
         this._remainingVisits -= count;
         if (this._remainingVisits < 0) {
-            throw new Error('XPath evaluation limit exceeded');
+            throw new UniverError(UniverErrorCode.INVALID_XPATH, 'XPath evaluation limit exceeded');
         }
     }
 }

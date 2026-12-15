@@ -19,7 +19,13 @@ import type {
     ICancelHyperLinkCommandParams,
     IUpdateHyperLinkCommandParams,
 } from '@univerjs/sheets-hyper-link';
-import { CustomRangeType, DataStreamTreeTokenType, generateRandomId } from '@univerjs/core';
+import {
+    CustomRangeType,
+    DataStreamTreeTokenType,
+    generateRandomId,
+    UniverError,
+    UniverErrorCode,
+} from '@univerjs/core';
 import {
     AddHyperLinkCommand,
     CancelHyperLinkCommand,
@@ -218,7 +224,10 @@ export class FRangeSheetsHyperlinkMixin extends FRange implements IFRangeSheetsH
         const hyperlink = this.getHyperLinks().find((link) => link.row === this._range.startRow && link.column === this._range.startColumn);
 
         if (!hyperlink) {
-            return Promise.reject(new Error('No hyperlink found in the top left cell of the range'));
+            return Promise.reject(new UniverError(
+                UniverErrorCode.OBJECT_NOT_FOUND,
+                'No hyperlink found in the top left cell of the range'
+            ));
         }
 
         const { id, row, column } = hyperlink;

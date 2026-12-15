@@ -15,7 +15,7 @@
  */
 
 import type { IImageIoService } from '@univerjs/core';
-import { ImageSourceType } from '@univerjs/core';
+import { ImageSourceType, UniverError, UniverErrorCode } from '@univerjs/core';
 import { DRAWING_IMAGE_ALLOW_IMAGE_LIST } from '@univerjs/drawing';
 
 const IMAGE_PNG_MIME_TYPE = 'image/png';
@@ -220,18 +220,18 @@ async function resolveImageClipboardPng(
 ): Promise<Blob> {
     const resolvedSource = await resolveImageSource(source, imageSourceType, imageIoService);
     if (!resolvedSource) {
-        throw new Error('Clipboard image source could not be resolved.');
+        throw new UniverError(UniverErrorCode.CLIPBOARD_UNAVAILABLE, 'Clipboard image source could not be resolved.');
     }
     const response = await fetch(resolvedSource);
     if (!response.ok) {
-        throw new Error('Clipboard image source could not be loaded.');
+        throw new UniverError(UniverErrorCode.CLIPBOARD_UNAVAILABLE, 'Clipboard image source could not be loaded.');
     }
     const imageBlob = await response.blob();
     const pngBlob = imageBlob.type === IMAGE_PNG_MIME_TYPE
         ? imageBlob
         : await rasterizeImageBlob(imageBlob);
     if (!pngBlob) {
-        throw new Error('Clipboard image could not be converted to PNG.');
+        throw new UniverError(UniverErrorCode.CLIPBOARD_UNAVAILABLE, 'Clipboard image could not be converted to PNG.');
     }
 
     return pngBlob;
@@ -278,7 +278,7 @@ function loadImage(source: string): Promise<HTMLImageElement> {
     return new Promise((resolve, reject) => {
         const image = new Image();
         image.onload = () => resolve(image);
-        image.onerror = () => reject(new Error('Clipboard image could not be decoded.'));
+        image.onerror = () => reject(new UniverError(UniverErrorCode.CLIPBOARD_UNAVAILABLE, 'Clipboard image could not be decoded.'));
         image.src = source;
     });
 }

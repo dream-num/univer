@@ -15,7 +15,14 @@
  */
 
 import type { IAccessor, IMutation } from '@univerjs/core';
-import { CommandType, isValidColumnDimensions, isValidRowDimensions, IUniverInstanceService } from '@univerjs/core';
+import {
+    CommandType,
+    isValidColumnDimensions,
+    isValidRowDimensions,
+    IUniverInstanceService,
+    UniverError,
+    UniverErrorCode,
+} from '@univerjs/core';
 import type {
     IInsertColMutationParams,
     IInsertRowMutationParams,
@@ -30,7 +37,7 @@ export const InsertRowMutationUndoFactory = (
 ): IRemoveRowsMutationParams => {
     const target = getSheetMutationTarget(accessor.get(IUniverInstanceService), params);
     if (!target) {
-        throw new Error('Workbook or Worksheet not found at InsertRowMutationUndoFactory');
+        throw new UniverError(UniverErrorCode.WORKSHEET_NOT_FOUND, 'Workbook or Worksheet not found at InsertRowMutationUndoFactory');
     }
 
     return {
@@ -46,7 +53,7 @@ export const InsertRowMutation: IMutation<IInsertRowMutationParams> = {
     handler: (accessor, params) => {
         const target = getSheetMutationTarget(accessor.get(IUniverInstanceService), params);
         if (!target) {
-            throw new Error('Workbook or Worksheet not found at InsertRowMutation');
+            throw new UniverError(UniverErrorCode.WORKSHEET_NOT_FOUND, 'Workbook or Worksheet not found at InsertRowMutation');
         }
 
         const { worksheet } = target;
@@ -78,7 +85,7 @@ export const InsertColMutationUndoFactory = (
 ): IRemoveColMutationParams => {
     const target = getSheetMutationTarget(accessor.get(IUniverInstanceService), params);
     if (!target) {
-        throw new Error('Workbook or Worksheet not found at InsertColMutationUndoFactory');
+        throw new UniverError(UniverErrorCode.WORKSHEET_NOT_FOUND, 'Workbook or Worksheet not found at InsertColMutationUndoFactory');
     }
 
     return {
@@ -94,7 +101,7 @@ export const InsertColMutation: IMutation<IInsertColMutationParams> = {
     handler: (accessor, params) => {
         const target = getSheetMutationTarget(accessor.get(IUniverInstanceService), params);
         if (!target) {
-            throw new Error('Workbook or Worksheet not found at InsertColMutation');
+            throw new UniverError(UniverErrorCode.WORKSHEET_NOT_FOUND, 'Workbook or Worksheet not found at InsertColMutation');
         }
 
         const { worksheet } = target;

@@ -17,9 +17,9 @@
 import type { IDisposable } from '@univerjs/core';
 import type { ISheetLocationBase } from '@univerjs/sheets';
 import type { RectPopupDirection } from '@univerjs/ui';
-import type { ICanvasPopup } from './canvas-pop-manager.service';
 import { Disposable, generateRandomId, Inject, ObjectMatrix, toDisposable } from '@univerjs/core';
 import { Subject } from 'rxjs';
+import type { ICanvasPopup } from './canvas-pop-manager.service';
 import { CELL_POPUP_COMPONENT_KEY } from '../views/cell-popup/config';
 import { SheetCanvasPopManagerService } from './canvas-pop-manager.service';
 
@@ -88,7 +88,10 @@ export class CellPopupManagerService extends Disposable {
             }
 
             const findIndex = directionCache?.popups.findIndex((p) => p.id === popup.id && p.componentKey === popup.componentKey);
-            directionCache?.popups.splice(findIndex, 1);
+            if (findIndex < 0) {
+                return;
+            }
+            directionCache.popups.splice(findIndex, 1);
 
             if (directionCache.popups.length === 0) {
                 directionCache.disposable?.dispose();
@@ -121,6 +124,10 @@ export class CellPopupManagerService extends Disposable {
                 subUnitId
             );
 
+            // The sheet or its render unit may have gone away between hover and attachment.
+            if (!disposable) {
+                return;
+            }
             subUnitMap.setValue(row, col, {
                 ...subUnitMap.getValue(row, col),
                 [direction]: {

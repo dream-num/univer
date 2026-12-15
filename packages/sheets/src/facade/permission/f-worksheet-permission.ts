@@ -21,15 +21,6 @@ import type {
     IDeleteWorksheetProtectionParams,
     IRangeProtectionRule,
 } from '@univerjs/sheets';
-import type { FRange } from '../f-range';
-import type { FWorksheet } from '../f-worksheet';
-import type {
-    IRangeProtectionOptions,
-    IWorksheetPermissionConfig,
-    IWorksheetProtectionOptions,
-    WorksheetMode,
-    WorksheetPermissionSnapshot,
-} from './permission-types';
 import {
     cellToRange,
     generateRandomId,
@@ -39,6 +30,8 @@ import {
     Injector,
     IPermissionService,
     Rectangle,
+    UniverError,
+    UniverErrorCode,
 } from '@univerjs/core';
 import { FBase } from '@univerjs/core/facade';
 import { UnitAction, UnitObject, UnitRole } from '@univerjs/protocol';
@@ -57,6 +50,15 @@ import {
     WorksheetProtectionPointModel,
     WorksheetProtectionRuleModel,
 } from '@univerjs/sheets';
+import type { FRange } from '../f-range';
+import type { FWorksheet } from '../f-worksheet';
+import type {
+    IRangeProtectionOptions,
+    IWorksheetPermissionConfig,
+    IWorksheetProtectionOptions,
+    WorksheetMode,
+    WorksheetPermissionSnapshot,
+} from './permission-types';
 import { FRangeProtectionRule } from './f-range-protection-rule';
 import { WORKSHEET_PERMISSION_POINT_MAP } from './permission-point-map';
 import { WorksheetPermissionPoint } from './permission-types';
@@ -138,7 +140,7 @@ export class FWorksheetPermission extends FBase {
     async protect(options?: IWorksheetProtectionOptions): Promise<string> {
         // Check if already protected
         if (this.isProtected()) {
-            throw new Error('Worksheet is already protected. Call unprotect() first.');
+            throw new UniverError(UniverErrorCode.INVALID_PERMISSION, 'Worksheet is already protected. Call unprotect() first.');
         }
 
         const editState = determineEditState(options?.allowedUsers);
@@ -197,7 +199,7 @@ export class FWorksheetPermission extends FBase {
         });
 
         if (!result) {
-            throw new Error('Failed to create worksheet protection');
+            throw new UniverError(UniverErrorCode.INVALID_PERMISSION, 'Failed to create worksheet protection');
         }
 
         return permissionId;
@@ -338,13 +340,16 @@ export class FWorksheetPermission extends FBase {
     async setPoint(point: WorksheetPermissionPoint, value: boolean): Promise<void> {
         const PermissionPointClass = WORKSHEET_PERMISSION_POINT_MAP[point];
         if (!PermissionPointClass) {
-            throw new Error(`Unknown worksheet permission point: ${point}`);
+            throw new UniverError(UniverErrorCode.INVALID_PERMISSION, `Unknown worksheet permission point: ${point}`);
         }
 
         // Set worksheet permission points require worksheet protection to exist first
         const worksheetProtectionRule = this._worksheetProtectionRuleModel.getRule(this._unitId, this._subUnitId);
         if (!worksheetProtectionRule) {
-            throw new Error(`Cannot set ${point} permission point because worksheet protection does not exist. Call protect() first.`);
+            throw new UniverError(
+                UniverErrorCode.INVALID_PERMISSION,
+                `Cannot set ${point} permission point because worksheet protection does not exist. Call protect() first.`
+            );
         }
 
         const instance = new PermissionPointClass(this._unitId, this._subUnitId);
@@ -519,7 +524,7 @@ export class FWorksheetPermission extends FBase {
     getPoint(point: WorksheetPermissionPoint): boolean {
         const PointClass = WORKSHEET_PERMISSION_POINT_MAP[point];
         if (!PointClass) {
-            throw new Error(`Unknown worksheet permission point: ${point}`);
+            throw new UniverError(UniverErrorCode.INVALID_PERMISSION, `Unknown worksheet permission point: ${point}`);
         }
 
         const instance = new PointClass(this._unitId, this._subUnitId);
@@ -621,7 +626,7 @@ export class FWorksheetPermission extends FBase {
         }>
     ): Promise<FRangeProtectionRule[]> {
         if (!configs || configs.length === 0) {
-            throw new Error('Configs cannot be empty');
+            throw new UniverError(UniverErrorCode.INVALID_PERMISSION, 'Configs cannot be empty');
         }
 
         const rules = this._rangeProtectionRuleModel.getSubunitRuleList(this._unitId, this._subUnitId);
@@ -642,7 +647,10 @@ export class FWorksheetPermission extends FBase {
                     )
                 )
             ) {
-                throw new Error(`The specified ranges overlap with existing protected ranges: ${ranges.map((r) => r.getA1Notation()).join(', ')}`);
+                throw new UniverError(
+                    UniverErrorCode.INVALID_PERMISSION,
+                    `The specified ranges overlap with existing protected ranges: ${ranges.map((r) => r.getA1Notation()).join(', ')}`
+                );
             }
 
             const editState = determineEditState(options?.allowedUsers);
@@ -706,7 +714,7 @@ export class FWorksheetPermission extends FBase {
         });
 
         if (!result) {
-            throw new Error('Failed to create range protection rules');
+            throw new UniverError(UniverErrorCode.INVALID_PERMISSION, 'Failed to create range protection rules');
         }
 
         const rangeProtectionRules = addRules.map((item, i) => {

@@ -14,7 +14,14 @@
  * limitations under the License.
  */
 
-import { Inject, IUniverInstanceService, UserManagerService } from '@univerjs/core';
+import {
+    createUniverError,
+    Inject,
+    IUniverInstanceService,
+    UniverError,
+    UniverErrorCode,
+    UserManagerService,
+} from '@univerjs/core';
 import type { ISetThreadCommentReactionOptions, IThreadCommentReactionResult, IThreadCommentReactionTarget } from '../types/comment-reaction';
 import { ThreadCommentModel } from '../models/thread-comment.model';
 import { IThreadCommentAuthzService } from './tc-authz.service';
@@ -35,7 +42,7 @@ export class ThreadCommentReactionService {
 
     async set(options: ISetThreadCommentReactionOptions): Promise<IThreadCommentReactionResult> {
         if (typeof options.emoji !== 'string' || !options.emoji.trim() || typeof options.active !== 'boolean') {
-            throw new TypeError('A comment reaction requires an emoji and a boolean active state.');
+            throw createUniverError(TypeError, UniverErrorCode.INVALID_COMMENT, 'A comment reaction requires an emoji and a boolean active state.');
         }
         return this._request(options, { emoji: options.emoji, active: options.active });
     }
@@ -60,10 +67,10 @@ export class ThreadCommentReactionService {
     private _readable(target: IThreadCommentReactionTarget) {
         const context = this._context(target);
         if (!context) {
-            throw new Error('The target comment is not loaded in this thread.');
+            throw new UniverError(UniverErrorCode.INVALID_COMMENT, 'The target comment is not loaded in this thread.');
         }
         if (!this._authz.canRead(context.root) || !this._authz.canRead(context.comment)) {
-            throw new Error('Reading reactions on this comment is not permitted.');
+            throw new UniverError(UniverErrorCode.PERMISSION_DENIED, 'Reading reactions on this comment is not permitted.');
         }
         return context;
     }
@@ -75,7 +82,7 @@ export class ThreadCommentReactionService {
         const target = { unitId, subUnitId, threadId, commentId };
         const { root, comment } = this._readable(target);
         if (change && (root.resolved || !this._authz.canWrite('reply', comment))) {
-            throw new Error('Setting reactions on this comment is not permitted.');
+            throw new UniverError(UniverErrorCode.PERMISSION_DENIED, 'Setting reactions on this comment is not permitted.');
         }
 
         const source = this._sources.dataSource;
@@ -99,10 +106,10 @@ export class ThreadCommentReactionService {
             subscription.unsubscribe();
         }
         if (source !== this._sources.dataSource || viewer !== this._users.getCurrentUser()) {
-            throw new Error('The comment viewer or data source changed during the request.');
+            throw new UniverError(UniverErrorCode.INVALID_COMMENT, 'The comment viewer or data source changed during the request.');
         }
         if (removed || unit !== this._instances.getUnit(unitId) || root.id !== this._readable(target).root.id) {
-            throw new Error('The comment unit or thread changed during the request.');
+            throw new UniverError(UniverErrorCode.INVALID_COMMENT, 'The comment unit or thread changed during the request.');
         }
         if (!result?.supported) {
             return { supported: false };

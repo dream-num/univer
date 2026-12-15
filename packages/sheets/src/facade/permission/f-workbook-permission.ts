@@ -15,10 +15,10 @@
  */
 
 import type { ICollaborator as IProtocolCollaborator } from '@univerjs/protocol';
-import type { ICollaborator, ICollaboratorUser, WorkbookMode, WorkbookPermissionSnapshot } from './permission-types';
-import { IAuthzIoService, Inject, Injector, IPermissionService } from '@univerjs/core';
+import { IAuthzIoService, Inject, Injector, IPermissionService, UniverError, UniverErrorCode } from '@univerjs/core';
 import { FBase } from '@univerjs/core/facade';
 import { UnitObject } from '@univerjs/protocol';
+import type { ICollaborator, ICollaboratorUser, WorkbookMode, WorkbookPermissionSnapshot } from './permission-types';
 import { WORKBOOK_PERMISSION_POINT_MAP } from './permission-point-map';
 import { UnitRole, WorkbookPermissionPoint } from './permission-types';
 
@@ -154,7 +154,7 @@ export class FWorkbookPermission extends FBase {
     async setPoint(point: WorkbookPermissionPoint, value: boolean): Promise<void> {
         const PermissionPointClass = WORKBOOK_PERMISSION_POINT_MAP[point];
         if (!PermissionPointClass) {
-            throw new Error(`Unknown workbook permission point: ${point}`);
+            throw new UniverError(UniverErrorCode.INVALID_PERMISSION, `Unknown workbook permission point: ${point}`);
         }
 
         const instance = new PermissionPointClass(this._unitId);
@@ -214,7 +214,7 @@ export class FWorkbookPermission extends FBase {
     getPoint(point: WorkbookPermissionPoint): boolean {
         const PointClass = WORKBOOK_PERMISSION_POINT_MAP[point];
         if (!PointClass) {
-            throw new Error(`Unknown workbook permission point: ${point}`);
+            throw new UniverError(UniverErrorCode.INVALID_PERMISSION, `Unknown workbook permission point: ${point}`);
         }
 
         const instance = new PointClass(this._unitId);

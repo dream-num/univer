@@ -14,6 +14,7 @@
  * limitations under the License.
  */
 
+import { createUniverError, UniverErrorCode } from '../univer-error';
 import { createRegExpFromSafeFragment } from './factory';
 
 export type CharsetDataUnit = [number, number];
@@ -152,7 +153,7 @@ function inputToData(input: CharsetInput): CharsetDataUnit[] {
 function codePoint(input: string | number): number {
     if (typeof input === 'number') {
         if (!Number.isInteger(input) || input < 0 || input > MAX_CODE_POINT) {
-            throw new RangeError(`Invalid code point: ${input}`);
+            throw createUniverError(RangeError, UniverErrorCode.INVALID_TEXT, `Invalid code point: ${input}`);
         }
 
         return input;
@@ -160,7 +161,11 @@ function codePoint(input: string | number): number {
 
     const point = input.codePointAt(0);
     if (point == null || String.fromCodePoint(point) !== input) {
-        throw new RangeError(`Charset string inputs must contain exactly one code point: ${input}`);
+        throw createUniverError(
+            RangeError,
+            UniverErrorCode.INVALID_TEXT,
+            `Charset string inputs must contain exactly one code point: ${input}`
+        );
     }
 
     return point;

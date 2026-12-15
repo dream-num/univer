@@ -15,6 +15,7 @@
  */
 
 import type { ISheetHyperLinkInfo } from '@univerjs/sheets-hyper-link';
+import { UniverError, UniverErrorCode } from '@univerjs/core';
 import { IDefinedNamesService, operatorToken } from '@univerjs/engine-formula';
 import { SheetsHyperLinkParserService } from '@univerjs/sheets-hyper-link';
 import { FWorkbook } from '@univerjs/sheets/facade';
@@ -88,11 +89,14 @@ export class FWorkbookHyperlinkMixin extends FWorkbook implements IFWorkbookHype
 
         const definedName = definedNameService.getValueByName(this._workbook.getUnitId(), name);
         if (!definedName) {
-            throw new Error(`Defined name "${name}" does not exist.`);
+            throw new UniverError(UniverErrorCode.DEFINED_NAME_INVALID, `Defined name "${name}" does not exist.`);
         }
 
         if (definedName.formulaOrRefString.startsWith(operatorToken.EQUALS)) {
-            throw new Error(`Defined name "${name}" is not a reference range, cannot be converted to hyperlink.`);
+            throw new UniverError(
+                UniverErrorCode.DEFINED_NAME_INVALID,
+                `Defined name "${name}" is not a reference range, cannot be converted to hyperlink.`
+            );
         }
 
         return parserService.buildHyperLink(definedName.id);

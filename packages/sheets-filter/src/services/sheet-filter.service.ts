@@ -23,6 +23,8 @@ import {
     ICommandService,
     IResourceManagerService,
     IUniverInstanceService,
+    UniverError,
+    UniverErrorCode,
     UniverInstanceType,
 } from '@univerjs/core';
 import { BehaviorSubject, filter, merge, of, Subject, switchMap } from 'rxjs';
@@ -89,12 +91,18 @@ export class SheetsFilterService extends Disposable {
 
         const workbook = this._univerInstanceService.getUnit<Workbook>(unitId, UniverInstanceType.UNIVER_SHEET);
         if (!workbook) {
-            throw new Error(`[SheetsFilterService]: could not create "FilterModel" on a non-existing workbook ${unitId}!`);
+            throw new UniverError(
+                UniverErrorCode.INVALID_FILTER,
+                `[SheetsFilterService]: could not create "FilterModel" on a non-existing workbook ${unitId}!`
+            );
         }
 
         const worksheet = workbook.getSheetBySheetId(subUnitId);
         if (!worksheet) {
-            throw new Error(`[SheetsFilterService]: could not create "FilterModel" on a non-existing worksheet ${subUnitId}!`);
+            throw new UniverError(
+                UniverErrorCode.INVALID_FILTER,
+                `[SheetsFilterService]: could not create "FilterModel" on a non-existing worksheet ${subUnitId}!`
+            );
         }
 
         const filterModel = new FilterModel(unitId, subUnitId, worksheet);

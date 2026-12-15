@@ -28,6 +28,8 @@ import {
     InterceptorManager,
     IUniverInstanceService,
     LocaleService,
+    UniverError,
+    UniverErrorCode,
     UniverInstanceType,
 } from '@univerjs/core';
 import { Button, Checkbox, Select } from '@univerjs/design';
@@ -225,7 +227,7 @@ export const RuleEdit = (props: IRuleEditProps) => {
         const getRanges = () => {
             const worksheet = univerInstanceService.getCurrentUnitOfType<Workbook>(UniverInstanceType.UNIVER_SHEET)!.getActiveSheet();
             if (!worksheet) {
-                throw new Error('No active sheet found');
+                throw new UniverError(UniverErrorCode.WORKSHEET_NOT_FOUND, 'No active sheet found');
             }
             const ranges = rangeResult.current.map((range) => setEndForRange(range, worksheet.getRowCount(), worksheet.getColumnCount()));
             const result = ranges.filter((range) => !(Number.isNaN(range.startRow) || Number.isNaN(range.startColumn)));
@@ -244,7 +246,7 @@ export const RuleEdit = (props: IRuleEditProps) => {
                 const unitId = getUnitId(univerInstanceService);
                 const subUnitId = getSubUnitId(univerInstanceService);
                 if (!unitId || !subUnitId) {
-                    throw new Error('No active sheet found');
+                    throw new UniverError(UniverErrorCode.WORKSHEET_NOT_FOUND, 'No active sheet found');
                 }
                 let rule = {} as IConditionFormattingRule;
                 if (props.rule && props.rule.cfId) {

@@ -45,6 +45,8 @@ import {
     toDisposable,
     UndoCommand,
     Univer,
+    UniverError,
+    UniverErrorCode,
     UniverInstanceType,
 } from '@univerjs/core';
 import type { ICommandEvent, IEventParamConfig } from './f-event';
@@ -614,7 +616,7 @@ export class FUniver extends Disposable {
      * ```
      */
     addEvent<T extends keyof IEventParamConfig>(event: T, callback: (params: IEventParamConfig[T]) => void): IDisposable {
-        if (!event || !callback) throw new Error('Cannot add empty event');
+        if (!event || !callback) throw new UniverError(UniverErrorCode.INVALID_UI_OPTION, 'Cannot add empty event');
         return this._eventRegistry.addEvent(event, callback);
     }
 

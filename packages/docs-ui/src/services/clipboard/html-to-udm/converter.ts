@@ -15,7 +15,6 @@
  */
 
 import type { IDocumentBody, IDocumentData, IParagraph, ITable, ITableCell, ITableCellBorder, ITextStyle, Nullable } from '@univerjs/core';
-import type { IAfterProcessRule, IPastePlugin, IStyleRule } from './paste-plugins/type';
 import {
     ColorKit,
     createParagraphId,
@@ -34,8 +33,11 @@ import {
     TableRowHeightRule,
     TableSizeType,
     Tools,
+    UniverError,
+    UniverErrorCode,
 } from '@univerjs/core';
 import { buildDocTransform } from '@univerjs/docs';
+import type { IAfterProcessRule, IPastePlugin, IStyleRule } from './paste-plugins/type';
 import { genTableSource, getEmptyTableCell, getEmptyTableRow, getTableColumn } from '../../../commands/commands/table/table';
 import { extractNodeStyle } from './parse-node-style';
 import parseToDom from './parse-to-dom';
@@ -85,7 +87,7 @@ export class HtmlToUDMService {
 
     static use(plugin: IPastePlugin) {
         if (this._pluginList.includes(plugin)) {
-            throw new Error(`Univer paste plugin ${plugin.name} already added`);
+            throw new UniverError(UniverErrorCode.DUPLICATE_REGISTRATION, `Univer paste plugin ${plugin.name} already added`);
         }
 
         this._pluginList.push(plugin);

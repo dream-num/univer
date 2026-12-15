@@ -16,6 +16,7 @@
 
 import type { IRange } from '../sheets/typedef';
 import type { Nullable } from './types';
+import { UniverError, UniverErrorCode } from '../common/univer-error';
 import { Tools } from './tools';
 
 /**
@@ -162,7 +163,7 @@ export function moveMatrixArray<T>(
 ) {
     const moveBackward = fromIndex > toIndex;
     if (!moveBackward && fromIndex + count > toIndex) {
-        throw new Error('Invalid move operation');
+        throw new UniverError(UniverErrorCode.INVALID_RANGE, 'Invalid move operation');
     }
 
     if (moveBackward) {

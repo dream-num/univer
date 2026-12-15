@@ -53,6 +53,8 @@ import {
     toDisposable,
     Tools,
     UndoCommand,
+    UniverError,
+    UniverErrorCode,
     UniverInstanceType,
     validateDocBodyStructure,
 } from '@univerjs/core';
@@ -435,7 +437,7 @@ export class DocClipboardService extends Disposable implements IDocClipboardServ
             if (this._memoryClipboardData) {
                 return this.paste(undefined, mode);
             }
-            throw new Error('Clipboard read unavailable');
+            throw new UniverError(UniverErrorCode.CLIPBOARD_UNAVAILABLE, 'Clipboard read unavailable');
         }
         const items = await this._clipboardInterfaceService.read();
         if (generation !== this._pasteGeneration || selectionKey !== this._getPasteSelectionKey()) {
@@ -1064,7 +1066,10 @@ export class DocClipboardService extends Disposable implements IDocClipboardServ
 
                 return { body };
             } else {
-                throw new Error('[DocClipboardService] html and text cannot be both empty!');
+                throw new UniverError(
+                    UniverErrorCode.CLIPBOARD_UNAVAILABLE,
+                    '[DocClipboardService] html and text cannot be both empty!'
+                );
             }
         }
 
@@ -1233,7 +1238,7 @@ function ensureParagraphAtStructuralGap(body: IDocumentBody, originBody: IDocume
 function dataUrlToFile(dataUrl: string, fallbackName: string): File {
     const match = /^data:([^;,]+)(;base64)?,(.*)$/i.exec(dataUrl);
     if (!match) {
-        throw new Error('[DocClipboardService] invalid image data url.');
+        throw new UniverError(UniverErrorCode.CLIPBOARD_UNAVAILABLE, '[DocClipboardService] invalid image data url.');
     }
 
     const [, mimeType, base64Marker, payload] = match;

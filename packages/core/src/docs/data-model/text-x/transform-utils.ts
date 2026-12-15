@@ -27,6 +27,7 @@ import type {
 } from '../../../types/interfaces';
 import type { IRetainAction } from './action-types';
 import { merge } from '../../../common/lodash';
+import { UniverError, UniverErrorCode } from '../../../common/univer-error';
 import { Tools, UpdateDocsAttributeType } from '../../../shared';
 import { CustomDecorationType } from '../../../types/interfaces';
 import { normalizeTextRuns } from './apply-utils/common';
@@ -221,7 +222,7 @@ function transformCustomRanges(
     }
 
     if (originCustomRanges.length > 1 || targetCustomRanges.length > 1) {
-        throw new Error('CustomRanges is only supported transform for length one now.');
+        throw new UniverError(UniverErrorCode.INVALID_TEXT_OPERATION, 'CustomRanges is only supported transform for length one now.');
     }
 
     const originCustomRange = originCustomRanges[0];
@@ -439,7 +440,7 @@ export function transformBody(
     const { body: otherBody, coverType: otherCoverType = UpdateDocsAttributeType.COVER } = otherAction;
 
     if (thisBody == null || thisBody.dataStream !== '' || otherBody == null || otherBody.dataStream !== '') {
-        throw new Error('Data stream is not supported in retain transform.');
+        throw new UniverError(UniverErrorCode.INVALID_TEXT_OPERATION, 'Data stream is not supported in retain transform.');
     }
 
     const retBody: IDocumentBody = {

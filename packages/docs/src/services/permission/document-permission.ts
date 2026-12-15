@@ -15,6 +15,7 @@
  */
 
 import type { IPermissionService } from '@univerjs/core';
+import { UniverError, UniverErrorCode } from '@univerjs/core';
 import { UnitAction, UnitObject } from '@univerjs/protocol';
 import { DocumentCommentPermission } from './permission-point/document/comment';
 import { DocumentCopyPermission } from './permission-point/document/copy';
@@ -79,12 +80,12 @@ export function createDocumentPermissionPoint(
             case UnitAction.Comment:
                 return new DocumentCommentPermission(unitId);
             default:
-                throw new Error(`Unsupported Document permission action: ${action}`);
+                throw new UniverError(UniverErrorCode.INVALID_PERMISSION, `Unsupported Document permission action: ${action}`);
         }
     }
 
     if (action !== UnitAction.Edit) {
-        throw new Error(`Document object permissions only support Edit: ${objectId}`);
+        throw new UniverError(UniverErrorCode.INVALID_PERMISSION, `Document object permissions only support Edit: ${objectId}`);
     }
     if (objectId.startsWith(DOCUMENT_SECTION_PERMISSION_OBJECT_PREFIX)) {
         return new DocumentSectionEditPermission(unitId, objectId);
@@ -95,7 +96,7 @@ export function createDocumentPermissionPoint(
     if (objectId.startsWith(DOCUMENT_ENTITY_PERMISSION_OBJECT_PREFIX)) {
         return new DocumentEntityEditPermission(unitId, objectId);
     }
-    throw new Error(`Unsupported Document permission object: ${objectId}`);
+    throw new UniverError(UniverErrorCode.INVALID_PERMISSION, `Unsupported Document permission object: ${objectId}`);
 }
 
 export function getDocumentPermissionValue(

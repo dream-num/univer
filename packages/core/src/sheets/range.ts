@@ -28,6 +28,7 @@ import type {
 import type { Styles } from './styles';
 import type { ICellData, IRange } from './typedef';
 import type { Worksheet } from './worksheet';
+import { UniverError, UniverErrorCode } from '../common/univer-error';
 import { ObjectMatrix, Tools } from '../shared';
 import { DEFAULT_STYLES } from '../types/const';
 import { BooleanNumber, FontItalic, FontWeight, WrapStrategy } from '../types/enum';
@@ -77,7 +78,7 @@ export function isAllFormatInTextRuns(key: keyof IStyleBase, body: IDocumentBody
             }
 
             default:
-                throw new Error(`unknown style key: ${key} in IStyleBase`);
+                throw new UniverError(UniverErrorCode.INVALID_STYLE, `unknown style key: ${key} in IStyleBase`);
         }
 
         len += ed - st;

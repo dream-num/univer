@@ -38,6 +38,8 @@ import {
     RANGE_TYPE,
     Rectangle,
     toDisposable,
+    UniverError,
+    UniverErrorCode,
     UniverInstanceType,
 } from '@univerjs/core';
 import { BehaviorSubject } from 'rxjs';
@@ -318,7 +320,7 @@ export class AutoFillService extends Disposable implements IAutoFillService {
 
     addHook(hook: ISheetAutoFillHook) {
         if (this._hooks.find((h) => h.id === hook.id)) {
-            throw new Error(`Add hook failed, hook id '${hook.id}' already exist!`);
+            throw new UniverError(UniverErrorCode.DUPLICATE_REGISTRATION, `Add hook failed, hook id '${hook.id}' already exist!`);
         }
         if (hook.priority === undefined) {
             hook.priority = 0;
@@ -339,7 +341,7 @@ export class AutoFillService extends Disposable implements IAutoFillService {
     registerRule(rule: IAutoFillRule) {
         // if rule.type is used, console error
         if (this._rules.find((r) => r.type === rule.type)) {
-            throw new Error(`Registry rule failed, type '${rule.type}' already exist!`);
+            throw new UniverError(UniverErrorCode.DUPLICATE_REGISTRATION, `Registry rule failed, type '${rule.type}' already exist!`);
         }
         // insert rules according to the rule.priority, the higher priority will be inserted at the beginning of the array
         const index = this._rules.findIndex((r) => r.priority < rule.priority);

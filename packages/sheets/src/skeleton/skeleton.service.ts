@@ -16,7 +16,16 @@
 
 import type { Nullable, Styles, Workbook, Worksheet } from '@univerjs/core';
 import type { Scene } from '@univerjs/engine-render';
-import { Disposable, Inject, Injector, IUniverInstanceService, SheetTypes, UniverInstanceType } from '@univerjs/core';
+import {
+    Disposable,
+    Inject,
+    Injector,
+    IUniverInstanceService,
+    SheetTypes,
+    UniverError,
+    UniverErrorCode,
+    UniverInstanceType,
+} from '@univerjs/core';
 import { getFocusedRenderForUnit, IRenderManagerService, Spreadsheet, SpreadsheetSkeleton } from '@univerjs/engine-render';
 import { Subject } from 'rxjs';
 
@@ -146,7 +155,7 @@ export class SheetSkeletonService extends Disposable {
     createRenderSkeleton(worksheet: Worksheet, styles: Styles, scene?: Scene): SpreadsheetSkeleton {
         // Chart sheets have no cell geometry.
         if (worksheet.getConfig().type === SheetTypes.CHART) {
-            throw new Error('Cannot create a SpreadsheetSkeleton for SheetTypes.CHART');
+            throw new UniverError(UniverErrorCode.UNSUPPORTED_UNIT_TYPE, 'Cannot create a SpreadsheetSkeleton for SheetTypes.CHART');
         }
         const skeleton = this._injector.createInstance(SpreadsheetSkeleton, worksheet, styles);
         if (scene) {

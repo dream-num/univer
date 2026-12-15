@@ -16,7 +16,6 @@
 
 import type { BooleanNumber, DocumentDataModel, ICommand, IDocumentBody, IHeaderAndFooterBase, IMutationInfo, JSONXActions } from '@univerjs/core';
 import type { ITextRangeWithStyle } from '@univerjs/engine-render';
-import type { IRichTextEditingMutationParams } from '../mutations/core-editing.mutation';
 import {
     CommandType,
     createParagraphId,
@@ -26,8 +25,11 @@ import {
     ICommandService,
     IUniverInstanceService,
     JSONX,
+    UniverError,
+    UniverErrorCode,
     UniverInstanceType,
 } from '@univerjs/core';
+import type { IRichTextEditingMutationParams } from '../mutations/core-editing.mutation';
 import { RichTextEditingMutation } from '../mutations/core-editing.mutation';
 
 export enum HeaderFooterType {
@@ -139,7 +141,7 @@ export function createHeaderFooterAction(
             pairKey = 'evenPageHeaderId';
             break;
         default:
-            throw new Error(`Unknown header footer type: ${createType}`);
+            throw new UniverError(UniverErrorCode.DOCUMENT_SECTION, `Unknown header footer type: ${createType}`);
     }
 
     const linkedSegmentIds: Array<[string, string]> = [[key, firstSegmentId]];

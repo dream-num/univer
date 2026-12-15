@@ -25,6 +25,7 @@ import type {
     ParsedFormatSection,
     ResolvedFormatOptions,
 } from './types';
+import { UniverError, UniverErrorCode } from '../../common/univer-error';
 import { DateSystem } from '../../types/enum/date-system';
 import { clamp } from './clamp';
 import {
@@ -289,7 +290,7 @@ export function runPart(
             // This doesn't happen, if the only date tokens are "elapsed time" tokens.
             // Code instead follows the TEXT function which emits a #VALUE! error.
             if (options.dateErrorThrows) {
-                throw new Error('Date out of bounds');
+                throw new UniverError(UniverErrorCode.INVALID_NUMBER_FORMAT, 'Date out of bounds');
             }
             if (options.dateErrorNumber) {
                 const output: Array<string | number> = numericValue < 0 ? [l10n.negative] : [];

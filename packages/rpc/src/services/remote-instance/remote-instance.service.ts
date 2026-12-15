@@ -15,7 +15,19 @@
  */
 
 import type { IExecutionOptions, IMutationInfo } from '@univerjs/core';
-import { createIdentifier, ICommandService, ILogService, Inject, IUniverInstanceService, LifecycleService, LifecycleStages, UniverInstanceType } from '@univerjs/core';
+import {
+    createIdentifier,
+    createUniverError,
+    ICommandService,
+    ILogService,
+    Inject,
+    IUniverInstanceService,
+    LifecycleService,
+    LifecycleStages,
+    UniverError,
+    UniverErrorCode,
+    UniverInstanceType,
+} from '@univerjs/core';
 import type {
     IAbortCreateInstanceParams,
     IBeginCreateInstanceParams,
@@ -177,7 +189,8 @@ export class WebWorkerRemoteInstanceService implements IRemoteInstanceService {
                     }
                     return true;
                 default:
-                    throw new Error(
+                    throw new UniverError(
+                        UniverErrorCode.UNSUPPORTED_UNIT_TYPE,
                         `[WebWorkerRemoteInstanceService]: cannot create replica for document type: ${type}.`
                     );
             }
@@ -185,7 +198,7 @@ export class WebWorkerRemoteInstanceService implements IRemoteInstanceService {
             if (err instanceof Error) {
                 throw err;
             } else {
-                throw new TypeError(`${err}`);
+                throw createUniverError(TypeError, UniverErrorCode.RPC_FAILURE, `${err}`);
             }
         }
     }

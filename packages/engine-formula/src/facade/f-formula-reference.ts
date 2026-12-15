@@ -19,7 +19,7 @@ import type {
     IRemoveHostExternalReferenceCommandParams,
     IUpsertHostExternalReferenceCommandParams,
 } from '@univerjs/engine-formula';
-import { UniverInstanceType } from '@univerjs/core';
+import { UniverError, UniverErrorCode, UniverInstanceType } from '@univerjs/core';
 import {
     buildFormulaReference,
     FormulaReferenceType,
@@ -163,7 +163,10 @@ export class FFormulaReferenceMixin extends FFormula implements IFFormulaReferen
     override buildReference(options: IBuildFormulaReferenceOptions): string {
         const { hostUnitId, unit, target } = options;
         if (!hostUnitId || !unit.unitId) {
-            throw new Error('Formula reference authoring requires stable Host and Source Unit IDs.');
+            throw new UniverError(
+                UniverErrorCode.FORMULA_REFERENCE,
+                'Formula reference authoring requires stable Host and Source Unit IDs.'
+            );
         }
         if (unit.unitId !== hostUnitId) {
             const result = this._commandService.syncExecuteCommand(
@@ -178,7 +181,10 @@ export class FFormulaReferenceMixin extends FFormula implements IFFormulaReferen
                 } satisfies IUpsertHostExternalReferenceCommandParams
             );
             if (!result) {
-                throw new Error(`Failed to bind external formula reference "${unit.formulaQualifier}".`);
+                throw new UniverError(
+                    UniverErrorCode.FORMULA_REFERENCE,
+                    `Failed to bind external formula reference "${unit.formulaQualifier}".`
+                );
             }
         }
         return buildFormulaReference(options);

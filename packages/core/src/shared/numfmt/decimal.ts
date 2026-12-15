@@ -14,6 +14,8 @@
  * limitations under the License.
  */
 
+import { createUniverError, UniverErrorCode } from '../../common/univer-error';
+
 export const SPREADSHEET_SIGNIFICANT_DIGITS = 15;
 
 export interface IDecimalValue {
@@ -36,7 +38,7 @@ export interface IScientificDecimalParts {
 
 export function decimalFromNumber(value: number): IDecimalValue {
     if (!Number.isFinite(value)) {
-        throw new RangeError('decimalFromNumber requires a finite number');
+        throw createUniverError(RangeError, UniverErrorCode.INVALID_ARGUMENT, 'decimalFromNumber requires a finite number');
     }
 
     const negative = value < 0 || Object.is(value, -0);

@@ -29,6 +29,8 @@ import {
     LocaleService,
     Quantity,
     Tools,
+    UniverError,
+    UniverErrorCode,
     UniverInstanceType,
 } from '@univerjs/core';
 import { COLOR_BLACK_RGB } from '@univerjs/engine-render';
@@ -472,7 +474,10 @@ export class ByConditionsModel extends Disposable implements IFilterByModel {
     onPrimaryConditionChange(operator: FilterOperator): void {
         const conditionItem = FilterConditionItems.ALL_CONDITIONS.find((item) => item.operator === operator);
         if (!conditionItem) {
-            throw new Error(`[ByConditionsModel]: condition item not found for operator: ${operator}!`);
+            throw new UniverError(
+                UniverErrorCode.INVALID_FILTER,
+                `[ByConditionsModel]: condition item not found for operator: ${operator}!`
+            );
         }
 
         this._conditionItem$.next(conditionItem);
@@ -539,10 +544,20 @@ export class ByValuesModel extends Disposable implements IFilterByModel {
 
         const { unitId, subUnitId } = filterModel;
         const workbook = univerInstanceService.getUnit<Workbook>(unitId, UniverInstanceType.UNIVER_SHEET);
-        if (!workbook) throw new Error(`[ByValuesModel]: Workbook not found for filter model with unitId: ${unitId}!`);
+        if (!workbook) {
+            throw new UniverError(
+                UniverErrorCode.UNIT_UNAVAILABLE,
+                `[ByValuesModel]: Workbook not found for filter model with unitId: ${unitId}!`
+            );
+        }
 
         const worksheet = workbook?.getSheetBySheetId(subUnitId);
-        if (!worksheet) throw new Error(`[ByValuesModel]: Worksheet not found for filter model with unitId: ${unitId} and subUnitId: ${subUnitId}!`);
+        if (!worksheet) {
+            throw new UniverError(
+                UniverErrorCode.WORKSHEET_NOT_FOUND,
+                `[ByValuesModel]: Worksheet not found for filter model with unitId: ${unitId} and subUnitId: ${subUnitId}!`
+            );
+        }
 
         const range = filterModel.getRange();
         const column = col;
@@ -743,7 +758,7 @@ export class ByValuesModel extends Disposable implements IFilterByModel {
 
         const criteria: IFilterColumn = { colId: this.col };
         if (noChecked) {
-            throw new Error('[ByValuesModel]: no checked items!');
+            throw new UniverError(UniverErrorCode.INVALID_FILTER, '[ByValuesModel]: no checked items!');
         } else if (allChecked) {
             return this.applyCriteria({
                 unitId: this._filterModel.unitId,
@@ -813,10 +828,20 @@ export class ByColorsModel extends Disposable implements IFilterByModel {
 
         const { unitId, subUnitId } = filterModel;
         const workbook = univerInstanceService.getUnit<Workbook>(unitId, UniverInstanceType.UNIVER_SHEET);
-        if (!workbook) throw new Error(`[ByColorsModel]: Workbook not found for filter model with unitId: ${unitId}!`);
+        if (!workbook) {
+            throw new UniverError(
+                UniverErrorCode.UNIT_UNAVAILABLE,
+                `[ByColorsModel]: Workbook not found for filter model with unitId: ${unitId}!`
+            );
+        }
 
         const worksheet = workbook?.getSheetBySheetId(subUnitId);
-        if (!worksheet) throw new Error(`[ByColorsModel]: Worksheet not found for filter model with unitId: ${unitId} and subUnitId: ${subUnitId}!`);
+        if (!worksheet) {
+            throw new UniverError(
+                UniverErrorCode.WORKSHEET_NOT_FOUND,
+                `[ByColorsModel]: Worksheet not found for filter model with unitId: ${unitId} and subUnitId: ${subUnitId}!`
+            );
+        }
 
         const range = filterModel.getRange();
         const column = col;

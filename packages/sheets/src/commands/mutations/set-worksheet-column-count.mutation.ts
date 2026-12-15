@@ -15,7 +15,7 @@
  */
 
 import type { IAccessor, IMutation } from '@univerjs/core';
-import { CommandType, IUniverInstanceService } from '@univerjs/core';
+import { CommandType, IUniverInstanceService, UniverError, UniverErrorCode } from '@univerjs/core';
 import { getSheetMutationTarget } from '../commands/utils/target-util';
 
 export interface ISetWorksheetColumnCountMutationParams {
@@ -30,7 +30,10 @@ export const SetWorksheetColumnCountUndoMutationFactory = (
 ): ISetWorksheetColumnCountMutationParams => {
     const target = getSheetMutationTarget(accessor.get(IUniverInstanceService), params);
     if (!target) {
-        throw new Error('[SetWorksheetColumnCountUndoMutationFactory]: worksheet is null error!');
+        throw new UniverError(
+            UniverErrorCode.WORKSHEET_NOT_FOUND,
+            '[SetWorksheetColumnCountUndoMutationFactory]: worksheet is null error!'
+        );
     }
 
     return {

@@ -16,10 +16,17 @@
 
 import type { DeepReadonly, ISelectionCell, IStyleData, Nullable, Workbook } from '@univerjs/core';
 import type { Observable } from 'rxjs';
+import {
+    IUniverInstanceService,
+    RxDisposable,
+    Tools,
+    UniverError,
+    UniverErrorCode,
+    UniverInstanceType,
+} from '@univerjs/core';
+import { distinctUntilChanged, of, share, shareReplay, skip, switchMap, takeUntil } from 'rxjs';
 import type { ISelectionWithStyle } from '../../basics/selection';
 import type { ISelectionManagerSearchParam } from './type';
-import { IUniverInstanceService, RxDisposable, Tools, UniverInstanceType } from '@univerjs/core';
-import { distinctUntilChanged, of, share, shareReplay, skip, switchMap, takeUntil } from 'rxjs';
 import { WorkbookSelectionModel } from './selection-data-model';
 import { SelectionMoveType } from './type';
 
@@ -175,7 +182,10 @@ export class SheetsSelectionsService extends RxDisposable {
 
         const current = this._currentSelectionPos;
         if (!current) {
-            throw new Error('[SheetsSelectionsService]: cannot find current selection position!');
+            throw new UniverError(
+                UniverErrorCode.SELECTION_REQUIRED,
+                '[SheetsSelectionsService]: cannot find current selection position!'
+            );
         }
         const { unitId, sheetId } = current;
         this._ensureWorkbookSelection(unitId).addSelections(sheetId, unitIdOrSelections);
@@ -209,7 +219,10 @@ export class SheetsSelectionsService extends RxDisposable {
 
         const current = this._currentSelectionPos;
         if (!current) {
-            throw new Error('[SheetsSelectionsService]: cannot find current selection position!');
+            throw new UniverError(
+                UniverErrorCode.SELECTION_REQUIRED,
+                '[SheetsSelectionsService]: cannot find current selection position!'
+            );
         }
 
         const { unitId, sheetId } = current;
@@ -245,7 +258,10 @@ export class SheetsSelectionsService extends RxDisposable {
         if (!wbSelection) {
             const workbook = this._instanceSrv.getUnit<Workbook>(unitId);
             if (!workbook) {
-                throw new Error(`[SheetsSelectionsService]: cannot resolve unit with id "${unitId}"!`);
+                throw new UniverError(
+                    UniverErrorCode.UNIT_UNAVAILABLE,
+                    `[SheetsSelectionsService]: cannot resolve unit with id "${unitId}"!`
+                );
             }
 
             wbSelection = new WorkbookSelectionModel(workbook);

@@ -15,7 +15,14 @@
  */
 
 import type { IDocumentStyle, ISectionBreak, ISectionColumnProperties } from '@univerjs/core';
-import { PAGE_SIZE, PageOrientType, PaperType, TRADITIONAL_DOCUMENT_DEFAULT_MARGIN } from '@univerjs/core';
+import {
+    createUniverError,
+    PAGE_SIZE,
+    PageOrientType,
+    PaperType,
+    TRADITIONAL_DOCUMENT_DEFAULT_MARGIN,
+    UniverErrorCode,
+} from '@univerjs/core';
 
 export interface IEffectiveSectionPageSetup {
     pageSize: {
@@ -73,7 +80,11 @@ function assertPositivePageSetup(
 ): void {
     if (![pageSize.width, pageSize.height, contentSize.width, contentSize.height]
         .every((value) => Number.isFinite(value) && value > 0)) {
-        throw new RangeError('Effective section page setup must leave a positive content area and use finite positive page dimensions.');
+        throw createUniverError(
+            RangeError,
+            UniverErrorCode.DOCUMENT_SECTION,
+            'Effective section page setup must leave a positive content area and use finite positive page dimensions.'
+        );
     }
 }
 
@@ -135,10 +146,18 @@ export function createSectionColumnProperties(
     const availableWidth = Math.max(0, contentWidth - safeGap * (columnCount - 1));
     if (widths) {
         if (widths.some((width) => !Number.isFinite(width) || width < 0)) {
-            throw new RangeError('Section column widths must be finite and non-negative.');
+            throw createUniverError(
+                RangeError,
+                UniverErrorCode.DOCUMENT_SECTION,
+                'Section column widths must be finite and non-negative.'
+            );
         }
         if (widths.reduce((sum, width) => sum + width, 0) > availableWidth) {
-            throw new RangeError('Section columns exceed the available page content width.');
+            throw createUniverError(
+                RangeError,
+                UniverErrorCode.DOCUMENT_SECTION,
+                'Section columns exceed the available page content width.'
+            );
         }
     }
     const resolvedWidths = widths ?? Array.from({ length: columnCount }, () => availableWidth / columnCount);

@@ -16,7 +16,6 @@
 
 import type { DocumentDataModel, IDocumentBody, IDocumentData, IParagraphBorder, ISectionBreak, SectionHeaderFooterKind, SectionType } from '@univerjs/core';
 import type { IHeaderFooterProps } from '@univerjs/docs';
-import type { IFDocumentTextRange } from './utils';
 import {
     BooleanNumber,
     createSectionId,
@@ -33,9 +32,12 @@ import {
     IUniverInstanceService,
     RedoCommand,
     UndoCommand,
+    UniverError,
+    UniverErrorCode,
 } from '@univerjs/core';
 import { FBaseInitialable } from '@univerjs/core/facade';
 import { CreateHeaderFooterCommand, generateParagraphs, getDocumentEntityParentPermissionObjectIds, getDocumentEntityPermissionObjectId, getTopLevelSectionBreaks, HeaderFooterType, InsertDocumentColumnBreakCommand, InsertDocumentSectionBreakCommand, SetDocumentNameCommand } from '@univerjs/docs';
+import type { IFDocumentTextRange } from './utils';
 import { FDocumentParagraph } from './f-document-paragraph';
 import { FDocumentObjectPermission, FDocumentPermission } from './f-document-permission';
 import { DocsSectionUnsupportedDocumentFlavorError, FDocumentSection } from './f-document-section';
@@ -118,7 +120,10 @@ export class FDocument extends FBaseInitialable {
     getDocumentDataModel(segmentId: string = ''): DocumentDataModel {
         const documentDataModel = this._documentDataModel.getSelfOrHeaderFooterModel(segmentId);
         if (!documentDataModel) {
-            throw new Error(segmentId === '' ? 'Document data model is not found.' : `Document data model is not found in the segment: ${segmentId}`);
+            throw new UniverError(
+                UniverErrorCode.UNIT_UNAVAILABLE,
+                segmentId === '' ? 'Document data model is not found.' : `Document data model is not found in the segment: ${segmentId}`
+            );
         }
         return documentDataModel;
     }
@@ -166,7 +171,10 @@ export class FDocument extends FBaseInitialable {
     getBody(segmentId: string = ''): IDocumentBody {
         const body = this._documentDataModel.getSelfOrHeaderFooterModel(segmentId)?.getBody();
         if (!body) {
-            throw new Error(segmentId === '' ? 'Body is not found in the document.' : `Body is not found in the segment: ${segmentId}`);
+            throw new UniverError(
+                UniverErrorCode.INVALID_SNAPSHOT,
+                segmentId === '' ? 'Body is not found in the document.' : `Body is not found in the segment: ${segmentId}`
+            );
         }
         return body;
     }
@@ -476,7 +484,10 @@ export class FDocument extends FBaseInitialable {
      */
     setHeaderFooterOptions(options: IHeaderFooterProps): boolean {
         if (this.isModern()) {
-            throw new Error('The document is a modern document, header/footer is not supported.');
+            throw new UniverError(
+                UniverErrorCode.DOCUMENT_SECTION,
+                'The document is a modern document, header/footer is not supported.'
+            );
         }
         return this._commandService.syncExecuteCommand(CreateHeaderFooterCommand.id, {
             unitId: this.getId(),
@@ -831,13 +842,13 @@ export class FDocument extends FBaseInitialable {
         );
 
         if (!result) {
-            throw new Error('Failed to insert paragraph.');
+            throw new UniverError(UniverErrorCode.INVALID_TEXT_EDIT, 'Failed to insert paragraph.');
         }
 
         const { paragraphs = [] } = this.getBody(segmentId);
         const paragraph = paragraphs[index];
         if (!paragraph) {
-            throw new Error('Failed to insert paragraph.');
+            throw new UniverError(UniverErrorCode.INVALID_TEXT_EDIT, 'Failed to insert paragraph.');
         }
 
         return this._createFDocumentParagraph(paragraph.paragraphId, segmentId);
@@ -938,7 +949,10 @@ export class FDocument extends FBaseInitialable {
 
     private _ensureHeaderFooter(kind: SectionHeaderFooterKind, pageIndex: number): string {
         if (this.isModern()) {
-            throw new Error('The document is a modern document, header/footer is not supported.');
+            throw new UniverError(
+                UniverErrorCode.DOCUMENT_SECTION,
+                'The document is a modern document, header/footer is not supported.'
+            );
         }
 
         const { createType, segmentId: existingSegmentId } = this._getHeaderFooterCreateInfo(kind, pageIndex);
@@ -954,7 +968,7 @@ export class FDocument extends FBaseInitialable {
         });
 
         if (!result) {
-            throw new Error(`Failed to create page ${kind}.`);
+            throw new UniverError(UniverErrorCode.LAYOUT_FAILED, `Failed to create page ${kind}.`);
         }
 
         return segmentId;

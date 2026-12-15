@@ -23,6 +23,7 @@ import type { Plugin, PluginCtor } from './services/plugin/plugin.service';
 import type { ILocales } from './shared/locale';
 import { Injector, touchDependencies } from './common/di';
 import { UniverInstanceType } from './common/unit';
+import { UniverError, UniverErrorCode } from './common/univer-error';
 import { DocumentDataModel } from './docs/data-model/document-data-model';
 import { AuthzIoLocalService } from './services/authz-io/authz-io-local.service';
 import { IAuthzIoService } from './services/authz-io/type';
@@ -211,7 +212,7 @@ export class Univer implements IDisposable {
 
                 const actualCtor = univerInstanceService.__getCtorByType(type) ?? ctor;
                 if (!actualCtor) {
-                    throw new Error(`[Univer]: No constructor registered for unit type ${type}.`);
+                    throw new UniverError(UniverErrorCode.MISSING_UNIT_CONSTRUCTOR, type);
                 }
 
                 const model = injector.createInstance(actualCtor, data);

@@ -14,7 +14,7 @@
  * limitations under the License.
  */
 
-import { Disposable, ILogService } from '@univerjs/core';
+import { Disposable, ILogService, UniverError, UniverErrorCode } from '@univerjs/core';
 import { BehaviorSubject, filter, firstValueFrom, map, Subject, throwError, timeout } from 'rxjs';
 import type { ISetFormulaCalculationResultMutation } from '../../commands/mutations/set-formula-calculation.mutation';
 import type { IExecutionInProgressParams } from '../runtime.service';
@@ -292,7 +292,7 @@ export class FormulaCalculationSessionService extends Disposable {
             ? this._settled$
             : this._settled$.pipe(timeout({
                 first: timeoutMs,
-                with: () => throwError(() => new Error('Calculation end timeout')),
+                with: () => throwError(() => new UniverError(UniverErrorCode.CALCULATION_TIMEOUT, 'Calculation end timeout')),
             }));
         // Disposal completes the stream even when the current calculation never finished.
         return firstValueFrom(settled$, { defaultValue: undefined });

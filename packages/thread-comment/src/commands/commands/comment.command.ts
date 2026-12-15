@@ -15,7 +15,7 @@
  */
 
 import type { ICommand } from '@univerjs/core';
-import { CommandType, ICommandService } from '@univerjs/core';
+import { CommandType, createUniverError, ICommandService, UniverError, UniverErrorCode } from '@univerjs/core';
 import type { ISetThreadCommentReactionOptions, IThreadCommentReactionResult } from '../../types/comment-reaction';
 import type { IThreadComment } from '../../types/interfaces/i-thread-comment';
 import type { IUpdateCommentPayload } from '../mutations/comment.mutation';
@@ -68,7 +68,7 @@ export const AddCommentCommand: ICommand<IAddCommentCommandParams> = {
         if (originComment.replyToCommentId !== undefined) {
             const target = threadCommentModel.getComment(params.unitId, params.subUnitId, originComment.replyToCommentId);
             if (isRoot || !target || target.threadId !== originComment.threadId) {
-                throw new Error('The reply target does not exist in this thread.');
+                throw new UniverError(UniverErrorCode.INVALID_COMMENT, 'The reply target does not exist in this thread.');
             }
         }
         const savedComment = await dataSourceService.addComment(originComment);
@@ -115,7 +115,7 @@ export const SetCommentReactionCommand: ICommand<ISetThreadCommentReactionOption
     type: CommandType.COMMAND,
     handler(accessor, options) {
         if (!options) {
-            throw new TypeError('A comment reaction target is required.');
+            throw createUniverError(TypeError, UniverErrorCode.INVALID_COMMENT, 'A comment reaction target is required.');
         }
         return accessor.get(ThreadCommentReactionService).set(options);
     },

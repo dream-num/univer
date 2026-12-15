@@ -15,7 +15,14 @@
  */
 
 import type { BooleanNumber, IAccessor, IMutation, Workbook } from '@univerjs/core';
-import { CommandType, IUniverInstanceService, UniverInstanceType, WorksheetHiddenState } from '@univerjs/core';
+import {
+    CommandType,
+    IUniverInstanceService,
+    UniverError,
+    UniverErrorCode,
+    UniverInstanceType,
+    WorksheetHiddenState,
+} from '@univerjs/core';
 import { getSheetMutationTarget } from '../commands/utils/target-util';
 
 export interface ISetWorksheetHideMutationParams {
@@ -30,7 +37,7 @@ export const SetWorksheetHideMutationFactory = (
 ): ISetWorksheetHideMutationParams => {
     const target = getSheetMutationTarget(accessor.get(IUniverInstanceService), params);
     if (!target) {
-        throw new Error('[SetWorksheetHideMutationFactory]: worksheet is null error!');
+        throw new UniverError(UniverErrorCode.WORKSHEET_NOT_FOUND, '[SetWorksheetHideMutationFactory]: worksheet is null error!');
     }
 
     const { worksheet } = target;

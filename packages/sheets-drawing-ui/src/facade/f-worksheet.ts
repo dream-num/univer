@@ -19,6 +19,7 @@ import type { ISheetFloatDom } from '@univerjs/sheets-drawing';
 import type { ICanvasFloatDom, ICanvasFloatDomInfo, IDOMAnchor } from '@univerjs/sheets-drawing-ui';
 import type { IFComponentKey } from '@univerjs/sheets-ui/facade';
 import type { FRange } from '@univerjs/sheets/facade';
+import { UniverError, UniverErrorCode } from '@univerjs/core';
 import { SheetSkeletonService } from '@univerjs/sheets';
 import {
     ISheetDrawingService,
@@ -509,7 +510,7 @@ export class FWorksheetDrawingUIMixin extends FWorksheet implements IFWorksheetD
 
         const res = this._commandService.syncExecuteCommand(SetSheetDrawingCommand.id, { unitId, subUnitId, drawings: [newParam] });
         if (!res) {
-            throw new Error('updateFloatDom failed');
+            throw new UniverError(UniverErrorCode.RENDERER_NOT_READY, 'updateFloatDom failed');
         }
         return this;
     }
@@ -558,7 +559,7 @@ export class FWorksheetDrawingUIMixin extends FWorksheet implements IFWorksheetD
             const subUnitId = this._worksheet.getSheetId();
             const res = this._commandService.syncExecuteCommand(SetSheetDrawingCommand.id, { unitId, subUnitId, drawings });
             if (!res) {
-                throw new Error('batchUpdateFloatDoms failed');
+                throw new UniverError(UniverErrorCode.RENDERER_NOT_READY, 'batchUpdateFloatDoms failed');
             }
         }
 

@@ -18,11 +18,11 @@
 /* eslint-disable no-case-declarations */
 
 import type { Subscriber } from 'rxjs';
+import { ILogService, UniverError, UniverErrorCode } from '@univerjs/core';
+import { Observable } from 'rxjs';
 import type { HTTPRequest } from '../request';
 import type { HTTPEvent, HTTPResponseBody } from '../response';
 import type { IHTTPImplementation } from './implementation';
-import { ILogService } from '@univerjs/core';
-import { Observable } from 'rxjs';
 import { HTTPHeaders } from '../headers';
 import { HTTPStatusCode } from '../http';
 import { HTTPProgress, HTTPResponse, HTTPResponseError } from '../response';
@@ -197,6 +197,9 @@ function deserialize(request: HTTPRequest, bin: Uint8Array, contentType: string)
         case 'arraybuffer':
             return bin.buffer;
         default:
-            throw new Error(`[FetchHTTPImplementation]: unknown response type: ${request.responseType}.`);
+            throw new UniverError(
+                UniverErrorCode.INVALID_RESPONSE,
+                `[FetchHTTPImplementation]: unknown response type: ${request.responseType}.`
+            );
     }
 }

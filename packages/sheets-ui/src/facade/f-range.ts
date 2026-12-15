@@ -18,7 +18,14 @@ import type { ICellWithCoord, IDisposable, INeedCheckDisposable, Injector, ISele
 import type { ISelectionStyle, ISheetLocation } from '@univerjs/sheets';
 import type { ICanvasPopup, ICellAlert, IDropdownParam } from '@univerjs/sheets-ui';
 import type { ComponentType } from '@univerjs/ui';
-import { DisposableCollection, generateRandomId, ILogService, toDisposable } from '@univerjs/core';
+import {
+    DisposableCollection,
+    generateRandomId,
+    ILogService,
+    toDisposable,
+    UniverError,
+    UniverErrorCode,
+} from '@univerjs/core';
 import { IRenderManagerService } from '@univerjs/engine-render';
 import { CellAlertManagerService, IMarkSelectionService, ISheetCellDropdownManagerService, ISheetClipboardService, SheetCanvasPopManagerService, SheetSkeletonManagerService } from '@univerjs/sheets-ui';
 import { FRange } from '@univerjs/sheets/facade';
@@ -250,7 +257,7 @@ class FRangeSheetsUIMixin extends FRange implements IFRangeSheetsUIMixin {
         const skeleton = render?.with(SheetSkeletonManagerService).getSkeletonParam(subUnitId)?.skeleton;
         if (!skeleton) {
             logService.error('[Facade]: `FRange.getCell` can only be called in current worksheet');
-            throw new Error('`FRange.getCell` can only be called in current worksheet');
+            throw new UniverError(UniverErrorCode.INVALID_RANGE, '`FRange.getCell` can only be called in current worksheet');
         }
 
         return skeleton.getCellWithCoordByIndex(this._range.startRow, this._range.startColumn);
@@ -371,7 +378,7 @@ class FRangeSheetsUIMixin extends FRange implements IFRangeSheetsUIMixin {
         const id = markSelectionService.addShape({ range: this._range, style, primary });
 
         if (!id) {
-            throw new Error('Failed to highlight current range');
+            throw new UniverError(UniverErrorCode.COMMAND_REJECTED, 'Failed to highlight current range');
         }
         return toDisposable(() => {
             markSelectionService.removeShape(id);

@@ -15,14 +15,15 @@
  */
 
 import type { IParagraph, IParagraphStyle } from '../types/interfaces/i-document-data';
+import { UniverError, UniverErrorCode } from '../common/univer-error';
 
 export function horizontalLineSegmentsSubtraction(aStart: number, aEnd: number, bStart: number, bEnd: number) {
     // Ensure A1 < A2, B1 < B2
     if (aStart > aEnd) {
-        throw new Error('a1 should be less than a2');
+        throw new UniverError(UniverErrorCode.INVALID_ARGUMENT, 'a1 should be less than a2');
     }
     if (bStart > bEnd) {
-        throw new Error('b1 should be less than b2');
+        throw new UniverError(UniverErrorCode.INVALID_ARGUMENT, 'b1 should be less than b2');
     }
 
     if (aEnd < bStart || bEnd < aStart) {

@@ -202,7 +202,7 @@ export function terapkan(asli: Rec, draf: IPerubahanLembar, bisa: IBisaDiubahLem
             field.push({
                 id,
                 label: ubah?.label ?? teks(f.label) ?? '',
-                satuan: ubah?.satuan ?? teks(f.satuan),
+                satuan: ubah?.satuan === undefined ? teks(f.satuan) : teks(ubah.satuan),
                 keterangan: keteranganField(teks(f.tipe), teks(f.sumber)),
                 terkunci: terkunci.has(id),
             });
@@ -531,6 +531,9 @@ export function petakanGalat(errors: Record<string, string[]>, pesan: string): I
             tambah('pengulangan', kalimat);
         } else if ((m = k.match(/^bagian\.(.+?)(?:\.judul)?$/)) !== null) {
             tambah(`bagian:${m[1]}`, kalimat);
+        } else if (/^field\..+\.(hapus|sembunyi|tampil|tipe|wajib|kode)$/.test(k)) {
+            // Locked or unknown keys of a field: the screen has no control for them, so the sentence is general.
+            umum.push(...kalimat);
         } else if ((m = k.match(/^field\.(.+)\.(label|satuan)$/)) !== null) {
             tambah(`field:${m[1]}:${m[2]}`, kalimat);
         } else if ((m = k.match(/^field\.(.+)$/)) !== null) {

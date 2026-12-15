@@ -14,6 +14,7 @@
  * limitations under the License.
  */
 
+import { readFileSync } from 'node:fs';
 import { describe, expect, it, vi } from 'vitest';
 import type { IBisaDiubahLembar, IPerubahanLembar } from '../sidik/api/tipe';
 import { createStudioClient } from '../sidik/api/client';
@@ -322,5 +323,88 @@ describe('Studio lembar kerja alat: list and menu', () => {
         expect(cariBagian('lembarHitung').label).toBe('Rumus & hitung');
         expect(cariBagian('formulir').label).toBe('Peta foto kamera');
         expect(cariBagian('workbookAlat').label).toBe('Master Excel');
+    });
+});
+
+// Real answers of the API (`StudioLembarKerjaTest` setup, pH Meter), captured from the server code of 16 Dec 2026.
+const FX = JSON.parse(readFileSync(new URL('./fixtures/lembar-kerja-ph-meter.json', import.meta.url), 'utf8')) as {
+    detail: Record<string, unknown>;
+    daftar: unknown[];
+    riwayat: unknown[];
+    galat_titik: { message: string; errors: Record<string, string[]> };
+};
+
+describe('Studio lembar kerja alat: real pH Meter answer of the API', () => {
+    async function detailNyata() {
+        const f = vi.fn().mockImplementation(async () => json({ data: FX.detail }));
+        return klien(f).detailLembarKerja('ph_meter');
+    }
+
+    it('parses the list, the detail and the history as the server sends them', async () => {
+        const f = vi.fn()
+            .mockImplementationOnce(async () => json({ data: FX.daftar }))
+            .mockImplementationOnce(async () => json({ data: FX.riwayat }));
+        const c = klien(f);
+        const daftar = await c.daftarLembarKerja();
+        expect(daftar.length).toBeGreaterThan(10);
+        expect(daftar.find((a) => a.profil === 'ph_meter')).toMatchObject({ kode_dokumen: expect.stringContaining('0509') });
+        const r = await c.riwayatLembarKerja('ph_meter');
+        expect(r[0]).toMatchObject({ versi: 1, catatan: 'x' });
+        expect(r[0]?.ringkas[1]).toBe('Jumlah ulangan: 5 menjadi 3');
+        const d = await detailNyata();
+        expect(d.versi).toBeNull();
+        expect(d.perubahan).toEqual({});
+        // Points never change on any profile; repeats only inside the range of the server.
+        expect(d.bisa_diubah).toMatchObject({ titik: false, pengulangan: true, pengulangan_min: 2, pengulangan_maks: 10 });
+    });
+
+    it('draws two pages, the two result tables with 5 repeats, and hides every way to change points', async () => {
+        const d = await detailNyata();
+        const l = terapkan(d.asli, d.perubahan, d.bisa_diubah);
+        expect(l.jumlahHalaman).toBe(2);
+        expect(l.bagian.map((b) => b.halaman)).toEqual([1, 1, 1, 1, 2, 2]);
+        const tabel = l.bagian.flatMap((b) => b.tabel);
+        expect(tabel.map((t) => [t.kunci, t.pengulangan, t.titik])).toEqual([
+            ['sebelum_adjustment', 5, ['4.00', '7.00', '10.01']],
+            ['sesudah_adjustment', 5, ['4.00', '7.00', '10.01']],
+        ]);
+        expect(tombolTambah(d.bisa_diubah)).toEqual({ titik: false, ulangan: true });
+        // The printed standards of the section "Standar Used" are rows, not points.
+        expect(l.bagian[2]?.baris).toHaveLength(5);
+    });
+
+    it('keeps the repeat count inside 2 to 10 as the server does', async () => {
+        const d = await detailNyata();
+        expect(aturPengulangan({}, d.asli, d.bisa_diubah, 1).galat).toBe('Jumlah ulangan harus 2 sampai 10.');
+        expect(aturPengulangan({}, d.asli, d.bisa_diubah, 11).galat).toBeDefined();
+        expect(aturPengulangan({}, d.asli, d.bisa_diubah, 2).draf).toEqual({ jumlah_pengulangan: 2 });
+        expect(aturPengulangan({ jumlah_pengulangan: 2 }, d.asli, d.bisa_diubah, 5).draf).toEqual({});
+    });
+
+    it('edits a field whose id has dots and stars, and sends the full set in the keys the server reads', async () => {
+        const d = await detailNyata();
+        const idPunyaTitik = d.bisa_diubah.field_terkunci.find((id) => id.includes('.')) as string;
+        expect(idPunyaTitik).toBeDefined();
+        const draf = suntingTeks({}, d.asli, { jenis: 'field', id: idPunyaTitik, sifat: 'label' }, 'Label baru').draf as IPerubahanLembar;
+        const draf2 = suntingTeks(draf, d.asli, { jenis: 'judul' }, 'Judul baru').draf as IPerubahanLembar;
+        const body = susunBodyPut({ ...draf2, jumlah_pengulangan: 3 }, d.bisa_diubah);
+        expect(body).toEqual({ perubahan: { judul: 'Judul baru', field: { [idPunyaTitik]: { label: 'Label baru' } }, jumlah_pengulangan: 3 } });
+    });
+
+    it('maps the real 422 sentences next to their text', async () => {
+        const peta = petakanGalat(FX.galat_titik.errors, FX.galat_titik.message);
+        expect(peta.perTarget).toEqual({});
+        expect(peta.umum).toEqual(['Lembar ini tidak mengizinkan perubahan titik ukur.']);
+        const terkunci = petakanGalat({ 'perubahan.field.alat_model.hapus': ['Isian ini dipakai hitung dan terkunci.'], 'perubahan.field.equipment.nama_alat.label': ['Label tidak boleh kosong (maksimal 200 huruf).'] }, 'x');
+        expect(terkunci.perTarget).toEqual({ 'field:equipment.nama_alat:label': 'Label tidak boleh kosong (maksimal 200 huruf).' });
+        expect(terkunci.umum).toEqual(['Isian ini dipakai hitung dan terkunci.']);
+    });
+
+    it('reads a unit the server set to null as "no unit"', async () => {
+        const f = vi.fn().mockImplementation(async () => json({ data: { ...FX.detail, perubahan: { field: { 'equipment.range_resolusi': { satuan: null } } }, versi: 2 } }));
+        const d = await klien(f).detailLembarKerja('ph_meter');
+        expect(d.perubahan).toEqual({ field: { 'equipment.range_resolusi': { satuan: '' } } });
+        const l = terapkan(d.asli, d.perubahan, d.bisa_diubah);
+        expect(l.bagian[0]?.field.find((x) => x.id === 'equipment.range_resolusi')?.satuan).toBeNull();
     });
 });

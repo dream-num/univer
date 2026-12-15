@@ -16,6 +16,7 @@
 
 import type { NodeJson } from './angka-teks';
 import type { ITokenStore } from './sesi';
+import type { IBarisGemini, IIsiGemini, IIsiVersiRumus, IRumus, ISetelanStudio, ISimulasiRumus, ITeksNotifikasi, IVersiAplikasi, IVersiRumus } from './setelan';
 import type {
     IAkunMenunggu,
     IAlat,
@@ -24,10 +25,12 @@ import type {
     IBarisData,
     IBarisUjiAlur,
     IBerkasAsli,
+    IBisaDiubahLembar,
     ICatatPenetapan,
     IDaftarFitur,
     IDampakKemampuan,
     IDetailFormulir,
+    IDetailLembarKerja,
     IEditSel,
     IFilterDaftar,
     IFiturSaklar,
@@ -60,16 +63,10 @@ import type {
     IIsiGantiSandi,
     IIsiKemampuan,
     IIsiKoreksiSesi,
-    IPayloadSesi,
     IIsiOrganisasi,
     IIsiPelanggan,
     IIsiPengguna,
     IIsiRevisiBaruFormulir,
-    IDetailLembarKerja,
-    IBisaDiubahLembar,
-    ILembarKerjaRingkas,
-    IPerubahanLembar,
-    IVersiLembarKerja,
     IIsiSetujuiAkun,
     IIsiSetujuiPengajuan,
     IIsiSetujuiSesi,
@@ -84,12 +81,14 @@ import type {
     ILaporanSimulasiAcuan,
     ILaporanUjiAlur,
     ILembarAcuan,
+    ILembarKerjaRingkas,
     ILembarMeta,
     ILogAlurAcuan,
     IOpsiImpor,
     IOrganisasi,
     IPaketAcuan,
     IParameterMetode,
+    IPayloadSesi,
     IPelanggan,
     IPelangganAlat,
     IPembacaanMentah,
@@ -97,6 +96,7 @@ import type {
     IPengajuanAkun,
     IPengguna,
     IPenggunaStudio,
+    IPerubahanLembar,
     IPilihanParameter,
     IQueryAkunMenunggu,
     IQueryAlat,
@@ -106,8 +106,8 @@ import type {
     IQueryPengguna,
     IQuerySesi,
     IRingkasanImpor,
-    IRingkasanStudio,
     IRingkasanSimulasiAcuan,
+    IRingkasanStudio,
     IRingkasanUjiAlur,
     IRiwayatFormulir,
     IRiwayatSelAcuan,
@@ -120,6 +120,7 @@ import type {
     ISesiSimulasiAcuan,
     ISesiStudio,
     ISetujuiPenetapan,
+    IsianEditSertifikat,
     ISimulasiFormulirStatus,
     ISkemaAcuan,
     IStandar,
@@ -131,17 +132,16 @@ import type {
     IVersiAlurAcuan,
     IVersiFormulir,
     IVersiFormulirRingkas,
+    IVersiLembarKerja,
     IWorkbookDetail,
     IWorkbookRingkas,
-    IsianEditSertifikat,
     NilaiAngka,
 } from './tipe';
-import { keNilaiSel, keTeksJson, kePolos, parseJsonAngkaTeks } from './angka-teks';
+import { keNilaiSel, kePolos, keTeksJson, parseJsonAngkaTeks } from './angka-teks';
 import { ApiError, apiErrorFromResponse } from './galat';
-import type { IBarisGemini, IIsiGemini, IIsiVersiRumus, IRumus, ISetelanStudio, ISimulasiRumus, ITeksNotifikasi, IVersiAplikasi, IVersiRumus } from './setelan';
-import { JALUR_RUMUS, JALUR_SETELAN } from './setelan';
 import { JALUR_ACUAN, JALUR_AKUN, JALUR_ALAT_STANDAR, JALUR_ALUR_ACUAN, JALUR_ALUR_ACUAN_TULIS, JALUR_FITUR, JALUR_FORMULIR, JALUR_LEMBAR_KERJA, JALUR_PROFIL, JALUR_SERTIFIKAT_UNDUH, JALUR_SESI, JALUR_SIMPAN_LANGSUNG, JALUR_UJI_ALUR } from './jalur';
 import { VERSI_KLIEN } from './konfigurasi';
+import { JALUR_RUMUS, JALUR_SETELAN } from './setelan';
 
 /**
  * Typed client of the Sidik Studio API. It only calls routes that exist in `routes/api.php` on the API
@@ -1868,8 +1868,11 @@ export function parsePerubahanLembar(raw: unknown): IPerubahanLembar {
             if (typeof v.label === 'string') {
                 satu.label = v.label;
             }
+            // The server keeps `null` for "no unit shown": it is kept as an empty text.
             if (typeof v.satuan === 'string') {
                 satu.satuan = v.satuan;
+            } else if (v.satuan === null) {
+                satu.satuan = '';
             }
             if (Object.keys(satu).length > 0) {
                 field[id] = satu;

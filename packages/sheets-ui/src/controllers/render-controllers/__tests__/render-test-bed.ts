@@ -542,7 +542,7 @@ export function createRenderTestBed(options?: { workbookData?: IWorkbookData; de
         zIndex: 1,
         isDirty: () => false,
         isForceDirty: () => false,
-        getSkeleton: () => ({ worksheet: { getMergeData: () => [] } }),
+        getSkeleton: () => ({ worksheet: sheet.getActiveSheet()! }),
         makeForceDirty: () => { },
         makeDirty: () => { },
         onPointerDown$: createTestEvent<any>(),

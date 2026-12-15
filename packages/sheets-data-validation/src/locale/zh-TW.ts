@@ -77,7 +77,7 @@ const locale: typeof enUS = {
                 greaterThan: '日期必須晚於 {0}',
                 greaterThanOrEqual: '日期必須晚於或等於 {0}',
                 lessThan: '日期必須早於 {0}',
-                lessThanOrEqual: '早於或等於 {0}',
+                lessThanOrEqual: '日期必須早於或等於 {0}',
                 equal: '日期必須等於 {0}',
                 notEqual: '日期必須不等於 {0}',
                 notBetween: '日期必須在 {0} 和 {1} 範圍之外',
@@ -109,18 +109,18 @@ const locale: typeof enUS = {
             formula: '請輸入合法的公式',
             date: '請輸入合法的日期或公式',
             list: '請輸入至少一個合法選項',
-            listInvalid: '清單來源必須是分隔清單或單列或欄的參考。 ',
-            checkboxEqual: '為勾選和未勾選的儲存格內容輸入不同的值。 ',
+            listInvalid: '清單來源必須是分隔清單，或是單一列或欄的參照。',
+            checkboxEqual: '為勾選和未勾選的儲存格內容輸入不同的值。',
             listIntersects: '所選範圍不能和規則範圍相交',
-            primitive: '自訂勾選和未勾選值不允許使用公式。 ',
+            primitive: '自訂勾選和未勾選值不允許使用公式。',
         },
         any: {
             title: '任意值',
             error: '此儲存格的內容違反了驗證規則',
         },
         list: {
-            title: '下拉選單',
-            name: '值必須是列表中的值',
+            title: '下拉式選單',
+            name: '值必須是清單中的值',
             error: '輸入必須在指定的範圍內',
         },
         listMultiple: {
@@ -133,12 +133,12 @@ const locale: typeof enUS = {
             title: '整數',
         },
         checkbox: {
-            title: '複選框',
+            title: '核取方塊',
             error: '此儲存格的內容違反了驗證規則',
         },
         permission: {
             dialog: {
-                setStyleErr: '該範圍已被保護，目前無設定樣式權限。如需設定樣式，請聯絡建立者。 ',
+                setStyleErr: '該範圍已被保護，目前無設定樣式權限。如需設定樣式，請聯絡建立者。',
             },
         },
     },

@@ -34,7 +34,7 @@ const locale: typeof enUS = {
         },
 
         shortcut: {
-            'quick-sum': '快速求和',
+            'quick-sum': '快速加總',
         },
 
         insert: {
@@ -44,8 +44,8 @@ const locale: typeof enUS = {
         prompt: {
             helpExample: '範例',
             helpAbstract: '簡介',
-            required: '必要。 ',
-            optional: '可選。 ',
+            required: '必要。',
+            optional: '選用。',
         },
 
         error: {
@@ -55,9 +55,9 @@ const locale: typeof enUS = {
             value: '值中的錯誤',
             num: '數值錯誤',
             na: '值不可用',
-            cycle: '循環引用',
-            ref: '無效的儲存格引用',
-            spill: '溢出區域不是空白區域',
+            cycle: '循環參照',
+            ref: '無效的儲存格參照',
+            spill: '溢位範圍不是空白',
             calc: '計算錯誤',
             error: '錯誤',
             connect: '正在連線中',
@@ -69,11 +69,11 @@ const locale: typeof enUS = {
             date: '日期與時間',
             math: '數學與三角函數',
             statistical: '統計',
-            lookup: '尋找與引用',
+            lookup: '查閱與參照',
             database: '資料庫',
             text: '文字',
             logical: '邏輯',
-            information: '訊息',
+            information: '資訊',
             engineering: '工程',
             cube: '多維資料集',
             compatibility: '兼容性',
@@ -85,7 +85,7 @@ const locale: typeof enUS = {
         },
 
         moreFunctions: {
-            confirm: '應用',
+            confirm: '確定',
             prev: '上一步',
             next: '下一步',
             searchFunctionPlaceholder: '搜尋函數',
@@ -95,11 +95,11 @@ const locale: typeof enUS = {
 
         mobileFunction: {
             title: '插入函數',
-            recommended: '推薦',
+            recommended: '建議',
             recent: '最近',
-            details: '詳細資料',
+            details: '詳情',
             insert: '插入函數',
-            empty: '暫無函數',
+            empty: '沒有函數',
             close: '關閉',
         },
         operation: {

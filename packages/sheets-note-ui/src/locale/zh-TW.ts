@@ -22,9 +22,9 @@ const locale: typeof enUS = {
             placeholder: '在此輸入',
         },
         rightClick: {
-            addNote: '新增批註',
-            deleteNote: '刪除批註',
-            toggleNote: '顯示/隱藏批註',
+            addNote: '新增附註',
+            deleteNote: '刪除附註',
+            toggleNote: '顯示/隱藏附註',
         },
     },
 };

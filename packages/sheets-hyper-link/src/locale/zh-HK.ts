@@ -19,10 +19,10 @@ import type enUS from './en-US';
 const locale: typeof enUS = {
     'sheets-hyper-link': {
         message: {
-            refError: '錯誤的引用',
+            refError: '無效的範圍',
         },
         permission: {
-            editErr: '該範圍已被保護，目前無編輯權限。如需編輯，請聯絡創建者。 ',
+            editErr: '該範圍已被保護，目前無編輯權限。如需編輯，請聯絡建立者。',
         },
     },
 };

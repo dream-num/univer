@@ -29,7 +29,7 @@ import {
     PresetListType,
     SpacingRule,
 } from '@univerjs/core';
-import { getDocsCustomBlockRenderViewport } from '@univerjs/engine-render';
+import { getDocsCustomBlockRenderViewport, registerDocumentReferenceLayoutResolver } from '@univerjs/engine-render';
 import { createHash } from 'node:crypto';
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import type { IDocLayoutStepResult } from '../../common/doc-layout-executor';
@@ -625,5 +625,103 @@ describe('DocsLayoutWorkerRuntime paginated scheduling', () => {
         expect(current.progress.complete).toBe(true);
         expect(observedReplayBeforePlaceholder).toBe(true);
         expect((await runtime.getLayoutPage({ ...MOUNT, pageIndex: unshippedPageIndex })).page?.pageIndex).toBe(unshippedPageIndex);
+    });
+
+    it('advances reference-backed layouts across multiple slices within startLayout budget', async () => {
+        const pageCount = 60;
+        const pageTexts = Array.from({ length: pageCount }, (_, index) => (index === 0 ? 'Page \u001F1\u001E' : `Page ${index}`));
+        const content = pageTexts.join('\r');
+        const model = createDocumentModelWithStyle(content, {});
+        model.updateDocumentStyle({
+            documentFlavor: DocumentFlavor.TRADITIONAL,
+            pageSize: { width: 240, height: 100 },
+            marginTop: 8,
+            marginBottom: 8,
+            autoHyphenation: BooleanNumber.FALSE,
+        });
+        const snapshot = structuredClone(model.getSnapshot());
+        snapshot.id = MOUNT.unitId;
+        snapshot.body!.sectionBreaks![0].sectionId = 'reference-start-section';
+        let cursor = 0;
+        snapshot.body!.paragraphs = pageTexts.map((label, index) => {
+            const startIndex = cursor + label.length;
+            cursor = startIndex + 1;
+            return {
+                startIndex,
+                paragraphId: `ref-p-${index}`,
+                ...(index > 0 ? { paragraphStyle: { pageBreakBefore: BooleanNumber.TRUE } } : {}),
+            };
+        });
+        snapshot.body!.customRanges = [{
+            rangeType: CustomRangeType.FIELD,
+            rangeId: 'page-field',
+            startIndex: 5,
+            endIndex: 7,
+            properties: { fieldType: 'PAGE' },
+        }];
+        model.dispose();
+
+        const runtime = new DocsLayoutWorkerRuntime(undefined, () => ({
+            id: 'test-reference-layout',
+            registerBody: (dataModel) => registerDocumentReferenceLayoutResolver(dataModel, {
+                hasReferences: () => true,
+                project: (document) => document.body!.dataStream.includes('\u001F1\u001E')
+                    ? {
+                        ...document,
+                        body: {
+                            ...document.body!,
+                            dataStream: document.body!.dataStream.replace('\u001F1\u001E', '\u001F1\u001E'),
+                        },
+                    }
+                    : undefined,
+            }),
+            registerHeaderFooter: () => ({ dispose() {} }),
+        }));
+        onTestFinished(() => runtime.dispose());
+
+        await runtime.initialize();
+        await runtime.createSession({
+            unitId: MOUNT.unitId,
+            sessionEpoch: 1,
+            snapshot,
+            modelRevision: 0,
+            locale: LocaleType.EN_US,
+            localeData: {},
+            direction: 'ltr',
+        });
+
+        const started = await runtime.startLayout({
+            ...MOUNT,
+            baseRevision: 0,
+            modelRevision: 0,
+            metricsRevision: 0,
+            referenceStories: { body: true, headerFooter: false },
+            reason: 'edit',
+            anchor: 0,
+            priorityAnchor: content.indexOf('Page 40'),
+            budgetMs: 5_000,
+            materializedPageRange: VIEWPORT,
+            mutations: [],
+        });
+        if (started.status !== DocLayoutSessionStatus.ACCEPTED) {
+            throw new Error('Expected Worker to accept reference layout.');
+        }
+
+        // Must continue past a single 8-block interrupt slice within budgetMs (matching dev).
+        expect(started.step.progress.processedBlockCount).toBeGreaterThan(8);
+        expect(started.step.publication).not.toBeNull();
+
+        let current = started.step;
+        for (let iter = 0; iter < 100 && !current.progress.complete; iter++) {
+            current = await runtime.stepLayout({
+                ...MOUNT,
+                generation: current.progress.generation,
+                budgetMs: 128,
+                materializedPageRange: VIEWPORT,
+            });
+        }
+        expect(current.progress.complete).toBe(true);
+        expect(current.progress.pageCount).toBe(pageCount);
+        expect((await runtime.getLayoutPage({ ...MOUNT, pageIndex: pageCount - 1 })).page?.pageIndex).toBe(pageCount - 1);
     });
 });

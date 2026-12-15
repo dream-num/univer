@@ -3650,22 +3650,29 @@ describe('worker document layout session', () => {
             }
             expect(progress.complete).toBe(true);
 
-            const replayEndCounts: number[] = [];
+            let observedReplayBeforePlaceholder = false;
             for (let iter = 0; iter < 40 && !result.progress.complete; iter++) {
                 result = session.collectPublication(generation, viewport, limits);
-                if (result.publication?.kind === 'page' && !result.progress.complete) {
+                if (result.publication?.kind === 'page') {
                     const batchPages = result.publication.pages;
-                    const lastIndex = batchPages[batchPages.length - 1]?.pageIndex ?? -1;
-                    replayEndCounts.push(lastIndex);
-                    expect(session.getPage(placeholderPageIndex)?.pageIndex).toBe(placeholderPageIndex);
-                    expect(session.getPage(anchorPageIndex)?.pageIndex).toBe(anchorPageIndex);
-                    expect(session.resolvePageByOffset(placeholderPage!.page.st)?.pageIndex).toBe(placeholderPageIndex);
-                    expect(session.getPage(unshippedPageIndex)).toBeNull();
-                    expect(session.resolvePageByOffset(text.indexOf(`Page ${unshippedPageIndex}`))).toBeNull();
+                    const materializedCount = batchPages.filter(({ page }) => !page.isMaterializationPlaceholder).length;
+                    expect(batchPages.length).toBeLessThanOrEqual(limits.maxPlaceholderPages);
+                    expect(materializedCount).toBeLessThanOrEqual(limits.maxMaterializedPages);
+                    if (!result.progress.complete) {
+                        const lastIndex = batchPages[batchPages.length - 1]?.pageIndex ?? -1;
+                        if (lastIndex < placeholderPageIndex) {
+                            observedReplayBeforePlaceholder = true;
+                        }
+                        expect(session.getPage(placeholderPageIndex)?.pageIndex).toBe(placeholderPageIndex);
+                        expect(session.getPage(anchorPageIndex)?.pageIndex).toBe(anchorPageIndex);
+                        expect(session.resolvePageByOffset(placeholderPage!.page.st)?.pageIndex).toBe(placeholderPageIndex);
+                        expect(session.getPage(unshippedPageIndex)).toBeNull();
+                        expect(session.resolvePageByOffset(text.indexOf(`Page ${unshippedPageIndex}`))).toBeNull();
+                    }
                 }
             }
             expect(result.progress.complete).toBe(true);
-            expect(replayEndCounts).toEqual([63, 79]);
+            expect(observedReplayBeforePlaceholder).toBe(true);
             expect(session.getPage(unshippedPageIndex)?.pageIndex).toBe(unshippedPageIndex);
             expect(session.getPage(pageCount - 1)?.pageIndex).toBe(pageCount - 1);
         } finally {
@@ -3927,6 +3934,9 @@ describe('worker document layout session', () => {
             expect(session.resolvePageByOffset(2)).toBeNull();
             expect(session.resolvePageByOffset(4)).toBeNull();
             expect(session.resolvePageByOffset(-1)).toBeNull();
+            expect(session.resolvePageByOffset(Number.NaN)).toBeNull();
+            expect(session.resolvePageByOffset(Number.POSITIVE_INFINITY)).toBeNull();
+            expect(session.resolvePageByOffset(Number.NEGATIVE_INFINITY)).toBeNull();
 
             // Drain remaining pages: all 3 pages become queryable by both APIs.
             const rest = session.publishBacklog(
@@ -3941,6 +3951,9 @@ describe('worker document layout session', () => {
             expect(session.resolvePageByOffset(0)).toMatchObject({ pageIndex: 0, startOffset: 0, endOffset: 1 });
             expect(session.resolvePageByOffset(2)).toMatchObject({ pageIndex: 1, startOffset: 2, endOffset: 3 });
             expect(session.resolvePageByOffset(4)).toMatchObject({ pageIndex: 2, startOffset: 4 });
+            expect(session.resolvePageByOffset(Number.NaN)).toBeNull();
+            expect(session.resolvePageByOffset(Number.POSITIVE_INFINITY)).toBeNull();
+            expect(session.resolvePageByOffset(Number.NEGATIVE_INFINITY)).toBeNull();
 
             // After resetting to a new document and starting before advancing, old pages are no longer queryable.
             session.resetDataModel(singleCharModel);
@@ -3955,6 +3968,419 @@ describe('worker document layout session', () => {
             }
         } finally {
             singleCharModel.dispose();
+            fixture.dispose();
+        }
+    });
+
+    it('projects session delivery state from getProgress in paginated and continuous modes', () => {
+        mockWorkerCanvas();
+        const paginated = createExplicitPagesSession(10);
+        const continuous = createExplicitPagesSession(40, {
+            flavor: DocumentFlavor.MODERN,
+            prefix: 'Modern paragraph ',
+        });
+        try {
+            // Paginated: engine completes all 10 pages, but only 2 are delivered.
+            const gen1 = paginated.session.start({ reason: 'initial' });
+            let computed = paginated.session.advance(gen1, Number.POSITIVE_INFINITY);
+            for (let i = 0; i < 20 && !computed.complete; i++) {
+                computed = paginated.session.advance(gen1, Number.POSITIVE_INFINITY);
+            }
+            expect(computed.complete).toBe(true);
+            expect(paginated.session.getProgress()).toMatchObject({
+                generation: gen1,
+                publishedPageCount: 0,
+                publicationRevision: 0,
+                complete: false,
+                didPublish: false,
+                didPublishAnchor: false,
+            });
+
+            const firstBatch = paginated.session.collectPublication(
+                gen1,
+                { startPageIndex: 0, endPageIndex: 9 },
+                { maxMaterializedPages: 2, maxPlaceholderPages: 2 }
+            );
+            expect(firstBatch.progress.publishedPageCount).toBe(2);
+            expect(paginated.session.getProgress()).toMatchObject({
+                generation: gen1,
+                publishedPageCount: 2,
+                publicationRevision: firstBatch.progress.publicationRevision,
+                complete: false,
+                didPublish: false,
+                didPublishAnchor: false,
+            });
+
+            let drained = firstBatch;
+            for (let i = 0; i < 20 && !drained.progress.complete; i++) {
+                drained = paginated.session.publishBacklog(
+                    gen1,
+                    { startPageIndex: 0, endPageIndex: 9 },
+                    { maxMaterializedPages: 4, maxPlaceholderPages: 4 }
+                );
+            }
+            expect(drained.progress.complete).toBe(true);
+            expect(paginated.session.getProgress()).toBeNull();
+
+            // Paginated edit: getProgress keeps delivered count & masks anchorReady until anchor ships.
+            const anchorPageIndex = 8;
+            const gen2 = paginated.session.start({
+                reason: 'edit',
+                anchor: 0,
+                priorityAnchor: paginated.text.indexOf(`Page ${anchorPageIndex}`),
+            });
+            let editComputed = paginated.session.advance(gen2, Number.POSITIVE_INFINITY, 16);
+            for (let i = 0; i < 40 && !editComputed.didPublishAnchor; i++) {
+                editComputed = paginated.session.advance(gen2, Number.POSITIVE_INFINITY, 16);
+            }
+            expect(editComputed.didPublishAnchor).toBe(true);
+            expect(paginated.session.getProgress()).toMatchObject({
+                generation: gen2,
+                publishedPageCount: 0,
+                anchorReady: false,
+                didPublish: false,
+                didPublishAnchor: false,
+                complete: false,
+            });
+            const partialAnchor = paginated.session.collectPublication(
+                gen2,
+                { startPageIndex: 0, endPageIndex: 9 },
+                { maxMaterializedPages: 4, maxPlaceholderPages: 4 }
+            );
+            expect(partialAnchor.progress.didPublishAnchor).toBe(false);
+            expect(paginated.session.getProgress()).toMatchObject({
+                generation: gen2,
+                publishedPageCount: 4,
+                anchorReady: false,
+                complete: false,
+            });
+            paginated.session.cancel(gen2);
+            expect(paginated.session.getProgress()).toBeNull();
+
+            // Continuous: tracks monotonic publicationRevision, logical page delivery, and uncollected anchor.
+            const cGen = continuous.session.start({
+                reason: 'edit',
+                anchor: 0,
+                priorityAnchor: 1,
+            });
+            let cAdvanced = continuous.session.advance(cGen, 0, 1);
+            for (let i = 0; i < 20 && !cAdvanced.didPublishAnchor; i++) {
+                cAdvanced = continuous.session.advance(cGen, 0, 1);
+            }
+            expect(cAdvanced.didPublishAnchor).toBe(true);
+            expect(continuous.session.getProgress()).toMatchObject({
+                generation: cGen,
+                publicationRevision: 0,
+                publishedPageCount: 0,
+                anchorReady: false,
+                complete: false,
+                didPublish: false,
+                didPublishAnchor: false,
+            });
+
+            const cFirst = continuous.session.collectPublication(cGen);
+            expect(cFirst.progress.didPublishAnchor).toBe(true);
+            expect(cFirst.progress.publicationRevision).toBeGreaterThan(0);
+            expect(continuous.session.getProgress()).toMatchObject({
+                generation: cGen,
+                publicationRevision: cFirst.progress.publicationRevision,
+                publishedPageCount: 1,
+                anchorReady: true,
+                complete: false,
+                didPublish: false,
+                didPublishAnchor: false,
+            });
+
+            let cEnd = cAdvanced;
+            for (let i = 0; i < 200 && !cEnd.complete; i++) {
+                cEnd = continuous.session.advance(cGen, Number.POSITIVE_INFINITY);
+            }
+            expect(cEnd.complete).toBe(true);
+            expect(continuous.session.getProgress()).toMatchObject({
+                generation: cGen,
+                publicationRevision: cFirst.progress.publicationRevision,
+                publishedPageCount: 1,
+                complete: false,
+                didPublish: false,
+                didPublishAnchor: false,
+            });
+
+            const cFinal = continuous.session.collectPublication(cGen);
+            expect(cFinal.progress.complete).toBe(true);
+            expect(cFinal.progress.publicationRevision).toBeGreaterThan(cFirst.progress.publicationRevision);
+            expect(continuous.session.getProgress()).toBeNull();
+        } finally {
+            paginated.dispose();
+            continuous.dispose();
+        }
+    });
+
+    it('delivers completed anchor batches by business boundary without 1-page degradation or unbounded spikes', () => {
+        mockWorkerCanvas();
+        const pageCount = 12;
+        const fixture = createExplicitPagesSession(pageCount);
+        const { session, dataModel, injector } = fixture;
+        const localeService = injector.get(LocaleService);
+        const mainModel = new DocumentDataModel(structuredClone(dataModel.getSnapshot()));
+        const mainSkeleton = DocumentSkeleton.create(new DocumentViewModel(mainModel), localeService);
+
+        const summarizePages = (pages: IDocumentSkeletonPage[]) => pages.map((page) => {
+            let text = '';
+            for (const section of page.sections) {
+                for (const column of section.columns) {
+                    for (const line of column.lines) {
+                        for (const divide of line.divides) {
+                            for (const glyph of divide.glyphGroup) {
+                                text += glyph.content;
+                            }
+                        }
+                    }
+                }
+            }
+            return { text, st: page.st, ed: page.ed };
+        });
+
+        const insertAt = (model: DocumentDataModel, index: number, ch: string) => {
+            const textX = new TextX();
+            if (index > 0) {
+                textX.push({ t: TextXActionType.RETAIN, len: index });
+            }
+            textX.push({ t: TextXActionType.INSERT, len: ch.length, body: { dataStream: ch } });
+            model.apply(JSONX.getInstance().editOp(textX.serialize(), ['body']));
+        };
+
+        const drainToMain = (
+            generation: number,
+            viewport: { startPageIndex: number; endPageIndex: number },
+            main: DocumentSkeleton
+        ) => {
+            const packets: Array<ReturnType<DocumentLayoutSession['step']>> = [];
+            let current = session.step(generation, Number.POSITIVE_INFINITY, Number.POSITIVE_INFINITY, viewport);
+            for (let i = 0; i < 40; i++) {
+                packets.push(current);
+                if (current.publication != null) {
+                    main.applyLayoutPublication(structuredClone(current.publication), current.progress, viewport);
+                }
+                if (current.progress.complete) {
+                    break;
+                }
+                current = session.publishBacklog(generation, viewport);
+            }
+            return packets;
+        };
+
+        const coldFixture = createExplicitPagesSession(96);
+        const collapsedFixture = createConfiguredLayoutSession('Heading\rHidden body\rVisible body\rTail page', {
+            body: {
+                paragraphs: [
+                    { startIndex: 7, paragraphId: 'h', paragraphStyle: { namedStyleType: NamedStyleType.HEADING_1 }, headingCollapsed: true },
+                    { startIndex: 19, paragraphId: 'hidden' },
+                    { startIndex: 32, paragraphId: 'v', paragraphStyle: { namedStyleType: NamedStyleType.HEADING_1, pageBreakBefore: BooleanNumber.TRUE } },
+                    { startIndex: 42, paragraphId: 't', paragraphStyle: { pageBreakBefore: BooleanNumber.TRUE } },
+                ],
+            },
+            documentStyle: { documentFlavor: DocumentFlavor.TRADITIONAL },
+        });
+        const expectedModels: DocumentDataModel[] = [];
+        const expectedSkeletons: DocumentSkeleton[] = [];
+        const allViewport = { startPageIndex: 0, endPageIndex: pageCount - 1 };
+
+        try {
+            // Establish acknowledged baseline v1 on both Worker and Main.
+            mainSkeleton.beginExternalLayout({ reason: 'initial' });
+            const v1Gen = session.start({ reason: 'initial', layoutVersion: 'v1' });
+            let v1Step = session.step(v1Gen, Number.POSITIVE_INFINITY, Number.POSITIVE_INFINITY, allViewport);
+            for (let i = 0; i < 20; i++) {
+                if (v1Step.publication != null) {
+                    mainSkeleton.applyLayoutPublication(structuredClone(v1Step.publication), v1Step.progress, allViewport);
+                }
+                if (v1Step.progress.complete) {
+                    break;
+                }
+                v1Step = session.publishBacklog(v1Gen, allViewport);
+            }
+            expect(v1Step.progress.complete).toBe(true);
+
+            // Scenario A: dropped Gen 2 edits page 2; Gen 3 edits page 2 with protectedPageRange 0..2 & omitted limits.
+            // Anchor packet must deliver exactly [0, 1, 2] (not 1-page degradation, not bundling page 3 / tail reuse).
+            const p2Offset = dataModel.getBody()!.dataStream.indexOf('Page 2');
+            insertAt(dataModel, p2Offset, 'A');
+            session.resetDataModel(dataModel);
+            const droppedGen2 = session.start({
+                reason: 'edit',
+                anchor: p2Offset,
+                priorityAnchor: p2Offset,
+                invalidation: { oldStart: p2Offset, oldEnd: p2Offset, newEnd: p2Offset + 1 },
+                acknowledgedLayoutVersion: 'v1',
+                appliedLayoutVersion: 'v1',
+                layoutVersion: 'v2',
+            });
+            let g2 = session.step(droppedGen2, Number.POSITIVE_INFINITY, Number.POSITIVE_INFINITY, allViewport);
+            for (let i = 0; i < 20 && !g2.progress.complete; i++) {
+                g2 = session.publishBacklog(droppedGen2, allViewport);
+            }
+            expect(g2.progress.complete).toBe(true);
+
+            insertAt(dataModel, p2Offset, 'B');
+            insertAt(mainModel, p2Offset, 'A');
+            insertAt(mainModel, p2Offset, 'B');
+            session.resetDataModel(dataModel);
+            mainSkeleton.getViewModel().reset(mainModel);
+            mainSkeleton.beginExternalLayout({
+                reason: 'edit',
+                protectedRange: { mode: 'paginated', startPageIndex: 0, endPageIndex: 2 },
+            });
+            const gen3 = session.start({
+                reason: 'edit',
+                anchor: p2Offset,
+                priorityAnchor: p2Offset,
+                invalidation: { oldStart: p2Offset, oldEnd: p2Offset, newEnd: p2Offset + 1 },
+                acknowledgedLayoutVersion: 'v1',
+                appliedLayoutVersion: 'v1',
+                layoutVersion: 'v3',
+                protectedPageRange: { startPageIndex: 0, endPageIndex: 2 },
+            });
+            const g3Packets = drainToMain(gen3, allViewport, mainSkeleton);
+            expect(g3Packets[0].progress).toMatchObject({
+                publishedPageCount: 3,
+                didPublishAnchor: true,
+                anchorReady: true,
+                complete: false,
+            });
+            expect(g3Packets[0].publication?.kind).toBe('page');
+            if (g3Packets[0].publication?.kind === 'page') {
+                expect(g3Packets[0].publication.pages.map(({ pageIndex }) => pageIndex)).toEqual([0, 1, 2]);
+            }
+            expect(g3Packets[g3Packets.length - 1].progress.complete).toBe(true);
+
+            const expectedV3Model = new DocumentDataModel(structuredClone(dataModel.getSnapshot()));
+            const expectedV3Skeleton = DocumentSkeleton.create(new DocumentViewModel(expectedV3Model), localeService);
+            expectedModels.push(expectedV3Model);
+            expectedSkeletons.push(expectedV3Skeleton);
+            expectedV3Skeleton.calculate();
+            expect(summarizePages(mainSkeleton.getSkeletonData()!.pages)).toEqual(
+                summarizePages(expectedV3Skeleton.getSkeletonData()!.pages)
+            );
+
+            // Scenario B: dropped Gen 4 edits page 0; Gen 5 edits page 5 (no protected range, omitted limits).
+            // Anchor packet must deliver [0, 5] + reuse [1..4] and stop cleanly at page 5 before tail [6..11].
+            const p0Offset = 0;
+            insertAt(dataModel, p0Offset, 'C');
+            session.resetDataModel(dataModel);
+            const droppedGen4 = session.start({
+                reason: 'edit',
+                anchor: p0Offset,
+                priorityAnchor: p0Offset,
+                invalidation: { oldStart: p0Offset, oldEnd: p0Offset, newEnd: p0Offset + 1 },
+                acknowledgedLayoutVersion: 'v3',
+                appliedLayoutVersion: 'v3',
+                layoutVersion: 'v4',
+            });
+            let g4 = session.step(droppedGen4, Number.POSITIVE_INFINITY, Number.POSITIVE_INFINITY, allViewport);
+            for (let i = 0; i < 20 && !g4.progress.complete; i++) {
+                g4 = session.publishBacklog(droppedGen4, allViewport);
+            }
+            expect(g4.progress.complete).toBe(true);
+
+            const p5Offset = dataModel.getBody()!.dataStream.indexOf('Page 5');
+            insertAt(dataModel, p5Offset, 'D');
+            insertAt(mainModel, p0Offset, 'C');
+            insertAt(mainModel, p5Offset, 'D');
+            session.resetDataModel(dataModel);
+            mainSkeleton.getViewModel().reset(mainModel);
+            mainSkeleton.beginExternalLayout({ reason: 'edit' });
+            const gen5 = session.start({
+                reason: 'edit',
+                anchor: p5Offset,
+                priorityAnchor: p5Offset,
+                invalidation: { oldStart: p5Offset, oldEnd: p5Offset, newEnd: p5Offset + 1 },
+                acknowledgedLayoutVersion: 'v3',
+                appliedLayoutVersion: 'v3',
+                layoutVersion: 'v5',
+            });
+            const g5Packets = drainToMain(gen5, allViewport, mainSkeleton);
+            expect(g5Packets[0].progress).toMatchObject({
+                publishedPageCount: 6,
+                didPublishAnchor: true,
+                anchorReady: true,
+                complete: false,
+            });
+            expect(g5Packets[0].publication?.kind).toBe('page');
+            if (g5Packets[0].publication?.kind === 'page') {
+                expect(g5Packets[0].publication.pages.map(({ pageIndex }) => pageIndex)).toEqual([0, 5]);
+                expect(g5Packets[0].publication.reusedPages).toEqual([{ start: 1, end: 5, offsetDelta: 1 }]);
+            }
+            expect(g5Packets[g5Packets.length - 1].progress.complete).toBe(true);
+
+            const expectedV5Model = new DocumentDataModel(structuredClone(dataModel.getSnapshot()));
+            const expectedV5Skeleton = DocumentSkeleton.create(new DocumentViewModel(expectedV5Model), localeService);
+            expectedModels.push(expectedV5Model);
+            expectedSkeletons.push(expectedV5Skeleton);
+            expectedV5Skeleton.calculate();
+            expect(summarizePages(mainSkeleton.getSkeletonData()!.pages)).toEqual(
+                summarizePages(expectedV5Skeleton.getSkeletonData()!.pages)
+            );
+
+            // Scenario C: 96-page completed edit with omitted limits stays bounded to 4 pages/packet (no unbounded spike).
+            const coldAnchorOffset = coldFixture.text.indexOf('Page 80');
+            const coldGen = coldFixture.session.start({
+                reason: 'edit',
+                anchor: 0,
+                priorityAnchor: coldAnchorOffset,
+            });
+            let coldProgress = coldFixture.session.advance(coldGen, Number.POSITIVE_INFINITY);
+            for (let i = 0; i < 40 && !coldProgress.complete; i++) {
+                coldProgress = coldFixture.session.advance(coldGen, Number.POSITIVE_INFINITY);
+            }
+            expect(coldProgress.complete).toBe(true);
+            let maxColdBatchPages = 0;
+            let anchorEndCount = -1;
+            let coldStep = coldFixture.session.collectPublication(coldGen, { startPageIndex: 76, endPageIndex: 80 });
+            for (let i = 0; i < 60; i++) {
+                if (coldStep.publication?.kind === 'page') {
+                    maxColdBatchPages = Math.max(maxColdBatchPages, coldStep.publication.pages.length);
+                }
+                if (coldStep.progress.didPublishAnchor) {
+                    anchorEndCount = coldStep.progress.publishedPageCount;
+                }
+                if (coldStep.progress.complete) {
+                    break;
+                }
+                coldStep = coldFixture.session.publishBacklog(coldGen, { startPageIndex: 76, endPageIndex: 80 });
+            }
+            expect(coldStep.progress.complete).toBe(true);
+            expect(maxColdBatchPages).toBeLessThanOrEqual(4);
+            expect(anchorEndCount).toBe(81);
+
+            // Scenario D: collapsed-heading hidden priorityAnchor resolves to page 0 instead of falling back to last page.
+            const hiddenOffset = collapsedFixture.dataModel.getBody()!.dataStream.indexOf('Hidden') + 2;
+            const collapsedGen = collapsedFixture.session.start({
+                reason: 'edit',
+                anchor: 0,
+                priorityAnchor: hiddenOffset,
+            });
+            let collapsedProgress = collapsedFixture.session.advance(collapsedGen, Number.POSITIVE_INFINITY);
+            for (let i = 0; i < 20 && !collapsedProgress.complete; i++) {
+                collapsedProgress = collapsedFixture.session.advance(collapsedGen, Number.POSITIVE_INFINITY);
+            }
+            expect(collapsedProgress.complete).toBe(true);
+            const collapsedFirst = collapsedFixture.session.collectPublication(collapsedGen);
+            expect(collapsedFirst.progress).toMatchObject({
+                publishedPageCount: 1,
+                didPublishAnchor: true,
+                complete: false,
+            });
+        } finally {
+            for (const skeleton of expectedSkeletons) {
+                skeleton.dispose();
+            }
+            for (const model of expectedModels) {
+                model.dispose();
+            }
+            collapsedFixture.dispose();
+            coldFixture.dispose();
+            mainSkeleton.dispose();
+            mainModel.dispose();
             fixture.dispose();
         }
     });

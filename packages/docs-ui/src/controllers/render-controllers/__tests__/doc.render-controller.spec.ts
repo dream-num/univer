@@ -42,6 +42,7 @@ import {
 } from '@univerjs/core';
 import {
     DocLayoutExecutorService,
+    DocLayoutExecutorType,
     DocLayoutSessionStatus,
     DocSelectionManagerService,
     DocSkeletonManagerService,
@@ -1216,8 +1217,9 @@ describe('DocRenderController bounded input publication', () => {
             metricsRevision: number;
         } | undefined;
         const registration = injector.get(DocLayoutExecutorService).register({
-            type: 'worker',
+            type: DocLayoutExecutorType.WORKER,
             initialize: async () => {},
+            recover: async () => {},
             createSession: async () => {},
             startLayout: async (request: Parameters<IDocLayoutExecutor['startLayout']>[0]) => {
                 capturedIdentity = {
@@ -1236,9 +1238,15 @@ describe('DocRenderController bounded input publication', () => {
             publishBacklog: () => new Promise(() => {}),
             getLayoutPage: () => new Promise(() => {}),
             cancelLayout: async () => {},
+            getPerformanceMetrics: async () => ({
+                mutationTransferMs: [],
+                patchTransferMs: [],
+                snapshotTransferMs: [],
+            }),
+            resetPerformanceMetrics: async () => {},
             disposeLayoutMount: async () => {},
             disposeSession: async () => {},
-        } as unknown as IDocLayoutExecutor);
+        } satisfies IDocLayoutExecutor);
 
         const model = univer.createUnit<IDocumentData, DocumentDataModel>(UniverInstanceType.UNIVER_DOC, structuredClone(docData));
         const unitId = model.getUnitId();

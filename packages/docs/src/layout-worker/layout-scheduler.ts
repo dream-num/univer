@@ -14,7 +14,11 @@
  * limitations under the License.
  */
 
-import type { IDocumentLayoutPageRange, IDocumentLayoutPublicationLimits } from '@univerjs/engine-render';
+import type {
+    IDocumentLayoutPageRange,
+    IDocumentLayoutProgress,
+    IDocumentLayoutPublicationLimits,
+} from '@univerjs/engine-render';
 import { requestImmediateMacroTask, Tools } from '@univerjs/core';
 import { DocumentLayoutSession } from '@univerjs/engine-render/worker';
 import type { IDocLayoutMountIdentity, IDocLayoutStepRequest, IDocLayoutStepResult } from '../common/doc-layout-executor';
@@ -26,6 +30,19 @@ function yieldForWorkerMessage(): Promise<void> {
     return new Promise((resolve) => {
         requestImmediateMacroTask(() => resolve());
     });
+}
+
+function createCancelledStepResult(progress: IDocumentLayoutProgress): Pick<IDocLayoutStepResult, 'progress' | 'publication'> {
+    return {
+        publication: null,
+        progress: {
+            ...progress,
+            complete: false,
+            didPublish: false,
+            didPublishAnchor: false,
+            cancelled: true,
+        },
+    };
 }
 
 interface IWorkerLayoutStepContext {
@@ -80,18 +97,11 @@ export async function runWorkerLayoutStep(
         if (!isCurrent()) {
             return {
                 ...identity,
-                publication: null,
-                progress: {
-                    ...result.progress,
-                    complete: false,
-                    didPublish: false,
-                    didPublishAnchor: false,
-                    cancelled: true,
-                },
+                ...createCancelledStepResult(result.progress),
             };
         }
         remaining = deadline - Tools.now();
-        if (!allowBatching || (!continuousBackground && !hasReferences) || result.publication ||
+        if ((!continuousBackground && !hasReferences) || result.publication ||
             result.progress.complete || result.progress.cancelled || remaining <= 0) {
             return { ...identity, ...result };
         }
@@ -117,16 +127,7 @@ async function runPaginatedBatch(
             restartedPagination || layout.shouldPublishPaginatedBatch(generation, range, limits);
         await yieldForWorkerMessage();
         if (!isCurrent()) {
-            return {
-                publication: null,
-                progress: {
-                    ...progress,
-                    complete: false,
-                    didPublish: false,
-                    didPublishAnchor: false,
-                    cancelled: true,
-                },
-            };
+            return createCancelledStepResult(progress);
         }
         remaining = deadline - Tools.now();
         if (shouldPublish || remaining <= 0) {

@@ -46,7 +46,6 @@ import type { BaseValueObject } from '../engine/value-object/base-value-object';
 import type { StringValueObject } from '../engine/value-object/primitive-object';
 import type { FormulaCalculationCache } from './formula-cache.service';
 import { CLEAR_IMPORTED_SPILL_CELL } from '../basics/common';
-import { isInDirtyRange } from '../basics/dirty';
 import { ErrorType } from '../basics/error-type';
 import { MultiAreaReferenceObject } from '../engine/reference-object/multi-area-reference-object';
 import { expandArrayValueObject, getFixedArrayResultRange, isExplicitDynamicArrayFormula } from '../engine/utils/array-object';
@@ -1329,15 +1328,6 @@ export class FormulaRuntimeService extends Disposable implements IFormulaRuntime
         }
 
         return false;
-    }
-
-    private _isInDirtyRange(unitId: string, sheetId: string, row: number, column: number) {
-        const dirtyRanges = this._currentConfigService.getDirtyRanges();
-        // Handle the deletion and add of sheet.
-        if (dirtyRanges.length === 0) {
-            return true;
-        }
-        return isInDirtyRange(dirtyRanges, unitId, sheetId, row, column);
     }
 }
 

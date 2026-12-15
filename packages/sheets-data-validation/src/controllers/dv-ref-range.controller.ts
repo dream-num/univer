@@ -174,12 +174,16 @@ export class DataValidationRefRangeController extends Disposable {
                 return { redos: [], undos: [] };
             }
             const oldRanges = [...rule.ranges];
+            let transferTo: string | undefined;
             const resultRangesOrigin = oldRanges.map((range) => {
                 if (commandInfo.id === EffectRefRangId.MoveRangeCommandId && commandInfo.params) {
                     const { fromUnitId, toSubUnitId, fromRange, toRange } = commandInfo.params;
                     const fromSubUnitId = commandInfo.params.fromSubUnitId
                         ?? getSheetCommandTarget(this._instanceService, { unitId: fromUnitId })?.subUnitId;
                     if (fromSubUnitId && toSubUnitId && fromSubUnitId !== toSubUnitId) {
+                        if (subUnitId === fromSubUnitId && (commandInfo.params.toUnitId ?? unitId) === unitId) {
+                            transferTo = toSubUnitId;
+                        }
                         return Rectangle.subtract(range, subUnitId === fromSubUnitId ? fromRange : toRange);
                     }
                 }
@@ -222,7 +226,12 @@ export class DataValidationRefRangeController extends Disposable {
                 }];
                 return { redos, undos };
             } else {
-                const redoParams: IRemoveDataValidationMutationParams = { unitId, subUnitId, ruleId: rule.uid };
+                const redoParams: IRemoveDataValidationMutationParams & { transferTo?: string } = {
+                    unitId,
+                    subUnitId,
+                    ruleId: rule.uid,
+                    transferTo,
+                };
                 const redos = [{ id: RemoveDataValidationMutation.id, params: redoParams }];
                 const undos = removeDataValidationUndoFactory(this._injector, redoParams);
                 return { redos, undos };

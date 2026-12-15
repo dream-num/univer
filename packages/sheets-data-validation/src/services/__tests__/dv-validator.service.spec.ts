@@ -23,9 +23,11 @@ import {
     LifecycleService,
     LifecycleStages,
 } from '@univerjs/core';
+import { DataValidatorRegistryService } from '@univerjs/data-validation';
 import { SheetInterceptorService } from '@univerjs/sheets';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createHeadlessDvTestBed } from '../../controllers/__tests__/create-headless-dv-test-bed';
+import { AnyValidator } from '../../validators/any-validator';
 import { DataValidationCacheService } from '../dv-cache.service';
 import { SheetsDataValidationValidatorService } from '../dv-validator.service';
 
@@ -80,6 +82,55 @@ describe('SheetsDataValidationValidatorService', () => {
         cell.setValue(-2);
         const invalid = [[DataValidationStatus.INVALID]];
         expect(await Promise.all([cell.getValidatorStatus(), cell.getValidatorStatus()])).toEqual([invalid, invalid]);
+    });
+
+    it.each([new DOMException('aborted', 'AbortError'), new Error('unavailable')])('retries unchanged cells after $name and settles all readers', async (error) => {
+        class RetryValidator extends AnyValidator {
+            override id = DataValidationType.TIME;
+            private _first = true;
+
+            override async validator() {
+                if (this._first) {
+                    this._first = false;
+                    throw error;
+                }
+                return true;
+            }
+        }
+        const { active, api, injector } = bed;
+        injector.add([RetryValidator]);
+        const registration = injector.get(DataValidatorRegistryService).register(injector.get(RetryValidator));
+        try {
+            const cell = active.getRange('A1');
+            cell.setValue(1).setDataValidation(api.newDataValidation().requireNumberEqualTo(1).setAllowInvalid(false).build());
+            cell.getDataValidation()!.setCriteria(DataValidationType.TIME, [DataValidationOperator.EQUAL, '', '']);
+            const statuses: DataValidationStatus[] = [];
+            api.addEvent(api.Event.SheetDataValidatorStatusChanged, ({ status }) => statuses.push(status));
+            const interceptor = injector.get(SheetInterceptorService);
+            const write = interceptor.onValidateCell(bed.workbook.getWorkbook(), active.getSheet(), 0, 0);
+            const { dataValidationModel, unitId, subUnitId } = bed;
+            const rule = dataValidationModel.getRuleByLocation(unitId, subUnitId, 0, 0)!;
+            const legacy = vi.fn();
+            dataValidationModel.validator(rule, {
+                unitId,
+                subUnitId,
+                row: 0,
+                col: 0,
+                workbook: bed.workbook.getWorkbook(),
+                worksheet: active.getSheet(),
+            }, legacy);
+            const results = await Promise.allSettled([cell.getValidatorStatus(), cell.getValidatorStatus()]);
+            expect(await write).toBe(false);
+            expect(legacy.mock.calls).toEqual([[DataValidationStatus.INVALID, false]]);
+            for (const result of results) {
+                expect(result.status === 'rejected' && result.reason).toBe(error);
+            }
+            expect(await cell.getValidatorStatus()).toEqual([[DataValidationStatus.VALID]]);
+            expect(await interceptor.onValidateCell(bed.workbook.getWorkbook(), active.getSheet(), 0, 0)).toBe(true);
+            expect(statuses).not.toContain(DataValidationStatus.INVALID);
+        } finally {
+            registration.dispose();
+        }
     });
 
     it('does not publish a stale result after editing or removing a rule during validation', async () => {

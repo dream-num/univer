@@ -437,18 +437,22 @@ export const UpdateSheetDataValidationSettingCommand: ICommand<IUpdateSheetDataV
                 const { worksheet } = target;
                 const { formula2: oldFormula2 = CHECKBOX_FORMULA_2, formula1: oldFormula1 = CHECKBOX_FORMULA_1 } = rule;
                 const { formula2 = CHECKBOX_FORMULA_2, formula1 = CHECKBOX_FORMULA_1 } = setting;
+                const wasCheckbox = rule.type === DataValidationType.CHECKBOX;
                 let setted = false;
                 getRangesInWorksheet(ranges, worksheet).forEach((range) => {
                     Range.foreach(range, (row, column) => {
                         const cellData = worksheet.getCellRaw(row, column);
+                        if (cellData?.p || cellData?.f || cellData?.si) {
+                            return;
+                        }
                         const value = getStringCellValue(cellData);
-                        if ((isBlankCell(cellData) || value === String(oldFormula2)) && !cellData?.p) {
+                        if (isBlankCell(cellData) || (wasCheckbox && value === String(oldFormula2))) {
                             redoMatrix.setValue(row, column, {
                                 v: formula2,
                                 p: null,
                             });
                             setted = true;
-                        } else if (value === String(oldFormula1) && !cellData?.p) {
+                        } else if (wasCheckbox && value === String(oldFormula1)) {
                             redoMatrix.setValue(row, column, {
                                 v: formula1,
                                 p: null,

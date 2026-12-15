@@ -36,10 +36,15 @@ export interface IValidStatusChange {
     status: DataValidationStatus;
 }
 
+interface IValidationReader {
+    complete: (status: DataValidationStatus, changed: boolean) => void;
+    reject?: (error: unknown) => void;
+}
+
 interface IPendingValidation {
     pos: ISheetLocation;
     ruleId: string;
-    callbacks: Array<(status: DataValidationStatus, changed: boolean) => void>;
+    readers: IValidationReader[];
 }
 
 export class SheetDataValidationModel extends Disposable {
@@ -231,15 +236,15 @@ export class SheetDataValidationModel extends Disposable {
         // A replacement can shrink/remove one rule and add another in the same command.
         // The removed formula may never resolve, so resume its readers after all mutations finish.
         queueMicrotask(() => {
-            for (const { pos, callbacks } of interrupted) {
+            for (const { pos, readers } of interrupted) {
                 const live = ruleId && !this._disposed
                     && this._univerInstanceService.getUnit(pos.unitId) === pos.workbook
                     && pos.workbook.getSheetBySheetId(pos.subUnitId) === pos.worksheet;
                 const current = live && this.getRuleByLocation(pos.unitId, pos.subUnitId, pos.row, pos.col);
                 if (current) {
-                    callbacks.forEach((callback) => this.validator(current, pos, callback));
+                    readers.forEach(({ complete, reject }) => this.validator(current, pos, complete, reject));
                 } else {
-                    callbacks.forEach((callback) => callback(DataValidationStatus.VALID, false));
+                    readers.forEach(({ complete }) => complete(DataValidationStatus.VALID, false));
                 }
             }
         });
@@ -248,7 +253,8 @@ export class SheetDataValidationModel extends Disposable {
     validator(
         rule: ISheetDataValidationRule,
         pos: ISheetLocation,
-        onComplete?: (status: DataValidationStatus, changed: boolean) => void
+        onComplete?: IValidationReader['complete'],
+        onError?: IValidationReader['reject']
     ): DataValidationStatus {
         const { col, row, unitId, subUnitId, worksheet } = pos;
         const validator = this.getValidator(rule.type);
@@ -259,30 +265,27 @@ export class SheetDataValidationModel extends Disposable {
 
         const cache = this._dataValidationCacheService.ensureCache(unitId, subUnitId);
         const current = cache.getValue(row, col);
-        const key = `${row}:${col}`;
-        const pending = this._pending.get(worksheet) ?? new Map<string, IPendingValidation>();
-        const previous = pending.get(key);
-        if (current === DataValidationStatus.VALIDATING && previous) {
-            if (onComplete) {
-                previous.callbacks.push(onComplete);
-            }
-            return current;
-        }
         if (current === DataValidationStatus.INVALID) {
             onComplete?.(current, false);
             return current;
         }
 
         // Carry readers over if a new edit superseded a validation already in flight.
-        const entry: IPendingValidation = { pos, ruleId: rule.uid, callbacks: previous?.callbacks ?? [] };
+        const key = `${row}:${col}`;
+        const pending = this._pending.get(worksheet) ?? new Map<string, IPendingValidation>();
+        const previous = pending.get(key);
+        const readers = previous?.readers ?? [];
         if (onComplete) {
-            entry.callbacks.push(onComplete);
+            readers.push({ complete: onComplete, reject: onError });
         }
+        if (current === DataValidationStatus.VALIDATING && previous) {
+            return current;
+        }
+        const entry: IPendingValidation = { pos, ruleId: rule.uid, readers };
         this._pending.set(worksheet, pending);
         pending.set(key, entry);
         cache.setValue(row, col, DataValidationStatus.VALIDATING);
-        const cellRaw = worksheet.getCellRaw(row, col);
-        const finish = (valid: boolean) => {
+        const finish = (valid: boolean | { error: unknown }) => {
             if (pending.get(key) !== entry) {
                 return;
             }
@@ -292,7 +295,20 @@ export class SheetDataValidationModel extends Disposable {
             }
             if (cache.getValue(row, col) !== DataValidationStatus.VALIDATING) {
                 // An edit or a formula result invalidated the value while we were waiting.
-                entry.callbacks.forEach((callback) => this.validator(rule, pos, callback));
+                readers.forEach(({ complete, reject }) => this.validator(rule, pos, complete, reject));
+                return;
+            }
+            // A cancelled or failed check has no verdict. The next read must retry the same value.
+            if (typeof valid !== 'boolean') {
+                cache.realDeleteValue(row, col);
+                for (const { complete, reject } of readers) {
+                    if (reject) {
+                        reject(valid.error);
+                    } else {
+                        // Completion-only callers have no error channel. Fail closed without publishing or caching a verdict.
+                        complete(DataValidationStatus.INVALID, false);
+                    }
+                }
                 return;
             }
             const status = valid ? DataValidationStatus.VALID : DataValidationStatus.INVALID;
@@ -301,21 +317,30 @@ export class SheetDataValidationModel extends Disposable {
             } else {
                 cache.setValue(row, col, status);
             }
-            entry.callbacks.forEach((callback) => callback(status, true));
+            readers.forEach(({ complete }) => complete(status, true));
             this._validStatusChange$.next({ unitId, subUnitId, ruleId: rule.uid, status, row, col });
         };
-        validator.validator({
+        try {
+            validator.validator(this._getValidationData(pos), rule).then(finish, (error) => finish({ error }));
+        } catch (error) {
+            finish({ error });
+        }
+        return DataValidationStatus.VALIDATING;
+    }
+
+    private _getValidationData({ worksheet, workbook, unitId, subUnitId, row, col }: ISheetLocation) {
+        const cellRaw = worksheet.getCellRaw(row, col);
+        return {
             value: getCellValueOrigin(cellRaw),
             unitId,
             subUnitId,
             row,
             column: col,
             worksheet,
-            workbook: pos.workbook,
+            workbook,
             interceptValue: getCellValueOrigin(worksheet.getCellValueOnly(row, col)),
             t: cellRaw?.t,
-        }, rule).then(finish, () => finish(false));
-        return DataValidationStatus.VALIDATING;
+        };
     }
 
     getRuleObjectMatrix(unitId: string, subUnitId: string) {

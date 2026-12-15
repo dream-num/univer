@@ -14,7 +14,7 @@
  * limitations under the License.
  */
 
-import type { IMutationInfo, IRange, Workbook } from '@univerjs/core';
+import type { IMutationInfo, IRange, IUnitRangeWithName, Workbook } from '@univerjs/core';
 import type { ISequenceNode } from '@univerjs/engine-formula';
 import type { EffectRefRangeParams } from '@univerjs/sheets';
 import {
@@ -54,7 +54,16 @@ export type FormulaChangeCallback = (formulaString: string) => {
     undos: IMutationInfo[];
 };
 
-export type RangeFormulaChangeCallback = (infos: { formulas: string[]; ranges: IRange[] }[], commandId: EffectRefRangeParams['id']) => {
+interface IRangeFormulaMove {
+    from: IUnitRangeWithName;
+    to: IUnitRangeWithName;
+}
+
+export type RangeFormulaChangeCallback = (
+    infos: { formulas: string[]; ranges: IRange[] }[],
+    commandId: EffectRefRangeParams['id'],
+    move?: IRangeFormulaMove
+) => {
     redos: IMutationInfo[];
     undos: IMutationInfo[];
 };
@@ -69,6 +78,7 @@ interface IEdit {
     source: ISheetAddress;
     destination: ISheetAddress;
     boundaries: IRange[];
+    move?: IRangeFormulaMove;
 }
 
 interface IRuleGroup {
@@ -231,7 +241,11 @@ export class FormulaRefRangeService extends Disposable {
             const source = getSheetCommandTarget(this._univerInstanceService, { unitId: fromUnitId, subUnitId: fromSubUnitId });
             const destination = getSheetCommandTarget(this._univerInstanceService, { unitId: toUnitId ?? fromUnitId, subUnitId: toSubUnitId ?? fromSubUnitId });
             if (source && destination) {
-                return { source, destination, command, boundaries: [fromRange, toRange] };
+                const move = {
+                    from: { unitId: source.unitId, sheetId: source.subUnitId, sheetName: source.worksheet.getName(), range: fromRange },
+                    to: { unitId: destination.unitId, sheetId: destination.subUnitId, sheetName: destination.worksheet.getName(), range: toRange },
+                };
+                return { source, destination, command, boundaries: [fromRange, toRange], move };
             }
             return;
         }
@@ -541,7 +555,7 @@ export class FormulaRefRangeService extends Disposable {
             if (!edit || !hosts.length) {
                 return { redos: [], undos: [] };
             }
-            return callback(this._groups(owner, hosts, formulas, refs, edit), command.id);
+            return callback(this._groups(owner, hosts, formulas, refs, edit), command.id, edit.move);
         };
         for (const host of hosts) {
             disposables.add(this._refRangeService.registerRefRange(host, update, unitId, subUnitId));

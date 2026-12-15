@@ -26,6 +26,7 @@ import {
 import {
     AddDataValidationMutation,
     DataValidatorRegistryService,
+    getRuleOptions,
     RemoveDataValidationMutation,
     UpdateDataValidationMutation,
     UpdateRuleType,
@@ -77,8 +78,10 @@ export class DataValidationFormulaRefRangeController extends Disposable {
         const oldFormula1 = rule.formula1;
         const oldFormula2 = rule.formula2;
         // eslint-disable-next-line max-lines-per-function
-        const disposable = this._formulaRefRangeService.registerRangeFormula(unitId, subUnitId, oldRanges, [oldFormula1 ?? '', oldFormula2 ?? ''], (res, refRangeCommandId) => {
+        const disposable = this._formulaRefRangeService.registerRangeFormula(unitId, subUnitId, oldRanges, [oldFormula1 ?? '', oldFormula2 ?? ''], (res, refRangeCommandId, move) => {
             if (res.length === 0) {
+                const transferred = move && move.from.unitId === unitId && move.to.unitId === unitId &&
+                    move.from.sheetId === subUnitId && move.to.sheetId !== subUnitId;
                 return {
                     undos: [{
                         id: AddDataValidationMutation.id,
@@ -95,6 +98,7 @@ export class DataValidationFormulaRefRangeController extends Disposable {
                             unitId,
                             subUnitId,
                             ruleId: rule.uid,
+                            transferTo: transferred ? move.to.sheetId : undefined,
                             source: 'patched',
                         },
                     }],
@@ -103,6 +107,9 @@ export class DataValidationFormulaRefRangeController extends Disposable {
             const redos: IMutationInfo[] = [];
             const undos: IMutationInfo[] = [];
             const first = res[0];
+            // Both peers need the same ID seed and rule options if an edited criterion creates extra groups.
+            const siblings = res.slice(1).map((item) => ({ uid: generateRandomId(), ranges: item.ranges }));
+            const split = move && { id: generateRandomId(), options: getRuleOptions(rule) };
             // A concurrent criteria edit is relative to the anchor before this structural change.
             // Keep the anchor on the mutation, outside the persisted validation rule.
             redos.push({
@@ -113,6 +120,8 @@ export class DataValidationFormulaRefRangeController extends Disposable {
                     ruleId: rule.uid,
                     refRangeCommandId,
                     formulaAnchor: oldRanges[0],
+                    move,
+                    split: split && { ...split, siblings },
                     payload: {
                         type: UpdateRuleType.ALL,
                         payload: {
@@ -132,6 +141,8 @@ export class DataValidationFormulaRefRangeController extends Disposable {
                     ruleId: rule.uid,
                     refRangeCommandId,
                     formulaAnchor: first.ranges[0],
+                    move: move && { from: move.to, to: move.from },
+                    split,
                     payload: {
                         type: UpdateRuleType.ALL,
                         payload: {
@@ -146,12 +157,13 @@ export class DataValidationFormulaRefRangeController extends Disposable {
 
             for (let i = 1; i < res.length; i++) {
                 const item = res[i];
-                const id = generateRandomId();
+                const id = siblings[i - 1].uid;
                 redos.push({
                     id: AddDataValidationMutation.id,
                     params: {
                         unitId,
                         subUnitId,
+                        splitFrom: split?.id,
                         rule: {
                             ...rule,
                             uid: id,

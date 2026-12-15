@@ -63,15 +63,19 @@ export function copyDataValidationRule(
 
 // Project the cut boundaries onto the cells whose relative references fall entirely inside the cut.
 // A locked endpoint never crosses a boundary as the validated cell changes.
-function splitByReference(groups: IRange[][], ref: IRange, anchor: IRange, from: IRange, to: IRange) {
+export function splitValidationRangesByReference(groups: IRange[][], ref: IRange, anchor: IRange, from: IRange, to: IRange) {
     const next = moveRangeByOffset(ref, 1, 1);
     const bounds = { ...to };
     for (const key of ['startRow', 'endRow', 'startColumn', 'endColumn'] as const) {
+        const start = key === 'startRow' || key === 'startColumn';
         if (next[key] !== ref[key]) {
             const origin = key === 'startRow' || key === 'endRow' ? anchor.startRow : anchor.startColumn;
             bounds[key] += origin - ref[key];
-        } else if (key === 'startRow' || key === 'startColumn' ? ref[key] < from[key] : ref[key] > from[key]) {
+        } else if (start ? ref[key] < from[key] : ref[key] > from[key]) {
             return groups;
+        } else {
+            // A fixed reference inside the cut places no restriction on this host axis.
+            bounds[key] = start ? 0 : Number.MAX_SAFE_INTEGER;
         }
     }
     if (bounds.startRow > bounds.endRow || bounds.startColumn > bounds.endColumn) {
@@ -108,11 +112,34 @@ export function moveDataValidationRules(
     const lexer = accessor.get(LexerTreeBuilder);
     const refs = accessor.get(FormulaRefRangeService);
     const perCell = shouldOffsetFormulaByRange(source.type, accessor.get(DataValidatorRegistryService));
-    const anchor = source.ranges[0];
     const sourceSheet = getSheetCommandTarget(accessor.get(IUniverInstanceService), {
         unitId: fromUnitId,
         subUnitId: fromSubUnitId,
     })?.worksheet.getName();
+    const groups = groupTransferredValidationFormulas(lexer, source, ranges, {
+        fromUnitId,
+        sourceSheet,
+        fromRange,
+        toRange,
+        perCell,
+        anchor: source.ranges[0],
+    }, (formula) => refs.transformFormulaByEffectCommand(fromUnitId, toSubUnitId, formula, {
+        id: EffectRefRangId.MoveRangeCommandId,
+        params,
+    }));
+    return groups.map((group) => ({ ...source, uid: generateRandomId(), ...group }));
+}
+
+// Replaying a cut against edited criteria must use the same anchor and qualifier rules as the original transfer.
+export function groupTransferredValidationFormulas(
+    lexer: LexerTreeBuilder,
+    source: Pick<ISheetDataValidationRule, 'formula1' | 'formula2'>,
+    ranges: IRange[],
+    context: { fromUnitId: string; sourceSheet?: string; fromRange: IRange; toRange: IRange; perCell: boolean; anchor: IRange },
+    transform: (formula: string) => string
+) {
+    const { fromUnitId, sourceSheet, fromRange, toRange, perCell, anchor } = context;
+    const formulas = [source.formula1, source.formula2];
     const sequences = formulas.map((value) => value && isFormulaString(value) ? lexer.sequenceNodesBuilder(value) : null);
     let groups = [ranges];
     if (perCell) {
@@ -122,7 +149,7 @@ export function moveDataValidationRules(
             }
             const ref = deserializeRangeWithSheetWithCache(node.token);
             if (ref.sheetName === sourceSheet && (!ref.unitId || ref.unitId === fromUnitId)) {
-                groups = splitByReference(groups, ref.range, anchor, fromRange, toRange);
+                groups = splitValidationRangesByReference(groups, ref.range, anchor, fromRange, toRange);
             }
         }
     }
@@ -154,11 +181,8 @@ export function moveDataValidationRules(
                 }
                 return lexer.moveFormulaRefOffset(`=${node.token}`, dx, dy).slice(1);
             });
-            return refs.transformFormulaByEffectCommand(fromUnitId, toSubUnitId, `=${generateStringWithSequence(expanded)}`, {
-                id: EffectRefRangId.MoveRangeCommandId,
-                params,
-            });
+            return transform(`=${generateStringWithSequence(expanded)}`);
         });
-        return { ...source, uid: generateRandomId(), ranges: group, formula1, formula2 };
+        return { ranges: group, formula1, formula2 };
     });
 }

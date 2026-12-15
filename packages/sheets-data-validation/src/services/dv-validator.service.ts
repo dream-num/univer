@@ -20,6 +20,7 @@ import {
     DataValidationStatus,
     Disposable,
     getIntersectRange,
+    ILogService,
     Inject,
     IUniverInstanceService,
     Range,
@@ -41,7 +42,8 @@ export class SheetsDataValidationValidatorService extends Disposable {
         @Inject(SheetInterceptorService) sheetInterceptorService: SheetInterceptorService,
         @IUniverInstanceService private readonly _univerInstanceService: IUniverInstanceService,
         @Inject(SheetDataValidationModel) private readonly _sheetDataValidationModel: SheetDataValidationModel,
-        @Inject(DataValidationCacheService) private readonly _dataValidationCacheService: DataValidationCacheService
+        @Inject(DataValidationCacheService) private readonly _dataValidationCacheService: DataValidationCacheService,
+        @ILogService private readonly _logService: ILogService
     ) {
         super();
         this._initRecalculate();
@@ -54,7 +56,14 @@ export class SheetsDataValidationValidatorService extends Disposable {
                 const { unitId, subUnitId, row, col, workbook, worksheet } = context;
                 let rule = this._sheetDataValidationModel.getRuleByLocation(unitId, subUnitId, row, col);
                 while (rule?.errorStyle === DataValidationErrorStyle.STOP && rule.showErrorMessage !== false) {
-                    const status = await this._validatorByCell(workbook, worksheet, row, col);
+                    let status: DataValidationStatus;
+                    try {
+                        status = await this._validatorByCell(workbook, worksheet, row, col);
+                    } catch (error) {
+                        // The editor rolls back a STOP write only when validation returns false.
+                        this._reportValidationError(error);
+                        return next(Promise.resolve(false))!;
+                    }
                     if (!this._isCurrentSheet(worksheet)) {
                         return next(Promise.resolve(false))!;
                     }
@@ -76,6 +85,12 @@ export class SheetsDataValidationValidatorService extends Disposable {
                 return next(Promise.resolve(true))!;
             },
         }));
+    }
+
+    private _reportValidationError(error: unknown) {
+        if (!(error instanceof Error && error.name === 'AbortError')) {
+            this._logService.error(error);
+        }
     }
 
     private _isCurrentSheet(sheet: Worksheet) {
@@ -108,7 +123,8 @@ export class SheetsDataValidationValidatorService extends Disposable {
             for (const [sheet, ranges] of batches) {
                 const run = () => {
                     if (this._isCurrentSheet(sheet)) {
-                        this.validatorRanges(sheet.getUnitId(), sheet.getSheetId(), Rectangle.mergeRanges(ranges)).catch(console.error);
+                        this.validatorRanges(sheet.getUnitId(), sheet.getSheetId(), Rectangle.mergeRanges(ranges))
+                            .catch((error) => this._reportValidationError(error));
                     }
                 };
                 if (sheet === active || typeof requestIdleCallback !== 'function' || typeof cancelIdleCallback !== 'function') {
@@ -150,8 +166,8 @@ export class SheetsDataValidationValidatorService extends Disposable {
             return DataValidationStatus.VALID;
         }
 
-        const status = await new Promise<DataValidationStatus>((resolve) => {
-            this._sheetDataValidationModel.validator(rule, { unitId, subUnitId, row: _row, col: _col, worksheet, workbook }, resolve);
+        const status = await new Promise<DataValidationStatus>((resolve, reject) => {
+            this._sheetDataValidationModel.validator(rule, { unitId, subUnitId, row: _row, col: _col, worksheet, workbook }, resolve, reject);
         });
         // A cached error resolves synchronously, but an edit may invalidate it before the reader resumes.
         if (status === DataValidationStatus.INVALID) {

@@ -42,6 +42,35 @@ it('changes the applied validator type through setCriteria and restores it on un
     }
 });
 
+it('preserves numeric bounds as values and only remaps existing checkbox choices through history', () => {
+    const { active, api, workbook, univer } = createHeadlessDvTestBed();
+    try {
+        const cells = active.getRange('A1:A6');
+        const first = active.getRange('A1');
+        active.getRange('A1:A5').setValues([[10], [15], [20], [1], [0]]);
+        cells.setDataValidation(api.newDataValidation().requireNumberBetween(10, 20).build());
+        const read = () => [first.getDataValidation()!.getCriteriaType(), cells.getValues().flat()];
+        const original = [DataValidationType.DECIMAL, [10, 15, 20, 1, 0, null]];
+        const numeric = [DataValidationType.CHECKBOX, [10, 15, 20, 1, 0, 0]];
+        const custom = [DataValidationType.CHECKBOX, [10, 15, 20, 'Yes', 'No', 'No']];
+        expect(read()).toEqual(original);
+        first.getDataValidation()!.setCriteria(DataValidationType.CHECKBOX, [DataValidationOperator.EQUAL, '1', '0']);
+        expect(read()).toEqual(numeric);
+        first.getDataValidation()!.setCriteria(DataValidationType.CHECKBOX, [DataValidationOperator.EQUAL, 'Yes', 'No']);
+        expect(read()).toEqual(custom);
+        workbook.undo();
+        expect(read()).toEqual(numeric);
+        workbook.undo();
+        expect(read()).toEqual(original);
+        workbook.redo();
+        expect(read()).toEqual(numeric);
+        workbook.redo();
+        expect(read()).toEqual(custom);
+    } finally {
+        univer.dispose();
+    }
+});
+
 it.each([
     { type: DataValidationType.LIST, formula1: 'Yes,No', formula2: '' },
     { type: DataValidationType.LIST_MULTIPLE, formula1: 'Yes,No', formula2: '' },

@@ -160,6 +160,11 @@ describe('DataValidationCopyPasteController', () => {
                 refRangeCommandId: MoveRangeCommand.id,
                 formulaAnchor: { startRow: key === 'undos' ? 3 : 1, startColumn: 2 },
             });
+            if (movesCells) {
+                const from = { unitId, sheetId: subUnitId, sheetName: 'Sheet1', range: fromRange };
+                const to = { unitId, sheetId: 'sheet2', sheetName: 'Sheet2', range: toRange };
+                expect(patch?.params).toMatchObject({ move: key === 'undos' ? { from: to, to: from } : { from, to } });
+            }
             for (const group of mutations) {
                 for (const mutation of group[key]) {
                     expect(commandService.syncExecuteCommand(mutation.id, mutation.params)).toBe(true);

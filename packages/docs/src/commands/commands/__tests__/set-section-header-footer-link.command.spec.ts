@@ -63,6 +63,28 @@ describe('SetSectionHeaderFooterLinkCommand', () => {
 
     afterEach(() => testBed.univer.dispose());
 
+    it.each(['direct', 'suggest'] as const)('refuses to clone pending revisions in %s mode until resolved', async (mode) => {
+        const doc = testBed.univerAPI.getActiveDocument()!;
+        await doc.getPermission().setPoint(UnitAction.SuggestChanges, true);
+        await doc.getPermission().setPoint(UnitAction.ReviewChanges, true);
+        expect(doc.insertText(0, 'New ', 'header-a', 'suggest')).toBe(true);
+        doc.setWriteMode(mode);
+        const unlink = () => commandService.syncExecuteCommand(SetSectionHeaderFooterLinkCommand.id, {
+            unitId: doc.id,
+            sectionId: 'section_two',
+            kind: 'header',
+            variant: 'default',
+            linkedToPrevious: false,
+            segmentId: 'separate',
+        });
+        const before = doc.save();
+        expect(unlink()).toBe(false);
+        expect(doc.save()).toEqual(before);
+        expect(doc.getAllTrackedChanges()[0].accept()).toBe(true);
+        expect(unlink()).toBe(true);
+        expect(doc.save().headers?.separate.body.dataStream).toBe('New Shared\r\n');
+    });
+
     it('unlinks and relinks an unchanged inherited header while reviewing', async () => {
         const doc = testBed.univerAPI.getActiveDocument()!;
         await doc.getPermission().setPoint(UnitAction.SuggestChanges, true);

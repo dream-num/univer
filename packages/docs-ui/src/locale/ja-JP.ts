@@ -207,6 +207,7 @@ const locale: typeof enUS = {
             linkToPrevious: '前と同じ',
             confirmLinkToPrevious: 'このヘッダーまたはフッターを前のセクションの内容に置き換えますか？',
             confirmDirectLink: '{0} 置換はすぐに反映されます。変更履歴には記録されず、校閲時に拒否できません。',
+            resolveBeforeUnlink: 'リンクを解除する前に、前のセクションのヘッダーまたはフッターにある変更を承諾または拒否してください。',
             header: 'ヘッダー',
             footer: 'フッター',
             panel: 'ヘッダーとフッターの設定',

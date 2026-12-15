@@ -69,9 +69,11 @@ import {
     IconManager,
     ILayoutService,
     IMenuManagerService,
+    IMessageService,
     IRibbonService,
     IUIPartsService,
     MenuManagerService,
+    MockMessageService,
     RediContext,
     UIPartsService,
 } from '@univerjs/ui';
@@ -93,7 +95,7 @@ import { DocHeaderFooterRibbonControl } from '../DocHeaderFooterRibbonControl';
 const UNIT_ID = 'header-footer-options-doc';
 const cleanups: Array<() => void> = [];
 
-async function renderHeaderFooterOptions(desktop = false) {
+async function renderHeaderFooterOptions(desktop = false, pending = false) {
     const univer = new Univer();
     cleanups.push(() => univer.dispose());
     const injector = univer.__getInjector();
@@ -110,6 +112,7 @@ async function renderHeaderFooterOptions(desktop = false) {
     } else {
         injector.add([IConfirmService, { useClass: TestConfirmService }]);
     }
+    injector.add([IMessageService, { useClass: MockMessageService }]);
     injector.add([IMenuManagerService, { useClass: MenuManagerService }]);
     injector.add([IRibbonService, { useClass: DesktopRibbonService }]);
     injector.add([DocLayoutExecutorService]);
@@ -136,6 +139,7 @@ async function renderHeaderFooterOptions(desktop = false) {
         headers: { 'default-header': { headerId: 'default-header', body: {
             dataStream: 'Header\r\n',
             paragraphs: [{ paragraphId: 'header-p', startIndex: 6 }],
+            revisions: pending ? { edit: { kind: 'insert', author: { name: 'Ann' }, spans: [{ start: 0, end: 1 }] } } : undefined,
             textRuns: [],
         } } },
         body: {
@@ -278,6 +282,18 @@ describe('DocHeaderFooterOptions', () => {
         expect(section().defaultHeaderId).toBeTruthy();
         await act(async () => document.querySelector<HTMLButtonElement>('footer button:last-child')!.click());
         expect(section().defaultHeaderId).toBeUndefined();
+    });
+
+    it.each(['direct', 'suggest'] as const)('explains why a reviewed header stays linked in %s mode', async (mode) => {
+        const { container, injector, model } = await renderHeaderFooterOptions(false, true);
+        injector.get(ICommandService).registerCommand(ReviewDocumentRevisionCommand);
+        injector.get(DocReviewService).setWriteMode(model, mode);
+        const show = vi.spyOn(injector.get(IMessageService), 'show');
+        const link = container.querySelector<HTMLInputElement>('input[type="checkbox"]')!;
+        await act(async () => link.click());
+        expect(link.checked).toBe(true);
+        expect(model.getBody()!.sectionBreaks![1].defaultHeaderId).toBeUndefined();
+        expect(show).toHaveBeenCalledWith(expect.objectContaining({ content: enUS['docs-ui'].headerFooter.resolveBeforeUnlink }));
     });
 
     it('keeps the independent header when relinking is cancelled and relinks after confirmation', async () => {

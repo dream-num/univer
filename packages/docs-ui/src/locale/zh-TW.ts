@@ -207,6 +207,7 @@ const locale: typeof enUS = {
             linkToPrevious: '連結到上一節',
             confirmLinkToPrevious: '要以上一節的頁首或頁尾取代本節的內容嗎？',
             confirmDirectLink: '{0} 替換會直接生效，不會產生修訂，之後無法在校閱中拒絕。',
+            resolveBeforeUnlink: '請先接受或拒絕上一節頁首或頁尾中的待處理修訂，再取消連結。',
             header: '頁眉',
             footer: '頁腳',
             panel: '頁眉頁腳設置',

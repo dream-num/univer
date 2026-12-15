@@ -207,6 +207,7 @@ const locale: typeof enUS = {
             linkToPrevious: 'Prepojiť s predchádzajúcim',
             confirmLinkToPrevious: 'Nahradiť túto hlavičku alebo pätu obsahom z predchádzajúcej sekcie?',
             confirmDirectLink: '{0} Nahradenie sa prejaví okamžite. Nebude sa sledovať a pri revízii ho nebude možné odmietnuť.',
+            resolveBeforeUnlink: 'Pred zrušením prepojenia prijmite alebo odmietnite čakajúce zmeny v hlavičke alebo päte predchádzajúcej sekcie.',
             header: 'Hlavička',
             footer: 'Päta',
             panel: 'Nastavenia hlavičky a päty',

@@ -207,6 +207,7 @@ const locale: typeof enUS = {
             linkToPrevious: 'Liên kết với phần trước',
             confirmLinkToPrevious: 'Thay đầu trang hoặc chân trang này bằng nội dung của phần trước?',
             confirmDirectLink: '{0} Nội dung sẽ được thay thế ngay. Thay đổi này không được theo dõi và không thể bị từ chối khi xem xét.',
+            resolveBeforeUnlink: 'Hãy chấp nhận hoặc từ chối các thay đổi đang chờ xử lý ở đầu trang hoặc chân trang của phần trước khi hủy liên kết.',
             header: 'Đầu trang',
             footer: 'Chân trang',
             panel: 'Cài đặt đầu trang và chân trang',

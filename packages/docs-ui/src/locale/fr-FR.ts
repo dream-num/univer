@@ -207,6 +207,7 @@ const locale: typeof enUS = {
             linkToPrevious: 'Lier au précédent',
             confirmLinkToPrevious: 'Remplacer cet en-tête ou ce pied de page par celui de la section précédente ?',
             confirmDirectLink: '{0} Le remplacement est immédiat. Il ne sera pas suivi et ne pourra pas être refusé lors de la révision.',
+            resolveBeforeUnlink: 'Avant de supprimer le lien, acceptez ou refusez les modifications en attente dans l’en-tête ou le pied de page de la section précédente.',
             header: 'En-tête',
             footer: 'Pied de page',
             panel: 'En-tête et pied de page',

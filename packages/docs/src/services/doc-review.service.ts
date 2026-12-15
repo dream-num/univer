@@ -405,21 +405,36 @@ export class DocReviewService extends RxDisposable {
     }
 
     /** Text-box offsets are local to the drawing. The host canvas can only navigate to its anchor. */
-    getNavigationRange(document: DocumentDataModel, primaryId: string): ITextRangeParam | undefined {
-        const { changes, cards } = this._getReviewIndex(document);
-        const location = changes.get(primaryId);
-        if (!location) return;
-        const { start, end, segmentId } = location;
-        const drawingId = getDrawingTextId(document.getSnapshot(), segmentId);
-        if (drawingId) {
-            const owner = getDocumentDrawingSegmentId(document, drawingId);
-            const anchor = document.getSelfOrHeaderFooterModel(owner)?.getBody()?.customBlocks?.find((block) => block.blockId === drawingId);
-            if (!anchor) return;
+    getNavigationRange(document: DocumentDataModel, target: string | ITextRangeParam): ITextRangeParam | undefined {
+        let range: ITextRangeParam;
+        if (typeof target === 'string') {
+            const { changes, cards } = this._getReviewIndex(document);
+            const location = changes.get(target);
+            if (!location) return;
+            const { start, end, segmentId } = location;
+            const members = cards.get(target);
+            const endOffset = members?.length ? changes.get(members[members.length - 1])?.end ?? end : end;
+            range = { startOffset: start, endOffset, segmentId, collapsed: start === endOffset };
+        } else {
+            range = target;
+        }
+
+        const drawingId = getDrawingTextId(document.getSnapshot(), range.segmentId ?? '');
+        if (!drawingId) return range;
+        const owner = getDocumentDrawingSegmentId(document, drawingId);
+        const anchor = document.getSelfOrHeaderFooterModel(owner)?.getBody()?.customBlocks?.find((block) => block.blockId === drawingId);
+        if (anchor) {
             return { startOffset: anchor.startIndex, endOffset: anchor.startIndex + 1, segmentId: owner, collapsed: false };
         }
-        const members = cards.get(primaryId);
-        const endOffset = members?.length ? changes.get(members[members.length - 1])?.end ?? end : end;
-        return { startOffset: start, endOffset, segmentId, collapsed: start === endOffset };
+
+        // A pending deletion owns the block until it is accepted or restored.
+        // Its anchor occupies no live text, so leave the following character unselected.
+        for (const { revision, segmentId } of this.getChangeLocations(document).values()) {
+            if (revision.kind === 'delete' && revision.fragment.customBlocks?.some((block) => block.blockId === drawingId)) {
+                const offset = revision.at.offset;
+                return { startOffset: offset, endOffset: offset, segmentId, collapsed: true };
+            }
+        }
     }
 
     getCardRevisionIds(document: DocumentDataModel, primaryId: string): readonly string[] {

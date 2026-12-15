@@ -207,6 +207,7 @@ const locale: typeof enUS = {
             linkToPrevious: 'Tautkan ke sebelumnya',
             confirmLinkToPrevious: 'Ganti header atau footer ini dengan yang ada di bagian sebelumnya?',
             confirmDirectLink: '{0} Penggantian langsung berlaku, tidak dilacak, dan tidak dapat ditolak saat peninjauan.',
+            resolveBeforeUnlink: 'Terima atau tolak perubahan tertunda pada header atau footer bagian sebelumnya sebelum memutus tautan.',
             header: 'Header',
             footer: 'Footer',
             panel: 'Pengaturan header & footer',

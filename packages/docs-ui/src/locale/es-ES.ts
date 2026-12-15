@@ -207,6 +207,7 @@ const locale: typeof enUS = {
             linkToPrevious: 'Vincular al anterior',
             confirmLinkToPrevious: '¿Reemplazar este encabezado o pie de página por el de la sección anterior?',
             confirmDirectLink: '{0} El reemplazo se aplicará de inmediato, no se registrará y no se podrá rechazar durante la revisión.',
+            resolveBeforeUnlink: 'Antes de desvincular, acepta o rechaza los cambios pendientes en el encabezado o pie de página de la sección anterior.',
             header: 'Encabezado',
             footer: 'Pie de página',
             panel: 'Configuración de encabezado y pie de página',

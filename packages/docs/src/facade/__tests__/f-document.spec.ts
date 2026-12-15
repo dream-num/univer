@@ -1080,6 +1080,36 @@ describe('FDocument review and resource lifecycle', () => {
         expect(doc.save().notes?.[noteId].body.dataStream).toBe('XNEW\r\n');
     });
 
+    it('navigates to the deletion anchor of a reviewed text box until restored', async () => {
+        const data = createDocumentData('deleted-box', {
+            dataStream: 'Alpha\bB\r\n',
+            customBlocks: [{ startIndex: 5, blockId: 'box', blockType: BlockType.DRAWING }],
+        });
+        data.drawings = { box: {
+            ...createDrawingData(data.id, 'box'),
+            drawingType: DrawingTypeEnum.DRAWING_SHAPE,
+            textBox: { body: {
+                dataStream: 'X\r\n',
+                revisions: { child: { kind: 'insert', author: { name: 'Alice' }, spans: [{ start: 0, end: 1 }] } },
+            } },
+        } };
+        const bed = createTestBed(data);
+        univer = bed.univer;
+        const document = bed.univerAPI.getActiveDocument()!;
+        const review = bed.get(DocReviewService);
+        await document.getPermission().setPoint(UnitAction.SuggestChanges, true);
+        await document.getPermission().setPoint(UnitAction.ReviewChanges, true);
+        document.setWriteMode('suggest');
+        const live = { startOffset: 5, endOffset: 6, segmentId: '', collapsed: false };
+        expect(review.getNavigationRange(bed.doc, 'child')).toEqual(live);
+        expect(document.deleteRange({ startOffset: 5, endOffset: 6 })).toBe(true);
+        const ids = review.getVisibleChangeIds(bed.doc);
+        expect(ids).toContain('child');
+        expect(review.getNavigationRange(bed.doc, 'child')).toEqual({ ...live, endOffset: 5, collapsed: true });
+        expect(document.getTrackedChangeById(ids.find((id) => id !== 'child')!)!.reject()).toBe(true);
+        expect(review.getNavigationRange(bed.doc, 'child')).toEqual(live);
+    });
+
     it.each(['reject', 'withdraw'])('archives the released text box discussion on %s', async (action) => {
         const author = { id: 'alice', name: 'A' };
         const data = createDocumentData('reviewed-shape', {
@@ -1299,6 +1329,11 @@ describe('FDocument review and resource lifecycle', () => {
         await reopened.getPermission().setPoint(UnitAction.ReviewChanges, true);
         reopened.setWriteMode('suggest');
         expect(reopened.getTextRange(1, 2).setText('')).toBe(true);
+        const beforeReply = reopened.save();
+        expect(() => original.replyToRevision(id, 'About Alpha')).toThrow('Refresh');
+        expect(reopened.save()).toEqual(beforeReply);
+        const messageId = reopened.replyToRevision(id, 'About Apha');
+        expect(reopened.save().review?.replies?.[messageId]).toMatchObject({ revisionId: id, body: { dataStream: 'About Apha' } });
         expect(() => handle.reject()).toThrow('Refresh');
         expect(() => cards[0].accept()).toThrow('Refresh');
         const stale = [{ revisionId: id, success: false, error: expect.stringContaining('Refresh') }];

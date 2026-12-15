@@ -207,6 +207,7 @@ const locale: typeof enUS = {
             linkToPrevious: 'Enllaça amb l\'anterior',
             confirmLinkToPrevious: 'Voleu substituir aquesta capçalera o peu de pàgina pel de la secció anterior?',
             confirmDirectLink: '{0} El canvi serà immediat, no es registrarà i no es podrà rebutjar durant la revisió.',
+            resolveBeforeUnlink: 'Abans de desvincular, accepta o rebutja els canvis pendents a la capçalera o al peu de pàgina de la secció anterior.',
             header: 'Capçalera',
             footer: 'Peu de pàgina',
             panel: 'Configuració de capçalera i peu de pàgina',

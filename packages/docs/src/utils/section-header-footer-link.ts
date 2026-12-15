@@ -15,6 +15,7 @@
  */
 
 import type {
+    IDocumentBody,
     IDocumentData,
     ISectionBreak,
     JSONXActions,
@@ -56,6 +57,11 @@ export function buildLinkActions(context: ISectionHeaderFooterLinkContext, kind:
     return actions;
 }
 
+/** Unlinking clones the story. Pending revision IDs must stay unique within the document. */
+export function canUnlinkHeaderFooter(body?: IDocumentBody): boolean {
+    return !Object.keys(body?.revisions ?? {}).length;
+}
+
 export function buildUnlinkActions(
     context: ISectionHeaderFooterLinkContext,
     kind: SectionHeaderFooterKind,
@@ -74,6 +80,7 @@ export function buildUnlinkActions(
         return null;
     }
     const source = sourceSegmentId ? resources?.[sourceSegmentId] : undefined;
+    if (!canUnlinkHeaderFooter(source?.body)) return null;
     const idKey = kind === 'header' ? 'headerId' : 'footerId';
     const resource = source
         ? { ...Tools.deepClone(source), [idKey]: segmentId }

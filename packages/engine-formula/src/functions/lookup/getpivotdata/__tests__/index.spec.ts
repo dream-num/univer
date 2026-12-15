@@ -28,7 +28,13 @@ import { AstTreeBuilder } from '../../../../engine/analysis/parser';
 import { Interpreter } from '../../../../engine/interpreter/interpreter';
 import { CellReferenceObject } from '../../../../engine/reference-object/cell-reference-object';
 import { generateExecuteAstNodeData } from '../../../../engine/utils/ast-node-tool';
-import { StringValueObject } from '../../../../engine/value-object/primitive-object';
+import { ErrorValueObject } from '../../../../engine/value-object/base-value-object';
+import {
+    BooleanValueObject,
+    NullValueObject,
+    NumberValueObject,
+    StringValueObject,
+} from '../../../../engine/value-object/primitive-object';
 import { createIndexedFormulaTestBed } from '../../../../services/__tests__/create-indexed-formula-test-bed';
 import { IFormulaCurrentConfigService } from '../../../../services/current-data.service';
 import { IFunctionService } from '../../../../services/function.service';
@@ -91,6 +97,50 @@ describe('GETPIVOTDATA', () => {
         pivotBed = createIndexedFormulaTestBed();
         onTestFinished(() => pivotBed.univer.dispose());
         testFunction = pivotBed.get(IFunctionService).getExecutor(FUNCTION_NAMES_LOOKUP.GETPIVOTDATA) as Getpivotdata;
+    });
+
+    it('passes typed items to an optional host resolver without requiring visible worksheet captions', () => {
+        let received: Parameters<NonNullable<IPivotFormulaReportLookup['getPivotValue']>> | undefined;
+        pivotBed.univer.__getInjector().add([IPivotFormulaReportLookup, { useValue: {
+            getPivotFormulaReport: () => undefined,
+            getPivotValue: (...args: NonNullable<typeof received>) => {
+                received = args;
+                return { v: 73, t: CellValueType.NUMBER };
+            },
+        } }]);
+        const result = testFunction.calculate(textArg('Amount'), anchor([], 'B3'), textArg('Numeric'), NumberValueObject.create(1), textArg('Text'), textArg('1'), textArg('Flag'), BooleanValueObject.create(true), textArg('Blank'), NullValueObject.create());
+        expect(getObjectValue(result)).toBe(73);
+        expect(received).toMatchObject([UNIT_ID, SHEET_ID, { startRow: 2, endRow: 2, startColumn: 1, endColumn: 1 }, 'Amount', [
+            { field: 'Numeric', item: 1 },
+            { field: 'Text', item: '1' },
+            { field: 'Flag', item: true },
+            { field: 'Blank', item: null },
+        ]]);
+    });
+
+    it.each([
+        [{}, 0],
+        [{ v: '', t: CellValueType.STRING }, ''],
+        [{ v: '17', t: CellValueType.FORCE_STRING }, '17'],
+        [{ v: ErrorType.DIV_BY_ZERO, t: CellValueType.STRING }, ErrorType.DIV_BY_ZERO],
+        [undefined, ErrorType.REF],
+    ] as const)('converts the resolved cell %j without confusing a missing target with a blank result', (cell, expected) => {
+        const lookup: IPivotFormulaReportLookup = { getPivotFormulaReport: () => undefined, getPivotValue: () => cell };
+        pivotBed.univer.__getInjector().add([IPivotFormulaReportLookup, { useValue: lookup }]);
+        expect(getObjectValue(testFunction.calculate(textArg('Amount'), anchor([])))).toBe(expected);
+    });
+
+    it('preserves Excel error handling for optional resolver arguments', () => {
+        pivotBed.univer.__getInjector().add([IPivotFormulaReportLookup, { useValue: {
+            getPivotFormulaReport: () => undefined,
+            getPivotValue: () => ({ v: 10, t: CellValueType.NUMBER }),
+        } }]);
+        const error = ErrorValueObject.create(ErrorType.DIV_BY_ZERO);
+        expect(getObjectValue(testFunction.calculate(error, anchor([])))).toBe(ErrorType.DIV_BY_ZERO);
+        expect(getObjectValue(testFunction.calculate(textArg('Amount'), error))).toBe(ErrorType.DIV_BY_ZERO);
+        expect(getObjectValue(testFunction.calculate(textArg('Amount'), anchor([]), error, textArg('A')))).toBe(ErrorType.DIV_BY_ZERO);
+        expect(getObjectValue(testFunction.calculate(textArg('Amount'), anchor([]), textArg('Item'), error))).toBe(ErrorType.REF);
+        expect(getObjectValue(testFunction.calculate(textArg('Amount'), NumberValueObject.create(42)))).toBe(ErrorType.REF);
     });
 
     const compactReport = anchor([
@@ -673,7 +723,7 @@ describe('GETPIVOTDATA', () => {
             textArg('Department')
         ) as BaseValueObject;
 
-        expect(getObjectValue(notReference)).toBe(ErrorType.VALUE);
+        expect(getObjectValue(notReference)).toBe(ErrorType.REF);
         expect(getObjectValue(notSingleCell)).toBe(ErrorType.REF);
         expect(getObjectValue(oddArguments)).toBe(ErrorType.VALUE);
     });

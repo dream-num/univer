@@ -82,6 +82,14 @@ export interface IPivotFormulaReport {
 
 export interface IPivotFormulaReportLookup {
     getPivotFormulaReport(unitId: string, sheetId: string, anchor: IRange): IPivotFormulaReport | undefined;
+    /** Resolve one existing report value without scanning worksheet captions. Undefined means no matching target. */
+    getPivotValue?(
+        unitId: string,
+        sheetId: string,
+        anchor: IRange,
+        dataField: string,
+        items: readonly { field: string; item: string | number | boolean | null }[]
+    ): ICellData | undefined;
 }
 
 export const IPivotFormulaReportLookup = createIdentifier<IPivotFormulaReportLookup>('univer.formula.pivot-report-lookup');
@@ -180,13 +188,36 @@ export class Getpivotdata extends BaseFunction {
         }
 
         const anchor = variants[1];
+        if (!anchor.isReferenceObject() && (anchor as BaseValueObject).isError()) {
+            return anchor as BaseValueObject;
+        }
         if (!anchor.isReferenceObject()) {
-            return ErrorValueObject.create(ErrorType.VALUE);
+            return ErrorValueObject.create(ErrorType.REF);
         }
 
         const reference = anchor as BaseReferenceObject;
         const range = reference.getRangePosition();
         const lookup = this.pivotReportLookup;
+        if (lookup?.getPivotValue) {
+            const dataField = this._valueArgument(variants[0]);
+            if (dataField.isError()) return dataField;
+            const items: Array<{ field: string; item: string | number | boolean | null }> = [];
+            for (let index = 2; index < variants.length; index += 2) {
+                const field = this._valueArgument(variants[index]);
+                const item = this._valueArgument(variants[index + 1]);
+                if (field.isError()) return field;
+                if (item.isError()) return ErrorValueObject.create(ErrorType.REF);
+                const value = item.isNull() ? null : item.getValue();
+                if (value != null && !['string', 'number', 'boolean'].includes(typeof value)) {
+                    return ErrorValueObject.create(ErrorType.VALUE);
+                }
+                items.push({ field: String(field.getValue() ?? ''), item: value ?? null });
+            }
+            const cell = lookup.getPivotValue(reference.getUnitId(), reference.getSheetId(), range, String(dataField.getValue() ?? ''), items);
+            if (cell === undefined) return ErrorValueObject.create(ErrorType.REF);
+            const value = reference.getCellValueObject(cell);
+            return value.isNull() ? NumberValueObject.create(0) : value;
+        }
         const report = lookup?.getPivotFormulaReport(reference.getUnitId(), reference.getSheetId(), range);
         const body = report?.ranges[report.ranges.length - 1];
         if (!report || !body) {
@@ -228,7 +259,7 @@ export class Getpivotdata extends BaseFunction {
         return result ?? ErrorValueObject.create(ErrorType.REF);
     }
 
-    private _textArgument(variant: FunctionVariantType): string {
+    private _valueArgument(variant: FunctionVariantType): BaseValueObject {
         let valueObject: BaseValueObject;
         if (variant.isReferenceObject()) {
             valueObject = (variant as BaseReferenceObject).getCellByPosition();
@@ -240,7 +271,11 @@ export class Getpivotdata extends BaseFunction {
             valueObject = (valueObject as ArrayValueObject).getFirstCell();
         }
 
-        const value = valueObject.getValue();
+        return valueObject;
+    }
+
+    private _textArgument(variant: FunctionVariantType): string {
+        const value = this._valueArgument(variant).getValue();
         return value == null ? '' : String(value);
     }
 }

@@ -15,6 +15,8 @@
  */
 
 import type { IBaseAttachment, IDisposable } from '@univerjs/core';
+// eslint-disable-next-line penetrating/no-penetrating-import -- @noble/hashes exports SHA-256 through sha2.js and throws on root import.
+import { sha256 } from '@noble/hashes/sha2.js';
 import { UniverInstanceType } from '@univerjs/core';
 import type { IImageData } from './image-model-interface';
 
@@ -188,13 +190,7 @@ export async function readOleFile(file: IOleFile, io?: IOleAttachmentIo, signal?
     if (bytes.byteLength !== file.size || bytes.byteLength > OLE_MAX_RESOURCE_BYTES) {
         throw new Error('OLE attachment size mismatch');
     }
-    const hash = globalThis.crypto?.subtle
-        ? new Uint8Array(await globalThis.crypto.subtle.digest('SHA-256', bytes as Uint8Array<ArrayBuffer>))
-        : (await import('@noble/hashes/sha2.js')).sha256(bytes);
-    if (signal?.aborted) {
-        throw new Error('OLE request aborted');
-    }
-    const digest = Array.from(hash, (byte) => byte.toString(16).padStart(2, '0')).join('');
+    const digest = Array.from(sha256(bytes), (byte) => byte.toString(16).padStart(2, '0')).join('');
     if (digest !== file.sha256) {
         throw new Error('OLE attachment integrity mismatch');
     }

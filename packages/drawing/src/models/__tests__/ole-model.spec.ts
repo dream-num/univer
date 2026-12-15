@@ -55,17 +55,12 @@ function adapter(): IOleAttachmentIo {
 }
 
 describe('durable OLE attachments', () => {
-    it('verifies original bytes on HTTP origins without Web Crypto', async ({ onTestFinished }) => {
-        vi.stubGlobal('crypto', {});
-        onTestFinished(() => {
-            vi.unstubAllGlobals();
-        });
+    it('rejects a stored attachment whose bytes changed without changing its size', async () => {
+        const io = adapter();
+        const online = await prepareOleResource(resource(), 'unit', 'host', io);
+        io.read = async () => new Uint8Array(bytes.length);
 
-        expect(await readOleFile(resource().files[sha256])).toEqual(bytes);
-        const corrupt = resource().files[sha256];
-        corrupt.data = Buffer.from('different bytes').toString('base64');
-        corrupt.size = Buffer.from('different bytes').length;
-        await expect(readOleFile(corrupt)).rejects.toThrow('integrity mismatch');
+        await expect(readOleFile(online.files[sha256], io)).rejects.toThrow('integrity mismatch');
     });
 
     it('JSON save and reopen is self-contained and never calls attachment IO', async () => {

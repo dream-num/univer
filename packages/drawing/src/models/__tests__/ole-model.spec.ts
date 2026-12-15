@@ -55,8 +55,12 @@ function adapter(): IOleAttachmentIo {
 }
 
 describe('durable OLE attachments', () => {
-    it('verifies original bytes on HTTP origins without Web Crypto', async () => {
+    it('verifies original bytes on HTTP origins without Web Crypto', async ({ onTestFinished }) => {
         vi.stubGlobal('crypto', {});
+        onTestFinished(() => {
+            vi.unstubAllGlobals();
+        });
+
         expect(await readOleFile(resource().files[sha256])).toEqual(bytes);
         const corrupt = resource().files[sha256];
         corrupt.data = Buffer.from('different bytes').toString('base64');

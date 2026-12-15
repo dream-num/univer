@@ -122,7 +122,7 @@ export interface IDeletedFragmentRange {
 }
 
 export type IDocumentReviewSubmission = (
-    | { kind: 'decision'; revisionId: string; decision: 'accept' | 'reject'; author: IDocumentRevisionAuthor; date: string; seenRevision?: number; fieldTimezoneOffset?: number; afterDecisions?: string[]; groupRevisionIds?: string[]; preserveCommentAnchors?: string[] }
+    | { kind: 'decision'; revisionId: string; decision: 'accept' | 'reject'; author: IDocumentRevisionAuthor; date: string; seenRevision?: number; fieldTimezoneOffset?: number; afterDecisions?: string[]; groupRevisionIds?: string[]; groupOnly?: true; preserveCommentAnchors?: string[] }
     | { kind: 'reply'; revisionId: string; messageId: string; parentId?: string; body: IDocumentBody; author: IDocumentRevisionAuthor; date: string }
     | { kind: 'suggest'; author: IDocumentRevisionAuthor; date: string; revisionIds: string[]; fragmentDelete?: IDeletedFragmentRange; preparation?: 'headerFooter' | 'headerFooterOptions' | 'headerFooterLink' | 'note' | 'move' | 'deleteRows' | 'wordRunFormat' }
 ) & { operationId?: string; fromRevision?: number };
@@ -270,7 +270,29 @@ function getReferencedStoryContent(snapshot: Pick<IDocumentData, 'notes' | 'draw
     ];
 }
 
+// Only needed when the ordinary drawing anchor is absent. A nested block
+// points to its parent drawing, a deleted top-level block to its former caret.
+function getReviewDrawingHosts(snapshot: IDocumentData, changes: ReadonlyMap<string, IDocumentTrackedChangeLocation>) {
+    const hosts = new Map<string, string | ITextRangeParam>();
+    for (const drawing of Object.values(snapshot.drawings ?? {})) {
+        for (const block of drawing.textBox?.body.customBlocks ?? []) {
+            if (!block.noteType) hosts.set(block.blockId, drawing.drawingId);
+        }
+    }
+    for (const { revision, segmentId } of changes.values()) {
+        if (revision.kind !== 'delete') continue;
+        const parent = getDrawingTextId(snapshot, segmentId);
+        const offset = revision.at.offset;
+        for (const block of revision.fragment.customBlocks ?? []) {
+            if (block.noteType || hosts.has(block.blockId)) continue;
+            hosts.set(block.blockId, parent ?? { startOffset: offset, endOffset: offset, segmentId, collapsed: true });
+        }
+    }
+    return hosts;
+}
+
 interface IDocumentReviewIndex {
+    drawingHosts?: ReturnType<typeof getReviewDrawingHosts>;
     version: number;
     changes: ReadonlyMap<string, IDocumentTrackedChangeLocation>;
     ids: readonly string[];
@@ -419,21 +441,25 @@ export class DocReviewService extends RxDisposable {
             range = target;
         }
 
-        const drawingId = getDrawingTextId(document.getSnapshot(), range.segmentId ?? '');
+        const snapshot = document.getSnapshot();
+        const drawingId = getDrawingTextId(snapshot, range.segmentId ?? '');
         if (!drawingId) return range;
-        const owner = getDocumentDrawingSegmentId(document, drawingId);
-        const anchor = document.getSelfOrHeaderFooterModel(owner)?.getBody()?.customBlocks?.find((block) => block.blockId === drawingId);
-        if (anchor) {
-            return { startOffset: anchor.startIndex, endOffset: anchor.startIndex + 1, segmentId: owner, collapsed: false };
-        }
-
-        // A pending deletion owns the block until it is accepted or restored.
-        // Its anchor occupies no live text, so leave the following character unselected.
-        for (const { revision, segmentId } of this.getChangeLocations(document).values()) {
-            if (revision.kind === 'delete' && revision.fragment.customBlocks?.some((block) => block.blockId === drawingId)) {
-                const offset = revision.at.offset;
-                return { startOffset: offset, endOffset: offset, segmentId, collapsed: true };
+        const pending = new Set([drawingId]);
+        // A child can be anchored in a group or another text box. Visit each
+        // ancestor at most once, even when imported ownership links form a cycle.
+        for (const id of pending) {
+            const owner = getDocumentDrawingSegmentId(document, id);
+            const anchor = document.getSelfOrHeaderFooterModel(owner)?.getBody()?.customBlocks?.find((block) => block.blockId === id);
+            if (anchor) {
+                return { startOffset: anchor.startIndex, endOffset: anchor.startIndex + 1, segmentId: owner, collapsed: false };
             }
+            const group = snapshot.drawings?.[id]?.groupId;
+            if (group) pending.add(group);
+            const index = this._getReviewIndex(document);
+            if (!index.drawingHosts) index.drawingHosts = getReviewDrawingHosts(snapshot, index.changes);
+            const host = index.drawingHosts.get(id);
+            if (typeof host === 'string') pending.add(host);
+            else if (host) return host;
         }
     }
 
@@ -976,10 +1002,10 @@ export function buildDocumentReviewActions(
         }
     }
     if (submission.decision === 'accept') {
-        // Accepting the surrounding Word deletion also removes the references it encloses.
-        // Rejecting the text leaves the reference available for a separate decision.
+        // A single Word card includes enclosed references. In a collection each
+        // independent reference needs its own explicit target, even at the same offset.
         const references = [revisionId];
-        if (members && revision.kind === 'delete' && revision.source && !revision.moveId) {
+        if (!submission.groupOnly && members && revision.kind === 'delete' && revision.source && !revision.moveId) {
             const peers = getDocumentTrackedChangeIds(body, revision.at.offset, revision.at.offset);
             const first = peers.indexOf(revisionId);
             const last = peers.indexOf(members[members.length - 1]);
@@ -1507,6 +1533,10 @@ export function validateDocumentReviewSubmission(
     } else {
         if (submission.kind !== 'reply' && submission.kind !== 'decision') throw new Error('Unknown review operation.');
         if (submission.kind === 'decision' && !['accept', 'reject'].includes(submission.decision)) throw new Error('Unknown decision.');
+        if (submission.kind === 'decision' && submission.groupOnly !== undefined &&
+            (submission.groupOnly !== true || submission.decision !== 'accept' || !submission.groupRevisionIds)) {
+            throw new Error('Invalid review group scope.');
+        }
         if (submission.kind === 'decision' && submission.preserveCommentAnchors !== undefined &&
             (submission.decision !== 'accept' || !Array.isArray(submission.preserveCommentAnchors) ||
                 !submission.preserveCommentAnchors.every((id) => typeof id === 'string'))) {

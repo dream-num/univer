@@ -55,6 +55,26 @@ function adapter(): IOleAttachmentIo {
 }
 
 describe('durable OLE attachments', () => {
+    it('verifies inline attachments on HTTP origins without Web Crypto', async ({ onTestFinished }) => {
+        vi.stubGlobal('crypto', {});
+        onTestFinished(() => {
+            vi.unstubAllGlobals();
+        });
+
+        const file = resource().files[sha256];
+        expect(await readOleFile(file)).toEqual(bytes);
+        file.data = Buffer.alloc(bytes.length).toString('base64');
+        await expect(readOleFile(file)).rejects.toThrow('integrity mismatch');
+    });
+
+    it('rejects an inline attachment cancelled during Web Crypto verification', async () => {
+        const controller = new AbortController();
+        const pending = readOleFile(resource().files[sha256], undefined, controller.signal);
+        controller.abort();
+
+        await expect(pending).rejects.toThrow('aborted');
+    });
+
     it('rejects a stored attachment whose bytes changed without changing its size', async () => {
         const io = adapter();
         const online = await prepareOleResource(resource(), 'unit', 'host', io);

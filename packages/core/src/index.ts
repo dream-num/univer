@@ -187,6 +187,7 @@ export {
     fromCallback,
     takeAfter,
 } from './shared/rxjs';
+export { sha256, sha512 } from './shared/sha2';
 export { getTextChangeRange } from './shared/text-diff';
 export { awaitTime, delayAnimationFrame } from './shared/timer';
 export { isNodeEnv } from './shared/tools';

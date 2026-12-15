@@ -174,6 +174,7 @@ export { generateParagraphs } from './utils/paragraphs';
 export { replaceSelectionFactory } from './utils/replace-selection-factory';
 export { createSectionColumnProperties, getEffectiveSectionPageSetup, getSectionContentWidth } from './utils/section-columns';
 export type { IEffectiveSectionPageSetup } from './utils/section-columns';
+export { canUnlinkHeaderFooter } from './utils/section-header-footer-link';
 export { getTopLevelSectionBreaks } from './utils/sections';
 export { buildDocTransform, docDrawingPositionToTransform, transformToDocDrawingPosition } from './utils/transform-position';
 export { consumeContentInsertRange, getContentInsertRange, isHeaderFooterSelection, normalizeTextRange } from './utils/util';

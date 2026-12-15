@@ -69,6 +69,7 @@ describe('docs core editing shortcuts', () => {
             const locale = injector.get(LocaleService);
             locale.load({ [LocaleType.EN_US]: enUS });
             locale.setLocale(LocaleType.EN_US);
+            locale.setDirection('ltr');
             const context = injector.get(IContextService);
             context.setContextValue(FOCUSING_DOC, true);
             context.setContextValue(FOCUSING_UNIVER_EDITOR, true);

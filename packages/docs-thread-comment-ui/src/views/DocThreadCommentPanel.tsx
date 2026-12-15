@@ -51,6 +51,27 @@ export function getDocCommentPanelSubUnitId(draft: { unitId: string; subUnitId: 
     return draft && draft.unitId === unitId ? draft.subUnitId : DEFAULT_DOC_SUBUNIT_ID;
 }
 
+function getAnchoredCommentIds(doc: DocumentDataModel) {
+    // A cut moves the decoration but can leave the thread's segmentId pointing to its old location.
+    // Visit the body first and sort within each segment because offsets are local to that segment.
+    const ids = new Set<string>();
+    const collect = (segment: DocumentDataModel) => {
+        const comments = segment.getCustomDecorations()?.filter((range) => range.type === CustomDecorationType.COMMENT);
+        if (!comments?.length) {
+            return;
+        }
+        comments.sort((a, b) => a.startIndex - b.startIndex);
+        for (const comment of comments) {
+            ids.add(comment.id);
+        }
+    };
+    collect(doc);
+    doc.headerModelMap.forEach(collect);
+    doc.footerModelMap.forEach(collect);
+    doc.noteModelMap.forEach(collect);
+    return ids;
+}
+
 export const DocThreadCommentPanel = () => {
     const univerInstanceService = useDependency(IUniverInstanceService);
     const injector = useDependency(Injector);
@@ -111,41 +132,17 @@ export const DocThreadCommentPanel = () => {
         return null;
     }
 
-    // Headers and footers share the document's comment subunit but store their own decorations.
-    const getCommentIds = (segmentId?: string) => {
-        const ranges = doc.getSelfOrHeaderFooterModel(segmentId)?.getCustomDecorations() ?? [];
-        const comments = ranges.filter((range) => range.type === CustomDecorationType.COMMENT);
-        comments.sort((a, b) => a.startIndex - b.startIndex);
-        return new Set(comments.map((range) => range.id));
-    };
-
     const unitId = doc.getUnitId();
-    const commentIdsBySegment = new Map([['', getCommentIds()]]);
+    const anchoredIds = getAnchoredCommentIds(doc);
     const drawingCommentIds: string[] = [];
     const detachedIds: string[] = [];
     for (const { root, subUnitId } of threadCommentModel.getUnit(unitId)) {
         if (isDrawingComment(root)) {
             drawingCommentIds.push(root.id);
-        } else if (subUnitId === DEFAULT_DOC_SUBUNIT_ID) {
-            const segmentId = root.segmentId ?? '';
-            if (!commentIdsBySegment.has(segmentId)) {
-                commentIdsBySegment.set(segmentId, getCommentIds(segmentId));
-            }
-            if (!commentIdsBySegment.get(segmentId)?.has(root.id)) {
-                detachedIds.push(root.id);
-            }
+        } else if (subUnitId === DEFAULT_DOC_SUBUNIT_ID && !anchoredIds.has(root.id)) {
+            detachedIds.push(root.id);
         }
     }
-
-    // Offsets are local to each segment. Keep the body first and detached discussions last.
-    const visibleIds = new Set<string>();
-    for (const ids of commentIdsBySegment.values()) {
-        for (const id of ids) {
-            visibleIds.add(id);
-        }
-    }
-    for (const id of drawingCommentIds) visibleIds.add(id);
-    for (const id of detachedIds) visibleIds.add(id);
 
     return (
         <ThreadCommentPanel
@@ -192,10 +189,10 @@ export const DocThreadCommentPanel = () => {
                     await commandService.executeCommand(DeleteDocCommentComment.id, params);
                 }
             }}
-            showComments={Array.from(visibleIds)}
+            showComments={[...anchoredIds, ...drawingCommentIds, ...detachedIds]}
             onTempCommentClose={() => draftService.cancel()}
             formatRef={(comment) => {
-                if (comment.id && !commentIdsBySegment.get(comment.segmentId ?? '')?.has(comment.id) && !isDrawingComment(comment)) {
+                if (comment.id && !anchoredIds.has(comment.id) && !isDrawingComment(comment)) {
                     return localeService.t<LocaleKey>('docs-thread-comment-ui.panel.textUnavailable');
                 }
                 const anchor = deserializeThreadCommentAnchor(comment.ref);

@@ -16,7 +16,7 @@
 
 import type { Injector, Univer } from '@univerjs/core';
 import type { Root } from 'react-dom/client';
-import { getRichTextEditPath, JSONX, LocaleService, LocaleType, TextXActionType } from '@univerjs/core';
+import { getRichTextEditPath, JSONX, LocaleService, LocaleType, SliceBodyType, TextXActionType } from '@univerjs/core';
 import { DEFAULT_DOC_SUBUNIT_ID } from '@univerjs/docs-thread-comment';
 import threadCommentZhCN from '@univerjs/thread-comment-ui/locale/zh-CN';
 import { RediContext } from '@univerjs/ui';
@@ -130,6 +130,75 @@ describe('DocThreadCommentPanel', () => {
         const threads = container.querySelectorAll<HTMLElement>('[data-comment-thread-id]');
         expect(Array.from(threads, (thread) => thread.dataset.commentThreadId)).toEqual(['body', 'earlier', 'later', 'detached']);
         expect(body.customDecorations?.map((range) => range.id)).toEqual(['later', 'earlier']);
+    });
+
+    it('follows a quote cut from the header into the body through save and reopen', () => {
+        const data = createDocData(['body']);
+        data.headers = { header: { headerId: 'header', body: createDocData(['moved']).body! } };
+        const testBed = createDocCommentTestBed(data);
+        univer = testBed.univer;
+        const { doc, threadCommentModel } = testBed;
+        for (const id of ['detached', 'body', 'moved']) {
+            threadCommentModel.addComment(DOC_ID, DEFAULT_DOC_SUBUNIT_ID, {
+                ...createThread(id, `Feedback ${id}`),
+                segmentId: id === 'moved' ? 'header' : '',
+            });
+        }
+
+        const rendered = renderPanel(testBed.injector);
+        root = rendered.root;
+        container = rendered.container;
+        const cut = doc.getSelfOrHeaderFooterModel('header')!.sliceBody(0, 5, SliceBodyType.cut)!;
+        const json = JSONX.getInstance();
+        act(() => {
+            doc.apply(json.editOp([{ t: TextXActionType.DELETE, len: 5 }], getRichTextEditPath(doc, 'header')));
+        });
+        expect(container.textContent).not.toContain('Range moved');
+        act(() => {
+            doc.apply(json.editOp([{ t: TextXActionType.INSERT, len: 5, body: cut }], getRichTextEditPath(doc)));
+        });
+
+        function checkQuotes(panel: HTMLElement) {
+            const threads = panel.querySelectorAll<HTMLElement>('[data-comment-thread-id]');
+            expect(Array.from(threads, (thread) => thread.dataset.commentThreadId)).toEqual(['moved', 'body', 'detached']);
+            expect(threads[0].textContent).toContain('Range moved');
+            expect(threads[1].textContent).toContain('Range body');
+            expect(threads[2].textContent).toContain('Original text unavailable');
+        }
+
+        checkQuotes(container);
+        const saved = {
+            snapshot: doc.getSnapshot(),
+            comments: threadCommentModel.getUnit(DOC_ID).map((thread) => thread.root),
+        };
+        const serialized = JSON.stringify(saved);
+        act(() => rendered.root.unmount());
+        container.remove();
+        univer.dispose();
+
+        const { snapshot, comments }: typeof saved = JSON.parse(serialized);
+        const reopened = createDocCommentTestBed(snapshot);
+        univer = reopened.univer;
+        for (const comment of comments) {
+            reopened.threadCommentModel.addComment(DOC_ID, DEFAULT_DOC_SUBUNIT_ID, comment);
+        }
+        const panel = renderPanel(reopened.injector);
+        root = panel.root;
+        container = panel.container;
+        checkQuotes(container);
+    });
+
+    it('finds a body quote moved to a footer without other comments', () => {
+        const data = createDocData([]);
+        data.footers = { footer: { footerId: 'footer', body: createDocData(['moved']).body! } };
+        const testBed = createDocCommentTestBed(data);
+        univer = testBed.univer;
+        testBed.threadCommentModel.addComment(DOC_ID, DEFAULT_DOC_SUBUNIT_ID, createThread('moved', 'Moved feedback'));
+        const rendered = renderPanel(testBed.injector);
+        root = rendered.root;
+        container = rendered.container;
+        expect(container.textContent).toContain('Range moved');
+        expect(container.textContent).not.toContain('Original text unavailable');
     });
 
     it('renders a retained thread without any ranges until the thread itself is deleted', () => {

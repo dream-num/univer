@@ -57,7 +57,9 @@ export function createCloseHeaderFooterShortcut(accessor: IAccessor): IShortcutI
         preconditions: (context) => {
             // Matching a shortcut consumes Escape even when its command returns false.
             // Leave it available to an open sidebar while the caret is in the body.
-            if (!whenDocAndEditorFocused(context)) return false;
+            if (!whenDocAndEditorFocused(context)) {
+                return false;
+            }
 
             // Formula editors also register Docs shortcuts without a document renderer.
             const skeleton = withCurrentTypeOfRenderer(

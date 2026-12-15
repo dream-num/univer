@@ -1388,6 +1388,162 @@ describe('SheetCanvasFloatDomManagerService', () => {
         class ChartRect extends Rect { }
         const createChartRect = ({ key, config }: ISheetFloatDomRenderObjectFactoryContext) => new ChartRect(key, config);
 
+        it.each(['drag', 'resize', 'cancel', 'multi-select'])('waits for an active %s before replacing the chart', (action) => {
+            const bed = createChartDrawingTestBed(BASE_WORKBOOK_DATA, createAbsoluteChart('a', 'sheet1'));
+            const { scene } = bed.render;
+            const transformer = scene.getTransformerByCreate();
+            const rect = bed.manager.getFloatDomInfo('a')!.rect;
+            transformer.setSelectedControl(rect);
+            if (action === 'multi-select') {
+                bed.commandService.syncExecuteCommand(InsertSheetDrawingCommand.id, {
+                    unitId: 'test',
+                    drawings: [{ ...createAbsoluteChart('b', 'sheet1'), drawingType: DrawingTypeEnum.DRAWING_DOM }],
+                });
+                transformer.setSelectedControl(bed.manager.getFloatDomInfo('b')!.rect);
+            }
+            // Drain the initial layout before starting a user gesture.
+            vi.advanceTimersToNextFrame();
+            const control = scene.getObject(`__SpreadsheetTransformer___${rect.oKey}`) as Group;
+            const target = action === 'resize' ? control.getObjects().find((o) => o.oKey.includes('__SpreadsheetTransformerResizeRB__'))! : rect;
+            const x = action === 'resize' ? rect.left + rect.width : rect.left;
+            const y = action === 'resize' ? rect.top + rect.height : rect.top;
+            target.onPointerDown$.emitEvent(makeAnchorEvent('pointerdown', x, y));
+            scene.onPointerMove$.emitEvent(makeAnchorEvent('pointermove', x + 40, y));
+            const factory = vi.fn(createChartRect);
+            bed.manager.registerRenderObjectFactory(DrawingTypeEnum.DRAWING_CHART, factory);
+            vi.advanceTimersToNextFrame();
+            expect(factory).not.toHaveBeenCalled();
+            expect(bed.manager.getFloatDomInfo('a')!.rect).toBe(rect);
+            if (action !== 'resize') {
+                expect(rect.left).toBe(190);
+            }
+            scene.onPointerMove$.emitEvent(makeAnchorEvent('pointermove', x + 80, y));
+            if (action === 'cancel') {
+                scene.onPointerCancel$.emitEvent(makeAnchorEvent('pointercancel', x + 80, y));
+            } else {
+                scene.onPointerUp$.emitEvent(makeAnchorEvent('pointerup', x + 80, y));
+            }
+            const saved = bed.save();
+            vi.advanceTimersToNextFrame();
+            const current = bed.manager.getFloatDomInfo('a')!.rect;
+            expect(current).toBeInstanceOf(ChartRect);
+            const stored = bed.drawings.getDrawingByParam({ unitId: 'test', subUnitId: 'sheet1', drawingId: 'a' })!;
+            expect(current.left).toBe(stored.transform!.left);
+            expect(current.width).toBe(stored.transform!.width);
+            if (action === 'resize') {
+                expect(current.width).toBeGreaterThan(200);
+            } else if (action !== 'cancel') {
+                expect(current.left).toBe(230);
+            }
+            if (action === 'multi-select') {
+                expect(bed.manager.getFloatDomInfo('b')!.rect.left).toBe(current.left);
+            }
+            expect(bed.save()).toEqual(saved);
+        });
+
+        it('respects worksheet edit revocation between registration and the next frame', () => {
+            const bed = createChartDrawingTestBed(BASE_WORKBOOK_DATA, createAbsoluteChart('a', 'sheet1'));
+            const { scene } = bed.render;
+            bed.manager.registerRenderObjectFactory(DrawingTypeEnum.DRAWING_CHART, createChartRect);
+            bed.drawings.setDrawingEditable(false);
+            scene.detachTransformerFrom(bed.manager.getFloatDomInfo('a')!.rect);
+            scene.getTransformerByCreate().clearSelectedObjects();
+            vi.advanceTimersToNextFrame();
+            const rect = bed.manager.getFloatDomInfo('a')!.rect;
+            expect(rect).toBeInstanceOf(ChartRect);
+            const before = bed.save();
+            rect.onPointerDown$.emitEvent(makeAnchorEvent('pointerdown', 150, 120));
+            scene.onPointerMove$.emitEvent(makeAnchorEvent('pointermove', 210, 120));
+            scene.onPointerUp$.emitEvent(makeAnchorEvent('pointerup', 210, 120));
+            expect(scene.getTransformerByCreate().getSelectedObjectMap().size).toBe(0);
+            expect(rect.left).toBe(150);
+            expect(bed.save()).toEqual(before);
+        });
+
+        it('retains the immediate parent of a chart in two nested groups without stale layer entries', () => {
+            const bed = createChartDrawingTestBed(BASE_WORKBOOK_DATA);
+            const group = {
+                unitId: 'test',
+                subUnitId: 'sheet1',
+                drawingType: DrawingTypeEnum.DRAWING_GROUP,
+                transform: { left: 150, top: 120, width: 200, height: 140 },
+                groupBaseBound: { left: 150, top: 120, width: 200, height: 140 },
+            };
+            bed.commandService.syncExecuteCommand(InsertSheetDrawingCommand.id, {
+                unitId: 'test',
+                drawings: [
+                    { ...group, drawingId: 'outer' },
+                    { ...group, drawingId: 'inner', groupId: 'outer' },
+                    { ...createAbsoluteChart('a', 'sheet1'), groupId: 'inner' },
+                ],
+            });
+            const old = bed.manager.getFloatDomInfo('a')!.rect;
+            const inner = old.parent as Group;
+            const outer = inner.parent as Group;
+            expect(outer.getObjects()).toContain(inner);
+            bed.manager.registerRenderObjectFactory(DrawingTypeEnum.DRAWING_CHART, createChartRect);
+            vi.advanceTimersToNextFrame();
+            const next = bed.manager.getFloatDomInfo('a')!.rect;
+            expect(inner.getObjects()).toHaveLength(1);
+            expect(inner.getObjects()[0]).toBe(next);
+            expect(next).toBeInstanceOf(ChartRect);
+            expect(next.parent).toBe(inner);
+            expect(inner.parent).toBe(outer);
+            const entries = bed.render.scene.getAllObjects().filter((obj) => obj.oKey === old.oKey);
+            expect(entries).toHaveLength(1);
+            expect(entries[0]).toBe(next);
+        });
+
+        it.each(['grid', 'chart'])('keeps the active %s chart binding and delivers subsequent resizes', (sheet) => {
+            const bed = createChartDrawingTestBed(sheet === 'grid' ? BASE_WORKBOOK_DATA : undefined, createAbsoluteChart('a', sheet === 'grid' ? 'sheet1' : 'chart'));
+            bed.manager.registerRenderObjectFactory(DrawingTypeEnum.DRAWING_CHART, createChartRect);
+            const binding = bed.manager.getFloatDomInfo('a')!;
+            const old = binding.rect;
+            const widths: number[] = [];
+            const sub = old.onTransformChange$.subscribeEvent(() => widths.push(old.width));
+            onTestFinished(() => sub.unsubscribe());
+            const host = binding.domId;
+            const before = binding.position$.value.width;
+            vi.advanceTimersToNextFrame();
+            const current = bed.manager.getFloatDomInfo('a')!;
+            expect(current === binding).toBe(true);
+            expect(current.domId).toBe(host);
+            expect(current.rect).toBeInstanceOf(ChartRect);
+            current.rect.resize(280, 160);
+            expect(widths).toContain(280);
+            expect(current.position$.value.width).toBeGreaterThan(before);
+            const dispose = vi.spyOn(old, 'dispose');
+            bed.manager.removeFloatDom('a', false);
+            expect(dispose).toHaveBeenCalledTimes(1);
+        });
+
+        it('keeps a failed placeholder retryable without holding back other charts', () => {
+            const bed = createChartDrawingTestBed(BASE_WORKBOOK_DATA, createAbsoluteChart('a', 'sheet1'));
+            bed.commandService.syncExecuteCommand(InsertSheetDrawingCommand.id, {
+                unitId: 'test',
+                drawings: [createAbsoluteChart('b', 'sheet1')],
+            });
+            const placeholder = bed.manager.getFloatDomInfo('a')!.rect;
+            const factory = vi.fn((ctx: ISheetFloatDomRenderObjectFactoryContext) => {
+                if (ctx.drawingId === 'a') {
+                    throw new Error('Renderer unavailable');
+                }
+                return createChartRect(ctx);
+            });
+            const registration = bed.manager.registerRenderObjectFactory(DrawingTypeEnum.DRAWING_CHART, factory);
+            vi.advanceTimersByTime(64);
+            expect(factory).toHaveBeenCalledTimes(2);
+            expect(bed.manager.getFloatDomInfo('a')?.rect).toBe(placeholder);
+            expect(bed.render.scene.getObjectIncludeInGroup(placeholder.oKey)).toBe(placeholder);
+            expect(bed.manager.getFloatDomInfo('b')?.rect).toBeInstanceOf(ChartRect);
+            registration.dispose();
+            const healthy = vi.fn(createChartRect);
+            bed.manager.registerRenderObjectFactory(DrawingTypeEnum.DRAWING_CHART, healthy);
+            vi.advanceTimersToNextFrame();
+            expect(bed.manager.getFloatDomInfo('a')?.rect).toBeInstanceOf(ChartRect);
+            expect(healthy).toHaveBeenCalledTimes(1);
+        });
+
         it('upgrades restored chart placeholders when the renderer registers after the first sheet is visible', () => {
             const bed = createChartDrawingTestBed(BASE_WORKBOOK_DATA, createAbsoluteChart('late-chart', 'sheet1'));
             const placeholder = bed.manager.getFloatDomInfo('late-chart')!.rect;

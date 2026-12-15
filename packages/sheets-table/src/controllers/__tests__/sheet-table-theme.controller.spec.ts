@@ -17,6 +17,7 @@
 import type { Dependency, IWorkbookData, Workbook } from '@univerjs/core';
 import { BooleanNumber, ICommandService, IUniverInstanceService, LocaleService, LocaleType, UndoCommand, Univer, UniverInstanceType } from '@univerjs/core';
 import { FUniver } from '@univerjs/core/facade';
+import { ISheetRowFilteredService } from '@univerjs/engine-formula';
 import {
     INTERCEPTOR_POINT,
     RangeThemeInterceptorId,
@@ -202,6 +203,88 @@ describe('SheetsTableThemeController', () => {
             expect(worksheet.getComposedCellStyle(0, 0).bg?.rgb).toBe('#112233');
         } finally {
             reopened.dispose();
+        }
+    });
+
+    it('updates the last-row border for direct ISheetRowFilteredService callbacks on hide and show while keeping incremental updates for table filters', () => {
+        const headless = new Univer();
+        try {
+            const injector = headless.__getInjector();
+            const locale = injector.get(LocaleService);
+            locale.load({ [LocaleType.EN_US]: enUS });
+            locale.setLocale(LocaleType.EN_US);
+            locale.setDirection('ltr');
+            headless.registerPlugin(UniverSheetsPlugin);
+            headless.registerPlugin(UniverSheetsTablePlugin);
+
+            const api = FUniver.newAPI(headless);
+            const fBook = api.createWorkbook({
+                id: 'book',
+                name: 'Book',
+                appVersion: '1.0.0',
+                locale: LocaleType.EN_US,
+                styles: {},
+                sheetOrder: ['data'],
+                sheets: {
+                    data: {
+                        id: 'data',
+                        name: 'Data',
+                        rowCount: 10,
+                        columnCount: 4,
+                        cellData: {},
+                    },
+                },
+            });
+            injector.get(IUniverInstanceService).focusUnit('book');
+            const themes = injector.get(SheetRangeThemeModel);
+            const formulaRowFilter = injector.get(ISheetRowFilteredService);
+            const unit = injector.get(IUniverInstanceService).getUnit<Workbook>('book')!;
+            const worksheet = unit.getActiveSheet();
+            const fSheet = fBook.getActiveSheet();
+
+            themes.registerRangeThemeStyle('book', new RangeThemeStyle('formula-border', {
+                lastRowStyle: { bd: { b: { s: 1, cl: { rgb: '#000000' } } } },
+            }));
+            themes.registerRangeThemeRule('formula-border', {
+                unitId: 'book',
+                subUnitId: 'data',
+                range: { startRow: 0, endRow: 3, startColumn: 0, endColumn: 1 },
+            });
+
+            // Built-in TableFilterController registers rowIndependent callbacks, so hiding a row stays incremental.
+            expect(themes.getCellStyle('book', 'data', 3, 0)?.bd?.b).toBeDefined();
+            const scanVisibility = vi.spyOn(themes, 'refreshSheetRowVisibleFuncSet');
+            const getRowVisible = vi.spyOn(worksheet, 'getRowVisible');
+            fSheet.hideRows(5);
+            expect(themes.getCellStyle('book', 'data', 3, 0)?.bd?.b).toBeDefined();
+            expect(scanVisibility).not.toHaveBeenCalled();
+            expect(getRowVisible).toHaveBeenCalledExactlyOnceWith(5);
+
+            // A direct ISheetRowFilteredService callback with cross-row dependency defers a full scan on hide and show.
+            const directCallback = formulaRowFilter.register((targetUnit, tab, row) =>
+                targetUnit === 'book' && tab === 'data' && row === 3 && !worksheet.getRowRawVisible(1)
+            );
+            try {
+                scanVisibility.mockClear();
+                fSheet.hideRows(1);
+                expect(scanVisibility).not.toHaveBeenCalled();
+                expect(formulaRowFilter.getRowFiltered('book', 'data', 3)).toBe(true);
+                expect(themes.getCellStyle('book', 'data', 2, 0)?.bd?.b).toBeDefined();
+                expect(themes.getCellStyle('book', 'data', 3, 0)?.bd?.b).toBeUndefined();
+                expect(scanVisibility).toHaveBeenCalledTimes(1);
+
+                scanVisibility.mockClear();
+                fSheet.showRows(1);
+                expect(scanVisibility).not.toHaveBeenCalled();
+                expect(formulaRowFilter.getRowFiltered('book', 'data', 3)).toBe(false);
+                expect(themes.getCellStyle('book', 'data', 3, 0)?.bd?.b).toBeDefined();
+                expect(themes.getCellStyle('book', 'data', 2, 0)?.bd?.b).toBeUndefined();
+                expect(scanVisibility).toHaveBeenCalledTimes(1);
+            } finally {
+                directCallback.dispose();
+            }
+        } finally {
+            headless.dispose();
         }
     });
 

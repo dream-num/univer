@@ -192,9 +192,20 @@ export class SheetRangeThemeModel extends Disposable {
         }
     }
 
+    private _getRowFilteredVersion(): number {
+        return this._sheetInterceptorService.getRowFilteredVersion()
+            + (this._sheetRowFilteredService?.getVersion?.() ?? 0);
+    }
+
     private _canRecheckRowsIncrementally(sheet: Worksheet): boolean {
-        const independent = this._sheetInterceptorService.areRowFiltersIndependent();
-        return independent ?? !sheet.mayFilterRows();
+        const interceptorIndependent = this._sheetInterceptorService.areRowFiltersIndependent();
+        if (!(interceptorIndependent ?? !sheet.mayFilterRows())) {
+            return false;
+        }
+        if (this._sheetRowFilteredService) {
+            return this._sheetRowFilteredService.areRowFiltersIndependent?.() === true;
+        }
+        return true;
     }
 
     private _isRowHiddenForTheme(sheet: Worksheet, row: number): boolean {
@@ -209,7 +220,7 @@ export class SheetRangeThemeModel extends Disposable {
         }
 
         const scanStartVersion = this._getVisibilityVersion(unitId, subUnitId);
-        const scanStartRowFilteredVersion = this._sheetInterceptorService.getRowFilteredVersion();
+        const scanStartRowFilteredVersion = this._getRowFilteredVersion();
         const previousCache = this._rowVisibility.get(unitId)?.get(subUnitId);
         const scanStartRevision = previousCache?.pendingRevision;
         const hiddenRows = new Set<number>();
@@ -232,7 +243,7 @@ export class SheetRangeThemeModel extends Disposable {
         // If another invalidation arrived during the scan, do not publish stale visibility.
         if (
             this._getVisibilityVersion(unitId, subUnitId) !== scanStartVersion
-            || this._sheetInterceptorService.getRowFilteredVersion() !== scanStartRowFilteredVersion
+            || this._getRowFilteredVersion() !== scanStartRowFilteredVersion
             || previousCache?.pendingRevision !== scanStartRevision
         ) {
             return;
@@ -259,7 +270,7 @@ export class SheetRangeThemeModel extends Disposable {
     }
 
     private _getHiddenRows(unitId: string, subUnitId: string): Set<number> | undefined {
-        const currentRowFilteredVersion = this._sheetInterceptorService.getRowFilteredVersion();
+        const currentRowFilteredVersion = this._getRowFilteredVersion();
         const cache = this._rowVisibility.get(unitId)?.get(subUnitId);
         if (!cache || cache.rowFilteredVersion !== currentRowFilteredVersion) {
             return this._refreshHiddenRows(unitId, subUnitId, Boolean(cache));
@@ -295,7 +306,7 @@ export class SheetRangeThemeModel extends Disposable {
 
         if (
             this._rowVisibility.get(unitId)?.get(subUnitId) !== cache
-            || this._sheetInterceptorService.getRowFilteredVersion() !== currentRowFilteredVersion
+            || this._getRowFilteredVersion() !== currentRowFilteredVersion
         ) {
             return;
         }

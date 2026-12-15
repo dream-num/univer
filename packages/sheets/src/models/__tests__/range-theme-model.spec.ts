@@ -23,7 +23,7 @@ import {
     UndoCommand,
     UniverInstanceType,
 } from '@univerjs/core';
-import { ISheetRowFilteredService } from '@univerjs/engine-formula';
+import { ISheetRowFilteredService, SheetRowFilteredService } from '@univerjs/engine-formula';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { SetRowDataCommand } from '../../commands/commands/set-row-data.command';
 import { MoveRowsMutation } from '../../commands/mutations/move-rows-cols.mutation';
@@ -54,17 +54,14 @@ describe('SheetRangeThemeModel', () => {
         filteredRows = new Set();
         const testBed = createTestBase(Tools.deepClone(TEST_WORKBOOK_DATA_DEMO), [
             [SheetInterceptorService],
-            [ISheetRowFilteredService, {
-                useValue: {
-                    getRowFiltered: (_unitId: string, _subUnitId: string, row: number) => filteredRows.has(row),
-                },
-            }],
+            [ISheetRowFilteredService, { useClass: SheetRowFilteredService }],
             [SheetRangeThemeModel],
             [ZebraCrossingCacheController],
         ]);
 
         univer = testBed.univer;
         get = testBed.get;
+        get(ISheetRowFilteredService).register((_unitId, _subUnitId, row) => filteredRows.has(row), { rowIndependent: true });
         model = get(SheetRangeThemeModel);
 
         const workbook = get(IUniverInstanceService).getCurrentUnitOfType<Workbook>(UniverInstanceType.UNIVER_SHEET)!;
@@ -749,6 +746,85 @@ describe('SheetRangeThemeModel', () => {
         } finally {
             lateCustomFilter?.dispose();
             independentFilter.dispose();
+        }
+    });
+
+    it('defers full visibility scans for direct ISheetRowFilteredService callbacks on hide, show, and disposal', () => {
+        const worksheet = get(IUniverInstanceService).getUnit<Workbook>(unitId)!.getSheetBySheetId(subUnitId)!;
+        const commands = get(ICommandService);
+        commands.registerCommand(SetRowHiddenMutation);
+        commands.registerCommand(SetRowVisibleMutation);
+        get(ZebraCrossingCacheController);
+
+        model.registerRangeThemeStyle(unitId, new RangeThemeStyle('formula-callback-border', {
+            lastRowStyle: { bd: { b: { s: 1, cl: { rgb: '#000000' } } } },
+        }));
+        model.registerRangeThemeRule('formula-callback-border', {
+            unitId,
+            subUnitId,
+            range: { startRow: 0, endRow: 3, startColumn: 0, endColumn: 1 },
+        });
+
+        const formulaRowFilter = get(ISheetRowFilteredService);
+        let directCallback: { dispose: () => void } | undefined = formulaRowFilter.register((u, s, row) =>
+            u === unitId && s === subUnitId && row === 3 && !worksheet.getRowRawVisible(1)
+        );
+        try {
+            expect(model.getCellStyle(unitId, subUnitId, 3, 0)?.bd?.b).toBeDefined();
+
+            const scanVisibility = vi.spyOn(model, 'refreshSheetRowVisibleFuncSet');
+            expect(commands.syncExecuteCommand(SetRowHiddenMutation.id, {
+                unitId,
+                subUnitId,
+                ranges: [{ startRow: 1, endRow: 1, startColumn: 0, endColumn: 1 }],
+            })).toBe(true);
+            expect(scanVisibility).not.toHaveBeenCalled();
+            expect(formulaRowFilter.getRowFiltered(unitId, subUnitId, 3)).toBe(true);
+            expect(model.getCellStyle(unitId, subUnitId, 2, 0)?.bd?.b).toBeDefined();
+            expect(model.getCellStyle(unitId, subUnitId, 3, 0)?.bd?.b).toBeUndefined();
+            expect(scanVisibility).toHaveBeenCalledTimes(1);
+
+            // Showing row 1 again must also refresh row 3 lazily.
+            scanVisibility.mockClear();
+            expect(commands.syncExecuteCommand(SetRowVisibleMutation.id, {
+                unitId,
+                subUnitId,
+                ranges: [{ startRow: 1, endRow: 1, startColumn: 0, endColumn: 1 }],
+            })).toBe(true);
+            expect(scanVisibility).not.toHaveBeenCalled();
+            expect(formulaRowFilter.getRowFiltered(unitId, subUnitId, 3)).toBe(false);
+            expect(model.getCellStyle(unitId, subUnitId, 3, 0)?.bd?.b).toBeDefined();
+            expect(model.getCellStyle(unitId, subUnitId, 2, 0)?.bd?.b).toBeUndefined();
+            expect(scanVisibility).toHaveBeenCalledTimes(1);
+
+            // Hiding row 1 then disposing the direct callback clears row 3 and restores incremental row rechecks.
+            expect(commands.syncExecuteCommand(SetRowHiddenMutation.id, {
+                unitId,
+                subUnitId,
+                ranges: [{ startRow: 1, endRow: 1, startColumn: 0, endColumn: 1 }],
+            })).toBe(true);
+            expect(model.getCellStyle(unitId, subUnitId, 2, 0)?.bd?.b).toBeDefined();
+
+            scanVisibility.mockClear();
+            directCallback.dispose();
+            directCallback = undefined;
+            expect(scanVisibility).not.toHaveBeenCalled();
+            expect(model.getCellStyle(unitId, subUnitId, 3, 0)?.bd?.b).toBeDefined();
+            expect(model.getCellStyle(unitId, subUnitId, 2, 0)?.bd?.b).toBeUndefined();
+            expect(scanVisibility).toHaveBeenCalledTimes(1);
+
+            scanVisibility.mockClear();
+            const getRowVisible = vi.spyOn(worksheet, 'getRowVisible');
+            expect(commands.syncExecuteCommand(SetRowHiddenMutation.id, {
+                unitId,
+                subUnitId,
+                ranges: [{ startRow: 2, endRow: 2, startColumn: 0, endColumn: 1 }],
+            })).toBe(true);
+            expect(model.getCellStyle(unitId, subUnitId, 3, 0)?.bd?.b).toBeDefined();
+            expect(scanVisibility).not.toHaveBeenCalled();
+            expect(getRowVisible).toHaveBeenCalledExactlyOnceWith(2);
+        } finally {
+            directCallback?.dispose();
         }
     });
 

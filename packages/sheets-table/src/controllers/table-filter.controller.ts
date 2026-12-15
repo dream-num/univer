@@ -47,7 +47,7 @@ export class TableFilterController extends Disposable {
     private _registerFormulaRowFiltered(): void {
         this.disposeWithMe(this._sheetRowFilteredService.register((unitId, subUnitId, row) => {
             return this._getTableFilteredOutRows(unitId, subUnitId).has(row);
-        }));
+        }, { rowIndependent: true }));
     }
 
     initTableHiddenRowIntercept() {

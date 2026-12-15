@@ -24,13 +24,14 @@ import type {
     Univer,
     Workbook,
 } from '@univerjs/core';
-import type { ISetRangeValuesCommandParams } from '../set-range-values.command';
 import {
     BooleanNumber,
     CellValueType,
+    CommandType,
     DEFAULT_TEXT_FORMAT_EXCEL,
     FormulaType,
     ICommandService,
+    IUndoRedoService,
     IUniverInstanceService,
     LocaleType,
     merge,
@@ -41,7 +42,9 @@ import {
     UniverInstanceType,
 } from '@univerjs/core';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import type { ISetRangeValuesCommandParams } from '../set-range-values.command';
 import { SheetsSelectionsService } from '../../../services/selections/selection.service';
+import { SheetInterceptorService } from '../../../services/sheet-interceptor/sheet-interceptor.service';
 import { SetRangeValuesMutation, SetRangeValuesUndoMutationFactory } from '../../mutations/set-range-values.mutation';
 import { SetSelectionsOperation } from '../../operations/selection.operation';
 import { SetRangeValuesCommand } from '../set-range-values.command';
@@ -156,6 +159,26 @@ describe('Test set range values commands', () => {
     ) => Nullable<Array<Array<Nullable<ICellData>>>>;
     let getStyle: () => any;
     let getStyles: (startRow: number, startColumn: number, endRow: number, endColumn: number) => Nullable<Nullable<IStyleData>[][]>;
+
+    it('keeps editor values and earlier effects undoable when a later effect throws', async () => {
+        expect(get(IUndoRedoService).getUndoRedoStatus('test').undos).toBe(0);
+        commandService.registerCommand({ id: 'test.mutation.throw-editor-effect', type: CommandType.MUTATION, handler: () => {
+            throw new Error('Editor effect failed');
+        } });
+        get(SheetInterceptorService).interceptValueChange(() => [
+            {
+                redo: { id: SetRangeValuesMutation.id, params: { unitId: 'test', subUnitId: 'sheet1', cellValue: { 5: { 2: { v: 'Earlier effect' } } } } },
+                undo: { id: SetRangeValuesMutation.id, params: { unitId: 'test', subUnitId: 'sheet1', cellValue: { 5: { 2: null } } } },
+            },
+            { redo: { id: 'test.mutation.throw-editor-effect', params: {} }, undo: { id: 'test.mutation.throw-editor-effect', params: {} } },
+        ]);
+        expect(() => commandService.syncExecuteCommand(SetRangeValuesCommand.id, { unitId: 'test', subUnitId: 'sheet1', range: { startRow: 5, endRow: 5, startColumn: 1, endColumn: 1 }, value: { v: 'Edited' }, valueChangeSource: 'editor' })).toThrow('Editor effect failed');
+        expect(getValues(5, 1, 5, 2)?.[0].map((cell) => cell?.v)).toEqual(['Edited', 'Earlier effect']);
+        expect(await commandService.executeCommand(UndoCommand.id)).toBe(true);
+        expect(getValues(5, 1, 5, 2)?.[0].map((cell) => cell?.v ?? null)).toEqual([null, null]);
+        expect(await commandService.executeCommand(RedoCommand.id)).toBe(true);
+        expect(getValues(5, 2, 5, 2)?.[0][0]?.v).toBe('Earlier effect');
+    });
 
     beforeEach(() => {
         const testBed = createCommandTestBed(getTestWorkbookDataDemo());

@@ -14,7 +14,7 @@
  * limitations under the License.
  */
 
-import { generateRandomId } from '@univerjs/core';
+import { generateRandomId, Tools } from '@univerjs/core';
 import type { ITableColumnJson, ITableFilterItem, ITableInfo, ITableJson, ITableOptions, ITableRange, TableMetaType } from '../types/type';
 import { tableThemeConfig } from '../controllers/table-theme.factory';
 import { TableColumn } from './table-column';
@@ -72,6 +72,9 @@ export class Table {
             }
 
             const column = new TableColumn(id, columnName);
+            if (options.columns?.[index]) {
+                column.fromJSON({ ...column.toJSON(), ...Tools.deepClone(options.columns[index]) });
+            }
             this._columns.set(id, column);
             this._columnOrder.push(id);
         }

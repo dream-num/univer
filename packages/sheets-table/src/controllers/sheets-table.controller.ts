@@ -15,11 +15,10 @@
  */
 
 import type { IMutationInfo, IRange, Workbook } from '@univerjs/core';
-import type { ICopySheetCommandParams, IRemoveSheetCommandParams } from '@univerjs/sheets';
+import type { ICopySheetCommandInterceptorParams, IRemoveSheetCommandParams } from '@univerjs/sheets';
 import {
     composeStyles,
     Disposable,
-    generateRandomId,
     Inject,
     InterceptorEffectEnum,
     IResourceManagerService,
@@ -29,13 +28,21 @@ import {
     Tools,
     UniverInstanceType,
 } from '@univerjs/core';
-import { CopySheetCommand, InterceptCellContentPriority, INTERCEPTOR_POINT, RangeThemeInterceptorId, RemoveSheetCommand, SheetInterceptorService } from '@univerjs/sheets';
+import {
+    CopySheetCommand,
+    InterceptCellContentPriority,
+    INTERCEPTOR_POINT,
+    RangeThemeInterceptorId,
+    RemoveSheetCommand,
+    SheetInterceptorService,
+} from '@univerjs/sheets';
 import type { ITableResource } from '../types/type';
 import { AddSheetTableMutation } from '../commands/mutations/add-sheet-table.mutation';
 import { DeleteSheetTableMutation } from '../commands/mutations/delete-sheet-table.mutation';
 import { PLUGIN_NAME } from '../const';
 import { getTableDxfStyle, hasTableDxfStyles } from '../models/table-dxf';
 import { TableManager } from '../models/table-manager';
+import { getOrCreateTableCopyIdMap } from '../services/table-copy-plan';
 
 export class SheetsTableController extends Disposable {
     private _tableRangeRTree = new Map<string, RTree>();
@@ -272,8 +279,8 @@ export class SheetsTableController extends Disposable {
 
                         return { redos, undos };
                     } else if (commandInfo.id === CopySheetCommand.id) {
-                        const params = commandInfo.params as ICopySheetCommandParams & { targetSubUnitId: string };
-                        const { unitId, subUnitId, targetSubUnitId } = params;
+                        const params = commandInfo.params as ICopySheetCommandInterceptorParams;
+                        const { unitId, subUnitId, targetSubUnitId, copyContext } = params;
 
                         if (!unitId || !subUnitId || !targetSubUnitId) {
                             return { redos: [], undos: [] };
@@ -288,9 +295,10 @@ export class SheetsTableController extends Disposable {
                         const redos: IMutationInfo[] = [];
                         const undos: IMutationInfo[] = [];
 
+                        const tableIds = getOrCreateTableCopyIdMap(copyContext, unitId, subUnitId, targetSubUnitId, tables.map((table) => table.getId()));
                         tables.forEach((table) => {
                             const tableJson = table.toJSON();
-                            const tableId = generateRandomId();
+                            const tableId = tableIds.get(tableJson.id)!;
 
                             redos.push({
                                 id: AddSheetTableMutation.id,

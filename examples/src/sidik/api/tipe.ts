@@ -1225,3 +1225,53 @@ export interface IIsiSetujuiSesi {
     berlaku_sampai?: string;
     abaikan_peringatan?: boolean;
 }
+
+// ---------- Lembar kerja alat (contract: KONTRAK "Studio Lembar kerja alat", 16 Dec 2026) ----------
+
+/** One row of `GET /studio/lembar-kerja`. */
+export interface ILembarKerjaRingkas {
+    profil: string;
+    nama: string;
+    kode_dokumen: string | null;
+    jumlah_perubahan: number;
+    diubah_pada: string | null;
+    diubah_oleh: string | null;
+}
+
+/** The changes on top of the original worksheet shape. Field and section ids never change; only texts, points and repeat count. */
+export interface IPerubahanLembar {
+    judul?: string;
+    bagian?: Record<string, { judul?: string }>;
+    field?: Record<string, { label?: string; satuan?: string }>;
+    /** Whole list of points per table (or section) key, as text. */
+    titik?: Record<string, string[]>;
+    jumlah_pengulangan?: number;
+}
+
+export interface IBisaDiubahLembar {
+    /** Field ids a formula uses: they can never be removed or hidden. */
+    field_terkunci: string[];
+    titik: boolean;
+    pengulangan: boolean;
+    pengulangan_min: number | null;
+    pengulangan_maks: number | null;
+}
+
+/** `GET`/`PUT /studio/lembar-kerja/{profil}`. `bentuk` and `asli` are the shape the lab app reads, kept as the server sent it. */
+export interface IDetailLembarKerja {
+    profil: string;
+    nama: string;
+    bentuk: Record<string, unknown>;
+    asli: Record<string, unknown>;
+    perubahan: IPerubahanLembar;
+    bisa_diubah: IBisaDiubahLembar;
+    versi: number | null;
+}
+
+export interface IVersiLembarKerja {
+    versi: number;
+    diubah_pada: string | null;
+    diubah_oleh: string | null;
+    catatan: string | null;
+    ringkas: string[];
+}

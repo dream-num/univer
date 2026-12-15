@@ -22,6 +22,7 @@
 
 export type KunciBagian =
     | 'beranda'
+    | 'lembarKerjaAlat'
     | 'kelolaData'
     | 'kelolaAlat'
     | 'kelolaPengguna'
@@ -42,9 +43,14 @@ export type KunciBagian =
     | 'impor'
     | 'pengaturan';
 
+/** Group heading of the sidebar. `null` = no heading (Beranda only). */
+export type KelompokBagian = 'LEMBAR KERJA' | 'DATA LAB' | 'AKUN' | 'LAINNYA';
+
 export interface IBagian {
     kunci: KunciBagian;
     label: string;
+    /** Group of the sidebar the item sits under. Absent: no group heading (Beranda). */
+    kelompok?: KelompokBagian;
     /** True when this web Studio has the section built. */
     siap: boolean;
     /** Stage of the Studio plan that builds the section ("S2"). Absent when no stage is planned yet. */
@@ -57,25 +63,26 @@ export interface IBagian {
 
 export const BAGIAN_STUDIO: readonly IBagian[] = [
     { kunci: 'beranda', label: 'Beranda', siap: true },
-    { kunci: 'kelolaData', label: 'Kelola Data', siap: true },
-    { kunci: 'kelolaAlat', label: 'Alat', siap: true, peran: 'super_admin' },
-    { kunci: 'kelolaPengguna', label: 'Pengguna', siap: true, peran: 'super_admin' },
-    { kunci: 'akunMenunggu', label: 'Akun Menunggu', siap: true, peran: 'super_admin' },
-    { kunci: 'pengajuanAkun', label: 'Pengajuan akun', siap: true, peran: 'super_admin' },
-    { kunci: 'kelolaPelanggan', label: 'Pelanggan', siap: true, peran: 'super_admin' },
-    { kunci: 'kelolaKemampuan', label: 'Kemampuan (CMC)', siap: true, peran: 'super_admin' },
-    { kunci: 'kelolaDataLain', label: 'Data lain', siap: true, peran: 'super_admin' },
-    { kunci: 'standarAlat', label: 'Standar & acuan per alat', siap: true, peran: 'super_admin' },
-    { kunci: 'saklarFitur', label: 'Saklar fitur', siap: true, peran: 'super_admin' },
-    { kunci: 'ujiAlur', label: 'Uji alur', siap: true, peran: 'super_admin' },
-    { kunci: 'sesiSertifikat', label: 'Sesi & sertifikat', siap: true, peran: 'super_admin' },
-    { kunci: 'formulir', label: 'Formulir lembar kerja', siap: true, peran: 'super_admin' },
-    { kunci: 'rumus', label: 'Rumus', siap: true, peran: 'super_admin' },
-    { kunci: 'workbookAlat', label: 'Workbook alat', siap: true, izin: 'workbook.lihat' },
-    { kunci: 'lembarHitung', label: 'Lembar Hitung', siap: true },
-    { kunci: 'pengesahan', label: 'Pengesahan', siap: true },
-    { kunci: 'impor', label: 'Impor', siap: true, izin: 'workbook.impor' },
-    { kunci: 'pengaturan', label: 'Pengaturan', siap: true },
+    { kunci: 'lembarKerjaAlat', label: 'Lembar kerja alat', kelompok: 'LEMBAR KERJA', siap: true, peran: 'super_admin' },
+    { kunci: 'lembarHitung', label: 'Rumus & hitung', kelompok: 'LEMBAR KERJA', siap: true },
+    { kunci: 'workbookAlat', label: 'Master Excel', kelompok: 'LEMBAR KERJA', siap: true, izin: 'workbook.lihat' },
+    { kunci: 'formulir', label: 'Peta foto kamera', kelompok: 'LEMBAR KERJA', siap: true, peran: 'super_admin' },
+    { kunci: 'kelolaData', label: 'Kelola Data', kelompok: 'DATA LAB', siap: true },
+    { kunci: 'kelolaAlat', label: 'Alat', kelompok: 'DATA LAB', siap: true, peran: 'super_admin' },
+    { kunci: 'standarAlat', label: 'Standar & acuan per alat', kelompok: 'DATA LAB', siap: true, peran: 'super_admin' },
+    { kunci: 'kelolaKemampuan', label: 'Kemampuan (CMC)', kelompok: 'DATA LAB', siap: true, peran: 'super_admin' },
+    { kunci: 'kelolaPelanggan', label: 'Pelanggan', kelompok: 'DATA LAB', siap: true, peran: 'super_admin' },
+    { kunci: 'kelolaDataLain', label: 'Data lain', kelompok: 'DATA LAB', siap: true, peran: 'super_admin' },
+    { kunci: 'kelolaPengguna', label: 'Pengguna', kelompok: 'AKUN', siap: true, peran: 'super_admin' },
+    { kunci: 'akunMenunggu', label: 'Akun menunggu', kelompok: 'AKUN', siap: true, peran: 'super_admin' },
+    { kunci: 'pengajuanAkun', label: 'Pengajuan akun', kelompok: 'AKUN', siap: true, peran: 'super_admin' },
+    { kunci: 'sesiSertifikat', label: 'Sesi & sertifikat', kelompok: 'LAINNYA', siap: true, peran: 'super_admin' },
+    { kunci: 'rumus', label: 'Rumus', kelompok: 'LAINNYA', siap: true, peran: 'super_admin' },
+    { kunci: 'pengesahan', label: 'Pengesahan', kelompok: 'LAINNYA', siap: true },
+    { kunci: 'impor', label: 'Impor', kelompok: 'LAINNYA', siap: true, izin: 'workbook.impor' },
+    { kunci: 'saklarFitur', label: 'Saklar fitur', kelompok: 'LAINNYA', siap: true, peran: 'super_admin' },
+    { kunci: 'ujiAlur', label: 'Uji alur', kelompok: 'LAINNYA', siap: true, peran: 'super_admin' },
+    { kunci: 'pengaturan', label: 'Pengaturan', kelompok: 'LAINNYA', siap: true },
 ];
 
 export const LABEL_BELUM_DIBANGUN = 'Belum dibangun';

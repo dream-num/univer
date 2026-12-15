@@ -14,37 +14,38 @@ import {
 const SUPER_ADMIN = ['workbook.lihat', 'workbook.impor'];
 
 describe('Studio sections', () => {
-    it('keeps the order of the old Flutter Studio sidebar, with Standar and Data Acuan folded into one menu', () => {
+    it('groups the sidebar as LEMBAR KERJA, DATA LAB, AKUN, LAINNYA (the old screens keep their keys, only label and group change)', () => {
         expect(BAGIAN_STUDIO.map((b) => b.label)).toEqual([
             'Beranda',
+            'Lembar kerja alat',
+            'Rumus & hitung',
+            'Master Excel',
+            'Peta foto kamera',
             'Kelola Data',
             'Alat',
-            'Pengguna',
-            'Akun Menunggu',
-            'Pengajuan akun',
-            'Pelanggan',
-            'Kemampuan (CMC)',
-            'Data lain',
             'Standar & acuan per alat',
-            'Saklar fitur',
-            'Uji alur',
+            'Kemampuan (CMC)',
+            'Pelanggan',
+            'Data lain',
+            'Pengguna',
+            'Akun menunggu',
+            'Pengajuan akun',
             'Sesi & sertifikat',
-            'Formulir lembar kerja',
             'Rumus',
-            'Workbook alat',
-            'Lembar Hitung',
             'Pengesahan',
             'Impor',
+            'Saklar fitur',
+            'Uji alur',
             'Pengaturan',
         ]);
     });
 
     it('marks only the built sections as ready', () => {
-        expect(BAGIAN_STUDIO.filter((b) => b.siap).map((b) => b.kunci)).toEqual(['beranda', 'kelolaData', 'kelolaAlat', 'kelolaPengguna', 'akunMenunggu', 'pengajuanAkun', 'kelolaPelanggan', 'kelolaKemampuan', 'kelolaDataLain', 'standarAlat', 'saklarFitur', 'ujiAlur', 'sesiSertifikat', 'formulir', 'rumus', 'workbookAlat', 'lembarHitung', 'pengesahan', 'impor', 'pengaturan']);
+        expect(BAGIAN_STUDIO.filter((b) => b.siap).map((b) => b.kunci)).toEqual(['beranda', 'lembarKerjaAlat', 'lembarHitung', 'workbookAlat', 'formulir', 'kelolaData', 'kelolaAlat', 'standarAlat', 'kelolaKemampuan', 'kelolaPelanggan', 'kelolaDataLain', 'kelolaPengguna', 'akunMenunggu', 'pengajuanAkun', 'sesiSertifikat', 'rumus', 'pengesahan', 'impor', 'saklarFitur', 'ujiAlur', 'pengaturan']);
     });
 
     it('finds a section by key', () => {
-        expect(cariBagian('workbookAlat').label).toBe('Workbook alat');
+        expect(cariBagian('workbookAlat').label).toBe('Master Excel');
     });
 });
 

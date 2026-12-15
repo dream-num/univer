@@ -60,12 +60,14 @@ export const IKON = {
     info: '<circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7.5v.5"/>',
     sakelar: '<rect x="2" y="7" width="20" height="10" rx="5"/><circle cx="16" cy="12" r="2.5"/>',
     berkasOrang: '<path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5"/><circle cx="12" cy="13" r="2"/><path d="M8.5 18c.4-1.6 1.7-2.5 3.5-2.5s3.1.9 3.5 2.5"/>',
+    lembar: '<path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5"/><path d="M9 13h6M9 17h6"/>',
     jam: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
 } as const;
 
 /** Icon of each sidebar section, in the Material icon names of the old Studio. */
 export const IKON_BAGIAN: Readonly<Record<KunciBagian, string>> = {
     beranda: IKON.beranda,
+    lembarKerjaAlat: IKON.lembar,
     kelolaData: IKON.tabel,
     kelolaAlat: IKON.server,
     kelolaPengguna: IKON.orang,

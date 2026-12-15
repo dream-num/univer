@@ -65,6 +65,11 @@ import type {
     IIsiPelanggan,
     IIsiPengguna,
     IIsiRevisiBaruFormulir,
+    IDetailLembarKerja,
+    IBisaDiubahLembar,
+    ILembarKerjaRingkas,
+    IPerubahanLembar,
+    IVersiLembarKerja,
     IIsiSetujuiAkun,
     IIsiSetujuiPengajuan,
     IIsiSetujuiSesi,
@@ -135,7 +140,7 @@ import { keNilaiSel, keTeksJson, kePolos, parseJsonAngkaTeks } from './angka-tek
 import { ApiError, apiErrorFromResponse } from './galat';
 import type { IBarisGemini, IIsiGemini, IIsiVersiRumus, IRumus, ISetelanStudio, ISimulasiRumus, ITeksNotifikasi, IVersiAplikasi, IVersiRumus } from './setelan';
 import { JALUR_RUMUS, JALUR_SETELAN } from './setelan';
-import { JALUR_ACUAN, JALUR_AKUN, JALUR_ALAT_STANDAR, JALUR_ALUR_ACUAN, JALUR_ALUR_ACUAN_TULIS, JALUR_FITUR, JALUR_FORMULIR, JALUR_PROFIL, JALUR_SERTIFIKAT_UNDUH, JALUR_SESI, JALUR_SIMPAN_LANGSUNG, JALUR_UJI_ALUR } from './jalur';
+import { JALUR_ACUAN, JALUR_AKUN, JALUR_ALAT_STANDAR, JALUR_ALUR_ACUAN, JALUR_ALUR_ACUAN_TULIS, JALUR_FITUR, JALUR_FORMULIR, JALUR_LEMBAR_KERJA, JALUR_PROFIL, JALUR_SERTIFIKAT_UNDUH, JALUR_SESI, JALUR_SIMPAN_LANGSUNG, JALUR_UJI_ALUR } from './jalur';
 import { VERSI_KLIEN } from './konfigurasi';
 
 /**
@@ -338,6 +343,15 @@ export interface IStudioClient {
     tolakFormulir: (id: number, alasan: string) => Promise<IVersiFormulir>;
     tarikFormulir: (id: number, alasan: string) => Promise<IVersiFormulir>;
     riwayatFormulir: (id: number) => Promise<IRiwayatFormulir>;
+    /** `GET /studio/lembar-kerja`: every instrument with a worksheet shape. */
+    daftarLembarKerja: () => Promise<ILembarKerjaRingkas[]>;
+    /** `GET /studio/lembar-kerja/{profil}`: the shape as the lab app shows it, the original, and the active changes. */
+    detailLembarKerja: (profil: string) => Promise<IDetailLembarKerja>;
+    /** `PUT /studio/lembar-kerja/{profil}`: saves a new version that is live at once. 422 carries the sentence per text. */
+    simpanLembarKerja: (profil: string, perubahan: IPerubahanLembar, catatan?: string) => Promise<IDetailLembarKerja>;
+    riwayatLembarKerja: (profil: string) => Promise<IVersiLembarKerja[]>;
+    /** `POST /studio/lembar-kerja/{profil}/kembalikan`: `null` goes back to the original. */
+    kembalikanLembarKerja: (profil: string, versi: number | null) => Promise<IDetailLembarKerja>;
     unduhSertifikat: (id: number) => Promise<Blob>;
     /** `GET /studio/sesi`: one page of sessions; `q` searches number, order, serial, tool and customer. */
     sesi: (query?: IQuerySesi) => Promise<IHalamanServer<ISesiRingkas>>;
@@ -1822,6 +1836,137 @@ export function parseVersiFormulirRingkas(raw: unknown, ctx: string): IVersiForm
     };
 }
 
+// ---------- Lembar kerja alat ----------
+
+/** The changes object. PHP sends an empty one as `[]`, so anything that is not an object is "no changes". Unknown keys are dropped. */
+export function parsePerubahanLembar(raw: unknown): IPerubahanLembar {
+    const out: IPerubahanLembar = {};
+    if (!isRec(raw)) {
+        return out;
+    }
+    if (typeof raw.judul === 'string') {
+        out.judul = raw.judul;
+    }
+    if (isRec(raw.bagian)) {
+        const bagian: Record<string, { judul?: string }> = {};
+        for (const [kode, v] of Object.entries(raw.bagian)) {
+            if (isRec(v) && typeof v.judul === 'string') {
+                bagian[kode] = { judul: v.judul };
+            }
+        }
+        if (Object.keys(bagian).length > 0) {
+            out.bagian = bagian;
+        }
+    }
+    if (isRec(raw.field)) {
+        const field: Record<string, { label?: string; satuan?: string }> = {};
+        for (const [id, v] of Object.entries(raw.field)) {
+            if (!isRec(v)) {
+                continue;
+            }
+            const satu: { label?: string; satuan?: string } = {};
+            if (typeof v.label === 'string') {
+                satu.label = v.label;
+            }
+            if (typeof v.satuan === 'string') {
+                satu.satuan = v.satuan;
+            }
+            if (Object.keys(satu).length > 0) {
+                field[id] = satu;
+            }
+        }
+        if (Object.keys(field).length > 0) {
+            out.field = field;
+        }
+    }
+    if (isRec(raw.titik)) {
+        const titik: Record<string, string[]> = {};
+        for (const [kunci, v] of Object.entries(raw.titik)) {
+            if (Array.isArray(v)) {
+                titik[kunci] = v.filter((x): x is string | number => typeof x === 'string' || typeof x === 'number').map(String);
+            }
+        }
+        if (Object.keys(titik).length > 0) {
+            out.titik = titik;
+        }
+    }
+    if (typeof raw.jumlah_pengulangan === 'number' && Number.isFinite(raw.jumlah_pengulangan)) {
+        out.jumlah_pengulangan = raw.jumlah_pengulangan;
+    }
+    return out;
+}
+
+function parseBisaDiubahLembar(raw: unknown): IBisaDiubahLembar {
+    const o = isRec(raw) ? raw : {};
+    return {
+        field_terkunci: strList(o.field_terkunci),
+        titik: o.titik === true,
+        pengulangan: o.pengulangan === true,
+        pengulangan_min: optNum(o, 'pengulangan_min', 'bisa_diubah'),
+        pengulangan_maks: optNum(o, 'pengulangan_maks', 'bisa_diubah'),
+    };
+}
+
+export function parseDaftarLembarKerja(raw: unknown): ILembarKerjaRingkas[] {
+    if (!Array.isArray(raw)) {
+        throw kontrakGalat('data lembar kerja bukan daftar');
+    }
+    return raw.map((r, i) => {
+        const ctx = `data[${i}]`;
+        if (!isRec(r)) {
+            throw kontrakGalat(`${ctx} bukan objek`);
+        }
+        return {
+            profil: reqStr(r, 'profil', ctx),
+            nama: reqStr(r, 'nama', ctx),
+            kode_dokumen: optStr(r, 'kode_dokumen', ctx),
+            jumlah_perubahan: typeof r.jumlah_perubahan === 'number' ? r.jumlah_perubahan : 0,
+            diubah_pada: optStr(r, 'diubah_pada', ctx),
+            diubah_oleh: optStr(r, 'diubah_oleh', ctx),
+        };
+    });
+}
+
+export function parseDetailLembarKerja(raw: unknown): IDetailLembarKerja {
+    if (!isRec(raw)) {
+        throw kontrakGalat('detail lembar kerja bukan objek');
+    }
+    if (!isRec(raw.bentuk)) {
+        throw kontrakGalat('data.bentuk bukan objek');
+    }
+    if (!isRec(raw.asli)) {
+        throw kontrakGalat('data.asli bukan objek');
+    }
+    return {
+        profil: reqStr(raw, 'profil', 'data'),
+        nama: reqStr(raw, 'nama', 'data'),
+        bentuk: raw.bentuk,
+        asli: raw.asli,
+        perubahan: parsePerubahanLembar(raw.perubahan),
+        bisa_diubah: parseBisaDiubahLembar(raw.bisa_diubah),
+        versi: optNum(raw, 'versi', 'data'),
+    };
+}
+
+export function parseRiwayatLembarKerja(raw: unknown): IVersiLembarKerja[] {
+    if (!Array.isArray(raw)) {
+        throw kontrakGalat('data riwayat bukan daftar');
+    }
+    return raw.map((r, i) => {
+        const ctx = `data[${i}]`;
+        if (!isRec(r)) {
+            throw kontrakGalat(`${ctx} bukan objek`);
+        }
+        return {
+            versi: reqNum(r, 'versi', ctx),
+            diubah_pada: optStr(r, 'diubah_pada', ctx),
+            diubah_oleh: optStr(r, 'diubah_oleh', ctx),
+            catatan: optStr(r, 'catatan', ctx),
+            ringkas: strList(r.ringkas),
+        };
+    });
+}
+
 export function parseDaftarFormulir(raw: unknown): IFormulirRingkas[] {
     if (!Array.isArray(raw)) {
         throw kontrakGalat('data formulir bukan daftar');
@@ -2495,6 +2640,30 @@ export function createStudioClient(opts: IStudioClientOptions): IStudioClient {
 
         async riwayatFormulir(id) {
             return parseRiwayatFormulir(unwrapData(await kirimJson('GET', JALUR_FORMULIR.aksi(id, 'riwayat'))));
+        },
+
+        async daftarLembarKerja() {
+            return parseDaftarLembarKerja(unwrapData(await kirimJson('GET', JALUR_LEMBAR_KERJA.daftar)));
+        },
+
+        async detailLembarKerja(profil) {
+            return parseDetailLembarKerja(unwrapData(await kirimJson('GET', JALUR_LEMBAR_KERJA.detail(profil))));
+        },
+
+        async simpanLembarKerja(profil, perubahan, catatan) {
+            const json: Record<string, unknown> = { perubahan };
+            if (catatan !== undefined && catatan.trim() !== '') {
+                json.catatan = catatan.trim();
+            }
+            return parseDetailLembarKerja(unwrapData(await kirimJson('PUT', JALUR_LEMBAR_KERJA.detail(profil), { json })));
+        },
+
+        async riwayatLembarKerja(profil) {
+            return parseRiwayatLembarKerja(unwrapData(await kirimJson('GET', JALUR_LEMBAR_KERJA.riwayat(profil))));
+        },
+
+        async kembalikanLembarKerja(profil, versi) {
+            return parseDetailLembarKerja(unwrapData(await kirimJson('POST', JALUR_LEMBAR_KERJA.kembalikan(profil), { json: { versi } })));
         },
 
         async unduhSertifikat(id) {

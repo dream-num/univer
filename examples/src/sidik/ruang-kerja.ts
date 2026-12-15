@@ -69,6 +69,7 @@ import { bukaDialogIsian } from './ui/dialog-isian';
 import { createDialogSesi } from './ui/dialog-sesi';
 import { createFitur } from './ui/fitur';
 import { createFormulir } from './ui/formulir';
+import { createLembarKerjaAlat } from './ui/lembar-kerja-alat';
 import { createImpor, JUDUL_IMPOR } from './ui/impor';
 import { createKelola } from './ui/kelola';
 import { createLembarHitung } from './ui/lembar-hitung';
@@ -313,6 +314,10 @@ export function createRuangKerja(opsi: IRuangKerjaOpsi): IRuangKerja {
         client: controller.client,
         tanganiKedaluwarsa: (error) => controller.tanganiKedaluwarsa(error),
     });
+    const lembarKerjaAlat = createLembarKerjaAlat({
+        client: controller.client,
+        tanganiKedaluwarsa: (error) => controller.tanganiKedaluwarsa(error),
+    });
     const ujiAlur = createUjiAlur({
         client: controller.client,
         tanganiKedaluwarsa: (error) => controller.tanganiKedaluwarsa(error),
@@ -351,7 +356,7 @@ export function createRuangKerja(opsi: IRuangKerjaOpsi): IRuangKerja {
         onSimpan: () => simpanVersiBaru(),
         onBukaProteksi: () => jalankanDiam(() => bukaProteksiAktif()),
     });
-    const semuaHalaman: IHalaman[] = [beranda, daftar, riwayat, impor, kelola, pengguna, akunMenunggu, pengajuanAkun, standarAlat, fitur, ujiAlur, sesiSertifikat, formulir, rumus, pengesahan, lembarHitung, pengaturan];
+    const semuaHalaman: IHalaman[] = [beranda, daftar, riwayat, impor, kelola, pengguna, akunMenunggu, pengajuanAkun, standarAlat, fitur, ujiAlur, sesiSertifikat, formulir, lembarKerjaAlat, rumus, pengesahan, lembarHitung, pengaturan];
 
     // Another device may have changed the data while this tab was in the background: refetch the read-mostly screens
     // when the tab regains focus, and poll the data-heavy ones. Grids and edit forms are left alone (a refetch would
@@ -466,6 +471,10 @@ export function createRuangKerja(opsi: IRuangKerjaOpsi): IRuangKerja {
             case 'sesiSertifikat':
                 tampilkanHalaman(sesiSertifikat, cariBagian(kunci).label);
                 sesiSertifikat.aktif();
+                break;
+            case 'lembarKerjaAlat':
+                tampilkanHalaman(lembarKerjaAlat, cariBagian(kunci).label);
+                lembarKerjaAlat.aktif();
                 break;
             case 'formulir':
                 tampilkanHalaman(formulir, cariBagian(kunci).label);

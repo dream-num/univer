@@ -102,9 +102,14 @@ export function createCangkang(opsi: ICangkangOpsi): ICangkang {
     const itemPerKunci = new Map<KunciBagian, HTMLButtonElement>();
     const angkaPerKunci = new Map<KunciLencanaAngka, HTMLElement>();
 
+    let kelompokTerakhir: string | undefined;
     for (const bagian of BAGIAN_STUDIO) {
         if (!bolehBagian(bagian, boleh, opsi.izin.role)) {
             continue;
+        }
+        if (bagian.kelompok !== undefined && bagian.kelompok !== kelompokTerakhir) {
+            kelompokTerakhir = bagian.kelompok;
+            daftar.append(el('div', 'sidik-sisi-kelompok', bagian.kelompok));
         }
         const item = el('button', 'sidik-item');
         item.type = 'button';

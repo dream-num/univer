@@ -171,6 +171,14 @@ export const JALUR_FORMULIR = {
         `/studio/formulir/versi/${encodeURIComponent(String(id))}/${aksi}`,
 };
 
+/** Worksheet shape of each instrument as the lab app shows it, editable in place (16 Dec 2026). */
+export const JALUR_LEMBAR_KERJA = {
+    daftar: '/studio/lembar-kerja',
+    detail: (profil: string): string => `/studio/lembar-kerja/${encodeURIComponent(profil)}`,
+    riwayat: (profil: string): string => `/studio/lembar-kerja/${encodeURIComponent(profil)}/riwayat`,
+    kembalikan: (profil: string): string => `/studio/lembar-kerja/${encodeURIComponent(profil)}/kembalikan`,
+};
+
 /** Sessions and certificates through the Studio gate (API PR 419, 11 Dec 2026). The server runs the same rules as the lab routes. */
 export const JALUR_SESI = {
     daftar: '/studio/sesi',

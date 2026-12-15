@@ -129,7 +129,7 @@ describe('sidik formulir rules', () => {
         expect(bolehFormulir('admin')).toBe(false);
         expect(bolehFormulir(undefined)).toBe(false);
         const b = BAGIAN_STUDIO.find((x) => x.kunci === 'formulir');
-        expect(b).toMatchObject({ siap: true, peran: 'super_admin', label: 'Formulir lembar kerja' });
+        expect(b).toMatchObject({ siap: true, peran: 'super_admin', label: 'Peta foto kamera' });
     });
 
     it('reads a coordinate as a number from 0 to 1 and refuses the rest, with comma decimals', () => {

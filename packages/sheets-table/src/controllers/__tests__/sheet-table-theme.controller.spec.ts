@@ -32,6 +32,7 @@ import {
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { AddSheetTableCommand } from '../../commands/commands/add-sheet-table.command';
 import { DeleteSheetTableCommand } from '../../commands/commands/delete-sheet-table.command';
+import { SetSheetTableCommand } from '../../commands/commands/set-sheet-table.command';
 import { AddSheetTableMutation } from '../../commands/mutations/add-sheet-table.mutation';
 import { DeleteSheetTableMutation } from '../../commands/mutations/delete-sheet-table.mutation';
 import { PLUGIN_NAME } from '../../const';
@@ -113,6 +114,95 @@ describe('SheetsTableThemeController', () => {
         const switchedFill = sheet.getComposedCellStyle(0, 0).bg?.rgb;
         expect(switchedFill).toBeDefined();
         expect(switchedFill).not.toBe(headerFill);
+    });
+
+    it('preserves overlapping highlight precedence across custom table theme switch and save/reopen', async () => {
+        const createHeadless = () => {
+            const instance = new Univer();
+            const locale = instance.__getInjector().get(LocaleService);
+            locale.load({ [LocaleType.EN_US]: enUS });
+            locale.setLocale(LocaleType.EN_US);
+            locale.setDirection('ltr');
+            instance.registerPlugin(UniverSheetsPlugin);
+            instance.registerPlugin(UniverSheetsTablePlugin);
+            return instance;
+        };
+
+        const first = createHeadless();
+        let snapshot: IWorkbookData;
+        try {
+            const api = FUniver.newAPI(first);
+            const fBook = api.createWorkbook({
+                id: 'overlap-book',
+                name: 'Overlap',
+                appVersion: '1.0.0',
+                locale: LocaleType.EN_US,
+                styles: {},
+                sheetOrder: ['sheet1'],
+                sheets: {
+                    sheet1: {
+                        id: 'sheet1',
+                        name: 'Sheet1',
+                        rowCount: 20,
+                        columnCount: 5,
+                        cellData: {},
+                    },
+                },
+            });
+            const injector = first.__getInjector();
+            injector.get(IUniverInstanceService).focusUnit('overlap-book');
+            const commands = injector.get(ICommandService);
+            const themeModel = injector.get(SheetRangeThemeModel);
+            const unit = injector.get(IUniverInstanceService).getUnit<Workbook>('overlap-book')!;
+            const worksheet = unit.getActiveSheet();
+
+            expect(await commands.executeCommand(AddSheetTableCommand.id, {
+                unitId: 'overlap-book',
+                subUnitId: 'sheet1',
+                name: 'Orders',
+                id: 'orders-table',
+                range: { startRow: 0, endRow: 5, startColumn: 0, endColumn: 1 },
+            })).toBe(true);
+
+            themeModel.registerRangeThemeStyle('overlap-book', new RangeThemeStyle('highlight', {
+                wholeStyle: { bg: { rgb: '#aabbcc' } },
+            }));
+            themeModel.registerRangeThemeStyle('overlap-book', new RangeThemeStyle('orders-theme', {
+                wholeStyle: { bg: { rgb: '#112233' } },
+            }));
+
+            fBook.getActiveSheet().getRange('A3:B5').useThemeStyle('highlight');
+            // Warm row visibility cache before switching the table theme.
+            expect(worksheet.getComposedCellStyle(0, 0).bg?.rgb).toBeDefined();
+
+            const getRowVisible = vi.spyOn(worksheet, 'getRowVisible');
+            expect(await commands.executeCommand(SetSheetTableCommand.id, {
+                unitId: 'overlap-book',
+                tableId: 'orders-table',
+                theme: 'orders-theme',
+            })).toBe(true);
+
+            expect(worksheet.getComposedCellStyle(2, 0).bg?.rgb).toBe('#aabbcc');
+            expect(worksheet.getComposedCellStyle(0, 0).bg?.rgb).toBe('#112233');
+            expect(getRowVisible).not.toHaveBeenCalled();
+
+            snapshot = JSON.parse(JSON.stringify(fBook.save())) as IWorkbookData;
+        } finally {
+            first.dispose();
+        }
+
+        const reopened = createHeadless();
+        try {
+            const api = FUniver.newAPI(reopened);
+            api.createWorkbook(snapshot);
+            const unit = reopened.__getInjector().get(IUniverInstanceService).getUnit<Workbook>('overlap-book')!;
+            const worksheet = unit.getActiveSheet();
+
+            expect(worksheet.getComposedCellStyle(2, 0).bg?.rgb).toBe('#aabbcc');
+            expect(worksheet.getComposedCellStyle(0, 0).bg?.rgb).toBe('#112233');
+        } finally {
+            reopened.dispose();
+        }
     });
 
     it('reuses sheet row visibility across repeated table theme switches while still invalidating on hidden rows and deleting on table removal', () => {

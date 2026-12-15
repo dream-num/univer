@@ -58,6 +58,7 @@ interface IRowVisibilityCache {
     hiddenRows: Set<number>;
     pendingRows: Set<number>;
     pendingRevision: number;
+    rowFilteredVersion: number;
 }
 
 interface IZebraCrossingCacheEntry {
@@ -191,6 +192,11 @@ export class SheetRangeThemeModel extends Disposable {
         }
     }
 
+    private _canRecheckRowsIncrementally(sheet: Worksheet): boolean {
+        const independent = this._sheetInterceptorService.areRowFiltersIndependent();
+        return independent ?? !sheet.mayFilterRows();
+    }
+
     private _isRowHiddenForTheme(sheet: Worksheet, row: number): boolean {
         return !sheet.getRowVisible(row)
             || sheet.getRowManager().getRowHeight(row) === 0
@@ -203,6 +209,7 @@ export class SheetRangeThemeModel extends Disposable {
         }
 
         const scanStartVersion = this._getVisibilityVersion(unitId, subUnitId);
+        const scanStartRowFilteredVersion = this._sheetInterceptorService.getRowFilteredVersion();
         const previousCache = this._rowVisibility.get(unitId)?.get(subUnitId);
         const scanStartRevision = previousCache?.pendingRevision;
         const hiddenRows = new Set<number>();
@@ -223,22 +230,39 @@ export class SheetRangeThemeModel extends Disposable {
         }
 
         // If another invalidation arrived during the scan, do not publish stale visibility.
-        if (this._getVisibilityVersion(unitId, subUnitId) !== scanStartVersion || previousCache?.pendingRevision !== scanStartRevision) {
+        if (
+            this._getVisibilityVersion(unitId, subUnitId) !== scanStartVersion
+            || this._sheetInterceptorService.getRowFilteredVersion() !== scanStartRowFilteredVersion
+            || previousCache?.pendingRevision !== scanStartRevision
+        ) {
             return;
         }
 
         if (!this._rowVisibility.has(unitId)) {
             this._rowVisibility.set(unitId, new Map());
         }
-        this._rowVisibility.get(unitId)!.set(subUnitId, { hiddenRows, pendingRows: new Set(), pendingRevision: 0 });
+        this._rowVisibility.get(unitId)!.set(subUnitId, {
+            hiddenRows,
+            pendingRows: new Set(),
+            pendingRevision: 0,
+            rowFilteredVersion: scanStartRowFilteredVersion,
+        });
         this._bumpVisibilityVersion(unitId, subUnitId);
     }
 
+    private _refreshHiddenRows(unitId: string, subUnitId: string, invalidateExisting: boolean): Set<number> | undefined {
+        if (invalidateExisting) {
+            this._invalidateSheetVisibility(unitId, subUnitId);
+        }
+        this.refreshSheetRowVisibleFuncSet(unitId, subUnitId);
+        return this._rowVisibility.get(unitId)?.get(subUnitId)?.hiddenRows;
+    }
+
     private _getHiddenRows(unitId: string, subUnitId: string): Set<number> | undefined {
+        const currentRowFilteredVersion = this._sheetInterceptorService.getRowFilteredVersion();
         const cache = this._rowVisibility.get(unitId)?.get(subUnitId);
-        if (!cache) {
-            this.refreshSheetRowVisibleFuncSet(unitId, subUnitId);
-            return this._rowVisibility.get(unitId)?.get(subUnitId)?.hiddenRows;
+        if (!cache || cache.rowFilteredVersion !== currentRowFilteredVersion) {
+            return this._refreshHiddenRows(unitId, subUnitId, Boolean(cache));
         }
         const { hiddenRows: cachedHiddenRows, pendingRows, pendingRevision } = cache;
         if (!pendingRows.size) {
@@ -248,6 +272,9 @@ export class SheetRangeThemeModel extends Disposable {
         const sheet = this._univerInstanceService.getUnit<Workbook>(unitId)?.getSheetBySheetId(subUnitId);
         if (!sheet) {
             return;
+        }
+        if (!this._canRecheckRowsIncrementally(sheet)) {
+            return this._refreshHiddenRows(unitId, subUnitId, true);
         }
         const changes: { row: number; isRowHidden: boolean }[] = [];
         this._setScanningRowVisibility(unitId, subUnitId, true);
@@ -266,7 +293,10 @@ export class SheetRangeThemeModel extends Disposable {
             this._setScanningRowVisibility(unitId, subUnitId, false);
         }
 
-        if (this._rowVisibility.get(unitId)?.get(subUnitId) !== cache) {
+        if (
+            this._rowVisibility.get(unitId)?.get(subUnitId) !== cache
+            || this._sheetInterceptorService.getRowFilteredVersion() !== currentRowFilteredVersion
+        ) {
             return;
         }
         pendingRows.clear();
@@ -342,14 +372,18 @@ export class SheetRangeThemeModel extends Disposable {
         const lastRow = sheet.getRowCount() - 1;
         // When the whole sheet is affected a single lazy scan already covers every pending row.
         const pendingLimit = Math.min(MAX_PENDING_VISIBILITY_ROWS, lastRow);
+        let canRecheckIncrementally: boolean | undefined;
         for (const item of rows) {
             const start = Math.max(0, typeof item === 'number' ? item : item.startRow);
             const end = Math.min(lastRow, typeof item === 'number' ? item : item.endRow);
             if (!Number.isInteger(start) || !Number.isInteger(end) || start > end) {
                 continue;
             }
+            if (canRecheckIncrementally === undefined) {
+                canRecheckIncrementally = this._canRecheckRowsIncrementally(sheet);
+            }
             // Check large ranges before expanding them, then count distinct rows across edits.
-            if (!cache || end - start + 1 > pendingLimit) {
+            if (!cache || !canRecheckIncrementally || end - start + 1 > pendingLimit) {
                 this._invalidateSheetVisibility(unitId, subUnitId);
                 return;
             }
@@ -445,13 +479,15 @@ export class SheetRangeThemeModel extends Disposable {
 
         const targetRule = themeRuleMap.get(targetId)!;
         const sameRange = Rectangle.equals(targetRule.rangeInfo.range, range);
-        // Match remove-then-register ordering for overlapping themes, even on the same range.
+        // Match remove-then-register ordering in both the RTree and rule map so save/reopen keeps overlap precedence.
         rTreeCollection.remove({ unitId, sheetId: subUnitId, range: targetRule.rangeInfo.range, id: targetId });
+        themeRuleMap.delete(targetId);
         targetRule.themeName = newThemeName;
         if (!sameRange) {
             targetRule.rangeInfo = { unitId, subUnitId, range: { ...range } };
             this._ensureZebraCrossingCacheMap(unitId, subUnitId).set(targetId, undefined);
         }
+        themeRuleMap.set(targetId, targetRule);
         rTreeCollection.insert({ unitId, sheetId: subUnitId, range: targetRule.rangeInfo.range, id: targetId });
     }
 

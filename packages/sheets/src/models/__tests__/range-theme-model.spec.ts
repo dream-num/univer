@@ -28,7 +28,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { SetRowDataCommand } from '../../commands/commands/set-row-data.command';
 import { MoveRowsMutation } from '../../commands/mutations/move-rows-cols.mutation';
 import { SetRowDataMutation } from '../../commands/mutations/set-row-data.mutation';
-import { SetRowHiddenMutation } from '../../commands/mutations/set-row-visible.mutation';
+import { SetRowHiddenMutation, SetRowVisibleMutation } from '../../commands/mutations/set-row-visible.mutation';
 import { SetWorksheetRowCountMutation } from '../../commands/mutations/set-worksheet-row-count.mutation';
 import {
     SetWorksheetRowAutoHeightMutation,
@@ -583,6 +583,175 @@ describe('SheetRangeThemeModel', () => {
         expect(getRowVisible).toHaveBeenCalledTimes(rowCount);
     });
 
+    it('defers a full visibility scan when a custom ROW_FILTERED interceptor may depend on another row', () => {
+        const interceptorService = get(SheetInterceptorService);
+        const commands = get(ICommandService);
+        commands.registerCommand(SetRowHiddenMutation);
+        commands.registerCommand(SetRowVisibleMutation);
+        get(ZebraCrossingCacheController);
+
+        const dependentBook = univer.createUnit<typeof TEST_WORKBOOK_DATA_DEMO, Workbook>(UniverInstanceType.UNIVER_SHEET, {
+            ...Tools.deepClone(TEST_WORKBOOK_DATA_DEMO),
+            id: 'dependent-filter-book',
+            sheets: {
+                sheet1: {
+                    id: 'sheet1',
+                    rowCount: 6,
+                    columnCount: 4,
+                    cellData: {},
+                },
+            },
+            sheetOrder: ['sheet1'],
+        });
+        const targetUnitId = dependentBook.getUnitId();
+        const targetSubUnitId = 'sheet1';
+        const worksheet = dependentBook.getSheetBySheetId(targetSubUnitId)!;
+
+        model.registerRangeThemeStyle(targetUnitId, new RangeThemeStyle('dependent-filter-border', {
+            lastRowStyle: { bd: { b: { s: 1, cl: { rgb: '#000000' } } } },
+        }));
+        model.registerRangeThemeRule('dependent-filter-border', {
+            unitId: targetUnitId,
+            subUnitId: targetSubUnitId,
+            range: { startRow: 0, endRow: 3, startColumn: 0, endColumn: 1 },
+        });
+
+        const dependentFilter = interceptorService.interceptRowFiltered({
+            // Dynamically flipping mayFilterRows back to false on unhiding row 1 must still trigger a full scan.
+            mayFilterRows: (eventUnitId) => eventUnitId === targetUnitId && !worksheet.getRowRawVisible(1),
+            handler: (hidden, { unitId: eventUnitId, row }, next) => {
+                if (eventUnitId !== targetUnitId) {
+                    return next(hidden);
+                }
+                return next(hidden || (row === 3 && !worksheet.getRowRawVisible(1)));
+            },
+        });
+        try {
+            expect(model.getCellStyle(targetUnitId, targetSubUnitId, 3, 0)?.bd?.b).toBeDefined();
+
+            const scanVisibility = vi.spyOn(model, 'refreshSheetRowVisibleFuncSet');
+            expect(commands.syncExecuteCommand(SetRowHiddenMutation.id, {
+                unitId: targetUnitId,
+                subUnitId: targetSubUnitId,
+                ranges: [{ startRow: 1, endRow: 1, startColumn: 0, endColumn: 1 }],
+            })).toBe(true);
+            expect(scanVisibility).not.toHaveBeenCalled();
+
+            expect(worksheet.getRowVisible(1)).toBe(false);
+            expect(worksheet.getRowVisible(3)).toBe(false);
+            expect(model.getCellStyle(targetUnitId, targetSubUnitId, 2, 0)?.bd?.b).toBeDefined();
+            expect(model.getCellStyle(targetUnitId, targetSubUnitId, 3, 0)?.bd?.b).toBeUndefined();
+            expect(scanVisibility).toHaveBeenCalledTimes(1);
+
+            // Unhiding row 1 flips mayFilterRows back to false, yet row 3 must also become visible again.
+            scanVisibility.mockClear();
+            expect(commands.syncExecuteCommand(SetRowVisibleMutation.id, {
+                unitId: targetUnitId,
+                subUnitId: targetSubUnitId,
+                ranges: [{ startRow: 1, endRow: 1, startColumn: 0, endColumn: 1 }],
+            })).toBe(true);
+            expect(scanVisibility).not.toHaveBeenCalled();
+            expect(worksheet.mayFilterRows()).toBe(false);
+            expect(worksheet.getRowVisible(3)).toBe(true);
+            expect(model.getCellStyle(targetUnitId, targetSubUnitId, 3, 0)?.bd?.b).toBeDefined();
+            expect(model.getCellStyle(targetUnitId, targetSubUnitId, 2, 0)?.bd?.b).toBeUndefined();
+            expect(scanVisibility).toHaveBeenCalledTimes(1);
+        } finally {
+            dependentFilter.dispose();
+        }
+    });
+
+    it('keeps incremental row checks for row-independent filters and refreshes when custom filters are added or disposed', () => {
+        const interceptorService = get(SheetInterceptorService);
+        const commands = get(ICommandService);
+        commands.registerCommand(SetRowHiddenMutation);
+        get(ZebraCrossingCacheController);
+
+        const filterBook = univer.createUnit<typeof TEST_WORKBOOK_DATA_DEMO, Workbook>(UniverInstanceType.UNIVER_SHEET, {
+            ...Tools.deepClone(TEST_WORKBOOK_DATA_DEMO),
+            id: 'independent-filter-book',
+            sheets: {
+                sheet1: {
+                    id: 'sheet1',
+                    rowCount: 8,
+                    columnCount: 4,
+                    cellData: {},
+                },
+            },
+            sheetOrder: ['sheet1'],
+        });
+        const targetUnitId = filterBook.getUnitId();
+        const targetSubUnitId = 'sheet1';
+        const worksheet = filterBook.getSheetBySheetId(targetSubUnitId)!;
+
+        model.registerRangeThemeStyle(targetUnitId, new RangeThemeStyle('independent-filter-border', {
+            lastRowStyle: { bd: { b: { s: 1, cl: { rgb: '#000000' } } } },
+        }));
+        model.registerRangeThemeRule('independent-filter-border', {
+            unitId: targetUnitId,
+            subUnitId: targetSubUnitId,
+            range: { startRow: 0, endRow: 4, startColumn: 0, endColumn: 1 },
+        });
+
+        const independentFilter = interceptorService.interceptRowFiltered({
+            mayFilterRows: (eventUnitId, eventSubUnitId) => eventUnitId === targetUnitId && eventSubUnitId === targetSubUnitId,
+            rowIndependent: true,
+            handler: (hidden, { unitId: eventUnitId, row }, next) => {
+                if (eventUnitId !== targetUnitId) {
+                    return next(hidden);
+                }
+                return next(hidden || row === 0);
+            },
+        });
+        let lateCustomFilter: { dispose: () => void } | undefined;
+        try {
+            expect(model.getCellStyle(targetUnitId, targetSubUnitId, 4, 0)?.bd?.b).toBeDefined();
+
+            const scanVisibility = vi.spyOn(model, 'refreshSheetRowVisibleFuncSet');
+            const getRowVisible = vi.spyOn(worksheet, 'getRowVisible');
+            expect(commands.syncExecuteCommand(SetRowHiddenMutation.id, {
+                unitId: targetUnitId,
+                subUnitId: targetSubUnitId,
+                ranges: [{ startRow: 4, endRow: 4, startColumn: 0, endColumn: 1 }],
+            })).toBe(true);
+            expect(model.getCellStyle(targetUnitId, targetSubUnitId, 3, 0)?.bd?.b).toBeDefined();
+            expect(model.getCellStyle(targetUnitId, targetSubUnitId, 4, 0)?.bd?.b).toBeUndefined();
+            expect(scanVisibility).not.toHaveBeenCalled();
+            expect(getRowVisible).toHaveBeenCalledExactlyOnceWith(4);
+
+            // Registering a custom dependent filter while row 1 is queued refreshes the full sheet on read.
+            scanVisibility.mockClear();
+            expect(commands.syncExecuteCommand(SetRowHiddenMutation.id, {
+                unitId: targetUnitId,
+                subUnitId: targetSubUnitId,
+                ranges: [{ startRow: 1, endRow: 1, startColumn: 0, endColumn: 1 }],
+            })).toBe(true);
+            lateCustomFilter = interceptorService.intercept(INTERCEPTOR_POINT.ROW_FILTERED, {
+                handler: (hidden, { unitId: eventUnitId, row }, next) => {
+                    if (eventUnitId !== targetUnitId) {
+                        return next(hidden);
+                    }
+                    return next(hidden || (row === 3 && !worksheet.getRowRawVisible(1)));
+                },
+            });
+            expect(model.getCellStyle(targetUnitId, targetSubUnitId, 2, 0)?.bd?.b).toBeDefined();
+            expect(model.getCellStyle(targetUnitId, targetSubUnitId, 3, 0)?.bd?.b).toBeUndefined();
+            expect(scanVisibility).toHaveBeenCalledTimes(1);
+
+            // Disposing the custom filter invalidates its hidden row on the next read and restores incremental checks.
+            scanVisibility.mockClear();
+            lateCustomFilter.dispose();
+            lateCustomFilter = undefined;
+            expect(scanVisibility).not.toHaveBeenCalled();
+            expect(model.getCellStyle(targetUnitId, targetSubUnitId, 3, 0)?.bd?.b).toBeDefined();
+            expect(model.getCellStyle(targetUnitId, targetSubUnitId, 2, 0)?.bd?.b).toBeUndefined();
+            expect(scanVisibility).toHaveBeenCalledTimes(1);
+        } finally {
+            lateCustomFilter?.dispose();
+            independentFilter.dispose();
+        }
+    });
+
     it.each([SetWorksheetRowAutoHeightMutation.id, SetRowDataMutation.id])('moves the last visible border when %s changes the measured height', (id) => {
         const commands = get(ICommandService);
         commands.registerCommand(SetWorksheetRowAutoHeightMutation);
@@ -705,7 +874,9 @@ describe('SheetRangeThemeModel', () => {
             model.registerRangeThemeRule('theme-a', largeRangeInfo);
             model.replaceRangeThemeRule('theme-a', 'theme-b', subRangeInfo);
             expect(model.getCellStyle(unitId, subUnitId, 18, 2)?.bg?.rgb).toBe('#222222');
-            expect(model.getRegisteredRangeThemeStyle(subRangeInfo)).toBeDefined();
+            model.removeRangeThemeRule('theme-a', largeRangeInfo);
+            expect(model.getCellStyle(unitId, subUnitId, 10, 0)?.bg?.rgb).toBe('#bbbbbb');
+            expect(model.getCellStyle(unitId, subUnitId, 18, 2)).toBeUndefined();
         } finally {
             refreshStripes.mockRestore();
         }

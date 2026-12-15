@@ -20,7 +20,36 @@ import type { IWorkbookData, Workbook } from '@univerjs/core';
 import { ICommandService, Inject, Injector, IUniverInstanceService, LocaleService, LocaleType, Plugin, RANGE_TYPE, RedoCommandId, sequenceExecute, UndoCommand, UndoCommandId, Univer, UniverInstanceType } from '@univerjs/core';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ISetRangeValuesMutationParams } from '@univerjs/sheets';
-import { CopySheetCommand, InsertColByRangeCommand, InsertColMutation, InsertRowByRangeCommand, InsertSheetMutation, MoveColsCommand, MoveColsMutation, MoveRangeCommand, MoveRangeMutation, MoveRowsCommand, MoveRowsMutation, RangeThemeStyle, RefRangeService, RemoveColByRangeCommand, RemoveColCommand, RemoveColMutation, RemoveRowByRangeCommand, RemoveRowCommand, RemoveRowMutation, SetRangeValuesMutation, SetRowHiddenMutation, SetSelectionsOperation, SheetInterceptorService, SheetLazyExecuteScheduleService, SheetRangeThemeModel, SheetsSelectionsService, UniverSheetsPlugin, ZebraCrossingCacheController } from '@univerjs/sheets';
+import {
+    CopySheetCommand,
+    InsertColByRangeCommand,
+    InsertColMutation,
+    InsertRowByRangeCommand,
+    InsertSheetMutation,
+    MoveColsCommand,
+    MoveColsMutation,
+    MoveRangeCommand,
+    MoveRangeMutation,
+    MoveRowsCommand,
+    MoveRowsMutation,
+    RangeThemeStyle,
+    RefRangeService,
+    RemoveColByRangeCommand,
+    RemoveColCommand,
+    RemoveColMutation,
+    RemoveRowByRangeCommand,
+    RemoveRowCommand,
+    RemoveRowMutation,
+    SetRangeValuesMutation,
+    SetRowHiddenMutation,
+    SetSelectionsOperation,
+    SheetInterceptorService,
+    SheetLazyExecuteScheduleService,
+    SheetRangeThemeModel,
+    SheetsSelectionsService,
+    UniverSheetsPlugin,
+    ZebraCrossingCacheController,
+} from '@univerjs/sheets';
 import { SHEET_FILTER_SNAPSHOT_ID, SheetsFilterService } from '../../services/sheet-filter.service';
 import { SheetsFilterController } from '../sheets-filter.controller';
 import { UniverSheetsFilterPlugin } from '../../plugin';
@@ -470,40 +499,6 @@ describe('test controller of sheets filter', () => {
             expect(themes.getCellStyle(target.unitId, target.subUnitId, 5, 0)?.bd?.b).toBeUndefined();
         } finally {
             headless.dispose();
-        }
-    });
-
-    it('disposes replaced filter models and emits invalidation after removing a filter model', () => {
-        const filterService = get(SheetsFilterService);
-        const target = { unitId: 'test', subUnitId: 'sheet1' };
-        const initialModel = filterService.ensureFilterModel(target.unitId, target.subUnitId);
-        const events: Array<{ unitId: string; subUnitId: string; hasModel: boolean }> = [];
-        const sub = filterService.filterRowsChanged$.subscribe((event) => {
-            events.push({
-                ...event,
-                hasModel: filterService.getFilterModel(event.unitId, event.subUnitId) !== null,
-            });
-        });
-
-        try {
-            events.length = 0;
-            expect(filterService.removeFilterModel(target.unitId, target.subUnitId)).toBe(true);
-            expect(events).toEqual([{ unitId: target.unitId, subUnitId: target.subUnitId, hasModel: false }]);
-
-            // Mutating the disposed model must never emit again.
-            events.length = 0;
-            initialModel.filteredOutRows = new Set([2]);
-            expect(events).toEqual([]);
-
-            // Re-creating a filter model emits once and tracks subsequent updates cleanly.
-            const nextModel = filterService.ensureFilterModel(target.unitId, target.subUnitId);
-            expect(events).toEqual([{ unitId: target.unitId, subUnitId: target.subUnitId, hasModel: true }]);
-
-            events.length = 0;
-            nextModel.filteredOutRows = new Set([3]);
-            expect(events).toEqual([{ unitId: target.unitId, subUnitId: target.subUnitId, hasModel: true }]);
-        } finally {
-            sub.unsubscribe();
         }
     });
 

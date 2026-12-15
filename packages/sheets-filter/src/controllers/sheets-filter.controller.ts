@@ -1008,6 +1008,7 @@ export class SheetsFilterController extends Disposable {
                 const filterModel = this._sheetsFilterService.getFilterModel(unitId, subUnitId);
                 return filterModel?.hasFilteredOutRows() ?? false;
             },
+            rowIndependent: true,
             handler: (filtered, rowLocation) => {
                 if (filtered) return true;
                 return this._sheetsFilterService.getFilterModel(

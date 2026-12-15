@@ -30,7 +30,13 @@ import type {
     INodePosition,
     IPoint,
 } from '@univerjs/engine-render';
-import { DataStreamTreeTokenType, mergeIntervals, PositionedObjectLayoutType } from '@univerjs/core';
+import {
+    DataStreamTreeTokenType,
+    mergeIntervals,
+    PositionedObjectLayoutType,
+    UniverError,
+    UniverErrorCode,
+} from '@univerjs/core';
 import { shouldUseInlineTextSelectionForDocsCustomBlockDrawing } from '@univerjs/docs';
 import {
     compareDocumentSkeletonNestedPagePathOrder,
@@ -373,7 +379,9 @@ export class NodePositionConvertToCursor {
         const isValid = this._isValidPosition(startOrigin, endOrigin);
 
         if (!isValid) {
-            throw new Error(`
+            throw new UniverError(
+                UniverErrorCode.INVALID_TEXT_EDIT,
+                `
                 Invalid positions in NodePositionConvertToCursor,
                 they are not in the same segment page when in header or footer.`
             );

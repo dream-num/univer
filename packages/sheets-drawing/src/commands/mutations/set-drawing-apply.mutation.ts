@@ -16,7 +16,7 @@
 
 import type { IAccessor, IDrawingSearch, IExecutionOptions, IMutation } from '@univerjs/core';
 import type { IDrawingGroupUpdateParam, IDrawingJson1Type, IDrawingOrderMapParam } from '@univerjs/drawing';
-import { CommandType, ILogService, Quantity } from '@univerjs/core';
+import { CommandType, ILogService, Quantity, UniverError, UniverErrorCode } from '@univerjs/core';
 import { IDrawingManagerService } from '@univerjs/drawing';
 import { SheetSkeletonService } from '@univerjs/sheets';
 import type { ISheetDrawing } from '../../services/sheet-drawing.service';
@@ -139,12 +139,12 @@ export const SetDrawingApplyMutation: IMutation<ISetDrawingApplyMutationParams> 
             const { legacyPositionDrawingIds } = params.reference;
             if (legacyPositionDrawingIds !== undefined
                 && (!Array.isArray(legacyPositionDrawingIds) || legacyPositionDrawingIds.some((id) => typeof id !== 'string'))) {
-                throw new Error('Invalid drawing reference change.');
+                throw new UniverError(UniverErrorCode.INVALID_DRAWING, 'Invalid drawing reference change.');
             }
             transformSheetDrawingReference({ row: 0, column: 0, rowOffset: 0, columnOffset: 0 }, params.reference);
         }
         if (params.recalculate !== undefined && typeof params.recalculate !== 'boolean') {
-            throw new Error('Invalid drawing reference change.');
+            throw new UniverError(UniverErrorCode.INVALID_DRAWING, 'Invalid drawing reference change.');
         }
 
         const replay = options?.fromChangeset === true && options.fromCollab !== true;

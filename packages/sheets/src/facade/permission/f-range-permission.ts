@@ -16,13 +16,22 @@
 
 import type { ICollaborator } from '@univerjs/protocol';
 import type { IAddRangeProtectionMutationParams } from '@univerjs/sheets';
-import type { FRange } from '../f-range';
-import type { FWorksheet } from '../f-worksheet';
-import type { IRangeProtectionOptions } from './permission-types';
-import { generateRandomId, IAuthzIoService, ICommandService, Inject, Injector, Rectangle } from '@univerjs/core';
+import {
+    generateRandomId,
+    IAuthzIoService,
+    ICommandService,
+    Inject,
+    Injector,
+    Rectangle,
+    UniverError,
+    UniverErrorCode,
+} from '@univerjs/core';
 import { FBase } from '@univerjs/core/facade';
 import { UnitObject, UnitRole } from '@univerjs/protocol';
 import { AddRangeProtectionMutation, EditStateEnum, RangeProtectionRuleModel } from '@univerjs/sheets';
+import type { FRange } from '../f-range';
+import type { FWorksheet } from '../f-worksheet';
+import type { IRangeProtectionOptions } from './permission-types';
 import { FRangeProtectionRule } from './f-range-protection-rule';
 import { determineEditState, determineScope, determineViewState, getListRangeProtectionRules } from './util';
 
@@ -91,7 +100,7 @@ export class FRangePermission extends FBase {
      */
     async protect(options?: IRangeProtectionOptions): Promise<FRangeProtectionRule> {
         if (this.isProtected()) {
-            throw new Error('Range is already protected');
+            throw new UniverError(UniverErrorCode.INVALID_PERMISSION, 'Range is already protected');
         }
 
         const editState = determineEditState(options?.allowedUsers);
@@ -150,7 +159,7 @@ export class FRangePermission extends FBase {
         });
 
         if (!result) {
-            throw new Error('Failed to add range protection');
+            throw new UniverError(UniverErrorCode.INVALID_PERMISSION, 'Failed to add range protection');
         }
 
         // Create and return FRangeProtectionRule instance

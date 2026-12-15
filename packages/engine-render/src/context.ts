@@ -15,7 +15,7 @@
  */
 
 import type { Nullable } from '@univerjs/core';
-import { Tools } from '@univerjs/core';
+import { Tools, UniverError, UniverErrorCode } from '@univerjs/core';
 import type { ICanvasColorService } from './services/canvas-color.service';
 import type { IRenderConfig } from './services/render-config';
 import { fixLineWidthByScale, getColor } from './basics/tools';
@@ -631,7 +631,7 @@ export class UniverRenderingContext2D implements CanvasRenderingContext2D {
 
     createImageData(...args: any[]) {
         if (args.length === 0) {
-            throw new Error('arguments is zero');
+            throw new UniverError(UniverErrorCode.INVALID_ARGUMENT, 'At least one argument is required.');
         }
         if (args.length === 1) {
             return this._context.createImageData(args[0]);

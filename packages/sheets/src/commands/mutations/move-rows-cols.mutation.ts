@@ -15,7 +15,15 @@
  */
 
 import type { IAccessor, IMutation, IRange, Workbook } from '@univerjs/core';
-import { CommandType, IUniverInstanceService, moveMatrixArray, Rectangle, UniverInstanceType } from '@univerjs/core';
+import {
+    CommandType,
+    IUniverInstanceService,
+    moveMatrixArray,
+    Rectangle,
+    UniverError,
+    UniverErrorCode,
+    UniverInstanceType,
+} from '@univerjs/core';
 
 export interface IMoveRowsMutationParams {
     unitId: string;
@@ -77,12 +85,12 @@ export const MoveRowsMutation: IMutation<IMoveRowsMutationParams> = {
 
         const univerSheet = univerInstanceService.getUnit<Workbook>(unitId, UniverInstanceType.UNIVER_SHEET);
         if (!univerSheet) {
-            throw new Error('[MoveRowMutation] univerSheet is null!');
+            throw new UniverError(UniverErrorCode.UNIT_UNAVAILABLE, '[MoveRowMutation] univerSheet is null!');
         }
 
         const worksheet = univerSheet.getSheetBySheetId(subUnitId);
         if (!worksheet) {
-            throw new Error('[MoveRowMutation] worksheet is null!');
+            throw new UniverError(UniverErrorCode.WORKSHEET_NOT_FOUND, '[MoveRowMutation] worksheet is null!');
         }
 
         const fromRow = sourceRange.startRow;
@@ -158,12 +166,12 @@ export const MoveColsMutation: IMutation<IMoveColumnsMutationParams> = {
 
         const univerSheet = univerInstanceService.getUnit<Workbook>(unitId, UniverInstanceType.UNIVER_SHEET);
         if (!univerSheet) {
-            throw new Error('[MoveColumnMutation] univerSheet is null!');
+            throw new UniverError(UniverErrorCode.UNIT_UNAVAILABLE, '[MoveColumnMutation] univerSheet is null!');
         }
 
         const worksheet = univerSheet.getSheetBySheetId(subUnitId);
         if (!worksheet) {
-            throw new Error('[MoveColumnMutation] worksheet is null!');
+            throw new UniverError(UniverErrorCode.WORKSHEET_NOT_FOUND, '[MoveColumnMutation] worksheet is null!');
         }
 
         const fromCol = sourceRange.startColumn;

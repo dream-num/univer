@@ -185,7 +185,8 @@ export function ObjectPermissionDialog({ target, name, commandId, actions = DEFA
         setError(false);
         try {
             if (!instances.getUnit(unitId) || (exists && !exists())) {
-                throw new Error('Object no longer exists.');
+                setError(true);
+                return;
             }
             const result = await commandService.executeCommand(commandId, {
                 unitId,
@@ -196,7 +197,8 @@ export function ObjectPermissionDialog({ target, name, commandId, actions = DEFA
                 remove,
             });
             if (!result) {
-                throw new Error('Permission command rejected.');
+                setError(true);
+                return;
             }
             onClose();
         } catch {

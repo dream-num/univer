@@ -29,6 +29,17 @@ describe('Test FRange', () => {
     });
 
     describe('FFilter', () => {
+        it('keeps the filter unchanged when the before event cancels the command', async () => {
+            const sheet = univerAPI.getActiveWorkbook()!.getActiveSheet();
+            const filter = (await sheet.getRange(0, 0, 10, 10).createFilter())!;
+            const listener = univerAPI.addEvent(univerAPI.Event.SheetBeforeRangeFilter, (event) => {
+                event.cancel = true;
+            });
+            filter.setColumnFilterCriteria(1, { colId: 1, filters: { blank: true } });
+            expect(filter.getColumnFilterCriteria(1)).toBeFalsy();
+            listener.dispose();
+        });
+
         it('create, modify and clear filters with Facade API without UI plugin', async () => {
             const activeSheet = univerAPI.getActiveWorkbook()!.getActiveSheet();
             const filterEvents: string[] = [];

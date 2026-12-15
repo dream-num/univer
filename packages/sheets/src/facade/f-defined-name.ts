@@ -15,8 +15,8 @@
  */
 
 import type { ISetDefinedNameMutationParam } from '@univerjs/engine-formula';
-import type { FWorksheet } from './f-worksheet';
 import {
+    createUniverError,
     generateRandomId,
     IAuthzIoService,
     ICommandService,
@@ -25,6 +25,8 @@ import {
     IPermissionService,
     IUniverInstanceService,
     LocaleService,
+    UniverError,
+    UniverErrorCode,
 } from '@univerjs/core';
 import { FBase } from '@univerjs/core/facade';
 import { IDefinedNamesService, IFunctionService, ISuperTableService, serializeRange } from '@univerjs/engine-formula';
@@ -37,6 +39,7 @@ import {
     WorksheetProtectionPointModel,
     WorksheetProtectionRuleModel,
 } from '@univerjs/sheets';
+import type { FWorksheet } from './f-worksheet';
 
 /**
  * Get defined name field name
@@ -281,7 +284,11 @@ export class FDefinedNameBuilder {
         });
 
         if (typeof validationResult === 'string') {
-            throw new TypeError(this._injector.get(LocaleService).t(validationResult));
+            throw createUniverError(
+                TypeError,
+                UniverErrorCode.DEFINED_NAME_INVALID,
+                this._injector.get(LocaleService).t(validationResult)
+            );
         }
 
         return this._definedNameParam;
@@ -570,7 +577,7 @@ export class FDefinedName extends FBase {
      */
     toBuilder(): FDefinedNameBuilder {
         if (!this._definedNameParam.unitId) {
-            throw new Error('unitId is required to convert to FDefinedNameBuilder');
+            throw new UniverError(UniverErrorCode.DEFINED_NAME_INVALID, 'unitId is required to convert to FDefinedNameBuilder');
         }
 
         const builder = this._injector.createInstance(FDefinedNameBuilder);

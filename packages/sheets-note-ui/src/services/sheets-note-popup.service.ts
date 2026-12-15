@@ -49,8 +49,8 @@ export class SheetsNotePopupService extends Disposable {
     }
 
     override dispose(): void {
+        this.hidePopup(true);
         super.dispose();
-        this.hidePopup();
     }
 
     showPopup(location: INotePopup, onHide?: () => void) {
@@ -66,12 +66,7 @@ export class SheetsNotePopupService extends Disposable {
             this._activePopup$.next(location);
             return;
         }
-        if (this._lastPopup) {
-            this._lastPopup.dispose();
-        };
-
-        this._activePopup = location;
-        this._activePopup$.next(location);
+        this.hidePopup(true);
 
         const popupDisposable = this._cellPopupManagerService.showPopup(
             {
@@ -94,7 +89,7 @@ export class SheetsNotePopupService extends Disposable {
         );
 
         if (!popupDisposable) {
-            throw new Error('[SheetsNotePopupService]: cannot show popup!');
+            return;
         }
 
         const disposableCollection = new DisposableCollection();
@@ -106,6 +101,8 @@ export class SheetsNotePopupService extends Disposable {
         });
 
         this._lastPopup = disposableCollection;
+        this._activePopup = location;
+        this._activePopup$.next(location);
     }
 
     hidePopup(force?: boolean) {

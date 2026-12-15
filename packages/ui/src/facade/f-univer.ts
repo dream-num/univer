@@ -26,7 +26,7 @@ import type {
     MenuConfig,
     RibbonType,
 } from '@univerjs/ui';
-import { IConfigService } from '@univerjs/core';
+import { IConfigService, UniverError, UniverErrorCode } from '@univerjs/core';
 import { FUniver } from '@univerjs/core/facade';
 import { IRenderManagerService } from '@univerjs/engine-render';
 import {
@@ -592,7 +592,7 @@ export class FUniverUIMixin extends FUniver implements IFUniverUIMixin {
         const rendererManagerService = this._injector.get(IRenderManagerService);
         const renderUnit = rendererManagerService.getRenderUnitById(unitId);
         if (!renderUnit) {
-            throw new Error('Unit not found');
+            throw new UniverError(UniverErrorCode.UNIT_UNAVAILABLE, 'Unit not found');
         }
 
         this._univerInstanceService.setCurrentUnitForType(unitId);

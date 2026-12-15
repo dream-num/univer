@@ -300,7 +300,7 @@ describe('canvas context', () => {
         renderCtx.drawImage(image, 1, 2, 3, 4);
         renderCtx.drawImage(image, 1, 2, 3, 4, 5, 6, 7, 8);
 
-        expect(() => (renderCtx as any).createImageData()).toThrow('arguments is zero');
+        expect(() => (renderCtx as any).createImageData()).toThrow(expect.objectContaining({ code: 1022 }));
         expect((renderCtx as any).createImageData(3, 4)).toBeTruthy();
         expect((renderCtx as any).createImageData({ width: 2, height: 2 })).toBeTruthy();
         expect((renderCtx as any).createImageData(3, 4, { colorSpace: 'srgb' })).toBeTruthy();

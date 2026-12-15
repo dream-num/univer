@@ -16,7 +16,7 @@
 
 import type { IDocumentData, IDocumentStyle, ISectionBreak, Nullable } from '@univerjs/core';
 import type { DocumentViewModel, IDocumentSkeletonPage } from '@univerjs/engine-render';
-import { BooleanNumber, resolveSectionHeaderFooterReferences } from '@univerjs/core';
+import { BooleanNumber, resolveSectionHeaderFooterReferences, UniverError, UniverErrorCode } from '@univerjs/core';
 import { getTopLevelSectionBreaks, HeaderFooterType } from '@univerjs/docs';
 import { DocumentEditArea } from '@univerjs/engine-render';
 
@@ -86,7 +86,7 @@ export function getHeaderFooterTarget(
 
     const isHeader = editArea === DocumentEditArea.HEADER;
     if (!isHeader && editArea !== DocumentEditArea.FOOTER) {
-        throw new Error(`Invalid editArea: ${editArea}`);
+        throw new UniverError(UniverErrorCode.INVALID_TEXT_EDIT, `Invalid editArea: ${editArea}`);
     }
     const variants = isHeader
         ? {

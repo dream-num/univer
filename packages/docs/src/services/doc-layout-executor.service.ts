@@ -46,6 +46,8 @@ import {
     ModernDocumentWidthMode,
     requestImmediateMacroTask,
     toDisposable,
+    UniverError,
+    UniverErrorCode,
     UniverInstanceType,
 } from '@univerjs/core';
 import { getDocsCustomBlockRenderViewport, getDocumentReferenceLayoutResolver, getHeaderFooterReferenceWorkerId, hasDocumentHeaderFooterReferenceLayout, hasDocumentReferenceLayout } from '@univerjs/engine-render';
@@ -465,7 +467,7 @@ export class DocLayoutExecutorService extends Disposable {
 
     register(executor: IDocLayoutExecutor): IDisposable {
         if (this._executor != null) {
-            throw new Error('A document layout executor is already registered.');
+            throw new UniverError(UniverErrorCode.DUPLICATE_REGISTRATION, 'A document layout executor is already registered.');
         }
 
         this._executor = executor;
@@ -949,7 +951,7 @@ export class DocLayoutExecutorService extends Disposable {
     private _getRequiredModel(unitId: string): DocumentDataModel {
         const dataModel = this._getEligibleModel(unitId);
         if (dataModel == null) {
-            throw new Error(`Eligible document model not found for Worker layout: "${unitId}".`);
+            throw new UniverError(UniverErrorCode.LAYOUT_WORKER, `Eligible document model not found for Worker layout: "${unitId}".`);
         }
         return dataModel;
     }
@@ -1011,7 +1013,7 @@ export class DocLayoutExecutorService extends Disposable {
 
     private _requireExecutor(): IDocLayoutExecutor {
         if (this._executor == null) {
-            throw new Error('No document layout executor is registered.');
+            throw new UniverError(UniverErrorCode.LAYOUT_WORKER, 'No document layout executor is registered.');
         }
         return this._executor;
     }

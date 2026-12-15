@@ -15,6 +15,7 @@
  */
 
 import type { IUnitRange } from '@univerjs/core';
+import { createUniverError, UniverErrorCode } from '@univerjs/core';
 import type { CalcNodeIndex, DepList, ExternalNodeId, ICalcNodeRef, IDecodedCell, IDynamicResolver } from './types';
 
 export function createAddressDependencyResolver(ranges: IUnitRange[]): IDynamicResolver {
@@ -39,7 +40,7 @@ export function createAddressDependencyResolver(ranges: IUnitRange[]): IDynamicR
 
 export function assertCellNodeId(id: ExternalNodeId): asserts id is number {
     if (typeof id !== 'number') {
-        throw new TypeError('CellFormula node id must be a numeric CellId');
+        throw createUniverError(TypeError, UniverErrorCode.FORMULA_CALCULATION, 'CellFormula node id must be a numeric CellId');
     }
 }
 

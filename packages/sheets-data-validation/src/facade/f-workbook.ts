@@ -15,7 +15,7 @@
  */
 
 import type { IDataValidationRule, IRange, Nullable, ObjectMatrix } from '@univerjs/core';
-import { DataValidationStatus } from '@univerjs/core';
+import { DataValidationStatus, UniverError, UniverErrorCode } from '@univerjs/core';
 import {
     getRangesInWorksheet,
     SheetDataValidationModel,
@@ -122,7 +122,7 @@ export class FWorkbookSheetsDataValidationMixin extends FWorkbook implements IFW
         const worksheet = workbook.getSheetBySheetId(sheetId);
 
         if (!worksheet) {
-            throw new Error(`Cannot find worksheet with sheetId: ${sheetId}`);
+            throw new UniverError(UniverErrorCode.WORKSHEET_NOT_FOUND, `Cannot find worksheet with sheetId: ${sheetId}`);
         }
 
         const sheetName = worksheet.getName();

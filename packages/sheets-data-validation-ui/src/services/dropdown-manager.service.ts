@@ -18,7 +18,26 @@ import type { CellValue, DateKit, IDisposable, IExcelDateTimeParts, Nullable, Wo
 import type { ISetRangeValuesCommandParams, ISheetLocation } from '@univerjs/sheets';
 import type { ListValidator } from '@univerjs/sheets-data-validation';
 import type { IDropdownParam, IEditorBridgeServiceVisibleParam } from '@univerjs/sheets-ui';
-import { CellValueType, DataValidationErrorStyle, DataValidationRenderMode, dateKit, DateSystem, Disposable, DisposableCollection, excelDateTimePartsToSerial, excelSerialToDateTimeParts, ICommandService, IConfigService, Inject, Injector, IUniverInstanceService, numfmt, UniverInstanceType } from '@univerjs/core';
+import {
+    CellValueType,
+    DataValidationErrorStyle,
+    DataValidationRenderMode,
+    dateKit,
+    DateSystem,
+    Disposable,
+    excelDateTimePartsToSerial,
+    excelSerialToDateTimeParts,
+    ICommandService,
+    IConfigService,
+    ILogService,
+    Inject,
+    Injector,
+    IUniverInstanceService,
+    numfmt,
+    UniverError,
+    UniverErrorCode,
+    UniverInstanceType,
+} from '@univerjs/core';
 import { DataValidatorDropdownType, DataValidatorRegistryService } from '@univerjs/data-validation';
 import { DeviceInputEventType } from '@univerjs/engine-render';
 import { deserializeListOptions, serializeListOptions, SetRangeValuesCommand, SheetsSelectionsService } from '@univerjs/sheets';
@@ -152,7 +171,7 @@ export class DataValidationDropdownManagerService extends Disposable {
             return;
         }
 
-        const worksheet = subUnitId ? workbook.getSheetBySheetId(subUnitId) : workbook.getActiveSheet();
+        const worksheet = subUnitId ? workbook.getSheetBySheetId(subUnitId) : workbook.getActiveSheet(true);
         if (!worksheet) {
             return;
         }
@@ -187,12 +206,7 @@ export class DataValidationDropdownManagerService extends Disposable {
     showDropdown(param: IDataValidationDropdownParam) {
         const { location } = param;
         const { row, col, unitId, subUnitId, workbook, worksheet } = location;
-        if (this._currentPopup) {
-            this._currentPopup.dispose();
-        };
-
-        this._activeDropdown = param;
-        this._activeDropdown$.next(this._activeDropdown);
+        this.hideDropdown();
 
         const rule = this._sheetDataValidationModel.getRuleByLocation(unitId, subUnitId, row, col);
 
@@ -564,40 +578,41 @@ export class DataValidationDropdownManagerService extends Disposable {
             }
 
             default:
-                throw new Error('[DataValidationDropdownManagerService]: unknown type!');
+                this._injector.get(ILogService).error(new UniverError(
+                    UniverErrorCode.INVALID_VALIDATION,
+                    'The validator requested an unsupported dropdown type.'
+                ));
+                return;
         }
 
-        popupDisposable = this._cellDropdownManagerService.showDropdown({
-            ...dropdownParam,
-            onHide: () => {
-                this._activeDropdown = null;
-                this._activeDropdown$.next(null);
-            },
-        });
-        if (!popupDisposable) {
-            throw new Error('[DataValidationDropdownManagerService]: cannot show dropdown!');
+        try {
+            popupDisposable = this._cellDropdownManagerService.showDropdown({
+                ...dropdownParam,
+                onHide: () => this.hideDropdown(),
+            });
+        } catch (error) {
+            if (!(error instanceof UniverError) || error.code !== UniverErrorCode.RENDERER_NOT_READY) {
+                throw error;
+            }
+            this._injector.get(ILogService).error(error);
+            return;
         }
-
-        const disposableCollection = new DisposableCollection();
-        disposableCollection.add(popupDisposable);
-        disposableCollection.add({
-            dispose: () => {
-                this._activeDropdown?.onHide?.();
-            },
-        });
-
-        this._currentPopup = disposableCollection;
+        this._currentPopup = popupDisposable;
+        this._activeDropdown = param;
+        this._activeDropdown$.next(param);
     }
 
     hideDropdown() {
-        if (!this._activeDropdown) {
+        const active = this._activeDropdown;
+        if (!active) {
             return;
         }
-        this._currentPopup && this._currentPopup.dispose();
+        const popup = this._currentPopup;
         this._currentPopup = null;
-
         this._activeDropdown = null;
+        popup?.dispose();
         this._activeDropdown$.next(null);
+        active.onHide?.();
     }
 
     showDataValidationDropdown(unitId: string, subUnitId: string, row: number, col: number, onHide?: () => void) {

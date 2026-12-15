@@ -17,7 +17,7 @@
 import type { CellValue, IDataValidationRule, IDataValidationRuleBase, IStyleData, Nullable, Workbook, Worksheet } from '@univerjs/core';
 import type { CellValueType } from '@univerjs/protocol';
 import type { ISheetLocationBase } from '@univerjs/sheets';
-import { DataValidationOperator, Inject, Injector, LocaleService } from '@univerjs/core';
+import { DataValidationOperator, Inject, Injector, LocaleService, UniverError, UniverErrorCode } from '@univerjs/core';
 import type { LocaleKey } from '../locale/types';
 import type { IBaseDataValidationWidget } from './base-widget';
 import { OperatorErrorTitleMap, OperatorTitleMap } from '../types/const/operator-text-map';
@@ -279,7 +279,7 @@ export abstract class BaseDataValidator {
             case DataValidationOperator.NOT_EQUAL:
                 return this.validatorIsNotEqual(transformedCell, formulaInfo, rule);
             default:
-                throw new Error('Unknown operator.');
+                throw new UniverError(UniverErrorCode.INVALID_VALIDATION, 'Unknown operator.');
         }
     }
 }

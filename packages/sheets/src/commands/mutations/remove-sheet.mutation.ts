@@ -15,11 +15,11 @@
  */
 
 import type { IAccessor, IMutation, Workbook } from '@univerjs/core';
+import { CommandType, IUniverInstanceService, UniverError, UniverErrorCode, UniverInstanceType } from '@univerjs/core';
 import type {
     IInsertSheetMutationParams,
     IRemoveSheetMutationParams,
 } from '../../basics/interfaces/mutation-interface';
-import { CommandType, IUniverInstanceService, UniverInstanceType } from '@univerjs/core';
 import { getSheetMutationTarget } from '../commands/utils/target-util';
 
 /**
@@ -38,7 +38,7 @@ export const RemoveSheetUndoMutationFactory = (
 
     const target = getSheetMutationTarget(univerInstanceService, params);
     if (!target) {
-        throw new Error('[RemoveSheetUndoMutationFactory]: Worksheet is null error!');
+        throw new UniverError(UniverErrorCode.WORKSHEET_NOT_FOUND, '[RemoveSheetUndoMutationFactory]: Worksheet is null error!');
     }
 
     const { workbook, worksheet } = target;

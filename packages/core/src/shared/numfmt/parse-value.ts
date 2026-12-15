@@ -18,6 +18,7 @@
 // See packages/core/src/shared/numfmt/LICENSE.
 
 import type { LocaleData, ParseData } from './types';
+import { UniverError, UniverErrorCode } from '../../common/univer-error';
 import { DateSystem } from '../../types/enum/date-system';
 import { currencyInputCharacters, reCurrencySymbols } from './constants';
 import { defaultLocale, getLocale } from './locale';
@@ -580,7 +581,7 @@ const nextToken = (
                     );
                 }
             } else {
-                throw new Error(`Unknown date token "${token}"`);
+                throw new UniverError(UniverErrorCode.INVALID_NUMBER_FORMAT, `Unknown date token "${token}"`);
             }
         }
         const year = result?.year || 1916;

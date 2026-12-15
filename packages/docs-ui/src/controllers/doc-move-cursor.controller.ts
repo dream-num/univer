@@ -37,6 +37,8 @@ import {
     Inject,
     IUniverInstanceService,
     RANGE_DIRECTION,
+    UniverError,
+    UniverErrorCode,
     UniverInstanceType,
 } from '@univerjs/core';
 import { DocSelectionManagerService, DocSkeletonManagerService } from '@univerjs/docs';
@@ -107,7 +109,7 @@ export class DocMoveCursorController extends Disposable {
                     }
 
                     default: {
-                        throw new Error('Unknown command');
+                        throw new UniverError(UniverErrorCode.COMMAND_UNAVAILABLE, 'Unknown command');
                     }
                 }
             })

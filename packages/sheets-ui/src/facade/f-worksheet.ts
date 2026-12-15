@@ -26,7 +26,7 @@ import type {
 import type { ISelectionStyle } from '@univerjs/sheets';
 import type { IScrollState } from '@univerjs/sheets-ui';
 import type { FRange } from '@univerjs/sheets/facade';
-import { ICommandService, toDisposable } from '@univerjs/core';
+import { ICommandService, toDisposable, UniverError, UniverErrorCode } from '@univerjs/core';
 import { IRenderManagerService, SHEET_VIEWPORT_KEY } from '@univerjs/engine-render';
 import { SetWorksheetRowIsAutoHeightCommand } from '@univerjs/sheets';
 import {
@@ -339,7 +339,7 @@ export class FWorksheetUIMixin extends FWorksheet implements IFWorksheetUIMixin 
         const render = renderManagerService.getRenderUnitById(unitId);
 
         if (!render) {
-            throw new Error(`Render Unit with unitId ${unitId} not found`);
+            throw new UniverError(UniverErrorCode.RENDERER_NOT_READY, `Render Unit with unitId ${unitId} not found`);
         }
 
         render.with(SheetSkeletonManagerService).reCalculate();
@@ -364,7 +364,7 @@ export class FWorksheetUIMixin extends FWorksheet implements IFWorksheetUIMixin 
         markSelectionService.refreshShapes();
 
         if (ids.length === 0) {
-            throw new Error('Failed to highlight current range');
+            throw new UniverError(UniverErrorCode.COMMAND_REJECTED, 'Failed to highlight current range');
         }
         return toDisposable(() => {
             ids.forEach((id) => {
@@ -550,13 +550,13 @@ export class FWorksheetUIMixin extends FWorksheet implements IFWorksheetUIMixin 
         const renderManagerService = this._injector.get(IRenderManagerService);
         const render = renderManagerService.getRenderUnitById(unitId);
         if (!render) {
-            throw new Error(`Render Unit with unitId ${unitId} not found`);
+            throw new UniverError(UniverErrorCode.RENDERER_NOT_READY, `Render Unit with unitId ${unitId} not found`);
         }
 
         const { components } = render;
         const renderComponent = components.get(viewKey);
         if (!renderComponent) {
-            throw new Error('Render component not found');
+            throw new UniverError(UniverErrorCode.RENDERER_NOT_READY, 'Render component not found');
         }
 
         return renderComponent;

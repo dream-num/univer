@@ -14,6 +14,8 @@
  * limitations under the License.
  */
 
+import { UniverError, UniverErrorCode } from '@univerjs/core';
+
 const TINF_OK = 0;
 const TINF_DATA_ERROR = -3;
 
@@ -371,7 +373,7 @@ export default function tinf_uncompress(source: Uint8Array, dest: Uint8Array) {
                 res = TINF_DATA_ERROR;
         }
 
-        if (res !== TINF_OK) throw new Error('Data error');
+        if (res !== TINF_OK) throw new UniverError(UniverErrorCode.LAYOUT_FAILED, 'Data error');
     } while (!bfinal);
 
     if (d.destLen < d.dest.length) {

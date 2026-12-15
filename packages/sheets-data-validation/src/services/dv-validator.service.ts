@@ -15,7 +15,21 @@
  */
 
 import type { IDataValidationRule, IRange, Nullable, ObjectMatrix, Workbook, Worksheet } from '@univerjs/core';
-import { bufferDebounceTime, DataValidationStatus, Disposable, getIntersectRange, Inject, IUniverInstanceService, LifecycleService, LifecycleStages, Range, Tools, UniverInstanceType } from '@univerjs/core';
+import {
+    bufferDebounceTime,
+    DataValidationStatus,
+    Disposable,
+    getIntersectRange,
+    Inject,
+    IUniverInstanceService,
+    LifecycleService,
+    LifecycleStages,
+    Range,
+    Tools,
+    UniverError,
+    UniverErrorCode,
+    UniverInstanceType,
+} from '@univerjs/core';
 import { bufferWhen, filter, skip } from 'rxjs';
 import { SheetDataValidationModel } from '../models/sheet-data-validation-model';
 import { getRangesInWorksheet } from '../utils/range';
@@ -82,7 +96,7 @@ export class SheetsDataValidationValidatorService extends Disposable {
         const unitId = workbook.getUnitId();
         const subUnitId = worksheet.getSheetId();
         if (!Tools.isDefine(row) || !Tools.isDefine(col)) {
-            throw new Error(`row or col is not defined, row: ${row}, col: ${col}`);
+            throw new UniverError(UniverErrorCode.INVALID_RANGE, `row or col is not defined, row: ${row}, col: ${col}`);
         }
 
         let _row = row;
@@ -109,12 +123,12 @@ export class SheetsDataValidationValidatorService extends Disposable {
     async validatorCell(unitId: string, subUnitId: string, row: number, col: number) {
         const workbook = this._univerInstanceService.getUnit<Workbook>(unitId, UniverInstanceType.UNIVER_SHEET);
         if (!workbook) {
-            throw new Error(`cannot find current workbook, unitId: ${unitId}`);
+            throw new UniverError(UniverErrorCode.UNIT_UNAVAILABLE, `cannot find current workbook, unitId: ${unitId}`);
         }
 
         const worksheet = workbook.getSheetBySheetId(subUnitId);
         if (!worksheet) {
-            throw new Error(`cannot find current worksheet, sheetId: ${subUnitId}`);
+            throw new UniverError(UniverErrorCode.WORKSHEET_NOT_FOUND, `cannot find current worksheet, sheetId: ${subUnitId}`);
         }
 
         return this._validatorByCell(workbook, worksheet, row, col);
@@ -127,12 +141,12 @@ export class SheetsDataValidationValidatorService extends Disposable {
 
         const workbook = this._univerInstanceService.getUnit<Workbook>(unitId, UniverInstanceType.UNIVER_SHEET);
         if (!workbook) {
-            throw new Error(`cannot find current workbook, unitId: ${unitId}`);
+            throw new UniverError(UniverErrorCode.UNIT_UNAVAILABLE, `cannot find current workbook, unitId: ${unitId}`);
         }
 
         const worksheet = workbook.getSheetBySheetId(subUnitId);
         if (!worksheet) {
-            throw new Error(`cannot find current worksheet, sheetId: ${subUnitId}`);
+            throw new UniverError(UniverErrorCode.WORKSHEET_NOT_FOUND, `cannot find current worksheet, sheetId: ${subUnitId}`);
         }
 
         const effectiveRanges = getRangesInWorksheet(ranges, worksheet);
@@ -198,12 +212,12 @@ export class SheetsDataValidationValidatorService extends Disposable {
     async validatorWorksheet(unitId: string, subUnitId: string) {
         const workbook = this._univerInstanceService.getUnit<Workbook>(unitId, UniverInstanceType.UNIVER_SHEET);
         if (!workbook) {
-            throw new Error(`cannot find current workbook, unitId: ${unitId}`);
+            throw new UniverError(UniverErrorCode.UNIT_UNAVAILABLE, `cannot find current workbook, unitId: ${unitId}`);
         }
 
         const worksheet = workbook.getSheetBySheetId(subUnitId);
         if (!worksheet) {
-            throw new Error(`cannot find current worksheet, sheetId: ${subUnitId}`);
+            throw new UniverError(UniverErrorCode.WORKSHEET_NOT_FOUND, `cannot find current worksheet, sheetId: ${subUnitId}`);
         }
         const ranges = getRangesInWorksheet(
             this._sheetDataValidationModel.getRules(unitId, subUnitId).flatMap((rule) => rule.ranges),

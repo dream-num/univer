@@ -15,8 +15,9 @@
  */
 
 import type { SubscriptionLike } from 'rxjs';
-import type { IDisposable } from '../common/di';
 import { Subject, Subscription } from 'rxjs';
+import type { IDisposable } from '../common/di';
+import { UniverError, UniverErrorCode } from '../common/univer-error';
 
 type DisposableLike = IDisposable | SubscriptionLike | (() => void);
 
@@ -98,7 +99,7 @@ export class Disposable implements IDisposable {
 
     protected ensureNotDisposed(): void {
         if (this._disposed) {
-            throw new Error('[Disposable]: object is disposed!');
+            throw new UniverError(UniverErrorCode.DISPOSED, '[Disposable]: object is disposed!');
         }
     }
 
@@ -131,7 +132,7 @@ export class RCDisposable extends Disposable {
 
     inc(): void {
         if (this._disposed) {
-            throw new Error('[RCDisposable]: should not ref to a disposed.');
+            throw new UniverError(UniverErrorCode.DISPOSED, '[RCDisposable]: should not ref to a disposed.');
         }
         this._ref += 1;
     }

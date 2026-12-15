@@ -26,6 +26,8 @@ import {
     Injector,
     IUniverInstanceService,
     toDisposable,
+    UniverError,
+    UniverErrorCode,
 } from '@univerjs/core';
 import { RENDER_RAW_FORMULA_KEY } from '@univerjs/engine-render';
 import { BehaviorSubject, combineLatest, debounceTime, Subject, throttleTime } from 'rxjs';
@@ -867,7 +869,7 @@ export class FindReplaceService extends Disposable implements IFindReplaceServic
 
     async replaceAll(): Promise<IReplaceAllResult> {
         if (!this._model) {
-            throw new Error('[FindReplaceService] replaceAll: model is not initialized!');
+            throw new UniverError(UniverErrorCode.SELECTION_REQUIRED, '[FindReplaceService] replaceAll: model is not initialized!');
         }
 
         return this._model.replaceAll();

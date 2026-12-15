@@ -24,6 +24,8 @@ import {
     ICommandService,
     Inject,
     toDisposable,
+    UniverError,
+    UniverErrorCode,
 } from '@univerjs/core';
 import { IRenderManagerService } from '@univerjs/engine-render';
 import { SetWorksheetActiveOperation } from '@univerjs/sheets';
@@ -114,7 +116,7 @@ export class SheetCellDropdownManagerService extends Disposable implements IShee
 
         if (!popupDisposable) {
             tracked.dispose();
-            throw new Error('[SheetCellDropdownManagerService]: cannot show dropdown');
+            throw new UniverError(UniverErrorCode.RENDERER_NOT_READY, '[SheetCellDropdownManagerService]: cannot show dropdown');
         }
 
         disposable.add(popupDisposable);

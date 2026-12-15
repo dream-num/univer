@@ -463,12 +463,20 @@ describe('PluginService', () => {
             }
         }
 
-        expect(() => pluginService.registerPlugin(InvalidTypePlugin)).toThrow(/invalid plugin type/);
-        expect(() => pluginService.registerPlugin(MissingNamePlugin)).toThrow(/no plugin name/);
+        expect(() => pluginService.registerPlugin(InvalidTypePlugin)).toThrow(expect.objectContaining({ code: 1003 }));
+        expect(() => pluginService.registerPlugin(MissingNamePlugin)).toThrow(expect.objectContaining({ code: 1004 }));
 
         pluginService.registerPlugin(DuplicatedPlugin);
-        expect(() => pluginService.registerPlugin(DuplicatedPlugin)).toThrow(/duplicated plugin name/);
-        expect(() => pluginService.registerPlugin(InvalidRootPlugin)).toThrow(/cannot register a plugin with Univer type/);
+        expect(() => pluginService.registerPlugin(DuplicatedPlugin)).toThrow(expect.objectContaining({
+            code: 1001,
+            message: expect.stringContaining('duplicated-plugin'),
+            docsUrl: 'https://docs.univer.ai/errors/1001',
+        }));
+        expect(() => pluginService.registerPlugin(InvalidRootPlugin)).toThrow(expect.objectContaining({
+            code: 1007,
+            message: expect.stringContaining('The dependent is invalid-root-plugin and the dependency is typed-dependency-plugin.'),
+            docsUrl: 'https://docs.univer.ai/errors/1007',
+        }));
 
         univer.dispose();
     });
@@ -562,7 +570,7 @@ describe('PluginService', () => {
         expect(() => univer.registerPlugin(MismatchVersionPlugin)).not.toThrow();
         expect(errorSpy).toHaveBeenCalledWith(
             expect.stringContaining('[PluginService]'),
-            expect.stringContaining('Plugin version mismatch.')
+            expect.stringMatching(/\[U1002\] Plugin version mismatch\.[\s\S]+https:\/\/docs\.univer\.ai\/errors\/1002$/)
         );
         expect(errorSpy).toHaveBeenCalledWith(
             expect.stringContaining('[PluginService]'),

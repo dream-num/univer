@@ -14,9 +14,10 @@
  * limitations under the License.
  */
 
-import type { IDisposable } from '../../common/di';
 import { Subject } from 'rxjs';
+import type { IDisposable } from '../../common/di';
 import { createIdentifier } from '../../common/di';
+import { UniverError, UniverErrorCode } from '../../common/univer-error';
 
 export const IConfirmService = createIdentifier<IConfirmService>('univer.confirm-service');
 export interface IConfirmService<T = unknown> {
@@ -38,7 +39,7 @@ export class TestConfirmService<T> implements IConfirmService<T>, IDisposable {
     }
 
     open(_params: T): IDisposable {
-        throw new Error('This is not implemented in the test service!');
+        throw new UniverError(UniverErrorCode.UNSUPPORTED_OPERATION, 'This is not implemented in the test service!');
     }
 
     confirm(_params: T): Promise<boolean> {
@@ -46,6 +47,6 @@ export class TestConfirmService<T> implements IConfirmService<T>, IDisposable {
     }
 
     close(_id: string): IDisposable {
-        throw new Error('This is not implemented in the test service!');
+        throw new UniverError(UniverErrorCode.UNSUPPORTED_OPERATION, 'This is not implemented in the test service!');
     }
 }

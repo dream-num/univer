@@ -16,10 +16,10 @@
 
 import type { ICommandInfo, Injector } from '@univerjs/core';
 import type { ISetSheetsFilterCriteriaCommandParams } from '@univerjs/sheets-filter';
-import type { ISheetsRangeFilterClearedEventParams, ISheetsRangeFilteredEventParams } from './f-event';
-import { ICommandService } from '@univerjs/core';
+import { CanceledError, ICommandService } from '@univerjs/core';
 import { FUniver } from '@univerjs/core/facade';
 import { ClearSheetsFilterCriteriaCommand, SetSheetsFilterCriteriaCommand } from '@univerjs/sheets-filter';
+import type { ISheetsRangeFilterClearedEventParams, ISheetsRangeFilteredEventParams } from './f-event';
 
 export class FUniverSheetsFilterMixin extends FUniver {
     /**
@@ -87,7 +87,7 @@ export class FUniverSheetsFilterMixin extends FUniver {
 
         this.fireEvent(this.Event.SheetBeforeRangeFilter, eventParams);
         if (eventParams.cancel) {
-            throw new Error('SetSheetsFilterCriteriaCommand canceled.');
+            throw new CanceledError();
         }
     }
 
@@ -115,7 +115,7 @@ export class FUniverSheetsFilterMixin extends FUniver {
 
         this.fireEvent(this.Event.SheetBeforeRangeFilterClear, eventParams);
         if (eventParams.cancel) {
-            throw new Error('SetSheetsFilterCriteriaCommand canceled.');
+            throw new CanceledError();
         }
     }
 

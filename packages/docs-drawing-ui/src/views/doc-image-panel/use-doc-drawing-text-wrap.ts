@@ -15,13 +15,14 @@
  */
 
 import type { DocumentDataModel, ICommandInfo, IDrawingParam, Nullable } from '@univerjs/core';
-import type { IDocDrawingTextWrapProps } from './DocDrawingTextWrap';
 import {
     BooleanNumber,
     ICommandService,
     IUniverInstanceService,
     LocaleService,
     PositionedObjectLayoutType,
+    UniverError,
+    UniverErrorCode,
     UniverInstanceType,
     WrapTextType,
 } from '@univerjs/core';
@@ -30,6 +31,7 @@ import { TextWrappingStyle, UpdateDocDrawingWrappingStyleCommand } from '@univer
 import { IDrawingManagerService } from '@univerjs/drawing';
 import { useDependency } from '@univerjs/ui';
 import { useEffect, useState } from 'react';
+import type { IDocDrawingTextWrapProps } from './DocDrawingTextWrap';
 import {
     UpdateDocDrawingDistanceCommand,
     UpdateDocDrawingWrapTextCommand,
@@ -229,7 +231,7 @@ export function useDocDrawingTextWrap(props: IDocDrawingTextWrapProps) {
                         setWrappingStyle(TextWrappingStyle.WRAP_TOP_AND_BOTTOM);
                         break;
                     default:
-                        throw new Error(`Unsupported layout type: ${layoutType}`);
+                        throw new UniverError(UniverErrorCode.LAYOUT_FAILED, `Unsupported layout type: ${layoutType}`);
                 }
             }
         }

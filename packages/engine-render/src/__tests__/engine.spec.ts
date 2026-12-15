@@ -929,7 +929,8 @@ describe('engine scene viewport extra', () => {
         });
         expect(onError).toHaveBeenCalledWith(
             expect.objectContaining({
-                message: '[Engine]: cannot subscribe to rect changes when container is not set!',
+                code: 4010,
+                detail: '[Engine]: cannot subscribe to rect changes when container is not set!',
             })
         );
     });

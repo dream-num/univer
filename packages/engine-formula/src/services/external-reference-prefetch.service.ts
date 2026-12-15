@@ -15,7 +15,7 @@
  */
 
 import type { IUnitRange } from '@univerjs/core';
-import { Disposable, Inject } from '@univerjs/core';
+import { Disposable, Inject, UniverError, UniverErrorCode } from '@univerjs/core';
 import type { IFormulaDatasetConfig } from '../basics/common';
 import type { IFormulaReferenceDataRequest, IFormulaReferenceDataResponse } from './formula-reference-data.service';
 import { ExternalReferenceOverlayModel } from '../models/external-reference-overlay.model';
@@ -191,8 +191,18 @@ function validateLimits(requests: IFormulaReferenceDataRequest[], limits: IExter
             if (item.range) cells += (item.range.endRow - item.range.startRow + 1) * (item.range.endColumn - item.range.startColumn + 1);
         }
     }
-    if (cells > limits.maxCells) throw new Error('External formula prefetch cell limit exceeded');
-    if (JSON.stringify(requests).length > limits.maxBytes) throw new Error('External formula prefetch byte limit exceeded');
+    if (cells > limits.maxCells) {
+        throw new UniverError(
+            UniverErrorCode.FORMULA_REFERENCE,
+            'External formula prefetch cell limit exceeded'
+        );
+    }
+    if (JSON.stringify(requests).length > limits.maxBytes) {
+        throw new UniverError(
+            UniverErrorCode.FORMULA_REFERENCE,
+            'External formula prefetch byte limit exceeded'
+        );
+    }
 }
 
 function requestKey(request: IFormulaReferenceDataRequest): string {

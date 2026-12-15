@@ -42,6 +42,8 @@ import {
     toDisposable,
     Tools,
     UndoCommand,
+    UniverError,
+    UniverErrorCode,
     UniverInstanceType,
 } from '@univerjs/core';
 import { FBaseInitialable } from '@univerjs/core/facade';
@@ -276,7 +278,7 @@ export class FWorkbook extends FBaseInitialable {
 
         const worksheet = this._workbook.getActiveSheet();
         if (!worksheet) {
-            throw new Error('No active sheet found');
+            throw new UniverError(UniverErrorCode.WORKSHEET_NOT_FOUND, 'No active sheet found');
         }
 
         return this._injector.createInstance(FWorksheet, this, this._workbook, worksheet);
@@ -408,7 +410,7 @@ export class FWorkbook extends FBaseInitialable {
 
         const worksheet = this._workbook.getActiveSheet();
         if (!worksheet) {
-            throw new Error('No active sheet found');
+            throw new UniverError(UniverErrorCode.WORKSHEET_NOT_FOUND, 'No active sheet found');
         }
 
         return this._injector.createInstance(FWorksheet, this, this._workbook, worksheet);
@@ -604,7 +606,7 @@ export class FWorkbook extends FBaseInitialable {
 
         const worksheet = sheetId ? this._workbook.getSheetBySheetId(sheetId) : this._workbook.getActiveSheet(true);
         if (!worksheet) {
-            throw new Error('No active sheet found');
+            throw new UniverError(UniverErrorCode.WORKSHEET_NOT_FOUND, 'No active sheet found');
         }
 
         // if the range is not in the current sheet, set the active sheet to the range's sheet

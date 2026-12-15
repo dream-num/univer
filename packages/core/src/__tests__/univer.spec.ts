@@ -200,7 +200,10 @@ describe('Univer', () => {
 
         try {
             expect(() => univer.createUnit(UniverInstanceType.UNIVER_SLIDE, { id: 'slide-1' }))
-                .toThrow(`[Univer]: No constructor registered for unit type ${UniverInstanceType.UNIVER_SLIDE}.`);
+                .toThrow(expect.objectContaining({
+                    code: 1005,
+                    message: expect.stringContaining(`No constructor registered for unit type ${UniverInstanceType.UNIVER_SLIDE}`),
+                }));
         } finally {
             univer.dispose();
         }

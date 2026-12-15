@@ -14,9 +14,10 @@
  * limitations under the License.
  */
 
+import { Subject } from 'rxjs';
 import type { UniverInstanceType } from '../../common/unit';
 import type { IResourceHook, IResourceManagerService, IResourceName, IResources } from './type';
-import { Subject } from 'rxjs';
+import { UniverError, UniverErrorCode } from '../../common/univer-error';
 import { Disposable, toDisposable } from '../../shared/lifecycle';
 import { ILogService } from '../log/log.service';
 
@@ -73,7 +74,7 @@ export class ResourceManagerService extends Disposable implements IResourceManag
     public registerPluginResource<T = unknown>(hook: IResourceHook<T>) {
         const resourceName = hook.pluginName;
         if (this._resourceMap.has(resourceName)) {
-            throw new Error(`the pluginName is registered {${resourceName}}`);
+            throw new UniverError(UniverErrorCode.DUPLICATE_REGISTRATION, `the pluginName is registered {${resourceName}}`);
         }
         this._resourceMap.set(resourceName, hook);
         this._register$.next(hook);

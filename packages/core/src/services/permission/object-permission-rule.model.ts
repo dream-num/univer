@@ -15,9 +15,10 @@
  */
 
 import type { UnitObject } from '@univerjs/protocol';
+import { Subject } from 'rxjs';
 import type { UniverInstanceType } from '../../common/unit';
 import type { IResourceManagerService, IResourceName } from '../resource-manager/type';
-import { Subject } from 'rxjs';
+import { UniverError, UniverErrorCode } from '../../common/univer-error';
 import { Disposable } from '../../shared/lifecycle';
 import { Tools } from '../../shared/tools';
 
@@ -55,7 +56,7 @@ export abstract class ObjectPermissionRuleModel<T extends IObjectPermissionRule 
                 const rules: unknown = JSON.parse(json);
                 if (!Array.isArray(rules) || rules.some((rule) => !rule || typeof rule.objectId !== 'string' ||
                     typeof rule.permissionId !== 'string' || !rule.permissionId || !this._objectTypes.includes(rule.objectType))) {
-                    throw new Error('Invalid object permission resource.');
+                    throw new UniverError(UniverErrorCode.INVALID_PERMISSION, 'Invalid object permission resource.');
                 }
                 return rules;
             },

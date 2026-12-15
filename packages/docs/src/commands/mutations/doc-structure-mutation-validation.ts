@@ -35,6 +35,8 @@ import {
     TextX,
     TextXActionType,
     Tools,
+    UniverError,
+    UniverErrorCode,
     validateDocBodyStructure,
     validateDocumentStructure,
 } from '@univerjs/core';
@@ -248,7 +250,7 @@ function assertValidDocBodyStructure(documentDataModel: DocumentDataModel, segme
 
     const detail = newIssues.map((issue) => `${issue.code}${issue.index == null ? '' : `@${issue.index}`}`).join(', ');
     const segmentLabel = segmentId ? `${segmentType} ${segmentId}` : segmentType;
-    throw new Error(`[DocStructure] ${segmentLabel}: ${detail}`);
+    throw new UniverError(UniverErrorCode.INVALID_SNAPSHOT, `[DocStructure] ${segmentLabel}: ${detail}`);
 }
 
 function getLockedSdtContent(body: IDocumentBody, range: ICustomRange): string {
@@ -416,7 +418,10 @@ export function validateDocStructureMutation(
     if (changesFootnoteStructure) {
         const issues = validateDocumentStructure(documentDataModel.getSnapshot());
         if (issues.length > 0) {
-            throw new Error(`[DocStructure] ${issues.map((issue) => `${issue.code}@${issue.index ?? issue.segmentId ?? ''}`).join(', ')}`);
+            throw new UniverError(
+                UniverErrorCode.INVALID_SNAPSHOT,
+                `[DocStructure] ${issues.map((issue) => `${issue.code}@${issue.index ?? issue.segmentId ?? ''}`).join(', ')}`
+            );
         }
     } else if (!preservesStructure && !isHistoryReplay) {
         assertValidDocBodyStructure(documentDataModel, segmentId, undoActions);

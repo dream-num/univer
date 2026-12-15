@@ -15,6 +15,7 @@
  */
 
 import type { ICellOverGridPosition } from '@univerjs/sheets';
+import { UniverError, UniverErrorCode } from '@univerjs/core';
 import type { ISetDrawingApplyMutationParams } from '../commands/mutations/set-drawing-apply.mutation';
 
 /** Map an anchor marker through a row/column insertion or deletion. */
@@ -28,7 +29,7 @@ export function transformSheetDrawingReference(
         || !Number.isInteger(start) || !Number.isInteger(end) || start < 0 || end < start
         || !Number.isInteger(limit) || limit <= 0 || !Number.isFinite(boundaryOffset) || boundaryOffset < 0
         || !Number.isInteger(marker[axis]) || marker[axis] < 0 || !Number.isFinite(marker[offset])) {
-        throw new Error('Invalid drawing reference change.');
+        throw new UniverError(UniverErrorCode.INVALID_DRAWING, 'Invalid drawing reference change.');
     }
     const result = { ...marker };
     const count = end - start + 1;

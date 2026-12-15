@@ -15,7 +15,7 @@
  */
 
 import type { ThemeService } from '@univerjs/core';
-import { ColorKit } from '@univerjs/core';
+import { ColorKit, UniverError, UniverErrorCode } from '@univerjs/core';
 
 interface IThemeColorWithAlpha {
     color: string;
@@ -27,7 +27,7 @@ export function getHighlightBackgroundColor(themeService: ThemeService, index: n
     const token = themeService.getColorFromTheme<IThemeColorWithAlpha | undefined>(tokenPath);
 
     if (token == null || typeof token.color !== 'string' || typeof token.alpha !== 'number') {
-        throw new Error(`Theme token ${tokenPath} is required.`);
+        throw new UniverError(UniverErrorCode.INVALID_STYLE, `Theme token ${tokenPath} is required.`);
     }
 
     const color = themeService.getColorFromTheme<string | undefined>(token.color) ?? token.color;

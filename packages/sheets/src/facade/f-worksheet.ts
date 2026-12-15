@@ -41,6 +41,7 @@ import type { LocaleKey } from '@univerjs/sheets/locale/types';
 import {
     BooleanNumber,
     covertCellValue,
+    createUniverError,
     Direction,
     generateIntervalsByPoints,
     ICommandService,
@@ -50,6 +51,8 @@ import {
     LocaleService,
     ObjectMatrix,
     RANGE_TYPE,
+    UniverError,
+    UniverErrorCode,
     WorksheetHiddenState,
     WrapStrategy,
 } from '@univerjs/core';
@@ -102,12 +105,18 @@ import { covertToColRange, covertToRowRange } from './utils';
 
 function assertValidRowInsertion(methodName: string, rowIndex: number, rowCount: number, howMany: number): void {
     if (!Number.isInteger(howMany) || howMany <= 0) {
-        throw new RangeError(`${methodName}(): row count ${howMany} must be a positive integer.`);
+        throw createUniverError(
+            RangeError,
+            UniverErrorCode.INVALID_RANGE,
+            `${methodName}(): row count ${howMany} must be a positive integer.`
+        );
     }
 
     const lastRowIndex = rowCount - 1;
     if (!Number.isInteger(rowIndex) || rowIndex < 0 || rowIndex > lastRowIndex) {
-        throw new RangeError(
+        throw createUniverError(
+            RangeError,
+            UniverErrorCode.INVALID_RANGE,
             `${methodName}(): row index ${rowIndex} is out of bounds. ` +
             `The worksheet has ${rowCount} rows; expected an integer from 0 to ${lastRowIndex}. ` +
             `To insert ${howMany} row(s) at the bottom, use insertRowsAfter(${lastRowIndex}, ${howMany}). ` +
@@ -491,7 +500,7 @@ export class FWorksheet extends FBaseInitialable {
 
             const rangeSheet = sheetName ? this._workbook.getSheetBySheetName(sheetName) : this._worksheet;
             if (!rangeSheet) {
-                throw new Error('Range not found');
+                throw new UniverError(UniverErrorCode.INVALID_RANGE, 'Range not found');
             }
             sheet = rangeSheet;
 
@@ -519,7 +528,7 @@ export class FWorksheet extends FBaseInitialable {
                 sheetId: this._worksheet.getSheetId(),
             };
         } else {
-            throw new Error('Invalid range specification');
+            throw new UniverError(UniverErrorCode.INVALID_RANGE, 'Invalid range specification');
         }
 
         return this._injector.createInstance(FRange, this._workbook, sheet, range);
@@ -1883,7 +1892,7 @@ export class FWorksheet extends FBaseInitialable {
         const { unitId, sheetId } = range.getRange();
 
         if (unitId !== this._workbook.getUnitId() || sheetId !== this._worksheet.getSheetId()) {
-            throw new Error('Specified range must be part of the sheet.');
+            throw new UniverError(UniverErrorCode.INVALID_RANGE, 'Specified range must be part of the sheet.');
         }
 
         this._fWorkbook.setActiveRange(range);
@@ -2358,7 +2367,11 @@ export class FWorksheet extends FBaseInitialable {
             return this.showSheet();
         }
         if (hidden !== WorksheetHiddenState.HIDDEN && hidden !== WorksheetHiddenState.VERY_HIDDEN) {
-            throw new RangeError(`Unsupported worksheet hidden state: ${String(hidden)}`);
+            throw createUniverError(
+                RangeError,
+                UniverErrorCode.SHEET_VISIBILITY,
+                `Unsupported worksheet hidden state: ${String(hidden)}`
+            );
         }
         if (this._worksheet.getHiddenState() === hidden) {
             return this;
@@ -2366,7 +2379,7 @@ export class FWorksheet extends FBaseInitialable {
         if (this._worksheet.getHiddenState() === WorksheetHiddenState.VISIBLE) {
             const visibleSheets = this._workbook.getSheets().filter((sheet) => !sheet.isSheetHidden());
             if (visibleSheets.length <= 1) {
-                throw new Error('Cannot hide the only visible sheet');
+                throw new UniverError(UniverErrorCode.SHEET_VISIBILITY, 'Cannot hide the only visible sheet');
             }
         }
 
@@ -2399,7 +2412,10 @@ export class FWorksheet extends FBaseInitialable {
             name,
         });
         if (!renamed && this.getSheetName().toLowerCase() !== name.toLowerCase() && this._workbook.checkSheetName(name)) {
-            throw new Error(this._injector.get(LocaleService).t<LocaleKey>('sheets.definedName.nameSheetConflict'));
+            throw new UniverError(
+                UniverErrorCode.DEFINED_NAME_INVALID,
+                this._injector.get(LocaleService).t<LocaleKey>('sheets.definedName.nameSheetConflict')
+            );
         }
 
         return this;

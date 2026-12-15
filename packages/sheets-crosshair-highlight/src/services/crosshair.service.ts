@@ -15,7 +15,7 @@
  */
 
 import type { Observable } from 'rxjs';
-import { ColorKit, Disposable, Inject, ThemeService } from '@univerjs/core';
+import { ColorKit, Disposable, Inject, ThemeService, UniverError, UniverErrorCode } from '@univerjs/core';
 import { BehaviorSubject, combineLatest, map } from 'rxjs';
 
 export const CROSSHAIR_HIGHLIGHT_COLOR_THEME_PATHS = Array.from({ length: 16 }, (_, index) => `highlight.background.${index + 1}`);
@@ -30,7 +30,7 @@ export function resolveCrosshairHighlightColor(themeService: ThemeService, token
     const token = themeService.getColorFromTheme<IThemeColorWithAlpha | undefined>(tokenPath);
 
     if (token == null || typeof token.color !== 'string' || typeof token.alpha !== 'number') {
-        throw new Error(`Theme token ${tokenPath} is required.`);
+        throw new UniverError(UniverErrorCode.INVALID_STYLE, `Theme token ${tokenPath} is required.`);
     }
 
     const color = themeService.getColorFromTheme<string | undefined>(token.color) ?? token.color;

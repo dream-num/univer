@@ -21,6 +21,7 @@ import type { UnitModel } from '../../common/unit';
 import type { Nullable } from '../../shared/types';
 import { createIdentifier, Inject, Injector } from '../../common/di';
 import { UniverInstanceType } from '../../common/unit';
+import { UniverError, UniverErrorCode } from '../../common/univer-error';
 import { DocumentDataModel } from '../../docs/data-model/document-data-model';
 import { Disposable } from '../../shared/lifecycle';
 import { Workbook } from '../../sheets/workbook';
@@ -190,7 +191,9 @@ export class UniverInstanceService extends Disposable implements IUniverInstance
 
     setCurrentUnitForType(unitId: string): void {
         const result = this._getUnitById(unitId);
-        if (!result) throw new Error(`[UniverInstanceService]: no document with unitId ${unitId}!`);
+        if (!result) {
+            throw new UniverError(UniverErrorCode.UNIT_NOT_FOUND, unitId);
+        }
         if (this._currentUnits.get(result[1]) === result[0]) {
             return;
         }
@@ -223,7 +226,7 @@ export class UniverInstanceService extends Disposable implements IUniverInstance
         const units = this._unitsByType.get(type)!;
         const newUnitId = unit.getUnitId();
         if (units.findIndex((u) => u.getUnitId() === newUnitId) !== -1) {
-            throw new Error(`[UniverInstanceService]: cannot create a unit with the same unit id: ${newUnitId}.`);
+            throw new UniverError(UniverErrorCode.DUPLICATE_UNIT_ID, newUnitId);
         }
 
         units.push(unit);

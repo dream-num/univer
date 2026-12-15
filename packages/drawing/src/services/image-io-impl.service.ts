@@ -16,7 +16,7 @@
 
 import type { IImageIoService, IImageIoServiceParam, Nullable } from '@univerjs/core';
 import type { Observable } from 'rxjs';
-import { generateRandomId, ImageSourceType, ImageUploadStatusType } from '@univerjs/core';
+import { generateRandomId, ImageSourceType, ImageUploadStatusType, UniverError, UniverErrorCode } from '@univerjs/core';
 import { Subject } from 'rxjs';
 import { DRAWING_IMAGE_ALLOW_IMAGE_LIST, getDrawingImageAllowSize } from '../basics/config';
 
@@ -62,12 +62,12 @@ export class ImageIoService implements IImageIoService {
     async saveImage(imageFile: File): Promise<Nullable<IImageIoServiceParam>> {
         return new Promise((resolve, reject) => {
             if (!DRAWING_IMAGE_ALLOW_IMAGE_LIST.includes(imageFile.type)) {
-                reject(new Error(ImageUploadStatusType.ERROR_IMAGE_TYPE));
+                reject(new UniverError(UniverErrorCode.INVALID_IMAGE, ImageUploadStatusType.ERROR_IMAGE_TYPE));
                 this._decreaseWaiting();
                 return;
             }
             if (imageFile.size > getDrawingImageAllowSize()) {
-                reject(new Error(ImageUploadStatusType.ERROR_EXCEED_SIZE));
+                reject(new UniverError(UniverErrorCode.INVALID_IMAGE, ImageUploadStatusType.ERROR_EXCEED_SIZE));
                 this._decreaseWaiting();
                 return;
             }
@@ -77,7 +77,7 @@ export class ImageIoService implements IImageIoService {
             reader.onload = (evt) => {
                 const replaceSrc = evt.target?.result as string;
                 if (replaceSrc == null) {
-                    reject(new Error(ImageUploadStatusType.ERROR_IMAGE));
+                    reject(new UniverError(UniverErrorCode.INVALID_IMAGE, ImageUploadStatusType.ERROR_IMAGE));
                     this._decreaseWaiting();
                     return;
                 }

@@ -32,6 +32,8 @@ import {
     PresetListType,
     resolveDocumentParagraphBullet,
     Tools,
+    UniverError,
+    UniverErrorCode,
 } from '@univerjs/core';
 import { parseDataStreamToTree } from '@univerjs/engine-render';
 import type { DocHtmlExportService } from './doc-html-export.service';
@@ -417,7 +419,7 @@ function processNode(node: DataStreamTreeNode, doc: IDocumentData, result: IHtml
         }
 
         default: {
-            throw new Error(`Unknown node type: ${node.nodeType}`);
+            throw new UniverError(UniverErrorCode.INVALID_SNAPSHOT, `Unknown node type: ${node.nodeType}`);
         }
     }
 }
@@ -723,7 +725,7 @@ export class UDMToHtmlService {
 
     convert(docList: IDocumentData[]): string {
         if (docList.length === 0) {
-            throw new Error('The bodyList length at least to be 1');
+            throw new UniverError(UniverErrorCode.INVALID_SNAPSHOT, 'The bodyList length at least to be 1');
         }
 
         let html = '';

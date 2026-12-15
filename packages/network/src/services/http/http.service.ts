@@ -16,13 +16,13 @@
 
 import type { IDisposable, Nullable } from '@univerjs/core';
 import type { Observable } from 'rxjs';
+import { Disposable, remove, toDisposable, UniverError, UniverErrorCode } from '@univerjs/core';
+import { firstValueFrom, of } from 'rxjs';
+import { concatMap } from 'rxjs/operators';
 import type { HTTPResponseType } from './http';
 import type { HTTPHandlerFn, HTTPInterceptorFn, RequestPipe } from './interceptor';
 import type { HTTPRequestMethod } from './request';
 import type { HTTPEvent, HTTPResponse } from './response';
-import { Disposable, remove, toDisposable } from '@univerjs/core';
-import { firstValueFrom, of } from 'rxjs';
-import { concatMap } from 'rxjs/operators';
 import { HTTPHeaders } from './headers';
 import { IHTTPImplementation } from './implementations/implementation';
 import { HTTPParams } from './params';
@@ -89,7 +89,10 @@ export class HTTPService extends Disposable {
      */
     registerHTTPInterceptor(interceptor: IHTTPInterceptor): IDisposable {
         if (this._interceptors.indexOf(interceptor) !== -1) {
-            throw new Error('[HTTPService]: The interceptor has already been registered!');
+            throw new UniverError(
+                UniverErrorCode.DUPLICATE_REGISTRATION,
+                '[HTTPService]: The interceptor has already been registered!'
+            );
         }
 
         this._interceptors.push(interceptor);

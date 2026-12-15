@@ -15,7 +15,7 @@
  */
 
 import type { IDisposable } from '@univerjs/core';
-import { IConfigService, Inject, Injector, merge, Plugin } from '@univerjs/core';
+import { IConfigService, Inject, Injector, merge, Plugin, UniverError, UniverErrorCode } from '@univerjs/core';
 import { ComponentManager } from '@univerjs/ui';
 import type { IUniverWebComponentAdapterConfig } from './config/config';
 import pkg from '../package.json';
@@ -56,7 +56,7 @@ export class UniverWebComponentAdapterPlugin extends Plugin {
         const wrappers = new WeakMap<CustomElementConstructor, Map<string, ReturnType<typeof wrap>>>();
         this._componentManager.setHandler('web-component', (component: CustomElementConstructor, name) => {
             if (!name) {
-                throw new Error('A web component must have a name.');
+                throw new UniverError(UniverErrorCode.PLUGIN_OPTION_REQUIRED, 'A web component must have a name.');
             }
 
             let byName = wrappers.get(component);

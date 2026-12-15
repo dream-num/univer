@@ -16,10 +16,25 @@
 
 import type { IResolvedSectionHeaderFooterReference, ISectionBreak, ISectionColumnProperties, SectionHeaderFooterKind, SectionHeaderFooterVariant } from '@univerjs/core';
 import type { IEffectiveSectionPageSetup, IHeaderFooterProps } from '@univerjs/docs';
+import {
+    ColumnSeparatorType,
+    createUniverError,
+    DocumentFlavor,
+    generateRandomId,
+    getSectionHeaderFooterReferenceKey,
+    ICommandService,
+    IPermissionService,
+    PageOrientType,
+    resolveSectionHeaderFooterReference,
+    SectionType,
+    Tools,
+    UniverError,
+    UniverErrorBase,
+    UniverErrorCode,
+} from '@univerjs/core';
+import { CreateHeaderFooterCommand, createSectionColumnProperties, DeleteDocumentSectionBreakCommand, getDocumentSectionPermissionObjectId, getEffectiveSectionPageSetup, getSectionContentWidth, getTopLevelSectionBreaks, HeaderFooterType, SetSectionHeaderFooterLinkCommand, UpdateDocumentSectionCommand } from '@univerjs/docs';
 import type { FDocument } from './f-document';
 import type { IFDocumentTextRange } from './utils';
-import { ColumnSeparatorType, DocumentFlavor, generateRandomId, getSectionHeaderFooterReferenceKey, ICommandService, IPermissionService, PageOrientType, resolveSectionHeaderFooterReference, SectionType, Tools } from '@univerjs/core';
-import { CreateHeaderFooterCommand, createSectionColumnProperties, DeleteDocumentSectionBreakCommand, getDocumentSectionPermissionObjectId, getEffectiveSectionPageSetup, getSectionContentWidth, getTopLevelSectionBreaks, HeaderFooterType, SetSectionHeaderFooterLinkCommand, UpdateDocumentSectionCommand } from '@univerjs/docs';
 import { FDocumentObjectPermission } from './f-document-permission';
 
 export interface IFDocumentSectionColumnOptions {
@@ -54,25 +69,25 @@ export interface IFDocumentSectionDescription {
 function validatePageSetup(pageSetup: FDocumentSectionPageSetup): void {
     const { pageNumberStart, pageSize, pageOrient, marginTop, marginBottom, marginLeft, marginRight } = pageSetup;
     if (pageNumberStart != null && (!Number.isInteger(pageNumberStart) || pageNumberStart < 1)) {
-        throw new RangeError('Section page number start must be a positive integer.');
+        throw createUniverError(RangeError, UniverErrorCode.DOCUMENT_SECTION, 'Section page number start must be a positive integer.');
     }
     if (pageSize && [pageSize.width, pageSize.height]
         .some((size) => size != null && (!Number.isFinite(size) || size <= 0))) {
-        throw new RangeError('Section page size must be finite and positive.');
+        throw createUniverError(RangeError, UniverErrorCode.DOCUMENT_SECTION, 'Section page size must be finite and positive.');
     }
     if (pageOrient != null && !Object.values(PageOrientType).includes(pageOrient)) {
-        throw new RangeError('Invalid section page orientation.');
+        throw createUniverError(RangeError, UniverErrorCode.DOCUMENT_SECTION, 'Invalid section page orientation.');
     }
     if ([marginTop, marginBottom, marginLeft, marginRight]
         .some((margin) => margin != null && (!Number.isFinite(margin) || margin < 0))) {
-        throw new RangeError('Section page margins must be finite and non-negative.');
+        throw createUniverError(RangeError, UniverErrorCode.DOCUMENT_SECTION, 'Section page margins must be finite and non-negative.');
     }
 }
 
 /** Error thrown when a Traditional-only section API is used with another document flavor. */
-export class DocsSectionUnsupportedDocumentFlavorError extends Error {
+export class DocsSectionUnsupportedDocumentFlavorError extends UniverErrorBase {
     constructor() {
-        super('Section column APIs are supported only in traditional documents. Use ColumnGroup APIs for modern documents, or resolve an unspecified document flavor first.');
+        super(UniverErrorCode.DOCUMENT_SECTION, 'Section column APIs are supported only in traditional documents. Use ColumnGroup APIs for modern documents, or resolve an unspecified document flavor first.');
         this.name = 'DocsSectionUnsupportedDocumentFlavorError';
     }
 }
@@ -229,13 +244,17 @@ export class FDocumentSection {
     setColumns(columnCount: number, options: IFDocumentSectionColumnOptions = {}): boolean {
         this._assertTraditionalDocument();
         if (!Number.isInteger(columnCount) || columnCount < 1) {
-            throw new RangeError('Section column count must be a positive integer.');
+            throw createUniverError(RangeError, UniverErrorCode.DOCUMENT_SECTION, 'Section column count must be a positive integer.');
         }
         if (options.widths && options.widths.length !== columnCount) {
-            throw new RangeError('Section column widths must match the column count.');
+            throw createUniverError(RangeError, UniverErrorCode.DOCUMENT_SECTION, 'Section column widths must match the column count.');
         }
         if (options.gap != null && (!Number.isFinite(options.gap) || options.gap < 0)) {
-            throw new RangeError('Section column gap must be finite and non-negative.');
+            throw createUniverError(
+                RangeError,
+                UniverErrorCode.DOCUMENT_SECTION,
+                'Section column gap must be finite and non-negative.'
+            );
         }
 
         const gap = Math.max(0, options.gap ?? 18);
@@ -251,7 +270,7 @@ export class FDocumentSection {
             ? options.separator ? ColumnSeparatorType.BETWEEN_EACH_COLUMN : ColumnSeparatorType.NONE
             : options.separator ?? ColumnSeparatorType.NONE;
         if (!Object.values(ColumnSeparatorType).includes(separator)) {
-            throw new RangeError('Invalid section column separator type.');
+            throw createUniverError(RangeError, UniverErrorCode.DOCUMENT_SECTION, 'Invalid section column separator type.');
         }
 
         return this._update({
@@ -280,17 +299,25 @@ export class FDocumentSection {
     setColumnProperties(columns: ISectionColumnProperties[], separator = ColumnSeparatorType.NONE): boolean {
         this._assertTraditionalDocument();
         if (!Object.values(ColumnSeparatorType).includes(separator)) {
-            throw new RangeError('Invalid section column separator type.');
+            throw createUniverError(RangeError, UniverErrorCode.DOCUMENT_SECTION, 'Invalid section column separator type.');
         }
         if (columns.some(({ width, paddingEnd }) => !Number.isFinite(width) || !Number.isFinite(paddingEnd) || width < 0 || paddingEnd < 0)) {
-            throw new RangeError('Section column widths and padding must be finite and non-negative.');
+            throw createUniverError(
+                RangeError,
+                UniverErrorCode.DOCUMENT_SECTION,
+                'Section column widths and padding must be finite and non-negative.'
+            );
         }
         const contentWidth = getSectionContentWidth(
             this._document.getDocumentDataModel().getSnapshot().documentStyle,
             this._getConfigSnapshot()
         );
         if (columns.reduce((sum, { width, paddingEnd }) => sum + width + paddingEnd, 0) > contentWidth) {
-            throw new RangeError('Section columns exceed the available page content width.');
+            throw createUniverError(
+                RangeError,
+                UniverErrorCode.DOCUMENT_SECTION,
+                'Section columns exceed the available page content width.'
+            );
         }
         return this._update({
             columnProperties: Tools.deepClone(columns),
@@ -327,7 +354,7 @@ export class FDocumentSection {
     setSectionType(sectionType: SectionType): boolean {
         this._assertTraditionalDocument();
         if (!Object.values(SectionType).includes(sectionType)) {
-            throw new RangeError('Invalid section type.');
+            throw createUniverError(RangeError, UniverErrorCode.DOCUMENT_SECTION, 'Invalid section type.');
         }
         return this._update({ sectionType });
     }
@@ -654,7 +681,7 @@ export class FDocumentSection {
                 segmentId,
             });
             if (!success) {
-                throw new Error(`Failed to create section ${kind}.`);
+                throw new UniverError(UniverErrorCode.DOCUMENT_SECTION, `Failed to create section ${kind}.`);
             }
             return segmentId;
         }
@@ -672,7 +699,7 @@ export class FDocumentSection {
             sectionId: this._sectionId,
         });
         if (!success) {
-            throw new Error(`Failed to create section ${kind}.`);
+            throw new UniverError(UniverErrorCode.DOCUMENT_SECTION, `Failed to create section ${kind}.`);
         }
         return segmentId;
     }
@@ -742,7 +769,7 @@ export class FDocumentSection {
         const sectionBreaks = getTopLevelSectionBreaks(this._document.getBody());
         const index = sectionBreaks.findIndex((section) => section.sectionId === this._sectionId);
         if (index < 0) {
-            throw new Error(`Document section with id ${this._sectionId} not found.`);
+            throw new UniverError(UniverErrorCode.STALE_TEXT_HANDLE, `Document section with id ${this._sectionId} not found.`);
         }
         return { index, sectionBreak: sectionBreaks[index] };
     }

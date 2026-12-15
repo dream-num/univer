@@ -17,6 +17,7 @@
 import type { IDocumentBody } from '../../../types/interfaces/i-document-data';
 import type { TextXAction } from './action-types';
 import { MemoryCursor } from '../../../common/memory-cursor';
+import { UniverError, UniverErrorCode } from '../../../common/univer-error';
 import { UpdateDocsAttributeType } from '../../../shared/command-enum';
 import { Tools } from '../../../shared/tools';
 import { TextXActionType } from './action-types';
@@ -64,7 +65,7 @@ function insertApply(
 export function textXApply(doc: IDocumentBody, actions: TextXAction[]): IDocumentBody {
     if (actions.some((action) => action.t !== TextXActionType.RETAIN && action.valueRangeId !== undefined &&
         (typeof action.valueRangeId !== 'string' || !action.valueRangeId))) {
-        throw new Error('Invalid scalar value range identity.');
+        throw new UniverError(UniverErrorCode.INVALID_RECORD, 'Invalid scalar value range identity.');
     }
     const updates = getRangeUpdates(actions);
     if (updates.length) {
@@ -112,7 +113,7 @@ export function textXApply(doc: IDocumentBody, actions: TextXAction[]): IDocumen
                 break;
             }
             default:
-                throw new Error(`Unknown action type for action: ${action}.`);
+                throw new UniverError(UniverErrorCode.INVALID_TEXT_OPERATION, `Unknown action type for action: ${action}.`);
         }
     });
 

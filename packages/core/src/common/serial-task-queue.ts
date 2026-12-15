@@ -14,6 +14,8 @@
  * limitations under the License.
  */
 
+import { UniverError, UniverErrorCode } from './univer-error';
+
 const MAX_PENDING_TASKS = 1000;
 
 /**
@@ -38,7 +40,7 @@ export class SerialTaskQueue {
     async run<T>(task: () => T | PromiseLike<T>): Promise<T> {
         if (this._running) {
             if (this._waiting.length >= MAX_PENDING_TASKS) {
-                throw new Error('Too many pending tasks in queue');
+                throw new UniverError(UniverErrorCode.CAPACITY_EXCEEDED, 'Too many pending tasks in queue');
             }
             await new Promise<void>((resolve) => {
                 this._waiting.push(resolve);

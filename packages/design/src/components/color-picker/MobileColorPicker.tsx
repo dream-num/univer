@@ -68,8 +68,13 @@ export function MobileColorPicker({ format = 'hex', value, onChange }: IMobileCo
                 if (format === 'hex') {
                     color = { hsv: hexToHsv(value), alpha: 1 };
                 } else {
-                    const [r, g, b, alpha] = parseRgba(value);
-                    color = { hsv: rgbToHsv(r, g, b), alpha };
+                    const rgba = parseRgba(value);
+                    if (rgba) {
+                        const [r, g, b, alpha] = rgba;
+                        color = { hsv: rgbToHsv(r, g, b), alpha };
+                    } else {
+                        color = selection.color;
+                    }
                 }
             }
         } catch (error) {

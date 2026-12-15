@@ -40,6 +40,8 @@ import {
     PositionedObjectLayoutType,
     toDisposable,
     Tools,
+    UniverError,
+    UniverErrorCode,
     UniverInstanceType,
 } from '@univerjs/core';
 import { DocSkeletonManagerService } from '@univerjs/docs';
@@ -680,7 +682,7 @@ export class DocDrawingTransformerController extends Disposable {
                                 marginLeft,
                             } as IDocumentSkeletonPage);
                         } else {
-                            throw new Error('header skeleton not found');
+                            throw new UniverError(UniverErrorCode.LAYOUT_FAILED, 'header skeleton not found');
                         }
 
                         break;
@@ -695,7 +697,7 @@ export class DocDrawingTransformerController extends Disposable {
                                 marginLeft,
                             } as IDocumentSkeletonPage);
                         } else {
-                            throw new Error('footer skeleton not found');
+                            throw new UniverError(UniverErrorCode.LAYOUT_FAILED, 'footer skeleton not found');
                         }
 
                         break;

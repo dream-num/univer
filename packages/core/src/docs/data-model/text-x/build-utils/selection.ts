@@ -16,6 +16,7 @@
 
 import type { ITextRange } from '../../../../sheets/typedef';
 import type { IParagraph, IParagraphRange } from '../../../../types/interfaces';
+import { UniverError, UniverErrorCode } from '../../../../common/univer-error';
 import { DataStreamTreeTokenType } from '../../types';
 
 export function makeSelection(startOffset: number, endOffset?: number): ITextRange {
@@ -24,7 +25,10 @@ export function makeSelection(startOffset: number, endOffset?: number): ITextRan
     }
 
     if (endOffset < startOffset) {
-        throw new Error(`Cannot make a doc selection when endOffset ${endOffset} is less than startOffset ${startOffset}.`);
+        throw new UniverError(
+            UniverErrorCode.INVALID_RANGE,
+            `Cannot make a doc selection when endOffset ${endOffset} is less than startOffset ${startOffset}.`
+        );
     }
 
     return { startOffset, endOffset, collapsed: startOffset === endOffset };

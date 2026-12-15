@@ -56,7 +56,7 @@ function emptyStatistics(): IDocumentStatistics {
 
 function throwIfAborted(signal?: AbortSignal): void {
     if (signal?.aborted) {
-        throw new Error('Document statistics calculation aborted');
+        throw new DOMException('Document statistics calculation aborted', 'AbortError');
     }
 }
 

@@ -31,6 +31,8 @@ import {
     numfmt,
     ObjectMatrix,
     skipParseTagNames,
+    UniverError,
+    UniverErrorCode,
 } from '@univerjs/core';
 import { handleStringToStyle, textTrim } from '@univerjs/ui';
 import type {
@@ -105,7 +107,7 @@ export class HtmlToUSMService {
 
     static use(plugin: IPastePlugin) {
         if (this._pluginList.includes(plugin)) {
-            throw new Error(`Univer paste plugin ${plugin.name} already added`);
+            throw new UniverError(UniverErrorCode.DUPLICATE_REGISTRATION, `Univer paste plugin ${plugin.name} already added`);
         }
 
         this._pluginList.push(plugin);

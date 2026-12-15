@@ -15,6 +15,7 @@
  */
 
 import type { IBaseSnapshot, IWorkbookData, UniverInstanceType } from '@univerjs/core';
+import { UniverError, UniverErrorCode } from '@univerjs/core';
 import type { ISnapshotChunkCodec, ISnapshotChunkPayload } from './snapshot-chunk.codec';
 import { SheetRowJsonSnapshotCodec } from './snapshot-chunk.codec';
 
@@ -128,11 +129,11 @@ export class SnapshotChunkReceiver {
 
     begin({ token, codecId, params }: IBeginCreateInstanceParams): boolean {
         if (typeof token !== 'string' || !params?.unitID || !params?.snapshot) {
-            throw new Error('Invalid snapshot session');
+            throw new UniverError(UniverErrorCode.INVALID_SNAPSHOT_CHUNK, 'Invalid snapshot session');
         }
         const codec = this._codecs.get(codecId);
         if (!codec || codec.type !== params.type) {
-            throw new Error(`Unsupported snapshot codec: ${codecId}`);
+            throw new UniverError(UniverErrorCode.INVALID_SNAPSHOT_CHUNK, `Unsupported snapshot codec: ${codecId}`);
         }
         const existingToken = this._units.get(params.unitID);
         if (existingToken) {
@@ -151,10 +152,10 @@ export class SnapshotChunkReceiver {
     put({ token, index, payload }: IPutInstanceChunkParams): boolean {
         const session = this._getSession(token);
         if (!Number.isSafeInteger(index) || index < 0) {
-            throw new Error('Invalid snapshot block index');
+            throw new UniverError(UniverErrorCode.INVALID_SNAPSHOT_CHUNK, 'Invalid snapshot block index');
         }
         if (session.parts.has(index)) {
-            throw new Error('Duplicate snapshot block');
+            throw new UniverError(UniverErrorCode.INVALID_SNAPSHOT_CHUNK, 'Duplicate snapshot block');
         }
         session.codec.applyChunk(session.params.snapshot, payload);
         session.parts.add(index);
@@ -164,11 +165,11 @@ export class SnapshotChunkReceiver {
     commit({ token, parts, makeCurrent }: ICommitCreateInstanceParams): Promise<boolean> {
         const session = this._getSession(token);
         if (!Number.isSafeInteger(parts) || parts < 0 || session.parts.size !== parts) {
-            throw new Error('Missing snapshot blocks');
+            throw new UniverError(UniverErrorCode.INVALID_SNAPSHOT_CHUNK, 'Missing snapshot blocks');
         }
         for (let index = 0; index < parts; index++) {
             if (!session.parts.has(index)) {
-                throw new Error('Missing snapshot blocks');
+                throw new UniverError(UniverErrorCode.INVALID_SNAPSHOT_CHUNK, 'Missing snapshot blocks');
             }
         }
         const params = makeCurrent === false
@@ -212,7 +213,7 @@ export class SnapshotChunkReceiver {
     private _getSession(token: string): IReceiverSession {
         const session = this._sessions.get(token);
         if (!session) {
-            throw new Error('Unknown snapshot session');
+            throw new UniverError(UniverErrorCode.INVALID_SNAPSHOT_CHUNK, 'Unknown snapshot session');
         }
         return session;
     }
@@ -259,7 +260,7 @@ export class SnapshotChunkSender {
         const inFlight = options.inFlight ?? DEFAULT_IN_FLIGHT;
 
         if (!Number.isInteger(inFlight) || inFlight < 1 || inFlight > 8) {
-            throw new Error('Invalid snapshot chunk window configuration');
+            throw new UniverError(UniverErrorCode.INVALID_SNAPSHOT_CHUNK, 'Invalid snapshot chunk window configuration');
         }
 
         this._inFlight = inFlight;
@@ -464,7 +465,10 @@ export class SnapshotChunkSender {
             return;
         }
         if (!this._canSafelyFallbackToLegacy(state)) {
-            const failure = error ?? new Error('Snapshot changed during failed transmission');
+            const failure = error ?? new UniverError(
+                UniverErrorCode.INVALID_SNAPSHOT_CHUNK,
+                'Snapshot changed during failed transmission'
+            );
             this._abortRemote(state);
             this._finish(state, false, failure);
             return;

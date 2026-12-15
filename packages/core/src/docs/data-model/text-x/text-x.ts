@@ -17,6 +17,7 @@
 import type { ITextRange } from '../../../sheets/typedef';
 import type { ICustomRange, IDocumentBody } from '../../../types/interfaces/i-document-data';
 import type { IDeleteAction, IInsertAction, IRetainAction, TextXAction } from './action-types';
+import { UniverError, UniverErrorCode } from '../../../common/univer-error';
 import { UpdateDocsAttributeType } from '../../../shared/command-enum';
 import { Tools } from '../../../shared/tools';
 import { CustomRangeType } from '../../../types/interfaces/i-document-data';
@@ -407,7 +408,10 @@ export class TextX {
                     return [];
                 }
                 if (!action.oldRangeUpdates) {
-                    throw new Error('makeInvertible must capture custom ranges before inversion.');
+                    throw new UniverError(
+                        UniverErrorCode.INVALID_TEXT_OPERATION,
+                        'makeInvertible must capture custom ranges before inversion.'
+                    );
                 }
                 return action.oldRangeUpdates;
             });
@@ -425,7 +429,10 @@ export class TextX {
                 });
             } else if (action.t === TextXActionType.DELETE) {
                 if (action.body == null) {
-                    throw new Error('Can not invert DELETE action without body property, makeInvertible must be called first.');
+                    throw new UniverError(
+                        UniverErrorCode.INVALID_TEXT_OPERATION,
+                        'Can not invert DELETE action without body property, makeInvertible must be called first.'
+                    );
                 }
 
                 if (action.body.paragraphs?.length) {
@@ -442,7 +449,10 @@ export class TextX {
             } else {
                 if (action.body != null) {
                     if (action.oldBody == null) {
-                        throw new Error('Can not invert RETAIN action without oldBody property, makeInvertible must be called first.');
+                        throw new UniverError(
+                            UniverErrorCode.INVALID_TEXT_OPERATION,
+                            'Can not invert RETAIN action without oldBody property, makeInvertible must be called first.'
+                        );
                     }
 
                     invertedActions.push({

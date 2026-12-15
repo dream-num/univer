@@ -14,8 +14,8 @@
  * limitations under the License.
  */
 
-import type { IMultiCommand } from '../command.service';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import type { IMultiCommand } from '../command.service';
 import { Injector } from '../../../common/di';
 import { CustomCommandExecutionError } from '../../../common/error';
 import { ConfigService, IConfigService } from '../../config/config.service';
@@ -153,7 +153,7 @@ describe('Test CommandService', () => {
                         return true;
                     },
                 });
-            }).toThrow(`[CommandRegistry]: command "${commandID}" has been registered before.`);
+            }).toThrow(expect.objectContaining({ code: 2002, message: expect.stringContaining(commandID) }));
         });
 
         it('Should return an disposable to unregister command', async () => {
@@ -168,13 +168,13 @@ describe('Test CommandService', () => {
             expect(commandService.syncExecuteCommand(anotherCommandID)).toBeTruthy();
             disposable.dispose();
 
-            expect(() => {
-                commandService.syncExecuteCommand(anotherCommandID);
-            }).toThrow(`[CommandService]: command "${anotherCommandID}" is not registered.`);
-
-            await expect(commandService.executeCommand(anotherCommandID)).rejects.toThrow(
-                `[CommandService]: command "${anotherCommandID}" is not registered.`
-            );
+            const failure = {
+                code: 2001,
+                message: expect.stringContaining(anotherCommandID),
+                docsUrl: 'https://docs.univer.ai/errors/2001',
+            };
+            expect(() => commandService.syncExecuteCommand(anotherCommandID)).toThrow(expect.objectContaining(failure));
+            await expect(commandService.executeCommand(anotherCommandID)).rejects.toMatchObject(failure);
         });
     });
 
@@ -194,12 +194,12 @@ describe('Test CommandService', () => {
             const beforeListener = () => numbers.push(-1);
             const beforeDisposable = commandService.beforeCommandExecuted(beforeListener);
             expect(() => commandService.beforeCommandExecuted(beforeListener)).toThrow(
-                '[CommandService]: could not add a listener twice.'
+                expect.objectContaining({ code: 2003, docsUrl: 'https://docs.univer.ai/errors/2003' })
             );
             const listener = () => numbers.push(1);
             const disposable = commandService.onCommandExecuted(listener);
             expect(() => commandService.onCommandExecuted(listener)).toThrow(
-                '[CommandService]: could not add a listener twice.'
+                expect.objectContaining({ code: 2003, docsUrl: 'https://docs.univer.ai/errors/2003' })
             );
 
             commandService.syncExecuteCommand(pushValCommandID);
@@ -238,7 +238,8 @@ describe('Test CommandService', () => {
             expect(warn).toHaveBeenCalledTimes(2);
             expect(warn).toHaveBeenCalledWith(
                 '[CommandService]',
-                `command "${pushValCommandID}" skipped because CommandService is disposed.`
+                `[U2006] command "${pushValCommandID}" skipped because CommandService is disposed.\n`
+                + 'https://docs.univer.ai/errors/2006'
             );
         });
 
@@ -262,7 +263,8 @@ describe('Test CommandService', () => {
             expect(listener).not.toHaveBeenCalled();
             expect(warn).toHaveBeenCalledWith(
                 '[CommandService]',
-                `command "${pushValCommandID}" skipped because CommandService is disposed.`
+                `[U2006] command "${pushValCommandID}" skipped because CommandService is disposed.\n`
+                + 'https://docs.univer.ai/errors/2006'
             );
         });
 
@@ -274,7 +276,7 @@ describe('Test CommandService', () => {
             const collabDisposable = commandService.onMutationExecutedForCollab(collab);
 
             expect(() => commandService.onMutationExecutedForCollab(collab)).toThrow(
-                '[CommandService]: could not add a collab mutation listener twice.'
+                expect.objectContaining({ code: 2003, message: expect.stringContaining('collab mutation listener') })
             );
 
             commandService.registerCommand({
@@ -464,7 +466,30 @@ describe('Test CommandService', () => {
                 multi: true,
                 priority: 1,
                 handler: () => true,
-            } as IMultiCommand)).toThrow('Command has registered as a single command.');
+            } as IMultiCommand)).toThrow(expect.objectContaining({
+                name: 'TypeError',
+                code: 2004,
+                message: expect.stringContaining(anotherCommandID),
+                docsUrl: 'https://docs.univer.ai/errors/2004',
+            }));
+            expect(commandService.syncExecuteCommand(anotherCommandID)).toBe(true);
+        });
+
+        it('directs synchronous callers to executeCommand for asynchronous handlers', async () => {
+            const service = injector.get(ICommandService);
+            service.registerCommand({
+                id: anotherCommandID,
+                type: CommandType.COMMAND,
+                handler: () => Promise.resolve(true),
+            });
+
+            expect(() => service.syncExecuteCommand(anotherCommandID)).toThrow(expect.objectContaining({
+                name: 'TypeError',
+                code: 2005,
+                message: expect.stringContaining(`Use executeCommand for "${anotherCommandID}"`),
+                docsUrl: 'https://docs.univer.ai/errors/2005',
+            }));
+            await expect(service.executeCommand(anotherCommandID)).resolves.toBe(true);
         });
 
         it('Should continue to lower priority implementations when a multi command returns false', async () => {

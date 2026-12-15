@@ -15,7 +15,20 @@
  */
 
 import type { IMessageProtocol } from '@univerjs/rpc';
-import { DependentOn, Disposable, IConfigService, Inject, Injector, merge, Plugin, Tools } from '@univerjs/core';
+import {
+    createUniverError,
+    DependentOn,
+    Disposable,
+    IConfigService,
+    Inject,
+    Injector,
+    merge,
+    Plugin,
+    Tools,
+    UniverError,
+    UniverErrorBase,
+    UniverErrorCode,
+} from '@univerjs/core';
 import { FontCache } from '@univerjs/engine-render';
 import { ChannelService, toModule } from '@univerjs/rpc';
 import { Observable, share } from 'rxjs';
@@ -51,9 +64,9 @@ import { DOCS_LAYOUT_WORKER_CHANNEL, DOCS_LAYOUT_WORKER_PROTOCOL_VERSION } from 
 
 const FONT_METRICS_TOLERANCE = 1;
 
-export class DocsLayoutWorkerCapabilityError extends Error {
+export class DocsLayoutWorkerCapabilityError extends UniverErrorBase {
     constructor(message: string) {
-        super(message);
+        super(UniverErrorCode.LAYOUT_WORKER, message);
         this.name = 'DocsLayoutWorkerCapabilityError';
     }
 }
@@ -64,7 +77,8 @@ function createWorkerFailureError(event: ErrorEvent): Error {
         ? ` at ${event.filename}:${event.lineno ?? 0}:${event.colno ?? 0}`
         : '';
     // Module Worker load failures often carry an empty message, so name the failure itself.
-    return new Error(
+    return new UniverError(
+        UniverErrorCode.LAYOUT_WORKER,
         message
             ? `Document layout Worker error${location}: ${message}`
             : `Document layout Worker failed to load${location}.`
@@ -80,7 +94,10 @@ function createDocsLayoutWorkerMessageProtocol(
     // these listeners such a failure only surfaces as an unrelated request timeout much later.
     worker.addEventListener('error', (event) => onFailure(createWorkerFailureError(event)));
     worker.addEventListener('messageerror', () => {
-        onFailure(new Error('Document layout Worker sent a message that could not be deserialized.'));
+        onFailure(new UniverError(
+            UniverErrorCode.LAYOUT_WORKER,
+            'Document layout Worker sent a message that could not be deserialized.'
+        ));
     });
 
     return {
@@ -249,7 +266,12 @@ export class DocsLayoutWorkerClientService extends Disposable implements IDocLay
             await this._withTimeout(this._runtime.initialize(this._fontFaces), 'load Worker fonts');
             const referenceLayoutId = await this._withTimeout(this._verifyCapabilities(), 'verify capabilities');
             this.ensureNotDisposed();
-            if (this._worker !== worker) throw new Error('Document layout Worker was replaced during initialization.');
+            if (this._worker !== worker) {
+                throw new UniverError(
+                    UniverErrorCode.LAYOUT_WORKER,
+                    'Document layout Worker was replaced during initialization.'
+                );
+            }
             this.referenceLayoutId = referenceLayoutId;
             this._initialized = true;
         } catch (error) {
@@ -295,7 +317,7 @@ export class DocsLayoutWorkerClientService extends Disposable implements IDocLay
 
     private _getRuntime(): IDocsLayoutWorkerRuntime {
         if (this._runtime == null) {
-            throw new Error('Document layout Worker runtime is unavailable.');
+            throw new UniverError(UniverErrorCode.LAYOUT_WORKER, 'Document layout Worker runtime is unavailable.');
         }
         return this._runtime;
     }
@@ -304,7 +326,10 @@ export class DocsLayoutWorkerClientService extends Disposable implements IDocLay
         let timeoutId: ReturnType<typeof setTimeout> | null = null;
         const timeout = new Promise<never>((_resolve, reject) => {
             timeoutId = setTimeout(() => {
-                reject(new Error(`Document layout Worker timed out while attempting to ${operation}.`));
+                reject(new UniverError(
+                    UniverErrorCode.LAYOUT_WORKER,
+                    `Document layout Worker timed out while attempting to ${operation}.`
+                ));
             }, this._requestTimeoutMs);
         });
         const racers: Promise<T>[] = this._workerFailure == null ? [task, timeout] : [task, timeout, this._workerFailure];
@@ -321,7 +346,10 @@ export class DocsLayoutWorkerClientService extends Disposable implements IDocLay
             throw new DocsLayoutWorkerCapabilityError('Document layout Worker protocol version mismatch.');
         }
         if (this._expectedReferenceLayoutId && capabilities.referenceLayoutId !== this._expectedReferenceLayoutId) {
-            throw new Error('Document layout Worker reference provider does not match the configured provider.');
+            throw new UniverError(
+                UniverErrorCode.LAYOUT_WORKER,
+                'Document layout Worker reference provider does not match the configured provider.'
+            );
         }
         if (!capabilities.offscreenCanvas || !capabilities.structuredClone) {
             throw new DocsLayoutWorkerCapabilityError(
@@ -375,11 +403,19 @@ export class UniverDocsLayoutWorkerPlugin extends Plugin {
 
     override onStarting(): void {
         if (typeof this._config.workerFactory !== 'function') {
-            throw new TypeError('[UniverDocsLayoutWorkerPlugin]: workerFactory is required.');
+            throw createUniverError(
+                TypeError,
+                UniverErrorCode.PLUGIN_OPTION_REQUIRED,
+                '[UniverDocsLayoutWorkerPlugin]: workerFactory is required.'
+            );
         }
         const requestTimeoutMs = this._config.requestTimeoutMs ?? DEFAULT_DOCS_LAYOUT_WORKER_REQUEST_TIMEOUT_MS;
         if (!Number.isFinite(requestTimeoutMs) || requestTimeoutMs <= 0) {
-            throw new RangeError('[UniverDocsLayoutWorkerPlugin]: requestTimeoutMs must be a positive finite number.');
+            throw createUniverError(
+                RangeError,
+                UniverErrorCode.INVALID_PLUGIN_OPTION,
+                '[UniverDocsLayoutWorkerPlugin]: requestTimeoutMs must be a positive finite number.'
+            );
         }
 
         const client = new DocsLayoutWorkerClientService(this._config.workerFactory, requestTimeoutMs, this._config.fontFaces, this._config.referenceLayoutId);

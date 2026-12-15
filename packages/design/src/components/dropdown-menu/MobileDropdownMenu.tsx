@@ -65,7 +65,7 @@ export function MobileDropdownMenu(props: IMobileDropdownMenuProps) {
 
                 const { value } = option;
                 if (value === undefined) {
-                    throw new Error('[DropdownMenu]: `value` is required');
+                    return null;
                 }
 
                 return (

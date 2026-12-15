@@ -15,6 +15,7 @@
  */
 
 import type { FilterSelectionMode } from '../types/enum/record-filter';
+import { createUniverError, UniverErrorCode } from '../common/univer-error';
 import { RecordValueType } from '../types/enum/record-filter';
 
 export type RecordValue =
@@ -30,37 +31,37 @@ export type RecordSelection =
 export function getRecordValueKey(_value: RecordValue): string {
     const value = _value as unknown;
     if (!isRecord(value) || typeof value.type !== 'string') {
-        throw new TypeError('Invalid record value.');
+        throw createUniverError(TypeError, UniverErrorCode.INVALID_RECORD, 'Invalid record value.');
     }
 
     switch (value.type) {
         case RecordValueType.Blank:
             if ('value' in value) {
-                throw new TypeError('Blank record values cannot have a value.');
+                throw createUniverError(TypeError, UniverErrorCode.INVALID_RECORD, 'Blank record values cannot have a value.');
             }
             return '["blank"]';
         case RecordValueType.String:
         case RecordValueType.Error:
             if (typeof value.value !== 'string') {
-                throw new TypeError('Invalid record value.');
+                throw createUniverError(TypeError, UniverErrorCode.INVALID_RECORD, 'Invalid record value.');
             }
             return JSON.stringify([value.type, value.value]);
         case RecordValueType.Boolean:
             if (typeof value.value !== 'boolean') {
-                throw new TypeError('Invalid record value.');
+                throw createUniverError(TypeError, UniverErrorCode.INVALID_RECORD, 'Invalid record value.');
             }
             return JSON.stringify([value.type, value.value]);
         case RecordValueType.Number:
         case RecordValueType.Date:
             if (typeof value.value !== 'number') {
-                throw new TypeError('Invalid record value.');
+                throw createUniverError(TypeError, UniverErrorCode.INVALID_RECORD, 'Invalid record value.');
             }
             if (!Number.isFinite(value.value)) {
-                throw new RangeError('Record numeric values must be finite.');
+                throw createUniverError(RangeError, UniverErrorCode.INVALID_RECORD, 'Record numeric values must be finite.');
             }
             return JSON.stringify([value.type, value.value === 0 ? 0 : value.value]);
         default:
-            throw new TypeError('Unknown record value type.');
+            throw createUniverError(TypeError, UniverErrorCode.INVALID_RECORD, 'Unknown record value type.');
     }
 }
 

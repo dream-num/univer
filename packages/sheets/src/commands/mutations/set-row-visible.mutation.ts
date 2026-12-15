@@ -15,7 +15,7 @@
  */
 
 import type { IAccessor, IMutation, IRange, Workbook } from '@univerjs/core';
-import { CommandType, IUniverInstanceService, UniverInstanceType } from '@univerjs/core';
+import { CommandType, IUniverInstanceService, UniverError, UniverErrorCode, UniverInstanceType } from '@univerjs/core';
 
 export interface ISetRowVisibleMutationParams {
     unitId: string;
@@ -28,7 +28,7 @@ export const SetRowVisibleUndoMutationFactory = (accessor: IAccessor, params: IS
     const universheet = univerInstanceService.getUnit<Workbook>(params.unitId, UniverInstanceType.UNIVER_SHEET);
 
     if (universheet == null) {
-        throw new Error('universheet is null error!');
+        throw new UniverError(UniverErrorCode.UNIT_UNAVAILABLE, 'universheet is null error!');
     }
 
     return {
@@ -46,7 +46,7 @@ export const SetRowVisibleMutation: IMutation<ISetRowVisibleMutationParams> = {
         const universheet = univerInstanceService.getUnit<Workbook>(params.unitId, UniverInstanceType.UNIVER_SHEET);
 
         if (universheet == null) {
-            throw new Error('universheet is null error!');
+            throw new UniverError(UniverErrorCode.UNIT_UNAVAILABLE, 'universheet is null error!');
         }
 
         const manager = universheet.getSheetBySheetId(params.subUnitId)!.getRowManager();
@@ -75,7 +75,7 @@ export const SetRowHiddenUndoMutationFactory = (accessor: IAccessor, params: ISe
     const universheet = univerInstanceService.getUnit<Workbook>(params.unitId, UniverInstanceType.UNIVER_SHEET);
 
     if (universheet == null) {
-        throw new Error('universheet is null error!');
+        throw new UniverError(UniverErrorCode.UNIT_UNAVAILABLE, 'universheet is null error!');
     }
 
     return {
@@ -93,7 +93,7 @@ export const SetRowHiddenMutation: IMutation<ISetRowHiddenMutationParams> = {
         const universheet = univerInstanceService.getUnit<Workbook>(params.unitId, UniverInstanceType.UNIVER_SHEET);
 
         if (universheet == null) {
-            throw new Error('universheet is null error!');
+            throw new UniverError(UniverErrorCode.UNIT_UNAVAILABLE, 'universheet is null error!');
         }
 
         const manager = universheet.getSheetBySheetId(params.subUnitId)!.getRowManager();

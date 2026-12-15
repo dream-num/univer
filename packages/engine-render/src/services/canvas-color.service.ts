@@ -15,7 +15,16 @@
  */
 
 import type { RGBColorType } from '@univerjs/core';
-import { ColorKit, createIdentifier, Disposable, Inject, invertColorByMatrix, ThemeService } from '@univerjs/core';
+import {
+    ColorKit,
+    createIdentifier,
+    Disposable,
+    Inject,
+    invertColorByMatrix,
+    ThemeService,
+    UniverError,
+    UniverErrorCode,
+} from '@univerjs/core';
 
 export const ICanvasColorService = createIdentifier<ICanvasColorService>('univer.engine-render.canvas-color.service');
 /**
@@ -95,7 +104,7 @@ export class CanvasColorService extends Disposable implements ICanvasColorServic
             const invertedColor = this._invertAlgo([r, g, b] as RGBColorType);
             cachedColor = `rgba(${invertedColor[0]},${invertedColor[1]},${invertedColor[2]}, ${a})`;
         } else {
-            throw new Error(`[CanvasColorService]: illegal color "${color}"`);
+            throw new UniverError(UniverErrorCode.INVALID_STYLE, `[CanvasColorService]: illegal color "${color}"`);
         }
 
         this._darkModeCache.set(color, cachedColor);

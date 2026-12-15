@@ -57,7 +57,7 @@ describe('color-conversion', () => {
 
         expect(parseRgba('rgba(255, 128, 0, 0.25)')).toEqual([255, 128, 0, 0.25]);
         expect(parseRgba('rgb(10, 20, 30)')).toEqual([10, 20, 30, 1]);
-        expect(() => parseRgba('not-a-color')).toThrow('Invalid RGBA string');
+        expect(parseRgba('not-a-color')).toBeNull();
     });
 
     it('detects light vs dark hex colors for contrast indicators', () => {

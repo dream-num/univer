@@ -15,7 +15,7 @@
  */
 
 import type { IWorkbookData, IWorksheetData } from '@univerjs/core';
-import { UniverInstanceType } from '@univerjs/core';
+import { createUniverError, UniverError, UniverErrorCode, UniverInstanceType } from '@univerjs/core';
 
 export const SHEET_ROW_JSON_CODEC_ID = 'sheet-row-json-v1';
 
@@ -702,25 +702,25 @@ export class SheetRowJsonSnapshotCodec implements ISnapshotChunkCodec<IWorkbookD
         const { sheetId, json, structuredRows } = payload;
         const sheets = target?.sheets;
         if (!sheets || typeof sheetId !== 'string' || !own(sheets, sheetId)) {
-            throw new Error('Invalid snapshot chunk payload');
+            throw new UniverError(UniverErrorCode.INVALID_SNAPSHOT_CHUNK, 'Invalid snapshot chunk payload');
         }
         if (json === undefined && structuredRows === undefined) {
-            throw new Error('Invalid snapshot chunk payload');
+            throw new UniverError(UniverErrorCode.INVALID_SNAPSHOT_CHUNK, 'Invalid snapshot chunk payload');
         }
 
         let jsonRows: Record<string, unknown> | null = null;
         if (json !== undefined) {
             if (typeof json !== 'string') {
-                throw new TypeError('Invalid snapshot chunk payload');
+                throw createUniverError(TypeError, UniverErrorCode.INVALID_SNAPSHOT_CHUNK, 'Invalid snapshot chunk payload');
             }
             let parsed: unknown;
             try {
                 parsed = JSON.parse(json);
             } catch {
-                throw new Error('Invalid snapshot chunk JSON');
+                throw new UniverError(UniverErrorCode.INVALID_SNAPSHOT_CHUNK, 'Invalid snapshot chunk JSON');
             }
             if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
-                throw new Error('Invalid snapshot chunk structure');
+                throw new UniverError(UniverErrorCode.INVALID_SNAPSHOT_CHUNK, 'Invalid snapshot chunk structure');
             }
             jsonRows = parsed as Record<string, unknown>;
         }
@@ -728,7 +728,7 @@ export class SheetRowJsonSnapshotCodec implements ISnapshotChunkCodec<IWorkbookD
         let validatedStructured: Record<string, unknown> | null = null;
         if (structuredRows !== undefined) {
             if (!structuredRows || typeof structuredRows !== 'object' || Array.isArray(structuredRows)) {
-                throw new Error('Invalid snapshot chunk structure');
+                throw new UniverError(UniverErrorCode.INVALID_SNAPSHOT_CHUNK, 'Invalid snapshot chunk structure');
             }
             validatedStructured = structuredRows;
         }
@@ -745,11 +745,11 @@ export class SheetRowJsonSnapshotCodec implements ISnapshotChunkCodec<IWorkbookD
         for (let i = 0; i < rowKeys.length; i++) {
             const rowKey = rowKeys[i];
             if (!isNonNegativeIntKey(rowKey)) {
-                throw new Error('Invalid snapshot row coordinate');
+                throw new UniverError(UniverErrorCode.INVALID_SNAPSHOT_CHUNK, 'Invalid snapshot row coordinate');
             }
             const rowObj = parsedRows[rowKey];
             if (!rowObj || typeof rowObj !== 'object' || Array.isArray(rowObj)) {
-                throw new Error('Invalid snapshot row payload');
+                throw new UniverError(UniverErrorCode.INVALID_SNAPSHOT_CHUNK, 'Invalid snapshot row payload');
             }
             const peerRow = peerRows && own(peerRows, rowKey) ? peerRows[rowKey] as Record<string, unknown> : null;
             this._validateRowCells(matrix, rowKey, rowObj as Record<string, unknown>, peerRow);
@@ -768,10 +768,10 @@ export class SheetRowJsonSnapshotCodec implements ISnapshotChunkCodec<IWorkbookD
                 continue;
             }
             if (!isNonNegativeIntKey(colKey)) {
-                throw new Error('Invalid snapshot column coordinate');
+                throw new UniverError(UniverErrorCode.INVALID_SNAPSHOT_CHUNK, 'Invalid snapshot column coordinate');
             }
             if ((existingRow && own(existingRow, colKey)) || (peerRow && own(peerRow, colKey))) {
-                throw new Error('Overlapping snapshot cell');
+                throw new UniverError(UniverErrorCode.INVALID_SNAPSHOT_CHUNK, 'Overlapping snapshot cell');
             }
         }
     }

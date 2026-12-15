@@ -39,6 +39,8 @@ import {
     TextX,
     TextXActionType,
     toDisposable,
+    UniverError,
+    UniverErrorCode,
 } from '@univerjs/core';
 import { BehaviorSubject } from 'rxjs';
 import type {
@@ -276,7 +278,10 @@ function batchParent(
     nodeType = DataStreamTreeNodeType.SECTION_BREAK
 ) {
     if (children.length === 0) {
-        throw new Error('Missing `paragraphs` or `sectionBreaks` fields, or doesn\'t correspond to the location in `dataStream`.');
+        throw new UniverError(
+            UniverErrorCode.INVALID_SNAPSHOT,
+            'Missing `paragraphs` or `sectionBreaks` fields, or doesn\'t correspond to the location in `dataStream`.'
+        );
     }
 
     for (const child of children) {

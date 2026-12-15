@@ -14,6 +14,8 @@
  * limitations under the License.
  */
 
+import { UniverError, UniverErrorCode } from '../../common/univer-error';
+
 export interface IRgbColor {
     b: number;
     g: number;
@@ -503,7 +505,7 @@ const hexToColor: (color: string) => Color = (color) => {
     let colors: string[] | RegExpMatchArray | null = parsedColor.match(re);
 
     if (!colors || colors.length < 3) {
-        throw new Error(`The color '${color}' is illegal hex color`);
+        throw new UniverError(UniverErrorCode.INVALID_STYLE, `The color '${color}' is illegal hex color`);
     }
 
     if (colors[0].length === 1) {
@@ -529,13 +531,13 @@ const rgbToColor: (color: string) => Color = (color) => {
     const matcher = color.indexOf('(');
 
     if (matcher === -1) {
-        throw new Error(`The color '${color}' is illegal rgb color`);
+        throw new UniverError(UniverErrorCode.INVALID_STYLE, `The color '${color}' is illegal rgb color`);
     }
 
     const values = color.substring(matcher + 1, color.length - 1).split(',');
 
     if (values.length < 3) {
-        throw new Error(`The color '${color}' is illegal rgb color`);
+        throw new UniverError(UniverErrorCode.INVALID_STYLE, `The color '${color}' is illegal rgb color`);
     }
 
     const rgbColor: IRgbColor = {
@@ -557,13 +559,13 @@ const hslToColor: (color: string) => Color = (color) => {
     const matcher = color.indexOf('(');
 
     if (matcher === -1) {
-        throw new Error(`The color '${color}' is illegal hsl color`);
+        throw new UniverError(UniverErrorCode.INVALID_STYLE, `The color '${color}' is illegal hsl color`);
     }
 
     const values = color.substring(matcher + 1, color.length - 1).split(',');
 
     if (values.length < 3) {
-        throw new Error(`The color '${color}' is illegal hsl color`);
+        throw new UniverError(UniverErrorCode.INVALID_STYLE, `The color '${color}' is illegal hsl color`);
     }
 
     const hslColor: IHslColor = {
@@ -585,13 +587,13 @@ const hsvToColor: (color: string) => Color = (color) => {
     const matcher = color.indexOf('(');
 
     if (matcher === -1) {
-        throw new Error(`The color '${color}' is illegal hsv color`);
+        throw new UniverError(UniverErrorCode.INVALID_STYLE, `The color '${color}' is illegal hsv color`);
     }
 
     const values = color.substring(matcher + 1, color.length - 1).split(',');
 
     if (values.length < 3) {
-        throw new Error(`The color '${color}' is illegal hsv color`);
+        throw new UniverError(UniverErrorCode.INVALID_STYLE, `The color '${color}' is illegal hsv color`);
     }
 
     const hsvColor: IHsvColor = {

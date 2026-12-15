@@ -17,6 +17,7 @@
 import type { Nullable } from '@univerjs/core';
 import type { DependencyList, RefObject } from 'react';
 import type { Observable } from 'rxjs';
+import { UniverError, UniverErrorCode } from '@univerjs/core';
 import { useEffect, useLayoutEffect, useReducer, useRef } from 'react';
 
 export {
@@ -54,7 +55,7 @@ export function useObservable<T>(observable: Nullable<ObservableOrFn<T>>, defaul
 export function useObservable<T>(observable: Nullable<ObservableOrFn<T>>, defaultValue?: T, shouldHaveSyncValue?: boolean, deps?: DependencyList): T | undefined;
 export function useObservable<T>(observable: Nullable<ObservableOrFn<T>>, defaultValue?: T, shouldHaveSyncValue?: boolean, deps?: DependencyList): T | undefined {
     if (typeof observable === 'function' && !deps) {
-        throw new Error('Expected deps to be provided when observable is a function!');
+        throw new UniverError(UniverErrorCode.INVALID_OBSERVABLE, 'Expected deps to be provided when observable is a function!');
     }
 
     const dependencies = deps ?? [observable];
@@ -87,7 +88,7 @@ export function useObservable<T>(observable: Nullable<ObservableOrFn<T>>, defaul
     }, [state]);
 
     if (shouldHaveSyncValue && !state.hasSyncValue) {
-        throw new Error('Expected a synchronous value from the observable.');
+        throw new UniverError(UniverErrorCode.INVALID_OBSERVABLE, 'Expected a synchronous value from the observable.');
     }
 
     return state.value;

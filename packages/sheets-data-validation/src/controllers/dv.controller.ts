@@ -15,7 +15,16 @@
  */
 
 import type { Workbook } from '@univerjs/core';
-import { Inject, Injector, IUniverInstanceService, RxDisposable, toDisposable, UniverInstanceType } from '@univerjs/core';
+import {
+    Inject,
+    Injector,
+    IUniverInstanceService,
+    RxDisposable,
+    toDisposable,
+    UniverError,
+    UniverErrorCode,
+    UniverInstanceType,
+} from '@univerjs/core';
 import { DataValidatorRegistryService } from '@univerjs/data-validation';
 import { ClearSelectionAllCommand, SheetInterceptorService, SheetsSelectionsService } from '@univerjs/sheets';
 import { getDataValidationDiffMutations } from '../commands/commands/data-validation.command';
@@ -70,7 +79,7 @@ export class DataValidationController extends RxDisposable {
                     const unitId = workbook.getUnitId();
                     const worksheet = workbook.getActiveSheet();
                     if (!worksheet) {
-                        throw new Error('No active sheet found');
+                        throw new UniverError(UniverErrorCode.WORKSHEET_NOT_FOUND, 'No active sheet found');
                     }
 
                     const subUnitId = worksheet.getSheetId();

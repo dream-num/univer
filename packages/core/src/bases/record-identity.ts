@@ -15,6 +15,7 @@
  */
 
 import type { IFieldSnapshot, ITableSnapshot } from './typedef';
+import { UniverError, UniverErrorCode } from '../common/univer-error';
 import { BaseFieldType } from './typedef';
 
 export const BASE_RECORD_ID_FIELD_ID = '__record_id';
@@ -55,14 +56,20 @@ export function assertBaseTableRecordIdentity(table: ITableSnapshot): void {
         || table.primaryFieldId === BASE_RECORD_ID_FIELD_ID
         || !table.fields[table.primaryFieldId]
     ) {
-        throw new Error(`[BaseDataModel]: table "${table.id}" has an invalid record-id system field.`);
+        throw new UniverError(
+            UniverErrorCode.INVALID_RECORD,
+            `[BaseDataModel]: table "${table.id}" has an invalid record-id system field.`
+        );
     }
 
     const conflictingField = Object.values(table.fields).find((field) => {
         return field.id !== BASE_RECORD_ID_FIELD_ID && isBaseRecordIdFieldName(field.name);
     });
     if (conflictingField) {
-        throw new Error(`[BaseDataModel]: field name "${conflictingField.name}" is reserved for the record-id system field.`);
+        throw new UniverError(
+            UniverErrorCode.INVALID_RECORD,
+            `[BaseDataModel]: field name "${conflictingField.name}" is reserved for the record-id system field.`
+        );
     }
 
     for (const [recordKey, record] of Object.entries(table.records)) {
@@ -71,7 +78,10 @@ export function assertBaseTableRecordIdentity(table: ITableSnapshot): void {
             || !isValidBaseRecordId(record.id)
             || record.values[BASE_RECORD_ID_FIELD_ID] !== record.id
         ) {
-            throw new Error(`[BaseDataModel]: record "${recordKey}" has an invalid record-id projection.`);
+            throw new UniverError(
+                UniverErrorCode.INVALID_RECORD,
+                `[BaseDataModel]: record "${recordKey}" has an invalid record-id projection.`
+            );
         }
     }
 }

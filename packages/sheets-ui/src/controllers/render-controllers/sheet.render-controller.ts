@@ -18,7 +18,19 @@ import type { BooleanNumber, ICommandInfo, IExecutionOptions, IRange, Nullable, 
 import type { ISetArrayFormulaDataMutationParams, ISetFormulaCalculationNotificationMutation } from '@univerjs/engine-formula';
 import type { IAfterRender$Info, IBasicFrameInfo, IExtendFrameInfo, IRenderContext, IRenderModule, IScrollBarProps, ISummaryFrameInfo, ISummaryMetric, ITimeMetric, IViewportInfos, Scene } from '@univerjs/engine-render';
 import type { ISetColDataMutationParams, ISetRowDataMutationParams } from '@univerjs/sheets';
-import { CommandType, ICommandService, IConfigService, Inject, Optional, Rectangle, RxDisposable, SheetTypes, toDisposable } from '@univerjs/core';
+import {
+    CommandType,
+    ICommandService,
+    IConfigService,
+    Inject,
+    Optional,
+    Rectangle,
+    RxDisposable,
+    SheetTypes,
+    toDisposable,
+    UniverError,
+    UniverErrorCode,
+} from '@univerjs/core';
 import { FormulaDataModel, SetArrayFormulaDataMutation, SetFormulaCalculationNotificationMutation } from '@univerjs/engine-formula';
 import {
     Rect,
@@ -118,7 +130,7 @@ export class SheetRenderController extends RxDisposable implements IRenderModule
 
         const worksheet = this._context.unit.getActiveSheet();
         if (!worksheet) {
-            throw new Error('No active sheet found');
+            throw new UniverError(UniverErrorCode.WORKSHEET_NOT_FOUND, 'No active sheet found');
         }
 
         const sheetId = worksheet.getSheetId();

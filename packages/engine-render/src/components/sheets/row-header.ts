@@ -14,7 +14,6 @@
  * limitations under the License.
  */
 
-import type { Nullable } from '@univerjs/core';
 import type { IViewportInfo, Vector2 } from '../../basics/vector2';
 import type { UniverRenderingContext } from '../../context';
 import type { IRowsHeaderCfgParam, RowHeaderLayout } from './extensions/row-header-layout';
@@ -23,26 +22,6 @@ import { SheetRowHeaderExtensionRegistry } from '../extension';
 import { SpreadsheetHeader } from './sheet-component';
 
 export class SpreadsheetRowHeader extends SpreadsheetHeader {
-    override getDocuments() {
-        throw new Error('Method not implemented.');
-    }
-
-    override getNoMergeCellPositionByIndex(
-        rowIndex: number,
-        columnIndex: number
-    ): Nullable<{ startY: number; startX: number; endX: number; endY: number }> {
-        throw new Error('Method not implemented.');
-    }
-
-    override getSelectionBounding(
-        startRow: number,
-        startColumn: number,
-        endRow: number,
-        endColumn: number
-    ): Nullable<{ startRow: number; startColumn: number; endRow: number; endColumn: number }> {
-        throw new Error('Method not implemented.');
-    }
-
     private _rowHeaderLayoutExtension!: RowHeaderLayout;
 
     constructor(oKey: string, spreadsheetSkeleton?: SpreadsheetSkeleton) {

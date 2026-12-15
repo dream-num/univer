@@ -37,6 +37,8 @@ import {
     Rectangle,
     sequenceExecute,
     Tools,
+    UniverError,
+    UniverErrorCode,
 } from '@univerjs/core';
 import type {
     IAddWorksheetMergeMutationParams,
@@ -379,7 +381,7 @@ export function addMergeCellsUtil(injector: Injector, unitId: string, subUnitId:
 
     if (overlap) {
         if (!isForceMerge) {
-            throw new Error('The ranges to be merged overlap with the existing merged cells');
+            throw new UniverError(UniverErrorCode.RANGE_CONFLICT, 'The ranges to be merged overlap with the existing merged cells');
         }
 
         commandService.syncExecuteCommand(RemoveWorksheetMergeCommand.id, {

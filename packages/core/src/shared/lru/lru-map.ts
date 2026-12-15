@@ -16,6 +16,7 @@
 
 import type { IDisposable } from '../../common/di';
 import { remove } from '../../common/array';
+import { UniverError, UniverErrorCode } from '../../common/univer-error';
 import { toDisposable } from '../lifecycle';
 
 const NEWER = Symbol('newer');
@@ -129,7 +130,7 @@ export class LRUMap<K, V> {
             return toDisposable(() => remove(this._onShiftListeners, callback));
         }
 
-        throw new Error('[LRUMap]: the listener has been registered!');
+        throw new UniverError(UniverErrorCode.DUPLICATE_REGISTRATION, '[LRUMap]: the listener has been registered!');
     }
 
     constructor(entries: Iterable<[K, V]>);
@@ -213,7 +214,7 @@ export class LRUMap<K, V> {
             }
             entry = e;
             if (limit-- === 0) {
-                throw new Error('overflow');
+                throw new UniverError(UniverErrorCode.CAPACITY_EXCEEDED, 'overflow');
             }
         }
         this.newest = entry;

@@ -30,7 +30,13 @@ import type {
     IUpdateSheetDataValidationRangeCommandParams,
     IUpdateSheetDataValidationSettingCommandParams,
 } from '@univerjs/sheets-data-validation';
-import { DataValidationErrorStyle, ICommandService, IUniverInstanceService } from '@univerjs/core';
+import {
+    DataValidationErrorStyle,
+    ICommandService,
+    IUniverInstanceService,
+    UniverError,
+    UniverErrorCode,
+} from '@univerjs/core';
 import { DataValidationModel, getRuleOptions } from '@univerjs/data-validation';
 import {
     RemoveSheetDataValidationCommand,
@@ -306,7 +312,7 @@ export class FDataValidation {
             } as IUpdateSheetDataValidationSettingCommandParams);
 
             if (!res) {
-                throw new Error('setCriteria failed');
+                throw new UniverError(UniverErrorCode.INVALID_VALIDATION, 'setCriteria failed');
             }
         }
 
@@ -358,7 +364,7 @@ export class FDataValidation {
             } as IUpdateSheetDataValidationOptionsCommandParams);
 
             if (!res) {
-                throw new Error('setOptions failed');
+                throw new UniverError(UniverErrorCode.INVALID_VALIDATION, 'setOptions failed');
             }
         }
 
@@ -399,7 +405,7 @@ export class FDataValidation {
             } as IUpdateSheetDataValidationRangeCommandParams);
 
             if (!res) {
-                throw new Error('setRanges failed');
+                throw new UniverError(UniverErrorCode.INVALID_VALIDATION, 'setRanges failed');
             }
         }
 

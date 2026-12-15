@@ -18,6 +18,7 @@
 // See packages/core/src/shared/numfmt/LICENSE.
 
 import type { DateParts } from './types';
+import { UniverError, UniverErrorCode } from '../../common/univer-error';
 import { EPOCH_1317, EPOCH_1904 } from './constants';
 
 const floor = Math.floor;
@@ -58,7 +59,7 @@ export function toYMD1904(serial: number): DateParts {
 // > COM, Visual Basic, VBA, and SQL Server 2000.
 export function toYMD1317(serial: number): DateParts {
     if (serial === 60) {
-        throw new Error('#VALUE!');
+        throw new UniverError(UniverErrorCode.INVALID_NUMBER_FORMAT, '#VALUE! Serial 60 has no matching date in the 1317 calendar.');
     }
     if (serial <= 1) {
         return [1317, 8, 29];

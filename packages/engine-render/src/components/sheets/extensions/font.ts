@@ -26,7 +26,16 @@ import type {
     Nullable,
     ObjectMatrix,
 } from '@univerjs/core';
-import { CellValueType, getDisplayValueFromCell, HorizontalAlign, TextDecoration, Tools, WrapStrategy } from '@univerjs/core';
+import {
+    CellValueType,
+    getDisplayValueFromCell,
+    HorizontalAlign,
+    TextDecoration,
+    Tools,
+    UniverError,
+    UniverErrorCode,
+    WrapStrategy,
+} from '@univerjs/core';
 import type { IBoundRectNoAngle } from '../../../basics/vector2';
 import type { UniverRenderingContext } from '../../../context';
 import type { IDocumentRenderBounds } from '../../docs/doc-component';
@@ -888,7 +897,7 @@ export class Font extends SheetExtension {
         const documents = this.getDocuments() as Documents;
 
         if (documents == null) {
-            throw new Error('documents is null');
+            throw new UniverError(UniverErrorCode.RENDERER_NOT_READY, 'documents is null');
         }
         const { fontCache } = renderFontCtx;
         if (!fontCache) return;

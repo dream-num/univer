@@ -15,8 +15,8 @@
  */
 
 import type { IAccessor, IMutation } from '@univerjs/core';
+import { CommandType, IUniverInstanceService, UniverError, UniverErrorCode } from '@univerjs/core';
 import type { IWorksheetRangeThemeStyleMutationParams } from '../../basics/interfaces/mutation-interface';
-import { CommandType, IUniverInstanceService } from '@univerjs/core';
 import { SheetRangeThemeModel } from '../../models/range-theme-model';
 import { getSheetCommandTarget, getSheetMutationTarget } from '../commands/utils/target-util';
 
@@ -38,7 +38,7 @@ export const SetWorksheetRangeThemeStyleMutation: IMutation<IWorksheetRangeTheme
 export const SetWorksheetRangeThemeStyleMutationFactory = (accessor: IAccessor, params: IWorksheetRangeThemeStyleMutationParams) => {
     const target = getSheetMutationTarget(accessor.get(IUniverInstanceService), params);
     if (!target) {
-        throw new Error('[SetWorksheetRangeThemeStyleMutation]: worksheet is null error!');
+        throw new UniverError(UniverErrorCode.WORKSHEET_NOT_FOUND, '[SetWorksheetRangeThemeStyleMutation]: worksheet is null error!');
     }
 
     const { worksheet } = target;

@@ -15,12 +15,13 @@
  */
 
 import type { Observable } from 'rxjs';
+import { BehaviorSubject, Subject } from 'rxjs';
 import type { Nullable } from '../shared';
 import type { IStyleData } from '../types/interfaces';
 import type { IWorkbookCalculationSettings } from './calculation-settings';
 import type { CustomData, IRangeType, IWorkbookData, IWorksheetData } from './typedef';
-import { BehaviorSubject, Subject } from 'rxjs';
 import { UnitModel, UniverInstanceType } from '../common/unit';
+import { UniverError, UniverErrorCode } from '../common/univer-error';
 import { ILogService } from '../services/log/log.service';
 import { Tools } from '../shared';
 import { generateRandomId } from '../shared/random-id';
@@ -270,7 +271,7 @@ export class Workbook extends UnitModel<IWorkbookData, UniverInstanceType.UNIVER
     getActiveSheet(allowNull: true): Nullable<Worksheet>;
     getActiveSheet(allowNull?: true): Nullable<Worksheet> {
         if (!this._activeSheet && typeof allowNull === 'undefined') {
-            throw new Error(`[Workbook]: no active Worksheet on Workbook ${this._unitId}!`);
+            throw new UniverError(UniverErrorCode.WORKSHEET_NOT_FOUND, `[Workbook]: no active Worksheet on Workbook ${this._unitId}!`);
         }
 
         return this._activeSheet;

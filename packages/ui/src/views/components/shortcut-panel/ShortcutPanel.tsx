@@ -14,7 +14,7 @@
  * limitations under the License.
  */
 
-import { dedupeBy, LocaleService } from '@univerjs/core';
+import { dedupeBy, LocaleService, UniverError, UniverErrorCode } from '@univerjs/core';
 import { clsx, divideYClassName, KBD } from '@univerjs/design';
 import { useCallback, useEffect, useState } from 'react';
 import { IShortcutService } from '../../../services/shortcut/shortcut.service';
@@ -55,11 +55,14 @@ export function ShortcutPanel() {
             };
 
             if (!/^\d+_/.test(group)) {
-                throw new Error(`[ShortcutPanel]: Invalid shortcut group: ${group}!`);
+                throw new UniverError(UniverErrorCode.INVALID_UI_OPTION, `[ShortcutPanel]: Invalid shortcut group: ${group}!`);
             }
 
             if (!shortcut.groupTitle) {
-                throw new Error(`[ShortcutPanel]: Shortcut group "${group}" must provide a groupTitle!`);
+                throw new UniverError(
+                    UniverErrorCode.INVALID_UI_OPTION,
+                    `[ShortcutPanel]: Shortcut group "${group}" must provide a groupTitle!`
+                );
             }
 
             if (!groupTitles.has(group)) {

@@ -16,7 +16,7 @@
 
 import type { IUniverInstanceService, Workbook } from '@univerjs/core';
 import type { IDefinedNamesService, IFunctionService, ISuperTableService } from '@univerjs/engine-formula';
-import { Tools, UniverInstanceType } from '@univerjs/core';
+import { Tools, UniverError, UniverErrorCode, UniverInstanceType } from '@univerjs/core';
 import { isReferenceStringWithEffectiveColumn } from '@univerjs/engine-formula';
 import { cjk } from '@univerjs/engine-render';
 
@@ -65,7 +65,7 @@ export function validateDefinedName(name: string, options: IValidateDefinedNameO
 
     const workbook = univerInstanceService.getUnit<Workbook>(unitId, UniverInstanceType.UNIVER_SHEET);
     if (!workbook) {
-        throw new Error(`Workbook not found for unitId: ${unitId}`);
+        throw new UniverError(UniverErrorCode.UNIT_UNAVAILABLE, `Workbook not found for unitId: ${unitId}`);
     }
 
     const worksheets = workbook.getSheets();

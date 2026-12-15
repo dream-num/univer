@@ -17,6 +17,7 @@
 import type { Nullable } from '../../shared';
 import type { BaselineOffset, HorizontalAlign, TextDecoration, TextDirection, VerticalAlign } from '../../types/enum';
 import type { IBorderData, IColorStyle, IDocumentBody, IDocumentData, INumberUnit, IParagraphBorder, IParagraphStyle, ISectionColumnProperties, IShading, ITabStop, ITextDecoration, ITextStyle, NamedStyleType, SpacingRule } from '../../types/interfaces';
+import { createUniverError, UniverError, UniverErrorCode } from '../../common/univer-error';
 import { Tools } from '../../shared';
 import { generateRandomId } from '../../shared/random-id';
 import { BooleanNumber } from '../../types/enum';
@@ -1801,7 +1802,7 @@ export class RichTextValue {
 
     constructor(data: IDocumentData) {
         if (!data.body) {
-            throw new Error('Invalid document data, body is required');
+            throw new UniverError(UniverErrorCode.INVALID_SNAPSHOT, 'Invalid document data, body is required');
         }
         this._data = normalizeData(data);
     }
@@ -2132,12 +2133,16 @@ export class RichTextBuilder extends RichTextValue {
             text.includes(DataStreamTreeTokenType.PARAGRAPH) ||
             text.includes(DataStreamTreeTokenType.SECTION_BREAK)
         ) {
-            throw new RangeError('Rich text run replacement cannot contain paragraph or section breaks.');
+            throw createUniverError(
+                RangeError,
+                UniverErrorCode.INVALID_TEXT_EDIT,
+                'Rich text run replacement cannot contain paragraph or section breaks.'
+            );
         }
 
         const body = this._doc.getBody();
         if (!body) {
-            throw new Error('Rich text body is not available.');
+            throw new UniverError(UniverErrorCode.STALE_TEXT_HANDLE, 'Rich text body is not available.');
         }
 
         const { startOffset, endOffset } = range;
@@ -2180,7 +2185,7 @@ export class RichTextBuilder extends RichTextValue {
             body: replacementBody,
         });
         if (!textX) {
-            throw new Error('Replace rich text run failed.');
+            throw new UniverError(UniverErrorCode.INVALID_TEXT_EDIT, 'Replace rich text run failed.');
         }
 
         TextX.apply(body, textX.serialize());
@@ -2199,7 +2204,7 @@ export class RichTextBuilder extends RichTextValue {
     /** @internal */
     _assertChildHandleRevision(revision: number): void {
         if (revision !== this._childHandleRevision) {
-            throw new Error('Rich text child handle is no longer valid.');
+            throw new UniverError(UniverErrorCode.STALE_TEXT_HANDLE, 'Rich text child handle is no longer valid.');
         }
     }
 
@@ -2327,7 +2332,11 @@ export class RichTextBuilder extends RichTextValue {
      */
     columns(options: IRichTextColumnsOptions): RichTextBuilder {
         if (!Number.isInteger(options.count) || options.count < 1) {
-            throw new RangeError('Rich text column count must be a positive integer.');
+            throw createUniverError(
+                RangeError,
+                UniverErrorCode.INVALID_TEXT_EDIT,
+                'Rich text column count must be a positive integer.'
+            );
         }
 
         const body = this._data.body ??= { dataStream: '\r\n' };
@@ -2631,7 +2640,7 @@ export class RichTextBuilder extends RichTextValue {
         });
 
         if (!textX) {
-            throw new Error('Insert text failed, please check.');
+            throw new UniverError(UniverErrorCode.INVALID_TEXT_EDIT, 'Insert text failed, please check.');
         }
 
         TextX.apply(this._doc.getBody()!, textX.serialize());
@@ -2679,7 +2688,7 @@ export class RichTextBuilder extends RichTextValue {
         });
 
         if (!textX) {
-            throw new Error('Insert text failed, please check.');
+            throw new UniverError(UniverErrorCode.INVALID_TEXT_EDIT, 'Insert text failed, please check.');
         }
 
         TextX.apply(this._doc.getBody()!, textX.serialize());
@@ -2722,13 +2731,13 @@ export class RichTextBuilder extends RichTextValue {
 
         if (count === undefined) {
             if (start < 0) {
-                throw new RangeError('Delete count cannot be negative.');
+                throw createUniverError(RangeError, UniverErrorCode.INVALID_TEXT_EDIT, 'Delete count cannot be negative.');
             }
             deleteCount = Math.min(start, contentLength);
             startOffset = contentLength - deleteCount;
         } else {
             if (start < 0 || count < 0) {
-                throw new RangeError('Delete range cannot be negative.');
+                throw createUniverError(RangeError, UniverErrorCode.INVALID_TEXT_EDIT, 'Delete range cannot be negative.');
             }
             startOffset = Math.min(start, contentLength);
             deleteCount = Math.min(count, contentLength - startOffset);
@@ -2796,7 +2805,7 @@ export class RichTextBuilder extends RichTextValue {
             body: this._data.body!,
         });
         if (!textX) {
-            throw new Error('Insert text failed, please check.');
+            throw new UniverError(UniverErrorCode.INVALID_TEXT_EDIT, 'Insert text failed, please check.');
         }
         TextX.apply(this._doc.getBody()!, textX.serialize());
         this._invalidateChildHandles();
@@ -2858,7 +2867,7 @@ export class RichTextBuilder extends RichTextValue {
                 documentDataModel: this._doc,
             });
             if (!textX) {
-                throw new Error('Insert text failed, please check.');
+                throw new UniverError(UniverErrorCode.INVALID_TEXT_EDIT, 'Insert text failed, please check.');
             }
             TextX.apply(this._doc.getBody()!, textX.serialize());
             changed = true;
@@ -2870,7 +2879,7 @@ export class RichTextBuilder extends RichTextValue {
                     documentDataModel: this._doc,
                 });
                 if (!textX) {
-                    throw new Error('Insert text failed, please check.');
+                    throw new UniverError(UniverErrorCode.INVALID_TEXT_EDIT, 'Insert text failed, please check.');
                 }
                 TextX.apply(this._doc.getBody()!, textX.serialize());
                 changed = true;
@@ -2912,7 +2921,7 @@ export class RichTextBuilder extends RichTextValue {
     updateLink(id: string, url: string): RichTextBuilder {
         const current = this._data.body?.customRanges?.find((range) => range.rangeId === id);
         if (!current) {
-            throw new Error('Link not found');
+            throw new UniverError(UniverErrorCode.STALE_TEXT_HANDLE, 'Link not found');
         }
 
         current.properties!.url = url;
@@ -3100,7 +3109,7 @@ export class RichTextParagraphBuilder extends RichTextValue {
     private _getParagraph() {
         const paragraph = this._owner.getData().body?.paragraphs?.find((item) => item.paragraphId === this._paragraphId);
         if (!paragraph) {
-            throw new Error(`Rich text paragraph "${this._paragraphId}" was not found.`);
+            throw new UniverError(UniverErrorCode.STALE_TEXT_HANDLE, `Rich text paragraph "${this._paragraphId}" was not found.`);
         }
         return paragraph;
     }
@@ -3218,7 +3227,7 @@ export class RichTextRunBuilder {
 
     private _assertActive(): void {
         if (!this._active) {
-            throw new Error('Rich text run handle is no longer valid.');
+            throw new UniverError(UniverErrorCode.STALE_TEXT_HANDLE, 'Rich text run handle is no longer valid.');
         }
         this._owner._assertChildHandleRevision(this._revision);
     }
@@ -3231,11 +3240,11 @@ function createParagraphSnapshot(
 ): IDocumentData {
     const { body, ...documentData } = data;
     if (!body) {
-        throw new Error('Rich text body is not available.');
+        throw new UniverError(UniverErrorCode.STALE_TEXT_HANDLE, 'Rich text body is not available.');
     }
     const paragraph = body.paragraphs?.find((item) => item.paragraphId === paragraphId);
     if (!paragraph) {
-        throw new Error(`Rich text paragraph "${paragraphId}" was not found.`);
+        throw new UniverError(UniverErrorCode.STALE_TEXT_HANDLE, `Rich text paragraph "${paragraphId}" was not found.`);
     }
 
     const paragraphBody = getBodySlice(body, range.startOffset, range.endOffset);

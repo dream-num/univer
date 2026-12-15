@@ -15,7 +15,7 @@
  */
 
 import type { IAccessor, IMutation, Workbook } from '@univerjs/core';
-import { CommandType, IUniverInstanceService, UniverInstanceType } from '@univerjs/core';
+import { CommandType, IUniverInstanceService, UniverError, UniverErrorCode, UniverInstanceType } from '@univerjs/core';
 
 export interface ISetFrozenMutationParams {
     unitId: string;
@@ -43,12 +43,12 @@ export const SetFrozenMutationFactory = (
     const universheet = univerInstanceService.getUnit<Workbook>(params.unitId, UniverInstanceType.UNIVER_SHEET);
 
     if (universheet == null) {
-        throw new Error('universheet is null error!');
+        throw new UniverError(UniverErrorCode.UNIT_UNAVAILABLE, 'universheet is null error!');
     }
     const worksheet = universheet.getSheetBySheetId(params.subUnitId);
 
     if (worksheet == null) {
-        throw new Error('worksheet is null error!');
+        throw new UniverError(UniverErrorCode.WORKSHEET_NOT_FOUND, 'worksheet is null error!');
     }
     const config = worksheet.getConfig();
     const freeze = config.freeze;
@@ -68,7 +68,7 @@ export const SetFrozenMutation: IMutation<ISetFrozenMutationParams> = {
         const universheet = univerInstanceService.getUnit<Workbook>(params.unitId, UniverInstanceType.UNIVER_SHEET);
 
         if (universheet == null) {
-            throw new Error('universheet is null error!');
+            throw new UniverError(UniverErrorCode.UNIT_UNAVAILABLE, 'universheet is null error!');
         }
 
         const worksheet = universheet.getSheetBySheetId(params.subUnitId);

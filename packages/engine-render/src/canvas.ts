@@ -15,6 +15,7 @@
  */
 
 import type { Nullable } from '@univerjs/core';
+import { UniverError, UniverErrorCode } from '@univerjs/core';
 import type { ICanvasColorService } from './services/canvas-color.service';
 import { getDevicePixelRatio } from './basics/draw';
 import { createCanvasElement } from './basics/tools';
@@ -90,7 +91,7 @@ export class Canvas {
 
         const context = this._canvasEle.getContext('2d');
         if (context == null) {
-            throw new Error('context is not support');
+            throw new UniverError(UniverErrorCode.CANVAS_UNAVAILABLE, 'The canvas could not provide a 2D rendering context.');
         }
 
         if (props.mode === CanvasRenderMode.Printing) {

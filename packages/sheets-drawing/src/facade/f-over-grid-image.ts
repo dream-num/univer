@@ -27,12 +27,15 @@ import type {
 } from '@univerjs/sheets-drawing';
 import {
     ArrangeTypeEnum,
+    createUniverError,
     DrawingTypeEnum,
     generateRandomId,
     ICommandService,
     ImageSourceType,
     Inject,
     Injector,
+    UniverError,
+    UniverErrorCode,
 } from '@univerjs/core';
 import { FBase } from '@univerjs/core/facade';
 import { getImageSize } from '@univerjs/drawing';
@@ -101,7 +104,10 @@ function convertSheetImageToFOverGridImage(sheetImage: ISheetImage, skeleton: Sp
 function convertFOverGridImageToSheetImage(fOverGridImage: IFOverGridImage, sheetSkeletonService: SheetSkeletonService): ISheetImage {
     const skeleton = sheetSkeletonService.ensureSkeleton(fOverGridImage.unitId, fOverGridImage.subUnitId);
     if (!skeleton) {
-        throw new Error(`Skeleton for unitId ${fOverGridImage.unitId} and subUnitId ${fOverGridImage.subUnitId} not found`);
+        throw new UniverError(
+            UniverErrorCode.RENDERER_NOT_READY,
+            `Skeleton for unitId ${fOverGridImage.unitId} and subUnitId ${fOverGridImage.subUnitId} not found`
+        );
     }
 
     const { column: fromColumn, columnOffset: fromColumnOffset, row: fromRow, rowOffset: fromRowOffset, flipY = false, flipX = false, angle = 0, skewX = 0, skewY = 0, width, height } = fOverGridImage;
@@ -195,7 +201,10 @@ export class FOverGridImageBuilder {
         const { unitId, subUnitId } = image;
         const skeleton = this._sheetSkeletonService.getSkeleton(unitId, subUnitId);
         if (!skeleton) {
-            throw new Error(`Skeleton for unitId ${unitId} and subUnitId ${subUnitId} not found`);
+            throw new UniverError(
+                UniverErrorCode.RENDERER_NOT_READY,
+                `Skeleton for unitId ${unitId} and subUnitId ${subUnitId} not found`
+            );
         }
 
         this._image = convertSheetImageToFOverGridImage(image, skeleton);
@@ -1278,6 +1287,6 @@ export class FOverGridImage extends FBase {
 
 function validateImageOpacity(opacity: number): void {
     if (!Number.isFinite(opacity) || opacity < 0 || opacity > 1) {
-        throw new RangeError('Sheet image opacity must be between 0 and 1.');
+        throw createUniverError(RangeError, UniverErrorCode.INVALID_DRAWING, 'Sheet image opacity must be between 0 and 1.');
     }
 }

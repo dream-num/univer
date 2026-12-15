@@ -17,6 +17,7 @@
 import type { Observable } from 'rxjs';
 import { BehaviorSubject, filter, firstValueFrom, map, merge, of, skip } from 'rxjs';
 import type { IDisposable } from '../../common/di';
+import { UniverError, UniverErrorBase, UniverErrorCode } from '../../common/univer-error';
 import { Disposable, DisposableCollection, toDisposable } from '../../shared/lifecycle';
 import { takeAfter } from '../../shared/rxjs';
 import { ILogService } from '../log/log.service';
@@ -26,9 +27,9 @@ import { LifecycleNameMap, LifecycleStages } from './lifecycle';
  * An error that indicates a lifecycle stage will never be reached, mostly due to the Univer instance is
  * disposed.
  */
-export class LifecycleUnreachableError extends Error {
+export class LifecycleUnreachableError extends UniverErrorBase {
     constructor(stage: LifecycleStages) {
-        super(`[LifecycleService]: lifecycle stage "${LifecycleNameMap[stage]}" will never be reached!`);
+        super(UniverErrorCode.INVALID_LIFECYCLE, `[LifecycleService]: lifecycle stage "${LifecycleNameMap[stage]}" will never be reached!`);
         this.name = 'LifecycleUnreachableError';
     }
 }
@@ -56,8 +57,18 @@ export class LifecycleService extends Disposable {
     }
 
     set stage(stage: LifecycleStages) {
-        if (this._lock) throw new Error('[LifecycleService]: cannot set new stage when related logic is all handled!');
-        if (stage < this.stage) throw new Error('[LifecycleService]: lifecycle stage cannot go backward!');
+        if (this._lock) {
+            throw new UniverError(
+                UniverErrorCode.INVALID_LIFECYCLE,
+                '[LifecycleService]: cannot set new stage when related logic is all handled!'
+            );
+        }
+        if (stage < this.stage) {
+            throw new UniverError(
+                UniverErrorCode.INVALID_LIFECYCLE,
+                '[LifecycleService]: lifecycle stage cannot go backward!'
+            );
+        }
         if (stage === this.stage) return;
 
         this._lock = true;

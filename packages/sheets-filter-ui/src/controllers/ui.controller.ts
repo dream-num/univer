@@ -16,7 +16,17 @@
 
 import type { Dependency, IDisposable, Nullable } from '@univerjs/core';
 import type { ISetWorksheetActiveOperationParams } from '@univerjs/sheets';
-import { ICommandService, IContextService, Inject, Injector, LocaleService, RxDisposable, UniverInstanceType } from '@univerjs/core';
+import {
+    ICommandService,
+    IContextService,
+    Inject,
+    Injector,
+    LocaleService,
+    RxDisposable,
+    UniverError,
+    UniverErrorCode,
+    UniverInstanceType,
+} from '@univerjs/core';
 import { MessageType } from '@univerjs/design';
 import { IRenderManagerService } from '@univerjs/engine-render';
 import { SetWorksheetActiveOperation } from '@univerjs/sheets';
@@ -154,7 +164,10 @@ export class SheetsFilterUIDesktopController extends RxDisposable {
     private _openFilterPopup(): void {
         const currentFilterModel = this._sheetsFilterPanelService.filterModel;
         if (!currentFilterModel) {
-            throw new Error('[SheetsFilterUIController]: no filter model when opening filter popup!');
+            throw new UniverError(
+                UniverErrorCode.INVALID_FILTER,
+                '[SheetsFilterUIController]: no filter model when opening filter popup!'
+            );
         }
 
         const range = currentFilterModel.getRange();

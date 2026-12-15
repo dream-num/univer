@@ -21,6 +21,7 @@ import type { IInterceptor } from '../common/interceptor';
 import type { Nullable } from '../shared/types';
 import type { ICellData, ICellDataForSheetInterceptor } from './typedef';
 import { InterceptorEffectEnum } from '../common/interceptor';
+import { UniverError, UniverErrorCode } from '../common/univer-error';
 import { Disposable, toDisposable } from '../shared/lifecycle';
 
 /**
@@ -127,7 +128,7 @@ export class SheetViewModel extends Disposable {
 
     registerCellContentInterceptor(interceptor: ICellContentInterceptor): IDisposable {
         if (this._cellContentInterceptor) {
-            throw new Error('[SheetViewModel]: Interceptor already registered.');
+            throw new UniverError(UniverErrorCode.DUPLICATE_REGISTRATION, '[SheetViewModel]: Interceptor already registered.');
         }
 
         this._cellContentInterceptor = interceptor;
@@ -136,7 +137,7 @@ export class SheetViewModel extends Disposable {
 
     registerRowFilteredInterceptor(interceptor: IRowFilteredInterceptor): IDisposable {
         if (this._rowFilteredInterceptor) {
-            throw new Error('[SheetViewModel]: Interceptor already registered.');
+            throw new UniverError(UniverErrorCode.DUPLICATE_REGISTRATION, '[SheetViewModel]: Interceptor already registered.');
         }
 
         this._rowFilteredInterceptor = interceptor;

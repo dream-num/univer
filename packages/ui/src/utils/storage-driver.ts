@@ -14,6 +14,8 @@
  * limitations under the License.
  */
 
+import { UniverError, UniverErrorCode } from '@univerjs/core';
+
 const DB_NAME = 'UniverLocalStorage';
 const STORE_NAME = 'kv';
 const DB_VERSION = 1;
@@ -80,7 +82,10 @@ class IndexedDBDriver implements IStorageDriver {
             const transaction = store.transaction;
             let written = false;
             transaction.oncomplete = () => resolve(written);
-            transaction.onabort = () => reject(transaction.error ?? new Error('Storage update aborted'));
+            transaction.onabort = () => reject(transaction.error ?? new UniverError(
+                UniverErrorCode.STORAGE_UNAVAILABLE,
+                'Storage update aborted'
+            ));
             const request = store.get(key);
             request.onsuccess = () => {
                 try {
@@ -191,7 +196,7 @@ class LocalStorageDriver implements IStorageDriver {
             return locks.request(DB_NAME, write);
         }
         if (requireLock) {
-            throw new Error('Atomic storage updates require IndexedDB or Web Locks');
+            throw new UniverError(UniverErrorCode.STORAGE_UNAVAILABLE, 'Atomic storage updates require IndexedDB or Web Locks');
         }
         return write();
     }

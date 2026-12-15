@@ -55,6 +55,8 @@ import {
     Optional,
     RxDisposable,
     Tools,
+    UniverError,
+    UniverErrorCode,
     UniverInstanceType,
 } from '@univerjs/core';
 import { MessageType } from '@univerjs/design';
@@ -868,7 +870,8 @@ export class SheetClipboardController extends RxDisposable {
         const worksheet = this._instanceService.getUnit<Workbook>(unitId, UniverInstanceType.UNIVER_SHEET)?.getSheetBySheetId(subUnitId);
 
         if (!worksheet) {
-            throw new Error(
+            throw new UniverError(
+                UniverErrorCode.WORKSHEET_NOT_FOUND,
                 `[SheetClipboardController]: cannot find a worksheet with unitId ${unitId} and subUnitId ${subUnitId}.`
             );
         }

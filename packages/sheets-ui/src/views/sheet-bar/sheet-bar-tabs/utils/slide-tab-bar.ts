@@ -14,6 +14,7 @@
  * limitations under the License.
  */
 
+import { UniverError, UniverErrorCode } from '@univerjs/core';
 import type { IScrollState } from '../../../../services/sheet-bar/type';
 import { Animate } from './animate';
 import { calculateSheetTabDragSort, reorderItems } from './sheet-tab-drag-sort';
@@ -470,12 +471,12 @@ export class SlideTabBar {
 
     constructor(config: Partial<ISlideTabBarConfig>) {
         if (config.slideTabBarContainer == null) {
-            throw new Error('not found slide-tab-bar root element');
+            throw new UniverError(UniverErrorCode.RENDERER_NOT_READY, 'not found slide-tab-bar root element');
         }
 
         const slideTabBar = config.slideTabBarContainer.querySelector(`${config.slideTabBarSelector}`);
         if (slideTabBar == null) {
-            throw new Error('not found slide-tab-bar');
+            throw new UniverError(UniverErrorCode.RENDERER_NOT_READY, 'not found slide-tab-bar');
         }
 
         this._slideTabBar = slideTabBar as HTMLElement;

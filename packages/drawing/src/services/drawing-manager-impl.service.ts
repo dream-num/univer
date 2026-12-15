@@ -32,6 +32,8 @@ import {
     sortRules,
     sortRulesByDesc,
     toDisposable,
+    UniverError,
+    UniverErrorCode,
 } from '@univerjs/core';
 import { Subject } from 'rxjs';
 import type {
@@ -186,7 +188,7 @@ function appendJsonUpdateOps(
 function assertSafeDrawingKeys(...keys: string[]): void {
     for (const key of keys) {
         if (key === '__proto__' || key === 'constructor' || key === 'prototype') {
-            throw new Error('Invalid drawing key');
+            throw new UniverError(UniverErrorCode.INVALID_DRAWING, 'Invalid drawing key');
         }
     }
 }

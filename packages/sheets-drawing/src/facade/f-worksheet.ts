@@ -18,7 +18,7 @@ import type { IDrawingParam, IGroupBaseBound, IWorksheetBackgroundImage, Nullabl
 import type { IFBlobSource } from '@univerjs/core/facade';
 import type { IDrawingGroupUpdateParam } from '@univerjs/drawing';
 import type { ISheetDrawing, ISheetDrawingPlacement, ISheetDrawingPlacementInput, ISheetImage } from '@univerjs/sheets-drawing';
-import { DrawingTypeEnum, generateRandomId, ImageSourceType } from '@univerjs/core';
+import { DrawingTypeEnum, generateRandomId, ImageSourceType, UniverError, UniverErrorCode } from '@univerjs/core';
 import { isGroupableDrawingType } from '@univerjs/drawing';
 import { getDrawingGroupState, transformObjectOutOfGroup } from '@univerjs/engine-render';
 import { SheetSkeletonService } from '@univerjs/sheets';
@@ -705,7 +705,7 @@ export class FWorksheetDrawingMixin extends FWorksheet implements IFWorksheetDra
             ? undefined
             : this._sheetSkeletonService.ensureSkeleton(this._fWorkbook.getId(), this.getSheetId());
         if (placement.kind !== SheetDrawingAnchorType.None && !skeleton) {
-            throw new Error('SHEET_DRAWING_PLACEMENT_SKELETON_REQUIRED');
+            throw new UniverError(UniverErrorCode.RENDERER_NOT_READY, 'SHEET_DRAWING_PLACEMENT_SKELETON_REQUIRED');
         }
         const resolved = normalizeSheetDrawingPlacement(placement, skeleton);
         return 'bounds' in placement && resolved.kind !== SheetDrawingAnchorType.None
@@ -718,7 +718,7 @@ export class FWorksheetDrawingMixin extends FWorksheet implements IFWorksheetDra
         const subUnitId = this.getSheetId();
         const skeleton = this._sheetSkeletonService.ensureSkeleton(unitId, subUnitId);
         if (!skeleton) {
-            throw new Error('SHEET_DRAWING_PLACEMENT_SKELETON_REQUIRED');
+            throw new UniverError(UniverErrorCode.RENDERER_NOT_READY, 'SHEET_DRAWING_PLACEMENT_SKELETON_REQUIRED');
         }
         const { startRow, endRow, startColumn, endColumn } = this._worksheet.getDataRealRange();
         const startCell = skeleton.getCellWithCoordByIndex(startRow, startColumn, false);

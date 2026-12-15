@@ -19,6 +19,7 @@ import type { Observable } from 'rxjs';
 import { BehaviorSubject, combineLatest, Subject } from 'rxjs';
 import { map } from 'rxjs/operators';
 import type { IPermissionPoint, IPermissionService } from './type';
+import { UniverError, UniverErrorCode } from '../../common/univer-error';
 import { Disposable } from '../../shared';
 import { PermissionStatus } from './type';
 
@@ -100,7 +101,10 @@ export class PermissionService extends Disposable implements IPermissionService 
         const subjectList = permissionIdList.map((id) => {
             const subject = this._permissionPointMap?.get(id);
             if (!subject) {
-                throw new Error(`[PermissionService]: ${id} permissionPoint does not exist!`);
+                throw new UniverError(
+                    UniverErrorCode.MISSING_REGISTRATION,
+                    `[PermissionService]: ${id} permissionPoint does not exist!`
+                );
             }
             return subject.asObservable();
         });
@@ -117,7 +121,10 @@ export class PermissionService extends Disposable implements IPermissionService 
         const valueList = permissionIdList.map((id) => {
             const subject = this._permissionPointMap?.get(id);
             if (!subject) {
-                throw new Error(`[PermissionService]: ${id} permissionPoint does not exist!`);
+                throw new UniverError(
+                    UniverErrorCode.MISSING_REGISTRATION,
+                    `[PermissionService]: ${id} permissionPoint does not exist!`
+                );
             }
             return subject.getValue();
         });

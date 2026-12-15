@@ -14,6 +14,8 @@
  * limitations under the License.
  */
 
+import { createUniverError, UniverErrorCode } from '@univerjs/core';
+
 export enum ThreadCommentAnchorKind {
     /** A cell comment managed by the Sheets range Facade. */
     SHEET_CELL = 'sheet-cell',
@@ -109,7 +111,7 @@ export function isThreadCommentAnchor(value: unknown): value is IThreadCommentAn
 
 export function serializeThreadCommentAnchor(anchor: IThreadCommentAnchor): string {
     if (!isThreadCommentAnchor(anchor)) {
-        throw new TypeError('Invalid thread comment anchor');
+        throw createUniverError(TypeError, UniverErrorCode.INVALID_COMMENT, 'Invalid thread comment anchor');
     }
 
     const value: ISerializedThreadCommentAnchor = { v: 1, anchor };

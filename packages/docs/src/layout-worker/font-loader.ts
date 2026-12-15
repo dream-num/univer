@@ -14,9 +14,9 @@
  * limitations under the License.
  */
 
-import type { IDocsLayoutFontFace } from './config/config';
-import { Disposable } from '@univerjs/core';
+import { createUniverError, Disposable, UniverError, UniverErrorCode } from '@univerjs/core';
 import { FontCache } from '@univerjs/engine-render';
+import type { IDocsLayoutFontFace } from './config/config';
 
 /** Owns the same explicitly supplied font faces in the rendering and layout realms. */
 export class DocsLayoutFontLoader extends Disposable {
@@ -51,13 +51,20 @@ export class DocsLayoutFontLoader extends Disposable {
             ? (globalThis as { fonts?: FontFaceSet }).fonts
             : document.fonts;
         if (typeof FontFace === 'undefined' || fontSet == null) {
-            throw new Error('Document layout requires FontFace support to load the configured fonts.');
+            throw new UniverError(
+                UniverErrorCode.LAYOUT_WORKER,
+                'Document layout requires FontFace support to load the configured fonts.'
+            );
         }
 
         try {
             const faces = fonts.map(({ family, source, descriptors }) => {
                 if (!family.trim() || (typeof source === 'string' ? !source.trim() : source.byteLength === 0)) {
-                    throw new TypeError('Document layout font family and source must not be empty.');
+                    throw createUniverError(
+                        TypeError,
+                        UniverErrorCode.LAYOUT_WORKER,
+                        'Document layout font family and source must not be empty.'
+                    );
                 }
                 return new FontFace(family, source, descriptors);
             });

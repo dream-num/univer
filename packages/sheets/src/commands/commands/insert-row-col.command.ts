@@ -15,13 +15,6 @@
  */
 
 import type { IAccessor, ICellData, ICommand, IMutationInfo, IObjectMatrixPrimitiveType, IRange } from '@univerjs/core';
-import type {
-    IInsertColMutationParams,
-    IInsertRowMutationParams,
-    IRemoveColMutationParams,
-    IRemoveRowsMutationParams,
-} from '../../basics/interfaces/mutation-interface';
-
 import {
     BooleanNumber,
     CommandType,
@@ -31,7 +24,15 @@ import {
     IUniverInstanceService,
     RANGE_TYPE,
     sequenceExecute,
+    UniverError,
+    UniverErrorCode,
 } from '@univerjs/core';
+import type {
+    IInsertColMutationParams,
+    IInsertRowMutationParams,
+    IRemoveColMutationParams,
+    IRemoveRowsMutationParams,
+} from '../../basics/interfaces/mutation-interface';
 import { SheetsSelectionsService } from '../../services/selections/selection.service';
 import { SheetInterceptorService } from '../../services/sheet-interceptor/sheet-interceptor.service';
 import {
@@ -102,7 +103,7 @@ export const InsertRowByRangeCommand: ICommand = {
     handler: (accessor: IAccessor, params: IInsertRowCommandParams) => {
         const target = getSheetCommandTarget(accessor.get(IUniverInstanceService), params);
         if (!target) {
-            throw new Error('Workbook or Worksheet not found at InsertRowByRangeCommand');
+            throw new UniverError(UniverErrorCode.WORKSHEET_NOT_FOUND, 'Workbook or Worksheet not found at InsertRowByRangeCommand');
         };
 
         const { workbook, worksheet, unitId, subUnitId } = target;
@@ -112,7 +113,7 @@ export const InsertRowByRangeCommand: ICommand = {
 
         const anchorRow = direction === Direction.UP ? startRow : startRow - 1;
         if (anchorRow < 0 || anchorRow > worksheet.getRowCount() - 1) {
-            throw new Error('Anchor row is out of bounds in InsertRowByRangeCommand');
+            throw new UniverError(UniverErrorCode.INVALID_RANGE, 'Anchor row is out of bounds in InsertRowByRangeCommand');
         }
 
         const commandService = accessor.get(ICommandService);
@@ -422,7 +423,7 @@ export const InsertColByRangeCommand: ICommand<IInsertColCommandParams> = {
     handler: (accessor: IAccessor, params: IInsertColCommandParams) => {
         const target = getSheetCommandTarget(accessor.get(IUniverInstanceService), params);
         if (!target) {
-            throw new Error('Workbook or Worksheet not found at InsertColByRangeCommand');
+            throw new UniverError(UniverErrorCode.WORKSHEET_NOT_FOUND, 'Workbook or Worksheet not found at InsertColByRangeCommand');
         }
 
         const { workbook, worksheet, unitId, subUnitId } = target;
@@ -432,7 +433,7 @@ export const InsertColByRangeCommand: ICommand<IInsertColCommandParams> = {
 
         const anchorCol = direction === Direction.LEFT ? startColumn : startColumn - 1;
         if (anchorCol < 0 || anchorCol > worksheet.getColumnCount() - 1) {
-            throw new Error('Anchor column is out of bounds in InsertColByRangeCommand');
+            throw new UniverError(UniverErrorCode.INVALID_RANGE, 'Anchor column is out of bounds in InsertColByRangeCommand');
         }
 
         const commandService = accessor.get(ICommandService);

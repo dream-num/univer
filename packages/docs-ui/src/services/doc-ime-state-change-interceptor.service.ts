@@ -16,6 +16,7 @@
 
 import type { Nullable } from '@univerjs/core';
 import type { IDocStateChangeInfo, IDocStateChangeInterceptorService } from '@univerjs/docs';
+import { UniverError, UniverErrorCode } from '@univerjs/core';
 import { IRenderManagerService } from '@univerjs/engine-render';
 import { DocIMEInputManagerService } from './doc-ime-input-manager.service';
 
@@ -40,7 +41,7 @@ export class DocIMEStateChangeInterceptorService implements IDocStateChangeInter
         const historyParams = imeInputManagerService.fetchComposedUndoRedoMutationParams();
 
         if (historyParams == null) {
-            throw new Error('historyParams is null in RichTextEditingMutation');
+            throw new UniverError(UniverErrorCode.INVALID_TEXT_OPERATION, 'historyParams is null in RichTextEditingMutation');
         }
 
         const { undoMutationParams, redoMutationParams, previousActiveRange, previousDocRanges, previousSelectionOptions } = historyParams;

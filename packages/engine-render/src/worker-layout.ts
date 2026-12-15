@@ -15,7 +15,7 @@
  */
 
 import type { DocumentDataModel, LocaleService, Nullable } from '@univerjs/core';
-import { Disposable } from '@univerjs/core';
+import { Disposable, UniverError, UniverErrorCode } from '@univerjs/core';
 import type { IDocumentSkeletonCached, IDocumentSkeletonPage } from './basics/i-document-skeleton-cached';
 import type { DocumentPageReferenceReader, IDocumentPageReferenceResult } from './components/docs/document-reference-layout';
 import type {
@@ -356,11 +356,11 @@ export class DocumentLayoutSession extends Disposable {
     private _publishPaginatedCompletionBacklog(materializedPageRange?: IDocumentLayoutPageRange): IDocumentLayoutStepResult {
         const completion = this._pendingPaginatedCompletion;
         if (completion == null) {
-            throw new Error('Document layout has no paginated completion backlog.');
+            throw new UniverError(UniverErrorCode.LAYOUT_FAILED, 'Document layout has no paginated completion backlog.');
         }
         const skeletonData = this._skeleton.getSkeletonData();
         if (skeletonData == null) {
-            throw new Error('Document layout reported a publication without skeleton data.');
+            throw new UniverError(UniverErrorCode.LAYOUT_FAILED, 'Document layout reported a publication without skeleton data.');
         }
         const pagePayloadLimit = completion.didPublishAnchor && !this._didPublishEditAnchor
             ? 1
@@ -397,14 +397,17 @@ export class DocumentLayoutSession extends Disposable {
     private _collectPublication(progress: IDocumentLayoutProgress, materializedPageRange?: IDocumentLayoutPageRange): IDocumentLayoutStepResult {
         const skeletonData = this._skeleton.getSkeletonData();
         if (skeletonData == null) {
-            throw new Error('Document layout reported a publication without skeleton data.');
+            throw new UniverError(UniverErrorCode.LAYOUT_FAILED, 'Document layout reported a publication without skeleton data.');
         }
 
         if (progress.mode === 'continuous') {
             const resources = this._collectResourcePublication(skeletonData, progress.complete);
             const page = skeletonData.pages[0];
             if (page == null) {
-                throw new Error('Continuous document layout reported a publication without a logical page.');
+                throw new UniverError(
+                    UniverErrorCode.LAYOUT_FAILED,
+                    'Continuous document layout reported a publication without a logical page.'
+                );
             }
             const { block, snapshot } = serializeDocumentSkeletonContinuousBlock(
                 page,

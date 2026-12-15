@@ -14,6 +14,8 @@
  * limitations under the License.
  */
 
+import { createUniverError, UniverErrorCode } from '../univer-error';
+
 const REGEXP_FLAGS = new Set(['d', 'g', 'i', 'm', 's', 'u', 'v', 'y']);
 
 export function createRegExpFromSafeFragment(fragment: string, flags?: string): RegExp {
@@ -31,7 +33,7 @@ function normalizeRegExpFlags(flags: string | undefined): string | undefined {
     const seen = new Set<string>();
     for (const flag of flags) {
         if (!REGEXP_FLAGS.has(flag) || seen.has(flag)) {
-            throw new SyntaxError(`Invalid regular expression flags: ${flags}`);
+            throw createUniverError(SyntaxError, UniverErrorCode.INVALID_PATTERN, `Invalid regular expression flags: ${flags}`);
         }
 
         seen.add(flag);

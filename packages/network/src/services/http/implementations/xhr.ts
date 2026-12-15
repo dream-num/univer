@@ -19,11 +19,11 @@
 
 import type { Nullable } from '@univerjs/core';
 import type { Observer } from 'rxjs';
+import { ILogService, UniverError, UniverErrorCode } from '@univerjs/core';
+import { Observable } from 'rxjs';
 import type { HTTPRequest } from '../request';
 import type { HTTPEvent } from '../response';
 import type { IHTTPImplementation } from './implementation';
-import { ILogService } from '@univerjs/core';
-import { Observable } from 'rxjs';
 import { HTTPHeaders } from '../headers';
 import { ErrorStatusCodeLowerBound, HTTPStatusCode, SuccessStatusCodeLowerBound } from '../http';
 import { HTTPResponse, HTTPResponseError, ResponseHeader } from '../response';
@@ -98,7 +98,7 @@ export class XHRHTTPImplementation implements IHTTPImplementation {
                     // If the responseType is blob, we should convert the response to a Blob object.
                     // If the response is not a Blob object, we will make success as false to emit a HTTPResponseError.
                     success = false;
-                    error = new Error('Response is not a Blob object');
+                    error = new UniverError(UniverErrorCode.BLOB_READ_FAILED, 'Response is not a Blob object');
                 }
 
                 if (success) {

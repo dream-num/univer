@@ -117,9 +117,15 @@ describe('ColorPicker', () => {
         expect(view.container.querySelector('[data-u-comp="color-picker"]')).toHaveAttribute('dir', 'rtl');
     });
 
-    it('reports invalid color input without crashing', () => {
-        const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
-        render(<ColorPicker format="rgba" value="invalid-rgba" />);
-        expect(errorSpy).toHaveBeenCalled();
+    it('keeps the last valid draft when an invalid RGBA value arrives', () => {
+        const picker = (value: string) => (
+            <ConfigProvider mountContainer={document.body} locale={enUS.design}>
+                <ColorPicker format="rgba" value={value} />
+            </ConfigProvider>
+        );
+        const view = render(picker('rgba(63, 131, 248, 0.5)'));
+        view.rerender(picker('invalid-rgba'));
+        fireEvent.click(view.getByRole('button', { name: enUS.design.ColorPicker.more }));
+        expect(view.getByRole('textbox', { name: 'HEX' })).toHaveValue('3f83f8');
     });
 });

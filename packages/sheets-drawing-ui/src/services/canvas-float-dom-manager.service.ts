@@ -64,6 +64,8 @@ import {
     SheetTypes,
     toDisposable,
     Tools,
+    UniverError,
+    UniverErrorCode,
     UniverInstanceType,
 } from '@univerjs/core';
 import { getDrawingShapeKeyByDrawingSearch, IDrawingManagerService } from '@univerjs/drawing';
@@ -1908,7 +1910,7 @@ export class SheetCanvasFloatDomManagerService extends Disposable {
             subUnitId: layer.subUnitId,
         });
         if (!target) {
-            throw new Error('cannot find current target!');
+            throw new UniverError(UniverErrorCode.RENDERER_NOT_READY, 'cannot find current target!');
         }
 
         const { unitId, subUnitId } = target;
@@ -1991,7 +1993,7 @@ export class SheetCanvasFloatDomManagerService extends Disposable {
             subUnitId: config.subUnitId,
         });
         if (!target) {
-            throw new Error('cannot find current target!');
+            throw new UniverError(UniverErrorCode.RENDERER_NOT_READY, 'cannot find current target!');
         }
         const { unitId, subUnitId } = target;
         const renderObject = this._getSceneAndTransformerByDrawingSearch(unitId);
@@ -2247,7 +2249,7 @@ export class SheetCanvasFloatDomManagerService extends Disposable {
             subUnitId: config.subUnitId,
         });
         if (!target) {
-            throw new Error('cannot find current target!');
+            throw new UniverError(UniverErrorCode.RENDERER_NOT_READY, 'cannot find current target!');
         }
         const { unitId, subUnitId } = target;
         const renderObject = this._getSceneAndTransformerByDrawingSearch(unitId);

@@ -15,6 +15,8 @@
  */
 
 import type { IBatchAllowedResponse, ICollaborator, ICreateRequest, IListPermPointResponse } from '@univerjs/protocol';
+import { ObjectScope, UnitAction, UnitObject, UnitRole } from '@univerjs/protocol';
+import { BehaviorSubject, Subject } from 'rxjs';
 import type { IDisposable } from '../../common/di';
 import type {
     IObjectPermissionRule,
@@ -22,9 +24,8 @@ import type {
     ObjectPermissionRuleModel,
 } from './object-permission-rule.model';
 import type { IPermissionPoint } from './type';
-import { ObjectScope, UnitAction, UnitObject, UnitRole } from '@univerjs/protocol';
-import { BehaviorSubject, Subject } from 'rxjs';
 import { Inject, Injector } from '../../common/di';
+import { UniverError, UniverErrorCode } from '../../common/univer-error';
 import { Disposable, toDisposable } from '../../shared/lifecycle';
 import { IAuthzIoService } from '../authz-io/type';
 import { ICommandService } from '../command/command.service';
@@ -128,7 +129,7 @@ export class ObjectPermissionService extends Disposable {
 
     registerRuleModel(rootType: UnitObject, model: ObjectPermissionRuleModel, mutationId: string, batchMutationId?: string): IDisposable {
         if (this._models.has(rootType)) {
-            throw new Error('Object permission rule model already registered.');
+            throw new UniverError(UniverErrorCode.DUPLICATE_REGISTRATION, 'Object permission rule model already registered.');
         }
         this._models.set(rootType, { model, mutationId, batchMutationId });
         const subscription = model.changed$.subscribe((unitId) => {
@@ -233,7 +234,7 @@ export class ObjectPermissionService extends Disposable {
     async remove(target: IObjectPermissionTarget): Promise<void> {
         const permissionId = this._getRule(target)?.permissionId;
         if (!await this.canDelete(target)) {
-            throw new Error('Object permission deletion denied.');
+            throw new UniverError(UniverErrorCode.PERMISSION_DENIED, 'Object permission deletion denied.');
         }
         await this._commitRule(target, null, permissionId);
         await this.refreshUnit(target.unitId);
@@ -242,16 +243,16 @@ export class ObjectPermissionService extends Disposable {
     private async _commitRule(target: IObjectPermissionTarget, rule: IObjectPermissionRule | null, expectedId: string | undefined): Promise<void> {
         const registration = this._models.get(ROOT_OBJECT_TYPES[target.objectType]!);
         if (!registration) {
-            throw new Error('Object permission rule model is not registered.');
+            throw new UniverError(UniverErrorCode.MISSING_REGISTRATION, 'Object permission rule model is not registered.');
         }
         const previous = this._getRule(target) ?? null;
         if (previous?.permissionId !== expectedId) {
-            throw new Error('Object permission binding changed during the request.');
+            throw new UniverError(UniverErrorCode.PERMISSION_CONFLICT, 'Object permission binding changed during the request.');
         }
         const redo = { id: registration.mutationId, params: { ...target, rule } };
         const undo = { id: registration.mutationId, params: { ...target, rule: previous } };
         if (!await this._commands.executeCommand(redo.id, redo.params)) {
-            throw new Error('Could not update the object permission binding.');
+            throw new UniverError(UniverErrorCode.PERMISSION_CONFLICT, 'Could not update the object permission binding.');
         }
         this._injector.get(IUndoRedoService).pushUndoRedo({ unitID: target.unitId, redoMutations: [redo], undoMutations: [undo] });
     }
@@ -335,13 +336,13 @@ export class ObjectPermissionService extends Disposable {
     private async _writePolicy(target: IObjectPermissionTarget, policy: IObjectPermissionPolicy, permissionId: string | undefined): Promise<IObjectPermissionRule | undefined> {
         this._assertSupported(target);
         if (!await this.canManage(target)) {
-            throw new Error('Object permission management denied.');
+            throw new UniverError(UniverErrorCode.PERMISSION_DENIED, 'Object permission management denied.');
         }
         if (target.objectId === target.unitId && policy.edit === 'members') {
-            throw new Error('File membership must be managed through the sharing service.');
+            throw new UniverError(UniverErrorCode.INVALID_PERMISSION, 'File membership must be managed through the sharing service.');
         }
         if (policy.edit === 'members' && !policy.collaborators.length) {
-            throw new Error('Select at least one collaborator.');
+            throw new UniverError(UniverErrorCode.INVALID_PERMISSION, 'Select at least one collaborator.');
         }
         const previous = await this._getPolicy(target);
         const strategies = policy.strategies.filter((strategy) => strategy.action !== UnitAction.Edit);
@@ -354,7 +355,7 @@ export class ObjectPermissionService extends Disposable {
         }
         const scope = { read: previous?.scope?.read ?? ObjectScope.AllCollaborator, edit: editScope };
         if (this._getRule(target)?.permissionId !== permissionId) {
-            throw new Error('Object permission binding changed during the request.');
+            throw new UniverError(UniverErrorCode.PERMISSION_CONFLICT, 'Object permission binding changed during the request.');
         }
         let objectID = this._getAuthzId(target);
         if (!objectID) {
@@ -379,11 +380,11 @@ export class ObjectPermissionService extends Disposable {
                 case UnitObject.Board:
                     request.boardObject = payload;
                     break;
-                default: throw new Error('Unsupported object permission type.');
+                default: throw new UniverError(UniverErrorCode.INVALID_PERMISSION, 'Unsupported object permission type.');
             }
             objectID = await this._authz.create(request);
             if (!objectID) {
-                throw new Error('Authz did not return a permission ID.');
+                throw new UniverError(UniverErrorCode.PERMISSION_CONFLICT, 'Authz did not return a permission ID.');
             }
             return { objectId: target.objectId, objectType: target.objectType, permissionId: objectID };
         } else {
@@ -412,7 +413,7 @@ export class ObjectPermissionService extends Disposable {
             target.unitId !== first.unitId || target.objectId === first.unitId ||
             ROOT_OBJECT_TYPES[target.objectType] !== ROOT_OBJECT_TYPES[first.objectType] || !this.supports(target)) ||
             new Set(changes.map((target) => `${target.objectType}/${target.objectId}`)).size !== changes.length) {
-            throw new Error('Invalid object permission batch.');
+            throw new UniverError(UniverErrorCode.INVALID_PERMISSION, 'Invalid object permission batch.');
         }
         const result: IObjectPermissionBatchResult = { succeeded: [], failed: [] };
         const pending: { target: IObjectPermissionTarget; rule: IObjectPermissionRule | null; previous: IObjectPermissionRule | null }[] = [];
@@ -422,7 +423,7 @@ export class ObjectPermissionService extends Disposable {
                 let rule: IObjectPermissionRule | null | undefined;
                 if (target.policy === null) {
                     if (!await this.canDelete(target)) {
-                        throw new Error('Object permission deletion denied.');
+                        throw new UniverError(UniverErrorCode.PERMISSION_DENIED, 'Object permission deletion denied.');
                     }
                     rule = null;
                 } else {
@@ -430,7 +431,10 @@ export class ObjectPermissionService extends Disposable {
                 }
                 if (rule === undefined) {
                     if (this._getRule(target)?.permissionId !== previous?.permissionId) {
-                        throw new Error('Object permission binding changed during the request.');
+                        throw new UniverError(
+                            UniverErrorCode.PERMISSION_CONFLICT,
+                            'Object permission binding changed during the request.'
+                        );
                     }
                     result.succeeded.push(target.objectId);
                 } else {
@@ -445,7 +449,10 @@ export class ObjectPermissionService extends Disposable {
             if (this._getRule(target)?.permissionId === previous?.permissionId) {
                 return true;
             }
-            result.failed.push({ objectId: target.objectId, error: new Error('Object permission binding changed during the request.') });
+            result.failed.push({ objectId: target.objectId, error: new UniverError(
+                UniverErrorCode.PERMISSION_CONFLICT,
+                'Object permission binding changed during the request.'
+            ) });
             return false;
         });
         if (applicable.length) {
@@ -459,7 +466,7 @@ export class ObjectPermissionService extends Disposable {
             };
             try {
                 if (!await this._commands.executeCommand(registration.batchMutationId, params)) {
-                    throw new Error('Could not update the object permission bindings.');
+                    throw new UniverError(UniverErrorCode.PERMISSION_CONFLICT, 'Could not update the object permission bindings.');
                 }
                 this._injector.get(IUndoRedoService).pushUndoRedo({
                     unitID: first.unitId,
@@ -568,7 +575,10 @@ export class ObjectPermissionService extends Disposable {
 
     private _assertSupported(target: IObjectPermissionTarget): void {
         if (!this.supports(target)) {
-            throw new Error('Object permission management is not supported by this Authz provider.');
+            throw new UniverError(
+                UniverErrorCode.INVALID_PERMISSION,
+                'Object permission management is not supported by this Authz provider.'
+            );
         }
     }
 }

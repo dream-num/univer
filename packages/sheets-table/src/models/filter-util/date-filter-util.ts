@@ -14,6 +14,7 @@
  * limitations under the License.
  */
 
+import { UniverError, UniverErrorCode } from '@univerjs/core';
 import type { ITableDateFilterInfo } from '../../types/type';
 import { TableDateCompareTypeEnum } from '../../types/enum';
 
@@ -568,6 +569,6 @@ export function getDateFilterExecuteFunc(filterInfo: ITableDateFilterInfo) {
         case TableDateCompareTypeEnum.Q4:
             return dateQ4;
         default:
-            throw new Error('Unsupported compare type');
+            throw new UniverError(UniverErrorCode.INVALID_FILTER, 'Unsupported compare type');
     }
 }

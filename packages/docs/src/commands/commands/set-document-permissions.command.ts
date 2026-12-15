@@ -15,7 +15,7 @@
  */
 
 import type { ICommand, IObjectPermissionBatchResult, ISetObjectPermissionsCommandParams } from '@univerjs/core';
-import { CommandType, ObjectPermissionService } from '@univerjs/core';
+import { CommandType, ObjectPermissionService, UniverError, UniverErrorCode } from '@univerjs/core';
 import { UnitAction } from '@univerjs/protocol';
 import { createDocumentPermissionPoint } from '../../services/permission/document-permission';
 
@@ -28,7 +28,7 @@ export const SetDocumentPermissionsCommand: ICommand<ISetObjectPermissionsComman
                 (!change.policy || !['all', 'owner', 'members'].includes(change.policy.edit) ||
                     !Array.isArray(change.policy.collaborators) || !Array.isArray(change.policy.strategies) ||
                     change.policy.strategies.some((strategy) => strategy.action !== UnitAction.Edit))))) {
-            throw new Error('Invalid object permission batch.');
+            throw new UniverError(UniverErrorCode.INVALID_PERMISSION, 'Invalid object permission batch.');
         }
         return accessor.get(ObjectPermissionService).saveMany(params.changes.map((change) => {
             const point = createDocumentPermissionPoint(params.unitId, change.objectId, UnitAction.Edit);

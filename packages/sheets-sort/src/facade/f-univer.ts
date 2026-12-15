@@ -16,10 +16,10 @@
 
 import type { ICommandInfo, Injector } from '@univerjs/core';
 import type { ISortRangeCommandParams } from '@univerjs/sheets-sort';
-import type { ISheetsRangeSortEventParams } from './f-event';
-import { ICommandService } from '@univerjs/core';
+import { CanceledError, ICommandService } from '@univerjs/core';
 import { FUniver } from '@univerjs/core/facade';
 import { SortRangeCommand, SortType } from '@univerjs/sheets-sort';
+import type { ISheetsRangeSortEventParams } from './f-event';
 
 export class FUniverSheetsSortMixin extends FUniver {
     /**
@@ -67,7 +67,7 @@ export class FUniverSheetsSortMixin extends FUniver {
 
         this.fireEvent(this.Event.SheetBeforeRangeSort, eventParams);
         if (eventParams.cancel) {
-            throw new Error('SortRangeCommand canceled.');
+            throw new CanceledError();
         }
     }
 
@@ -88,9 +88,6 @@ export class FUniverSheetsSortMixin extends FUniver {
         };
 
         this.fireEvent(this.Event.SheetRangeSorted, eventParams);
-        if (eventParams.cancel) {
-            throw new Error('SortRangeCommand canceled.');
-        }
     }
 }
 

@@ -18,6 +18,7 @@
 // See packages/core/src/shared/numfmt/LICENSE.
 
 import type { LocaleData, LocaleSettings, LocaleToken } from './types';
+import { createUniverError, UniverErrorCode } from '../../common/univer-error';
 import { codeToLocale } from './code-to-locale';
 
 // Locale: [language[_territory][.codeset][@modifier]]
@@ -138,7 +139,7 @@ const baseLocaleData: LocaleData = {
 export function parseLocale(locale: string): LocaleToken {
     const lm = re_locale.exec(locale);
     if (!lm) {
-        throw new SyntaxError(`Malformed locale: ${locale}`);
+        throw createUniverError(SyntaxError, UniverErrorCode.MISSING_LOCALE, `Malformed locale: ${locale}`);
     }
     return {
         lang: lm[1] + (lm[2] ? `_${lm[2]}` : ''),

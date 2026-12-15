@@ -14,9 +14,6 @@
  * limitations under the License.
  */
 
-/* eslint-disable unused-imports/no-unused-vars */
-
-import type { Nullable } from '@univerjs/core';
 import type { IViewportInfo, Vector2 } from '../../basics/vector2';
 import type { UniverRenderingContext } from '../../context';
 import type { ColumnHeaderLayout, IColumnsHeaderCfgParam } from './extensions/column-header-layout';
@@ -25,26 +22,6 @@ import { SheetColumnHeaderExtensionRegistry } from '../extension';
 import { SpreadsheetHeader } from './sheet-component';
 
 export class SpreadsheetColumnHeader extends SpreadsheetHeader {
-    override getDocuments(): void {
-        throw new Error('Method not implemented.');
-    }
-
-    override getNoMergeCellPositionByIndex(
-        rowIndex: number,
-        columnIndex: number
-    ): Nullable<{ startY: number; startX: number; endX: number; endY: number }> {
-        throw new Error('Method not implemented.');
-    }
-
-    override getSelectionBounding(
-        startRow: number,
-        startColumn: number,
-        endRow: number,
-        endColumn: number
-    ): Nullable<{ startRow: number; startColumn: number; endRow: number; endColumn: number }> {
-        throw new Error('Method not implemented.');
-    }
-
     private _columnHeaderLayoutExtension!: ColumnHeaderLayout;
 
     constructor(oKey: string, spreadsheetSkeleton?: SpreadsheetSkeleton) {

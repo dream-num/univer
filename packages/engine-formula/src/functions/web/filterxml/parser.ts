@@ -14,6 +14,8 @@
  * limitations under the License.
  */
 
+import { UniverError, UniverErrorCode } from '@univerjs/core';
+
 type XmlNodeKind = 'document' | 'element' | 'attribute' | 'namespace' | 'text' | 'comment' | 'instruction';
 
 export interface IXmlNode {
@@ -68,14 +70,14 @@ function validXmlCharacter(code: number): boolean {
 function decodeXml(value: string): string {
     return value.replace(/&(?:(#[0-9]+|#x[\da-fA-F]+|amp|lt|gt|quot|apos);)?/g, (_, entity?: string) => {
         if (!entity) {
-            throw new Error('Invalid XML entity');
+            throw new UniverError(UniverErrorCode.INVALID_XML, 'Invalid XML entity');
         }
         if (entity[0] !== '#') {
             return ENTITIES[entity];
         }
         const code = entity[1] === 'x' ? Number.parseInt(entity.slice(2), 16) : Number(entity.slice(1));
         if (!validXmlCharacter(code)) {
-            throw new Error('Invalid XML character reference');
+            throw new UniverError(UniverErrorCode.INVALID_XML, 'Invalid XML character reference');
         }
         return String.fromCodePoint(code);
     });
@@ -84,7 +86,7 @@ function decodeXml(value: string): string {
 function splitName(name: string): [prefix: string, localName: string] {
     const parts = QUALIFIED_NAME.exec(name);
     if (!parts) {
-        throw new Error('Invalid XML name');
+        throw new UniverError(UniverErrorCode.INVALID_XML, 'Invalid XML name');
     }
     return parts[2] ? [parts[1], parts[2]] : ['', parts[1]];
 }
@@ -94,7 +96,7 @@ function readOpeningTag(token: string) {
     const body = token.slice(1, selfClosing ? -2 : -1);
     const name = /^[^\t\n />]+/.exec(body)?.[0];
     if (!name) {
-        throw new Error('Missing XML element name');
+        throw new UniverError(UniverErrorCode.INVALID_XML, 'Missing XML element name');
     }
     const entries = new Map<string, string>();
     const attribute = new RegExp(ATTRIBUTE);
@@ -106,7 +108,7 @@ function readOpeningTag(token: string) {
             break;
         }
         if (!entry || entries.has(entry[1])) {
-            throw new Error('Invalid XML attributes');
+            throw new UniverError(UniverErrorCode.INVALID_XML, 'Invalid XML attributes');
         }
         entries.set(entry[1], decodeXml((entry[2] ?? entry[3]).replace(/[\t\n]/g, ' ')));
     }
@@ -135,7 +137,7 @@ function resolveName(node: IXmlNode, name: string, scope: ReadonlyMap<string, st
     const [prefix, localName] = splitName(name);
     const namespace = prefix || node.kind === 'element' ? scope.get(prefix) : '';
     if (prefix && !namespace) {
-        throw new Error('Unknown XML namespace');
+        throw new UniverError(UniverErrorCode.INVALID_XML, 'Unknown XML namespace');
     }
     Object.assign(node, { name, localName, namespace: namespace ?? '' });
 }
@@ -159,7 +161,7 @@ function resolveScope(
         if ((prefix && !uri) || prefix === 'xmlns' || uri === XMLNS_NAMESPACE ||
             (uri === XML_NAMESPACE && prefix !== 'xml') ||
             (previous !== undefined && previous !== uri)) {
-            throw new Error('Invalid or conflicting XML namespace');
+            throw new UniverError(UniverErrorCode.INVALID_XML, 'Invalid or conflicting XML namespace');
         }
         namespaces.set(prefix, uri);
         if (scope === inherited) {
@@ -191,7 +193,7 @@ function createElement(
         resolveName(attribute, key, scope);
         const expandedName = `${attribute.namespace}\0${attribute.localName}`;
         if (expandedNames.has(expandedName)) {
-            throw new Error('Duplicate XML attribute');
+            throw new UniverError(UniverErrorCode.INVALID_XML, 'Duplicate XML attribute');
         }
         expandedNames.add(expandedName);
         node.attributes.push(attribute);
@@ -223,7 +225,7 @@ function appendContent(token: string, parent: IXmlNode, offset: number, createNo
     if (token.startsWith('<!--')) {
         const value = token.slice(4, -3);
         if (value.includes('--') || value.endsWith('-')) {
-            throw new Error('Invalid XML comment');
+            throw new UniverError(UniverErrorCode.INVALID_XML, 'Invalid XML comment');
         }
         parent.children.push(createNode('comment', value, parent));
     } else if (token.startsWith('<?')) {
@@ -233,7 +235,7 @@ function appendContent(token: string, parent: IXmlNode, offset: number, createNo
         splitName(name);
         if (name.toLowerCase() === 'xml') {
             if (offset !== 0 || name !== 'xml' || !DECLARATION.test(token)) {
-                throw new Error('Invalid XML declaration');
+                throw new UniverError(UniverErrorCode.INVALID_XML, 'Invalid XML declaration');
             }
         } else {
             const instruction = createNode('instruction', separator < 0 ? '' : trimXmlSpace(body.slice(separator)), parent);
@@ -242,17 +244,17 @@ function appendContent(token: string, parent: IXmlNode, offset: number, createNo
         }
     } else if (token.startsWith('<![CDATA[')) {
         if (parent.kind === 'document') {
-            throw new Error('CDATA outside the XML root');
+            throw new UniverError(UniverErrorCode.INVALID_XML, 'CDATA outside the XML root');
         }
         const value = token.slice(9, -3);
         appendText(parent, value, value, createNode);
     } else if (parent.kind === 'document') {
         if (trimXmlSpace(token)) {
-            throw new Error('Text outside the XML root');
+            throw new UniverError(UniverErrorCode.INVALID_XML, 'Text outside the XML root');
         }
     } else {
         if (token.includes(']]>')) {
-            throw new Error('Invalid XML character data');
+            throw new UniverError(UniverErrorCode.INVALID_XML, 'Invalid XML character data');
         }
         const value = decodeXml(token);
         const displayText = parent.preserveSpace ? value : trimXmlSpace(value);
@@ -264,7 +266,7 @@ export function parseFilterXml(input: string): IParsedXml {
     const xml = input.replace(/^\uFEFF/, '').replace(/\r\n?/g, '\n');
     for (const character of xml) {
         if (!validXmlCharacter(character.codePointAt(0)!)) {
-            throw new Error('Invalid XML character');
+            throw new UniverError(UniverErrorCode.INVALID_XML, 'Invalid XML character');
         }
     }
     const createNode = createNodeFactory();
@@ -278,13 +280,13 @@ export function parseFilterXml(input: string): IParsedXml {
     while (offset < xml.length) {
         const match = tokens.exec(xml);
         if (!match) {
-            throw new Error('Malformed XML or unsupported markup');
+            throw new UniverError(UniverErrorCode.INVALID_XML, 'Malformed XML or unsupported markup');
         }
         const [token] = match;
         const { node: parent, scope } = frames[frames.length - 1];
         if (token.startsWith('</')) {
             if (parent === document || parent.name !== trimXmlSpace(token.slice(2, -1))) {
-                throw new Error('Mismatched XML closing tag');
+                throw new UniverError(UniverErrorCode.INVALID_XML, 'Mismatched XML closing tag');
             }
             const keep = (child: IXmlNode) => child.kind !== 'text' || (child.value !== '' && !child.ignorableText);
             if (parent.children.some((child) => !keep(child))) {
@@ -293,7 +295,7 @@ export function parseFilterXml(input: string): IParsedXml {
             frames.pop();
         } else if (token.startsWith('<') && !token.startsWith('<?') && !token.startsWith('<!')) {
             if (frames.length > 128 || (parent === document && root)) {
-                throw new Error('Invalid XML tree');
+                throw new UniverError(UniverErrorCode.INVALID_XML, 'Invalid XML tree');
             }
             const frame = createElement(token, parent, scope, namespaces, createNode);
             parent.children.push(frame.node);
@@ -309,7 +311,7 @@ export function parseFilterXml(input: string): IParsedXml {
         offset = tokens.lastIndex;
     }
     if (!root || frames.length !== 1) {
-        throw new Error('Incomplete XML document');
+        throw new UniverError(UniverErrorCode.INVALID_XML, 'Incomplete XML document');
     }
     return { document, namespaces, defaultNamespace: root.namespaceBindings?.get('') ?? '' };
 }

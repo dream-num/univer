@@ -15,7 +15,18 @@
  */
 
 import type { IAccessor, ICommandInfo, IMutationInfo, IRange, Nullable } from '@univerjs/core';
-import { getIntersectRange, IUniverInstanceService, MAX_COLUMN_COUNT, MAX_ROW_COUNT, mergeIntervals, ObjectMatrix, RANGE_TYPE, Rectangle } from '@univerjs/core';
+import {
+    getIntersectRange,
+    IUniverInstanceService,
+    MAX_COLUMN_COUNT,
+    MAX_ROW_COUNT,
+    mergeIntervals,
+    ObjectMatrix,
+    RANGE_TYPE,
+    Rectangle,
+    UniverError,
+    UniverErrorCode,
+} from '@univerjs/core';
 import type { IInsertColMutationParams, IInsertRowMutationParams, IRemoveColMutationParams, IRemoveRowsMutationParams, IRemoveSheetMutationParams } from '../../basics';
 import type { IDeleteRangeMoveLeftCommandParams } from '../../commands/commands/delete-range-move-left.command';
 import type { IDeleteRangeMoveUpCommandParams } from '../../commands/commands/delete-range-move-up.command';
@@ -154,7 +165,7 @@ function moveRangeAlongAxis(targetRange: IRange, from: number, count: number, to
         ];
     } else {
         if (from + count > to) {
-            throw new Error('Invalid move operation');
+            throw new UniverError(UniverErrorCode.INVALID_RANGE, 'Invalid move operation');
         }
         transforms = [
             { start: Number.NEGATIVE_INFINITY, end: from - 1, offset: 0 },

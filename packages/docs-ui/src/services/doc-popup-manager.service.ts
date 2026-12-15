@@ -19,7 +19,15 @@ import type { IRichTextEditingMutationParams } from '@univerjs/docs';
 import type { BaseObject, Documents, IBoundRectNoAngle, IRender, Scene } from '@univerjs/engine-render';
 import type { IPopup } from '@univerjs/ui';
 import type { Observable } from 'rxjs';
-import { Disposable, DisposableCollection, ICommandService, Inject, IUniverInstanceService } from '@univerjs/core';
+import {
+    Disposable,
+    DisposableCollection,
+    ICommandService,
+    Inject,
+    IUniverInstanceService,
+    UniverError,
+    UniverErrorCode,
+} from '@univerjs/core';
 import { DocSkeletonManagerService, RichTextEditingMutation } from '@univerjs/docs';
 import { IRenderManagerService, pxToNum } from '@univerjs/engine-render';
 import { ICanvasPopupService } from '@univerjs/ui';
@@ -245,7 +253,10 @@ export class DocCanvasPopManagerService extends Disposable {
 
         const position = calc();
         if (position == null) {
-            throw new Error(`Current render canvas not found, unitId: ${currentRender.unitId}`);
+            throw new UniverError(
+                UniverErrorCode.RENDERER_NOT_READY,
+                `Current render canvas not found, unitId: ${currentRender.unitId}`
+            );
         }
 
         const position$ = new BehaviorSubject<IBoundRectNoAngle>(position);
@@ -356,7 +367,7 @@ export class DocCanvasPopManagerService extends Disposable {
     attachPopupToRect(rect: IBoundRectNoAngle | (() => IBoundRectNoAngle), popup: IDocCanvasPopup, unitId: string): INeedCheckDisposable {
         const currentRender = this._renderManagerService.getRenderUnitById(unitId);
         if (!currentRender) {
-            throw new Error(`Current render not found, unitId: ${unitId}`);
+            throw new UniverError(UniverErrorCode.RENDERER_NOT_READY, `Current render not found, unitId: ${unitId}`);
         }
         const popupInjector = this._resolveEmbeddedPopupInjector(unitId, currentRender);
         const popupManagerService = this._resolvePopupManagerService(popupInjector);
@@ -397,7 +408,7 @@ export class DocCanvasPopManagerService extends Disposable {
     attachPopupToObject(targetObject: BaseObject, popup: IDocCanvasPopup, unitId: string): INeedCheckDisposable {
         const currentRender = this._renderManagerService.getRenderUnitById(unitId);
         if (!currentRender) {
-            throw new Error(`Current render not found, unitId: ${unitId}`);
+            throw new UniverError(UniverErrorCode.RENDERER_NOT_READY, `Current render not found, unitId: ${unitId}`);
         }
         const popupInjector = this._resolveEmbeddedPopupInjector(unitId, currentRender);
         const popupManagerService = this._resolvePopupManagerService(popupInjector);
@@ -437,12 +448,12 @@ export class DocCanvasPopManagerService extends Disposable {
     attachPopupToRange(range: ITextRangeParam, popup: IDocCanvasPopup, unitId: string): INeedCheckDisposable {
         const doc = this._univerInstanceService.getUnit(unitId);
         if (!doc) {
-            throw new Error(`Document not found, unitId: ${unitId}`);
+            throw new UniverError(UniverErrorCode.UNIT_UNAVAILABLE, `Document not found, unitId: ${unitId}`);
         }
         const { direction = 'top', multipleDirection } = popup;
         const currentRender = this._renderManagerService.getRenderUnitById(unitId);
         if (!currentRender) {
-            throw new Error(`Current render not found, unitId: ${unitId}`);
+            throw new UniverError(UniverErrorCode.RENDERER_NOT_READY, `Current render not found, unitId: ${unitId}`);
         }
         const popupInjector = this._resolveEmbeddedPopupInjector(unitId, currentRender);
         const popupManagerService = this._resolvePopupManagerService(popupInjector);

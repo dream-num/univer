@@ -229,8 +229,18 @@ describe('UniverInstanceService', () => {
         service.createUnit<Partial<IWorkbookData>, Workbook>(UniverInstanceType.UNIVER_SHEET, createWorkbookData('sheet-unit-2'));
         service.setCurrentUnitForType('sheet-unit-2');
 
-        expect(() => service.__addUnit(new Workbook(createWorkbookData('sheet-unit-2'), logService))).toThrow(/same unit id/);
-        expect(() => service.setCurrentUnitForType('missing')).toThrow(/no document with unitId missing/);
+        expect(() => service.createUnit(UniverInstanceType.UNIVER_SHEET, createWorkbookData('sheet-unit-2')))
+            .toThrow(expect.objectContaining({
+                code: 1006,
+                message: expect.stringContaining('sheet-unit-2'),
+                docsUrl: 'https://docs.univer.ai/errors/1006',
+            }));
+        expect(() => service.setCurrentUnitForType('missing')).toThrow(expect.objectContaining({
+            code: 1008,
+            message: expect.stringContaining('no document with unitId missing'),
+            docsUrl: 'https://docs.univer.ai/errors/1008',
+        }));
+        expect(service.getCurrentUnitOfType(UniverInstanceType.UNIVER_SHEET)?.getUnitId()).toBe('sheet-unit-2');
         expect(currentIds).toContain('sheet-unit');
         expect(currentIds).toContain('sheet-unit-2');
     });

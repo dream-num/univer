@@ -14,7 +14,16 @@
  * limitations under the License.
  */
 
-import { createIdentifier, Disposable, ILogService, Inject, LocaleService, Optional } from '@univerjs/core';
+import {
+    createIdentifier,
+    Disposable,
+    ILogService,
+    Inject,
+    LocaleService,
+    Optional,
+    UniverError,
+    UniverErrorCode,
+} from '@univerjs/core';
 import type { LocaleKey } from '../../locale/types';
 import { sanitizeParsedHtml } from '../../utils/html';
 import { INotificationService } from '../notification/notification.service';
@@ -235,7 +244,10 @@ export class BrowserClipboardService extends Disposable implements IClipboardInt
 
     async read(): Promise<ClipboardItem[]> {
         if (!this.supportClipboard) {
-            throw new Error('[BrowserClipboardService] read() is not supported on this platform.');
+            throw new UniverError(
+                UniverErrorCode.CLIPBOARD_UNAVAILABLE,
+                '[BrowserClipboardService] read() is not supported on this platform.'
+            );
         }
 
         try {
@@ -249,7 +261,10 @@ export class BrowserClipboardService extends Disposable implements IClipboardInt
 
     async readText(): Promise<string> {
         if (!this.supportClipboard) {
-            throw new Error('[BrowserClipboardService] read() is not supported on this platform.');
+            throw new UniverError(
+                UniverErrorCode.CLIPBOARD_UNAVAILABLE,
+                '[BrowserClipboardService] read() is not supported on this platform.'
+            );
         }
 
         try {
@@ -547,7 +562,7 @@ function select(element: HTMLTextAreaElement | HTMLDivElement): string {
     const selection = window.getSelection();
 
     if (!selection) {
-        throw new Error();
+        throw new UniverError(UniverErrorCode.CLIPBOARD_UNAVAILABLE, 'Cannot copy without a document selection.');
     }
 
     selection.removeAllRanges();

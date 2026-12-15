@@ -15,7 +15,15 @@
  */
 
 import type { RecordValue, Worksheet } from '@univerjs/core';
-import { CellValueType, FilterSelectionMode, getRecordValueKey, numfmt, RecordValueType } from '@univerjs/core';
+import {
+    CellValueType,
+    createUniverError,
+    FilterSelectionMode,
+    getRecordValueKey,
+    numfmt,
+    RecordValueType,
+    UniverErrorCode,
+} from '@univerjs/core';
 import { extractFormulaError } from '@univerjs/engine-formula';
 import type { ITableRecordFilterItem } from '../../types/type';
 import { TableColumnFilterTypeEnum } from '../../types/enum';
@@ -70,16 +78,16 @@ export function getTableRecordValue(sheet: Worksheet, row: number, column: numbe
         return { type: RecordValueType.String, value };
     }
 
-    throw new TypeError('Invalid table record cell value.');
+    throw createUniverError(TypeError, UniverErrorCode.INVALID_RECORD, 'Invalid table record cell value.');
 }
 
 export function compileTableRecordFilter(_filter: ITableRecordFilterItem): (value: RecordValue) => boolean {
     const filter = _filter as unknown;
     if (!isRecord(filter) || filter.filterType !== TableColumnFilterTypeEnum.record) {
-        throw new TypeError('Invalid table record filter.');
+        throw createUniverError(TypeError, UniverErrorCode.INVALID_RECORD, 'Invalid table record filter.');
     }
     if ((filter.mode !== FilterSelectionMode.Include && filter.mode !== FilterSelectionMode.Exclude) || !Array.isArray(filter.values)) {
-        throw new TypeError('Invalid table record filter.');
+        throw createUniverError(TypeError, UniverErrorCode.INVALID_RECORD, 'Invalid table record filter.');
     }
 
     const keys = new Set(filter.values.map((value) => getRecordValueKey(value as RecordValue)));
@@ -105,13 +113,13 @@ function getBooleanValue(value: unknown): boolean {
     if (value === false || value === 0 || (typeof value === 'string' && value.toUpperCase() === 'FALSE')) {
         return false;
     }
-    throw new TypeError('Invalid table record boolean value.');
+    throw createUniverError(TypeError, UniverErrorCode.INVALID_RECORD, 'Invalid table record boolean value.');
 }
 
 function getFiniteNumberValue(value: unknown): number {
     const numberValue = typeof value === 'number' ? value : Number(value);
     if (!Number.isFinite(numberValue)) {
-        throw new RangeError('Table record numeric values must be finite.');
+        throw createUniverError(RangeError, UniverErrorCode.INVALID_RECORD, 'Table record numeric values must be finite.');
     }
     return numberValue;
 }

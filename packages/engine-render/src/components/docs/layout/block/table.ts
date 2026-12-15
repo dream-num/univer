@@ -28,6 +28,8 @@ import {
     TableRowHeightRule,
     TableSizeType,
     TableTextWrapType,
+    UniverError,
+    UniverErrorCode,
     VerticalAlignmentType,
 } from '@univerjs/core';
 import type {
@@ -2107,7 +2109,7 @@ export function getTableLeft(
             return allowMarginOverflow ? (pageWidth - tableWidth) / 2 : Math.max(0, (pageWidth - tableWidth) / 2);
         }
         default: {
-            throw new Error('Unknown table alignment type');
+            throw new UniverError(UniverErrorCode.LAYOUT_FAILED, 'Unknown table alignment type');
         }
     }
 }

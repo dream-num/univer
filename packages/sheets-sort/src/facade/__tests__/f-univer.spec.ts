@@ -53,6 +53,24 @@ describe('sheets-sort facade', () => {
         univer.dispose();
     });
 
+    it('cancels a sort only before the sheet has been changed', () => {
+        const worksheet = univerAPI.getActiveWorkbook()!.getActiveSheet();
+        const first = getData(0, 0)?.v;
+        const before = univerAPI.addEvent(univerAPI.Event.SheetBeforeRangeSort, (event) => {
+            event.cancel = true;
+        });
+        worksheet.sort(0, false);
+        expect(getData(0, 0)?.v).toBe(first);
+        before.dispose();
+
+        const after = univerAPI.addEvent(univerAPI.Event.SheetRangeSorted, (event) => {
+            event.cancel = true;
+        });
+        worksheet.sort(0, false);
+        expect(getData(0, 0)?.v).toBe(6);
+        after.dispose();
+    });
+
     it('sorts a public Facade range by relative columns even when UI sorting is blocked', () => {
         get(SheetsSortService).registerSortGuard(() => false);
         const worksheet = univerAPI.getActiveWorkbook()!.getActiveSheet();

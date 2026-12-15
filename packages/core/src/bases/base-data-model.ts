@@ -15,6 +15,7 @@
  */
 
 import type { Observable } from 'rxjs';
+import { BehaviorSubject } from 'rxjs';
 import type {
     CellValue,
     IBaseCellData,
@@ -23,8 +24,8 @@ import type {
     IRecordSnapshot,
     ITableSnapshot,
 } from './typedef';
-import { BehaviorSubject } from 'rxjs';
 import { UnitModel, UniverInstanceType } from '../common/unit';
+import { UniverError, UniverErrorCode } from '../common/univer-error';
 import { Tools } from '../shared/tools';
 import { CellValueType } from '../types/enum';
 import { getEmptySnapshot } from './empty-snapshot';
@@ -317,7 +318,10 @@ function assertMaterializedRecordIdentity(table: ITableSnapshot): void {
             || table.colId?.[0] !== BASE_RECORD_ID_FIELD_ID
             || table.cellData?.[row]?.[0]?.v !== record.id
         ) {
-            throw new Error(`[BaseDataModel]: record "${record.id}" is missing its record-id cell projection.`);
+            throw new UniverError(
+                UniverErrorCode.INVALID_RECORD,
+                `[BaseDataModel]: record "${record.id}" is missing its record-id cell projection.`
+            );
         }
     }
 }

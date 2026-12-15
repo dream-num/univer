@@ -19,6 +19,7 @@
 import type { Nullable } from '../shared/types';
 import { Disposable } from '../shared/lifecycle';
 import { remove } from './array';
+import { UniverError, UniverErrorCode } from './univer-error';
 
 export type InterceptorHandler<M = unknown, C = unknown> = (
     value: Nullable<M>,
@@ -74,7 +75,7 @@ export const composeInterceptors = <T, C>(interceptors: Array<IInterceptor<T, C>
 
         for (let i = 0; i < interceptors.length; i++) {
             if (i <= index) {
-                throw new Error('[SheetInterceptorService]: next() called multiple times!');
+                throw new UniverError(UniverErrorCode.INTERCEPTOR_REENTRY, '[SheetInterceptorService]: next() called multiple times!');
             }
 
             index = i;
@@ -200,7 +201,7 @@ export const composeAsyncInterceptors = <T, C>(
 
         for (let i = 0; i <= interceptors.length; i++) {
             if (i <= index) {
-                throw new Error('[SheetInterceptorService]: next() called multiple times!');
+                throw new UniverError(UniverErrorCode.INTERCEPTOR_REENTRY, '[SheetInterceptorService]: next() called multiple times!');
             }
 
             index = i;

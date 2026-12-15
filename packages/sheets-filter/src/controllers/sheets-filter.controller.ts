@@ -51,6 +51,8 @@ import {
     Optional,
     Rectangle,
     UndoCommandId,
+    UniverError,
+    UniverErrorCode,
     UniverInstanceType,
 } from '@univerjs/core';
 import { DataSyncPrimaryController } from '@univerjs/rpc';
@@ -1202,7 +1204,7 @@ export class SheetsFilterController extends Disposable {
             const filterRange = filterModel.getRange();
             if (command.id === MoveRowsCommand.id && params.fromRange.startRow <= filterRange.startRow && params.fromRange.endRow < filterRange.endRow && params.fromRange.endRow >= filterRange.startRow) {
                 this._sheetsFilterService.setFilterErrorMsg('sheets-filter.msg.filter-header-forbidden');
-                throw new Error('[SheetsFilterController]: Cannot move header row of filter');
+                throw new UniverError(UniverErrorCode.INVALID_FILTER, '[SheetsFilterController]: Cannot move header row of filter');
             }
         }));
     }

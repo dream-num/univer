@@ -17,6 +17,7 @@
 export {
     AddDocCommentDecorationMutation,
     CreateDocTextRangeCommentCommand,
+    executeDocTextRangeComment,
     prepareDocTextRangeComment,
 } from './commands/commands/create-doc-text-range-comment.command';
 export type {

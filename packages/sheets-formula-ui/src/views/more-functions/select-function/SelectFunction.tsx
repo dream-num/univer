@@ -17,15 +17,16 @@
 import type { IFunctionInfo, IFunctionParam } from '@univerjs/engine-formula';
 import type { IUniverSheetsFormulaBaseConfig } from '@univerjs/sheets-formula';
 import type { KeyboardEvent } from 'react';
-import type { LocaleKey } from '../../../locale/types';
 import { IConfigService, LocaleService, regexp } from '@univerjs/core';
 import { borderClassName, clsx, divideYClassName, Input, scrollbarClassName, Select } from '@univerjs/design';
 import { IDescriptionService } from '@univerjs/engine-formula';
 import { CheckMarkIcon } from '@univerjs/icons';
 import { PLUGIN_CONFIG_KEY_BASE } from '@univerjs/sheets-formula';
-import { ISidebarService, useDependency } from '@univerjs/ui';
+import { ISidebarService, useDependency, useObservable } from '@univerjs/ui';
 import { useEffect, useMemo, useState } from 'react';
-import { getFunctionTypeValues } from '../../../services/utils';
+import { map, startWith } from 'rxjs';
+import type { LocaleKey } from '../../../locale/types';
+import { getFunctionCategories } from '../../../services/utils';
 import { FunctionHelp } from '../function-help/FunctionHelp';
 
 export interface ISelectFunctionProps {
@@ -47,18 +48,20 @@ export function SelectFunction(props: ISelectFunctionProps) {
     const descriptionService = useDependency(IDescriptionService);
     const localeService = useDependency(LocaleService);
     const sidebarService = useDependency(ISidebarService);
+    const functionsByType = useObservable(() => localeService.localeChanged$.pipe(
+        startWith(localeService.getCurrentLocale()),
+        map(() => descriptionService.getSearchListByType(Number(typeSelected)))
+    ), [], false, [descriptionService, localeService, typeSelected]);
     const selectList = useMemo(() => {
         const query = searchText.trim().toUpperCase();
-        return descriptionService.getSearchListByType(Number(typeSelected))
-            .filter(({ name }) => name.toUpperCase().includes(query));
-    }, [descriptionService, searchText, typeSelected]);
+        return functionsByType.filter(({ name }) => name.toUpperCase().includes(query));
+    }, [functionsByType, searchText]);
     const selectedItem = selectList[nameSelected];
     const functionInfo = selectedItem ? descriptionService.getFunctionInfo(selectedItem.name) ?? null : null;
 
-    const options = getFunctionTypeValues(localeService, Boolean(customFunction))
-        .filter(
-            (option) => descriptionService.getSearchListByType(Number(option.value)).length > 0
-        );
+    const options = getFunctionCategories(Boolean(customFunction))
+        .filter(({ id }) => descriptionService.getSearchListByType(id).length > 0)
+        .map(({ id, labelKey }) => ({ label: localeService.t<LocaleKey>(labelKey), value: String(id) }));
 
     options.unshift({
         label: localeService.t<LocaleKey>('sheets-formula-ui.moreFunctions.allFunctions'),

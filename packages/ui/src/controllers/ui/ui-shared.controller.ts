@@ -16,8 +16,8 @@
 
 import type { IDisposable, Injector, IUniverInstanceService, LifecycleService } from '@univerjs/core';
 import type { IRenderManagerService } from '@univerjs/engine-render';
-import type { ILayoutService } from '../../services/layout/layout.service';
 import { Disposable, isInternalEditorID, LifecycleStages, LifecycleUnreachableError, Quantity } from '@univerjs/core';
+import type { ILayoutService } from '../../services/layout/layout.service';
 import { IWorkbenchService } from '../../services/workbench/workbench.service';
 
 const STEADY_TIMEOUT = 3000;
@@ -60,7 +60,7 @@ export abstract class SingleUnitUIController extends Disposable {
             this.disposeWithMe(initialSkeleton);
         }
 
-        this.disposeWithMe(this.bootstrap(async (contentElement, containerElement) => {
+        const workbench = this.disposeWithMe(this.bootstrap(async (contentElement, containerElement) => {
             if (this._layoutService) {
                 this.disposeWithMe(this._layoutService.registerRootContainerElement(containerElement));
                 this.disposeWithMe(this._layoutService.registerContentElement(contentElement));
@@ -68,6 +68,9 @@ export abstract class SingleUnitUIController extends Disposable {
 
             try {
                 await this._lifecycleService.onStage(LifecycleStages.Ready);
+                if (this._disposed) {
+                    return;
+                }
                 this._renderTimeout = window.setTimeout(() => {
                     // First render.
                     const allRenders = this._renderManagerService.getRenderAll();
@@ -105,6 +108,7 @@ export abstract class SingleUnitUIController extends Disposable {
                 throw error;
             }
         }));
+        this.disposeWithMe(this._lifecycleService.onDispose(() => workbench.dispose()));
     }
 
     private _currentRenderId: string | null = null;

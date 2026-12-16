@@ -36,6 +36,58 @@ describe('SetRangeValuesMutation preparation', () => {
     });
     afterEach(() => bed.univer.dispose());
 
+    it('releases only the replaced spill cache before calculation and restores it on undo', () => {
+        const sheet = bed.sheet.getSheets()[0];
+        const commands = bed.get(ICommandService);
+        const cells = sheet.getCellMatrix();
+        const ref = 'A1:D1';
+        cells.setValue(0, 0, { f: '=SEQUENCE(1,4)', v: 1, ref });
+        cells.setValue(0, 1, { v: 2, ref });
+        cells.setValue(0, 2, { v: 3, ref });
+        cells.setValue(0, 3, { v: 4, ref });
+        const params = {
+            unitId: bed.sheet.getUnitId(),
+            subUnitId: sheet.getSheetId(),
+            cellValue: { 0: { 0: { v: 1 }, 1: { v: 99 }, 2: { custom: { id: 2 } }, 3: { v: 5, ref } } },
+        };
+        const prepared = prepareSetRangeValuesMutation(cells, bed.sheet.getStyles(), params);
+        expect(prepared.after[0][1]?.ref).toBeUndefined();
+        expect(commands.syncExecuteCommand(SetRangeValuesMutation.id, params)).toBe(true);
+        expect(sheet.getCellRaw(0, 1)).toEqual(prepared.after[0][1]);
+        for (const col of [0, 2, 3]) {
+            expect(sheet.getCellRaw(0, col)?.ref).toBe(ref);
+        }
+        expect(commands.syncExecuteCommand(SetRangeValuesMutation.id, { ...params, cellValue: prepared.before })).toBe(true);
+        expect(sheet.getCellRaw(0, 1)).toMatchObject({ v: 2, ref });
+    });
+
+    it('drops the old spill ref on a cleared result without changing anchors or shared formulas', () => {
+        const sheet = bed.sheet.getSheets()[0];
+        const styles = bed.sheet.getStyles();
+        const commands = bed.get(ICommandService);
+        const address = { unitId: bed.sheet.getUnitId(), subUnitId: sheet.getSheetId() };
+        const ref = 'A1:C1';
+        const cells = sheet.getCellMatrix();
+        cells.setValue(0, 0, { f: '=SEQUENCE(1,3)', v: 1, ref });
+        cells.setValue(0, 1, { v: 2, ref, custom: { id: 1 } });
+        cells.setValue(0, 2, { v: 3, ref });
+        cells.setValue(0, 3, { v: 4, si: 'shared', ref: 'D1:D2' });
+        const params = {
+            ...address,
+            cellValue: { 0: { 0: { v: null }, 1: { v: null }, 2: { v: null, ref: 'C1' }, 3: { v: null } } },
+        };
+        const prepared = prepareSetRangeValuesMutation(cells, styles, params);
+        expect(prepared.after[0][1]).toEqual({ custom: { id: 1 } });
+        expect(commands.syncExecuteCommand(SetRangeValuesMutation.id, params)).toBe(true);
+        expect(sheet.getCellRaw(0, 0)?.ref).toBe(ref);
+        expect(sheet.getCellRaw(0, 1)).toEqual(prepared.after[0][1]);
+        expect(sheet.getCellRaw(0, 2)?.ref).toBe('C1');
+        expect(sheet.getCellRaw(0, 3)?.ref).toBe('D1:D2');
+        expect(commands.syncExecuteCommand(SetRangeValuesMutation.id, { ...address, cellValue: { 0: { 1: { v: 99 } } } })).toBe(true);
+        expect(sheet.getCellRaw(0, 1)?.v).toBe(99);
+        expect(sheet.getCellRaw(0, 1)?.ref).toBeUndefined();
+    });
+
     it.each<{
         name: string;
         cell: ICellData;

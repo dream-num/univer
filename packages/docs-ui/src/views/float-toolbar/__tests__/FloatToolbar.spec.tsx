@@ -254,14 +254,19 @@ describe('FloatToolbar', () => {
         }
     });
 
-    it('fades outside the safe area and dismisses only once without prior hover', () => {
+    it('waits for popup placement before fading and dismissing on pointer movement', () => {
         const testBed = createToolbarTestBed();
         const onDismiss = vi.fn();
         ({ root, container } = renderToolbar(testBed.injector, [], onDismiss));
         const toolbar = container.querySelector<HTMLElement>('[data-doc-float-toolbar]')!;
-        vi.spyOn(toolbar, 'getBoundingClientRect').mockReturnValue({ left: 100, right: 300, top: 100, bottom: 160 } as DOMRect);
+        vi.spyOn(toolbar, 'getBoundingClientRect')
+            .mockReturnValueOnce({ left: -9999, right: -9799, top: -9999, bottom: -9939 } as DOMRect)
+            .mockReturnValue({ left: 100, right: 300, top: 100, bottom: 160 } as DOMRect);
         const move = (y: number) => act(() => document.dispatchEvent(new PointerEvent('pointermove', { clientX: 200, clientY: y })));
 
+        move(169);
+        expect(onDismiss).not.toHaveBeenCalled();
+        expect(toolbar.style.opacity).toBe('');
         move(170);
         expect(toolbar.style.opacity).toBe('1');
         move(210);

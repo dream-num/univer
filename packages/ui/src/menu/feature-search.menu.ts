@@ -24,6 +24,7 @@ export function FeatureSearchMenuItemFactory(): IMenuButtonItem<LocaleKey> {
         id: OpenFeatureSearchOperation.id,
         title: 'ui.featureSearch.title',
         tooltip: 'ui.featureSearch.title',
+        keepFocusOnTrigger: true,
         icon: 'FeatureSearchIcon',
         type: MenuItemType.BUTTON,
     };

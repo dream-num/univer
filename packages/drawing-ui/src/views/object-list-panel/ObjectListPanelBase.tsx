@@ -479,7 +479,7 @@ export function ObjectListPanelBase(props: IObjectListPanelBaseProps) {
                                                 </span>
                                                 <span
                                                     className="
-                                                      univer-shrink-0 univer-text-[10px] univer-font-medium
+                                                      univer-shrink-0 univer-text-xs univer-font-medium
                                                       univer-text-gray-400
                                                       dark:!univer-text-gray-500
                                                     "

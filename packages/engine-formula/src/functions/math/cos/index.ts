@@ -14,25 +14,8 @@
  * limitations under the License.
  */
 
-import type { BaseValueObject } from '../../../engine/value-object/base-value-object';
-import { BaseFunction } from '../../base-function';
+import type { Ctor } from '@univerjs/core';
+import type { BaseFunction } from '../../base-function';
+import { circularFunction } from '../excel-circular-functions';
 
-export class Cos extends BaseFunction {
-    override minParams = 1;
-
-    override maxParams = 1;
-
-    override calculate(variant: BaseValueObject) {
-        let _variant = variant;
-
-        if (_variant.isString()) {
-            _variant = _variant.convertToNumberObjectValue();
-        }
-
-        if (_variant.isError()) {
-            return _variant;
-        }
-
-        return _variant.cos();
-    }
-}
+export const Cos: Ctor<BaseFunction> = circularFunction('cos');

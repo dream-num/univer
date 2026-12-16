@@ -20,6 +20,8 @@ import { checkVariantsErrorIsArrayOrBoolean } from '../../../engine/utils/check-
 import { ErrorValueObject } from '../../../engine/value-object/base-value-object';
 import { NumberValueObject } from '../../../engine/value-object/primitive-object';
 import { BaseFunction } from '../../base-function';
+import { numericArrayFunction } from '../../numeric-array';
+import { FUNCTION_NAMES_FINANCIAL } from '../function-names';
 
 export class Effect extends BaseFunction {
     override minParams = 2;
@@ -54,3 +56,5 @@ export class Effect extends BaseFunction {
         return NumberValueObject.create(result);
     }
 }
+
+export const EffectFunction: ReturnType<typeof numericArrayFunction> = numericArrayFunction(Effect, FUNCTION_NAMES_FINANCIAL.EFFECT);

@@ -14,41 +14,48 @@
  * limitations under the License.
  */
 
-import { describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it } from 'vitest';
+import type { Fisher } from '../index';
+import { getRegisteredFunction } from '../../../__tests__/registered-function-case';
 import { ErrorType } from '../../../../basics/error-type';
 import { ArrayValueObject, transformToValueObject } from '../../../../engine/value-object/array-value-object';
 import { ErrorValueObject } from '../../../../engine/value-object/base-value-object';
 import { BooleanValueObject, NullValueObject, NumberValueObject, StringValueObject } from '../../../../engine/value-object/primitive-object';
 import { getObjectValue } from '../../../util';
 import { FUNCTION_NAMES_STATISTICAL } from '../../function-names';
-import { Fisher } from '../index';
 
 describe('Test fisher function', () => {
-    const testFunction = new Fisher(FUNCTION_NAMES_STATISTICAL.FISHER);
+    let testFunction: Fisher;
+
+    beforeEach(() => {
+        testFunction = getRegisteredFunction(FUNCTION_NAMES_STATISTICAL.FISHER);
+    });
 
     describe('Fisher', () => {
-        it.each([1e-12, -1e-12, 2 ** -53, -(2 ** -53)])('Preserves nonzero small input %s', (value) => {
-            const result = testFunction.calculate(NumberValueObject.create(value));
-            expect(getObjectValue(result)).toBe(value);
-        });
-
-        it.each([1e-20, -1e-20, 2 ** -54, -(2 ** -54)])('Preserves rounding to zero for input %s', (value) => {
+        it.each([1e-20, -1e-20])('rounds %s to zero as in Excel', (value) => {
             const result = testFunction.calculate(NumberValueObject.create(value));
             expect(getObjectValue(result)).toBe(0);
         });
 
-        it('Preserves zero rounding and nonzero values in arrays and numeric strings', () => {
-            const values = [1e-20, '-1e-20', 1e-12, '-1e-12'];
+        it('preserves the Excel IF comparison at 1E-12', () => {
+            const result = testFunction.calculate(NumberValueObject.create(1e-12));
+            expect(Number(result.getValue()) > 1.00005e-12).toBe(true);
+            expect(Number(result.getValue())).toBeGreaterThan(0);
+        });
+
+        it('preserves the comparison for numeric strings in arrays', () => {
             const input = ArrayValueObject.create({
-                calculateValueList: transformToValueObject([values]),
+                calculateValueList: transformToValueObject([['1e-12', '-1e-20']]),
                 rowCount: 1,
-                columnCount: values.length,
+                columnCount: 2,
                 unitId: '',
                 sheetId: '',
                 row: 0,
                 column: 0,
             });
-            expect(getObjectValue(testFunction.calculate(input))).toStrictEqual([[0, 0, 1e-12, -1e-12]]);
+            const values = getObjectValue(testFunction.calculate(input)) as number[][];
+            expect(values[0][0] > 1.00005e-12).toBe(true);
+            expect(values[0][1]).toBe(0);
         });
 
         it('Value is normal', () => {

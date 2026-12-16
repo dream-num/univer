@@ -14,96 +14,59 @@
  * limitations under the License.
  */
 
-import type { ArrayValueObject } from '../../../engine/value-object/array-value-object';
+import { excelSerialToDateTimeParts } from '@univerjs/core';
 import type { BaseValueObject } from '../../../engine/value-object/base-value-object';
-import { getDateSerialNumberByObject, getTwoDateDaysByBasis } from '../../../basics/date';
 import { ErrorType } from '../../../basics/error-type';
-import { expandArrayValueObject } from '../../../engine/utils/array-object';
 import { ErrorValueObject } from '../../../engine/value-object/base-value-object';
 import { BooleanValueObject, NumberValueObject } from '../../../engine/value-object/primitive-object';
 import { BaseFunction } from '../../base-function';
+import { calculateScalarArray } from '../../scalar-array';
+import { calendarNumber } from '../date-time';
 
 export class Days360 extends BaseFunction {
     override minParams = 2;
-
     override maxParams = 3;
 
-    override calculate(startDate: BaseValueObject, endDate: BaseValueObject, method?: BaseValueObject) {
-        const _method = method ?? BooleanValueObject.create(false);
-
-        if (startDate.isError()) {
-            return startDate;
-        }
-
-        if (endDate.isError()) {
-            return endDate;
-        }
-
-        if (_method.isError()) {
-            return _method;
-        }
-
-        const maxRowLength = Math.max(
-            startDate.isArray() ? (startDate as ArrayValueObject).getRowCount() : 1,
-            endDate.isArray() ? (endDate as ArrayValueObject).getRowCount() : 1,
-            _method.isArray() ? (_method as ArrayValueObject).getRowCount() : 1
-        );
-
-        const maxColumnLength = Math.max(
-            startDate.isArray() ? (startDate as ArrayValueObject).getColumnCount() : 1,
-            endDate.isArray() ? (endDate as ArrayValueObject).getColumnCount() : 1,
-            _method.isArray() ? (_method as ArrayValueObject).getColumnCount() : 1
-        );
-
-        const startDateArray = expandArrayValueObject(maxRowLength, maxColumnLength, startDate, ErrorValueObject.create(ErrorType.NA));
-        const endDateArray = expandArrayValueObject(maxRowLength, maxColumnLength, endDate, ErrorValueObject.create(ErrorType.NA));
-        const methodArray = expandArrayValueObject(maxRowLength, maxColumnLength, _method, ErrorValueObject.create(ErrorType.NA));
-
-        const resultArray = startDateArray.map((startDateObject, rowIndex, columnIndex) => {
-            const endDateObject = endDateArray.get(rowIndex, columnIndex) as BaseValueObject;
-            let methodObject = methodArray.get(rowIndex, columnIndex) as BaseValueObject;
-
-            if (startDateObject.isError()) {
-                return startDateObject;
+    override calculate(start: BaseValueObject, end: BaseValueObject, method: BaseValueObject = BooleanValueObject.create(false)): BaseValueObject {
+        const dateSystem = this.getDateSystem();
+        const options = { dateSystem, locale: this.getLocale() };
+        return calculateScalarArray([start, end, method], ([start, end, method]) => {
+            const startSerial = calendarNumber(start, options);
+            if (typeof startSerial !== 'number') {
+                return startSerial;
             }
-
-            const startDateSerialNumber = getDateSerialNumberByObject(startDateObject, this.getDateSystem());
-
-            if (typeof startDateSerialNumber !== 'number') {
-                return startDateSerialNumber;
+            const endSerial = calendarNumber(end, options);
+            if (typeof endSerial !== 'number') {
+                return endSerial;
             }
-
-            if (endDateObject.isError()) {
-                return endDateObject;
+            if (method.isError()) {
+                return method;
             }
-
-            const endDateSerialNumber = getDateSerialNumberByObject(endDateObject, this.getDateSystem());
-
-            if (typeof endDateSerialNumber !== 'number') {
-                return endDateSerialNumber;
+            const methodValue = method.isString() ? String(method.getValue()).toUpperCase() : Boolean(method.getValue());
+            if (typeof methodValue === 'string' && methodValue !== 'TRUE' && methodValue !== 'FALSE') {
+                return ErrorValueObject.create(ErrorType.VALUE);
             }
-
-            if (methodObject.isString()) {
-                methodObject = methodObject.convertToNumberObjectValue();
+            const startDate = excelSerialToDateTimeParts(startSerial, options);
+            const endDate = excelSerialToDateTimeParts(endSerial, options);
+            if (!startDate || !endDate) {
+                return ErrorValueObject.create(ErrorType.NUM);
             }
-
-            if (methodObject.isError()) {
-                return methodObject;
+            const european = methodValue === true || methodValue === 'TRUE';
+            let startDay = startDate.day;
+            let endDay = endDate.day;
+            if (european) {
+                startDay = Math.min(startDay, 30);
+                endDay = Math.min(endDay, 30);
+            } else {
+                const lastFebruaryDay = startDate.year === 1900 ? 29 : new Date(Date.UTC(startDate.year, 2, 0)).getUTCDate();
+                if (startDay === 31 || (startDate.month === 2 && startDay === lastFebruaryDay)) {
+                    startDay = 30;
+                }
+                if (endDay === 31 && startDay === 30) {
+                    endDay = 30;
+                }
             }
-
-            const methodValue = +methodObject.getValue();
-
-            const { days } = getTwoDateDaysByBasis(startDateSerialNumber, endDateSerialNumber, !methodValue ? 0 : 4, this.getDateSystem());
-
-            const result = endDateSerialNumber >= startDateSerialNumber ? days : -days;
-
-            return NumberValueObject.create(result);
+            return NumberValueObject.create((endDate.year - startDate.year) * 360 + (endDate.month - startDate.month) * 30 + endDay - startDay);
         });
-
-        if (maxRowLength === 1 && maxColumnLength === 1) {
-            return (resultArray as ArrayValueObject).get(0, 0) as NumberValueObject;
-        }
-
-        return resultArray;
     }
 }

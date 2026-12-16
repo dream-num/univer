@@ -15,46 +15,32 @@
  */
 
 import type { Injector } from '@univerjs/core';
+import { beforeEach, describe, expect, it, onTestFinished } from 'vitest';
 import type { LexerNode } from '../../../../engine/analysis/lexer-node';
 import type { BaseAstNode } from '../../../../engine/ast-node/base-ast-node';
 import type { ArrayValueObject } from '../../../../engine/value-object/array-value-object';
 import type { BaseValueObject } from '../../../../engine/value-object/base-value-object';
-import { beforeEach, describe, expect, it } from 'vitest';
 import { Lexer } from '../../../../engine/analysis/lexer';
 import { AstTreeBuilder } from '../../../../engine/analysis/parser';
 import { Interpreter } from '../../../../engine/interpreter/interpreter';
 import { generateExecuteAstNodeData } from '../../../../engine/utils/ast-node-tool';
-import { IFunctionService } from '../../../../services/function.service';
-import { createFunctionTestBed } from '../../../__tests__/create-function-test-bed';
-import { FUNCTION_NAMES_META } from '../../../meta/function-names';
-import { Multiply } from '../../../meta/multiply';
-import { FUNCTION_NAMES_LOGICAL } from '../../function-names';
-import { Lambda } from '../../lambda';
-import { Makearray } from '../index';
+import { createIndexedFormulaTestBed } from '../../../../services/__tests__/create-indexed-formula-test-bed';
 
 describe('Test makearray', () => {
-    // const testFunction = new Makearray(FUNCTION_NAMES_LOGICAL.MAKEARRAY);
     let get: Injector['get'];
     let lexer: Lexer;
     let astTreeBuilder: AstTreeBuilder;
     let interpreter: Interpreter;
 
     beforeEach(() => {
-        const testBed = createFunctionTestBed();
+        const testBed = createIndexedFormulaTestBed();
+        onTestFinished(() => testBed.univer.dispose());
 
         get = testBed.get;
 
         lexer = get(Lexer);
         astTreeBuilder = get(AstTreeBuilder);
         interpreter = get(Interpreter);
-
-        const functionService = get(IFunctionService);
-
-        functionService.registerExecutors(
-            new Makearray(FUNCTION_NAMES_LOGICAL.MAKEARRAY),
-            new Lambda(FUNCTION_NAMES_LOGICAL.LAMBDA),
-            new Multiply(FUNCTION_NAMES_META.MULTIPLY)
-        );
     });
 
     describe('normal', () => {

@@ -15,22 +15,48 @@
  */
 
 import { DateSystem } from '@univerjs/core';
-import { describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it } from 'vitest';
+import type { ExcelValue } from '../index';
+import { getRegisteredFunction } from '../../../__tests__/registered-function-case';
 import { ErrorType } from '../../../../basics/error-type';
 import { ArrayValueObject, transformToValueObject, ValueObjectFactory } from '../../../../engine/value-object/array-value-object';
 import { StringValueObject } from '../../../../engine/value-object/primitive-object';
 import { getObjectValue } from '../../../util';
 import { FUNCTION_NAMES_TEXT } from '../../function-names';
-import { Value } from '../index';
 
 describe('Test value function', () => {
-    const testFunction = new Value(FUNCTION_NAMES_TEXT.VALUE);
+    let testFunction: ExcelValue;
+
+    beforeEach(() => {
+        testFunction = getRegisteredFunction(FUNCTION_NAMES_TEXT.VALUE);
+    });
 
     describe('Value', () => {
         it('Value is normal', () => {
             const text = StringValueObject.create('123');
             const result = testFunction.calculate(text);
             expect(getObjectValue(result)).toStrictEqual(123);
+        });
+
+        it('Value is accounting negative', () => {
+            const text = StringValueObject.create('(5)');
+            const result = testFunction.calculate(text);
+            expect(getObjectValue(result)).toStrictEqual(-5);
+
+            const text2 = StringValueObject.create('($1,000)');
+            const result2 = testFunction.calculate(text2);
+            expect(getObjectValue(result2)).toStrictEqual(-1000);
+
+            const text3 = StringValueObject.create('(1,000)');
+            const result3 = testFunction.calculate(text3);
+            expect(getObjectValue(result3)).toStrictEqual(-1000);
+        });
+
+        it('Value is malformed parentheses', () => {
+            for (const input of ['(5', '5)', '(+5)', '( +5 )', '(1,00)']) {
+                const result = testFunction.calculate(StringValueObject.create(input));
+                expect(getObjectValue(result)).toStrictEqual(ErrorType.VALUE);
+            }
         });
 
         it('Value is array', () => {

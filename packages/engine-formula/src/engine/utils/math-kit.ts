@@ -48,6 +48,32 @@ export function round(base: number, precision: number): number {
 }
 
 /**
+ * Rounds a number to a specified number of decimal places, halves to even ('banker's rounding').
+ * @param base The number to round.
+ * @param precision The number of decimal places to round to.
+ * @returns The rounded number.
+ */
+export function roundHalfEven(base: number, precision: number): number {
+    const factor = 10 ** Math.trunc(precision);
+    // logic is:
+    // If the digit to be rounded is 4 or less than, it is discarded.
+    // If the digit to be rounded is 6 or greater, it rounds up.
+    // If the digit to be rounded is exactly 5:
+    // If there are any digits following the 5, it rounded up.
+    // If there are no digits following the 5, If the preceding digit is odd, it rounds up. If the preceding digit is even, it is discarded.
+    // 2.345 * 100 is 234.49999999999997, which still stands for an exact half in decimal terms.
+    const scaled = +multiply(base, factor).toFixed(8);
+    const lower = Math.floor(scaled);
+    const decimalPart = scaled - lower;
+
+    if (Math.abs(decimalPart - 0.5) > 1e-8) {
+        return Math.round(scaled) / factor;
+    }
+
+    return (lower % 2 === 0 ? lower : lower + 1) / factor;
+}
+
+/**
  * Rounds down a number to a specified number of decimal places.
  * @param base The number to round down.
  * @param precision The number of decimal places to round down to.
@@ -206,6 +232,61 @@ export function withinErrorMargin(left: number, right: number, tolerance = Numbe
 export function stripErrorMargin(num: number, precision = 12, tolerance = 1e-10) {
     const stripResult = strip(num, precision);
     return withinErrorMargin(num, stripResult, tolerance) ? stripResult : strip(num);
+}
+
+const comparisonBits = new DataView(new ArrayBuffer(8));
+const MIN_NORMAL = 2 ** -1022;
+
+// Excel rounds the scaled 15-digit significand through a 64-bit binary significand.
+// Only inputs very close to a decimal midpoint need exact rational arithmetic.
+function roundsUpAtMidpoint(value: number, whole: number, decimalShift: number): boolean {
+    comparisonBits.setFloat64(0, value);
+    const high = comparisonBits.getUint32(0);
+    const exponent = (high >>> 20) - 1023 - 52;
+    let numerator = BigInt((high & 0xFFFFF) + 0x100000) * BigInt(0x100000000) + BigInt(comparisonBits.getUint32(4));
+    let denominator = BigInt(1);
+    if (exponent >= 0) {
+        numerator <<= BigInt(exponent);
+    } else {
+        denominator <<= BigInt(-exponent);
+    }
+    if (decimalShift >= 0) {
+        numerator *= BigInt(10) ** BigInt(decimalShift);
+    } else {
+        denominator *= BigInt(10) ** BigInt(-decimalShift);
+    }
+    comparisonBits.setFloat64(0, whole);
+    const wholeExponent = (comparisonBits.getUint32(0) >>> 20) - 1023;
+    const halfUlpDenominator = BigInt(1) << BigInt(64 - wholeExponent);
+    // The exact halfway value has an even low bit at extended precision.
+    return (numerator - BigInt(whole) * denominator) * halfUlpDenominator >=
+        denominator * (halfUlpDenominator / BigInt(2) - BigInt(1));
+}
+
+export function numericComparisonKey(value: number): number {
+    const magnitude = Math.abs(value);
+    if ((Number.isInteger(value) && magnitude < 1e15) || magnitude < MIN_NORMAL || !Number.isFinite(value)) {
+        return value;
+    }
+    const decimal = magnitude.toExponential(19);
+    const whole = Number(decimal[0] + decimal.slice(2, 16));
+    const fraction = Number(decimal.slice(16, 21));
+    const decimalShift = 14 - Number(decimal.slice(22));
+    // Five guard digits isolate every midpoint affected by extended rounding.
+    const roundUp = fraction > 50000 || (fraction >= 49995 && roundsUpAtMidpoint(magnitude, whole, decimalShift));
+    return Math.sign(value) * Number(`${whole + Number(roundUp)}e${-decimalShift}`);
+}
+
+export function compareFiniteNumbers(left: number, right: number): number {
+    if (left === right) {
+        return 0;
+    }
+    // A 15-digit rounding interval is at most 1e-14 of the larger magnitude.
+    if (Math.abs(left - right) <= Math.max(Math.abs(left), Math.abs(right)) * 1.1e-14 &&
+        numericComparisonKey(left) === numericComparisonKey(right)) {
+        return 0;
+    }
+    return left < right ? -1 : 1;
 }
 
 /**

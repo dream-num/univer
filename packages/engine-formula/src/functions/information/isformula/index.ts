@@ -18,6 +18,8 @@ import type { BaseReferenceObject, FunctionVariantType } from '../../../engine/r
 import type { ArrayValueObject } from '../../../engine/value-object/array-value-object';
 import type { BaseValueObject } from '../../../engine/value-object/base-value-object';
 import { ErrorType } from '../../../basics/error-type';
+import { MultiAreaReferenceObject } from '../../../engine/reference-object/multi-area-reference-object';
+import { createNewArray } from '../../../engine/utils/array-object';
 import { ErrorValueObject } from '../../../engine/value-object/base-value-object';
 import { BooleanValueObject } from '../../../engine/value-object/primitive-object';
 import { BaseFunction } from '../../base-function';
@@ -28,6 +30,8 @@ export class Isformula extends BaseFunction {
     override maxParams = 1;
 
     override needsReferenceObject = true;
+
+    override lazyIfReferenceArrayArgumentIndexes = [0];
 
     override calculate(reference: FunctionVariantType): BaseValueObject {
         if (reference.isError()) {
@@ -58,5 +62,19 @@ export class Isformula extends BaseFunction {
         }
 
         return resultArray;
+    }
+}
+
+export class ExcelIsformula extends Isformula {
+    override implicitIntersectionReferenceArguments = [0];
+
+    override calculate(value: FunctionVariantType): BaseValueObject {
+        if (value instanceof MultiAreaReferenceObject && value.isArrayOfReferences()) {
+            const cells = value.getAreas().map((row) => row.map((cell) => this.calculate(cell)));
+            return createNewArray(cells, value.getRowCount(), value.getColumnCount());
+        }
+        if (value.isReferenceObject() || value.isError()) return super.calculate(value);
+        const valueError = ErrorValueObject.create(ErrorType.VALUE);
+        return value.isArray() ? (value as ArrayValueObject).mapValue((item) => item.isError() ? item : valueError) : valueError;
     }
 }

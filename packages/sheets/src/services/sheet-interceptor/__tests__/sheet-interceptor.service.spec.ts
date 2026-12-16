@@ -15,9 +15,9 @@
  */
 
 import type { ICellData, IInterceptor, Injector, Nullable, Univer, Workbook } from '@univerjs/core';
-import type { ISheetLocation } from '../utils/interceptor';
 import { createInterceptorKey, InterceptorEffectEnum, IUniverInstanceService, UniverInstanceType } from '@univerjs/core';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { ISheetLocation } from '../utils/interceptor';
 import { INTERCEPTOR_POINT } from '../interceptor-const';
 import { AFTER_CELL_EDIT, SheetInterceptorService, VALIDATE_CELL } from '../sheet-interceptor.service';
 import { createSheetTestBed } from './create-core-test-bed';
@@ -183,6 +183,52 @@ describe('Test SheetInterceptorService', () => {
             getRowFiltered(7);
 
             expect(fetchThroughInterceptorsSpy).toHaveBeenCalledTimes(3);
+        });
+
+        it('skips the chain only when every registered handler reports that it hides no rows', () => {
+            const workbook = get(IUniverInstanceService).getCurrentUnitOfType<Workbook>(UniverInstanceType.UNIVER_SHEET)!;
+            const sheet = workbook.getActiveSheet()!;
+            const service = get(SheetInterceptorService);
+            expect(sheet.mayFilterRows()).toBe(false);
+
+            let active = false;
+            const versionBefore = service.getRowFilteredVersion();
+            expect(service.areRowFiltersIndependent()).toBeUndefined();
+
+            const known = service.interceptRowFiltered({
+                mayFilterRows: (unitId, subUnitId) => active
+                    && unitId === workbook.getUnitId()
+                    && subUnitId === sheet.getSheetId(),
+                rowIndependent: true,
+                handler: (filtered, location, next) => (active && location.row === 1 ? true : next(filtered)),
+            });
+            expect(service.getRowFilteredVersion()).toBe(versionBefore + 1);
+            expect(sheet.mayFilterRows()).toBe(false);
+            expect(service.areRowFiltersIndependent()).toBe(true);
+
+            active = true;
+            expect(sheet.mayFilterRows()).toBe(true);
+            expect(service.areRowFiltersIndependent()).toBe(true);
+            expect(sheet.getRowFiltered(1)).toBe(true);
+            active = false;
+
+            const custom = service.intercept(INTERCEPTOR_POINT.ROW_FILTERED, {
+                handler: (_filtered, location) => location.row === 2,
+            });
+            expect(service.getRowFilteredVersion()).toBe(versionBefore + 2);
+            expect(sheet.mayFilterRows()).toBe(true);
+            expect(service.areRowFiltersIndependent()).toBe(false);
+            expect(sheet.getRowFiltered(2)).toBe(true);
+
+            custom.dispose();
+            expect(service.getRowFilteredVersion()).toBe(versionBefore + 3);
+            expect(sheet.mayFilterRows()).toBe(false);
+            expect(service.areRowFiltersIndependent()).toBe(true);
+
+            known.dispose();
+            expect(service.getRowFilteredVersion()).toBe(versionBefore + 4);
+            expect(sheet.mayFilterRows()).toBe(false);
+            expect(service.areRowFiltersIndependent()).toBeUndefined();
         });
     });
 

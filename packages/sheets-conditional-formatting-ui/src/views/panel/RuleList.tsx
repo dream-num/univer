@@ -55,7 +55,6 @@ import { useDependency, useObservable } from '@univerjs/ui';
 import { useMemo, useState } from 'react';
 import { debounceTime, filter, map, merge, Observable, share, startWith } from 'rxjs';
 import type { LocaleKey } from '../../locale/types';
-import { ConditionalFormattingI18nController } from '../../controllers/cf.i18n.controller';
 import { getRuleDescribe } from '../../utils/get-rule-describe';
 import { ConditionalFormattingRulePreview } from '../ConditionalFormattingRulePreview';
 
@@ -74,8 +73,6 @@ export function RuleList(props: IRuleListProps) {
     const commandService = useDependency(ICommandService);
     const localeService = useDependency(LocaleService);
     const injector = useDependency(Injector);
-
-    const conditionalFormattingI18nController = useDependency(ConditionalFormattingI18nController);
 
     const workbook = useObservable(
         () => univerInstanceService.getCurrentTypeOfUnit$<Workbook>(UniverInstanceType.UNIVER_SHEET),
@@ -231,6 +228,8 @@ export function RuleList(props: IRuleListProps) {
         });
     }, [ruleList]);
 
+    const scopeLabelParts = localeService.t<LocaleKey>('sheets-conditional-formatting-ui.panel.managerRuleSelect').split(/(\{0\})/);
+
     return (
         <div>
             <div
@@ -239,15 +238,20 @@ export function RuleList(props: IRuleListProps) {
                 "
             >
                 <div className="univer-flex univer-items-center univer-gap-2">
-                    {conditionalFormattingI18nController.tWithReactNode(
-                        'sheets-conditional-formatting-ui.panel.managerRuleSelect',
-                        <SelectComponent
-                            className="univer-w-36"
-                            options={selectOption}
-                            value={selectValue}
-                            onChange={(v) => { setSelectValue(v); }}
-                        />
-                    ).map((ele, index) => <span key={index}>{ele}</span>)}
+                    {scopeLabelParts.length > 1 && scopeLabelParts.map((part, index) => part && (
+                        <span key={index}>
+                            {part === '{0}'
+                                ? (
+                                    <SelectComponent
+                                        className="univer-w-36"
+                                        options={selectOption}
+                                        value={selectValue}
+                                        onChange={setSelectValue}
+                                    />
+                                )
+                                : part}
+                        </span>
+                    ))}
                 </div>
                 <div className="univer-flex univer-justify-end univer-gap-2">
                     <Tooltip title={localeService.t<LocaleKey>('sheets-conditional-formatting-ui.panel.createRule')} placement="bottom">

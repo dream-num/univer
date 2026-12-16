@@ -14,47 +14,32 @@
  * limitations under the License.
  */
 
-import { describe, expect, it } from 'vitest';
+import { describe, it } from 'vitest';
+import type { IRegisteredFunctionCase } from '../../../__tests__/registered-function-case';
+import { expectRegisteredFunctionResult } from '../../../__tests__/registered-function-case';
 import { ErrorType } from '../../../../basics/error-type';
-import { ArrayValueObject, transformToValueObject } from '../../../../engine/value-object/array-value-object';
-import { NumberValueObject } from '../../../../engine/value-object/primitive-object';
-import { getObjectValue } from '../../../util';
 import { FUNCTION_NAMES_LOGICAL } from '../../function-names';
-import { Percentof } from '../index';
 
-describe('Test percentof function', () => {
-    const testFunction = new Percentof(FUNCTION_NAMES_LOGICAL.PERCENTOF);
+const cases: IRegisteredFunctionCase[] = [
+    {
+        label: 'returns the Excel-compatible ratio for scalar values',
+        args: [185980, 229829],
+        expected: 0.8092103259379799,
+    },
+    {
+        label: 'sums ranges before dividing and reports a zero denominator',
+        args: [[[10], [5]], [[10], [20], [5]]],
+        expected: 0.42857142857142855,
+    },
+    {
+        label: 'sums ranges before dividing and reports a zero denominator',
+        args: [[[10], [5]], 0],
+        expected: { error: ErrorType.DIV_BY_ZERO },
+    },
+];
 
-    it('returns the Excel-compatible ratio for scalar values', () => {
-        const result = testFunction.calculate(
-            NumberValueObject.create(185980),
-            NumberValueObject.create(229829)
-        );
-
-        expect(getObjectValue(result)).toBeCloseTo(0.8092103259379799, 15);
-    });
-
-    it('sums ranges before dividing and reports a zero denominator', () => {
-        const subset = ArrayValueObject.create({
-            calculateValueList: transformToValueObject([[10], [5]]),
-            rowCount: 2,
-            columnCount: 1,
-            unitId: '',
-            sheetId: '',
-            row: 0,
-            column: 0,
-        });
-        const all = ArrayValueObject.create({
-            calculateValueList: transformToValueObject([[10], [20], [5]]),
-            rowCount: 3,
-            columnCount: 1,
-            unitId: '',
-            sheetId: '',
-            row: 0,
-            column: 0,
-        });
-
-        expect(getObjectValue(testFunction.calculate(subset, all))).toBeCloseTo(15 / 35, 15);
-        expect(getObjectValue(testFunction.calculate(subset, NumberValueObject.create(0)))).toBe(ErrorType.DIV_BY_ZERO);
+describe('PERCENTOF', () => {
+    it.each(cases)('$label', (testCase) => {
+        expectRegisteredFunctionResult(FUNCTION_NAMES_LOGICAL.PERCENTOF, testCase);
     });
 });

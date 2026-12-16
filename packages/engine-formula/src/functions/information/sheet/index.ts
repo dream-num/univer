@@ -17,6 +17,7 @@
 import type { BaseReferenceObject, FunctionVariantType } from '../../../engine/reference-object/base-reference-object';
 import type { BaseValueObject } from '../../../engine/value-object/base-value-object';
 import { ErrorType } from '../../../basics/error-type';
+import { MultiAreaReferenceObject } from '../../../engine/reference-object/multi-area-reference-object';
 import { ErrorValueObject } from '../../../engine/value-object/base-value-object';
 import { NumberValueObject } from '../../../engine/value-object/primitive-object';
 import { BaseFunction } from '../../base-function';
@@ -27,6 +28,8 @@ export class Sheet extends BaseFunction {
     override maxParams = 1;
 
     override needsReferenceObject = true;
+
+    override lazyIfReferenceArrayArgumentIndexes = [0];
 
     override needsSheetsInfo = true;
 
@@ -73,5 +76,15 @@ export class Sheet extends BaseFunction {
         const sheetIndex = sheetOrder.findIndex((sheetId) => sheetId === inputSheetId);
 
         return NumberValueObject.create(sheetIndex + 1);
+    }
+}
+
+export class ExcelSheet extends Sheet {
+    override calculate(value?: FunctionVariantType): BaseValueObject {
+        if (value instanceof MultiAreaReferenceObject && value.isSheetSpan) {
+            const first = value.getAreas()[0]?.[0];
+            return first ? super.calculate(first) : ErrorValueObject.create(ErrorType.REF);
+        }
+        return super.calculate(value);
     }
 }

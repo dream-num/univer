@@ -14,11 +14,37 @@
  * limitations under the License.
  */
 
-import type { Dependency, ICommand, IDisposable, IRange, IWorkbookData, Nullable, Workbook } from '@univerjs/core';
-import type { IInsertColMutationParams } from '../../../basics';
-import { ICommandService, ILogService, Inject, Injector, IUniverInstanceService, LocaleType, LogLevel, Plugin, Univer, UniverInstanceType } from '@univerjs/core';
+import type {
+    Dependency,
+    ICommand,
+    IDisposable,
+    IRange,
+    IWorkbookData,
+    Nullable,
+    Workbook,
+    Worksheet,
+} from '@univerjs/core';
+import {
+    ICommandService,
+    ILogService,
+    Inject,
+    Injector,
+    IUniverInstanceService,
+    LocaleType,
+    LogLevel,
+    Plugin,
+    Univer,
+    UniverInstanceType,
+} from '@univerjs/core';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { IInsertColMutationParams } from '../../../basics';
+import type { IMoveRangeCommandParams } from '../../../commands/commands/move-range.command';
+import { createTestBase, TEST_WORKBOOK_DATA_DEMO } from '../../__tests__/util';
+import { MoveRangeCommand } from '../../../commands/commands/move-range.command';
+import { ReorderRangeCommand } from '../../../commands/commands/reorder-range.command';
 import { InsertColMutation } from '../../../commands/mutations/insert-row-col.mutation';
+import { MoveRangeMutation } from '../../../commands/mutations/move-range.mutation';
+import { SetSelectionsOperation } from '../../../commands/operations/selection.operation';
 import { SheetsSelectionsService } from '../../selections/selection.service';
 import { SheetInterceptorService } from '../../sheet-interceptor/sheet-interceptor.service';
 import { RefRangeService } from '../ref-range.service';
@@ -98,6 +124,42 @@ export function createRefRangeTestBed() {
 }
 
 describe('test "RefRangeService"', () => {
+    it('dispatches a background sort to ranges on the worksheet in the command', () => {
+        const bed = createRefRangeTestBed();
+        try {
+            const service = bed.get(RefRangeService);
+            const range = { startRow: 0, endRow: 1, startColumn: 0, endColumn: 0 };
+            for (const subUnitId of ['sheet1', 'sheet2']) {
+                service.registerRefRange(range, () => ({ redos: [{ id: subUnitId, params: {} }], undos: [] }), 'test', subUnitId);
+            }
+            const result = bed.get(SheetInterceptorService).onCommandExecute({
+                id: ReorderRangeCommand.id,
+                params: { unitId: 'test', subUnitId: 'sheet2', range, order: { 0: 1, 1: 0 } },
+            });
+            expect(result.redos).toEqual([{ id: 'sheet2', params: {} }]);
+        } finally {
+            bed.univer.dispose();
+        }
+    });
+
+    it('emits one business mutation when one registration observes both sheets of a cut', () => {
+        const bed = createRefRangeTestBed();
+        try {
+            const ref = bed.get(RefRangeService);
+            const range = { startRow: 0, endRow: 0, startColumn: 0, endColumn: 0 };
+            const update = () => ({ redos: [{ id: 'update-rule', params: {} }], undos: [{ id: 'restore-rule', params: {} }] });
+            ref.registerRefRange(range, update, 'test', 'sheet1');
+            ref.registerRefRange(range, update, 'test', 'sheet2');
+            const result = bed.get(SheetInterceptorService).onCommandExecute({
+                id: MoveRangeCommand.id,
+                params: { fromUnitId: 'test', fromSubUnitId: 'sheet1', fromRange: range, toSubUnitId: 'sheet2', toRange: range },
+            });
+            expect(result.redos).toEqual([{ id: 'update-rule', params: {} }]);
+            expect(result.undos).toEqual([{ id: 'restore-rule', params: {} }]);
+        } finally {
+            bed.univer.dispose();
+        }
+    });
     let univer: Univer;
     let refRangeService: RefRangeService;
     let commandService: ICommandService;
@@ -292,5 +354,170 @@ describe('test "RefRangeService"', () => {
             expect(rebindCallbackCount).toBe(rebindWatcherCount * mutationCount);
             expect(stableCallbackCount).toBe(stableWatcherCount * mutationCount);
         });
+    });
+});
+
+const originRange: IRange = {
+    startRow: 2,
+    endRow: 2,
+    startColumn: 2,
+    endColumn: 2,
+};
+const getRangeByCell = (row: number, col: number): IRange => ({
+    startRow: row,
+    endRow: row,
+    startColumn: col,
+    endColumn: col,
+});
+describe('Test ref-range.service', () => {
+    let univer: Univer;
+    let commandService: ICommandService;
+    let get: Injector['get'];
+    let sheetInterceptorService: SheetInterceptorService;
+    let refRangeService: RefRangeService;
+    let workbook: Workbook;
+    let worksheet: Worksheet;
+
+    beforeEach(() => {
+        const testBed = createTestBase(TEST_WORKBOOK_DATA_DEMO, [
+            [SheetsSelectionsService],
+            [RefRangeService],
+            [SheetInterceptorService],
+        ]);
+        get = testBed.get;
+        univer = testBed.univer;
+        sheetInterceptorService = get(SheetInterceptorService);
+        refRangeService = get(RefRangeService);
+        commandService = testBed.get(ICommandService);
+        [MoveRangeCommand, MoveRangeMutation, SetSelectionsOperation].forEach((item) =>
+            commandService.registerCommand(item)
+        );
+
+        const univerInstanceService = get(IUniverInstanceService);
+        workbook = univerInstanceService.getCurrentUnitOfType<Workbook>(UniverInstanceType.UNIVER_SHEET)!;
+        worksheet = workbook.getActiveSheet()!;
+    });
+    afterEach(() => {
+        univer.dispose();
+    });
+
+    it('test registerRefRange', async () => {
+        const mockFn = vi.fn(() => ({ redos: [], undos: [] }));
+        refRangeService.registerRefRange(originRange, mockFn);
+        const params: IMoveRangeCommandParams = {
+            fromRange: { ...originRange },
+            toRange: { startRow: 4, endRow: 4, startColumn: 4, endColumn: 4 },
+        };
+        await commandService.executeCommand(MoveRangeCommand.id, params);
+        expect(mockFn.mock.calls.length).toBe(1);
+        const callParams = (mockFn.mock.calls as any)[0][0];
+        expect(callParams?.id).toBe('sheet.command.move-range');
+    });
+
+    it('test registerRefRange 3', async () => {
+        const redoMutationId = 'test-redo-mutation';
+        const undoMutationId = 'test-undo-mutation';
+
+        const mockFn1 = vi.fn(() => ({
+            redos: [{ id: redoMutationId, params: {} }],
+            undos: [{ id: undoMutationId, params: {} }],
+        }));
+        const mockFn2 = vi.fn(() => ({
+            redos: [{ id: redoMutationId, params }],
+            undos: [{ id: undoMutationId, params: {} }],
+        }));
+        const mockFn3 = vi.fn(() => ({
+            redos: [{ id: redoMutationId, params }],
+            undos: [{ id: undoMutationId, params: {} }],
+        }));
+        const mockFn4 = vi.fn(() => ({
+            redos: [{ id: redoMutationId, params }],
+            undos: [{ id: undoMutationId, params: {} }],
+        }));
+
+        refRangeService.registerRefRange(getRangeByCell(2, 2), mockFn1);
+        refRangeService.registerRefRange(getRangeByCell(3, 2), mockFn2);
+        refRangeService.registerRefRange(getRangeByCell(4, 2), mockFn3);
+        refRangeService.registerRefRange(getRangeByCell(1, 1), mockFn4);
+
+        const params: IMoveRangeCommandParams = {
+            fromRange: { startRow: 2, endRow: 4, startColumn: 2, endColumn: 2 },
+            toRange: { startRow: 3, endRow: 5, startColumn: 2, endColumn: 2 },
+        };
+        await commandService.executeCommand(MoveRangeCommand.id, params);
+
+        expect(mockFn1.mock.calls.length).toBe(1);
+        expect(mockFn2.mock.calls.length).toBe(1);
+        expect(mockFn3.mock.calls.length).toBe(1);
+        expect(mockFn4.mock.calls.length).toBe(0);
+        const result = sheetInterceptorService.onCommandExecute({ id: MoveRangeCommand.id, params });
+        expect(result.redos.length).toBe(3);
+    });
+
+    it('test merge mutation', async () => {
+        const redoMutationId = 'test-redo-mutation';
+        const undoMutationId = 'test-undo-mutation';
+
+        const mockFn1 = vi.fn(() => ({
+            redos: [{ id: redoMutationId, params: { values: [1, 2, 3] } }],
+            undos: [{ id: undoMutationId, params: {} }],
+        }));
+        const mockFn2 = vi.fn(() => ({
+            redos: [{ id: redoMutationId, params: { values: [1, 2, 3] } }],
+            undos: [{ id: undoMutationId, params: {} }],
+        }));
+        const mockFn3 = vi.fn(() => ({
+            redos: [{ id: redoMutationId, params: { values: [1, 2, 3] } }],
+            undos: [{ id: undoMutationId, params: {} }],
+        }));
+
+        refRangeService.registerRefRange(getRangeByCell(2, 2), mockFn1);
+        refRangeService.registerRefRange(getRangeByCell(3, 2), mockFn2);
+        refRangeService.registerRefRange(getRangeByCell(4, 2), mockFn3);
+        // will squash mutations to one.
+        // [1,2,3],[1,2,3],[1,2,3]
+        // after squash to be
+        // [1,2,3,1,2,3,1,2,3]
+        const disposeIntercept = refRangeService.interceptor.intercept(
+            refRangeService.interceptor.getInterceptPoints().MERGE_REDO,
+            {
+                handler: (list, _c, next) => {
+                    const redo = list?.filter((item) => item.id === redoMutationId) || [];
+                    const result = list?.filter((item) => item.id !== redoMutationId) || [];
+                    if (redo.length) {
+                        result.push(
+                            redo.reduce(
+                                (_result, current) => {
+                                    const params = current.params as any;
+                                    _result.params.values.push(...params.values);
+                                    return _result;
+                                },
+                                {
+                                    id: redoMutationId,
+                                    params: { values: [] },
+                                } as { id: string; params: { values: any[] } }
+                            )
+                        );
+                    }
+                    return next(result);
+                },
+            }
+        );
+
+        const params: IMoveRangeCommandParams = {
+            fromRange: { startRow: 2, endRow: 4, startColumn: 2, endColumn: 2 },
+            toRange: { startRow: 3, endRow: 5, startColumn: 2, endColumn: 2 },
+        };
+        await commandService.executeCommand(MoveRangeCommand.id, params);
+        const result = sheetInterceptorService.onCommandExecute({ id: MoveRangeCommand.id, params });
+        expect((result as any).redos.length).toBe(1);
+        expect((result as any).redos[0].params.values.length).toBe(9);
+
+        // if dispose, the mutations will not be squash.
+        disposeIntercept();
+        await commandService.executeCommand(MoveRangeCommand.id, params);
+        const resultWithoutInterceptor = sheetInterceptorService.onCommandExecute({ id: MoveRangeCommand.id, params });
+        expect((resultWithoutInterceptor as any).redos.length).toBe(3);
+        expect((resultWithoutInterceptor as any).redos[0].params.values.length).toBe(3);
     });
 });

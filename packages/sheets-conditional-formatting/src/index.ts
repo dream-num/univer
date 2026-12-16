@@ -42,12 +42,14 @@ export {
     MoveConditionalRuleMutationUndoFactory,
 } from './commands/mutations/move-conditional-rule.mutation';
 export type { IMoveConditionalRuleMutationParams } from './commands/mutations/move-conditional-rule.mutation';
+export { getRuleRangeMutations } from './commands/mutations/rule-range-mutations';
 export type { ISetConditionalRuleMutationParams } from './commands/mutations/set-conditional-rule.mutation';
 export {
     SetConditionalRuleMutation,
     setConditionalRuleMutationUndoFactory,
 } from './commands/mutations/set-conditional-rule.mutation';
 export type { IUniverSheetsConditionalFormattingConfig } from './config/config';
+export { ConditionalFormattingClearController } from './controllers/cf.clear.controller';
 export * from './models/calculate-unit-v2/utils';
 export * from './models/conditional-formatting-range-index-model';
 export * from './models/conditional-formatting-rule-model';
@@ -65,4 +67,5 @@ export * from './services/conditional-formatting.service';
 export * from './utils/anchor';
 export * from './utils/create-cf-id';
 export * from './utils/remove-undefined-attr';
+export { getRuleFormulas } from './utils/rule-formulas';
 export * from './utils/type';

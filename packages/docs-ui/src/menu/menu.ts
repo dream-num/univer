@@ -14,7 +14,7 @@
  * limitations under the License.
  */
 
-import type { DocumentDataModel, IAccessor, ITextRangeParam, Nullable } from '@univerjs/core';
+import type { DocumentDataModel, IAccessor, IDocumentBody, IParagraph, ITextRangeParam, ITextStyle, Nullable } from '@univerjs/core';
 import type { IRichTextEditingMutationParams } from '@univerjs/docs';
 import type { IMenuButtonItem, IMenuItem, IMenuSelectorItem } from '@univerjs/ui';
 import {
@@ -31,7 +31,8 @@ import {
     NAMED_STYLE_MAP,
     NamedStyleType,
     PresetListType,
-    SectionType,
+    resolveDocumentParagraphBullet,
+    TextDecoration,
     ThemeService,
     Tools,
     UniverInstanceType,
@@ -63,7 +64,7 @@ import type { LocaleKey } from '../locale/types';
 import { OpenHeaderFooterPanelCommand } from '../commands/commands/doc-header-footer.command';
 import { HorizontalLineCommand } from '../commands/commands/doc-horizontal-line.command';
 import {
-    getStyleInTextRange,
+    getTextRangeStyleInfo,
     ResetInlineFormatTextBackgroundColorCommand,
     ResetInlineFormatTextColorCommand,
     SetInlineFormatBoldCommand,
@@ -91,15 +92,17 @@ import { SetParagraphNamedStyleCommand } from '../commands/commands/set-heading.
 import { CreateDocTableCommand } from '../commands/commands/table/doc-table-create.command';
 import { DocCreateTableOperation } from '../commands/operations/doc-create-table.operation';
 import {
+    DOCUMENT_SECTION_BREAK_MENU_OPERATIONS,
     InsertDocumentColumnBreakOperation,
-    InsertDocumentSectionBreakOperation,
 } from '../commands/operations/insert-break.operation';
 import { DocOpenPageSettingCommand } from '../commands/operations/open-page-setting.operation';
 import { getCommandSkeleton } from '../commands/util';
 import { IDocEmbedRuntimeFocusCoordinator } from '../services/doc-embed-integration.service';
 import { DocMenuStyleService } from '../services/doc-menu-style.service';
+import { isEastAsianTextAtRange } from '../utils/east-asian-text';
 import { EditorColorPicker } from '../views/EditorColorPicker';
 import { BULLET_LIST_TYPE_COMPONENT, ORDER_LIST_TYPE_COMPONENT } from '../views/list-type-picker/index';
+import { UnderlineStylePicker } from '../views/UnderlineStylePicker';
 
 export function shouldSuppressDocMenuStateRefresh(accessor: IAccessor): boolean {
     let univerInstanceService: IUniverInstanceService;
@@ -360,7 +363,8 @@ export function disableMenuWhenNoDocRange(accessor: IAccessor): Observable<boole
     });
 
     return combineLatest([selectionDisabled$, disableMenuWithoutDocumentEditPermission(accessor)]).pipe(
-        map(([selectionDisabled, permissionDisabled]) => selectionDisabled || permissionDisabled)
+        map(([selectionDisabled, permissionDisabled]) => selectionDisabled || permissionDisabled),
+        distinctUntilChanged()
     );
 }
 
@@ -543,44 +547,46 @@ export function ItalicMenuItemFactory(accessor: IAccessor): IMenuButtonItem<Loca
     };
 }
 
-export function UnderlineMenuItemFactory(accessor: IAccessor): IMenuButtonItem<LocaleKey> {
+export function UnderlineMenuItemFactory(accessor: IAccessor): IMenuSelectorItem<LocaleKey, TextDecoration | undefined, TextDecoration | undefined> {
     const commandService = accessor.get(ICommandService);
+    const underline$ = new Observable<{ active: boolean; type?: TextDecoration }>((subscriber) => {
+        const update = () => {
+            if (shouldSuppressDocMenuStateRefresh(accessor)) {
+                return;
+            }
 
+            const atCursor = getFontStyleAtCursor(accessor);
+            const underline = atCursor?.ts.ul;
+            const active = underline?.s === BooleanNumber.TRUE;
+            const type = active && !atCursor?.mixedUnderline ? underline.t ?? TextDecoration.SINGLE : undefined;
+            subscriber.next({ active, type });
+        };
+        const listener = commandService.onCommandExecuted(({ id }) => {
+            if (id === SetTextSelectionsOperation.id || id === SetInlineFormatCommand.id || id === RichTextEditingMutation.id) {
+                update();
+            }
+        });
+        update();
+        return () => listener.dispose();
+    }).pipe(
+        distinctUntilChanged((a, b) => a.active === b.active && a.type === b.type),
+        shareReplay({ bufferSize: 1, refCount: true })
+    );
+
+    const underlineType$ = underline$.pipe(map(({ type }) => type));
     return {
         id: SetInlineFormatUnderlineCommand.id,
-        type: MenuItemType.BUTTON,
+        type: MenuItemType.BUTTON_SELECTOR,
+        slot: true,
         icon: 'UnderlineIcon',
-        title: 'docs-ui.toolbar.underline',
         tooltip: 'docs-ui.toolbar.underline',
-        activated$: new Observable<boolean>((subscriber) => {
-            const calc = () => {
-                if (shouldSuppressDocMenuStateRefresh(accessor)) {
-                    return;
-                }
-
-                const textRun = getFontStyleAtCursor(accessor);
-
-                if (textRun == null) {
-                    subscriber.next(false);
-                    return;
-                }
-
-                const ul = textRun.ts?.ul;
-
-                subscriber.next(ul?.s === BooleanNumber.TRUE);
-            };
-            const disposable = commandService.onCommandExecuted((c) => {
-                const id = c.id;
-
-                if (id === SetTextSelectionsOperation.id || id === SetInlineFormatCommand.id) {
-                    calc();
-                }
-            });
-
-            calc();
-
-            return disposable.dispose;
-        }),
+        activated$: underline$.pipe(map(({ active }) => active)),
+        value$: underlineType$,
+        selections: [{
+            label: { name: UnderlineStylePicker.componentKey, selectable: false, hoverable: false },
+            value$: underlineType$,
+            params: (underlineType) => ({ underlineType }),
+        }],
         disabled$: disableMenuWhenNoDocRange(accessor),
         hidden$: getMenuHiddenObservable(accessor, UniverInstanceType.UNIVER_DOC),
     };
@@ -752,7 +758,11 @@ export function FontFamilySelectorMenuItemFactory(accessor: IAccessor): IMenuSel
                     return;
                 }
 
-                const ff = textRun.ts?.ff;
+                // Word shows the East Asian family for CJK text, which the model keeps in a
+                // separate slot from the Latin family (`ff`).
+                const ff = textRun.isEastAsian && textRun.ts?.eastAsiaFontFamily != null
+                    ? textRun.ts.eastAsiaFontFamily
+                    : textRun.ts?.ff;
 
                 subscriber.next(ff ?? defaultValue);
             };
@@ -1078,11 +1088,6 @@ export function HeaderFooterMenuItemFactory(accessor: IAccessor): IMenuButtonIte
 }
 
 export const DOC_BREAKS_MENU_ID = 'doc.menu.breaks';
-export const DOC_SECTION_BREAK_NEXT_PAGE_MENU_ID = 'doc.menu.section-break.next-page';
-export const DOC_SECTION_BREAK_CONTINUOUS_MENU_ID = 'doc.menu.section-break.continuous';
-export const DOC_SECTION_BREAK_NEXT_COLUMN_MENU_ID = 'doc.menu.section-break.next-column';
-export const DOC_SECTION_BREAK_EVEN_PAGE_MENU_ID = 'doc.menu.section-break.even-page';
-export const DOC_SECTION_BREAK_ODD_PAGE_MENU_ID = 'doc.menu.section-break.odd-page';
 
 export function BreaksMenuFactory(accessor: IAccessor): IMenuItem<LocaleKey> {
     return {
@@ -1108,16 +1113,9 @@ export function InsertColumnBreakMenuFactory(accessor: IAccessor): IMenuButtonIt
     };
 }
 
-function createSectionBreakMenuItem(
-    accessor: IAccessor,
-    id: string,
-    title: LocaleKey,
-    sectionType: SectionType
-): IMenuButtonItem<LocaleKey> {
+function createSectionBreakMenuItem(accessor: IAccessor, id: string, title: LocaleKey): IMenuButtonItem<LocaleKey> {
     return {
         id,
-        commandId: InsertDocumentSectionBreakOperation.id,
-        params: { sectionType },
         type: MenuItemType.BUTTON,
         title,
         disabled$: disableMenuWhenNoDocRange(accessor),
@@ -1125,23 +1123,23 @@ function createSectionBreakMenuItem(
 }
 
 export function InsertNextPageSectionBreakMenuFactory(accessor: IAccessor): IMenuButtonItem<LocaleKey> {
-    return createSectionBreakMenuItem(accessor, DOC_SECTION_BREAK_NEXT_PAGE_MENU_ID, 'docs-ui.toolbar.sectionBreakNextPage', SectionType.NEXT_PAGE);
+    return createSectionBreakMenuItem(accessor, DOCUMENT_SECTION_BREAK_MENU_OPERATIONS.nextPage.id, 'docs-ui.toolbar.sectionBreakNextPage');
 }
 
 export function InsertContinuousSectionBreakMenuFactory(accessor: IAccessor): IMenuButtonItem<LocaleKey> {
-    return createSectionBreakMenuItem(accessor, DOC_SECTION_BREAK_CONTINUOUS_MENU_ID, 'docs-ui.toolbar.sectionBreakContinuous', SectionType.CONTINUOUS);
+    return createSectionBreakMenuItem(accessor, DOCUMENT_SECTION_BREAK_MENU_OPERATIONS.continuous.id, 'docs-ui.toolbar.sectionBreakContinuous');
 }
 
 export function InsertNextColumnSectionBreakMenuFactory(accessor: IAccessor): IMenuButtonItem<LocaleKey> {
-    return createSectionBreakMenuItem(accessor, DOC_SECTION_BREAK_NEXT_COLUMN_MENU_ID, 'docs-ui.toolbar.sectionBreakNextColumn', SectionType.NEXT_COLUMN);
+    return createSectionBreakMenuItem(accessor, DOCUMENT_SECTION_BREAK_MENU_OPERATIONS.nextColumn.id, 'docs-ui.toolbar.sectionBreakNextColumn');
 }
 
 export function InsertEvenPageSectionBreakMenuFactory(accessor: IAccessor): IMenuButtonItem<LocaleKey> {
-    return createSectionBreakMenuItem(accessor, DOC_SECTION_BREAK_EVEN_PAGE_MENU_ID, 'docs-ui.toolbar.sectionBreakEvenPage', SectionType.EVEN_PAGE);
+    return createSectionBreakMenuItem(accessor, DOCUMENT_SECTION_BREAK_MENU_OPERATIONS.evenPage.id, 'docs-ui.toolbar.sectionBreakEvenPage');
 }
 
 export function InsertOddPageSectionBreakMenuFactory(accessor: IAccessor): IMenuButtonItem<LocaleKey> {
-    return createSectionBreakMenuItem(accessor, DOC_SECTION_BREAK_ODD_PAGE_MENU_ID, 'docs-ui.toolbar.sectionBreakOddPage', SectionType.ODD_PAGE);
+    return createSectionBreakMenuItem(accessor, DOCUMENT_SECTION_BREAK_MENU_OPERATIONS.oddPage.id, 'docs-ui.toolbar.sectionBreakOddPage');
 }
 
 export const TableIcon = 'GridIcon';
@@ -1441,10 +1439,11 @@ const listValueFactory$ = (accessor: IAccessor) => {
                 const paragraphs = BuildTextUtils.range.getParagraphsInRange(range, doc?.getBody()?.paragraphs ?? [], doc?.getBody()?.dataStream ?? '');
                 let listType: string | undefined;
                 if (paragraphs.every((p) => {
+                    const bullet = resolveDocumentParagraphBullet(docDataModel.getSnapshot(), p);
                     if (!listType) {
-                        listType = p.bullet?.listType;
+                        listType = bullet?.listType;
                     }
-                    return p.bullet && p.bullet.listType === listType;
+                    return bullet && bullet.listType === listType;
                 })) {
                     subscriber.next(listType as PresetListType);
                     return;
@@ -1641,6 +1640,19 @@ export function BackgroundColorSelectorMenuItemFactory(accessor: IAccessor): IMe
     };
 }
 
+// A selection notification wakes several independent font controls. They read
+// the same document range before applying their current theme and typing style.
+const selectionFontStyles = new WeakMap<DocumentDataModel, {
+    revision: number;
+    body: IDocumentBody;
+    start: number;
+    end: number;
+    collapsed: boolean | undefined;
+    style: ITextStyle;
+    mixedUnderline: boolean;
+    defaultUnderline: ITextStyle['ul'];
+}>();
+
 function getFontStyleAtCursor(accessor: IAccessor) {
     if (shouldSuppressDocMenuStateRefresh(accessor)) {
         return;
@@ -1676,6 +1688,7 @@ function getFontStyleAtCursor(accessor: IAccessor) {
                 ...namedStyle,
                 ...cacheStyle,
             },
+            isEastAsian: false,
         };
     }
 
@@ -1689,20 +1702,39 @@ function getFontStyleAtCursor(accessor: IAccessor) {
                 ...namedStyle,
                 ...cacheStyle,
             },
+            isEastAsian: false,
         };
     }
 
-    const curTextStyle = getStyleInTextRange(body, activeRange, {});
-    Tools.deleteNull(curTextStyle);
+    const { startOffset, endOffset, collapsed } = activeRange;
+    const revision = docDataModel.getMutationRevision();
+    let cached = selectionFontStyles.get(docDataModel);
+    if (!cached || cached.revision !== revision || cached.body !== body ||
+        cached.start !== startOffset || cached.end !== endOffset || cached.collapsed !== collapsed ||
+        cached.defaultUnderline !== defaultTextStyle.ul) {
+        const { style, mixedUnderline } = getTextRangeStyleInfo(body, activeRange, { ul: defaultTextStyle.ul });
+        Tools.deleteNull(style);
+        cached = { revision, body, start: startOffset, end: endOffset, collapsed, style, mixedUnderline, defaultUnderline: defaultTextStyle.ul };
+        selectionFontStyles.set(docDataModel, cached);
+    }
     return {
         ts: {
             ...defaultTextStyle,
             ...namedStyle,
-            ...curTextStyle,
+            ...cached.style,
             ...cacheStyle,
         },
+        isEastAsian: isEastAsianTextAtRange(body.dataStream, activeRange.startOffset, activeRange.endOffset),
+        mixedUnderline: cached.mixedUnderline && cacheStyle.ul == null,
     };
 }
+
+const cursorParagraphStyles = new WeakMap<DocumentDataModel, {
+    paragraphs: IParagraph[];
+    revision: number;
+    previousEnd: number;
+    value: IParagraph;
+}>();
 
 export function getParagraphStyleAtCursor(accessor: IAccessor) {
     if (shouldSuppressDocMenuStateRefresh(accessor)) {
@@ -1739,12 +1771,20 @@ export function getParagraphStyleAtCursor(accessor: IAccessor) {
         return;
     }
 
-    let prevIndex = -1;
+    const revision = docDataModel.getMutationRevision();
+    const cached = cursorParagraphStyles.get(docDataModel);
+    if (cached?.paragraphs === paragraphs && cached.revision === revision &&
+        startOffset > cached.previousEnd && startOffset <= cached.value.startIndex) {
+        return { ...cached.value };
+    }
 
+    let prevIndex = -1;
     for (const paragraph of paragraphs) {
         const { startIndex } = paragraph;
         if (startOffset > prevIndex && startOffset <= startIndex) {
-            return paragraph;
+            const value = { ...paragraph, bullet: resolveDocumentParagraphBullet(docDataModel.getSnapshot(), paragraph) };
+            cursorParagraphStyles.set(docDataModel, { paragraphs, revision, previousEnd: prevIndex, value });
+            return { ...value };
         }
 
         prevIndex = startIndex;

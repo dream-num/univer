@@ -18,8 +18,8 @@ import type enUS from './en-US';
 
 const locale: typeof enUS = {
     ADDRESS: {
-        description: '根據指定列號和欄號獲得工作表中的某個儲存格的位址。 例如，ADDRESS(2,3) 傳回 $C$2。 再例如，ADDRESS(77,300) 回傳 $KN$77。 可以使用其他函數（如 ROW 和 COLUMN 函數）為 ADDRESS 函數提供列號和欄號參數。 ',
-        abstract: '以文字形式將參考值傳回工作表的單一儲存格',
+        description: '根據指定列號和欄號獲得工作表中的某個儲存格的位址。 例如，ADDRESS(2,3) 傳回 $C$2。 再例如，ADDRESS(77,300) 傳回 $KN$77。 可以使用其他函數（如 ROW 和 COLUMN 函數）為 ADDRESS 函數提供列號和欄號參數。',
+        abstract: '以文字形式將參照值傳回工作表的單一儲存格',
         links: [
             {
                 title: '教導',
@@ -27,22 +27,22 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            row_num: { name: '列號', detail: '一個數值，指定要使用儲存格的列號。 ' },
-            column_num: { name: '欄號', detail: '一個數值，指定要在儲存格參考中使用的欄號。 ' },
-            abs_num: { name: '引用型別', detail: '一個數值，指定要傳回的參考型別。 ' },
+            row_num: { name: '列號', detail: '一個數值，指定要在儲存格參照中使用的列號。' },
+            column_num: { name: '欄號', detail: '一個數值，指定要在儲存格參照中使用的欄號。' },
+            abs_num: { name: '參照類型', detail: '一個數值，指定要傳回的參照類型。' },
             a1: {
-                name: '引用樣式',
-                detail: '一個邏輯值，指定 A1 或 R1C1 引用樣式。 在 A1 樣式中，欄和列將分別按字母和數字順序新增標籤。 在 R1C1 引用樣式中，欄和列均會依數字順序新增標籤。 如果參數 A1 為 TRUE 或省略，則 ADDRESS 函數傳回 A1 樣式參考；如果為 FALSE，則 ADDRESS 函數傳回 R1C1 樣式參考。 ',
+                name: '參照樣式',
+                detail: '一個邏輯值，指定 A1 或 R1C1 參照樣式。 在 A1 樣式中，欄和列將分別按字母和數字順序新增標籤。 在 R1C1 參照樣式中，欄和列均會依數字順序新增標籤。 如果參數 A1 為 TRUE 或省略，則 ADDRESS 函數傳回 A1 樣式參照；如果為 FALSE，則 ADDRESS 函數傳回 R1C1 樣式參照。',
             },
             sheet_text: {
                 name: '工作表名稱',
-                detail: '一個文字值，指定要用作外部參考的工作表的名稱。 例如，公式=ADDRESS (1，1,,,"Sheet2") 回傳 Sheet2！ $A$1。 如果 sheet_text 參數，則不使用工作表名稱，函數傳回的位址會引用目前工作表上的儲存格。 ',
+                detail: '一個文字值，指定要用作外部參照的工作表的名稱。 例如，公式 =ADDRESS(1,1,,,"Sheet2") 傳回 Sheet2!$A$1。 如果省略 sheet_text 參數，則不使用工作表名稱，函數傳回的位址會參照目前工作表上的儲存格。',
             },
         },
     },
     AREAS: {
-        description: '傳回引用中涉及的區域個數',
-        abstract: '傳回引用中涉及的區域數',
+        description: '傳回參照中涉及的區域個數',
+        abstract: '傳回參照中涉及的區域數',
         links: [
             {
                 title: '教導',
@@ -50,11 +50,11 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            reference: { name: '引用', detail: '儲存格或儲存格範圍的參照，而且可參照多個區域。' },
+            reference: { name: '參照', detail: '儲存格或儲存格範圍的參照，而且可參照多個區域。' },
         },
     },
     CHOOSE: {
-        description: '從值的清單中選擇值。 ',
+        description: '從值的清單中選擇值。',
         abstract: '從值的清單中選擇值',
         links: [
             {
@@ -63,14 +63,14 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            indexNum: { name: '索引', detail: '用於指定所選取的數值參數。 index_num 必須是介於 1 到 254 之間的數字，或是包含 1 到 254 之間的數字的公式或儲存格參考。 \n如果 index_num 為 1，則 CHOOSE 傳回 value1；如果為 2，則 CHOOSE 傳回 value2，以此類推。 \n如果 index_num 小於 1 或大於清單中最後一個值的索引號，則 CHOOSE 傳回 #VALUE! 錯誤值。 \n如果 index_num 為小數，則在使用前會被截尾取整。 ' },
-            value1: { name: '值 1', detail: 'CHOOSE 將根據 index_num 從中選擇一個數值或一項要執行的操作。 參數可以是數字、儲存格引用、定義的名稱、公式、函數或文字。 ' },
-            value2: { name: '值 2', detail: '1 到 254 個值參數。 ' },
+            indexNum: { name: '索引', detail: '用於指定所選取的數值參數。 index_num 必須是介於 1 到 254 之間的數字，或是包含 1 到 254 之間的數字的公式或儲存格參照。\n如果 index_num 為 1，則 CHOOSE 傳回 value1；如果為 2，則 CHOOSE 傳回 value2，以此類推。\n如果 index_num 小於 1 或大於清單中最後一個值的索引號，則 CHOOSE 傳回 #VALUE! 錯誤值。\n如果 index_num 為小數，則在使用前會被截尾取整。' },
+            value1: { name: '值 1', detail: 'CHOOSE 將根據 index_num 從中選擇一個數值或一項要執行的操作。 參數可以是數字、儲存格參照、定義的名稱、公式、函數或文字。' },
+            value2: { name: '值 2', detail: '1 到 254 個值參數。' },
         },
     },
     CHOOSECOLS: {
-        description: '傳回數組中的指定列',
-        abstract: '傳回數組中的指定列',
+        description: '傳回陣列中的指定欄',
+        abstract: '傳回陣列中的指定欄',
         links: [
             {
                 title: '教導',
@@ -79,13 +79,13 @@ const locale: typeof enUS = {
         ],
         functionParameter: {
             array: { name: '陣列', detail: '包含要在新陣列中傳回之欄的陣列。' },
-            colNum1: { name: '欄數1', detail: '要返回的第一欄。' },
-            colNum2: { name: '欄數2', detail: '要返回的其他欄。' },
+            colNum1: { name: '欄數1', detail: '要傳回的第一欄。' },
+            colNum2: { name: '欄數2', detail: '要傳回的其他欄。' },
         },
     },
     CHOOSEROWS: {
-        description: '傳回數組中的指定行',
-        abstract: '傳回數組中的指定行',
+        description: '傳回陣列中的指定列',
+        abstract: '傳回陣列中的指定列',
         links: [
             {
                 title: '教導',
@@ -93,14 +93,14 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            array: { name: '陣列', detail: '包含要在新陣列中傳回之欄的陣列。' },
-            rowNum1: { name: '列數1', detail: '要返回的第一列數。' },
-            rowNum2: { name: '列數2', detail: '要返回的其他列數。' },
+            array: { name: '陣列', detail: '包含要在新陣列中傳回之列的陣列。' },
+            rowNum1: { name: '列數1', detail: '要傳回的第一列。' },
+            rowNum2: { name: '列數2', detail: '要傳回的其他列。' },
         },
     },
     COLUMN: {
-        description: '傳回給定儲存格引用的欄號。 ',
-        abstract: '傳回引用的欄號',
+        description: '傳回給定儲存格參照的欄號。',
+        abstract: '傳回參照的欄號',
         links: [
             {
                 title: '教導',
@@ -108,12 +108,12 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            reference: { name: '引用', detail: '要傳回其欄號的儲存格或儲存格範圍。 ' },
+            reference: { name: '參照', detail: '要傳回其欄號的儲存格或儲存格範圍。' },
         },
     },
     COLUMNS: {
-        description: '傳回陣列或引用的欄數。 ',
-        abstract: '傳回引用中包含的欄數',
+        description: '傳回陣列或參照的欄數。',
+        abstract: '傳回參照中包含的欄數',
         links: [
             {
                 title: '教導',
@@ -121,12 +121,12 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            array: { name: '陣列', detail: '要計算欄數的陣列、陣列公式或是對儲存格區域的參考。 ' },
+            array: { name: '陣列', detail: '要計算欄數的陣列、陣列公式或是對儲存格範圍的參照。' },
         },
     },
     DROP: {
-        description: '從陣列的開頭或結尾排除指定數量的行或列',
-        abstract: '從陣列的開頭或結尾排除指定數量的行或列',
+        description: '從陣列的開頭或結尾排除指定數量的列或欄',
+        abstract: '從陣列的開頭或結尾排除指定數量的列或欄',
         links: [
             {
                 title: '教導',
@@ -140,8 +140,8 @@ const locale: typeof enUS = {
         },
     },
     EXPAND: {
-        description: '將陣列展開或填入指定的行和列維度',
-        abstract: '將陣列展開或填入指定的行和列維度',
+        description: '將陣列展開或填入指定的列和欄維度',
+        abstract: '將陣列展開或填入指定的列和欄維度',
         links: [
             {
                 title: '教導',
@@ -156,8 +156,8 @@ const locale: typeof enUS = {
         },
     },
     FILTER: {
-        description: 'FILTER 函數可以基於定義的條件篩選一系列資料。 ',
-        abstract: 'FILTER 函數可以基於定義的條件篩選一系列資料。 ',
+        description: 'FILTER 函數可以基於定義的條件篩選一系列資料。',
+        abstract: 'FILTER 函數可以基於定義的條件篩選一系列資料。',
         links: [
             {
                 title: '教導',
@@ -165,14 +165,14 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            array: { name: '陣列', detail: '要篩選的區域或陣列。' },
-            include: { name: '布林值數組', detail: '布林值數組，其中 TRUE 表示要保留的一行或一列。' },
-            ifEmpty: { name: '空值返回', detail: '如果未保留任何項，則傳回。' },
+            array: { name: '陣列', detail: '要篩選的範圍或陣列。' },
+            include: { name: '布林值陣列', detail: '布林值陣列，其中 TRUE 表示要保留的一列或一欄。' },
+            ifEmpty: { name: '空值傳回', detail: '如果未保留任何項目，則傳回。' },
         },
     },
     FORMULATEXT: {
-        description: '將給定引用的公式傳回為文字',
-        abstract: '將給定引用的公式傳回為文字',
+        description: '將給定參照的公式傳回為文字',
+        abstract: '將給定參照的公式傳回為文字',
         links: [
             {
                 title: '教導',
@@ -180,7 +180,7 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            reference: { name: '引用', detail: '單元格或儲存格範圍的參照。' },
+            reference: { name: '參照', detail: '儲存格或儲存格範圍的參照。' },
         },
     },
     GETPIVOTDATA: {
@@ -193,14 +193,14 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            dataField: { name: 'dataField', detail: '樞紐分析表欄位名稱，該欄位包含您要擷取的資料。 這必須以引號括住。 範例： =GETPIVOTDATA (「銷售」，A3) 。 這裡，「銷售」是我們想要取得的價值欄位。 由於未指定其他欄位，GETPIVOTDATA 會回傳總銷售金額。' },
-            pivotTable: { name: 'pivotTable', detail: '這是樞紐分析表中之任何儲存格、儲存格範圍或已命名儲存格範圍的參照。 此資訊是用來判斷哪個樞紐分析表含有所要擷取的資料。 範例： =GETPIVOTDATA (「銷售」，A3) 。 這裡，A3 是樞紐分析表內的參考，並告訴公式該使用哪個樞紐分析表。' },
-            field1: { name: 'field1', detail: '這是 1 至 126 對的欄位名稱和項目名稱，用以描述所要擷取的資料。 這些配對組合可以依任意次序排列。 欄位名稱以及非日期和數字的項目名稱都必須以引號括住。 範例： =GETPIVOTDATA (「銷售」、A3、「月份」、「三月」) 。 這裡，「月份」是欄位，「Mar」是項目。 若要指定欄位中的多個項目，請將它們包圍在捲括 (例如：{“Mar”， “Apr”}) 。 若是 OLAP 樞紐分析表 ，項目可以包含維度的來源名稱，也可以包含項目的來源名稱。 OLAP 樞紐分析表的欄位和項目配對看起來可能像這樣： "[產品]","[產品].[所有產品].[食物].[烘培食物]"' },
-            item1: { name: 'item1', detail: '這是 1 至 126 對的欄位名稱和項目名稱，用以描述所要擷取的資料。 這些配對組合可以依任意次序排列。 欄位名稱以及非日期和數字的項目名稱都必須以引號括住。 範例： =GETPIVOTDATA (「銷售」、A3、「月份」、「三月」) 。 這裡，「月份」是欄位，「Mar」是項目。 若要指定欄位中的多個項目，請將它們包圍在捲括 (例如：{“Mar”， “Apr”}) 。 若是 OLAP 樞紐分析表 ，項目可以包含維度的來源名稱，也可以包含項目的來源名稱。 OLAP 樞紐分析表的欄位和項目配對看起來可能像這樣： "[產品]","[產品].[所有產品].[食物].[烘培食物]"' },
+            dataField: { name: 'dataField', detail: '樞紐分析表欄位名稱，該欄位包含您要擷取的資料。 這必須以引號括住。 範例：=GETPIVOTDATA("銷售", A3)。 這裡，「銷售」是我們想要取得的值欄位。 由於未指定其他欄位，GETPIVOTDATA 會傳回總銷售金額。' },
+            pivotTable: { name: 'pivotTable', detail: '這是樞紐分析表中之任何儲存格、儲存格範圍或已命名儲存格範圍的參照。 此資訊是用來判斷哪個樞紐分析表含有所要擷取的資料。 範例：=GETPIVOTDATA("銷售", A3)。 這裡，A3 是樞紐分析表內的參照，並告訴公式該使用哪個樞紐分析表。' },
+            field1: { name: 'field1', detail: '這是 1 至 126 對的欄位名稱和項目名稱，用以描述所要擷取的資料。 這些配對組合可以依任意次序排列。 欄位名稱以及非日期和數字的項目名稱都必須以引號括住。 範例：=GETPIVOTDATA("銷售", A3, "月份", "三月")。 這裡，「月份」是欄位，「Mar」是項目。 若要指定欄位中的多個項目，請將它們包圍在大括弧中 (例如：{"Mar", "Apr"})。 若是 OLAP 樞紐分析表，項目可以包含維度的來源名稱，也可以包含項目的來源名稱。 OLAP 樞紐分析表的欄位和項目配對看起來可能像這樣："[產品]","[產品].[所有產品].[食物].[烘培食物]"' },
+            item1: { name: 'item1', detail: '這是 1 至 126 對的欄位名稱和項目名稱，用以描述所要擷取的資料。 這些配對組合可以依任意次序排列。 欄位名稱以及非日期和數字的項目名稱都必須以引號括住。 範例：=GETPIVOTDATA("銷售", A3, "月份", "三月")。 這裡，「月份」是欄位，「Mar」是項目。 若要指定欄位中的多個項目，請將它們包圍在大括弧中 (例如：{"Mar", "Apr"})。 若是 OLAP 樞紐分析表，項目可以包含維度的來源名稱，也可以包含項目的來源名稱。 OLAP 樞紐分析表的欄位和項目配對看起來可能像這樣："[產品]","[產品].[所有產品].[食物].[烘培食物]"' },
         },
     },
     HLOOKUP: {
-        description: '在表格的首列或數值陣列中搜尋值，然後傳回表格或陣列中指定列的所在欄中的值。 ',
+        description: '在表格的首列或數值陣列中搜尋值，然後傳回表格或陣列中指定列的所在欄中的值。',
         abstract: '找出陣列的首列，並傳回指定儲存格的值',
         links: [
             {
@@ -210,20 +210,20 @@ const locale: typeof enUS = {
         ],
         functionParameter: {
             lookupValue: {
-                name: '查找值',
-                detail: '要尋找的值。 要尋找的值必須位於 table_array 參數中指定的儲存格區域的第一列中。 ',
+                name: '尋找值',
+                detail: '要尋找的值。 要尋找的值必須位於 table_array 參數中指定的儲存格範圍的第一列中。',
             },
             tableArray: {
                 name: '範圍',
-                detail: 'VLOOKUP 在其中搜尋 lookup_value 和傳回值的儲存格區域。在其中尋找資料的資訊表。 使用區域或區域名稱的引用。 ',
+                detail: 'HLOOKUP 在其中搜尋 lookup_value 和傳回值的儲存格範圍。在其中尋找資料的資訊表。 使用範圍或範圍名稱的參照。',
             },
             rowIndexNum: {
                 name: '列號',
-                detail: '列號table_array符合值將傳回的列號（row_index_num為 1，則傳回 table_array 中的第一列值，row_index_num 2 傳回 table_array 中的第二列值）。 ',
+                detail: 'table_array 中符合值將傳回的列號（row_index_num 為 1，則傳回 table_array 中的第一列值，row_index_num 為 2 傳回 table_array 中的第二列值）。',
             },
             rangeLookup: {
                 name: '查詢類型',
-                detail: '指定希望查找精確匹配值還是近似匹配值：預設近似匹配 - 1/TRUE, 完全匹配 - 0/FALSE',
+                detail: '指定希望尋找完全符合值還是近似符合值：預設近似符合 - 1/TRUE，完全符合 - 0/FALSE',
             },
         },
     },
@@ -237,8 +237,8 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            array1: { name: '陣列', detail: '每個陣列參數的列數最大值。' },
-            array2: { name: '陣列', detail: '每個陣列參數中所有欄位的總和。' },
+            array1: { name: '陣列', detail: '要附加的陣列。' },
+            array2: { name: '陣列', detail: '要附加的陣列。' },
         },
     },
     HYPERLINK: {
@@ -256,8 +256,8 @@ const locale: typeof enUS = {
         },
     },
     IMAGE: {
-        description: '從給定來源返回圖像',
-        abstract: '從給定來源返回映像',
+        description: '從給定來源傳回影像',
+        abstract: '從給定來源傳回影像',
         links: [
             {
                 title: '教導',
@@ -273,8 +273,8 @@ const locale: typeof enUS = {
         },
     },
     INDEX: {
-        description: '傳回指定的列與欄交叉處的儲存格參考。 如果引用由不連續的選取區域組成，可以選擇某一選取區域。 ',
-        abstract: '使用索引從引用或陣列中選擇值',
+        description: '傳回指定的列與欄交叉處的儲存格參照。 如果參照由不連續的選取區域組成，可以選擇某一選取區域。',
+        abstract: '使用索引從參照或陣列中選擇值',
         links: [
             {
                 title: '教導',
@@ -282,15 +282,15 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            reference: { name: '引用', detail: '對一個或多個儲存格區域的引用。' },
-            rowNum: { name: '列號', detail: '引用中某列的列號，函數從該列傳回一個引用。 ' },
-            columnNum: { name: '欄號', detail: '引用中某欄的欄標，函數從該欄傳回一個引用。 ' },
-            areaNum: { name: '區域編號', detail: '選擇要傳回列號和欄號的交叉點的參考區域。' },
+            reference: { name: '參照', detail: '對一個或多個儲存格範圍的參照。' },
+            rowNum: { name: '列號', detail: '參照中某列的列號，函數從該列傳回一個參照。' },
+            columnNum: { name: '欄號', detail: '參照中某欄的欄號，函數從該欄傳回一個參照。' },
+            areaNum: { name: '區域編號', detail: '選擇要傳回列號和欄號交叉點的參照區域。' },
         },
     },
     INDIRECT: {
-        description: '傳回由文字字串指定的引用。 此函數立即對引用進行計算，並顯示其內容。 ',
-        abstract: '傳回由文字值指定的參考',
+        description: '傳回由文字字串指定的參照。 此函數立即對參照進行計算，並顯示其內容。',
+        abstract: '傳回由文字值指定的參照',
         links: [
             {
                 title: '教導',
@@ -298,13 +298,13 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            refText: { name: '引用文字', detail: '對包含 A1 樣式引用、R1C1 樣式引用、定義為引用的名稱或作為文字字串引用的儲存格的引用的引用。' },
-            a1: { name: '引用類型', detail: '一個邏輯值，用於指定包含在儲存格引用文字中的引用的類型。' },
+            refText: { name: '參照文字', detail: '對包含 A1 樣式參照、R1C1 樣式參照、定義為參照的名稱或作為文字字串參照之儲存格的參照。' },
+            a1: { name: '參照類型', detail: '一個邏輯值，用於指定包含在儲存格 ref_text 中的參照類型。' },
         },
     },
     LOOKUP: {
-        description: '當需要查詢一行或一列並查找另一行或列中的相同位置的值時使用',
-        abstract: '在向量或陣列中找出值',
+        description: '當需要查詢單一列或單一欄並尋找另一列或另一欄中相同位置的值時使用',
+        abstract: '在向量或陣列中尋找值',
         links: [
             {
                 title: '教導',
@@ -313,19 +313,19 @@ const locale: typeof enUS = {
         ],
         functionParameter: {
             lookupValue: {
-                name: '查找值',
-                detail: '在第一個向量中搜尋的值。可以是數字、文字、邏輯值、名稱或對值的引用。 ',
+                name: '尋找值',
+                detail: '在第一個向量中搜尋的值。可以是數字、文字、邏輯值、名稱或對值的參照。',
             },
-            lookupVectorOrArray: { name: '查詢範圍或陣列', detail: '只包含一行或一列的區域。 ' },
+            lookupVectorOrArray: { name: '查詢範圍或陣列', detail: '只包含單一列或單一欄的範圍。' },
             resultVector: {
                 name: '結果範圍',
-                detail: ' 只包含一行或一列的區域。參數必須與 lookup_vector 參數大小相同。 其大小必須相同。 ',
+                detail: '只包含單一列或單一欄的範圍。參數必須與 lookup_vector 參數大小相同。',
             },
         },
     },
     MATCH: {
-        description: '使用 MATCH 函數在 範圍 儲存格中搜尋特定的項，然後傳回該項在此區域中的相對位置。',
-        abstract: '在參考或陣列中尋找值',
+        description: '使用 MATCH 函數在儲存格範圍中搜尋特定的項目，然後傳回該項目在此範圍中的相對位置。',
+        abstract: '在參照或陣列中尋找值',
         links: [
             {
                 title: '教導',
@@ -334,13 +334,13 @@ const locale: typeof enUS = {
         ],
         functionParameter: {
             lookupValue: { name: '尋找值', detail: '要在 lookup_array 中符合的值。' },
-            lookupArray: { name: '搜尋區域', detail: '要搜尋的儲存格區域。' },
+            lookupArray: { name: '搜尋區域', detail: '要搜尋的儲存格範圍。' },
             matchType: { name: '符合類型', detail: '數字 -1、0 或 1。' },
         },
     },
     OFFSET: {
-        description: '從給定參考傳回引用偏移量',
-        abstract: '從給定引用返回引用偏移',
+        description: '從給定參照傳回參照偏移量',
+        abstract: '從給定參照傳回參照偏移量',
         links: [
             {
                 title: '教導',
@@ -348,16 +348,16 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            reference: { name: '引用', detail: '要基於偏移量的參考。' },
-            rows: { name: '列數', detail: '需要左上角儲存格引用的向上或向下列數。' },
-            cols: { name: '欄數', detail: '需要結果的左上角儲存格引用的從左到右的欄數。' },
-            height: { name: '列高', detail: '需要傳回的引用的列高。列高必須為正數。' },
-            width: { name: '欄寬', detail: '需要傳回的引用的欄寬。欄寬必須為正數。' },
+            reference: { name: '參照', detail: '要作為偏移量基準的參照。' },
+            rows: { name: '列數', detail: '需要左上角儲存格參照的向上或向下列數。' },
+            cols: { name: '欄數', detail: '需要結果的左上角儲存格參照的向左或向右欄數。' },
+            height: { name: '列高', detail: '需要傳回的參照的列數高度。高度必須為正數。' },
+            width: { name: '欄寬', detail: '需要傳回的參照的欄數寬度。寬度必須為正數。' },
         },
     },
     ROW: {
-        description: '傳回給定儲存格引用的列號。 ',
-        abstract: '傳回引用的列號',
+        description: '傳回給定儲存格參照的列號。',
+        abstract: '傳回參照的列號',
         links: [
             {
                 title: '教導',
@@ -365,12 +365,12 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            reference: { name: '引用', detail: '需要取得其列號的儲存格或儲存格區域。 ' },
+            reference: { name: '參照', detail: '需要取得其列號的儲存格或儲存格範圍。' },
         },
     },
     ROWS: {
-        description: '傳回陣列或引用的列數。 ',
-        abstract: '傳回引用中的列數',
+        description: '傳回陣列或參照的列數。',
+        abstract: '傳回參照中的列數',
         links: [
             {
                 title: '教導',
@@ -378,7 +378,7 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            array: { name: '陣列', detail: '需要取得其列數的陣列、陣列公式或對儲存格區域的參考。 ' },
+            array: { name: '陣列', detail: '需要取得其列數的陣列、陣列公式或對儲存格範圍的參照。' },
         },
     },
     RTD: {
@@ -409,13 +409,13 @@ const locale: typeof enUS = {
         functionParameter: {
             array: { name: '陣列', detail: '要排序的範圍或陣列。' },
             sortIndex: { name: '排序索引', detail: '表示排序依據(按列或按欄)的數字。' },
-            sortOrder: { name: '排序順序', detail: '表示所需排序順序的數字；1表示順序(預設)，-1表示降序。' },
-            byCol: { name: '排序方向', detail: '表示所需排序方向的邏輯值；FALSE指依列排序(預設)，TRUE指依欄排序。' },
+            sortOrder: { name: '排序順序', detail: '表示所需排序順序的數字；1 表示遞增 (預設)，-1 表示遞減。' },
+            byCol: { name: '排序方向', detail: '表示所需排序方向的邏輯值；FALSE 指依列排序 (預設)，TRUE 指依欄排序。' },
         },
     },
     SORTBY: {
-        description: '根據對應區域或陣列中的值對區域或陣列的內容進行排序',
-        abstract: '根據對應區域或陣列中的值對區域或陣列的內容進行排序',
+        description: '根據對應範圍或陣列中的值對範圍或陣列的內容進行排序',
+        abstract: '根據對應範圍或陣列中的值對範圍或陣列的內容進行排序',
         links: [
             {
                 title: '教導',
@@ -424,15 +424,15 @@ const locale: typeof enUS = {
         ],
         functionParameter: {
             array: { name: '陣列', detail: '要排序的範圍或陣列。' },
-            byArray1: { name: '排序數組1', detail: '若要基於其進行排序的範圍或陣列。' },
-            sortOrder1: { name: '排序順序1', detail: '表示所需排序順序的數字；1表示順序(預設)，-1表示降序。' },
-            byArray2: { name: '排序數組2', detail: '若要基於其進行排序的範圍或陣列。' },
-            sortOrder2: { name: '排序順序2', detail: '表示所需排序順序的數字；1表示順序(預設)，-1表示降序。' },
+            byArray1: { name: '排序陣列1', detail: '若要基於其進行排序的範圍或陣列。' },
+            sortOrder1: { name: '排序順序1', detail: '表示所需排序順序的數字；1 表示遞增 (預設)，-1 表示遞減。' },
+            byArray2: { name: '排序陣列2', detail: '若要基於其進行排序的範圍或陣列。' },
+            sortOrder2: { name: '排序順序2', detail: '表示所需排序順序的數字；1 表示遞增 (預設)，-1 表示遞減。' },
         },
     },
     TAKE: {
-        description: '從陣列的開頭或結尾傳回指定數量的連續行或列',
-        abstract: '從陣列的開頭或結尾傳回指定數量的連續行或列',
+        description: '從陣列的開頭或結尾傳回指定數量的連續列或欄',
+        abstract: '從陣列的開頭或結尾傳回指定數量的連續列或欄',
         links: [
             {
                 title: '教導',
@@ -455,7 +455,7 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            array: { name: '陣列', detail: '要以欄返回的陣列或參照。' },
+            array: { name: '陣列', detail: '要以欄傳回的陣列或參照。' },
             ignore: { name: '忽略值', detail: '是否要忽略特定類型的值。 根據預設，不會忽略任何值。 指定下列其中一項動作：\n0 保留所有值 (預設)\n1 略過空白\n2 略過錯誤\n3 略過空白和錯誤' },
             scanByColumn: { name: '依欄掃描陣列', detail: '依欄掃描陣列。 根據預設，陣列會以列掃描。 掃描會決定值是依列或欄排序。' },
         },
@@ -470,13 +470,13 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            array: { name: '陣列', detail: '要以列返回的陣列或參照。' },
+            array: { name: '陣列', detail: '要以列傳回的陣列或參照。' },
             ignore: { name: '忽略值', detail: '是否要忽略特定類型的值。 根據預設，不會忽略任何值。 指定下列其中一項動作：\n0 保留所有值 (預設)\n1 略過空白\n2 略過錯誤\n3 略過空白和錯誤' },
             scanByColumn: { name: '依欄掃描陣列', detail: '依欄掃描陣列。 根據預設，陣列會以列掃描。 掃描會決定值是依列或欄排序。' },
         },
     },
     TRANSPOSE: {
-        description: '傳回數組的轉置',
+        description: '傳回陣列的轉置',
         abstract: '傳回陣列的轉置',
         links: [
             {
@@ -485,12 +485,12 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            array: { name: '陣列', detail: '工作表中的儲存格區域或陣列。' },
+            array: { name: '陣列', detail: '工作表中的儲存格範圍或陣列。' },
         },
     },
     UNIQUE: {
-        description: '傳回清單或區域的唯一值清單',
-        abstract: '傳回清單或區域的唯一值清單',
+        description: '傳回清單或範圍的唯一值清單',
+        abstract: '傳回清單或範圍的唯一值清單',
         links: [
             {
                 title: '教導',
@@ -498,15 +498,15 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            array: { name: '陣列', detail: '從中傳回唯一行或列的範圍或陣列。' },
-            byCol: { name: '依據列', detail: '是一個邏輯值：將行彼此比較並傳回唯一值 = FALSE，或已省略；將列彼此比較並傳回唯一值 = TRUE。' },
-            exactlyOnce: { name: '僅一次', detail: '是邏輯值：從陣列傳回只出現一次的行或列 = TRUE；從陣列傳回所有不同的行或列 = FALSE，或已省略。' },
+            array: { name: '陣列', detail: '從中傳回唯一列或欄的範圍或陣列。' },
+            byCol: { name: '依據欄', detail: '是一個邏輯值：將列彼此比較並傳回唯一值 = FALSE，或已省略；將欄彼此比較並傳回唯一值 = TRUE。' },
+            exactlyOnce: { name: '僅一次', detail: '是邏輯值：從陣列傳回只出現一次的列或欄 = TRUE；從陣列傳回所有不同的列或欄 = FALSE，或已省略。' },
         },
     },
     VLOOKUP: {
         description:
-            '需要在表格或區域中按列查找內容時，請使用 VLOOKUP。 例如，按零件號碼找出汽車零件的價格，或根據員工 ID 尋找員工姓名。 ',
-        abstract: '在陣列第一欄中查找，然後在列之間移動以返回儲存格的值',
+            '需要在表格或範圍中依列尋找內容時，請使用 VLOOKUP。 例如，按零件號碼找出汽車零件的價格，或根據員工 ID 尋找員工姓名。',
+        abstract: '在陣列第一欄中尋找，然後在列之間移動以傳回儲存格的值',
         links: [
             {
                 title: '教導',
@@ -515,20 +515,20 @@ const locale: typeof enUS = {
         ],
         functionParameter: {
             lookupValue: {
-                name: '查找值',
-                detail: '要尋找的值。 要尋找的值必須位於 table_array 參數中指定的儲存格區域的第一欄。 ',
+                name: '尋找值',
+                detail: '要尋找的值。 要尋找的值必須位於 table_array 參數中指定的儲存格範圍的第一欄。',
             },
             tableArray: {
                 name: '範圍',
-                detail: 'VLOOKUP 在其中搜尋 lookup_value 和傳回值的儲存格區域。 可以使用命名區域或表，並且可以在參數中使用名稱，而不是儲存格參考。 ',
+                detail: 'VLOOKUP 在其中搜尋 lookup_value 和傳回值的儲存格範圍。 可以使用命名範圍或表格，並且可以在參數中使用名稱，而不是儲存格參照。',
             },
             colIndexNum: {
                 name: '欄號',
-                detail: '其中包含傳回值的儲存格的編號（table_array 最左側儲存格為 1 開始編號）。 ',
+                detail: '其中包含傳回值的欄號（table_array 最左側欄從 1 開始編號）。',
             },
             rangeLookup: {
                 name: '查詢類型',
-                detail: '一個邏輯值，該值指定希望 VLOOKUP 查找近似匹配還是精確匹配：近似匹配 - 1/TRUE, 完全匹配 - 0/FALSE',
+                detail: '一個邏輯值，該值指定希望 VLOOKUP 尋找近似符合還是完全符合：近似符合 - 1/TRUE，完全符合 - 0/FALSE',
             },
         },
     },
@@ -578,8 +578,8 @@ const locale: typeof enUS = {
     },
     XLOOKUP: {
         description:
-            '函數搜尋區域或數組，然後傳回與它找到的第一個匹配項對應的項。 如果不存在匹配項，則 XLOOKUP 可以傳回最接近的 (近似) 匹配項',
-        abstract: '搜尋區域或陣列，並傳回與之找到的第一個符合項目對應的項目。 ',
+            '搜尋範圍或陣列，然後傳回與它找到的第一個相符項目對應的項目。 如果不存在相符項目，則 XLOOKUP 可以傳回最接近的 (近似) 相符項目',
+        abstract: '搜尋範圍或陣列，並傳回與所找到的第一個相符項目對應的項目。',
         links: [
             {
                 title: '教導',
@@ -588,28 +588,28 @@ const locale: typeof enUS = {
         ],
         functionParameter: {
             lookupValue: {
-                name: '查找值',
-                detail: '要搜尋的值，如果省略，XLOOKUP 將會傳回在 lookup_array 中找到的空白儲存格。 ',
+                name: '尋找值',
+                detail: '要搜尋的值，如果省略，XLOOKUP 將會傳回在 lookup_array 中找到的空白儲存格。',
             },
-            lookupArray: { name: '搜尋區域', detail: '要搜尋的陣列或區域' },
-            returnArray: { name: '傳回區域', detail: '要傳回的陣列或區域' },
+            lookupArray: { name: '搜尋範圍', detail: '要搜尋的陣列或範圍' },
+            returnArray: { name: '傳回範圍', detail: '要傳回的陣列或範圍' },
             ifNotFound: {
                 name: '預設顯示值',
-                detail: '如果未找到有效的匹配項，則返回你提供的 [if_not_found] 文本，否則返回#N/A ',
+                detail: '如果未找到有效的相符項目，則傳回您提供的 [if_not_found] 文字，否則傳回 #N/A',
             },
             matchMode: {
                 name: '符合類型',
-                detail: '指定符合類型： 0 - 完全符合。 如果未找到，則傳回 #N/A。預設選項。 -1 - 完全匹配。 如果沒有找到，則傳回下一個較小的項。 1 - 完全匹配。 如果沒有找到，則傳回下一個較大的項。 2 - 萬用字元匹配，其中 *, ? 和 ~ 有特殊意義。 ',
+                detail: '指定符合類型：0 - 完全符合。如果未找到，則傳回 #N/A。預設選項。-1 - 完全符合。如果沒有找到，則傳回下一個較小的項目。1 - 完全符合。如果沒有找到，則傳回下一個較大的項目。2 - 萬用字元符合，其中 *, ? 和 ~ 有特殊意義。',
             },
             searchMode: {
                 name: '搜尋模式',
-                detail: '指定要使用的搜尋模式：1 從第一項開始執行搜索，預設選項。 -1 從最後一項開始執行反向搜尋。 2 執行依賴 lookup_array 按升序排序的二進位搜尋, -2執行依賴於 lookup_array 按降序排序的二進位搜尋',
+                detail: '指定要使用的搜尋模式：1 - 從第一項開始執行搜尋（預設選項）。-1 - 從最後一項開始執行反向搜尋。2 - 執行相依於 lookup_array 依遞增順序排序的二進位搜尋。-2 - 執行相依於 lookup_array 依遞減順序排序的二進位搜尋。',
             },
         },
     },
     XMATCH: {
-        description: '在陣列或儲存格區域中搜尋指定項，然後傳回項的相對位置。 ',
-        abstract: '傳回項目在陣列或儲存格區域中的相對位置。 ',
+        description: '在陣列或儲存格範圍中搜尋指定項目，然後傳回項目的相對位置。',
+        abstract: '傳回項目在陣列或儲存格範圍中的相對位置。',
         links: [
             {
                 title: '教導',
@@ -617,10 +617,10 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            lookupValue: { name: '找值', detail: '找值' },
-            lookupArray: { name: '搜尋區域', detail: '要搜尋的陣列或區域' },
-            matchMode: { name: '匹配類型', detail: '指定匹配類型：\n0 - 完全匹配（預設值）\n-1 - 完全匹配或下一個最小項\n1 - 完全匹配或下一個最大項\n2 - 萬用字元匹配，其中*, ? 和~ 有特殊意義。 ' },
-            searchMode: { name: '搜尋類型', detail: '指定搜尋類型：\n1 - 搜尋從第一到最後一個（預設值）\n-1 - 搜尋從最後到第一個（反向搜尋）。 \n2 - 執行依賴 lookup_array 按升序排序的二進位搜尋。 如果未排序，將傳回無效結果。 \n2 - 執行依賴 lookup_array 按降序排序的二進位搜尋。 如果未排序，將傳回無效結果。 ' },
+            lookupValue: { name: '尋找值', detail: '要尋找的值' },
+            lookupArray: { name: '搜尋範圍', detail: '要搜尋的陣列或範圍' },
+            matchMode: { name: '符合類型', detail: '指定符合類型：\n0 - 完全符合（預設值）\n-1 - 完全符合或下一個最小項目\n1 - 完全符合或下一個最大項目\n2 - 萬用字元符合，其中 *, ? 和 ~ 有特殊意義。' },
+            searchMode: { name: '搜尋類型', detail: '指定搜尋類型：\n1 - 搜尋從第一個到最後一個（預設值）\n-1 - 搜尋從最後一個到第一個（反向搜尋）。\n2 - 執行相依於 lookup_array 依遞增順序排序的二進位搜尋。如果未排序，將傳回無效結果。\n-2 - 執行相依於 lookup_array 依遞減順序排序的二進位搜尋。如果未排序，將傳回無效結果。' },
         },
     },
 };

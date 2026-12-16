@@ -44,9 +44,14 @@ export class Fisherinv extends BaseFunction {
 
         const yValue = +yObject.getValue();
 
-        // Preserve the original formula's zero numerator when the exponential rounds to 1.
-        const result = Math.exp(2 * yValue) === 1 ? 0 : Math.tanh(yValue);
+        const exponential = Math.exp(2 * yValue);
+        const num = exponential - 1;
+        const den = exponential + 1;
 
-        return NumberValueObject.create(result);
+        if (!Number.isFinite(num) && num > 0 && !Number.isFinite(den) && den > 0) {
+            return NumberValueObject.create(1);
+        }
+
+        return NumberValueObject.create(num / den);
     }
 }

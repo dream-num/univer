@@ -14,154 +14,38 @@
  * limitations under the License.
  */
 
-import { describe, expect, it } from 'vitest';
+import { describe, it } from 'vitest';
+import type { IRegisteredFunctionCase } from '../../../__tests__/registered-function-case';
+import { expectRegisteredFunctionResult } from '../../../__tests__/registered-function-case';
 import { ErrorType } from '../../../../basics/error-type';
-import { ArrayValueObject, transformToValueObject } from '../../../../engine/value-object/array-value-object';
-import { ErrorValueObject } from '../../../../engine/value-object/base-value-object';
-import { BooleanValueObject, NullValueObject, NumberValueObject, StringValueObject } from '../../../../engine/value-object/primitive-object';
-import { getObjectValue } from '../../../util';
 import { FUNCTION_NAMES_COMPATIBILITY } from '../../function-names';
-import { Betadist } from '../index';
 
-describe('Test betadist function', () => {
-    const testFunction = new Betadist(FUNCTION_NAMES_COMPATIBILITY.BETADIST);
+const cases: IRegisteredFunctionCase[] = [
+    { label: 'Alpha and beta value test', args: [2, 0, 10, 1, 3], expected: { error: ErrorType.NUM } },
+    { label: 'Alpha and beta value test', args: [2, 8, 0, 1, 3], expected: { error: ErrorType.NUM } },
+    { label: 'Alpha and beta value test', args: [2, 1, 1, 1, 3], expected: 0.5000000000000002 },
+    {
+        label: 'Value is array',
+        args: [[[1, ' ', 1.23, true, false, null], [0, 100, 2.34, 'test', -3, null]], 8, 10, 1, 3],
+        expected: [[0, { error: ErrorType.VALUE }, 0.00028348362316367936, 0, { error: ErrorType.NUM }, { error: ErrorType.NUM }], [{ error: ErrorType.NUM }, { error: ErrorType.NUM }, 0.9745907595394001, { error: ErrorType.VALUE }, { error: ErrorType.NUM }, { error: ErrorType.NUM }]],
+    },
+    { label: 'Value is boolean', args: [true, 8, 10, 1, 3], expected: 0 },
+    { label: 'Value is error', args: [{ error: ErrorType.NAME }, 8, 10, 1, 3], expected: { error: ErrorType.NAME } },
+    { label: 'Value is error', args: [2, { error: ErrorType.NAME }, 10, 1, 3], expected: { error: ErrorType.NAME } },
+    { label: 'Value is error', args: [2, 8, { error: ErrorType.NAME }, 1, 3], expected: { error: ErrorType.NAME } },
+    { label: 'Value is error', args: [2, 8, 10, { error: ErrorType.NAME }, 3], expected: { error: ErrorType.NAME } },
+    { label: 'Value is error', args: [2, 8, 10, 1, { error: ErrorType.NAME }], expected: { error: ErrorType.NAME } },
+    { label: 'Value is normal', args: [2, 8, 10, 1, 3], expected: 0.6854705810117458 },
+    { label: 'Value is normal string', args: ['test', 8, 10, 1, 3], expected: { error: ErrorType.VALUE } },
+    { label: 'Value is null', args: [null, 8, 10, 1, 3], expected: { error: ErrorType.NUM } },
+    { label: 'Value is null', args: [2, 8, 10, null, null], expected: { error: ErrorType.NUM } },
+    { label: 'X and A and B value test', args: [2, 8, 10, 1, 1], expected: { error: ErrorType.NUM } },
+    { label: 'X and A and B value test', args: [1, 8, 10, 1, 3], expected: 0 },
+    { label: 'X and A and B value test', args: [3, 8, 10, 1, 3], expected: 1 },
+];
 
-    describe('Betadist', () => {
-        it('Value is normal', () => {
-            const x = NumberValueObject.create(2);
-            const alpha = NumberValueObject.create(8);
-            const beta = NumberValueObject.create(10);
-            const A = NumberValueObject.create(1);
-            const B = NumberValueObject.create(3);
-            const result = testFunction.calculate(x, alpha, beta, A, B);
-            expect(getObjectValue(result)).toBe(0.6854705810117458);
-        });
-
-        it('Alpha and beta value test', () => {
-            const x = NumberValueObject.create(2);
-            const alpha = NumberValueObject.create(0);
-            const beta = NumberValueObject.create(10);
-            const A = NumberValueObject.create(1);
-            const B = NumberValueObject.create(3);
-            const result = testFunction.calculate(x, alpha, beta, A, B);
-            expect(getObjectValue(result)).toBe(ErrorType.NUM);
-
-            const alpha2 = NumberValueObject.create(8);
-            const beta2 = NumberValueObject.create(0);
-            const result2 = testFunction.calculate(x, alpha2, beta2, A, B);
-            expect(getObjectValue(result2)).toBe(ErrorType.NUM);
-
-            const alpha3 = NumberValueObject.create(1);
-            const beta3 = NumberValueObject.create(1);
-            const result3 = testFunction.calculate(x, alpha3, beta3, A, B);
-            expect(getObjectValue(result3, true)).toBe(0.5);
-        });
-
-        it('X and A and B value test', () => {
-            const x = NumberValueObject.create(2);
-            const alpha = NumberValueObject.create(8);
-            const beta = NumberValueObject.create(10);
-            const A = NumberValueObject.create(1);
-            const B = NumberValueObject.create(1);
-            const result = testFunction.calculate(x, alpha, beta, A, B);
-            expect(getObjectValue(result)).toBe(ErrorType.NUM);
-
-            const x2 = NumberValueObject.create(1);
-            const A2 = NumberValueObject.create(1);
-            const B2 = NumberValueObject.create(3);
-            const result2 = testFunction.calculate(x2, alpha, beta, A2, B2);
-            expect(getObjectValue(result2)).toBe(0);
-
-            const x3 = NumberValueObject.create(3);
-            const result3 = testFunction.calculate(x3, alpha, beta, A2, B2);
-            expect(getObjectValue(result3)).toBe(1);
-        });
-
-        it('Value is normal string', () => {
-            const x = StringValueObject.create('test');
-            const alpha = NumberValueObject.create(8);
-            const beta = NumberValueObject.create(10);
-            const A = NumberValueObject.create(1);
-            const B = NumberValueObject.create(3);
-            const result = testFunction.calculate(x, alpha, beta, A, B);
-            expect(getObjectValue(result)).toBe(ErrorType.VALUE);
-        });
-
-        it('Value is boolean', () => {
-            const x = BooleanValueObject.create(true);
-            const alpha = NumberValueObject.create(8);
-            const beta = NumberValueObject.create(10);
-            const A = NumberValueObject.create(1);
-            const B = NumberValueObject.create(3);
-            const result = testFunction.calculate(x, alpha, beta, A, B);
-            expect(getObjectValue(result)).toBe(0);
-        });
-
-        it('Value is null', () => {
-            const x = NullValueObject.create();
-            const alpha = NumberValueObject.create(8);
-            const beta = NumberValueObject.create(10);
-            const A = NumberValueObject.create(1);
-            const B = NumberValueObject.create(3);
-            const result = testFunction.calculate(x, alpha, beta, A, B);
-            expect(getObjectValue(result)).toBe(ErrorType.NUM);
-
-            const x2 = NumberValueObject.create(2);
-            const A2 = NullValueObject.create();
-            const B2 = NullValueObject.create();
-            const result2 = testFunction.calculate(x2, alpha, beta, A2, B2);
-            expect(getObjectValue(result2)).toBe(ErrorType.NUM);
-        });
-
-        it('Value is error', () => {
-            const x = ErrorValueObject.create(ErrorType.NAME);
-            const alpha = NumberValueObject.create(8);
-            const beta = NumberValueObject.create(10);
-            const A = NumberValueObject.create(1);
-            const B = NumberValueObject.create(3);
-            const result = testFunction.calculate(x, alpha, beta, A, B);
-            expect(getObjectValue(result)).toBe(ErrorType.NAME);
-
-            const x2 = NumberValueObject.create(2);
-            const alpha2 = ErrorValueObject.create(ErrorType.NAME);
-            const result2 = testFunction.calculate(x2, alpha2, beta, A, B);
-            expect(getObjectValue(result2)).toBe(ErrorType.NAME);
-
-            const beta2 = ErrorValueObject.create(ErrorType.NAME);
-            const result3 = testFunction.calculate(x2, alpha, beta2, A, B);
-            expect(getObjectValue(result3)).toBe(ErrorType.NAME);
-
-            const A2 = ErrorValueObject.create(ErrorType.NAME);
-            const result4 = testFunction.calculate(x2, alpha, beta, A2, B);
-            expect(getObjectValue(result4)).toBe(ErrorType.NAME);
-
-            const B2 = ErrorValueObject.create(ErrorType.NAME);
-            const result5 = testFunction.calculate(x2, alpha, beta, A, B2);
-            expect(getObjectValue(result5)).toBe(ErrorType.NAME);
-        });
-
-        it('Value is array', () => {
-            const x = ArrayValueObject.create({
-                calculateValueList: transformToValueObject([
-                    [1, ' ', 1.23, true, false, null],
-                    [0, '100', '2.34', 'test', -3, null],
-                ]),
-                rowCount: 2,
-                columnCount: 6,
-                unitId: '',
-                sheetId: '',
-                row: 0,
-                column: 0,
-            });
-            const alpha = NumberValueObject.create(8);
-            const beta = NumberValueObject.create(10);
-            const A = NumberValueObject.create(1);
-            const B = NumberValueObject.create(3);
-            const result = testFunction.calculate(x, alpha, beta, A, B);
-            expect(getObjectValue(result, true)).toStrictEqual([
-                [0, ErrorType.VALUE, 0.000283483623164, 0, ErrorType.NUM, ErrorType.NUM],
-                [ErrorType.NUM, ErrorType.NUM, 0.974590759539, ErrorType.VALUE, ErrorType.NUM, ErrorType.NUM],
-            ]);
-        });
+describe('BETADIST', () => {
+    it.each(cases)('$label', (testCase) => {
+        expectRegisteredFunctionResult(FUNCTION_NAMES_COMPATIBILITY.BETADIST, testCase);
     });
 });

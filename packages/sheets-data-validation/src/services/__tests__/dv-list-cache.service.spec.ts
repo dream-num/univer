@@ -19,6 +19,7 @@ import { DataValidationType, ICommandService, Univer, UniverInstanceType } from 
 import { DataValidationModel, DataValidatorRegistryService, UpdateRuleType } from '@univerjs/data-validation';
 import {
     ActiveDirtyManagerService,
+    FormulaCalculationSessionService,
     IActiveDirtyManagerService,
     OtherFormulaMarkDirty,
     RegisterOtherFormulaService,
@@ -39,6 +40,7 @@ beforeEach(() => {
     injector.add([DataValidatorRegistryService]);
     injector.add([DataValidationCacheService]);
     injector.add([IActiveDirtyManagerService, { useClass: ActiveDirtyManagerService }]);
+    injector.add([FormulaCalculationSessionService]);
     injector.add([RegisterOtherFormulaService]);
     injector.add([DataValidationFormulaService]);
     injector.add([DataValidationListCacheService]);

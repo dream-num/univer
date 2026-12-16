@@ -50,8 +50,8 @@ export class Fisher extends BaseFunction {
             return ErrorValueObject.create(ErrorType.NUM);
         }
 
-        // Preserve the original formula's zero result when the ratio rounds to 1.
-        const result = (1 + xValue) / (1 - xValue) === 1 ? 0 : Math.atanh(xValue);
+        // The rounded ratio affects worksheet comparisons even when it is not exactly one.
+        const result = Math.log((1 + xValue) / (1 - xValue)) / 2;
 
         return NumberValueObject.create(result);
     }

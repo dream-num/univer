@@ -14,125 +14,69 @@
  * limitations under the License.
  */
 
+import type { BaseReferenceObject, FunctionVariantType } from '../../../engine/reference-object/base-reference-object';
 import type { ArrayValueObject } from '../../../engine/value-object/array-value-object';
 import type { BaseValueObject } from '../../../engine/value-object/base-value-object';
 import { ErrorType } from '../../../basics/error-type';
-import { checkVariantsErrorIsArrayOrBoolean, checkVariantsErrorIsStringToNumber } from '../../../engine/utils/check-variant-error';
 import { ErrorValueObject } from '../../../engine/value-object/base-value-object';
-import { NumberValueObject } from '../../../engine/value-object/primitive-object';
 import { BaseFunction } from '../../base-function';
+import { mapFinancialScalars, resolveSingleCellArgument } from '../../financial/scalar-arguments';
+import { normalIntermediate, numberResult, powerValue, strictNumber } from '../excel-powers';
+
+function seriesValue(base: number, initialExponent: number, step: number, coefficients: BaseValueObject): BaseValueObject {
+    let exponent = initialExponent;
+    let result = 0;
+    const term = (coefficient: number) => {
+        if (!(base < 0 && !Number.isInteger(exponent))) {
+            const factor = powerValue(base, exponent);
+            if (typeof factor !== 'number') return ErrorValueObject.create(ErrorType.NUM);
+            result += normalIntermediate(factor * coefficient);
+            if (!Number.isFinite(result)) return ErrorValueObject.create(ErrorType.NUM);
+        }
+        exponent += step;
+    };
+
+    if (!coefficients.isArray()) {
+        const coefficient = strictNumber(coefficients);
+        if (coefficient.isError()) return coefficient;
+        return term(Number(coefficient.getValue())) ?? numberResult(result);
+    }
+    let error: BaseValueObject | undefined;
+    (coefficients as ArrayValueObject).iterator((coefficient) => {
+        if (coefficient?.isError()) {
+            error = coefficient;
+        } else if (coefficient == null || coefficient.isNull() || coefficient.isNumber()) {
+            error = term(Number(coefficient?.getValue() ?? 0));
+        } else {
+            error = ErrorValueObject.create(ErrorType.VALUE);
+        }
+        if (error) return false;
+    });
+    return error ?? numberResult(result);
+}
 
 export class Seriessum extends BaseFunction {
     override minParams = 4;
-
     override maxParams = 4;
+    override needsReferenceObject = true;
 
-    override calculate(x: BaseValueObject, n: BaseValueObject, m: BaseValueObject, coefficients: BaseValueObject): BaseValueObject {
-        if (x.isNull() || n.isNull() || m.isNull() || coefficients.isNull()) {
-            return ErrorValueObject.create(ErrorType.NA);
+    override calculate(x: FunctionVariantType, n: FunctionVariantType, m: FunctionVariantType, coefficients: FunctionVariantType): BaseValueObject {
+        const scalars = [x, n, m].map(resolveSingleCellArgument);
+        let values = coefficients as BaseValueObject;
+        if (coefficients.isReferenceObject()) {
+            const reference = coefficients as BaseReferenceObject;
+            values = reference.getRowCount() === 1 && reference.getColumnCount() === 1
+                ? resolveSingleCellArgument(reference)
+                : reference.toArrayValueObject();
         }
-
-        const { isError, errorObject, variants } = checkVariantsErrorIsArrayOrBoolean(x, n, m);
-
-        if (isError) {
-            return errorObject as ErrorValueObject;
-        }
-
-        const { isError: isError2, errorObject: errorObject2, variants: variants2 } = checkVariantsErrorIsStringToNumber(...variants as BaseValueObject[]);
-
-        if (isError2) {
-            return errorObject2 as ErrorValueObject;
-        }
-
-        const [xObject, nObject, mObject] = variants2 as BaseValueObject[];
-
-        const xValue = +xObject.getValue();
-        const nValue = +nObject.getValue();
-        const mValue = +mObject.getValue();
-
-        const coefficientsArray: number[] = [];
-
-        if (coefficients.isArray()) {
-            let isError_coefficients = false;
-            let errorObject_coefficients: ErrorValueObject = ErrorValueObject.create(ErrorType.VALUE);
-
-            (coefficients as ArrayValueObject).iterator((coefficientsObject) => {
-                const { isError: _isError, errorObject: _errorObject, coefficientsObject: _coefficientsObject } = this._handleSingleObject(coefficientsObject as BaseValueObject);
-
-                if (_isError) {
-                    isError_coefficients = true;
-                    errorObject_coefficients = _errorObject as ErrorValueObject;
-                    return false;
-                }
-
-                const coefficientsValue = +(_coefficientsObject as BaseValueObject).getValue();
-
-                coefficientsArray.push(coefficientsValue);
-            });
-
-            if (isError_coefficients) {
-                return errorObject_coefficients;
+        return mapFinancialScalars(scalars, (cells) => {
+            const args: number[] = [];
+            for (const cell of cells) {
+                const value = strictNumber(cell);
+                if (value.isError()) return value;
+                args.push(Number(value.getValue()));
             }
-        } else {
-            const { isError: _isError, errorObject: _errorObject, coefficientsObject: _coefficientsObject } = this._handleSingleObject(coefficients);
-
-            if (_isError) {
-                return _errorObject as ErrorValueObject;
-            }
-
-            const coefficientsValue = +(_coefficientsObject as BaseValueObject).getValue();
-
-            coefficientsArray.push(coefficientsValue);
-        }
-
-        let result = 0;
-
-        for (let i = 0; i < coefficientsArray.length; i++) {
-            result += coefficientsArray[i] * (xValue ** (nValue + i * mValue));
-        }
-
-        if (Number.isNaN(result) || !Number.isFinite(result)) {
-            return ErrorValueObject.create(ErrorType.NUM);
-        }
-
-        return NumberValueObject.create(result);
-    }
-
-    private _handleSingleObject(coefficientsObject: BaseValueObject) {
-        if (coefficientsObject.isError()) {
-            return {
-                isError: true,
-                errorObject: coefficientsObject as ErrorValueObject,
-                coefficientsObject: null,
-            };
-        }
-
-        if (coefficientsObject?.isBoolean()) {
-            return {
-                isError: true,
-                errorObject: ErrorValueObject.create(ErrorType.VALUE),
-                coefficientsObject: null,
-            };
-        }
-
-        let _coefficientsObject = coefficientsObject as BaseValueObject;
-
-        if (_coefficientsObject.isString()) {
-            _coefficientsObject = _coefficientsObject.convertToNumberObjectValue();
-        }
-
-        if (_coefficientsObject.isError()) {
-            return {
-                isError: true,
-                errorObject: _coefficientsObject as ErrorValueObject,
-                coefficientsObject: null,
-            };
-        }
-
-        return {
-            isError: false,
-            errorObject: null,
-            coefficientsObject: _coefficientsObject,
-        };
+            return seriesValue(args[0], args[1], args[2], values);
+        });
     }
 }

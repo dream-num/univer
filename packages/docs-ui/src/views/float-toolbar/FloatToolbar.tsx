@@ -145,6 +145,10 @@ export function FloatToolbar(props: IFloatToolbarProps) {
                 return;
             }
             const rect = toolbar.getBoundingClientRect();
+            // RectPopup starts above and to the left of the viewport until its first placement.
+            if (rect.bottom <= 0 || rect.right <= 0) {
+                return;
+            }
             const distance = Math.max(rect.left - event.clientX, event.clientX - rect.right, rect.top - event.clientY, event.clientY - rect.bottom, 0);
             // Give the pointer a 10px safe area, then fade over the next 80px.
             const opacity = Math.max(0, 1 - Math.max(0, distance - 10) / 80);

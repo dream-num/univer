@@ -14,7 +14,6 @@
  * limitations under the License.
  */
 
-import type { IUniverSheetsConditionalFormattingUIConfig } from './config/config';
 import {
     DependentOn,
     ICommandService,
@@ -32,6 +31,7 @@ import { UniverSheetsPlugin } from '@univerjs/sheets';
 import { SHEET_CONDITIONAL_FORMATTING_PLUGIN, UniverSheetsConditionalFormattingPlugin } from '@univerjs/sheets-conditional-formatting';
 import { UniverSheetsFormulaPlugin } from '@univerjs/sheets-formula';
 import { UniverSheetsUIPlugin } from '@univerjs/sheets-ui';
+import type { IUniverSheetsConditionalFormattingUIConfig } from './config/config';
 import pkg from '../package.json';
 import { AddAverageCfCommand } from './commands/commands/add-average-cf.command';
 import { AddColorScaleConditionalRuleCommand } from './commands/commands/add-color-scale-cf.command';
@@ -45,15 +45,10 @@ import { AddTimePeriodCfCommand } from './commands/commands/add-time-period-cf.c
 import { AddUniqueValuesCfCommand } from './commands/commands/add-unique-values-cf.command';
 import { OpenConditionalFormattingOperator } from './commands/operations/open-conditional-formatting-panel';
 import { defaultPluginConfig, SHEETS_CONDITIONAL_FORMATTING_UI_PLUGIN_CONFIG_KEY } from './config/config';
-import { ConditionalFormattingFormulaRefRangeController } from './controllers/cf-formula-ref-range.controller';
-import { ConditionalFormattingAutoFillController } from './controllers/cf.auto-fill.controller';
-import { ConditionalFormattingClearController } from './controllers/cf.clear.controller';
 import { ConditionalFormattingCopyPasteController } from './controllers/cf.copy-paste.controller';
 import { ConditionalFormattingEditorController } from './controllers/cf.editor.controller';
-import { ConditionalFormattingI18nController } from './controllers/cf.i18n.controller';
 import { ConditionalFormattingPainterController } from './controllers/cf.painter.controller';
 import { ConditionalFormattingPanelController } from './controllers/cf.panel.controller';
-import { ConditionalFormattingPermissionController } from './controllers/cf.permission.controller';
 import { SheetsCfRenderController } from './controllers/cf.render.controller';
 import { ConditionalFormattingViewportController } from './controllers/cf.viewport.controller';
 import { ComponentsController } from './controllers/components.controller';
@@ -100,21 +95,15 @@ export class UniverSheetsConditionalFormattingUIPlugin extends Plugin {
         registerDependencies(this._injector, [
             [SheetsCfRenderController],
             [ConditionalFormattingCopyPasteController],
-            [ConditionalFormattingAutoFillController],
-            [ConditionalFormattingPermissionController],
             [ConditionalFormattingPanelController],
             [ConditionalFormattingMenuController],
-            [ConditionalFormattingI18nController],
             [ConditionalFormattingEditorController],
-            [ConditionalFormattingClearController],
             [ConditionalFormattingPainterController],
             [ConditionalFormattingViewportController],
-            [ConditionalFormattingFormulaRefRangeController],
         ]);
 
         touchDependencies(this._injector, [
             [SheetsCfRenderController],
-            [ConditionalFormattingFormulaRefRangeController],
         ]);
     }
 
@@ -127,13 +116,9 @@ export class UniverSheetsConditionalFormattingUIPlugin extends Plugin {
 
     override onRendered(): void {
         touchDependencies(this._injector, [
-            [ConditionalFormattingAutoFillController],
-            [ConditionalFormattingClearController],
             [ConditionalFormattingCopyPasteController],
             [ConditionalFormattingEditorController],
-            [ConditionalFormattingI18nController],
             [ConditionalFormattingPainterController],
-            [ConditionalFormattingPermissionController],
             [ConditionalFormattingViewportController],
         ]);
     }

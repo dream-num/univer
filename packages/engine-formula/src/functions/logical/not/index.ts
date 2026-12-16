@@ -14,36 +14,28 @@
  * limitations under the License.
  */
 
+import type { ArrayValueObject } from '../../../engine/value-object/array-value-object';
 import type { BaseValueObject } from '../../../engine/value-object/base-value-object';
 import { ErrorType } from '../../../basics/error-type';
 import { ErrorValueObject } from '../../../engine/value-object/base-value-object';
 import { BooleanValueObject } from '../../../engine/value-object/primitive-object';
 import { BaseFunction } from '../../base-function';
+import { booleanText } from '../excel-logical';
 
 export class Not extends BaseFunction {
     override minParams = 1;
-
     override maxParams = 1;
 
-    override calculate(logical: BaseValueObject) {
-        if (logical.isArray()) {
-            return logical.map((logicalObject) => this._handleSingleObject(logicalObject));
-        }
-
-        return this._handleSingleObject(logical);
+    override calculate(arg: BaseValueObject): BaseValueObject {
+        return arg.isArray()
+            ? (arg as ArrayValueObject).mapValue((cell) => this._negate(cell))
+            : this._negate(arg);
     }
 
-    private _handleSingleObject(logical: BaseValueObject) {
-        if (logical.isError()) {
-            return logical;
-        }
-
-        const logicalValue = +logical.getValue();
-
-        if (Number.isNaN(logicalValue)) {
-            return ErrorValueObject.create(ErrorType.VALUE);
-        }
-
-        return BooleanValueObject.create(!logicalValue);
+    private _negate(value: BaseValueObject): BaseValueObject {
+        if (value.isError()) return value;
+        if (value.isNull() || value.isNumber() || value.isBoolean()) return BooleanValueObject.create(!value.getValue());
+        const bool = booleanText(value);
+        return bool === undefined ? ErrorValueObject.create(ErrorType.VALUE) : BooleanValueObject.create(!bool);
     }
 }

@@ -17,9 +17,8 @@
 import type { IRange } from '@univerjs/core';
 import type { IAutoFillLocation, ISheetAutoFillHook } from '@univerjs/sheets';
 import { DataValidationType, Disposable, getIntersectRange, Inject, Injector, Rectangle } from '@univerjs/core';
-import { AUTO_FILL_APPLY_TYPE, AutoFillTools, IAutoFillService } from '@univerjs/sheets';
+import { AUTO_FILL_APPLY_TYPE, AutoFillTools, IAutoFillService, virtualizeDiscreteRanges } from '@univerjs/sheets';
 import { DATA_VALIDATION_PLUGIN_NAME, getDataValidationDiffMutations, SheetDataValidationModel } from '@univerjs/sheets-data-validation';
-import { virtualizeDiscreteRanges } from '@univerjs/sheets-ui';
 
 // TODO: adjust imports
 

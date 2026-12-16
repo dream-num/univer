@@ -17,3 +17,4 @@
 export { UI_ADAPTER_VUE3_PLUGIN_CONFIG_KEY } from './config/config';
 export type { IUniverVue3AdapterConfig } from './config/config';
 export { UniverVue3AdapterPlugin } from './plugin';
+export { createVueHost } from './vue-host';

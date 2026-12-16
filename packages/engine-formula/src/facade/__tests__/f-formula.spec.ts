@@ -15,6 +15,7 @@
  */
 
 import type { ICommandInfo } from '@univerjs/core';
+import { DesktopLogService, ILogService, Injector } from '@univerjs/core';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
     SetCellFormulaDependencyCalculationMutation,
@@ -33,9 +34,11 @@ import {
     SetTriggerFormulaCalculationStartMutation,
 } from '../../commands/mutations/set-formula-calculation.mutation';
 import { ENGINE_FORMULA_RETURN_DEPENDENCY_TREE } from '../../config/config';
+import { FormulaCalculationSessionService } from '../../services/formula/formula-calculation-session.service';
 import { FFormula } from '../f-formula';
 
 interface ICommandServiceMock {
+    hasCommand: ReturnType<typeof vi.fn>;
     executeCommand: ReturnType<typeof vi.fn>;
     onCommandExecuted: (callback: (commandInfo: ICommandInfo) => void) => { dispose: () => void };
     emit: (id: string, params?: unknown) => void;
@@ -44,6 +47,7 @@ interface ICommandServiceMock {
 function createCommandServiceMock(): ICommandServiceMock {
     const callbacks = new Set<(commandInfo: ICommandInfo) => void>();
     return {
+        hasCommand: vi.fn(() => true),
         executeCommand: vi.fn(async () => true),
         onCommandExecuted: (callback: (commandInfo: ICommandInfo) => void) => {
             callbacks.add(callback);
@@ -76,13 +80,14 @@ function createFFormula() {
     const superTableService = {
         getTable: vi.fn(() => undefined),
     };
-    const injector = {
-        get: vi.fn(),
-    };
+    const injector = new Injector([
+        [ILogService, { useClass: DesktopLogService }],
+        [FormulaCalculationSessionService],
+    ]);
 
     const formula = new FFormula(
         commandService as never,
-        injector as never,
+        injector,
         lexerTreeBuilder as never,
         configService as never,
         functionService as never,

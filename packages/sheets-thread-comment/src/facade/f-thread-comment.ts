@@ -22,6 +22,19 @@ import { SheetsThreadCommentModel } from '@univerjs/sheets-thread-comment';
 import { FRange } from '@univerjs/sheets/facade';
 import { AddCommentCommand, DeleteCommentCommand, DeleteCommentTreeCommand, getDT, ResolveCommentCommand, UpdateCommentCommand } from '@univerjs/thread-comment';
 
+/** Preserve a copied legacy date without inventing its missing seconds. */
+export function getSheetCommentTime(
+    comment?: IThreadComment | null,
+    date?: Date
+): Pick<IThreadComment, 'dT' | 'createTimestamp'> {
+    if (!date && comment?.dT) {
+        return { dT: comment.dT, createTimestamp: comment.createTimestamp };
+    }
+
+    const created = date ?? new Date();
+    return { dT: getDT(created), createTimestamp: created.getTime() };
+}
+
 /**
  * An readonly class that represents a comment.
  * @ignore
@@ -228,6 +241,7 @@ export class FTheadCommentBuilder extends FTheadCommentItem {
      */
     setDateTime(date: Date): FTheadCommentBuilder {
         this._comment.dT = getDT(date);
+        this._comment.createTimestamp = date.getTime();
         return this;
     }
 
@@ -391,7 +405,7 @@ export class FThreadComment {
         const range = this._getRef();
         const comments = this._threadCommentModel.getCommentWithChildren(this._thread.unitId, this._thread.subUnitId, range.startRow, range.startColumn);
 
-        return comments?.children?.map((child) => this._injector.createInstance(FThreadComment, child));
+        return comments?.children?.map((child) => this._injector.createInstance(FThreadComment, child, comments.root));
     }
 
     /**
@@ -586,14 +600,15 @@ export class FThreadComment {
                 subUnitId: this._thread.subUnitId,
                 comment: {
                     id: generateRandomId(),
-                    parentId: this._thread.id,
+                    parentId: this._parent?.id ?? this._thread.id,
+                    ...(this._parent ? { replyToCommentId: this._thread.id } : {}),
                     threadId: this._thread.threadId,
                     ref: this._parent?.ref || (this._thread as IThreadComment).ref,
                     unitId: this._thread.unitId,
                     subUnitId: this._thread.subUnitId,
                     text: commentData.text,
                     attachments: commentData.attachments,
-                    dT: commentData.dT || getDT(),
+                    ...getSheetCommentTime(commentData),
                     personId: commentData.personId || this._userManagerService.getCurrentUser().userID,
                 },
             } as IAddCommentCommandParams

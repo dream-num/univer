@@ -22,7 +22,16 @@ export * from './common';
 export { getHeaderFooterMenuHiddenObservable, getMenuHiddenObservable } from './common/menu-hidden-observable';
 export { mergeMenuConfigs } from './common/menu-merge-configs';
 export { objectPermissionMenuItemFactory } from './common/object-permission-menu';
-export { EditorDropdown, EditorDropdownTrigger, EditorFloatingToolbar, EditorToolbarButton, EditorToolbarIcon, EditorToolbarTooltip, resolveEditorDropdownSide } from './components/editor-toolbar/EditorFloatingToolbar';
+export {
+    EditorDropdown,
+    EditorDropdownTrigger,
+    EditorFloatingToolbar,
+    EditorToolbarButton,
+    EditorToolbarGroup,
+    EditorToolbarIcon,
+    EditorToolbarTooltip,
+    resolveEditorDropdownSide,
+} from './components/editor-toolbar/EditorFloatingToolbar';
 export { EditorMenuActions, EditorMenuItem, EditorMenuPanel } from './components/editor-toolbar/EditorMenu';
 export { keepFloatingToolbarPanelInteraction, preventFloatingToolbarPanelBlur, shouldKeepFloatingToolbarMouseDownDefault } from './components/editor-toolbar/floating-toolbar-interaction';
 export { HyperlinkEditor } from './components/hyperlink/HyperlinkEditor';
@@ -49,6 +58,7 @@ export { DesktopUIController } from './controllers/ui/ui-desktop.controller';
 export { SingleUnitUIController } from './controllers/ui/ui-shared.controller';
 export { IUIController } from './controllers/ui/ui.controller';
 export type { IWorkbenchOptions, RibbonType } from './controllers/ui/ui.controller';
+export { RedoMenuItemFactory, UndoMenuItemFactory } from './menu/history.menu';
 export { menuSchema as UIMenuSchema } from './menu/schema';
 export { UniverMobileUIPlugin } from './mobile-plugin';
 export { DISABLE_AUTO_FOCUS_KEY, UniverUIPlugin } from './plugin';
@@ -206,6 +216,8 @@ export { FontSize } from './views/font-size/FontSize';
 export { FONT_SIZE_COMPONENT, FONT_SIZE_LIST, HEADING_LIST } from './views/font-size/interface';
 export * from './views/hooks/index';
 export { preventBrowserZoomInContainers } from './views/hooks/prevent-browser-zoom';
+export { useStableId } from './views/hooks/use-stable-id';
+export { useSyncExternalStore } from './views/hooks/use-sync-external-store';
 export * from './views/index';
 export { MobileMenu } from './views/menu/mobile/MobileMenu';
 export { MobileKeyboardInsetContext } from './views/mobile-workbench/mobile-keyboard-inset-context';

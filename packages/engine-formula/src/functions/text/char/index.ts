@@ -37,7 +37,7 @@ const filterCodeArray = Object.values(DataStreamTreeTokenType).filter((value) =>
     ].includes(value as DataStreamTreeTokenType);
 });
 
-export class Char extends BaseFunction {
+export class ExcelChar extends BaseFunction {
     override minParams = 1;
 
     override maxParams = 1;
@@ -56,6 +56,10 @@ export class Char extends BaseFunction {
         return this._handleSingleObject(number);
     }
 
+    protected _getMaximumCode(): number {
+        return 255;
+    }
+
     private _handleSingleObject(number: BaseValueObject): BaseValueObject {
         const { isError, errorObject, variants } = checkVariantsErrorIsStringToNumber(number);
 
@@ -67,7 +71,7 @@ export class Char extends BaseFunction {
 
         const numberValue = Math.floor(+numberObject.getValue());
 
-        if (numberValue < 1 || numberValue > 1114111) {
+        if (numberValue < 1 || numberValue > this._getMaximumCode()) {
             return ErrorValueObject.create(ErrorType.VALUE);
         }
 

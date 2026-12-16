@@ -23,9 +23,9 @@ const locale = {
             commentErr: 'You do not have permission to use comments.',
         },
         menu: {
-            addComment: 'Add Comment',
-            openComments: 'Open Comments',
-            commentManagement: 'Comment Management',
+            addComment: 'Add comment',
+            openComments: 'Open comments',
+            commentManagement: 'Comment management',
         },
     },
 };

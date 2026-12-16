@@ -15,22 +15,19 @@
  */
 
 import type { Injector, IWorkbookData } from '@univerjs/core';
+import { CellValueType, LocaleType } from '@univerjs/core';
+import { beforeEach, describe, expect, it, onTestFinished } from 'vitest';
 import type { LexerNode } from '../../../../engine/analysis/lexer-node';
 import type { BaseAstNode } from '../../../../engine/ast-node/base-ast-node';
-import { CellValueType, LocaleType } from '@univerjs/core';
-import { beforeEach, describe, expect, it } from 'vitest';
 import { ErrorType } from '../../../../basics/error-type';
 import { Lexer } from '../../../../engine/analysis/lexer';
 import { AstTreeBuilder } from '../../../../engine/analysis/parser';
 import { Interpreter } from '../../../../engine/interpreter/interpreter';
 import { generateExecuteAstNodeData } from '../../../../engine/utils/ast-node-tool';
+import { createIndexedFormulaTestBed } from '../../../../services/__tests__/create-indexed-formula-test-bed';
 import { IFormulaCurrentConfigService } from '../../../../services/current-data.service';
-import { IFunctionService } from '../../../../services/function.service';
 import { IFormulaRuntimeService } from '../../../../services/runtime.service';
-import { createFunctionTestBed } from '../../../__tests__/create-function-test-bed';
 import { getObjectValue } from '../../../util';
-import { FUNCTION_NAMES_MATH } from '../../function-names';
-import { Sequence } from '../index';
 
 const getTestWorkbookData = (): IWorkbookData => {
     return {
@@ -136,15 +133,14 @@ describe('Test sequence function', () => {
     let calculate: (formula: string) => (string | number | boolean | null)[][] | string | number | boolean;
 
     beforeEach(() => {
-        const testBed = createFunctionTestBed(getTestWorkbookData());
+        const testBed = createIndexedFormulaTestBed(getTestWorkbookData());
+        onTestFinished(() => testBed.univer.dispose());
 
         get = testBed.get;
 
         lexer = get(Lexer);
         astTreeBuilder = get(AstTreeBuilder);
         interpreter = get(Interpreter);
-
-        const functionService = get(IFunctionService);
 
         const formulaCurrentConfigService = get(IFormulaCurrentConfigService);
 
@@ -177,10 +173,6 @@ describe('Test sequence function', () => {
             testBed.unitId
         );
 
-        functionService.registerExecutors(
-            new Sequence(FUNCTION_NAMES_MATH.SEQUENCE)
-        );
-
         calculate = (formula: string) => {
             const lexerNode = lexer.treeBuilder(formula);
 
@@ -208,7 +200,14 @@ describe('Test sequence function', () => {
             expect(result).toBe(ErrorType.VALUE);
 
             const result2 = await calculate('=SEQUENCE(2000,3)');
-            expect(result2).toBe(ErrorType.REF);
+            expect(result2).toHaveLength(2000);
+            expect((result2 as number[][])[0]).toEqual([1, 2, 3]);
+            expect((result2 as number[][])[1999]).toEqual([5998, 5999, 6000]);
+            expect(calculate('=SEQUENCE(1048577)')).toBe(ErrorType.VALUE);
+            expect(calculate('=SEQUENCE(1,1048577)')).toBe(ErrorType.VALUE);
+            const wide = calculate('=SEQUENCE(1,16385)') as number[][];
+            expect(wide[0]).toHaveLength(16385);
+            expect(wide[0][16384]).toBe(16385);
         });
 
         it('Value is number negative', async () => {

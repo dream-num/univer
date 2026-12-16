@@ -15,10 +15,13 @@
  */
 
 import type { DocumentDataModel, ITextRangeParam, Nullable } from '@univerjs/core';
-import { DOCS_NORMAL_EDITOR_UNIT_ID_KEY, Inject, RxDisposable } from '@univerjs/core';
+import { DisposableCollection, DOCS_NORMAL_EDITOR_UNIT_ID_KEY, fromEventSubject, Inject, Injector, LocaleService, RxDisposable } from '@univerjs/core';
+import { MessageType } from '@univerjs/design';
 import { DocSelectionManagerService, DocSkeletonManagerService } from '@univerjs/docs';
 import * as EngineRender from '@univerjs/engine-render';
-import { takeUntil } from 'rxjs';
+import { IMessageService } from '@univerjs/ui';
+import { animationFrameScheduler, auditTime, EMPTY, merge, skip, startWith, switchMap, takeUntil, timer } from 'rxjs';
+import type { LocaleKey } from '../../locale/types';
 import { VIEWPORT_KEY } from '../../basics/docs-view-key';
 import { IEditorService } from '../../services/editor/editor-manager.service';
 import { NodePositionConvertToCursor } from '../../services/selection/convert-text-range';
@@ -35,12 +38,14 @@ export class DocBackScrollRenderController extends RxDisposable implements Engin
     private _pendingExplicitRange: Nullable<ITextRangeParam> = null;
     private _selectionBeforeExplicitRange: Nullable<ITextRangeParam> = null;
     private _scrollingToRange = false;
+    private _navigation: DisposableCollection | null = null;
 
     constructor(
         protected readonly _context: EngineRender.IRenderContext<DocumentDataModel>,
         @Inject(DocSelectionManagerService) private readonly _textSelectionManagerService: DocSelectionManagerService,
         @IEditorService private readonly _editorService: IEditorService,
-        @Inject(DocSkeletonManagerService) private readonly _docSkeletonManagerService: DocSkeletonManagerService
+        @Inject(DocSkeletonManagerService) private readonly _docSkeletonManagerService: DocSkeletonManagerService,
+        @Inject(Injector) private readonly _injector: Injector
     ) {
         super();
 
@@ -56,7 +61,7 @@ export class DocBackScrollRenderController extends RxDisposable implements Engin
                 const changed = event.viewportScrollX !== scrollX || event.viewportScrollY !== scrollY;
                 scrollX = event.viewportScrollX;
                 scrollY = event.viewportScrollY;
-                if (changed && !this._scrollingToRange) {
+                if (changed && !this._scrollingToRange && !this._navigation) {
                     this._suspendSelectionScroll();
                 }
             }));
@@ -148,21 +153,59 @@ export class DocBackScrollRenderController extends RxDisposable implements Engin
         });
     }
 
-    scrollToRange(range: ITextRangeParam, onResolved?: () => void): void {
+    scrollToRange(range: ITextRangeParam & { notifyOnWait?: boolean }, onResolved?: () => void): void {
         this._cancelPendingSelectionScroll();
+        if (this._navigation) {
+            this._clearExplicitRangeOwnership();
+        }
         if (this._pendingExplicitRange == null) {
             this._selectionBeforeExplicitRange = this._textSelectionManagerService.getActiveTextRange();
         }
         this._pendingExplicitRange = range;
+        if (range.notifyOnWait) {
+            this._watchNavigation(range, onResolved);
+        }
         this._scrollingToRange = true;
         try {
             this._scrollToRange(range, onResolved);
         } finally {
             this._scrollingToRange = false;
-            if (this._pendingSelectionScrollFrame == null) {
+            if (!this._navigation && this._pendingSelectionScrollFrame == null) {
                 this._clearExplicitRangeOwnership();
             }
         }
+    }
+
+    private _watchNavigation(range: ITextRangeParam, onResolved?: () => void): void {
+        const navigation = new DisposableCollection();
+        this._navigation = navigation;
+        navigation.add(timer(300).subscribe(() => {
+            navigation.add(this._injector.get(IMessageService).show({
+                type: MessageType.Loading,
+                duration: Infinity,
+                content: this._injector.get(LocaleService).t<LocaleKey>('docs-ui.layout.locating'),
+            }));
+        }));
+        navigation.add(this._context.unit.change$.pipe(skip(1)).subscribe(() => this._suspendSelectionScroll()));
+        navigation.add(this._context.scene.onMouseWheel$.subscribeEvent(() => this._suspendSelectionScroll()));
+        navigation.add(this._context.activated$.pipe(skip(1)).subscribe((active) => {
+            if (!active) this._suspendSelectionScroll();
+        }));
+        const publication$ = this._docSkeletonManagerService.currentSkeleton$.pipe(
+            switchMap((skeleton) => skeleton
+                ? merge(skeleton.layoutProgress$, skeleton.layoutPageMaterialized$, skeleton.dirty$).pipe(startWith(null))
+                : EMPTY)
+        );
+        navigation.add(merge(publication$, fromEventSubject(this._context.engine.onTransformChange$)).pipe(
+            auditTime(0, animationFrameScheduler)
+        ).subscribe(() => {
+            this._scrollingToRange = true;
+            try {
+                this._scrollToRange(range, onResolved);
+            } finally {
+                this._scrollingToRange = false;
+            }
+        }));
     }
 
     private _isSameRange(left: Nullable<ITextRangeParam>, right: Nullable<ITextRangeParam>): boolean {
@@ -178,6 +221,8 @@ export class DocBackScrollRenderController extends RxDisposable implements Engin
     }
 
     private _clearExplicitRangeOwnership(): void {
+        this._navigation?.dispose();
+        this._navigation = null;
         this._pendingExplicitRange = null;
         this._selectionBeforeExplicitRange = null;
     }
@@ -214,7 +259,13 @@ export class DocBackScrollRenderController extends RxDisposable implements Engin
             return;
         }
 
-        this.scrollToNode(anchorNodePosition);
+        const revealed = this.scrollToNode(anchorNodePosition);
+        if (this._navigation) {
+            if (!revealed) {
+                return;
+            }
+            this._clearExplicitRangeOwnership();
+        }
         onResolved?.();
     }
 
@@ -234,7 +285,7 @@ export class DocBackScrollRenderController extends RxDisposable implements Engin
     }
 
     private _scheduleScrollToReadyRange(range: ITextRangeParam, attempt = 0, onResolved?: () => void): void {
-        if (typeof requestAnimationFrame === 'undefined' || attempt >= MAX_SELECTION_SCROLL_RETRY_FRAMES) {
+        if (this._navigation || typeof requestAnimationFrame === 'undefined' || attempt >= MAX_SELECTION_SCROLL_RETRY_FRAMES) {
             return;
         }
         if (this._pendingSelectionScrollFrame != null) {
@@ -313,12 +364,12 @@ export class DocBackScrollRenderController extends RxDisposable implements Engin
         );
     }
 
-    scrollToNode(startNodePosition: Nullable<EngineRender.INodePosition>) {
+    scrollToNode(startNodePosition: Nullable<EngineRender.INodePosition>): boolean {
         const { unitId, scene, mainComponent } = this._context;
         const skeleton = this._docSkeletonManagerService.getSkeleton();
 
         if (!(mainComponent instanceof EngineRender.Documents) || skeleton == null) {
-            return;
+            return false;
         }
 
         const documentOffsetConfig = mainComponent.getOffsetConfig();
@@ -328,7 +379,7 @@ export class DocBackScrollRenderController extends RxDisposable implements Engin
 
         const { contentBoxPointGroup } = convertor.getRangePointData(startNodePosition, startNodePosition);
         if (contentBoxPointGroup.length === 0) {
-            return;
+            return false;
         }
 
         const { left: aLeft, top: aTop, height } = getAnchorBounding(contentBoxPointGroup);
@@ -340,7 +391,7 @@ export class DocBackScrollRenderController extends RxDisposable implements Engin
         const viewportMain = scene.getViewport(VIEWPORT_KEY.VIEW_MAIN);
 
         if (viewportMain == null) {
-            return;
+            return false;
         }
 
         const {
@@ -355,7 +406,8 @@ export class DocBackScrollRenderController extends RxDisposable implements Engin
 
         const editorRenderConfig = this._editorService.getEditorRenderConfig(unitId);
         if (editorRenderConfig?.disableBackScroll) {
-            return;
+            // The target has geometry. The host owns scrolling, but navigation can resolve.
+            return true;
         }
         const delta = editorRenderConfig ? editorRenderConfig.backScrollOffset ?? 0 : 100;
         offsetY = this._getVerticalScrollDelta(top, height, boundTop, boundBottom, delta);
@@ -367,11 +419,12 @@ export class DocBackScrollRenderController extends RxDisposable implements Engin
         }
 
         if (offsetX === 0 && offsetY === 0) {
-            return;
+            return true;
         }
 
         const config = viewportMain.transViewportScroll2ScrollValue(offsetX, offsetY);
         viewportMain.scrollByBarDeltaValue(config);
+        return true;
     }
 
     protected _getVerticalScrollDelta(top: number, height: number, boundTop: number, boundBottom: number, delta: number): number {

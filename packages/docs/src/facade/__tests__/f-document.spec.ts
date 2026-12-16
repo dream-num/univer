@@ -15,7 +15,6 @@
  */
 
 import type { IDocumentData, Univer } from '@univerjs/core';
-import type { FDocument } from '../f-document';
 import {
     BlockType,
     ColumnSeparatorType,
@@ -28,9 +27,11 @@ import {
     PageOrientType,
     PositionedObjectLayoutType,
     SectionType,
+    ThemeColorType,
     UniverInstanceType,
 } from '@univerjs/core';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { FDocument } from '../f-document';
 import { InsertTextCommand } from '../../commands/commands/core-editing.command';
 import { DocSelectionManagerService } from '../../services/doc-selection-manager.service';
 import { createDocumentData, createSimpleDocument, createTestBed } from './create-test-bed';
@@ -117,6 +118,26 @@ describe('FDocument', () => {
         univer.dispose();
         createDocumentFacade(saved);
         expect(document.save().resources?.find((item) => item.name === resource.name)).toEqual(resource);
+    });
+
+    it('reopens a themed run with its shared Word color definition', () => {
+        univer.dispose();
+        const data = createSimpleDocument('word-theme');
+        const color = { th: ThemeColorType.ACCENT1, rgb: '#278452', themeRef: 'accent1' };
+        const resource = {
+            name: 'DOC_WORD_STYLES_PLUGIN',
+            data: JSON.stringify({ textColors: { accent1: { name: 'accent1', rgb: color.rgb } } }),
+        };
+        data.resources = [resource];
+        data.body!.textRuns = [{ st: 0, ed: 5, ts: { cl: color } }];
+        createDocumentFacade(data);
+        expect(document.insertText(7, 'Edited ')).toBe(true);
+        const saved = document.save();
+        univer.dispose();
+        createDocumentFacade(saved);
+        const reopened = document.save();
+        expect(reopened.body?.textRuns?.[0].ts?.cl).toEqual(color);
+        expect(reopened.resources?.filter((item) => item.name === resource.name)).toEqual([resource]);
     });
 
     it('includes current document resources in saved snapshots', () => {

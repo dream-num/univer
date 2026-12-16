@@ -17,7 +17,12 @@
 import type { IDrawingParam, Nullable } from '@univerjs/core';
 import type { IChangeObserverConfig, Scene } from '@univerjs/engine-render';
 import type { ComponentProps } from 'react';
-import { debounce, DrawingTypeEnum, ICommandService, LocaleService } from '@univerjs/core';
+import {
+    debounce,
+    DrawingTypeEnum,
+    ICommandService,
+    LocaleService,
+} from '@univerjs/core';
 import { Button, Checkbox, clsx, InputNumber, MobileSelect } from '@univerjs/design';
 import { IDrawingManagerService } from '@univerjs/drawing';
 import { IRenderManagerService } from '@univerjs/engine-render';
@@ -26,11 +31,19 @@ import { useEffect, useState } from 'react';
 import { filter, map, merge } from 'rxjs';
 import type { LocaleKey } from '../../locale/types';
 import { AlignType, SetDrawingAlignOperation } from '../../commands/operations/drawing-align.operation';
-import { CancelDrawingGroupOperation, SetDrawingGroupOperation } from '../../commands/operations/drawing-group.operation';
+import {
+    CancelDrawingGroupOperation,
+    SetDrawingGroupOperation,
+} from '../../commands/operations/drawing-group.operation';
 import { MIN_DRAWING_HEIGHT_LIMIT, MIN_DRAWING_WIDTH_LIMIT, RANGE_DRAWING_ROTATION_LIMIT } from '../../utils/config';
 import { getUpdateParams } from '../../utils/get-update-params';
 import { resolveDrawingUIRotateEnabled } from '../../utils/rotate-enabled';
-import { createDrawingTransformRotationChangeHandler, isDrawingTransformRotationDisabled } from './drawing-transform-rotation';
+import {
+    createDrawingTransformRotationChangeHandler,
+    isDrawingTransformRotationDisabled,
+} from './drawing-transform-rotation';
+import { useDrawingLockRatio } from './use-drawing-lock-ratio';
+import { useDrawingTransformFocus } from './use-drawing-transform-focus';
 
 const INPUT_DEBOUNCE_TIME = 300;
 
@@ -111,7 +124,8 @@ function MobileDrawingTransformContent(props: IMobileDrawingTransformProps) {
     const [xPosition, setXPosition] = useState(originX);
     const [yPosition, setYPosition] = useState(originY);
     const [rotation, setRotation] = useState(originRotation);
-    const [lockRatio, setLockRatio] = useState(transformer.keepRatio);
+    const { lockRatio, handleLockRatioChange } = useDrawingLockRatio(drawingParam);
+    const focusHandlers = useDrawingTransformFocus(transformShow);
     const rotateEnabled = resolveDrawingUIRotateEnabled(drawingParam, {
         getChildren: (drawing) => drawingManagerService.getDrawingsByGroup(drawing),
     });
@@ -260,19 +274,12 @@ function MobileDrawingTransformContent(props: IMobileDrawingTransformProps) {
         notifyChange: () => transformer.refreshControls().changeNotification(),
     });
 
-    const handleLockRatioChange = (value: string | number | boolean) => {
-        if (typeof value !== 'boolean') {
-            return;
-        }
-        setLockRatio(value);
-        transformer.keepRatio = value;
-    };
-
     return (
         <div
             className={clsx('univer-grid univer-gap-2 univer-py-2 univer-text-gray-400', {
                 'univer-hidden': !transformShow,
             })}
+            {...focusHandlers}
         >
             <header
                 className="

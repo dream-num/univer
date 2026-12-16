@@ -575,6 +575,47 @@ describe('spreadsheet integration', () => {
         expect(linkGlyph?.ts?.ul?.s).toBe(BooleanNumber.TRUE);
     });
 
+    it.each([
+        [VerticalAlign.TOP, 'T'],
+        [VerticalAlign.MIDDLE, 'M'],
+        [VerticalAlign.BOTTOM, 'B'],
+    ] as const)('paints the visible lines of overflowing merged rich text at vertical alignment %s', (alignment, marker) => {
+        const data = workbookDataFactory();
+        const sheet = data.sheets['sheet-1'];
+        const lines = Array.from({ length: 100 }, () => 'x');
+        lines[0] = 'T';
+        lines[50] = 'M';
+        lines[99] = 'B';
+        sheet.cellData = { 2: { 2: {
+            p: {
+                id: 'overflowing-rich-text',
+                body: {
+                    dataStream: `${lines.join('\r')}\r\n`,
+                    paragraphs: lines.map((_, index) => ({ startIndex: index * 2 + 1, paragraphId: `line-${index}` })),
+                    textRuns: [{ st: 0, ed: lines.length * 2, ts: { fs: 12 } }],
+                },
+                documentStyle: {},
+            },
+            s: { vt: alignment, tb: WrapStrategy.WRAP },
+        } } };
+        const extra = createFixture(data);
+        try {
+            const { spreadsheet, skeleton, scene, cacheCanvas, mainCanvas } = extra;
+            const info = createViewportInfo(scene, cacheCanvas);
+            skeleton.setStylesCache(info);
+            const context = mainCanvas.getContext();
+            const fill = vi.spyOn(context._context, 'fillText');
+            spreadsheet.draw(context, info);
+
+            const { startY, endY } = skeleton.getCellWithCoordByIndex(2, 2).mergeInfo;
+            const cellHeight = endY - startY;
+            const visibleText = fill.mock.calls.filter(([, , y]) => y > 0 && y < cellHeight).map(([text]) => text);
+            expect(visibleText).toContain(marker);
+        } finally {
+            disposeFixture(extra);
+        }
+    });
+
     it('applies shrink to fit while building the font cache', () => {
         const { skeleton, workbook } = fixture;
         const worksheet = workbook.getActiveSheet()!;
@@ -1010,6 +1051,21 @@ describe('spreadsheet integration', () => {
             endY: 0,
         });
         noSkeletonSpreadsheet.dispose();
+    });
+
+    it('suppresses worksheet drawing while its projection is a placeholder', () => {
+        const { spreadsheet, skeleton, scene, cacheCanvas, mainCanvas } = fixture;
+        const viewportInfo = createViewportInfo(scene, cacheCanvas);
+        const font = new Font();
+        const draw = vi.spyOn(font, 'draw');
+        spreadsheet.register(font);
+        spreadsheet.draw(mainCanvas.getContext(), viewportInfo);
+        expect(draw).toHaveBeenCalled();
+        draw.mockClear();
+
+        skeleton.setProjection({ placeholder: true, isRowFiltered: () => true, getCell: () => null });
+        spreadsheet.draw(mainCanvas.getContext(), viewportInfo);
+        expect(draw).not.toHaveBeenCalled();
     });
 
     it('repaints text across the cleared incremental scroll bound', () => {
@@ -2484,22 +2540,29 @@ describe('spreadsheet integration', () => {
     });
 
     it.each([
+        { zoom: 1.05, pixelRatio: 1.05 },
+        { zoom: 1.2, pixelRatio: 1.07 },
         { zoom: 1.33, pixelRatio: 2 },
         { zoom: 1.34, pixelRatio: 2 },
         { zoom: 1.35, pixelRatio: 2 },
         { zoom: 1.33, pixelRatio: 3 },
         { zoom: 1.34, pixelRatio: 3 },
         { zoom: 1.35, pixelRatio: 3 },
-    ].flatMap((scale) => ['x', 'y'].map((axis) => ({ ...scale, axis }))))(
-        'preserves the one-pixel scroll allowance with Float32 canvas scales at $zoom / $pixelRatio on $axis',
-        ({ zoom, pixelRatio, axis }) => {
+        { zoom: 0.67, pixelRatio: 1.25 },
+        { zoom: 0.8, pixelRatio: 1.6 },
+        { zoom: 0.9, pixelRatio: 1.6 },
+        { zoom: 1.5, pixelRatio: 1.6 },
+    ].flatMap((scale) => ['x', 'y'].flatMap((axis) => (['rounded', 'composed', 'roundedProduct'] as const).map((precision) => ({ ...scale, axis, precision })))))(
+        'preserves the one-pixel scroll allowance with $precision Float32 scales at $zoom / $pixelRatio on $axis',
+        ({ zoom, pixelRatio, axis, precision }) => {
             const { spreadsheet, skeleton, viewport, scene, mainCanvas } = fixture;
             const canvas = viewport.canvas!;
-            canvas.setSize(700, 700, pixelRatio);
+            canvas.setSize(1400, 1400, pixelRatio);
             scene.setScaleValueOnly(zoom, zoom);
             const ctx = mainCanvas.getContext();
             const logicalScale = zoom * pixelRatio;
-            const nativeScale = Math.fround(logicalScale);
+            const composed = Math.fround(zoom) * Math.fround(pixelRatio);
+            const nativeScale = { composed, rounded: Math.fround(logicalScale), roundedProduct: Math.fround(composed) }[precision];
             const position = createBound(46 * zoom, 24 * zoom, 420, 240);
             ctx.setTransform(nativeScale, 0, 0, nativeScale, 0, 0);
             spreadsheet.renderByViewports(ctx, createViewportInfo(scene, canvas, { viewPortPosition: position }), skeleton);
@@ -2704,6 +2767,96 @@ describe('spreadsheet integration', () => {
         expect(refresh).not.toHaveBeenCalled();
         expect(paint).toHaveBeenCalledOnce();
         expect(viewport.canvas).not.toBe(cacheCanvas);
+    });
+
+    it.each([
+        { dpr: 1, reuse: true, scenario: 'diagonal strips' },
+        { dpr: 2, reuse: true, scenario: 'diagonal strips' },
+        { dpr: 3, reuse: false, scenario: 'diagonal strips' },
+        { dpr: 3, reuse: true, scenario: 'scroll within the buffer', shouldCacheUpdate: 0 },
+        { dpr: 3, reuse: true, scenario: 'frozen-column copy', viewportKey: SHEET_VIEWPORT_KEY.VIEW_MAIN_LEFT, shouldCacheUpdate: 0 },
+        { dpr: 3, reuse: true, scenario: 'unmerged rich text', hasMerges: false, shouldCacheUpdate: 0 },
+        { dpr: 3, reuse: true, scenario: 'plain text only', hasMerges: false, documentText: false, shouldCacheUpdate: 0 },
+    ])('handles $scenario at unit scale and DPR $dpr', ({
+        dpr,
+        reuse,
+        viewportKey = SHEET_VIEWPORT_KEY.VIEW_MAIN,
+        shouldCacheUpdate = 1,
+        hasMerges = true,
+        documentText = true,
+    }) => {
+        const data = workbookDataFactory();
+        const sheet = data.sheets['sheet-1']!;
+        sheet.rowData = {};
+        sheet.columnData = {};
+        sheet.cellData = {
+            1: {
+                4: {
+                    v: 'First merge',
+                    p: documentText ? createDocumentModelWithStyle('First merge', {}).getSnapshot() : undefined,
+                    s: 'style-bg-border',
+                },
+            },
+            5: { 3: { v: 'Staggered merge', s: 'style-bg-border' } },
+        };
+        sheet.mergeData = hasMerges
+            ? [
+                { startRow: 1, endRow: 2, startColumn: 4, endColumn: 5 },
+                { startRow: 5, endRow: 6, startColumn: 3, endColumn: 4 },
+            ]
+            : [];
+        const extra = createFixture(data);
+        try {
+            const { spreadsheet, skeleton, viewport, scene, mainCanvas } = extra;
+            const canvas = viewport.canvas!;
+            canvas.setSize(700, 420, dpr);
+            const ctx = mainCanvas.getContext();
+            ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+            const initial = createViewportInfo(scene, canvas, { cacheBound: createBound(0, 0, 400, 280), viewportKey });
+            skeleton.setStylesCache(initial);
+            spreadsheet.renderByViewports(ctx, initial, skeleton);
+            spreadsheet.makeDirty(false);
+            spreadsheet.makeForceDirty(false);
+
+            const paint = vi.spyOn(spreadsheet, 'paintNewAreaForScrolling');
+            const refresh = vi.spyOn(spreadsheet, 'refreshCacheCanvas');
+            const frozenColumn = viewportKey === SHEET_VIEWPORT_KEY.VIEW_MAIN_LEFT;
+            const horizontalStrip = createBound(20, 222, 414, 300);
+            const strips = frozenColumn ? [horizontalStrip] : [createBound(412, 20, 420, 300), horizontalStrip];
+            const diffX = frozenColumn ? 0 : -20;
+            const next = createViewportInfo(scene, canvas, {
+                cacheBound: createBound(20, 20, 420, 300),
+                diffBounds: strips,
+                diffCacheBounds: strips,
+                diffX,
+                diffY: -20,
+                isDirty: 0,
+                viewportKey,
+                shouldCacheUpdate,
+            });
+            skeleton.setStylesCache(next);
+            ctx.setTransform(dpr, 0, 0, dpr, diffX * dpr, -20 * dpr);
+            spreadsheet.renderByViewports(ctx, next, skeleton);
+
+            if (!reuse) {
+                expect(refresh).toHaveBeenCalledOnce();
+                expect(paint).not.toHaveBeenCalled();
+                return;
+            }
+            expect(refresh).not.toHaveBeenCalled();
+            expect(paint).toHaveBeenCalledOnce();
+            if (!hasMerges || !shouldCacheUpdate) {
+                return;
+            }
+            const repairs = paint.mock.calls[0][3]!;
+            const mergeLeft = skeleton.columnWidthAccumulation[2] + skeleton.rowHeaderWidthAndMarginLeft;
+            expect(repairs.map(({ bound }) => bound)).toEqual([
+                createBound(mergeLeft, 20, 420, 300),
+                createBound(20, 220, 420, 300),
+            ]);
+        } finally {
+            disposeFixture(extra);
+        }
     });
 
     it.each([

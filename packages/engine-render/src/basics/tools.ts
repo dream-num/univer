@@ -15,6 +15,7 @@
  */
 
 import type {
+    IDocumentStyle,
     IPosition,
     IRange,
     IRangeWithCoord,
@@ -27,12 +28,14 @@ import {
     ColorKit,
     DEFAULT_STYLES,
     FontStyleType,
+    LocaleType,
     Rectangle,
     Tools,
 } from '@univerjs/core';
 import type { IDocumentSkeletonFontStyle } from './i-document-skeleton-cached';
 import type { IBoundRectNoAngle } from './vector2';
 import { FontCache } from '../components/docs/layout/shaping-engine/font-cache';
+import { cjk } from './cjk-regexp';
 import { DEFAULT_FONTFACE_PLANE } from './const';
 
 const DEG180 = 180;
@@ -42,6 +45,15 @@ const DEG180_OVER_PI = DEG180 / Math.PI;
 const RGB_PAREN = 'rgb(';
 const RGBA_PAREN = 'rgba(';
 const SCROLLABLE_OVERFLOW_EPSILON = 0.5;
+const DOCUMENT_FONT_FAMILY_FALLBACKS = {
+    // Word uses Calibri for unavailable automatic-family fonts, independently of document/theme defaults.
+    auto: 'Calibri',
+    decorative: 'fantasy',
+    modern: 'monospace',
+    roman: 'serif',
+    script: 'cursive',
+    swiss: 'sans-serif',
+};
 
 export function hasScrollableOverflow(contentSize: number, viewportSize: number): boolean {
     return contentSize - viewportSize > SCROLLABLE_OVERFLOW_EPSILON;
@@ -256,9 +268,109 @@ export function fixLineWidthByScale(num: number, scale: number) {
     return Math.round(num * scale) / scale;
 }
 
+export function resolveDocumentDefaultFont(
+    textStyle: ITextStyle,
+    documentStyle: IDocumentStyle | undefined,
+    locale: string
+): ITextStyle {
+    const group = documentStyle?.defaultFontTheme;
+    if (textStyle.ff || !group) {
+        return textStyle;
+    }
+    const family = documentStyle.latinFontScheme?.[group];
+    if (family) {
+        return { ...textStyle, ff: family };
+    }
+    // A missing Word theme inherits the application's Office font scheme, not the editor's generic font.
+    const fallback = locale === LocaleType.ZH_CN
+        ? { major: '等线 Light', minor: '等线' }
+        : { major: 'Calibri Light', minor: 'Calibri' };
+    return { ...textStyle, ff: fallback[group] };
+}
+
+// The final entry is the fallback for CJK content without a more specific script.
+const EAST_ASIAN_CONTENT_SCRIPTS: ReadonlyArray<{ script: string; pattern?: RegExp }> = [
+    { script: 'Jpan', pattern: /[\u3041-\u30FF\u31F0-\u31FF\uFF66-\uFF9F]/ },
+    { script: 'Hang', pattern: /[\u1100-\u11FF\u3131-\u318E\uA960-\uA97C\uAC00-\uD7FB\uFFA0-\uFFDC]/ },
+    { script: 'Hans' },
+];
+
+type EastAsianThemeFonts = string | Record<string, string> | undefined;
+
+function getEastAsianThemeFonts(
+    textStyle: ITextStyle,
+    scheme: IDocumentStyle['eastAsiaFontScheme'],
+    binding: ITextStyle['eastAsiaFontTheme']
+): EastAsianThemeFonts {
+    if (!scheme || !binding) return;
+    const fonts = scheme[binding];
+    if (!fonts || fonts.fontFamily) return fonts?.fontFamily;
+    const language = (scheme.language ?? textStyle.altLang ?? '').toLowerCase();
+    let script: string | undefined;
+    if (/^zh(?:-|$)/.test(language)) {
+        script = /(?:^|-)hans(?:-|$)/.test(language)
+            ? 'Hans'
+            : /(?:^|-)(?:hant|tw|hk|mo)(?:-|$)/.test(language) ? 'Hant' : 'Hans';
+    } else if (/^ja(?:-|$)/.test(language)) {
+        script = 'Jpan';
+    } else if (/^ko(?:-|$)/.test(language)) {
+        script = 'Hang';
+    }
+    return script ? fonts.scriptFonts?.[script] : fonts.scriptFonts;
+}
+
+function getEastAsianFontForContent(fonts: EastAsianThemeFonts, content?: string): string | undefined {
+    if (typeof fonts !== 'object') return fonts;
+    if (content && cjk.hasCJK(content)) {
+        for (const { script, pattern } of EAST_ASIAN_CONTENT_SCRIPTS) {
+            if (!pattern || pattern.test(content)) return fonts[script];
+        }
+    }
+}
+
+export function resolveTextStyleEastAsiaFont(
+    textStyle: ITextStyle,
+    scheme?: IDocumentStyle['eastAsiaFontScheme'],
+    content?: string
+): ITextStyle {
+    const fonts = getEastAsianThemeFonts(textStyle, scheme, textStyle.eastAsiaFontTheme);
+    const family = getEastAsianFontForContent(fonts, content);
+    return family ? { ...textStyle, eastAsiaFontFamily: family } : textStyle;
+}
+
+function getEastAsianGlyphFontStack(textStyle: ITextStyle, baseFamily: string, fallback?: string): string | undefined {
+    const preferred = [textStyle.eastAsiaFontFamily?.trim(), fallback !== textStyle.eastAsiaFontFamily ? fallback : undefined].filter(Boolean);
+    return preferred.length ? [...preferred, baseFamily].join(', ') : undefined;
+}
+
+/** The CJK glyph uses its script font before the resolved paragraph font stack. */
+export function getEastAsianGlyphFontFamily(textStyle: ITextStyle, baseFamily: string, scheme?: IDocumentStyle['eastAsiaFontScheme'], content?: string): string | undefined {
+    const fonts = getEastAsianThemeFonts(textStyle, scheme, textStyle.eastAsiaFontTheme ?? 'minor');
+    return getEastAsianGlyphFontStack(textStyle, baseFamily, getEastAsianFontForContent(fonts, content));
+}
+
+/** Collect the stacks shaping can select, including the authored stack for hinted punctuation. */
+export function collectEastAsianGlyphFontFamilies(
+    textStyle: ITextStyle,
+    baseFamily: string,
+    scheme: IDocumentStyle['eastAsiaFontScheme'],
+    families: Set<string>
+): void {
+    const fonts = getEastAsianThemeFonts(textStyle, scheme, textStyle.eastAsiaFontTheme ?? 'minor');
+    const fallbacks = typeof fonts === 'object'
+        ? [undefined, ...EAST_ASIAN_CONTENT_SCRIPTS.map(({ script }) => fonts[script])]
+        : [fonts];
+    for (const fallback of fallbacks) {
+        const family = getEastAsianGlyphFontStack(textStyle, baseFamily, fallback);
+        if (family) families.add(family);
+    }
+}
+
 export function getFontStyleString(
     textStyle?: Nullable<ITextStyle>,
-    fontFamilyFallbacks?: Record<string, string>
+    fontFamilyFallbacks?: Record<string, string>,
+    fontFamilyClasses?: IDocumentStyle['fontFamilyClasses'],
+    wordScriptSizeRatio?: number
 ): IDocumentSkeletonFontStyle {
     const defaultFont = DEFAULT_STYLES.ff;
 
@@ -298,19 +410,34 @@ export function getFontStyleString(
     }
     let fontSize = originFontSize;
 
-    let fontFamilyResult = normalizeFontFamily(textStyle.ff, defaultFont);
-    if (fontFamilyFallbacks) {
-        const families = fontFamilyResult.split(',').map((family) => family.trim().replace(/^['"]|['"]$/g, ''));
-        const expanded: string[] = [];
+    const authoredFamilies = textStyle.ff?.trim() || defaultFont;
+    const family = authoredFamilies.split(',')[0].trim().replace(/^['"]|['"]$/g, '');
+    const classification = fontFamilyClasses?.[family];
+    const fallback = classification && DOCUMENT_FONT_FAMILY_FALLBACKS[classification];
+    const familyGroups = [authoredFamilies];
+    if (textStyle.eastAsiaFontFamily?.trim()) {
+        familyGroups.push(textStyle.eastAsiaFontFamily);
+    }
+
+    const expanded: string[] = [];
+    for (const [index, group] of familyGroups.entries()) {
+        // The automatic Latin substitute precedes the separate East Asian font slot.
+        if (index > 0 && classification === 'auto' && fallback && !expanded.includes(fallback)) {
+            expanded.push(fallback);
+        }
+        const families = group.split(',').map((family) => family.trim().replace(/^['"]|['"]$/g, ''));
         for (const family of families) {
             let current: string | undefined = family;
             while (typeof current === 'string' && current && !expanded.includes(current)) {
                 expanded.push(current);
-                current = fontFamilyFallbacks[current];
+                current = fontFamilyFallbacks?.[current];
             }
         }
-        fontFamilyResult = normalizeFontFamily(expanded.join(', '), defaultFont);
     }
+    if (fallback && !expanded.includes(fallback)) {
+        expanded.push(fallback);
+    }
+    const fontFamilyResult = normalizeFontFamily(expanded.join(', '), defaultFont);
 
     const { va: baselineOffset } = textStyle;
 
@@ -318,10 +445,15 @@ export function getFontStyleString(
         baselineOffset === BaselineOffset.SUBSCRIPT ||
         baselineOffset === BaselineOffset.SUPERSCRIPT
     ) {
-        const baselineOffsetInfo = FontCache.getBaselineOffsetInfo(fontFamilyResult, fontSize);
+        const useWordScriptMetrics = wordScriptSizeRatio != null && Number.isFinite(wordScriptSizeRatio) && wordScriptSizeRatio > 0;
+        const baselineOffsetInfo = FontCache.getBaselineOffsetInfo(fontFamilyResult, fontSize, useWordScriptMetrics ? wordScriptSizeRatio : undefined);
         const { sbr, spr } = baselineOffsetInfo;
 
         fontSize *= baselineOffset === BaselineOffset.SUBSCRIPT ? sbr : spr;
+        if (useWordScriptMetrics) {
+            // Word rounds the font's precise OS/2 script size to half-points.
+            fontSize = Math.max(0.5, Math.round(fontSize * 2) / 2);
+        }
     }
 
     const fontStringPure = `${italic} ${bold} ${fontSize}pt ${fontFamilyResult}`;
@@ -478,6 +610,10 @@ export function isCjkLeftAlignedPunctuation(text: string) {
     const LEFT_ALIGNED_PUNCTUATION = ['”', '’', '，', '。', '．', '、', '：', '；', '？', '！', '》', '）', '』', '」', '】', '〗', '〕', '〉', '］', '｝'];
 
     return LEFT_ALIGNED_PUNCTUATION.indexOf(text) > -1;
+}
+
+export function isWesternHangingPunctuation(text: string): boolean {
+    return /^[!%),.:;?\]}’”]$/.test(text);
 }
 
 // See <https://www.w3.org/TR/clreq/#punctuation_width_adjustment>

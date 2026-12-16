@@ -15,16 +15,22 @@
  */
 
 import { DateSystem, excelDateSerial } from '@univerjs/core';
-import { describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it } from 'vitest';
+import type { Imaginary } from '../index';
+import { getRegisteredFunction } from '../../../__tests__/registered-function-case';
 import { ErrorType } from '../../../../basics/error-type';
 import { ArrayValueObject, transformToValueObject } from '../../../../engine/value-object/array-value-object';
 import { ErrorValueObject } from '../../../../engine/value-object/base-value-object';
 import { BooleanValueObject, NumberValueObject, StringValueObject } from '../../../../engine/value-object/primitive-object';
+import { getObjectValue } from '../../../util';
 import { FUNCTION_NAMES_ENGINEERING } from '../../function-names';
-import { Imaginary } from '../index';
 
 describe('Test imaginary function', () => {
-    const testFunction = new Imaginary(FUNCTION_NAMES_ENGINEERING.IMAGINARY);
+    let testFunction: Imaginary;
+
+    beforeEach(() => {
+        testFunction = getRegisteredFunction(FUNCTION_NAMES_ENGINEERING.IMAGINARY);
+    });
 
     describe('Imaginary', () => {
         it('Value is normal number', () => {
@@ -46,7 +52,7 @@ describe('Test imaginary function', () => {
         });
 
         it('Value is complex string with a sign inside the imaginary part on a 1904 workbook', () => {
-            const dateSystem1904 = new Imaginary(FUNCTION_NAMES_ENGINEERING.IMAGINARY);
+            const dateSystem1904 = getRegisteredFunction<Imaginary>(FUNCTION_NAMES_ENGINEERING.IMAGINARY);
             dateSystem1904.setDateSystem(DateSystem.Date1904);
 
             const inumber = StringValueObject.create('1+2-3i');
@@ -138,7 +144,10 @@ describe('Test imaginary function', () => {
                 column: 0,
             });
             const result = testFunction.calculate(inumber);
-            expect(result.getValue()).toStrictEqual(ErrorType.VALUE);
+            expect(getObjectValue(result)).toStrictEqual([
+                [0, ErrorType.NUM, 0, ErrorType.VALUE, ErrorType.VALUE, 0],
+                [0, 0, 0, ErrorType.NUM, 0, ErrorType.NAME],
+            ]);
         });
     });
 });

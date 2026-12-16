@@ -17,7 +17,7 @@
 import type { ArrayValueObject } from '../../../engine/value-object/array-value-object';
 import type { BaseValueObject } from '../../../engine/value-object/base-value-object';
 import { ErrorType } from '../../../basics/error-type';
-import { studentTINV } from '../../../basics/statistical';
+import { studentTQuantile } from '../../../basics/statistical';
 import { expandArrayValueObject } from '../../../engine/utils/array-object';
 import { checkVariantsErrorIsStringToNumber } from '../../../engine/utils/check-variant-error';
 import { ErrorValueObject } from '../../../engine/value-object/base-value-object';
@@ -82,16 +82,27 @@ export class TInv2t extends BaseFunction {
         const probabilityValue = +_probabilityObject.getValue();
         const degFreedomValue = Math.floor(+_degFreedomObject.getValue());
 
-        if (probabilityValue <= 0 || probabilityValue > 1 || degFreedomValue < 1 || degFreedomValue > 10 ** 10) {
+        if (degFreedomValue < 1 || degFreedomValue > 10 ** 10) {
             return ErrorValueObject.create(ErrorType.NUM);
         }
+        const probabilityError = this._probabilityError(probabilityValue, degFreedomValue);
+        if (probabilityError) return ErrorValueObject.create(probabilityError);
 
-        const result = Math.abs(studentTINV(probabilityValue / 2, degFreedomValue));
+        const result = this._quantile(probabilityValue, degFreedomValue);
 
         if (Number.isNaN(result) || !Number.isFinite(result)) {
             return ErrorValueObject.create(ErrorType.NUM);
         }
 
         return NumberValueObject.create(result);
+    }
+
+    protected _probabilityError(probability: number, degrees: number): ErrorType | undefined {
+        if (probability === 0 && degrees === 1) return ErrorType.DIV_BY_ZERO;
+        return probability <= 0 || probability >= 2 ? ErrorType.NUM : undefined;
+    }
+
+    protected _quantile(probability: number, degrees: number): number {
+        return -studentTQuantile(probability / 2, degrees);
     }
 }

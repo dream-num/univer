@@ -16,7 +16,7 @@
 
 const locale = {
     'find-replace': {
-        toolbar: 'Find & Replace',
+        toolbar: 'Find & replace',
         mobile: {
             settings: 'Find and replace settings',
             'settings-title': 'Find and Replace Settings',
@@ -45,18 +45,18 @@ const locale = {
             'match-the-whole-word': 'Match Whole Word',
             'find-direction': {
                 title: 'Find Direction',
-                row: 'Search by Row',
-                column: 'Search by Column',
+                row: 'Search by row',
+                column: 'Search by column',
             },
             'find-scope': {
                 title: 'Find Range',
-                'current-sheet': 'Current Sheet',
+                'current-sheet': 'Current sheet',
                 workbook: 'Workbook',
             },
             'find-by': {
                 title: 'Find By',
-                value: 'Find by Value',
-                formula: 'Find Formula',
+                value: 'Find by value',
+                formula: 'Find formula',
             },
             'no-match': 'Finding completed but no match found.',
             'no-result': 'No Result',

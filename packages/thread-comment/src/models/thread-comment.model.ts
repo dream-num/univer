@@ -15,17 +15,20 @@
  */
 
 import type { Nullable } from '@univerjs/core';
-import type { IUpdateCommentPayload, IUpdateCommentRefPayload } from '../commands/mutations/comment.mutation';
-import type { IBaseComment, IThreadComment } from '../types/interfaces/i-thread-comment';
 import {
     Disposable,
+    ILogService,
     Inject,
     IUniverInstanceService,
     LifecycleService,
     LifecycleStages,
+    Optional,
     UniverInstanceType,
 } from '@univerjs/core';
 import { Subject } from 'rxjs';
+import type { IUpdateCommentPayload, IUpdateCommentRefPayload } from '../commands/mutations/comment.mutation';
+import type { IThreadCommentReactionTarget } from '../types/comment-reaction';
+import type { IBaseComment, IThreadComment } from '../types/interfaces/i-thread-comment';
 import { IThreadCommentDataSourceService } from '../services/tc-datasource.service';
 import { deserializeThreadCommentAnchor, ThreadCommentAnchorKind } from '../types/comment-anchor';
 
@@ -90,11 +93,64 @@ export interface IThreadInfo {
     relativeUsers: Set<string>;
 }
 
+/** A wall clock with no zone cannot be compared to an instant. Sort each comparable run independently. */
+function chronologicalReplies(children: IThreadComment[]): IThreadComment[] {
+    if (children.length < 2) {
+        return children;
+    }
+    const result: IThreadComment[] = [];
+    const undated: IThreadComment[] = [];
+    const run: Array<{ comment: IThreadComment; time: number; precise: boolean }> = [];
+    function flush() {
+        run.sort((a, b) => {
+            if (a.time !== b.time) {
+                return a.time - b.time;
+            }
+            if (!a.precise || !b.precise) {
+                return Number(a.precise) - Number(b.precise);
+            }
+            return a.comment.id < b.comment.id ? -1 : a.comment.id > b.comment.id ? 1 : 0;
+        });
+        for (const entry of run) {
+            result.push(entry.comment);
+        }
+        run.length = 0;
+    }
+    for (const comment of children) {
+        if (Number.isFinite(comment.createTimestamp)) {
+            run.push({ comment, time: comment.createTimestamp!, precise: true });
+            continue;
+        }
+        const date = typeof comment.dT === 'string' ? comment.dT.trim() : '';
+        if (/(?:Z|[+-]\d{2}:?\d{2})$/i.test(date)) {
+            const time = Date.parse(date);
+            if (Number.isFinite(time)) {
+                run.push({ comment, time, precise: false });
+                continue;
+            }
+        } else if (/^\d{4}[-/]\d{1,2}[-/]\d{1,2}/.test(date)) {
+            flush();
+            result.push(comment);
+            continue;
+        }
+        undated.push(comment);
+    }
+    flush();
+    return result.concat(undated);
+}
+
+interface IPendingThreadSync {
+    key: string;
+    addedReplies?: Set<string>;
+}
+
 export class ThreadCommentModel extends Disposable {
+    private readonly _commentReactionsChanged$ = new Subject<IThreadCommentReactionTarget>();
+    readonly commentReactionsChanged$ = this._commentReactionsChanged$.asObservable();
+
     private _commentsMap: Map<string, Map<string, Map<string, IThreadComment>>> = new Map();
     private _threadMap: Map<string, Map<string, Map<string, IThreadComment>>> = new Map();
-    private _syncVersions = new Map<string, number>();
-    private _nextSyncVersion = 0;
+    private readonly _pendingSyncs = new Map<string, IPendingThreadSync>();
 
     private _commentUpdate$ = new Subject<CommentUpdate>();
     commentUpdate$ = this._commentUpdate$.asObservable();
@@ -104,12 +160,14 @@ export class ThreadCommentModel extends Disposable {
     constructor(
         @Inject(IThreadCommentDataSourceService) private readonly _dataSourceService: IThreadCommentDataSourceService,
         @Inject(LifecycleService) private readonly _lifecycleService: LifecycleService,
-        @IUniverInstanceService private readonly _univerInstanceService: IUniverInstanceService
+        @IUniverInstanceService private readonly _univerInstanceService: IUniverInstanceService,
+        @Optional(ILogService) private readonly _logService?: ILogService
     ) {
         super();
 
         this.disposeWithMe(() => {
             this._commentUpdate$.complete();
+            this._commentReactionsChanged$.complete();
         });
 
         this.disposeWithMe(this._lifecycleService.lifecycle$.subscribe((stage) => {
@@ -135,7 +193,7 @@ export class ThreadCommentModel extends Disposable {
                 this._tasks = [];
                 taskMap.forEach((subUnitMap, unitId) => {
                     subUnitMap.forEach((threadIds, subUnitId) => {
-                        this.syncThreadComments(unitId, subUnitId, Array.from(threadIds));
+                        this._syncInBackground(unitId, subUnitId, Array.from(threadIds));
                     });
                 });
             }
@@ -184,10 +242,10 @@ export class ThreadCommentModel extends Disposable {
     }
 
     private _invalidateSync(unitId: string, subUnitId: string, threadId: string): void {
-        this._syncVersions.delete(this._syncKey(unitId, subUnitId, threadId));
+        this._pendingSyncs.delete(this._syncKey(unitId, subUnitId, threadId));
     }
 
-    private _replaceComment(unitId: string, subUnitId: string, comment: IBaseComment) {
+    private _replaceComment(unitId: string, subUnitId: string, comment: IBaseComment, addedReplies?: Set<string>) {
         const commentMap = this._ensureCommentMap(unitId, subUnitId);
         const currentComment = commentMap.get(comment.id);
 
@@ -199,7 +257,8 @@ export class ThreadCommentModel extends Disposable {
         }
 
         const { children = [], ...rest } = comment;
-        const seenChildIds = new Set([comment.id]);
+        const seenChildIds = new Set(addedReplies);
+        seenChildIds.add(comment.id);
         const safeChildren = children.filter((child) => {
             const current = commentMap.get(child.id);
             if (
@@ -222,9 +281,8 @@ export class ThreadCommentModel extends Disposable {
             this._ensureThreadMap(unitId, subUnitId).set(newComment.threadId, newComment);
         }
 
-        const remoteCommentIds = new Set([comment.id, ...safeChildren.map((child) => child.id)]);
         commentMap.forEach((localComment, commentId) => {
-            if (localComment.threadId === comment.threadId && !remoteCommentIds.has(commentId)) {
+            if (localComment.threadId === comment.threadId && !seenChildIds.has(commentId)) {
                 this._deleteComment(unitId, subUnitId, commentId);
             }
         });
@@ -258,40 +316,46 @@ export class ThreadCommentModel extends Disposable {
         }
     }
 
+    private _syncInBackground(unitId: string, subUnitId: string, threadIds: string[]) {
+        this.syncThreadComments(unitId, subUnitId, threadIds).catch(() => {
+            // Data source errors may contain comment text or other private data.
+            this._logService?.warn('[ThreadCommentModel] Background comment sync failed.');
+        });
+    }
+
     async syncThreadComments(unitId: string, subUnitId: string, threadIds: string[]) {
         if (this._lifecycleService.stage < LifecycleStages.Rendered) {
             this._tasks.push({ unitId, subUnitId, threadIds });
             return;
         }
 
-        const versions = new Map(threadIds.map((threadId) => {
-            const key = this._syncKey(unitId, subUnitId, threadId);
-            const version = ++this._nextSyncVersion;
-            this._syncVersions.set(key, version);
-            return [threadId, { key, version }] as const;
+        const requests = new Map(threadIds.map((threadId) => {
+            const request: IPendingThreadSync = { key: this._syncKey(unitId, subUnitId, threadId) };
+            this._pendingSyncs.set(request.key, request);
+            return [threadId, request] as const;
         }));
-        const releaseVersions = () => versions.forEach(({ key, version }) => {
-            if (this._syncVersions.get(key) === version) {
-                this._syncVersions.delete(key);
+        const releaseRequests = () => requests.forEach((request) => {
+            if (this._pendingSyncs.get(request.key) === request) {
+                this._pendingSyncs.delete(request.key);
             }
         });
         let comments: IBaseComment[] | false;
         try {
             comments = await this._dataSourceService.listThreadComments(unitId, subUnitId, threadIds);
         } catch (error) {
-            releaseVersions();
+            releaseRequests();
             throw error;
         }
         if (!comments) {
-            releaseVersions();
+            releaseRequests();
             return;
         }
         const deleteThreads = new Set(threadIds.filter((threadId) => {
-            const request = versions.get(threadId)!;
-            return this._syncVersions.get(request.key) === request.version;
+            const request = requests.get(threadId)!;
+            return this._pendingSyncs.get(request.key) === request;
         }));
         if (!deleteThreads.size) {
-            releaseVersions();
+            releaseRequests();
             return;
         }
         const threadMap = this._ensureThreadMap(unitId, subUnitId);
@@ -301,11 +365,14 @@ export class ThreadCommentModel extends Disposable {
                 return;
             }
 
-            this._replaceComment(unitId, subUnitId, comment);
+            this._replaceComment(unitId, subUnitId, comment, requests.get(comment.threadId)!.addedReplies);
             deleteThreads.delete(comment.threadId);
         });
 
         deleteThreads.forEach((id) => {
+            if (requests.get(id)!.addedReplies?.size) {
+                return;
+            }
             threadMap.delete(id);
             commentMap.forEach((comment, commentId) => {
                 if (comment.threadId === id) {
@@ -313,7 +380,7 @@ export class ThreadCommentModel extends Disposable {
                 }
             });
         });
-        releaseVersions();
+        releaseRequests();
     }
 
     addComment(unitId: string, subUnitId: string, origin: IThreadComment, shouldSync?: boolean) {
@@ -329,7 +396,15 @@ export class ThreadCommentModel extends Disposable {
         if (!comment.threadId) {
             comment.threadId = comment.parentId || comment.id;
         }
-        this._invalidateSync(unitId, subUnitId, comment.threadId);
+        const pending = this._pendingSyncs.get(this._syncKey(unitId, subUnitId, comment.threadId));
+        // The server list may be the only source of a snapshot's missing body.
+        // Keep it pending while protecting replies written after it started.
+        if (pending && comment.parentId && !commentMap.get(comment.parentId)?.text) {
+            pending.addedReplies ??= new Set();
+            pending.addedReplies.add(comment.id);
+        } else {
+            this._invalidateSync(unitId, subUnitId, comment.threadId);
+        }
 
         const addCommentItem = (item: IThreadComment) => {
             commentMap.set(item.id, item);
@@ -363,7 +438,7 @@ export class ThreadCommentModel extends Disposable {
         }
 
         if (shouldSync) {
-            this.syncThreadComments(unitId, subUnitId, [comment.threadId]);
+            this._syncInBackground(unitId, subUnitId, [comment.threadId]);
         }
         return true;
     }
@@ -378,7 +453,9 @@ export class ThreadCommentModel extends Disposable {
 
         oldComment.updated = true;
         oldComment.text = payload.text;
-        oldComment.attachments = payload.attachments;
+        if (payload.attachments !== undefined) {
+            oldComment.attachments = payload.attachments;
+        }
         oldComment.updateT = payload.updateT;
 
         this._commentUpdate$.next({
@@ -432,6 +509,13 @@ export class ThreadCommentModel extends Disposable {
         return true;
     }
 
+    /** Notify local observers about a server-side change without sharing the sender's reaction summary. */
+    notifyCommentReactionsChanged({ unitId, subUnitId, threadId, commentId }: IThreadCommentReactionTarget): void {
+        if (this.getComment(unitId, subUnitId, commentId)?.threadId === threadId) {
+            this._commentReactionsChanged$.next({ unitId, subUnitId, threadId, commentId });
+        }
+    }
+
     getComment(unitId: string, subUnitId: string, commentId: string) {
         const commentMap = this._ensureCommentMap(unitId, subUnitId);
         return commentMap.get(commentId);
@@ -466,7 +550,7 @@ export class ThreadCommentModel extends Disposable {
 
         return {
             root,
-            children,
+            children: chronologicalReplies(children),
             relativeUsers,
             unitId,
             subUnitId,
@@ -544,9 +628,9 @@ export class ThreadCommentModel extends Disposable {
         this._threadMap.delete(unitId);
         this._tasks = this._tasks.filter((task) => task.unitId !== unitId);
         const syncPrefix = `${unitId}\0`;
-        this._syncVersions.forEach((_version, key) => {
+        this._pendingSyncs.forEach((_request, key) => {
             if (key.startsWith(syncPrefix)) {
-                this._syncVersions.delete(key);
+                this._pendingSyncs.delete(key);
             }
         });
     }
@@ -582,7 +666,7 @@ export class ThreadCommentModel extends Disposable {
             });
             threadInfos.forEach((thread) => {
                 if (thread.root) {
-                    threads.push({ ...thread, root: thread.root });
+                    threads.push({ ...thread, root: thread.root, children: chronologicalReplies(thread.children) });
                 }
             });
         });

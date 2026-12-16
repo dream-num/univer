@@ -116,6 +116,24 @@ describe('Test ref regex', () => {
         expect(isReferenceString('\'[workbook]Sheet1\'!A:B')).toBeTruthy();
     });
 
+    it.each([
+        ["'East,West'!B2", true],
+        ["'O''Brien, East!'!$B2:C$7", true],
+        ["'Q1-2026'!$B$2", true],
+        ["'Données'!$B$2", true],
+        ['Sheet.1!$B$2', true],
+        ['[Sales,Q1.xlsx]Data!A:A', true],
+        ["'[Sales,Q1.xlsx]O''Brien,West!'!$A$2", true],
+        ["[Book]'East,West'!B2", true],
+        ["'C:\\Sales,Q1\\[Book.xlsx]East,West'!A1", true],
+        ['Sheet1!A1,Sheet1!B1', false],
+        ["'East,West'!B2,Sheet1!A1,Sheet1!B1", false],
+        ["'East,West!B2", false],
+        ['1+2', false],
+    ] as const)('recognizes a single A1 reference in %s', (input, expected) => {
+        expect(isReferenceString(input)).toBe(expected);
+    });
+
     // Structured Reference extra tests (comments in English)
     // Assumes REFERENCE_TABLE_SINGLE_COLUMN_REGEX / REFERENCE_TABLE_MULTIPLE_COLUMN_REGEX are already imported.
     describe('Structured Reference – Single Column (positive)', () => {

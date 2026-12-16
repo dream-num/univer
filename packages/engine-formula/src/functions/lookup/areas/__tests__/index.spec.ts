@@ -14,15 +14,20 @@
  * limitations under the License.
  */
 
-import { describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it } from 'vitest';
+import type { Areas } from '../index';
+import { getRegisteredFunction } from '../../../__tests__/registered-function-case';
 import { ErrorType } from '../../../../basics/error-type';
 import { CellReferenceObject } from '../../../../engine/reference-object/cell-reference-object';
 import { StringValueObject } from '../../../../engine/value-object/primitive-object';
 import { FUNCTION_NAMES_LOOKUP } from '../../function-names';
-import { Areas } from '../index';
 
 describe('Test areas function', () => {
-    const testFunction = new Areas(FUNCTION_NAMES_LOOKUP.AREAS);
+    let testFunction: Areas;
+
+    beforeEach(() => {
+        testFunction = getRegisteredFunction(FUNCTION_NAMES_LOOKUP.AREAS);
+    });
 
     describe('Areas', () => {
         it('Value is reference', async () => {

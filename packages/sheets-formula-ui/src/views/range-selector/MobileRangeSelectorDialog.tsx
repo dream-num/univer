@@ -150,9 +150,10 @@ export function MobileRangeSelectorDialog(props: IRangeSelectorDialogProps) {
                 />
                 {ranges.length > 1 && (
                     <button
+                        aria-label={localeService.t<LocaleKey>('sheets-formula-ui.rangeSelector.removeRange', String(index + 1))}
                         type="button"
                         className="
-                          univer-flex univer-size-10 univer-shrink-0 univer-items-center univer-justify-center
+                          univer-flex univer-size-11 univer-shrink-0 univer-items-center univer-justify-center
                           univer-rounded-lg univer-border-0 univer-bg-transparent univer-text-gray-600
                           active:univer-bg-gray-100
                           dark:!univer-text-gray-300
@@ -190,7 +191,7 @@ export function MobileRangeSelectorDialog(props: IRangeSelectorDialogProps) {
                   univer-pointer-events-auto univer-bg-gray-0 univer-text-gray-900
                   dark:!univer-bg-gray-900 dark:!univer-text-gray-0
                 "
-                contentClassName="univer-min-h-0 univer-px-4"
+                contentClassName="univer-min-h-0"
                 header={(
                     <header
                         className="

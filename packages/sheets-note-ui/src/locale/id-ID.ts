@@ -22,9 +22,9 @@ const locale: typeof enUS = {
             placeholder: 'Ketik di sini',
         },
         rightClick: {
-            addNote: 'Tambah Catatan',
-            deleteNote: 'Hapus Catatan',
-            toggleNote: 'Tampilkan/Sembunyikan Catatan',
+            addNote: 'Tambah catatan',
+            deleteNote: 'Hapus catatan',
+            toggleNote: 'Tampilkan/Sembunyikan catatan',
         },
     },
 };

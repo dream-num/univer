@@ -75,7 +75,8 @@ export class Steyx extends BaseFunction {
             knownXs,
             knownYsRowCount * knownYsColumnCount,
             knownYsColumnCount,
-            knownXsColumnCount
+            knownXsColumnCount,
+            true
         );
 
         if (isError) {

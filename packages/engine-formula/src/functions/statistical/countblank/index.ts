@@ -14,7 +14,11 @@
  * limitations under the License.
  */
 
+import type { BaseReferenceObject, FunctionVariantType } from '../../../engine/reference-object/base-reference-object';
 import type { BaseValueObject } from '../../../engine/value-object/base-value-object';
+import { ErrorType } from '../../../basics/error-type';
+import { MultiAreaReferenceObject } from '../../../engine/reference-object/multi-area-reference-object';
+import { ErrorValueObject } from '../../../engine/value-object/base-value-object';
 import { NumberValueObject } from '../../../engine/value-object/primitive-object';
 import { BaseFunction } from '../../base-function';
 
@@ -37,5 +41,16 @@ export class Countblank extends BaseFunction {
         }
 
         return variant.countBlank();
+    }
+}
+
+export class ExcelCountblank extends Countblank {
+    override needsReferenceObject = true;
+
+    override calculate(value: FunctionVariantType): BaseValueObject {
+        if (value instanceof MultiAreaReferenceObject && value.isSheetSpan) {
+            return ErrorValueObject.create(ErrorType.VALUE);
+        }
+        return super.calculate(value.isReferenceObject() ? (value as BaseReferenceObject).toArrayValueObject() : value as BaseValueObject);
     }
 }

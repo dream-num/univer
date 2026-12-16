@@ -125,6 +125,7 @@ export {
 } from './docs/data-model/text-x/revision-update';
 export {
     buildScopedMoveDecision,
+    getDocumentMoveRange,
 } from './docs/data-model/text-x/scoped-move';
 export {
     getDeletedCellControlEffect,

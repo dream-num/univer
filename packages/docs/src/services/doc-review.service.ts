@@ -46,6 +46,7 @@ import {
     generateRandomId,
     getBodySliceForTextXAction,
     getDeletedCellControlEffect,
+    getDocumentMoveRange,
     getDocumentNestedInsertionContent,
     getDocumentReviewCardGroups,
     getDocumentReviewKind,
@@ -220,6 +221,17 @@ function visitRevisionResources(
     }
 }
 
+// Voting at either endpoint removes the live source, including edits outside
+// the original fragment. Use the same table boundary as the move itself.
+function getMoveSourceContent(body: IDocumentBody, revision: IDocumentRevision): IDocumentRevisionContentPart | undefined {
+    const source = revision.kind === 'delete' && revision.moveRange
+        ? revision
+        : Object.values(body.revisions!).find((item) =>
+            item.moveId === revision.moveId && item.kind === 'delete' && item.moveRange);
+    const range = getDocumentMoveRange(body, source);
+    if (range) return { body, start: range.start, end: range.end };
+}
+
 export function getDocumentReviewCardContent(
     body: IDocumentBody,
     ids: readonly string[],
@@ -227,11 +239,23 @@ export function getDocumentReviewCardContent(
     snapshot?: Pick<IDocumentData, 'notes' | 'drawings'>
 ): string {
     const captured = nested ?? (ids.some((id) => 'spans' in body.revisions![id]) ? getDocumentNestedInsertionContent(body) : undefined);
-    const parts = ids.map((id) => getDocumentRevisionContent(body, body.revisions![id], captured));
+    const references: IDocumentRevisionContentPart[] = [];
+    const parts = ids.map((id) => {
+        const revision = body.revisions![id];
+        const content = getDocumentRevisionContent(body, revision, captured);
+        if (!revision.moveId) return content;
+        const source = getMoveSourceContent(body, revision);
+        if (!source) return content;
+        references.push(source);
+        return serializeRevisionContent([
+            content,
+            revision.moveId,
+            getBodySliceForTextXAction(body, source.start, source.end, false),
+        ]);
+    });
     const content = parts.length === 1 ? parts[0] : JSON.stringify(parts);
     if (!snapshot?.notes && !snapshot?.drawings) return content;
 
-    const references: IDocumentRevisionContentPart[] = [];
     for (const id of ids) {
         const revision = body.revisions![id];
         if ('fragment' in revision) {
@@ -273,10 +297,15 @@ function getReferencedStoryContent(snapshot: Pick<IDocumentData, 'notes' | 'draw
 // Only needed when the ordinary drawing anchor is absent. A nested block
 // points to its parent drawing, a deleted top-level block to its former caret.
 function getReviewDrawingHosts(snapshot: IDocumentData, changes: ReadonlyMap<string, IDocumentTrackedChangeLocation>) {
-    const hosts = new Map<string, string | ITextRangeParam>();
+    const hosts = new Map<string, Array<string | ITextRangeParam>>();
+    function addHost(id: string, host: string | ITextRangeParam) {
+        const candidates = hosts.get(id);
+        if (candidates) candidates.push(host);
+        else hosts.set(id, [host]);
+    }
     for (const drawing of Object.values(snapshot.drawings ?? {})) {
         for (const block of drawing.textBox?.body.customBlocks ?? []) {
-            if (!block.noteType) hosts.set(block.blockId, drawing.drawingId);
+            if (!block.noteType) addHost(block.blockId, drawing.drawingId);
         }
     }
     for (const { revision, segmentId } of changes.values()) {
@@ -284,8 +313,8 @@ function getReviewDrawingHosts(snapshot: IDocumentData, changes: ReadonlyMap<str
         const parent = getDrawingTextId(snapshot, segmentId);
         const offset = revision.at.offset;
         for (const block of revision.fragment.customBlocks ?? []) {
-            if (block.noteType || hosts.has(block.blockId)) continue;
-            hosts.set(block.blockId, parent ?? { startOffset: offset, endOffset: offset, segmentId, collapsed: true });
+            if (block.noteType) continue;
+            addHost(block.blockId, parent ?? { startOffset: offset, endOffset: offset, segmentId, collapsed: true });
         }
     }
     return hosts;
@@ -445,6 +474,7 @@ export class DocReviewService extends RxDisposable {
         const drawingId = getDrawingTextId(snapshot, range.segmentId ?? '');
         if (!drawingId) return range;
         const pending = new Set([drawingId]);
+        let fallback: ITextRangeParam | undefined;
         // A child can be anchored in a group or another text box. Visit each
         // ancestor at most once, even when imported ownership links form a cycle.
         for (const id of pending) {
@@ -457,10 +487,12 @@ export class DocReviewService extends RxDisposable {
             if (group) pending.add(group);
             const index = this._getReviewIndex(document);
             if (!index.drawingHosts) index.drawingHosts = getReviewDrawingHosts(snapshot, index.changes);
-            const host = index.drawingHosts.get(id);
-            if (typeof host === 'string') pending.add(host);
-            else if (host) return host;
+            for (const host of index.drawingHosts.get(id) ?? []) {
+                if (typeof host === 'string') pending.add(host);
+                else fallback ??= host;
+            }
         }
+        return fallback;
     }
 
     getCardRevisionIds(document: DocumentDataModel, primaryId: string): readonly string[] {
@@ -983,6 +1015,10 @@ export function buildDocumentReviewActions(
     const decided = archived && (archived.segmentId ?? '') === segmentId;
     if (!pending && !decided) throw new Error('Unknown document revision.');
     if (submission.kind === 'reply') return buildReviewReply(snapshot, submission);
+    if (submission.groupOnly !== undefined &&
+        (submission.groupOnly !== true || submission.decision !== 'accept' || !submission.groupRevisionIds)) {
+        throw new Error('Invalid review group scope.');
+    }
     if (!pending && archived) {
         return replayArchivedDecision(review!, body, segmentId, submission, archived);
     }
@@ -1557,10 +1593,6 @@ export function validateDocumentReviewSubmission(
     } else {
         if (submission.kind !== 'reply' && submission.kind !== 'decision') throw new Error('Unknown review operation.');
         if (submission.kind === 'decision' && !['accept', 'reject'].includes(submission.decision)) throw new Error('Unknown decision.');
-        if (submission.kind === 'decision' && submission.groupOnly !== undefined &&
-            (submission.groupOnly !== true || submission.decision !== 'accept' || !submission.groupRevisionIds)) {
-            throw new Error('Invalid review group scope.');
-        }
         if (submission.kind === 'decision' && submission.preserveCommentAnchors !== undefined &&
             (submission.decision !== 'accept' || !Array.isArray(submission.preserveCommentAnchors) ||
                 !submission.preserveCommentAnchors.every((id) => typeof id === 'string'))) {

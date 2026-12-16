@@ -26,7 +26,7 @@ import { appendRevisionUpdates, captureDocumentRevisionAnchors, revisionPosition
 import { TextX } from './text-x';
 import { getBodySliceForTextXAction } from './utils';
 
-function getMovedRange(body: IDocumentBody, revision?: IDocumentRevision) {
+export function getDocumentMoveRange(body: IDocumentBody, revision?: IDocumentRevision) {
     const range = revision?.moveRange;
     if (!range?.tableId) return range;
     const table = body.tables?.find((table) => table.tableId === range.tableId);
@@ -42,9 +42,9 @@ export function buildScopedMoveDecision(body: IDocumentBody, ids: readonly strin
     const revisions = body.revisions!;
     const endpoints = ids.map((id) => revisions[id]);
     const oldEndpoint = endpoints.find((r) => r.kind === 'delete' && r.moveRange);
-    const source = getMovedRange(body, oldEndpoint);
+    const source = getDocumentMoveRange(body, oldEndpoint);
     const sourceOrder = oldEndpoint?.kind === 'delete' ? oldEndpoint.order ?? oldEndpoint.source?.order ?? 0 : 0;
-    const target = getMovedRange(body, endpoints.find((r) => r.kind === 'insert' && r.moveRange));
+    const target = getDocumentMoveRange(body, endpoints.find((r) => r.kind === 'insert' && r.moveRange));
     if (!source && !target) return;
     if (!source || !target || (source.start < target.end && target.start < source.end)) throw new Error('Invalid paired move ranges.');
     const reject = decision === 'reject';

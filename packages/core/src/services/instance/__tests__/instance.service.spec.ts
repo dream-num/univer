@@ -15,7 +15,7 @@
  */
 
 import { BehaviorSubject } from 'rxjs';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Nullable } from '../../../shared/types';
 import type { IWorkbookData } from '../../../sheets/typedef';
 import type { IDocumentData } from '../../../types/interfaces/i-document-data';
@@ -263,5 +263,264 @@ describe('UniverInstanceService', () => {
 
         expect(currentIds).toEqual([workbook.getUnitId()]);
         expect(focusedIds).toEqual([null, workbook.getUnitId()]);
+    });
+
+    it('should emit unitDisposed$, dispose every registered unit, and complete unitDisposed$ on service dispose', () => {
+        const explicitlyDisposed = service.createUnit<Partial<IWorkbookData>, Workbook>(
+            UniverInstanceType.UNIVER_SHEET,
+            createWorkbookData('sheet-already-disposed')
+        );
+        const firstWorkbook = service.createUnit<Partial<IWorkbookData>, Workbook>(
+            UniverInstanceType.UNIVER_SHEET,
+            createWorkbookData('sheet-1')
+        );
+        const secondWorkbook = service.createUnit<Partial<IWorkbookData>, Workbook>(
+            UniverInstanceType.UNIVER_SHEET,
+            createWorkbookData('sheet-2')
+        );
+        const backgroundDoc = service.createUnit<Partial<IDocumentData>, DocumentDataModel>(
+            UniverInstanceType.UNIVER_DOC,
+            createDocData('background-doc'),
+            { makeCurrent: false }
+        );
+
+        const explicitDisposeSpy = vi.spyOn(explicitlyDisposed, 'dispose');
+        const firstDisposeSpy = vi.spyOn(firstWorkbook, 'dispose');
+        const secondDisposeSpy = vi.spyOn(secondWorkbook, 'dispose');
+        const backgroundDisposeSpy = vi.spyOn(backgroundDoc, 'dispose');
+
+        const disposeCallCounts = new Map<string, () => number>([
+            ['sheet-already-disposed', () => explicitDisposeSpy.mock.calls.length],
+            ['sheet-1', () => firstDisposeSpy.mock.calls.length],
+            ['sheet-2', () => secondDisposeSpy.mock.calls.length],
+            ['background-doc', () => backgroundDisposeSpy.mock.calls.length],
+        ]);
+
+        const allDisposed: string[] = [];
+        const sheetDisposed: string[] = [];
+        const disposeCallCountsDuringEvent: Record<string, number> = {};
+        const observedRegistryEmptyDuringDispose: Record<string, boolean> = {};
+        let backgroundCreateOptionsDuringEvent: ReturnType<UniverInstanceService['getUnitCreateOptions']> = null;
+        let unitDisposedCompleted = false;
+        let sheetDisposedCompleted = false;
+        let inServiceDispose = false;
+
+        service.unitDisposed$.subscribe({
+            next: (unit) => {
+                const unitId = unit.getUnitId();
+                allDisposed.push(unitId);
+                disposeCallCountsDuringEvent[unitId] = disposeCallCounts.get(unitId)?.() ?? -1;
+                if (inServiceDispose) {
+                    observedRegistryEmptyDuringDispose[unitId] =
+                        service.getUnit(unitId) == null
+                        && service.getCurrentUnitOfType(unit.type) == null
+                        && service.getAllUnitsForType(unit.type).length === 0;
+                }
+                if (unitId === 'background-doc') {
+                    backgroundCreateOptionsDuringEvent = service.getUnitCreateOptions(unitId);
+                }
+            },
+            complete: () => {
+                unitDisposedCompleted = true;
+            },
+        });
+
+        service.getTypeOfUnitDisposed$<Workbook>(UniverInstanceType.UNIVER_SHEET).subscribe({
+            next: (unit) => {
+                sheetDisposed.push(unit.getUnitId());
+            },
+            complete: () => {
+                sheetDisposedCompleted = true;
+            },
+        });
+
+        expect(service.disposeUnit('sheet-already-disposed')).toBe(true);
+        expect(explicitDisposeSpy).toHaveBeenCalledTimes(1);
+        expect(service.getCurrentUnitOfType<Workbook>(UniverInstanceType.UNIVER_SHEET)).toBe(secondWorkbook);
+        expect(service.getCurrentUnitOfType<DocumentDataModel>(UniverInstanceType.UNIVER_DOC)).toBeUndefined();
+
+        inServiceDispose = true;
+        service.dispose();
+        service.dispose();
+
+        expect(firstDisposeSpy).toHaveBeenCalledTimes(1);
+        expect(secondDisposeSpy).toHaveBeenCalledTimes(1);
+        expect(backgroundDisposeSpy).toHaveBeenCalledTimes(1);
+        expect(explicitDisposeSpy).toHaveBeenCalledTimes(1);
+
+        expect(allDisposed).toEqual(['sheet-already-disposed', 'sheet-1', 'sheet-2', 'background-doc']);
+        expect(sheetDisposed).toEqual(['sheet-already-disposed', 'sheet-1', 'sheet-2']);
+        expect(disposeCallCountsDuringEvent).toEqual({
+            'sheet-already-disposed': 0,
+            'sheet-1': 0,
+            'sheet-2': 0,
+            'background-doc': 0,
+        });
+        expect(observedRegistryEmptyDuringDispose).toEqual({
+            'sheet-1': true,
+            'sheet-2': true,
+            'background-doc': true,
+        });
+        expect(backgroundCreateOptionsDuringEvent).toEqual({ makeCurrent: false });
+        expect(service.getUnitCreateOptions('background-doc')).toBeNull();
+        expect(service.getAllUnitsForType(UniverInstanceType.UNIVER_SHEET)).toEqual([]);
+        expect(service.getAllUnitsForType(UniverInstanceType.UNIVER_DOC)).toEqual([]);
+        expect(unitDisposedCompleted).toBe(true);
+        expect(sheetDisposedCompleted).toBe(true);
+    });
+
+    it('should ignore re-entrant disposeUnit calls from unitDisposed$ listeners during service dispose', () => {
+        const firstWorkbook = service.createUnit<Partial<IWorkbookData>, Workbook>(
+            UniverInstanceType.UNIVER_SHEET,
+            createWorkbookData('reentrant-sheet-1')
+        );
+        const secondWorkbook = service.createUnit<Partial<IWorkbookData>, Workbook>(
+            UniverInstanceType.UNIVER_SHEET,
+            createWorkbookData('reentrant-sheet-2')
+        );
+
+        const firstDisposeSpy = vi.spyOn(firstWorkbook, 'dispose');
+        const secondDisposeSpy = vi.spyOn(secondWorkbook, 'dispose');
+        const disposedIds: string[] = [];
+
+        service.unitDisposed$.subscribe((unit) => {
+            disposedIds.push(unit.getUnitId());
+            expect(service.disposeUnit(unit.getUnitId())).toBe(false);
+            expect(service.disposeUnit('reentrant-sheet-2')).toBe(false);
+        });
+
+        service.dispose();
+
+        expect(disposedIds).toEqual(['reentrant-sheet-1', 'reentrant-sheet-2']);
+        expect(firstDisposeSpy).toHaveBeenCalledTimes(1);
+        expect(secondDisposeSpy).toHaveBeenCalledTimes(1);
+    });
+
+    it('should reject unit creation and registration once disposal begins', () => {
+        service.createUnit<Partial<IWorkbookData>, Workbook>(
+            UniverInstanceType.UNIVER_SHEET,
+            createWorkbookData('teardown-sheet')
+        );
+        const lateWorkbook = new Workbook(createWorkbookData('late-sheet'), logService);
+        let listenerRan = false;
+
+        try {
+            service.unitDisposed$.subscribe(() => {
+                listenerRan = true;
+                expect(() => service.createUnit<Partial<IWorkbookData>, Workbook>(
+                    UniverInstanceType.UNIVER_SHEET,
+                    createWorkbookData('created-during-dispose')
+                )).toThrow(/disposed/);
+                expect(() => service.__addUnit(lateWorkbook)).toThrow(/disposed/);
+            });
+
+            service.dispose();
+
+            expect(listenerRan).toBe(true);
+            expect(() => service.createUnit<Partial<IWorkbookData>, Workbook>(
+                UniverInstanceType.UNIVER_SHEET,
+                createWorkbookData('created-after-dispose')
+            )).toThrow(/disposed/);
+            expect(() => service.__addUnit(lateWorkbook)).toThrow(/disposed/);
+            expect(service.getAllUnitsForType(UniverInstanceType.UNIVER_SHEET)).toEqual([]);
+            expect(service.getCurrentUnitOfType(UniverInstanceType.UNIVER_SHEET)).toBeUndefined();
+            expect(service.getUnit('created-during-dispose')).toBeUndefined();
+            expect(service.getUnit('late-sheet')).toBeUndefined();
+        } finally {
+            lateWorkbook.dispose();
+        }
+    });
+
+    it('should continue disposing remaining units and rethrow when a unit disposer throws', () => {
+        const firstWorkbook = service.createUnit<Partial<IWorkbookData>, Workbook>(
+            UniverInstanceType.UNIVER_SHEET,
+            createWorkbookData('throw-sheet-1')
+        );
+        const secondWorkbook = service.createUnit<Partial<IWorkbookData>, Workbook>(
+            UniverInstanceType.UNIVER_SHEET,
+            createWorkbookData('throw-sheet-2')
+        );
+        const backgroundDoc = service.createUnit<Partial<IDocumentData>, DocumentDataModel>(
+            UniverInstanceType.UNIVER_DOC,
+            createDocData('throw-background-doc'),
+            { makeCurrent: false }
+        );
+
+        const firstError = new Error('first dispose failed');
+        const firstDisposeSpy = vi.spyOn(firstWorkbook, 'dispose').mockImplementationOnce(() => {
+            throw firstError;
+        });
+        const secondDisposeSpy = vi.spyOn(secondWorkbook, 'dispose');
+        const backgroundDisposeSpy = vi.spyOn(backgroundDoc, 'dispose');
+        const disposedIds: string[] = [];
+        let unitDisposedCompleted = false;
+
+        service.unitDisposed$.subscribe({
+            next: (unit) => {
+                disposedIds.push(unit.getUnitId());
+            },
+            complete: () => {
+                unitDisposedCompleted = true;
+            },
+        });
+
+        expect(() => service.dispose()).toThrow(firstError);
+        expect(disposedIds).toEqual(['throw-sheet-1', 'throw-sheet-2', 'throw-background-doc']);
+        expect(firstDisposeSpy).toHaveBeenCalledTimes(1);
+        expect(secondDisposeSpy).toHaveBeenCalledTimes(1);
+        expect(backgroundDisposeSpy).toHaveBeenCalledTimes(1);
+        expect(unitDisposedCompleted).toBe(true);
+        expect(service.getUnitCreateOptions('throw-background-doc')).toBeNull();
+        expect(service.getAllUnitsForType(UniverInstanceType.UNIVER_SHEET)).toEqual([]);
+        expect(service.getAllUnitsForType(UniverInstanceType.UNIVER_DOC)).toEqual([]);
+    });
+
+    it('should aggregate errors when multiple unit disposers throw during service dispose', () => {
+        const firstWorkbook = service.createUnit<Partial<IWorkbookData>, Workbook>(
+            UniverInstanceType.UNIVER_SHEET,
+            createWorkbookData('multi-throw-sheet-1')
+        );
+        const secondWorkbook = service.createUnit<Partial<IWorkbookData>, Workbook>(
+            UniverInstanceType.UNIVER_SHEET,
+            createWorkbookData('multi-throw-sheet-2')
+        );
+        const thirdWorkbook = service.createUnit<Partial<IWorkbookData>, Workbook>(
+            UniverInstanceType.UNIVER_SHEET,
+            createWorkbookData('multi-throw-sheet-3')
+        );
+
+        const firstError = new Error('first dispose failed');
+        const thirdError = new Error('third dispose failed');
+        vi.spyOn(firstWorkbook, 'dispose').mockImplementationOnce(() => {
+            throw firstError;
+        });
+        const secondDisposeSpy = vi.spyOn(secondWorkbook, 'dispose');
+        vi.spyOn(thirdWorkbook, 'dispose').mockImplementationOnce(() => {
+            throw thirdError;
+        });
+
+        const disposedIds: string[] = [];
+        let unitDisposedCompleted = false;
+        service.unitDisposed$.subscribe({
+            next: (unit) => {
+                disposedIds.push(unit.getUnitId());
+            },
+            complete: () => {
+                unitDisposedCompleted = true;
+            },
+        });
+
+        let caughtError: unknown;
+        try {
+            service.dispose();
+        } catch (error) {
+            caughtError = error;
+        }
+
+        expect(caughtError).toBeInstanceOf(AggregateError);
+        expect((caughtError as AggregateError).errors).toEqual([firstError, thirdError]);
+        expect(disposedIds).toEqual(['multi-throw-sheet-1', 'multi-throw-sheet-2', 'multi-throw-sheet-3']);
+        expect(secondDisposeSpy).toHaveBeenCalledTimes(1);
+        expect(unitDisposedCompleted).toBe(true);
     });
 });

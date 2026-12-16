@@ -244,6 +244,7 @@ export class DocumentLayoutSession extends Disposable {
     private _paginatedResult?: IPaginatedBaseline;
     private readonly _stablePageDigests = new WeakMap<IDocumentSkeletonPage, IPaginatedPageDigest>();
     private readonly _deliveredPageRevisions = new Map<number, number>();
+    private _deliveredPaginatedPageCount = 0;
     private _reconcilePaginatedPrefix = false;
     private _protectedPageRange?: IDocumentLayoutPageRange;
 
@@ -274,7 +275,8 @@ export class DocumentLayoutSession extends Disposable {
         const effectiveReason: DocumentLayoutReason = progress?.reason ?? reason;
         this._configureStartedMode(mode, effectiveReason, previous);
 
-        const initialPageCount = mode === 'paginated' ? (progress?.publishedPageCount ?? 0) : 0;
+        const initialPageCount = this._getInitialPaginatedPageCount(mode, progress);
+        this._deliveredPaginatedPageCount = initialPageCount;
         this._publicationTask = {
             generation,
             mode,
@@ -492,17 +494,7 @@ export class DocumentLayoutSession extends Disposable {
         if (progress == null || progress.generation !== task.generation) {
             return null;
         }
-        return {
-            ...progress,
-            publicationRevision: task.lastPublicationRevision,
-            publishedPageCount: task.mode === 'paginated'
-                ? task.nextPageIndex
-                : task.queryablePageCount,
-            complete: false,
-            didPublish: false,
-            didPublishAnchor: false,
-            anchorReady: task.hasUncollectedAnchor ? false : progress.anchorReady,
-        };
+        return this._formatSessionProgress(task, progress);
     }
 
     static hydratePage(
@@ -522,6 +514,7 @@ export class DocumentLayoutSession extends Disposable {
         this._acknowledgedPaginatedLayout = undefined;
         this._paginatedEditBase = undefined;
         this._paginatedResult = undefined;
+        this._deliveredPaginatedPageCount = 0;
         this._skeleton.dispose();
         super.dispose();
     }
@@ -530,10 +523,16 @@ export class DocumentLayoutSession extends Disposable {
      * Serializes the next bounded publication for the active `generation` from
      * progress accumulated by {@link advance}.
      *
-     * Omitted `limits` fields default to `4` pages. Invalid `limits` throw a
-     * `RangeError` before mutating delivery state so callers can retry the same
-     * `generation`. Stale, cancelled, or already-completed generations return
-     * `publication: null` with `cancelled: true` and `complete: false`.
+     * Passing a `limits` object (including `{}`) enforces its resolved quotas
+     * (each omitted field defaults to `4` pages) on every paginated batch,
+     * including edit anchors. Omitting `limits` uses the default `4`-page quota
+     * for ordinary and tail batches while preserving the foreground edit-anchor
+     * boundary (non-final anchor packets are unbounded; completed anchor packets
+     * stop at the anchor page before draining the tail in `4`-page batches).
+     * Invalid `limits` throw a `RangeError` before mutating delivery state so
+     * callers can retry the same `generation`. Stale, cancelled, or
+     * already-completed generations return `publication: null` with
+     * `cancelled: true` and `complete: false`.
      *
      * When a completed layout exceeds `limits`, the first call returns
      * `progress.complete === false`; continue calling {@link publishBacklog}
@@ -658,14 +657,48 @@ export class DocumentLayoutSession extends Disposable {
         return skeletonData;
     }
 
+    private _getInitialPaginatedPageCount(
+        mode: DocumentLayoutMode,
+        progress: Nullable<IDocumentLayoutProgress>
+    ): number {
+        if (mode !== 'paginated') {
+            return 0;
+        }
+        const engineInitialPageCount = progress?.publishedPageCount ?? 0;
+        let deliveredLimit = this._deliveredPaginatedPageCount;
+        if (this._reconcilePaginatedPrefix) {
+            if (this._acknowledgedPaginatedLayout != null) {
+                deliveredLimit = Math.min(deliveredLimit, this._acknowledgedPaginatedLayout.pages.length);
+            } else if (this._completedPaginatedLayout != null) {
+                deliveredLimit = 0;
+            }
+        }
+        return Math.min(engineInitialPageCount, deliveredLimit);
+    }
+
+    private _formatSessionProgress(
+        task: IPublicationTask,
+        progress: IDocumentLayoutProgress
+    ): IDocumentLayoutProgress {
+        return {
+            ...progress,
+            publicationRevision: task.lastPublicationRevision,
+            publishedPageCount: task.mode === 'paginated'
+                ? task.nextPageIndex
+                : task.queryablePageCount,
+            complete: false,
+            didPublish: false,
+            didPublishAnchor: false,
+            anchorReady: task.hasUncollectedAnchor ? false : progress.anchorReady,
+        };
+    }
+
     private _getQueryablePageCount(pages: IDocumentSkeletonPage[]): number {
         const task = this._publicationTask;
         if (task == null) {
             return 0;
         }
-        return task.mode === 'paginated'
-            ? Math.min(pages.length, task.queryablePageCount)
-            : pages.length;
+        return Math.min(pages.length, task.queryablePageCount);
     }
 
     private _getAvailablePaginatedPageCount(
@@ -674,6 +707,9 @@ export class DocumentLayoutSession extends Disposable {
     ): number {
         if (progress?.complete) {
             return progress.publishedPageCount;
+        }
+        if (task.reason === 'edit' && task.priorityAnchor != null && !task.didDeliverAnchor && !task.hasUncollectedAnchor) {
+            return task.nextPageIndex;
         }
         return Math.max(progress?.publishedPageCount ?? 0, this._skeleton.getPaginatedBatchEnd(task.generation));
     }
@@ -708,7 +744,9 @@ export class DocumentLayoutSession extends Disposable {
         task.hasUncollectedAnchor = false;
         task.didDeliverAnchor = false;
         task.pendingAnchorPageIndex = null;
-        if (task.mode === 'continuous') {
+        if (task.mode === 'paginated') {
+            this._deliveredPaginatedPageCount = 0;
+        } else {
             this._continuousInvalidatedOffset = 0;
         }
         this._publishReferenceLayout = true;
@@ -726,6 +764,11 @@ export class DocumentLayoutSession extends Disposable {
         }
         if (nextRevision > task.paginationRevision) {
             this._resetTaskForPaginationRevision(task, nextRevision);
+        }
+        if (task.mode === 'paginated' && progress.complete) {
+            // The engine advanced its complete baseline before all batches were delivered.
+            // Clear the completed-delivery marker until this generation finishes draining.
+            this._completedPaginatedLayout = undefined;
         }
         task.latestProgress = { ...progress };
         if (progress.didPublish) {
@@ -803,11 +846,7 @@ export class DocumentLayoutSession extends Disposable {
     ): IDocumentLayoutStepResult {
         if (!task.hasUncollectedPublish) {
             return {
-                progress: {
-                    ...baseProgress,
-                    didPublish: false,
-                    didPublishAnchor: false,
-                },
+                progress: this._formatSessionProgress(task, baseProgress),
                 publication: null,
             };
         }
@@ -882,11 +921,7 @@ export class DocumentLayoutSession extends Disposable {
         const availablePageCount = this._getAvailablePaginatedPageCount(task, progress);
         if (!progress.complete && !task.hasUncollectedAnchor && availablePageCount <= task.nextPageIndex) {
             return {
-                progress: {
-                    ...progress,
-                    didPublish: false,
-                    didPublishAnchor: false,
-                },
+                progress: this._formatSessionProgress(task, progress),
                 publication: null,
             };
         }
@@ -918,11 +953,7 @@ export class DocumentLayoutSession extends Disposable {
                 : Math.min(progress.publishedPageCount, batchEnd);
             if (!progress.complete && !task.hasUncollectedAnchor && targetEndPageIndex <= task.nextPageIndex) {
                 return {
-                    progress: {
-                        ...progress,
-                        didPublish: false,
-                        didPublishAnchor: false,
-                    },
+                    progress: this._formatSessionProgress(task, progress),
                     publication: null,
                 };
             }
@@ -932,6 +963,7 @@ export class DocumentLayoutSession extends Disposable {
             // A cancelled or dropped generation can leave Main displaying an older prefix.
             // Reset only the replay cursor; already-delivered pages stay queryable in this revision.
             task.nextPageIndex = 0;
+            this._deliveredPaginatedPageCount = 0;
             this._reconcilePaginatedPrefix = false;
         }
 
@@ -1174,6 +1206,7 @@ export class DocumentLayoutSession extends Disposable {
         task.lastPublicationRevision = publicationRevision;
         task.nextPageIndex = endPageIndex;
         task.queryablePageCount = Math.max(task.queryablePageCount, endPageIndex);
+        this._deliveredPaginatedPageCount = Math.max(this._deliveredPaginatedPageCount, endPageIndex);
         task.hasUncollectedPublish = false;
         if (didPublishAnchor) {
             task.didDeliverAnchor = true;

@@ -19,17 +19,27 @@ import {
     createDocumentModelWithStyle,
     CustomRangeType,
     DataStreamTreeTokenType,
+    DocumentDataModel,
     DocumentFlavor,
     DrawingTypeEnum,
     Injector,
+    JSONX,
+    LocaleService,
     LocaleType,
     ObjectRelativeFromH,
     ObjectRelativeFromV,
     PositionedObjectLayoutType,
     PresetListType,
     SpacingRule,
+    TextX,
+    TextXActionType,
 } from '@univerjs/core';
-import { getDocsCustomBlockRenderViewport, registerDocumentReferenceLayoutResolver } from '@univerjs/engine-render';
+import {
+    DocumentSkeleton,
+    DocumentViewModel,
+    getDocsCustomBlockRenderViewport,
+    registerDocumentReferenceLayoutResolver,
+} from '@univerjs/engine-render';
 import { createHash } from 'node:crypto';
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import type { IDocLayoutStepResult } from '../../common/doc-layout-executor';
@@ -723,5 +733,163 @@ describe('DocsLayoutWorkerRuntime paginated scheduling', () => {
         expect(current.progress.complete).toBe(true);
         expect(current.progress.pageCount).toBe(pageCount);
         expect((await runtime.getLayoutPage({ ...MOUNT, pageIndex: pageCount - 1 })).page?.pageIndex).toBe(pageCount - 1);
+    });
+
+    it('delivers missing prefix pages to Main when a second Worker edit interrupts a bounded anchor batch', async () => {
+        const pageCount = 96;
+        const { runtime, content } = await createWorkerSession({ pageCount });
+        const mainInjector = new Injector([[LocaleService]]);
+        const localeService = mainInjector.get(LocaleService);
+        localeService.load({ [LocaleType.EN_US]: {} });
+        localeService.setLocale(LocaleType.EN_US);
+        localeService.setDirection('ltr');
+
+        const baseModel = createDocumentModelWithStyle(content, {});
+        baseModel.updateDocumentStyle({
+            documentFlavor: DocumentFlavor.TRADITIONAL,
+            autoHyphenation: BooleanNumber.FALSE,
+            pageSize: { width: 240, height: 180 },
+            marginTop: 8,
+            marginBottom: 8,
+        });
+        const baseSnap = structuredClone(baseModel.getSnapshot());
+        baseSnap.id = MOUNT.unitId;
+        baseSnap.body!.paragraphs = Array.from({ length: pageCount }, (_, i) => {
+            const label = `Page ${i}`;
+            return {
+                startIndex: content.indexOf(label) + label.length,
+                paragraphId: `p-${i}`,
+                paragraphStyle: i > 0 ? { pageBreakBefore: BooleanNumber.TRUE } : {},
+            };
+        });
+        baseModel.dispose();
+
+        const mainModel = new DocumentDataModel(baseSnap);
+        const mainSkeleton = DocumentSkeleton.create(new DocumentViewModel(mainModel), localeService);
+        onTestFinished(() => {
+            mainSkeleton.dispose();
+            mainModel.dispose();
+            mainInjector.dispose();
+        });
+
+        const buildInsertActions = (index: number, ch: string) => {
+            const textX = new TextX();
+            if (index > 0) {
+                textX.push({ t: TextXActionType.RETAIN, len: index });
+            }
+            textX.push({ t: TextXActionType.INSERT, len: ch.length, body: { dataStream: ch } });
+            return JSONX.getInstance().editOp(textX.serialize(), ['body']);
+        };
+
+        const viewport = { startPageIndex: 76, endPageIndex: 80 };
+        const p80 = mainModel.getBody()!.dataStream.indexOf('Page 80');
+        const edit1Actions = buildInsertActions(p80, 'A');
+        mainModel.apply(edit1Actions);
+        mainSkeleton.beginExternalLayout({ reason: 'edit' });
+
+        const started1 = await runtime.startLayout({
+            ...MOUNT,
+            baseRevision: 0,
+            modelRevision: 1,
+            metricsRevision: 0,
+            reason: 'edit',
+            anchor: p80,
+            priorityAnchor: p80,
+            invalidation: { oldStart: p80, oldEnd: p80, newEnd: p80 + 1 },
+            budgetMs: 0,
+            materializedPageRange: viewport,
+            mutations: [{ baseRevision: 0, modelRevision: 1, actions: edit1Actions }],
+        });
+        if (started1.status !== DocLayoutSessionStatus.ACCEPTED) {
+            throw new Error('Expected Worker to accept first edit.');
+        }
+
+        let firstPacket = started1.step;
+        for (let i = 0; i < 200 && firstPacket.publication == null; i++) {
+            firstPacket = await runtime.stepLayout({
+                ...MOUNT,
+                generation: firstPacket.progress.generation,
+                budgetMs: 128,
+                materializedPageRange: viewport,
+                publicationLimits: LIMITS,
+            });
+        }
+        expect(firstPacket.publication?.kind).toBe('page');
+        expect(firstPacket.progress).toMatchObject({
+            publishedPageCount: 64,
+            didPublishAnchor: false,
+            complete: false,
+        });
+        mainSkeleton.applyLayoutPublication(structuredClone(firstPacket.publication!), firstPacket.progress, viewport);
+        expect(mainSkeleton.getSkeletonData()!.pages).toHaveLength(64);
+
+        // Start a second edit on page 70 via Worker mutations before Edit 1 drains.
+        const p70 = mainModel.getBody()!.dataStream.indexOf('Page 70');
+        const edit2Actions = buildInsertActions(p70, 'B');
+        mainModel.apply(edit2Actions);
+        mainSkeleton.getViewModel().reset(mainModel);
+        mainSkeleton.beginExternalLayout({ reason: 'edit' });
+
+        const started2 = await runtime.startLayout({
+            ...MOUNT,
+            baseRevision: 1,
+            modelRevision: 2,
+            metricsRevision: 0,
+            reason: 'edit',
+            anchor: p70,
+            priorityAnchor: p70,
+            invalidation: { oldStart: p70, oldEnd: p70, newEnd: p70 + 1 },
+            budgetMs: 128,
+            materializedPageRange: viewport,
+            mutations: [{ baseRevision: 1, modelRevision: 2, actions: edit2Actions }],
+        });
+        if (started2.status !== DocLayoutSessionStatus.ACCEPTED) {
+            throw new Error('Expected Worker to accept second edit.');
+        }
+
+        let secondPacket = started2.step;
+        for (let i = 0; i < 200 && secondPacket.publication == null; i++) {
+            secondPacket = await runtime.stepLayout({
+                ...MOUNT,
+                generation: secondPacket.progress.generation,
+                budgetMs: 128,
+                materializedPageRange: viewport,
+            });
+        }
+        expect(secondPacket.publication?.kind).toBe('page');
+        if (secondPacket.publication?.kind === 'page') {
+            expect(secondPacket.publication.pages.map(({ pageIndex }) => pageIndex)).toEqual([64, 65, 66, 67, 68, 69, 70]);
+        }
+        expect(() =>
+            mainSkeleton.applyLayoutPublication(structuredClone(secondPacket.publication!), secondPacket.progress, viewport)
+        ).not.toThrow();
+
+        let current = secondPacket;
+        for (let i = 0; i < 200 && !current.progress.complete; i++) {
+            current = await runtime.stepLayout({
+                ...MOUNT,
+                generation: current.progress.generation,
+                budgetMs: 128,
+                materializedPageRange: viewport,
+                publicationLimits: LIMITS,
+            });
+            if (current.publication != null) {
+                mainSkeleton.applyLayoutPublication(structuredClone(current.publication), current.progress, viewport);
+            }
+        }
+        expect(current.progress.complete).toBe(true);
+        expect(mainSkeleton.getSkeletonData()!.pages).toHaveLength(pageCount);
+        expect(mainSkeleton.getSkeletonData()!.pages.every((page) => page != null)).toBe(true);
+
+        const expectedModel = new DocumentDataModel(structuredClone(mainModel.getSnapshot()));
+        const expectedSkeleton = DocumentSkeleton.create(new DocumentViewModel(expectedModel), localeService);
+        onTestFinished(() => {
+            expectedSkeleton.dispose();
+            expectedModel.dispose();
+        });
+        expectedSkeleton.calculate();
+        expect(mainSkeleton.getSkeletonData()!.pages.map(({ st, ed, pageNumber }) => ({ st, ed, pageNumber }))).toEqual(
+            expectedSkeleton.getSkeletonData()!.pages.map(({ st, ed, pageNumber }) => ({ st, ed, pageNumber }))
+        );
     });
 });

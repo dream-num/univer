@@ -38,7 +38,11 @@ import {
     setDocsCustomBlockRenderViewportProvider,
 } from '@univerjs/engine-render';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { IDocLayoutExecutor, IDocLayoutMountIdentity, IDocLayoutStartResult } from '../../common/doc-layout-executor';
+import type {
+    IDocLayoutExecutor,
+    IDocLayoutMountIdentity,
+    IDocLayoutStartResult,
+} from '../../common/doc-layout-executor';
 import { RichTextEditingMutation } from '../../commands/mutations/core-editing.mutation';
 import {
     DocLayoutExecutorState,

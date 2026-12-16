@@ -29,7 +29,14 @@ import {
     toDisposable,
     UniverInstanceType,
 } from '@univerjs/core';
-import { DeleteLeftCommand, DeleteRightCommand, DocSelectionRenderService, EnterCommand, IEditorService } from '@univerjs/docs-ui';
+import {
+    DeleteLeftCommand,
+    DeleteRightCommand,
+    DocSelectAllCommand,
+    DocSelectionRenderService,
+    EnterCommand,
+    IEditorService,
+} from '@univerjs/docs-ui';
 import { getCurrentTypeOfRenderer, IRenderManagerService } from '@univerjs/engine-render';
 import {
     SetBoldCommand,
@@ -48,6 +55,8 @@ import {
     IShortcutService,
     IUIPartsService,
     KeyCode,
+    MetaKeys,
+    NativeTextEditorShortcutBehavior,
 } from '@univerjs/ui';
 import { DeleteRangeMoveLeftConfirmCommand } from '../../commands/commands/delete-range-move-left-confirm.command';
 import { DeleteRangeMoveUpConfirmCommand } from '../../commands/commands/delete-range-move-up-confirm.command';
@@ -412,6 +421,14 @@ export class SheetUIMobileController extends Disposable {
             },
             { id: DeleteLeftCommand.id, binding: KeyCode.BACKSPACE },
             { id: DeleteRightCommand.id, binding: KeyCode.DELETE },
+            {
+                // Mobile Docs UI registers no keyboard shortcuts. Without this, the browser selects the
+                // hidden input natively and the document selection stays collapsed, so typing appends.
+                id: DocSelectAllCommand.id,
+                binding: KeyCode.A | MetaKeys.CTRL_COMMAND,
+                nativeTextEditorBehavior: NativeTextEditorShortcutBehavior.OVERRIDE_NATIVE,
+                staticParameters: { segmentId: '', wholeDocument: true },
+            },
         ];
 
         shortcuts.forEach((shortcut) => this.disposeWithMe(this._shortcutService.registerShortcut({

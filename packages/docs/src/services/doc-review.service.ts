@@ -21,6 +21,7 @@ import type {
     IDocumentBody,
     IDocumentData,
     IDocumentDeleteRevision,
+    IDocumentInsertRevision,
     IDocumentReview,
     IDocumentReviewDiagnostic,
     IDocumentReviewFilter,
@@ -225,13 +226,21 @@ function visitRevisionResources(
 export function getDocumentReviewContentIndex(body: IDocumentBody) {
     const moves = new Map<string, string[]>();
     for (const [id, revision] of Object.entries(body.revisions ?? {})) {
-        if (!revision.moveId) continue;
+        if (!revision.moveId) {
+            continue;
+        }
         const members = moves.get(revision.moveId);
-        if (members) members.push(id);
-        else moves.set(revision.moveId, [id]);
+        if (members) {
+            members.push(id);
+        } else {
+            moves.set(revision.moveId, [id]);
+        }
     }
-    for (const members of moves.values()) members.sort();
-    return { nested: getDocumentNestedInsertionContent(body), moves };
+    for (const members of moves.values()) {
+        members.sort();
+    }
+    const moveContent = new Map<string, { snapshot?: Pick<IDocumentData, 'notes' | 'drawings'>; content: string }>();
+    return { nested: getDocumentNestedInsertionContent(body), moves, moveContent };
 }
 
 export function getDocumentReviewCardContent(
@@ -243,16 +252,37 @@ export function getDocumentReviewCardContent(
     // Either card decides the entire move. Capture the same rich content and
     // resources for both ends, including moves without explicit Word ranges.
     const moveId = ids.length === 1 && body.revisions![ids[0]].moveId;
-    const story = moveId ? index ?? getDocumentReviewContentIndex(body) : index;
-    const members = moveId ? story?.moves.get(moveId) ?? ids : ids;
+    if (!moveId) {
+        return captureReviewContent(body, ids, index, snapshot);
+    }
+    const story = index ?? getDocumentReviewContentIndex(body);
+    const cached = story.moveContent.get(moveId);
+    if (cached && cached.snapshot === snapshot) {
+        return cached.content;
+    }
+    const content = captureReviewContent(body, story.moves.get(moveId) ?? ids, story, snapshot);
+    story.moveContent.set(moveId, { snapshot, content });
+    return content;
+}
+
+function captureReviewContent(
+    body: IDocumentBody,
+    members: readonly string[],
+    story?: ReturnType<typeof getDocumentReviewContentIndex>,
+    snapshot?: Pick<IDocumentData, 'notes' | 'drawings'>
+): string {
     const captured = story?.nested ?? (members.some((id) => 'spans' in body.revisions![id]) ? getDocumentNestedInsertionContent(body) : undefined);
     const references: IDocumentRevisionContentPart[] = [];
     const parts = members.map((id) => {
         const revision = body.revisions![id];
         const content = getDocumentRevisionContent(body, revision, captured);
-        if (!revision.moveId) return content;
+        if (!revision.moveId) {
+            return content;
+        }
         const range = getDocumentMoveRange(body, revision);
-        if (range) references.push({ body, start: range.start, end: range.end });
+        if (range) {
+            references.push({ body, start: range.start, end: range.end });
+        }
         return serializeRevisionContent([
             id,
             revision.moveId,
@@ -261,19 +291,35 @@ export function getDocumentReviewCardContent(
         ]);
     });
     const content = parts.length === 1 ? parts[0] : JSON.stringify(parts);
-    if (!snapshot?.notes && !snapshot?.drawings) return content;
+    if (!snapshot?.notes && !snapshot?.drawings) {
+        return content;
+    }
+    collectReviewReferences(body, members, captured, references);
+    const resources = getReferencedStoryContent(snapshot, references);
+    return resources ? serializeRevisionContent([content, ...resources]) : content;
+}
 
+function collectReviewReferences(
+    body: IDocumentBody,
+    members: readonly string[],
+    captured: ReturnType<typeof getDocumentNestedInsertionContent> | undefined,
+    references: IDocumentRevisionContentPart[]
+): void {
     for (const id of members) {
         const revision = body.revisions![id];
         if ('fragment' in revision) {
             references.push({ body: revision.fragment, start: 0, end: revision.fragment.dataStream.length });
             continue;
         }
-        if (revision.kind === 'format') continue;
+        if (revision.kind === 'format') {
+            continue;
+        }
         // A peer deletion may hold all or only part of this insertion. Its other
         // references belong to different edits and must not invalidate this card.
         for (const part of captured?.get(revision) ?? []) {
-            if (part.deletionId) references.push(part);
+            if (part.deletionId) {
+                references.push(part);
+            }
         }
         if (body.customBlocks?.length || body.customRanges?.length) {
             for (const { start, end } of getRemovableInsertionSpans(body, revision)) {
@@ -281,8 +327,6 @@ export function getDocumentReviewCardContent(
             }
         }
     }
-    const resources = getReferencedStoryContent(snapshot, references);
-    return resources ? serializeRevisionContent([content, ...resources]) : content;
 }
 
 function getReferencedStoryContent(snapshot: Pick<IDocumentData, 'notes' | 'drawings'>, parts: IDocumentRevisionContentPart[]) {
@@ -806,64 +850,118 @@ export function assertDocumentCommentReplayOwner(document: DocumentDataModel, se
     });
 }
 
-/** Include surviving edits inside a moved word when returning it to its source. */
+/** Match in document order, including paragraph marks. Card order depends on which endpoint was clicked. */
 function bodyForRejectedMove(body: IDocumentBody, ids: readonly string[]): IDocumentBody {
-    if (ids.length !== 2) return body;
     const revisions = body.revisions!;
-    const from = ids.find((id) => revisions[id].kind === 'delete');
-    const to = ids.find((id) => revisions[id].kind === 'insert');
-    if (!from || !to) return body;
-    const source = revisions[from];
-    const target = revisions[to];
-    if (source.kind !== 'delete' || target.kind !== 'insert' || !target.spans.length ||
-        source.sourceSpans?.length || source.sourceFormats?.length) {
+    const members = new Set(ids);
+    const ordered = getDocumentTrackedChangeIds(body).filter((id) => members.has(id));
+    const sources = ordered.filter((id) => 'at' in revisions[id]);
+    const targets = ordered.filter((id) => 'spans' in revisions[id]);
+    if (ordered.length !== ids.length || sources.length !== targets.length) {
         return body;
+    }
+    const updated = { ...revisions };
+    const peers = Object.keys(revisions).filter((id) => !members.has(id)).sort();
+    for (const [i, from] of sources.entries()) {
+        const to = targets[i];
+        const source = revisions[from];
+        const target = revisions[to];
+        if (source.kind === 'deleteParagraphMark' && target.kind === 'insertParagraphMark') {
+            continue;
+        }
+        if (source.kind !== 'delete' || target.kind !== 'insert') {
+            return body;
+        }
+        const restored = restoreMovedText(body, source, target, peers);
+        if (restored) {
+            updated[from] = restored.source;
+            updated[to] = restored.target;
+        }
+    }
+    return { ...body, revisions: updated };
+}
+
+function isPlainMoveText(part: IDocumentBody): boolean {
+    return !/[\u0000-\u001F]/u.test(part.dataStream) &&
+        Object.entries(part).every(([key, v]) => key === 'dataStream' || key === 'textRuns' || v == null || (Array.isArray(v) && !v.length));
+}
+
+function restoreMovedText(
+    body: IDocumentBody,
+    source: IDocumentDeleteRevision,
+    target: IDocumentInsertRevision,
+    peers: readonly string[]
+) {
+    if (!target.spans.length ||
+        source.sourceSpans?.length || source.sourceFormats?.length || target.tableRow || target.tableCell ||
+        source.previousFieldCache || source.commentReferenceId) {
+        return;
     }
     const spans = target.spans;
     const start = spans[0].start;
     const end = spans[spans.length - 1].end;
+    // Only copy runs for plain text. Structures and independently owned changes
+    // retain their own restoration rules, including ownership inside edited gaps.
+    const live = getBodySliceForTextXAction(body, start, end, false);
+    const useLive = isPlainMoveText(source.fragment) && isPlainMoveText(live) && !peers.some((id) => {
+        const other = body.revisions![id];
+        return spans.some((span) => 'at' in other
+            ? span.start < other.at.offset && other.at.offset < span.end
+            : other.spans.some((s) => s.start < span.end && s.end > span.start));
+    });
     if (spans.length === 1) {
-        // Word returns the destination's current runs to the source when rejecting a named text move.
-        // Structural moves and fragments with independently owned changes use their own restoration rules.
-        if (target.tableRow || target.tableCell || source.previousFieldCache || source.commentReferenceId) return body;
-        if (Object.entries(revisions).some(([id, r]) => id !== from && id !== to &&
-            ('at' in r ? start < r.at.offset && r.at.offset < end : r.spans.some((s) => s.start < end && s.end > start)))) {
-            return body;
-        }
-        const fragment = getBodySliceForTextXAction(body, start, end, false);
-        const plain = (part: IDocumentBody) => !/[\u0000-\u001F]/u.test(part.dataStream) &&
-            Object.entries(part).every(([key, v]) => key === 'dataStream' || key === 'textRuns' || v == null || (Array.isArray(v) && !v.length));
-        if (!plain(source.fragment) || !plain(fragment)) return body;
-        return { ...body, revisions: { ...revisions, [from]: { ...source, fragment } } };
+        return useLive ? { source: { ...source, fragment: live }, target } : undefined;
     }
     const movedText = spans.map((s) => body.dataStream.slice(s.start, s.end)).join('');
-    if (movedText !== source.fragment.dataStream) return body;
+    if (movedText !== source.fragment.dataStream) {
+        return;
+    }
+    const gaps = collectMoveGaps(body, spans, peers);
+    if (!gaps) {
+        return;
+    }
+    const { edits, sourceSpans, sourceFormats } = gaps;
+    const fragment = useLive ? live : TextX.apply(Tools.deepClone(source.fragment), edits);
+    return {
+        source: {
+            ...source,
+            fragment,
+            ...(sourceSpans.length && { sourceSpans }),
+            ...(sourceFormats.length && { sourceFormats }),
+        },
+        target: { ...target, spans: [{ start, end }] },
+    };
+}
+
+function collectMoveGaps(body: IDocumentBody, spans: IDocumentInsertRevision['spans'], peers: readonly string[]) {
+    const start = spans[0].start;
     const sourceSpans: NonNullable<IDocumentDeleteRevision['sourceSpans']> = [];
     const sourceFormats: NonNullable<IDocumentDeleteRevision['sourceFormats']> = [];
     const edits: TextXAction[] = [];
-    // Clients can receive the same revisions in different orders. The decision is compared on the wire.
-    const orderedIds = Object.keys(revisions).sort();
     for (let i = 1; i < spans.length; i++) {
         const previous = spans[i - 1];
         const next = spans[i].start;
         const gap = getBodySliceForTextXAction(body, previous.end, next, false);
-        if (/[\u0000-\u001F]/u.test(gap.dataStream) || Object.entries(gap).some(([key, value]) =>
-            key !== 'textRuns' && key !== 'dataStream' && value != null && !(Array.isArray(value) && !value.length))) {
-            return body;
+        if (!isPlainMoveText(gap)) {
+            return;
         }
         edits.push({ t: TextXActionType.RETAIN, len: previous.end - previous.start }, { t: TextXActionType.INSERT, len: next - previous.end, body: gap });
-        for (const revisionId of orderedIds) {
-            const entry = revisions[revisionId];
-            if (entry.kind !== 'insert' && !(entry.kind === 'format' && entry.target === 'textRun')) continue;
+        for (const revisionId of peers) {
+            const entry = body.revisions![revisionId];
+            if (entry.kind !== 'insert' && !(entry.kind === 'format' && entry.target === 'textRun')) {
+                continue;
+            }
             for (const span of entry.spans) {
                 const left = Math.max(previous.end, span.start);
                 const right = Math.min(next, span.end);
-                if (left < right) (entry.kind === 'format' ? sourceFormats : sourceSpans).push({ revisionId, start: left - start, end: right - start });
+                if (left < right) {
+                    const owners = entry.kind === 'format' ? sourceFormats : sourceSpans;
+                    owners.push({ revisionId, start: left - start, end: right - start });
+                }
             }
         }
     }
-    const fragment = TextX.apply(Tools.deepClone(source.fragment), edits);
-    return { ...body, revisions: { ...revisions, [from]: { ...source, fragment, ...(sourceSpans.length && { sourceSpans }), ...(sourceFormats.length && { sourceFormats }) }, [to]: { ...target, spans: [{ start, end }] } } };
+    return { edits, sourceSpans, sourceFormats };
 }
 
 function buildReviewReply(snapshot: IDocumentData, submission: Extract<IDocumentReviewSubmission, { kind: 'reply' }>): JSONXActions {

@@ -1080,25 +1080,48 @@ describe('FDocument review and resource lifecycle', () => {
         expect(doc.save().notes?.[noteId].body.dataStream).toBe('XNEW\r\n');
     });
 
-    it('stops at a cycle when an unanchored text box belongs to a malformed group', () => {
-        const data = createDocumentData('cyclic-box', { dataStream: 'Body\r\n' });
-        data.drawings = {
-            box: {
-                ...createDrawingData(data.id, 'box'),
-                groupId: 'parent',
-                drawingType: DrawingTypeEnum.DRAWING_SHAPE,
-                textBox: { body: { dataStream: 'X\r\n' } },
+    it('requires a fresh decision at both move endpoints after an edit inside the source', async () => {
+        const author = { name: 'Alice' };
+        const bed = createTestBed(createDocumentData('move-source', {
+            dataStream: 'TDxSS!\r\n',
+            revisions: {
+                to: {
+                    kind: 'insert',
+                    moveId: 'pair',
+                    author,
+                    spans: [{ start: 0, end: 1 }],
+                    moveRange: { start: 0, end: 3, children: [] },
+                },
+                from: {
+                    kind: 'delete',
+                    moveId: 'pair',
+                    author,
+                    at: { offset: 3, bias: 'right' },
+                    fragment: { dataStream: 'old' },
+                    moveRange: { start: 3, end: 5, children: [] },
+                },
             },
-            parent: { ...createDrawingData(data.id, 'parent'), drawingType: DrawingTypeEnum.DRAWING_GROUP, groupId: 'box' },
-        };
-        const bed = createTestBed(data);
+        }));
         univer = bed.univer;
-        expect(bed.get(DocReviewService).getNavigationRange(bed.doc, {
-            segmentId: 'textBox/box',
-            startOffset: 0,
-            endOffset: 1,
-            collapsed: false,
-        })).toBeUndefined();
+        const doc = bed.univerAPI.getActiveDocument()!;
+        await doc.getPermission().setPoint(UnitAction.ReviewChanges, true);
+        const changes = doc.getAllTrackedChanges();
+        expect(changes.map((item) => item.revisionId)).toEqual(['to', 'from']);
+        expect(doc.insertText(4, 'PEER', '', 'direct')).toBe(true);
+        const edited = doc.save();
+        expect(edited.body?.dataStream).toBe('TDxSPEERS!\r\n');
+        for (const change of changes) {
+            expect(() => change.accept()).toThrow('Refresh');
+            expect(() => change.reject()).toThrow('Refresh');
+        }
+        for (const results of [changes.acceptAll(), changes.rejectAll()]) {
+            expect(results.map((item) => item.success)).toEqual([false, false]);
+        }
+        expect(doc.save()).toEqual(edited);
+        const fresh = doc.getTrackedChangeById('to')!;
+        expect(doc.insertText(edited.body!.dataStream.indexOf('!') + 1, 'OUT', '', 'direct')).toBe(true);
+        expect(fresh.accept()).toBe(true);
+        expect(doc.save().body?.dataStream).toBe('TDx!OUT\r\n');
     });
 
     it('navigates to the deletion anchor of a reviewed text box until restored', async () => {

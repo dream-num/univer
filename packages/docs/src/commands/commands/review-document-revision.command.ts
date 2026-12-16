@@ -30,7 +30,15 @@ import { getInsertedDateField } from '../../services/review-date-field';
 import { RichTextEditingMutation } from '../mutations/core-editing.mutation';
 
 export type IDocumentReviewCommandParams = { unitId: string; segmentId?: string; revisionId: string } & (
-    | { kind: 'decision'; decision: 'accept' | 'reject'; seenRevision?: number; fieldTimezoneOffset?: number; afterDecisions?: string[]; groupRevisionIds?: string[]; groupOnly?: true }
+    | ({
+        kind: 'decision';
+        seenRevision?: number;
+        fieldTimezoneOffset?: number;
+        afterDecisions?: string[];
+    } & (
+        | { decision: 'accept' | 'reject'; groupRevisionIds?: string[]; groupOnly?: never }
+        | { decision: 'accept'; groupRevisionIds: string[]; groupOnly: true }
+    ))
     | { kind: 'reply'; text: string; parentId?: string; messageId?: string }
 );
 
@@ -55,7 +63,7 @@ export function buildDocumentReviewMutation(
             seenRevision: params.seenRevision ?? document.getRev(),
             ...(params.afterDecisions?.length ? { afterDecisions: params.afterDecisions } : {}),
             ...(params.groupRevisionIds !== undefined ? { groupRevisionIds: params.groupRevisionIds } : {}),
-            ...(params.groupOnly ? { groupOnly: true as const } : {}),
+            ...(params.groupOnly !== undefined ? { groupOnly: params.groupOnly } : {}),
         }
         : { kind: 'reply', revisionId, author, date, messageId: params.messageId ?? generateRandomId(), parentId: params.parentId, body: { dataStream: params.text } };
     const actions = buildDocumentReviewActions(document, segmentId, submission, (id) => {

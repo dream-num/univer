@@ -18,9 +18,11 @@ import type { IDocumentBody, JSONXActions, TextXAction } from '@univerjs/core';
 import {
     BlockType,
     CustomRangeType,
+    DrawingTypeEnum,
     getDocumentReviewCardGroups,
     getRichTextEditPath,
     hasDocumentReviewData,
+    ICommandService,
     JSON1,
     JSONX,
     PRESERVE_INSERTED_PARAGRAPH_IDS,
@@ -31,15 +33,73 @@ import {
 } from '@univerjs/core';
 import { getDocumentRevisionLayout, setDocumentReviewView } from '@univerjs/engine-render';
 import { UnitAction } from '@univerjs/protocol';
-import { describe, expect, it } from 'vitest';
-import { createDocumentData, createTestBed } from '../../facade/__tests__/create-test-bed';
+import { describe, expect, it, onTestFinished } from 'vitest';
+import { ReviewDocumentRevisionCommand } from '../../commands/commands/review-document-revision.command';
+import { createDocumentData, createDrawingData, createTestBed } from '../../facade/__tests__/create-test-bed';
 import {
     buildDocumentReviewActions,
     buildSuggestedDocumentEdit,
+    DocReviewService,
     validateDocumentReviewSubmission,
 } from '../doc-review.service';
 
 const writer = { id: 'bea', name: 'Bea' };
+
+it('stops at a cycle when an unanchored text box belongs to a malformed group', () => {
+    const data = createDocumentData('cyclic-box', { dataStream: 'Body\r\n' });
+    data.drawings = {
+        box: {
+            ...createDrawingData(data.id, 'box'),
+            groupId: 'parent',
+            drawingType: DrawingTypeEnum.DRAWING_SHAPE,
+            textBox: { body: { dataStream: 'X\r\n' } },
+        },
+        parent: { ...createDrawingData(data.id, 'parent'), drawingType: DrawingTypeEnum.DRAWING_GROUP, groupId: 'box' },
+    };
+    const bed = createTestBed(data);
+    onTestFinished(() => bed.univer.dispose());
+    expect(bed.get(DocReviewService).getNavigationRange(bed.doc, {
+        segmentId: 'textBox/box',
+        startOffset: 0,
+        endOffset: 1,
+        collapsed: false,
+    })).toBeUndefined();
+});
+
+it.each([true, false])('prefers a live text box ancestor in either drawing order (live first: %s)', (liveFirst) => {
+    const data = createDocumentData('shared-child', {
+        dataStream: 'A\bB\r\n',
+        customBlocks: [{ startIndex: 1, blockId: 'live' }],
+        revisions: {
+            removed: {
+                kind: 'delete',
+                author: writer,
+                at: { offset: 2, bias: 'left' },
+                fragment: { dataStream: '\b', customBlocks: [{ startIndex: 0, blockId: 'gone' }] },
+            },
+        },
+    });
+    const parent = (id: string) => ({
+        ...createDrawingData(data.id, id),
+        textBox: { body: { dataStream: '\b\r\n', customBlocks: [{ startIndex: 0, blockId: 'child' }] } },
+    });
+    data.drawings = {
+        ...(liveFirst ? { live: parent('live'), gone: parent('gone') } : { gone: parent('gone'), live: parent('live') }),
+        child: {
+            ...createDrawingData(data.id, 'child'),
+            textBox: { body: {
+                dataStream: 'X\r\n',
+                revisions: { edit: { kind: 'insert', author: writer, spans: [{ start: 0, end: 1 }] } },
+            } },
+        },
+    };
+    const bed = createTestBed(data);
+    onTestFinished(() => bed.univer.dispose());
+    const review = bed.get(DocReviewService);
+    const live = { startOffset: 1, endOffset: 2, segmentId: '', collapsed: false };
+    expect(review.getNavigationRange(bed.doc, 'edit')).toEqual(live);
+    expect(review.getNavigationRange(bed.doc, { ...live, segmentId: 'textBox/child' })).toEqual(live);
+});
 
 function fixture(segmentId: string) {
     const body: IDocumentBody = { dataStream: 'Univer\r\n', paragraphs: [{ startIndex: 6, paragraphId: 'story' }], textRuns: [{ st: 0, ed: 2, ts: { it: 1 } }, { st: 4, ed: 6, ts: { fs: 16 } }], sectionBreaks: [{ startIndex: 7, sectionId: 'section' }] };
@@ -684,7 +744,7 @@ it.each(['native', 'nested', 'separate', 'online'] as const)('groups imported te
     }
 });
 
-it('validates the explicit group scope when replaying a filtered acceptance', () => {
+it('validates the explicit group scope when replaying a filtered acceptance', async () => {
     const part = 'word/document.xml';
     const deletion = {
         kind: 'delete' as const,
@@ -710,6 +770,16 @@ it('validates the explicit group scope when replaying a filtered acceptance', ()
             groupRevisionIds: ['left', 'right'],
         };
         const scoped = { ...vote, groupOnly: true as const };
+        await bed.univerAPI.getActiveDocument()!.getPermission().setPoint(UnitAction.ReviewChanges, true);
+        const commands = bed.get(ICommandService);
+        for (const invalid of [{ ...scoped, decision: 'reject' }, { ...scoped, groupRevisionIds: undefined }]) {
+            const before = structuredClone(bed.doc.getSnapshot());
+            expect(() => commands.syncExecuteCommand(ReviewDocumentRevisionCommand.id, {
+                ...invalid,
+                unitId: bed.doc.getUnitId(),
+            })).toThrow('Invalid review group scope');
+            expect(bed.doc.getSnapshot()).toEqual(before);
+        }
         const actions = buildDocumentReviewActions(bed.doc, '', scoped)!;
         validateDocumentReviewSubmission(bed.doc, '', JSON.parse(JSON.stringify(actions)), scoped, writer.id);
         const expanded = buildDocumentReviewActions(bed.doc, '', vote)!;

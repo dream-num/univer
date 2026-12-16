@@ -138,6 +138,8 @@ const locale: typeof enUS = {
             style: '样式',
             openTools: '打开表格工具',
             closeTools: '关闭表格工具',
+            expandTools: '展开表格工具',
+            collapseTools: '收起表格工具',
             addSheet: '新建工作表',
             sheetMenu: '打开工作表菜单',
             borderColor: '边框颜色',

@@ -136,6 +136,8 @@ const locale = {
             style: 'Style',
             openTools: 'Open sheet tools',
             closeTools: 'Close sheet tools',
+            expandTools: 'Expand sheet tools',
+            collapseTools: 'Collapse sheet tools',
             addSheet: 'Add sheet',
             sheetMenu: 'Open sheet menu',
             borderColor: 'Border color',

@@ -138,6 +138,8 @@ const locale: typeof enUS = {
             style: 'Style',
             openTools: 'Ouvrir les outils de la feuille',
             closeTools: 'Fermer les outils de la feuille',
+            expandTools: 'Développer les outils de la feuille',
+            collapseTools: 'Réduire les outils de la feuille',
             addSheet: 'Ajouter une feuille',
             sheetMenu: 'Ouvrir le menu de la feuille',
             borderColor: 'Couleur de bordure',

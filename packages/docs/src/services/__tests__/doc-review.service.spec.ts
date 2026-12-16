@@ -14,7 +14,7 @@
  * limitations under the License.
  */
 
-import type { IDocumentBody, JSONXActions, TextXAction } from '@univerjs/core';
+import type { IDocumentBody, IDocumentInsertRevision, JSONXActions, TextXAction } from '@univerjs/core';
 import {
     BlockType,
     CustomRangeType,
@@ -40,6 +40,7 @@ import {
     buildDocumentReviewActions,
     buildSuggestedDocumentEdit,
     DocReviewService,
+    getDocumentRevisionContent,
     validateDocumentReviewSubmission,
 } from '../doc-review.service';
 
@@ -99,6 +100,36 @@ it.each([true, false])('prefers a live text box ancestor in either drawing order
     const live = { startOffset: 1, endOffset: 2, segmentId: '', collapsed: false };
     expect(review.getNavigationRange(bed.doc, 'edit')).toEqual(live);
     expect(review.getNavigationRange(bed.doc, { ...live, segmentId: 'textBox/child' })).toEqual(live);
+});
+
+it('compares only the tracked rich text and checks its inline resource identity across a large gap', () => {
+    const gap = 'untracked '.repeat(100_000);
+    const style = { bl: 1 as const, cl: { rgb: '#123456' } };
+    const body: IDocumentBody = {
+        dataStream: 'X\b\r\n',
+        textRuns: [{ st: 0, ed: 2, ts: style }],
+        customBlocks: [{ startIndex: 1, blockId: 'original-image' }],
+    };
+    const original: IDocumentInsertRevision = { kind: 'insert', author: { id: 'alice', name: 'Alice' }, spans: [{ start: 0, end: 2 }] };
+    const second = gap.length + 1;
+    const split = { ...original, spans: [{ start: 0, end: 1 }, { start: second, end: second + 1 }] };
+    const latest: IDocumentBody = {
+        dataStream: `X${gap}\b\r\n`,
+        textRuns: [{ st: 0, ed: 1, ts: style }, { st: second, ed: second + 1, ts: style }],
+        customBlocks: [{ startIndex: second, blockId: 'original-image' }],
+    };
+    const content = getDocumentRevisionContent(body, original);
+    expect(getDocumentRevisionContent(latest, split)).toBe(content);
+    const reordered = { cl: style.cl, bl: style.bl };
+    expect(getDocumentRevisionContent({
+        ...latest,
+        textRuns: latest.textRuns!.map((run) => ({ ...run, ts: reordered })),
+    }, { ...split, author: { name: 'Alice', id: 'alice' } })).toBe(content);
+    expect(content).toContain('original-image');
+    expect(content).toContain('#123456');
+    expect(content).not.toContain('untracked');
+    expect(getDocumentRevisionContent({ ...latest, customBlocks: [{ startIndex: second, blockId: 'replacement-image' }] }, split)).not.toBe(content);
+    expect(getDocumentRevisionContent({ ...latest, textRuns: [{ st: 0, ed: 1, ts: style }] }, split)).not.toBe(content);
 });
 
 function fixture(segmentId: string) {

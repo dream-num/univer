@@ -16,7 +16,15 @@
 
 import type { DocumentDataModel, IAccessor, ICommand } from '@univerjs/core';
 import type { ActiveCommentInfo } from '@univerjs/thread-comment-ui';
-import { BuildTextUtils, CommandType, ICommandService, IUniverInstanceService, UniverInstanceType, UserManagerService } from '@univerjs/core';
+import {
+    BuildTextUtils,
+    CommandType,
+    ICommandService,
+    isInternalEditorID,
+    IUniverInstanceService,
+    UniverInstanceType,
+    UserManagerService,
+} from '@univerjs/core';
 import { DocSelectionManagerService } from '@univerjs/docs';
 import { DEFAULT_DOC_SUBUNIT_ID } from '@univerjs/docs-thread-comment';
 import { DOC_REVIEW_LIST, DOC_REVIEW_PANEL, DocSelectionRenderService, openDocReviewPanel } from '@univerjs/docs-ui';
@@ -27,12 +35,12 @@ import { ThreadCommentDraftService, ThreadCommentPanelService } from '@univerjs/
 import { ComponentManager, ISidebarService } from '@univerjs/ui';
 import { DocThreadCommentService } from '../../services/doc-thread-comment.service';
 
-function openCommentPanel(accessor: IAccessor, autoFocus?: boolean): void {
+function openCommentPanel(accessor: IAccessor, autoFocus?: boolean, initialUnitId?: string): void {
     const sidebar = accessor.get(ISidebarService);
     if (accessor.get(ComponentManager).get(DOC_REVIEW_LIST)) {
-        openDocReviewPanel(sidebar, undefined, undefined, autoFocus);
+        openDocReviewPanel(sidebar, undefined, undefined, autoFocus, initialUnitId);
     } else {
-        openDocReviewPanel(sidebar, 'docs-thread-comment-ui.panel.title', 320, autoFocus);
+        openDocReviewPanel(sidebar, 'docs-thread-comment-ui.panel.title', 320, autoFocus, initialUnitId);
     }
 }
 
@@ -58,7 +66,9 @@ export const ShowCommentPanelOperation: ICommand<IShowCommentPanelOperationParam
     handler(accessor, params) {
         const panelService = accessor.get(ThreadCommentPanelService);
 
-        openCommentPanel(accessor, params?.autoFocus);
+        const current = accessor.get(IUniverInstanceService).getCurrentUnitOfType(UniverInstanceType.UNIVER_DOC);
+        const hostId = current && isInternalEditorID(current.getUnitId()) ? params?.activeComment?.unitId : undefined;
+        openCommentPanel(accessor, params?.autoFocus, hostId);
 
         if (params) {
             panelService.setActiveComment(params?.activeComment);

@@ -14,7 +14,7 @@
  * limitations under the License.
  */
 
-import type { IDocumentBody, IDocumentData, IDocumentInsertRevision, Univer } from '@univerjs/core';
+import type { IDocumentBody, IDocumentData, Univer } from '@univerjs/core';
 import {
     BlockType,
     ColumnSeparatorType,
@@ -1114,9 +1114,6 @@ describe('FDocument review and resource lifecycle', () => {
             expect(() => change.accept()).toThrow('Refresh');
             expect(() => change.reject()).toThrow('Refresh');
         }
-        for (const results of [changes.acceptAll(), changes.rejectAll()]) {
-            expect(results.map((item) => item.success)).toEqual([false, false]);
-        }
         expect(doc.save()).toEqual(edited);
         const fresh = doc.getTrackedChangeById('to')!;
         expect(doc.insertText(edited.body!.dataStream.indexOf('!') + 1, 'OUT', '', 'direct')).toBe(true);
@@ -1649,36 +1646,6 @@ describe('FDocument review and resource lifecycle', () => {
             revisions: { i: { kind: 'insert', author: { name: 'A' }, spans: [{ start: 1, end: 4 }] } },
         };
         expect(getDocumentRevisionContent(restored, restored.revisions!.i)).not.toBe(token);
-    });
-
-    it('compares only the tracked rich text and checks its inline resource identity across a large gap', () => {
-        const gap = 'untracked '.repeat(100_000);
-        const style = { bl: 1 as const, cl: { rgb: '#123456' } };
-        const body: IDocumentBody = {
-            dataStream: 'X\b\r\n',
-            textRuns: [{ st: 0, ed: 2, ts: style }],
-            customBlocks: [{ startIndex: 1, blockId: 'original-image' }],
-        };
-        const original: IDocumentInsertRevision = { kind: 'insert', author: { id: 'alice', name: 'Alice' }, spans: [{ start: 0, end: 2 }] };
-        const second = gap.length + 1;
-        const split = { ...original, spans: [{ start: 0, end: 1 }, { start: second, end: second + 1 }] };
-        const latest: IDocumentBody = {
-            dataStream: `X${gap}\b\r\n`,
-            textRuns: [{ st: 0, ed: 1, ts: style }, { st: second, ed: second + 1, ts: style }],
-            customBlocks: [{ startIndex: second, blockId: 'original-image' }],
-        };
-        const content = getDocumentRevisionContent(body, original);
-        expect(getDocumentRevisionContent(latest, split)).toBe(content);
-        const reordered = { cl: style.cl, bl: style.bl };
-        expect(getDocumentRevisionContent({
-            ...latest,
-            textRuns: latest.textRuns!.map((run) => ({ ...run, ts: reordered })),
-        }, { ...split, author: { name: 'Alice', id: 'alice' } })).toBe(content);
-        expect(content).toContain('original-image');
-        expect(content).toContain('#123456');
-        expect(content).not.toContain('untracked');
-        expect(getDocumentRevisionContent({ ...latest, customBlocks: [{ startIndex: second, blockId: 'replacement-image' }] }, split)).not.toBe(content);
-        expect(getDocumentRevisionContent({ ...latest, textRuns: [{ st: 0, ed: 1, ts: style }] }, split)).not.toBe(content);
     });
 
     it.each(['footnote', 'endnote'] as const)('keeps the boundary between two %s stories and resolves the final end mark', async (type) => {

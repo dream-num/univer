@@ -18,6 +18,7 @@ import type { DocumentDataModel, IDisposable, IDocumentData } from '@univerjs/co
 import type { IRender } from '@univerjs/engine-render';
 import type { ISidebarMethodOptions } from '@univerjs/ui';
 import {
+    createInternalEditorID,
     Disposable,
     DrawingTypeEnum,
     ICommandService,
@@ -154,6 +155,21 @@ describe('doc thread comment panel operations', () => {
 
     afterEach(() => {
         univer.dispose();
+    });
+
+    it.each([false, true])('opens a saved host comment without leaving the shape editor (visible: %s)', (visible) => {
+        const units = univer.__getInjector().get(IUniverInstanceService);
+        const editorId = createInternalEditorID('SHAPE_TEXT');
+        univer.createUnit(UniverInstanceType.UNIVER_DOC, { ...createDocData(), id: editorId });
+        units.setCurrentUnitForType(editorId);
+        if (visible) openDocReviewPanel(sidebarService);
+        commandService.syncExecuteCommand(ShowCommentPanelOperation.id, {
+            activeComment: { unitId, subUnitId: 'doc', commentId: 'saved' },
+            autoFocus: false,
+        });
+        expect(sidebarService.options.children?.value).toBe(unitId);
+        expect(sidebarService.options.autoFocus).toBe(false);
+        expect(units.getCurrentUnitOfType(UniverInstanceType.UNIVER_DOC)?.getUnitId()).toBe(editorId);
     });
 
     it('opens the docs comment panel and activates the requested comment', async () => {

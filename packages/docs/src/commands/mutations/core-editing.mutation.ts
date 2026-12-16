@@ -29,6 +29,7 @@ import type {
 import type { DocumentViewModel, INodePosition, ITextRangeWithStyle } from '@univerjs/engine-render';
 import {
     CommandType,
+    CustomCommandExecutionError,
     CustomRangeType,
     DeleteDirection,
     generateRandomId,
@@ -374,6 +375,10 @@ export const RichTextEditingMutation: IMutation<IRichTextEditingMutationParams, 
         const isEditorProjection = params[DOC_INTERNAL_TEXT_PROJECTION] && isInternalEditorID(unitId);
         if (!isSync && !isHistoryReplay && !isCompositionRollback && !isEditorProjection) {
             const submission = params.reviewSubmission;
+            if (submission?.kind === 'decision' && options?.reviewMutationRevision !== undefined &&
+                options.reviewMutationRevision !== documentDataModel.getMutationRevision()) {
+                throw new CustomCommandExecutionError('Refresh the changed revision before reviewing it.');
+            }
             if (submission) accessor.get(DocReviewService).requireAuthoring();
             if (submission?.kind === 'suggest' && submission.fragmentDelete) {
                 const user = accessor.get(UserManagerService).getCurrentUser();

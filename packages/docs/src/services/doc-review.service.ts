@@ -223,13 +223,15 @@ function visitRevisionResources(
 
 // Build this once per story and collection. Never reuse the index across writes.
 export function getDocumentReviewContentIndex(body: IDocumentBody) {
-    const moveSources = new Map<string, IDocumentRevision>();
-    for (const revision of Object.values(body.revisions ?? {})) {
-        if (revision.moveId && revision.kind === 'delete' && revision.moveRange && !moveSources.has(revision.moveId)) {
-            moveSources.set(revision.moveId, revision);
-        }
+    const moves = new Map<string, string[]>();
+    for (const [id, revision] of Object.entries(body.revisions ?? {})) {
+        if (!revision.moveId) continue;
+        const members = moves.get(revision.moveId);
+        if (members) members.push(id);
+        else moves.set(revision.moveId, [id]);
     }
-    return { nested: getDocumentNestedInsertionContent(body), moveSources };
+    for (const members of moves.values()) members.sort();
+    return { nested: getDocumentNestedInsertionContent(body), moves };
 }
 
 export function getDocumentReviewCardContent(
@@ -238,30 +240,30 @@ export function getDocumentReviewCardContent(
     index?: ReturnType<typeof getDocumentReviewContentIndex>,
     snapshot?: Pick<IDocumentData, 'notes' | 'drawings'>
 ): string {
-    const captured = index?.nested ?? (ids.some((id) => 'spans' in body.revisions![id]) ? getDocumentNestedInsertionContent(body) : undefined);
+    // Either card decides the entire move. Capture the same rich content and
+    // resources for both ends, including moves without explicit Word ranges.
+    const moveId = ids.length === 1 && body.revisions![ids[0]].moveId;
+    const story = moveId ? index ?? getDocumentReviewContentIndex(body) : index;
+    const members = moveId ? story?.moves.get(moveId) ?? ids : ids;
+    const captured = story?.nested ?? (members.some((id) => 'spans' in body.revisions![id]) ? getDocumentNestedInsertionContent(body) : undefined);
     const references: IDocumentRevisionContentPart[] = [];
-    const parts = ids.map((id) => {
+    const parts = members.map((id) => {
         const revision = body.revisions![id];
         const content = getDocumentRevisionContent(body, revision, captured);
         if (!revision.moveId) return content;
-        // Either vote removes the live source. A single decision must check the
-        // current story even if the original collection was built before an edit.
-        const source = revision.kind === 'delete' && revision.moveRange
-            ? revision
-            : (index ?? getDocumentReviewContentIndex(body)).moveSources.get(revision.moveId);
-        const range = getDocumentMoveRange(body, source);
-        if (!range) return content;
-        references.push({ body, start: range.start, end: range.end });
+        const range = getDocumentMoveRange(body, revision);
+        if (range) references.push({ body, start: range.start, end: range.end });
         return serializeRevisionContent([
-            content,
+            id,
             revision.moveId,
-            getBodySliceForTextXAction(body, range.start, range.end, false),
+            content,
+            range && getBodySliceForTextXAction(body, range.start, range.end, false),
         ]);
     });
     const content = parts.length === 1 ? parts[0] : JSON.stringify(parts);
     if (!snapshot?.notes && !snapshot?.drawings) return content;
 
-    for (const id of ids) {
+    for (const id of members) {
         const revision = body.revisions![id];
         if ('fragment' in revision) {
             references.push({ body: revision.fragment, start: 0, end: revision.fragment.dataStream.length });
@@ -820,11 +822,10 @@ function bodyForRejectedMove(body: IDocumentBody, ids: readonly string[]): IDocu
     const spans = target.spans;
     const start = spans[0].start;
     const end = spans[spans.length - 1].end;
-    const movedText = spans.map((s) => body.dataStream.slice(s.start, s.end)).join('');
-    if (movedText !== source.fragment.dataStream) {
+    if (spans.length === 1) {
         // Word returns the destination's current runs to the source when rejecting a named text move.
         // Structural moves and fragments with independently owned changes use their own restoration rules.
-        if (spans.length !== 1 || target.tableRow || target.tableCell || source.previousFieldCache || source.commentReferenceId) return body;
+        if (target.tableRow || target.tableCell || source.previousFieldCache || source.commentReferenceId) return body;
         if (Object.entries(revisions).some(([id, r]) => id !== from && id !== to &&
             ('at' in r ? start < r.at.offset && r.at.offset < end : r.spans.some((s) => s.start < end && s.end > start)))) {
             return body;
@@ -835,7 +836,8 @@ function bodyForRejectedMove(body: IDocumentBody, ids: readonly string[]): IDocu
         if (!plain(source.fragment) || !plain(fragment)) return body;
         return { ...body, revisions: { ...revisions, [from]: { ...source, fragment } } };
     }
-    if (spans.length < 2) return body;
+    const movedText = spans.map((s) => body.dataStream.slice(s.start, s.end)).join('');
+    if (movedText !== source.fragment.dataStream) return body;
     const sourceSpans: NonNullable<IDocumentDeleteRevision['sourceSpans']> = [];
     const sourceFormats: NonNullable<IDocumentDeleteRevision['sourceFormats']> = [];
     const edits: TextXAction[] = [];

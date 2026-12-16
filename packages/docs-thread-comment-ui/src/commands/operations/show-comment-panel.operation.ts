@@ -27,12 +27,12 @@ import { ThreadCommentDraftService, ThreadCommentPanelService } from '@univerjs/
 import { ComponentManager, ISidebarService } from '@univerjs/ui';
 import { DocThreadCommentService } from '../../services/doc-thread-comment.service';
 
-function openCommentPanel(accessor: IAccessor): void {
+function openCommentPanel(accessor: IAccessor, autoFocus?: boolean): void {
     const sidebar = accessor.get(ISidebarService);
     if (accessor.get(ComponentManager).get(DOC_REVIEW_LIST)) {
-        openDocReviewPanel(sidebar);
+        openDocReviewPanel(sidebar, undefined, undefined, autoFocus);
     } else {
-        openDocReviewPanel(sidebar, 'docs-thread-comment-ui.panel.title', 320);
+        openDocReviewPanel(sidebar, 'docs-thread-comment-ui.panel.title', 320, autoFocus);
     }
 }
 

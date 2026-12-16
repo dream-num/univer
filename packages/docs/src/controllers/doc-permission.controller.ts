@@ -185,6 +185,15 @@ export class DocPermissionController extends Disposable {
         if (mutation && !review && service.getView(documentDataModel) === 'original') {
             throw new CustomCommandExecutionError('Switch from Original to an editable review view.');
         }
+        if (mutation && !review && !mutation.reviewReplay &&
+            isDocCommentDecorationMutation(commandInfo, { unitId, documentData: documentDataModel.getSnapshot() })) {
+            if (!getDocumentPermissionValue(this._permissionService, unitId, unitId, UnitAction.Comment) ||
+                !matchesSavedDocumentCommentRanges(documentDataModel, mutation.actions)) {
+                this._injector.get(ErrorService).emitPermissionDenied(unitId);
+                throw new CustomCommandExecutionError(`Document ${UnitAction[UnitAction.Comment]} permission denied.`);
+            }
+            return;
+        }
         const mode = (commandInfo.params as IInsertTextCommandParams | undefined)?.writeMode ??
             (mutation && !review && !mutation.reviewReplay
                 ? service.getMutationWriteMode(documentDataModel, mutation.segmentId ?? '', mutation.actions)

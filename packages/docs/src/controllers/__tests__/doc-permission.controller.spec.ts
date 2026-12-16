@@ -48,6 +48,7 @@ import { RichTextEditingMutation } from '../../commands/mutations/core-editing.m
 import { DocsRenameMutation } from '../../commands/mutations/docs-rename.mutation';
 import { createDocumentData, createTableDocument, createTestBed } from '../../facade/__tests__/create-test-bed';
 import { registerDocumentReviewCommentLookup } from '../../services/doc-review.service';
+import { isDocCommentDecorationMutation } from '../../services/permission/doc-comment-decoration';
 import {
     createDocumentPermissionPoint,
     DOCUMENT_UNIT_PERMISSION_ACTIONS,

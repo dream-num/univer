@@ -31,7 +31,12 @@ import {
 } from '@univerjs/core';
 import { DocReviewService, DocSelectionManagerService } from '@univerjs/docs';
 import { DEFAULT_DOC_SUBUNIT_ID } from '@univerjs/docs-thread-comment';
-import { deserializeThreadCommentAnchor, serializeThreadCommentAnchor, ThreadCommentAnchorKind, ThreadCommentModel } from '@univerjs/thread-comment';
+import {
+    deserializeThreadCommentAnchor,
+    serializeThreadCommentAnchor,
+    ThreadCommentAnchorKind,
+    ThreadCommentModel,
+} from '@univerjs/thread-comment';
 import {
     ThreadCommentDraftService,
     ThreadCommentEditor,
@@ -155,11 +160,6 @@ export const DocThreadCommentPanel = ({ RevisionList }: IDocReviewCommentsPanelP
         return anchor?.kind === ThreadCommentAnchorKind.DOC_DRAWING
             || (comment.ref.startsWith('#') && drawingIds.has(comment.ref.slice(1)));
     };
-    const drawingCommentIds = doc
-        ? threadCommentModel.getUnit(doc.getUnitId())
-            .filter((thread) => isDrawingComment(thread.root))
-            .map((thread) => thread.root.id)
-        : [];
     const panelService = useDependency(ThreadCommentPanelService);
     useEffect(() => {
         if (!doc || !RevisionList) return;
@@ -197,8 +197,8 @@ export const DocThreadCommentPanel = ({ RevisionList }: IDocReviewCommentsPanelP
             key={unitId}
             unitId={unitId}
             defaultStatus={RevisionList ? 'unsolved' : undefined}
-            allItemsLabel={RevisionList && locale.t<LocaleKey>('docs-thread-comment-ui.panel.allItems')}
-            emptyLabel={RevisionList && locale.t<LocaleKey>('docs-thread-comment-ui.panel.empty')}
+            allItemsLabel={RevisionList && localeService.t<LocaleKey>('docs-thread-comment-ui.panel.allItems')}
+            emptyLabel={RevisionList && localeService.t<LocaleKey>('docs-thread-comment-ui.panel.empty')}
             renderList={RevisionList && ((threads, status, empty) => (
                 <RevisionList
                     document={doc}

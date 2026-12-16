@@ -15,13 +15,20 @@
  */
 
 import type { DocumentDataModel, IDocumentData } from '@univerjs/core';
-import { CustomDecorationType, ICommandService, IUniverInstanceService, Univer, UniverInstanceType } from '@univerjs/core';
+import {
+    CustomDecorationType,
+    ICommandService,
+    IPermissionService,
+    IUniverInstanceService,
+    Univer,
+    UniverInstanceType,
+} from '@univerjs/core';
 import {
     DocReviewService,
-    DocSelectionManagerService,
-    DocStateEmitService,
     ReviewDocumentRevisionCommand,
     RichTextEditingMutation,
+    setDocumentPermissionValue,
+    UniverDocsPlugin,
 } from '@univerjs/docs';
 import { IRenderManagerService, RenderManagerService } from '@univerjs/engine-render';
 import { UnitAction } from '@univerjs/protocol';
@@ -67,7 +74,6 @@ describe('DeleteDocCommentComment', () => {
         commandService = injector.get(ICommandService);
         commandService.registerCommand(DeleteDocCommentComment);
         commandService.registerCommand(ReviewDocumentRevisionCommand);
-        commandService.registerCommand(RichTextEditingMutation);
     });
 
     afterEach(() => {

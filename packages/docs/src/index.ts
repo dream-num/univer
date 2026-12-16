@@ -130,10 +130,13 @@ export type {
     IResolvedDocText,
     IResolvedDocTextCharacter,
 } from './services/doc-text-resolver.service';
+export { isDocCommentDecorationMutation } from './services/permission/doc-comment-decoration';
+export type { IDocCommentDecorationMutationOptions } from './services/permission/doc-comment-decoration';
 export {
     canEditDocumentTargets,
     createDocumentPermissionPoint,
     DOCUMENT_UNIT_PERMISSION_ACTIONS,
+    getDocumentCommentPermission,
     getDocumentEntityPermissionObjectId,
     getDocumentParagraphPermissionObjectId,
     getDocumentPermissionValue,

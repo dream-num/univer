@@ -24,19 +24,19 @@ const locale: typeof enUS = {
         },
         shape: {
             insert: {
-                title: '插入圖形',
+                title: '插入圖案',
                 rectangle: '插入矩形',
                 ellipse: '插入橢圓形',
             },
         },
         panel: {
-            title: '編圖',
+            title: '編輯圖片',
         },
         'image-popup': {
             delete: '刪除',
             edit: '編輯',
             crop: '裁切',
-            reset: '重置大小',
+            reset: '重設大小',
         },
         'image-text-wrap': {
             title: '文繞圖',
@@ -72,9 +72,9 @@ const locale: typeof enUS = {
             paragraph: '段落',
         },
         'update-status': {
-            exceedMaxSize: '圖片大小超過限制, 限制為{0}M',
+            exceedMaxSize: '圖片大小超過限制，限制為 {0}M',
             invalidImageType: '圖片類型錯誤',
-            exceedMaxCount: '圖片只能一次上傳{0}張',
+            exceedMaxCount: '圖片一次只能上傳 {0} 張',
             invalidImage: '無效圖片',
         },
         shortcut: {

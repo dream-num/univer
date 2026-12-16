@@ -96,7 +96,7 @@ export class FWorksheetCommentMixin extends FWorksheet implements IFWorksheetCom
     override getComments(): FThreadComment[] {
         const sheetsTheadCommentModel = this._injector.get(SheetsThreadCommentModel);
         const comments = sheetsTheadCommentModel.getSubUnitAll(this._workbook.getUnitId(), this._worksheet.getSheetId());
-        return comments.map((comment) => this._injector.createInstance(FThreadComment, comment));
+        return comments.map((comment) => this._injector.createInstance(FThreadComment, comment, undefined));
     }
 
     override clearComments(): Promise<boolean> {
@@ -125,7 +125,10 @@ export class FWorksheetCommentMixin extends FWorksheet implements IFWorksheetCom
         const sheetsTheadCommentModel = this._injector.get(SheetsThreadCommentModel);
         const comment = sheetsTheadCommentModel.getComment(this._workbook.getUnitId(), this._worksheet.getSheetId(), commentId);
         if (comment) {
-            return this._injector.createInstance(FThreadComment, comment);
+            const parent = comment.parentId
+                ? sheetsTheadCommentModel.getComment(comment.unitId, comment.subUnitId, comment.parentId)
+                : undefined;
+            return this._injector.createInstance(FThreadComment, comment, parent);
         }
     }
 }

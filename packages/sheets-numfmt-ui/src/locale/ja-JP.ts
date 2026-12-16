@@ -45,7 +45,7 @@ const locale: typeof enUS = {
         dateDes: '日付表示形式は日付や時刻の値を所定の日付書式で表示します。',
         negType: '負数の表示形式',
         generalDes: '標準表示形式は特定の数値表示形式を適用しません。',
-        thousandthPercentileDes: 'パーセンテージ表示形式は通常の数値をパーセンテージとして表示します。通貨や会計は金額表示に特化しています。',
+        thousandthPercentileDes: '数値を桁区切りで表示します。',
         addDecimal: '小数点以下の桁数を増やす',
         subtractDecimal: '小数点以下の桁数を減らす',
         customFormat: 'ユーザー定義表示形式',

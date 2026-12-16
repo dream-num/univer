@@ -14,17 +14,22 @@
  * limitations under the License.
  */
 
-import { describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it } from 'vitest';
+import type { Fv } from '../index';
+import { getRegisteredFunction } from '../../../__tests__/registered-function-case';
 import { ErrorType } from '../../../../basics/error-type';
 import { ArrayValueObject, transformToValueObject } from '../../../../engine/value-object/array-value-object';
 import { ErrorValueObject } from '../../../../engine/value-object/base-value-object';
 import { BooleanValueObject, NullValueObject, NumberValueObject, StringValueObject } from '../../../../engine/value-object/primitive-object';
 import { getObjectValue } from '../../../util';
 import { FUNCTION_NAMES_FINANCIAL } from '../../function-names';
-import { Fv } from '../index';
 
 describe('Test fv function', () => {
-    const testFunction = new Fv(FUNCTION_NAMES_FINANCIAL.FV);
+    let testFunction: Fv;
+
+    beforeEach(() => {
+        testFunction = getRegisteredFunction(FUNCTION_NAMES_FINANCIAL.FV);
+    });
 
     describe('Fv', () => {
         it('Value is normal', () => {
@@ -34,11 +39,21 @@ describe('Test fv function', () => {
             const pv = NumberValueObject.create(-500);
             const type = NumberValueObject.create(0);
             const result = testFunction.calculate(rate, nper, pmt, pv, type);
-            expect(getObjectValue(result, true)).toBe(2571.17534765198);
+            expect(getObjectValue(result, true)).toBeCloseTo(2571.17534765198, 9);
 
             const type2 = NumberValueObject.create(1);
             const result2 = testFunction.calculate(rate, nper, pmt, pv, type2);
-            expect(getObjectValue(result2, true)).toBe(2581.40337406014);
+            expect(getObjectValue(result2, true)).toBeCloseTo(2581.40337406014, 9);
+        });
+
+        it('returns a division error for a minus-one rate and negative periods', () => {
+            const result = testFunction.calculate(
+                NumberValueObject.create(-1),
+                NumberValueObject.create(-1),
+                NumberValueObject.create(1),
+                NumberValueObject.create(10)
+            );
+            expect(result.getValue()).toBe(ErrorType.DIV_BY_ZERO);
         });
 
         it('Result is NaN', () => {

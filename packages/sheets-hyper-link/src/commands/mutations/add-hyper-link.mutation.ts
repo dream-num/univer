@@ -15,8 +15,8 @@
  */
 
 import type { ICommand } from '@univerjs/core';
-import type { ISheetHyperLink } from '../../types/interfaces/i-hyper-link';
 import { CommandType } from '@univerjs/core';
+import type { ISheetHyperLink } from '../../types/interfaces/i-hyper-link';
 import { HyperLinkModel } from '../../models/hyper-link.model';
 
 export interface IAddHyperLinkMutationParams {
@@ -34,6 +34,6 @@ export const AddHyperLinkMutation: ICommand<IAddHyperLinkMutationParams> = {
         }
         const model = accessor.get(HyperLinkModel);
         const { unitId, subUnitId, link } = params;
-        return model.addHyperLink(unitId, subUnitId, link);
+        return model.addHyperLink(unitId, subUnitId, { ...link });
     },
 };

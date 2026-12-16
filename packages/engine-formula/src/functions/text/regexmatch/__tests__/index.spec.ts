@@ -14,17 +14,22 @@
  * limitations under the License.
  */
 
-import { describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it } from 'vitest';
+import type { Regexmatch } from '../index';
+import { getRegisteredFunction } from '../../../__tests__/registered-function-case';
 import { ErrorType } from '../../../../basics/error-type';
 import { ArrayValueObject, transformToValueObject } from '../../../../engine/value-object/array-value-object';
 import { ErrorValueObject } from '../../../../engine/value-object/base-value-object';
 import { BooleanValueObject, NullValueObject, StringValueObject } from '../../../../engine/value-object/primitive-object';
 import { getObjectValue } from '../../../util';
 import { FUNCTION_NAMES_TEXT } from '../../function-names';
-import { Regexmatch } from '../index';
 
 describe('Test regexmatch function', () => {
-    const testFunction = new Regexmatch(FUNCTION_NAMES_TEXT.REGEXMATCH);
+    let testFunction: Regexmatch;
+
+    beforeEach(() => {
+        testFunction = getRegisteredFunction(FUNCTION_NAMES_TEXT.REGEXMATCH);
+    });
 
     describe('Regexmatch', () => {
         it('Value is normal', () => {

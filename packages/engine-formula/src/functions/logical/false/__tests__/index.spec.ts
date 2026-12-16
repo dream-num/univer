@@ -14,12 +14,17 @@
  * limitations under the License.
  */
 
-import { describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it } from 'vitest';
+import type { False } from '../index';
+import { getRegisteredFunction } from '../../../__tests__/registered-function-case';
 import { FUNCTION_NAMES_LOGICAL } from '../../function-names';
-import { False } from '../index';
 
 describe('Test false function', () => {
-    const textFunction = new False(FUNCTION_NAMES_LOGICAL.FALSE);
+    let textFunction: False;
+
+    beforeEach(() => {
+        textFunction = getRegisteredFunction(FUNCTION_NAMES_LOGICAL.FALSE);
+    });
 
     describe('False', () => {
         it('should return false', () => {

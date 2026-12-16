@@ -14,96 +14,30 @@
  * limitations under the License.
  */
 
-import { describe, expect, it } from 'vitest';
+import { describe, it } from 'vitest';
+import type { IRegisteredFunctionCase } from '../../../__tests__/registered-function-case';
+import { expectRegisteredFunctionResult } from '../../../__tests__/registered-function-case';
 import { ErrorType } from '../../../../basics/error-type';
-import { ArrayValueObject, transformToValueObject } from '../../../../engine/value-object/array-value-object';
-import { ErrorValueObject } from '../../../../engine/value-object/base-value-object';
-import { BooleanValueObject, NullValueObject, NumberValueObject, StringValueObject } from '../../../../engine/value-object/primitive-object';
-import { getObjectValue } from '../../../util';
 import { FUNCTION_NAMES_STATISTICAL } from '../../function-names';
-import { NormInv } from '../index';
 
-describe('Test normInv function', () => {
-    const testFunction = new NormInv(FUNCTION_NAMES_STATISTICAL.NORM_INV);
+const cases: IRegisteredFunctionCase[] = [
+    { label: 'StandardDev value test', args: [0.2069, 6, 0], expected: { error: ErrorType.NUM } },
+    {
+        label: 'Value is array',
+        args: [[[1, ' ', 1.23, true, false, null], [0, 100, 2.34, 'test', -3, { error: ErrorType.NAME }]], 6, 4],
+        expected: [[{ error: ErrorType.NUM }, { error: ErrorType.VALUE }, { error: ErrorType.NUM }, { error: ErrorType.NUM }, { error: ErrorType.NUM }, { error: ErrorType.NUM }], [{ error: ErrorType.NUM }, { error: ErrorType.NUM }, { error: ErrorType.NUM }, { error: ErrorType.VALUE }, { error: ErrorType.NUM }, { error: ErrorType.NAME }]],
+    },
+    { label: 'Value is boolean', args: [true, 6, 4], expected: { error: ErrorType.NUM } },
+    { label: 'Value is error', args: [{ error: ErrorType.NAME }, 6, 4], expected: { error: ErrorType.NAME } },
+    { label: 'Value is error', args: [0.2069, { error: ErrorType.NAME }, 4], expected: { error: ErrorType.NAME } },
+    { label: 'Value is error', args: [0.2069, 6, { error: ErrorType.NAME }], expected: { error: ErrorType.NAME } },
+    { label: 'Value is normal', args: [0.2069, 6, 4], expected: 2.7311009929896475 },
+    { label: 'Value is normal string', args: ['test', 6, 4], expected: { error: ErrorType.VALUE } },
+    { label: 'Value is null', args: [null, 6, 4], expected: { error: ErrorType.NUM } },
+];
 
-    describe('NormInv', () => {
-        it('Value is normal', () => {
-            const probability = NumberValueObject.create(0.2069);
-            const mean = NumberValueObject.create(6);
-            const standardDev = NumberValueObject.create(4);
-            const result = testFunction.calculate(probability, mean, standardDev);
-            expect(getObjectValue(result, true)).toBe(2.73110099299);
-        });
-
-        it('StandardDev value test', () => {
-            const probability = NumberValueObject.create(0.2069);
-            const mean = NumberValueObject.create(6);
-            const standardDev = NumberValueObject.create(0);
-            const result = testFunction.calculate(probability, mean, standardDev);
-            expect(getObjectValue(result)).toBe(ErrorType.NUM);
-        });
-
-        it('Value is normal string', () => {
-            const probability = StringValueObject.create('test');
-            const mean = NumberValueObject.create(6);
-            const standardDev = NumberValueObject.create(4);
-            const result = testFunction.calculate(probability, mean, standardDev);
-            expect(getObjectValue(result)).toBe(ErrorType.VALUE);
-        });
-
-        it('Value is boolean', () => {
-            const probability = BooleanValueObject.create(true);
-            const mean = NumberValueObject.create(6);
-            const standardDev = NumberValueObject.create(4);
-            const result = testFunction.calculate(probability, mean, standardDev);
-            expect(getObjectValue(result)).toBe(ErrorType.NUM);
-        });
-
-        it('Value is null', () => {
-            const probability = NullValueObject.create();
-            const mean = NumberValueObject.create(6);
-            const standardDev = NumberValueObject.create(4);
-            const result = testFunction.calculate(probability, mean, standardDev);
-            expect(getObjectValue(result)).toBe(ErrorType.NUM);
-        });
-
-        it('Value is error', () => {
-            const probability = ErrorValueObject.create(ErrorType.NAME);
-            const mean = NumberValueObject.create(6);
-            const standardDev = NumberValueObject.create(4);
-            const result = testFunction.calculate(probability, mean, standardDev);
-            expect(getObjectValue(result)).toBe(ErrorType.NAME);
-
-            const probability2 = NumberValueObject.create(0.2069);
-            const mean2 = ErrorValueObject.create(ErrorType.NAME);
-            const result2 = testFunction.calculate(probability2, mean2, standardDev);
-            expect(getObjectValue(result2)).toBe(ErrorType.NAME);
-
-            const standardDev2 = ErrorValueObject.create(ErrorType.NAME);
-            const result3 = testFunction.calculate(probability2, mean, standardDev2);
-            expect(getObjectValue(result3)).toBe(ErrorType.NAME);
-        });
-
-        it('Value is array', () => {
-            const probability = ArrayValueObject.create({
-                calculateValueList: transformToValueObject([
-                    [1, ' ', 1.23, true, false, null],
-                    [0, '100', '2.34', 'test', -3, ErrorType.NAME],
-                ]),
-                rowCount: 2,
-                columnCount: 6,
-                unitId: '',
-                sheetId: '',
-                row: 0,
-                column: 0,
-            });
-            const mean = NumberValueObject.create(6);
-            const standardDev = NumberValueObject.create(4);
-            const result = testFunction.calculate(probability, mean, standardDev);
-            expect(getObjectValue(result)).toStrictEqual([
-                [ErrorType.NUM, ErrorType.VALUE, ErrorType.NUM, ErrorType.NUM, ErrorType.NUM, ErrorType.NUM],
-                [ErrorType.NUM, ErrorType.NUM, ErrorType.NUM, ErrorType.VALUE, ErrorType.NUM, ErrorType.NAME],
-            ]);
-        });
+describe('NORM.INV', () => {
+    it.each(cases)('$label', (testCase) => {
+        expectRegisteredFunctionResult(FUNCTION_NAMES_STATISTICAL.NORM_INV, testCase);
     });
 });

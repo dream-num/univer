@@ -28,11 +28,11 @@ const locale: typeof enUS = {
             startWithId: 'Mulai (N)',
         },
         menu: {
-            title: 'Rekam Aksi',
-            record: 'Rekam Aksi...',
-            'replay-local': 'Putar Ulang Rekaman Lokal...',
-            'replay-local-name': 'Putar Ulang Rekaman Lokal berdasarkan Subunit...',
-            'replay-local-active': 'Putar Ulang Rekaman Lokal berdasarkan Subunit Saat Ini...',
+            title: 'Rekam aksi',
+            record: 'Rekam aksi...',
+            'replay-local': 'Putar ulang rekaman lokal...',
+            'replay-local-name': 'Putar ulang rekaman lokal berdasarkan subunit...',
+            'replay-local-active': 'Putar ulang rekaman lokal berdasarkan subunit saat ini...',
         },
     },
 };

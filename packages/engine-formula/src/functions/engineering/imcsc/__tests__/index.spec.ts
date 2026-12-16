@@ -14,16 +14,22 @@
  * limitations under the License.
  */
 
-import { describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it } from 'vitest';
+import type { Imcsc } from '../index';
+import { getRegisteredFunction } from '../../../__tests__/registered-function-case';
 import { ErrorType } from '../../../../basics/error-type';
 import { ArrayValueObject, transformToValueObject } from '../../../../engine/value-object/array-value-object';
 import { ErrorValueObject } from '../../../../engine/value-object/base-value-object';
 import { BooleanValueObject, NumberValueObject, StringValueObject } from '../../../../engine/value-object/primitive-object';
+import { getObjectValue } from '../../../util';
 import { FUNCTION_NAMES_ENGINEERING } from '../../function-names';
-import { Imcsc } from '../index';
 
 describe('Test imcsc function', () => {
-    const testFunction = new Imcsc(FUNCTION_NAMES_ENGINEERING.IMCSC);
+    let testFunction: Imcsc;
+
+    beforeEach(() => {
+        testFunction = getRegisteredFunction(FUNCTION_NAMES_ENGINEERING.IMCSC);
+    });
 
     describe('Imcsc', () => {
         it('Value is normal number', () => {
@@ -35,13 +41,13 @@ describe('Test imcsc function', () => {
         it('Value is large numbers', () => {
             const inumber = NumberValueObject.create(25698432);
             const result = testFunction.calculate(inumber);
-            expect(result.getValue()).toBe(9.11859852998954);
+            expect(result.getValue()).toBe('9.11859852998954');
         });
 
         it('Value is number string', () => {
             const inumber = StringValueObject.create('1.5');
             const result = testFunction.calculate(inumber);
-            expect(result.getValue()).toBe(1.00251130424672);
+            expect(result.getValue()).toBe('1.00251130424672');
         });
 
         it('Value is normal string', () => {
@@ -92,7 +98,10 @@ describe('Test imcsc function', () => {
                 column: 0,
             });
             const result = testFunction.calculate(inumber);
-            expect(result.getValue()).toStrictEqual(ErrorType.VALUE);
+            expect(getObjectValue(result)).toStrictEqual([
+                ['1.18839510577812', ErrorType.NUM, '1.0610205637992', ErrorType.VALUE, ErrorType.VALUE, ErrorType.NUM],
+                [ErrorType.NUM, '-1.9748575314241', '1.3918566499664', ErrorType.NUM, '-7.08616739573719', ErrorType.NAME],
+            ]);
         });
     });
 });

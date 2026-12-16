@@ -63,8 +63,10 @@ import { FormulaRuntimeService, IFormulaRuntimeService } from '../../services/ru
 import { ISheetRowFilteredService, SheetRowFilteredService } from '../../services/sheet-row-filtered.service';
 import { ISuperTableService, SuperTableService } from '../../services/super-table.service';
 import { FormulaUnitReferenceResolver, IFormulaUnitReferenceResolver } from '../../services/unit-reference-resolver.service';
+import { FUNCTION_NAMES_META } from '../meta/function-names';
+import { Minus } from '../meta/minus';
 
-const getTestWorkbookData = (): IWorkbookData => {
+export const getFunctionTestWorkbookData = (): IWorkbookData => {
     return {
         id: 'test',
         appVersion: '3.0.0-alpha',
@@ -216,13 +218,15 @@ export function createFunctionTestBed(workbookData?: IWorkbookData, dependencies
     }
 
     univer.registerPlugin(TestPlugin);
-    const sheet = univer.createUnit(UniverInstanceType.UNIVER_SHEET, workbookData || getTestWorkbookData());
+    const sheet = univer.createUnit(UniverInstanceType.UNIVER_SHEET, workbookData || getFunctionTestWorkbookData());
 
     const univerInstanceService = get(IUniverInstanceService);
     univerInstanceService.focusUnit('test');
 
     const logService = get(ILogService);
     logService.setLogLevel(LogLevel.SILENT); // change this to `true` to debug tests via logs
+
+    get(IFunctionService).registerExecutors(injector.createInstance(Minus, FUNCTION_NAMES_META.MINUS));
 
     const sheetData: ISheetData = {};
     const workbook = univerInstanceService.getCurrentUnitOfType<Workbook>(UniverInstanceType.UNIVER_SHEET)!;

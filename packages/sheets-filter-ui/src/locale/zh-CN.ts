@@ -27,7 +27,7 @@ const locale: typeof enUS = {
             'smart-toggle-filter': '切换筛选',
         },
         permission: {
-            filterErr: '你没有权限使用筛选。',
+            filterErr: '该范围已被保护，目前无筛选权限。如需筛选，请联系创建者。',
         },
         panel: {
             'clear-filter': '清除筛选',
@@ -49,6 +49,8 @@ const locale: typeof enUS = {
             'filter-only': '仅筛选',
             'search-placeholder': '使用空格分隔关键字',
             'select-all': '全选',
+            'clear-selection': '清除选择',
+            'selection-count': '已选 {0}/{1}',
             'input-values-placeholder': '请输入',
             or: '或',
             and: '和',

@@ -14,23 +14,7 @@
  * limitations under the License.
  */
 
-import type { LocaleService } from '@univerjs/core';
-import type { IFunctionInfo, IFunctionParam } from '@univerjs/engine-formula';
-
-export function getFunctionName(item: IFunctionInfo, localeService: LocaleService) {
-    let functionName = '';
-    if (item.aliasFunctionName) {
-        functionName = localeService.t(item.aliasFunctionName);
-
-        if (functionName === item.aliasFunctionName) {
-            functionName = item.functionName;
-        }
-    } else {
-        functionName = item.functionName;
-    }
-
-    return functionName;
-}
+import type { IFunctionParam } from '@univerjs/engine-formula';
 
 export function generateParam(param: IFunctionParam) {
     if (!param.require && !param.repeat) {

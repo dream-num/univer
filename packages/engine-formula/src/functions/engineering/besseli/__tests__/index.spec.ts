@@ -14,17 +14,22 @@
  * limitations under the License.
  */
 
-import { describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it } from 'vitest';
+import type { ExcelBesseli } from '../index';
+import { getRegisteredFunction } from '../../../__tests__/registered-function-case';
 import { ErrorType } from '../../../../basics/error-type';
 import { ArrayValueObject, transformToValueObject } from '../../../../engine/value-object/array-value-object';
 import { ErrorValueObject } from '../../../../engine/value-object/base-value-object';
 import { BooleanValueObject, NullValueObject, NumberValueObject, StringValueObject } from '../../../../engine/value-object/primitive-object';
 import { getObjectValue } from '../../../util';
 import { FUNCTION_NAMES_ENGINEERING } from '../../function-names';
-import { Besseli } from '../index';
 
 describe('Test besseli function', () => {
-    const testFunction = new Besseli(FUNCTION_NAMES_ENGINEERING.BESSELI);
+    let testFunction: ExcelBesseli;
+
+    beforeEach(() => {
+        testFunction = getRegisteredFunction(FUNCTION_NAMES_ENGINEERING.BESSELI);
+    });
 
     describe('Besseli', () => {
         it('Value is normal number', () => {
@@ -88,7 +93,7 @@ describe('Test besseli function', () => {
             });
             const n = NumberValueObject.create(1);
             const result = testFunction.calculate(x, n);
-            expect(getObjectValue(result)).toBe(0);
+            expect(getObjectValue(result)).toBe(ErrorType.NA);
         });
 
         it('Value is error', () => {
@@ -113,7 +118,10 @@ describe('Test besseli function', () => {
             });
             const n = NumberValueObject.create(1);
             const result = testFunction.calculate(x, n);
-            expect(getObjectValue(result)).toStrictEqual(ErrorType.VALUE);
+            expect(getObjectValue(result)).toStrictEqual([
+                [0.5651590975819435, 0, 0.7388712139956427, ErrorType.VALUE, ErrorType.VALUE, ErrorType.NA],
+                [0, 1.0683699749093708e+42, 2.1758462543321464, ErrorType.VALUE, -3.9533702171429166, ErrorType.NAME],
+            ]);
         });
     });
 });

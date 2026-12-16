@@ -16,9 +16,9 @@
 
 import type { Dispatch, KeyboardEvent, MouseEvent, RefObject, SetStateAction } from 'react';
 import { isRealNum, LocaleService } from '@univerjs/core';
-import { borderBottomClassName, borderClassName, clsx, cva, scrollbarClassName } from '@univerjs/design';
+import { borderBottomClassName, borderClassName, clsx, ConfigContext, cva, scrollbarClassName } from '@univerjs/design';
 import { CheckMarkIcon, MoreLeftIcon, MoreRightIcon } from '@univerjs/icons';
-import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { combineLatest, isObservable, map, merge, of, scan, startWith } from 'rxjs';
 import type {
@@ -31,11 +31,12 @@ import type {
 } from '../../../services/menu/menu';
 import type { IMenuSchema } from '../../../services/menu/menu-manager.service';
 import { ILayoutService } from '../../../services/layout/layout.service';
-import { MenuItemType } from '../../../services/menu/menu';
+import { isSingleEmbeddedMenuPanel, MenuItemType } from '../../../services/menu/menu';
 import { IMenuManagerService } from '../../../services/menu/menu-manager.service';
 import { useDependency, useObservable } from '../../../utils/di';
 import { CustomLabel } from '../../custom-label/CustomLabel';
 import { preventBrowserZoomInContainers } from '../../hooks/prevent-browser-zoom';
+import { useStableId } from '../../hooks/use-stable-id';
 import { resolveMenuItemActiveState, UIQuickTileMenuGroup, UITinyMenuGroup } from '../../menu/desktop/TinyMenuGroup';
 
 type ContextMenuSizeVariant = 'default' | 'paragraph-t';
@@ -713,8 +714,7 @@ export function ContextMenuPanel(props: IContextMenuPanelProps) {
         () => (menuType ? menuManagerService.getMenuByPositionKey(menuType) : []),
         [menuManagerService, menuType, menuSchemaVersion, menuSessionVersion]
     );
-    const submenuPortalContainer = layoutService.rootContainerElement?.ownerDocument?.body
-        ?? (typeof document !== 'undefined' ? document.body : null);
+    const { mountContainer: submenuPortalContainer } = useContext(ConfigContext);
 
     useEffect(() => {
         if (!menuElement) {
@@ -1168,7 +1168,7 @@ function ContextMenuMenuItem(props: IContextMenuMenuItemProps) {
     const submenuElementRef = useRef<HTMLDivElement | null>(null);
     const submenuCloseTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
     const pendingHoverActionRef = useRef<(() => void) | null>(null);
-    const submenuId = useId();
+    const submenuId = useStableId();
 
     const selections = useMemo(() => {
         if (menuItem.type !== MenuItemType.SELECTOR && menuItem.type !== MenuItemType.BUTTON_SELECTOR) {
@@ -1578,6 +1578,7 @@ function ContextMenuMenuItem(props: IContextMenuMenuItemProps) {
                             <div
                                 className={clsx(
                                     getContextMenuSubmenuPanelClassName(sizeVariant),
+                                    isSingleEmbeddedMenuPanel(selections) && '!univer-p-0',
                                     scrollbarClassName
                                 )}
                                 style={{

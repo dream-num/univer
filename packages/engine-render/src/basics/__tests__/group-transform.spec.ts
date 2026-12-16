@@ -20,6 +20,7 @@ import {
     getGroupState,
     getRenderTransformBaseOnParentBound,
     getRotatedBoundInGroup,
+    mapChildBoundInDrawingGroup,
     transformObjectOutOfGroup,
 } from '../group-transform';
 
@@ -110,5 +111,147 @@ describe('group transform', () => {
         const around360 = getRotatedBoundInGroup(bound, 450);
         expect(around360.width).toBe(30);
         expect(around360.height).toBe(60);
+    });
+
+    it('keeps unrotated bounds in getGroupState and uses axis-adjusted bounds in getDrawingGroupState', () => {
+        const states = [
+            { left: 100, top: 100, width: 100, height: 40, angle: 0 },
+            { left: 200, top: 200, width: 200, height: 40, angle: 90 },
+        ];
+
+        expect(getGroupState(10, 20, states)).toEqual({
+            left: 110,
+            top: 120,
+            width: 300,
+            height: 140,
+            angle: 0,
+            scaleX: 1,
+            scaleY: 1,
+        });
+
+        expect(getDrawingGroupState(50, 25, states)).toEqual({
+            left: 100,
+            top: 100,
+            width: 220,
+            height: 220,
+            angle: 0,
+            scaleX: 1,
+            scaleY: 1,
+        });
+    });
+
+    it('applies major-axis switching when ungrouping rotated children from a non-uniformly scaled group', () => {
+        const baseBound = { left: 100, top: 100, width: 300, height: 200 };
+        const parent = { left: 100, top: 100, width: 600, height: 100, angle: 0 };
+
+        const child0 = transformObjectOutOfGroup(
+            { left: 120, top: 110, width: 100, height: 40, angle: 0 },
+            parent,
+            parent.width,
+            parent.height,
+            baseBound
+        );
+        expect(child0).toMatchObject({ left: 140, top: 105, width: 200, height: 20, angle: 0 });
+
+        const child30 = transformObjectOutOfGroup(
+            { left: 240, top: 110, width: 100, height: 40, angle: 30 },
+            parent,
+            parent.width,
+            parent.height,
+            baseBound
+        );
+        expect(child30).toMatchObject({ left: 380, top: 105, width: 200, height: 20, angle: 30 });
+
+        const child45 = transformObjectOutOfGroup(
+            { left: 120, top: 170, width: 100, height: 40, angle: 45 },
+            parent,
+            parent.width,
+            parent.height,
+            baseBound
+        );
+        expect(child45).toMatchObject({ left: 215, top: 105, width: 50, height: 80, angle: 45 });
+
+        const child90 = transformObjectOutOfGroup(
+            { left: 240, top: 230, width: 100, height: 40, angle: 90 },
+            parent,
+            parent.width,
+            parent.height,
+            baseBound
+        );
+        expect(child90).toMatchObject({ left: 455, top: 135, width: 50, height: 80, angle: 90 });
+
+        expect(mapChildBoundInDrawingGroup(baseBound, parent, { left: 240, top: 230, width: 100, height: 40 }, 90)).toEqual({
+            left: 455,
+            top: 135,
+            width: 50,
+            height: 80,
+        });
+
+        expect(mapChildBoundInDrawingGroup(baseBound, parent, { left: 120, top: 110, width: 100, height: 40 })).toEqual({
+            left: 140,
+            top: 105,
+            width: 200,
+            height: 20,
+        });
+    });
+
+    it('preserves rotated child sizing when ungrouping from a rotated and non-uniformly scaled group', () => {
+        const baseBound = { left: 100, top: 350, width: 300, height: 200 };
+        const parent = { left: 100, top: 350, width: 600, height: 100, angle: 30 };
+
+        const released = transformObjectOutOfGroup(
+            { left: 110, top: 370, width: 160, height: 100, angle: 90 },
+            parent,
+            parent.width,
+            parent.height,
+            baseBound
+        );
+
+        expect(released.width).toBeCloseTo(80, 6);
+        expect(released.height).toBeCloseTo(200, 6);
+        expect(released.left).toBeCloseTo(263.57695154586736, 6);
+        expect(released.top).toBeCloseTo(227.00961894323342, 6);
+        expect(released.angle).toBe(120);
+    });
+
+    it('falls back to scale 1 on zero-extent axes for horizontal and vertical line groups', () => {
+        const horizontalBase = { left: 100, top: 100, width: 200, height: 0 };
+        const horizontalParent = { left: 150, top: 130, width: 400, height: 0, angle: 0 };
+        const horizontalLine = { left: 100, top: 100, width: 100, height: 0, angle: 0 };
+
+        expect(getRenderTransformBaseOnParentBound(horizontalBase, horizontalParent, horizontalLine)).toEqual({
+            left: 150,
+            top: 130,
+            width: 200,
+            height: 0,
+        });
+
+        expect(transformObjectOutOfGroup(horizontalLine, horizontalParent, horizontalParent.width, horizontalParent.height, horizontalBase)).toMatchObject({
+            left: 150,
+            top: 130,
+            width: 200,
+            height: 0,
+            angle: 0,
+        });
+
+        // Stretching a zero-height group vertically keeps the child centered in the parent bound.
+        expect(getRenderTransformBaseOnParentBound(horizontalBase, { left: 150, top: 130, width: 400, height: 20 }, horizontalLine)).toEqual({
+            left: 150,
+            top: 140,
+            width: 200,
+            height: 0,
+        });
+
+        const verticalBase = { left: 80, top: 50, width: 0, height: 100 };
+        const verticalParent = { left: 120, top: 90, width: 0, height: 250, angle: 0 };
+        const verticalLine = { left: 80, top: 70, width: 0, height: 40, angle: 0 };
+
+        expect(transformObjectOutOfGroup(verticalLine, verticalParent, verticalParent.width, verticalParent.height, verticalBase)).toMatchObject({
+            left: 120,
+            top: 140,
+            width: 0,
+            height: 100,
+            angle: 0,
+        });
     });
 });

@@ -14,18 +14,19 @@
  * limitations under the License.
  */
 
-import type { ICellData, ICustomRange, IDocumentData, IHyperLinkCustomRange, Injector, IWorkbookData, Nullable } from '@univerjs/core';
-import type { LexerNode } from '../../engine/analysis/lexer-node';
-
-import type { BaseAstNode } from '../../engine/ast-node/base-ast-node';
-import {
-    CellValueType,
-    CustomRangeType,
-    LocaleType,
-
-    RichTextValue,
+import type {
+    ICellData,
+    ICustomRange,
+    IDocumentData,
+    IHyperLinkCustomRange,
+    Injector,
+    IWorkbookData,
+    Nullable,
 } from '@univerjs/core';
+import { CellValueType, CustomRangeType, LocaleType, RichTextValue } from '@univerjs/core';
 import { beforeEach, describe, expect, it } from 'vitest';
+import type { LexerNode } from '../../engine/analysis/lexer-node';
+import type { BaseAstNode } from '../../engine/ast-node/base-ast-node';
 import { ErrorType } from '../../basics/error-type';
 import { Lexer } from '../../engine/analysis/lexer';
 import { AstTreeBuilder } from '../../engine/analysis/parser';
@@ -44,6 +45,8 @@ import { Month } from '../date/month';
 import { NetworkdaysIntl } from '../date/networkdays-intl';
 import { Today } from '../date/today';
 import { Year } from '../date/year';
+import { FUNCTION_NAMES_INFORMATION } from '../information/function-names';
+import { Isref } from '../information/isref';
 import { FUNCTION_NAMES_LOGICAL } from '../logical/function-names';
 import { If } from '../logical/if';
 import { Iferror } from '../logical/iferror';
@@ -79,6 +82,7 @@ import { Max } from '../statistical/max';
 import { Median } from '../statistical/median';
 import { Min } from '../statistical/min';
 import { Concatenate } from '../text/concatenate';
+import { Euroconvert } from '../text/euroconvert';
 import { FUNCTION_NAMES_TEXT } from '../text/function-names';
 import { Left } from '../text/left';
 import { Len } from '../text/len';
@@ -645,50 +649,53 @@ describe('Test nested functions', () => {
             testBed.unitId
         );
 
+        const injector = testBed.univer.__getInjector();
         functionService.registerExecutors(
-            new If(FUNCTION_NAMES_LOGICAL.IF),
-            new Iferror(FUNCTION_NAMES_LOGICAL.IFERROR),
-            new Xlookup(FUNCTION_NAMES_LOOKUP.XLOOKUP),
-            new Max(FUNCTION_NAMES_STATISTICAL.MAX),
-            new Median(FUNCTION_NAMES_STATISTICAL.MEDIAN),
-            new Sumif(FUNCTION_NAMES_MATH.SUMIF),
-            new Sumifs(FUNCTION_NAMES_MATH.SUMIFS),
-            new Edate(FUNCTION_NAMES_DATE.EDATE),
-            new DateFunction(FUNCTION_NAMES_DATE.DATE),
-            new Datevalue(FUNCTION_NAMES_DATE.DATEVALUE),
-            new Today(FUNCTION_NAMES_DATE.TODAY),
-            new Day(FUNCTION_NAMES_DATE.DAY),
-            new Month(FUNCTION_NAMES_DATE.MONTH),
-            new Year(FUNCTION_NAMES_DATE.YEAR),
-            new NetworkdaysIntl(FUNCTION_NAMES_DATE.NETWORKDAYS_INTL),
-            new Address(FUNCTION_NAMES_LOOKUP.ADDRESS),
-            new Xmatch(FUNCTION_NAMES_LOOKUP.XMATCH),
-            new Min(FUNCTION_NAMES_STATISTICAL.MIN),
-            new Plus(FUNCTION_NAMES_META.PLUS),
-            new Minus(FUNCTION_NAMES_META.MINUS),
-            new Concatenate(FUNCTION_NAMES_TEXT.CONCATENATE),
-            new Sum(FUNCTION_NAMES_MATH.SUM),
-            new Sumproduct(FUNCTION_NAMES_MATH.SUMPRODUCT),
-            new Choose(FUNCTION_NAMES_LOOKUP.CHOOSE),
-            new Vlookup(FUNCTION_NAMES_LOOKUP.VLOOKUP),
-            new Sort(FUNCTION_NAMES_LOOKUP.SORT),
-            new Unique(FUNCTION_NAMES_LOOKUP.UNIQUE),
-            new Len(FUNCTION_NAMES_TEXT.LEN),
-            new Compare(FUNCTION_NAMES_META.COMPARE),
-            new Divided(FUNCTION_NAMES_META.DIVIDED),
-            new Multiply(FUNCTION_NAMES_META.MULTIPLY),
-            new Product(FUNCTION_NAMES_MATH.PRODUCT),
-            new Fact(FUNCTION_NAMES_MATH.FACT),
-            new T(FUNCTION_NAMES_TEXT.T),
-            new Text(FUNCTION_NAMES_TEXT.TEXT),
-            new Textjoin(FUNCTION_NAMES_TEXT.TEXTJOIN),
-            new Hyperlink(FUNCTION_NAMES_LOOKUP.HYPERLINK),
-            new Row(FUNCTION_NAMES_LOOKUP.ROW),
-            new Match(FUNCTION_NAMES_LOOKUP.MATCH),
-            new Offset(FUNCTION_NAMES_LOOKUP.OFFSET),
-            new Index(FUNCTION_NAMES_LOOKUP.INDEX),
-            new Countif(FUNCTION_NAMES_STATISTICAL.COUNTIF),
-            new Left(FUNCTION_NAMES_TEXT.LEFT)
+            injector.createInstance(If, FUNCTION_NAMES_LOGICAL.IF),
+            injector.createInstance(Iferror, FUNCTION_NAMES_LOGICAL.IFERROR),
+            injector.createInstance(Isref, FUNCTION_NAMES_INFORMATION.ISREF),
+            injector.createInstance(Xlookup, FUNCTION_NAMES_LOOKUP.XLOOKUP),
+            injector.createInstance(Max, FUNCTION_NAMES_STATISTICAL.MAX),
+            injector.createInstance(Median, FUNCTION_NAMES_STATISTICAL.MEDIAN),
+            injector.createInstance(Sumif, FUNCTION_NAMES_MATH.SUMIF),
+            injector.createInstance(Sumifs, FUNCTION_NAMES_MATH.SUMIFS),
+            injector.createInstance(Edate, FUNCTION_NAMES_DATE.EDATE),
+            injector.createInstance(DateFunction, FUNCTION_NAMES_DATE.DATE),
+            injector.createInstance(Datevalue, FUNCTION_NAMES_DATE.DATEVALUE),
+            injector.createInstance(Today, FUNCTION_NAMES_DATE.TODAY),
+            injector.createInstance(Day, FUNCTION_NAMES_DATE.DAY),
+            injector.createInstance(Month, FUNCTION_NAMES_DATE.MONTH),
+            injector.createInstance(Year, FUNCTION_NAMES_DATE.YEAR),
+            injector.createInstance(NetworkdaysIntl, FUNCTION_NAMES_DATE.NETWORKDAYS_INTL),
+            injector.createInstance(Address, FUNCTION_NAMES_LOOKUP.ADDRESS),
+            injector.createInstance(Xmatch, FUNCTION_NAMES_LOOKUP.XMATCH),
+            injector.createInstance(Min, FUNCTION_NAMES_STATISTICAL.MIN),
+            injector.createInstance(Plus, FUNCTION_NAMES_META.PLUS),
+            injector.createInstance(Minus, FUNCTION_NAMES_META.MINUS),
+            injector.createInstance(Concatenate, FUNCTION_NAMES_TEXT.CONCATENATE),
+            injector.createInstance(Euroconvert, FUNCTION_NAMES_TEXT.EUROCONVERT),
+            injector.createInstance(Sum, FUNCTION_NAMES_MATH.SUM),
+            injector.createInstance(Sumproduct, FUNCTION_NAMES_MATH.SUMPRODUCT),
+            injector.createInstance(Choose, FUNCTION_NAMES_LOOKUP.CHOOSE),
+            injector.createInstance(Vlookup, FUNCTION_NAMES_LOOKUP.VLOOKUP),
+            injector.createInstance(Sort, FUNCTION_NAMES_LOOKUP.SORT),
+            injector.createInstance(Unique, FUNCTION_NAMES_LOOKUP.UNIQUE),
+            injector.createInstance(Len, FUNCTION_NAMES_TEXT.LEN),
+            injector.createInstance(Compare, FUNCTION_NAMES_META.COMPARE),
+            injector.createInstance(Divided, FUNCTION_NAMES_META.DIVIDED),
+            injector.createInstance(Multiply, FUNCTION_NAMES_META.MULTIPLY),
+            injector.createInstance(Product, FUNCTION_NAMES_MATH.PRODUCT),
+            injector.createInstance(Fact, FUNCTION_NAMES_MATH.FACT),
+            injector.createInstance(T, FUNCTION_NAMES_TEXT.T),
+            injector.createInstance(Text, FUNCTION_NAMES_TEXT.TEXT),
+            injector.createInstance(Textjoin, FUNCTION_NAMES_TEXT.TEXTJOIN),
+            injector.createInstance(Hyperlink, FUNCTION_NAMES_LOOKUP.HYPERLINK),
+            injector.createInstance(Row, FUNCTION_NAMES_LOOKUP.ROW),
+            injector.createInstance(Match, FUNCTION_NAMES_LOOKUP.MATCH),
+            injector.createInstance(Offset, FUNCTION_NAMES_LOOKUP.OFFSET),
+            injector.createInstance(Index, FUNCTION_NAMES_LOOKUP.INDEX),
+            injector.createInstance(Countif, FUNCTION_NAMES_STATISTICAL.COUNTIF),
+            injector.createInstance(Left, FUNCTION_NAMES_TEXT.LEFT)
         );
 
         superTableService.registerTable(testBed.unitId, 'data', {
@@ -728,6 +735,10 @@ describe('Test nested functions', () => {
     });
 
     describe('Normal', () => {
+        it('EUROCONVERT writes #VALUE! for a referenced error', () => {
+            expect(calculateByRuntime('=EUROCONVERT(D14,"DEM","EUR")')?.v).toBe(ErrorType.VALUE);
+        });
+
         it('LET combines unique values and counts before descending sort', () => {
             const result = calculate('=LET(u,UNIQUE(data[]),SORT(CHOOSE({1,2},u,COUNTIF(data[],u)),2,-1))');
 
@@ -788,10 +799,10 @@ describe('Test nested functions', () => {
             expect(result).toBe(0);
         });
 
-        it('Nested functions IF,INDEX converts selected blank referenced cells to zero', () => {
-            const result = calculate('=IF(FALSE,1,INDEX(Z99:Z99,1))');
+        it('Nested functions IF,INDEX preserves the selected blank reference', () => {
+            const result = calculate('=ISREF(IF(FALSE,1,INDEX(Z99:Z99,1)))');
 
-            expect(result).toBe(0);
+            expect(result).toBe(true);
         });
 
         it('Nested functions IF,INDEX writes selected style-only blank references as zero', () => {
@@ -818,15 +829,17 @@ describe('Test nested functions', () => {
             expect(result).toBe(3);
         });
 
-        it('Nested functions IF keeps selected single-cell references scalar', () => {
-            const result = calculate('=IF(TRUE,B2,0)');
+        it('Nested functions IF preserves a single-cell reference and writes its scalar value', () => {
+            expect(calculate('=ISREF(IF(TRUE,B2,0))')).toBe(true);
 
-            expect(result).toBe(101);
+            const result = calculateByRuntime('=IF(TRUE,B2,0)');
+            expect(result?.v).toBe(101);
+            expect(result?.t).toBe(CellValueType.NUMBER);
         });
 
         it('Nested INDEX selects from a vertical array constant using MATCH', () => {
             expect(calculate('=INDEX({"2013-02-10";"2014-01-31"},MATCH(2014,{2013;2014},0))')).toStrictEqual([['2014-01-31']]);
-            expect(calculate('=DATEVALUE(INDEX({"2013-02-10";"2014-01-31"},MATCH(2014,{2013;2014},0)))')).toStrictEqual([[41670]]);
+            expect(calculate('=DATEVALUE(INDEX({"2013-02-10";"2014-01-31"},MATCH(2014,{2013;2014},0)))')).toBe(41670);
         });
 
         it('COUNTIF treats an incomplete comparison from an OFFSET blank as no match', () => {
@@ -839,7 +852,7 @@ describe('Test nested functions', () => {
                 formulaRuntimeService.currentUnitId
             );
 
-            expect(calculate('=">="&OFFSET(X21,1,0,1,1)')).toStrictEqual([['>=']]);
+            expect(calculate('=">="&OFFSET(X21,1,0,1,1)')).toBe('>=');
             expect(calculate('=COUNTIF(D2:D4,">="&OFFSET(X21,1,0,1,1))')).toBe(0);
             expect(calculate('=COUNTIF(D2:D4,">="&X21)-COUNTIF(D2:D4,">="&OFFSET(X21,1,0,1,1))')).toBe(0);
         });
@@ -867,7 +880,7 @@ describe('Test nested functions', () => {
                 formulaRuntimeService.currentUnitId
             );
 
-            expect(calculate('=VLOOKUP(A3&"|"&B3,CHOOSE({1,2},@A2:A4&"|"&@B2:B4,C2:C4),2,FALSE)')).toStrictEqual([[5]]);
+            expect(calculate('=VLOOKUP(A3&"|"&B3,CHOOSE({1,2},@A2:A4&"|"&@B2:B4,C2:C4),2,FALSE)')).toBe(5);
         });
 
         it('Nested SUMPRODUCT preserves SUMIFS arrays and evaluates explicit intersections', () => {
@@ -942,7 +955,7 @@ describe('Test nested functions', () => {
         it('Nested functions ADDRESS,XMATCH,MIN,SUMIFS,EDATE,TODAY,DAY', () => {
             const result = calculate('=ADDRESS(XMATCH(MIN(SUMIFS(C2:C10, A2:A10, ">=" & EDATE(TODAY(), -1) + 1 - DAY(TODAY()), A2:A10, "<" & TODAY() - DAY(TODAY()) + 1)), SUMIFS(C2:C10, A2:A10, ">=" & EDATE(TODAY(), -1) + 1 - DAY(TODAY()), A2:A10, "<" & TODAY() - DAY(TODAY()) + 1), 0) + 1, 2)');
 
-            expect(result).toStrictEqual([['$B$2']]);
+            expect(result).toBe('$B$2');
         });
 
         it('SUM, CHOOSE', () => {
@@ -977,7 +990,7 @@ describe('Test nested functions', () => {
 
         it('Len gets length from formula result', () => {
             let result = calculate('=LEN(1/3)');
-            expect(result).toStrictEqual(14);
+            expect(result).toStrictEqual(17);
 
             result = calculate('=LEN(0.1+0.2)');
             expect(result).toStrictEqual(3);

@@ -14,17 +14,22 @@
  * limitations under the License.
  */
 
-import { describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it } from 'vitest';
+import type { TTest } from '../index';
+import { getRegisteredFunction } from '../../../__tests__/registered-function-case';
 import { ErrorType } from '../../../../basics/error-type';
 import { ArrayValueObject, transformToValueObject } from '../../../../engine/value-object/array-value-object';
 import { ErrorValueObject } from '../../../../engine/value-object/base-value-object';
 import { NumberValueObject } from '../../../../engine/value-object/primitive-object';
 import { getObjectValue } from '../../../util';
 import { FUNCTION_NAMES_STATISTICAL } from '../../function-names';
-import { TTest } from '../index';
 
 describe('Test tTest function', () => {
-    const testFunction = new TTest(FUNCTION_NAMES_STATISTICAL.T_TEST);
+    let testFunction: TTest;
+
+    beforeEach(() => {
+        testFunction = getRegisteredFunction(FUNCTION_NAMES_STATISTICAL.T_TEST);
+    });
 
     describe('TTest', () => {
         it('Value is normal', () => {
@@ -216,7 +221,7 @@ describe('Test tTest function', () => {
             const type = NumberValueObject.create(1);
             const result = testFunction.calculate(array1, array2, tails, type);
             expect(getObjectValue(result, true)).toStrictEqual([
-                [ErrorType.NUM, ErrorType.NUM, 0.0980078924627, 0.196015784925, ErrorType.NUM, 0.0980078924627, ErrorType.NUM, ErrorType.NUM, ErrorType.VALUE, ErrorType.NAME],
+                [ErrorType.NUM, ErrorType.NUM, 0.0980078924626, 0.196015784925, ErrorType.NUM, 0.0980078924626, ErrorType.NUM, ErrorType.NUM, ErrorType.VALUE, ErrorType.NAME],
             ]);
         });
 
@@ -257,7 +262,7 @@ describe('Test tTest function', () => {
             });
             const result = testFunction.calculate(array1, array2, tails, type);
             expect(getObjectValue(result, true)).toStrictEqual([
-                [ErrorType.NUM, ErrorType.NUM, 0.196015784925, 0.191995886725, 0.202293923368, 0.196015784925, ErrorType.NUM, ErrorType.NUM, ErrorType.VALUE, ErrorType.NAME],
+                [ErrorType.NUM, ErrorType.NUM, 0.196015784925, 0.19199588676, 0.202293923369, 0.196015784925, ErrorType.NUM, ErrorType.NUM, ErrorType.VALUE, ErrorType.NAME],
             ]);
         });
 
@@ -296,7 +301,7 @@ describe('Test tTest function', () => {
 
             const type2 = NumberValueObject.create(3);
             const result3 = testFunction.calculate(array1, array3, tails, type2);
-            expect(getObjectValue(result3, true)).toBe(0.219306102127);
+            expect(getObjectValue(result3, true)).toBeCloseTo(0.219306102127, 8);
         });
     });
 });

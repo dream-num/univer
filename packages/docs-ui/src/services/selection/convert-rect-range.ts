@@ -310,6 +310,7 @@ export class NodePositionConvertToRectRange {
         const unitId = getDocumentUnitId(docSkeleton);
         const sourceTableId = getTableIdAndSliceIndex(tableId).tableId;
         const nestedTableContexts = documentSkeletonTableIterator(pages, {
+            pageAlignmentWidth: this._documentOffsetConfig.pageAlignmentWidth,
             docsLeft: this._documentOffsetConfig.docsLeft ?? 0,
             docsTop: this._documentOffsetConfig.docsTop ?? 0,
             pageMarginTop,
@@ -330,6 +331,7 @@ export class NodePositionConvertToRectRange {
 
         for (let p = skipPageIndex; p < pages.length; p++) {
             const page = pages[p];
+            this._liquid.alignPage(page, this._documentOffsetConfig.pageAlignmentWidth);
             this._liquid.translatePagePadding(page);
             const { skeTables } = page;
 

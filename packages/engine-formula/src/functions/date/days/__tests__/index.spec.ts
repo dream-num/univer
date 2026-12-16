@@ -15,94 +15,34 @@
  */
 
 import { DateSystem } from '@univerjs/core';
-import { describe, expect, it } from 'vitest';
+import { describe, it } from 'vitest';
+import type { IRegisteredFunctionCase } from '../../../__tests__/registered-function-case';
+import { expectRegisteredFunctionResult } from '../../../__tests__/registered-function-case';
 import { ErrorType } from '../../../../basics/error-type';
-import { ArrayValueObject, transformToValue, transformToValueObject } from '../../../../engine/value-object/array-value-object';
-import { ErrorValueObject } from '../../../../engine/value-object/base-value-object';
-import { BooleanValueObject, NumberValueObject, StringValueObject } from '../../../../engine/value-object/primitive-object';
 import { FUNCTION_NAMES_DATE } from '../../function-names';
-import { Days } from '../index';
 
-describe('Test days function', () => {
-    const testFunction = new Days(FUNCTION_NAMES_DATE.DAYS);
+const cases: IRegisteredFunctionCase[] = [
+    { label: 'uses the configured date system for serial-zero inputs', args: [366, 0], expected: 366 },
+    {
+        label: 'uses the configured date system for serial-zero inputs',
+        args: [366, 0],
+        expected: 366,
+        dateSystem: DateSystem.Date1904,
+    },
+    {
+        label: 'value is array',
+        args: [[[{ number: 40951, format: 'yyyy-m-d' }, 'test', true, false, { error: ErrorType.NAME }, null]], [[null], [{ number: 1, format: 'yyyy-m-d' }]]],
+        expected: [[40951, { error: ErrorType.VALUE }, 1, 0, { error: ErrorType.NAME }, 0], [40950, { error: ErrorType.VALUE }, 0, -1, { error: ErrorType.NAME }, -1]],
+    },
+    { label: 'value is boolean', args: [43832.233, false], expected: 43832 },
+    { label: 'value is date string', args: ['2021-12-31', '2021-01-01'], expected: 364 },
+    { label: 'value is error', args: [{ error: ErrorType.NAME }, 1], expected: { error: ErrorType.NAME } },
+    { label: 'value is normal string', args: ['2021-12-31', 'test'], expected: { error: ErrorType.VALUE } },
+    { label: 'value is serial number', args: [43832.233, 1], expected: 43831 },
+];
 
-    describe('Days', () => {
-        it('value is serial number', () => {
-            const endDate = NumberValueObject.create(43832.233);
-            const startDate = NumberValueObject.create(1);
-            const result = testFunction.calculate(endDate, startDate);
-            expect(result.getValue()).toStrictEqual(43831);
-        });
-
-        it('value is error', () => {
-            const endDate = ErrorValueObject.create(ErrorType.NAME);
-            const startDate = NumberValueObject.create(1);
-            const result = testFunction.calculate(endDate, startDate);
-            expect(result.getValue()).toStrictEqual(ErrorType.NAME);
-        });
-
-        it('value is boolean', () => {
-            const endDate = NumberValueObject.create(43832.233);
-            const startDate = BooleanValueObject.create(false);
-            const result = testFunction.calculate(endDate, startDate);
-            expect(result.getValue()).toStrictEqual(43832);
-        });
-
-        it('value is date string', () => {
-            const endDate = StringValueObject.create('2021-12-31');
-            const startDate = StringValueObject.create('2021-01-01');
-            const result = testFunction.calculate(endDate, startDate);
-            expect(result.getValue()).toStrictEqual(364);
-        });
-
-        it('value is normal string', () => {
-            const endDate = StringValueObject.create('2021-12-31');
-            const startDate = StringValueObject.create('test');
-            const result = testFunction.calculate(endDate, startDate);
-            expect(result.getValue()).toStrictEqual(ErrorType.VALUE);
-        });
-
-        it('value is array', () => {
-            const endDate = ArrayValueObject.create({
-                calculateValueList: transformToValueObject([
-                    ['2012-2-12', 'test', true, false, ErrorType.NAME, null],
-                ]),
-                rowCount: 1,
-                columnCount: 6,
-                unitId: '',
-                sheetId: '',
-                row: 0,
-                column: 0,
-            });
-            const startDate = ArrayValueObject.create({
-                calculateValueList: transformToValueObject([
-                    [null],
-                    ['1900-1-1'],
-                ]),
-                rowCount: 2,
-                columnCount: 1,
-                unitId: '',
-                sheetId: '',
-                row: 0,
-                column: 0,
-            });
-            const result = testFunction.calculate(endDate, startDate);
-            expect(transformToValue(result.getArrayValue())).toStrictEqual([
-                [40951, ErrorType.VALUE, 1, 0, ErrorType.NAME, 0],
-                [40950, ErrorType.VALUE, 0, -1, ErrorType.NAME, -1],
-            ]);
-        });
-        it('uses the configured date system for serial-zero inputs', () => {
-            const startDate = NumberValueObject.create(0);
-            const endDate = NumberValueObject.create(366);
-
-            testFunction.setDateSystem(DateSystem.Date1900);
-            expect(testFunction.calculate(endDate, startDate).getValue()).toBe(366);
-
-            testFunction.setDateSystem(DateSystem.Date1904);
-            expect(testFunction.calculate(endDate, startDate).getValue()).toBe(366);
-
-            testFunction.setDateSystem(DateSystem.Date1900);
-        });
+describe('DAYS', () => {
+    it.each(cases)('$label', (testCase) => {
+        expectRegisteredFunctionResult(FUNCTION_NAMES_DATE.DAYS, testCase);
     });
 });

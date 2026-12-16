@@ -33,7 +33,6 @@ import { act } from 'react';
 import { createRoot } from 'react-dom/client';
 import { afterEach, describe, expect, it } from 'vitest';
 import { createCfUiTestBed } from '../../../__tests__/create-cf-ui-test-bed';
-import { ConditionalFormattingI18nController } from '../../../controllers/cf.i18n.controller';
 import { RuleList } from '../RuleList';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -86,7 +85,6 @@ function createNumberHighlightRule(cfId: string, range: IRange, value: number): 
 async function createRuleListTestBed(stopIfTrue = false) {
     const testBed = createCfUiTestBed();
 
-    testBed.injector.add([ConditionalFormattingI18nController]);
     testBed.injector.add([IMarkSelectionService, { useClass: TestMarkSelectionService as never }]);
     testBed.commandService.registerCommand(AddCfCommand);
     testBed.commandService.registerCommand(DeleteCfCommand);

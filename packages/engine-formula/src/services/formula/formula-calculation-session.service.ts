@@ -14,9 +14,8 @@
  * limitations under the License.
  */
 
-import type { Subscription } from 'rxjs';
-import { Disposable } from '@univerjs/core';
-import { BehaviorSubject, Subject } from 'rxjs';
+import { Disposable, ILogService } from '@univerjs/core';
+import { BehaviorSubject, filter, firstValueFrom, map, Subject, throwError, timeout } from 'rxjs';
 import type { ISetFormulaCalculationResultMutation } from '../../commands/mutations/set-formula-calculation.mutation';
 import type { IExecutionInProgressParams } from '../runtime.service';
 import { FormulaExecutedStateType, FormulaExecuteStageType } from '../runtime.service';
@@ -38,6 +37,11 @@ export enum FormulaResultApplicationType {
     OTHER_FORMULA = 'other-formula',
 }
 
+interface IFormulaResultApplication {
+    readonly pending: Set<FormulaResultApplicationType>;
+    readonly sessionId: number;
+}
+
 const INITIAL_SESSION_STATE: IFormulaCalculationSessionState = {
     id: 0,
     initialized: false,
@@ -51,34 +55,47 @@ const INITIAL_SESSION_STATE: IFormulaCalculationSessionState = {
 
 export class FormulaCalculationSessionService extends Disposable {
     private readonly _state$ = new BehaviorSubject<IFormulaCalculationSessionState>(INITIAL_SESSION_STATE);
+    private readonly _settled$ = new Subject<void>();
+    private readonly _resultApplied$ = new Subject<{
+        result: ISetFormulaCalculationResultMutation;
+        sessionId: number | null;
+    }>();
 
-    private readonly _resultApplied$ = new Subject<ISetFormulaCalculationResultMutation>();
-
+    private _calculationPending = false;
+    private _preparations = 0;
+    private _pendingWrites = 0;
+    private readonly _applications = new WeakMap<ISetFormulaCalculationResultMutation, IFormulaResultApplication>();
+    private readonly _completedResults = new WeakSet<ISetFormulaCalculationResultMutation>();
+    private readonly _failedResults = new WeakSet<ISetFormulaCalculationResultMutation>();
     private _currentResult: ISetFormulaCalculationResultMutation | null = null;
 
-    private _lastAppliedResult = new WeakSet<ISetFormulaCalculationResultMutation>();
+    private readonly _preAppliedSessionTypes = new Set<FormulaResultApplicationType>();
 
-    private _hasEmittedCurrentResultApplied = false;
-
-    private _pendingResultApplicationTypes = new Set<FormulaResultApplicationType>();
-
-    private _preAppliedSessionTypes = new Set<FormulaResultApplicationType>();
-
-    private readonly _preAppliedResultTypes = new WeakMap<
+    private readonly _earlyApplications = new WeakMap<
         ISetFormulaCalculationResultMutation,
         Set<FormulaResultApplicationType>
     >();
 
     readonly state$ = this._state$.asObservable();
 
-    readonly resultApplied$ = this._resultApplied$.asObservable();
+    readonly resultApplied$ = this._resultApplied$.pipe(map(({ result }) => result));
+    readonly appliedSession$ = this._resultApplied$.pipe(
+        map(({ sessionId }) => sessionId),
+        filter((sessionId): sessionId is number => sessionId !== null)
+    );
+
+    constructor(@ILogService private readonly _logService: ILogService) {
+        super();
+    }
 
     get state(): IFormulaCalculationSessionState {
         return this._state$.getValue();
     }
 
     override dispose(): void {
+        this._currentResult = null;
         super.dispose();
+        this._settled$.complete();
         this._state$.complete();
         this._resultApplied$.complete();
     }
@@ -91,6 +108,8 @@ export class FormulaCalculationSessionService extends Disposable {
     }
 
     start(): void {
+        this._currentResult = null;
+        this._preAppliedSessionTypes.clear();
         this._emit({
             id: this.state.id + 1,
             initialized: this.state.initialized,
@@ -101,11 +120,6 @@ export class FormulaCalculationSessionService extends Disposable {
             resultEmitted: false,
             resultApplied: false,
         });
-        this._currentResult = null;
-        this._lastAppliedResult = new WeakSet();
-        this._hasEmittedCurrentResultApplied = false;
-        this._pendingResultApplicationTypes.clear();
-        this._preAppliedSessionTypes.clear();
     }
 
     updateProgress(progress: IExecutionInProgressParams): void {
@@ -136,6 +150,12 @@ export class FormulaCalculationSessionService extends Disposable {
     }
 
     markCompleted(state: FormulaExecutedStateType): void {
+        // A successful execution publishes its result before the terminal notification.
+        // Cancellation of that mutation must not leave the engine permanently awaiting a result.
+        if (state === FormulaExecutedStateType.SUCCESS && this.state.started &&
+            !this.state.resultEmitted && !this.state.resultApplied) {
+            this._logService.error('[FormulaCalculationSessionService]', 'Formula calculation result was not published');
+        }
         const noResultToApply = state === FormulaExecutedStateType.NOT_EXECUTED || state === FormulaExecutedStateType.INITIAL;
         this._emit({
             ...this.state,
@@ -149,29 +169,24 @@ export class FormulaCalculationSessionService extends Disposable {
         result: ISetFormulaCalculationResultMutation,
         pendingApplications: boolean | Iterable<FormulaResultApplicationType>
     ): void {
-        if (this._currentResult !== result && !(this._currentResult == null && this._lastAppliedResult.has(result))) {
-            this._hasEmittedCurrentResultApplied = false;
-            this._lastAppliedResult = new WeakSet();
-        }
-
-        this._currentResult = result;
-        this._pendingResultApplicationTypes = typeof pendingApplications === 'boolean'
+        if (this._completedResults.has(result) || this._applications.has(result)) return;
+        const pending = typeof pendingApplications === 'boolean'
             ? new Set(pendingApplications ? [FormulaResultApplicationType.SHEET] : [])
             : new Set(pendingApplications);
-        const preAppliedTypes = this._preAppliedResultTypes.get(result);
-        this._preAppliedSessionTypes.forEach((type) => this._pendingResultApplicationTypes.delete(type));
-        preAppliedTypes?.forEach((type) => this._pendingResultApplicationTypes.delete(type));
+        this._preAppliedSessionTypes.forEach((type) => pending.delete(type));
         this._preAppliedSessionTypes.clear();
-        const resultApplied = this._pendingResultApplicationTypes.size === 0;
-        const sessionId = this.state.id;
-        this._emit({
-            ...this.state,
-            resultEmitted: true,
-            resultApplied,
-        });
+        const early = this._earlyApplications.get(result);
+        early?.forEach((type) => pending.delete(type));
+        this._earlyApplications.delete(result);
 
-        if (resultApplied && this.state.id === sessionId && this._currentResult === result) {
-            this._emitResultApplied();
+        const application = { pending, sessionId: this.state.id };
+        this._applications.set(result, application);
+        this._pendingWrites++;
+        this._currentResult = result;
+        const applied = !pending.size && !this._failedResults.has(result);
+        this._emit({ ...this.state, resultEmitted: true, resultApplied: applied });
+        if (!pending.size) {
+            this._finishApplication(result, application, applied && this._currentResult === result);
         }
     }
 
@@ -179,196 +194,140 @@ export class FormulaCalculationSessionService extends Disposable {
         type = FormulaResultApplicationType.SHEET,
         result?: ISetFormulaCalculationResultMutation
     ): void {
-        if (
-            this._currentResult == null && this._hasEmittedCurrentResultApplied &&
-            (result == null || this._lastAppliedResult.has(result))
-        ) {
+        const target = result ?? this._currentResult;
+        if (!target) {
+            if (!this.state.resultEmitted) this._preAppliedSessionTypes.add(type);
             return;
         }
-        if (result && this._currentResult !== result) {
-            const types = this._preAppliedResultTypes.get(result) ?? new Set<FormulaResultApplicationType>();
+        this._settleApplication(target, type, true);
+    }
+
+    /** A failed writer must still wait for the other models, without publishing a successful result. */
+    markResultApplicationFailed(result: ISetFormulaCalculationResultMutation, type: FormulaResultApplicationType): void {
+        this._settleApplication(result, type, false);
+    }
+
+    private _settleApplication(
+        result: ISetFormulaCalculationResultMutation,
+        type: FormulaResultApplicationType,
+        applied: boolean
+    ): void {
+        if (this._completedResults.has(result)) return;
+        const application = this._applications.get(result);
+        if (application && !application.pending.delete(type)) return;
+        if (!applied) this._failedResults.add(result);
+        if (!application) {
+            // A synchronous model writer can finish before the result listener runs.
+            const types = this._earlyApplications.get(result) ?? new Set<FormulaResultApplicationType>();
             types.add(type);
-            this._preAppliedResultTypes.set(result, types);
+            this._earlyApplications.set(result, types);
             return;
         }
+        if (application.pending.size) return;
 
-        if (!this._currentResult) {
-            this._preAppliedSessionTypes.add(type);
-            return;
-        }
+        const current = this._currentResult === result;
+        const success = !this._failedResults.has(result);
+        if (current && success) this._emit({ ...this.state, resultApplied: true });
+        this._finishApplication(result, application, success && (!current || this._currentResult === result));
+    }
 
-        this._pendingResultApplicationTypes.delete(type);
-        if (this._pendingResultApplicationTypes.size > 0) {
-            return;
-        }
+    /** Snapshot replay has already written this result in its own calculation runtime. */
+    reportReplayedResultApplied(result: ISetFormulaCalculationResultMutation): void {
+        if (this._completedResults.has(result)) return;
+        this._completedResults.add(result);
+        this._resultApplied$.next({ result, sessionId: null });
+    }
 
-        const currentResult = this._currentResult;
-        const sessionId = this.state.id;
-        this._emit({
-            ...this.state,
-            resultApplied: true,
-        });
-        if (this.state.id === sessionId && this._currentResult === currentResult) {
-            this._emitResultApplied();
+    /** The trigger owns batching, including the gap between a stop and its replacement. */
+    setCalculationPending(pending: boolean): void {
+        this._calculationPending = pending;
+        if (!pending) this._notifyIfIdle();
+    }
+
+    /** A value change listener can run before the trigger sees the same mutation. */
+    runWithPendingMutation(notify: () => void): void {
+        this._preparations++;
+        try {
+            notify();
+        } finally {
+            this._finishPreparation();
         }
     }
 
-    // eslint-disable-next-line max-lines-per-function
-    waitForLatestApplied(timeout?: number, startWatchdog = 500): Promise<void> {
-        const initialState = this.state;
-        const initialId = initialState.id;
-        const waitForInitialization = !initialState.initialized;
-        const waitForExistingSession = initialState.started && !this._isAppliedTerminalState(initialState);
-
-        // eslint-disable-next-line max-lines-per-function
-        return new Promise((resolve, reject) => {
-            let settled = false;
-            let pendingResolveId: number | null = null;
-            let stoppedResolveTimer: ReturnType<typeof setTimeout> | null = null;
-            let timeoutTimer: ReturnType<typeof setTimeout> | null = null;
-            let startTimer: ReturnType<typeof setTimeout> | null = null;
-            let subscription: Subscription | null = null;
-
-            const clearStartTimer = () => {
-                if (startTimer != null) {
-                    clearTimeout(startTimer);
-                    startTimer = null;
-                }
-            };
-
-            const cleanup = () => {
-                if (timeoutTimer != null) {
-                    clearTimeout(timeoutTimer);
-                    timeoutTimer = null;
-                }
-                clearStartTimer();
-                if (stoppedResolveTimer != null) {
-                    clearTimeout(stoppedResolveTimer);
-                    stoppedResolveTimer = null;
-                }
-                subscription?.unsubscribe();
-            };
-
-            const settleResolve = () => {
-                if (settled) return;
-                settled = true;
-                cleanup();
-                resolve();
-            };
-
-            const settleReject = (error: Error) => {
-                if (settled) return;
-                settled = true;
-                cleanup();
-                reject(error);
-            };
-
-            const scheduleResolveIfApplied = (state: IFormulaCalculationSessionState) => {
-                if (!this._isAppliedTerminalState(state)) {
-                    return;
-                }
-
-                const resolvingId = state.id;
-                pendingResolveId = resolvingId;
-
-                const resolveIfStillLatest = () => {
-                    if (settled || pendingResolveId !== resolvingId || this.state.id !== resolvingId || !this._isAppliedTerminalState(this.state)) {
-                        return;
-                    }
-
-                    settleResolve();
-                };
-
-                if (state.stopped && !state.resultEmitted) {
-                    if (stoppedResolveTimer != null) {
-                        clearTimeout(stoppedResolveTimer);
-                    }
-
-                    stoppedResolveTimer = setTimeout(resolveIfStillLatest, 0);
-                    return;
-                }
-
-                Promise.resolve().then(resolveIfStillLatest);
-            };
-
-            if (timeout != null) {
-                timeoutTimer = setTimeout(() => {
-                    settleReject(new Error('Calculation end timeout'));
-                }, timeout);
+    /** Track asynchronous registration until the trigger has observed its dirty command. */
+    trackCalculationPreparation(preparation: Promise<void | boolean>): void {
+        this._preparations++;
+        preparation.then((submitted) => {
+            if (submitted === false && !this._disposed) {
+                this._logService.warn('[FormulaCalculationSessionService]', 'Formula calculation request was cancelled');
             }
-
-            const scheduleStartTimer = () => {
-                clearStartTimer();
-                startTimer = setTimeout(() => {
-                    if (this.state.id === initialId && !waitForExistingSession) {
-                        settleResolve();
-                    }
-                }, startWatchdog);
-            };
-
-            if (!waitForExistingSession && !waitForInitialization) {
-                scheduleStartTimer();
+            this._finishPreparation();
+        }, (error) => {
+            if (!this._disposed) {
+                this._logService.error('[FormulaCalculationSessionService]', 'Formula preparation failed', error);
             }
+            this._finishPreparation();
+        });
+    }
 
-            subscription = this.state$.subscribe((state) => {
-                if (state.id !== initialId || waitForExistingSession) {
-                    clearStartTimer();
-                }
+    private _finishPreparation(): void {
+        this._preparations--;
+        this._notifyIfIdle();
+    }
 
-                if (waitForInitialization && state.initialized && state.id === initialId && !state.started) {
-                    scheduleStartTimer();
-                    return;
-                }
+    scheduleFormulaRegistration(register: () => void | Promise<boolean>): void {
+        this.trackCalculationPreparation(Promise.resolve().then<void | boolean>(() => {
+            if (!this._disposed) return register();
+        }));
+    }
 
-                if (state.id === initialId && !waitForExistingSession) {
-                    return;
-                }
+    /**
+     * Resolves at idle without flushing pending work. The legacy start watchdog is ignored.
+     * Call after submitting the operation that may schedule calculation.
+     */
+    waitForLatestApplied(timeoutMs?: number, _startWatchdog?: number): Promise<void> {
+        if (this._disposed || this._isIdle()) return Promise.resolve();
 
-                if (pendingResolveId !== state.id) {
-                    pendingResolveId = null;
-                }
+        const settled$ = timeoutMs == null
+            ? this._settled$
+            : this._settled$.pipe(timeout({
+                first: timeoutMs,
+                with: () => throwError(() => new Error('Calculation end timeout')),
+            }));
+        // Disposal completes the stream even when the current calculation never finished.
+        return firstValueFrom(settled$, { defaultValue: undefined });
+    }
 
-                if (stoppedResolveTimer != null && pendingResolveId !== state.id) {
-                    clearTimeout(stoppedResolveTimer);
-                    stoppedResolveTimer = null;
-                }
+    private _isIdle(): boolean {
+        const state = this.state;
+        return !this._calculationPending && !this._preparations && !this._pendingWrites &&
+            (!state.started || state.resultEmitted || state.completed);
+    }
 
-                scheduleResolveIfApplied(state);
-            });
-
-            if (waitForExistingSession) {
-                scheduleResolveIfApplied(this.state);
-            }
+    private _notifyIfIdle(): void {
+        if (!this._settled$.observed || !this._isIdle()) return;
+        // A state listener may synchronously enqueue another calculation or start a model write.
+        queueMicrotask(() => {
+            if (!this._disposed && this._isIdle()) this._settled$.next();
         });
     }
 
     private _emit(state: IFormulaCalculationSessionState): void {
         this._state$.next(state);
+        this._notifyIfIdle();
     }
 
-    private _emitResultApplied(): void {
-        if (this._currentResult == null || this._pendingResultApplicationTypes.size > 0) {
-            return;
-        }
-
-        const result = this._currentResult;
-        const sessionId = this.state.id;
-        if (!this._hasEmittedCurrentResultApplied) {
-            this._hasEmittedCurrentResultApplied = true;
-            this._resultApplied$.next(result);
-        }
-        if (this.state.id === sessionId && this._currentResult === result && this._pendingResultApplicationTypes.size === 0) {
-            // Keep duplicate-ACK identity without retaining the completed workbook result.
-            this._lastAppliedResult = new WeakSet([result]);
-            this._currentResult = null;
-        }
-    }
-
-    private _isAppliedTerminalState(state: IFormulaCalculationSessionState): boolean {
-        if (!state.started || !state.resultApplied) {
-            return false;
-        }
-
-        return state.stopped || state.completed || state.resultEmitted;
+    private _finishApplication(
+        result: ISetFormulaCalculationResultMutation,
+        application: IFormulaResultApplication,
+        notify: boolean
+    ): void {
+        if (this._completedResults.has(result)) return;
+        this._applications.delete(result);
+        this._completedResults.add(result);
+        this._pendingWrites--;
+        if (this._currentResult === result) this._currentResult = null;
+        if (notify) this._resultApplied$.next({ result, sessionId: application.sessionId });
+        this._notifyIfIdle();
     }
 }

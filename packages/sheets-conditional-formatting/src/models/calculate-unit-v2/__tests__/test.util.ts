@@ -16,7 +16,11 @@
 
 import type { Dependency, IWorkbookData } from '@univerjs/core';
 import { ICommandService, Inject, Injector, IUniverInstanceService, LocaleType, Plugin, Univer, UniverInstanceType } from '@univerjs/core';
-import { IActiveDirtyManagerService, RegisterOtherFormulaService } from '@univerjs/engine-formula';
+import {
+    FormulaCalculationSessionService,
+    IActiveDirtyManagerService,
+    RegisterOtherFormulaService,
+} from '@univerjs/engine-formula';
 import { SheetInterceptorService } from '@univerjs/sheets';
 import { AddConditionalRuleMutation } from '../../../commands/mutations/add-conditional-rule.mutation';
 import { DeleteConditionalRuleMutation } from '../../../commands/mutations/delete-conditional-rule.mutation';
@@ -73,6 +77,7 @@ export const createTestBed = (dependencies?: Dependency[]) => {
             super();
             this._injector.add([SheetInterceptorService]);
             this._injector.add([ConditionalFormattingService]);
+            this._injector.add([FormulaCalculationSessionService]);
             this._injector.add([RegisterOtherFormulaService]);
             this._injector.add([ConditionalFormattingFormulaService]);
             this._injector.add([ConditionalFormattingRangeTransformService]);

@@ -37,6 +37,14 @@ export class Wraprows extends BaseFunction {
         const vectorRowCount = vector.isArray() ? (vector as ArrayValueObject).getRowCount() : 1;
         const vectorColumnCount = vector.isArray() ? (vector as ArrayValueObject).getColumnCount() : 1;
 
+        const vectorLength = Math.max(vectorRowCount, vectorColumnCount);
+        const read = (index: number) => {
+            const cell = vector.isArray()
+                ? (vector as ArrayValueObject).get(vectorRowCount === 1 ? 0 : index, vectorRowCount === 1 ? index : 0)
+                : vector;
+            return cell == null || cell.isNull() ? NumberValueObject.create(0) : cell;
+        };
+
         const maxRowLength = Math.max(
             wrapCount.isArray() ? (wrapCount as ArrayValueObject).getRowCount() : 1,
             _padWith.isArray() ? (_padWith as ArrayValueObject).getRowCount() : 1
@@ -78,14 +86,11 @@ export class Wraprows extends BaseFunction {
                 return ErrorValueObject.create(ErrorType.NUM);
             }
 
-            const vectorArray = vector.isArray() ? (vector as ArrayValueObject).getArrayValue().flat() : [vector];
-
-            const result = this._getWrapArray(vectorArray as BaseValueObject[], wrapCountValue, padWithObject);
-
-            if (maxRowLength > 1 || maxColumnLength > 1 || (result.length === 1 && result[0].length === 1)) {
-                return result[0][0];
+            if (maxRowLength > 1 || maxColumnLength > 1 || vectorLength === 1) {
+                return read(0);
             }
 
+            const result = this._getWrapArray(vectorLength, read, wrapCountValue, padWithObject);
             return ArrayValueObject.create({
                 calculateValueList: result,
                 rowCount: result.length,
@@ -104,10 +109,10 @@ export class Wraprows extends BaseFunction {
         return resultArray;
     }
 
-    private _getWrapArray(vectorArray: BaseValueObject[], wrapCount: number, padWith: BaseValueObject): BaseValueObject[][] {
-        const rows = Math.ceil(vectorArray.length / wrapCount);
+    private _getWrapArray(length: number, read: (index: number) => BaseValueObject, wrapCount: number, padWith: BaseValueObject): BaseValueObject[][] {
+        const rows = Math.ceil(length / wrapCount);
 
-        const _wrapCount = rows > 1 ? wrapCount : vectorArray.length;
+        const _wrapCount = rows > 1 ? wrapCount : length;
 
         const result: BaseValueObject[][] = [];
 
@@ -117,8 +122,8 @@ export class Wraprows extends BaseFunction {
             for (let c = 0; c < _wrapCount; c++) {
                 const index = r * _wrapCount + c;
 
-                if (index < vectorArray.length) {
-                    row.push(vectorArray[index].isNull() ? NumberValueObject.create(0) : vectorArray[index]);
+                if (index < length) {
+                    row.push(read(index));
                 } else {
                     row.push(padWith);
                 }

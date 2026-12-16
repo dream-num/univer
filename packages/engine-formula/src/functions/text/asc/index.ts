@@ -14,51 +14,11 @@
  * limitations under the License.
  */
 
-import type { ArrayValueObject } from '../../../engine/value-object/array-value-object';
-import type { BaseValueObject } from '../../../engine/value-object/base-value-object';
-import { StringValueObject } from '../../../engine/value-object/primitive-object';
-import { BaseFunction } from '../../base-function';
+import { ExcelCharacterWidth } from '../excel-text-serialization';
+import { toHalfWidth } from '../excel-text-width';
 
-export class Asc extends BaseFunction {
-    override minParams = 1;
-
-    override maxParams = 1;
-
-    override calculate(text: BaseValueObject): BaseValueObject {
-        if (text.isArray()) {
-            const resultArray = (text as ArrayValueObject).mapValue((textObject) => this._handleSingleObject(textObject));
-
-            if ((resultArray as ArrayValueObject).getRowCount() === 1 && (resultArray as ArrayValueObject).getColumnCount() === 1) {
-                return (resultArray as ArrayValueObject).get(0, 0) as BaseValueObject;
-            }
-
-            return resultArray;
-        }
-
-        return this._handleSingleObject(text);
-    }
-
-    private _handleSingleObject(text: BaseValueObject): BaseValueObject {
-        if (text.isError() || text.isNull() || text.isBoolean() || text.isNumber()) {
-            return text;
-        }
-
-        const textValue = text.getValue().toLocaleString();
-
-        let result = '';
-
-        for (let i = 0; i < textValue.length; i++) {
-            let charCode = textValue.charCodeAt(i);
-
-            if (charCode === 12288) {
-                charCode = 32;
-            } else if (charCode >= 65281 && charCode <= 65374) {
-                charCode -= 65248;
-            }
-
-            result += String.fromCharCode(charCode);
-        }
-
-        return StringValueObject.create(result);
+export class Asc extends ExcelCharacterWidth {
+    protected override _convertWidth(text: string): string {
+        return toHalfWidth(text);
     }
 }

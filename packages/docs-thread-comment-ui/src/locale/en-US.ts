@@ -18,8 +18,9 @@ const locale = {
     'docs-thread-comment-ui': {
         panel: {
             title: 'Comment Management',
-            addComment: 'Add Comment',
+            addComment: 'Add comment',
             openComments: 'Comments',
+            textUnavailable: 'Original text unavailable',
         },
     },
 };

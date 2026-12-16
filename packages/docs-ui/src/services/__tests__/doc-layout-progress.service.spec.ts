@@ -15,17 +15,24 @@
  */
 
 import type { DocumentDataModel } from '@univerjs/core';
+import { IUniverInstanceService } from '@univerjs/core';
 import { BehaviorSubject } from 'rxjs';
-import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, it, onTestFinished } from 'vitest';
+import type { IDocLayoutProgressState } from '../doc-layout-progress.service';
+import { createCommandTestBed } from '../../commands/commands/__tests__/create-command-test-bed';
 import { DocLayoutProgressService } from '../doc-layout-progress.service';
 
 describe('DocLayoutProgressService', () => {
     it('tracks only the active document, suppresses duplicates, and completes on disposal', () => {
         const document$ = new BehaviorSubject<DocumentDataModel | null>(null);
-        const service = new DocLayoutProgressService({
-            getCurrentTypeOfUnit$: vi.fn(() => document$),
-        } as never);
-        const values: Array<{ progress: number; unitId: string } | null> = [];
+        const { injector, univer } = createCommandTestBed();
+        onTestFinished(() => univer.dispose());
+        const child = injector.createChild([
+            [IUniverInstanceService, { useValue: { getCurrentTypeOfUnit$: () => document$ } }],
+            [DocLayoutProgressService],
+        ]);
+        const service = child.get(DocLayoutProgressService);
+        const values: Array<IDocLayoutProgressState | null> = [];
         let complete = false;
         service.currentProgress$.subscribe({
             complete: () => complete = true,
@@ -35,9 +42,11 @@ describe('DocLayoutProgressService', () => {
         const secondDocument = { getUnitId: () => 'doc-2' } as DocumentDataModel;
 
         document$.next(firstDocument);
-        service.setProgress('doc-1', 20);
-        service.setProgress('doc-1', 20);
-        service.setProgress('doc-2', 40);
+        service.setProgress('doc-1', 20, 'initial');
+        service.setProgress('doc-1', 20, 'initial');
+        service.setProgress('doc-1', null, 'edit');
+        service.setProgress('doc-1', null, 'edit');
+        service.setProgress('doc-2', 40, 'edit');
         document$.next(secondDocument);
         service.clearProgress('doc-1');
         service.clearProgress('doc-2');
@@ -46,8 +55,9 @@ describe('DocLayoutProgressService', () => {
 
         expect(values).toEqual([
             null,
-            { progress: 20, unitId: 'doc-1' },
-            { progress: 40, unitId: 'doc-2' },
+            { progress: 20, reason: 'initial', unitId: 'doc-1' },
+            { progress: null, reason: 'edit', unitId: 'doc-1' },
+            { progress: 40, reason: 'edit', unitId: 'doc-2' },
             null,
         ]);
 

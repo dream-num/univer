@@ -16,6 +16,7 @@
 
 import type { IImageIoService } from '@univerjs/core';
 import { ImageSourceType } from '@univerjs/core';
+import { DRAWING_IMAGE_ALLOW_IMAGE_LIST } from '@univerjs/drawing';
 
 const IMAGE_PNG_MIME_TYPE = 'image/png';
 const IMAGE_SVG_MIME_TYPE = 'image/svg+xml';
@@ -23,13 +24,6 @@ const CLIPBOARD_HTML_IMAGE_FETCH_TIMEOUT = 5_000;
 const MAX_CLIPBOARD_HTML_IMAGE_COUNT = 32;
 const MAX_CLIPBOARD_SVG_SOURCE_LENGTH = 5_000_000;
 const MAX_CLIPBOARD_SVG_ELEMENT_COUNT = 50_000;
-const PASSTHROUGH_IMAGE_MIME_TYPES = [
-    IMAGE_PNG_MIME_TYPE,
-    'image/jpeg',
-    'image/jpg',
-    'image/gif',
-    'image/bmp',
-];
 const IMAGE_MIME_TYPES_BY_EXTENSION: Record<string, string> = {
     avif: 'image/avif',
     bmp: 'image/bmp',
@@ -178,7 +172,7 @@ export async function normalizeClipboardImageFile(file: File): Promise<File | nu
         const svg = parseSvg(await typedFile.text());
         return svg ? new File([svg], typedFile.name || 'pasted-image.svg', { type }) : null;
     }
-    if (PASSTHROUGH_IMAGE_MIME_TYPES.includes(type)) {
+    if (DRAWING_IMAGE_ALLOW_IMAGE_LIST.includes(type)) {
         return typedFile;
     }
 

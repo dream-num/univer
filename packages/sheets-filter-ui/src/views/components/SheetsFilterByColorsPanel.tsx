@@ -14,13 +14,12 @@
  * limitations under the License.
  */
 
-import type { LocaleKey } from '../../locale/types';
-import type { ByColorsModel, IFilterByColorItem } from '../../services/sheets-filter-panel.service';
 import { LocaleService } from '@univerjs/core';
 import { borderClassName, clsx } from '@univerjs/design';
-import { AIcon, BanIcon, SuccessIcon } from '@univerjs/icons';
 import { useDependency, useObservable } from '@univerjs/ui';
-import { useCallback } from 'react';
+import type { LocaleKey } from '../../locale/types';
+import type { ByColorsModel } from '../../services/sheets-filter-panel.service';
+import { FilterColorOption } from './FilterColorOption';
 
 /**
  * Filter by colors.
@@ -30,14 +29,6 @@ export function FilterByColor(props: { model: ByColorsModel }) {
     const localeService = useDependency(LocaleService);
     const cellFillColors = useObservable(model.cellFillColors$, [], true);
     const cellTextColors = useObservable(model.cellTextColors$, [], true);
-
-    const handleSelectCellFillColor = useCallback((color: IFilterByColorItem) => {
-        model.onFilterCheckToggled(color);
-    }, [model]);
-
-    const handleSelectCellTextColor = useCallback((color: IFilterByColorItem) => {
-        model.onFilterCheckToggled(color, false);
-    }, [model]);
 
     return (
         <div
@@ -66,38 +57,13 @@ export function FilterByColor(props: { model: ByColorsModel }) {
                               univer-grid univer-grid-cols-8 univer-items-center univer-justify-start univer-gap-2
                             `}
                         >
-                            {cellFillColors.map((color, index) => (
-                                <div
-                                    key={`sheets-filter-cell-fill-color-${index}`}
-                                    className="univer-relative univer-size-6"
-                                    onClick={() => handleSelectCellFillColor(color)}
-                                >
-                                    {!color.color
-                                        ? (
-                                            <BanIcon
-                                                className={`
-                                                  univer-size-6 univer-cursor-pointer univer-rounded-full
-                                                  hover:univer-ring-2 hover:univer-ring-offset-2
-                                                  hover:univer-ring-offset-gray-0
-                                                `}
-                                            />
-                                        )
-                                        : (
-                                            <button
-                                                type="button"
-                                                className={clsx(`
-                                                  univer-box-border univer-size-6 univer-cursor-pointer
-                                                  univer-rounded-full univer-border univer-border-solid
-                                                  univer-border-transparent univer-bg-gray-300 univer-transition-shadow
-                                                  hover:univer-ring-2 hover:univer-ring-offset-2
-                                                  hover:univer-ring-offset-gray-0
-                                                `)}
-                                                style={{ backgroundColor: color.color }}
-                                            />
-                                        )}
-
-                                    {color.checked && <CheckedIcon />}
-                                </div>
+                            {cellFillColors.map((item) => (
+                                <FilterColorOption
+                                    key={item.color ?? ''}
+                                    item={item}
+                                    label={localeService.t<LocaleKey>('sheets-filter-ui.conditions.none')}
+                                    onSelect={() => model.onFilterCheckToggled(item)}
+                                />
                             ))}
                         </div>
                     </div>
@@ -118,26 +84,14 @@ export function FilterByColor(props: { model: ByColorsModel }) {
                               univer-grid univer-grid-cols-8 univer-items-center univer-justify-start univer-gap-2
                             `}
                         >
-                            {cellTextColors.map((color, index) => (
-                                <div
-                                    key={`sheets-filter-cell-text-color-${index}`}
-                                    className="univer-relative univer-size-6"
-                                    onClick={() => handleSelectCellTextColor(color)}
-                                >
-                                    <div
-                                        className={`
-                                          univer-box-border univer-flex univer-size-full univer-cursor-pointer
-                                          univer-items-center univer-justify-center univer-rounded-full univer-border
-                                          univer-border-solid univer-border-[rgba(13,13,13,0.06)] univer-p-0.5
-                                          hover:univer-ring-2 hover:univer-ring-offset-2 hover:univer-ring-offset-gray-0
-                                          dark:!univer-border-[rgba(255,255,255,0.06)]
-                                        `}
-                                    >
-                                        <AIcon style={{ color: color.color as string }} />
-                                    </div>
-
-                                    {color.checked && <CheckedIcon />}
-                                </div>
+                            {cellTextColors.map((item) => (
+                                <FilterColorOption
+                                    key={item.color ?? ''}
+                                    item={item}
+                                    label={localeService.t<LocaleKey>('sheets-filter-ui.conditions.none')}
+                                    textColor
+                                    onSelect={() => model.onFilterCheckToggled(item, false)}
+                                />
                             ))}
                         </div>
                     </div>
@@ -155,21 +109,6 @@ export function FilterByColor(props: { model: ByColorsModel }) {
                     </div>
                 )}
             </div>
-        </div>
-    );
-}
-
-function CheckedIcon() {
-    return (
-        <div
-            className={`
-              univer-absolute -univer-bottom-0.5 -univer-right-0.5 univer-flex univer-size-3 univer-cursor-pointer
-              univer-items-center univer-justify-center univer-rounded-full univer-bg-gray-0
-            `}
-        >
-            <SuccessIcon
-                className="univer-size-full univer-font-bold univer-text-[#418F1F]"
-            />
         </div>
     );
 }

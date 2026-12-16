@@ -81,6 +81,8 @@ export enum CFValueType {
     formula = 'formula',
 }
 
+export const DEFAULT_WIDTH = 15;
+export const DEFAULT_PADDING = 2;
 export const DEFAULT_BG_COLOR = '#fff';
 export const DEFAULT_FONT_COLOR = '#000000';
 

@@ -17,6 +17,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { AstNodePromiseType } from '../../../basics/common';
 import { createFunctionTestBed } from '../../../functions/__tests__/create-function-test-bed';
+import { evaluateRegisteredFormula } from '../../../functions/__tests__/evaluate-registered-formula';
 import { BaseAstNode } from '../../ast-node/base-ast-node';
 import { NumberValueObject } from '../../value-object/primitive-object';
 import { Interpreter } from '../interpreter';
@@ -37,7 +38,12 @@ class AsyncReferenceLikeNode extends BaseAstNode {
     }
 }
 
-describe('Interpreter async nodes', () => {
+describe('Interpreter', () => {
+    it('preserves the distinction between omitted arguments and blank references through IFERROR', async () => {
+        expect(await evaluateRegisteredFormula('=LAMBDA(x,y,ISOMITTED(IFERROR(y,0)))(1,)')).toBe(true);
+        expect(await evaluateRegisteredFormula('=LAMBDA(x,y,ISOMITTED(IFERROR(y,0)))(1,B1)')).toBe(false);
+    });
+
     it('detects and awaits an async root node regardless of node type', async () => {
         const testBed = createFunctionTestBed();
         const interpreter = testBed.get(Interpreter);

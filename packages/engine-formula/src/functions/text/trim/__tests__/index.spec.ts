@@ -14,70 +14,45 @@
  * limitations under the License.
  */
 
-import { describe, expect, it } from 'vitest';
+import { describe, it } from 'vitest';
+import type { IRegisteredFunctionCase } from '../../../__tests__/registered-function-case';
+import { expectRegisteredFunctionResult } from '../../../__tests__/registered-function-case';
 import { ErrorType } from '../../../../basics/error-type';
-import { ArrayValueObject, transformToValueObject } from '../../../../engine/value-object/array-value-object';
-import { StringValueObject } from '../../../../engine/value-object/primitive-object';
-import { getObjectValue } from '../../../util';
 import { FUNCTION_NAMES_TEXT } from '../../function-names';
-import { Trim } from '../index';
 
-describe('Test trim function', () => {
-    const testFunction = new Trim(FUNCTION_NAMES_TEXT.TRIM);
+const cases: IRegisteredFunctionCase[] = [
+    { label: 'Keeps tabs, line feeds and non-breaking spaces (160), as Excel does', args: ['a\tb'], expected: 'a\tb' },
+    {
+        label: 'Keeps tabs, line feeds and non-breaking spaces (160), as Excel does',
+        args: ['a\n b'],
+        expected: 'a\n b',
+    },
+    { label: 'Keeps tabs, line feeds and non-breaking spaces (160), as Excel does', args: [' a '], expected: ' a ' },
+    {
+        label: 'Keeps tabs, line feeds and non-breaking spaces (160), as Excel does',
+        args: ['  a \t  b  '],
+        expected: 'a \t b',
+    },
+    { label: 'More test', args: [',。、；:{}'], expected: ',。、；:{}' },
+    { label: 'More test', args: ['Hello中文o😊Wo😊rld'], expected: 'Hello中文o😊Wo😊rld' },
+    { label: 'More test', args: [' t   est te   st '], expected: 't est te st' },
+    { label: 'Treats the ideographic space (12288) as a space, as Excel does:', args: ['　　'], expected: '　　' },
+    { label: 'Treats the ideographic space (12288) as a space, as Excel does:  　a', args: [' 　a'], expected: '　a' },
+    { label: 'Treats the ideographic space (12288) as a space, as Excel does: a 　b', args: ['a 　b'], expected: 'a 　b' },
+    { label: 'Treats the ideographic space (12288) as a space, as Excel does: a　 b', args: ['a　 b'], expected: 'a　 b' },
+    { label: 'Treats the ideographic space (12288) as a space, as Excel does: a　　b', args: ['a　　b'], expected: 'a　　b' },
+    { label: 'Treats the ideographic space (12288) as a space, as Excel does: 　a', args: ['　a　'], expected: '　a　' },
+    {
+        label: 'Value is array',
+        args: [[[1, ' ', '中文测试', true, false, null], [0, 100, 2.34, '2-way street', -3, { error: ErrorType.NAME }]]],
+        expected: [['1', '', '中文测试', 'TRUE', 'FALSE', ''], ['0', '100', '2.34', '2-way street', '-3', { error: ErrorType.NAME }]],
+    },
+    { label: 'Value is array', args: [[[' Hello Univer ']]], expected: 'Hello Univer' },
+    { label: 'Value is normal', args: [' Univer '], expected: 'Univer' },
+];
 
-    describe('Trim', () => {
-        it('Value is normal', () => {
-            const text = StringValueObject.create(' Univer ');
-            const result = testFunction.calculate(text);
-            expect(getObjectValue(result)).toStrictEqual('Univer');
-        });
-
-        it('Value is array', () => {
-            const text = ArrayValueObject.create({
-                calculateValueList: transformToValueObject([
-                    [1, ' ', '中文测试', true, false, null],
-                    [0, '100', '2.34', '2-way street', -3, ErrorType.NAME],
-                ]),
-                rowCount: 2,
-                columnCount: 6,
-                unitId: '',
-                sheetId: '',
-                row: 0,
-                column: 0,
-            });
-            const result = testFunction.calculate(text);
-            expect(getObjectValue(result)).toStrictEqual([
-                ['1', '', '中文测试', 'TRUE', 'FALSE', ''],
-                ['0', '100', '2.34', '2-way street', '-3', ErrorType.NAME],
-            ]);
-
-            const text2 = ArrayValueObject.create({
-                calculateValueList: transformToValueObject([
-                    [' Hello Univer '],
-                ]),
-                rowCount: 1,
-                columnCount: 1,
-                unitId: '',
-                sheetId: '',
-                row: 0,
-                column: 0,
-            });
-            const result2 = testFunction.calculate(text2);
-            expect(getObjectValue(result2)).toStrictEqual('Hello Univer');
-        });
-
-        it('More test', () => {
-            const text = StringValueObject.create(',。、；:{}');
-            const result = testFunction.calculate(text);
-            expect(getObjectValue(result)).toStrictEqual(',。、；:{}');
-
-            const text2 = StringValueObject.create('Hello中文o😊Wo😊rld');
-            const result2 = testFunction.calculate(text2);
-            expect(getObjectValue(result2)).toStrictEqual('Hello中文o😊Wo😊rld');
-
-            const text3 = StringValueObject.create(' t   est te   st ');
-            const result3 = testFunction.calculate(text3);
-            expect(getObjectValue(result3)).toStrictEqual('t est te st');
-        });
+describe('TRIM', () => {
+    it.each(cases)('$label', (testCase) => {
+        expectRegisteredFunctionResult(FUNCTION_NAMES_TEXT.TRIM, testCase);
     });
 });

@@ -18,11 +18,12 @@
 
 import type { IDocLayoutMountIdentity, IDocLayoutStartResult } from '@univerjs/docs';
 import type { IDocumentLayoutProgress } from '@univerjs/engine-render';
-import type { DocumentLayoutSchedulingSkeleton } from '../doc-layout-coordinator.service';
 import { createDocumentModelWithStyle, DocumentFlavor, LocaleService, Univer } from '@univerjs/core';
 import { DocLayoutSessionStatus } from '@univerjs/docs';
 import { DocumentSkeleton, DocumentViewModel } from '@univerjs/engine-render';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { DocumentLayoutSchedulingSkeleton } from '../doc-layout-coordinator.service';
+import { createCommandTestBed } from '../../commands/commands/__tests__/create-command-test-bed';
 import { DocLayoutCoordinatorService } from '../doc-layout-coordinator.service';
 
 function createProgress(overrides: Partial<IDocumentLayoutProgress>): IDocumentLayoutProgress {
@@ -98,14 +99,11 @@ describe('DocLayoutCoordinatorService', () => {
         }
     });
 
-    it('keeps completed Main geometry while Worker synchronizes its revision', async () => {
-        const univer = new Univer();
-        const injector = univer.__getInjector();
-        injector.add([DocLayoutCoordinatorService]);
+    it.each([false, true])('keeps completed Main geometry and only waits for visual Worker results (didPublish=%s)', async (didPublish) => {
+        const { univer, injector, doc: model } = createCommandTestBed(undefined, [[DocLayoutCoordinatorService]]);
         const coordinator = injector.get(DocLayoutCoordinatorService);
-        const model = createDocumentModelWithStyle('First\r\rLast\r', {});
         model.updateDocumentStyle({ documentFlavor: DocumentFlavor.MODERN });
-        const skeleton = DocumentSkeleton.create(new DocumentViewModel(model), injector.get(LocaleService));
+        const skeleton = DocumentSkeleton.create(injector.createInstance(DocumentViewModel, model), injector.get(LocaleService));
         skeleton.calculate();
         const completedGeometry = skeleton.getSkeletonData();
         const beginExternalLayout = vi.spyOn(skeleton, 'beginExternalLayout');
@@ -121,7 +119,7 @@ describe('DocLayoutCoordinatorService', () => {
         const executor = {
             startLayout: vi.fn(async (request: IDocLayoutMountIdentity): Promise<IDocLayoutStartResult> => {
                 identity = request;
-                return { status: DocLayoutSessionStatus.ACCEPTED, step: step({ didPublish: true }) };
+                return { status: DocLayoutSessionStatus.ACCEPTED, step: step({ didPublish }) };
             }),
             publishBacklog: vi.fn(async () => step({ didPublish: false })),
             stepLayout: vi.fn(async () => step({ didPublish: true, complete: true })),
@@ -132,6 +130,7 @@ describe('DocLayoutCoordinatorService', () => {
         const onProgress = vi.fn();
         const onComplete = vi.fn();
         const onError = vi.fn();
+        const frame = vi.spyOn(window, 'requestAnimationFrame');
         try {
             coordinator.scheduleWorker(
                 model.getUnitId(),
@@ -147,6 +146,7 @@ describe('DocLayoutCoordinatorService', () => {
             await vi.runAllTimersAsync();
             expect(executor.startLayout).toHaveBeenCalledTimes(1);
             expect(executor.stepLayout).toHaveBeenCalledTimes(1);
+            expect(frame).toHaveBeenCalledTimes(didPublish ? 2 : 1);
             expect(onComplete).toHaveBeenCalledWith(expect.objectContaining({ complete: true }));
             expect(onProgress).not.toHaveBeenCalled();
             expect(onError).not.toHaveBeenCalled();

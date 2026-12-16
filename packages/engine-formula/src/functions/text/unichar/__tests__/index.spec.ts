@@ -14,17 +14,22 @@
  * limitations under the License.
  */
 
-import { describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it } from 'vitest';
+import type { Unicode } from '../../unicode';
+import type { Unichar } from '../index';
+import { getRegisteredFunction } from '../../../__tests__/registered-function-case';
 import { ErrorType } from '../../../../basics/error-type';
 import { ArrayValueObject, transformToValueObject } from '../../../../engine/value-object/array-value-object';
 import { NumberValueObject } from '../../../../engine/value-object/primitive-object';
 import { getObjectValue } from '../../../util';
 import { FUNCTION_NAMES_TEXT } from '../../function-names';
-import { Unicode } from '../../unicode';
-import { Unichar } from '../index';
 
 describe('Test unichar function', () => {
-    const testFunction = new Unichar(FUNCTION_NAMES_TEXT.UNICHAR);
+    let testFunction: Unichar;
+
+    beforeEach(() => {
+        testFunction = getRegisteredFunction(FUNCTION_NAMES_TEXT.UNICHAR);
+    });
 
     describe('Unichar', () => {
         it('Value is normal', () => {
@@ -73,10 +78,11 @@ describe('Test unichar function', () => {
         });
 
         it('Round trips a code point above U+FFFF through UNICODE', () => {
-            const unicode = new Unicode(FUNCTION_NAMES_TEXT.UNICODE);
+            const unicode = getRegisteredFunction<InstanceType<typeof Unicode>>(FUNCTION_NAMES_TEXT.UNICODE);
             const character = testFunction.calculate(NumberValueObject.create(128512));
 
-            expect(getObjectValue(unicode.calculate(character))).toStrictEqual(128512);
+            const result = unicode.calculate(character);
+            expect(result instanceof NumberValueObject && result.getValue()).toBe(128512);
         });
 
         it('Value is array', () => {

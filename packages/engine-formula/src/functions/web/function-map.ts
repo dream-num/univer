@@ -14,13 +14,12 @@
  * limitations under the License.
  */
 
-import { Encodeurl } from './encodeurl';
+import type { FunctionDefinition } from '../base-function';
+import { ExcelEncodeurl } from './encodeurl';
 import { Filterxml } from './filterxml';
 import { FUNCTION_NAMES_WEB } from './function-names';
-// import { Webservice } from './webservice';
 
-export const functionWeb = [
-    [Encodeurl, FUNCTION_NAMES_WEB.ENCODEURL],
+export const functionWeb: FunctionDefinition[] = [
+    [ExcelEncodeurl, FUNCTION_NAMES_WEB.ENCODEURL],
     [Filterxml, FUNCTION_NAMES_WEB.FILTERXML],
-    // [Webservice, FUNCTION_NAMES_WEB.WEBSERVICE],
 ];

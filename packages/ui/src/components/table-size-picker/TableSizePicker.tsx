@@ -195,7 +195,7 @@ export function TableSizePicker(props: ITableSizePickerProps) {
         <div
             className="
               univer-box-border univer-w-[360px] univer-rounded-lg univer-border univer-border-gray-200 univer-bg-gray-0
-              univer-p-4 univer-shadow-lg
+              univer-p-4 univer-shadow-md
               dark:!univer-border-gray-700 dark:!univer-bg-gray-900
             "
             data-u-comp="table-size-picker"

@@ -15,12 +15,12 @@
  */
 
 import type { ArrayValueObject } from '../../../engine/value-object/array-value-object';
-import type { BaseValueObject, ErrorValueObject } from '../../../engine/value-object/base-value-object';
-import { checkVariantsErrorIsStringToNumber } from '../../../engine/utils/check-variant-error';
+import type { BaseValueObject } from '../../../engine/value-object/base-value-object';
 import { StringValueObject } from '../../../engine/value-object/primitive-object';
 import { BaseFunction } from '../../base-function';
+import { formatExcelFixedDecimal } from '../excel-fixed-decimal';
 
-export class Bahttext extends BaseFunction {
+export class ExcelBahttext extends BaseFunction {
     override minParams = 1;
 
     override maxParams = 1;
@@ -39,40 +39,23 @@ export class Bahttext extends BaseFunction {
         return this._handleSingleObject(number);
     }
 
-    private _handleSingleObject(number: BaseValueObject): BaseValueObject {
-        const { isError, errorObject, variants } = checkVariantsErrorIsStringToNumber(number);
-
-        if (isError) {
-            return errorObject as ErrorValueObject;
+    protected _handleSingleObject(value: BaseValueObject): BaseValueObject {
+        const numberValue = value.isString() ? value.convertToNumberObjectValue() : value;
+        if (numberValue.isError()) return numberValue;
+        const number = Number(numberValue.getValue());
+        const [whole, decimals] = formatExcelFixedDecimal(Math.abs(number), 2, false).split('.');
+        const satang = decimals.replace(/^0+/, '');
+        const prefix = number < 0 ? 'ลบ' : '';
+        if (whole === '0') {
+            const amount = satang ? `${this._convertNumberToThaiText(satang)}สตางค์` : 'ศูนย์บาทถ้วน';
+            return StringValueObject.create(prefix + amount);
         }
-
-        const [numberObject] = variants as BaseValueObject[];
-
-        const numberValue = +numberObject.getValue();
-
-        const integerPart = Math.abs(Number.parseInt(numberValue.toString(), 10));
-        const decimalPart = Number.parseFloat((Math.abs(numberValue) - integerPart).toFixed(2));
-
-        let result = '';
-
-        if (integerPart === 0) {
-            if (decimalPart !== 0) {
-                result = `${numberValue < 0 ? 'ลบ' : ''}${this._convertNumberToThaiText(decimalPart * 100)}สตางค์`;
-            } else {
-                result = 'ศูนย์บาทถ้วน';
-            }
-        } else {
-            if (decimalPart === 0) {
-                result = `${numberValue < 0 ? 'ลบ' : ''}${this._convertNumberToThaiText(integerPart)}บาทถ้วน`;
-            } else {
-                result = `${numberValue < 0 ? 'ลบ' : ''}${this._convertNumberToThaiText(integerPart)}บาท${this._convertNumberToThaiText(decimalPart * 100)}สตางค์`;
-            }
-        }
-
-        return StringValueObject.create(result);
+        const baht = this._convertNumberToThaiText(whole);
+        const fraction = satang ? `${this._convertNumberToThaiText(satang)}สตางค์` : 'ถ้วน';
+        return StringValueObject.create(`${prefix}${baht}บาท${fraction}`);
     }
 
-    private _convertNumberToThaiText(number: number): string {
+    protected _convertNumberToThaiText(number: number | string): string {
         const units = ['ล้าน', 'สิบ', 'ร้อย', 'พัน', 'หมื่น', 'แสน', '']; // 10^6, 10^1, 10^2, 10^3, 10^4, 10^5, 10^0
         const digits = ['ศูนย์', 'หนึ่ง', 'สอง', 'สาม', 'สี่', 'ห้า', 'หก', 'เจ็ด', 'แปด', 'เก้า']; // 0~9
         const special = ['ลบ', 'บาท', 'ถ้วน', 'สตางค์', 'ยี่', 'เอ็ด', ',', ' ', '฿']; // minus, baht, integer, satang, two, one, comma, space, baht symbol

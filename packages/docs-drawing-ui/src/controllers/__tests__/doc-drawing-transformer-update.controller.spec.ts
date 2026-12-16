@@ -310,6 +310,7 @@ describe('DocDrawingTransformerController business methods', () => {
         controller._liquid = {
             x: 0,
             y: 0,
+            alignPage: vi.fn(),
             reset: vi.fn(() => {
                 controller._liquid.x = 0;
                 controller._liquid.y = 0;

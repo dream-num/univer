@@ -14,16 +14,21 @@
  * limitations under the License.
  */
 
-import { describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it } from 'vitest';
+import type { Code } from '../index';
+import { getRegisteredFunction } from '../../../__tests__/registered-function-case';
 import { ErrorType } from '../../../../basics/error-type';
 import { ArrayValueObject, transformToValueObject } from '../../../../engine/value-object/array-value-object';
 import { StringValueObject } from '../../../../engine/value-object/primitive-object';
 import { getObjectValue } from '../../../util';
 import { FUNCTION_NAMES_TEXT } from '../../function-names';
-import { Code } from '../index';
 
 describe('Test code function', () => {
-    const testFunction = new Code(FUNCTION_NAMES_TEXT.CODE);
+    let testFunction: Code;
+
+    beforeEach(() => {
+        testFunction = getRegisteredFunction(FUNCTION_NAMES_TEXT.CODE);
+    });
 
     describe('Code', () => {
         it('Value is normal', () => {
@@ -66,7 +71,16 @@ describe('Test code function', () => {
             expect(getObjectValue(result2)).toStrictEqual(3627);
         });
 
-        it('More test', () => {
+        it('Value starts with a character above U+FFFF', () => {
+            expect(getObjectValue(testFunction.calculate(StringValueObject.create('\u{1F600}a')))).toStrictEqual(128512);
+        });
+
+        it('Value starts with a partial surrogate', () => {
+            expect(getObjectValue(testFunction.calculate(StringValueObject.create('\uD83D')))).toStrictEqual(ErrorType.VALUE);
+            expect(getObjectValue(testFunction.calculate(StringValueObject.create('\uDE00')))).toStrictEqual(ErrorType.VALUE);
+        });
+
+        it('Value is empty', () => {
             const text = StringValueObject.create('');
             const result = testFunction.calculate(text);
             expect(getObjectValue(result)).toStrictEqual(ErrorType.VALUE);

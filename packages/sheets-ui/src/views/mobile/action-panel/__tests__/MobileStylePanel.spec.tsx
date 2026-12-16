@@ -445,7 +445,6 @@ describe('MobileStylePanel', () => {
         const onOpenView = vi.fn();
         const numfmtConfig = {
             kind: 'number-format' as const,
-            title: 'Number format',
             commandId: 'set-pattern',
             detailTitle: 'More formats',
             customTitle: 'Custom format',
@@ -511,6 +510,7 @@ describe('MobileStylePanel', () => {
         }, {
             key: 'number',
             order: 1,
+            title: 'Number format',
             children: [
                 {
                     key: 'more-format',
@@ -529,6 +529,7 @@ describe('MobileStylePanel', () => {
         container = rendered.container;
 
         expect(rendered.container.textContent).not.toContain('Shrink to fit');
+        expect(rendered.container.textContent?.match(/Number format/g)).toHaveLength(1);
         const rotationButton = Array.from(rendered.container.querySelectorAll('button')).find((element) =>
             element.textContent?.includes('Text rotation'));
         expect(rotationButton?.textContent).toContain('No rotation');
@@ -655,7 +656,6 @@ describe('MobileStylePanel', () => {
         const onOpenView = vi.fn();
         const config = {
             kind: 'number-format' as const,
-            title: 'Number format',
             commandId: 'set-pattern',
             detailTitle: 'More formats',
             customTitle: 'Custom format',
@@ -698,7 +698,6 @@ describe('MobileStylePanel', () => {
         const customComponent = 'test-mobile-custom-number-format';
         const config = {
             kind: 'number-format' as const,
-            title: 'Number format',
             commandId: 'set-pattern',
             detailTitle: 'More formats',
             customTitle: 'Custom format',

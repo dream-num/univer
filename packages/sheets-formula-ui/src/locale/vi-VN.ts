@@ -108,6 +108,7 @@ const locale: typeof enUS = {
         },
         rangeSelector: {
             title: 'Chọn một phạm vi dữ liệu',
+            removeRange: 'Xóa phạm vi {0}',
             addAnotherRange: 'Thêm phạm vi',
             buttonTooltip: 'Chọn phạm vi dữ liệu',
             placeHolder: 'Chọn phạm vi hoặc nhập',

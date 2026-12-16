@@ -14,17 +14,27 @@
  * limitations under the License.
  */
 
-import { describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it } from 'vitest';
+import type { ExcelQuotient } from '../index';
+import { getRegisteredFunction } from '../../../__tests__/registered-function-case';
 import { ErrorType } from '../../../../basics/error-type';
 import { ArrayValueObject, transformToValueObject } from '../../../../engine/value-object/array-value-object';
 import { ErrorValueObject } from '../../../../engine/value-object/base-value-object';
-import { BooleanValueObject, NullValueObject, NumberValueObject, StringValueObject } from '../../../../engine/value-object/primitive-object';
+import {
+    BooleanValueObject,
+    NullValueObject,
+    NumberValueObject,
+    StringValueObject,
+} from '../../../../engine/value-object/primitive-object';
 import { getObjectValue } from '../../../util';
 import { FUNCTION_NAMES_MATH } from '../../function-names';
-import { Quotient } from '../index';
 
 describe('Test quotient function', () => {
-    const testFunction = new Quotient(FUNCTION_NAMES_MATH.QUOTIENT);
+    let testFunction: InstanceType<typeof ExcelQuotient>;
+
+    beforeEach(() => {
+        testFunction = getRegisteredFunction(FUNCTION_NAMES_MATH.QUOTIENT);
+    });
 
     describe('Quotient', () => {
         it('Value is normal number', () => {
@@ -53,6 +63,24 @@ describe('Test quotient function', () => {
             const denominator = NumberValueObject.create(2);
             const result = testFunction.calculate(numerator, denominator);
             expect(getObjectValue(result)).toBe(ErrorType.VALUE);
+        });
+
+        it('divides grouped, currency and percentage text', () => {
+            const grouped = StringValueObject.create('1,000');
+            const currency = StringValueObject.create('$5');
+            const percent = StringValueObject.create('50%');
+
+            expect(testFunction.calculate(grouped, NumberValueObject.create(3)).getValue()).toBe(333);
+            expect(testFunction.calculate(currency, NumberValueObject.create(2)).getValue()).toBe(2);
+            expect(testFunction.calculate(NumberValueObject.create(7), percent).getValue()).toBe(14);
+        });
+
+        it.each(['0x10', '0b11', 'Infinity', '', ' '])('rejects %j in either argument', (text) => {
+            const invalid = StringValueObject.create(text);
+            const one = NumberValueObject.create(1);
+
+            expect(testFunction.calculate(invalid, one).getValue()).toBe(ErrorType.VALUE);
+            expect(testFunction.calculate(one, invalid).getValue()).toBe(ErrorType.VALUE);
         });
 
         it('Value is boolean', () => {
@@ -91,7 +119,10 @@ describe('Test quotient function', () => {
             });
             const denominator = NumberValueObject.create(2);
             const result = testFunction.calculate(numerator, denominator);
-            expect(getObjectValue(result)).toBe(ErrorType.VALUE);
+            expect(getObjectValue(result)).toStrictEqual([
+                [0, ErrorType.VALUE, 0, ErrorType.VALUE, ErrorType.VALUE, 0],
+                [0, 50, 1, ErrorType.VALUE, -1, ErrorType.NAME],
+            ]);
         });
     });
 });

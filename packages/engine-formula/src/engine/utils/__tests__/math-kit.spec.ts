@@ -17,6 +17,7 @@
 import { describe, expect, it } from 'vitest';
 import {
     ceil,
+    compareFiniteNumbers,
     divide,
     equals,
     floor,
@@ -36,6 +37,19 @@ import {
 } from '../math-kit';
 
 describe('Test math kit', () => {
+    it.each([
+        [1, 1 + Number.EPSILON, 0],
+        [1, 1 + 1e-12, -1],
+        [45000, 45000.000000001, -1],
+        [45000.00000000499, 45000.000000005006, 0],
+        [1.9405939900978316e-10, 1.940593990097835e-10, -1],
+        [1e16 + 2, 1e16, 0],
+    ])('orders Excel doubles %s and %s', (left, right, expected) => {
+        expect(compareFiniteNumbers(left, right)).toBe(expected);
+        expect(compareFiniteNumbers(right, left)).toBe(expected === 0 ? 0 : -expected);
+        expect(compareFiniteNumbers(-left, -right)).toBe(expected === 0 ? 0 : -expected);
+    });
+
     it('Function plus', () => {
         expect(plus(1, 2)).toBe(3);
         expect(stripErrorMargin(plus(0.1, 0.2))).toBe(0.3);

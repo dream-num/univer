@@ -80,6 +80,7 @@ import {
     SetWorksheetColumnCountCommand,
     SetWorksheetColumnCountMutation,
     SetWorksheetColWidthMutation,
+    SetWorksheetDefaultStyleCommand,
     SetWorksheetDefaultStyleMutation,
     SetWorksheetHideCommand,
     SetWorksheetHideMutation,
@@ -123,6 +124,7 @@ describe('Test FWorksheet', () => {
         commandService.registerCommand(ClearSelectionAllCommand);
         commandService.registerCommand(ClearSelectionContentCommand);
         commandService.registerCommand(ClearSelectionFormatCommand);
+        commandService.registerCommand(SetWorksheetDefaultStyleCommand);
         commandService.registerCommand(SetWorksheetDefaultStyleMutation);
         commandService.registerCommand(SetWorksheetRowCountCommand);
         commandService.registerCommand(SetWorksheetRowCountMutation);
@@ -220,6 +222,21 @@ describe('Test FWorksheet', () => {
     it('Worksheet getSheetName', () => {
         const activeSheet = univerAPI.getActiveWorkbook()?.getSheetByName('sheet1');
         expect(activeSheet?.getSheetName()).toBe('sheet1');
+    });
+
+    it('allows a case-only rename and rejects names taken by another sheet', () => {
+        const workbook = univerAPI.getActiveWorkbook()!;
+        const sheet = workbook.getActiveSheet();
+        const model = get(IUniverInstanceService).getUnit<Workbook>(workbook.getId(), UniverInstanceType.UNIVER_SHEET)!;
+        model.addWorksheet('report', 1, { name: 'Report', hidden: WorksheetHiddenState.HIDDEN });
+        const changedNames: string[] = [];
+        univerAPI.addEvent(univerAPI.Event.SheetNameChanged, ({ newName }) => changedNames.push(newName));
+
+        expect(sheet.setName('SHEET1').getSheetName()).toBe('SHEET1');
+        expect(() => sheet.setName('Report')).toThrow();
+        expect(() => sheet.setName('REPORT')).toThrow();
+        expect(workbook.getSheets().map((s) => s.getSheetName())).toEqual(['SHEET1', 'Report']);
+        expect(changedNames).toEqual(['SHEET1']);
     });
 
     it('Worksheet getSelection', () => {
@@ -669,7 +686,7 @@ describe('Test FWorksheet', () => {
         const initialMaxRows = activeSheet.getMaxRows();
         const initialLastRow = activeSheet.getLastRow();
         activeSheet.appendRow(['North', 100, true]);
-        expect(activeSheet.getRange(initialLastRow + 1, 0, 1, 3).getValues()).toEqual([['North', 100, 1]]);
+        expect(activeSheet.getRange(initialLastRow + 1, 0, 1, 3).getValues()).toEqual([['North', 100, true]]);
         expect(activeSheet.getDataRange().getA1Notation()).toBe(`A1:C${initialLastRow + 2}`);
         expect(activeSheet.getMaxRows()).toBe(initialMaxRows);
 

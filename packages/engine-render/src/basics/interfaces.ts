@@ -18,8 +18,12 @@ import type {
     BooleanNumber,
     GridType,
     IDocStyleBase,
+    IDocumentData,
     IDocumentLayout,
+    IDocumentStyle,
     IOffset,
+    IParagraph,
+    IParagraphStyle,
     IReferenceSource,
     IScale,
     ISectionBreakBase,
@@ -116,6 +120,8 @@ export interface IFooterIds {
 }
 
 export interface ISectionBreakConfig extends IDocStyleBase, ISectionBreakBase, IDocsConfig {
+    glyphStylePool?: ILayoutGlyphStylePool;
+    getBaseParagraphStyle?: (snapshot: IDocumentData, paragraph: Pick<IParagraph, 'paragraphStyle' | 'styleId'>) => Readonly<IParagraphStyle>;
     renderConfig?: IDocumentLayoutRenderConfig;
     sectionId: string;
     /** Cell continuation pages retain their segment and physical row-slice budgets. */
@@ -124,6 +130,8 @@ export interface ISectionBreakConfig extends IDocStyleBase, ISectionBreakBase, I
     cellHiddenEndMarkIndex?: number;
     cellPageHeights?: readonly number[];
     fontFamilyFallbacks?: Record<string, string>;
+    fontFamilyClasses?: IDocumentStyle['fontFamilyClasses'];
+    eastAsiaFontScheme?: IDocumentStyle['eastAsiaFontScheme'];
     headerIds?: IHeaderIds;
     footerIds?: IFooterIds;
     useFirstPageHeaderFooter?: BooleanNumber;
@@ -143,6 +151,7 @@ export interface IParagraphConfig {
     isInsideTable?: boolean;
     documentCompatibilityPolicy?: IDocumentCompatibilityPolicy;
     useWordStyleLineHeight?: boolean;
+    paragraphMarkNormalLineHeight?: number;
     usePptxFontSizeLineHeight?: boolean;
     usePptxNominalFontLineHeight?: boolean;
     usePptxCompatibleLineSpacing?: boolean;
@@ -170,10 +179,22 @@ export interface IParagraphConfig {
     // sectionBreakConfig: ISectionBreakConfig;
 }
 
+export interface ILayoutStyleCache<T> {
+    buckets: Map<string, T | T[]>;
+    size: number;
+}
+
+export interface ILayoutGlyphStylePool {
+    fontStyles: ILayoutStyleCache<IDocumentSkeletonFontStyle>;
+    textStyles: ILayoutStyleCache<IDocumentLayoutTextStyle>;
+}
+
 export interface IFontCreateConfig {
+    glyphStylePool?: ILayoutGlyphStylePool;
     stackedText?: boolean;
     fontStyle: IDocumentSkeletonFontStyle;
     textStyle: IDocumentLayoutTextStyle;
+    eastAsiaFontScheme?: IDocumentStyle['eastAsiaFontScheme'];
     charSpace: number;
     snapToGrid: BooleanNumber;
     documentCompatibilityPolicy?: IDocumentCompatibilityPolicy;
@@ -196,6 +217,8 @@ export interface IFontCreateConfig {
 
 export interface INodeInfo {
     node: IDocumentSkeletonGlyph;
+    /** Editable offset of a caret placed on retained, offset-shifted body text. */
+    caretOffset?: number;
     /** The pointer is inside the glyph's content box, excluding line spacing and paragraph margins. */
     isInsideGlyph?: boolean;
     ratioX: number;
@@ -213,6 +236,7 @@ export interface INodeSearch {
     page: number;
     segmentPage: number; // The index of the page where the header and footer reside.
     pageType: DocumentSkeletonPageType;
+    segmentId?: string;
     path: (string | number)[];
 }
 

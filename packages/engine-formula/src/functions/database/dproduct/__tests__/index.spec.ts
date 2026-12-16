@@ -14,17 +14,22 @@
  * limitations under the License.
  */
 
-import { describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it } from 'vitest';
+import type { DproductFunction } from '../index';
+import { getRegisteredFunction } from '../../../__tests__/registered-function-case';
 import { ErrorType } from '../../../../basics/error-type';
 import { ArrayValueObject, transformToValueObject } from '../../../../engine/value-object/array-value-object';
 import { ErrorValueObject } from '../../../../engine/value-object/base-value-object';
 import { BooleanValueObject, NullValueObject, NumberValueObject, StringValueObject } from '../../../../engine/value-object/primitive-object';
 import { getObjectValue } from '../../../util';
 import { FUNCTION_NAMES_DATABASE } from '../../function-names';
-import { Dproduct } from '../index';
 
 describe('Test dproduct function', () => {
-    const testFunction = new Dproduct(FUNCTION_NAMES_DATABASE.DPRODUCT);
+    let testFunction: InstanceType<typeof DproductFunction>;
+
+    beforeEach(() => {
+        testFunction = getRegisteredFunction(FUNCTION_NAMES_DATABASE.DPRODUCT);
+    });
 
     describe('Dproduct', () => {
         it('Value is normal', () => {

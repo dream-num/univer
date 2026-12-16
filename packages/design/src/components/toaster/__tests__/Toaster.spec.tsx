@@ -14,9 +14,10 @@
  * limitations under the License.
  */
 
-import { act, cleanup, render, screen, waitFor } from '@testing-library/react';
-import { afterEach, describe, expect, it } from 'vitest';
-import { toast, Toaster } from '../Toaster';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { toast } from '../toast';
+import { Toaster } from '../Toaster';
 
 afterEach(() => {
     act(() => {
@@ -40,5 +41,62 @@ describe('Toaster', () => {
             expect(visibleToasts).toHaveLength(2);
             expect(visibleToasts.map((item) => item.textContent)).toEqual(['Third notification', 'Second notification']);
         });
+    });
+
+    it('replaces a loading notification with its promise result and dismisses the updated action once', async () => {
+        const onDismiss = vi.fn();
+        const onClick = vi.fn();
+        render(<Toaster />);
+        let resolve!: (value: string) => void;
+        const pending = new Promise<string>((done) => {
+            resolve = done;
+        });
+        let result!: ReturnType<typeof toast.promise<string>>;
+        act(() => {
+            result = toast.promise(pending, {
+                loading: 'Saving',
+                success: (name) => ({ message: `Saved ${name}`, action: { label: 'Open', onClick } }),
+                onDismiss,
+            });
+        });
+        expect(screen.getByText('Saving')).toBeTruthy();
+        await act(async () => {
+            resolve('workbook');
+            await result.unwrap();
+        });
+        expect(screen.getAllByRole('listitem')).toHaveLength(1);
+        expect(screen.getByText('Saved workbook')).toBeTruthy();
+        fireEvent.click(screen.getByRole('button', { name: 'Open' }));
+        expect(onClick).toHaveBeenCalledOnce();
+        expect(onDismiss).toHaveBeenCalledOnce();
+        expect(screen.queryByRole('listitem')).toBeNull();
+    });
+
+    it('pauses the expiry deadline while focused and resumes it after focus leaves', () => {
+        vi.useFakeTimers();
+        try {
+            render(<Toaster />);
+            const onAutoClose = vi.fn();
+            act(() => {
+                toast('Timed', { duration: 1000, onAutoClose });
+            });
+            const item = screen.getByRole('listitem');
+            act(() => {
+                vi.advanceTimersByTime(400);
+            });
+            fireEvent.focus(item);
+            act(() => {
+                vi.advanceTimersByTime(1500);
+            });
+            expect(screen.getByText('Timed')).toBeTruthy();
+            fireEvent.blur(item);
+            act(() => {
+                vi.advanceTimersByTime(600);
+            });
+            expect(screen.queryByText('Timed')).toBeNull();
+            expect(onAutoClose).toHaveBeenCalledOnce();
+        } finally {
+            vi.useRealTimers();
+        }
     });
 });

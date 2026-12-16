@@ -111,6 +111,7 @@ const locale: typeof enUS = {
             number: '숫자 또는 수식을 입력하세요',
             formula: '수식을 입력하세요',
             date: '날짜 또는 수식을 입력하세요',
+            time: '시간 또는 수식을 입력하세요',
             list: '목록 옵션을 입력하세요',
             listInvalid: '목록 소스는 구분된 목록이거나 단일 행 또는 열 참조여야 합니다',
             checkboxEqual: '선택된 값과 선택되지 않은 값에 서로 다른 값을 입력하세요',

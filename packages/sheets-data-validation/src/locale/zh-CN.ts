@@ -111,6 +111,7 @@ const locale: typeof enUS = {
             number: '请输入合法的数字或公式',
             formula: '请输入合法的公式',
             date: '请输入合法的日期或公式',
+            time: '请输入有效的时间或公式',
             list: '请输入至少一个合法选项',
             listInvalid: '列表源必须是分隔列表或对单行或列的引用。',
             checkboxEqual: '为勾选和未勾选的单元格内容输入不同的值。',

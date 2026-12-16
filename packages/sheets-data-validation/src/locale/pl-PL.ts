@@ -111,6 +111,7 @@ const locale: typeof enUS = {
             number: 'Wprowadź liczbę lub formułę',
             formula: 'Wprowadź formułę',
             date: 'Wprowadź datę lub formułę',
+            time: 'Wprowadź godzinę lub formułę',
             list: 'Wprowadź opcje',
             listInvalid: 'Źródło listy musi być rozdzieloną listą lub odwołaniem do pojedynczego wiersza lub kolumny',
             checkboxEqual: 'Wprowadź różne wartości dla zaznaczonej i niezaznaczonej zawartości komórki.',

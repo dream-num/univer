@@ -14,9 +14,9 @@
  * limitations under the License.
  */
 
-import type { CellValue, IDataValidationRule, Nullable } from '@univerjs/core';
+import type { CellValue, IDataValidationRule, Nullable, Workbook } from '@univerjs/core';
 import type { IFormulaResult, IValidatorCellInfo } from '@univerjs/data-validation';
-import { CellValueType, DataValidationType, numfmt } from '@univerjs/core';
+import { CellValueType, DataValidationType, getNumfmtLocaleTag, IUniverInstanceService, numfmt, UniverInstanceType } from '@univerjs/core';
 import { TWO_FORMULA_OPERATOR_COUNT } from '../types/const/two-formula-operators';
 import { DecimalValidator, getCellValueNumber } from './decimal-validator';
 
@@ -25,7 +25,10 @@ export class TimeValidator extends DecimalValidator {
     override title = 'sheets-data-validation.time.title';
     override order = 45;
 
-    protected override _parseNumber(value: Nullable<CellValue>) {
+    protected override readonly _invalidFormulaMessageKey = 'sheets-data-validation.validFail.time';
+    private readonly _univerInstanceService = this.injector.get(IUniverInstanceService);
+
+    protected override _parseNumber(value: Nullable<CellValue>, unitId: string) {
         if (typeof value === 'number') {
             return value;
         }
@@ -34,7 +37,13 @@ export class TimeValidator extends DecimalValidator {
         }
 
         const serial = getCellValueNumber(value);
-        return Number.isFinite(serial) ? serial : numfmt.parseTime(value)?.v ?? Number.NaN;
+        if (Number.isFinite(serial)) {
+            return serial;
+        }
+
+        const workbook = this._univerInstanceService.getUnit<Workbook>(unitId, UniverInstanceType.UNIVER_SHEET);
+        const options = workbook ? { locale: getNumfmtLocaleTag(workbook.getSnapshot().locale) } : undefined;
+        return numfmt.parseTime(value, options)?.v ?? Number.NaN;
     }
 
     override async isValidType(cellInfo: IValidatorCellInfo<CellValue>, formula: IFormulaResult, rule: IDataValidationRule) {

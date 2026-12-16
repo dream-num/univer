@@ -91,7 +91,15 @@ export const ReviewDocumentRevisionCommand: ICommand<IDocumentReviewCommandParam
         const layout = params.kind === 'decision'
             ? { reviewMutationRevision, deferReviewLayout: options?.deferReviewLayout }
             : undefined;
-        return !mutation || !!accessor.get(ICommandService).syncExecuteCommand(RichTextEditingMutation.id, mutation, layout);
+        // A matching archived decision is idempotent. A blocked write, however,
+        // returns an empty undo operation and leaves the revision pending.
+        if (!mutation) return true;
+        const result = accessor.get(ICommandService).syncExecuteCommand<IRichTextEditingMutationParams, IRichTextEditingMutationParams | false>(
+            RichTextEditingMutation.id,
+            mutation,
+            layout
+        );
+        return !!result && !!result.actions?.length;
     },
 };
 

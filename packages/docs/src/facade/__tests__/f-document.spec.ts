@@ -1080,6 +1080,34 @@ describe('FDocument review and resource lifecycle', () => {
         expect(doc.save().notes?.[noteId].body.dataStream).toBe('XNEW\r\n');
     });
 
+    it.each(['from', 'to'])('checks both move cards and restores current formatting when rejecting %s', async (id) => {
+        const author = { name: 'Alice' };
+        const bed = createTestBed(createDocumentData('move-format', {
+            dataStream: 'left||ABCright\r\n',
+            revisions: {
+                from: { kind: 'delete', author, moveId: 'pair', at: { offset: 5, bias: 'left' }, fragment: { dataStream: 'ABC' } },
+                to: { kind: 'insert', author, moveId: 'pair', spans: [{ start: 6, end: 9 }] },
+            },
+        }));
+        univer = bed.univer;
+        const doc = bed.univerAPI.getActiveDocument()!;
+        await doc.getPermission().setPoint(UnitAction.ReviewChanges, true);
+        const changes = doc.getAllTrackedChanges();
+        expect(changes.map((item) => item.revisionId)).toEqual(['from', 'to']);
+        expect(doc.getTextRange(6, 9).setTextStyle({ bl: 1 })).toBe(true);
+        const edited = doc.save();
+        for (const change of changes) {
+            expect(() => change.accept()).toThrow('Refresh');
+            expect(() => change.reject()).toThrow('Refresh');
+        }
+        expect(doc.save()).toEqual(edited);
+        const fresh = doc.getTrackedChangeById(id)!;
+        expect(fresh.reject()).toBe(true);
+        expect(doc.getBody().dataStream).toBe('left|ABC|right\r\n');
+        expect(doc.getBody().textRuns).toContainEqual(expect.objectContaining({ st: 5, ed: 8, ts: { bl: 1 } }));
+        expect(doc.getAllTrackedChanges()).toHaveLength(0);
+    });
+
     it('requires a fresh decision at both move endpoints after an edit inside the source', async () => {
         const author = { name: 'Alice' };
         const bed = createTestBed(createDocumentData('move-source', {

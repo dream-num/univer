@@ -17,6 +17,7 @@
 import type { DocumentDataModel, IAccessor, IUnitRangeName, Workbook } from '@univerjs/core';
 import type { Editor } from '@univerjs/docs-ui';
 import type { ISequenceNode } from '@univerjs/engine-formula';
+import type { MutableRefObject } from 'react';
 import { Injector, IUniverInstanceService, UniverInstanceType } from '@univerjs/core';
 import { DocSelectionManagerService } from '@univerjs/docs';
 import { DocSelectionRenderService } from '@univerjs/docs-ui';
@@ -25,7 +26,9 @@ import { IRenderManagerService } from '@univerjs/engine-render';
 import { useDependency, useEvent } from '@univerjs/ui';
 import { useEffect, useRef, useState } from 'react';
 import { filter } from 'rxjs';
+import type { IFormulaReferenceExpressionState } from '../utils/formula-reference-expression';
 import { RefSelectionsRenderService } from '../../../services/render-services/ref-selections.render.service';
+import { getFormulaReferenceExpressionFragment } from '../utils/formula-reference-expression';
 import { useStateRef } from './use-state-ref';
 
 export function resolveFormulaSelectionDataStream(accssor: IAccessor, editor?: Pick<Editor, 'getDocumentDataModel'>, editorId?: string) {
@@ -133,8 +136,8 @@ export function shouldAddFormulaReference(dataStream: string, index: number): bo
 }
 
 // eslint-disable-next-line max-lines-per-function
-export function useFormulaSelecting(opts: { editor?: Editor; editorId: string; isFocus: boolean; disableOnClick?: boolean; resetSignal?: number; unitId: string; subUnitId: string }) {
-    const { editor, editorId, isFocus, disableOnClick, resetSignal, unitId, subUnitId } = opts;
+export function useFormulaSelecting(opts: { editor?: Editor; editorId: string; isFocus: boolean; disableOnClick?: boolean; resetSignal?: number; unitId: string; subUnitId: string; expressionStateRef?: MutableRefObject<IFormulaReferenceExpressionState> }) {
+    const { editor, editorId, isFocus, disableOnClick, resetSignal, unitId, subUnitId, expressionStateRef } = opts;
     const renderManagerService = useDependency(IRenderManagerService);
     const univerInstanceService = useDependency(IUniverInstanceService);
     const sheetRenderer = renderManagerService.getRenderUnitById(unitId);
@@ -178,6 +181,11 @@ export function useFormulaSelecting(opts: { editor?: Editor; editorId: string; i
         const dataStream = config?.dataStream?.slice(0, -2);
         const normalizedActiveRange = getSelectionAfterLaggingFormulaInput(dataStream, activeRange, lastInputContentRef.current) ?? activeRange;
         const index = resolveFormulaSelectionCursorIndex(normalizedActiveRange, dataStream);
+        if (normalizedActiveRange?.collapsed && getFormulaReferenceExpressionFragment(expressionStateRef?.current, dataStream.slice(1), index - 1)) {
+            isDisabledByPointer.current = false;
+            setIsSelecting(FormulaSelectingType.CAN_EDIT);
+            return;
+        }
         const nodes = (lexerTreeBuilder.sequenceNodesBuilder(dataStream) ?? []).map((node) => {
             if (typeof node === 'object') {
                 if (node.nodeType === sequenceNodeType.REFERENCE) {

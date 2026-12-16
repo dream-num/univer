@@ -30,6 +30,12 @@ export type { IUniverSheetsFormulaUIConfig } from './config/config';
 export { menuSchema as SheetsFormulaUIMenuSchema } from './menu/schema';
 export { UniverSheetsFormulaMobileUIPlugin } from './mobile-plugin';
 export { UniverSheetsFormulaUIPlugin } from './plugin';
+export { FormulaReferenceExpressionService } from './services/formula-reference-expression.service';
+export type {
+    FormulaReferenceExpressionProvider,
+    FormulaReferenceExpressionResult,
+    IFormulaReferenceExpressionContext,
+} from './services/formula-reference-expression.service';
 export { FORMULA_PROMPT_ACTIVATED } from './services/prompt.service';
 export { GlobalRangeSelectorService } from './services/range-selector.service';
 export type { IShowRangeSelectorDialogOptions } from './services/range-selector.service';

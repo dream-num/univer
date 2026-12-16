@@ -15,7 +15,6 @@
  */
 
 import type { Dependency } from '@univerjs/core';
-import type { IUniverSheetsFormulaUIConfig } from './config/config';
 import {
     DependentOn,
     IConfigService,
@@ -33,6 +32,7 @@ import { UniverSheetsPlugin } from '@univerjs/sheets';
 import { UniverSheetsFormulaPlugin } from '@univerjs/sheets-formula';
 import { UniverSheetsUIPlugin } from '@univerjs/sheets-ui';
 import { BuiltInUIPart, connectInjector, IUIPartsService } from '@univerjs/ui';
+import type { IUniverSheetsFormulaUIConfig } from './config/config';
 import pkg from '../package.json';
 import { FORMULA_UI_PLUGIN_NAME } from './common/plugin-name';
 import {
@@ -47,6 +47,7 @@ import { FormulaRenderManagerController } from './controllers/formula-render.con
 import { ImageFormulaRenderController } from './controllers/image-formula-render.controller';
 import { FormulaUIController } from './controllers/ui.controller';
 import { FormulaMenuController } from './menu/formula-menu.controller';
+import { FormulaReferenceExpressionService } from './services/formula-reference-expression.service';
 import { FormulaPromptService, IFormulaPromptService } from './services/prompt.service';
 import { GlobalRangeSelectorService } from './services/range-selector.service';
 import { RefSelectionsRenderService } from './services/render-services/ref-selections.render.service';
@@ -92,6 +93,7 @@ export class UniverSheetsFormulaUIPlugin extends Plugin {
         this._injector.add([ComponentsController]);
         this._injector.get(ComponentsController);
         registerDependencies(this._injector, [
+            [FormulaReferenceExpressionService],
             [IFormulaPromptService, { useClass: FormulaPromptService }],
             [GlobalRangeSelectorService],
             [FormulaUIController],

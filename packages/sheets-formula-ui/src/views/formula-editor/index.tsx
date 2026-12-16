@@ -51,6 +51,7 @@ import { map } from 'rxjs';
 import type { IUniverSheetsFormulaUIConfig } from '../../config/config';
 import type { FormulaSelectingType } from './hooks/use-formula-selection';
 import type { IRefSelection } from './hooks/use-highlight';
+import type { IFormulaReferenceExpressionState } from './utils/formula-reference-expression';
 import { PLUGIN_CONFIG_KEY_BASE } from '../../config/config';
 import { findIndexFromSequenceNodes, findRefSequenceIndex } from '../range-selector/utils/find-index-from-sequence-nodes';
 import {
@@ -185,6 +186,7 @@ export const FormulaEditor = forwardRef((props: IFormulaEditorProps, ref: Ref<IF
     const formulaTextRef = useStateRef(formulaText);
     const formulaWithoutEqualSymbol = useMemo(() => getFormulaText(formulaText), [formulaText]);
     const sequenceNodes = useMemo(() => getFormulaToken(formulaWithoutEqualSymbol), [formulaWithoutEqualSymbol, getFormulaToken]);
+    const expressionStateRef = useRef<IFormulaReferenceExpressionState>({});
     const { isSelecting, isSelectingRef } = useFormulaSelecting({
         unitId,
         subUnitId,
@@ -192,6 +194,7 @@ export const FormulaEditor = forwardRef((props: IFormulaEditorProps, ref: Ref<IF
         editorId,
         isFocus,
         disableOnClick: disableSelectionOnClick,
+        expressionStateRef,
     });
     const highTextRef = useRef('');
     const renderManagerService = useDependency(IRenderManagerService);
@@ -478,7 +481,9 @@ export const FormulaEditor = forwardRef((props: IFormulaEditorProps, ref: Ref<IF
         isSupportAcrossSheet,
         Boolean(selectingMode),
         editor,
-        handleSelectionChange
+        handleSelectionChange,
+        false,
+        expressionStateRef
     );
     useSwitchSheet(isFocus && Boolean(isSelecting && docFocusing), unitId, isSupportAcrossSheet, setIsFocus, onBlur, () => {
         highlight(formulaTextRef.current, false, true);

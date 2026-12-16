@@ -14,6 +14,7 @@
  * limitations under the License.
  */
 
+import { VerticalAlign } from '@univerjs/core';
 import type {
     IDocumentSkeletonColumn,
     IDocumentSkeletonDivide,
@@ -22,8 +23,12 @@ import type {
     IDocumentSkeletonPage,
     IDocumentSkeletonSection,
 } from '../../basics/i-document-skeleton-cached';
-import { VerticalAlign } from '@univerjs/core';
 import { PageLayoutType } from '../../basics/i-document-skeleton-cached';
+
+/** Horizontal paper offset in a vertically stacked editor view. */
+export function getDocPageCenterOffset(page: IDocumentSkeletonPage, alignmentWidth = 0): number {
+    return alignmentWidth > 0 ? Math.max(0, (alignmentWidth - page.pageWidth) / 2) : 0;
+}
 
 export class Liquid {
     private _translateX: number = 0;
@@ -68,6 +73,13 @@ export class Liquid {
             this._translateX = save.x;
             this._translateY = save.y;
         }
+    }
+
+    alignPage(page: IDocumentSkeletonPage, alignmentWidth?: number): number {
+        if (alignmentWidth) {
+            this._translateX = getDocPageCenterOffset(page, alignmentWidth);
+        }
+        return this._translateX;
     }
 
     translatePagePadding(page: IDocumentSkeletonPage) {

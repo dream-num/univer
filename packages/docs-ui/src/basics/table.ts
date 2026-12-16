@@ -22,23 +22,7 @@ import type {
     IDocumentSkeletonRow,
     IDocumentSkeletonTable,
 } from '@univerjs/engine-render';
-import { DocumentSkeletonPageType, getLastColumn, getLastLine, lineIterator } from '@univerjs/engine-render';
-
-export function firstLineInTable(table: IDocumentSkeletonTable) {
-    const firstRow = table.rows[0];
-    const firstCell = firstRow.cells[0];
-    const firstLine = firstCell.sections[0].columns[0].lines[0];
-
-    return firstLine;
-}
-
-export function lastLineInTable(table: IDocumentSkeletonTable) {
-    const lastRow = table.rows[table.rows.length - 1];
-    const lastCell = lastRow.cells[lastRow.cells.length - 1];
-    const lastLine = getLastLine(lastCell);
-
-    return lastLine;
-}
+import { getLastColumn } from '@univerjs/engine-render';
 
 export function findTableAfterLine(line: IDocumentSkeletonLine, page: IDocumentSkeletonPage) {
     const { ed } = line;
@@ -54,36 +38,6 @@ export function findTableAfterLine(line: IDocumentSkeletonLine, page: IDocumentS
     }
 
     return table;
-}
-
-export function findLineBeforeAndAfterTable(table: Nullable<IDocumentSkeletonTable>) {
-    const tablePage = table?.parent as IDocumentSkeletonPage;
-    let lineBeforeTable = null;
-    let lineAfterTable = null;
-
-    if (table == null || tablePage == null) {
-        return {
-            lineBeforeTable,
-            lineAfterTable,
-        };
-    }
-
-    const { st, ed } = table;
-
-    const pages = tablePage.type === DocumentSkeletonPageType.CELL ? [tablePage] : (tablePage.parent as IDocumentSkeletonCached).pages;
-
-    lineIterator(pages, (l) => {
-        if (l.st === ed + 1) {
-            lineAfterTable = l;
-        } else if (l.ed === st - 1) {
-            lineBeforeTable = l;
-        }
-    });
-
-    return {
-        lineBeforeTable,
-        lineAfterTable,
-    };
 }
 
 function isEmptyCellPage(cell: IDocumentSkeletonPage) {
@@ -198,16 +152,4 @@ export function lastLineInCell(cell: IDocumentSkeletonPage) {
     const lastLine = lastColumn.lines[lastColumn.lines.length - 1];
 
     return lastLine;
-}
-
-export function isFirstLineInCell(line: IDocumentSkeletonLine, cell: IDocumentSkeletonPage) {
-    const firstLine = firstLineInCell(cell);
-
-    return line === firstLine;
-}
-
-export function isLastLineInCell(line: IDocumentSkeletonLine, cell: IDocumentSkeletonPage) {
-    const lastLine = lastLineInCell(cell);
-
-    return line === lastLine;
 }

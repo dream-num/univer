@@ -14,120 +14,34 @@
  * limitations under the License.
  */
 
-import { describe, expect, it } from 'vitest';
+import { describe, it } from 'vitest';
+import type { IRegisteredFunctionCase } from '../../../__tests__/registered-function-case';
+import { expectRegisteredFunctionResult } from '../../../__tests__/registered-function-case';
 import { ErrorType } from '../../../../basics/error-type';
-import { ArrayValueObject, transformToValueObject } from '../../../../engine/value-object/array-value-object';
-import { ErrorValueObject } from '../../../../engine/value-object/base-value-object';
-import { BooleanValueObject, NullValueObject, NumberValueObject, StringValueObject } from '../../../../engine/value-object/primitive-object';
-import { getObjectValue } from '../../../util';
 import { FUNCTION_NAMES_COMPATIBILITY } from '../../function-names';
-import { Tdist } from '../index';
 
-describe('Test tdist function', () => {
-    const testFunction = new Tdist(FUNCTION_NAMES_COMPATIBILITY.TDIST);
+const cases: IRegisteredFunctionCase[] = [
+    { label: 'Cumulative value test', args: [1, 2, 2], expected: 0.4226497308103743 },
+    { label: 'Cumulative value test', args: [1, 2, 0], expected: { error: ErrorType.NUM } },
+    { label: 'DegFreedom value test', args: [1, 0, 1], expected: { error: ErrorType.NUM } },
+    { label: 'DegFreedom value test', args: [1, 10000000001, 1], expected: { error: ErrorType.NUM } },
+    { label: 'More test', args: [0.1, 900000000, 1], expected: 0.46017216273410694 },
+    {
+        label: 'Value is array',
+        args: [[[1, ' ', 1.23, true, false, null], [0, 100, 2.34, 'test', -3, { error: ErrorType.NAME }]], 2, 1],
+        expected: [[0.21132486540518716, { error: ErrorType.VALUE }, 0.17187280783195283, 0.21132486540518716, 0.5, 0.5], [0.5, 0.000049992501249781284, 0.0720797544757793, { error: ErrorType.VALUE }, { error: ErrorType.NUM }, { error: ErrorType.NAME }]],
+    },
+    { label: 'Value is boolean', args: [true, 2, 1], expected: 0.21132486540518716 },
+    { label: 'Value is error', args: [{ error: ErrorType.NAME }, 2, 1], expected: { error: ErrorType.NAME } },
+    { label: 'Value is error', args: [1, { error: ErrorType.NAME }, 1], expected: { error: ErrorType.NAME } },
+    { label: 'Value is error', args: [1, 2, { error: ErrorType.NAME }], expected: { error: ErrorType.NAME } },
+    { label: 'Value is normal', args: [1, 2, 1], expected: 0.21132486540518716 },
+    { label: 'Value is normal string', args: ['test', 2, 1], expected: { error: ErrorType.VALUE } },
+    { label: 'Value is null', args: [null, 2, 1], expected: 0.5 },
+];
 
-    describe('Tdist', () => {
-        it('Value is normal', () => {
-            const x = NumberValueObject.create(1);
-            const degFreedom = NumberValueObject.create(2);
-            const tails = NumberValueObject.create(1);
-            const result = testFunction.calculate(x, degFreedom, tails);
-            expect(getObjectValue(result, true)).toBe(0.211324865405);
-        });
-
-        it('DegFreedom value test', () => {
-            const x = NumberValueObject.create(1);
-            const degFreedom = NumberValueObject.create(0);
-            const tails = NumberValueObject.create(1);
-            const result = testFunction.calculate(x, degFreedom, tails);
-            expect(getObjectValue(result)).toBe(ErrorType.NUM);
-
-            const degFreedom2 = NumberValueObject.create(10 ** 10 + 1);
-            const result2 = testFunction.calculate(x, degFreedom2, tails);
-            expect(getObjectValue(result2)).toBe(ErrorType.NUM);
-        });
-
-        it('Cumulative value test', () => {
-            const x = NumberValueObject.create(1);
-            const degFreedom = NumberValueObject.create(2);
-            const tails = NumberValueObject.create(2);
-            const result = testFunction.calculate(x, degFreedom, tails);
-            expect(getObjectValue(result)).toBe(0.4226497308104018);
-
-            const tails2 = NumberValueObject.create(0);
-            const result2 = testFunction.calculate(x, degFreedom, tails2);
-            expect(getObjectValue(result2)).toBe(ErrorType.NUM);
-        });
-
-        it('Value is normal string', () => {
-            const x = StringValueObject.create('test');
-            const degFreedom = NumberValueObject.create(2);
-            const tails = NumberValueObject.create(1);
-            const result = testFunction.calculate(x, degFreedom, tails);
-            expect(getObjectValue(result)).toBe(ErrorType.VALUE);
-        });
-
-        it('Value is boolean', () => {
-            const x = BooleanValueObject.create(true);
-            const degFreedom = NumberValueObject.create(2);
-            const tails = NumberValueObject.create(1);
-            const result = testFunction.calculate(x, degFreedom, tails);
-            expect(getObjectValue(result, true)).toBe(0.211324865405);
-        });
-
-        it('Value is null', () => {
-            const x = NullValueObject.create();
-            const degFreedom = NumberValueObject.create(2);
-            const tails = NumberValueObject.create(1);
-            const result = testFunction.calculate(x, degFreedom, tails);
-            expect(getObjectValue(result)).toBe(0.5);
-        });
-
-        it('Value is error', () => {
-            const x = ErrorValueObject.create(ErrorType.NAME);
-            const degFreedom = NumberValueObject.create(2);
-            const tails = NumberValueObject.create(1);
-            const result = testFunction.calculate(x, degFreedom, tails);
-            expect(getObjectValue(result)).toBe(ErrorType.NAME);
-
-            const x2 = NumberValueObject.create(1);
-            const degFreedom2 = ErrorValueObject.create(ErrorType.NAME);
-            const result2 = testFunction.calculate(x2, degFreedom2, tails);
-            expect(getObjectValue(result2)).toBe(ErrorType.NAME);
-
-            const tails2 = ErrorValueObject.create(ErrorType.NAME);
-            const result3 = testFunction.calculate(x2, degFreedom, tails2);
-            expect(getObjectValue(result3)).toBe(ErrorType.NAME);
-        });
-
-        it('Value is array', () => {
-            const x = ArrayValueObject.create({
-                calculateValueList: transformToValueObject([
-                    [1, ' ', 1.23, true, false, null],
-                    [0, '100', '2.34', 'test', -3, ErrorType.NAME],
-                ]),
-                rowCount: 2,
-                columnCount: 6,
-                unitId: '',
-                sheetId: '',
-                row: 0,
-                column: 0,
-            });
-            const degFreedom = NumberValueObject.create(2);
-            const tails = NumberValueObject.create(1);
-            const result = testFunction.calculate(x, degFreedom, tails);
-            expect(getObjectValue(result, true)).toStrictEqual([
-                [0.211324865405, ErrorType.VALUE, 0.171872807775, 0.211324865405, 0.5, 0.5],
-                [0.5, 0.0000499925012498, 0.0720797544752, ErrorType.VALUE, ErrorType.NUM, ErrorType.NAME],
-            ]);
-        });
-
-        it('More test', () => {
-            const x = NumberValueObject.create(0.1);
-            const degFreedom = NumberValueObject.create(900000000);
-            const tails = NumberValueObject.create(1);
-            const result = testFunction.calculate(x, degFreedom, tails);
-            expect(getObjectValue(result, true)).toBe(0.460172145739);
-        });
+describe('TDIST', () => {
+    it.each(cases)('$label', (testCase) => {
+        expectRegisteredFunctionResult(FUNCTION_NAMES_COMPATIBILITY.TDIST, testCase);
     });
 });

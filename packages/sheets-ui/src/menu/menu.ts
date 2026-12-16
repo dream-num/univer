@@ -628,6 +628,16 @@ export const HORIZONTAL_ALIGN_CHILDREN = [
         icon: 'RightJustifyingIcon',
         value: HorizontalAlign.RIGHT,
     },
+    {
+        label: 'sheets-ui.align.justified',
+        icon: 'AlignTextBothIcon',
+        value: HorizontalAlign.JUSTIFIED,
+    },
+    {
+        label: 'sheets-ui.align.distributed',
+        icon: 'DistributedAlignIcon',
+        value: HorizontalAlign.DISTRIBUTED,
+    },
 ];
 
 export function HorizontalAlignMenuItemFactory(accessor: IAccessor): IMenuSelectorItem<LocaleKey, HorizontalAlign> {
@@ -1158,9 +1168,8 @@ export function FitContentMenuItemFactory(accessor: IAccessor): IMenuButtonItem<
         icon: 'AutoHeightDoubleIcon',
         title: 'sheets-ui.rightClick.fitContent',
         disabled$: getCurrentRangeDisable$(accessor, {
-            workbookTypes: [WorkbookEditablePermission],
-            worksheetTypes: [WorksheetSetRowStylePermission, WorksheetEditPermission],
-            rangeTypes: [RangeProtectionPermissionEditPoint],
+            workbookTypes: [],
+            worksheetTypes: [WorksheetSetRowStylePermission],
         }),
         hidden$: getMenuHiddenObservable(accessor, UniverInstanceType.UNIVER_SHEET),
     };
@@ -1173,9 +1182,8 @@ export function ColAutoWidthMenuItemFactory(accessor: IAccessor): IMenuButtonIte
         icon: 'AutoWidthDoubleIcon',
         title: 'sheets-ui.rightClick.fitContent',
         disabled$: getCurrentRangeDisable$(accessor, {
-            workbookTypes: [WorkbookEditablePermission],
-            worksheetTypes: [WorksheetSetRowStylePermission, WorksheetEditPermission],
-            rangeTypes: [RangeProtectionPermissionEditPoint],
+            workbookTypes: [],
+            worksheetTypes: [WorksheetSetColumnStylePermission],
         }),
         hidden$: getMenuHiddenObservable(accessor, UniverInstanceType.UNIVER_SHEET),
     };
@@ -1330,9 +1338,8 @@ export function SetRowHeightMenuItemFactory(accessor: IAccessor): IMenuButtonIte
             return disposable.dispose;
         })),
         hidden$: getCurrentRangeDisable$(accessor, {
-            workbookTypes: [WorkbookEditablePermission],
-            worksheetTypes: [WorksheetEditPermission, WorksheetSetRowStylePermission],
-            rangeTypes: [RangeProtectionPermissionEditPoint],
+            workbookTypes: [],
+            worksheetTypes: [WorksheetSetRowStylePermission],
         }),
     };
 }
@@ -1376,9 +1383,8 @@ export function SetColWidthMenuItemFactory(accessor: IAccessor): IMenuButtonItem
             return disposable.dispose;
         })),
         hidden$: getCurrentRangeDisable$(accessor, {
-            workbookTypes: [WorkbookEditablePermission],
-            worksheetTypes: [WorksheetEditPermission, WorksheetSetColumnStylePermission],
-            rangeTypes: [RangeProtectionPermissionEditPoint],
+            workbookTypes: [],
+            worksheetTypes: [WorksheetSetColumnStylePermission],
         }),
     };
 }

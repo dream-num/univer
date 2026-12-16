@@ -14,6 +14,8 @@
  * limitations under the License.
  */
 
+import type { IUniverDocsWorkerConfig } from '../worker';
+
 export const DOCS_PLUGIN_CONFIG_KEY = 'docs.config';
 
 export const configSymbol = Symbol(DOCS_PLUGIN_CONFIG_KEY);
@@ -25,7 +27,5 @@ export interface IUniverDocsConfig {
 export const defaultPluginConfig: IUniverDocsConfig = {};
 
 export const DOCS_WORKER_PLUGIN_CONFIG_KEY = 'docs.worker.config';
-
-export interface IUniverDocsWorkerConfig {}
 
 export const defaultPluginWorkerConfig: IUniverDocsWorkerConfig = {};

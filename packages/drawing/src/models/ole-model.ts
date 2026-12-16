@@ -15,7 +15,7 @@
  */
 
 import type { IBaseAttachment, IDisposable } from '@univerjs/core';
-import { UniverInstanceType } from '@univerjs/core';
+import { sha256, UniverInstanceType } from '@univerjs/core';
 import type { IImageData } from './image-model-interface';
 
 export const OLE_RESOURCE_NAME = 'UNIVER_OLE_ATTACHMENT_PLUGIN';
@@ -188,9 +188,7 @@ export async function readOleFile(file: IOleFile, io?: IOleAttachmentIo, signal?
     if (bytes.byteLength !== file.size || bytes.byteLength > OLE_MAX_RESOURCE_BYTES) {
         throw new Error('OLE attachment size mismatch');
     }
-    const hash = globalThis.crypto?.subtle
-        ? new Uint8Array(await globalThis.crypto.subtle.digest('SHA-256', bytes as Uint8Array<ArrayBuffer>))
-        : (await import('@noble/hashes/sha256')).sha256(bytes);
+    const hash = await sha256(bytes);
     if (signal?.aborted) {
         throw new Error('OLE request aborted');
     }

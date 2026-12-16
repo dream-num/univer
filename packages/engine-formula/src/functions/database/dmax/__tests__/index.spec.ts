@@ -14,17 +14,22 @@
  * limitations under the License.
  */
 
-import { describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it } from 'vitest';
+import type { DmaxFunction } from '../index';
+import { getRegisteredFunction } from '../../../__tests__/registered-function-case';
 import { ErrorType } from '../../../../basics/error-type';
 import { ArrayValueObject, transformToValueObject } from '../../../../engine/value-object/array-value-object';
 import { ErrorValueObject } from '../../../../engine/value-object/base-value-object';
 import { BooleanValueObject, NullValueObject, NumberValueObject, StringValueObject } from '../../../../engine/value-object/primitive-object';
 import { getObjectValue } from '../../../util';
 import { FUNCTION_NAMES_DATABASE } from '../../function-names';
-import { Dmax } from '../index';
 
 describe('Test dmax function', () => {
-    const testFunction = new Dmax(FUNCTION_NAMES_DATABASE.DMAX);
+    let testFunction: InstanceType<typeof DmaxFunction>;
+
+    beforeEach(() => {
+        testFunction = getRegisteredFunction(FUNCTION_NAMES_DATABASE.DMAX);
+    });
 
     describe('Dmax', () => {
         it('Value is normal', () => {

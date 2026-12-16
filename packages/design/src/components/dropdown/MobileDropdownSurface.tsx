@@ -15,7 +15,8 @@
  */
 
 import type { ReactNode } from 'react';
-import { useContext, useLayoutEffect, useState } from 'react';
+import { useContext, useLayoutEffect, useMemo, useState } from 'react';
+import { useMobileKeyboardViewportLayout } from '../../hooks/use-mobile-keyboard-viewport';
 import { ConfigContext } from '../config-provider/ConfigProvider';
 import {
     Dialog,
@@ -34,9 +35,12 @@ export function MobileDropdownSurface(props: {
     onOpenChange: (open: boolean) => void;
 }) {
     const { children, content, open, disabled, onOpenChange } = props;
-    const { locale, mountContainer } = useContext(ConfigContext);
+    const { direction, locale, mountContainer } = useContext(ConfigContext);
     const mobileOverlay = useContext(MobileOverlayContext);
     const [surface, setSurface] = useState<HTMLDivElement | null>(null);
+    const surfaceRef = useMemo(() => ({ current: surface }), [surface]);
+    const viewportLayout = useMobileKeyboardViewportLayout(surfaceRef);
+    const keyboardLayout = mobileOverlay?.modal === false ? null : viewportLayout;
     const modal = mobileOverlay?.modal ?? true;
     useLayoutEffect(() => {
         if (open && surface) {
@@ -51,23 +55,25 @@ export function MobileDropdownSurface(props: {
                 {children}
             </DialogTrigger>
             <DialogContent
+                aria-modal={modal || undefined}
                 ref={setSurface}
+                dir={direction}
                 mountContainer={mountContainer}
                 overlayClassName="!univer-z-[1390]"
                 className="
                   !univer-left-0 !univer-right-0 !univer-top-auto !univer-z-[1400] !univer-block !univer-w-full
                   !univer-max-w-none !univer-translate-x-0 !univer-translate-y-0 !univer-overflow-y-auto
-                  !univer-rounded-t-2xl !univer-border-0 !univer-bg-gray-50 !univer-p-4 !univer-pt-14
+                  !univer-rounded-b-none !univer-rounded-t-2xl !univer-border-0 !univer-bg-gray-50 !univer-p-4
+                  !univer-pt-14
                   dark:!univer-bg-gray-900
-                  [&_button[data-slot='close']]:!univer-right-3 [&_button[data-slot='close']]:!univer-top-3
-                  [&_button[data-slot='close']]:!univer-size-10
+                  [&_button[data-slot='close']]:!univer-size-11
                 "
                 style={{
                     position: 'fixed',
                     insetInline: 0,
                     top: 'auto',
-                    bottom: 0,
-                    maxHeight: `80${viewportHeightUnit}`,
+                    bottom: keyboardLayout?.bottom ?? 0,
+                    maxHeight: keyboardLayout ? `min(80${viewportHeightUnit}, ${keyboardLayout.availableHeight}px)` : `80${viewportHeightUnit}`,
                     width: '100%',
                     maxWidth: 'none',
                     transform: 'none',
@@ -76,14 +82,6 @@ export function MobileDropdownSurface(props: {
                 onOpenAutoFocus={mobileOverlay?.contentProps.onOpenAutoFocus}
                 onCloseAutoFocus={mobileOverlay?.contentProps.onCloseAutoFocus}
             >
-                <div
-                    aria-hidden="true"
-                    className="
-                      univer-absolute univer-left-1/2 univer-top-3 univer-h-1 univer-w-10 -univer-translate-x-1/2
-                      univer-rounded-full univer-bg-gray-300
-                      dark:!univer-bg-gray-600
-                    "
-                />
                 <DialogTitle className="univer-sr-only">{locale?.Accessibility.menu}</DialogTitle>
                 <DialogDescription className="univer-hidden" />
                 {content}

@@ -14,86 +14,33 @@
  * limitations under the License.
  */
 
-import type { ArrayValueObject } from '../../../engine/value-object/array-value-object';
 import type { BaseValueObject } from '../../../engine/value-object/base-value-object';
 import { ErrorType } from '../../../basics/error-type';
-import { expandArrayValueObject } from '../../../engine/utils/array-object';
-import { checkVariantsErrorIsStringToNumber } from '../../../engine/utils/check-variant-error';
-import { ErrorValueObject } from '../../../engine/value-object/base-value-object';
-import { NumberValueObject, StringValueObject } from '../../../engine/value-object/primitive-object';
+import { ErrorValueObject, formatValueForFormulaText } from '../../../engine/value-object/base-value-object';
+import { StringValueObject } from '../../../engine/value-object/primitive-object';
 import { BaseFunction } from '../../base-function';
+import { mapFinancialScalars } from '../../financial/scalar-arguments';
+import { limitedText } from '../excel-text-serialization';
+import { formatExcelTextNumber } from '../format-excel-text-number';
 
 export class Valuetotext extends BaseFunction {
     override minParams = 1;
 
     override maxParams = 2;
 
-    override calculate(value: BaseValueObject, format?: BaseValueObject): BaseValueObject {
-        const _format = format ?? NumberValueObject.create(0);
-
-        const maxRowLength = Math.max(
-            value.isArray() ? (value as ArrayValueObject).getRowCount() : 1,
-            _format.isArray() ? (_format as ArrayValueObject).getRowCount() : 1
-        );
-
-        const maxColumnLength = Math.max(
-            value.isArray() ? (value as ArrayValueObject).getColumnCount() : 1,
-            _format.isArray() ? (_format as ArrayValueObject).getColumnCount() : 1
-        );
-
-        const valueArray = expandArrayValueObject(maxRowLength, maxColumnLength, value, ErrorValueObject.create(ErrorType.NA));
-        const formatArray = expandArrayValueObject(maxRowLength, maxColumnLength, _format, ErrorValueObject.create(ErrorType.NA));
-
-        const resultArray = valueArray.mapValue((valueObject, rowIndex, columnIndex) => {
-            const formatObject = formatArray.get(rowIndex, columnIndex) as BaseValueObject;
-
-            if (valueObject.isError()) {
-                return valueObject;
+    override calculate(...args: BaseValueObject[]): BaseValueObject {
+        return mapFinancialScalars(args, ([value, format]) => {
+            if (format?.isError()) return format;
+            const option = format?.convertToNumberObjectValue();
+            if (option?.isError()) return option;
+            const mode = Math.floor(Number(option?.getValue() ?? 0));
+            if (mode !== 0 && mode !== 1) return ErrorValueObject.create(ErrorType.VALUE);
+            if (value.isNull()) return StringValueObject.create('');
+            if (value.isNumber()) return limitedText(formatExcelTextNumber(Number(value.getValue())));
+            if (value.isString() && mode === 1) {
+                return limitedText(`"${String(value.getValue()).replace(/"/g, '""')}"`);
             }
-
-            if (formatObject.isError()) {
-                return formatObject;
-            }
-
-            return this._handleSingleObject(valueObject, formatObject);
+            return limitedText(formatValueForFormulaText(value.getValue()));
         });
-
-        if (maxRowLength === 1 && maxColumnLength === 1) {
-            return (resultArray as ArrayValueObject).get(0, 0) as BaseValueObject;
-        }
-
-        return resultArray;
-    }
-
-    private _handleSingleObject(value: BaseValueObject, format: BaseValueObject): BaseValueObject {
-        const { isError, errorObject, variants } = checkVariantsErrorIsStringToNumber(format);
-
-        if (isError) {
-            return errorObject as ErrorValueObject;
-        }
-
-        const [formatObject] = variants as BaseValueObject[];
-
-        const formatValue = Math.floor(+formatObject.getValue());
-
-        if (formatValue < 0 || formatValue > 1) {
-            return ErrorValueObject.create(ErrorType.VALUE);
-        }
-
-        if (value.isNull()) {
-            return StringValueObject.create('');
-        }
-
-        if (value.isBoolean()) {
-            return value;
-        }
-
-        if (value.isNumber()) {
-            return NumberValueObject.create(value.getValue() as number);
-        }
-
-        const result = formatValue ? `"${value.getValue()}"` : `${value.getValue()}`;
-
-        return StringValueObject.create(result);
     }
 }

@@ -14,167 +14,42 @@
  * limitations under the License.
  */
 
-import { describe, expect, it } from 'vitest';
+import { describe, it } from 'vitest';
+import type { IRegisteredFunctionCase } from '../../../__tests__/registered-function-case';
+import { expectRegisteredFunctionResult } from '../../../__tests__/registered-function-case';
 import { ErrorType } from '../../../../basics/error-type';
-import { ArrayValueObject, transformToValueObject } from '../../../../engine/value-object/array-value-object';
-import { ErrorValueObject } from '../../../../engine/value-object/base-value-object';
-import { BooleanValueObject, NullValueObject, NumberValueObject, StringValueObject } from '../../../../engine/value-object/primitive-object';
-import { getObjectValue } from '../../../util';
 import { FUNCTION_NAMES_STATISTICAL } from '../../function-names';
-import { GammaDist } from '../index';
 
-describe('Test gammaDist function', () => {
-    const testFunction = new GammaDist(FUNCTION_NAMES_STATISTICAL.GAMMA_DIST);
+const cases: IRegisteredFunctionCase[] = [
+    { label: 'Alpha and beta value test', args: [10, 0, 2, true], expected: { error: ErrorType.NUM } },
+    { label: 'Alpha and beta value test', args: [10, 8, 0, true], expected: { error: ErrorType.NUM } },
+    { label: 'Alpha and beta value test', args: [10, 1, 1, true], expected: 0.9999546000702375 },
+    { label: 'Alpha and beta value test', args: [10, 5, 2, true], expected: 0.5595067149347875 },
+    { label: 'Cumulative value is normal', args: [10, 8, 2, false], expected: 0.052222431478522596 },
+    { label: 'Cumulative value is normal', args: [10, 1, 1, false], expected: 0.00004539992976248486 },
+    { label: 'Cumulative value is normal', args: [3, 1, 1, false], expected: 0.04978706836786393 },
+    { label: 'Cumulative value is normal', args: [10, 520, 520, false], expected: 0 },
+    { label: 'Cumulative value is normal', args: [10, 350, 350, false], expected: 0 },
+    { label: 'Cumulative value is normal', args: [10, 0.1, 0.1, false], expected: 6.1974229449126495e-46 },
+    {
+        label: 'Value is array',
+        args: [[[1, ' ', 1.23, true, false, null], [0, 100, 2.34, 'test', -3, { error: ErrorType.NAME }]], 8, 2, true],
+        expected: [[6.219690863728129e-8, { error: ErrorType.VALUE }, 2.9437529027023695e-7, 6.219690863728129e-8, 0, 0], [0, 0.9999999999999654, 0.00003100313605738346, { error: ErrorType.VALUE }, { error: ErrorType.NUM }, { error: ErrorType.NAME }]],
+    },
+    { label: 'Value is boolean', args: [true, 8, 2, true], expected: 6.219690863728129e-8 },
+    { label: 'Value is error', args: [{ error: ErrorType.NAME }, 8, 2, true], expected: { error: ErrorType.NAME } },
+    { label: 'Value is error', args: [10, { error: ErrorType.NAME }, 2, true], expected: { error: ErrorType.NAME } },
+    { label: 'Value is error', args: [10, 8, { error: ErrorType.NAME }, true], expected: { error: ErrorType.NAME } },
+    { label: 'Value is error', args: [10, 8, 2, { error: ErrorType.NAME }], expected: { error: ErrorType.NAME } },
+    { label: 'Value is normal', args: [10, 8, 2, true], expected: 0.13337167406999612 },
+    { label: 'Value is normal string', args: ['test', 8, 2, true], expected: { error: ErrorType.VALUE } },
+    { label: 'Value is null', args: [null, 8, 2, true], expected: 0 },
+    { label: 'X value test', args: [0, 8, 2, true], expected: 0 },
+    { label: 'X value test', args: [-1, 8, 2, true], expected: { error: ErrorType.NUM } },
+];
 
-    describe('GammaDist', () => {
-        it('Value is normal', () => {
-            const x = NumberValueObject.create(10);
-            const alpha = NumberValueObject.create(8);
-            const beta = NumberValueObject.create(2);
-            const cumulative = BooleanValueObject.create(true);
-            const result = testFunction.calculate(x, alpha, beta, cumulative);
-            expect(getObjectValue(result, true)).toBe(0.13337167407);
-        });
-
-        it('Alpha and beta value test', () => {
-            const x = NumberValueObject.create(10);
-            const alpha = NumberValueObject.create(0);
-            const beta = NumberValueObject.create(2);
-            const cumulative = BooleanValueObject.create(true);
-            const result = testFunction.calculate(x, alpha, beta, cumulative);
-            expect(getObjectValue(result)).toBe(ErrorType.NUM);
-
-            const alpha2 = NumberValueObject.create(8);
-            const beta2 = NumberValueObject.create(0);
-            const result2 = testFunction.calculate(x, alpha2, beta2, cumulative);
-            expect(getObjectValue(result2)).toBe(ErrorType.NUM);
-
-            const alpha3 = NumberValueObject.create(1);
-            const beta3 = NumberValueObject.create(1);
-            const result3 = testFunction.calculate(x, alpha3, beta3, cumulative);
-            expect(getObjectValue(result3, true)).toBe(0.99995460007);
-
-            const alpha4 = NumberValueObject.create(5);
-            const result4 = testFunction.calculate(x, alpha4, beta, cumulative);
-            expect(getObjectValue(result4, true)).toBe(0.559506714935);
-        });
-
-        it('X value test', () => {
-            const x = NumberValueObject.create(0);
-            const alpha = NumberValueObject.create(8);
-            const beta = NumberValueObject.create(2);
-            const cumulative = BooleanValueObject.create(true);
-            const result = testFunction.calculate(x, alpha, beta, cumulative);
-            expect(getObjectValue(result)).toBe(0);
-
-            const x2 = NumberValueObject.create(-1);
-            const result2 = testFunction.calculate(x2, alpha, beta, cumulative);
-            expect(getObjectValue(result2)).toBe(ErrorType.NUM);
-        });
-
-        it('Cumulative value is normal', () => {
-            const x = NumberValueObject.create(10);
-            const alpha = NumberValueObject.create(8);
-            const beta = NumberValueObject.create(2);
-            const cumulative = BooleanValueObject.create(false);
-            const result = testFunction.calculate(x, alpha, beta, cumulative);
-            expect(getObjectValue(result, true)).toBe(0.0522224314785);
-
-            const alpha2 = NumberValueObject.create(1);
-            const beta2 = NumberValueObject.create(1);
-            const result2 = testFunction.calculate(x, alpha2, beta2, cumulative);
-            expect(getObjectValue(result2, true)).toBe(0.0000453999297625);
-
-            const x2 = NumberValueObject.create(3);
-            const result3 = testFunction.calculate(x2, alpha2, beta2, cumulative);
-            expect(getObjectValue(result3, true)).toBe(0.0497870683679);
-
-            const alpha3 = NumberValueObject.create(520);
-            const beta3 = NumberValueObject.create(520);
-            const result4 = testFunction.calculate(x, alpha3, beta3, cumulative);
-            expect(getObjectValue(result4)).toBe(0);
-
-            const alpha4 = NumberValueObject.create(350);
-            const beta4 = NumberValueObject.create(350);
-            const result5 = testFunction.calculate(x, alpha4, beta4, cumulative);
-            expect(getObjectValue(result5)).toBe(0);
-
-            const alpha5 = NumberValueObject.create(0.1);
-            const beta5 = NumberValueObject.create(0.1);
-            const result6 = testFunction.calculate(x, alpha5, beta5, cumulative);
-            expect(getObjectValue(result6, true)).toBe(6.19742294491e-46);
-        });
-
-        it('Value is normal string', () => {
-            const x = StringValueObject.create('test');
-            const alpha = NumberValueObject.create(8);
-            const beta = NumberValueObject.create(2);
-            const cumulative = BooleanValueObject.create(true);
-            const result = testFunction.calculate(x, alpha, beta, cumulative);
-            expect(getObjectValue(result)).toBe(ErrorType.VALUE);
-        });
-
-        it('Value is boolean', () => {
-            const x = BooleanValueObject.create(true);
-            const alpha = NumberValueObject.create(8);
-            const beta = NumberValueObject.create(2);
-            const cumulative = BooleanValueObject.create(true);
-            const result = testFunction.calculate(x, alpha, beta, cumulative);
-            expect(getObjectValue(result, true)).toBe(6.21969086373e-8);
-        });
-
-        it('Value is null', () => {
-            const x = NullValueObject.create();
-            const alpha = NumberValueObject.create(8);
-            const beta = NumberValueObject.create(2);
-            const cumulative = BooleanValueObject.create(true);
-            const result = testFunction.calculate(x, alpha, beta, cumulative);
-            expect(getObjectValue(result)).toBe(0);
-        });
-
-        it('Value is error', () => {
-            const x = ErrorValueObject.create(ErrorType.NAME);
-            const alpha = NumberValueObject.create(8);
-            const beta = NumberValueObject.create(2);
-            const cumulative = BooleanValueObject.create(true);
-            const result = testFunction.calculate(x, alpha, beta, cumulative);
-            expect(getObjectValue(result)).toBe(ErrorType.NAME);
-
-            const x2 = NumberValueObject.create(10);
-            const alpha2 = ErrorValueObject.create(ErrorType.NAME);
-            const result2 = testFunction.calculate(x2, alpha2, beta, cumulative);
-            expect(getObjectValue(result2)).toBe(ErrorType.NAME);
-
-            const beta2 = ErrorValueObject.create(ErrorType.NAME);
-            const result3 = testFunction.calculate(x2, alpha, beta2, cumulative);
-            expect(getObjectValue(result3)).toBe(ErrorType.NAME);
-
-            const cumulative2 = ErrorValueObject.create(ErrorType.NAME);
-            const result4 = testFunction.calculate(x2, alpha, beta, cumulative2);
-            expect(getObjectValue(result4)).toBe(ErrorType.NAME);
-        });
-
-        it('Value is array', () => {
-            const x = ArrayValueObject.create({
-                calculateValueList: transformToValueObject([
-                    [1, ' ', 1.23, true, false, null],
-                    [0, '100', '2.34', 'test', -3, ErrorType.NAME],
-                ]),
-                rowCount: 2,
-                columnCount: 6,
-                unitId: '',
-                sheetId: '',
-                row: 0,
-                column: 0,
-            });
-            const alpha = NumberValueObject.create(8);
-            const beta = NumberValueObject.create(2);
-            const cumulative = BooleanValueObject.create(true);
-            const result = testFunction.calculate(x, alpha, beta, cumulative);
-            expect(getObjectValue(result, true)).toStrictEqual([
-                [6.21969086373e-8, ErrorType.VALUE, 2.9437529027e-7, 6.21969086373e-8, 0, 0],
-                [0, 1, 0.0000310031360574, ErrorType.VALUE, ErrorType.NUM, ErrorType.NAME],
-            ]);
-        });
+describe('GAMMA.DIST', () => {
+    it.each(cases)('$label', (testCase) => {
+        expectRegisteredFunctionResult(FUNCTION_NAMES_STATISTICAL.GAMMA_DIST, testCase);
     });
 });

@@ -117,16 +117,16 @@ describe('Segmented', () => {
         const { container, getByRole, unmount } = render(<Segmented items={items} />);
         const root = container.querySelector('[data-u-comp="segmented"]') as HTMLDivElement;
         const slider = root.firstElementChild as HTMLDivElement;
-        vi.spyOn(root, 'getBoundingClientRect').mockReturnValue({ left: 16, width: 358 } as DOMRect);
-        vi.spyOn(getByRole('button', { name: 'A' }), 'getBoundingClientRect')
-            .mockReturnValue({ left: 20, width: 173 } as DOMRect);
+        const first = getByRole('button', { name: 'A' });
+        vi.spyOn(first, 'offsetLeft', 'get').mockReturnValue(4);
+        vi.spyOn(first, 'offsetWidth', 'get').mockReturnValue(173);
         resize();
         expect(slider).toHaveStyle({ width: '173px', transform: 'translateX(0px)' });
         unmount();
         expect(disconnect).toHaveBeenCalledOnce();
     });
 
-    it('should position the selected slider from a stable physical left origin in rtl', () => {
+    it('keeps the indicator aligned with the selected RTL button inside a scaled dialog', () => {
         const { container, getByText } = render(
             <ConfigProvider mountContainer={document.body} direction="rtl">
                 <Segmented items={items} />
@@ -136,28 +136,10 @@ describe('Segmented', () => {
         const slider = root.firstElementChild as HTMLDivElement;
         const buttonB = getByText('B') as HTMLButtonElement;
 
-        vi.spyOn(root, 'getBoundingClientRect').mockReturnValue({
-            x: 100,
-            y: 0,
-            top: 0,
-            left: 100,
-            width: 180,
-            height: 32,
-            right: 280,
-            bottom: 32,
-            toJSON: () => ({}),
-        } as DOMRect);
-        vi.spyOn(buttonB, 'getBoundingClientRect').mockReturnValue({
-            x: 156,
-            y: 4,
-            top: 4,
-            left: 156,
-            width: 48,
-            height: 24,
-            right: 204,
-            bottom: 28,
-            toJSON: () => ({}),
-        } as DOMRect);
+        vi.spyOn(buttonB, 'offsetLeft', 'get').mockReturnValue(56);
+        vi.spyOn(buttonB, 'offsetWidth', 'get').mockReturnValue(48);
+        vi.spyOn(root, 'getBoundingClientRect').mockReturnValue(new DOMRect(100, 0, 135, 24));
+        vi.spyOn(buttonB, 'getBoundingClientRect').mockReturnValue(new DOMRect(142, 3, 36, 18));
 
         fireEvent.click(buttonB);
 

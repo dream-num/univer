@@ -293,7 +293,7 @@ export function MobileDocToolbar() {
                 className={clsx(resetButtonClassName, `
                   univer-pointer-events-auto univer-absolute univer-bottom-4 univer-z-50 univer-flex univer-size-14
                   univer-items-center univer-justify-center univer-rounded-full univer-bg-primary-600 univer-text-2xl
-                  univer-text-white univer-shadow-lg
+                  univer-text-gray-0 univer-shadow-lg
                   active:univer-scale-95 active:univer-bg-primary-700
                   dark:!univer-bg-primary-500
                   dark:active:!univer-bg-primary-600

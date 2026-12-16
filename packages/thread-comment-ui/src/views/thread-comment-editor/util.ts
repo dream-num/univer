@@ -76,6 +76,9 @@ export const transformDocument2TextNodes = (doc: IDocumentBody) => {
     }
     const { paragraphs = [] } = doc;
 
+    if (!paragraphs.length) {
+        return [transformDocument2TextNodesInParagraph(doc)];
+    }
     return paragraphs.map((paragraph, index) => {
         const lastIndex = index === 0 ? 0 : paragraphs[index - 1].startIndex + 1;
         const body = getBodySlice(doc, lastIndex, paragraph.startIndex);

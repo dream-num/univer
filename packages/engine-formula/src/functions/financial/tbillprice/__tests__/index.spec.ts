@@ -15,17 +15,22 @@
  */
 
 import { DateSystem } from '@univerjs/core';
-import { describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it } from 'vitest';
+import type { ExcelTbillprice } from '../index';
+import { getRegisteredFunction } from '../../../__tests__/registered-function-case';
 import { ErrorType } from '../../../../basics/error-type';
 import { ArrayValueObject, transformToValueObject } from '../../../../engine/value-object/array-value-object';
 import { ErrorValueObject } from '../../../../engine/value-object/base-value-object';
 import { BooleanValueObject, NumberValueObject, StringValueObject } from '../../../../engine/value-object/primitive-object';
 import { getObjectValue } from '../../../util';
 import { FUNCTION_NAMES_FINANCIAL } from '../../function-names';
-import { Tbillprice } from '../index';
 
 describe('Test tbillprice function', () => {
-    const testFunction = new Tbillprice(FUNCTION_NAMES_FINANCIAL.TBILLPRICE);
+    let testFunction: ExcelTbillprice;
+
+    beforeEach(() => {
+        testFunction = getRegisteredFunction(FUNCTION_NAMES_FINANCIAL.TBILLPRICE);
+    });
 
     describe('Tbillprice', () => {
         it('Value is normal', () => {
@@ -128,7 +133,9 @@ describe('Test tbillprice function', () => {
             const maturity = StringValueObject.create('2008-6-1');
             const discount = NumberValueObject.create(0.0914);
             const result = testFunction.calculate(settlement, maturity, discount);
-            expect(getObjectValue(result)).toBe(ErrorType.VALUE);
+            expect(getObjectValue(result)).toStrictEqual([
+                [ErrorType.NUM, ErrorType.VALUE, ErrorType.VALUE, ErrorType.VALUE, ErrorType.NAME],
+            ]);
         });
     });
 });

@@ -20,9 +20,11 @@ import { Inject, RxDisposable } from '@univerjs/core';
 import { DocSkeletonManagerService } from '@univerjs/docs';
 import { EMPTY, switchMap, takeUntil } from 'rxjs';
 import { DocLayoutProgressService } from '../../services/doc-layout-progress.service';
+import { DocRenderController } from './doc.render-controller';
 
 export const DOC_LAYOUT_PROGRESS_DELAY_MS = 2_000;
 export const DOC_LAYOUT_PROGRESS_CANCEL_GRACE_MS = 1_000;
+const EDIT_SETTLE_DELAY_MS = 400;
 
 export function resolveDocLayoutProgressPercent(progress: IDocumentLayoutProgress): number {
     if (progress.complete) {
@@ -53,12 +55,15 @@ export class DocLayoutProgressRenderController extends RxDisposable implements I
     private _cancelTimer: Nullable<ReturnType<typeof setTimeout>> = null;
     private _latestProgress: Nullable<IDocumentLayoutProgress> = null;
     private _layoutStartedAt: Nullable<number> = null;
-    private _maxProgress = 0;
+    private _maxProgress: number | null = null;
+    private _editRequestId: number | null = null;
+    private _editSettleTimer: Nullable<ReturnType<typeof setTimeout>> = null;
 
     constructor(
         private readonly _context: IRenderContext<DocumentDataModel>,
         @Inject(DocSkeletonManagerService) private readonly _docSkeletonManagerService: DocSkeletonManagerService,
-        @Inject(DocLayoutProgressService) private readonly _docLayoutProgressService: DocLayoutProgressService
+        @Inject(DocLayoutProgressService) private readonly _docLayoutProgressService: DocLayoutProgressService,
+        @Inject(DocRenderController) docRenderController: DocRenderController
     ) {
         super();
 
@@ -68,7 +73,17 @@ export class DocLayoutProgressRenderController extends RxDisposable implements I
                 return skeleton?.layoutProgress$ ?? EMPTY;
             }),
             takeUntil(this.dispose$)
-        ).subscribe((progress) => this._handleProgress(progress));
+        ).subscribe((progress) => {
+            if (progress.reason === 'initial' || progress.cancelled) {
+                this._handleProgress(progress);
+            } else {
+                this._clearCancelTimer();
+            }
+        });
+        // The executor can report work before it has any geometry to publish.
+        docRenderController.editLayoutProgress$.pipe(takeUntil(this.dispose$)).subscribe(({ progress, requestId, interactionPreview }) => {
+            this._handleProgress(progress, requestId, interactionPreview);
+        });
     }
 
     override dispose(): void {
@@ -76,7 +91,7 @@ export class DocLayoutProgressRenderController extends RxDisposable implements I
         super.dispose();
     }
 
-    private _handleProgress(progress: IDocumentLayoutProgress): void {
+    private _handleProgress(progress: IDocumentLayoutProgress, editRequestId: number | null = null, interactionPreview = false): void {
         if (progress.cancelled) {
             this._latestProgress = null;
             this._scheduleCancelledClear();
@@ -92,10 +107,25 @@ export class DocLayoutProgressRenderController extends RxDisposable implements I
 
         this._latestProgress = progress;
         this._layoutStartedAt ??= Date.now();
-        this._maxProgress = Math.max(this._maxProgress, resolveDocLayoutProgressPercent(progress));
-        if (this._visible) {
-            this._docLayoutProgressService.setProgress(this._context.unitId, this._maxProgress);
+        if (editRequestId !== this._editRequestId) {
+            this._editRequestId = editRequestId;
+            this._maxProgress = null;
+            this._clearEditSettleTimer();
+            if (editRequestId != null) {
+                this._editSettleTimer = setTimeout(() => {
+                    this._editSettleTimer = null;
+                    this._publish();
+                }, EDIT_SETTLE_DELAY_MS);
+            }
         }
+        // Main previews and Worker counters can use different generations for the same revision.
+        if (!interactionPreview) {
+            const percent = resolveDocLayoutProgressPercent(progress);
+            if (percent > 0 || progress.reason === 'initial') {
+                this._maxProgress = Math.max(this._maxProgress ?? 0, percent);
+            }
+        }
+        this._publish();
         this._scheduleShow();
     }
 
@@ -126,7 +156,21 @@ export class DocLayoutProgressRenderController extends RxDisposable implements I
         }
 
         this._visible = true;
-        this._docLayoutProgressService.setProgress(this._context.unitId, this._maxProgress);
+        this._publish();
+    }
+
+    private _publish(): void {
+        if (this._visible && this._latestProgress != null) {
+            const percent = this._editSettleTimer == null ? this._maxProgress : null;
+            this._docLayoutProgressService.setProgress(this._context.unitId, percent, this._latestProgress.reason);
+        }
+    }
+
+    private _clearEditSettleTimer(): void {
+        if (this._editSettleTimer != null) {
+            clearTimeout(this._editSettleTimer);
+            this._editSettleTimer = null;
+        }
     }
 
     private _scheduleCancelledClear(): void {
@@ -160,6 +204,8 @@ export class DocLayoutProgressRenderController extends RxDisposable implements I
         this._visible = false;
         this._latestProgress = null;
         this._layoutStartedAt = null;
-        this._maxProgress = 0;
+        this._clearEditSettleTimer();
+        this._editRequestId = null;
+        this._maxProgress = null;
     }
 }

@@ -75,7 +75,8 @@ export class CovarianceP extends BaseFunction {
             array2,
             array1RowCount * array1ColumnCount,
             array1ColumnCount,
-            array2ColumnCount
+            array2ColumnCount,
+            true
         );
 
         if (isError) {

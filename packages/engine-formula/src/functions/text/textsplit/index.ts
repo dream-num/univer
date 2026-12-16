@@ -14,13 +14,17 @@
  * limitations under the License.
  */
 
-import type { BaseValueObject } from '../../../engine/value-object/base-value-object';
 import { regexp } from '@univerjs/core';
+import type { BaseValueObject } from '../../../engine/value-object/base-value-object';
 import { ErrorType } from '../../../basics/error-type';
 import { expandArrayValueObject } from '../../../engine/utils/array-object';
 import { ArrayValueObject } from '../../../engine/value-object/array-value-object';
 import { ErrorValueObject } from '../../../engine/value-object/base-value-object';
-import { BooleanValueObject, NumberValueObject, StringValueObject } from '../../../engine/value-object/primitive-object';
+import {
+    BooleanValueObject,
+    NumberValueObject,
+    StringValueObject,
+} from '../../../engine/value-object/primitive-object';
 import { BaseFunction } from '../../base-function';
 
 export class Textsplit extends BaseFunction {
@@ -32,7 +36,7 @@ export class Textsplit extends BaseFunction {
         let _rowDelimiter = rowDelimiter ?? StringValueObject.create('\\s');
         const _ignoreEmpty = ignoreEmpty ?? NumberValueObject.create(0);
         const _matchMode = matchMode ?? NumberValueObject.create(0);
-        const _padWith = padWith ?? StringValueObject.create(ErrorType.NA);
+        const _padWith = padWith ?? this._createDefaultPadding();
 
         const { _variant, values: rowDelimiterValue } = this._getStringValues(_rowDelimiter, false);
         _rowDelimiter = _variant;
@@ -150,7 +154,7 @@ export class Textsplit extends BaseFunction {
                 return _variantsError;
             }
 
-            if (textObject.isNull()) {
+            if (this._isEmptyInput(textObject)) {
                 return ErrorValueObject.create(ErrorType.VALUE);
             }
 
@@ -203,7 +207,7 @@ export class Textsplit extends BaseFunction {
                 padWithValue = padWithValue.toLocaleUpperCase();
             }
 
-            return this._getResult(textValue, colDelimiterValue, rowDelimiterValue, ignoreEmptyValue, matchModeValue, padWithValue);
+            return this._getResult(textValue, colDelimiterValue, rowDelimiterValue, ignoreEmptyValue, matchModeValue, padWithValue, _padWith);
         });
 
         return resultArray;
@@ -215,7 +219,8 @@ export class Textsplit extends BaseFunction {
         rowDelimiterValue: string[],
         ignoreEmptyValue: number,
         matchModeValue: number,
-        padWithValue: string
+        padWithValue: string,
+        padWith: BaseValueObject
     ) {
         const rowDelimiterRegExp = new RegExp(rowDelimiterValue.join('|'), `g${!matchModeValue ? '' : 'i'}`);
         const colDelimiterRegExp = new RegExp(colDelimiterValue.join('|'), `g${!matchModeValue ? '' : 'i'}`);
@@ -236,6 +241,20 @@ export class Textsplit extends BaseFunction {
             return cols;
         });
 
+        if (this._preserveTextTokens()) {
+            const values = result.map((row) => Array.from({ length: resultColsMaxCount }, (_, column) =>
+                column < row.length ? StringValueObject.create(row[column]) : padWith));
+            return ArrayValueObject.create({
+                calculateValueList: values,
+                rowCount: values.length,
+                columnCount: resultColsMaxCount,
+                unitId: '',
+                sheetId: '',
+                row: -1,
+                column: -1,
+            });
+        }
+
         result = result.map((row) => {
             let _row = row;
 
@@ -247,6 +266,18 @@ export class Textsplit extends BaseFunction {
         });
 
         return ArrayValueObject.createByArray(result);
+    }
+
+    protected _createDefaultPadding(): BaseValueObject {
+        return StringValueObject.create(ErrorType.NA);
+    }
+
+    protected _isEmptyInput(value: BaseValueObject): boolean {
+        return value.isNull();
+    }
+
+    protected _preserveTextTokens(): boolean {
+        return false;
     }
 
     private _checkVariantsError(...variantas: BaseValueObject[]) {
@@ -279,5 +310,19 @@ export class Textsplit extends BaseFunction {
 
     private _isBlankScalarDelimiter(valueObject: BaseValueObject): boolean {
         return !valueObject.isArray() && (valueObject.isNull() || `${valueObject.getValue()}` === '');
+    }
+}
+
+export class ExcelTextsplit extends Textsplit {
+    protected override _createDefaultPadding(): BaseValueObject {
+        return ErrorValueObject.create(ErrorType.NA);
+    }
+
+    protected override _isEmptyInput(value: BaseValueObject): boolean {
+        return super._isEmptyInput(value) || value.getValue() === '';
+    }
+
+    protected override _preserveTextTokens(): boolean {
+        return true;
     }
 }

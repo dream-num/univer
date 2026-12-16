@@ -17,15 +17,14 @@
 import type { CellValue, IDataValidationRule, IDataValidationRuleBase, ISheetDataValidationRule, Nullable } from '@univerjs/core';
 import type { IFormulaResult, IFormulaValidResult, IValidatorCellInfo } from '@univerjs/data-validation';
 import type { ISheetLocationBase } from '@univerjs/sheets';
-import type { LocaleKey } from '../locale/types';
 import { DataValidationOperator, DataValidationType, isFormulaString, Tools } from '@univerjs/core';
 import { LexerTreeBuilder } from '@univerjs/engine-formula';
+import type { LocaleKey } from '../locale/types';
 import { DataValidationCustomFormulaService } from '../services/dv-custom-formula.service';
 import { OperatorErrorTitleMap } from '../types';
 import { TWO_FORMULA_OPERATOR_COUNT } from '../types/const/two-formula-operators';
 import { isLegalFormulaResult } from '../utils/formula';
 import { BaseSheetValidator } from './base-sheet-validator';
-import { FORMULA1, FORMULA2 } from './const';
 import { getTransformedFormula } from './util';
 
 // Numeric text as a sheet reads it: an optional sign, digits with an optional decimal
@@ -135,11 +134,10 @@ export class DecimalValidator extends BaseSheetValidator {
 
     override generateRuleErrorMessage(rule: IDataValidationRuleBase, position: ISheetLocationBase) {
         if (!rule.operator) {
-            return this.localeService.t(OperatorErrorTitleMap.NONE).replace('{TYPE}', this.titleStr);
+            return this.localeService.t<LocaleKey>(OperatorErrorTitleMap.NONE, this.titleStr);
         }
 
         const { transformedFormula1, transformedFormula2 } = getTransformedFormula(this._lexerTreeBuilder, rule as ISheetDataValidationRule, position);
-        const errorMsg = this.localeService.t(OperatorErrorTitleMap[rule.operator]).replace(FORMULA1, transformedFormula1 ?? '').replace(FORMULA2, transformedFormula2 ?? '');
-        return `${errorMsg}`;
+        return this.localeService.t<LocaleKey>(OperatorErrorTitleMap[rule.operator], transformedFormula1 ?? '', transformedFormula2 ?? '');
     }
 }

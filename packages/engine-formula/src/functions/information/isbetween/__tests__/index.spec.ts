@@ -14,17 +14,22 @@
  * limitations under the License.
  */
 
-import { describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it } from 'vitest';
+import type { Isbetween } from '../index';
+import { getRegisteredFunction } from '../../../__tests__/registered-function-case';
 import { ErrorType } from '../../../../basics/error-type';
 import { ArrayValueObject, transformToValueObject } from '../../../../engine/value-object/array-value-object';
 import { ErrorValueObject } from '../../../../engine/value-object/base-value-object';
 import { BooleanValueObject, NullValueObject, NumberValueObject, StringValueObject } from '../../../../engine/value-object/primitive-object';
 import { getObjectValue } from '../../../util';
 import { FUNCTION_NAMES_INFORMATION } from '../../function-names';
-import { Isbetween } from '../index';
 
 describe('Test isbetween function', () => {
-    const testFunction = new Isbetween(FUNCTION_NAMES_INFORMATION.ISBETWEEN);
+    let testFunction: Isbetween;
+
+    beforeEach(() => {
+        testFunction = getRegisteredFunction(FUNCTION_NAMES_INFORMATION.ISBETWEEN);
+    });
 
     describe('Isbetween', () => {
         it('Value is normal', () => {

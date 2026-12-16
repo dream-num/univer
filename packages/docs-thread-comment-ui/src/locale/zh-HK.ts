@@ -19,9 +19,10 @@ import type enUS from './en-US';
 const locale: typeof enUS = {
     'docs-thread-comment-ui': {
         panel: {
-            title: '評論管理',
-            addComment: '新增評論',
-            openComments: '開啟評論',
+            title: '註解管理',
+            addComment: '新增註解',
+            openComments: '開啟註解',
+            textUnavailable: '原文已無法使用',
         },
     },
 };

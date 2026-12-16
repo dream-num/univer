@@ -15,59 +15,67 @@
  */
 
 import type { IDialogProps } from '@univerjs/design';
-import type { IDialogPartMethodOptions } from './interface';
 import { Dialog } from '@univerjs/design';
-import { useCallback, useLayoutEffect, useMemo, useRef } from 'react';
+import { useLayoutEffect, useMemo, useRef } from 'react';
+import type { IDialogPartMethodOptions } from './interface';
 import { IDialogService } from '../../../services/dialog/dialog.service';
 import { useDependency, useObservable } from '../../../utils/di';
 import { getEmbedBoundaryOwner } from '../../../utils/embed-boundary';
 import { CustomLabel } from '../../custom-label/CustomLabel';
 
 function DialogItem(props: IDialogProps) {
-    const dialogRef = useRef<Element | null>(null);
+    const returnFocusRef = useRef<{
+        opener: HTMLElement;
+        toolbar: Element | null;
+        owner: string | undefined;
+    } | null>(null);
     const openRef = useRef(false);
-    const handleContentRef = useCallback((node: HTMLDivElement | null) => {
-        if (node) {
-            dialogRef.current = node.closest('[role="dialog"]');
-        }
-    }, []);
 
     useLayoutEffect(() => {
-        openRef.current = !!props.open;
-        if (!props.open) {
+        const opener = document.activeElement;
+        if (!props.open || props.mask === false || !(opener instanceof HTMLElement)) {
             return;
         }
-        // Capture before the portal mounts and its focus scope moves focus into the dialog.
-        const ownerDocument = document;
-        const opener = ownerDocument.activeElement;
-        const owner = getEmbedBoundaryOwner(opener);
+        openRef.current = true;
+        returnFocusRef.current = { opener, toolbar: opener.closest('[role="toolbar"]'), owner: getEmbedBoundaryOwner(opener) };
         return () => {
             openRef.current = false;
-            const content = dialogRef.current;
-            if (props.mask === false) {
-                return;
-            }
-            queueMicrotask(() => {
-                if (openRef.current) {
-                    return;
-                }
-                if (dialogRef.current === content) {
-                    dialogRef.current = null;
-                }
-                const active = ownerDocument?.activeElement;
-                if (opener instanceof HTMLElement && opener.isConnected && getEmbedBoundaryOwner(opener) === owner &&
-                    (active === ownerDocument?.body || (active && content?.contains(active)))) {
-                    opener.focus({ preventScroll: true });
-                }
-            });
         };
     }, [props.open, props.mask]);
 
-    return (
-        <Dialog {...props}>
-            <div ref={handleContentRef} className="univer-contents">{props.children}</div>
-        </Dialog>
-    );
+    function restoreFocus(event: Event) {
+        props.onCloseAutoFocus?.(event);
+        if (openRef.current) {
+            event.preventDefault();
+            return;
+        }
+        const snapshot = returnFocusRef.current;
+        returnFocusRef.current = null;
+        if (event.defaultPrevented || props.mask === false || !snapshot || !(event.target instanceof HTMLElement)) {
+            return;
+        }
+        const { opener, toolbar, owner } = snapshot;
+        const active = opener.ownerDocument.activeElement;
+        if (active !== opener.ownerDocument.body && !event.target.contains(active)) {
+            return;
+        }
+        if (opener.isConnected && getEmbedBoundaryOwner(opener) === owner) {
+            event.preventDefault();
+            opener.focus({ preventScroll: true });
+        } else if (toolbar?.isConnected && getEmbedBoundaryOwner(toolbar) === owner) {
+            // Resizing the ribbon can replace the button or move it into More.
+            const command = opener.getAttribute('data-u-command');
+            const replacement = command && Array.from(toolbar.querySelectorAll<HTMLElement>('[data-u-command]'))
+                .find((item) => item.getAttribute('data-u-command') === command && !item.closest('[aria-hidden="true"]'));
+            const target = replacement || toolbar.querySelector<HTMLButtonElement>('[data-u-comp="ribbon-overflow-trigger"]');
+            if (target) {
+                event.preventDefault();
+                target.focus({ preventScroll: true });
+            }
+        }
+    }
+
+    return <Dialog {...props} onCloseAutoFocus={restoreFocus} />;
 }
 
 export function DialogPart() {

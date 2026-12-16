@@ -14,17 +14,22 @@
  * limitations under the License.
  */
 
-import { describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it } from 'vitest';
+import type { QuartileExc } from '../index';
+import { getRegisteredFunction } from '../../../__tests__/registered-function-case';
 import { ErrorType } from '../../../../basics/error-type';
 import { ArrayValueObject, transformToValueObject } from '../../../../engine/value-object/array-value-object';
 import { ErrorValueObject } from '../../../../engine/value-object/base-value-object';
 import { BooleanValueObject, NullValueObject, NumberValueObject, StringValueObject } from '../../../../engine/value-object/primitive-object';
 import { getObjectValue } from '../../../util';
 import { FUNCTION_NAMES_STATISTICAL } from '../../function-names';
-import { QuartileExc } from '../index';
 
 describe('Test quartileExc function', () => {
-    const testFunction = new QuartileExc(FUNCTION_NAMES_STATISTICAL.QUARTILE_EXC);
+    let testFunction: QuartileExc;
+
+    beforeEach(() => {
+        testFunction = getRegisteredFunction(FUNCTION_NAMES_STATISTICAL.QUARTILE_EXC);
+    });
 
     describe('QuartileExc', () => {
         it('Value is normal', () => {
@@ -169,7 +174,11 @@ function createArray(values: number[]) {
 }
 
 describe('QuartileExc finite interpolation', () => {
-    const instance = new QuartileExc(FUNCTION_NAMES_STATISTICAL.QUARTILE_EXC);
+    let instance: QuartileExc;
+
+    beforeEach(() => {
+        instance = getRegisteredFunction(FUNCTION_NAMES_STATISTICAL.QUARTILE_EXC);
+    });
     const parameter = 2;
 
     it('interpolates opposite finite extremes without overflowing their difference', () => {

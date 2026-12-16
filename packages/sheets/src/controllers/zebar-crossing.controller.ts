@@ -14,105 +14,102 @@
  * limitations under the License.
  */
 
-import type { IInsertRowMutationParams, IRemoveRowsMutationParams } from '../basics';
-import type { ISetRowHiddenMutationParams, ISetRowVisibleMutationParams } from '../commands/mutations/set-row-visible.mutation';
-import type { ISetWorksheetRowHeightMutationParams } from '../commands/mutations/set-worksheet-row-height.mutation';
-import { Disposable, ICommandService, Inject, IUniverInstanceService } from '@univerjs/core';
-import { Subject } from 'rxjs';
+import type { IRange, Workbook } from '@univerjs/core';
+import { Disposable, ICommandService, Inject, IUniverInstanceService, UniverInstanceType } from '@univerjs/core';
+import { map, mergeMap, startWith } from 'rxjs';
+import type { ISetRowDataMutationParams } from '../commands/mutations/set-row-data.mutation';
+import type { ISetWorksheetRowAutoHeightMutationParams } from '../commands/mutations/set-worksheet-row-height.mutation';
+import type { ISheetCommandSharedParams } from '../commands/utils/interface';
 import { InsertRowMutation } from '../commands/mutations/insert-row-col.mutation';
+import { MoveRowsMutation } from '../commands/mutations/move-rows-cols.mutation';
 import { RemoveRowMutation } from '../commands/mutations/remove-row-col.mutation';
+import { SetRowDataMutation } from '../commands/mutations/set-row-data.mutation';
 import { SetRowHiddenMutation, SetRowVisibleMutation } from '../commands/mutations/set-row-visible.mutation';
-import { SetWorksheetRowHeightMutation } from '../commands/mutations/set-worksheet-row-height.mutation';
+import { SetWorksheetRowCountMutation } from '../commands/mutations/set-worksheet-row-count.mutation';
+import {
+    SetWorksheetRowAutoHeightMutation,
+    SetWorksheetRowHeightMutation,
+    SetWorksheetRowIsAutoHeightMutation,
+} from '../commands/mutations/set-worksheet-row-height.mutation';
 import { SheetRangeThemeModel } from '../models/range-theme-model';
 
-export class ZebraCrossingCacheController extends Disposable {
-    private _zebraCacheUpdateSubject = new Subject<{
-        unitId: string;
-        subUnitId: string;
-    }>();
+// Extract row indices lazily so writes on sheets without a visibility cache stay cheap.
+function* getRowsWithVisibilityChanges({ rowData }: ISetRowDataMutationParams) {
+    for (const key in rowData) {
+        if (!Object.prototype.hasOwnProperty.call(rowData, key)) {
+            continue;
+        }
+        // Undo can remove the entire row record, including a previous hidden state.
+        const row = rowData[key];
+        if (row == null || 'hd' in row || 'h' in row || 'ia' in row || 'ah' in row) {
+            yield Number(key);
+        }
+    }
+}
 
+function* getMeasuredRows({ rowsAutoHeightInfo }: ISetWorksheetRowAutoHeightMutationParams) {
+    for (const { row } of rowsAutoHeightInfo) {
+        yield row;
+    }
+}
+
+export class ZebraCrossingCacheController extends Disposable {
     constructor(
         @Inject(ICommandService) private readonly _commandService: ICommandService,
         @Inject(SheetRangeThemeModel) private readonly _sheetRangeThemeModel: SheetRangeThemeModel,
         @Inject(IUniverInstanceService) private readonly _univerInstanceService: IUniverInstanceService
     ) {
         super();
-        this._init();
-    }
-
-    private _init() {
         this._initializeCommandListener();
-        this._initTriggerCacheUpdateListener();
+        this.disposeWithMe(this._univerInstanceService.getTypeOfUnitAdded$<Workbook>(UniverInstanceType.UNIVER_SHEET).pipe(
+            map(({ unit }) => unit),
+            startWith(...this._univerInstanceService.getAllUnitsForType<Workbook>(UniverInstanceType.UNIVER_SHEET)),
+            mergeMap((workbook) => workbook.sheetDisposed$)
+        ).subscribe((sheet) => this.updateZebraCrossingCache(sheet.getUnitId(), sheet.getSheetId())));
     }
 
     /**
-     * Update the zebra crossing cache for a specific unit and sub-unit.
+     * Invalidate the zebra crossing cache for a specific unit and sub-unit.
      * @param {string} unitId - The ID of the unit.
      * @param {string} subUnitId - The ID of the sub-unit.
      */
     public updateZebraCrossingCache(unitId: string, subUnitId: string) {
-        this._zebraCacheUpdateSubject.next({ unitId, subUnitId });
+        this._sheetRangeThemeModel.markZebraCrossingCacheDirty(unitId, subUnitId);
     }
 
     private _initializeCommandListener() {
-        this.disposeWithMe(this._commandService.onCommandExecuted((commandInfo) => {
-            const { id } = commandInfo;
-            let unitId: string | undefined;
-            let subUnitId: string | undefined;
+        this.disposeWithMe(this._commandService.onCommandExecuted(({ id, params }) => {
+            const target = params as ISheetCommandSharedParams | undefined;
+            if (!target?.unitId || !target.subUnitId) {
+                return;
+            }
+            const { unitId, subUnitId } = target;
             switch (id) {
                 case InsertRowMutation.id:
-                    {
-                        const params = commandInfo.params as IInsertRowMutationParams;
-                        unitId = params.unitId;
-                        subUnitId = params.subUnitId;
-                    }
+                case MoveRowsMutation.id:
+                case RemoveRowMutation.id:
+                case SetWorksheetRowCountMutation.id:
+                    this.updateZebraCrossingCache(unitId, subUnitId);
                     break;
                 case SetRowVisibleMutation.id:
-                    {
-                        const params = commandInfo.params as ISetRowVisibleMutationParams;
-                        unitId = params.unitId;
-                        subUnitId = params.subUnitId;
-                    }
-                    break;
                 case SetRowHiddenMutation.id:
-                    {
-                        const params = commandInfo.params as ISetRowHiddenMutationParams;
-                        unitId = params.unitId;
-                        subUnitId = params.subUnitId;
-                    }
-                    break;
-                case RemoveRowMutation.id:
-                    {
-                        const params = commandInfo.params as IRemoveRowsMutationParams;
-                        unitId = params.unitId;
-                        subUnitId = params.subUnitId;
-                    }
-                    break;
                 case SetWorksheetRowHeightMutation.id:
-                    {
-                        // only row height change 0 from non-zero or vice versa will trigger the cache update， we can perform in the future
-                        const params = commandInfo.params as ISetWorksheetRowHeightMutationParams;
-                        unitId = params.unitId;
-                        subUnitId = params.subUnitId;
-                    }
+                case SetWorksheetRowIsAutoHeightMutation.id: {
+                    const { ranges } = params as { ranges: IRange[] };
+                    this._sheetRangeThemeModel.markZebraCrossingCacheDirty(unitId, subUnitId, ranges);
                     break;
-                default:
+                }
+                case SetWorksheetRowAutoHeightMutation.id: {
+                    const rows = getMeasuredRows(params as ISetWorksheetRowAutoHeightMutationParams);
+                    this._sheetRangeThemeModel.markZebraCrossingCacheDirty(unitId, subUnitId, rows);
                     break;
-            }
-
-            if (unitId && subUnitId) {
-                this._sheetRangeThemeModel.refreshSheetRowVisibleFuncSet(unitId, subUnitId);
-                this._sheetRangeThemeModel.refreshZebraCrossingCacheBySheet(unitId, subUnitId);
+                }
+                case SetRowDataMutation.id: {
+                    const rows = getRowsWithVisibilityChanges(params as ISetRowDataMutationParams);
+                    this._sheetRangeThemeModel.markZebraCrossingCacheDirty(unitId, subUnitId, rows);
+                    break;
+                }
             }
         }));
-    }
-
-    private _initTriggerCacheUpdateListener() {
-        this.disposeWithMe(
-            this._zebraCacheUpdateSubject.subscribe(({ unitId, subUnitId }) => {
-                this._sheetRangeThemeModel.refreshSheetRowVisibleFuncSet(unitId, subUnitId);
-                this._sheetRangeThemeModel.refreshZebraCrossingCacheBySheet(unitId, subUnitId);
-            })
-        );
     }
 }

@@ -41,6 +41,7 @@ import {
     SelectAllMenuFactory,
     SelectWordMenuFactory,
 } from '../context-menu';
+import { BoldMenuItemFactory } from '../menu';
 import { mobileMenuSchema } from '../mobile-schema';
 import { menuSchema } from '../schema';
 
@@ -86,6 +87,32 @@ describe('settings context menu factories', () => {
         expect(desktopMenu[ContextMenuGroup.QUICK][DocPasteSpecialCommand.id]).toBeUndefined();
         expect(desktopMenu[ContextMenuGroup.FORMAT][DocPasteSpecialCommand.id].menuItemFactory).toBe(PasteSpecialMenuFactory);
         expect(ribbonMenu[DocPasteSpecialCommand.id].menuItemFactory).toBe(PasteRibbonMenuFactory);
+    });
+
+    it('publishes the bold button disabled state only when its availability changes', () => {
+        const accessor = createMenuTestBed();
+        const selection = accessor.get(DocSelectionManagerService);
+        const permission = accessor.get(IPermissionService);
+        const states: boolean[] = [];
+        const subscription = BoldMenuItemFactory(accessor).disabled$!.subscribe((disabled) => states.push(disabled));
+        const setCaret = (offset: number) => selection.__replaceTextRangesWithNoRefresh({
+            textRanges: [{ startOffset: offset, endOffset: offset, collapsed: true, isActive: true }],
+            rectRanges: [],
+            segmentId: '',
+            segmentPage: -1,
+            isEditing: true,
+            style: NORMAL_TEXT_SELECTION_PLUGIN_STYLE,
+        }, { unitId: 'doc-1', subUnitId: 'doc-1' });
+        try {
+            setCaret(1);
+            setCaret(2);
+            setDocumentPermissionValue(permission, 'doc-1', 'doc-1', UnitAction.Edit, false);
+            setCaret(3);
+            setDocumentPermissionValue(permission, 'doc-1', 'doc-1', UnitAction.Edit, true);
+            expect(states).toEqual([false, true, false]);
+        } finally {
+            subscription.unsubscribe();
+        }
     });
 
     it('disables copy without Unit Copy while keeping copy available in read-only mode', () => {

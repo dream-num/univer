@@ -23,7 +23,9 @@ import { FWorkbook } from '@univerjs/sheets/facade';
  */
 export interface IFWorkbookEngineFormulaMixin {
     /**
-     * Get all formula errors in the workbook
+     * Read stored formula errors across all worksheets without recalculating.
+     * Includes cells with a formula, a shared-formula ID, or a recorded array-formula result.
+     * Skips standalone cached error values and formulas that return literal text such as `="#DIV/0!"`.
      * @returns {ISheetFormulaError[]} Array of formula errors
      * @example
      * ```typescript

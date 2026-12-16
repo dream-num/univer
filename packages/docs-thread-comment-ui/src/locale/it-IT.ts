@@ -19,9 +19,10 @@ import type enUS from './en-US';
 const locale: typeof enUS = {
     'docs-thread-comment-ui': {
         panel: {
-            title: 'Gestione Commenti',
-            addComment: 'Aggiungi Commento',
+            title: 'Gestione commenti',
+            addComment: 'Aggiungi commento',
             openComments: 'Apri commenti',
+            textUnavailable: 'Testo originale non disponibile',
         },
     },
 };

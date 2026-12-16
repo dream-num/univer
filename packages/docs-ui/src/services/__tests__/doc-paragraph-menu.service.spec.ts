@@ -14,7 +14,7 @@
  * limitations under the License.
  */
 
-import type { DocumentDataModel, IDocumentData } from '@univerjs/core';
+import type { DocumentDataModel, IDocumentData, IParagraph } from '@univerjs/core';
 import type { RenderUnit } from '@univerjs/engine-render';
 import {
     BlockType,
@@ -376,6 +376,16 @@ describe('focused table menus with real render services', () => {
             keydown$.next({ event: new KeyboardEvent('keydown', { key }) });
             expect(popups.popups[0]?.[0], key).toBe(popupId);
         }
+    });
+
+    it('dismisses the hover trigger when native composition starts without a keydown', () => {
+        const { injector, service, render } = createFocusedMenuTestBed();
+        const popups = injector.get(ICanvasPopupService);
+        service.showParagraphMenu(createParagraphBound({ paragraphStart: 3, paragraphEnd: 7, startIndex: 7 }));
+        expect(popups.popups).toHaveLength(1);
+        const input = Reflect.get(render.with(DocSelectionRenderService), '_input') as HTMLElement;
+        input.dispatchEvent(new CompositionEvent('compositionstart', { data: '' }));
+        expect(popups.popups).toHaveLength(0);
     });
 
     it('reuses the hover popup and publishes target changes when switching between tables and paragraphs', () => {
@@ -951,6 +961,8 @@ describe('DocParagraphMenuService', () => {
                 startIndex: 4,
                 bullet: {
                     listType: PresetListType.ORDER_LIST,
+                    listId: 'menu-order',
+                    nestingLevel: 0,
                 },
             }],
         });
@@ -1297,7 +1309,7 @@ describe('DocParagraphMenuService', () => {
             keydown$,
             paragraphBounds: new Map([[9, paragraph]]),
             paragraphs: [{
-                bullet: { listType: PresetListType.BULLET_LIST },
+                bullet: { listType: PresetListType.BULLET_LIST, listId: 'menu-bullet', nestingLevel: 0 },
                 startIndex: 9,
             }],
         });
@@ -1689,7 +1701,7 @@ function createService(options: {
     docRanges?: Array<{ collapsed?: boolean; endOffset?: number; rangeType?: DOC_RANGE_TYPE | string; startOffset?: number }>;
     getDocRanges?: () => Array<{ collapsed?: boolean; endOffset?: number; rangeType?: DOC_RANGE_TYPE | string; startOffset?: number }>;
     getPermissionValue?: (permissionId: string) => boolean;
-    paragraphs?: Array<{ bullet?: { listType?: PresetListType }; paragraphId?: string; paragraphStyle?: Record<string, unknown>; startIndex: number }>;
+    paragraphs?: Array<{ bullet?: IParagraph['bullet']; paragraphId?: string; paragraphStyle?: Record<string, unknown>; startIndex: number }>;
     paragraphBounds?: Map<number, IMutiPageParagraphBound>;
     hoverParagraphLeft$?: BehaviorSubject<IMutiPageParagraphBound | null>;
     hoverParagraphRealTime$?: BehaviorSubject<IMutiPageParagraphBound | null>;
@@ -1773,6 +1785,7 @@ function createService(options: {
             floatMenu: null,
         } as never,
         {
+            onCompositionstart$: new Subject(),
             onInputBefore$: options.inputBefore$ ?? new Subject(),
             onKeydown$: options.keydown$ ?? new Subject(),
             onSelectionStart$: new Subject(),

@@ -37,17 +37,21 @@ import {
 } from '@univerjs/core';
 import { BehaviorSubject, of, Subject } from 'rxjs';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { IUIPartsService, UIPartsService } from '../../../services/parts/parts.service';
+import { BuiltInUIPart, IUIPartsService, UIPartsService } from '../../../services/parts/parts.service';
 import { ISidebarService } from '../../../services/sidebar/sidebar.service';
 import { ThemeSwitcherService } from '../../../services/theme-switcher/theme-switcher.service';
 import { IWorkbenchService, WorkbenchService } from '../../../services/workbench/workbench.service';
 import { connectInjector } from '../../../utils/di';
 import { DesktopWorkbenchContent } from '../Workbench';
 
+function FloatingMenuItem() {
+    return <button type="button" autoFocus>Menu action</button>;
+}
+
 describe('DesktopWorkbenchContent lifecycle', () => {
     afterEach(cleanup);
 
-    it('renders lifecycle and externally requested skeletons without unmounting ready content', () => {
+    it('commits startup parts before reporting Ready without unmounting content for later skeletons', async () => {
         const lifecycle$ = new BehaviorSubject(LifecycleStages.Starting);
         const lifecycleService = {
             lifecycle$: lifecycle$.asObservable(),
@@ -89,13 +93,17 @@ describe('DesktopWorkbenchContent lifecycle', () => {
                 },
             }],
         ]);
+        injector.get(IUIPartsService).registerComponent(BuiltInUIPart.FLOATING, () => FloatingMenuItem);
         const ConnectedWorkbench = connectInjector(DesktopWorkbenchContent, injector) as ComponentType<{
             mountContainer: HTMLElement;
             contextMenu: boolean;
             onRendered: (containerElement: HTMLElement) => void;
         }>;
         const mountContainer = document.createElement('div');
-        const onRendered = vi.fn();
+        const initialHeaderValues: Array<string | undefined> = [];
+        const onRendered = vi.fn(() => {
+            initialHeaderValues.push(document.querySelector<HTMLInputElement>('[data-testid="startup-name-box"]')?.value);
+        });
         const result = render(
             <ConnectedWorkbench
                 mountContainer={mountContainer}
@@ -104,16 +112,23 @@ describe('DesktopWorkbenchContent lifecycle', () => {
             />
         );
 
+        expect(document.activeElement).toBe(result.getByRole('button', { name: 'Menu action' }));
         expect(result.container.querySelector('[aria-busy="true"]')).not.toBeNull();
         expect(result.container.querySelector('[data-u-comp="workbench-layout"]')).not.toBeNull();
         expect(onRendered).not.toHaveBeenCalled();
 
-        lifecycleService.stage = LifecycleStages.Ready;
-        act(() => lifecycle$.next(LifecycleStages.Ready));
+        await act(async () => {
+            injector.get(IUIPartsService).registerComponent(BuiltInUIPart.HEADER, () =>
+                () => <input data-testid="startup-name-box" value="C12" readOnly />);
+            lifecycleService.stage = LifecycleStages.Ready;
+            lifecycle$.next(LifecycleStages.Ready);
+            await Promise.resolve();
+        });
 
         expect(result.container.querySelector('[aria-busy="true"]')).toBeNull();
         expect(result.container.querySelector('[data-u-comp="workbench-layout"]')).not.toBeNull();
         expect(onRendered).toHaveBeenCalledTimes(1);
+        expect(initialHeaderValues).toEqual(['C12']);
 
         lifecycleService.stage = LifecycleStages.Rendered;
         act(() => lifecycle$.next(LifecycleStages.Rendered));

@@ -23,7 +23,6 @@ import type {
     IRemoveWorksheetMergeMutationParams,
     ISetRangeValuesMutationParams,
 } from '@univerjs/sheets';
-import type { ICellDataWithSpanInfo, ICopyPastePayload, ISheetDiscreteRangeLocation } from '../../services/clipboard/type';
 import {
     CellValueType,
     cloneCellDataMatrix,
@@ -50,10 +49,15 @@ import {
     RemoveWorksheetMergeMutation,
     SetRangeValuesMutation,
     SetRangeValuesUndoMutationFactory,
+    virtualizeDiscreteRanges,
 } from '@univerjs/sheets';
+import type {
+    ICellDataWithSpanInfo,
+    ICopyPastePayload,
+    ISheetDiscreteRangeLocation,
+} from '../../services/clipboard/type';
 import { COPY_TYPE } from '../../services/clipboard/type';
 import { isRichText } from '../editor/editing.render-controller';
-import { virtualizeDiscreteRanges } from '../utils/range-tools';
 
 interface IExternalPasteNumberFormatResult {
     n?: IStyleData['n'];

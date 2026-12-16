@@ -16,8 +16,6 @@
 
 import type { ReactElement } from 'react';
 import type { Root } from 'react-dom/client';
-import { LocaleService, LocaleType, Univer } from '@univerjs/core';
-import { RediContext } from '@univerjs/ui';
 import { act } from 'react';
 import { createRoot } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -32,14 +30,11 @@ describe.each([
 ])('$name object list', ({ PanelComponent }) => {
     let root: Root;
     let container: HTMLDivElement;
-    let univer: Univer;
     let visibilityChanges: Array<{ ids: string[]; visible: boolean }>;
     let selectableChanges: Array<{ ids: string[]; selectable: boolean }>;
 
     beforeEach(() => {
         vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
-        univer = new Univer({ locale: LocaleType.EN_US, locales: { [LocaleType.EN_US]: enUS } });
-        univer.__getInjector().get(LocaleService).setDirection('ltr');
         container = document.createElement('div');
         document.body.appendChild(container);
         root = createRoot(container);
@@ -50,7 +45,6 @@ describe.each([
     afterEach(async () => {
         await act(async () => root.unmount());
         container.remove();
-        univer.dispose();
         vi.unstubAllGlobals();
     });
 
@@ -72,21 +66,18 @@ describe.each([
     }
 
     function panel(items: IObjectListPanelItem[], props: Partial<IObjectListPanelBaseProps> = {}) {
-        const injector = univer.__getInjector();
         return (
-            <RediContext.Provider value={{ injector }}>
-                <PanelComponent
-                    labels={enUS['drawing-ui'].objectListPanel}
-                    items={items}
-                    selectedIds={[]}
-                    onSelect={() => {}}
-                    onCommitName={() => {}}
-                    onCommitDescription={() => {}}
-                    onSetVisible={(ids, visible) => visibilityChanges.push({ ids, visible })}
-                    onSetSelectable={(ids, selectable) => selectableChanges.push({ ids, selectable })}
-                    {...props}
-                />
-            </RediContext.Provider>
+            <PanelComponent
+                labels={enUS['drawing-ui'].objectListPanel}
+                items={items}
+                selectedIds={[]}
+                onSelect={() => {}}
+                onCommitName={() => {}}
+                onCommitDescription={() => {}}
+                onSetVisible={(ids, visible) => visibilityChanges.push({ ids, visible })}
+                onSetSelectable={(ids, selectable) => selectableChanges.push({ ids, selectable })}
+                {...props}
+            />
         );
     }
 

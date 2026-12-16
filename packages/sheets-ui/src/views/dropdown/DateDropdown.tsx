@@ -16,12 +16,12 @@
 
 import type { DateKit } from '@univerjs/core';
 import type { IPopupWithExtraProps } from '@univerjs/ui';
-import type { LocaleKey } from '../../locale/types';
-import type { IBaseDropdownProps } from './type';
 import { dateKit, LocaleService } from '@univerjs/core';
 import { borderTopClassName, Button, Calendar, clsx, Input, TimeInput } from '@univerjs/design';
 import { useDependency } from '@univerjs/ui';
 import { useState } from 'react';
+import type { LocaleKey } from '../../locale/types';
+import type { IBaseDropdownProps } from './type';
 
 export interface IDateDropdownProps {
     defaultValue?: DateKit;
@@ -153,7 +153,7 @@ export function DateDropdown(props: {
     return (
         <div
             className={`
-              univer-rounded univer-bg-gray-0 univer-p-2 univer-shadow-lg
+              univer-rounded univer-bg-gray-0 univer-p-2 univer-shadow-md
               dark:!univer-bg-gray-1000
             `}
         >

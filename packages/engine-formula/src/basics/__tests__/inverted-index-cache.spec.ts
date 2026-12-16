@@ -15,6 +15,8 @@
  */
 
 import { describe, expect, it } from 'vitest';
+import { ErrorValueObject } from '../../engine/value-object/base-value-object';
+import { ErrorType } from '../error-type';
 import { DEFAULT_EMPTY_CELL_KEY, InvertedIndexCache } from '../inverted-index-cache';
 
 describe('InvertedIndexCache', () => {
@@ -36,6 +38,21 @@ describe('InvertedIndexCache', () => {
             }
             expect(cache.getCellPositions('unit', 'sheet', 0, 'same', [[0, 99]])?.matchingRows).toEqual([]);
         }
+    });
+
+    it('keeps Excel-equal decimal rows together across raw value updates', () => {
+        const cache = new InvertedIndexCache();
+        const first = 45000.00000000499;
+        const second = 45000.000000005006;
+        cache.set('unit', 'sheet', 0, first, 0);
+        const groups = cache.getCellValuePositions('unit', 'sheet', 0)!;
+        const rows = () => [...groups.equalityKeys(first)].flatMap((key) => [...groups.get(key) ?? []]);
+        cache.set('unit', 'sheet', 0, second, 1);
+        expect(rows()).toEqual([0, 1]);
+        cache.set('unit', 'sheet', 0, 7, 0, true);
+        expect(rows()).toEqual([1]);
+        cache.set('unit', 'sheet', 0, 8, 1, true);
+        expect(rows()).toEqual([]);
     });
 
     it('replaces repeated uncovered writes and drops obsolete value buckets', () => {
@@ -73,7 +90,7 @@ describe('InvertedIndexCache', () => {
 
     it('replaces every supported value kind without leaving a row in its previous bucket', () => {
         const values = [undefined, null, '', 0, -0, '0', 12, '12', '012', 'OLD', 'old', true, false, '#REF!', '#VALUE!'];
-        const keys = [DEFAULT_EMPTY_CELL_KEY, DEFAULT_EMPTY_CELL_KEY, DEFAULT_EMPTY_CELL_KEY, 0, 0, 0, 12, 12, '012', 'old', 'old', true, false, '#ref!', '#value!'];
+        const keys = [DEFAULT_EMPTY_CELL_KEY, DEFAULT_EMPTY_CELL_KEY, '', 0, 0, '0', 12, '12', '012', 'old', 'old', true, false, '#ref!', '#value!'];
         for (const initial of values) {
             for (let index = 0; index < values.length; index++) {
                 const cache = new InvertedIndexCache();
@@ -86,6 +103,27 @@ describe('InvertedIndexCache', () => {
                 expect([...buckets.values()].filter((rows) => rows.has(7))).toHaveLength(1);
             }
         }
+    });
+
+    it('returns clipped row ranges in order and merges gaps filled by a later scan', () => {
+        const cache = new InvertedIndexCache();
+        for (const start of [20, 4, 32, 0, 12, 36, 28, 16, 8, 24]) {
+            cache.setContinueBuildingCache('unit', 'sheet', 0, start, start + 1);
+        }
+
+        expect(cache.canUseCache('unit', 'sheet', 0, 9, 20)).toEqual({
+            rowsInCache: [[9, 9], [12, 13], [16, 17], [20, 20]],
+            rowsNotInCache: [[10, 11], [14, 15], [18, 19]],
+        });
+        expect(cache.shouldContinueBuildingCache('unit', 'sheet', 0, 13)).toBe(false);
+        expect(cache.shouldContinueBuildingCache('unit', 'sheet', 0, 14)).toBe(true);
+        expect(cache.canUseCache('unit', 'sheet', 0, 14, 15)).toEqual({ rowsInCache: [], rowsNotInCache: [] });
+
+        cache.setContinueBuildingCache('unit', 'sheet', 0, 10, 19);
+        expect(cache.canUseCache('unit', 'sheet', 0, 7, 22)).toEqual({
+            rowsInCache: [[8, 21]],
+            rowsNotInCache: [[7, 7], [22, 22]],
+        });
     });
 
     it('keeps forced writes correct while coverage expands and ignores ordinary writes to covered rows', () => {
@@ -147,19 +185,25 @@ describe('InvertedIndexCache', () => {
         expect(cache.getCellPositions('unit', 'sheet', 0, 'new', rows)?.matchingRows).toEqual([]);
         expect(cache.getCellPositions('unit', 'sheet', 0, 'fresh', rows)?.matchingRows).toEqual([0]);
     });
-    it('keeps empty string lookups distinct from numeric zero lookups', () => {
+    it('preserves the raw lookup contract without merging typed formula buckets', () => {
         const cache = new InvertedIndexCache();
         const unitId = 'unit';
         const sheetId = 'sheet';
         const column = 0;
-        const rows: [number, number][] = [[0, 2]];
+        const rows: [number, number][] = [[0, 3]];
 
         cache.setContinueBuildingCache(unitId, sheetId, column, 0, 2);
         cache.set(unitId, sheetId, column, 0, 0, true);
         cache.set(unitId, sheetId, column, '', 1, true);
         cache.set(unitId, sheetId, column, null, 2, true);
 
-        expect(cache.getCellPositions(unitId, sheetId, column, 0, rows)?.matchingRows).toEqual([0, 1, 2]);
+        cache.set(unitId, sheetId, column, '0', 3, true);
+        expect(cache.getCellPositions(unitId, sheetId, column, 0, rows)?.matchingRows).toEqual([0, 3, 1, 2]);
+        expect(cache.getCellPositions(unitId, sheetId, column, '0', rows)?.matchingRows).toEqual([0, 3, 1, 2]);
         expect(cache.getCellPositions(unitId, sheetId, column, '', rows)?.matchingRows).toEqual([1, 2]);
+
+        cache.set(unitId, sheetId, column, ErrorType.NA, 1, true);
+        cache.set(unitId, sheetId, column, ErrorValueObject.create(ErrorType.NA), 2, true);
+        expect(cache.getCellPositions(unitId, sheetId, column, ErrorType.NA, rows)).toEqual({ errorType: null, matchingRows: [1] });
     });
 });

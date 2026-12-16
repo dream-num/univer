@@ -14,17 +14,22 @@
  * limitations under the License.
  */
 
-import { describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it } from 'vitest';
+import type { ExcelEncodeurl } from '../index';
+import { getRegisteredFunction } from '../../../__tests__/registered-function-case';
 import { ErrorType } from '../../../../basics/error-type';
 import { ArrayValueObject, transformToValueObject } from '../../../../engine/value-object/array-value-object';
 import { ErrorValueObject } from '../../../../engine/value-object/base-value-object';
 import { BooleanValueObject, NullValueObject, NumberValueObject, StringValueObject } from '../../../../engine/value-object/primitive-object';
 import { getObjectValue } from '../../../util';
 import { FUNCTION_NAMES_WEB } from '../../function-names';
-import { Encodeurl } from '../index';
 
 describe('Test encodeurl function', () => {
-    const testFunction = new Encodeurl(FUNCTION_NAMES_WEB.ENCODEURL);
+    let testFunction: ExcelEncodeurl;
+
+    beforeEach(() => {
+        testFunction = getRegisteredFunction(FUNCTION_NAMES_WEB.ENCODEURL);
+    });
 
     describe('Encodeurl', () => {
         it('value is normal', () => {

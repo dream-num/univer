@@ -22,6 +22,7 @@ const locale: typeof enUS = {
             title: '评论管理',
             addComment: '添加评论',
             openComments: '打开评论',
+            textUnavailable: '原文已不可用',
         },
     },
 };

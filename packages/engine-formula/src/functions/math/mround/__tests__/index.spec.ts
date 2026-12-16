@@ -14,85 +14,38 @@
  * limitations under the License.
  */
 
-import { describe, expect, it } from 'vitest';
+import { describe, it } from 'vitest';
+import type { IRegisteredFunctionCase } from '../../../__tests__/registered-function-case';
+import { expectRegisteredFunctionResult } from '../../../__tests__/registered-function-case';
 import { ErrorType } from '../../../../basics/error-type';
-import { ArrayValueObject, transformToValueObject } from '../../../../engine/value-object/array-value-object';
-import { ErrorValueObject } from '../../../../engine/value-object/base-value-object';
-import { BooleanValueObject, NullValueObject, NumberValueObject, StringValueObject } from '../../../../engine/value-object/primitive-object';
 import { FUNCTION_NAMES_MATH } from '../../function-names';
-import { Mround } from '../index';
 
-describe('Test mround function', () => {
-    const testFunction = new Mround(FUNCTION_NAMES_MATH.MROUND);
+const cases: IRegisteredFunctionCase[] = [
+    {
+        label: 'Value is array',
+        args: [[[2.15, 2.149, -1.575, 21.5, 626.3, 1.98, -50.55]], [[1, true, 2, false, -1, -2.5, -3, null, ' ']]],
+        expected: [[2, { error: ErrorType.VALUE }, { error: ErrorType.NUM }, { error: ErrorType.VALUE }, { error: ErrorType.NUM }, { error: ErrorType.NUM }, -51, { error: ErrorType.NA }, { error: ErrorType.NA }]],
+    },
+    { label: 'Value is blank cell', args: [2.15, null], expected: 0 },
+    { label: 'Value is boolean', args: [2.15, true], expected: { error: ErrorType.VALUE } },
+    { label: 'Value is error', args: [{ error: ErrorType.NAME }, 1], expected: { error: ErrorType.NAME } },
+    { label: 'Value is normal number', args: [2.15, 1], expected: 2 },
+    { label: 'Value is normal string', args: ['test', 1], expected: { error: ErrorType.VALUE } },
+    { label: 'Value is number string', args: ['21.5', '1'], expected: 22 },
+    { label: 'rounds grouped numeric text', args: ['1,000', 3], expected: 999 },
+    { label: 'rounds currency text', args: ['$5', 2], expected: 6 },
+    { label: 'accepts a percentage as the multiple', args: [7, '50%'], expected: 7 },
+];
 
-    describe('Mround', () => {
-        it('Value is normal number', () => {
-            const number = NumberValueObject.create(2.15);
-            const multiple = NumberValueObject.create(1);
-            const result = testFunction.calculate(number, multiple);
-            expect(result.getValue()).toBe(2);
-        });
+for (const text of ['0x10', '0b11', 'Infinity', '', ' ']) {
+    cases.push(
+        { label: `rejects ${JSON.stringify(text)} as the number`, args: [text, 1], expected: { error: ErrorType.VALUE } },
+        { label: `rejects ${JSON.stringify(text)} as the multiple`, args: [1, text], expected: { error: ErrorType.VALUE } }
+    );
+}
 
-        it('Value is number string', () => {
-            const number = StringValueObject.create('21.5');
-            const multiple = StringValueObject.create('1');
-            const result = testFunction.calculate(number, multiple);
-            expect(result.getValue()).toBe(22);
-        });
-
-        it('Value is normal string', () => {
-            const number = StringValueObject.create('test');
-            const multiple = NumberValueObject.create(1);
-            const result = testFunction.calculate(number, multiple);
-            expect(result.getValue()).toBe(ErrorType.VALUE);
-        });
-
-        it('Value is boolean', () => {
-            const number = NumberValueObject.create(2.15);
-            const multiple = BooleanValueObject.create(true);
-            const result = testFunction.calculate(number, multiple);
-            expect(result.getValue()).toBe(ErrorType.VALUE);
-        });
-
-        it('Value is blank cell', () => {
-            const number = NumberValueObject.create(2.15);
-            const multiple = NullValueObject.create();
-            const result = testFunction.calculate(number, multiple);
-            expect(result.getValue()).toBe(0);
-        });
-
-        it('Value is error', () => {
-            const number = ErrorValueObject.create(ErrorType.NAME);
-            const multiple = NumberValueObject.create(1);
-            const result = testFunction.calculate(number, multiple);
-            expect(result.getValue()).toBe(ErrorType.NAME);
-        });
-
-        it('Value is array', () => {
-            const number = ArrayValueObject.create({
-                calculateValueList: transformToValueObject([
-                    [2.15, 2.149, -1.575, '21.5', 626.3, 1.98, '-50.55'],
-                ]),
-                rowCount: 1,
-                columnCount: 7,
-                unitId: '',
-                sheetId: '',
-                row: 0,
-                column: 0,
-            });
-            const multiple = ArrayValueObject.create({
-                calculateValueList: transformToValueObject([
-                    [1, true, 2, false, -1, -2.5, -3, null, ' '],
-                ]),
-                rowCount: 1,
-                columnCount: 9,
-                unitId: '',
-                sheetId: '',
-                row: 0,
-                column: 0,
-            });
-            const result = testFunction.calculate(number, multiple);
-            expect(result.getValue()).toBe(ErrorType.VALUE);
-        });
+describe('MROUND', () => {
+    it.each(cases)('$label', (testCase) => {
+        expectRegisteredFunctionResult(FUNCTION_NAMES_MATH.MROUND, testCase);
     });
 });

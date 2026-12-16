@@ -54,7 +54,8 @@ export class Intercept extends BaseFunction {
             return _knownXs;
         }
 
-        if (knownYsRowCount * knownYsColumnCount === 1 || knownXsRowCount * knownXsColumnCount === 1) {
+        const singletonSize = Math.max;
+        if (singletonSize(knownYsRowCount * knownYsColumnCount, knownXsRowCount * knownXsColumnCount) === 1) {
             if (_knownYs.isNull() || _knownXs.isNull()) {
                 return ErrorValueObject.create(ErrorType.VALUE);
             }
@@ -77,7 +78,8 @@ export class Intercept extends BaseFunction {
             knownXs,
             knownYsRowCount * knownYsColumnCount,
             knownYsColumnCount,
-            knownXsColumnCount
+            knownXsColumnCount,
+            true
         );
 
         if (isError) {

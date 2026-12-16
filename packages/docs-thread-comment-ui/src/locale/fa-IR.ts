@@ -22,6 +22,7 @@ const locale: typeof enUS = {
             title: 'مدیریت نظرات',
             addComment: 'افزودن نظر',
             openComments: 'باز کردن نظرات',
+            textUnavailable: 'متن اصلی در دسترس نیست',
         },
     },
 };

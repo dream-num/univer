@@ -38,6 +38,8 @@ export interface IInterceptor<M, C> {
 }
 
 export interface ICellInterceptor<M, C> extends IInterceptor<M, C> {
+    /** Skip this interceptor when reading effective cell values. */
+    displayOnly?: boolean;
     /**
      * The effect of the interceptor handler.
      * If the effect is 'Style', the worksheet@getCellValueOnly will bypass this interceptor.
@@ -97,6 +99,12 @@ export class InterceptorManager<P extends Record<string, IInterceptor<any, any>>
     constructor(interceptorPoints: P) {
         super();
         this._interceptorPoints = interceptorPoints;
+    }
+
+    /** Returns whether any of the given interception points has a registered handler. */
+    public has(...names: Array<IInterceptor<any, any>>): boolean {
+        this.ensureNotDisposed();
+        return names.some((name) => (this._interceptorsByName.get(name as unknown as string)?.length ?? 0) > 0);
     }
 
     /**

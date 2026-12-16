@@ -14,26 +14,26 @@
  * limitations under the License.
  */
 
-import type { ILanguagePack, ILocales, LanguageValue } from '../../shared/locale';
 import { BehaviorSubject, Subject } from 'rxjs';
+import type { ILanguagePack, ILocales, LanguageValue } from '../../shared/locale';
 import { merge } from '../../common/lodash';
 import { Disposable, toDisposable } from '../../shared/lifecycle';
-import { LocaleType } from '../../types/enum/locale-type';
+import { LocaleType, normalizeLocaleTag } from '../../types/enum/locale-type';
 
 /**
  * This service provides i18n and timezone / location features to other modules.
  */
 export class LocaleService extends Disposable {
-    private _currentLocale$ = new BehaviorSubject<LocaleType>(LocaleType.ZH_CN);
+    private _currentLocale$ = new BehaviorSubject<string>(LocaleType.ZH_CN);
     readonly currentLocale$ = this._currentLocale$.asObservable();
-    private get _currentLocale(): LocaleType { return this._currentLocale$.value; }
+    private get _currentLocale(): string { return this._currentLocale$.value; }
 
     private _direction$ = new BehaviorSubject<'ltr' | 'rtl'>('ltr');
     readonly direction$ = this._direction$.asObservable();
 
     private _locales: ILocales | null = null;
 
-    localeChanged$ = new Subject<void>();
+    localeChanged$ = new Subject<string>();
 
     constructor() {
         super();
@@ -52,7 +52,20 @@ export class LocaleService extends Disposable {
      * @param locales - Locale object
      */
     load(locales: ILocales) {
-        this._locales = merge(this._locales ?? {}, locales);
+        const entries = Object.entries(locales).map(([key, pack]) => {
+            const tag = normalizeLocaleTag(key);
+            return { key, tag, pack, preferred: key === tag };
+        });
+        // Merge the recommended spelling last. ASCII key order breaks ties between case variants.
+        entries.sort((a, b) => {
+            if (a.preferred !== b.preferred) return a.preferred ? 1 : -1;
+            if (a.key === b.key) return 0;
+            return a.key < b.key ? -1 : 1;
+        });
+        this._locales ??= {};
+        for (const { tag, pack } of entries) {
+            this._locales[tag] = merge(this._locales[tag] ?? {}, pack);
+        }
     }
 
     /**
@@ -85,20 +98,37 @@ export class LocaleService extends Disposable {
 
         const keys = key.split('.');
         const resolvedValue = this.resolveKeyPath(this._locales[this._currentLocale], keys);
-        if (typeof resolvedValue === 'string') {
-            let result = resolvedValue;
-            args.forEach((arg, index) => {
-                result = result.replace(`{${index}}`, arg);
-            });
-            return result;
-        } else {
+        if (typeof resolvedValue !== 'string') {
             return key;
         }
+        if (!args.length) {
+            return resolvedValue;
+        }
+        if (args.length === 1) {
+            return resolvedValue.replace('{0}', () => args[0]);
+        }
+
+        // Consume each argument once and scan only the template, so inserted text stays literal.
+        const remaining: Array<string | undefined> = args;
+        const placeholders = /\{(0|[1-9]\d*)\}/g;
+        let result = '';
+        let offset = 0;
+        for (let match = placeholders.exec(resolvedValue); match; match = placeholders.exec(resolvedValue)) {
+            const index = Number(match[1]);
+            const value = remaining[index];
+            if (value !== undefined) {
+                result += resolvedValue.slice(offset, match.index) + value;
+                offset = placeholders.lastIndex;
+                remaining[index] = undefined;
+            }
+        }
+        return result + resolvedValue.slice(offset);
     };
 
-    setLocale(locale: LocaleType) {
-        this._currentLocale$.next(locale);
-        this.localeChanged$.next();
+    setLocale(locale: string) {
+        const tag = normalizeLocaleTag(locale);
+        this._currentLocale$.next(tag);
+        this.localeChanged$.next(tag);
     }
 
     getLocales() {

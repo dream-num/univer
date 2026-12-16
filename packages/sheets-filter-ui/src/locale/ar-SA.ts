@@ -27,7 +27,7 @@ const locale: typeof enUS = {
             'smart-toggle-filter': 'تبديل التصفية',
         },
         permission: {
-            filterErr: 'ليس لديك إذن لاستخدام التصفية.',
+            filterErr: 'النطاق محمي، وليس لديك إذن بالتصفية. للتصفية، يرجى التواصل مع المنشئ.',
         },
         panel: {
             'clear-filter': 'مسح التصفية',
@@ -49,6 +49,8 @@ const locale: typeof enUS = {
             'filter-only': 'تصفية فقط',
             'search-placeholder': 'استخدم المسافة لفصل الكلمات المفتاحية',
             'select-all': 'تحديد الكل',
+            'clear-selection': 'إلغاء التحديد',
+            'selection-count': 'تم تحديد {0} من {1}',
             'input-values-placeholder': 'إدخال القيم',
             and: 'و',
             or: 'أو',

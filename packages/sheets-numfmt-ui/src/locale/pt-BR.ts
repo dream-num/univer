@@ -45,10 +45,10 @@ const locale: typeof enUS = {
         dateDes: 'O formato de data apresenta valores de séries de data e hora como valores de data.',
         negType: 'Um tipo de número negativo',
         generalDes: 'O formato regular não contém nenhum formato de número específico.',
-        thousandthPercentileDes: 'O formato percentil é usado para a representação de números comuns. Os formatos monetário e contábil fornecem um formato especializado para cálculos de valores monetários.',
+        thousandthPercentileDes: 'Exibe números com um separador de milhares.',
         addDecimal: 'Aumentar casas decimais',
         subtractDecimal: 'Diminuir casas decimais',
-        customFormat: 'Formato Personalizado',
+        customFormat: 'Formato personalizado',
         customFormatDes: 'Gere formatos de número personalizados com base em formatos existentes.',
         info: {
             error: 'Erro',

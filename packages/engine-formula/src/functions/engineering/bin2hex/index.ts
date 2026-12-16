@@ -21,6 +21,7 @@ import { checkVariantsErrorIsArrayOrBoolean } from '../../../engine/utils/check-
 import { ErrorValueObject } from '../../../engine/value-object/base-value-object';
 import { StringValueObject } from '../../../engine/value-object/primitive-object';
 import { BaseFunction } from '../../base-function';
+import { radixFunction } from '../radix-conversion';
 
 export class Bin2hex extends BaseFunction {
     override minParams = 1;
@@ -89,3 +90,5 @@ export class Bin2hex extends BaseFunction {
         return StringValueObject.create(result.toLocaleUpperCase());
     }
 }
+
+export const Bin2hexFunction: ReturnType<typeof radixFunction> = radixFunction(Bin2hex, false);

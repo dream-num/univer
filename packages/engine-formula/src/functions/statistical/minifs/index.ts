@@ -18,10 +18,15 @@ import type { FunctionVariantType } from '../../../engine/reference-object/base-
 import type { BaseValueObject } from '../../../engine/value-object/base-value-object';
 import { ErrorType } from '../../../basics/error-type';
 import { expandArrayValueObject } from '../../../engine/utils/array-object';
-import { getPairedRangeAndCriteriaResult, parsePairedRangeAndCriteria } from '../../../engine/utils/value-object';
+import {
+    getPairedRangeAndCriteriaResult,
+    parsePairedRangeAndCriteria,
+    TARGET_AND_CRITERIA_RANGE_ARGUMENT_INDEXES,
+} from '../../../engine/utils/value-object';
 import { ArrayValueObject } from '../../../engine/value-object/array-value-object';
 import { ErrorValueObject } from '../../../engine/value-object/base-value-object';
 import { BaseFunction } from '../../base-function';
+import { zeroIfNoNumericExtremum } from '../excel-observation-statistics';
 
 export class Minifs extends BaseFunction {
     override minParams = 3;
@@ -29,6 +34,8 @@ export class Minifs extends BaseFunction {
     override maxParams = 255;
 
     override needsReferenceObject = true;
+
+    override lazyIfReferenceArrayArgumentIndexes = TARGET_AND_CRITERIA_RANGE_ARGUMENT_INDEXES;
 
     override calculate(minRange: FunctionVariantType, ...variants: FunctionVariantType[]): BaseValueObject {
         const {
@@ -74,5 +81,11 @@ export class Minifs extends BaseFunction {
             row: this.row,
             column: this.column,
         });
+    }
+}
+
+export class ExcelMinifs extends Minifs {
+    override calculate(range: FunctionVariantType, ...criteria: FunctionVariantType[]): BaseValueObject {
+        return zeroIfNoNumericExtremum(super.calculate(range, ...criteria));
     }
 }

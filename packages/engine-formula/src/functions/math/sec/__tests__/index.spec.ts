@@ -14,83 +14,30 @@
  * limitations under the License.
  */
 
-import { describe, expect, it } from 'vitest';
+import { describe, it } from 'vitest';
+import type { IRegisteredFunctionCase } from '../../../__tests__/registered-function-case';
+import { expectRegisteredFunctionResult } from '../../../__tests__/registered-function-case';
 import { ErrorType } from '../../../../basics/error-type';
-import { ArrayValueObject, transformToValueObject } from '../../../../engine/value-object/array-value-object';
-import { ErrorValueObject } from '../../../../engine/value-object/base-value-object';
-import { BooleanValueObject, NullValueObject, NumberValueObject, StringValueObject } from '../../../../engine/value-object/primitive-object';
-import { getObjectValue } from '../../../util';
 import { FUNCTION_NAMES_MATH } from '../../function-names';
-import { Sec } from '../index';
 
-describe('Test sec function', () => {
-    const testFunction = new Sec(FUNCTION_NAMES_MATH.SEC);
+const cases: IRegisteredFunctionCase[] = [
+    {
+        label: 'Value is array',
+        args: [[[1, ' ', 1.23, true, false, null], [0, 100, 2.34, 'test', -3, { error: ErrorType.NAME }]]],
+        expected: [[1.8508157176809255, { error: ErrorType.VALUE }, 2.991882480183043, 1.8508157176809255, 1, 1], [1, 1.1596638229046938, -1.4376836183776793, { error: ErrorType.VALUE }, -1.0101086659079939, { error: ErrorType.NAME }]],
+    },
+    { label: 'Value is blank cell', args: [null], expected: 1 },
+    { label: 'Value is boolean', args: [true], expected: 1.8508157176809255 },
+    { label: 'Value is error', args: [{ error: ErrorType.NAME }], expected: { error: ErrorType.NAME } },
+    { label: 'Value is normal number', args: [1], expected: 1.8508157176809255 },
+    { label: 'Value is normal string', args: ['test'], expected: { error: ErrorType.VALUE } },
+    { label: 'Value is number 2**27', args: [134217728], expected: { error: ErrorType.NUM } },
+    { label: 'Value is number negative', args: [-2], expected: -2.402997961722381 },
+    { label: 'Value is number string', args: ['1.5'], expected: 14.136832902969903 },
+];
 
-    describe('Sec', () => {
-        it('Value is normal number', () => {
-            const value = NumberValueObject.create(1);
-            const result = testFunction.calculate(value);
-            expect(getObjectValue(result, true)).toBe(1.85081571768);
-        });
-
-        it('Value is number 2**27', () => {
-            const value = NumberValueObject.create(2 ** 27);
-            const result = testFunction.calculate(value);
-            expect(getObjectValue(result)).toBe(ErrorType.NUM);
-        });
-
-        it('Value is number negative', () => {
-            const value = NumberValueObject.create(-2);
-            const result = testFunction.calculate(value);
-            expect(getObjectValue(result, true)).toBe(-2.40299796172);
-        });
-
-        it('Value is number string', () => {
-            const value = StringValueObject.create('1.5');
-            const result = testFunction.calculate(value);
-            expect(getObjectValue(result, true)).toBe(14.136832903);
-        });
-
-        it('Value is normal string', () => {
-            const value = StringValueObject.create('test');
-            const result = testFunction.calculate(value);
-            expect(getObjectValue(result)).toBe(ErrorType.VALUE);
-        });
-
-        it('Value is boolean', () => {
-            const value = BooleanValueObject.create(true);
-            const result = testFunction.calculate(value);
-            expect(getObjectValue(result, true)).toBe(1.85081571768);
-        });
-        it('Value is blank cell', () => {
-            const value = NullValueObject.create();
-            const result = testFunction.calculate(value);
-            expect(getObjectValue(result)).toBe(1);
-        });
-        it('Value is error', () => {
-            const value = ErrorValueObject.create(ErrorType.NAME);
-            const result = testFunction.calculate(value);
-            expect(getObjectValue(result)).toBe(ErrorType.NAME);
-        });
-
-        it('Value is array', () => {
-            const valueArray = ArrayValueObject.create({
-                calculateValueList: transformToValueObject([
-                    [1, ' ', 1.23, true, false, null],
-                    [0, '100', '2.34', 'test', -3, ErrorType.NAME],
-                ]),
-                rowCount: 2,
-                columnCount: 6,
-                unitId: '',
-                sheetId: '',
-                row: 0,
-                column: 0,
-            });
-            const result = testFunction.calculate(valueArray);
-            expect(getObjectValue(result, true)).toStrictEqual([
-                [1.85081571768, ErrorType.VALUE, 2.99188248018, 1.85081571768, 1, 1],
-                [1, 1.1596638229, -1.43768361838, ErrorType.VALUE, -1.01010866591, ErrorType.NAME],
-            ]);
-        });
+describe('SEC', () => {
+    it.each(cases)('$label', (testCase) => {
+        expectRegisteredFunctionResult(FUNCTION_NAMES_MATH.SEC, testCase);
     });
 });

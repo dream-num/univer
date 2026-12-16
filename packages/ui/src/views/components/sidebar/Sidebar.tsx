@@ -37,6 +37,21 @@ export interface ISidebarMethodOptions {
 
     width?: number | string;
 
+    /**
+     * Focus the close button when the desktop sidebar opens. Defaults to `true`.
+     * Set to `false` to keep focus in the editor when a panel follows the selection.
+     * This stable option has no effect on mobile dialogs.
+     * @example
+     * ```ts
+     * univerAPI.openSidebar({
+     *     id: 'selection-details',
+     *     children: { label: 'SelectionDetails' },
+     *     autoFocus: false,
+     * });
+     * ```
+     */
+    autoFocus?: boolean;
+
     onClose?: (id?: string) => void;
     onOpen?: () => void;
 }
@@ -71,6 +86,7 @@ const MAX_SIDEBAR_WIDTH = 800;
 
 export function Sidebar() {
     const localeService = useDependency(LocaleService);
+    const direction = useObservable(localeService.direction$, localeService.getDirection());
     const sidebarService = useDependency(ISidebarService);
     const sidebarOptions = useObservable<ISidebarMethodOptions>(sidebarService.sidebarOptions$);
     const scrollRef = useRef<HTMLDivElement>(null);
@@ -80,7 +96,9 @@ export function Sidebar() {
     const previousSidebarIdRef = useRef<string | undefined>(undefined);
     const wasVisibleRef = useRef(false);
 
-    const options = useMemo(() => renderSidebarOptions(sidebarOptions), [sidebarOptions]);
+    // Refresh translated labels in place without reopening the panel or moving focus.
+    useObservable(localeService.currentLocale$);
+    const options = renderSidebarOptions(sidebarOptions);
 
     useEffect(() => {
         const isVisible = !!options?.visible;
@@ -95,7 +113,9 @@ export function Sidebar() {
             ) {
                 returnFocusElementRef.current = activeElement;
             }
-            closeButtonRef.current?.focus();
+            if (options?.autoFocus !== false) {
+                closeButtonRef.current?.focus();
+            }
         } else if (!isVisible && wasVisibleRef.current) {
             const activeElement = document.activeElement;
             const shouldRestoreFocus = activeElement === document.body || !!sidebarRef.current?.contains(activeElement);
@@ -108,12 +128,12 @@ export function Sidebar() {
 
         wasVisibleRef.current = isVisible;
         previousSidebarIdRef.current = options?.id;
-    }, [options?.id, options?.visible]);
+    }, [options?.id, options?.visible, options?.autoFocus]);
 
     // ESC key to close sidebar
     useEffect(() => {
         const handleKeyDown = (e: KeyboardEvent) => {
-            if (e.key === 'Escape' && sidebarService.visible) {
+            if (e.key === 'Escape' && !e.defaultPrevented && !e.isComposing && sidebarService.visible) {
                 e.stopPropagation();
                 sidebarService.close();
             }
@@ -158,7 +178,7 @@ export function Sidebar() {
         }
 
         return options.width;
-    }, [options, sidebarService]);
+    }, [options?.visible, options?.width, sidebarService]);
 
     function handleClose() {
         sidebarService.close(sidebarOptions?.id);
@@ -173,7 +193,7 @@ export function Sidebar() {
             aria-hidden={!options?.visible}
             aria-label={localeService.t<LocaleKey>('ui.sidebar.panel')}
             className={clsx(`
-              univer-relative univer-h-full univer-flex-shrink-0 univer-bg-gray-0 univer-text-gray-900
+              univer-relative univer-h-full univer-max-w-full univer-flex-shrink-0 univer-bg-gray-0 univer-text-gray-900
               dark:!univer-bg-gray-900 dark:!univer-text-gray-0
             `, {
                 'univer-w-96 univer-translate-x-0': options?.visible,
@@ -189,7 +209,7 @@ export function Sidebar() {
                     getCurrentWidth={() => sidebarRef.current?.getBoundingClientRect().width || sidebarService.width || 384}
                     minimumWidth={MIN_SIDEBAR_WIDTH}
                     maximumWidth={MAX_SIDEBAR_WIDTH}
-                    side="left"
+                    side={direction === 'rtl' ? 'right' : 'left'}
                     step={20}
                     onResize={(nextWidth) => {
                         if (sidebarRef.current) sidebarRef.current.style.width = `${nextWidth}px`;
@@ -203,12 +223,13 @@ export function Sidebar() {
                 className={clsx(`
                   univer-box-border univer-grid univer-h-0 univer-min-h-full univer-grid-rows-[auto_1fr_auto]
                   univer-overflow-y-auto
+                  rtl:univer-border-l-0 rtl:univer-border-r
                 `, borderLeftBottomClassName, scrollbarClassName)}
             >
                 <header
                     className={`
                       univer-sticky univer-top-0 univer-z-10 univer-box-border univer-flex univer-cursor-default
-                      univer-items-center univer-justify-between univer-bg-gray-0 univer-p-4 univer-pb-2
+                      univer-items-center univer-justify-between univer-bg-gray-0 univer-p-3 univer-pb-2
                       univer-text-base univer-font-medium univer-text-gray-800
                       dark:!univer-bg-gray-900 dark:!univer-text-gray-0
                     `}
@@ -233,14 +254,14 @@ export function Sidebar() {
                     </button>
                 </header>
 
-                <section className="univer-box-border univer-min-w-0 univer-cursor-default univer-px-4 univer-pb-4">
+                <section className="univer-box-border univer-min-w-0 univer-cursor-default univer-px-3 univer-pb-3">
                     {options?.children}
                 </section>
 
                 {options?.footer && (
                     <footer
                         className={`
-                          univer-sticky univer-bottom-0 univer-box-border univer-bg-gray-0 univer-p-4
+                          univer-sticky univer-bottom-0 univer-box-border univer-bg-gray-0 univer-p-3
                           dark:!univer-bg-gray-900
                         `}
                     >

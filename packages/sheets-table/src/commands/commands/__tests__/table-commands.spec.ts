@@ -177,8 +177,9 @@ describe('sheets-table commands', () => {
             getTableStyleId: () => 'theme-old',
         };
 
+        const columnsJson = [{ id: 'new-a', displayName: 'A' }];
         const accessor = createAccessor([
-            [TableManager, { getTableById: () => table, getTableList: () => [] }],
+            [TableManager, { getTableById: () => table, getTableList: () => [], createInsertedColumns: () => columnsJson }],
             [LocaleService, { t: () => 'msg' }],
             [IUniverInstanceService, { getUnit: () => ({ getSheets: () => [{ getName: () => 'SheetA' }] }) }],
             [IDefinedNamesService, { getDefinedNameMap: () => ({}) }],
@@ -237,7 +238,12 @@ describe('sheets-table commands', () => {
             ],
             redoMutations: [
                 expect.objectContaining({ id: 'formula.redo.before' }),
-                expect.objectContaining({ id: SetSheetTableMutation.id }),
+                expect.objectContaining({
+                    id: SetSheetTableMutation.id,
+                    params: expect.objectContaining({
+                        config: expect.objectContaining({ rowColOperation: expect.objectContaining({ columnsJson }) }),
+                    }),
+                }),
                 expect.objectContaining({ id: 'formula.redo.after' }),
             ],
         }));

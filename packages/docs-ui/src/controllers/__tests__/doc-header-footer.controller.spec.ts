@@ -166,6 +166,34 @@ describe('DocHeaderFooterController', () => {
         expect(cover.evented).toBe(false);
         expect(render.scene.pick(new Vector2(bounds[0][0] + 1, bounds[0][1] + 1))).not.toBe(cover);
 
+        const page = manager.getSkeleton().getSkeletonData()!.pages[0];
+        page.isLayoutPlaceholder = true;
+        rects.mockClear();
+        cover.render(ctx);
+        expect(rects.mock.calls).toEqual(bounds);
+
+        const { sections, headerId, footerId } = page;
+        page.sections = [];
+        rects.mockClear();
+        cover.render(ctx);
+        expect(rects.mock.calls).toEqual(bounds);
+
+        page.isMaterializationPlaceholder = true;
+        rects.mockClear();
+        cover.render(ctx);
+        expect(rects.mock.calls).toEqual(bounds);
+
+        page.headerId = '';
+        page.footerId = '';
+        rects.mockClear();
+        cover.render(ctx);
+        expect(rects).not.toHaveBeenCalled();
+        page.headerId = headerId;
+        page.footerId = footerId;
+        page.sections = sections;
+        page.isMaterializationPlaceholder = false;
+        page.isLayoutPlaceholder = false;
+
         manager.getViewModel().setEditArea(DocumentEditArea.HEADER);
         fill.mockClear();
         cover.render(ctx);

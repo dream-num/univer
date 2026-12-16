@@ -14,17 +14,22 @@
  * limitations under the License.
  */
 
-import { describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it } from 'vitest';
+import type { PercentileExc } from '../index';
+import { getRegisteredFunction } from '../../../__tests__/registered-function-case';
 import { ErrorType } from '../../../../basics/error-type';
 import { ArrayValueObject, transformToValueObject } from '../../../../engine/value-object/array-value-object';
 import { ErrorValueObject } from '../../../../engine/value-object/base-value-object';
 import { BooleanValueObject, NullValueObject, NumberValueObject, StringValueObject } from '../../../../engine/value-object/primitive-object';
 import { getObjectValue } from '../../../util';
 import { FUNCTION_NAMES_STATISTICAL } from '../../function-names';
-import { PercentileExc } from '../index';
 
 describe('Test percentileExc function', () => {
-    const testFunction = new PercentileExc(FUNCTION_NAMES_STATISTICAL.PERCENTILE_EXC);
+    let testFunction: PercentileExc;
+
+    beforeEach(() => {
+        testFunction = getRegisteredFunction(FUNCTION_NAMES_STATISTICAL.PERCENTILE_EXC);
+    });
 
     describe('PercentileExc', () => {
         it('Value is normal', () => {
@@ -171,7 +176,11 @@ function createArray(values: number[]) {
 }
 
 describe('PercentileExc finite interpolation', () => {
-    const instance = new PercentileExc(FUNCTION_NAMES_STATISTICAL.PERCENTILE_EXC);
+    let instance: PercentileExc;
+
+    beforeEach(() => {
+        instance = getRegisteredFunction(FUNCTION_NAMES_STATISTICAL.PERCENTILE_EXC);
+    });
     const parameter = 0.5;
 
     it('interpolates opposite finite extremes without overflowing their difference', () => {

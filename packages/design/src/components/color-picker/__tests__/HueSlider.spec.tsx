@@ -17,6 +17,8 @@
 import { cleanup, fireEvent, render } from '@testing-library/react';
 import { useState } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import zhCN from '../../../locale/zh-CN';
+import { ConfigProvider } from '../../config-provider/ConfigProvider';
 import { HueSlider } from '../HueSlider';
 import '@testing-library/jest-dom/vitest';
 
@@ -33,7 +35,7 @@ describe('HueSlider', () => {
         const slider = container.querySelector('[data-u-comp="color-picker-hue-slider"] > div') as HTMLDivElement;
         const thumb = container.querySelector('[data-u-comp="color-picker-hue-slider-thumb"]') as HTMLDivElement;
 
-        Object.defineProperty(thumb, 'clientWidth', { value: 10, configurable: true });
+        Object.defineProperty(thumb, 'offsetWidth', { value: 10, configurable: true });
         Object.defineProperty((slider.parentElement as HTMLDivElement), 'clientWidth', { value: 100, configurable: true });
         slider.getBoundingClientRect = vi.fn(() => ({
             left: 0,
@@ -78,7 +80,7 @@ describe('HueSlider', () => {
         const slider = container.querySelector('[data-u-comp="color-picker-hue-slider"] > div') as HTMLDivElement;
         const thumb = container.querySelector('[data-u-comp="color-picker-hue-slider-thumb"]') as HTMLDivElement;
 
-        Object.defineProperty(thumb, 'clientWidth', { value: 10, configurable: true });
+        Object.defineProperty(thumb, 'offsetWidth', { value: 10, configurable: true });
         Object.defineProperty((slider.parentElement as HTMLDivElement), 'clientWidth', { value: 100, configurable: true });
         slider.getBoundingClientRect = vi.fn(() => ({
             left: 0,
@@ -100,5 +102,25 @@ describe('HueSlider', () => {
         expect(onChanged).toHaveBeenCalled();
         const lastCall = onChanged.mock.calls[onChanged.mock.calls.length - 1];
         expect(lastCall[0]).not.toBe(120);
+    });
+
+    it('supports keyboard navigation with arrows, Shift, Home and End', () => {
+        const onChange = vi.fn();
+        const onChanged = vi.fn();
+        const { getByRole } = render(
+            <ConfigProvider mountContainer={document.body} locale={zhCN.design}>
+                <HueSlider hsv={[120, 60, 70]} onChange={onChange} onChanged={onChanged} />
+            </ConfigProvider>
+        );
+        const slider = getByRole('slider', { name: zhCN.design.ColorPicker.hue });
+
+        fireEvent.keyDown(slider, { key: 'ArrowRight', shiftKey: true });
+        expect(onChange).toHaveBeenLastCalledWith(130, 60, 70);
+
+        fireEvent.keyDown(slider, { key: 'Home' });
+        expect(onChange).toHaveBeenLastCalledWith(0, 60, 70);
+
+        fireEvent.keyDown(slider, { key: 'End' });
+        expect(onChange).toHaveBeenLastCalledWith(360, 60, 70);
     });
 });

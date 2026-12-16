@@ -14,17 +14,22 @@
  * limitations under the License.
  */
 
-import { describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it } from 'vitest';
+import type { ExcelErfc } from '../index';
+import { getRegisteredFunction } from '../../../__tests__/registered-function-case';
 import { ErrorType } from '../../../../basics/error-type';
 import { ArrayValueObject, transformToValueObject } from '../../../../engine/value-object/array-value-object';
 import { ErrorValueObject } from '../../../../engine/value-object/base-value-object';
 import { BooleanValueObject, NullValueObject, NumberValueObject, StringValueObject } from '../../../../engine/value-object/primitive-object';
 import { getObjectValue } from '../../../util';
 import { FUNCTION_NAMES_ENGINEERING } from '../../function-names';
-import { Erfc } from '../index';
 
 describe('Test erfc function', () => {
-    const testFunction = new Erfc(FUNCTION_NAMES_ENGINEERING.ERFC);
+    let testFunction: ExcelErfc;
+
+    beforeEach(() => {
+        testFunction = getRegisteredFunction(FUNCTION_NAMES_ENGINEERING.ERFC);
+    });
 
     describe('Erfc', () => {
         it('Value is normal number', () => {
@@ -83,7 +88,10 @@ describe('Test erfc function', () => {
                 column: 0,
             });
             const result = testFunction.calculate(x);
-            expect(getObjectValue(result)).toStrictEqual(ErrorType.VALUE);
+            expect(getObjectValue(result)).toStrictEqual([
+                [0.1572992070502851, ErrorType.VALUE, 0.08194989587323864, ErrorType.VALUE, ErrorType.VALUE, 1],
+                [1, 0, 0.0009354301389080218, ErrorType.VALUE, 1.9999779095030015, ErrorType.NAME],
+            ]);
         });
     });
 });

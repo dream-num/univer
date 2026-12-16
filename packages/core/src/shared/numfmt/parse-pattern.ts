@@ -18,7 +18,6 @@
 // See packages/core/src/shared/numfmt/LICENSE.
 
 import type {
-    ErrorFormatSection,
     ParsedFormatSection,
     ParsedPattern,
     RenderToken,
@@ -208,22 +207,4 @@ export function parsePattern(pattern: string): ParsedPattern {
         partitions,
         locale: localeOverride,
     };
-}
-
-export function parseCatch(pattern: string): ParsedPattern {
-    try {
-        return parsePattern(pattern);
-    } catch (error: unknown) {
-        const message = error instanceof Error ? error.message : String(error);
-        const errorPart: ErrorFormatSection = {
-            tokens: [{ type: 'error' }],
-            error: message,
-        };
-        return {
-            pattern,
-            partitions: [errorPart, errorPart, errorPart, errorPart],
-            error: message,
-            locale: null,
-        };
-    }
 }

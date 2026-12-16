@@ -17,9 +17,54 @@
 import type { IDataValidationRule, IDataValidationRuleOptions } from '@univerjs/core';
 import type { FRange } from '@univerjs/sheets/facade';
 import { DataValidationErrorStyle, DataValidationOperator, DataValidationType, generateRandomId } from '@univerjs/core';
-import { serializeRangeToRefString } from '@univerjs/engine-formula';
+import {
+    deserializeRangeWithSheet,
+    isReferenceString,
+    needsQuoting,
+    serializeRange,
+    serializeRangeWithSheet,
+    serializeRangeWithSpreadsheet,
+} from '@univerjs/engine-formula';
 import { serializeListOptions } from '@univerjs/sheets';
 import { FDataValidation } from './f-data-validation';
+
+// Detached rules have no worksheet. Keep their source outside the snapshot.
+const listSourceUnits = new WeakMap<IDataValidationRule, string>();
+
+export function copyValidationRule(rule: IDataValidationRule, sourceUnitId = listSourceUnits.get(rule)): IDataValidationRule {
+    const copy = { ...rule };
+    if (sourceUnitId) {
+        listSourceUnits.set(copy, sourceUnitId);
+    }
+    return copy;
+}
+
+export function getValidationFormulaForWorkbook(validation: FDataValidation, unitId: string): string | undefined {
+    const { rule } = validation;
+    const { type, formula1 } = rule;
+    if ((type !== DataValidationType.LIST && type !== DataValidationType.LIST_MULTIPLE) || !formula1?.startsWith('=')) {
+        return formula1;
+    }
+
+    const sourceUnitId = validation.getUnitId() ?? listSourceUnits.get(rule);
+    const reference = formula1.slice(1);
+    if (!sourceUnitId || sourceUnitId === unitId || !isReferenceString(reference)) {
+        return formula1;
+    }
+
+    const source = deserializeRangeWithSheet(reference);
+    if (source.unitId || !source.sheetName) {
+        return formula1;
+    }
+
+    // Excel can quote even a simple sheet name. Check the address separately
+    // so a spill reference or expression is never rebuilt as a plain range.
+    const address = reference.slice(reference.lastIndexOf('!') + 1);
+    if ((!reference.startsWith("'") && needsQuoting(source.sheetName)) || address.toUpperCase() !== serializeRange(source.range)) {
+        return formula1;
+    }
+    return `=${serializeRangeWithSpreadsheet(sourceUnitId, source.sheetName, source.range)}`;
+}
 
 /**
  * Builder for data validation rules. use {@link FUniver} `univerAPI.newDataValidation()` to create a new builder.
@@ -112,10 +157,9 @@ export class FDataValidationBuilder {
      * ```
      */
     copy(): FDataValidationBuilder {
-        return new FDataValidationBuilder({
-            ...this._rule,
-            uid: generateRandomId(),
-        });
+        const rule = copyValidationRule(this._rule);
+        rule.uid = generateRandomId();
+        return new FDataValidationBuilder(rule);
     }
 
     /**
@@ -822,7 +866,7 @@ export class FDataValidationBuilder {
 
     /**
      * Sets a data validation rule that requires the user to enter a value within a specific range.
-     * The range is defined by an FRange object, which contains the unit ID, sheet name, and cell range.
+     * The source includes the sheet name. Applying the rule to another workbook also includes the source workbook ID.
      * @param {FRange} range - An FRange object representing the range of values that the user can enter.
      * @param {boolean} [multiple] - Optional parameter indicating whether the user can select multiple values.
      * @param {boolean} [showDropdown] - Optional parameter indicating whether to display the list in a dropdown.
@@ -855,11 +899,8 @@ export class FDataValidationBuilder {
      */
     requireValueInRange(range: FRange, multiple?: boolean, showDropdown?: boolean): FDataValidationBuilder {
         this._rule.type = multiple ? DataValidationType.LIST_MULTIPLE : DataValidationType.LIST;
-        this._rule.formula1 = `=${serializeRangeToRefString({
-            unitId: range.getUnitId(),
-            sheetName: range.getSheetName(),
-            range: range.getRange(),
-        })}`;
+        this._rule.formula1 = `=${serializeRangeWithSheet(range.getSheetName(), range.getRange())}`;
+        listSourceUnits.set(this._rule, range.getUnitId());
         this._rule.formula2 = undefined;
         this._rule.showDropDown = showDropdown ?? true;
 

@@ -25,6 +25,7 @@ import {
     CustomRangeType,
     Disposable,
     DOCS_NORMAL_EDITOR_UNIT_ID_KEY,
+    ICommandService,
     Inject,
     Injector,
     IUniverInstanceService,
@@ -33,6 +34,7 @@ import {
 import { DocSelectionManagerService } from '@univerjs/docs';
 import { calcDocRangePositions } from '@univerjs/docs-ui';
 import { IRenderManagerService } from '@univerjs/engine-render';
+import { SetWorksheetActiveOperation } from '@univerjs/sheets';
 import { getCustomRangePosition, getEditingCustomRangePosition, IEditorBridgeService, SheetCanvasPopManagerService } from '@univerjs/sheets-ui';
 import { IDialogService } from '@univerjs/ui';
 import { BehaviorSubject, Subject } from 'rxjs';
@@ -124,9 +126,19 @@ export class SheetsHyperLinkPopupService extends Disposable implements ISheetsHy
         @IEditorBridgeService private readonly _editorBridgeService: IEditorBridgeService,
         @Inject(DocSelectionManagerService) protected readonly _textSelectionManagerService: DocSelectionManagerService,
         @IRenderManagerService protected readonly _renderManagerService: IRenderManagerService,
-        @IDialogService protected readonly _dialogService: IDialogService
+        @IDialogService protected readonly _dialogService: IDialogService,
+        @ICommandService private readonly _commandService: ICommandService
     ) {
         super();
+
+        // The popup is anchored to a cell of one worksheet; hide it when the worksheet is left, because a
+        // programmatic sheet switch does not move the pointer and therefore never triggers pointer handlers.
+        this.disposeWithMe(this._commandService.onCommandExecuted((commandInfo) => {
+            if (commandInfo.id === SetWorksheetActiveOperation.id) {
+                this.hideCurrentPopup(undefined, true);
+                this.endEditing();
+            }
+        }));
 
         this.disposeWithMe(() => {
             this.hideCurrentPopup();

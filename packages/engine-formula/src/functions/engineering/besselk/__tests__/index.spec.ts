@@ -14,17 +14,22 @@
  * limitations under the License.
  */
 
-import { describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it } from 'vitest';
+import type { ExcelBesselk } from '../index';
+import { getRegisteredFunction } from '../../../__tests__/registered-function-case';
 import { ErrorType } from '../../../../basics/error-type';
 import { ArrayValueObject, transformToValueObject } from '../../../../engine/value-object/array-value-object';
 import { ErrorValueObject } from '../../../../engine/value-object/base-value-object';
 import { BooleanValueObject, NullValueObject, NumberValueObject, StringValueObject } from '../../../../engine/value-object/primitive-object';
 import { getObjectValue } from '../../../util';
 import { FUNCTION_NAMES_ENGINEERING } from '../../function-names';
-import { Besselk } from '../index';
 
 describe('Test besselk function', () => {
-    const testFunction = new Besselk(FUNCTION_NAMES_ENGINEERING.BESSELK);
+    let testFunction: ExcelBesselk;
+
+    beforeEach(() => {
+        testFunction = getRegisteredFunction(FUNCTION_NAMES_ENGINEERING.BESSELK);
+    });
 
     describe('Besselk', () => {
         it('Value is normal number', () => {
@@ -83,7 +88,7 @@ describe('Test besselk function', () => {
             });
             const n = NumberValueObject.create(1);
             const result = testFunction.calculate(x, n);
-            expect(getObjectValue(result)).toBe(ErrorType.NUM);
+            expect(getObjectValue(result)).toBe(ErrorType.NA);
         });
 
         it('Value is error', () => {
@@ -108,7 +113,10 @@ describe('Test besselk function', () => {
             });
             const n = NumberValueObject.create(1);
             const result = testFunction.calculate(x, n);
-            expect(getObjectValue(result)).toStrictEqual(ErrorType.VALUE);
+            expect(getObjectValue(result)).toStrictEqual([
+                [0.6019072316669057, ErrorType.NUM, 0.41474483491502967, ErrorType.VALUE, ErrorType.VALUE, ErrorType.NA],
+                [ErrorType.NUM, 4.679853198560114e-45, 0.09029456458842386, ErrorType.VALUE, ErrorType.NUM, ErrorType.NAME],
+            ]);
         });
     });
 });

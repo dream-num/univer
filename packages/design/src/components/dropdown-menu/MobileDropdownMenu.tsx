@@ -15,11 +15,12 @@
  */
 
 import type { ReactNode } from 'react';
+import { CheckMarkIcon } from '@univerjs/icons';
 import { useState } from 'react';
 import type { DropdownMenuType, IDropdownMenuProps } from './DropdownMenu';
-import { focusClassName } from '../../helper/class-utilities';
 import { clsx } from '../../helper/clsx';
 import { MobileDropdownSurface } from '../dropdown/MobileDropdownSurface';
+import { MobileActionRow } from '../mobile-action-row/MobileActionRow';
 
 export type IMobileDropdownMenuProps = IDropdownMenuProps;
 
@@ -68,53 +69,51 @@ export function MobileDropdownMenu(props: IMobileDropdownMenuProps) {
                 }
 
                 return (
-                    <button
+                    <MobileActionRow
                         key={value}
-                        type="button"
+                        title={option.label}
                         disabled={option.disabled}
-                        className={mobileRowClassName(value === item.value)}
+                        aria-pressed={value === item.value}
+                        trailing={!item.hideIndicator && value === item.value && <CheckMarkIcon aria-hidden="true" />}
+                        className="univer-h-auto univer-min-h-12 univer-text-base"
                         onClick={() => {
                             item.onSelect?.(value);
                             handleChangeOpen(false);
                         }}
-                    >
-                        {option.label}
-                    </button>
+                    />
                 );
             });
         }
         if (item.type === 'checkbox') {
             return (
-                <button
+                <MobileActionRow
                     key={index}
-                    type="button"
+                    title={item.label}
                     disabled={item.disabled}
-                    className={clsx(mobileRowClassName(Boolean(item.checked)), item.className)}
+                    aria-pressed={Boolean(item.checked)}
+                    trailing={item.checked && <CheckMarkIcon aria-hidden="true" />}
+                    className={clsx('univer-h-auto univer-min-h-12 univer-text-base', item.className)}
                     onClick={() => {
                         item.onSelect?.(item.value);
                         handleChangeOpen(false);
                     }}
-                >
-                    {item.label}
-                </button>
+                />
             );
         }
         if (item.type === 'item') {
             return (
-                <button
+                <MobileActionRow
                     key={index}
-                    type="button"
+                    title={item.children}
                     disabled={item.disabled}
-                    className={clsx(mobileRowClassName(false), item.className, {
+                    className={clsx('univer-h-auto univer-min-h-12 univer-text-base', item.className, {
                         '!univer-text-red-600 dark:!univer-text-red-400': item.variant === 'destructive',
                     })}
                     onClick={() => {
                         item.onSelect?.(item);
                         handleChangeOpen(false);
                     }}
-                >
-                    {item.children}
-                </button>
+                />
             );
         }
         return (
@@ -130,25 +129,6 @@ export function MobileDropdownMenu(props: IMobileDropdownMenuProps) {
                 {item.options?.map(renderMenuItem)}
             </div>
         );
-    }
-
-    function mobileRowClassName(active: boolean): string {
-        return clsx(focusClassName, `
-          univer-flex univer-h-12 univer-w-full univer-items-center univer-rounded-xl univer-border-0 univer-px-4
-          univer-text-left univer-text-base univer-text-gray-900
-          active:univer-bg-gray-200
-          disabled:univer-opacity-40
-          dark:!univer-text-gray-0
-          dark:active:!univer-bg-gray-700
-        `, active
-            ? `
-              univer-bg-primary-50 univer-text-primary-600
-              dark:!univer-bg-primary-900 dark:!univer-text-primary-100
-            `
-            : `
-              univer-bg-gray-0
-              dark:!univer-bg-gray-800
-            `);
     }
 
     return (

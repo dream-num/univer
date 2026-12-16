@@ -16,11 +16,13 @@
 
 import type { CellValue, IDataValidationRule, Workbook } from '@univerjs/core';
 import type { IValidatorCellInfo } from '@univerjs/data-validation';
-import { CellValueType, DataValidationOperator, DataValidationType } from '@univerjs/core';
+import { CellValueType, DataValidationOperator, DataValidationStatus, DataValidationType, LocaleService, LocaleType } from '@univerjs/core';
 import { DataValidatorRegistryService } from '@univerjs/data-validation';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ITestBed } from '../../facade/__tests__/create-test-bed';
 import { createFacadeTestBed } from '../../facade/__tests__/create-test-bed';
+import enUS from '../../locale/en-US';
+import { SheetDataValidationModel } from '../../models/sheet-data-validation-model';
 import { DataValidationCustomFormulaService } from '../../services/dv-custom-formula.service';
 
 describe('Sheet time and blank validation', () => {
@@ -84,6 +86,30 @@ describe('Sheet time and blank validation', () => {
         await expect(validate('invalid', { operator: undefined })).resolves.toBe(false);
     });
 
+    it('uses the workbook locale for both time bounds and reports time-specific errors', async () => {
+        const locale = bed.get(LocaleService);
+        locale.load({ [LocaleType.EN_US]: enUS });
+        locale.setLocale(LocaleType.EN_US);
+        const validator = bed.get(DataValidatorRegistryService).getValidatorItem(DataValidationType.TIME)!;
+        const localRule = { ...rule, formula1: '6:00 上午', formula2: '6:00 下午' };
+        expect(validator.validatorFormula(localRule, 'test', 'sheet1').success).toBe(true);
+        await expect(validate(0.25, localRule)).resolves.toBe(true);
+        await expect(validate(0.75, localRule)).resolves.toBe(true);
+        await expect(validate(0.8, localRule)).resolves.toBe(false);
+
+        for (const formula1 of ['6:00 下午', '6:00 PM', '18:00', '0.75']) {
+            const equal = { ...localRule, operator: DataValidationOperator.EQUAL, formula1 };
+            expect(validator.validatorFormula(equal, 'test', 'sheet1').success).toBe(true);
+            await expect(validate(0.75, equal)).resolves.toBe(true);
+        }
+        const invalid = { ...localRule, formula2: '25:00' };
+        expect(validator.validatorFormula(invalid, 'test', 'sheet1')).toMatchObject({
+            success: false,
+            formula2: enUS['sheets-data-validation'].validFail.time,
+        });
+        await expect(validate(0.75, invalid)).resolves.toBe(false);
+    });
+
     it('orders logical results above finite times', async () => {
         for (const value of [true, false]) {
             await expect(validate(value, { operator: DataValidationOperator.GREATER_THAN, formula1: '1' }, CellValueType.BOOLEAN)).resolves.toBe(true);
@@ -119,6 +145,18 @@ describe('Sheet time and blank validation', () => {
         const custom = { type: DataValidationType.CUSTOM, operator: undefined };
         await expect(validate(null, { ...custom, formula1: '=ISBLANK(A1)' })).resolves.toBe(true);
         await expect(validate(null, { ...custom, formula1: '=NOT(ISBLANK(A1))' })).resolves.toBe(false);
+    });
+
+    it.each([0, 1])('rejects a boolean formula stored as %i for a matching date serial', async (value) => {
+        const workbook = bed.sheet as Workbook;
+        const worksheet = workbook.getSheetBySheetId('sheet1')!;
+        const position = { workbook, worksheet, unitId: 'test', subUnitId: 'sheet1', row: 0, col: 0 };
+        const dateRule = { ...rule, type: DataValidationType.DATE, operator: DataValidationOperator.EQUAL, formula1: String(value) };
+        worksheet.getCellMatrix().setValue(0, 0, { f: value ? '=1=1' : '=1=2', v: value, t: CellValueType.BOOLEAN });
+        const complete = vi.fn();
+        bed.get(SheetDataValidationModel).validator(dateRule, position, complete);
+        await vi.waitFor(() => expect(complete).toHaveBeenCalledWith(DataValidationStatus.INVALID, expect.any(Boolean)));
+        await expect(validate(value, dateRule, CellValueType.NUMBER)).resolves.toBe(true);
     });
 
     it('compares negative date serials without parsing the display text as a date', async () => {

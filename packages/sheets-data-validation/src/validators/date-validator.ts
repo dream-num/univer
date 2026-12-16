@@ -89,6 +89,11 @@ export class DateValidator extends BaseSheetValidator {
 
     override async isValidType(info: IValidatorCellInfo, _formula?: IFormulaResult, rule?: IDataValidationRule): Promise<boolean> {
         const { interceptValue, value } = info;
+        // Formula results can encode a logical value as 0 or 1.
+        if (info.t === CellValueType.BOOLEAN) {
+            return false;
+        }
+
         // A date comparison uses serials (including negative ones). A date-only rule
         // still requires a recognizable date rather than an unformatted number.
         if (rule?.operator) {

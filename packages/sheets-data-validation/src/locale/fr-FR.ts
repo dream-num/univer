@@ -111,6 +111,7 @@ const locale: typeof enUS = {
             number: 'Veuillez entrer un nombre ou une formule',
             formula: 'Veuillez entrer une formule',
             date: 'Veuillez entrer une date ou une formule',
+            time: 'Veuillez entrer une heure ou une formule',
             list: 'Veuillez entrer des options',
             listInvalid: 'La source de la liste doit être une liste délimitée ou une référence à une seule ligne ou colonne',
             checkboxEqual: 'Entrez des valeurs différentes pour les contenus des cellules cochées et décochées.',

@@ -111,6 +111,7 @@ const locale: typeof enUS = {
             number: 'Si us plau, introdueix un número o una fórmula',
             formula: 'Si us plau, introdueix una fórmula',
             date: 'Si us plau, introdueix una data o una fórmula',
+            time: 'Si us plau, introdueix una hora o una fórmula',
             list: 'Si us plau, introdueix opcions',
             listInvalid: 'La font de la llista ha de ser una llista delimitada o una referència a una sola fila o columna',
             checkboxEqual: 'Introdueix valors diferents per als continguts de cel·la marcats i desmarcats.',

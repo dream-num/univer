@@ -111,6 +111,7 @@ const locale: typeof enUS = {
             number: 'Vui lòng nhập một số hợp lệ hoặc công thức',
             formula: 'Vui lòng nhập một công thức hợp lệ',
             date: 'Vui lòng nhập một ngày hợp lệ hoặc công thức',
+            time: 'Vui lòng nhập thời gian hoặc công thức hợp lệ',
             list: 'Vui lòng nhập ít nhất một tùy chọn hợp lệ',
             listInvalid: 'Nguồn danh sách phải là một danh sách phân tách hoặc một tham chiếu đến một hàng hoặc cột đơn.',
             checkboxEqual: 'Nhập các giá trị khác nhau cho các ô được chọn và không được chọn.',

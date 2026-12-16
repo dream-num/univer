@@ -84,9 +84,7 @@ export {
     getDocumentReviewKind,
     getDocumentReviewTextRuns,
     getDocumentTrackedChangeIds,
-    getDocumentTrackedChangeLocations,
     getDocumentTrackedChangesById,
-    getFieldCodeReviewDependencies,
     getRemovableInsertionSpans,
     hasDocumentReviewData,
     isFormattingOnInsertedText,
@@ -135,7 +133,6 @@ export {
     getTableProperty,
     getTableResizeGroups,
     isTableFormatProperty,
-    isTableFormatRevision,
     projectRemovedTableCell,
     projectRemovedTableRows,
 } from './docs/data-model/text-x/table-format-revision';

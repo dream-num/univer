@@ -79,9 +79,18 @@ export const ReviewDocumentRevisionCommand: ICommand<IDocumentReviewCommandParam
         if (!params) return false;
         const document = accessor.get(IUniverInstanceService).getUnit<DocumentDataModel>(params.unitId, UniverInstanceType.UNIVER_DOC);
         if (!document) return false;
+        // Local observers can apply a peer edit between the card check and this
+        // handler, or during the nested mutation. Never persist this local counter.
+        const reviewMutationRevision = document.getMutationRevision();
+        if (params.kind === 'decision' && options?.reviewMutationRevision !== undefined &&
+            options.reviewMutationRevision !== reviewMutationRevision) {
+            return false;
+        }
         const { userID, name } = accessor.get(UserManagerService).getCurrentUser();
         const mutation = buildDocumentReviewMutation(document, params, { id: userID, name });
-        const layout = options?.deferReviewLayout && params.kind === 'decision' ? { deferReviewLayout: true } : undefined;
+        const layout = params.kind === 'decision'
+            ? { reviewMutationRevision, deferReviewLayout: options?.deferReviewLayout }
+            : undefined;
         return !mutation || !!accessor.get(ICommandService).syncExecuteCommand(RichTextEditingMutation.id, mutation, layout);
     },
 };

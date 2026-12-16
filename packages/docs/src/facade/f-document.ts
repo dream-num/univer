@@ -36,7 +36,6 @@ import {
     DataStreamTreeTokenType,
     DocumentFlavor,
     generateRandomId,
-    getDocumentNestedInsertionContent,
     getDocumentReviewCardGroups,
     getDocumentReviewedText,
     getDocumentTrackedChangeIds,
@@ -62,6 +61,7 @@ import {
     getDocumentEntityParentPermissionObjectIds,
     getDocumentEntityPermissionObjectId,
     getDocumentReviewCardContent,
+    getDocumentReviewContentIndex,
     getTopLevelSectionBreaks,
     HeaderFooterType,
     InsertDocumentColumnBreakCommand,
@@ -279,11 +279,11 @@ export class FDocument extends FBaseInitialable {
         const changes: FDocumentTrackedChange[] = [];
         for (const segmentId of segmentIds) {
             const body = this.getBody(segmentId);
-            const nested = getDocumentNestedInsertionContent(body);
+            const index = getDocumentReviewContentIndex(body);
             const selected = range && new Set(getDocumentTrackedChangeIds(body, range.startOffset, range.endOffset));
             for (const [revisionId, members] of getDocumentReviewCardGroups(body, this._documentDataModel.getSnapshot().review?.decisions)) {
                 if (selected && !members.some((id) => selected.has(id))) continue;
-                const content = getDocumentReviewCardContent(body, members, nested, this._documentDataModel.getSnapshot());
+                const content = getDocumentReviewCardContent(body, members, index, this._documentDataModel.getSnapshot());
                 targets.push({ revisionId, segmentId, content, ...(members.length > 1 ? { groupRevisionIds: [...members] } : {}) });
                 changes.push(this._trackedChangeHandle(body, segmentId, members, content, seenRevision));
             }
@@ -356,7 +356,7 @@ export class FDocument extends FBaseInitialable {
                 decision,
                 seenRevision,
                 ...(members.length > 1 ? { groupRevisionIds: [...members] } : {}),
-            });
+            }, { reviewMutationRevision: this._documentDataModel.getMutationRevision() });
         };
         return {
             ...displayed,

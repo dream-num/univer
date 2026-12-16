@@ -16,16 +16,19 @@
 
 import type { IRange } from '@univerjs/core';
 import {
+    deserializeRangeWithSheet,
     getFormulaSequenceCharacterAtOffset,
     isFormulaReferenceAddingContext,
     isFormulaReferenceAddingTextContext,
     sequenceNodeType,
+    serializeRange,
 } from '@univerjs/engine-formula';
 import { describe, expect, it, vi } from 'vitest';
 import { FormulaSelectingType } from '../use-formula-selection';
 import {
     createSelectionChangeDuplicateEndGuard,
     createSelectionChangeHandler,
+    getFormulaReferenceTextForSelection,
     getInitialFormulaReferenceSelectionCount,
     getLastFormulaSelection,
     getSelectionsForFormulaRefUpdate,
@@ -80,6 +83,19 @@ function range(row: number, col: number, sheetId = 'sheet1', unitId = 'unit1') {
 }
 
 describe('use-sheet-selection-change regression scenarios', () => {
+    it.each(['$A$1', '$A1', 'A$1', "'A report'!$A$1", '$A$1:$B$2'])('retains untouched reference syntax when another reference changes: %s', (reference) => {
+        const current = deserializeRangeWithSheet(reference).range;
+        const selection = {
+            startRow: current.startRow,
+            endRow: current.endRow,
+            startColumn: current.startColumn,
+            endColumn: current.endColumn,
+        };
+        expect(getFormulaReferenceTextForSelection(reference, current, selection, serializeRange)).toBe(reference);
+        const changed = { ...selection, startRow: selection.startRow + 1, endRow: selection.endRow + 1 };
+        expect(getFormulaReferenceTextForSelection(reference, current, changed, serializeRange)).toBe(serializeRange(changed));
+    });
+
     it('reorders the active selection into the formula reference being edited and keeps ctrl-added ranges separate', () => {
         const selections = [range(0, 0), range(1, 1), range(2, 2)];
 

@@ -94,6 +94,12 @@ export class RefSelectionsRenderService extends BaseSelectionRenderService imple
     protected readonly _workbookSelections: WorkbookSelectionModel;
 
     private _eventDisposables: Nullable<IDisposable>;
+    private _pointerSelectionModifiers?: { additive: boolean; extend: boolean; button: number };
+
+    /** Mouse-only context during selectionMoveStart$, without retaining a DOM event. */
+    getPointerSelectionModifiers() {
+        return this._pointerSelectionModifiers;
+    }
 
     constructor(
         private readonly _context: IRenderContext<Workbook>,
@@ -513,7 +519,15 @@ export class RefSelectionsRenderService extends BaseSelectionRenderService imple
         }
         //#endregion
 
-        this._selectionMoveStart$.next(this.getSelectionDataWithStyle());
+        const isMouse = !('pointerType' in evt) || evt.pointerType === 'mouse';
+        this._pointerSelectionModifiers = isMouse
+            ? { additive: this._isMultiSelectModifier(evt), extend: evt.shiftKey, button: evt.button }
+            : undefined;
+        try {
+            this._selectionMoveStart$.next(this.getSelectionDataWithStyle());
+        } finally {
+            this._pointerSelectionModifiers = undefined;
+        }
         if (expandByShiftKey && activeSelectionControl && isSelectionRangeChanged(rangeBeforePointerDown, activeSelectionControl.model)) {
             this._selectionMoving$.next(this.getSelectionDataWithStyle());
         }

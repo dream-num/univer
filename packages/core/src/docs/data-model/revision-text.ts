@@ -175,13 +175,18 @@ export function getRemovableInsertionSpans(body: IDocumentBody, revision: IDocum
             (start + 2 !== body.dataStream.length && body.dataStream[start + 2] !== DataStreamTreeTokenType.TABLE_CELL_END)) {
             return true;
         }
-        if (!revision.moveId) return false;
-        // Rejecting a whole move also removes its text. The preceding paragraph can then terminate the story.
+        if (!revision.moveId) {
+            return false;
+        }
+        // Only a paragraph outside the rejected move can terminate the remaining text.
+        // Walk the entire contiguous suffix, stopping at any independently inserted text.
         const parts = Object.values(body.revisions ?? {}).flatMap((part) =>
-            part.moveId === revision.moveId && part.kind === 'insert' ? part.spans : []).sort((a, b) => b.end - a.end);
+            part.moveId === revision.moveId && (part.kind === 'insert' || part.kind === 'insertParagraphMark') ? part.spans : []);
         let beginning = start;
-        for (const span of parts) {
-            if (span.end === beginning) beginning = span.start;
+        for (const span of parts.sort((a, b) => b.end - a.end)) {
+            if (span.end === beginning) {
+                beginning = span.start;
+            }
         }
         return beginning > 0 && body.dataStream[beginning - 1] === '\r';
     });

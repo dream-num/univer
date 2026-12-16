@@ -33,13 +33,15 @@ import {
 } from '@univerjs/core';
 import { getDocumentRevisionLayout, setDocumentReviewView } from '@univerjs/engine-render';
 import { UnitAction } from '@univerjs/protocol';
-import { describe, expect, it, onTestFinished } from 'vitest';
+import { describe, expect, it, onTestFinished, vi } from 'vitest';
 import { ReviewDocumentRevisionCommand } from '../../commands/commands/review-document-revision.command';
 import { createDocumentData, createDrawingData, createTestBed } from '../../facade/__tests__/create-test-bed';
 import {
     buildDocumentReviewActions,
     buildSuggestedDocumentEdit,
     DocReviewService,
+    getDocumentReviewCardContent,
+    getDocumentReviewContentIndex,
     getDocumentRevisionContent,
     validateDocumentReviewSubmission,
 } from '../doc-review.service';
@@ -617,6 +619,98 @@ describe.each(['', 'header', 'footer', 'note'])('reviewable formatting in story 
 });
 
 describe('paired moves', () => {
+    it('reads a shared move fragment once per collection and refreshes it after an edit', () => {
+        const author = { name: 'Alice' };
+        const read = vi.fn(() => 'AB');
+        const body: IDocumentBody = {
+            dataStream: 'AB\r\n',
+            revisions: {
+                from: {
+                    kind: 'delete',
+                    author,
+                    moveId: 'p',
+                    at: { offset: 2, bias: 'left' },
+                    fragment: {
+                        get dataStream() {
+                            return read();
+                        },
+                    },
+                },
+                a: { kind: 'insert', author, moveId: 'p', spans: [{ start: 0, end: 1 }] },
+                b: { kind: 'insert', author, moveId: 'p', spans: [{ start: 1, end: 2 }] },
+            },
+        };
+        const index = getDocumentReviewContentIndex(body);
+        const content = getDocumentReviewCardContent(body, ['from'], index);
+        expect(read).toHaveBeenCalled();
+        read.mockClear();
+        for (const key of ['a', 'b']) {
+            expect(getDocumentReviewCardContent(body, [key], index)).toBe(content);
+        }
+        expect(read).not.toHaveBeenCalled();
+        body.textRuns = [{ st: 1, ed: 2, ts: { bl: 1 } }];
+        expect(getDocumentReviewCardContent(body, ['b'], getDocumentReviewContentIndex(body))).not.toBe(content);
+    });
+
+    it.each(['\t', '\v', '\u2028'])('preserves direct formatting around %j in a moved run', async (separator) => {
+        const text = `A${separator}BC`;
+        const bed = createTestBed(createDocumentData('move-break', {
+            dataStream: `left|${text}\r\n`,
+            revisions: {
+                from: { kind: 'delete', author: writer, moveId: 'pair', at: { offset: 0, bias: 'left' }, fragment: { dataStream: text } },
+                to: { kind: 'insert', author: writer, moveId: 'pair', spans: [{ start: 5, end: 9 }] },
+            },
+        }));
+        onTestFinished(() => bed.univer.dispose());
+        const doc = bed.univerAPI.getActiveDocument()!;
+        await doc.getPermission().setPoint(UnitAction.ReviewChanges, true);
+        expect(doc.getTextRange(7, 9).setTextStyle({ bl: 1 })).toBe(true);
+        expect(doc.getTrackedChangeById('to')!.reject()).toBe(true);
+        expect(doc.getBody().dataStream).toBe(`${text}left|\r\n`);
+        expect(doc.getBody().textRuns).toContainEqual(expect.objectContaining({ st: 2, ed: 4, ts: { bl: 1 } }));
+    });
+
+    it('keeps directly typed text in a paragraph from either moved mark, including redo and reopen', async () => {
+        const text = 'ABC\rD\rE\rF\r\n';
+        const source = createTestBed(createDocumentData('move-ending', {
+            dataStream: text,
+            paragraphs: [3, 5, 7, 9].map((startIndex) => ({ startIndex, paragraphId: `p${startIndex}` })),
+            sectionBreaks: [{ startIndex: 10, sectionId: 's' }],
+        }));
+        onTestFinished(() => source.univer.dispose());
+        const moved = { dataStream: text.slice(0, 6), paragraphs: source.doc.getBody()!.paragraphs!.slice(0, 2) };
+        const move = buildSuggestedDocumentEdit(source.doc, '', JSONX.getInstance().editOp([
+            { t: TextXActionType.DELETE, len: 6 },
+            { t: TextXActionType.RETAIN, len: 4 },
+            { t: TextXActionType.INSERT, len: 6, body: moved },
+        ], ['body']), writer, true);
+        source.doc.apply(move.actions);
+        const original = source.univerAPI.getActiveDocument()!;
+        expect(original.insertText(7, 'x', '', 'direct')).toBe(true);
+        const saved = original.save();
+        const marks = Object.entries(saved.body!.revisions!).filter(([, r]) => r.kind === 'insertParagraphMark');
+        expect(marks).toHaveLength(2);
+        const expected = 'ABC\rD\rE\rF\rx\r\n';
+        setDocumentReviewView(source.doc, 'original');
+        expect(getDocumentRevisionLayout(source.doc)?.body.dataStream).toBe(expected);
+        for (const [id] of marks) {
+            const bed = createTestBed(structuredClone(saved));
+            onTestFinished(() => bed.univer.dispose());
+            const doc = bed.univerAPI.getActiveDocument()!;
+            await doc.getPermission().setPoint(UnitAction.ReviewChanges, true);
+            expect(doc.getTrackedChangeById(id)!.reject()).toBe(true);
+            expect(doc.getBody().dataStream).toBe(expected);
+            expect(doc.undo()).toBe(true);
+            expect(doc.getBody().dataStream).toBe(saved.body!.dataStream);
+            expect(doc.redo()).toBe(true);
+            const reopened = createTestBed(doc.save());
+            onTestFinished(() => reopened.univer.dispose());
+            const result = reopened.univerAPI.getActiveDocument()!;
+            expect(result.getBody().dataStream).toBe(expected);
+            expect(result.getParagraphs().map((p) => p.getText())).toEqual(['ABC', 'D', 'E', 'F', 'x']);
+        }
+    });
+
     it.each([0, 1])('returns nested input and its revision to the source when rejecting endpoint %i', (endpoint) => {
         const { bed } = fixture('');
         try {

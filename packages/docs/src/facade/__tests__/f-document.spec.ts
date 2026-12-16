@@ -38,12 +38,7 @@ import { UnitAction } from '@univerjs/protocol';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { FDocument } from '../f-document';
 import { InsertTextCommand } from '../../commands/commands/core-editing.command';
-import {
-    DocReviewService,
-    getDocumentReviewCardContent,
-    getDocumentReviewContentIndex,
-    getDocumentRevisionContent,
-} from '../../services/doc-review.service';
+import { DocReviewService, getDocumentRevisionContent } from '../../services/doc-review.service';
 import { DocSelectionManagerService } from '../../services/doc-selection-manager.service';
 import { createDocumentData, createDrawingData, createSimpleDocument, createTestBed } from './create-test-bed';
 
@@ -1085,10 +1080,10 @@ describe('FDocument review and resource lifecycle', () => {
         expect(doc.save().notes?.[noteId].body.dataStream).toBe('XNEW\r\n');
     });
 
-    it.each(['a', 'mark', 'moved', 'end'])('returns formatted text with its original paragraph when rejecting %s', async (id) => {
+    function createMovedParagraph() {
         const author = { name: 'Alice' };
         const at = { offset: 0, bias: 'left' } as const;
-        const bed = createTestBed(createDocumentData('move-paragraph', {
+        return createTestBed(createDocumentData('move-paragraph', {
             dataStream: 'B\rC\rA\r\n',
             paragraphs: [{ paragraphId: 'b', startIndex: 1 }, { paragraphId: 'c', startIndex: 3 }, { paragraphId: 'm', startIndex: 5 }],
             revisions: {
@@ -1105,47 +1100,50 @@ describe('FDocument review and resource lifecycle', () => {
                 a: { kind: 'delete', author, moveId: 'p', at, order: 0, fragment: { dataStream: 'A' } },
             },
         }));
+    }
+
+    it.each(['accept', 'reject'] as const)('keeps proposed run and paragraph styles reviewable after returning a move: %s', async (decision) => {
+        const bed = createMovedParagraph();
+        univer = bed.univer;
+        const doc = bed.univerAPI.getActiveDocument()!;
+        await doc.getPermission().setPoint(UnitAction.SuggestChanges, true);
+        await doc.getPermission().setPoint(UnitAction.ReviewChanges, true);
+        doc.setWriteMode('suggest');
+        expect(doc.getTextRange(4, 5).setTextStyle({ bl: 1 })).toBe(true);
+        expect(doc.findParagraphByText('A')!.setStyle({ horizontalAlign: 2 })).toBe(true);
+        doc.setWriteMode('direct');
+        const formats = Object.entries(doc.getBody().revisions!).filter(([, rev]) => rev.kind === 'format');
+        expect(formats).toHaveLength(2);
+        expect(doc.getTrackedChangeById('end')!.reject()).toBe(true);
+        expect(doc.getAllTrackedChanges()).toHaveLength(2);
+        for (const [id] of formats) {
+            expect(doc.getTrackedChangeById(id)![decision]()).toBe(true);
+        }
+        const body = doc.getBody();
+        expect(body.paragraphs?.[0].paragraphId).toBe('a');
+        expect(body.paragraphs?.[0].paragraphStyle?.horizontalAlign === 2).toBe(decision === 'accept');
+        expect(!!body.textRuns?.some((run) => run.st === 0 && run.ed === 1 && run.ts?.bl)).toBe(decision === 'accept');
+    });
+
+    it.each(['a', 'mark', 'moved', 'end'])('returns formatted text with its original paragraph when rejecting %s', async (id) => {
+        const bed = createMovedParagraph();
         univer = bed.univer;
         const doc = bed.univerAPI.getActiveDocument()!;
         await doc.getPermission().setPoint(UnitAction.ReviewChanges, true);
         expect(doc.getTextRange(4, 5).setTextStyle({ bl: 1 })).toBe(true);
+        const before = doc.getTrackedChangeById(id)!;
+        const style = { horizontalAlign: 2, spaceAbove: { v: 18 } };
+        expect(doc.findParagraphByText('A')!.setStyle(style)).toBe(true);
+        expect(() => before.reject()).toThrow('Refresh');
         expect(doc.getTrackedChangeById(id)!.reject()).toBe(true);
         expect(doc.getBody().dataStream).toBe('A\rB\rC\r\n');
         expect(doc.getBody().textRuns).toContainEqual(expect.objectContaining({ st: 0, ed: 1, ts: { bl: 1 } }));
         expect(doc.getBody().paragraphs?.map((p) => p.paragraphId)).toEqual(['a', 'b', 'c']);
-    });
-
-    it('reads a shared move fragment once per collection and refreshes it after an edit', () => {
-        const author = { name: 'Alice' };
-        const read = vi.fn(() => 'AB');
-        const body: IDocumentBody = {
-            dataStream: 'AB\r\n',
-            revisions: {
-                from: {
-                    kind: 'delete',
-                    author,
-                    moveId: 'p',
-                    at: { offset: 2, bias: 'left' },
-                    fragment: {
-                        get dataStream() {
-                            return read();
-                        },
-                    },
-                },
-                a: { kind: 'insert', author, moveId: 'p', spans: [{ start: 0, end: 1 }] },
-                b: { kind: 'insert', author, moveId: 'p', spans: [{ start: 1, end: 2 }] },
-            },
-        };
-        const index = getDocumentReviewContentIndex(body);
-        const content = getDocumentReviewCardContent(body, ['from'], index);
-        expect(read).toHaveBeenCalled();
-        read.mockClear();
-        for (const key of ['a', 'b']) {
-            expect(getDocumentReviewCardContent(body, [key], index)).toBe(content);
-        }
-        expect(read).not.toHaveBeenCalled();
-        body.textRuns = [{ st: 1, ed: 2, ts: { bl: 1 } }];
-        expect(getDocumentReviewCardContent(body, ['b'], getDocumentReviewContentIndex(body))).not.toBe(content);
+        expect(doc.getBody().paragraphs?.[0].paragraphStyle).toMatchObject(style);
+        expect(doc.undo()).toBe(true);
+        expect(doc.getBody().paragraphs?.[2].paragraphStyle).toMatchObject(style);
+        expect(doc.redo()).toBe(true);
+        expect(doc.getBody().paragraphs?.[0]).toMatchObject({ paragraphId: 'a', paragraphStyle: style });
     });
 
     it.each([

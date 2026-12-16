@@ -207,6 +207,8 @@ export interface IOpsiImpor {
     alasan: string;
     /** Workbook password, only for an encrypted .xlsm. Never stored. */
     sandi?: string;
+    /** Password of an encrypted file the user opens or imports (`sandi_berkas`). Memory only, for this one request. */
+    sandiBerkas?: string;
     /** Id of the active master this import replaces. */
     gantikan?: number;
     kunciJenis?: string;

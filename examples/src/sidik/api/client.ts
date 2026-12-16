@@ -213,6 +213,10 @@ export interface IStudioClient {
     berkasTerbuka: (workbookId: number, sandi: string) => Promise<Uint8Array>;
     hitung: (workbookId: number, edit: IEditSel[], waktuAcuan?: string | null) => Promise<IHasilHitung>;
     impor: (opsi: IOpsiImpor) => Promise<IRingkasanImpor>;
+    /** `POST /studio/kunci-master-excel {sandi}`: 200 unlocks the Master Excel menu. 422 `sandi_salah`, 429 too many tries. The sandi is never kept. */
+    bukaKunciMasterExcel: (sandi: string) => Promise<void>;
+    /** `POST /studio/excel/buka-terkunci` (multipart `berkas`, `sandi_berkas`): the decrypted .xlsx bytes. 422 `sandi_berkas_wajib` / `sandi_berkas_salah`. */
+    bukaBerkasTerkunci: (berkas: Blob, namaBerkas: string, sandiBerkas: string) => Promise<Uint8Array>;
     /** `GET /studio/ringkasan`: the Beranda counts in one call (older servers answer 404). */
     ringkasan: () => Promise<IRingkasanStudio>;
     /** `GET /studio/parameter-metode`: every method parameter of the registry with all its decisions. */
@@ -2928,10 +2932,25 @@ export function createStudioClient(opts: IStudioClientOptions): IStudioClient {
             };
         },
 
+        async bukaKunciMasterExcel(sandi) {
+            await kirimJson('POST', '/studio/kunci-master-excel', { json: { sandi } });
+        },
+
+        async bukaBerkasTerkunci(berkas, namaBerkas, sandiBerkas) {
+            const form = new FormData();
+            form.append('berkas', berkas, namaBerkas);
+            form.append('sandi_berkas', sandiBerkas);
+            const res = await kirim('POST', '/studio/excel/buka-terkunci', { form, biner: true });
+            return new Uint8Array(await res.arrayBuffer());
+        },
+
         async impor(opsi) {
             const form = new FormData();
             form.append('berkas', opsi.berkas, opsi.namaBerkas);
             form.append('alasan', opsi.alasan);
+            if (opsi.sandiBerkas !== undefined && opsi.sandiBerkas !== '') {
+                form.append('sandi_berkas', opsi.sandiBerkas);
+            }
             if (opsi.sandi !== undefined && opsi.sandi !== '') {
                 form.append('sandi', opsi.sandi);
             }

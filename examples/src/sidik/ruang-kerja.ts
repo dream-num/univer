@@ -24,7 +24,7 @@ import type { HasilImpor } from '@sidik/xlsx-import';
 import type { IWorkbookData, Univer } from '@univerjs/core';
 import type { FUniver } from '@univerjs/core/facade';
 import type { IPreset } from '@univerjs/presets';
-import { imporFile, tambalXlsx } from '@sidik/xlsx-import';
+import { imporBytes, imporFile, tambalXlsx } from '@sidik/xlsx-import';
 import { DOCS_NORMAL_EDITOR_UNIT_ID_KEY, ICommandService, IContextService, LocaleType } from '@univerjs/core';
 import { CalculationMode, UniverSheetsCorePreset } from '@univerjs/preset-sheets-core';
 import { UniverSheetsFindReplacePreset } from '@univerjs/preset-sheets-find-replace';
@@ -66,13 +66,15 @@ import { createBeranda } from './ui/beranda';
 import { createCangkang } from './ui/cangkang';
 import { createDaftarWorkbook } from './ui/daftar-workbook';
 import { bukaDialogIsian } from './ui/dialog-isian';
+import { denganSandiBerkas, mintaSandiBerkas } from './ui/dialog-sandi-berkas';
 import { createDialogSesi } from './ui/dialog-sesi';
 import { createFitur } from './ui/fitur';
 import { createFormulir } from './ui/formulir';
-import { createLembarKerjaAlat } from './ui/lembar-kerja-alat';
+import { createGerbangMaster } from './ui/gerbang-master';
 import { createImpor, JUDUL_IMPOR } from './ui/impor';
 import { createKelola } from './ui/kelola';
 import { createLembarHitung } from './ui/lembar-hitung';
+import { createLembarKerjaAlat } from './ui/lembar-kerja-alat';
 import { catatanBerkas, createPanggung } from './ui/panggung';
 import { createPengajuanAkun } from './ui/pengajuan-akun';
 import { createPengaturan } from './ui/pengaturan';
@@ -251,6 +253,15 @@ export function createRuangKerja(opsi: IRuangKerjaOpsi): IRuangKerja {
         onJadikanUtama: (workbook) => jadikanUtama(workbook),
         onCobaLagi: () => void controller.muatUlang(),
     });
+    const gerbangMaster = createGerbangMaster({
+        client: () => controller.client,
+        onTerbuka: () => {
+            if (bagianAktif === 'workbookAlat') {
+                tampilkanHalaman(daftar, cariBagian('workbookAlat').label);
+            }
+        },
+        onGalat: (error) => controller.tanganiKedaluwarsa(error),
+    });
     const riwayat = createRiwayat({
         ambil: async (id) => {
             try {
@@ -356,7 +367,7 @@ export function createRuangKerja(opsi: IRuangKerjaOpsi): IRuangKerja {
         onSimpan: () => simpanVersiBaru(),
         onBukaProteksi: () => jalankanDiam(() => bukaProteksiAktif()),
     });
-    const semuaHalaman: IHalaman[] = [beranda, daftar, riwayat, impor, kelola, pengguna, akunMenunggu, pengajuanAkun, standarAlat, fitur, ujiAlur, sesiSertifikat, formulir, lembarKerjaAlat, rumus, pengesahan, lembarHitung, pengaturan];
+    const semuaHalaman: IHalaman[] = [beranda, daftar, gerbangMaster, riwayat, impor, kelola, pengguna, akunMenunggu, pengajuanAkun, standarAlat, fitur, ujiAlur, sesiSertifikat, formulir, lembarKerjaAlat, rumus, pengesahan, lembarHitung, pengaturan];
 
     // Another device may have changed the data while this tab was in the background: refetch the read-mostly screens
     // when the tab regains focus, and poll the data-heavy ones. Grids and edit forms are left alone (a refetch would
@@ -371,12 +382,24 @@ export function createRuangKerja(opsi: IRuangKerjaOpsi): IRuangKerja {
         bolehPoll: () => halamanTampil() && SEGAR_POLL.includes(bagianAktif),
         segarkan: () => {
             switch (bagianAktif) {
-                case 'kelolaPengguna': pengguna.aktif(); break;
-                case 'akunMenunggu': akunMenunggu.aktif(); break;
-                case 'pengajuanAkun': pengajuanAkun.aktif(); break;
-                case 'sesiSertifikat': sesiSertifikat.aktif(); break;
-                case 'pengesahan': pengesahan.aktif(); break;
-                case 'workbookAlat': void controller.muatUlang(); break;
+                case 'kelolaPengguna':
+                    pengguna.aktif();
+                    break;
+                case 'akunMenunggu':
+                    akunMenunggu.aktif();
+                    break;
+                case 'pengajuanAkun':
+                    pengajuanAkun.aktif();
+                    break;
+                case 'sesiSertifikat':
+                    sesiSertifikat.aktif();
+                    break;
+                case 'pengesahan':
+                    pengesahan.aktif();
+                    break;
+                case 'workbookAlat':
+                    void controller.muatUlang();
+                    break;
                 default: beranda.aktif();
             }
         },
@@ -493,7 +516,12 @@ export function createRuangKerja(opsi: IRuangKerjaOpsi): IRuangKerja {
                 pengaturan.aktif();
                 break;
             case 'workbookAlat':
-                tampilkanHalaman(daftar, cariBagian(kunci).label);
+                if (gerbangMaster.perluSandi()) {
+                    tampilkanHalaman(gerbangMaster, cariBagian(kunci).label);
+                    gerbangMaster.siapkan();
+                } else {
+                    tampilkanHalaman(daftar, cariBagian(kunci).label);
+                }
                 break;
             case 'impor':
                 tampilkanHalaman(impor, JUDUL_IMPOR);
@@ -611,7 +639,7 @@ export function createRuangKerja(opsi: IRuangKerjaOpsi): IRuangKerja {
             pengantar: ringkasPerubahan(perubahan),
             daftar: teksDaftarPerubahan(perubahan).split('\n'),
             fields: [{ nama: 'alasan', label: 'Alasan', jenis: 'teks', wajib: true }],
-            labelKirim: 'Simpan',
+            labelKirim: 'Save',
             kirim: async (nilai) => {
                 const alasan = nilai.alasan ?? '';
                 const salah = galatAlasan(alasan);
@@ -623,7 +651,7 @@ export function createRuangKerja(opsi: IRuangKerjaOpsi): IRuangKerja {
                     if (tambal.status !== 'ok') {
                         return { pesan: 'Gagal simpan: struktur berubah.' };
                     }
-                    const hasil = await controller.client.impor(susunOpsiImpor({ namaBerkas, bytes: tambal.bytes, serverId, alasan, sandi }));
+                    const hasil = await denganSandiBerkas(cangkang.el, namaBerkas, (sandiBerkas) => controller.client.impor({ ...susunOpsiImpor({ namaBerkas, bytes: tambal.bytes, serverId, alasan, sandi }), sandiBerkas }), (e) => controller.tanganiKedaluwarsa(e));
                     // A same-content upload answers `sudah_ada`: nothing new was stored.
                     if (hasil.status === 'sudah_ada') {
                         return { pesan: 'Tidak ada perubahan.' };
@@ -665,7 +693,7 @@ export function createRuangKerja(opsi: IRuangKerjaOpsi): IRuangKerja {
                 ...(xlsm ? [{ nama: 'sandi', label: 'Sandi (jika ada)', jenis: 'sandi' as const }] : []),
                 { nama: 'alasan', label: 'Alasan', jenis: 'teks', wajib: true },
             ],
-            labelKirim: 'Simpan',
+            labelKirim: 'Save',
             kirim: async (nilai) => {
                 const kunci = nilai.kunci ?? '';
                 const sandi = nilai.sandi ?? '';
@@ -684,7 +712,7 @@ export function createRuangKerja(opsi: IRuangKerjaOpsi): IRuangKerja {
                 }
                 try {
                     const bytes = new Uint8Array(await berkas.arrayBuffer());
-                    const hasil = await controller.client.impor(susunOpsiImporBaru({ namaBerkas: berkas.name, bytes, alasan, kunciJenis: kunci, sandi }));
+                    const hasil = await denganSandiBerkas(cangkang.el, berkas.name, (sandiBerkas) => controller.client.impor({ ...susunOpsiImporBaru({ namaBerkas: berkas.name, bytes, alasan, kunciJenis: kunci, sandi }), sandiBerkas }), (e) => controller.tanganiKedaluwarsa(e));
                     void controller.muatUlang().catch(() => undefined);
                     pesanSementara(hasil.status === 'sudah_ada' ? 'Berkas ini sudah ada di server.' : TEKS_IMPOR_BARU_BERHASIL);
                     return undefined;
@@ -713,6 +741,21 @@ export function createRuangKerja(opsi: IRuangKerjaOpsi): IRuangKerja {
         });
     }
     const lepasPenjaga = daftarkanPenjagaPerubahan(adaPerubahanBelumDisimpan);
+
+    // Master Excel asks for its password again after 15 minutes without a click or a key inside the menu.
+    const catatAktivitasMaster = (): void => {
+        if (bagianAktif === 'workbookAlat') {
+            gerbangMaster.catatAktivitas();
+        }
+    };
+    document.addEventListener('pointerdown', catatAktivitasMaster, true);
+    document.addEventListener('keydown', catatAktivitasMaster, true);
+    const timerGerbang = setInterval(() => {
+        if (!disposed && bagianAktif === 'workbookAlat' && gerbangMaster.perluSandi() && !cangkang.el.querySelector('.sidik-gerbang')) {
+            tampilkanHalaman(gerbangMaster, cariBagian('workbookAlat').label);
+            gerbangMaster.siapkan();
+        }
+    }, 30_000);
 
     function cariEntri(key: string | undefined): IEntriStudio | undefined {
         return key === undefined ? undefined : entries.find((entri) => entri.key === key);
@@ -1006,6 +1049,24 @@ export function createRuangKerja(opsi: IRuangKerjaOpsi): IRuangKerja {
         jalankanDiam(() => tambahBerkasLokal(berkas));
     }
 
+    /** Opens a local file; an encrypted one goes through the password dialog and the server decrypts it (nothing is stored). */
+    async function imporSatuTerbuka(file: File): Promise<HasilImpor> {
+        const hasil = await imporSatu(file);
+        if (hasil.status !== 'ditolak' || hasil.jenis !== 'terenkripsi') {
+            return hasil;
+        }
+        const terbuka = await mintaSandiBerkas(
+            cangkang.el,
+            file.name,
+            async (sandi) => {
+                const bytes = await controller.client.bukaBerkasTerkunci(file, file.name, sandi);
+                return imporBytes({ nama: file.name, bytes });
+            },
+            (e) => controller.tanganiKedaluwarsa(e)
+        );
+        return terbuka?.nilai ?? hasil;
+    }
+
     async function tambahBerkasLokal(berkas: File[]): Promise<void> {
         let pertamaDitambah: IEntriStudio | undefined;
         let pertamaBisaDibuka: IEntriStudio | undefined;
@@ -1013,7 +1074,7 @@ export function createRuangKerja(opsi: IRuangKerjaOpsi): IRuangKerja {
         tampil('panggung');
         for (const [index, file] of berkas.entries()) {
             panggung.setStatus(`Mengimpor ${index + 1} dari ${berkas.length}: ${file.name}`);
-            const result = await imporSatu(file);
+            const result = await imporSatuTerbuka(file);
             if (disposed) {
                 return;
             }
@@ -1138,6 +1199,9 @@ export function createRuangKerja(opsi: IRuangKerjaOpsi): IRuangKerja {
             disposed = true;
             lepasPenjaga();
             lepasFokus.dispose();
+            clearInterval(timerGerbang);
+            document.removeEventListener('pointerdown', catatAktivitasMaster, true);
+            document.removeEventListener('keydown', catatAktivitasMaster, true);
             if (timerPesan !== undefined) {
                 clearTimeout(timerPesan);
             }

@@ -81,6 +81,9 @@ export function hasilGalatImporBaru(error: unknown, kunciDiketik: boolean, sandi
         if (error.status === 413) {
             return { pesan: 'Gagal impor: berkas terlalu besar.' };
         }
+        if (error.kode === 'sandi_berkas_wajib' || error.kode === 'sandi_berkas_salah') {
+            return { pesan: 'This file needs its password.' };
+        }
         if (error.kode === 'sandi_diperlukan' || error.kode === 'sandi_workbook_salah') {
             return { galat: { sandi: error.kode === 'sandi_diperlukan' ? 'Berkas bersandi. Isi sandi.' : 'Sandi salah.' } };
         }

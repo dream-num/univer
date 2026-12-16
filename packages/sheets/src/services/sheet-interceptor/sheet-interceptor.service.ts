@@ -97,6 +97,13 @@ interface ISheetRowFilteredInterceptor extends IInterceptor<boolean, ISheetRowLo
      * @internal
      */
     mayFilterRows?(unitId: string, subUnitId: string): boolean;
+    /**
+     * Set to `true` only when each row's filtered state depends solely on that row (or on
+     * filter state that explicitly invalidates the worksheet visibility cache), never on
+     * another row's visibility or height.
+     * @internal
+     */
+    rowIndependent?: boolean;
 }
 
 export const BEFORE_CELL_EDIT = createInterceptorKey<ICellDataForSheetInterceptor, ISheetLocationForEditor>('BEFORE_CELL_EDIT');
@@ -120,6 +127,7 @@ export class SheetInterceptorService extends Disposable {
 
     private _composedInterceptorByKey: Map<string, ReturnType<IComposeInterceptors<any, any>>> = new Map();
     private _composedInterceptorVersion = 0;
+    private _rowFilteredVersion = 0;
 
     readonly writeCellInterceptor = new InterceptorManager({
         BEFORE_CELL_EDIT,
@@ -405,9 +413,16 @@ export class SheetInterceptorService extends Disposable {
                 this._invalidateComposedInterceptors();
             }));
         } else {
+            const isRowFiltered = key === INTERCEPTOR_POINT.ROW_FILTERED as unknown as string;
+            if (isRowFiltered) {
+                this._rowFilteredVersion += 1;
+            }
             this._interceptorsByName.set(key, sortedInterceptors);
             return this.disposeWithMe(toDisposable(() => {
                 remove(this._interceptorsByName.get(key)!, interceptor);
+                if (isRowFiltered) {
+                    this._rowFilteredVersion += 1;
+                }
                 this._invalidateComposedInterceptors();
             }));
         }
@@ -460,6 +475,30 @@ export class SheetInterceptorService extends Disposable {
         }
 
         return cache.interceptor;
+    }
+
+    /**
+     * Monotonic counter incremented whenever a `ROW_FILTERED` handler is registered or disposed.
+     * @internal
+     */
+    getRowFilteredVersion(): number {
+        return this._rowFilteredVersion;
+    }
+
+    /**
+     * Whether every registered `ROW_FILTERED` handler guarantees that mutating a row's
+     * visibility or height cannot change the filtered status of any other row.
+     * Returns `undefined` when no `ROW_FILTERED` handlers are registered here so callers
+     * can still check `sheet.mayFilterRows()` for a direct view-model interceptor.
+     * @internal
+     */
+    areRowFiltersIndependent(): boolean | undefined {
+        const key = INTERCEPTOR_POINT.ROW_FILTERED as unknown as string;
+        const interceptors = this._interceptorsByName.get(key) as ISheetRowFilteredInterceptor[] | undefined;
+        if (!interceptors?.length) {
+            return undefined;
+        }
+        return interceptors.every((interceptor) => interceptor.rowIndependent === true);
     }
 
     /**

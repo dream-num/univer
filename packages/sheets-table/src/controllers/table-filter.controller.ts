@@ -47,7 +47,7 @@ export class TableFilterController extends Disposable {
     private _registerFormulaRowFiltered(): void {
         this.disposeWithMe(this._sheetRowFilteredService.register((unitId, subUnitId, row) => {
             return this._getTableFilteredOutRows(unitId, subUnitId).has(row);
-        }));
+        }, { rowIndependent: true }));
     }
 
     initTableHiddenRowIntercept() {
@@ -55,6 +55,7 @@ export class TableFilterController extends Disposable {
             // Priority must be higher than sheet filtering, because filtering has no next, and those below filtering will not trigger interceptor
             priority: 100,
             mayFilterRows: (unitId, subUnitId) => this._getTableFilteredOutRows(unitId, subUnitId).size > 0,
+            rowIndependent: true,
             handler: (filtered, rowLocation, next) => {
                 if (filtered) {
                     return true;

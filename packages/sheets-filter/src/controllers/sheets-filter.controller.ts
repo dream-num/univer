@@ -118,14 +118,8 @@ export class SheetsFilterController extends Disposable {
 
     private _initZebraCrossingCacheListener() {
         this.disposeWithMe(
-            this._sheetsFilterService.activeFilterModel$.subscribe((filterModel) => {
-                if (!filterModel) return;
-
-                this.disposeWithMe(
-                    filterModel.filteredOutRows$.subscribe(() => {
-                        this._zebraCrossingCacheController.updateZebraCrossingCache(filterModel.unitId, filterModel.subUnitId);
-                    })
-                );
+            this._sheetsFilterService.filterRowsChanged$.subscribe(({ unitId, subUnitId }) => {
+                this._zebraCrossingCacheController.updateZebraCrossingCache(unitId, subUnitId);
             })
         );
     }
@@ -1014,6 +1008,7 @@ export class SheetsFilterController extends Disposable {
                 const filterModel = this._sheetsFilterService.getFilterModel(unitId, subUnitId);
                 return filterModel?.hasFilteredOutRows() ?? false;
             },
+            rowIndependent: true,
             handler: (filtered, rowLocation) => {
                 if (filtered) return true;
                 return this._sheetsFilterService.getFilterModel(

@@ -55,6 +55,8 @@ export class FilterModel extends Disposable {
 
     private _filterColumnByIndex = new Map<number, FilterColumn>();
 
+    // Only column calculations use this working set. Style and visibility reads during
+    // a color filter must see the previous result until the new result is published.
     private _alreadyFilteredOutRows = EMPTY();
 
     private _range: Nullable<IRange>;
@@ -87,9 +89,7 @@ export class FilterModel extends Disposable {
                 .map(([_, filterColumn]) => filterColumn.serialize()),
         };
 
-        if (this._alreadyFilteredOutRows) {
-            result.cachedFilteredOut = Array.from(this._alreadyFilteredOutRows).sort();
-        }
+        result.cachedFilteredOut = Array.from(this.filteredOutRows).sort();
 
         return result;
     }
@@ -140,7 +140,7 @@ export class FilterModel extends Disposable {
     }
 
     isRowFiltered(row: number): boolean {
-        return this._alreadyFilteredOutRows.has(row);
+        return this.filteredOutRows.has(row);
     }
 
     /**
@@ -148,7 +148,7 @@ export class FilterModel extends Disposable {
      * filter chain when this worksheet hides nothing.
      */
     hasFilteredOutRows(): boolean {
-        return this._alreadyFilteredOutRows.size > 0;
+        return this.filteredOutRows.size > 0;
     }
 
     getRange(): IRange {

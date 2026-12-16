@@ -50,6 +50,7 @@ export const IKON = {
     sinyal: '<circle cx="12" cy="12" r="2"/><path d="M8 8a5.7 5.7 0 0 0 0 8M16 8a5.7 5.7 0 0 1 0 8M5 5a10 10 0 0 0 0 14M19 5a10 10 0 0 1 0 14"/>',
     cari: '<circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/>',
     panahKanan: '<path d="m9 6 6 6-6 6"/>',
+    panahKiri: '<path d="m15 6-6 6 6 6"/>',
     panahBawah: '<path d="m6 9 6 6 6-6"/>',
     riwayat: '<path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5M12 7v5l3 2"/>',
     kembali: '<path d="M19 12H5M11 6l-6 6 6 6"/>',

@@ -26,19 +26,18 @@ export interface IImporOpsi {
     onJenisBaru?: (berkas: File) => void;
 }
 
-export const JUDUL_IMPOR = 'Impor Excel';
-export const PENGANTAR_IMPOR
-    = 'Seret satu atau beberapa berkas .xlsx ke sini. Setiap berkas dibuka di Workbook alat, dan rumusnya terlihat di bilah rumus.';
-export const TEKS_JENIS_BARU = 'Jenis baru ke server';
-export const CATATAN_JENIS_BARU = 'Alat yang belum ada: pilih master .xlsx/.xlsm, beri nama jenis, lalu simpan ke server.';
-export const CATATAN_SANDI = 'Berkas terenkripsi tidak dibuka; Studio tidak meminta atau membaca sandi.';
+export const JUDUL_IMPOR = 'Import Excel';
+export const PENGANTAR_IMPOR = 'Seret file .xlsx ke sini.';
+export const TEKS_JENIS_BARU = 'Jenis baru';
+export const CATATAN_JENIS_BARU = 'Master .xlsx/.xlsm untuk alat yang belum ada.';
+export const CATATAN_SANDI = 'Locked files ask for their password.';
 
 /** The Impor section: a drop zone and a button to choose Excel files. The files open in Workbook Alat. */
 export function createImpor(opsi: IImporOpsi): IHalaman {
-    const akar = el('div');
+    const akar = el('div', 'sidik-impor');
     const zona = el('section', 'sidik-zona');
     const pilih = buatPemilihBerkas(opsi.onBerkas);
-    const tombol = button('Pilih berkas Excel', 'sidik-tombol');
+    const tombol = button('Upload Excel', 'sidik-tombol');
     tombol.addEventListener('click', pilih.buka);
 
     const jenisBaru = buatPemilihBerkas((berkas) => {
@@ -57,9 +56,7 @@ export function createImpor(opsi: IImporOpsi): IHalaman {
         el('h2', 'sidik-judul-besar', JUDUL_IMPOR),
         el('p', undefined, PENGANTAR_IMPOR),
         tombol,
-        el('p', 'sidik-kecil sidik-redup', CATATAN_SANDI),
         tombolBaru,
-        el('p', 'sidik-kecil sidik-redup', CATATAN_JENIS_BARU),
         pilih.input,
         jenisBaru.input
     );

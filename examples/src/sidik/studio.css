@@ -3307,3 +3307,516 @@ button.sidik-baris:disabled {
         grid-template-columns: 1fr;
     }
 }
+
+/* ======================================================================
+   Design system v2. One control height, one radius, one focus ring, one spacing scale.
+   Weak (:where) rules for plain inputs so a screen rule may still tune them; selects are
+   restyled for real (no native arrow). Univer's own inputs ([class*='univer']) are never touched.
+   ====================================================================== */
+
+.sidik-app {
+    --h-kontrol: 36px;
+    --radius: 6px;
+    --ruang-1: 4px;
+    --ruang-2: 8px;
+    --ruang-3: 12px;
+    --ruang-4: 16px;
+    --ruang-5: 24px;
+    --cincin: 0 0 0 3px color-mix(in srgb, var(--primer) 22%, transparent);
+    --lebar-isi: 1280px;
+}
+
+.sidik-app[data-tema='gelap'] {
+    --cincin: 0 0 0 3px color-mix(in srgb, var(--aksen) 30%, transparent);
+}
+
+/* ---------- Inputs, selects, textareas ---------- */
+
+:where(.sidik-app)
+    :where(
+        input:not([type='checkbox'], [type='radio'], [type='file'], [type='range'], [type='color'], [type='hidden']),
+        textarea
+    ):where(:not([class*='univer'], [class*='univer'] *)) {
+    min-width: 0;
+    height: var(--h-kontrol);
+    padding: 0 12px;
+    border: 1px solid var(--garis-kuat);
+    border-radius: var(--radius);
+    color: var(--teks);
+    background-color: var(--permukaan);
+    font: inherit;
+    font-size: 13px;
+    transition:
+        border-color 0.12s,
+        box-shadow 0.12s;
+}
+
+:where(.sidik-app) :where(textarea):where(:not([class*='univer'], [class*='univer'] *)) {
+    height: auto;
+    min-height: 76px;
+    padding: 8px 12px;
+    line-height: 1.45;
+    resize: vertical;
+}
+
+.sidik-app select:not([class*='univer'], [class*='univer'] *) {
+    height: var(--h-kontrol);
+    min-width: 0;
+    padding: 0 32px 0 12px;
+    border: 1px solid var(--garis-kuat);
+    border-radius: var(--radius);
+    color: var(--teks);
+    background-color: var(--permukaan);
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%238a94a6' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+    background-position: right 12px center;
+    background-repeat: no-repeat;
+    font: inherit;
+    font-size: 13px;
+    appearance: none;
+    cursor: pointer;
+    text-overflow: ellipsis;
+    transition:
+        border-color 0.12s,
+        box-shadow 0.12s;
+}
+
+.sidik-app select:not([class*='univer'], [class*='univer'] *):disabled {
+    cursor: default;
+}
+
+:where(.sidik-app) :where(input, select, textarea):where(:not([class*='univer'], [class*='univer'] *))::placeholder {
+    color: var(--teks-redup);
+}
+
+:where(.sidik-app) :where(input, select, textarea):where(:not([class*='univer'], [class*='univer'] *)):disabled {
+    opacity: 0.6;
+}
+
+.sidik-app
+    :is(
+        input:not([type='checkbox'], [type='radio'], [type='file'], [type='range'], [type='color']),
+        select,
+        textarea
+    ):not([class*='univer'], [class*='univer'] *):focus {
+    border-color: var(--primer);
+    box-shadow: var(--cincin);
+    outline: none;
+}
+
+.sidik-app :is(input[type='checkbox'], input[type='radio']):not([class*='univer'], [class*='univer'] *) {
+    width: 16px;
+    height: 16px;
+    accent-color: var(--primer);
+}
+
+.sidik-app :is(input[type='search']):not([class*='univer'])::-webkit-search-cancel-button {
+    cursor: pointer;
+}
+
+/* The two "plain" classes some screens already put on a control. */
+.sidik-app .sidik-input {
+    width: 100%;
+}
+
+.sidik-app td .sidik-input,
+.sidik-app td select {
+    height: 32px;
+}
+
+/* ---------- Buttons ---------- */
+
+.sidik-tombol,
+.sidik-tombol-garis,
+.sidik-tombol-teks {
+    border-radius: var(--radius);
+    transition:
+        background-color 0.12s,
+        border-color 0.12s,
+        filter 0.12s;
+}
+
+.sidik-tombol-garis {
+    border-color: var(--garis-kuat);
+    color: var(--teks);
+    background: var(--permukaan);
+}
+
+.sidik-tombol-garis:hover:not(:disabled) {
+    background: var(--permukaan-rendah);
+}
+
+.sidik-tombol-bahaya {
+    color: #fff;
+    background: var(--gagal);
+}
+
+.sidik-tombol-garis-bahaya {
+    border-color: color-mix(in srgb, var(--gagal) 55%, transparent);
+    color: var(--gagal);
+}
+
+.sidik-app .sidik-kecil-tombol {
+    height: 32px;
+    padding: 0 12px;
+    font-size: 12.5px;
+}
+
+.sidik-app td .sidik-kecil-tombol,
+.sidik-app .sidik-tabel-aksi-isi .sidik-kecil-tombol {
+    height: 30px;
+}
+
+/* In a bar every button and control has the same height. */
+.sidik-app
+    :is(.sidik-bar, .sidik-bar-saring, .sidik-kelola-kepala, .sidik-bar-aksi, .sidik-daftar-kepala)
+    .sidik-kecil-tombol {
+    height: var(--h-kontrol);
+    padding: 0 14px;
+    font-size: 13px;
+}
+
+/* ---------- Page: centered column, one header ---------- */
+
+.sidik-halaman {
+    padding: var(--ruang-5) clamp(16px, 3vw, 32px);
+}
+
+.sidik-halaman > * {
+    width: 100%;
+    max-width: var(--lebar-isi);
+    margin-inline: auto;
+}
+
+.sidik-kelola {
+    gap: var(--ruang-4);
+}
+
+.sidik-bar,
+.sidik-bar-saring,
+.sidik-kelola-kepala,
+.sidik-bar-aksi {
+    display: flex;
+    min-width: 0;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--ruang-2) var(--ruang-3);
+}
+
+.sidik-kelola-kepala > :is(.sidik-judul-kecil, .sidik-judul-besar):first-child {
+    font-size: 16px;
+    font-weight: 600;
+}
+
+.sidik-kelola-kepala > .sidik-data-status {
+    margin-inline-start: auto;
+}
+
+.sidik-kelola-kepala > .sidik-data-status + .sidik-tombol-garis,
+.sidik-kelola-kepala > .sidik-data-status + .sidik-kecil-tombol {
+    margin-inline-start: 0;
+}
+
+.sidik-bar-aksi {
+    justify-content: flex-start;
+    gap: var(--ruang-2);
+}
+
+.sidik-bar-aksi .sidik-pemisah {
+    width: 1px;
+    height: 20px;
+    background: var(--garis);
+}
+
+/* One filter bar: search takes the free width, filters share the rest, same height everywhere. */
+.sidik-bar-saring {
+    display: grid;
+    grid-template-columns: minmax(220px, 1.8fr) repeat(3, minmax(140px, 1fr)) auto;
+    gap: var(--ruang-3);
+    align-items: center;
+}
+
+.sidik-bar-saring > * {
+    min-width: 0;
+}
+
+.sidik-bar-saring .sidik-cari,
+.sidik-bar-saring .sidik-kelola-saring,
+.sidik-bar-saring .sidik-kelola-saring :is(input, select) {
+    width: 100%;
+}
+
+.sidik-bar-saring .sidik-cari input {
+    height: var(--h-kontrol);
+}
+
+.sidik-bar-saring .sidik-cari svg {
+    top: 9px;
+}
+
+.sidik-bar-saring .sidik-kelola-saring {
+    display: block;
+}
+
+@media (max-width: 1100px) {
+    .sidik-bar-saring {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+}
+
+.sidik-cari input {
+    height: var(--h-kontrol);
+    border-radius: var(--radius);
+}
+
+.sidik-cari svg {
+    top: 9px;
+}
+
+/* Short hint lines: one line, centered with the page, never a wall of text. */
+.sidik-pengantar {
+    max-width: 720px;
+    color: var(--teks-redup);
+    font-size: 12.5px;
+}
+
+.sidik-daftar-kepala .sidik-pengantar {
+    max-width: none;
+}
+
+/* ---------- Form rows: label above, one grid ---------- */
+
+.sidik-form {
+    gap: var(--ruang-4);
+}
+
+.sidik-isian {
+    gap: 6px;
+}
+
+.sidik-isian label {
+    color: var(--teks2);
+    font-size: 12px;
+    font-weight: 600;
+}
+
+.sidik-isian :is(input, select, textarea) {
+    width: 100%;
+}
+
+.sidik-isian-bantuan,
+.sidik-isian small {
+    color: var(--teks-redup);
+    font-size: 11.5px;
+}
+
+/* ---------- Badges, chips ---------- */
+
+.sidik-badge {
+    padding: 3px 10px;
+    border-radius: 999px;
+    font-size: 11.5px;
+    font-weight: 600;
+    letter-spacing: 0;
+}
+
+.sidik-chip-baris {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--ruang-2);
+}
+
+.sidik-chip {
+    display: inline-flex;
+    height: 30px;
+    align-items: center;
+    padding: 0 14px;
+    border: 1px solid var(--garis);
+    border-radius: 999px;
+    color: var(--teks2);
+    background: var(--permukaan);
+    cursor: pointer;
+    font: inherit;
+    font-size: 12.5px;
+    font-weight: 500;
+    white-space: nowrap;
+    transition:
+        background-color 0.12s,
+        border-color 0.12s,
+        color 0.12s;
+}
+
+.sidik-chip:hover {
+    background: var(--permukaan-rendah);
+}
+
+.sidik-chip[aria-selected='true'] {
+    border-color: var(--primer);
+    color: var(--di-atas-primer);
+    background: var(--primer);
+}
+
+/* ---------- Tables: sticky header, comfortable rows ---------- */
+
+.sidik-tabel-bungkus {
+    max-height: calc(100vh - 260px);
+    overflow: auto;
+    border-radius: 8px;
+}
+
+.sidik-tabel th {
+    position: sticky;
+    top: 0;
+    z-index: 2;
+    padding: 11px 14px;
+    background: var(--permukaan-rendah);
+    box-shadow: 0 1px 0 var(--garis);
+}
+
+.sidik-tabel td {
+    padding: 11px 14px;
+}
+
+.sidik-tabel tbody tr {
+    min-height: 44px;
+}
+
+.sidik-tabel th.sidik-tabel-aksi {
+    z-index: 3;
+}
+
+/* ---------- Cards, empty states ---------- */
+
+.sidik-kartu {
+    border-radius: 8px;
+}
+
+.sidik-kosong {
+    margin-inline: auto;
+}
+
+.sidik-kosong p {
+    max-width: 420px;
+}
+
+/* ---------- Dialogs ---------- */
+
+.sidik-dialog-isian,
+.sidik-dialog-konfirmasi {
+    border-radius: 10px;
+}
+
+/* ---------- Master Excel password gate ---------- */
+
+.sidik-gerbang {
+    display: flex;
+    min-height: 100%;
+    align-items: center;
+    justify-content: center;
+}
+
+.sidik-gerbang-kartu {
+    display: flex;
+    width: 100%;
+    max-width: 360px;
+    flex-direction: column;
+    align-items: stretch;
+    gap: var(--ruang-3);
+    padding: 28px;
+    border: 1px solid var(--garis);
+    border-radius: 12px;
+    background: var(--permukaan);
+    box-shadow: 0 8px 28px rgb(15 26 46 / 8%);
+    text-align: center;
+}
+
+.sidik-gerbang-ikon {
+    display: inline-flex;
+    width: 44px;
+    height: 44px;
+    align-items: center;
+    justify-content: center;
+    align-self: center;
+    border-radius: 50%;
+    color: var(--primer);
+    background: var(--permukaan-rendah);
+}
+
+.sidik-gerbang-galat {
+    color: var(--gagal);
+    font-size: 12.5px;
+}
+
+.sidik-gerbang-kartu .sidik-tombol {
+    width: 100%;
+}
+
+/* ---------- Import Excel: one card, centered on both axes ---------- */
+
+.sidik-impor {
+    display: flex;
+    min-height: 100%;
+    align-items: center;
+    justify-content: center;
+}
+
+.sidik-impor .sidik-zona {
+    width: 100%;
+    max-width: 520px;
+    padding: 40px 32px;
+    border-radius: 12px;
+}
+
+.sidik-zona .sidik-tombol,
+.sidik-zona .sidik-tombol-garis {
+    min-width: 200px;
+}
+
+.sidik-zona-aksi {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: var(--ruang-2);
+}
+
+/* ---------- Peta foto kamera: one toolbar, chips in one row, compact table ---------- */
+
+.sidik-bar-editor {
+    flex-wrap: nowrap;
+}
+
+.sidik-bar-editor .sidik-bar-judul {
+    min-width: 0;
+    flex: 1;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.sidik-bar-editor .sidik-pilih-versi {
+    width: 220px;
+    flex: none;
+}
+
+.sidik-formulir .sidik-bar-aksi {
+    padding: var(--ruang-3);
+    border: 1px solid var(--garis);
+    border-radius: 8px;
+    background: var(--permukaan);
+}
+
+.sidik-formulir .sidik-tabel th,
+.sidik-formulir .sidik-tabel td {
+    padding: 6px 10px;
+}
+
+.sidik-formulir .sidik-tabel td :is(input, select) {
+    width: 100%;
+    min-width: 90px;
+    height: 30px;
+    font-size: 12.5px;
+}
+
+.sidik-formulir .sidik-tabel-bungkus {
+    max-height: calc(100vh - 380px);
+}

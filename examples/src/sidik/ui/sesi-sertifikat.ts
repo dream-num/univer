@@ -49,7 +49,6 @@ export interface ISesiSertifikat extends IHalaman {
 }
 
 export const JEDA_CARI_SESI_MS = 300;
-const PENGANTAR = 'Sesi kalibrasi dan sertifikatnya. Koreksi angka, setujui, tarik, batalkan, atau ganti nomor dari sini. Server memakai aturan yang sama dengan aplikasi lab dan mencatat siapa, kapan, dan alasannya.';
 
 function simpanPdfBawaan(blob: Blob, nama: string): void {
     const url = URL.createObjectURL(blob);
@@ -67,8 +66,9 @@ function kotak(teks: string): HTMLElement {
 }
 
 function buatSaring(label: string, semua: string, pilihan: ReadonlyArray<{ nilai: string; label: string }>): { label: HTMLElement; pilih: HTMLSelectElement } {
-    const bungkus = el('label', 'sidik-kelola-saring sidik-kecil sidik-teks2', `${label} `);
+    const bungkus = el('label', 'sidik-kelola-saring');
     const pilih = el('select');
+    pilih.setAttribute('aria-label', label);
     pilih.append(...[{ nilai: '', label: semua }, ...pilihan].map((p) => {
         const o = el('option', undefined, p.label);
         o.value = p.nilai;
@@ -90,10 +90,10 @@ function buatCariPilih(
     cariServer: (q: string) => Promise<ReadonlyArray<{ id: number; teks: string }>>
 ): { label: HTMLElement; pasang: (onPilih: (id: string) => void) => void } {
     nomorDaftarCari += 1;
-    const bungkus = el('label', 'sidik-kelola-saring sidik-kecil sidik-teks2', `${label} `);
+    const bungkus = el('label', 'sidik-kelola-saring');
     const input = el('input');
     input.type = 'search';
-    input.placeholder = petunjuk;
+    input.placeholder = label;
     input.autocomplete = 'off';
     input.setAttribute('aria-label', `${label}: ${petunjuk}`);
     const daftar = el('datalist');
@@ -163,25 +163,24 @@ export function createSesiSertifikat(opsi: ISesiSertifikatOpsi): ISesiSertifikat
     let timerCari: ReturnType<typeof setTimeout> | undefined;
 
     // ---------- list ----------
-    const kepala = el('div', 'sidik-kelola-kepala');
+    const kepala = el('div', 'sidik-bar-saring');
     const inputCari = el('input');
     inputCari.type = 'search';
-    inputCari.placeholder = 'Cari nomor sesi, order, alat, atau pelanggan';
+    inputCari.placeholder = 'Search session, order, instrument or customer';
     inputCari.setAttribute('aria-label', inputCari.placeholder);
     inputCari.autocomplete = 'off';
     const wadahCari = el('div', 'sidik-cari');
     wadahCari.append(icon(IKON.cari, 18), inputCari);
 
-    const saringStatus = buatSaring('Status', 'Semua status', STATUS_SESI);
+    const saringStatus = buatSaring('Status', 'All status', STATUS_SESI);
     const saringAlat = buatCariPilih('Alat', 'Cari nama atau nomor seri', async (q) => (await opsi.client.alat({ search: q, per_page: 10 })).data.map((a) => ({ id: a.id, teks: `${a.nama_alat} (${a.serial_number})` })));
     const saringPelanggan = buatCariPilih('Pelanggan', 'Cari nama pelanggan', async (q) => (await opsi.client.pelanggan({ search: q, per_page: 10 })).data.map((p) => ({ id: p.id, teks: p.nama })));
     const teksStatus = el('span', 'sidik-data-status sidik-kecil sidik-teks2');
     teksStatus.setAttribute('role', 'status');
-    const muatUlang = button('Muat ulang', 'sidik-tombol-garis sidik-kecil-tombol');
+    const muatUlang = button('Refresh', 'sidik-tombol-garis');
     muatUlang.prepend(icon(IKON.muatUlang, 16));
-    kepala.append(el('div', 'sidik-judul-kecil', 'Sesi & sertifikat'), saringStatus.label, saringAlat.label, saringPelanggan.label, wadahCari, teksStatus, muatUlang);
+    kepala.append(wadahCari, saringStatus.label, saringAlat.label, saringPelanggan.label, muatUlang);
 
-    const pengantar = el('p', 'sidik-pengantar', PENGANTAR);
     const spanduk = el('div', 'sidik-spanduk-galat sidik-kelola-spanduk');
     spanduk.hidden = true;
     const teksSpanduk = el('span', 'sidik-kelola-spanduk-teks');
@@ -192,7 +191,7 @@ export function createSesiSertifikat(opsi: ISesiSertifikatOpsi): ISesiSertifikat
     const ringkasan = el('span', 'sidik-kecil sidik-teks2');
     const berikut = button('Berikutnya', 'sidik-tombol-garis sidik-kecil-tombol');
     halamanBar.append(sebelum, ringkasan, berikut);
-    daftarEl.append(kepala, pengantar, spanduk, badan, halamanBar);
+    daftarEl.append(kepala, teksStatus, spanduk, badan, halamanBar);
 
     function setSpanduk(teks: string | undefined): void {
         spanduk.hidden = teks === undefined || teks === '';
@@ -506,7 +505,7 @@ export function createSesiSertifikat(opsi: ISesiSertifikatOpsi): ISesiSertifikat
     async function setujuiDialog(sesi: ISesiDetail): Promise<void> {
         const ok = await dialog.isian(detailEl, {
             judul: `Setujui ${sesi.nomor_sesi}`,
-            pengantar: 'Nomor sertifikat diketik di sini. Server memeriksa nomor order, nomor sertifikat unik, pemisahan wewenang, dan hasil hitung ulang.',
+            pengantar: 'Ketik nomor sertifikat.',
             labelKirim: 'Setujui dan terbitkan',
             fields: [
                 { nama: 'nomor_sertifikat', label: 'No. Sertifikat', jenis: 'teks', wajib: true },
@@ -641,8 +640,8 @@ export function createSesiSertifikat(opsi: ISesiSertifikatOpsi): ISesiSertifikat
                 ];
                 const ok = await dialog.isian(detailEl, {
                     judul: 'Edit sertifikat',
-                    pengantar: 'Perbaiki salah ketik langsung di sini. Simpan membuat PDF baru (nomor berakhiran -R); yang lama tetap tersimpan sebagai riwayat dan perubahannya tercatat. Aplikasi pelanggan langsung menampilkan yang baru.',
-                    labelKirim: 'Simpan',
+                    pengantar: 'Simpan membuat PDF baru (nomor -R); yang lama tetap tersimpan.',
+                    labelKirim: 'Save',
                     fields: bidang.map(([nama, label, nilai]): IField => ({ nama, label, jenis: 'teks', nilai })),
                     kirim: async (nilai) => {
                         const isian: IsianEditSertifikat = {};

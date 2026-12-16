@@ -98,7 +98,7 @@ export function createFormulir(opsi: IFormulirOpsi): IFormulir {
     const kepala = el('div', 'sidik-kelola-kepala');
     const status = el('span', 'sidik-data-status sidik-kecil sidik-teks2');
     status.setAttribute('role', 'status');
-    const muatUlang = button('Muat ulang', 'sidik-tombol-garis sidik-kecil-tombol');
+    const muatUlang = button('Refresh', 'sidik-tombol-garis sidik-kecil-tombol');
     muatUlang.prepend(icon(IKON.muatUlang, 16));
     kepala.append(el('div', 'sidik-judul-kecil', JUDUL_LAYAR_FORMULIR), status, muatUlang);
 
@@ -307,7 +307,7 @@ export function createFormulir(opsi: IFormulirOpsi): IFormulir {
             return;
         }
         if (aksi === 'hapus') {
-            const ya = await dialog.tanya(akar, { judul: 'Hapus baris?', teks: `Baris ${indeks + 1} dihapus dari draf ini. Versi yang sudah aktif tidak berubah.`, labelYa: 'Hapus', labelBatal: 'Batal', bahaya: true });
+            const ya = await dialog.tanya(akar, { judul: 'Hapus baris?', teks: `Baris ${indeks + 1} dihapus dari draf ini. Versi yang sudah aktif tidak berubah.`, labelYa: 'Hapus', labelBatal: 'Cancel', bahaya: true });
             if (!ya || disposed) {
                 return;
             }
@@ -442,10 +442,11 @@ export function createFormulir(opsi: IFormulirOpsi): IFormulir {
     function gambarEditor(): HTMLElement {
         const kolom = el('div');
         const v = versi;
-        const kepalaEditor = el('div', 'sidik-kelola-kepala');
-        const kembali = button('Kembali', 'sidik-tombol-garis sidik-kecil-tombol');
+        const kepalaEditor = el('div', 'sidik-bar sidik-bar-editor');
+        const kembali = button('Back', 'sidik-tombol-garis sidik-kecil-tombol');
+        kembali.prepend(icon(IKON.panahKiri, 16));
         kembali.addEventListener('click', () => void tutupEditor());
-        const pilih = el('select', 'sidik-input sidik-kecil');
+        const pilih = el('select', 'sidik-pilih-versi');
         pilih.setAttribute('aria-label', 'Versi formulir');
         for (const x of detail?.versi ?? []) {
             const o = el('option', undefined, labelVersi(x));
@@ -456,7 +457,7 @@ export function createFormulir(opsi: IFormulirOpsi): IFormulir {
             pilih.value = String(v.id);
         }
         pilih.addEventListener('change', () => void bukaVersi(Number(pilih.value)));
-        kepalaEditor.append(kembali, el('div', 'sidik-judul-kecil', dasarBuka ?? ''), pilih);
+        kepalaEditor.append(kembali, el('div', 'sidik-judul-besar sidik-bar-judul', dasarBuka ?? ''), pilih);
         if (v !== undefined) {
             const st = labelStatusVersi(v.status);
             kepalaEditor.append(badge(st.label, st.nada));
@@ -464,13 +465,16 @@ export function createFormulir(opsi: IFormulirOpsi): IFormulir {
         kolom.append(kepalaEditor);
 
         if (detail !== undefined && !detail.sudah_disemai) {
-            kolom.append(el('p', 'sidik-kecil sidik-teks2', 'Formulir ini masih dibaca dari berkas repo. "Buat draf" menyalinnya ke Studio.'));
+            kolom.append(el('p', 'sidik-kecil sidik-teks2', 'Dari file repo. Buat draf untuk menyalinnya ke Studio.'));
         }
 
         const adaDraf = detail?.versi.some((x) => x.status === 'draf' || x.status === 'diajukan') ?? false;
         const aksi = aksiTersedia(v?.status ?? 'aktif', adaDraf);
-        const barisAksi = el('div', 'sidik-kelola-kepala');
+        const barisAksi = el('div', 'sidik-bar-aksi');
         const tombol = (label: string, kunci: string, fn: () => void, gaya = 'sidik-tombol-garis sidik-kecil-tombol'): void => {
+            if (kunci === 'revisiBaru' && barisAksi.childElementCount > 0) {
+                barisAksi.append(el('span', 'sidik-pemisah'));
+            }
             const b = button(label, gaya);
             b.dataset.aksi = kunci;
             b.disabled = sibuk;
@@ -494,11 +498,11 @@ export function createFormulir(opsi: IFormulirOpsi): IFormulir {
             tombol(draf ? 'Buang draf' : 'Tolak', 'tolak', () => void aksiAlasan(draf ? 'Buang draf ini?' : 'Tolak versi ini?', 'Lanjut', (a) => opsi.client.tolakFormulir(v.id, a), true));
         }
         if (v !== undefined && aksi.includes('tarik')) {
-            tombol('Tarik', 'tarik', () => void aksiAlasan('Tarik versi ini?', 'Tarik', (a) => opsi.client.tarikFormulir(v.id, a), true, 'Formulir berhenti dilayani dari Studio (berkas repo jadi cadangan bila ada). Pindai yang sudah berstempel tetap terbaca.'));
+            tombol('Tarik', 'tarik', () => void aksiAlasan('Tarik versi ini?', 'Tarik', (a) => opsi.client.tarikFormulir(v.id, a), true, 'Formulir tidak dilayani lagi dari Studio.'));
         }
         tombol('Revisi kertas baru', 'revisiBaru', () => void revisiBaru());
         if (v !== undefined) {
-            tombol('Riwayat', 'riwayat', () => void muatRiwayat());
+            tombol('History', 'riwayat', () => void muatRiwayat());
             tombol('Periksa', 'periksa', () => void periksa());
         }
         kolom.append(barisAksi);
@@ -522,18 +526,18 @@ export function createFormulir(opsi: IFormulirOpsi): IFormulir {
             });
             kolom.append(alasan);
         } else {
-            kolom.append(el('p', 'sidik-kecil sidik-teks2', 'Versi ini dikunci. Hanya draf yang bisa diubah; "Buat draf" untuk revisi baru.'));
+            kolom.append(el('p', 'sidik-kecil sidik-teks2', 'Versi dikunci. Buat draf untuk mengubah.'));
         }
         const sim = gambarSimulasi();
         if (sim !== undefined) {
             kolom.append(sim);
         }
 
-        const tabs = el('div', 'sidik-tab-daftar');
+        const tabs = el('div', 'sidik-chip-baris sidik-tab-daftar');
         tabs.setAttribute('role', 'tablist');
         const semuaTab = [...TABEL_FORMULIR.map((t) => ({ kunci: t.kunci, label: t.label })), { kunci: 'info', label: 'Info' }];
         for (const t of semuaTab) {
-            const b = button(t.label, 'sidik-tab');
+            const b = button(t.label, 'sidik-chip');
             b.setAttribute('role', 'tab');
             b.setAttribute('aria-selected', String(tab === t.kunci));
             b.addEventListener('click', () => {
@@ -547,7 +551,7 @@ export function createFormulir(opsi: IFormulirOpsi): IFormulir {
 
         if (riwayat !== undefined) {
             const r = el('section', 'sidik-kartu');
-            r.append(el('strong', undefined, 'Riwayat'));
+            r.append(el('strong', undefined, 'History'));
             const ul = el('ul', 'sidik-kecil');
             for (const l of riwayat.log) {
                 const arah = l.dari !== null || l.ke !== null ? ` (${l.dari ?? '-'} → ${l.ke ?? '-'})` : '';
@@ -708,7 +712,7 @@ export function createFormulir(opsi: IFormulirOpsi): IFormulir {
         let hasil: IVersiFormulir | undefined;
         const ok = await dialog.isian(akar, {
             judul: 'Buat draf',
-            pengantar: 'Draf disalin dari versi yang dibaca sekarang. Ubah titiknya di tabel, lalu simulasi dan aktifkan.',
+            pengantar: 'Draf disalin dari versi yang berlaku.',
             labelKirim: 'Buat draf',
             fields: [{ nama: 'alasan', label: 'Alasan', jenis: 'teks', wajib: true, bantuan: 'Mis. "Revisi kertas, kolom X3 bergeser".' }],
             kirim: async (nilai) => {
@@ -739,7 +743,7 @@ export function createFormulir(opsi: IFormulirOpsi): IFormulir {
         let hasil: IVersiFormulir | undefined;
         const ok = await dialog.isian(akar, {
             judul: 'Revisi kertas baru',
-            pengantar: 'Membuat formulir baru dengan kode dokumen baru, disalin dari formulir ini. Formulir lama tetap terbaca; kamera cocok ke keduanya lewat kode di kaki kertas.',
+            pengantar: 'Formulir baru disalin dari formulir ini.',
             labelKirim: 'Buat revisi',
             fields: [
                 { nama: 'kode_dokumen', label: 'Kode dokumen baru', jenis: 'teks', wajib: true, bantuan: 'Mis. SIDIK-FM-CAL-0509_Rev.5' },
@@ -798,7 +802,7 @@ export function createFormulir(opsi: IFormulirOpsi): IFormulir {
         const wajib = v.simulasi.wajib_diakui;
         const ok = await dialog.isian(akar, {
             judul: 'Aktifkan versi ini',
-            pengantar: 'Berlaku untuk pembacaan baru. Pindai dan sesi yang sudah berstempel tetap membaca versinya. Tanggal di depan = terjadwal.',
+            pengantar: 'Berlaku untuk pembacaan baru.',
             daftar: barisRingkasanSimulasi(v.simulasi.ringkasan),
             labelKirim: 'Aktifkan',
             fields: [

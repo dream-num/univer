@@ -867,6 +867,7 @@ function bodyForRejectedMove(body: IDocumentBody, ids: readonly string[]): IDocu
         const source = revisions[from];
         const target = revisions[to];
         if (source.kind === 'deleteParagraphMark' && target.kind === 'insertParagraphMark') {
+            updated[from] = restoreMovedParagraph(body, source, target, peers);
             continue;
         }
         if (source.kind !== 'delete' || target.kind !== 'insert') {
@@ -881,8 +882,60 @@ function bodyForRejectedMove(body: IDocumentBody, ids: readonly string[]): IDocu
     return { ...body, revisions: updated };
 }
 
+function restoreMovedParagraph(
+    body: IDocumentBody,
+    source: IDocumentDeleteRevision,
+    target: IDocumentInsertRevision,
+    peers: readonly string[]
+): IDocumentDeleteRevision {
+    const original = source.fragment.paragraphs?.[0];
+    if (!original || target.spans.length !== 1 || source.sourceSpans?.length || source.sourceFormats?.length) {
+        return source;
+    }
+    const [{ start, end }] = target.spans;
+    if (end !== start + 1 || body.dataStream[start] !== '\r') {
+        return source;
+    }
+    const current = body.paragraphs?.find((p) => p.startIndex === start);
+    if (!current) {
+        return source;
+    }
+    // Keep the live style and numbering, but restore the identity referenced at the source.
+    const paragraph = { ...current, startIndex: original.startIndex, paragraphId: original.paragraphId };
+    const fragment = { ...source.fragment, paragraphs: [paragraph] };
+    return restoreMoveFormats(body, peers, source, fragment, start, 'paragraph');
+}
+
+// A format proposed after the move remains a separate decision. Reuse the
+// deletion's relative ownership spans so TextX reanchors it on restoration.
+function restoreMoveFormats(
+    body: IDocumentBody,
+    peers: readonly string[],
+    source: IDocumentDeleteRevision,
+    fragment: IDocumentBody,
+    offset: number,
+    target: 'paragraph' | 'textRun'
+): IDocumentDeleteRevision {
+    const sourceFormats: NonNullable<IDocumentDeleteRevision['sourceFormats']> = [];
+    for (const revisionId of peers) {
+        const peer = body.revisions![revisionId];
+        if (peer.kind !== 'format' || peer.target !== target) {
+            continue;
+        }
+        for (const span of peer.spans) {
+            const start = Math.max(0, span.start - offset);
+            const end = Math.min(fragment.dataStream.length, span.end - offset);
+            if (start < end) {
+                sourceFormats.push({ revisionId, start, end });
+            }
+        }
+    }
+    return { ...source, fragment, ...(sourceFormats.length && { sourceFormats }) };
+}
+
 function isPlainMoveText(part: IDocumentBody): boolean {
-    return !/[\u0000-\u001F]/u.test(part.dataStream) &&
+    // Tabs and inline breaks carry text runs. Story, paragraph and object tokens have separate restoration rules.
+    return !/[\u0000-\u0008\u000A\u000D-\u001F]/u.test(part.dataStream) &&
         Object.entries(part).every(([key, v]) => key === 'dataStream' || key === 'textRuns' || v == null || (Array.isArray(v) && !v.length));
 }
 
@@ -905,12 +958,15 @@ function restoreMovedText(
     const live = getBodySliceForTextXAction(body, start, end, false);
     const useLive = isPlainMoveText(source.fragment) && isPlainMoveText(live) && !peers.some((id) => {
         const other = body.revisions![id];
+        if (other.kind === 'format' && other.target === 'textRun') {
+            return false;
+        }
         return spans.some((span) => 'at' in other
             ? span.start < other.at.offset && other.at.offset < span.end
             : other.spans.some((s) => s.start < span.end && s.end > span.start));
     });
     if (spans.length === 1) {
-        return useLive ? { source: { ...source, fragment: live }, target } : undefined;
+        return useLive ? { source: restoreMoveFormats(body, peers, source, live, start, 'textRun'), target } : undefined;
     }
     const movedText = spans.map((s) => body.dataStream.slice(s.start, s.end)).join('');
     if (movedText !== source.fragment.dataStream) {
@@ -921,13 +977,13 @@ function restoreMovedText(
         return;
     }
     const { edits, sourceSpans, sourceFormats } = gaps;
-    const fragment = useLive ? live : TextX.apply(Tools.deepClone(source.fragment), edits);
+    const restored = useLive
+        ? restoreMoveFormats(body, peers, source, live, start, 'textRun')
+        : { ...source, fragment: TextX.apply(Tools.deepClone(source.fragment), edits), ...(sourceFormats.length && { sourceFormats }) };
     return {
         source: {
-            ...source,
-            fragment,
+            ...restored,
             ...(sourceSpans.length && { sourceSpans }),
-            ...(sourceFormats.length && { sourceFormats }),
         },
         target: { ...target, spans: [{ start, end }] },
     };

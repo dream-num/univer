@@ -29,14 +29,15 @@ export function openDocReviewPanel(
     sidebar: ISidebarService,
     title = 'docs-ui.review.panel',
     width = 360,
-    autoFocus?: boolean
+    autoFocus?: boolean,
+    initialUnitId?: string
 ): void {
     if (sidebar.visible && sidebar.options.children?.label === DOC_REVIEW_PANEL) return;
     sidebar.open({
         autoFocus,
         id: DOC_REVIEW_PANEL,
         header: { title },
-        children: { label: DOC_REVIEW_PANEL },
+        children: { label: DOC_REVIEW_PANEL, value: initialUnitId },
         width,
     });
 }
@@ -51,12 +52,17 @@ export interface IDocReviewReplyEditorProps {
     onCancel: () => void;
 }
 
-export interface IDocReviewListProps {
+interface IDocReviewHostProps {
+    /** Seed the panel while an embedded editor is current. Subsequent document switches take precedence. */
+    initialDocument?: DocumentDataModel;
+}
+
+export interface IDocReviewListProps extends IDocReviewHostProps {
     document?: DocumentDataModel;
     comments?: IDocReviewComments;
 }
 
-export interface IDocReviewCommentsPanelProps {
+export interface IDocReviewCommentsPanelProps extends IDocReviewHostProps {
     RevisionList?: ComponentType<IDocReviewListProps>;
 }
 

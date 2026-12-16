@@ -105,13 +105,13 @@ function RevisionReplyEditor({ unitId, revisionId, draft, replyTo, onChange, onS
     );
 }
 
-export const DocThreadCommentPanel = ({ RevisionList }: IDocReviewCommentsPanelProps) => {
+export const DocThreadCommentPanel = ({ RevisionList, initialDocument }: IDocReviewCommentsPanelProps) => {
     const univerInstanceService = useDependency(IUniverInstanceService);
     const injector = useDependency(Injector);
     const localeService = useDependency(LocaleService);
     useObservable(localeService.currentLocale$);
     const doc$ = useMemo(() => univerInstanceService.getCurrentTypeOfUnit$<DocumentDataModel>(UniverInstanceType.UNIVER_DOC).pipe(filter((doc) => !!doc && !isInternalEditorID(doc.getUnitId()))), [univerInstanceService]);
-    const doc = useObservable(doc$);
+    const doc = useObservable(doc$, initialDocument);
     const draftService = useDependency(ThreadCommentDraftService);
     const drawingDraft = useObservable(draftService.draft$, draftService.draft);
     const subUnitId$ = useMemo(

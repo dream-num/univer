@@ -14,15 +14,23 @@
  * limitations under the License.
  */
 
+import type { DocumentDataModel } from '@univerjs/core';
 import type { ComponentType } from 'react';
+import { isInternalEditorID, IUniverInstanceService, UniverInstanceType } from '@univerjs/core';
 import { ComponentManager, useDependency } from '@univerjs/ui';
 import type { IDocReviewCommentsPanelProps, IDocReviewListProps } from '../commands/operations/doc-review.operation';
 import { DOC_REVIEW_COMMENTS, DOC_REVIEW_LIST } from '../commands/operations/doc-review.operation';
 
-export function DocReviewSidebar() {
+export function DocReviewSidebar({ value }: { value?: string }) {
+    const units = useDependency(IUniverInstanceService);
+    const initialDocument = value && !isInternalEditorID(value)
+        ? units.getUnit<DocumentDataModel>(value, UniverInstanceType.UNIVER_DOC) ?? undefined
+        : undefined;
     const components = useDependency(ComponentManager);
     const Comments: ComponentType<IDocReviewCommentsPanelProps> | undefined = components.get(DOC_REVIEW_COMMENTS);
     const RevisionList: ComponentType<IDocReviewListProps> | undefined = components.get(DOC_REVIEW_LIST);
-    if (Comments) return <Comments RevisionList={RevisionList} />;
-    return RevisionList ? <RevisionList /> : null;
+    if (Comments) {
+        return <Comments RevisionList={RevisionList} initialDocument={initialDocument} />;
+    }
+    return RevisionList ? <RevisionList initialDocument={initialDocument} /> : null;
 }

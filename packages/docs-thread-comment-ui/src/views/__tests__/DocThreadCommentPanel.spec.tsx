@@ -15,16 +15,21 @@
  */
 
 import type { Injector, Univer } from '@univerjs/core';
+import type { IDocReviewCommentsPanelProps } from '@univerjs/docs-ui';
 import type { Root } from 'react-dom/client';
 import {
+    createInternalEditorID,
     CustomDecorationType,
     getRichTextEditPath,
+    IUniverInstanceService,
     JSONX,
     LocaleService,
     LocaleType,
     SliceBodyType,
     TextXActionType,
+    UniverInstanceType,
 } from '@univerjs/core';
+import { DocReviewService } from '@univerjs/docs';
 import { DEFAULT_DOC_SUBUNIT_ID } from '@univerjs/docs-thread-comment';
 import threadCommentZhCN from '@univerjs/thread-comment-ui/locale/zh-CN';
 import { RediContext } from '@univerjs/ui';
@@ -42,7 +47,7 @@ import { DocThreadCommentPanel, getDocCommentPanelSubUnitId } from '../DocThread
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
-function renderPanel(injector: Injector) {
+function renderPanel(injector: Injector, props?: IDocReviewCommentsPanelProps) {
     const container = document.createElement('div');
     document.body.appendChild(container);
     const root = createRoot(container);
@@ -50,7 +55,7 @@ function renderPanel(injector: Injector) {
     act(() => {
         root.render(
             <RediContext.Provider value={{ injector }}>
-                <DocThreadCommentPanel />
+                <DocThreadCommentPanel {...props} />
             </RediContext.Provider>
         );
     });
@@ -86,6 +91,39 @@ describe('DocThreadCommentPanel', () => {
         root = undefined;
         container = undefined;
         univer = undefined;
+    });
+
+    it('opens on the host while editing a shape and follows the next document', () => {
+        const bed = createDocCommentTestBed(createDocData(['host-thread']));
+        univer = bed.univer;
+        bed.injector.add([DocReviewService]);
+        const units = bed.get(IUniverInstanceService);
+        const editorId = createInternalEditorID('SHAPE_TEXT');
+        univer.createUnit(UniverInstanceType.UNIVER_DOC, { ...createDocData([]), id: editorId });
+        units.setCurrentUnitForType(editorId);
+        bed.threadCommentModel.addComment(DOC_ID, DEFAULT_DOC_SUBUNIT_ID, createThread('host-thread', 'Host feedback'));
+
+        const rendered = renderPanel(bed.injector, {
+            initialDocument: bed.doc,
+            RevisionList: ({ document, comments }) => (
+                <div>
+                    {document?.getUnitId()}
+                    {comments?.items.map((item) => <div key={item.key}>{item.content}</div>)}
+                </div>
+            ),
+        });
+        root = rendered.root;
+        container = rendered.container;
+        expect(container.textContent).toContain(DOC_ID);
+        expect(container.textContent).toContain('Host feedback');
+        expect(units.getCurrentUnitOfType(UniverInstanceType.UNIVER_DOC)?.getUnitId()).toBe(editorId);
+
+        act(() => {
+            bed.univer.createUnit(UniverInstanceType.UNIVER_DOC, { ...createDocData([]), id: 'next-document' });
+            units.setCurrentUnitForType('next-document');
+        });
+        expect(container.textContent).toContain('next-document');
+        expect(container.textContent).not.toContain('Host feedback');
     });
 
     it('keeps detached discussions after anchored ones without duplicating ranges when the revision plugin is absent', () => {

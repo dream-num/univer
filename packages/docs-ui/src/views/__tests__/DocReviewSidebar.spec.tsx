@@ -17,26 +17,28 @@
 import { ComponentManager, IconManager, RediContext } from '@univerjs/ui';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { expect, it, onTestFinished } from 'vitest';
-import type { IDocReviewCommentsPanelProps } from '../../commands/operations/doc-review.operation';
+import type { IDocReviewCommentsPanelProps, IDocReviewListProps } from '../../commands/operations/doc-review.operation';
 import { createCommandTestBed } from '../../commands/commands/__tests__/create-command-test-bed';
 import { DOC_REVIEW_COMMENTS, DOC_REVIEW_LIST, DOC_REVIEW_PANEL } from '../../commands/operations/doc-review.operation';
 import { ComponentsController } from '../../controllers/components.controller';
 import { MobileComponentsController } from '../../controllers/mobile/components.controller';
 
-function Comments({ RevisionList }: IDocReviewCommentsPanelProps) {
+function Comments({ RevisionList, initialDocument }: IDocReviewCommentsPanelProps) {
     return (
         <section>
             Comments
-            {RevisionList && <RevisionList />}
+            {RevisionList && <RevisionList initialDocument={initialDocument} />}
         </section>
     );
 }
 
-const Revisions = () => <article>Revisions</article>;
+const Revisions = ({ initialDocument }: IDocReviewListProps) => (
+    <article>{initialDocument?.getUnitId() ?? 'Revisions'}</article>
+);
 const HostPanel = () => <aside>Custom panel</aside>;
 
 it.each(['desktop', 'mobile'])('composes the installed views behind a host-overridable sidebar (%s)', (mode) => {
-    const { univer, get } = createCommandTestBed(undefined, [
+    const { univer, get, doc } = createCommandTestBed(undefined, [
         [ComponentManager],
         [IconManager],
         [ComponentsController],
@@ -47,9 +49,9 @@ it.each(['desktop', 'mobile'])('composes the installed views behind a host-overr
     const earlyHost = components.register(DOC_REVIEW_PANEL, HostPanel, { override: true });
     if (mode === 'mobile') get(MobileComponentsController);
     else get(ComponentsController);
-    const render = () => {
+    const render = (value?: string) => {
         const Panel = components.get(DOC_REVIEW_PANEL);
-        return renderToStaticMarkup(<RediContext.Provider value={{ injector: univer.__getInjector() }}><Panel /></RediContext.Provider>);
+        return renderToStaticMarkup(<RediContext.Provider value={{ injector: univer.__getInjector() }}><Panel value={value} /></RediContext.Provider>);
     };
 
     expect(render()).toBe('<aside>Custom panel</aside>');
@@ -57,7 +59,10 @@ it.each(['desktop', 'mobile'])('composes the installed views behind a host-overr
     expect(render()).toBe('');
     const revisions = components.register(DOC_REVIEW_LIST, Revisions);
     expect(render()).toBe('<article>Revisions</article>');
+    expect(render(doc.getUnitId())).toBe(`<article>${doc.getUnitId()}</article>`);
+    expect(render('missing-unit')).toBe('<article>Revisions</article>');
     components.register(DOC_REVIEW_COMMENTS, Comments);
+    expect(render(doc.getUnitId())).toBe(`<section>Comments<article>${doc.getUnitId()}</article></section>`);
     expect(render()).toBe('<section>Comments<article>Revisions</article></section>');
     const lateHost = components.register(DOC_REVIEW_PANEL, HostPanel, { override: true });
     expect(render()).toBe('<aside>Custom panel</aside>');

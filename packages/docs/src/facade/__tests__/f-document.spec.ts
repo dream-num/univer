@@ -38,7 +38,12 @@ import { UnitAction } from '@univerjs/protocol';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { FDocument } from '../f-document';
 import { InsertTextCommand } from '../../commands/commands/core-editing.command';
-import { DocReviewService, getDocumentRevisionContent } from '../../services/doc-review.service';
+import {
+    DocReviewService,
+    getDocumentReviewCardContent,
+    getDocumentReviewContentIndex,
+    getDocumentRevisionContent,
+} from '../../services/doc-review.service';
 import { DocSelectionManagerService } from '../../services/doc-selection-manager.service';
 import { createDocumentData, createDrawingData, createSimpleDocument, createTestBed } from './create-test-bed';
 
@@ -1080,7 +1085,75 @@ describe('FDocument review and resource lifecycle', () => {
         expect(doc.save().notes?.[noteId].body.dataStream).toBe('XNEW\r\n');
     });
 
-    it.each(['from', 'to'])('checks both move cards and restores current formatting when rejecting %s', async (id) => {
+    it.each(['a', 'mark', 'moved', 'end'])('returns formatted text with its original paragraph when rejecting %s', async (id) => {
+        const author = { name: 'Alice' };
+        const at = { offset: 0, bias: 'left' } as const;
+        const bed = createTestBed(createDocumentData('move-paragraph', {
+            dataStream: 'B\rC\rA\r\n',
+            paragraphs: [{ paragraphId: 'b', startIndex: 1 }, { paragraphId: 'c', startIndex: 3 }, { paragraphId: 'm', startIndex: 5 }],
+            revisions: {
+                end: { kind: 'insertParagraphMark', author, moveId: 'p', spans: [{ start: 5, end: 6 }] },
+                mark: {
+                    kind: 'deleteParagraphMark',
+                    author,
+                    moveId: 'p',
+                    at,
+                    order: 1,
+                    fragment: { dataStream: '\r', paragraphs: [{ paragraphId: 'a', startIndex: 0 }] },
+                },
+                moved: { kind: 'insert', author, moveId: 'p', spans: [{ start: 4, end: 5 }] },
+                a: { kind: 'delete', author, moveId: 'p', at, order: 0, fragment: { dataStream: 'A' } },
+            },
+        }));
+        univer = bed.univer;
+        const doc = bed.univerAPI.getActiveDocument()!;
+        await doc.getPermission().setPoint(UnitAction.ReviewChanges, true);
+        expect(doc.getTextRange(4, 5).setTextStyle({ bl: 1 })).toBe(true);
+        expect(doc.getTrackedChangeById(id)!.reject()).toBe(true);
+        expect(doc.getBody().dataStream).toBe('A\rB\rC\r\n');
+        expect(doc.getBody().textRuns).toContainEqual(expect.objectContaining({ st: 0, ed: 1, ts: { bl: 1 } }));
+        expect(doc.getBody().paragraphs?.map((p) => p.paragraphId)).toEqual(['a', 'b', 'c']);
+    });
+
+    it('reads a shared move fragment once per collection and refreshes it after an edit', () => {
+        const author = { name: 'Alice' };
+        const read = vi.fn(() => 'AB');
+        const body: IDocumentBody = {
+            dataStream: 'AB\r\n',
+            revisions: {
+                from: {
+                    kind: 'delete',
+                    author,
+                    moveId: 'p',
+                    at: { offset: 2, bias: 'left' },
+                    fragment: {
+                        get dataStream() {
+                            return read();
+                        },
+                    },
+                },
+                a: { kind: 'insert', author, moveId: 'p', spans: [{ start: 0, end: 1 }] },
+                b: { kind: 'insert', author, moveId: 'p', spans: [{ start: 1, end: 2 }] },
+            },
+        };
+        const index = getDocumentReviewContentIndex(body);
+        const content = getDocumentReviewCardContent(body, ['from'], index);
+        expect(read).toHaveBeenCalled();
+        read.mockClear();
+        for (const key of ['a', 'b']) {
+            expect(getDocumentReviewCardContent(body, [key], index)).toBe(content);
+        }
+        expect(read).not.toHaveBeenCalled();
+        body.textRuns = [{ st: 1, ed: 2, ts: { bl: 1 } }];
+        expect(getDocumentReviewCardContent(body, ['b'], getDocumentReviewContentIndex(body))).not.toBe(content);
+    });
+
+    it.each([
+        ['from', false],
+        ['to', false],
+        ['from', true],
+        ['to', true],
+    ] as const)('restores current formatting when rejecting %s with an interior edit: %s', async (id, split) => {
         const author = { name: 'Alice' };
         const bed = createTestBed(createDocumentData('move-format', {
             dataStream: 'left||ABCright\r\n',
@@ -1092,9 +1165,12 @@ describe('FDocument review and resource lifecycle', () => {
         univer = bed.univer;
         const doc = bed.univerAPI.getActiveDocument()!;
         await doc.getPermission().setPoint(UnitAction.ReviewChanges, true);
+        if (split) {
+            expect(doc.insertText(7, 'x', '', 'direct')).toBe(true);
+        }
         const changes = doc.getAllTrackedChanges();
         expect(changes.map((item) => item.revisionId)).toEqual(['from', 'to']);
-        expect(doc.getTextRange(6, 9).setTextStyle({ bl: 1 })).toBe(true);
+        expect(doc.getTextRange(split ? 8 : 6, split ? 10 : 9).setTextStyle({ bl: 1 })).toBe(true);
         const edited = doc.save();
         for (const change of changes) {
             expect(() => change.accept()).toThrow('Refresh');
@@ -1103,8 +1179,8 @@ describe('FDocument review and resource lifecycle', () => {
         expect(doc.save()).toEqual(edited);
         const fresh = doc.getTrackedChangeById(id)!;
         expect(fresh.reject()).toBe(true);
-        expect(doc.getBody().dataStream).toBe('left|ABC|right\r\n');
-        expect(doc.getBody().textRuns).toContainEqual(expect.objectContaining({ st: 5, ed: 8, ts: { bl: 1 } }));
+        expect(doc.getBody().dataStream).toBe(split ? 'left|AxBC|right\r\n' : 'left|ABC|right\r\n');
+        expect(doc.getBody().textRuns).toContainEqual(expect.objectContaining({ st: split ? 7 : 5, ed: split ? 9 : 8, ts: { bl: 1 } }));
         expect(doc.getAllTrackedChanges()).toHaveLength(0);
     });
 

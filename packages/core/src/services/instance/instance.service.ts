@@ -126,7 +126,7 @@ export class UniverInstanceService extends Disposable implements IUniverInstance
     private readonly _unitCreateOptions = new Map<string, ICreateUnitOptions>();
 
     constructor(
-        @Inject(Injector) private readonly _injector: Injector,
+        @Inject(Injector) _injector: Injector,
         @IContextService private readonly _contextService: IContextService,
         @Inject(ILogService) private readonly _logService: ILogService
     ) {

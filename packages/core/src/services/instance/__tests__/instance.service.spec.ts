@@ -523,4 +523,19 @@ describe('UniverInstanceService', () => {
         expect(secondDisposeSpy).toHaveBeenCalledTimes(1);
         expect(unitDisposedCompleted).toBe(true);
     });
+
+    it('should preserve positional constructor arguments when instantiated directly', () => {
+        const directService = new UniverInstanceService(injector, contextService, logService);
+        const doc = new DocumentDataModel(createDocData('direct-doc'));
+
+        try {
+            directService.__addUnit(doc);
+            directService.focusUnit(doc.getUnitId());
+
+            expect(directService.getFocusedUnit()).toBe(doc);
+            expect(contextService.getContextValue(FOCUSING_DOC)).toBe(true);
+        } finally {
+            directService.dispose();
+        }
+    });
 });

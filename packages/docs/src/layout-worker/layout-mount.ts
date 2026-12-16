@@ -80,6 +80,7 @@ export class WorkerLayoutMount extends Disposable {
             modernHorizontalMargin: request.modernHorizontalMargin,
             acknowledgedLayoutVersion: request.acknowledgedLayoutVersion,
             appliedLayoutVersion: request.appliedLayoutVersion,
+            appliedPageCount: request.appliedPageCount,
             layoutVersion: request.supportsAppliedLayoutVersion
                 ? JSON.stringify([sessionEpoch, request.mountId, request.mountEpoch, request.viewportEpoch, request.metricsRevision])
                 : undefined,

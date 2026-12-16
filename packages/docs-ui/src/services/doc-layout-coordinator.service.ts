@@ -772,7 +772,7 @@ export class DocLayoutCoordinatorService extends Disposable {
             ...this._getWorkerIdentity(scheduledLayout),
             generation: this._getWorkerGeneration(scheduledLayout),
             ...this._getWorkerPageRange(scheduledLayout),
-            ...(publishOneBacklogPage ? { publicationLimits: DocLayoutExecutorService.workerBackgroundPublicationLimits } : {}),
+            publicationLimits: DocLayoutExecutorService.workerPublicationLimits,
             budgetMs,
         });
         this._assertWorkerResultIdentity(scheduledLayout, result);
@@ -801,7 +801,11 @@ export class DocLayoutCoordinatorService extends Disposable {
     ): Promise<boolean> {
         const startResult = await scheduledLayout.executorService.startLayout(
             this._getWorkerIdentity(scheduledLayout),
-            { ...scheduledLayout.options, ...this._getWorkerPageRange(scheduledLayout) },
+            {
+                publicationLimits: DocLayoutExecutorService.workerPublicationLimits,
+                ...scheduledLayout.options,
+                ...this._getWorkerPageRange(scheduledLayout),
+            },
             budgetMs
         );
         if (this._scheduledLayout !== scheduledLayout) {
@@ -865,7 +869,7 @@ export class DocLayoutCoordinatorService extends Disposable {
             ...this._getWorkerIdentity(scheduledLayout),
             generation: this._getWorkerGeneration(scheduledLayout),
             ...this._getWorkerPageRange(scheduledLayout),
-            publicationLimits: DocLayoutExecutorService.workerBackgroundPublicationLimits,
+            publicationLimits: DocLayoutExecutorService.workerPublicationLimits,
         });
         this._assertWorkerResultIdentity(scheduledLayout, backlogResult);
         this._assertWorkerResultRevisions(scheduledLayout, backlogResult, 'backlog');
@@ -964,8 +968,7 @@ export class DocLayoutCoordinatorService extends Disposable {
                     }
                 };
                 this._pendingWorkerPresentation = { cancel, resume: commit };
-                if (result.progress.mode === 'continuous' && !result.progress.didPublish &&
-                    !result.progress.complete && result.publication == null) {
+                if (!result.progress.didPublish && !result.progress.complete && result.publication == null) {
                     present();
                 } else {
                     cancelFrame = this._scheduleVisualFrame(present);

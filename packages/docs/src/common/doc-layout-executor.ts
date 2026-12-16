@@ -28,6 +28,7 @@ export const DOCS_LAYOUT_WORKER_FOREGROUND_BUDGET_MS = 32;
 export const DOCS_LAYOUT_WORKER_BACKGROUND_BUDGET_MS = 128;
 export const DOCS_LAYOUT_MAX_MATERIALIZED_PAGES_PER_PUBLICATION = 4;
 export const DOCS_LAYOUT_MAX_PLACEHOLDER_PAGES_PER_PUBLICATION = 64;
+export const DOCS_LAYOUT_PERFORMANCE_SAMPLE_LIMIT = 2048;
 
 export enum DocLayoutExecutorType {
     MAIN_THREAD = 'main-thread',
@@ -98,6 +99,7 @@ export interface IDocLayoutReferenceStories {
 }
 
 export interface IDocLayoutStartRequest extends IDocLayoutMountIdentity {
+    publicationLimits?: IDocumentLayoutPublicationLimits;
     materializedPageRange?: IDocumentLayoutPageRange;
     protectedPageRange?: IDocumentLayoutPageRange;
     referenceStories?: IDocLayoutReferenceStories;
@@ -108,6 +110,7 @@ export interface IDocLayoutStartRequest extends IDocLayoutMountIdentity {
     supportsAppliedLayoutVersion?: boolean;
     acknowledgedLayoutVersion?: string;
     appliedLayoutVersion?: string;
+    appliedPageCount?: number;
     mutations: IDocLayoutMutationProjection[];
     reason: 'initial' | 'edit';
     anchor?: number;

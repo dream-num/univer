@@ -62,24 +62,36 @@ export class WorkerDocumentSession extends Disposable {
         return !!(this._referenceBody || this._referenceHeaderFooter);
     }
 
+    isMountSuperseded(request: IDocLayoutMountIdentity): boolean {
+        const mount = this._mounts.get(request.mountId);
+        return mount != null && (
+            request.mountEpoch < mount.mountEpoch ||
+            (request.mountEpoch === mount.mountEpoch && request.viewportEpoch < mount.viewportEpoch)
+        );
+    }
+
     applyMutations(request: IDocLayoutStartRequest): boolean {
         if (this.modelRevision !== request.baseRevision) {
             return false;
         }
+        let expectedRevision = this.modelRevision;
         for (const mutation of request.mutations) {
             if (
-                mutation.baseRevision !== this.modelRevision ||
-                mutation.modelRevision !== mutation.baseRevision + 1
+                mutation.baseRevision !== expectedRevision ||
+                mutation.modelRevision !== expectedRevision + 1
             ) {
                 return false;
             }
+            expectedRevision = mutation.modelRevision;
+        }
+        if (expectedRevision !== request.modelRevision) {
+            return false;
+        }
+        for (const mutation of request.mutations) {
             const previousRevision = this._dataModel.getMutationRevision();
             this._dataModel.apply(mutation.actions);
             getDocumentReferenceLayoutResolver(this._dataModel)?.onModelMutation?.(mutation.actions, previousRevision);
             this.modelRevision = mutation.modelRevision;
-        }
-        if (this.modelRevision !== request.modelRevision) {
-            return false;
         }
         if (request.mutations.length > 0) {
             for (const mount of this._mounts.values()) {
@@ -90,20 +102,16 @@ export class WorkerDocumentSession extends Disposable {
     }
 
     prepareMount(request: IDocLayoutStartRequest, references: IDocsWorkerReferenceLayout | null): WorkerLayoutMount | null {
+        if (this.isMountSuperseded(request)) {
+            return null;
+        }
+
         FontCache.setNormalLineHeightCache(request.normalFontLineHeights ?? {});
 
         this._updateCustomRangePresentations(request);
         this._applyCustomRangePresentations();
 
         let mount = this._mounts.get(request.mountId);
-        if (
-            mount != null && (
-                request.mountEpoch < mount.mountEpoch ||
-                (request.mountEpoch === mount.mountEpoch && request.viewportEpoch < mount.viewportEpoch)
-            )
-        ) {
-            return null;
-        }
         if (mount != null && request.mountEpoch > mount.mountEpoch) {
             mount.dispose();
             this._mounts.delete(request.mountId);

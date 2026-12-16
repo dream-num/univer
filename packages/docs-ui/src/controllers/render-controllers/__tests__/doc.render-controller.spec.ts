@@ -559,6 +559,149 @@ describe('DocRenderController bounded input publication', () => {
         }
     });
 
+    it('reports appliedPageCount for interrupted paginated Worker starts and resets it to 0 on full retry', async () => {
+        vi.useFakeTimers();
+        let worker: { model: DocumentDataModel; session: DocumentLayoutSession } | undefined;
+        let lastModelRevision = 0;
+        let lastMetricsRevision = 0;
+        const locale = new LocaleService();
+        locale.load({ [LocaleType.EN_US]: {} });
+        locale.setLocale(LocaleType.EN_US);
+        locale.setDirection('ltr');
+        const startLayout = vi.fn<IDocLayoutExecutor['startLayout']>(async (request) => {
+            if (!worker) {
+                throw new Error('Expected the Worker session to be registered.');
+            }
+            const { modelRevision, metricsRevision, mountEpoch, mountId, unitId, viewportEpoch } = request;
+            lastModelRevision = modelRevision;
+            lastMetricsRevision = metricsRevision;
+            const { model, session } = worker;
+            for (const mutation of request.mutations) {
+                model.apply(mutation.actions);
+            }
+            if (request.mutations.length > 0) {
+                session.resetDataModel(model);
+            }
+            const generation = session.start({
+                reason: request.reason,
+                anchor: request.anchor,
+                priorityAnchor: request.priorityAnchor,
+                invalidation: request.invalidation,
+                acknowledgedLayoutVersion: request.acknowledgedLayoutVersion,
+                appliedLayoutVersion: request.appliedLayoutVersion,
+                appliedPageCount: request.appliedPageCount,
+                layoutVersion: `paginated-v-${metricsRevision}`,
+            });
+            const result = session.step(
+                generation,
+                Number.POSITIVE_INFINITY,
+                Number.POSITIVE_INFINITY,
+                request.materializedPageRange,
+                request.publicationLimits
+            );
+            return {
+                status: DocLayoutSessionStatus.ACCEPTED,
+                step: { modelRevision, metricsRevision, mountEpoch, mountId, unitId, viewportEpoch, ...structuredClone(result) },
+            };
+        });
+        const stepLayout = vi.fn<IDocLayoutExecutor['stepLayout']>(async (request) => {
+            if (!worker) {
+                throw new Error('Expected the Worker session to be registered.');
+            }
+            const result = worker.session.step(
+                request.generation,
+                Number.POSITIVE_INFINITY,
+                Number.POSITIVE_INFINITY,
+                request.materializedPageRange,
+                request.publicationLimits
+            );
+            return {
+                unitId: request.unitId,
+                mountId: request.mountId,
+                mountEpoch: request.mountEpoch,
+                viewportEpoch: request.viewportEpoch,
+                modelRevision: lastModelRevision,
+                metricsRevision: lastMetricsRevision,
+                ...structuredClone(result),
+            };
+        });
+        const publishBacklog = vi.fn<IDocLayoutExecutor['publishBacklog']>(async (request) => {
+            if (!worker) {
+                throw new Error('Expected the Worker session to be registered.');
+            }
+            const result = worker.session.publishBacklog(
+                request.generation,
+                request.materializedPageRange,
+                request.publicationLimits
+            );
+            return {
+                unitId: request.unitId,
+                mountId: request.mountId,
+                mountEpoch: request.mountEpoch,
+                viewportEpoch: request.viewportEpoch,
+                modelRevision: lastModelRevision,
+                metricsRevision: lastMetricsRevision,
+                ...structuredClone(result),
+            };
+        });
+        const editor = createEditor(80, false, true, DocumentFlavor.TRADITIONAL, false, false, undefined, {
+            initialize: async () => {},
+            createSession: async ({ snapshot }) => {
+                const model = new DocumentDataModel(structuredClone(snapshot));
+                worker = { model, session: new DocumentLayoutSession(model, locale) };
+            },
+            startLayout,
+            stepLayout,
+            publishBacklog,
+            cancelLayout: async ({ generation }) => {
+                if (generation != null) {
+                    worker?.session.cancel(generation);
+                }
+            },
+            disposeLayoutMount: async () => {},
+        });
+        try {
+            // Complete initial paginated Worker layout across frames.
+            for (let frame = 0; frame < 20 && editor.skeleton.getAppliedPaginatedLayoutVersion() == null; frame++) {
+                await vi.advanceTimersByTimeAsync(40);
+                editor.render.engine._beginFrame(frame * 40);
+            }
+            const appliedCount = editor.skeleton.getAppliedPaginatedPageCount();
+            const acknowledged = editor.skeleton.getAppliedPaginatedLayoutVersion();
+            expect(appliedCount).toBeGreaterThan(1);
+            expect(acknowledged).toBeDefined();
+
+            // Force the first edit publication to request a full retry and verify appliedPageCount resets to 0.
+            vi.spyOn(editor.skeleton, 'applyLayoutPublication')
+                .mockReturnValueOnce({ didReplaceProtectedPages: false, requiresFullPublication: true });
+            const page = editor.skeleton.getSkeletonData()!.pages[0];
+            const change = page.ed + 5;
+            editor.render.with(DocRenderController).reRender(editor.unitId, change, {
+                oldStart: change,
+                oldEnd: change + 1,
+                newEnd: change + 1,
+            }, 5);
+            for (let frame = 0; frame < 25; frame++) {
+                await vi.advanceTimersByTimeAsync(40);
+                editor.render.engine._beginFrame((20 + frame) * 40);
+            }
+
+            const edits = startLayout.mock.calls.map(([request]) => request).filter(({ reason }) => reason === 'edit');
+            expect(edits.length).toBeGreaterThanOrEqual(2);
+            expect(edits[0].appliedPageCount).toBe(appliedCount);
+            expect(edits[0].publicationLimits).toEqual(DocLayoutExecutorService.workerPublicationLimits);
+            expect(edits[1].appliedPageCount).toBe(0);
+            expect(edits[1].appliedLayoutVersion).toBeUndefined();
+            expect(edits[1].publicationLimits).toEqual(DocLayoutExecutorService.workerPublicationLimits);
+        } finally {
+            editor.dispose();
+            worker?.session.dispose();
+            worker?.model.dispose();
+            locale.dispose();
+            vi.useRealTimers();
+        }
+    });
+
     it('retries a rejected Worker baseline with a full publication of the same edit', async () => {
         let worker: { model: DocumentDataModel; session: DocumentLayoutSession } | undefined;
         const locale = new LocaleService();

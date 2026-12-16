@@ -14,11 +14,8 @@
  * limitations under the License.
  */
 
-import type {
-    IDocumentLayoutPageRange,
-    IDocumentLayoutProgress,
-    IDocumentLayoutPublicationLimits,
-} from '@univerjs/engine-render';
+import type { Nullable } from '@univerjs/core';
+import type { IDocumentLayoutProgress } from '@univerjs/engine-render';
 import { requestImmediateMacroTask, Tools } from '@univerjs/core';
 import { DocumentLayoutSession } from '@univerjs/engine-render/worker';
 import type {
@@ -36,15 +33,45 @@ function yieldForWorkerMessage(): Promise<void> {
     });
 }
 
-function createCancelledStepResult(progress: IDocumentLayoutProgress): Pick<IDocLayoutStepResult, 'progress' | 'publication'> {
+function createCancelledStepResult(
+    generation: number,
+    progress?: Nullable<IDocumentLayoutProgress>
+): Pick<IDocLayoutStepResult, 'progress' | 'publication'> {
+    if (progress != null) {
+        return {
+            publication: null,
+            progress: {
+                ...progress,
+                generation,
+                complete: false,
+                didPublish: false,
+                didPublishAnchor: false,
+                cancelled: true,
+            },
+        };
+    }
     return {
         publication: null,
         progress: {
-            ...progress,
-            complete: false,
+            generation,
+            publicationRevision: 0,
             didPublish: false,
             didPublishAnchor: false,
+            publishedPageCount: 0,
+            reason: 'edit',
+            mode: 'paginated',
+            complete: false,
             cancelled: true,
+            anchorReady: false,
+            laidOutThrough: -1,
+            stableLaidOutThrough: -1,
+            pageCount: 0,
+            processedBlockCount: 0,
+            totalBlockCount: 0,
+            estimatedPageCount: 0,
+            estimatedHeight: 0,
+            elapsedTime: 0,
+            maxBlockDuration: 0,
         },
     };
 }
@@ -58,6 +85,30 @@ interface IWorkerLayoutStepContext {
     runWithViewport: <T>(run: () => T) => T;
 }
 
+function shouldPublishSlice(
+    layout: DocumentLayoutSession,
+    request: IDocLayoutStepRequest,
+    progress: IDocumentLayoutProgress,
+    initialRevision: number | undefined,
+    isPaginatedBatch: boolean
+): boolean {
+    if (progress.complete || progress.cancelled || progress.paginationRevision !== initialRevision) {
+        return true;
+    }
+    const readiness = layout.getPublicationReadiness(request.generation);
+    if (readiness === 'drain-required') {
+        return true;
+    }
+    if (isPaginatedBatch && request.materializedPageRange != null && request.publicationLimits != null) {
+        return layout.shouldPublishPaginatedBatch(
+            request.generation,
+            request.materializedPageRange,
+            request.publicationLimits
+        );
+    }
+    return readiness === 'ready';
+}
+
 export async function runWorkerLayoutStep(
     request: IDocLayoutStepRequest,
     context: IWorkerLayoutStepContext
@@ -65,78 +116,56 @@ export async function runWorkerLayoutStep(
     const { layout, identity, allowBatching, hasReferences, isCurrent, runWithViewport } = context;
     const { generation, budgetMs, materializedPageRange, publicationLimits } = request;
     DocumentLayoutSession.validatePublicationLimits(publicationLimits);
-    const progress = layout.getProgress();
-    const backgroundMode = progress?.anchorReady ? progress.mode : undefined;
-    if (
-        allowBatching && isCurrent() && materializedPageRange != null && publicationLimits != null &&
-        backgroundMode === 'paginated' && !hasReferences
-    ) {
+    if (!isCurrent()) {
         return {
             ...identity,
-            ...await runPaginatedBatch(request, context, materializedPageRange, publicationLimits),
+            ...createCancelledStepResult(generation, layout.getProgress()),
         };
     }
 
-    const initialPagination = backgroundMode === 'paginated' && progress?.reason === 'initial';
-    const continuousBackground = backgroundMode === 'continuous';
-    const deadline = Tools.now() + budgetMs;
-    let remaining = budgetMs;
-    while (true) {
-        const result = runWithViewport(() => initialPagination
-            ? layout.step(
-                generation,
-                Math.min(remaining, DOCS_LAYOUT_WORKER_SLICE_MS),
-                Number.POSITIVE_INFINITY,
-                materializedPageRange,
-                publicationLimits
-            )
-            : layout.step(
-                generation,
-                continuousBackground ? Math.min(remaining, DOCS_LAYOUT_WORKER_SLICE_MS) : remaining,
-                WORKER_LAYOUT_INTERRUPT_INTERVAL,
-                materializedPageRange,
-                publicationLimits
-            ));
+    const initialProgress = layout.getProgress();
+    if (layout.getPublicationReadiness(generation) === 'drain-required') {
         await yieldForWorkerMessage();
         if (!isCurrent()) {
             return {
                 ...identity,
-                ...createCancelledStepResult(result.progress),
+                ...createCancelledStepResult(generation, initialProgress),
+            };
+        }
+        return {
+            ...identity,
+            ...runWithViewport(() => layout.collectPublication(generation, materializedPageRange, publicationLimits)),
+        };
+    }
+
+    const backgroundMode = initialProgress?.anchorReady ? initialProgress.mode : undefined;
+    const isPaginatedBatch = allowBatching && materializedPageRange != null && publicationLimits != null &&
+        backgroundMode === 'paginated' && !hasReferences;
+    const initialPagination = backgroundMode === 'paginated' && initialProgress?.reason === 'initial';
+    const maxWorkUnits = isPaginatedBatch || initialPagination
+        ? Number.POSITIVE_INFINITY
+        : WORKER_LAYOUT_INTERRUPT_INTERVAL;
+    const deadline = Tools.now() + budgetMs;
+    const paginationRevision = initialProgress?.paginationRevision;
+    let remaining = budgetMs;
+
+    while (true) {
+        const sliceBudget = Math.max(0, Math.min(remaining, DOCS_LAYOUT_WORKER_SLICE_MS));
+        const progress = runWithViewport(() => layout.advance(generation, sliceBudget, maxWorkUnits));
+        const shouldPublish = shouldPublishSlice(layout, request, progress, paginationRevision, isPaginatedBatch);
+        await yieldForWorkerMessage();
+        if (!isCurrent()) {
+            return {
+                ...identity,
+                ...createCancelledStepResult(generation, progress),
             };
         }
         remaining = deadline - Tools.now();
-        if ((!continuousBackground && !hasReferences) || result.publication ||
-            result.progress.complete || result.progress.cancelled || remaining <= 0) {
-            return { ...identity, ...result };
-        }
-    }
-}
-
-async function runPaginatedBatch(
-    request: IDocLayoutStepRequest,
-    context: IWorkerLayoutStepContext,
-    range: IDocumentLayoutPageRange,
-    limits: IDocumentLayoutPublicationLimits
-) {
-    const { generation, budgetMs } = request;
-    const { layout, isCurrent, runWithViewport } = context;
-    const deadline = Tools.now() + budgetMs;
-    const paginationRevision = layout.getProgress()?.paginationRevision;
-    let remaining = budgetMs;
-    while (true) {
-        const progress = runWithViewport(() =>
-            layout.advance(generation, Math.min(remaining, DOCS_LAYOUT_WORKER_SLICE_MS)));
-        const restartedPagination = progress.paginationRevision !== paginationRevision;
-        const shouldPublish = progress.complete || progress.cancelled || progress.didPublishAnchor ||
-            restartedPagination || layout.shouldPublishPaginatedBatch(generation, range, limits);
-        await yieldForWorkerMessage();
-        if (!isCurrent()) {
-            return createCancelledStepResult(progress);
-        }
-        remaining = deadline - Tools.now();
         if (shouldPublish || remaining <= 0) {
-            return runWithViewport(() =>
-                layout.collectPublication(generation, range, limits));
+            return {
+                ...identity,
+                ...runWithViewport(() => layout.collectPublication(generation, materializedPageRange, publicationLimits)),
+            };
         }
     }
 }

@@ -45,6 +45,12 @@ import { DOCS_LAYOUT_WORKER_CHANNEL, DOCS_LAYOUT_WORKER_PROTOCOL_VERSION } from 
 
 const FONT_METRICS_TOLERANCE = 1;
 
+interface IDocSessionFontFamilies {
+    sessionEpoch: number;
+    families: Set<string>;
+    context: IDocumentFontContext;
+}
+
 export class DocsLayoutWorkerCapabilityError extends Error {
     constructor(message: string) {
         super(message);
@@ -101,7 +107,7 @@ export class DocsLayoutWorkerClientService extends Disposable implements IDocLay
     private _initialized = false;
     referenceLayoutId: string | null | undefined = null;
     private readonly _performanceTracker = new DocsLayoutWorkerPerformanceTracker();
-    private readonly _fontFamilies = new Map<string, { families: Set<string>; context: IDocumentFontContext }>();
+    private readonly _fontFamilies = new Map<string, IDocSessionFontFamilies>();
     private readonly _fontLoader = new DocsLayoutFontLoader();
 
     constructor(
@@ -137,15 +143,31 @@ export class DocsLayoutWorkerClientService extends Disposable implements IDocLay
         const families = new Set<string>();
         const context = { documentStyle: request.snapshot.documentStyle, locale: request.locale, seen: new Set<string>() };
         collectDocumentFontFamilies(request.snapshot, families, context);
-        this._fontFamilies.set(request.unitId, { families, context });
         const measuredRequest = { ...request, normalFontLineHeights: measureDocumentFontFamilies(families) };
+        const recordFonts = () => {
+            const existing = this._fontFamilies.get(request.unitId);
+            if (existing == null || request.sessionEpoch >= existing.sessionEpoch) {
+                this._fontFamilies.set(request.unitId, {
+                    sessionEpoch: request.sessionEpoch,
+                    families,
+                    context,
+                });
+            }
+        };
         if (this._initialized) {
+            recordFonts();
             return this._withTimeout(this._getRuntime().createSession(measuredRequest), 'create session');
         }
 
         const capturedRequest = Tools.deepClone(measuredRequest);
-        return this._initialization.then(() =>
-            this._withTimeout(this._getRuntime().createSession(capturedRequest), 'create session'));
+        const targetInitialization = this._initialization;
+        return targetInitialization.then(() => {
+            if (this._initialization !== targetInitialization) {
+                throw new Error('Document layout Worker was replaced before session creation.');
+            }
+            recordFonts();
+            return this._withTimeout(this._getRuntime().createSession(capturedRequest), 'create session');
+        });
     }
 
     async startLayout(request: IDocLayoutStartRequest): Promise<IDocLayoutStartResult> {
@@ -214,7 +236,9 @@ export class DocsLayoutWorkerClientService extends Disposable implements IDocLay
         await this._initialization;
         await this._withTimeout(this._getRuntime().disposeSession(request), 'dispose session');
         this._performanceTracker.reset(request.unitId);
-        this._fontFamilies.delete(request.unitId);
+        if (this._fontFamilies.get(request.unitId)?.sessionEpoch === request.sessionEpoch) {
+            this._fontFamilies.delete(request.unitId);
+        }
     }
 
     override dispose(): void {

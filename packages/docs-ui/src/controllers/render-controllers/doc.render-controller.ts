@@ -1291,10 +1291,15 @@ export class DocRenderController extends RxDisposable implements IRenderModule {
             return;
         }
 
-        const acknowledgedLayoutVersion = this._context.unit.documentStyle.documentFlavor === DocumentFlavor.MODERN
+        const isModern = this._context.unit.documentStyle.documentFlavor === DocumentFlavor.MODERN;
+        const acknowledgedLayoutVersion = isModern
             ? skeleton.getAppliedContinuousLayoutVersion()
             : skeleton.getAppliedPaginatedLayoutVersion();
         const canUseAppliedBase = !forceFullPublication;
+        let appliedPageCount: number | undefined;
+        if (!isModern) {
+            appliedPageCount = canUseAppliedBase ? skeleton.getAppliedPaginatedPageCount() : 0;
+        }
         const retryFullWorkerPublication = () => {
             this._layoutCoordinator.cancel();
             this._queueWorkerHandoff(layoutRequestId, () => this._scheduleWorkerLayout(
@@ -1317,6 +1322,7 @@ export class DocRenderController extends RxDisposable implements IRenderModule {
             this._docLayoutExecutorService,
             {
                 ...workerOptions,
+                ...(appliedPageCount == null ? {} : { appliedPageCount }),
                 ...(acknowledgedLayoutVersion == null
                     ? {}
                     : {

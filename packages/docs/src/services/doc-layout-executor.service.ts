@@ -25,6 +25,7 @@ import type {
 import type {
     IDocsCustomBlockRenderViewport,
     IDocumentLayoutPageRange,
+    IDocumentLayoutPublicationLimits,
     IDocumentLayoutSessionStartOptions,
 } from '@univerjs/engine-render';
 import {
@@ -74,6 +75,7 @@ import {
     DocLayoutSessionStatus,
     DOCS_LAYOUT_MAX_MATERIALIZED_PAGES_PER_PUBLICATION,
     DOCS_LAYOUT_MAX_PLACEHOLDER_PAGES_PER_PUBLICATION,
+    DOCS_LAYOUT_PERFORMANCE_SAMPLE_LIMIT,
     DOCS_LAYOUT_WORKER_BACKGROUND_BUDGET_MS,
     DOCS_LAYOUT_WORKER_FOREGROUND_BUDGET_MS,
 } from '../common/doc-layout-executor';
@@ -237,6 +239,7 @@ function collectCustomBlockViewports(
 }
 
 export interface IDocLayoutStartOptions {
+    publicationLimits?: IDocumentLayoutPublicationLimits;
     materializedPageRange?: IDocumentLayoutPageRange;
     protectedPageRange?: IDocumentLayoutPageRange;
     reason: 'initial' | 'edit';
@@ -247,17 +250,17 @@ export interface IDocLayoutStartOptions {
     modernHorizontalMargin?: number;
     acknowledgedLayoutVersion?: string;
     appliedLayoutVersion?: string;
+    appliedPageCount?: number;
 }
 
 export class DocLayoutExecutorService extends Disposable {
     static readonly workerForegroundBudgetMs = DOCS_LAYOUT_WORKER_FOREGROUND_BUDGET_MS;
     static readonly workerBackgroundBudgetMs = DOCS_LAYOUT_WORKER_BACKGROUND_BUDGET_MS;
-    static readonly workerBackgroundPublicationLimits = Object.freeze({
+    static readonly workerPublicationLimits = Object.freeze({
         maxMaterializedPages: DOCS_LAYOUT_MAX_MATERIALIZED_PAGES_PER_PUBLICATION,
         maxPlaceholderPages: DOCS_LAYOUT_MAX_PLACEHOLDER_PAGES_PER_PUBLICATION,
     });
 
-    private static readonly _performanceSampleLimit = 2048;
     private _executor: Nullable<IDocLayoutExecutor> = null;
     private _executorReady: Promise<void> | null = null;
     private _recoveryFailure: { diagnostic: string; unitId: string } | null = null;
@@ -872,8 +875,8 @@ export class DocLayoutExecutorService extends Disposable {
     private _appendPerformanceSample(target: Map<string, number[]>, unitId: string, durationMs: number): void {
         const samples = target.get(unitId) ?? [];
         samples.push(durationMs);
-        if (samples.length > DocLayoutExecutorService._performanceSampleLimit) {
-            samples.splice(0, samples.length - DocLayoutExecutorService._performanceSampleLimit);
+        if (samples.length > DOCS_LAYOUT_PERFORMANCE_SAMPLE_LIMIT) {
+            samples.splice(0, samples.length - DOCS_LAYOUT_PERFORMANCE_SAMPLE_LIMIT);
         }
         target.set(unitId, samples);
     }

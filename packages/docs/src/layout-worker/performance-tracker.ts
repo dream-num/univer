@@ -15,8 +15,7 @@
  */
 
 import type { IDocLayoutPerformanceMetrics } from '../common/doc-layout-executor';
-
-const PERFORMANCE_SAMPLE_LIMIT = 2048;
+import { DOCS_LAYOUT_PERFORMANCE_SAMPLE_LIMIT } from '../common/doc-layout-executor';
 
 type WorkerTransferMetrics = Omit<IDocLayoutPerformanceMetrics, 'hydrationMs'>;
 
@@ -107,8 +106,8 @@ export class DocsLayoutWorkerPerformanceTracker {
         const metrics = this._metrics.get(unitId) ?? createTransferMetrics();
         const samples = metrics[metric];
         samples.push(durationMs);
-        if (samples.length > PERFORMANCE_SAMPLE_LIMIT) {
-            samples.splice(0, samples.length - PERFORMANCE_SAMPLE_LIMIT);
+        if (samples.length > DOCS_LAYOUT_PERFORMANCE_SAMPLE_LIMIT) {
+            samples.splice(0, samples.length - DOCS_LAYOUT_PERFORMANCE_SAMPLE_LIMIT);
         }
         this._metrics.set(unitId, metrics);
     }

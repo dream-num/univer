@@ -16,7 +16,7 @@
 
 import type { IMessageProtocol } from '@univerjs/rpc';
 import { Tools } from '@univerjs/core';
-import { FontCache } from '@univerjs/engine-render/worker';
+import { DocumentLayoutSession, FontCache } from '@univerjs/engine-render/worker';
 import { ChannelService, fromModule } from '@univerjs/rpc';
 import { Observable, share } from 'rxjs';
 import type {
@@ -119,9 +119,13 @@ export class DocsLayoutWorkerRuntime implements IDocsLayoutWorkerRuntime {
     }
 
     async startLayout(request: IDocLayoutStartRequest): Promise<IDocLayoutStartResult> {
+        DocumentLayoutSession.validatePublicationLimits(request.publicationLimits);
         const session = this._sessions.get(request.unitId);
         if (session == null) {
             return { status: DocLayoutSessionStatus.NOT_FOUND };
+        }
+        if (session.isMountSuperseded(request)) {
+            return { status: DocLayoutSessionStatus.SUPERSEDED };
         }
 
         if (!session.applyMutations(request)) {

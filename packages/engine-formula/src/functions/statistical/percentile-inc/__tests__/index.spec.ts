@@ -183,7 +183,9 @@ describe('PercentileInc finite interpolation', () => {
         { values: [-1.6e308, -1e308], expected: -1.3e308 },
         { values: [1e308, 1e308], expected: 1e308 },
         { values: [-4, 2], expected: -1 },
-        { values: [Number.MIN_VALUE, Number.MIN_VALUE], expected: Number.MIN_VALUE },
+        // NumberValueObject normalizes subnormal worksheet inputs to zero.
+        { values: [Number.MIN_VALUE, Number.MIN_VALUE], expected: 0 },
+        { values: [2.2250738585072014e-308, 2.2250738585072014e-308], expected: 2.2250738585072014e-308 },
     ])('preserves ordinary, same-sign and subnormal interpolation: $values', ({ values, expected }) => {
         const result = instance.calculate(createArray(values), NumberValueObject.create(parameter));
         expect(result.getValue()).toBe(expected);

@@ -543,7 +543,7 @@ export interface IHasilKirimAlat {
 
 export type KlienKirimAlat = Pick<IStudioClient, 'tambahAlat' | 'ubahAlat' | 'hapusAlat'>;
 
-const TEKS_HAPUS_SUKSES = 'Riwayat kalibrasi dan sertifikat lama tetap ada. Belum ada cara memulihkan alat.';
+const TEKS_HAPUS_SUKSES = 'History dan sertifikat lama tetap ada.';
 
 /**
  * Sends the plan one row at a time. A refused row is not sent. Stops at an error that would repeat on every row
@@ -632,5 +632,5 @@ export function ringkasHalaman(halaman: IHalamanAlat): string {
 /** The question before a delete: names every row, says the delete is soft, offers no restore. */
 export function teksKonfirmasiHapus(label: readonly string[]): string {
     const awal = label.length === 1 ? 'Hapus alat ini?' : `Hapus ${label.length} alat ini?`;
-    return `${awal} Alat hilang dari daftar. Riwayat kalibrasi dan sertifikat lama tetap ada, tetapi belum ada cara memulihkan alat dari Studio.`;
+    return `${awal} History dan sertifikat lama tetap ada. Tidak bisa dipulihkan.`;
 }

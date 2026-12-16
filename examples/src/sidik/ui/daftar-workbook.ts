@@ -182,7 +182,7 @@ export function createDaftarWorkbook(opsi: IDaftarWorkbookOpsi): IHalaman {
             aksi.append(versi);
         }
         if (adaRiwayat) {
-            const riwayat = button(`Riwayat (${utama.jumlah_riwayat})`, 'sidik-tombol-teks sidik-kecil-tombol');
+            const riwayat = button(`History (${utama.jumlah_riwayat})`, 'sidik-tombol-teks sidik-kecil-tombol');
             riwayat.addEventListener('click', () => opsi.onRiwayat(utama));
             aksi.append(riwayat);
         }
@@ -203,7 +203,7 @@ export function createDaftarWorkbook(opsi: IDaftarWorkbookOpsi): IHalaman {
 
         if (gagal) {
             const kotak = kosongPesan(IKON.awanMati, TEKS_DAFTAR_GAGAL, sekarang.galat, true);
-            const ulang = button('Coba lagi', 'sidik-tombol-garis');
+            const ulang = button('Retry', 'sidik-tombol-garis');
             ulang.addEventListener('click', opsi.onCobaLagi);
             kotak.append(ulang);
             badan.replaceChildren(kotak);

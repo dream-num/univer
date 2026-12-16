@@ -106,17 +106,17 @@ export function periksaFormGantiSandi(nilai: NilaiForm): IHasilFormGantiSandi {
     const baru = nilai.sandi ?? '';
     const ulang = nilai.sandi_confirmation ?? '';
     if (lama === '') {
-        galat.sandi_lama = 'Isi sandi yang sekarang.';
+        galat.sandi_lama = 'Isi password yang sekarang.';
     }
     if ([...baru].length < MIN_SANDI_BARU) {
-        galat.sandi = `Sandi baru minimal ${MIN_SANDI_BARU} karakter.`;
+        galat.sandi = `New password minimal ${MIN_SANDI_BARU} karakter.`;
     } else if (new TextEncoder().encode(baru).length > MAKS_BYTE_SANDI) {
-        galat.sandi = `Sandi baru terlalu panjang (maksimal ${MAKS_BYTE_SANDI} byte).`;
+        galat.sandi = `New password terlalu panjang (maksimal ${MAKS_BYTE_SANDI} byte).`;
     } else if (baru === lama) {
-        galat.sandi = 'Sandi baru harus berbeda dari yang sekarang.';
+        galat.sandi = 'New password harus berbeda dari yang sekarang.';
     }
     if (galat.sandi === undefined && ulang !== baru) {
-        galat.sandi_confirmation = 'Ulangi sandi baru dengan sama persis.';
+        galat.sandi_confirmation = 'Repeat new password dengan sama persis.';
     }
     return Object.keys(galat).length > 0 ? { galat } : { galat, isi: { sandi_lama: lama, sandi: baru, sandi_confirmation: ulang } };
 }

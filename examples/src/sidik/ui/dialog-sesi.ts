@@ -51,7 +51,7 @@ export function identitasPengguna(pengguna: IPenggunaStudio): string {
 export function teksSesiBerakhir(pengguna: IPenggunaStudio): string {
     const identitas = identitasPengguna(pengguna);
     const nama = identitas === '' ? pengguna.nama : `${pengguna.nama} (${identitas})`;
-    return `Server tidak lagi menerima sesi ini. Masukkan kata sandi untuk melanjutkan sebagai ${nama}. Layar dan isian Anda tetap di tempatnya.`;
+    return `Server tidak lagi menerima sesi ini. Masukkan password untuk melanjutkan sebagai ${nama}. Layar dan isian Anda tetap di tempatnya.`;
 }
 
 /** The dialog over the screen when the server no longer accepts the session. Esc does not close it. */
@@ -75,7 +75,7 @@ export function createDialogSesi(pengguna: IPenggunaStudio, opsi: IDialogSesiOps
     spanduk.append(icon(IKON.galat), teksGalat);
 
     const sandi = buatMedan({
-        label: 'Kata sandi',
+        label: 'Password',
         ikon: IKON.kunci,
         type: 'password',
         autocomplete: 'current-password',
@@ -83,10 +83,10 @@ export function createDialogSesi(pengguna: IPenggunaStudio, opsi: IDialogSesiOps
     });
     pasangTombolMata(sandi);
 
-    const keluar = button('Keluar & ganti akun', 'sidik-tombol-teks');
+    const keluar = button('Logout & ganti akun', 'sidik-tombol-teks');
     const masuk = el('button', 'sidik-tombol');
     masuk.type = 'submit';
-    masuk.textContent = 'Masuk';
+    masuk.textContent = 'Login';
     const aksi = el('div', 'sidik-dialog-aksi');
     aksi.append(keluar, masuk);
 
@@ -136,7 +136,7 @@ export function createDialogSesi(pengguna: IPenggunaStudio, opsi: IDialogSesiOps
                 putar.setAttribute('aria-label', 'Memeriksa akun');
                 masuk.append(putar);
             } else {
-                masuk.textContent = 'Masuk';
+                masuk.textContent = 'Login';
             }
             spanduk.hidden = state.galat === undefined;
             teksGalat.textContent = state.galat ?? '';

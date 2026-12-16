@@ -283,13 +283,13 @@ export function createPengesahan(opsi: IPengesahanOpsi): IPengesahan {
         const nama = (kode: string): string => `${AWALAN_FIELD_AKUI}${kode}`;
         const ok = await dialog.isian(akar, {
             judul: `Aktifkan ${butir.namaPaket} v${v.nomor}`,
-            pengantar: 'Berlaku mulai tanggal di bawah. Sandi dipakai untuk konfirmasi, tidak disimpan.',
+            pengantar: 'Berlaku mulai tanggal di bawah. Password dipakai untuk konfirmasi, tidak disimpan.',
             labelKirim: 'Aktifkan versi',
             fields: [
                 { nama: 'berlaku_mulai', label: 'Berlaku mulai', jenis: 'teks', wajib: true, nilai: tanggalHariIni(), bantuan: 'TTTT-BB-HH, tidak boleh sebelum hari ini.' },
                 ...wajib.map((kode) => ({ nama: nama(kode), label: `Pengakuan: ${labelButirDiakui(kode)}`, jenis: 'teks' as const, wajib: true, bantuan: 'Alasan menerima dampak ini, minimal 10 huruf.' })),
                 { nama: 'catatan', label: 'Catatan keputusan', jenis: 'teks' as const },
-                { nama: 'password', label: 'Sandi akun ini', jenis: 'sandi' as const, wajib: true },
+                { nama: 'password', label: 'Your password', jenis: 'sandi' as const, wajib: true },
             ],
             kirim: async (nilai) => {
                 const hasil = periksaFormAktifkan(nilai, wajib);

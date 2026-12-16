@@ -205,7 +205,7 @@ export function createFormulir(opsi: IFormulirOpsi): IFormulir {
             const dari = el('td');
             dari.append(badge(sumber.label, sumber.nada));
             const berlaku = el('td', 'sidik-kecil', f.versi_berlaku === null ? '-' : `v${f.versi_berlaku.nomor}`);
-            const antre = el('td', 'sidik-kecil', f.jumlah_draf + f.jumlah_diajukan === 0 ? '' : `${f.jumlah_draf} draf, ${f.jumlah_diajukan} diajukan`);
+            const antre = el('td', 'sidik-kecil', f.jumlah_draf + f.jumlah_diajukan === 0 ? '' : `${f.jumlah_draf} draft, ${f.jumlah_diajukan} diajukan`);
             const aksi = el('td', 'sidik-tabel-aksi');
             const buka = button('Buka', 'sidik-tombol-garis sidik-kecil-tombol');
             buka.setAttribute('aria-label', `Buka ${f.dasar}`);
@@ -307,7 +307,7 @@ export function createFormulir(opsi: IFormulirOpsi): IFormulir {
             return;
         }
         if (aksi === 'hapus') {
-            const ya = await dialog.tanya(akar, { judul: 'Hapus baris?', teks: `Baris ${indeks + 1} dihapus dari draf ini. Versi yang sudah aktif tidak berubah.`, labelYa: 'Hapus', labelBatal: 'Cancel', bahaya: true });
+            const ya = await dialog.tanya(akar, { judul: 'Hapus baris?', teks: `Baris ${indeks + 1} dihapus dari draft.`, labelYa: 'Hapus', labelBatal: 'Cancel', bahaya: true });
             if (!ya || disposed) {
                 return;
             }
@@ -465,7 +465,7 @@ export function createFormulir(opsi: IFormulirOpsi): IFormulir {
         kolom.append(kepalaEditor);
 
         if (detail !== undefined && !detail.sudah_disemai) {
-            kolom.append(el('p', 'sidik-kecil sidik-teks2', 'Dari file repo. Buat draf untuk menyalinnya ke Studio.'));
+            kolom.append(el('p', 'sidik-kecil sidik-teks2', 'Dari file repo. Create draft untuk menyalinnya ke Studio.'));
         }
 
         const adaDraf = detail?.versi.some((x) => x.status === 'draf' || x.status === 'diajukan') ?? false;
@@ -482,7 +482,7 @@ export function createFormulir(opsi: IFormulirOpsi): IFormulir {
             barisAksi.append(b);
         };
         if (aksi.includes('buatDraf') || v === undefined) {
-            tombol('Buat draf', 'buatDraf', () => void buatDraf());
+            tombol('Create draft', 'buatDraf', () => void buatDraf());
         }
         if (v !== undefined && aksi.includes('ajukan')) {
             tombol('Ajukan', 'ajukan', () => void aksiAlasan('Ajukan versi ini?', 'Ajukan', (a) => opsi.client.ajukanFormulir(v.id, a)));
@@ -495,7 +495,7 @@ export function createFormulir(opsi: IFormulirOpsi): IFormulir {
         }
         if (v !== undefined && aksi.includes('tolak')) {
             const draf = v.status === 'draf';
-            tombol(draf ? 'Buang draf' : 'Tolak', 'tolak', () => void aksiAlasan(draf ? 'Buang draf ini?' : 'Tolak versi ini?', 'Lanjut', (a) => opsi.client.tolakFormulir(v.id, a), true));
+            tombol(draf ? 'Discard draft' : 'Tolak', 'tolak', () => void aksiAlasan(draf ? 'Discard draft ini?' : 'Tolak versi ini?', 'Lanjut', (a) => opsi.client.tolakFormulir(v.id, a), true));
         }
         if (v !== undefined && aksi.includes('tarik')) {
             tombol('Tarik', 'tarik', () => void aksiAlasan('Tarik versi ini?', 'Tarik', (a) => opsi.client.tarikFormulir(v.id, a), true, 'Formulir tidak dilayani lagi dari Studio.'));
@@ -526,7 +526,7 @@ export function createFormulir(opsi: IFormulirOpsi): IFormulir {
             });
             kolom.append(alasan);
         } else {
-            kolom.append(el('p', 'sidik-kecil sidik-teks2', 'Versi dikunci. Buat draf untuk mengubah.'));
+            kolom.append(el('p', 'sidik-kecil sidik-teks2', 'Versi dikunci. Create draft untuk mengubah.'));
         }
         const sim = gambarSimulasi();
         if (sim !== undefined) {
@@ -579,7 +579,7 @@ export function createFormulir(opsi: IFormulirOpsi): IFormulir {
             badan.replaceChildren(kotakKosong(IKON.kunci, TEKS_FORMULIR_TERTUTUP, false));
         } else if (tahap === 'gagal') {
             const kotak = kotakKosong(IKON.awanMati, 'Daftar formulir gagal dimuat.', true);
-            const ulang = button('Coba lagi', 'sidik-tombol-garis');
+            const ulang = button('Retry', 'sidik-tombol-garis');
             ulang.addEventListener('click', () => void muat());
             kotak.append(ulang);
             badan.replaceChildren(kotak);
@@ -711,9 +711,9 @@ export function createFormulir(opsi: IFormulirOpsi): IFormulir {
         const dasar = dasarBuka;
         let hasil: IVersiFormulir | undefined;
         const ok = await dialog.isian(akar, {
-            judul: 'Buat draf',
-            pengantar: 'Draf disalin dari versi yang berlaku.',
-            labelKirim: 'Buat draf',
+            judul: 'Create draft',
+            pengantar: 'Draft disalin dari versi yang berlaku.',
+            labelKirim: 'Create draft',
             fields: [{ nama: 'alasan', label: 'Alasan', jenis: 'teks', wajib: true, bantuan: 'Mis. "Revisi kertas, kolom X3 bergeser".' }],
             kirim: async (nilai) => {
                 const alasan = (nilai.alasan ?? '').trim();
@@ -730,7 +730,7 @@ export function createFormulir(opsi: IFormulirOpsi): IFormulir {
             },
         });
         if (ok && !disposed) {
-            setSpanduk('Draf dibuat.', 'ok');
+            setSpanduk('Draft dibuat.', 'ok');
             await muatDetail(dasar, hasil?.id);
         }
     }
@@ -768,7 +768,7 @@ export function createFormulir(opsi: IFormulirOpsi): IFormulir {
             },
         });
         if (ok && !disposed && hasil?.dasar) {
-            setSpanduk('Revisi baru dibuat sebagai draf. Atur titiknya, lalu simulasi dan aktifkan.', 'ok');
+            setSpanduk('Revisi baru dibuat sebagai draft. Atur titiknya, lalu simulasi dan aktifkan.', 'ok');
             await muatDetail(hasil.dasar, hasil.id);
         }
     }
@@ -858,7 +858,7 @@ export function createFormulir(opsi: IFormulirOpsi): IFormulir {
             return;
         }
         const id = versi.id;
-        const r = await jalankan(() => opsi.client.riwayatFormulir(id), 'Riwayat gagal dimuat.');
+        const r = await jalankan(() => opsi.client.riwayatFormulir(id), 'History gagal dimuat.');
         if (r !== undefined && !disposed) {
             riwayat = r;
             gambar();

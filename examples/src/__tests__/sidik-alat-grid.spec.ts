@@ -477,7 +477,7 @@ describe('Equipment grid: sending the plan', () => {
         expect(hasil.baris.map((b) => b.status)).toEqual(['terkirim', 'terkirim', 'terkirim']);
         expect(hasil.baris[0].pesan).toBe('Alat ditambahkan dengan ID 900.');
         expect(hasil.baris[2].pesan).toContain('Alat dihapus.');
-        expect(hasil.baris[2].pesan).toContain('Belum ada cara memulihkan alat.');
+        expect(hasil.baris[2].pesan).toContain('sertifikat lama tetap ada.');
         expect(hasil.dihentikan).toBe(false);
         expect(hasil.sesiHabis).toBe(false);
         expect(hasil.penghenti).toBeNull();
@@ -694,8 +694,8 @@ describe('Equipment grid: text for the screen', () => {
         expect(satu.startsWith('Hapus alat ini?')).toBe(true);
         const banyak = teksKonfirmasiHapus(['A', 'B', 'C']);
         expect(banyak.startsWith('Hapus 3 alat ini?')).toBe(true);
-        expect(satu).toContain('Riwayat kalibrasi dan sertifikat lama tetap ada');
-        expect(satu).toContain('belum ada cara memulihkan');
+        expect(satu).toContain('History dan sertifikat lama tetap ada');
+        expect(satu).toContain('Tidak bisa dipulihkan');
         expect(satu.toLowerCase()).not.toContain('tombol pulihkan');
     });
 });

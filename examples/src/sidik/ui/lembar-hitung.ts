@@ -168,7 +168,7 @@ export function createLembarHitung(opsi: ILembarHitungOpsi): ILembarHitung {
         let pesan = '';
         const ok = await dialog.isian(akar, {
             judul: `Ajukan penetapan: ${p.nama}`,
-            pengantar: `${namaAlat(p.alat)} (${p.kunci}). Pengajuan masuk antrean Pengesahan sebagai "Menunggu TM" dan belum memengaruhi angka. Setelah disetujui, sesi BARU bertanggal kalibrasi pada atau sesudah tanggal mulai memakai pilihan ini.`,
+            pengantar: `${namaAlat(p.alat)} (${p.kunci}). Masuk antrean Pengesahan, belum memengaruhi angka.`,
             fields: [
                 { nama: 'nilai', label: 'Pilihan', jenis: 'pilih', nilai: p.aktif_sekarang, wajib: true, pilihan: p.pilihan.map((x) => ({ nilai: x.kode, label: `${x.label} (${labelSetaraMaster(x.setara_master).toLowerCase()})` })) },
                 { nama: 'berlaku_mulai', label: 'Berlaku mulai (TTTT-BB-HH)', jenis: 'teks', nilai: tanggalBesok(), wajib: true },
@@ -262,7 +262,7 @@ export function createLembarHitung(opsi: ILembarHitungOpsi): ILembarHitung {
 
         const riwayat = riwayatPenetapan(p);
         const bagianRiwayat = el('div', 'sidik-lembar-riwayat');
-        bagianRiwayat.append(el('div', 'sidik-judul-kecil', `Riwayat penetapan (${riwayat.length})`));
+        bagianRiwayat.append(el('div', 'sidik-judul-kecil', `History penetapan (${riwayat.length})`));
         if (riwayat.length === 0) {
             bagianRiwayat.append(el('p', 'sidik-kecil sidik-teks2', 'Belum ada penetapan: berlaku bawaan kode.'));
         } else {
@@ -309,7 +309,7 @@ export function createLembarHitung(opsi: ILembarHitungOpsi): ILembarHitung {
         if (tahap === 'gagal') {
             const kotak = el('div', 'sidik-kosong sidik-kosong-galat');
             kotak.append(icon(IKON.awanMati, 36), el('p', 'sidik-judul-besar', 'Metode hitung gagal dimuat.'));
-            const ulang = button('Coba lagi', 'sidik-tombol-garis');
+            const ulang = button('Retry', 'sidik-tombol-garis');
             ulang.addEventListener('click', () => void muat());
             kotak.append(ulang);
             rincian.replaceChildren(kotak);

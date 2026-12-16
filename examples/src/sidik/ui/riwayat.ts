@@ -41,7 +41,7 @@ export const TEKS_RIWAYAT_GAGAL = 'Versi lama gagal dimuat.';
 export const TEKS_RIWAYAT_HILANG = 'Workbook ini sudah diarsipkan atau diganti.';
 
 export function judulRiwayat(nama: string): string {
-    return `Riwayat — ${nama}`;
+    return `History — ${nama}`;
 }
 
 /** The sub line of a row: "Diimpor 20 Nov 2026 · digantikan #12". */
@@ -78,7 +78,7 @@ export function createRiwayat(opsi: IRiwayatOpsi): IRiwayat {
     const akar = el('div');
 
     const bar = el('div', 'sidik-kembali-bar');
-    const kembali = tombolIkon(IKON.kembali, 'Kembali');
+    const kembali = tombolIkon(IKON.kembali, 'Back');
     kembali.addEventListener('click', opsi.onKembali);
     const judul = el('div', 'sidik-judul-kecil');
     const muatUlang = tombolIkon(IKON.muatUlang, 'Refresh');
@@ -166,7 +166,7 @@ export function createRiwayat(opsi: IRiwayatOpsi): IRiwayat {
             }
             const aksi = tahap.hilang
                 ? button('Kembali ke daftar', 'sidik-tombol-garis')
-                : button('Coba lagi', 'sidik-tombol-garis');
+                : button('Retry', 'sidik-tombol-garis');
             aksi.addEventListener('click', () => {
                 if (tahap.tahap === 'gagal' && tahap.hilang) {
                     opsi.onKembali();

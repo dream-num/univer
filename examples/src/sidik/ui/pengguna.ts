@@ -69,7 +69,7 @@ export function createPengguna(opsi: IPenggunaOpsi): IDaftarKelola<IPengguna> {
     async function tambah(): Promise<void> {
         const ok = await dialog.isian(daftar.induk, {
             judul: 'Tambah pengguna',
-            pengantar: 'Akun lab baru langsung aktif. Sampaikan sandi awal langsung ke orangnya.',
+            pengantar: 'Akun lab baru langsung aktif. Sampaikan password awal langsung ke orangnya.',
             labelKirim: 'Tambah pengguna',
             fields: [
                 { nama: 'nama', label: 'Nama', jenis: 'teks', wajib: true },
@@ -77,7 +77,7 @@ export function createPengguna(opsi: IPenggunaOpsi): IDaftarKelola<IPengguna> {
                 { nama: 'employee_id', label: 'ID pegawai', jenis: 'teks', wajib: true },
                 { nama: 'department', label: 'Departemen', jenis: 'teks' },
                 { nama: 'role', label: 'Peran', jenis: 'pilih', pilihan: PILIHAN_PERAN_BARU, nilai: 'teknisi', wajib: true },
-                { nama: 'password', label: 'Sandi awal', jenis: 'sandi', wajib: true, bantuan: 'Dikirim ke server sekali dan tidak disimpan di Studio.' },
+                { nama: 'password', label: 'Initial password', jenis: 'sandi', wajib: true, bantuan: 'Dikirim ke server sekali dan tidak disimpan di Studio.' },
             ],
             kirim: async (nilai) => {
                 const hasil = periksaFormPengguna(nilai, null);
@@ -171,11 +171,11 @@ export function createPengguna(opsi: IPenggunaOpsi): IDaftarKelola<IPengguna> {
 
     async function resetSandi(p: IPengguna): Promise<void> {
         const ok = await dialog.isian(daftar.induk, {
-            judul: `Setel ulang sandi ${p.nama}`,
-            pengantar: 'Semua sesi akun ini dicabut dan sandi lama tidak berlaku lagi.',
-            labelKirim: 'Setel ulang sandi',
+            judul: `Reset password ${p.nama}`,
+            pengantar: 'Semua sesi akun ini dicabut dan password lama tidak berlaku lagi.',
+            labelKirim: 'Reset password',
             bahaya: true,
-            fields: [{ nama: 'password', label: 'Sandi baru', jenis: 'sandi', wajib: true, bantuan: 'Dikirim ke server sekali. Studio tidak menyimpannya dan tidak menampilkannya lagi.' }],
+            fields: [{ nama: 'password', label: 'New password', jenis: 'sandi', wajib: true, bantuan: 'Dikirim ke server sekali. Studio tidak menyimpannya dan tidak menampilkannya lagi.' }],
             kirim: async (nilai) => {
                 const hasil = periksaSandiBaru(nilai);
                 if (hasil.isi === undefined) {
@@ -219,7 +219,7 @@ export function createPengguna(opsi: IPenggunaOpsi): IDaftarKelola<IPengguna> {
             { label: 'Tolak', bahaya: true, tampil: bisaPutuskanPengguna, jalankan: (p) => tolak(p) },
             { label: 'Aktifkan', tampil: bisaAktifkanPengguna, jalankan: (p) => jalankan(() => opsi.client.aktifkanPengguna(p.id), `${p.nama} diaktifkan.`) },
             { label: 'Nonaktifkan', bahaya: true, tampil: bisaNonaktifkanPengguna, jalankan: (p) => nonaktifkan(p) },
-            { label: 'Setel ulang sandi', jalankan: (p) => resetSandi(p) },
+            { label: 'Reset password', jalankan: (p) => resetSandi(p) },
         ],
         ambil: ({ cari, saring, halaman }) => opsi.client.pengguna({ status: saring === '' ? undefined : saring, search: cari === '' ? undefined : cari, page: halaman }),
         teksKosong: 'Belum ada pengguna di server.',

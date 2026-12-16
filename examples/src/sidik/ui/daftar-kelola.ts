@@ -267,7 +267,7 @@ export function createDaftarKelola<T>(opsi: IOpsiDaftarKelola<T>): IDaftarKelola
             badan.replaceChildren(kotakKosong(IKON.kunci, TEKS_AKUN_TERTUTUP, false));
         } else if (tahap === 'gagal') {
             const kotak = kotakKosong(IKON.awanMati, opsi.teksGagal, true);
-            const ulang = button('Coba lagi', 'sidik-tombol-garis');
+            const ulang = button('Retry', 'sidik-tombol-garis');
             ulang.addEventListener('click', () => void muat());
             kotak.append(ulang);
             badan.replaceChildren(kotak);

@@ -540,8 +540,8 @@ export function createRuangKerja(opsi: IRuangKerjaOpsi): IRuangKerja {
     function jadikanUtama(workbook: IWorkbookRingkas): void {
         bukaDialogIsian(cangkang.el, {
             judul: 'Jadikan utama',
-            pengantar: `${workbook.nama} jadi workbook utama untuk ${labelJenis(workbook.grup).toLowerCase()}. Yang utama sekarang jadi versi lain, tidak dihapus.`,
-            fields: [{ nama: 'alasan', label: 'Alasan', jenis: 'teks', wajib: true, bantuan: 'Masuk ke catatan audit. Minimal 5 huruf.' }],
+            pengantar: `${workbook.nama} jadi workbook utama untuk ${labelJenis(workbook.grup).toLowerCase()}. Yang lama tetap tersimpan.`,
+            fields: [{ nama: 'alasan', label: 'Alasan', jenis: 'teks', wajib: true, bantuan: 'Dicatat di audit. Minimal 5 huruf.' }],
             labelKirim: 'Jadikan utama',
             kirim: async (nilai) => {
                 const alasan = (nilai.alasan ?? '').trim();
@@ -571,7 +571,7 @@ export function createRuangKerja(opsi: IRuangKerjaOpsi): IRuangKerja {
     async function unduhAktif(): Promise<void> {
         const entri = cariEntri(kunciAktifEntri);
         if (entri === undefined || entri.result.status !== 'ok') {
-            panggung.setStatus('Tidak ada lembar yang bisa diunduh.');
+            panggung.setStatus('Tidak ada lembar yang bisa di-download.');
             return;
         }
         const data = univerAPI?.getActiveWorkbook()?.save() ?? entri.snapshot ?? entri.result.data;
@@ -584,29 +584,29 @@ export function createRuangKerja(opsi: IRuangKerjaOpsi): IRuangKerja {
                 awal: entri.sumber === 'lokal' || entri.bytes !== undefined ? entri.awal : undefined,
             });
             simpanBerkas(unduhan.bytes, unduhan.nama, unduhan.tipe);
-            panggung.setStatus(`${unduhan.nama} diunduh${unduhan.mode === 'tambal' ? ' (berkas asli, hanya sel yang berubah ditambal)' : ''}.`);
+            panggung.setStatus(`${unduhan.nama} downloaded${unduhan.mode === 'tambal' ? ' (berkas asli, hanya sel yang berubah ditambal)' : ''}.`);
             if (unduhan.peringatan.length > 0) {
                 panggung.setCatatan([...catatanBerkas(entri.result, false), ...unduhan.peringatan]);
             }
         } catch (error) {
-            panggung.setStatus(`Unduh gagal: ${pesanGalat(error)}`);
+            panggung.setStatus(`Download gagal: ${pesanGalat(error)}`);
         }
     }
 
     /** The dialog "Sandi workbook" for an encrypted original. The sandi is checked by the server on each try. */
     const tanyaSandiDialog: PenyediaSandi = async (coba: (sandi: string) => Promise<HasilCobaSandi>) => {
         const { selesai } = bukaDialogIsian(cangkang.el, {
-            judul: 'Sandi workbook',
-            fields: [{ nama: 'sandi', label: 'Sandi', jenis: 'sandi', wajib: true }],
+            judul: 'Password workbook',
+            fields: [{ nama: 'sandi', label: 'Password', jenis: 'sandi', wajib: true }],
             labelKirim: 'Buka',
             labelBatal: 'Lihat saja',
             kirim: async (nilai) => {
                 const sandi = nilai.sandi ?? '';
                 if (sandi === '') {
-                    return { galat: { sandi: 'Isi sandi.' } };
+                    return { galat: { sandi: 'Isi password.' } };
                 }
                 try {
-                    return (await coba(sandi)) === 'ok' ? undefined : { galat: { sandi: 'Sandi salah.' } };
+                    return (await coba(sandi)) === 'ok' ? undefined : { galat: { sandi: 'Wrong password.' } };
                 } catch (error) {
                     controller.tanganiKedaluwarsa(error);
                     return { pesan: bersihkanSandi(`Gagal buka: ${pesanGalat(error)}`, sandi) };
@@ -690,7 +690,7 @@ export function createRuangKerja(opsi: IRuangKerjaOpsi): IRuangKerja {
             pengantar: berkas.name,
             fields: [
                 { nama: 'kunci', label: 'Nama jenis', jenis: 'teks', bantuan: 'Contoh: timbangan:analitik-5kg. Kosong: dibaca dari nama berkas.' },
-                ...(xlsm ? [{ nama: 'sandi', label: 'Sandi (jika ada)', jenis: 'sandi' as const }] : []),
+                ...(xlsm ? [{ nama: 'sandi', label: 'Password (jika ada)', jenis: 'sandi' as const }] : []),
                 { nama: 'alasan', label: 'Alasan', jenis: 'teks', wajib: true },
             ],
             labelKirim: 'Save',
@@ -1073,7 +1073,7 @@ export function createRuangKerja(opsi: IRuangKerjaOpsi): IRuangKerja {
         // The stage must be on screen before any status line is read.
         tampil('panggung');
         for (const [index, file] of berkas.entries()) {
-            panggung.setStatus(`Mengimpor ${index + 1} dari ${berkas.length}: ${file.name}`);
+            panggung.setStatus(`Importing ${index + 1} dari ${berkas.length}: ${file.name}`);
             const result = await imporSatuTerbuka(file);
             if (disposed) {
                 return;

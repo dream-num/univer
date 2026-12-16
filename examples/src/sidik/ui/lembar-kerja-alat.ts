@@ -452,7 +452,7 @@ export function createLembarKerjaAlat(opsi: ILembarKerjaAlatOpsi): ILembarKerjaA
             return;
         }
         if (tahapDaftar === 'gagal') {
-            const ulang = button('Coba lagi', 'sidik-tombol-garis sidik-kecil-tombol');
+            const ulang = button('Retry', 'sidik-tombol-garis sidik-kecil-tombol');
             ulang.addEventListener('click', () => void muatDaftar());
             daftarEl.replaceChildren(el('p', 'sidik-kecil sidik-lk-info', 'Daftar alat gagal dimuat.'), ulang);
             return;
@@ -498,7 +498,7 @@ export function createLembarKerjaAlat(opsi: ILembarKerjaAlatOpsi): ILembarKerjaA
             badan.replaceChildren(el('p', 'sidik-kecil sidik-teks2 sidik-lk-info', TEKS_MEMUAT));
         } else if (tahapDetail === 'gagal') {
             const kotak = kotakInfo(IKON.awanMati, 'Lembar kerja gagal dimuat.', true);
-            const ulang = button('Coba lagi', 'sidik-tombol-garis');
+            const ulang = button('Retry', 'sidik-tombol-garis');
             ulang.addEventListener('click', () => {
                 if (terpilih !== undefined) {
                     void muatDetail(terpilih);
@@ -670,9 +670,9 @@ export function createLembarKerjaAlat(opsi: ILembarKerjaAlatOpsi): ILembarKerjaA
         const kotak = el('div', 'sidik-dialog sidik-lk-riwayat');
         kotak.setAttribute('role', 'dialog');
         kotak.setAttribute('aria-modal', 'true');
-        kotak.setAttribute('aria-label', 'Riwayat lembar kerja');
+        kotak.setAttribute('aria-label', 'History lembar kerja');
         const kepala = el('div', 'sidik-dialog-kepala');
-        kepala.append(icon(IKON.riwayat, 26), el('h2', 'sidik-judul-besar', `Riwayat — ${detail?.nama ?? ''}`));
+        kepala.append(icon(IKON.riwayat, 26), el('h2', 'sidik-judul-besar', `History — ${detail?.nama ?? ''}`));
         const isi = el('div', 'sidik-lk-riwayat-isi', TEKS_MEMUAT);
         const aksi = el('div', 'sidik-dialog-aksi');
         const keAsli = button('Kembali ke asli', 'sidik-tombol-garis');
@@ -703,7 +703,7 @@ export function createLembarKerjaAlat(opsi: ILembarKerjaAlatOpsi): ILembarKerjaA
         async function kembalikan(versi: number | null): Promise<void> {
             const ya = await dialog.tanya(latar, {
                 judul: versi === null ? 'Kembali ke lembar asli?' : `Kembalikan ke versi ${versi}?`,
-                teks: `Lembar kerja di HP ikut berubah untuk sesi baru. Versi sekarang tetap ada di riwayat.${jumlahUbah() > 0 ? ' Perubahan yang belum disimpan dibuang.' : ''}`,
+                teks: `Berlaku untuk sesi baru. Versi sekarang tetap ada di history.${jumlahUbah() > 0 ? ' Perubahan belum disimpan dibuang.' : ''}`,
                 labelYa: 'Kembalikan',
                 labelBatal: 'Cancel',
             });
@@ -736,7 +736,7 @@ export function createLembarKerjaAlat(opsi: ILembarKerjaAlatOpsi): ILembarKerjaA
             if (disposed || opsi.tanganiKedaluwarsa(error)) {
                 return;
             }
-            isi.textContent = `Riwayat gagal dimuat. ${pesanGalatAkun(error)}`;
+            isi.textContent = `History gagal dimuat. ${pesanGalatAkun(error)}`;
             return;
         }
         if (disposed) {

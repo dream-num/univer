@@ -158,7 +158,7 @@ export function gambarRingkasan(wadah: HTMLElement, hasil: HasilImpor | undefine
     wadah.append(seksi('Nilai rumus', 'note', el('p', undefined, jelaskanHitungan(hasil, dariServer))));
 
     if (ringkasan.tidakTerbawa.length > 0) {
-        wadah.append(seksi(dariServer ? 'Tidak terbawa' : 'Belum tampil di Studio (tetap ikut saat diunduh)', 'warn', daftarFitur(ringkasan.tidakTerbawa)));
+        wadah.append(seksi(dariServer ? 'Tidak terbawa' : 'Belum tampil di Studio (tetap ikut saat di-download)', 'warn', daftarFitur(ringkasan.tidakTerbawa)));
     }
     if (ringkasan.disederhanakan.length > 0) {
         wadah.append(seksi('Tampil lebih sederhana', 'note', daftarFitur(ringkasan.disederhanakan)));
@@ -202,7 +202,7 @@ const NAMA_PENDEK_SEBAGIAN: Record<string, string> = {
     objek: 'bentuk dan kotak teks',
 };
 
-export const CATATAN_MAKRO = 'Berkas berisi makro; makro tidak dijalankan di Studio, tetap ikut saat diunduh.';
+export const CATATAN_MAKRO = 'Berkas berisi makro; makro tidak dijalankan di Studio, tetap ikut saat di-download.';
 
 /** Short honest notes for a file opened through Impor: what Studio does not show, and macros. Nothing for a server master. */
 export function catatanBerkas(hasil: HasilImpor | undefined, dariServer: boolean): string[] {
@@ -217,7 +217,7 @@ export function catatanBerkas(hasil: HasilImpor | undefined, dariServer: boolean
         .filter((f) => f.kode !== 'makro')
         .map((f) => (hasil.ringkasan.tampil !== undefined ? NAMA_PENDEK_SEBAGIAN[f.kode] : undefined) ?? NAMA_PENDEK[f.kode] ?? f.label);
     if (nama.length > 0) {
-        out.push(`Tidak tampil di Studio, tetap ikut saat diunduh: ${nama.join(', ')}.`);
+        out.push(`Tidak tampil di Studio, tetap ikut saat di-download: ${nama.join(', ')}.`);
     }
     return out;
 }
@@ -255,7 +255,7 @@ export function createPanggung(opsi: IPanggungOpsi): IPanggung {
     bacaSaja.hidden = true;
     const tombolRingkasan = button('Ringkasan', 'sidik-tombol-teks sidik-kecil-tombol');
     tombolRingkasan.setAttribute('aria-pressed', 'false');
-    const tombolUnduh = button('Unduh .xlsx', 'sidik-tombol-teks sidik-kecil-tombol');
+    const tombolUnduh = button('Download .xlsx', 'sidik-tombol-teks sidik-kecil-tombol');
     tombolUnduh.addEventListener('click', () => opsi.onUnduh?.());
     tombolUnduh.hidden = opsi.onUnduh === undefined;
     const tombolSimpan = button('Simpan versi', 'sidik-tombol sidik-kecil-tombol');

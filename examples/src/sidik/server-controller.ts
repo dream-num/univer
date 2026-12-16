@@ -81,7 +81,7 @@ export interface IServerController {
 
 export const PESAN_SESI_BERAKHIR = 'Sesi berakhir. Masuk lagi untuk melanjutkan.';
 export const PESAN_AKUN_BERBEDA = 'Server mengembalikan akun lain. Keluar, lalu masuk dengan akun yang benar.';
-export const PESAN_ISI_KATA_SANDI = 'Isi kata sandi.';
+export const PESAN_ISI_KATA_SANDI = 'Isi password.';
 
 function klienKedaluwarsa(error: unknown): boolean {
     return isApiError(error) && error.klienKedaluwarsa;
@@ -215,7 +215,7 @@ export function createServerController(opts: IServerControllerOptions): IServerC
 
         async login(identifier, password) {
             if (identifier.trim() === '' || password === '') {
-                set({ kind: 'keluar', sibuk: false, galat: 'Isi email atau ID pegawai dan kata sandi.' });
+                set({ kind: 'keluar', sibuk: false, galat: 'Isi email atau ID pegawai dan password.' });
                 return;
             }
             set({ kind: 'keluar', sibuk: true });

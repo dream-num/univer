@@ -55,7 +55,7 @@ export function createRumus(opsi: IRumusOpsi): IRumusLayar {
     pemberitahuan.setAttribute('role', 'note');
     pemberitahuan.append(el('p', undefined, TEKS_RUMUS_TIDAK_MENGUBAH_HASIL));
     const tautan = el('div');
-    for (const [kunci, label] of [['kelolaData', 'Saklar metode (Kelola Data)'], ['standarAlat', 'Data Acuan'], ['kelolaKemampuan', 'Kemampuan (CMC)'], ['workbookAlat', 'Workbook alat']] as const) {
+    for (const [kunci, label] of [['kelolaData', 'Method switch (Kelola Data)'], ['standarAlat', 'Data Acuan'], ['kelolaKemampuan', 'Kemampuan (CMC)'], ['workbookAlat', 'Workbook alat']] as const) {
         const b = button(label, 'sidik-tombol-garis sidik-kecil-tombol');
         b.addEventListener('click', () => opsi.onBuka?.(kunci));
         tautan.append(b);
@@ -181,7 +181,7 @@ export function createRumus(opsi: IRumusOpsi): IRumusLayar {
                 } else if (a !== undefined) {
                     void jalankan(async () => {
                         const baru = await opsi.client.pulihkanVersiRumus(v.id, t.tanggal as string, a);
-                        return `Draf versi ${baru.nomor_versi} dibuat dari versi ${v.nomor_versi}. Setujui untuk mengaktifkan.`;
+                        return `Draft versi ${baru.nomor_versi} dibuat dari versi ${v.nomor_versi}. Setujui untuk mengaktifkan.`;
                     });
                 }
             }));

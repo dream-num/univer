@@ -468,7 +468,7 @@ export interface IBahanUnduhan {
     awal?: IWorkbookData;
 }
 
-export const PERINGATAN_STRUKTUR = 'Struktur berubah; unduhan dibangun ulang, makro/gambar tidak ikut';
+export const PERINGATAN_STRUKTUR = 'Struktur berubah; download dibangun ulang, makro/gambar tidak ikut';
 
 /**
  * The download of one workbook. A file opened through Impor is patched: its own bytes come back with only the cells

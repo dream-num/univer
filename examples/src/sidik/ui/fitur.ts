@@ -43,7 +43,7 @@ export interface IFitur extends IHalaman {
     aktif: () => void;
 }
 
-export const JUDUL_LAYAR_FITUR = 'Saklar fitur';
+export const JUDUL_LAYAR_FITUR = 'Features';
 export const PENGANTAR_LAYAR_FITUR = 'Matikan fitur opsional lab tanpa deploy.';
 export const CATATAN_SAKLAR_FITUR = 'Nyala berarti lab tidak mematikannya.';
 const TEKS_MEMUAT = 'Memuat dari server...';
@@ -135,7 +135,7 @@ export function createFitur(opsi: IFiturOpsi): IFitur {
         const bungkus = el('div', 'sidik-tabel-bungkus');
         const tabel = el('table', 'sidik-tabel');
         const barisKepala = el('tr');
-        for (const judul of ['Fitur', 'Saklar lab', 'Nyala']) {
+        for (const judul of ['Fitur', 'Switch', 'Nyala']) {
             const th = el('th', undefined, judul);
             th.scope = 'col';
             barisKepala.append(th);
@@ -188,8 +188,8 @@ export function createFitur(opsi: IFiturOpsi): IFitur {
         if (tahap === 'tertutup' || !izin) {
             badan.replaceChildren(kotakKosong(IKON.kunci, TEKS_AKUN_TERTUTUP, false));
         } else if (tahap === 'gagal') {
-            const kotak = kotakKosong(IKON.awanMati, 'Saklar fitur gagal dimuat.', true);
-            const ulang = button('Coba lagi', 'sidik-tombol-garis');
+            const kotak = kotakKosong(IKON.awanMati, 'Features gagal dimuat.', true);
+            const ulang = button('Retry', 'sidik-tombol-garis');
             ulang.addEventListener('click', () => void muat());
             kotak.append(ulang);
             badan.replaceChildren(kotak);
@@ -241,7 +241,7 @@ export function createFitur(opsi: IFiturOpsi): IFitur {
             if (opsi.tanganiKedaluwarsa(error)) {
                 return;
             }
-            setSpanduk(`Saklar fitur gagal dimuat. ${pesanGalatAkun(error)}`);
+            setSpanduk(`Features gagal dimuat. ${pesanGalatAkun(error)}`);
             tahap = data === undefined ? 'gagal' : 'ada';
         }
         sibuk = false;

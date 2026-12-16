@@ -140,9 +140,9 @@ export function createAcuan(opsi: IAcuanOpsi): IAcuan {
     const muatUlang = button('Refresh', 'sidik-tombol-garis sidik-kecil-tombol');
     muatUlang.prepend(icon(IKON.muatUlang, 16));
     const tertanam = opsi.tertanam === true;
-    const tombolDraf = button(tertanam ? 'Mulai ubah' : 'Buat draf', 'sidik-tombol sidik-kecil-tombol');
-    const tombolBuang = button('Buang draf', 'sidik-tombol-garis sidik-kecil-tombol sidik-tombol-garis-bahaya');
-    const tombolAjukan = button('Ajukan draf', 'sidik-tombol sidik-kecil-tombol');
+    const tombolDraf = button(tertanam ? 'Mulai ubah' : 'Create draft', 'sidik-tombol sidik-kecil-tombol');
+    const tombolBuang = button('Discard draft', 'sidik-tombol-garis sidik-kecil-tombol sidik-tombol-garis-bahaya');
+    const tombolAjukan = button('Ajukan draft', 'sidik-tombol sidik-kecil-tombol');
     kepala.append(judul, pilihPaketEl, pilihVersiEl, status, muatUlang, tombolDraf, tombolAjukan, tombolBuang);
 
     const pengantar = el('p', 'sidik-pengantar', PENGANTAR_LAYAR_ACUAN);
@@ -778,7 +778,7 @@ export function createAcuan(opsi: IAcuanOpsi): IAcuan {
         }
         infoVersi.append(document.createTextNode(bisaUbah()
             ? ' · sel bisa diubah, satu per satu'
-            : tertanam ? ' · versi ini dikunci; tekan Mulai ubah untuk mengubah isinya' : ' · versi ini sudah dikunci; buat draf untuk mengubah isinya'));
+            : tertanam ? ' · versi ini dikunci; tekan Mulai ubah untuk mengubah isinya' : ' · versi ini sudah dikunci; buat draft untuk mengubah isinya'));
     }
 
     function gambarTab(): void {
@@ -850,8 +850,8 @@ export function createAcuan(opsi: IAcuanOpsi): IAcuan {
         if (nilai !== undefined) {
             const riwayat = button('', 'sidik-tombol-ikon sidik-acuan-riwayat');
             riwayat.append(icon(IKON.riwayat, 14));
-            riwayat.title = 'Riwayat sel';
-            riwayat.setAttribute('aria-label', `Riwayat ${labelSel(lembar, kunciBaris, kolom)}`);
+            riwayat.title = 'History sel';
+            riwayat.setAttribute('aria-label', `History ${labelSel(lembar, kunciBaris, kolom)}`);
             riwayat.dataset.riwayat = kunci;
             td.append(riwayat);
         }
@@ -878,7 +878,7 @@ export function createAcuan(opsi: IAcuanOpsi): IAcuan {
             baris.push(galat);
         }
         if (belumDisimpan) {
-            baris.push(`Di draf: ${teksSel(nilai) === '' ? '(kosong)' : teksSel(nilai)} (belum diganti)`);
+            baris.push(`Di draft: ${teksSel(nilai) === '' ? '(kosong)' : teksSel(nilai)} (belum diganti)`);
         }
         if (beda) {
             baris.push(`Dasar v${nomorDasar ?? '?'}: ${dasarNilai === undefined ? '(tidak ada)' : teksSel(dasarNilai) === '' ? '(kosong)' : teksSel(dasarNilai)}`);
@@ -960,7 +960,7 @@ export function createAcuan(opsi: IAcuanOpsi): IAcuan {
             return;
         }
         const kepalaPanel = el('div', 'sidik-kelola-kepala');
-        kepalaPanel.append(el('div', 'sidik-judul-kecil', `Riwayat: ${labelSel(panelSel.lembar, panelSel.kunciBaris, panelSel.kolom)}`));
+        kepalaPanel.append(el('div', 'sidik-judul-kecil', `History: ${labelSel(panelSel.lembar, panelSel.kunciBaris, panelSel.kolom)}`));
         const tutup = button('Tutup', 'sidik-tombol-garis sidik-kecil-tombol');
         tutup.addEventListener('click', () => {
             panelSel = undefined;
@@ -1012,7 +1012,7 @@ export function createAcuan(opsi: IAcuanOpsi): IAcuan {
             tabLembar.hidden = true;
             sembunyikanLembar(true);
             const kotak = kotakKosong(IKON.awanMati, teksGagal, true);
-            const ulang = button('Coba lagi', 'sidik-tombol-garis');
+            const ulang = button('Retry', 'sidik-tombol-garis');
             ulang.addEventListener('click', () => void (kodeDiminta === undefined ? muatDaftar() : muatPaket(kodeDiminta)));
             kotak.append(ulang);
             badan.replaceChildren(kotak);
@@ -1052,7 +1052,7 @@ export function createAcuan(opsi: IAcuanOpsi): IAcuan {
             teks: `${edits.size} perubahan belum disimpan dan akan hilang.`,
             daftar: [],
             labelYa: 'Buang perubahan',
-            labelBatal: 'Kembali',
+            labelBatal: 'Back',
             bahaya: true,
         });
     }
@@ -1257,7 +1257,7 @@ export function createAcuan(opsi: IAcuanOpsi): IAcuan {
                 baruId = (await opsi.client.buatDrafAcuan(kode, 'Mulai ubah lewat Standar & acuan per alat')).versi_id;
             } catch (error) {
                 sibuk = false;
-                gagal(error, 'Draf gagal dibuat.');
+                gagal(error, 'Draft gagal dibuat.');
                 gambar();
                 return;
             }
@@ -1267,10 +1267,10 @@ export function createAcuan(opsi: IAcuanOpsi): IAcuan {
             return;
         }
         const ok = await dialog.isian(akar, {
-            judul: `Buat draf ${paket.nama}`,
-            pengantar: 'Draf disalin dari versi yang berlaku hari ini. Isi versi aktif tidak berubah. Satu paket hanya boleh punya satu draf.',
-            labelKirim: 'Buat draf',
-            fields: [{ nama: 'alasan', label: 'Alasan membuat draf', jenis: 'teks', wajib: true, bantuan: 'Masuk ke catatan audit. 3 sampai 500 huruf.' }],
+            judul: `Create draft ${paket.nama}`,
+            pengantar: 'Disalin dari versi yang berlaku. Versi aktif tidak berubah.',
+            labelKirim: 'Create draft',
+            fields: [{ nama: 'alasan', label: 'Alasan membuat draft', jenis: 'teks', wajib: true, bantuan: 'Dicatat di audit. 3 sampai 500 huruf.' }],
             kirim: async (nilai) => {
                 const alasan = (nilai.alasan ?? '').trim();
                 const salah = periksaAlasanAcuan(alasan);
@@ -1288,7 +1288,7 @@ export function createAcuan(opsi: IAcuanOpsi): IAcuan {
         });
         if (ok && !disposed) {
             edits.clear();
-            setSpanduk('Draf dibuat. Ubah sel satu per satu, lalu ajukan draf untuk disahkan.', 'ok');
+            setSpanduk('Draft dibuat. Ubah sel satu per satu, lalu ajukan draft untuk disahkan.', 'ok');
             await muatPaket(kode, baruId);
         }
     }
@@ -1298,17 +1298,17 @@ export function createAcuan(opsi: IAcuanOpsi): IAcuan {
             return;
         }
         if (edits.size > 0 || galatSel.size > 0) {
-            setSpanduk('Simpan atau buang perubahan sel yang belum tersimpan dulu, baru ajukan draf.');
+            setSpanduk('Simpan atau buang perubahan sel yang belum tersimpan dulu, baru ajukan draft.');
             return;
         }
         const kode = paket.kode;
         const id = versi.id;
         const nomor = versi.nomor;
         const ok = await dialog.isian(akar, {
-            judul: `Ajukan draf v${nomor}`,
-            pengantar: 'Isi draf dikunci dan masuk antrean Pengesahan. Sesudah itu draf tidak bisa disunting lagi; yang mengaktifkannya harus akun lain.',
-            labelKirim: 'Ajukan draf',
-            fields: [{ nama: 'alasan', label: 'Alasan mengajukan', jenis: 'teks', wajib: true, bantuan: 'Masuk ke catatan audit. 10 sampai 2000 huruf.' }],
+            judul: `Ajukan draft v${nomor}`,
+            pengantar: 'Draft dikunci dan masuk antrean Pengesahan.',
+            labelKirim: 'Ajukan draft',
+            fields: [{ nama: 'alasan', label: 'Alasan mengajukan', jenis: 'teks', wajib: true, bantuan: 'Dicatat di audit. 10 sampai 2000 huruf.' }],
             kirim: async (nilai) => {
                 const alasan = (nilai.alasan ?? '').trim();
                 const salah = periksaAlasanAlur(alasan);
@@ -1321,7 +1321,7 @@ export function createAcuan(opsi: IAcuanOpsi): IAcuan {
         if (ok && !disposed) {
             edits.clear();
             galatSel = new Map();
-            setSpanduk(`Draf v${nomor} diajukan. Simulasi dan pengesahan ada di menu Pengesahan.`, 'ok', { label: 'Buka Pengesahan', jalankan: () => opsi.onBukaPengesahan() });
+            setSpanduk(`Draft v${nomor} diajukan. Simulasi dan pengesahan ada di menu Pengesahan.`, 'ok', { label: 'Buka Pengesahan', jalankan: () => opsi.onBukaPengesahan() });
             await muatPaket(kode, id);
         }
     }
@@ -1333,8 +1333,8 @@ export function createAcuan(opsi: IAcuanOpsi): IAcuan {
         const kode = paket.kode;
         const id = versi.id;
         const ya = await dialog.tanya(akar, {
-            judul: 'Buang draf?',
-            teks: `Draf v${versi.nomor} dibuang dan tidak bisa dibuka lagi di sini. Baris dan suntingannya tetap ada di catatan audit. Versi yang berlaku tidak berubah.`,
+            judul: 'Discard draft?',
+            teks: `Draft v${versi.nomor} dibuang dan tidak bisa dibuka lagi di sini. Baris dan suntingannya tetap ada di catatan audit. Versi yang berlaku tidak berubah.`,
             daftar: [teksVersi(versi)],
             labelYa: 'Lanjut',
             labelBatal: 'Cancel',
@@ -1344,10 +1344,10 @@ export function createAcuan(opsi: IAcuanOpsi): IAcuan {
             return;
         }
         const ok = await dialog.isian(akar, {
-            judul: `Alasan membuang draf v${versi.nomor}`,
-            labelKirim: 'Buang draf',
+            judul: `Alasan membuang draft v${versi.nomor}`,
+            labelKirim: 'Discard draft',
             bahaya: true,
-            fields: [{ nama: 'alasan', label: 'Alasan', jenis: 'teks', wajib: true, bantuan: 'Masuk ke catatan audit. 3 sampai 500 huruf.' }],
+            fields: [{ nama: 'alasan', label: 'Alasan', jenis: 'teks', wajib: true, bantuan: 'Dicatat di audit. 3 sampai 500 huruf.' }],
             kirim: async (nilai) => {
                 const alasan = (nilai.alasan ?? '').trim();
                 const salah = periksaAlasanAcuan(alasan);
@@ -1360,7 +1360,7 @@ export function createAcuan(opsi: IAcuanOpsi): IAcuan {
         if (ok && !disposed) {
             edits.clear();
             galatSel = new Map();
-            setSpanduk('Draf dibuang.', 'ok');
+            setSpanduk('Draft dibuang.', 'ok');
             await muatPaket(kode);
         }
     }
@@ -1410,7 +1410,7 @@ export function createAcuan(opsi: IAcuanOpsi): IAcuan {
             return;
         }
         if (hash === undefined) {
-            setSpanduk('Hash draf belum terbaca. Refresh, lalu coba lagi.', 'galat', { label: 'Refresh', jalankan: () => void segarkan() });
+            setSpanduk('Hash draft belum terbaca. Refresh, lalu coba lagi.', 'galat', { label: 'Refresh', jalankan: () => void segarkan() });
             return;
         }
         const perluKonfirmasi = rencana.langkah.filter((l) => l.konfirmasiKolom);
@@ -1552,7 +1552,7 @@ export function createAcuan(opsi: IAcuanOpsi): IAcuan {
                 return;
             }
             if (panelSel === sasaran) {
-                gambarRiwayat(`Riwayat gagal dimuat. ${pesanGalatAkun(error)}`);
+                gambarRiwayat(`History gagal dimuat. ${pesanGalatAkun(error)}`);
             }
         }
     }

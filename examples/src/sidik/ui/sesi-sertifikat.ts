@@ -568,7 +568,7 @@ export function createSesiSertifikat(opsi: ISesiSertifikatOpsi): ISesiSertifikat
                 pengantar,
                 labelKirim,
                 bahaya,
-                fields: [{ nama: 'alasan', label: 'Alasan', jenis: 'teks', wajib: true, bantuan: 'Masuk ke catatan audit.' }, ...tambahan],
+                fields: [{ nama: 'alasan', label: 'Alasan', jenis: 'teks', wajib: true, bantuan: 'Dicatat di audit.' }, ...tambahan],
                 kirim: async (nilai) => {
                     const catatan = (nilai.alasan ?? '').trim();
                     if (catatan.length < minAlasan) {
@@ -586,20 +586,20 @@ export function createSesiSertifikat(opsi: ISesiSertifikatOpsi): ISesiSertifikat
         };
 
         if (s.status === 'terbit' || s.status === 'ditarik' || s.status === 'dibatalkan') {
-            tombol('Unduh PDF', false, () => void jalan(async () => {
+            tombol('Download PDF', false, () => void jalan(async () => {
                 (opsi.simpanPdf ?? simpanPdfBawaan)(await opsi.client.unduhSertifikat(s.id), `Sertifikat-${s.nomor.replace(/\//g, '-')}.pdf`);
-                return 'PDF diunduh.';
-            }, 'PDF diunduh.'));
+                return 'PDF downloaded.';
+            }, 'PDF downloaded.'));
         }
         if (izinAksi.tarik) {
             tombol('Tarik ke lembar kerja', true, () => void (async () => {
                 const ok = await dialogAlasan(
                     'Tarik sertifikat',
-                    'Sesi kembali ke menunggu approval. Koreksi angkanya lalu setujui lagi; sertifikat baru terbit sebagai revisi (-R). Perlu sandi akunmu.',
+                    'Sesi kembali ke menunggu approval. Koreksi angkanya lalu setujui lagi; sertifikat baru terbit sebagai revisi (-R). Perlu password akunmu.',
                     'Tarik sertifikat',
                     true,
                     (alasan, nilai) => opsi.client.tarikSertifikat(s.id, alasan, nilai.password ?? ''),
-                    [{ nama: 'password', label: 'Sandi akunmu', jenis: 'sandi', wajib: true, bantuan: 'Dikirim ke server sekali, tidak disimpan.' }],
+                    [{ nama: 'password', label: 'Your password', jenis: 'sandi', wajib: true, bantuan: 'Dikirim ke server sekali, tidak disimpan.' }],
                     10
                 );
                 if (ok) {

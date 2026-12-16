@@ -137,7 +137,7 @@ describe('server panel: signed out', () => {
         const { controller, calls } = setup();
         await controller.login('  ', 'x');
         expect(calls).toHaveLength(0);
-        expect(controller.getState()).toMatchObject({ kind: 'keluar', galat: 'Isi email atau ID pegawai dan kata sandi.' });
+        expect(controller.getState()).toMatchObject({ kind: 'keluar', galat: 'Isi email atau ID pegawai dan password.' });
     });
 
     it('signs in, stores the token, and loads the master list', async () => {
@@ -292,7 +292,7 @@ describe('server panel: session expired dialog', () => {
         const { controller, calls } = await sesiBerakhir();
         const before = calls.length;
         await controller.masukUlang('');
-        expect(masuk(controller.getState()).sesiBerakhir).toEqual({ sibuk: false, galat: 'Isi kata sandi.' });
+        expect(masuk(controller.getState()).sesiBerakhir).toEqual({ sibuk: false, galat: 'Isi password.' });
         expect(calls).toHaveLength(before);
     });
 

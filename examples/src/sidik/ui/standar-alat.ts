@@ -511,7 +511,7 @@ export function createStandarAlat(opsi: IStandarAlatOpsi): IStandarAlat {
             teks: 'Ada perubahan standar yang belum disimpan dan akan hilang.',
             daftar: susunRencanaStandar(detail.standar, kini).ringkasan,
             labelYa: 'Buang perubahan',
-            labelBatal: 'Kembali',
+            labelBatal: 'Back',
             bahaya: true,
         });
     }
@@ -639,7 +639,7 @@ export function createStandarAlat(opsi: IStandarAlatOpsi): IStandarAlat {
         const kode = kodeAktif;
         const ok = await dialog.isian(akar, {
             judul: `Ganti standar ${lama.nama}`,
-            pengantar: 'Standar baru dibuat dari isian ini (kolom lain disalin dari yang lama). Semua alat yang memakai standar lama pindah ke yang baru dan yang lama dipensiunkan. Sesi dan sertifikat lama tidak berubah. Berlaku sekarang juga di semua perangkat.',
+            pengantar: 'Standar baru menggantikan yang lama di semua alat. Sesi dan sertifikat lama tidak berubah.',
             labelKirim: 'Ganti sekarang',
             fields: [
                 { nama: 'nama', label: 'Nama', jenis: 'teks', nilai: lama.nama, wajib: true },

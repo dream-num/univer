@@ -34,7 +34,7 @@ describe('Studio sections', () => {
             'Rumus',
             'Pengesahan',
             'Import Excel',
-            'Saklar fitur',
+            'Features',
             'Uji alur',
             'Settings',
         ]);

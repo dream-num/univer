@@ -37,7 +37,7 @@ import { angkaDariTeks, jelaskanGalatAkun, kanonikDesimal, samaAngka } from './a
 import { AngkaTeks, keNilaiSel } from './api/angka-teks';
 import { isApiError } from './api/galat';
 
-export const TEKS_PENGESAHAN_ACUAN = 'Draf yang sudah benar diajukan dari sini; simulasi dan pengesahan ada di menu Pengesahan (aturan dua orang: yang menyunting tidak boleh mengaktifkan). Sertifikat yang sudah terbit tidak berubah.';
+export const TEKS_PENGESAHAN_ACUAN = 'Draft yang sudah benar diajukan dari sini; simulasi dan pengesahan ada di menu Pengesahan (aturan dua orang: yang menyunting tidak boleh mengaktifkan). Sertifikat yang sudah terbit tidak berubah.';
 
 export const MIN_ALASAN_ACUAN = 3;
 export const MAKS_ALASAN_ACUAN = 500;
@@ -503,7 +503,7 @@ export function susunRencana(terbaca: readonly ILembarTerbaca[], edits: Readonly
     }
     for (const kunci of edits.keys()) {
         if (!terlihat.has(kunci)) {
-            galat.set(kunci, 'Sel ini sudah tidak ada di draf. Refresh.');
+            galat.set(kunci, 'Sel ini sudah tidak ada di draft. Refresh.');
         }
     }
     return { langkah, galat, tanpaPerubahan };
@@ -550,7 +550,7 @@ export interface IPenjelasanAcuan {
 
 const PESAN_KODE: Readonly<Record<string, string>> = {
     sel_di_luar_skema: 'Sel ini tidak ada di skema paket.',
-    sel_tidak_ada: 'Sel ini tidak ada di isi draf. Studio tidak menambah baris atau kolom.',
+    sel_tidak_ada: 'Sel ini tidak ada di isi draft. Studio tidak menambah baris atau kolom.',
     kolom_kunci_tidak_boleh: 'Kolom kunci baris tidak bisa diubah.',
     kunci_ambigu: 'Kunci baris ini menunjuk lebih dari satu baris, jadi tidak bisa diubah di sini.',
     sel_bukan_skalar: 'Sel ini berisi daftar atau objek; tidak bisa diubah di sini.',
@@ -561,9 +561,9 @@ const PESAN_KODE: Readonly<Record<string, string>> = {
     presisi_hilang: GALAT_PRESISI,
     jenis_tidak_didukung: 'Hanya versi data yang bisa diubah di sini.',
     skema_tidak_ada: 'Paket ini tidak punya skema data acuan di server.',
-    skema_versi_beda: 'Skema draf berbeda dari skema server sekarang. Draf ini tidak bisa diubah; buang dan buat draf baru.',
-    tidak_ada_versi_berlaku: 'Paket ini belum punya versi yang berlaku hari ini, jadi draf tidak bisa dibuat.',
-    isi_tidak_kanonik: 'Isi draf tersimpan tidak stabil. Hubungi pengembang dan jangan lanjutkan menyunting.',
+    skema_versi_beda: 'Skema draft berbeda dari skema server sekarang. Draft ini tidak bisa diubah; buang dan buat draft baru.',
+    tidak_ada_versi_berlaku: 'Paket ini belum punya versi yang berlaku hari ini, jadi draft tidak bisa dibuat.',
+    isi_tidak_kanonik: 'Isi draft tersimpan tidak stabil. Hubungi pengembang dan jangan lanjutkan menyunting.',
     nomor_versi_bentrok: 'Dua permintaan bertabrakan. Coba sekali lagi.',
 };
 
@@ -573,16 +573,16 @@ export function jelaskanGalatAcuan(error: unknown): IPenjelasanAcuan {
     if (isApiError(error) && error.kind === 'http' && !error.klienKedaluwarsa) {
         const kode = error.kode;
         if (error.status === 409 && kode === 'draf_berubah') {
-            return { ...dasar, jenis: 'draf_berubah', pesan: 'Draf berubah sejak dimuat (mungkin oleh orang lain). Refresh, periksa nilainya, lalu simpan lagi.', muatUlang: true };
+            return { ...dasar, jenis: 'draf_berubah', pesan: 'Draft berubah sejak dimuat (mungkin oleh orang lain). Refresh, periksa nilainya, lalu simpan lagi.', muatUlang: true };
         }
         if (error.status === 409 && kode === 'bukan_draf') {
-            return { ...dasar, jenis: 'bukan_draf', pesan: 'Versi ini bukan draf lagi (sudah diajukan, disahkan, atau dibuang). Refresh.', muatUlang: true };
+            return { ...dasar, jenis: 'bukan_draf', pesan: 'Versi ini bukan draft lagi (sudah diajukan, disahkan, atau dibuang). Refresh.', muatUlang: true };
         }
         if (error.status === 409 && kode === 'draf_sudah_ada') {
             return { ...dasar, jenis: 'draf_sudah_ada', pesan: `${error.message} Refresh untuk membukanya.`, muatUlang: true };
         }
         if (error.status === 422 && kode === 'nilai_sama') {
-            return { ...dasar, jenis: 'nilai_sama', pesan: 'Nilai ini sudah sama dengan isi draf.', hanyaSatuSel: true };
+            return { ...dasar, jenis: 'nilai_sama', pesan: 'Nilai ini sudah sama dengan isi draft.', hanyaSatuSel: true };
         }
         if (error.status === 422 && kode === 'pengesah_ikut_menyunting') {
             return { ...dasar, jenis: 'lain', pesan: 'Penyunting tidak boleh ikut mengesahkan versi ini. Pengesahan dilakukan orang lain.' };

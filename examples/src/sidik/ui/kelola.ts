@@ -356,7 +356,7 @@ export function createKelola(opsi: IKelolaOpsi): IKelola {
         if (tahap === 'gagal') {
             const kotak = el('div', 'sidik-kosong sidik-kosong-galat');
             kotak.append(icon(IKON.awanMati, 36), el('p', 'sidik-judul-besar', TEKS_KELOLA_GAGAL));
-            const aksi = button('Coba lagi', 'sidik-tombol-garis');
+            const aksi = button('Retry', 'sidik-tombol-garis');
             aksi.addEventListener('click', () => void muat());
             kotak.append(aksi);
             lapis.replaceChildren(kotak);
@@ -414,7 +414,7 @@ export function createKelola(opsi: IKelolaOpsi): IKelola {
                 { nama: 'faktor_cakupan', label: 'Faktor cakupan (k)', jenis: 'teks', bantuan: '1 sampai 10.' },
                 { nama: 'metode', label: 'Metode', jenis: 'teks' },
                 { nama: 'keterangan', label: 'Keterangan', jenis: 'teks' },
-                { nama: 'alasan', label: 'Alasan', jenis: 'teks', wajib: true, bantuan: 'Masuk ke catatan audit. 3 sampai 500 huruf.' },
+                { nama: 'alasan', label: 'Alasan', jenis: 'teks', wajib: true, bantuan: 'Dicatat di audit. 3 sampai 500 huruf.' },
             ],
             kirim: async (nilai) => {
                 const hasil = periksaFormKemampuanBaru(nilai);

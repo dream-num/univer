@@ -129,9 +129,9 @@ describe('words of the screens', () => {
 
     it('asks before a hard to undo change, naming who it touches', () => {
         expect(teksKonfirmasiNonaktif('Siti')).toContain('Siti');
-        expect(teksKonfirmasiNonaktif('Siti')).toContain('tidak bisa masuk');
+        expect(teksKonfirmasiNonaktif('Siti')).toContain('logout dari semua perangkat');
         expect(teksKonfirmasiHapusPelanggan('PT Uji')).toContain('PT Uji');
-        expect(teksKonfirmasiHapusPelanggan('PT Uji')).toContain('Pulihkan');
+        expect(teksKonfirmasiHapusPelanggan('PT Uji')).toContain('ditolak server');
     });
 });
 

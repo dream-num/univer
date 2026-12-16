@@ -220,7 +220,7 @@ export function createBeranda(opsi: IBerandaOpsi): IBeranda {
             const gagal = berikut.galat !== undefined && !berikut.memuat && berikut.daftar.length === 0;
             if (gagal) {
                 isi.append(el('p', 'sidik-teks2', 'Ringkasan gagal dimuat.'));
-                const ulang = button('Coba lagi', 'sidik-tombol-garis sidik-kecil-tombol');
+                const ulang = button('Retry', 'sidik-tombol-garis sidik-kecil-tombol');
                 ulang.addEventListener('click', opsi.onCobaLagi);
                 isi.append(ulang);
             } else if (berikut.memuat && berikut.daftar.length === 0) {

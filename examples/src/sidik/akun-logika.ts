@@ -430,20 +430,20 @@ export async function bacaTotalLencana(
 // ---------- questions before a change that is hard to undo ----------
 
 export function teksKonfirmasiNonaktif(nama: string): string {
-    return `Nonaktifkan akun ${nama}? Akun ini langsung keluar dari semua perangkat dan tidak bisa masuk lagi sampai diaktifkan kembali.`;
+    return `Nonaktifkan akun ${nama}? Akun langsung logout dari semua perangkat.`;
 }
 
 export function teksKonfirmasiTolakPengguna(nama: string): string {
-    return `Tolak pendaftaran ${nama}? Akun menjadi nonaktif dan semua sesinya dicabut.`;
+    return `Tolak pendaftaran ${nama}? Akun jadi nonaktif.`;
 }
 
-export const TEKS_TOLAK_AKUN = 'Akun menjadi nonaktif dan tidak bisa masuk. Alasan boleh dikosongkan; bila diisi, alasan masuk ke catatan audit.';
+export const TEKS_TOLAK_AKUN = 'Akun jadi nonaktif. Alasan boleh kosong.';
 
 export function teksKonfirmasiHapusPelanggan(nama: string): string {
-    return `Hapus pelanggan ${nama}? Pelanggan hilang dari daftar. Pelanggan yang masih punya alat ditolak server. Setelah dihapus, tombol Pulihkan muncul sampai layar ini ditutup.`;
+    return `Hapus pelanggan ${nama}? Pelanggan yang masih punya alat ditolak server.`;
 }
 
-export const TEKS_SANDI_BERHASIL = 'Sandi disetel ulang. Semua sesi akun itu dicabut. Sampaikan sandi baru langsung ke orangnya.';
+export const TEKS_SANDI_BERHASIL = 'Password direset. Semua sesi akun itu logout.';
 
 // ---------- calibration capabilities (CMC) ----------
 
@@ -592,11 +592,11 @@ export function teksDampakKemampuan(d: IDampakKemampuan | null): string {
 }
 
 export function teksKonfirmasiHapusKemampuan(nama: string): string {
-    return `Hapus kemampuan ${nama}? Sertifikat yang sudah terbit tidak berubah, tetapi alat dengan nama ini tidak bisa lagi dibuat sampai kemampuannya ada lagi. Server menolak bila masih ada alat yang memakainya.`;
+    return `Hapus kemampuan ${nama}? Sertifikat terbit tidak berubah. Ditolak bila masih dipakai alat.`;
 }
 
 export function teksKonfirmasiLampiran(nama: string): string {
-    return `${nama} adalah salinan lampiran akreditasi (LK-285-IDN). Mengubah angkanya hanya sah bila lampirannya direvisi. Lanjutkan hanya bila memang itu yang terjadi.`;
+    return `${nama} salinan lampiran akreditasi (LK-285-IDN). Ubah hanya bila lampirannya direvisi.`;
 }
 
 // ---------- reference standards ----------
@@ -697,7 +697,7 @@ export function teksBerlakuStandar(s: IStandar): string {
 }
 
 export function teksKonfirmasiHapusStandar(nama: string): string {
-    return `Hapus standar ${nama}? Standar hilang dari pilihan di lembar kerja baru. Lembar kerja dan sertifikat lama tetap menunjuk standar ini dan tidak berubah. Bisa dipulihkan.`;
+    return `Hapus standar ${nama}? Lembar kerja dan sertifikat lama tidak berubah. Bisa dipulihkan.`;
 }
 
 /** Search over the whole list in the client: the server does not page or search standards. */

@@ -303,7 +303,7 @@ export function teksBarisTakTerdaftar(d: Pick<IAlatStandarDetail, 'baris_tidak_t
 
 const PESAN_SIMPAN_LANGSUNG: Readonly<Record<string, string>> = {
     simulasi_belum_ada: 'Simulasi belum dijalankan. Tekan Simpan lagi.',
-    simulasi_tidak_cocok: 'Simulasi tidak cocok dengan isi draf sekarang. Tekan Simpan lagi supaya disimulasikan ulang.',
+    simulasi_tidak_cocok: 'Simulasi tidak cocok dengan isi draft sekarang. Tekan Simpan lagi supaya disimulasikan ulang.',
     simulasi_kedaluwarsa: 'Data berubah sejak simulasi. Tekan Simpan lagi supaya disimulasikan ulang.',
     pengakuan_wajib: 'Ada dampak yang wajib diakui sebelum berlaku. Tekan Simpan lagi dan setujui pengakuannya.',
 };

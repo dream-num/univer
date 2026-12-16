@@ -85,7 +85,7 @@ export function hasilGalatImporBaru(error: unknown, kunciDiketik: boolean, sandi
             return { pesan: 'This file needs its password.' };
         }
         if (error.kode === 'sandi_diperlukan' || error.kode === 'sandi_workbook_salah') {
-            return { galat: { sandi: error.kode === 'sandi_diperlukan' ? 'Berkas bersandi. Isi sandi.' : 'Sandi salah.' } };
+            return { galat: { sandi: error.kode === 'sandi_diperlukan' ? 'Berkas bersandi. Isi password.' : 'Wrong password.' } };
         }
         const alasan = error.errors.alasan?.[0];
         const isi = alasan ?? (error.message.trim() !== '' ? error.message.trim() : 'coba lagi.');

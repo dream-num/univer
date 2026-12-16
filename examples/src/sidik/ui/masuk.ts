@@ -19,7 +19,7 @@ import { IKON } from './ikon';
 import { buatMerek } from './merek';
 
 export const PESAN_ID_WAJIB = 'ID pegawai atau email wajib diisi.';
-export const PESAN_SANDI_WAJIB = 'Kata sandi wajib diisi.';
+export const PESAN_SANDI_WAJIB = 'Password wajib diisi.';
 
 export interface IMasukOpsi {
     /** Host of the server, without scheme and path. Never a full URL. */
@@ -94,12 +94,12 @@ export function pasangTombolMata(sandi: IMedan): void {
     const mata = el('button', 'sidik-tombol-ikon sidik-mata');
     mata.type = 'button';
     mata.append(icon(IKON.mata));
-    mata.title = 'Tampilkan kata sandi';
-    mata.setAttribute('aria-label', 'Tampilkan kata sandi');
+    mata.title = 'Tampilkan password';
+    mata.setAttribute('aria-label', 'Tampilkan password');
     mata.addEventListener('click', () => {
         const tampil = sandi.input.type === 'password';
         sandi.input.type = tampil ? 'text' : 'password';
-        const label = tampil ? 'Sembunyikan kata sandi' : 'Tampilkan kata sandi';
+        const label = tampil ? 'Sembunyikan password' : 'Tampilkan password';
         mata.title = label;
         mata.setAttribute('aria-label', label);
         mata.replaceChildren(icon(tampil ? IKON.mataCoret : IKON.mata));
@@ -134,7 +134,7 @@ export function createMasuk(opsi: IMasukOpsi): IMasuk {
         name: 'identitas',
     });
     const sandi = buatMedan({
-        label: 'Kata sandi',
+        label: 'Password',
         ikon: IKON.kunci,
         type: 'password',
         autocomplete: 'current-password',
@@ -144,12 +144,12 @@ export function createMasuk(opsi: IMasukOpsi): IMasuk {
 
     const masuk = el('button', 'sidik-tombol');
     masuk.type = 'submit';
-    masuk.textContent = 'Masuk';
+    masuk.textContent = 'Login';
 
     const server = el('p', 'sidik-masuk-server', `Server ${opsi.host} · Studio ${opsi.versi}`);
 
     form.append(
-        el('h1', undefined, 'Masuk ke Studio'),
+        el('h1', undefined, 'Login ke Studio'),
         el('p', 'sidik-subjudul', 'Pakai akun lab PT Sidik.'),
         spanduk,
         identitas.wadah,
@@ -200,7 +200,7 @@ export function createMasuk(opsi: IMasukOpsi): IMasuk {
                 putar.setAttribute('aria-label', 'Memeriksa akun');
                 masuk.append(putar);
             } else {
-                masuk.textContent = 'Masuk';
+                masuk.textContent = 'Login';
             }
             spanduk.hidden = state.galat === undefined;
             teksGalat.textContent = state.galat ?? '';

@@ -131,7 +131,7 @@ export function createUjiAlur(opsi: IUjiAlurOpsi): IUjiAlur {
             setTimeout(() => URL.revokeObjectURL(url), 10_000);
         } catch (error) {
             if (!opsi.tanganiKedaluwarsa(error) && !disposed) {
-                setSpanduk(`PDF ${b.nama} gagal diunduh. ${jelaskanGalatUji(error).pesan}`);
+                setSpanduk(`PDF ${b.nama} gagal di-download. ${jelaskanGalatUji(error).pesan}`);
             }
         } finally {
             tombol.disabled = false;
@@ -170,7 +170,7 @@ export function createUjiAlur(opsi: IUjiAlurOpsi): IUjiAlur {
             isiAksi.append(jalan);
             if (b.sertifikat_id !== null && b.hasil === 'ok') {
                 const pdf = button('PDF', 'sidik-tombol-garis sidik-kecil-tombol');
-                pdf.setAttribute('aria-label', `Unduh PDF ${b.nama}`);
+                pdf.setAttribute('aria-label', `Download PDF ${b.nama}`);
                 pdf.addEventListener('click', () => void unduhPdf(b, pdf));
                 isiAksi.append(pdf);
             }
@@ -201,7 +201,7 @@ export function createUjiAlur(opsi: IUjiAlurOpsi): IUjiAlur {
             badan.replaceChildren(kotakKosong(IKON.kunci, TEKS_UJI_TERTUTUP, false));
         } else if (tahap === 'gagal') {
             const kotak = kotakKosong(IKON.awanMati, 'Uji alur gagal dimuat.', true);
-            const ulang = button('Coba lagi', 'sidik-tombol-garis');
+            const ulang = button('Retry', 'sidik-tombol-garis');
             ulang.addEventListener('click', () => void muat());
             kotak.append(ulang);
             badan.replaceChildren(kotak);

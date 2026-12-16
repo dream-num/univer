@@ -82,7 +82,7 @@ describe('list text', () => {
 
 describe('history text', () => {
     it('writes the title with the master name', () => {
-        expect(judulRiwayat('Thermohygro')).toBe('Riwayat — Thermohygro');
+        expect(judulRiwayat('Thermohygro')).toBe('History — Thermohygro');
     });
 
     it('shows the import date for the active master', () => {

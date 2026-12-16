@@ -65,7 +65,7 @@ export interface ICangkang {
 type StatusServer = { tahap: 'memeriksa' } | { tahap: 'gagal' } | { tahap: 'ada'; kesehatan: IKesehatanServer };
 
 function labelTema(mode: ModeTema): string {
-    return mode === 'gelap' ? 'Tema terang' : 'Tema gelap';
+    return mode === 'gelap' ? 'Light mode' : 'Dark mode';
 }
 
 function butir(ikon: string | null, teks: string, kelas?: string): HTMLElement {
@@ -144,8 +144,8 @@ export function createCangkang(opsi: ICangkangOpsi): ICangkang {
     tombolTema.type = 'button';
     const tombolKeluar = el('button', 'sidik-tombol-ikon');
     tombolKeluar.type = 'button';
-    tombolKeluar.title = 'Keluar';
-    tombolKeluar.setAttribute('aria-label', 'Keluar');
+    tombolKeluar.title = 'Logout';
+    tombolKeluar.setAttribute('aria-label', 'Logout');
     tombolKeluar.append(icon(IKON.keluar, 20));
     kakiAksi.append(tombolTema, tombolKeluar);
     kaki.append(kakiNama, kakiBaris, kakiAksi);
@@ -324,7 +324,7 @@ export function createCangkang(opsi: ICangkangOpsi): ICangkang {
         });
         const keluarMenu = el('button');
         keluarMenu.type = 'button';
-        keluarMenu.append(icon(IKON.keluar, 18), el('span', undefined, 'Keluar'));
+        keluarMenu.append(icon(IKON.keluar, 18), el('span', undefined, 'Logout'));
         keluarMenu.addEventListener('click', keluar);
         aksi.append(temaMenu, keluarMenu);
 

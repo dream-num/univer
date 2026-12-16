@@ -63,7 +63,7 @@ export interface IPengaturan extends IHalaman {
 
 type StatusKesehatan = { tahap: 'memuat' } | { tahap: 'gagal' } | { tahap: 'ada'; data: IKesehatanLengkap };
 
-export const JUDUL_PENGATURAN = 'Pengaturan';
+export const JUDUL_PENGATURAN = 'Settings';
 
 function tabelBaris(baris: readonly IBarisPengaturan[]): HTMLElement {
     const bungkus = el('div', 'sidik-tabel-bungkus');
@@ -150,14 +150,14 @@ export function createPengaturan(opsi: IPengaturanOpsi): IPengaturan {
         if (state === undefined) {
             return;
         }
-        const keluar = button('Keluar', 'sidik-tombol-garis sidik-kecil-tombol');
+        const keluar = button('Logout', 'sidik-tombol-garis sidik-kecil-tombol');
         keluar.addEventListener('click', opsi.onKeluar);
         const badan = teksBaris([
             ['Nama', state.pengguna.nama],
             ['Email', state.pengguna.email ?? '-'],
             ['ID pegawai', state.pengguna.idPegawai ?? '-'],
         ]);
-        const ganti = button('Ganti sandi', 'sidik-tombol-garis sidik-kecil-tombol');
+        const ganti = button('Change password', 'sidik-tombol-garis sidik-kecil-tombol');
         ganti.dataset.aksi = 'ganti-sandi';
         ganti.addEventListener('click', () => void gantiSandi());
         const aksi = el('div', 'sidik-kartu-isi');
@@ -176,13 +176,13 @@ export function createPengaturan(opsi: IPengaturanOpsi): IPengaturan {
 
     async function gantiSandi(): Promise<void> {
         const ok = await dialog.isian(akar, {
-            judul: 'Ganti sandi',
+            judul: 'Change password',
             pengantar: 'Minimal 10 karakter. Perangkat lain keluar otomatis.',
-            labelKirim: 'Ganti sandi',
+            labelKirim: 'Change password',
             fields: [
-                { nama: 'sandi_lama', label: 'Sandi sekarang', jenis: 'sandi', wajib: true },
-                { nama: 'sandi', label: 'Sandi baru', jenis: 'sandi', wajib: true },
-                { nama: 'sandi_confirmation', label: 'Ulangi sandi baru', jenis: 'sandi', wajib: true },
+                { nama: 'sandi_lama', label: 'Current password', jenis: 'sandi', wajib: true },
+                { nama: 'sandi', label: 'New password', jenis: 'sandi', wajib: true },
+                { nama: 'sandi_confirmation', label: 'Repeat new password', jenis: 'sandi', wajib: true },
             ],
             kirim: async (nilai) => {
                 const hasil = periksaFormGantiSandi(nilai);
@@ -194,7 +194,7 @@ export function createPengaturan(opsi: IPengaturanOpsi): IPengaturan {
             },
         });
         if (ok && !disposed) {
-            lapor('Sandi diganti. Perangkat lain yang memakai akun ini sudah keluar.');
+            lapor('Password diganti. Perangkat lain yang memakai akun ini sudah keluar.');
         }
     }
 
@@ -240,7 +240,7 @@ export function createPengaturan(opsi: IPengaturanOpsi): IPengaturan {
         berkas.accept = 'image/png,image/jpeg';
         berkas.hidden = true;
         berkas.setAttribute('aria-label', 'Pilih berkas logo');
-        const unggah = button(organisasi?.logo_url ? 'Ganti logo' : 'Unggah logo', 'sidik-tombol-garis sidik-kecil-tombol');
+        const unggah = button(organisasi?.logo_url ? 'Ganti logo' : 'Upload logo', 'sidik-tombol-garis sidik-kecil-tombol');
         unggah.dataset.aksi = 'unggah-logo';
         unggah.disabled = organisasi === undefined;
         unggah.addEventListener('click', () => berkas.click());
@@ -271,7 +271,7 @@ export function createPengaturan(opsi: IPengaturanOpsi): IPengaturan {
             lapor(salah);
             return;
         }
-        lapor('Mengunggah logo...');
+        lapor('Uploading logo...');
         try {
             await opsi.client.unggahLogoOrganisasi(berkas, berkas.name);
             organisasi = await opsi.client.organisasi();

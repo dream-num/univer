@@ -111,7 +111,7 @@ export function createPanelPenetapan(opsi: IPanelPenetapanOpsi): IPanelPenetapan
         let pesan = '';
         const ok = await dialog.isian(akar, {
             judul: `Setujui penetapan #${baris.penetapan.nomor}`,
-            pengantar: `${baris.namaParameter}: pilihan "${baris.penetapan.nilai}", mulai ${baris.penetapan.berlaku_mulai}. Setelah disetujui, sesi BARU bertanggal kalibrasi ${baris.penetapan.berlaku_mulai} atau sesudahnya memakai pilihan ini. Isi nama TM yang memutuskan (bukan akun Studio) dan tanggal keputusannya.`,
+            pengantar: `${baris.namaParameter}: pilihan "${baris.penetapan.nilai}", mulai ${baris.penetapan.berlaku_mulai}. Isi nama TM yang memutuskan dan tanggalnya.`,
             fields: [
                 { nama: 'keputusan_oleh', label: 'Diputuskan oleh (TM)', jenis: 'teks', wajib: true },
                 { nama: 'tanggal_keputusan', label: 'Tanggal keputusan (TTTT-BB-HH)', jenis: 'teks', nilai: tanggalHariIni(), wajib: true },
@@ -162,7 +162,7 @@ export function createPanelPenetapan(opsi: IPanelPenetapanOpsi): IPanelPenetapan
         const sudahBerlaku = baris.penetapan.status === STATUS_DISETUJUI;
         const ok = await dialog.isian(akar, {
             judul: `Tarik penetapan #${baris.penetapan.nomor}`,
-            pengantar: `${baris.namaParameter}: pilihan "${baris.penetapan.nilai}", mulai ${baris.penetapan.berlaku_mulai}.${sudahBerlaku ? ' Penetapan ini sudah disetujui; menariknya mengubah hasil hitung ulang sesi bertanggal sesudah tanggal mulainya. Hasil yang sudah tersimpan tidak berubah.' : ''} Alasan dicatat di jejak.`,
+            pengantar: `${baris.namaParameter}: pilihan "${baris.penetapan.nilai}", mulai ${baris.penetapan.berlaku_mulai}.${sudahBerlaku ? ' Sudah disetujui; menarik mengubah hitung ulang sesi sesudah tanggal mulai.' : ''} Alasan dicatat.`,
             fields: [{ nama: 'alasan', label: 'Alasan (minimal 10 karakter)', jenis: 'teks', wajib: true }],
             labelKirim: 'Tarik penetapan',
             bahaya: true,

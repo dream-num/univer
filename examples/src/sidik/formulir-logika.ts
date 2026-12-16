@@ -154,10 +154,10 @@ export const PROPERTI_FORMULIR: readonly IPropertiFormulir[] = [
     { jalur: 'peta/sumber_sha256', label: 'sha256 PDF sumber (peta)', tipe: 'teks' },
     { jalur: 'draf/kode_dokumen', label: 'Kode tercetak di kertas', tipe: 'teks' },
     { jalur: 'draf/revisi_tercetak', label: 'Revisi tercetak', tipe: 'teks' },
-    { jalur: 'draf/terverifikasi', label: 'Draf terverifikasi', tipe: 'bool' },
+    { jalur: 'draf/terverifikasi', label: 'Draft terverifikasi', tipe: 'bool' },
     { jalur: 'draf/sumber/ukuran_pt/w', label: 'Lebar halaman (pt)', tipe: 'ukuran' },
     { jalur: 'draf/sumber/ukuran_pt/h', label: 'Tinggi halaman (pt)', tipe: 'ukuran' },
-    { jalur: 'draf/sumber/sha256', label: 'sha256 PDF sumber (draf)', tipe: 'teks' },
+    { jalur: 'draf/sumber/sha256', label: 'sha256 PDF sumber (draft)', tipe: 'teks' },
 ];
 
 /** Reads a value by a path `a/b/0/c` from the content; undefined when a part is missing. */

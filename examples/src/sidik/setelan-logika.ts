@@ -25,7 +25,7 @@ import { periksaAlasanFitur } from './fitur-logika';
 export { periksaAlasanFitur as periksaAlasan };
 
 export const TEKS_RUMUS_TIDAK_MENGUBAH_HASIL
-    = 'Rumus hitung resmi ada di sistem (persis master Excel); daftar versi di sini hanya catatan dan tidak mengubah hasil hitung. Untuk mengubah hasil hitung pakai: Saklar metode, Data Acuan, Kemampuan (CMC), atau Workbook alat. Hati-hati: mengubah "versi_rumus" pada parameter bisa membuat validasi sesi menolak.';
+    = 'Rumus hitung resmi ada di sistem (persis master Excel); daftar versi di sini hanya catatan dan tidak mengubah hasil hitung. Untuk mengubah hasil hitung pakai: Method switch, Data Acuan, Kemampuan (CMC), atau Workbook alat. Hati-hati: mengubah "versi_rumus" pada parameter bisa membuat validasi sesi menolak.';
 
 export const TEKS_RUMUS_PENGANTAR = 'Versi parameter rumus.';
 

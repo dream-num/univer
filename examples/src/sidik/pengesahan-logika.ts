@@ -88,7 +88,7 @@ export const TEKS_PENGAJU_SAMA = 'Dicatat oleh akun ini. Boleh disetujui sendiri
 // ---------- Data Acuan ----------
 
 const LABEL_STATUS_ACUAN: Readonly<Record<string, string>> = {
-    draf: 'Draf (belum diajukan)',
+    draf: 'Draft (belum diajukan)',
     diajukan: 'Diajukan (belum aktif)',
     terjadwal: 'Terjadwal',
     aktif: 'Aktif',
@@ -371,7 +371,7 @@ export function periksaFormAktifkan(nilai: NilaiForm, wajibDiakui: readonly stri
     }
     const sandi = nilai.password ?? '';
     if (sandi === '') {
-        galat.password = 'Isi sandi akun ini untuk mengonfirmasi.';
+        galat.password = 'Isi password akun ini untuk mengonfirmasi.';
     }
     if (Object.keys(galat).length > 0) {
         return { galat };

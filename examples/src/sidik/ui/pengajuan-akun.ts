@@ -79,7 +79,7 @@ export function createPengajuanAkun(opsi: IPengajuanAkunOpsi): IDaftarKelola<IPe
         const klaim = teksAtauStrip(p.nama_perusahaan);
         const ok = await dialog.isian(daftar.induk, {
             judul: `Setujui ${nama}`,
-            pengantar: `Perusahaan yang diklaim: ${klaim}. Pelanggan mirip: ${p.saran_pelanggan.length === 0 ? 'tidak ada' : teksSaranPelanggan(p)}. Pilih pelanggan yang sudah ada ATAU isi nama pelanggan baru, jangan dua-duanya.`,
+            pengantar: `Perusahaan yang diklaim: ${klaim}. Pelanggan mirip: ${p.saran_pelanggan.length === 0 ? 'tidak ada' : teksSaranPelanggan(p)}. Pilih yang ada ATAU isi nama baru.`,
             labelKirim: 'Setujui pengajuan',
             fields: [
                 { nama: 'customer_id', label: 'Pelanggan yang sudah ada', jenis: 'cariPilih', cari: cariPerusahaan },

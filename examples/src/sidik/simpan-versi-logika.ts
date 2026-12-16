@@ -145,7 +145,7 @@ export function susunOpsiImpor(bahan: { namaBerkas: string; bytes: Uint8Array; s
 
 const PESAN_KODE: Record<string, string> = {
     sandi_diperlukan: 'Workbook bersandi.',
-    sandi_workbook_salah: 'Sandi workbook salah.',
+    sandi_workbook_salah: 'Wrong workbook password.',
     berkas_bukan_ooxml: 'Berkas bukan Excel.',
     berkas_rusak: 'Berkas rusak.',
     profil_enkripsi_ditolak: 'Enkripsi ditolak.',

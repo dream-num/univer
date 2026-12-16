@@ -93,7 +93,9 @@ export const ReviewDocumentRevisionCommand: ICommand<IDocumentReviewCommandParam
             : undefined;
         // A matching archived decision is idempotent. A blocked write, however,
         // returns an empty undo operation and leaves the revision pending.
-        if (!mutation) return true;
+        if (!mutation) {
+            return true;
+        }
         const result = accessor.get(ICommandService).syncExecuteCommand<IRichTextEditingMutationParams, IRichTextEditingMutationParams | false>(
             RichTextEditingMutation.id,
             mutation,

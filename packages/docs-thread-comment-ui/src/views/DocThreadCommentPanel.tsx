@@ -111,7 +111,7 @@ export const DocThreadCommentPanel = ({ RevisionList, initialDocument }: IDocRev
     const localeService = useDependency(LocaleService);
     useObservable(localeService.currentLocale$);
     const doc$ = useMemo(() => univerInstanceService.getCurrentTypeOfUnit$<DocumentDataModel>(UniverInstanceType.UNIVER_DOC).pipe(filter((doc) => !!doc && !isInternalEditorID(doc.getUnitId()))), [univerInstanceService]);
-    const doc = useObservable(doc$, initialDocument);
+    const doc = useObservable(doc$) ?? initialDocument;
     const draftService = useDependency(ThreadCommentDraftService);
     const drawingDraft = useObservable(draftService.draft$, draftService.draft);
     const subUnitId$ = useMemo(

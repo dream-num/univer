@@ -221,36 +221,41 @@ function visitRevisionResources(
     }
 }
 
-// Voting at either endpoint removes the live source, including edits outside
-// the original fragment. Use the same table boundary as the move itself.
-function getMoveSourceContent(body: IDocumentBody, revision: IDocumentRevision): IDocumentRevisionContentPart | undefined {
-    const source = revision.kind === 'delete' && revision.moveRange
-        ? revision
-        : Object.values(body.revisions!).find((item) =>
-            item.moveId === revision.moveId && item.kind === 'delete' && item.moveRange);
-    const range = getDocumentMoveRange(body, source);
-    if (range) return { body, start: range.start, end: range.end };
+// Build this once per story and collection. Never reuse the index across writes.
+export function getDocumentReviewContentIndex(body: IDocumentBody) {
+    const moveSources = new Map<string, IDocumentRevision>();
+    for (const revision of Object.values(body.revisions ?? {})) {
+        if (revision.moveId && revision.kind === 'delete' && revision.moveRange && !moveSources.has(revision.moveId)) {
+            moveSources.set(revision.moveId, revision);
+        }
+    }
+    return { nested: getDocumentNestedInsertionContent(body), moveSources };
 }
 
 export function getDocumentReviewCardContent(
     body: IDocumentBody,
     ids: readonly string[],
-    nested?: ReadonlyMap<IDocumentRevision, IDocumentRevisionContentPart[]>,
+    index?: ReturnType<typeof getDocumentReviewContentIndex>,
     snapshot?: Pick<IDocumentData, 'notes' | 'drawings'>
 ): string {
-    const captured = nested ?? (ids.some((id) => 'spans' in body.revisions![id]) ? getDocumentNestedInsertionContent(body) : undefined);
+    const captured = index?.nested ?? (ids.some((id) => 'spans' in body.revisions![id]) ? getDocumentNestedInsertionContent(body) : undefined);
     const references: IDocumentRevisionContentPart[] = [];
     const parts = ids.map((id) => {
         const revision = body.revisions![id];
         const content = getDocumentRevisionContent(body, revision, captured);
         if (!revision.moveId) return content;
-        const source = getMoveSourceContent(body, revision);
-        if (!source) return content;
-        references.push(source);
+        // Either vote removes the live source. A single decision must check the
+        // current story even if the original collection was built before an edit.
+        const source = revision.kind === 'delete' && revision.moveRange
+            ? revision
+            : (index ?? getDocumentReviewContentIndex(body)).moveSources.get(revision.moveId);
+        const range = getDocumentMoveRange(body, source);
+        if (!range) return content;
+        references.push({ body, start: range.start, end: range.end });
         return serializeRevisionContent([
             content,
             revision.moveId,
-            getBodySliceForTextXAction(body, source.start, source.end, false),
+            getBodySliceForTextXAction(body, range.start, range.end, false),
         ]);
     });
     const content = parts.length === 1 ? parts[0] : JSON.stringify(parts);

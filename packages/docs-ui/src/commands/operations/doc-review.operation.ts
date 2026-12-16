@@ -32,7 +32,13 @@ export function openDocReviewPanel(
     autoFocus?: boolean,
     initialUnitId?: string
 ): void {
-    if (sidebar.visible && sidebar.options.children?.label === DOC_REVIEW_PANEL) return;
+    const children = sidebar.options.children;
+    if (sidebar.visible && children?.label === DOC_REVIEW_PANEL) {
+        if (!initialUnitId || children.value === initialUnitId) return;
+        // A hostless pane can already be mounted while an embedded editor is current.
+        sidebar.open({ ...sidebar.options, autoFocus: false, children: { ...children, value: initialUnitId } });
+        return;
+    }
     sidebar.open({
         autoFocus,
         id: DOC_REVIEW_PANEL,

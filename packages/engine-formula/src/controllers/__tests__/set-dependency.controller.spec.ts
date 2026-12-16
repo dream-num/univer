@@ -15,9 +15,9 @@
  */
 
 import type { ICommandInfo } from '@univerjs/core';
+import { ICommandService, Injector } from '@univerjs/core';
 import { Subject } from 'rxjs';
-import { describe, expect, it, vi } from 'vitest';
-import { SetDefinedNameMutation } from '../../commands/mutations/set-defined-name.mutation';
+import { describe, expect, it, onTestFinished, vi } from 'vitest';
 import {
     RemoveFeatureCalculationMutation,
     SetFeatureCalculationMutation,
@@ -27,11 +27,28 @@ import {
     RemoveOtherFormulaMutation,
     SetOtherFormulaMutation,
 } from '../../commands/mutations/set-other-formula.mutation';
+import { IDependencyManagerService } from '../../services/dependency-manager.service';
+import { IFeatureCalculationManagerService } from '../../services/feature-calculation-manager.service';
 import { SetDependencyController } from '../set-dependency.controller';
 
 interface ICommandServiceMock {
     onCommandExecuted: (callback: (commandInfo: ICommandInfo) => void) => { dispose: () => void };
     emit: (id: string, params?: unknown) => void;
+}
+
+function createController(
+    commandService: ICommandServiceMock,
+    dependencyManagerService: object,
+    featureCalculationManagerService: object
+) {
+    const injector = new Injector([
+        [ICommandService, { useValue: commandService }],
+        [IDependencyManagerService, { useValue: dependencyManagerService }],
+        [IFeatureCalculationManagerService, { useValue: featureCalculationManagerService }],
+        [SetDependencyController],
+    ]);
+    onTestFinished(() => injector.dispose());
+    return injector.get(SetDependencyController);
 }
 
 function createCommandServiceMock(): ICommandServiceMock {
@@ -66,12 +83,7 @@ describe('SetDependencyController', () => {
             onChanged$,
         };
 
-        // eslint-disable-next-line no-new
-        new SetDependencyController(
-            commandService as never,
-            dependencyManagerService as never,
-            featureCalculationManagerService as never
-        );
+        createController(commandService, dependencyManagerService, featureCalculationManagerService);
 
         onChanged$.next({ unitId: 'u', subUnitId: 's', featureIds: ['f1', 'f2'] });
         expect(dependencyManagerService.removeFeatureFormulaDependency).toHaveBeenCalledWith('u', 's', ['f1', 'f2']);
@@ -104,12 +116,6 @@ describe('SetDependencyController', () => {
             },
         });
         expect(dependencyManagerService.removeOtherFormulaDependency).toHaveBeenCalledWith('u', 's', ['a', 'b']);
-
-        commandService.emit(SetDefinedNameMutation.id, {
-            unitId: 'u',
-            name: 'MY_DEFINED_NAME',
-        });
-        expect(dependencyManagerService.removeFormulaDependencyByDefinedName).toHaveBeenCalledWith('u', 'MY_DEFINED_NAME');
     });
 
     it('should clear or remove formula dependencies according to formulaData payload', () => {
@@ -125,12 +131,7 @@ describe('SetDependencyController', () => {
             onChanged$: new Subject<{ unitId: string; subUnitId: string; featureIds: string[] }>(),
         };
 
-        // eslint-disable-next-line no-new
-        new SetDependencyController(
-            commandService as never,
-            dependencyManagerService as never,
-            featureCalculationManagerService as never
-        );
+        createController(commandService, dependencyManagerService, featureCalculationManagerService);
 
         commandService.emit(SetFormulaDataMutation.id, {
             formulaData: {
@@ -164,21 +165,14 @@ describe('SetDependencyController', () => {
             onChanged$: new Subject<{ unitId: string; subUnitId: string; featureIds: string[] }>(),
         };
 
-        // eslint-disable-next-line no-new
-        new SetDependencyController(
-            commandService as never,
-            dependencyManagerService as never,
-            featureCalculationManagerService as never
-        );
+        createController(commandService, dependencyManagerService, featureCalculationManagerService);
 
         commandService.emit(RemoveFeatureCalculationMutation.id, null);
         commandService.emit(SetFeatureCalculationMutation.id, null);
         commandService.emit(RemoveOtherFormulaMutation.id, null);
         commandService.emit(SetOtherFormulaMutation.id, null);
-        commandService.emit(SetDefinedNameMutation.id, null);
 
         expect(dependencyManagerService.removeFeatureFormulaDependency).not.toHaveBeenCalled();
         expect(dependencyManagerService.removeOtherFormulaDependency).not.toHaveBeenCalled();
-        expect(dependencyManagerService.removeFormulaDependencyByDefinedName).not.toHaveBeenCalled();
     });
 });

@@ -34,7 +34,7 @@ const locale: typeof enUS = {
         },
 
         panel: {
-            title: '編圖',
+            title: '編輯圖片',
         },
 
         save: {
@@ -42,7 +42,7 @@ const locale: typeof enUS = {
             menuLabel: '儲存儲存格圖片',
             imageCount: '圖片數量',
             fileNameConfig: '檔案名稱',
-            useRowCol: '使用儲存格地址 (A1, B2...)',
+            useRowCol: '使用儲存格位址 (A1, B2...)',
             useColumnValue: '使用某欄的值',
             selectColumn: '選擇欄',
             cancel: '取消',
@@ -54,14 +54,14 @@ const locale: typeof enUS = {
             delete: '刪除',
             edit: '編輯',
             crop: '裁切',
-            reset: '重置大小',
+            reset: '重設大小',
             flipH: '水平翻轉',
             flipV: '垂直翻轉',
         },
         'update-status': {
-            exceedMaxSize: '圖片大小超過限制, 限制為{0}M',
+            exceedMaxSize: '圖片大小超過限制，限制為 {0}M',
             invalidImageType: '圖片類型錯誤',
-            exceedMaxCount: '圖片只能一次上傳{0}張',
+            exceedMaxCount: '圖片一次只能上傳 {0} 張',
             invalidImage: '無效圖片',
         },
         'image-transparency': {
@@ -69,9 +69,9 @@ const locale: typeof enUS = {
         },
         'drawing-anchor': {
             title: '錨點屬性',
-            both: '與儲存格一起移動和調整大小',
-            position: '移動但不調整大小與儲存格',
-            none: '不要移動或調整大小與儲存格',
+            both: '大小位置隨儲存格而變',
+            position: '大小固定，位置隨儲存格而變',
+            none: '大小位置均固定',
         },
         'cell-image': {
             pasteTitle: '貼上為儲存格圖片',
@@ -79,7 +79,7 @@ const locale: typeof enUS = {
         },
         permission: {
             dialog: {
-                editErr: '該範圍已被保護，目前無編輯權限。如需編輯，請聯絡創建者。 ',
+                editErr: '該範圍已被保護，目前無編輯權限。如需編輯，請聯絡建立者。',
             },
         },
         shortcut: {

@@ -22,6 +22,7 @@ const locale: typeof enUS = {
             title: '댓글 관리',
             addComment: '댓글 추가',
             openComments: '댓글 열기',
+            textUnavailable: '원문을 사용할 수 없습니다',
         },
     },
 };

@@ -151,6 +151,7 @@ const locale: typeof enUS = {
                 formulas: 'Formule',
                 rules: 'Regole',
                 organization: 'Organizzazione dei dati',
+                analysis: 'Analisi dei dati',
                 display: 'Visualizzazione',
                 visibility: 'Visibilità',
             },
@@ -167,10 +168,10 @@ const locale: typeof enUS = {
             cut: 'Taglia',
             copy: 'Copia',
             paste: 'Incolla',
-            'shortcut-panel': 'Attiva/Disattiva Pannello Scorciatoie',
+            'shortcut-panel': 'Attiva/Disattiva pannello scorciatoie',
         },
-        'common-edit': 'Scorciatoie di Modifica Comuni',
-        'toggle-shortcut-panel': 'Attiva/Disattiva Pannello Scorciatoie',
+        'common-edit': 'Scorciatoie di modifica comuni',
+        'toggle-shortcut-panel': 'Attiva/Disattiva pannello scorciatoie',
         navigation: {
             back: 'Indietro',
             previous: 'Precedente',
@@ -186,14 +187,14 @@ const locale: typeof enUS = {
         },
         clipboard: {
             authentication: {
-                title: 'Autorizzazione Negata',
+                title: 'Autorizzazione negata',
                 content: 'Consenti a Univer di accedere alla tua clipboard.',
             },
         },
         rangeSelector: {
             cancel: 'Annulla',
         },
-        'global-shortcut': 'Scorciatoia Globale',
+        'global-shortcut': 'Scorciatoia globale',
         row: 'Riga',
         column: 'Colonna',
     },

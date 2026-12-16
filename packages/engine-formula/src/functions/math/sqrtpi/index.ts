@@ -14,48 +14,20 @@
  * limitations under the License.
  */
 
-import type { ArrayValueObject } from '../../../engine/value-object/array-value-object';
 import type { BaseValueObject } from '../../../engine/value-object/base-value-object';
-import { ErrorType } from '../../../basics/error-type';
-import { ErrorValueObject } from '../../../engine/value-object/base-value-object';
-import { NumberValueObject } from '../../../engine/value-object/primitive-object';
 import { BaseFunction } from '../../base-function';
+import { mapFinancialScalars } from '../../financial/scalar-arguments';
+import { numberResult, strictNumber } from '../excel-powers';
 
 export class Sqrtpi extends BaseFunction {
     override minParams = 1;
-
     override maxParams = 1;
+    override rejectsMultiCellReference = true;
 
-    override calculate(number: BaseValueObject) {
-        let _number = number;
-
-        if (_number.isArray()) {
-            const rowCount = (_number as ArrayValueObject).getRowCount();
-            const columnCount = (_number as ArrayValueObject).getColumnCount();
-
-            if (rowCount > 1 || columnCount > 1) {
-                return ErrorValueObject.create(ErrorType.VALUE);
-            }
-
-            _number = (_number as ArrayValueObject).get(0, 0) as BaseValueObject;
-        }
-
-        if (_number.isString()) {
-            _number = _number.convertToNumberObjectValue();
-        }
-
-        if (_number.isError()) {
-            return _number;
-        }
-
-        const numberValue = +_number.getValue();
-
-        if (numberValue < 0) {
-            return ErrorValueObject.create(ErrorType.NUM);
-        }
-
-        const result = Math.sqrt(numberValue * Math.PI);
-
-        return NumberValueObject.create(result);
+    override calculate(value: BaseValueObject): BaseValueObject {
+        return mapFinancialScalars([value], ([cell]) => {
+            const input = strictNumber(cell);
+            return input.isError() ? input : numberResult(Math.sqrt(Number(input.getValue()) * Math.PI));
+        });
     }
 }

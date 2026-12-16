@@ -29,6 +29,7 @@ export interface IDocsLayoutWorkerFontProbe {
 }
 
 export interface IDocsLayoutWorkerCapabilities {
+    referenceLayoutId?: string;
     protocolVersion: typeof DOCS_LAYOUT_WORKER_PROTOCOL_VERSION;
     executor: DocLayoutExecutorType.WORKER;
     offscreenCanvas: boolean;

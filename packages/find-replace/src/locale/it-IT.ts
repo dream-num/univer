@@ -21,13 +21,13 @@ const locale: typeof enUS = {
         toolbar: 'Trova e sostituisci',
         mobile: {
             settings: 'Impostazioni trova e sostituisci',
-            'settings-title': 'Impostazioni Trova e sostituisci',
+            'settings-title': 'Impostazioni trova e sostituisci',
             'previous-match': 'Corrispondenza precedente',
             'next-match': 'Corrispondenza successiva',
             close: 'Chiudi trova e sostituisci',
         },
         shortcut: {
-            'open-find-dialog': 'Apri finestra Trova',
+            'open-find-dialog': 'Apri finestra trova',
             'open-replace-dialog': 'Apri finestra Sostituisci',
             'go-to-next-match': 'Vai alla corrispondenza successiva',
             'go-to-previous-match': 'Vai alla corrispondenza precedente',

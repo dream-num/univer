@@ -14,39 +14,32 @@
  * limitations under the License.
  */
 
+import type { BaseReferenceObject } from '../../../engine/reference-object/base-reference-object';
 import type { ArrayValueObject } from '../../../engine/value-object/array-value-object';
 import type { BaseValueObject } from '../../../engine/value-object/base-value-object';
 import { StringValueObject } from '../../../engine/value-object/primitive-object';
 import { BaseFunction } from '../../base-function';
+import { formulaInputText } from '../excel-text-serialization';
+import { excelProperCase } from './excel-proper-case';
 
 export class Proper extends BaseFunction {
     override minParams = 1;
-
     override maxParams = 1;
+    override needsReferenceObject = true;
 
-    override calculate(text: BaseValueObject): BaseValueObject {
-        if (text.isArray()) {
-            const resultArray = (text as ArrayValueObject).mapValue((textObject) => this._handleSingleObject(textObject));
-
-            if ((resultArray as ArrayValueObject).getRowCount() === 1 && (resultArray as ArrayValueObject).getColumnCount() === 1) {
-                return (resultArray as ArrayValueObject).get(0, 0) as BaseValueObject;
-            }
-
-            return resultArray;
+    override calculate(input: BaseValueObject | BaseReferenceObject): BaseValueObject {
+        const reference = input.isReferenceObject();
+        const value = reference ? (input as BaseReferenceObject).toArrayValueObject() : input as BaseValueObject;
+        if (!value.isArray()) return this._convert(value);
+        const array = value as ArrayValueObject;
+        if (reference && array.getRowCount() === 1 && array.getColumnCount() === 1) {
+            return this._convert(array.getFirstCell());
         }
-
-        return this._handleSingleObject(text);
+        return array.mapValue((element) => this._convert(element));
     }
 
-    private _handleSingleObject(text: BaseValueObject): BaseValueObject {
-        if (text.isError() || text.isNull() || text.isBoolean() || text.isNumber()) {
-            return text;
-        }
-
-        const textValue = text.getValue().toLocaleString();
-
-        const result = textValue.toLocaleLowerCase().replace(/(^|[^\p{L}])(\p{L})/gu, (_, before, letter) => before + letter.toLocaleUpperCase());
-
-        return StringValueObject.create(result);
+    private _convert(value: BaseValueObject): BaseValueObject {
+        if (value.isError()) return value;
+        return StringValueObject.create(excelProperCase(formulaInputText(value)));
     }
 }

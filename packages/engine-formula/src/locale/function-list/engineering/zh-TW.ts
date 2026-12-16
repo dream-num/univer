@@ -33,7 +33,7 @@ const locale: typeof enUS = {
     },
     BESSELJ: {
         description: '傳回貝賽耳函數 Jn(x)',
-        abstract: '返回貝賽耳函數 Jn(x)',
+        abstract: '傳回貝賽耳函數 Jn(x)',
         links: [
             {
                 title: '教導',
@@ -47,7 +47,7 @@ const locale: typeof enUS = {
     },
     BESSELK: {
         description: '傳回修正的貝賽耳函數 Kn(x)',
-        abstract: '返回修正的貝賽耳函數 Kn(x)',
+        abstract: '傳回修正的貝賽耳函數 Kn(x)',
         links: [
             {
                 title: '教導',
@@ -61,7 +61,7 @@ const locale: typeof enUS = {
     },
     BESSELY: {
         description: '傳回貝賽耳函數 Yn(x)',
-        abstract: '返回貝賽耳函數 Yn(x)',
+        abstract: '傳回貝賽耳函數 Yn(x)',
         links: [
             {
                 title: '教導',
@@ -115,8 +115,8 @@ const locale: typeof enUS = {
         },
     },
     BITAND: {
-        description: '傳回兩個數的「位元與」',
-        abstract: '傳回兩數的「位元與」',
+        description: '傳回兩個數的「位元 AND」',
+        abstract: '傳回兩數的「位元 AND」',
         links: [
             {
                 title: '教導',
@@ -158,7 +158,7 @@ const locale: typeof enUS = {
     },
     BITRSHIFT: {
         description: '傳回右移 shift_amount 位元的計算值接收數',
-        abstract: '返回右移 shift_amount 位元的計算值接收數',
+        abstract: '傳回右移 shift_amount 位元的計算值接收數',
         links: [
             {
                 title: '教導',
@@ -171,8 +171,8 @@ const locale: typeof enUS = {
         },
     },
     BITXOR: {
-        description: '傳回兩個數的位元「異或」',
-        abstract: '傳回兩數的位元「異或」',
+        description: '傳回兩個數的位元「互斥或」',
+        abstract: '傳回兩數的位元「互斥或」',
         links: [
             {
                 title: '教導',
@@ -211,7 +211,7 @@ const locale: typeof enUS = {
         functionParameter: {
             number: { name: '數值', detail: '要轉換的值。' },
             fromUnit: { name: '轉換前單位', detail: '數值的單位。' },
-            toUnit: { name: '轉換后單位', detail: '結果的單位。' },
+            toUnit: { name: '轉換後單位', detail: '結果的單位。' },
         },
     },
     DEC2BIN: {
@@ -271,8 +271,8 @@ const locale: typeof enUS = {
         },
     },
     ERF: {
-        description: '返回誤差函數',
-        abstract: '返回誤差函數',
+        description: '傳回誤差函數',
+        abstract: '傳回誤差函數',
         links: [
             {
                 title: '教導',
@@ -280,13 +280,13 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            lowerLimit: { name: '下限', detail: '整合ERF的下限。' },
-            upperLimit: { name: '上限', detail: '整合ERF的上限。如果省略，ERF會在零和下限之間整合。' },
+            lowerLimit: { name: '下限', detail: '積分 ERF 的下限。' },
+            upperLimit: { name: '上限', detail: '積分 ERF 的上限。如果省略，ERF 會在零和下限之間積分。' },
         },
     },
     ERF_PRECISE: {
-        description: '返回誤差函數',
-        abstract: '返回誤差函數',
+        description: '傳回誤差函數',
+        abstract: '傳回誤差函數',
         links: [
             {
                 title: '教導',
@@ -294,12 +294,12 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            x: { name: '下限', detail: '整合ERF.PRECISE的下限。' },
+            x: { name: '下限', detail: '積分 ERF.PRECISE 的下限。' },
         },
     },
     ERFC: {
-        description: '返回互補誤差函數',
-        abstract: '返回互補誤差函數',
+        description: '傳回互補誤差函數',
+        abstract: '傳回互補誤差函數',
         links: [
             {
                 title: '教導',
@@ -307,7 +307,7 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            x: { name: '下限', detail: '整合ERFC的下限。' },
+            x: { name: '下限', detail: '積分 ERFC 的下限。' },
         },
     },
     ERFC_PRECISE: {
@@ -320,7 +320,7 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            x: { name: '下限', detail: '整合ERFC.PRECISE的下限。' },
+            x: { name: '下限', detail: '積分 ERFC.PRECISE 的下限。' },
         },
     },
     GESTEP: {
@@ -470,16 +470,16 @@ const locale: typeof enUS = {
         },
     },
     IMCOTH: {
-        description: 'IMCOTH 函式會傳回指定複數的雙曲餘切值。 例如，指定值為複數「x+yi」，就會傳回「coth(x+yi)」。',
-        abstract: 'IMCOTH 函式會傳回指定複數的雙曲餘切值。 例如，指定值為複數「x+yi」，就會傳回「coth(x+yi)」。',
+        description: 'IMCOTH 函數會傳回指定複數的雙曲餘切值。 例如，指定值為複數「x+yi」，就會傳回「coth(x+yi)」。',
+        abstract: 'IMCOTH 函數會傳回指定複數的雙曲餘切值。 例如，指定值為複數「x+yi」，就會傳回「coth(x+yi)」。',
         links: [
             {
-                title: '教学',
+                title: '教學',
                 url: 'https://support.google.com/docs/answer/9366256?hl=zh-Hant',
             },
         ],
         functionParameter: {
-            inumber: { name: '複數', detail: '要計算雙曲餘切值的複數。 此引數可以是 COMPLEX 函式得出的值，也可以是實數 (視為虛部等於 0 的複數) 或格式為「x+yi」的字串，其中 x 和 y 為數字。' },
+            inumber: { name: '複數', detail: '要計算雙曲餘切值的複數。 此引數可以是 COMPLEX 函數得出的值，也可以是實數 (視為虛部等於 0 的複數) 或格式為「x+yi」的字串，其中 x 和 y 為數字。' },
         },
     },
     IMCSC: {
@@ -549,8 +549,8 @@ const locale: typeof enUS = {
         },
     },
     IMLOG: {
-        description: 'IMLOG 函式會傳回指定複數的對數 (根據特定底數)。',
-        abstract: 'IMLOG 函式會傳回指定複數的對數 (根據特定底數)。',
+        description: 'IMLOG 函數會傳回指定複數的對數 (根據特定底數)。',
+        abstract: 'IMLOG 函數會傳回指定複數的對數 (根據特定底數)。',
         links: [
             {
                 title: '教導',
@@ -558,7 +558,7 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            inumber: { name: '複數', detail: '對數函式的輸入值。 可以輸入 1 這樣的純數字，系統會將此解析為一個實數。 也可以輸入引用文字，同時指定實數和複數係數。' },
+            inumber: { name: '複數', detail: '對數函數的輸入值。 可以輸入 1 這樣的純數字，系統會將此解析為一個實數。 也可以輸入引號括住的文字，同時指定實數和複數係數。' },
             base: { name: '底數', detail: '計算對數時所用的底數。 必須是正實數。' },
         },
     },
@@ -736,8 +736,8 @@ const locale: typeof enUS = {
         },
     },
     IMTANH: {
-        description: 'IMTANH 函式會傳回指定複數的雙曲正切值。 例如，指定值為複數「x+yi」，就會傳回「tanh(x+yi)」。',
-        abstract: 'IMTANH 函式會傳回指定複數的雙曲正切值。 例如，指定值為複數「x+yi」，就會傳回「tanh(x+yi)」。',
+        description: 'IMTANH 函數會傳回指定複數的雙曲正切值。 例如，指定值為複數「x+yi」，就會傳回「tanh(x+yi)」。',
+        abstract: 'IMTANH 函數會傳回指定複數的雙曲正切值。 例如，指定值為複數「x+yi」，就會傳回「tanh(x+yi)」。',
         links: [
             {
                 title: '教導',
@@ -745,7 +745,7 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            inumber: { name: '複數', detail: '要計算雙曲正切值的複數。 此引數可以是 COMPLEX 函式得出的數值，也可以是實數 (視為虛部等於 0 的複數) 或格式為「x+yi」的字串，其中 x 和 y 為數字。' },
+            inumber: { name: '複數', detail: '要計算雙曲正切值的複數。 此引數可以是 COMPLEX 函數得出的數值，也可以是實數 (視為虛部等於 0 的複數) 或格式為「x+yi」的字串，其中 x 和 y 為數字。' },
         },
     },
     OCT2BIN: {

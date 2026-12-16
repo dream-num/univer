@@ -14,84 +14,83 @@
  * limitations under the License.
  */
 
-import type { ArrayValueObject } from '../../../engine/value-object/array-value-object';
+import type { FunctionVariantType } from '../../../engine/reference-object/base-reference-object';
 import type { BaseValueObject } from '../../../engine/value-object/base-value-object';
 import { ErrorType } from '../../../basics/error-type';
-import { expandArrayValueObject } from '../../../engine/utils/array-object';
+import { getScalarRangeEndpointSelector } from '../../../engine/utils/value-object';
 import { ErrorValueObject } from '../../../engine/value-object/base-value-object';
-import { NullValueObject } from '../../../engine/value-object/primitive-object';
 import { BaseFunction } from '../../base-function';
+import { mapFinancialScalars } from '../../financial/scalar-arguments';
+import { booleanText, resolveSelectionArgument, selectionResult } from '../excel-logical';
+
+function conditionValue(condition: BaseValueObject): boolean | BaseValueObject {
+    if (condition.isError()) return condition;
+    if (condition.isNumber() || condition.isBoolean() || condition.isNull()) return Boolean(condition.getValue());
+    return booleanText(condition) ?? ErrorValueObject.create(ErrorType.VALUE);
+}
 
 export class Ifs extends BaseFunction {
     override minParams = 2;
 
-    // TODO(formula-contract): Restrict the maximum to 254 so condition/value pairs cannot be truncated at an odd count.
-    override maxParams = 255;
+    override preservesReferenceInRangeEndpointArgument(argumentIndex: number): boolean {
+        return argumentIndex % 2 === 1;
+    }
 
-    override calculate(...params: BaseValueObject[]) {
-        if (params.length % 2 !== 0) {
+    override calculateReferenceEndpoint(params: FunctionVariantType[]) {
+        if (params.length < 2 || params.length % 2 !== 0) {
             return ErrorValueObject.create(ErrorType.NA);
         }
-
-        // Check for errors in input parameters
-        for (let i = 0; i < params.length; i++) {
-            if (params[i].isError()) {
-                return params[i];
+        for (let index = 0; index < params.length; index += 2) {
+            const condition = this._matchesCondition(getScalarRangeEndpointSelector(params[index]));
+            if (typeof condition !== 'boolean') {
+                return condition;
+            }
+            if (condition) {
+                return params[index + 1];
             }
         }
+        return ErrorValueObject.create(ErrorType.NA);
+    }
 
-        // Determine max row and column length
-        const maxRowLength = Math.max(
-            ...params.map((param) => (param.isArray() ? (param as ArrayValueObject).getRowCount() : 1))
-        );
-        const maxColumnLength = Math.max(
-            ...params.map((param) => (param.isArray() ? (param as ArrayValueObject).getColumnCount() : 1))
-        );
-
-        // Expand all array values to the same size
-        const expandedParams = params.map((param) =>
-            expandArrayValueObject(maxRowLength, maxColumnLength, param, ErrorValueObject.create(ErrorType.NA))
-        );
-
-        const resultArray = expandedParams[0].map((_, rowIndex, columnIndex) => {
-            for (let i = 0; i < expandedParams.length; i += 2) {
-                const condition = expandedParams[i].get(rowIndex, columnIndex) || NullValueObject.create();
-                const result = expandedParams[i + 1].get(rowIndex, columnIndex) || NullValueObject.create();
-
-                if (condition.isNull()) {
-                    continue;
-                }
-
-                if (condition.isError()) {
-                    return condition;
-                }
-
-                const conditionValue = condition.getValue();
-
-                if (condition.isString()) {
-                    if (`${conditionValue}`.toLocaleUpperCase() === 'TRUE') {
-                        return result;
-                    }
-
-                    if (`${conditionValue}`.toLocaleUpperCase() === 'FALSE') {
-                        continue;
-                    }
-
-                    return ErrorValueObject.create(ErrorType.VALUE);
-                }
-
-                if (+conditionValue) {
-                    return result.isNull() ? ErrorValueObject.create(ErrorType.NA) : result;
-                }
-            }
-
-            return ErrorValueObject.create(ErrorType.NA);
-        });
-
-        if (maxRowLength === 1 && maxColumnLength === 1) {
-            return (resultArray as ArrayValueObject).get(0, 0) as BaseValueObject;
+    private _matchesCondition(condition: BaseValueObject): boolean | BaseValueObject {
+        if (condition.isError()) {
+            return condition;
         }
+        if (condition.isNull()) {
+            return false;
+        }
+        const value = condition.getValue();
+        if (condition.isString()) {
+            const logical = String(value).toLocaleUpperCase();
+            if (logical === 'TRUE' || logical === 'FALSE') {
+                return logical === 'TRUE';
+            }
+            return ErrorValueObject.create(ErrorType.VALUE);
+        }
+        return Boolean(+value);
+    }
 
-        return resultArray;
+    override maxParams = 254;
+    override needsReferenceObject = true;
+
+    override calculate(...input: FunctionVariantType[]): BaseValueObject {
+        if (input.length % 2 !== 0) return ErrorValueObject.create(ErrorType.NA);
+        const pairs = input.map(resolveSelectionArgument);
+        for (let index = 0; index < pairs.length; index += 2) {
+            if (pairs[index].isArray()) return mapFinancialScalars(pairs, (cells) => this._select(cells));
+            const condition = conditionValue(pairs[index]);
+            if (condition === true) return selectionResult(pairs[index + 1]);
+            if (condition !== false) return condition;
+        }
+        return ErrorValueObject.create(ErrorType.NA);
+    }
+
+    private _select(pairs: BaseValueObject[]): BaseValueObject {
+        for (let index = 0; index < pairs.length; index += 2) {
+            const condition = conditionValue(pairs[index]);
+            if (condition === true) return selectionResult(pairs[index + 1]);
+            if (condition !== false) return condition;
+        }
+        return ErrorValueObject.create(ErrorType.NA);
     }
 }

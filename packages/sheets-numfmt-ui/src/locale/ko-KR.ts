@@ -45,7 +45,7 @@ const locale: typeof enUS = {
         dateDes: '날짜 서식은 날짜 및 시간 값을 날짜 형식으로 표시합니다.',
         negType: '음수 표시 형식',
         generalDes: '일반 서식은 특정 숫자 서식이 적용되지 않습니다.',
-        thousandthPercentileDes: '백분율 서식은 일반 숫자를 표시할 때 사용됩니다. 통화 및 회계 서식은 금액 계산에 특화되어 있습니다.',
+        thousandthPercentileDes: '숫자에 천 단위 구분 기호를 표시합니다.',
         addDecimal: '소수점 자리수 늘리기',
         subtractDecimal: '소수점 자리수 줄이기',
         customFormat: '사용자 지정 서식',

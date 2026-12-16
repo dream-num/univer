@@ -20,14 +20,10 @@ import { ErrorType } from '../../../basics/error-type';
 import { checkVariantsErrorIsArrayOrBoolean } from '../../../engine/utils/check-variant-error';
 import { ErrorValueObject } from '../../../engine/value-object/base-value-object';
 import { NumberValueObject } from '../../../engine/value-object/primitive-object';
-import { BaseFunction } from '../../base-function';
+import { ComplexArgumentFunction } from '../complex-arithmetic';
 
-export class Imargument extends BaseFunction {
-    override minParams = 1;
-
-    override maxParams = 1;
-
-    override calculate(inumber: BaseValueObject): BaseValueObject {
+export class Imargument extends ComplexArgumentFunction {
+    protected override calculateArgument(inumber: BaseValueObject): BaseValueObject {
         const { isError, errorObject, variants } = checkVariantsErrorIsArrayOrBoolean(inumber);
 
         if (isError) {

@@ -16,14 +16,14 @@
 
 import type { IBorderData, Nullable } from '@univerjs/core';
 import type { IBorderInfo } from '@univerjs/sheets';
-import type { LocaleKey } from '../../locale/types';
-import type { IBorderPanelProps } from './interface';
 import { LocaleService } from '@univerjs/core';
-import { clsx, ColorPicker, ConfigContext, Dropdown, Separator } from '@univerjs/design';
+import { Button, clsx, ColorPicker, ConfigContext, Dropdown, Separator } from '@univerjs/design';
 import { MoreDownIcon, PaintBucketDoubleIcon } from '@univerjs/icons';
 import { SheetsSelectionsService } from '@univerjs/sheets';
 import { IconManager, useDependency } from '@univerjs/ui';
 import { useContext } from 'react';
+import type { LocaleKey } from '../../locale/types';
+import type { IBorderPanelProps } from './interface';
 import { BorderLine } from './border-line/BorderLine';
 import { BORDER_LINE_CHILDREN, BORDER_SIZE_CHILDREN } from './interface';
 
@@ -77,8 +77,13 @@ export function BorderPanel(props: IResponsiveBorderPanelProps) {
                 `}
             >
                 {BORDER_LINE_CHILDREN.map((item) => (
-                    <a
+                    <Button
                         key={item.value}
+                        type="button"
+                        variant="text"
+                        size="icon"
+                        aria-label={localeService.t<LocaleKey>(item.label)}
+                        aria-pressed={value.type === item.value}
                         className={clsx(`
                           univer-flex univer-size-6 univer-cursor-pointer univer-items-center univer-justify-center
                           univer-justify-self-center univer-rounded
@@ -93,7 +98,7 @@ export function BorderPanel(props: IResponsiveBorderPanelProps) {
                         }}
                     >
                         {renderIcon(item.icon)}
-                    </a>
+                    </Button>
                 ))}
             </div>
 
@@ -103,7 +108,7 @@ export function BorderPanel(props: IResponsiveBorderPanelProps) {
                 <div>
                     <DropdownComponent
                         overlay={(
-                            <div className="univer-rounded-lg univer-p-4">
+                            <div className="univer-p-2">
                                 <ColorPickerComponent value={color} onChange={(value) => handleClick(value, 'color')} />
                             </div>
                         )}
@@ -115,6 +120,7 @@ export function BorderPanel(props: IResponsiveBorderPanelProps) {
                               hover:univer-bg-gray-100
                               dark:hover:!univer-bg-gray-700
                             `}
+                            aria-label={localeService.t<LocaleKey>('sheets-ui.mobile.borderColor')}
                             type="button"
                         >
                             <PaintBucketDoubleIcon
@@ -172,6 +178,7 @@ export function BorderPanel(props: IResponsiveBorderPanelProps) {
                               hover:univer-bg-gray-100
                               dark:hover:!univer-bg-gray-700
                             `}
+                            aria-label={localeService.t<LocaleKey>('sheets-ui.mobile.borderStyle')}
                             type="button"
                         >
                             <BorderLine

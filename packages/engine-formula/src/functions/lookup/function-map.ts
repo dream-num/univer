@@ -14,6 +14,7 @@
  * limitations under the License.
  */
 
+import type { FunctionDefinition } from '../base-function';
 import { Address } from './address';
 import { Anchorarray } from './anchorarray';
 import { Areas } from './areas';
@@ -30,22 +31,26 @@ import { FUNCTION_NAMES_LOOKUP } from './function-names';
 import { Getpivotdata } from './getpivotdata';
 import { Hlookup } from './hlookup';
 import { Hstack } from './hstack';
-import { Hyperlink } from './hyperlink';
+import { ExcelHyperlink } from './hyperlink';
 import { ImageFunction } from './image';
-import { Index } from './index/index';
+import { Index } from './index';
 import { Indirect } from './indirect';
-import { Lookup } from './lookup';
+import { ExcelLookup } from './lookup';
 import { Match } from './match';
 import { Offset } from './offset';
 import { Row } from './row';
 import { Rows } from './rows';
-// import { Rtd } from './rtd';
+import { Single } from './single';
 import { Sort } from './sort';
 import { Sortby } from './sortby';
 import { Take } from './take';
 import { Tocol } from './tocol';
 import { Torow } from './torow';
 import { Transpose } from './transpose';
+import { Trimrange } from './trimrange';
+import { TrimAll } from './tro-all';
+import { TrimLeading } from './tro-leading';
+import { TrimTrailing } from './tro-trailing';
 import { Unique } from './unique';
 import { Vlookup } from './vlookup';
 import { Vstack } from './vstack';
@@ -54,7 +59,7 @@ import { Wraprows } from './wraprows';
 import { Xlookup } from './xlookup';
 import { Xmatch } from './xmatch';
 
-export const functionLookup = [
+export const functionLookup: FunctionDefinition[] = [
     [Address, FUNCTION_NAMES_LOOKUP.ADDRESS],
     [Anchorarray, FUNCTION_NAMES_LOOKUP.ANCHORARRAY],
     [Areas, FUNCTION_NAMES_LOOKUP.AREAS],
@@ -70,22 +75,26 @@ export const functionLookup = [
     [Getpivotdata, FUNCTION_NAMES_LOOKUP.GETPIVOTDATA],
     [Hlookup, FUNCTION_NAMES_LOOKUP.HLOOKUP],
     [Hstack, FUNCTION_NAMES_LOOKUP.HSTACK],
-    [Hyperlink, FUNCTION_NAMES_LOOKUP.HYPERLINK],
+    [ExcelHyperlink, FUNCTION_NAMES_LOOKUP.HYPERLINK],
     [ImageFunction, FUNCTION_NAMES_LOOKUP.IMAGE],
     [Index, FUNCTION_NAMES_LOOKUP.INDEX],
     [Indirect, FUNCTION_NAMES_LOOKUP.INDIRECT],
-    [Lookup, FUNCTION_NAMES_LOOKUP.LOOKUP],
+    [ExcelLookup, FUNCTION_NAMES_LOOKUP.LOOKUP],
     [Match, FUNCTION_NAMES_LOOKUP.MATCH],
     [Offset, FUNCTION_NAMES_LOOKUP.OFFSET],
-    // [Rtd, FUNCTION_NAMES_LOOKUP.RTD],
     [Row, FUNCTION_NAMES_LOOKUP.ROW],
     [Rows, FUNCTION_NAMES_LOOKUP.ROWS],
+    [Single, FUNCTION_NAMES_LOOKUP.SINGLE],
     [Sort, FUNCTION_NAMES_LOOKUP.SORT],
     [Sortby, FUNCTION_NAMES_LOOKUP.SORTBY],
     [Take, FUNCTION_NAMES_LOOKUP.TAKE],
     [Tocol, FUNCTION_NAMES_LOOKUP.TOCOL],
     [Torow, FUNCTION_NAMES_LOOKUP.TOROW],
     [Transpose, FUNCTION_NAMES_LOOKUP.TRANSPOSE],
+    [Trimrange, FUNCTION_NAMES_LOOKUP.TRIMRANGE],
+    [TrimLeading, FUNCTION_NAMES_LOOKUP._TRO_LEADING],
+    [TrimTrailing, FUNCTION_NAMES_LOOKUP._TRO_TRAILING],
+    [TrimAll, FUNCTION_NAMES_LOOKUP._TRO_ALL],
     [Unique, FUNCTION_NAMES_LOOKUP.UNIQUE],
     [Vlookup, FUNCTION_NAMES_LOOKUP.VLOOKUP],
     [Vstack, FUNCTION_NAMES_LOOKUP.VSTACK],

@@ -22,6 +22,7 @@ import {
     ICommandService,
     LocaleService,
     PresetListType,
+    resolveDocumentParagraphBullet,
     ThemeService,
 } from '@univerjs/core';
 import { Button, clsx, MobileColorPicker, MobileDropdown, resetButtonClassName } from '@univerjs/design';
@@ -90,7 +91,7 @@ export function MobileRichTextToolbar({ editorId, className }: IMobileRichTextTo
         const style: ITextStyle = getStyleInTextRange(body, range, {});
         const paragraphs = BuildTextUtils.range.getParagraphsInRanges([range], body.paragraphs ?? [], body.dataStream);
         const listTypes = paragraphs
-            .map((paragraph) => paragraph.bullet?.listType)
+            .map((paragraph) => resolveDocumentParagraphBullet(editor!.getDocumentData(), paragraph)?.listType)
             .filter((listType): listType is string => typeof listType === 'string');
         return {
             bold: style.bl === BooleanNumber.TRUE,
@@ -152,8 +153,9 @@ export function MobileRichTextToolbar({ editorId, className }: IMobileRichTextTo
         <div
             data-u-comp="mobile-rich-text-toolbar"
             className={clsx(`
-              univer-box-border univer-bg-gray-0 univer-shadow-[0_1px_0_rgba(0,0,0,0.06)]
-              dark:!univer-bg-gray-800
+              univer-box-border univer-border-0 univer-border-b univer-border-solid univer-border-gray-200
+              univer-bg-gray-0
+              dark:!univer-border-gray-600 dark:!univer-bg-gray-800
             `, className)}
             onPointerDown={(event) => event.stopPropagation()}
             onMouseDown={(event) => event.preventDefault()}

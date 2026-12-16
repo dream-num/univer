@@ -16,17 +16,22 @@
 
 import type { IDrawingParam, Nullable } from '@univerjs/core';
 import type { IChangeObserverConfig, Scene } from '@univerjs/engine-render';
-import type { LocaleKey } from '../../locale/types';
 import { debounce, LocaleService } from '@univerjs/core';
 import { Checkbox, clsx, InputNumber } from '@univerjs/design';
 import { IDrawingManagerService } from '@univerjs/drawing';
 import { IRenderManagerService } from '@univerjs/engine-render';
 import { useDependency } from '@univerjs/ui';
 import { useEffect, useState } from 'react';
+import type { LocaleKey } from '../../locale/types';
 import { MIN_DRAWING_HEIGHT_LIMIT, MIN_DRAWING_WIDTH_LIMIT, RANGE_DRAWING_ROTATION_LIMIT } from '../../utils/config';
 import { getUpdateParams } from '../../utils/get-update-params';
 import { resolveDrawingUIRotateEnabled } from '../../utils/rotate-enabled';
-import { createDrawingTransformRotationChangeHandler, isDrawingTransformRotationDisabled } from './drawing-transform-rotation';
+import {
+    createDrawingTransformRotationChangeHandler,
+    isDrawingTransformRotationDisabled,
+} from './drawing-transform-rotation';
+import { useDrawingLockRatio } from './use-drawing-lock-ratio';
+import { useDrawingTransformFocus } from './use-drawing-transform-focus';
 
 export interface IDrawingTransformProps {
     transformShow: boolean;
@@ -79,7 +84,8 @@ function DrawingTransformContent(props: IDrawingTransformProps) {
     const [xPosition, setXPosition] = useState(originX);
     const [yPosition, setYPosition] = useState(originY);
     const [rotation, setRotation] = useState(originRotation);
-    const [lockRatio, setLockRatio] = useState(transformer.keepRatio);
+    const { lockRatio, handleLockRatioChange } = useDrawingLockRatio(drawingParam);
+    const focusHandlers = useDrawingTransformFocus(transformShow);
     const rotateEnabled = resolveDrawingUIRotateEnabled(drawingParam, {
         getChildren: (drawing) => drawingManagerService.getDrawingsByGroup(drawing),
     });
@@ -342,19 +348,12 @@ function DrawingTransformContent(props: IDrawingTransformProps) {
         notifyChange: () => transformer.refreshControls().changeNotification(),
     });
 
-    const handleLockRatioChange = (val: string | number | boolean) => {
-        if (typeof val !== 'boolean') {
-            return;
-        }
-        setLockRatio(val);
-        transformer.keepRatio = val;
-    };
-
     return (
         <div
             className={clsx('univer-grid univer-gap-2 univer-py-2 univer-text-gray-400', {
                 'univer-hidden': !transformShow,
             })}
+            {...focusHandlers}
         >
             <header
                 className={`

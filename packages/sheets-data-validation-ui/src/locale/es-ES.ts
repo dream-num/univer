@@ -37,7 +37,7 @@ const locale: typeof enUS = {
             },
         },
         operators: {
-            legal: 'es tipo legal',
+            legal: 'Es tipo legal',
         },
         validFail: {
             formulaError: 'El rango de referencia contiene datos invisibles, ajusta el rango',
@@ -96,11 +96,6 @@ const locale: typeof enUS = {
         },
         showTime: {
             label: 'Mostrar selector de hora',
-        },
-        permission: {
-            dialog: {
-                setStyleErr: 'El rango está protegido y no tienes permiso para establecer estilos. Para establecer estilos, contacta al creador.',
-            },
         },
     },
 };

@@ -101,11 +101,12 @@ const locale: typeof enUS = {
         },
         operation: {
             copyFormulaOnly: 'Копировать только формулу',
-            pasteFormula: 'Вставить Формулу',
+            pasteFormula: 'Вставить формулу',
         },
 
         rangeSelector: {
             title: 'Выберите диапазон данных',
+            removeRange: 'Удалить диапазон {0}',
             addAnotherRange: 'Добавить диапазон',
             buttonTooltip: 'Выбрать диапазон данных',
             placeHolder: 'Выберите диапазон или введите.',

@@ -30,12 +30,13 @@ import {
     UniverInstanceService,
     Workbook,
 } from '@univerjs/core';
-import { afterEach, describe, expect, it } from 'vitest';
-import { SheetsFilterService } from '../sheet-filter.service';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { ReCalcSheetsFilterMutationId } from '../../common/const';
+import { SHEET_FILTER_SNAPSHOT_ID, SheetsFilterService } from '../sheet-filter.service';
 
 const injectors: Injector[] = [];
 
-function createService() {
+function createServiceContext() {
     const injector = new Injector();
     injectors.push(injector);
     injector.add([ILogService, { useClass: DesktopLogService }]);
@@ -54,7 +55,14 @@ function createService() {
     univerInstanceService.__addUnit(workbook);
     univerInstanceService.focusUnit('unit-1');
 
-    return injector.get(SheetsFilterService);
+    return {
+        service: injector.get(SheetsFilterService),
+        resourceManager: injector.get(IResourceManagerService),
+    };
+}
+
+function createService() {
+    return createServiceContext().service;
 }
 
 function createServiceWithCapturedResource() {
@@ -140,6 +148,70 @@ describe('SheetsFilterService', () => {
         expect(completions).toEqual(['loaded', 'error', 'active']);
     });
 
+    it('tracks whether remote filter mutations are suppressed per worksheet', () => {
+        const service = createService();
+
+        expect(service.isRemoteFilterMutationsSuppressed('unit-1', 'sheet-1')).toBe(false);
+        service.setRemoteFilterMutationsSuppressed('unit-1', 'sheet-1', true);
+        expect(service.isRemoteFilterMutationsSuppressed('unit-1', 'sheet-1')).toBe(true);
+        expect(service.isRemoteFilterMutationsSuppressed('unit-1', 'sheet-2')).toBe(false);
+        service.setRemoteFilterMutationsSuppressed('unit-1', 'sheet-1', false);
+        expect(service.isRemoteFilterMutationsSuppressed('unit-1', 'sheet-1')).toBe(false);
+    });
+
+    it('tracks personal filter mode per worksheet', () => {
+        const service = createService();
+
+        expect(service.isPersonalFilterMode('unit-1', 'sheet-1')).toBe(false);
+        service.enablePersonalFilterMode('unit-1', 'sheet-1');
+        expect(service.isPersonalFilterMode('unit-1', 'sheet-1')).toBe(true);
+        expect(service.isPersonalFilterMode('unit-1', 'sheet-2')).toBe(false);
+        service.disablePersonalFilterMode('unit-1', 'sheet-1');
+        expect(service.isPersonalFilterMode('unit-1', 'sheet-1')).toBe(false);
+    });
+
+    it('tracks the initial shared-filter catch-up separately from personal mode', () => {
+        const service = createService();
+
+        service.beginInitialFilterCatchUp('unit-1');
+        expect(service.isInitialFilterCatchUp('unit-1')).toBe(true);
+        service.completeInitialFilterCatchUp('unit-1');
+        expect(service.isInitialFilterCatchUp('unit-1')).toBe(false);
+    });
+
+    it('defers remote filter recalculation until the changeset is fully applied', () => {
+        const service = createService();
+        service.ensureFilterModel('unit-1', 'sheet-1');
+        const commandService = (service as unknown as { _commandService: ICommandService })._commandService;
+        const execute = vi.spyOn(commandService, 'syncExecuteCommand').mockReturnValue(true);
+
+        service.markRemoteFilterRecalc('unit-1', 'sheet-1');
+        expect(execute).not.toHaveBeenCalled();
+
+        service.flushRemoteFilterRecalc();
+        expect(execute).toHaveBeenCalledWith(
+            ReCalcSheetsFilterMutationId,
+            { unitId: 'unit-1', subUnitId: 'sheet-1' },
+            { onlyLocal: true }
+        );
+    });
+
+    it('removes a filter model when its worksheet is disposed', () => {
+        const service = createService();
+        service.ensureFilterModel('unit-1', 'sheet-1');
+        const invalidated = vi.fn();
+        service.filterHistoryInvalidated$.subscribe(invalidated);
+        const workbook = (service as unknown as { _univerInstanceService: IUniverInstanceService })
+            ._univerInstanceService
+            .getUnit<Workbook>('unit-1')!;
+
+        workbook.removeSheet('sheet-1');
+
+        expect(service.getFilterModel('unit-1', 'sheet-1')).toBeNull();
+        // Local delete/undo/redo must not rewrite the redo stack while the command is running.
+        expect(invalidated).not.toHaveBeenCalled();
+    });
+
     it('loads and unloads filter models from snapshot resources and updates active model', () => {
         const { service, getResourceConfig } = createServiceWithCapturedResource();
         const loaded: unknown[] = [];
@@ -166,5 +238,55 @@ describe('SheetsFilterService', () => {
         getResourceConfig().onUnLoad('unit-1');
         expect(service.getFilterModel('unit-1', 'sheet-1')).toBeNull();
         expect(JSON.stringify(getResourceConfig().parseJson('{"sheet-1":{"filterColumns":[]}}'))).toBe('{"sheet-1":{"filterColumns":[]}}');
+    });
+
+    it('disposes the replaced filter model on reload under the same key and notifies after removal', () => {
+        const { service, resourceManager } = createServiceContext();
+        const initialModel = service.ensureFilterModel('unit-1', 'sheet-1');
+        const events: Array<{ unitId: string; subUnitId: string; hasModel: boolean }> = [];
+        const sub = service.filterRowsChanged$.subscribe((event) => {
+            events.push({
+                ...event,
+                hasModel: service.getFilterModel(event.unitId, event.subUnitId) !== null,
+            });
+        });
+
+        try {
+            // Replaying snapshot resources replaces the cached FilterModel under the same key without removing first.
+            events.length = 0;
+            resourceManager.loadResources('unit-1', [{
+                name: SHEET_FILTER_SNAPSHOT_ID,
+                data: JSON.stringify({
+                    'sheet-1': {
+                        ref: { startRow: 0, endRow: 3, startColumn: 0, endColumn: 2 },
+                        filterColumns: [],
+                    },
+                }),
+            }]);
+
+            const replacedModel = service.getFilterModel('unit-1', 'sheet-1')!;
+            expect(replacedModel).not.toBe(initialModel);
+            expect(events).toEqual([{ unitId: 'unit-1', subUnitId: 'sheet-1', hasModel: true }]);
+
+            // Updating the replaced old model must no longer invalidate the worksheet cache.
+            events.length = 0;
+            initialModel.filteredOutRows = new Set([2]);
+            expect(events).toEqual([]);
+
+            // Updating the new replacement model continues to invalidate the worksheet cache.
+            replacedModel.filteredOutRows = new Set([3]);
+            expect(events).toEqual([{ unitId: 'unit-1', subUnitId: 'sheet-1', hasModel: true }]);
+
+            // Removing the model deletes it before notifying listeners and stops future emissions.
+            events.length = 0;
+            expect(service.removeFilterModel('unit-1', 'sheet-1')).toBe(true);
+            expect(events).toEqual([{ unitId: 'unit-1', subUnitId: 'sheet-1', hasModel: false }]);
+
+            events.length = 0;
+            replacedModel.filteredOutRows = new Set([4]);
+            expect(events).toEqual([]);
+        } finally {
+            sub.unsubscribe();
+        }
     });
 });

@@ -14,47 +14,31 @@
  * limitations under the License.
  */
 
-import { isRealNum } from '@univerjs/core';
+import type { Complex } from '../../../basics/complex';
 import type { BaseValueObject } from '../../../engine/value-object/base-value-object';
-import { Complex } from '../../../basics/complex';
 import { ErrorType } from '../../../basics/error-type';
-import { checkVariantsErrorIsArrayOrBoolean } from '../../../engine/utils/check-variant-error';
 import { ErrorValueObject } from '../../../engine/value-object/base-value-object';
-import { NumberValueObject, StringValueObject } from '../../../engine/value-object/primitive-object';
-import { BaseFunction } from '../../base-function';
+import { binaryComplexResult, COMPLEX_TRIG_LIMIT, ComplexScalarFunction, complexSinCos } from '../complex-arithmetic';
 
-export class Imcsch extends BaseFunction {
-    override minParams = 1;
-
-    override maxParams = 1;
-
-    override calculate(inumber: BaseValueObject): BaseValueObject {
-        const { isError, errorObject, variants } = checkVariantsErrorIsArrayOrBoolean(inumber);
-
-        if (isError) {
-            return errorObject as ErrorValueObject;
-        }
-
-        const [inumberObject] = variants as BaseValueObject[];
-
-        const inumberValue = `${inumberObject.getValue()}`;
-
-        const complex = new Complex(inumberValue, this.getDateSystem());
-
-        if (complex.isError()) {
+export class Imcsch extends ComplexScalarFunction {
+    protected override calculateComplex(value: Complex): BaseValueObject {
+        const r = value.getRealNum();
+        const i = value.getINum();
+        if (Math.abs(i) >= COMPLEX_TRIG_LIMIT) {
             return ErrorValueObject.create(ErrorType.NUM);
         }
-
-        if (complex.getRealNum() === 0 && complex.getINum() === 0) {
-            return ErrorValueObject.create(ErrorType.NUM);
+        const round = (real: number, imaginary: number) => binaryComplexResult(real, imaginary, value.getSuffix());
+        const [sine, cosine] = complexSinCos(i);
+        const sinh = Math.sinh(r);
+        if (i === 0) {
+            return round(1 / sinh, 0);
         }
-
-        const result = complex.Csch();
-
-        if (typeof result === 'number' || isRealNum(result)) {
-            return NumberValueObject.create(+result);
+        if (Math.abs(r) > 354.5) {
+            // Excel reverses the asymptotic sign when the imaginary part is nonzero.
+            const magnitude = 2 * Math.exp(-Math.abs(r));
+            return round(-Math.sign(r) * magnitude * cosine, magnitude * sine);
         }
-
-        return StringValueObject.create(result);
+        const denominator = Math.cosh(2 * r) - complexSinCos(2 * i)[1];
+        return round(2 * (sinh * cosine) / denominator, -2 * (Math.cosh(r) * sine) / denominator);
     }
 }

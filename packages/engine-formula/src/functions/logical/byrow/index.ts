@@ -50,11 +50,13 @@ export class Byrow extends BaseFunction {
             return lambda;
         }
 
-        if (!(lambda.isValueObject() && (lambda as LambdaValueObjectObject).isLambda() && (lambda as LambdaValueObjectObject).getLambdaPrivacyVarKeys().length === 1)) {
+        if (!lambda.isLambda()) {
             return ErrorValueObject.create(ErrorType.VALUE);
         }
-
         const _lambda = lambda as LambdaValueObjectObject;
+        if (!_lambda.acceptsArity(1)) {
+            return ErrorValueObject.create(ErrorType.VALUE);
+        }
 
         const rowCount = _array.isArray() ? (_array as ArrayValueObject).getRowCount() : 1;
         const columnCount = _array.isArray() ? (_array as ArrayValueObject).getColumnCount() : 1;
@@ -110,10 +112,6 @@ export class Byrow extends BaseFunction {
             }
 
             result.push([value]);
-        }
-
-        if (rowCount === 1) {
-            return result[0][0];
         }
 
         return ArrayValueObject.create({

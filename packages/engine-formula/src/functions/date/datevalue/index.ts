@@ -14,57 +14,7 @@
  * limitations under the License.
  */
 
-import type { BaseValueObject } from '../../../engine/value-object/base-value-object';
-import { excelDateTimeSerial } from '@univerjs/core';
-import { isDate, parseFormattedDate, parseFormattedTime } from '../../../basics/date';
-import { ErrorType } from '../../../basics/error-type';
-import { ErrorValueObject } from '../../../engine/value-object/base-value-object';
-import { NumberValueObject } from '../../../engine/value-object/primitive-object';
-import { BaseFunction } from '../../base-function';
+import { createDateTimeValueFunction } from '../date-time';
+import { FUNCTION_NAMES_DATE } from '../function-names';
 
-export class Datevalue extends BaseFunction {
-    override minParams = 1;
-
-    override maxParams = 1;
-
-    override isArgumentsIgnoreNumberPattern(): boolean {
-        return true;
-    }
-
-    override calculate(dateText: BaseValueObject) {
-        if (dateText.isArray()) {
-            return dateText.mapValue((dateTextObject) => this._handleSingleObject(dateTextObject));
-        }
-
-        return this._handleSingleObject(dateText);
-    }
-
-    private _handleSingleObject(dateTextObject: BaseValueObject) {
-        if (dateTextObject.isError()) {
-            return dateTextObject;
-        }
-
-        if (dateTextObject.isString()) {
-            const value = `${dateTextObject.getValue()}`;
-            const options = { dateSystem: this.getDateSystem() };
-            let parsedDate = parseFormattedDate(value, options);
-            if (parsedDate === null) {
-                parsedDate = parseFormattedTime(value, options);
-            }
-            if (parsedDate) {
-                let { v, z } = parsedDate;
-
-                // currently, we the v is a number by numfmt the 3.2
-                if (z && isDate(z)) {
-                    if ((v as any) instanceof Date) {
-                        v = excelDateTimeSerial(v as any, this.getDateSystem());
-                    }
-
-                    return NumberValueObject.create(Math.trunc(+v));
-                }
-            }
-        }
-
-        return ErrorValueObject.create(ErrorType.VALUE);
-    }
-}
+export const Datevalue = createDateTimeValueFunction(FUNCTION_NAMES_DATE.DATEVALUE);

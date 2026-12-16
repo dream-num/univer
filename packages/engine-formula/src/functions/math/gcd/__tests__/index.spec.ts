@@ -14,88 +14,30 @@
  * limitations under the License.
  */
 
-import { describe, expect, it } from 'vitest';
+import { describe, it } from 'vitest';
+import type { IRegisteredFunctionCase } from '../../../__tests__/registered-function-case';
+import { expectRegisteredFunctionResult } from '../../../__tests__/registered-function-case';
 import { ErrorType } from '../../../../basics/error-type';
-import { ArrayValueObject, transformToValueObject } from '../../../../engine/value-object/array-value-object';
-import { ErrorValueObject } from '../../../../engine/value-object/base-value-object';
-import { BooleanValueObject, NullValueObject, NumberValueObject, StringValueObject } from '../../../../engine/value-object/primitive-object';
-import { getObjectValue } from '../../../util';
 import { FUNCTION_NAMES_MATH } from '../../function-names';
-import { Gcd } from '../index';
 
-describe('Test gcd function', () => {
-    const testFunction = new Gcd(FUNCTION_NAMES_MATH.GCD);
+const cases: IRegisteredFunctionCase[] = [
+    {
+        label: 'Value is array',
+        args: [[[1, null, ' ', 1.23, true, false], [0, 100, 2.34, 'test', -3, { error: ErrorType.NAME }]]],
+        expected: { error: ErrorType.VALUE },
+    },
+    { label: 'Value is big number', args: [1000000, 3222], expected: 2 },
+    { label: 'Value is blank cell', args: [null, 8], expected: 8 },
+    { label: 'Value is boolean', args: [true, 8], expected: { error: ErrorType.VALUE } },
+    { label: 'Value is error', args: [{ error: ErrorType.NAME }, 8], expected: { error: ErrorType.NAME } },
+    { label: 'Value is normal number', args: [5, 2], expected: 1 },
+    { label: 'Value is normal string', args: ['test', 8], expected: { error: ErrorType.VALUE } },
+    { label: 'Value is number negative', args: [-8, 8], expected: { error: ErrorType.NUM } },
+    { label: 'Value is number string', args: ['1.5', 8], expected: 1 },
+];
 
-    describe('Gcd', () => {
-        it('Value is normal number', () => {
-            const number1 = NumberValueObject.create(5);
-            const number2 = NumberValueObject.create(2);
-            const result = testFunction.calculate(number1, number2);
-            expect(getObjectValue(result)).toBe(1);
-        });
-
-        it('Value is big number', () => {
-            const number1 = NumberValueObject.create(1000000);
-            const number2 = NumberValueObject.create(3222);
-            const result = testFunction.calculate(number1, number2);
-            expect(getObjectValue(result)).toBe(2);
-        });
-
-        it('Value is number negative', () => {
-            const number1 = NumberValueObject.create(-8);
-            const number2 = NumberValueObject.create(8);
-            const result = testFunction.calculate(number1, number2);
-            expect(getObjectValue(result)).toBe(ErrorType.NUM);
-        });
-
-        it('Value is number string', () => {
-            const number1 = StringValueObject.create('1.5');
-            const number2 = NumberValueObject.create(8);
-            const result = testFunction.calculate(number1, number2);
-            expect(getObjectValue(result)).toBe(1);
-        });
-
-        it('Value is normal string', () => {
-            const number1 = StringValueObject.create('test');
-            const number2 = NumberValueObject.create(8);
-            const result = testFunction.calculate(number1, number2);
-            expect(getObjectValue(result)).toBe(ErrorType.VALUE);
-        });
-
-        it('Value is boolean', () => {
-            const number1 = BooleanValueObject.create(true);
-            const number2 = NumberValueObject.create(8);
-            const result = testFunction.calculate(number1, number2);
-            expect(getObjectValue(result)).toBe(ErrorType.VALUE);
-        });
-        it('Value is blank cell', () => {
-            const number1 = NullValueObject.create();
-            const number2 = NumberValueObject.create(8);
-            const result = testFunction.calculate(number1, number2);
-            expect(getObjectValue(result)).toBe(8);
-        });
-        it('Value is error', () => {
-            const number1 = ErrorValueObject.create(ErrorType.NAME);
-            const number2 = NumberValueObject.create(8);
-            const result = testFunction.calculate(number1, number2);
-            expect(getObjectValue(result)).toBe(ErrorType.NAME);
-        });
-
-        it('Value is array', () => {
-            const number = ArrayValueObject.create({
-                calculateValueList: transformToValueObject([
-                    [1, null, ' ', 1.23, true, false],
-                    [0, '100', '2.34', 'test', -3, ErrorType.NAME],
-                ]),
-                rowCount: 2,
-                columnCount: 6,
-                unitId: '',
-                sheetId: '',
-                row: 0,
-                column: 0,
-            });
-            const result = testFunction.calculate(number);
-            expect(getObjectValue(result)).toStrictEqual(ErrorType.VALUE);
-        });
+describe('GCD', () => {
+    it.each(cases)('$label', (testCase) => {
+        expectRegisteredFunctionResult(FUNCTION_NAMES_MATH.GCD, testCase);
     });
 });

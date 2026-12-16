@@ -27,7 +27,7 @@ const locale: typeof enUS = {
             'smart-toggle-filter': 'Attiva/disattiva filtro',
         },
         permission: {
-            filterErr: 'Non hai l’autorizzazione per usare il filtro.',
+            filterErr: 'L\'intervallo è protetto e non hai l\'autorizzazione per filtrare. Per filtrare, contatta il creatore.',
         },
         panel: {
             'clear-filter': 'Cancella filtro',
@@ -49,6 +49,8 @@ const locale: typeof enUS = {
             'filter-only': 'Solo filtro',
             'search-placeholder': 'Usa lo spazio per separare le parole chiave',
             'select-all': 'Seleziona tutto',
+            'clear-selection': 'Deseleziona tutto',
+            'selection-count': 'Selezione: {0} su {1}',
             'input-values-placeholder': 'Inserisci valori',
             and: 'E',
             or: 'O',

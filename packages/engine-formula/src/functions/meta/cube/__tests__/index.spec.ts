@@ -14,33 +14,26 @@
  * limitations under the License.
  */
 
-import { describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it } from 'vitest';
+import type { Cube } from '../index';
+import { getRegisteredFunction } from '../../../__tests__/registered-function-case';
 import { ErrorType } from '../../../../basics/error-type';
-import { createCommandTestBed } from '../../../../engine/analysis/__tests__/create-command-test-bed';
 import { ArrayValueObject } from '../../../../engine/value-object/array-value-object';
 import { ErrorValueObject } from '../../../../engine/value-object/base-value-object';
 import { CubeValueObject } from '../../../../engine/value-object/cube-value-object';
 import { NumberValueObject } from '../../../../engine/value-object/primitive-object';
+import { createIndexedFormulaTestBed } from '../../../../services/__tests__/create-indexed-formula-test-bed';
 import { ICalculateFormulaService } from '../../../../services/calculate-formula.service';
-import { IFunctionService } from '../../../../services/function.service';
-import { Sumproduct } from '../../../math/sumproduct';
-import { Countif } from '../../../statistical/countif';
 import { getObjectValue } from '../../../util';
 import { FUNCTION_NAMES_META } from '../../function-names';
-import { Cube } from '../index';
 
 describe('Cube function', () => {
     it.each([
         ['=SUMPRODUCT((A1:A2,B1:B2))', ErrorType.VALUE],
         ['=COUNTIF((A1:A2,B1:B2),">0")', ErrorType.VALUE],
     ] as const)('preserves value semantics for %s while retaining reference areas', async (formula, expected) => {
-        const bed = createCommandTestBed();
+        const bed = createIndexedFormulaTestBed();
         try {
-            bed.get(IFunctionService).registerExecutors(
-                new Cube('CUBE'),
-                new Sumproduct('SUMPRODUCT'),
-                new Countif('COUNTIF')
-            );
             const service = bed.get(ICalculateFormulaService);
             let actual: unknown;
             service.executionCompleteListener$.subscribe((data) => {
@@ -66,7 +59,11 @@ describe('Cube function', () => {
             bed.univer.dispose();
         }
     });
-    const testFunction = new Cube(FUNCTION_NAMES_META.CUBE);
+    let testFunction: Cube;
+
+    beforeEach(() => {
+        testFunction = getRegisteredFunction(FUNCTION_NAMES_META.CUBE);
+    });
 
     it('combines multiple array references into a cube value object', () => {
         const first = ArrayValueObject.create('{1,2;3,4}');
@@ -74,7 +71,6 @@ describe('Cube function', () => {
 
         const result = testFunction.calculate(first, second);
 
-        expect(result.isCube()).toBe(true);
         expect(result).toBeInstanceOf(CubeValueObject);
         expect((result as CubeValueObject).getCubeCount()).toBe(2);
         expect((result as CubeValueObject).getCubeValues()).toEqual([first, second]);

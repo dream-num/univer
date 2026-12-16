@@ -17,7 +17,7 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type { IDocumentData, IDocumentRenderConfig } from '../../types/interfaces/i-document-data';
 import type { IPaddingData } from '../../types/interfaces/i-style-data';
-import type { IWorkbookData } from '../typedef';
+import type { IRowData, IWorkbookData } from '../typedef';
 import { LocaleService } from '../../services/locale/locale.service';
 import { ThemeService } from '../../services/theme/theme.service';
 import { ColorKit } from '../../shared/color/color-kit';
@@ -201,6 +201,83 @@ describe('SheetSkeleton dimension fallback', () => {
             worksheet.getRowManager().setRowHeight(2, -1);
             expect(worksheet.getColumnWidth(2)).toBe(88);
             expect(worksheet.getRowHeight(2)).toBe(30.5);
+        } finally {
+            skeleton.dispose();
+        }
+    });
+
+    it('skips the per-row row-filter chain only when the handler cannot hide rows', () => {
+        const worksheet = testBed.sheet.getActiveSheet()!;
+        const config = worksheet.getConfig();
+        config.rowCount = 1_000;
+        config.defaultRowHeight = 24;
+        config.rowData[5] = { h: 30, ah: 31.5 };
+        config.rowData[100] = { hd: BooleanNumber.TRUE };
+        config.rowData[200] = false as unknown as Partial<IRowData>;
+        const skeleton = testBed.univer.__getInjector().createInstance(SheetSkeleton, worksheet, testBed.sheet.getStyles());
+        let mayFilter = false;
+        let filterCalls = 0;
+        worksheet.__interceptViewModel((viewModel) => {
+            skeleton.disposeWithMe(viewModel.registerRowFilteredInterceptor({
+                mayFilterRows: () => mayFilter,
+                getRowFiltered: () => {
+                    filterCalls += 1;
+                    return false;
+                },
+            }));
+        });
+
+        try {
+            skeleton.setGapConfig({ rowGaps: { 3: { size: 3.25 }, 5: { size: 2 } } });
+            expect(filterCalls).toBe(0);
+            const unfilteredRows = skeleton.rowHeightAccumulation!.slice();
+            const unfilteredTotal = skeleton.rowTotalHeight;
+
+            // The invalid row-data entry is skipped by both paths, so the accumulation is one shorter.
+            expect(unfilteredRows).toHaveLength(config.rowCount - 1);
+            expect(unfilteredRows[5]).toBe(156.75);
+            expect(unfilteredRows[100]).toBe(unfilteredRows[99]);
+
+            mayFilter = true;
+            skeleton.makeDirty(true);
+            skeleton.calculate();
+            expect(filterCalls).toBe(config.rowCount);
+            expect(skeleton.rowHeightAccumulation).toEqual(unfilteredRows);
+            expect(skeleton.rowTotalHeight).toBe(unfilteredTotal);
+        } finally {
+            skeleton.dispose();
+        }
+    });
+
+    it('honors a display projection even when the worksheet reports no row filtering', () => {
+        const worksheet = testBed.sheet.getActiveSheet()!;
+        const config = worksheet.getConfig();
+        config.rowCount = 10;
+        config.defaultRowHeight = 24;
+        const skeleton = testBed.univer.__getInjector().createInstance(SheetSkeleton, worksheet, testBed.sheet.getStyles());
+        let filterCalls = 0;
+        const filteredOutRows = new Set([1]);
+        worksheet.__interceptViewModel((viewModel) => {
+            skeleton.disposeWithMe(viewModel.registerRowFilteredInterceptor({
+                mayFilterRows: () => false,
+                getRowFiltered: () => {
+                    filterCalls += 1;
+                    return false;
+                },
+            }));
+        });
+
+        try {
+            skeleton.setProjection({
+                filteredOutRows,
+                isRowFiltered: (row) => filteredOutRows.has(row),
+                getCell: () => undefined,
+            });
+            skeleton.calculate();
+            // The projection, not the worksheet interceptor, decides which rows collapse.
+            expect(filterCalls).toBe(0);
+            expect(skeleton.rowHeightAccumulation![1]).toBe(skeleton.rowHeightAccumulation![0]);
+            expect(skeleton.rowTotalHeight).toBe(24 * 9);
         } finally {
             skeleton.dispose();
         }

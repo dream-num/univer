@@ -14,14 +14,14 @@
  * limitations under the License.
  */
 
-import type { ArrayValueObject } from '../../../engine/value-object/array-value-object';
 import type { BaseValueObject } from '../../../engine/value-object/base-value-object';
-import { getDateSerialNumberByObject, getWeekDayByDateSerialNumber } from '../../../basics/date';
+import { getWeekDayByDateSerialNumber } from '../../../basics/date';
 import { ErrorType } from '../../../basics/error-type';
-import { expandArrayValueObject } from '../../../engine/utils/array-object';
 import { ErrorValueObject } from '../../../engine/value-object/base-value-object';
 import { NumberValueObject } from '../../../engine/value-object/primitive-object';
 import { BaseFunction } from '../../base-function';
+import { calculateScalarArray } from '../../scalar-array';
+import { calendarDay, calendarNumber } from '../date-time';
 
 interface IReturnTypeMap {
     [index: number]: number[];
@@ -32,79 +32,27 @@ export class Weekday extends BaseFunction {
 
     override maxParams = 2;
 
-    override calculate(serialNumber: BaseValueObject, returnType?: BaseValueObject) {
-        const _returnType = returnType ?? NumberValueObject.create(1);
-
-        if (serialNumber.isError()) {
-            return serialNumber;
-        }
-
-        if (_returnType.isError()) {
-            return _returnType;
-        }
-
-        const maxRowLength = Math.max(
-            serialNumber.isArray() ? (serialNumber as ArrayValueObject).getRowCount() : 1,
-            _returnType.isArray() ? (_returnType as ArrayValueObject).getRowCount() : 1
-        );
-
-        const maxColumnLength = Math.max(
-            serialNumber.isArray() ? (serialNumber as ArrayValueObject).getColumnCount() : 1,
-            _returnType.isArray() ? (_returnType as ArrayValueObject).getColumnCount() : 1
-        );
-
-        const serialNumberArray = expandArrayValueObject(maxRowLength, maxColumnLength, serialNumber, ErrorValueObject.create(ErrorType.NA));
-        const returnTypeArray = expandArrayValueObject(maxRowLength, maxColumnLength, _returnType, ErrorValueObject.create(ErrorType.NA));
-
-        const resultArray = serialNumberArray.map((serialNumberObject, rowIndex, columnIndex) => {
-            const returnTypeObject = returnTypeArray.get(rowIndex, columnIndex) as BaseValueObject;
-
-            return this._handleSingleObject(serialNumberObject, returnTypeObject);
-        });
-
-        if (maxRowLength === 1 && maxColumnLength === 1) {
-            return (resultArray as ArrayValueObject).get(0, 0) as BaseValueObject;
-        }
-
-        return resultArray;
-    }
-
-    private _handleSingleObject(serialNumberObject: BaseValueObject, returnTypeObject: BaseValueObject) {
-        let _returnTypeObject = returnTypeObject;
-
-        if (serialNumberObject.isError()) {
-            return serialNumberObject;
-        }
-
-        if (_returnTypeObject.isError()) {
-            return _returnTypeObject;
-        }
-
-        const dateSerialNumber = getDateSerialNumberByObject(serialNumberObject, this.getDateSystem());
-
-        if (typeof dateSerialNumber !== 'number') {
-            return dateSerialNumber;
-        }
-
-        if (_returnTypeObject.isString()) {
-            _returnTypeObject = _returnTypeObject.convertToNumberObjectValue();
-
-            if (_returnTypeObject.isError()) {
-                return _returnTypeObject;
+    override calculate(date: BaseValueObject, returnType: BaseValueObject = NumberValueObject.create(1)): BaseValueObject {
+        const dateSystem = this.getDateSystem();
+        const options = { dateSystem, locale: this.getLocale() };
+        return calculateScalarArray([date, returnType], ([input, mode]) => {
+            const serial = calendarNumber(input, options);
+            if (typeof serial !== 'number') {
+                return serial;
             }
-        }
-
-        const returnTypeValue = Math.floor(+_returnTypeObject.getValue());
-
-        if (!this._returnTypeMap[returnTypeValue]) {
-            return ErrorValueObject.create(ErrorType.NUM);
-        }
-
-        const weekDay = getWeekDayByDateSerialNumber(dateSerialNumber, this.getDateSystem());
-
-        const result = this._returnTypeMap[returnTypeValue][weekDay];
-
-        return NumberValueObject.create(result);
+            const type = mode.isString() ? mode.convertToNumberObjectValue() : mode;
+            if (type.isError()) {
+                return type;
+            }
+            const day = calendarDay(serial, dateSystem);
+            if (typeof day !== 'number') {
+                return day;
+            }
+            const weekdays = this._returnTypeMap[Math.floor(Number(type.getValue()))];
+            return weekdays
+                ? NumberValueObject.create(weekdays[getWeekDayByDateSerialNumber(day, dateSystem)])
+                : ErrorValueObject.create(ErrorType.NUM);
+        });
     }
 
     private _returnTypeMap: IReturnTypeMap = {

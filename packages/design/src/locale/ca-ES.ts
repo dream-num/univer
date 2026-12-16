@@ -19,6 +19,7 @@ import type enUS from './en-US';
 const locale: typeof enUS = {
     design: {
         Accessibility: {
+            notifications: 'Notificacions',
             clearInput: 'Esborra l’entrada',
             closeBadge: 'Tanca la insígnia',
             close: 'Tanca',
@@ -65,8 +66,11 @@ const locale: typeof enUS = {
             },
         },
         ColorPicker: {
+            hue: 'To',
+            opacity: 'Opacitat',
+            spectrum: 'Espectre de colors',
             more: 'Més colors',
-            cancel: 'cancel·la',
+            cancel: 'Cancel·la',
             confirm: 'D\'acord',
         },
         GradientColorPicker: {

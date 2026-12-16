@@ -14,16 +14,22 @@
  * limitations under the License.
  */
 
-import { describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it } from 'vitest';
+import type { ExcelDollarde } from '../index';
+import { getRegisteredFunction } from '../../../__tests__/registered-function-case';
 import { ErrorType } from '../../../../basics/error-type';
 import { ArrayValueObject, transformToValueObject } from '../../../../engine/value-object/array-value-object';
 import { ErrorValueObject } from '../../../../engine/value-object/base-value-object';
 import { BooleanValueObject, NumberValueObject, StringValueObject } from '../../../../engine/value-object/primitive-object';
+import { getObjectValue } from '../../../util';
 import { FUNCTION_NAMES_FINANCIAL } from '../../function-names';
-import { Dollarde } from '../index';
 
 describe('Test dollarde function', () => {
-    const testFunction = new Dollarde(FUNCTION_NAMES_FINANCIAL.DOLLARDE);
+    let testFunction: ExcelDollarde;
+
+    beforeEach(() => {
+        testFunction = getRegisteredFunction(FUNCTION_NAMES_FINANCIAL.DOLLARDE);
+    });
 
     describe('Dollarde', () => {
         it('Value is normal', () => {
@@ -79,7 +85,9 @@ describe('Test dollarde function', () => {
             });
             const fraction = NumberValueObject.create(16);
             const result = testFunction.calculate(fractionalDollar, fraction);
-            expect(result.getValue()).toStrictEqual(ErrorType.VALUE);
+            expect(getObjectValue(result)).toStrictEqual([
+                [1.125, ErrorType.VALUE, ErrorType.VALUE, ErrorType.VALUE, ErrorType.NAME],
+            ]);
         });
     });
 });

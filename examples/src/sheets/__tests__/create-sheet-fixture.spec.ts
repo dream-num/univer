@@ -233,6 +233,9 @@ describe('createSheetFixture', () => {
             expect(anchorSize).toEqual(intrinsicSize);
         });
         expect(comments['thread-comment'][0].children).toHaveLength(1);
+        for (const comment of [comments['thread-comment'][0], ...comments['thread-comment'][0].children]) {
+            expect(comment.text.paragraphs).toEqual([expect.objectContaining({ paragraphId: expect.stringMatching(/^para_.+/) })]);
+        }
         expect([
             comments['thread-comment'][0],
             ...comments['thread-comment'][0].children,

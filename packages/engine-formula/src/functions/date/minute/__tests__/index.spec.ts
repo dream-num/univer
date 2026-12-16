@@ -14,58 +14,26 @@
  * limitations under the License.
  */
 
-import { describe, expect, it } from 'vitest';
+import { describe, it } from 'vitest';
+import type { IRegisteredFunctionCase } from '../../../__tests__/registered-function-case';
+import { expectRegisteredFunctionResult } from '../../../__tests__/registered-function-case';
 import { ErrorType } from '../../../../basics/error-type';
-import { ArrayValueObject, transformToValue, transformToValueObject } from '../../../../engine/value-object/array-value-object';
-import { ErrorValueObject } from '../../../../engine/value-object/base-value-object';
-import { NumberValueObject, StringValueObject } from '../../../../engine/value-object/primitive-object';
 import { FUNCTION_NAMES_DATE } from '../../function-names';
-import { Minute } from '../index';
 
-describe('Test minute function', () => {
-    const testFunction = new Minute(FUNCTION_NAMES_DATE.MINUTE);
+const cases: IRegisteredFunctionCase[] = [
+    {
+        label: 'Serial number is array',
+        args: [[[{ error: ErrorType.NAME }, 0.75, { number: 40742.322916666664, format: 'yyyy-m-d h:mm' }, { number: 41020, format: 'yyyy-m-d' }], [true, 'test', false, -1]]],
+        expected: [[{ error: ErrorType.NAME }, 0, 45, 0], [0, { error: ErrorType.VALUE }, 0, { error: ErrorType.NUM }]],
+    },
+    { label: 'Serial number is date string', args: ['2020-01-02 7:45'], expected: 45 },
+    { label: 'Serial number is error', args: [{ error: ErrorType.NAME }], expected: { error: ErrorType.NAME } },
+    { label: 'Serial number is normal', args: [43832.233], expected: 35 },
+    { label: 'keeps the time portion when the date portion is serial 60', args: [60.5], expected: 0 },
+];
 
-    describe('Minute', () => {
-        it('Serial number is normal', () => {
-            const serialNumber = NumberValueObject.create(43832.233);
-            const result = testFunction.calculate(serialNumber);
-            expect(result.getValue()).toStrictEqual(35);
-        });
-
-        it('keeps the time portion when the date portion is serial 60', () => {
-            expect(testFunction.calculate(NumberValueObject.create(60.5)).getValue()).toBe(0);
-        });
-
-        it('Serial number is error', () => {
-            const serialNumber = ErrorValueObject.create(ErrorType.NAME);
-            const result = testFunction.calculate(serialNumber);
-            expect(result.getValue()).toStrictEqual(ErrorType.NAME);
-        });
-
-        it('Serial number is date string', () => {
-            const serialNumber = StringValueObject.create('2020-01-02 7:45');
-            const result = testFunction.calculate(serialNumber);
-            expect(result.getValue()).toStrictEqual(45);
-        });
-
-        it('Serial number is array', () => {
-            const serialNumber = ArrayValueObject.create({
-                calculateValueList: transformToValueObject([
-                    [ErrorType.NAME, 0.75, '2011-7-18 7:45', '2012-4-21'],
-                    [true, 'test', false, -1],
-                ]),
-                rowCount: 2,
-                columnCount: 4,
-                unitId: '',
-                sheetId: '',
-                row: 0,
-                column: 0,
-            });
-            const result = testFunction.calculate(serialNumber);
-            expect(transformToValue(result.getArrayValue())).toStrictEqual([
-                [ErrorType.NAME, 0, 45, 0],
-                [0, ErrorType.VALUE, 0, ErrorType.NUM],
-            ]);
-        });
+describe('MINUTE', () => {
+    it.each(cases)('$label', (testCase) => {
+        expectRegisteredFunctionResult(FUNCTION_NAMES_DATE.MINUTE, testCase);
     });
 });

@@ -16,13 +16,6 @@
 
 import type { IAccessor, ICommand, IMutationInfo, IRange, Nullable, Workbook } from '@univerjs/core';
 import type { IMarkDirtyFilterChangeMutationParams, ISheetCommandSharedParams } from '@univerjs/sheets';
-import type { LocaleKey } from '../../locale/types';
-import type { FilterColumn } from '../../models/filter-model';
-import type { IAutoFilter, IFilterColumn } from '../../models/types';
-import type {
-    ISetSheetsFilterCriteriaMutationParams,
-    ISetSheetsFilterRangeMutationParams,
-} from '../mutations/sheets-filter.mutation';
 import {
     CommandType,
     ErrorService,
@@ -38,8 +31,16 @@ import {
     getSheetCommandTarget,
     isSingleCellSelection,
     MarkDirtyFilterChangeMutation,
+    SheetInterceptorService,
     SheetsSelectionsService,
 } from '@univerjs/sheets';
+import type { LocaleKey } from '../../locale/types';
+import type { FilterColumn } from '../../models/filter-model';
+import type { IAutoFilter, IFilterColumn } from '../../models/types';
+import type {
+    ISetSheetsFilterCriteriaMutationParams,
+    ISetSheetsFilterRangeMutationParams,
+} from '../mutations/sheets-filter.mutation';
 import { SheetsFilterService } from '../../services/sheet-filter.service';
 import {
     ReCalcSheetsFilterMutation,
@@ -88,6 +89,10 @@ export const SetSheetFilterRangeCommand: ICommand<ISetSheetFilterRangeCommandPar
         const redoMutation = { id: SetSheetsFilterRangeMutation.id, params: { unitId, subUnitId, range } };
         const result = commandService.syncExecuteCommand(redoMutation.id, redoMutation.params);
         if (result) {
+            // A successful local filter command means the user has taken over the filter; stop
+            // waiting for the shared-filter catch-up before later remote filter mutations arrive.
+            sheetsFilterService.completeInitialFilterCatchUp(unitId);
+            sheetsFilterService.notifyLocalFilterOperationSucceeded(unitId, subUnitId);
             undoRedoService.pushUndoRedo({
                 unitID: unitId,
                 undoMutations: [{ id: RemoveSheetsFilterMutation.id, params: { unitId, subUnitId } }],
@@ -122,16 +127,27 @@ export const RemoveSheetFilterCommand: ICommand<ISheetCommandSharedParams> = {
         const undoRedoService = accessor.get(IUndoRedoService);
 
         const autoFilter = filterModel.serialize();
-        const undoMutations = destructFilterModel(unitId, subUnitId, autoFilter);
+        const intercepted = accessor.get(SheetInterceptorService).onCommandExecute({
+            id: RemoveSheetFilterCommand.id,
+            params: { unitId, subUnitId },
+        });
+        const undoMutations = [
+            ...(intercepted.preUndos ?? []),
+            ...destructFilterModel(unitId, subUnitId, autoFilter),
+            ...intercepted.undos,
+        ];
+        const redoMutations = [
+            ...(intercepted.preRedos ?? []),
+            { id: RemoveSheetsFilterMutation.id, params: { unitId, subUnitId } },
+            ...intercepted.redos,
+        ];
 
-        const result = commandService.syncExecuteCommand(RemoveSheetsFilterMutation.id, { unitId, subUnitId });
+        const { result } = sequenceExecute(redoMutations, commandService);
         if (result) {
-            undoRedoService.pushUndoRedo({
-                unitID: unitId,
-                undoMutations,
-                redoMutations: [{ id: RemoveSheetsFilterMutation.id, params: { unitId, subUnitId } }],
-            });
-            commandService.executeCommand<IMarkDirtyFilterChangeMutationParams>(MarkDirtyFilterChangeMutation.id, {
+            sheetsFilterService.completeInitialFilterCatchUp(unitId);
+            sheetsFilterService.notifyLocalFilterOperationSucceeded(unitId, subUnitId);
+            undoRedoService.pushUndoRedo({ unitID: unitId, undoMutations, redoMutations });
+            commandService.syncExecuteCommand<IMarkDirtyFilterChangeMutationParams>(MarkDirtyFilterChangeMutation.id, {
                 unitId,
                 subUnitId,
                 filterRange,
@@ -237,6 +253,8 @@ export const SetSheetsFilterCriteriaCommand: ICommand<ISetSheetsFilterCriteriaCo
 
         const result = commandService.syncExecuteCommand(redoMutation.id, redoMutation.params);
         if (result) {
+            sheetsFilterService.completeInitialFilterCatchUp(unitId);
+            sheetsFilterService.notifyLocalFilterOperationSucceeded(unitId, subUnitId);
             undoRedoService.pushUndoRedo({
                 unitID: unitId,
                 undoMutations: [undoMutation],
@@ -281,6 +299,8 @@ export const ClearSheetsFilterCriteriaCommand: ICommand<ISheetCommandSharedParam
 
         const result = sequenceExecute(redoMutations, commandService);
         if (result.result) {
+            sheetsFilterService.completeInitialFilterCatchUp(unitId);
+            sheetsFilterService.notifyLocalFilterOperationSucceeded(unitId, subUnitId);
             undoRedoService.pushUndoRedo({
                 unitID: unitId,
                 undoMutations,
@@ -305,7 +325,7 @@ export const ClearSheetsFilterCriteriaCommand: ICommand<ISheetCommandSharedParam
 export const ReCalcSheetsFilterCommand: ICommand<ISheetCommandSharedParams> = {
     id: 'sheet.command.re-calc-filter',
     type: CommandType.COMMAND,
-    handler: (accessor, params) => {
+    handler: async (accessor, params) => {
         const sheetsFilterService = accessor.get(SheetsFilterService);
         const commandService = accessor.get(ICommandService);
         const instanceSrv = accessor.get(IUniverInstanceService);
@@ -318,7 +338,12 @@ export const ReCalcSheetsFilterCommand: ICommand<ISheetCommandSharedParams> = {
         if (!filterModel) return false;
 
         // No need to handle undo redo for this command.
-        return commandService.executeCommand(ReCalcSheetsFilterMutation.id, { unitId, subUnitId } as ISheetCommandSharedParams);
+        const result = await commandService.executeCommand(ReCalcSheetsFilterMutation.id, { unitId, subUnitId } as ISheetCommandSharedParams);
+        if (result) {
+            sheetsFilterService.completeInitialFilterCatchUp(unitId);
+            sheetsFilterService.notifyLocalFilterOperationSucceeded(unitId, subUnitId);
+        }
+        return result;
     },
 };
 

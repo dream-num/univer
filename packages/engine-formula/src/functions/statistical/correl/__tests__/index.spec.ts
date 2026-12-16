@@ -14,17 +14,22 @@
  * limitations under the License.
  */
 
-import { describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it } from 'vitest';
+import type { Correl } from '../index';
+import { getRegisteredFunction } from '../../../__tests__/registered-function-case';
 import { ErrorType } from '../../../../basics/error-type';
 import { ArrayValueObject, transformToValueObject } from '../../../../engine/value-object/array-value-object';
 import { ErrorValueObject } from '../../../../engine/value-object/base-value-object';
-import { NullValueObject } from '../../../../engine/value-object/primitive-object';
+import { NullValueObject, NumberValueObject, StringValueObject } from '../../../../engine/value-object/primitive-object';
 import { getObjectValue } from '../../../util';
 import { FUNCTION_NAMES_STATISTICAL } from '../../function-names';
-import { Correl } from '../index';
 
 describe('Test correl function', () => {
-    const testFunction = new Correl(FUNCTION_NAMES_STATISTICAL.CORREL);
+    let testFunction: Correl;
+
+    beforeEach(() => {
+        testFunction = getRegisteredFunction(FUNCTION_NAMES_STATISTICAL.CORREL);
+    });
 
     describe('Correl', () => {
         it('Value is normal', () => {
@@ -56,6 +61,34 @@ describe('Test correl function', () => {
             });
             const result = testFunction.calculate(array1, array2);
             expect(getObjectValue(result, true)).toBe(0.835533437354);
+        });
+
+        it('Text in a range is ignored', () => {
+            const array1 = ArrayValueObject.create({
+                calculateValueList: [
+                    [NumberValueObject.create(1)],
+                    [NumberValueObject.create(2)],
+                    [NumberValueObject.create(3)],
+                    [StringValueObject.create('10')],
+                ],
+                rowCount: 4,
+                columnCount: 1,
+                unitId: '',
+                sheetId: '',
+                row: 0,
+                column: 0,
+            });
+            const array2 = ArrayValueObject.create({
+                calculateValueList: transformToValueObject([[2], [4], [6], [1]]),
+                rowCount: 4,
+                columnCount: 1,
+                unitId: '',
+                sheetId: '',
+                row: 0,
+                column: 0,
+            });
+            const result = testFunction.calculate(array1, array2);
+            expect(getObjectValue(result)).toBe(1);
         });
 
         it('Value length is equal to 1', () => {
@@ -225,7 +258,7 @@ describe('Test correl function', () => {
                 column: 0,
             });
             const result = testFunction.calculate(array1, array2);
-            expect(getObjectValue(result)).toBe(ErrorType.VALUE);
+            expect(getObjectValue(result)).toBe(ErrorType.NA);
 
             const array3 = ArrayValueObject.create({
                 calculateValueList: transformToValueObject([
@@ -242,7 +275,7 @@ describe('Test correl function', () => {
             });
             const array4 = NullValueObject.create();
             const result2 = testFunction.calculate(array3, array4);
-            expect(getObjectValue(result2)).toBe(ErrorType.VALUE);
+            expect(getObjectValue(result2)).toBe(ErrorType.NA);
         });
 
         it('Value is can not calculate', () => {

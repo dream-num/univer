@@ -19,11 +19,9 @@ import type { IPreset } from '@univerjs/presets';
 import type { IUniverUIConfig } from '@univerjs/ui';
 import { UniverDocsPlugin } from '@univerjs/docs';
 import { UniverDocsUIPlugin } from '@univerjs/docs-ui';
-import { UniverFormulaEnginePlugin } from '@univerjs/engine-formula';
 import { UniverRenderEnginePlugin } from '@univerjs/engine-render';
 import { UniverNetworkPlugin } from '@univerjs/network';
 import { UniverUIPlugin } from '@univerjs/ui';
-
 import '@univerjs/network/facade';
 import '@univerjs/docs-ui/facade';
 
@@ -65,7 +63,6 @@ export function UniverDocsCorePreset(config: Partial<IUniverDocsCorePresetConfig
                 disableAutoFocus,
             }],
             [UniverDocsUIPlugin, { toc }],
-            UniverFormulaEnginePlugin,
         ],
     };
 }

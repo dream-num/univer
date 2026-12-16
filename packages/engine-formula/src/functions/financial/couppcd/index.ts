@@ -14,76 +14,17 @@
  * limitations under the License.
  */
 
-import type { BaseValueObject } from '../../../engine/value-object/base-value-object';
 import { DateSystem, EXCEL_1904_OFFSET } from '@univerjs/core';
-import { getDateSerialNumberByObject } from '../../../basics/date';
-import { ErrorType } from '../../../basics/error-type';
-import { calculateCouppcd } from '../../../basics/financial';
-import { checkVariantsErrorIsArrayOrBoolean } from '../../../engine/utils/check-variant-error';
-import { ErrorValueObject } from '../../../engine/value-object/base-value-object';
+import type { BaseValueObject } from '../../../engine/value-object/base-value-object';
 import { NumberValueObject } from '../../../engine/value-object/primitive-object';
-import { BaseFunction } from '../../base-function';
+import { CouponFunction } from '../coupon-function';
+import { getBondPeriod } from '../excel-bonds';
 
-export class Couppcd extends BaseFunction {
-    override minParams = 3;
-
-    override maxParams = 4;
-
-    override calculate(settlement: BaseValueObject, maturity: BaseValueObject, frequency: BaseValueObject, basis?: BaseValueObject): BaseValueObject {
-        const _basis = basis ?? NumberValueObject.create(0);
-
-        const { isError, errorObject, variants } = checkVariantsErrorIsArrayOrBoolean(settlement, maturity, frequency, _basis);
-
-        if (isError) {
-            return errorObject as ErrorValueObject;
-        }
-
-        const [settlementObject, maturityObject, frequencyObject, basisObject] = variants as BaseValueObject[];
-
-        const settlementSerialNumber = getDateSerialNumberByObject(settlementObject, this.getDateSystem());
-
-        if (typeof settlementSerialNumber !== 'number') {
-            return settlementSerialNumber;
-        }
-
-        const maturitySerialNumber = getDateSerialNumberByObject(maturityObject, this.getDateSystem());
-
-        if (typeof maturitySerialNumber !== 'number') {
-            return maturitySerialNumber;
-        }
-
-        const frequencyValue = Math.floor(+frequencyObject.getValue());
-        const basisValue = Math.floor(+basisObject.getValue());
-
-        if (Number.isNaN(frequencyValue) || Number.isNaN(basisValue)) {
-            return ErrorValueObject.create(ErrorType.VALUE);
-        }
-
-        if (
-            ![1, 2, 4].includes(frequencyValue) ||
-            basisValue < 0 ||
-            basisValue > 4 ||
-            Math.floor(settlementSerialNumber) >= Math.floor(maturitySerialNumber)
-        ) {
-            return ErrorValueObject.create(ErrorType.NUM);
-        }
-
-        let result = calculateCouppcd(settlementSerialNumber, maturitySerialNumber, frequencyValue, this.getDateSystem());
-
-        // special handle for excel
-        if (this.getDateSystem() === DateSystem.Date1900 && result < 0) {
-            result = 0;
-        }
-
-        // Excel's 1904 COUPPCD text path keeps the legacy 1900 serial offset.
-        if (
-            this.getDateSystem() === DateSystem.Date1904 &&
-            settlementObject.isString() &&
-            maturityObject.isString()
-        ) {
-            result -= EXCEL_1904_OFFSET;
-        }
-
+export class Couppcd extends CouponFunction {
+    protected override calculateCoupon(settlement: number, maturity: number, frequency: number, _basis: number, textDates: boolean): BaseValueObject {
+        const dateSystem = this.getDateSystem();
+        const { previous } = getBondPeriod(settlement, maturity, frequency, dateSystem);
+        const result = dateSystem === DateSystem.Date1900 ? Math.max(0, previous) : previous - (textDates ? EXCEL_1904_OFFSET : 0);
         return NumberValueObject.create(result);
     }
 }

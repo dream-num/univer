@@ -14,21 +14,8 @@
  * limitations under the License.
  */
 
-import type { BaseValueObject } from '../../../engine/value-object/base-value-object';
-import { BaseFunction } from '../../base-function';
+import type { Ctor } from '@univerjs/core';
+import type { BaseFunction } from '../../base-function';
+import { observationStatistic } from '../excel-observation-statistics';
 
-export class Varpa extends BaseFunction {
-    override minParams = 1;
-
-    override maxParams = 255;
-
-    override calculate(...variants: BaseValueObject[]) {
-        const flattenArray = this.flattenArray(variants, false);
-
-        if (flattenArray.isError()) {
-            return flattenArray;
-        }
-
-        return flattenArray.var();
-    }
-}
+export const Varpa: Ctor<BaseFunction> = observationStatistic('variance');

@@ -36,7 +36,6 @@ import { createRoot } from 'react-dom/client';
 import { of } from 'rxjs';
 import { afterEach, describe, expect, it } from 'vitest';
 import { createCfUiTestBed } from '../../__tests__/create-cf-ui-test-bed';
-import { ConditionalFormattingI18nController } from '../../controllers/cf.i18n.controller';
 import { ConditionFormattingPanel } from '../ConditionFormattingPanel';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -128,7 +127,6 @@ function createNumberHighlightRule(cfId: string, value: number): IConditionForma
 
 function createPanelTestBed() {
     const testBed = createCfUiTestBed();
-    testBed.injector.add([ConditionalFormattingI18nController]);
     testBed.injector.add([IEditorService, { useClass: TestEditorService as never }]);
     testBed.injector.add([IRenderManagerService, { useClass: TestRenderManagerService as never }]);
     testBed.injector.add([IShortcutService, { useClass: TestShortcutService as never }]);

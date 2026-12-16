@@ -23,7 +23,15 @@ import type {
     Nullable,
     Workbook,
 } from '@univerjs/core';
-import type { IDirtyUnitDefinedNameMap, IDirtyUnitFeatureMap, IDirtyUnitOtherFormulaMap, IDirtyUnitSheetNameMap, IFormulaData, IFormulaDataItem, IFormulaDirtyData, ISequenceNode, IUnitSheetNameMap } from '@univerjs/engine-formula';
+import type {
+    IFormulaData,
+    IFormulaDataItem,
+    IFormulaExternalReferences,
+    IFormulaUnitReferenceResolver,
+    ISequenceNode,
+    ISuperTable,
+    IUnitSheetNameMap,
+} from '@univerjs/engine-formula';
 import type {
     IInsertSheetMutationParams,
     IRemoveSheetMutationParams,
@@ -32,7 +40,6 @@ import type {
 import {
     Disposable,
     ICommandService,
-    IConfigService,
     Inject,
     Injector,
     IUniverInstanceService,
@@ -41,7 +48,26 @@ import {
     Tools,
     UniverInstanceType,
 } from '@univerjs/core';
-import { deserializeRangeWithSheetWithCache, ErrorType, FormulaDataModel, generateStringWithSequence, IDefinedNamesService, LexerTreeBuilder, refactorFormulaUnitQualifier, sequenceNodeType, serializeRangeToRefString, SetArrayFormulaDataMutation, SetFormulaDataMutation, SetTriggerFormulaCalculationStartMutation, splitTableStructuredRef } from '@univerjs/engine-formula';
+import {
+    deserializeRangeWithSheetWithCache,
+    ErrorType,
+    ExternalFormulaUnitReferenceResolver,
+    ExternalReferenceModel,
+    FormulaDataModel,
+    generateStringWithSequence,
+    getTableColumnIndex,
+    HostExternalReferenceModel,
+    IDefinedNamesService,
+    ISuperTableService,
+    LexerTreeBuilder,
+    refactorFormulaUnitQualifier,
+    sequenceNodeType,
+    serializeRangeToRefString,
+    SetArrayFormulaDataMutation,
+    SetFormulaDataMutation,
+    SetTriggerFormulaCalculationStartMutation,
+    splitTableStructuredRef,
+} from '@univerjs/engine-formula';
 import {
     ClearSelectionFormatCommand,
     InsertSheetMutation,
@@ -53,12 +79,16 @@ import {
     SheetInterceptorService,
 } from '@univerjs/sheets';
 import { map } from 'rxjs';
-import type { IUniverSheetsFormulaBaseConfig } from '../config/config';
 import type { IFormulaReferenceMoveParam } from './utils/ref-range-formula';
 import type { IUnitRangeWithOffset } from './utils/ref-range-move';
-import { CalculationMode, PLUGIN_CONFIG_KEY_BASE } from '../config/config';
 import { removeFormulaData } from './utils/offset-formula-data';
-import { checkIsSameUnitAndSheet, formulaDataToCellData, FormulaReferenceMoveType, getFormulaReferenceMoveUndoRedo, updateRefOffset } from './utils/ref-range-formula';
+import {
+    checkIsSameUnitAndSheet,
+    formulaDataToCellData,
+    FormulaReferenceMoveType,
+    getFormulaReferenceMoveUndoRedo,
+    updateRefOffset,
+} from './utils/ref-range-formula';
 import { getNewRangeByMoveParam } from './utils/ref-range-move';
 import { getReferenceMoveParams } from './utils/ref-range-param';
 
@@ -68,6 +98,7 @@ interface IFormulaReferenceMoveContext {
     unitSheetNameMap: IUnitSheetNameMap;
     params: IFormulaReferenceMoveParam;
     modifiedSharedFormulaIds: string[];
+    tableEdit?: { matches: (tableName: string, columnStruct: string) => boolean; resolver: IFormulaUnitReferenceResolver };
 }
 
 interface ICrossSheetCutFormula {
@@ -95,7 +126,6 @@ export class UpdateFormulaController extends Disposable {
         @Inject(FormulaDataModel) private readonly _formulaDataModel: FormulaDataModel,
         @Inject(SheetInterceptorService) private _sheetInterceptorService: SheetInterceptorService,
         @IDefinedNamesService private readonly _definedNamesService: IDefinedNamesService,
-        @IConfigService private readonly _configService: IConfigService,
         @Inject(Injector) readonly _injector: Injector
     ) {
         super();
@@ -227,17 +257,20 @@ export class UpdateFormulaController extends Disposable {
             }
         );
 
-        this._commandService.executeCommand(
-            SetArrayFormulaDataMutation.id,
-            {
-                arrayFormulaRange: this._formulaDataModel.getArrayFormulaRange(),
-                arrayFormulaCellData: this._formulaDataModel.getArrayFormulaCellData(),
-            },
-            {
-                onlyLocal: true,
-                remove: true, // remove array formula range shape
-            }
-        );
+        // The maps cover every array formula in every workbook, so notify only when this edit changed them.
+        if (arrayFormulaCellDataChanged || arrayFormulaRangeChanged) {
+            this._commandService.executeCommand(
+                SetArrayFormulaDataMutation.id,
+                {
+                    arrayFormulaRange: this._formulaDataModel.getArrayFormulaRange(),
+                    arrayFormulaCellData: this._formulaDataModel.getArrayFormulaCellData(),
+                },
+                {
+                    onlyLocal: true,
+                    remove: true, // remove array formula range shape
+                }
+            );
+        }
     }
 
     private _handleWorkbookDisposed(unitId: string, sheetId?: string) {
@@ -313,36 +346,6 @@ export class UpdateFormulaController extends Disposable {
         });
 
         this._commandService.executeCommand(SetFormulaDataMutation.id, { formulaData: newFormulaData }, { onlyLocal: true });
-
-        const config = this._configService.getConfig<IUniverSheetsFormulaBaseConfig>(PLUGIN_CONFIG_KEY_BASE);
-        const calculationMode = config?.initialFormulaComputing ?? CalculationMode.WHEN_EMPTY;
-        if (calculationMode === CalculationMode.NO_CALCULATION) return;
-        const params = this._getDirtyDataByCalculationMode(calculationMode);
-
-        this._commandService.executeCommand(SetTriggerFormulaCalculationStartMutation.id, params, { onlyLocal: true });
-    }
-
-    private _getDirtyDataByCalculationMode(calculationMode: CalculationMode): IFormulaDirtyData {
-        const forceCalculation = calculationMode === CalculationMode.FORCED;
-
-        // loop all sheets cell data, and get the dirty data
-        const dirtyRanges: IUnitRange[] = calculationMode === CalculationMode.WHEN_EMPTY ? this._formulaDataModel.getFormulaDirtyRanges() : [];
-
-        const dirtyNameMap: IDirtyUnitSheetNameMap = Object.create(null);
-        const dirtyDefinedNameMap: IDirtyUnitDefinedNameMap = Object.create(null);
-        const dirtyUnitFeatureMap: IDirtyUnitFeatureMap = Object.create(null);
-        const dirtyUnitOtherFormulaMap: IDirtyUnitOtherFormulaMap = Object.create(null);
-        const clearDependencyTreeCache: IDirtyUnitSheetNameMap = Object.create(null);
-
-        return {
-            forceCalculation,
-            dirtyRanges,
-            dirtyNameMap,
-            dirtyDefinedNameMap,
-            dirtyUnitFeatureMap,
-            dirtyUnitOtherFormulaMap,
-            clearDependencyTreeCache,
-        };
     }
 
     private _getUpdateFormula(command: ICommandInfo) {
@@ -357,26 +360,46 @@ export class UpdateFormulaController extends Disposable {
 
         const result = getReferenceMoveParams(workbook, command);
 
+        // The worksheet edit already resolves these table fields alongside A1 references.
+        if ((result?.type === FormulaReferenceMoveType.RemoveSuperTableColumn || result?.type === FormulaReferenceMoveType.RemoveSuperTableName) &&
+            command.params && 'fromWorksheetColumnRemoval' in command.params && command.params.fromWorksheetColumnRemoval === true) {
+            return { undos: [], redos: [] };
+        }
+
         if (result) {
-            const { unitNameMap, unitSheetNameMap } = this._formulaDataModel.getCalculateData();
+            const { allUnitData, unitNameMap, unitSheetNameMap } = this._formulaDataModel.getCalculateData();
             if (result.type === FormulaReferenceMoveType.SetUnitName) {
                 result.oldUnitName = unitNameMap?.[result.unitId]?.name;
             }
             const oldFormulaData = this._formulaDataModel.getFormulaData();
+            const tables = result.type === FormulaReferenceMoveType.RemoveColumn
+                ? this._injector.get(ISuperTableService).getTableMap(result.unitId)
+                : undefined;
+            let externalReferences: IFormulaExternalReferences | undefined;
+            // Resolve against the open workbooks even before calculation starts or when it runs in a worker.
+            const matches = getTableReferenceMatcher(result, tables);
+            const tableEdit = matches
+                ? {
+                    matches,
+                    resolver: new ExternalFormulaUnitReferenceResolver({
+                        getUnitNameMap: () => unitNameMap,
+                        getUnitData: () => allUnitData,
+                        getExternalReferences: () => externalReferences ??= this._injector.get(HostExternalReferenceModel).getAll(),
+                    }, this._injector.get(ExternalReferenceModel)),
+                }
+                : undefined;
 
             // change formula reference
             const { newFormulaData } = this._getFormulaReferenceMoveInfo(
                 oldFormulaData,
                 unitSheetNameMap,
-                result
+                result,
+                tableEdit
             );
 
             const { undos, redos } = getFormulaReferenceMoveUndoRedo(oldFormulaData, newFormulaData, result);
 
-            return {
-                undos,
-                redos,
-            };
+            return { undos, redos };
         }
 
         return {
@@ -388,7 +411,8 @@ export class UpdateFormulaController extends Disposable {
     private _getFormulaReferenceMoveInfo(
         formulaData: IFormulaData,
         unitSheetNameMap: IUnitSheetNameMap,
-        formulaReferenceMoveParam: IFormulaReferenceMoveParam
+        formulaReferenceMoveParam: IFormulaReferenceMoveParam,
+        tableEdit?: IFormulaReferenceMoveContext['tableEdit']
     ) {
         if (!Tools.isDefine(formulaData)) {
             return { newFormulaData: {} };
@@ -436,6 +460,7 @@ export class UpdateFormulaController extends Disposable {
                     unitSheetNameMap,
                     params: formulaReferenceMoveParam,
                     modifiedSharedFormulaIds: shouldModifySi,
+                    tableEdit,
                 };
 
                 matrixData.forValue((row, column, formulaDataItem) => {
@@ -495,6 +520,14 @@ export class UpdateFormulaController extends Disposable {
             crossSheetFormulas.push({ fromRow: row, fromColumn: column, formulaString: formula });
             return null;
         }
+        // Structural edits still move formula owners. Avoid rewriting the text of an ordinary
+        // formula when resolving its references produced the identical formula at that position.
+        if (!item.si && !item.x && !item.y && formula === formulaString && (
+            params.type === FormulaReferenceMoveType.InsertRow || params.type === FormulaReferenceMoveType.InsertColumn ||
+            params.type === FormulaReferenceMoveType.RemoveRow || params.type === FormulaReferenceMoveType.RemoveColumn
+        )) {
+            return null;
+        }
         return formula;
     }
 
@@ -521,7 +554,7 @@ export class UpdateFormulaController extends Disposable {
                 refChangeIds.push(i);
                 continue;
             }
-            if (updateTableReference(sequenceNodes, i, node, params)) {
+            if (updateTableReference(sequenceNodes, i, node, context)) {
                 shouldModify = true;
                 refChangeIds.push(i);
                 continue;
@@ -624,32 +657,64 @@ function isInCrossSheetCutRange(unitId: string, sheetId: string, row: number, co
         from.startColumn <= column && column <= from.endColumn;
 }
 
-function updateTableReference(sequenceNodes: Array<string | ISequenceNode>, index: number, node: ISequenceNode, params: IFormulaReferenceMoveParam): boolean {
-    const { type, oldTableName, tableName, tableColumnNames } = params;
-    if (type !== FormulaReferenceMoveType.SetSuperTableName && type !== FormulaReferenceMoveType.RemoveSuperTableName && type !== FormulaReferenceMoveType.RemoveSuperTableColumn) {
+function getTableReferenceMatcher(params: IFormulaReferenceMoveParam, tables: Nullable<ReadonlyMap<string, ISuperTable>>) {
+    if (params.type === FormulaReferenceMoveType.SetSuperTableName || params.type === FormulaReferenceMoveType.RemoveSuperTableName) {
+        return (tableName: string) => tableName === params.oldTableName;
+    }
+    if (tables?.size) {
+        return (tableName: string, columnStruct: string) => removesTableField(tables.get(tableName), columnStruct, params);
+    }
+    if (params.type !== FormulaReferenceMoveType.RemoveSuperTableColumn || !params.tableColumnNames?.length) {
+        return undefined;
+    }
+
+    const removedFields = new Map(params.tableColumnNames.map((name, index) => [name, index]));
+    return (tableName: string, columnStruct: string) => tableName === params.oldTableName &&
+        tableReferenceContainsColumn(columnStruct, (name) => getTableColumnIndex(name, removedFields) !== -1);
+}
+
+function removesTableField(table: ISuperTable | undefined, columnStruct: string, params: IFormulaReferenceMoveParam): boolean {
+    const { range } = params;
+    if (!table || !range || table.sheetId !== params.sheetId || !Rectangle.intersects(table.range, range)) {
         return false;
     }
-    if (node.nodeType !== sequenceNodeType.TABLE && node.nodeType !== sequenceNodeType.FUNCTION) {
+    if (range.startColumn <= table.range.startColumn && range.endColumn >= table.range.endColumn) {
+        return true;
+    }
+    return tableReferenceContainsColumn(columnStruct, (name) => {
+        const column = getTableColumnIndex(name, table.titleMap);
+        if (column === -1) return false;
+        const sheetColumn = table.range.startColumn + column;
+        return range.startColumn <= sheetColumn && sheetColumn <= range.endColumn;
+    });
+}
+
+function updateTableReference(sequenceNodes: Array<string | ISequenceNode>, index: number, node: ISequenceNode, context: IFormulaReferenceMoveContext): boolean {
+    const { params, tableEdit } = context;
+    if (!tableEdit || (node.nodeType !== sequenceNodeType.TABLE && node.nodeType !== sequenceNodeType.FUNCTION)) {
         return false;
     }
-    if (oldTableName === undefined || (type === FormulaReferenceMoveType.SetSuperTableName && tableName === undefined)) {
+    const { unitQualifier, tableName, columnStruct } = splitTableStructuredRef(node.token);
+    if (!tableEdit.matches(tableName, columnStruct)) {
+        return false;
+    }
+    if (unitQualifier) {
+        const target = tableEdit.resolver.resolve({ hostUnitId: context.unitId, qualifier: unitQualifier, referenceKind: 'table' });
+        if (typeof target === 'string' || target.unitId !== params.unitId) return false;
+    } else if (context.unitId !== params.unitId) {
         return false;
     }
 
-    const { tableName: tokenTableName, columnStruct = '' } = splitTableStructuredRef(node.token);
-    if (tokenTableName !== oldTableName) {
-        return false;
+    if (params.type === FormulaReferenceMoveType.SetSuperTableName) {
+        if (params.tableName === undefined) return false;
+        // Keep the qualifier exactly as written, including its quotes, brackets or workbook extension.
+        const start = node.token.lastIndexOf(tableName + columnStruct);
+        sequenceNodes[index] = { ...node, token: node.token.slice(0, start) + params.tableName + node.token.slice(start + tableName.length) };
+        return true;
     }
-    if (type === FormulaReferenceMoveType.RemoveSuperTableColumn && !tableReferenceContainsColumn(columnStruct, tableColumnNames)) {
-        return false;
-    }
-
-    sequenceNodes[index] = {
-        ...node,
-        token: type === FormulaReferenceMoveType.SetSuperTableName ? `${tableName}${columnStruct}` : ErrorType.REF,
-    };
+    sequenceNodes[index] = { ...node, token: ErrorType.REF };
     const nextNode = sequenceNodes[index + 1];
-    if ((type === FormulaReferenceMoveType.RemoveSuperTableName || type === FormulaReferenceMoveType.RemoveSuperTableColumn) && typeof nextNode === 'string' && nextNode.startsWith(']')) {
+    if (typeof nextNode === 'string' && nextNode.startsWith(']')) {
         sequenceNodes[index + 1] = nextNode.slice(1);
     }
     return true;
@@ -766,18 +831,17 @@ function isStyleOnlyCellValue(cellValue: IObjectMatrixPrimitiveType<Nullable<ICe
     return hasCell && styleOnly;
 }
 
-function tableReferenceContainsColumn(columnStruct: string, columnNames: string[] | undefined): boolean {
-    if (!columnNames?.length || columnStruct.length === 0) {
+function tableReferenceContainsColumn(columnStruct: string, includesColumn: (name: string) => boolean): boolean {
+    if (columnStruct.length === 0) {
         return false;
     }
 
-    const columnNameSet = new Set(columnNames);
     const completedColumnStruct = columnStruct.endsWith(']') ? columnStruct : `${columnStruct}]`;
     const columnMatches = completedColumnStruct.matchAll(/\[([^\]]+)\]/g);
 
     for (const match of columnMatches) {
         const columnName = match[1].replace(/^\[/, '').trim();
-        if (!columnName.startsWith('#') && columnNameSet.has(columnName)) {
+        if (!columnName.startsWith('#') && includesColumn(columnName)) {
             return true;
         }
     }

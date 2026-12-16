@@ -14,47 +14,8 @@
  * limitations under the License.
  */
 
-import type { BaseValueObject } from '../../../engine/value-object/base-value-object';
-import { ErrorType } from '../../../basics/error-type';
-import { ErrorValueObject } from '../../../engine/value-object/base-value-object';
-import { BaseFunction } from '../../base-function';
+import type { Ctor } from '@univerjs/core';
+import type { BaseFunction } from '../../base-function';
+import { circularFunction } from '../excel-circular-functions';
 
-export class Csc extends BaseFunction {
-    override minParams = 1;
-
-    override maxParams = 1;
-
-    override calculate(variant: BaseValueObject) {
-        if (variant.isArray()) {
-            return variant.map((numberObject) => this._handleSingleObject(numberObject));
-        }
-
-        return this._handleSingleObject(variant);
-    }
-
-    private _handleSingleObject(number: BaseValueObject) {
-        let numberObject = number;
-
-        if (numberObject.isString()) {
-            numberObject = numberObject.convertToNumberObjectValue();
-        }
-
-        if (numberObject.isError()) {
-            return numberObject;
-        }
-
-        const numberValue = +numberObject.getValue();
-
-        // The absolute value of Number must be less than 2^27. If Number is outside its constraints, COT returns the #NUM! error value.
-        if (Math.abs(numberValue) >= 2 ** 27) {
-            return ErrorValueObject.create(ErrorType.NUM);
-        }
-
-        // CSC(0) returns the #DIV/0! error value.
-        if (numberValue === 0) {
-            return ErrorValueObject.create(ErrorType.DIV_BY_ZERO);
-        }
-
-        return numberObject.sin().getReciprocal();
-    }
-}
+export const Csc: Ctor<BaseFunction> = circularFunction('sin', true);

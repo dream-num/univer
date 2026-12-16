@@ -37,6 +37,7 @@ import {
     IPermissionService,
     isInternalEditorID,
     PresetListType,
+    resolveDocumentParagraphBullet,
 } from '@univerjs/core';
 import {
     canEditDocumentTargets,
@@ -432,6 +433,14 @@ export class DocParagraphMenuService extends Disposable implements IRenderModule
             this.hideParagraphMenu(true);
         }));
 
+        // A native IME can start composing without delivering a printable keydown.
+        this.disposeWithMe(this._docSelectionRenderService.onCompositionstart$.subscribe((config) => {
+            if (config && !this._isBlockMenuDragging) {
+                this._focusedTableMenuDismiss$.next();
+                this.hideParagraphMenu(true);
+            }
+        }));
+
         this.disposeWithMe(this._docSelectionRenderService.onInputBefore$.subscribe((config) => {
             if (!config || this._isBlockMenuDragging) {
                 return;
@@ -495,12 +504,12 @@ export class DocParagraphMenuService extends Disposable implements IRenderModule
     private _shouldOpenSlashMenuFromInput(config: IEditorInputConfig): boolean {
         const event = config.event as InputEvent;
         const content = config.content ?? event.data ?? '';
-        const range = this._getCollapsedTextRange(config);
-        if (!range || !this._canEditDocument(range, range.segmentId) || content !== '/') {
+        if (content !== '/') {
             return false;
         }
 
-        return true;
+        const range = this._getCollapsedTextRange(config);
+        return range != null && this._canEditDocument(range, range.segmentId);
     }
 
     private _getCollapsedTextRange(config: IEditorInputConfig): ITextRangeWithStyle | null {
@@ -856,7 +865,7 @@ export class DocParagraphMenuService extends Disposable implements IRenderModule
         return canEditDocumentTargets(
             this._permissionService,
             this._context.unitId,
-            range ? getDocumentEditTargetObjectIds(this._context.unit, segmentId, range) : []
+            () => range ? getDocumentEditTargetObjectIds(this._context.unit, segmentId, range) : []
         );
     }
 
@@ -911,7 +920,7 @@ export class DocParagraphMenuService extends Disposable implements IRenderModule
 
         const paragraphDataStream = dataStream.slice(paragraph.paragraphStart, paragraph.paragraphEnd);
         const paragraphModel = body?.paragraphs?.find((item) => item.startIndex === paragraph.startIndex);
-        const listIcon = getListIcon(paragraphModel?.bullet?.listType);
+        const listIcon = getListIcon(paragraphModel && resolveDocumentParagraphBullet(this._context.unit.getSnapshot(), paragraphModel)?.listType);
         const isHorizontalRuleParagraph = isHorizontalLineParagraph(paragraphDataStream, paragraphModel);
         const customBlock = body?.customBlocks?.find((item) => item.startIndex >= paragraph.paragraphStart && item.startIndex <= paragraph.paragraphEnd);
         const isCustomBlockOnly = customBlock?.blockType === BlockType.CUSTOM && paragraphDataStream.replace(/[\b\r\n]/g, '') === '';

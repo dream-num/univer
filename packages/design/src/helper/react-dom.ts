@@ -16,6 +16,7 @@
 
 import type * as React from 'react';
 import type { Root } from 'react-dom/client';
+import ReactDOM from 'react-dom';
 import { createRoot } from 'react-dom/client';
 
 // Map to track container and corresponding Root
@@ -40,7 +41,12 @@ export function unmount(container: Element | DocumentFragment) {
     const root = rootMap.get(container);
 
     if (root) {
-        root.unmount();
+        if (root.unmount) {
+            root.unmount();
+        } else {
+            // Earlier React 16/17 client aliases implement only render().
+            (ReactDOM as unknown as { unmountComponentAtNode: (element: typeof container) => boolean }).unmountComponentAtNode(container);
+        }
         rootMap.delete(container); // Clean up the mapping
     }
 }

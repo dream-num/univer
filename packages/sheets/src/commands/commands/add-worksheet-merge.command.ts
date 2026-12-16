@@ -24,13 +24,6 @@ import type {
     Nullable,
     Worksheet,
 } from '@univerjs/core';
-import type {
-    IAddWorksheetMergeMutationParams,
-    IRemoveWorksheetMergeMutationParams,
-} from '../../basics/interfaces/mutation-interface';
-import type { LocaleKey } from '../../locale/types';
-import type { ISetRangeValuesMutationParams } from '../mutations/set-range-values.mutation';
-import type { ISheetCommandSharedParams } from '../utils/interface';
 import {
     CellModeEnum,
     CommandType,
@@ -45,8 +38,16 @@ import {
     sequenceExecute,
     Tools,
 } from '@univerjs/core';
+import type {
+    IAddWorksheetMergeMutationParams,
+    IRemoveWorksheetMergeMutationParams,
+} from '../../basics/interfaces/mutation-interface';
+import type { LocaleKey } from '../../locale/types';
+import type { ISetRangeValuesMutationParams } from '../mutations/set-range-values.mutation';
+import type { ISheetCommandSharedParams } from '../utils/interface';
 import { getAddMergeMutationRangeByType } from '../../controllers/merge-cell.controller';
 import { SheetsSelectionsService } from '../../services/selections/selection.service';
+import { INTERCEPTOR_POINT } from '../../services/sheet-interceptor/interceptor-const';
 import { SheetInterceptorService } from '../../services/sheet-interceptor/sheet-interceptor.service';
 import { AddMergeUndoMutationFactory, AddWorksheetMergeMutation } from '../mutations/add-worksheet-merge.mutation';
 import {
@@ -191,7 +192,9 @@ export const AddWorksheetMergeCommand: ICommand = {
 
         // First we should check if there are values in the going-to-be-merged cells.
         const willClearSomeCell = checkCellContentInRanges(worksheet, ranges);
-        if (willClearSomeCell && !params.defaultMerge) {
+        const sheetInterceptorService = accessor.get(SheetInterceptorService);
+        const requiresConfirmation = sheetInterceptorService.fetchThroughInterceptors(INTERCEPTOR_POINT.MERGE_REQUIRES_CONFIRMATION);
+        if (!params.defaultMerge && (willClearSomeCell || ranges.some((range) => requiresConfirmation(false, { worksheet, range })))) {
             const confirmService = accessor.get(IConfirmService);
             const localeService = accessor.get(LocaleService);
 
@@ -253,7 +256,6 @@ export const AddWorksheetMergeCommand: ICommand = {
         const addMergeUndoSelectionsMutation = AddMergeUndoSelectionsOperationFactory(accessor, params);
         addMergeUndoSelectionsMutation && undoMutations.push(addMergeUndoSelectionsMutation);
 
-        const sheetInterceptorService = accessor.get(SheetInterceptorService);
         const interceptor = sheetInterceptorService.onCommandExecute({
             id: AddWorksheetMergeCommand.id,
             params: { unitId, subUnitId, ranges },

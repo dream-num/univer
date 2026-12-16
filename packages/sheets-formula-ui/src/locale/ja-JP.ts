@@ -106,6 +106,7 @@ const locale: typeof enUS = {
 
         rangeSelector: {
             title: 'データ範囲の選択',
+            removeRange: '範囲 {0} を削除',
             addAnotherRange: '範囲を追加',
             buttonTooltip: 'データ範囲を選択',
             placeHolder: '範囲を選択または入力してください。',

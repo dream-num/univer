@@ -14,112 +14,38 @@
  * limitations under the License.
  */
 
-import { describe, expect, it } from 'vitest';
+import { describe, it } from 'vitest';
+import type { IRegisteredFunctionCase } from '../../../__tests__/registered-function-case';
+import { expectRegisteredFunctionResult } from '../../../__tests__/registered-function-case';
 import { ErrorType } from '../../../../basics/error-type';
-import { stripErrorMargin } from '../../../../engine/utils/math-kit';
-import { ArrayValueObject, transformToValueObject } from '../../../../engine/value-object/array-value-object';
-import { ErrorValueObject } from '../../../../engine/value-object/base-value-object';
-import { BooleanValueObject, NullValueObject, NumberValueObject, StringValueObject } from '../../../../engine/value-object/primitive-object';
 import { FUNCTION_NAMES_MATH } from '../../function-names';
-import { Sumx2py2 } from '../index';
 
-describe('Test sumx2py2 function', () => {
-    const testFunction = new Sumx2py2(FUNCTION_NAMES_MATH.SUMX2PY2);
+const cases: IRegisteredFunctionCase[] = [
+    { label: 'Value is normal number', args: [1, 2], expected: 5 },
+    { label: 'Value is number string', args: ['-3', 2], expected: { error: ErrorType.DIV_BY_ZERO } },
+    { label: 'arrayX is number, arrayY is blank cell', args: [1, null], expected: { error: ErrorType.VALUE } },
+    { label: 'arrayX is number, arrayY is bo', args: [1, true], expected: { error: ErrorType.DIV_BY_ZERO } },
+    { label: 'arrayX is number, arrayY is bo', args: [1, false], expected: { error: ErrorType.DIV_BY_ZERO } },
+    {
+        label: 'arrayX is number, arrayY is error',
+        args: [1, { error: ErrorType.NAME }],
+        expected: { error: ErrorType.NAME },
+    },
+    { label: 'arrayX is number, arrayY is string', args: [1, 'test'], expected: { error: ErrorType.DIV_BY_ZERO } },
+    {
+        label: 'arrayX.length !== arrayY.length',
+        args: [1, [[1, null], [0, { error: ErrorType.VALUE }]]],
+        expected: { error: ErrorType.NA },
+    },
+    {
+        label: 'arrayX.length === arrayY.length',
+        args: [[[1, 2, 3], [4, 5, 6]], [[1, null], ['test', 2], [3, true]]],
+        expected: 56,
+    },
+];
 
-    describe('Sumx2py2', () => {
-        it('Value is normal number', () => {
-            const arrayX = NumberValueObject.create(1);
-            const arrayY = NumberValueObject.create(2);
-            const result = testFunction.calculate(arrayX, arrayY);
-            expect(result.getValue()).toBe(5);
-        });
-
-        it('Value is number string', () => {
-            const arrayX = StringValueObject.create('-3');
-            const arrayY = NumberValueObject.create(2);
-            const result = testFunction.calculate(arrayX, arrayY);
-            expect(result.getValue()).toBe(13);
-        });
-
-        it('arrayX is number, arrayY is string', () => {
-            const arrayX = NumberValueObject.create(1);
-            const arrayY = StringValueObject.create('test');
-            const result = testFunction.calculate(arrayX, arrayY);
-            expect(result.getValue()).toBe(ErrorType.DIV_BY_ZERO);
-        });
-
-        it('arrayX is number, arrayY is bo', () => {
-            const arrayX = NumberValueObject.create(1);
-
-            let arrayY = BooleanValueObject.create(true);
-            let result = testFunction.calculate(arrayX, arrayY);
-            expect(result.getValue()).toBe(ErrorType.DIV_BY_ZERO);
-
-            arrayY = BooleanValueObject.create(false);
-            result = testFunction.calculate(arrayX, arrayY);
-            expect(result.getValue()).toBe(ErrorType.DIV_BY_ZERO);
-        });
-
-        it('arrayX is number, arrayY is blank cell', () => {
-            const arrayX = NumberValueObject.create(1);
-            const arrayY = NullValueObject.create();
-            const result = testFunction.calculate(arrayX, arrayY);
-            expect(result.getValue()).toBe(ErrorType.VALUE);
-        });
-
-        it('arrayX is number, arrayY is error', () => {
-            const arrayX = NumberValueObject.create(1);
-            const arrayY = ErrorValueObject.create(ErrorType.NAME);
-            const result = testFunction.calculate(arrayX, arrayY);
-            expect(result.getValue()).toBe(ErrorType.NAME);
-        });
-
-        it('arrayX.length !== arrayY.length', () => {
-            const arrayX = NumberValueObject.create(1);
-            const arrayY = ArrayValueObject.create({
-                calculateValueList: transformToValueObject([
-                    [1, null],
-                    [0, ErrorType.VALUE],
-                ]),
-                rowCount: 2,
-                columnCount: 2,
-                unitId: '',
-                sheetId: '',
-                row: 0,
-                column: 0,
-            });
-            const result = testFunction.calculate(arrayX, arrayY);
-            expect(result.getValue()).toBe(ErrorType.NA);
-        });
-
-        it('arrayX.length === arrayY.length', () => {
-            const arrayX = ArrayValueObject.create({
-                calculateValueList: transformToValueObject([
-                    [1, 2, 3],
-                    [4, 5, 6],
-                ]),
-                rowCount: 2,
-                columnCount: 3,
-                unitId: '',
-                sheetId: '',
-                row: 0,
-                column: 0,
-            });
-            const arrayY = ArrayValueObject.create({
-                calculateValueList: transformToValueObject([
-                    [1, null],
-                    ['test', 2],
-                    [3, true],
-                ]),
-                rowCount: 3,
-                columnCount: 2,
-                unitId: '',
-                sheetId: '',
-                row: 0,
-                column: 0,
-            });
-            const result = testFunction.calculate(arrayX, arrayY);
-            expect(stripErrorMargin(Number(result.getValue()))).toBe(56);
-        });
+describe('SUMX2PY2', () => {
+    it.each(cases)('$label', (testCase) => {
+        expectRegisteredFunctionResult(FUNCTION_NAMES_MATH.SUMX2PY2, testCase);
     });
 });

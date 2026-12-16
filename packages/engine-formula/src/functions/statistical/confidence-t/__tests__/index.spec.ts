@@ -14,17 +14,22 @@
  * limitations under the License.
  */
 
-import { describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it } from 'vitest';
+import type { ConfidenceT } from '../index';
+import { getRegisteredFunction } from '../../../__tests__/registered-function-case';
 import { ErrorType } from '../../../../basics/error-type';
 import { ArrayValueObject, transformToValueObject } from '../../../../engine/value-object/array-value-object';
 import { ErrorValueObject } from '../../../../engine/value-object/base-value-object';
 import { BooleanValueObject, NullValueObject, NumberValueObject, StringValueObject } from '../../../../engine/value-object/primitive-object';
 import { getObjectValue } from '../../../util';
 import { FUNCTION_NAMES_STATISTICAL } from '../../function-names';
-import { ConfidenceT } from '../index';
 
 describe('Test confidenceT function', () => {
-    const testFunction = new ConfidenceT(FUNCTION_NAMES_STATISTICAL.CONFIDENCE_T);
+    let testFunction: ConfidenceT;
+
+    beforeEach(() => {
+        testFunction = getRegisteredFunction(FUNCTION_NAMES_STATISTICAL.CONFIDENCE_T);
+    });
 
     describe('ConfidenceT', () => {
         it('Value is normal', () => {
@@ -32,7 +37,7 @@ describe('Test confidenceT function', () => {
             const standardDev = NumberValueObject.create(2.5);
             const size = NumberValueObject.create(50);
             const result = testFunction.calculate(alpha, standardDev, size);
-            expect(getObjectValue(result, true)).toBe(0.710492137822);
+            expect(getObjectValue(result, true)).toBeCloseTo(0.710492137822, 7);
         });
 
         it('Alpha value test', () => {

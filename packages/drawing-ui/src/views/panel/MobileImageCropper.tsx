@@ -15,13 +15,13 @@
  */
 
 import type { ReactNode } from 'react';
-import type { CropType } from '../../commands/operations/image-crop.operation';
-import type { LocaleKey } from '../../locale/types';
-import type { IImageCropperProps } from './ImageCropper';
 import { LocaleService } from '@univerjs/core';
 import { MobileActionRow } from '@univerjs/design';
 import { CropIcon } from '@univerjs/icons';
 import { useDependency } from '@univerjs/ui';
+import type { CropType } from '../../commands/operations/image-crop.operation';
+import type { LocaleKey } from '../../locale/types';
+import type { IImageCropperProps } from './ImageCropper';
 import { useImageCropper } from './use-image-cropper';
 
 interface IMobileImageCropperProps {
@@ -58,7 +58,7 @@ function MobileImageCropperControls(props: IMobileImageCropperProps) {
             <MobileActionRow
                 icon={<CropIcon />}
                 title={localeService.t<LocaleKey>('drawing-ui.image-panel.crop.start')}
-                className="!univer-bg-primary-600 !univer-text-white"
+                className="!univer-bg-primary-600 !univer-text-gray-0"
                 onClick={props.onStartCrop}
             />
             {props.children}

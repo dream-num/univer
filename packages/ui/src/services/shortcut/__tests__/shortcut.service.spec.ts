@@ -243,7 +243,16 @@ describe('ShortcutService', () => {
                 const fontInput = document.createElement('input');
                 fontControl.appendChild(fontInput);
                 container.append(trigger, menu, floatingMenu, fontControl);
-                for (const target of [trigger, item, compactTrigger, fontInput]) {
+                const targets = [trigger, item, compactTrigger, fontInput];
+                if (keyCode === KeyCode.ESC || keyCode === KeyCode.TAB) {
+                    const dialog = document.createElement('section');
+                    dialog.setAttribute('role', 'dialog');
+                    const field = document.createElement('input');
+                    dialog.appendChild(field);
+                    container.appendChild(dialog);
+                    targets.push(field);
+                }
+                for (const target of targets) {
                     const event = new KeyboardEvent('navigation-test', { keyCode, cancelable: true });
                     target.dispatchEvent(event);
                     expect(service.dispatch(event)).toBeUndefined();

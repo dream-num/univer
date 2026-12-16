@@ -19,6 +19,7 @@ import type enUS from './en-US';
 const locale: typeof enUS = {
     design: {
         Accessibility: {
+            notifications: 'Oznámenia',
             clearInput: 'Vymazať vstup',
             closeBadge: 'Zavrieť odznak',
             close: 'Zavrieť',
@@ -65,8 +66,11 @@ const locale: typeof enUS = {
             },
         },
         ColorPicker: {
+            hue: 'Farebný odtieň',
+            opacity: 'Krytie',
+            spectrum: 'Farebné spektrum',
             more: 'Viac farieb',
-            cancel: 'zrušiť',
+            cancel: 'Zrušiť',
             confirm: 'OK',
         },
         GradientColorPicker: {

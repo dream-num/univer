@@ -78,8 +78,10 @@ export function MobileDrawer(props: {
     footer?: ReactNode;
     role?: AriaRole;
     ariaLabel?: string;
+    ariaLabelledBy?: string;
     layout?: MobilePanelLayout;
     autoHeight?: boolean;
+    keyboard?: boolean;
 }) {
     const {
         snap,
@@ -100,8 +102,10 @@ export function MobileDrawer(props: {
         footer,
         role,
         ariaLabel,
+        ariaLabelledBy,
         layout: requestedLayout,
         autoHeight = false,
+        keyboard = true,
     } = props;
     const coordinator = useContext(MobileDrawerCoordinatorContext);
     const registerDrawer = coordinator?.register;
@@ -156,6 +160,7 @@ export function MobileDrawer(props: {
         ? MOBILE_DRAWER_COMPACT_PERCENT
         : MOBILE_DRAWER_EXPANDED_PERCENT);
     const keyboardLayout = useMobileKeyboardViewportLayout(panelElementRef);
+    const footerAboveKeyboard = layout === 'modal' && !!footer ? keyboardLayout : null;
     const contentMaxHeight = keyboardLayout
         ? `min(${MOBILE_DIALOG_MAX_PERCENT}${viewportHeightUnit}, ${keyboardLayout.availableHeight}px)`
         : `${MOBILE_DIALOG_MAX_PERCENT}${viewportHeightUnit}`;
@@ -177,6 +182,24 @@ export function MobileDrawer(props: {
 
         layer.toggleAttribute('hidden', !active);
     }, [active, layerRef]);
+
+    useLayoutEffect(() => {
+        const panel = panelElementRef.current;
+        if (!active || layout !== 'modal' || role !== 'dialog' || !panel) {
+            return;
+        }
+        const owner = panel.ownerDocument;
+        const opener = owner.activeElement;
+        if (!panel.contains(opener)) {
+            panel.focus({ preventScroll: true });
+        }
+        return () => {
+            if (opener instanceof HTMLElement && opener.isConnected &&
+                (owner.activeElement === owner.body || panel.contains(owner.activeElement))) {
+                opener.focus({ preventScroll: true });
+            }
+        };
+    }, [active, layout, role]);
 
     function beginDrag(clientY: number) {
         dragRef.current = {
@@ -296,20 +319,47 @@ export function MobileDrawer(props: {
                     ref={setPanelRef}
                     hidden={!active}
                     role={role}
+                    tabIndex={layout === 'modal' && role === 'dialog' ? -1 : undefined}
+                    onKeyDown={(event) => {
+                        const panel = event.currentTarget;
+                        if (!active || role !== 'dialog' || event.defaultPrevented ||
+                            event.nativeEvent.isComposing || !(event.target instanceof Element) ||
+                            event.target.closest('[role="dialog"]') !== panel) {
+                            return;
+                        }
+                        if (event.key === 'Escape' && keyboard) {
+                            event.preventDefault();
+                            event.stopPropagation();
+                            onClose();
+                        } else if (event.key === 'Tab' && layout === 'modal') {
+                            const controls = Array.from(panel.querySelectorAll<HTMLElement>(
+                                'button, input, select, textarea, a[href], [contenteditable="true"], [tabindex]'
+                            )).filter((control) => control.tabIndex >= 0 && !control.matches(':disabled') &&
+                                control.getClientRects().length > 0 && getComputedStyle(control).visibility !== 'hidden');
+                            const first = controls[0] ?? panel;
+                            const last = controls[controls.length - 1] ?? panel;
+                            if (event.shiftKey ? event.target === first || event.target === panel : event.target === last) {
+                                event.preventDefault();
+                                (event.shiftKey ? last : first).focus();
+                            }
+                        }
+                    }}
                     aria-modal={(layout === 'modal' && role === 'dialog') || undefined}
                     aria-label={ariaLabel}
+                    aria-labelledby={ariaLabelledBy}
                     data-u-comp={componentName}
                     data-snap={snap}
                     className={clsx(`
                       univer-absolute univer-inset-x-0 univer-bottom-0 univer-z-20 univer-flex univer-flex-col
-                      univer-overflow-hidden univer-rounded-t-[24px] univer-bg-gray-50 univer-shadow-2xl
+                      univer-overflow-hidden univer-rounded-t-3xl univer-bg-gray-50 univer-shadow-2xl
                       univer-transition-[height] univer-duration-200
+                      motion-reduce:univer-transition-none
                       dark:!univer-bg-gray-900
                     `, 'univer-pointer-events-auto', dragPercent != null && '!univer-transition-none', panelClassName)}
                     style={{
                         height: autoHeight ? 'auto' : `${drawerPercent}${viewportHeightUnit}`,
-                        maxHeight: autoHeight ? contentMaxHeight : undefined,
-                        bottom: autoHeight ? keyboardLayout?.bottom : undefined,
+                        maxHeight: autoHeight ? contentMaxHeight : footerAboveKeyboard?.availableHeight,
+                        bottom: autoHeight ? keyboardLayout?.bottom : footerAboveKeyboard?.bottom,
                         paddingBottom: 'env(safe-area-inset-bottom, 0px)',
                     }}
                 >
@@ -364,7 +414,7 @@ export function MobileDrawer(props: {
                             contentClassName
                         )}
                         style={{
-                            paddingBottom: !autoHeight && keyboardLayout
+                            paddingBottom: !autoHeight && !footerAboveKeyboard && keyboardLayout
                                 ? `calc(0.75rem + ${keyboardLayout.bottom}px)`
                                 : undefined,
                         }}

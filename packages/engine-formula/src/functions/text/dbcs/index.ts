@@ -14,59 +14,11 @@
  * limitations under the License.
  */
 
-import type { ArrayValueObject } from '../../../engine/value-object/array-value-object';
-import type { BaseValueObject } from '../../../engine/value-object/base-value-object';
-import { StringValueObject } from '../../../engine/value-object/primitive-object';
-import { BaseFunction } from '../../base-function';
+import { ExcelCharacterWidth } from '../excel-text-serialization';
+import { toFullWidth } from '../excel-text-width';
 
-export class Dbcs extends BaseFunction {
-    override minParams = 1;
-
-    override maxParams = 1;
-
-    override calculate(text: BaseValueObject): BaseValueObject {
-        if (text.isArray()) {
-            const resultArray = (text as ArrayValueObject).mapValue((textObject) => this._handleSingleObject(textObject));
-
-            if ((resultArray as ArrayValueObject).getRowCount() === 1 && (resultArray as ArrayValueObject).getColumnCount() === 1) {
-                return (resultArray as ArrayValueObject).get(0, 0) as BaseValueObject;
-            }
-
-            return resultArray;
-        }
-
-        return this._handleSingleObject(text);
-    }
-
-    private _handleSingleObject(text: BaseValueObject): BaseValueObject {
-        if (text.isError()) {
-            return text;
-        }
-
-        if (text.isNull()) {
-            return StringValueObject.create('');
-        }
-
-        let textValue = `${text.getValue()}`;
-
-        if (text.isBoolean()) {
-            textValue = textValue.toLocaleUpperCase();
-        }
-
-        let result = '';
-
-        for (let i = 0; i < textValue.length; i++) {
-            const char = textValue.charCodeAt(i);
-
-            if (char >= 0x21 && char <= 0x7E) {
-                result += String.fromCharCode(char + 0xFEE0);
-            } else if (char === 0x20) {
-                result += String.fromCharCode(0x3000);
-            } else {
-                result += textValue.charAt(i);
-            }
-        }
-
-        return StringValueObject.create(result);
+export class Dbcs extends ExcelCharacterWidth {
+    protected override _convertWidth(text: string): string {
+        return toFullWidth(text);
     }
 }

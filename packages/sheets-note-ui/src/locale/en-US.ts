@@ -20,9 +20,9 @@ const locale = {
             placeholder: 'Type here',
         },
         rightClick: {
-            addNote: 'Add Note',
-            deleteNote: 'Delete Note',
-            toggleNote: 'Show/Hide Note',
+            addNote: 'Add note',
+            deleteNote: 'Delete note',
+            toggleNote: 'Show/Hide note',
         },
     },
 };

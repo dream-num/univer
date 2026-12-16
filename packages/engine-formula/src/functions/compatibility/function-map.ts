@@ -14,83 +14,84 @@
  * limitations under the License.
  */
 
-import { BetaInv } from '../statistical/beta-inv';
-import { BinomDist } from '../statistical/binom-dist';
-import { BinomInv } from '../statistical/binom-inv';
-import { ChisqDistRt } from '../statistical/chisq-dist-rt';
-import { ChisqInvRt } from '../statistical/chisq-inv-rt';
-import { ChisqTest } from '../statistical/chisq-test';
-import { ConfidenceNorm } from '../statistical/confidence-norm';
-import { CovarianceP } from '../statistical/covariance-p';
-import { ExponDist } from '../statistical/expon-dist';
-import { FDistRt } from '../statistical/f-dist-rt';
-import { FInvRt } from '../statistical/f-inv-rt';
-import { FTest } from '../statistical/f-test';
-import { GammaDist } from '../statistical/gamma-dist';
-import { GammaInv } from '../statistical/gamma-inv';
-import { LognormInv } from '../statistical/lognorm-inv';
-import { ModeSngl } from '../statistical/mode-sngl';
-import { NormDist } from '../statistical/norm-dist';
-import { NormInv } from '../statistical/norm-inv';
-import { NormSInv } from '../statistical/norm-s-inv';
-import { PercentileInc } from '../statistical/percentile-inc';
-import { PercentrankInc } from '../statistical/percentrank-inc';
-import { PoissonDist } from '../statistical/poisson-dist';
-import { QuartileInc } from '../statistical/quartile-inc';
-import { StdevP } from '../statistical/stdev-p';
-import { StdevS } from '../statistical/stdev-s';
-import { TInv2t } from '../statistical/t-inv-2t';
-import { TTest } from '../statistical/t-test';
-import { VarP } from '../statistical/var-p';
-import { VarS } from '../statistical/var-s';
-import { WeibullDist } from '../statistical/weibull-dist';
-import { ZTest } from '../statistical/z-test';
+import type { FunctionDefinition } from '../base-function';
 import { Betadist } from './betadist';
+import { Betainv } from './betainv';
+import { Binomdist } from './binomdist';
+import { Chidist } from './chidist';
+import { Chiinv } from './chiinv';
+import { Chitest } from './chitest';
+import { Confidence } from './confidence';
+import { Covar } from './covar';
+import { Critbinom } from './critbinom';
+import { Expondist } from './expondist';
+import { Fdist } from './fdist';
+import { Finv } from './finv';
+import { Ftest } from './ftest';
 import { FUNCTION_NAMES_COMPATIBILITY } from './function-names';
+import { Gammadist } from './gammadist';
+import { Gammainv } from './gammainv';
 import { Hypgeomdist } from './hypgeomdist';
+import { Loginv } from './loginv';
 import { Lognormdist } from './lognormdist';
+import { Mode } from './mode';
 import { Negbinomdist } from './negbinomdist';
+import { Normdist } from './normdist';
+import { Norminv } from './norminv';
 import { Normsdist } from './normsdist';
+import { Normsinv } from './normsinv';
+import { Percentile } from './percentile';
+import { Percentrank } from './percentrank';
+import { Poisson } from './poisson';
+import { Quartile } from './quartile';
 import { Rank } from './rank';
+import { Stdev } from './stdev';
+import { Stdevp } from './stdevp';
 import { Tdist } from './tdist';
+import { Tinv } from './tinv';
+import { Ttest } from './ttest';
+import { Var } from './var';
+import { Varp } from './varp';
+import { Weibull } from './weibull';
+import { Ztest } from './ztest';
 
-export const functionCompatibility = [
+export const functionCompatibility: FunctionDefinition[] = [
     [Betadist, FUNCTION_NAMES_COMPATIBILITY.BETADIST],
-    [BetaInv, FUNCTION_NAMES_COMPATIBILITY.BETAINV],
-    [BinomDist, FUNCTION_NAMES_COMPATIBILITY.BINOMDIST],
-    [ChisqDistRt, FUNCTION_NAMES_COMPATIBILITY.CHIDIST],
-    [ChisqInvRt, FUNCTION_NAMES_COMPATIBILITY.CHIINV],
-    [ChisqTest, FUNCTION_NAMES_COMPATIBILITY.CHITEST],
-    [ConfidenceNorm, FUNCTION_NAMES_COMPATIBILITY.CONFIDENCE],
-    [CovarianceP, FUNCTION_NAMES_COMPATIBILITY.COVAR],
-    [BinomInv, FUNCTION_NAMES_COMPATIBILITY.CRITBINOM],
-    [ExponDist, FUNCTION_NAMES_COMPATIBILITY.EXPONDIST],
-    [FDistRt, FUNCTION_NAMES_COMPATIBILITY.FDIST],
-    [FInvRt, FUNCTION_NAMES_COMPATIBILITY.FINV],
-    [FTest, FUNCTION_NAMES_COMPATIBILITY.FTEST],
-    [GammaDist, FUNCTION_NAMES_COMPATIBILITY.GAMMADIST],
-    [GammaInv, FUNCTION_NAMES_COMPATIBILITY.GAMMAINV],
+    [Betainv, FUNCTION_NAMES_COMPATIBILITY.BETAINV],
+    [Binomdist, FUNCTION_NAMES_COMPATIBILITY.BINOMDIST],
+    [Chidist, FUNCTION_NAMES_COMPATIBILITY.CHIDIST],
+    [Chiinv, FUNCTION_NAMES_COMPATIBILITY.CHIINV],
+    [Chitest, FUNCTION_NAMES_COMPATIBILITY.CHITEST],
+    [Confidence, FUNCTION_NAMES_COMPATIBILITY.CONFIDENCE],
+    [Covar, FUNCTION_NAMES_COMPATIBILITY.COVAR],
+    [Critbinom, FUNCTION_NAMES_COMPATIBILITY.CRITBINOM],
+    [Expondist, FUNCTION_NAMES_COMPATIBILITY.EXPONDIST],
+    [Fdist, FUNCTION_NAMES_COMPATIBILITY.FDIST],
+    [Finv, FUNCTION_NAMES_COMPATIBILITY.FINV],
+    [Ftest, FUNCTION_NAMES_COMPATIBILITY.FTEST],
+    [Gammadist, FUNCTION_NAMES_COMPATIBILITY.GAMMADIST],
+    [Gammainv, FUNCTION_NAMES_COMPATIBILITY.GAMMAINV],
     [Hypgeomdist, FUNCTION_NAMES_COMPATIBILITY.HYPGEOMDIST],
     [Lognormdist, FUNCTION_NAMES_COMPATIBILITY.LOGNORMDIST],
-    [LognormInv, FUNCTION_NAMES_COMPATIBILITY.LOGINV],
-    [ModeSngl, FUNCTION_NAMES_COMPATIBILITY.MODE],
+    [Loginv, FUNCTION_NAMES_COMPATIBILITY.LOGINV],
+    [Mode, FUNCTION_NAMES_COMPATIBILITY.MODE],
     [Negbinomdist, FUNCTION_NAMES_COMPATIBILITY.NEGBINOMDIST],
-    [NormDist, FUNCTION_NAMES_COMPATIBILITY.NORMDIST],
-    [NormInv, FUNCTION_NAMES_COMPATIBILITY.NORMINV],
+    [Normdist, FUNCTION_NAMES_COMPATIBILITY.NORMDIST],
+    [Norminv, FUNCTION_NAMES_COMPATIBILITY.NORMINV],
     [Normsdist, FUNCTION_NAMES_COMPATIBILITY.NORMSDIST],
-    [NormSInv, FUNCTION_NAMES_COMPATIBILITY.NORMSINV],
-    [PercentileInc, FUNCTION_NAMES_COMPATIBILITY.PERCENTILE],
-    [PercentrankInc, FUNCTION_NAMES_COMPATIBILITY.PERCENTRANK],
-    [PoissonDist, FUNCTION_NAMES_COMPATIBILITY.POISSON],
-    [QuartileInc, FUNCTION_NAMES_COMPATIBILITY.QUARTILE],
+    [Normsinv, FUNCTION_NAMES_COMPATIBILITY.NORMSINV],
+    [Percentile, FUNCTION_NAMES_COMPATIBILITY.PERCENTILE],
+    [Percentrank, FUNCTION_NAMES_COMPATIBILITY.PERCENTRANK],
+    [Poisson, FUNCTION_NAMES_COMPATIBILITY.POISSON],
+    [Quartile, FUNCTION_NAMES_COMPATIBILITY.QUARTILE],
     [Rank, FUNCTION_NAMES_COMPATIBILITY.RANK],
-    [StdevS, FUNCTION_NAMES_COMPATIBILITY.STDEV],
-    [StdevP, FUNCTION_NAMES_COMPATIBILITY.STDEVP],
+    [Stdev, FUNCTION_NAMES_COMPATIBILITY.STDEV],
+    [Stdevp, FUNCTION_NAMES_COMPATIBILITY.STDEVP],
     [Tdist, FUNCTION_NAMES_COMPATIBILITY.TDIST],
-    [TInv2t, FUNCTION_NAMES_COMPATIBILITY.TINV],
-    [TTest, FUNCTION_NAMES_COMPATIBILITY.TTEST],
-    [VarS, FUNCTION_NAMES_COMPATIBILITY.VAR],
-    [VarP, FUNCTION_NAMES_COMPATIBILITY.VARP],
-    [WeibullDist, FUNCTION_NAMES_COMPATIBILITY.WEIBULL],
-    [ZTest, FUNCTION_NAMES_COMPATIBILITY.ZTEST],
+    [Tinv, FUNCTION_NAMES_COMPATIBILITY.TINV],
+    [Ttest, FUNCTION_NAMES_COMPATIBILITY.TTEST],
+    [Var, FUNCTION_NAMES_COMPATIBILITY.VAR],
+    [Varp, FUNCTION_NAMES_COMPATIBILITY.VARP],
+    [Weibull, FUNCTION_NAMES_COMPATIBILITY.WEIBULL],
+    [Ztest, FUNCTION_NAMES_COMPATIBILITY.ZTEST],
 ];

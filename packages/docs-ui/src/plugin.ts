@@ -145,6 +145,7 @@ import { MoveCursorOperation, MoveSelectionOperation } from './commands/operatio
 import { DocParagraphSettingPanelOperation } from './commands/operations/doc-paragraph-setting-panel.operation';
 import { DocSectionSettingPanelOperation } from './commands/operations/doc-section-setting-panel.operation';
 import {
+    DOCUMENT_SECTION_BREAK_MENU_OPERATIONS,
     InsertDocumentColumnBreakOperation,
     InsertDocumentSectionBreakOperation,
 } from './commands/operations/insert-break.operation';
@@ -214,7 +215,7 @@ import { DocFloatMenuService } from './services/float-menu.service';
 import { DocSelectionRenderService } from './services/selection/doc-selection-render.service';
 import {
     BreakLineShortcut,
-    CloseHeaderFooterShortcut,
+    createCloseHeaderFooterShortcut,
     DeleteLeftShortcut,
     DeleteLineEndShortcut,
     DeleteLineStartShortcut,
@@ -386,6 +387,7 @@ export class UniverDocsUIPlugin extends Plugin {
             DocSectionSettingPanelOperation,
             InsertDocumentColumnBreakOperation,
             InsertDocumentSectionBreakOperation,
+            ...Object.values(DOCUMENT_SECTION_BREAK_MENU_OPERATIONS),
             MoveCursorOperation,
             MoveSelectionOperation,
             ReplaceTextRunsCommand,
@@ -452,7 +454,7 @@ export class UniverDocsUIPlugin extends Plugin {
             DeleteLineStartShortcut,
             DeleteLineEndShortcut,
             DeleteRightShortcut,
-            CloseHeaderFooterShortcut,
+            createCloseHeaderFooterShortcut(this._injector),
             BreakLineShortcut,
             SoftBreakLineShortcut,
             ShiftTabShortCut,

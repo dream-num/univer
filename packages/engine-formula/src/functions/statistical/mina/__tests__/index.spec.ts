@@ -14,168 +14,46 @@
  * limitations under the License.
  */
 
-import { describe, expect, it } from 'vitest';
+import { describe, it } from 'vitest';
+import type { IRegisteredFunctionCase } from '../../../__tests__/registered-function-case';
+import { expectRegisteredFunctionResult } from '../../../__tests__/registered-function-case';
 import { ErrorType } from '../../../../basics/error-type';
-import { ArrayValueObject, transformToValueObject } from '../../../../engine/value-object/array-value-object';
-import { ErrorValueObject } from '../../../../engine/value-object/base-value-object';
-import { BooleanValueObject, NullValueObject, NumberValueObject, StringValueObject } from '../../../../engine/value-object/primitive-object';
 import { FUNCTION_NAMES_STATISTICAL } from '../../function-names';
-import { Mina } from '../index';
 
-describe('Test mina function', () => {
-    const testFunction = new Mina(FUNCTION_NAMES_STATISTICAL.MINA);
+const cases: IRegisteredFunctionCase[] = [
+    {
+        label: 'Var1 is array not includes error, includes boolean value',
+        args: [[[3, null], [false, true]]],
+        expected: 3,
+    },
+    { label: 'Var1 is array not includes error, includes null', args: [[[null, null], [null, null]]], expected: 0 },
+    { label: 'Var1 is array not includes error, includes string', args: [[[3, null], ['test', true]]], expected: 3 },
+    { label: 'Var1 is array, var2 is array', args: [[[null]], [['a']]], expected: 0 },
+    {
+        label: 'Var1 is number, var2 is array includes error',
+        args: [1, [[1, null], [0, { error: ErrorType.VALUE }]]],
+        expected: { error: ErrorType.VALUE },
+    },
+    {
+        label: 'Var1 is number, var2 is array not includes error',
+        args: [2, [[1, ' ', 1.23, true, false, null], [0, 100, 2.34, 'test', -3, null]]],
+        expected: -3,
+    },
+    { label: 'Var1 is number, var2 is boolean', args: [2, true], expected: 1 },
+    { label: 'Var1 is number, var2 is boolean', args: [2, false], expected: 0 },
+    {
+        label: 'Var1 is number, var2 is error',
+        args: [1, { error: ErrorType.NA }],
+        expected: { error: ErrorType.VALUE },
+    },
+    { label: 'Var1 is number, var2 is null', args: [1, null], expected: 1 },
+    { label: 'Var1 is number, var2 is number', args: [1, 2], expected: 1 },
+    { label: 'Var1 is number, var2 is string', args: [1, 'test'], expected: { error: ErrorType.VALUE } },
+    { label: 'Var1 is number, var2 is string number', args: [2, '1'], expected: 1 },
+];
 
-    describe('Mina', () => {
-        it('Var1 is number, var2 is number', () => {
-            const var1 = NumberValueObject.create(1);
-            const var2 = NumberValueObject.create(2);
-            const result = testFunction.calculate(var1, var2);
-            expect(result.getValue()).toBe(1);
-        });
-        it('Var1 is number, var2 is string', () => {
-            const var1 = NumberValueObject.create(1);
-            const var2 = StringValueObject.create('test');
-            const result = testFunction.calculate(var1, var2);
-            expect(result.getValue()).toBe(ErrorType.VALUE);
-        });
-        it('Var1 is number, var2 is string number', () => {
-            const var1 = NumberValueObject.create(2);
-            const var2 = StringValueObject.create('1');
-            const result = testFunction.calculate(var1, var2);
-            expect(result.getValue()).toBe(1);
-        });
-        it('Var1 is number, var2 is boolean', () => {
-            const var1 = NumberValueObject.create(2);
-
-            let var2 = BooleanValueObject.create(true);
-            let result = testFunction.calculate(var1, var2);
-            expect(result.getValue()).toBe(1);
-
-            var2 = BooleanValueObject.create(false);
-            result = testFunction.calculate(var1, var2);
-            expect(result.getValue()).toBe(0);
-        });
-        it('Var1 is number, var2 is null', () => {
-            const var1 = NumberValueObject.create(1);
-            const var2 = NullValueObject.create();
-            const result = testFunction.calculate(var1, var2);
-            expect(result.getValue()).toBe(1);
-        });
-        it('Var1 is number, var2 is error', () => {
-            const var1 = NumberValueObject.create(1);
-            const var2 = ErrorValueObject.create(ErrorType.NA);
-            const result = testFunction.calculate(var1, var2);
-            expect(result.getValue()).toBe(ErrorType.NA);
-        });
-
-        it('Var1 is number, var2 is array includes error', () => {
-            const var1 = NumberValueObject.create(1);
-            const var2 = ArrayValueObject.create({
-                calculateValueList: transformToValueObject([
-                    [1, null],
-                    [0, ErrorType.VALUE],
-                ]),
-                rowCount: 2,
-                columnCount: 2,
-                unitId: '',
-                sheetId: '',
-                row: 0,
-                column: 0,
-            });
-            const result = testFunction.calculate(var1, var2);
-            expect(result.getValue()).toBe(ErrorType.VALUE);
-        });
-        it('Var1 is array not includes error, includes boolean value ', () => {
-            const var1 = ArrayValueObject.create({
-                calculateValueList: transformToValueObject([
-                    [3, null],
-                    [false, true],
-                ]),
-                rowCount: 2,
-                columnCount: 2,
-                unitId: '',
-                sheetId: '',
-                row: 0,
-                column: 0,
-            });
-            const result = testFunction.calculate(var1);
-            expect(result.getValue()).toBe(0);
-        });
-        it('Var1 is array not includes error, includes string ', () => {
-            const var1 = ArrayValueObject.create({
-                calculateValueList: transformToValueObject([
-                    [3, null],
-                    ['test', true],
-                ]),
-                rowCount: 2,
-                columnCount: 2,
-                unitId: '',
-                sheetId: '',
-                row: 0,
-                column: 0,
-            });
-            const result = testFunction.calculate(var1);
-            expect(result.getValue()).toBe(0);
-        });
-        it('Var1 is array not includes error, includes null', () => {
-            const var1 = ArrayValueObject.create({
-                calculateValueList: transformToValueObject([
-                    [null, null],
-                    [null, null],
-                ]),
-                rowCount: 2,
-                columnCount: 2,
-                unitId: '',
-                sheetId: '',
-                row: 0,
-                column: 0,
-            });
-            const result = testFunction.calculate(var1);
-            expect(result.getValue()).toBe(0);
-        });
-
-        it('Var1 is number, var2 is array not includes error', () => {
-            const var1 = NumberValueObject.create(2);
-            const var2 = ArrayValueObject.create({
-                calculateValueList: transformToValueObject([
-                    [1, ' ', 1.23, true, false, null],
-                    [0, '100', '2.34', 'test', -3, null],
-                ]),
-                rowCount: 2,
-                columnCount: 6,
-                unitId: '',
-                sheetId: '',
-                row: 0,
-                column: 0,
-            });
-            const result = testFunction.calculate(var1, var2);
-            expect(result.getValue()).toBe(-3);
-        });
-        it('Var1 is array, var2 is array', () => {
-            const var1 = ArrayValueObject.create({
-                calculateValueList: transformToValueObject([
-                    [null],
-                ]),
-                rowCount: 1,
-                columnCount: 1,
-                unitId: '',
-                sheetId: '',
-                row: 0,
-                column: 0,
-            });
-            const var2 = ArrayValueObject.create({
-                calculateValueList: transformToValueObject([
-                    ['a'],
-                ]),
-                rowCount: 1,
-                columnCount: 1,
-                unitId: '',
-                sheetId: '',
-                row: 0,
-                column: 0,
-            });
-            const result = testFunction.calculate(var1, var2);
-            expect(result.getValue()).toBe(0);
-        });
+describe('MINA', () => {
+    it.each(cases)('$label', (testCase) => {
+        expectRegisteredFunctionResult(FUNCTION_NAMES_STATISTICAL.MINA, testCase);
     });
 });

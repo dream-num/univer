@@ -304,7 +304,7 @@ describe('DocDrawingTextWrap', () => {
         expect(currentDrawing(testBed).distT).toBe(15);
 
         await act(async () => {
-            view.getByRole('button', { name: 'Top and Bottom' }).click();
+            view.getByRole('button', { name: 'Top and bottom' }).click();
         });
         expect(currentDrawing(testBed).layoutType).toBe(PositionedObjectLayoutType.WRAP_TOP_AND_BOTTOM);
         expect(view.queryByRole('button', { name: 'Right only' })).toBeNull();

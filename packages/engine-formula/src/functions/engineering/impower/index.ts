@@ -14,57 +14,26 @@
  * limitations under the License.
  */
 
-import { isRealNum } from '@univerjs/core';
+import type { Complex } from '../../../basics/complex';
 import type { BaseValueObject } from '../../../engine/value-object/base-value-object';
-import { Complex } from '../../../basics/complex';
 import { ErrorType } from '../../../basics/error-type';
-import { checkVariantsErrorIsArrayOrBoolean } from '../../../engine/utils/check-variant-error';
 import { ErrorValueObject } from '../../../engine/value-object/base-value-object';
-import { NumberValueObject, StringValueObject } from '../../../engine/value-object/primitive-object';
-import { BaseFunction } from '../../base-function';
+import { ComplexScalarFunction, numericArgument, polarResult } from '../complex-arithmetic';
 
-export class Impower extends BaseFunction {
+export class Impower extends ComplexScalarFunction {
     override minParams = 2;
-
     override maxParams = 2;
 
-    override calculate(inumber: BaseValueObject, number: BaseValueObject): BaseValueObject {
-        if (inumber.isNull() || number.isNull()) {
-            return ErrorValueObject.create(ErrorType.NA);
+    protected override calculateComplex(value: Complex, values: BaseValueObject[]): BaseValueObject {
+        const argument = numericArgument(values[1]);
+        if (argument.isError()) {
+            return argument;
         }
-
-        const { isError, errorObject, variants } = checkVariantsErrorIsArrayOrBoolean(inumber, number);
-
-        if (isError) {
-            return errorObject as ErrorValueObject;
-        }
-
-        const [inumberObject, numberObject] = variants as BaseValueObject[];
-
-        const inumberValue = `${inumberObject.getValue()}`;
-
-        const complex = new Complex(inumberValue, this.getDateSystem());
-
-        if (complex.isError()) {
+        const power = Number(argument.getValue());
+        const radius = Math.hypot(value.getRealNum(), value.getINum());
+        if (radius === 0 && power <= 0) {
             return ErrorValueObject.create(ErrorType.NUM);
         }
-
-        const numberValue = +numberObject.getValue();
-
-        if (Number.isNaN(numberValue)) {
-            return ErrorValueObject.create(ErrorType.VALUE);
-        }
-
-        const result = complex.Power(numberValue);
-
-        if (complex.isError()) {
-            return ErrorValueObject.create(ErrorType.NUM);
-        }
-
-        if (typeof result === 'number' || isRealNum(result)) {
-            return NumberValueObject.create(+result);
-        }
-
-        return StringValueObject.create(result);
+        return polarResult(radius ** power, Math.atan2(value.getINum(), value.getRealNum()) * power, value.getSuffix());
     }
 }

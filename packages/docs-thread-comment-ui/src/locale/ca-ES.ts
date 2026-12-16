@@ -22,6 +22,7 @@ const locale: typeof enUS = {
             title: 'Gestió de comentaris',
             addComment: 'Afegeix un comentari',
             openComments: 'Obre els comentaris',
+            textUnavailable: 'Text original no disponible',
         },
     },
 };

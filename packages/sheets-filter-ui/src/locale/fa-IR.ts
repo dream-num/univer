@@ -27,7 +27,7 @@ const locale: typeof enUS = {
             'smart-toggle-filter': 'تغییر حالت فیلتر',
         },
         permission: {
-            filterErr: 'شما مجوز استفاده از فیلتر را ندارید.',
+            filterErr: 'محدوده محافظت شده است و شما اجازه فیلتر کردن را ندارید. برای فیلتر کردن، لطفاً با سازنده تماس بگیرید.',
         },
         panel: {
             'clear-filter': 'پاک کردن فیلتر',
@@ -49,6 +49,8 @@ const locale: typeof enUS = {
             'filter-only': 'فقط فیلتر',
             'search-placeholder': 'برای جداسازی کلیدواژه‌ها از فاصله استفاده کنید',
             'select-all': 'انتخاب همه',
+            'clear-selection': 'لغو انتخاب',
+            'selection-count': '{0} از {1} انتخاب شده',
             'input-values-placeholder': 'ورود مقادیر',
             and: 'و',
             or: 'یا',

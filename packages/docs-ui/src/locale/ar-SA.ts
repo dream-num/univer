@@ -52,7 +52,11 @@ const locale: typeof enUS = {
             collapse: 'طي الأدوات',
         },
         layout: {
+            locating: 'جارٍ تحديد موضع النص. ستنتقل إليه تلقائيًا عند اكتمال تخطيطه.',
+            targetMissing: 'تعذّر العثور على وجهة الرابط.',
             progress: 'جارٍ تنسيق المستند…',
+            updating: 'جارٍ تحديث التخطيط…',
+            editedProgress: 'جارٍ تنسيق المستند المعدّل…',
             recovering: 'جارٍ استعادة تخطيط المستند…',
         },
         toolbar: {
@@ -66,6 +70,17 @@ const locale: typeof enUS = {
             subscript: 'منخفض',
             superscript: 'مرتفع',
             underline: 'تسطير',
+            underlineStyle: {
+                single: 'مفرد',
+                double: 'مزدوج',
+                dotted: 'منقّط',
+                dashed: 'متقطّع',
+                heavyDash: 'متقطّع سميك',
+                heavyDashDot: 'شرطة ونقطة سميكة',
+                thick: 'سميك',
+                wave: 'متموّج',
+                doubleWave: 'متموّج مزدوج',
+            },
             textColor: {
                 main: 'لون النص',
             },

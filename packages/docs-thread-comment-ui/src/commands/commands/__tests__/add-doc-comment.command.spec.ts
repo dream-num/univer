@@ -16,13 +16,23 @@
 
 import type { DocumentDataModel, IDocumentData } from '@univerjs/core';
 import type { IThreadComment } from '@univerjs/thread-comment';
-import { ICommandService, IUniverInstanceService, Univer, UniverInstanceType } from '@univerjs/core';
+import {
+    ICommandService,
+    Injector,
+    IPermissionService,
+    IUniverInstanceService,
+    JSONX,
+    TextXActionType,
+    Univer,
+    UniverInstanceType,
+} from '@univerjs/core';
 import {
     DocReviewService,
     DocSelectionManagerService,
-    DocStateEmitService,
     ReviewDocumentRevisionCommand,
     RichTextEditingMutation,
+    setDocumentPermissionValue,
+    UniverDocsPlugin,
 } from '@univerjs/docs';
 import {
     AddDocCommentDecorationMutation,

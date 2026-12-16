@@ -111,6 +111,7 @@ const locale: typeof enUS = {
             number: 'Por favor, insira um número ou fórmula',
             formula: 'Por favor, insira uma fórmula',
             date: 'Por favor, insira uma data ou fórmula',
+            time: 'Por favor, insira uma hora ou fórmula',
             list: 'Por favor, insira opções',
             listInvalid: 'A fonte da lista deve ser uma lista delimitada ou uma referência a uma única linha ou coluna',
             checkboxEqual: 'Insira valores diferentes para o conteúdo das células marcadas e desmarcadas.',

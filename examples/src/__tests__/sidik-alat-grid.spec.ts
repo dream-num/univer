@@ -394,7 +394,7 @@ describe('Equipment grid: errors in plain Indonesian', () => {
         expect(jelaskanGalat(galatHttp(403, { message: 'x', kode: 'bukan_token_studio' })).pesan).toContain('bukan token Studio');
         expect(jelaskanGalat(galatHttp(403, { message: 'x', kode: 'bukan_akun_studio' })).pesan).toContain('tidak boleh memakai Studio');
         expect(jelaskanGalat(galatHttp(403, { message: 'x', kode: 'studio_tertutup' })).pesan).toContain('Studio sedang ditutup');
-        expect(jelaskanGalat(galatHttp(403, { message: 'Kamu nggak punya akses ke sini.' })).pesan).toBe('Hanya Super Admin yang boleh mengelola alat.');
+        expect(jelaskanGalat(galatHttp(403, { message: 'Kamu nggak punya akses ke sini.' })).pesan).toBe('Akses ditolak.');
     });
 
     it('says the equipment is gone on a 404, with no column painted', () => {
@@ -558,7 +558,7 @@ describe('Equipment grid: sending the plan', () => {
         } as never);
         const hasil = await kirimRencanaAlat(klien, rencanaCampur());
         expect(hasil.dihentikan).toBe(true);
-        expect(hasil.baris[0].pesan).toContain('Hanya Super Admin');
+        expect(hasil.baris[0].pesan).toContain('Akses ditolak');
         expect(hasil.baris.slice(1).every((b) => b.status === 'tidak_dikirim')).toBe(true);
     });
 

@@ -26,9 +26,9 @@ import { isApiError } from './api/galat';
 import { pesanGalat } from './server-controller';
 
 export const KODE_UJI_SEDANG_JALAN = 'uji_alur_sedang_jalan';
-export const TEKS_UJI_TERTUTUP = 'Hanya Super Admin yang boleh menjalankan uji alur.';
-export const TEKS_UJI_PENGANTAR = 'Mencoba alur penuh tiap profil alat: lembar, hitung, ajukan, setujui, nomor, PDF. Data uji ada di pelanggan "DATA UJI".';
-export const TEKS_UJI_AKUN_KEDUA = 'Perlu satu admin aktif lain di lab ini untuk menyetujui. Tanpa itu, langkah setujui menunggu.';
+export const TEKS_UJI_TERTUTUP = 'Akses ditolak.';
+export const TEKS_UJI_PENGANTAR = 'Coba alur penuh tiap alat. Data uji: pelanggan "DATA UJI".';
+export const TEKS_UJI_AKUN_KEDUA = 'Perlu satu akun aktif lain untuk menyetujui.';
 export const TEKS_UJI_SEDANG_JALAN = 'Uji lain di lab ini masih berjalan. Menunggu...';
 
 export type StatusUji = 'belum' | 'jalan' | 'lulus' | 'gagal' | 'menunggu';
@@ -99,7 +99,7 @@ export function keteranganBaris(baris: IBarisUjiAlur, status: StatusUji): string
         return `${di}${baris.pesan ?? ''}`.trim();
     }
     if (status === 'menunggu') {
-        return baris.pesan !== null && baris.pesan !== '' ? baris.pesan : 'Menunggu admin kedua menyetujui.';
+        return baris.pesan !== null && baris.pesan !== '' ? baris.pesan : 'Menunggu akun kedua menyetujui.';
     }
     if (status === 'lulus') {
         return baris.pesan ?? '';

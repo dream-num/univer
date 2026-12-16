@@ -19,7 +19,7 @@ import type { KunciBagian } from '../bagian';
 import type { IBarisBeranda, IRingkasanBeranda, IRingkasanSertifikat, KlienRingkasan } from '../beranda-logika';
 import type { IHalaman, StateMasuk } from './tipe';
 import { bolehKelolaAkun } from '../akun-logika';
-import { bolehBagian, cariBagian, labelPeran } from '../bagian';
+import { bolehBagian, cariBagian } from '../bagian';
 import { bacaBeranda, bagiBatang, barisData, barisPerhatian, teksJumlah } from '../beranda-logika';
 import { badge, button, el, icon } from '../dom';
 import { ringkasanBeranda } from '../workbook-daftar';
@@ -145,7 +145,7 @@ export function createBeranda(opsi: IBerandaOpsi): IBeranda {
             return k;
         };
         const kepalaPerhatian = kepalaKartu('Perlu keputusan', IKON.info);
-        const muatUlang = button('Muat ulang', 'sidik-tombol-teks');
+        const muatUlang = button('Refresh', 'sidik-tombol-teks');
         muatUlang.disabled = memuatRingkasan;
         muatUlang.addEventListener('click', () => void muat());
         kepalaPerhatian.append(muatUlang);
@@ -202,7 +202,7 @@ export function createBeranda(opsi: IBerandaOpsi): IBeranda {
             if (baru && perluMuat) {
                 void muat();
             }
-            sapa.textContent = `Masuk sebagai ${berikut.pengguna.nama} · ${labelPeran(berikut.izin.role)}`;
+            sapa.textContent = berikut.pengguna.nama;
 
             const tampil = bolehBagian(bagianWorkbook, berikut.izin.boleh);
             kartuWorkbook.hidden = !tampil;

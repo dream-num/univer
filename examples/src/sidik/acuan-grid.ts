@@ -503,7 +503,7 @@ export function susunRencana(terbaca: readonly ILembarTerbaca[], edits: Readonly
     }
     for (const kunci of edits.keys()) {
         if (!terlihat.has(kunci)) {
-            galat.set(kunci, 'Sel ini sudah tidak ada di draf. Muat ulang.');
+            galat.set(kunci, 'Sel ini sudah tidak ada di draf. Refresh.');
         }
     }
     return { langkah, galat, tanpaPerubahan };
@@ -573,13 +573,13 @@ export function jelaskanGalatAcuan(error: unknown): IPenjelasanAcuan {
     if (isApiError(error) && error.kind === 'http' && !error.klienKedaluwarsa) {
         const kode = error.kode;
         if (error.status === 409 && kode === 'draf_berubah') {
-            return { ...dasar, jenis: 'draf_berubah', pesan: 'Draf berubah sejak dimuat (mungkin oleh orang lain). Muat ulang, periksa nilainya, lalu simpan lagi.', muatUlang: true };
+            return { ...dasar, jenis: 'draf_berubah', pesan: 'Draf berubah sejak dimuat (mungkin oleh orang lain). Refresh, periksa nilainya, lalu simpan lagi.', muatUlang: true };
         }
         if (error.status === 409 && kode === 'bukan_draf') {
-            return { ...dasar, jenis: 'bukan_draf', pesan: 'Versi ini bukan draf lagi (sudah diajukan, disahkan, atau dibuang). Muat ulang.', muatUlang: true };
+            return { ...dasar, jenis: 'bukan_draf', pesan: 'Versi ini bukan draf lagi (sudah diajukan, disahkan, atau dibuang). Refresh.', muatUlang: true };
         }
         if (error.status === 409 && kode === 'draf_sudah_ada') {
-            return { ...dasar, jenis: 'draf_sudah_ada', pesan: `${error.message} Muat ulang untuk membukanya.`, muatUlang: true };
+            return { ...dasar, jenis: 'draf_sudah_ada', pesan: `${error.message} Refresh untuk membukanya.`, muatUlang: true };
         }
         if (error.status === 422 && kode === 'nilai_sama') {
             return { ...dasar, jenis: 'nilai_sama', pesan: 'Nilai ini sudah sama dengan isi draf.', hanyaSatuSel: true };
@@ -677,7 +677,7 @@ export function ringkasHasilKirim(h: IHasilKirimAcuan): string {
 export function labelStatusVersi(status: string): { label: string; nada: 'netral' | 'aksen' | 'redup' | 'info' | 'lulus' | 'awas' } {
     switch (status) {
         case 'draf':
-            return { label: 'Draf', nada: 'awas' };
+            return { label: 'Draft', nada: 'awas' };
         case 'diajukan':
             return { label: 'Diajukan', nada: 'info' };
         case 'terjadwal':

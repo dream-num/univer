@@ -169,7 +169,7 @@ describe('sidik feature switch client', () => {
     it('says plain words for 403 and 429, never a stack', () => {
         const e403 = apiErrorFromResponse(403, { message: 'Forbidden' });
         expect(e403).toBeInstanceOf(ApiError);
-        expect(jelaskanGalatAkun(e403).pesan).toContain('Super Admin');
+        expect(jelaskanGalatAkun(e403).pesan).toContain('Akses ditolak');
         expect(jelaskanGalatAkun(apiErrorFromResponse(429, {}, '12')).pesan).toContain('12 detik');
     });
 });

@@ -32,8 +32,7 @@ export interface IAkunMenungguOpsi {
 }
 
 export const JUDUL_LAYAR_AKUN_MENUNGGU = 'Akun Menunggu';
-export const PENGANTAR_LAYAR_AKUN_MENUNGGU
-    = 'Pendaftar mandiri yang menunggu keputusan, yang terbaru di atas. Akun pelanggan disetujui dengan memilih perusahaannya, akun lab dengan memilih perannya. Setiap keputusan tercatat di audit.';
+export const PENGANTAR_LAYAR_AKUN_MENUNGGU = 'Pendaftar mandiri yang menunggu keputusan.';
 
 const FIELD_FORM = ['role', 'customer_id', 'alasan'];
 

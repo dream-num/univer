@@ -60,7 +60,7 @@ export function createUjiAlur(opsi: IUjiAlurOpsi): IUjiAlur {
     const kepala = el('div', 'sidik-kelola-kepala');
     const status = el('span', 'sidik-data-status sidik-kecil sidik-teks2');
     status.setAttribute('role', 'status');
-    const muatUlang = button('Muat ulang', 'sidik-tombol-garis sidik-kecil-tombol');
+    const muatUlang = button('Refresh', 'sidik-tombol-garis sidik-kecil-tombol');
     muatUlang.prepend(icon(IKON.muatUlang, 16));
     const bersih = button('Bersihkan data uji', 'sidik-tombol-garis sidik-kecil-tombol');
     const semua = button('Jalankan semua', 'sidik-tombol sidik-kecil-tombol');
@@ -380,7 +380,7 @@ export function createUjiAlur(opsi: IUjiAlurOpsi): IUjiAlur {
             judul: 'Bersihkan data uji?',
             teks: 'Menghapus pelanggan "DATA UJI", alat uji, sesi, dan sertifikat bernomor UJI/... beserta PDF-nya. Data lab yang asli tidak disentuh.',
             labelYa: 'Bersihkan',
-            labelBatal: 'Batal',
+            labelBatal: 'Cancel',
             bahaya: true,
         });
         if (!ya || disposed) {

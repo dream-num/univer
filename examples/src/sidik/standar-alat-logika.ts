@@ -325,7 +325,7 @@ export function pesanTautan(error: unknown): string | null {
         return 'Salah satu standar bukan standar acuan lab ini, jadi tidak bisa ditautkan.';
     }
     if (error.status === 404) {
-        return 'Alat ini tidak ditemukan di lab kamu. Muat ulang daftar.';
+        return 'Alat ini tidak ditemukan di lab kamu. Refresh daftar.';
     }
     return null;
 }

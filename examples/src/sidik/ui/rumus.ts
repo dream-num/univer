@@ -48,7 +48,7 @@ export function createRumus(opsi: IRumusOpsi): IRumusLayar {
     const kepala = el('div', 'sidik-kelola-kepala');
     const status = el('span', 'sidik-data-status sidik-kecil sidik-teks2');
     status.setAttribute('role', 'status');
-    const muatUlang = button('Muat ulang', 'sidik-tombol-garis sidik-kecil-tombol');
+    const muatUlang = button('Refresh', 'sidik-tombol-garis sidik-kecil-tombol');
     muatUlang.prepend(icon(IKON.muatUlang, 16));
     kepala.append(el('div', 'sidik-judul-kecil', JUDUL_LAYAR_RUMUS), status, muatUlang);
     const pemberitahuan = el('div', 'sidik-spanduk-galat sidik-kelola-spanduk');

@@ -43,8 +43,7 @@ export interface IPenggunaOpsi {
 }
 
 export const JUDUL_LAYAR_PENGGUNA = 'Pengguna';
-export const PENGANTAR_LAYAR_PENGGUNA
-    = 'Akun lab: tambah, ubah, nonaktifkan atau aktifkan, setujui atau tolak pendaftar, dan setel ulang sandi. Server yang memutuskan dan menolak isian yang salah. Pendaftar mandiri ada di Akun Menunggu.';
+export const PENGANTAR_LAYAR_PENGGUNA = 'Akun lab.';
 
 const FIELD_FORM = ['nama', 'email', 'employee_id', 'department', 'role', 'password'];
 
@@ -129,7 +128,7 @@ export function createPengguna(opsi: IPenggunaOpsi): IDaftarKelola<IPengguna> {
             teks: teksKonfirmasiNonaktif(p.nama),
             daftar: [p.email === null ? p.nama : `${p.nama} (${p.email})`],
             labelYa: 'Nonaktifkan',
-            labelBatal: 'Batal',
+            labelBatal: 'Cancel',
             bahaya: true,
         });
         if (ya) {
@@ -162,7 +161,7 @@ export function createPengguna(opsi: IPenggunaOpsi): IDaftarKelola<IPengguna> {
             teks: teksKonfirmasiTolakPengguna(p.nama),
             daftar: [p.email === null ? p.nama : `${p.nama} (${p.email})`],
             labelYa: 'Tolak',
-            labelBatal: 'Batal',
+            labelBatal: 'Cancel',
             bahaya: true,
         });
         if (ya) {

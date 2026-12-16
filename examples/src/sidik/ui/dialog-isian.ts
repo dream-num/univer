@@ -150,7 +150,7 @@ export function bukaDialogIsian(induk: HTMLElement, opsi: IOpsiDialogIsian): { d
                 teksCari.type = 'text';
                 teksCari.placeholder = 'Nama perusahaan';
                 teksCari.setAttribute('aria-label', `Cari ${field.label}`);
-                const tombolCari = button('Cari', 'sidik-tombol-garis sidik-kecil-tombol');
+                const tombolCari = button('Search', 'sidik-tombol-garis sidik-kecil-tombol');
                 const jalankanCari = async (): Promise<void> => {
                     tombolCari.disabled = true;
                     try {
@@ -202,7 +202,7 @@ export function bukaDialogIsian(induk: HTMLElement, opsi: IOpsiDialogIsian): { d
         badan.append(kotak);
     }
 
-    const batal = button(opsi.labelBatal ?? 'Batal', 'sidik-tombol-teks');
+    const batal = button(opsi.labelBatal ?? 'Cancel', 'sidik-tombol-teks');
     const kirim = el('button', opsi.bahaya === true ? 'sidik-tombol sidik-tombol-bahaya' : 'sidik-tombol');
     kirim.type = 'submit';
     kirim.textContent = opsi.labelKirim;

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { createStudioClient } from '../sidik/api/client';
 import { createTokenStore } from '../sidik/api/sesi';
-import { bisaDibuka, cariBagian } from '../sidik/bagian';
+import { bisaDibuka, bolehBagian, cariBagian } from '../sidik/bagian';
 import { periksaKuota, periksaParameter, periksaTanggal, periksaVersiMinimum, teksVariabel } from '../sidik/setelan-logika';
 
 describe('sidik setelan rules', () => {
@@ -25,7 +25,9 @@ describe('sidik setelan rules', () => {
 
     it('opens Rumus only for the super admin', () => {
         const b = cariBagian('rumus');
-        expect(bisaDibuka(b, [], 'super_admin')).toBe(true);
+        // Hidden from the menu on 16 Dec 2026 (the code stays): never openable, but the role rule still holds.
+        expect(bolehBagian(b, [], 'super_admin')).toBe(true);
+        expect(bisaDibuka(b, [], 'super_admin')).toBe(false);
         expect(bisaDibuka(b, [], 'admin')).toBe(false);
     });
 });

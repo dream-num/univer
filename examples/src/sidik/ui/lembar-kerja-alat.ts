@@ -83,10 +83,10 @@ export function createLembarKerjaAlat(opsi: ILembarKerjaAlatOpsi): ILembarKerjaA
     barJudul.append(namaAlat, subAlat);
     const lencanaUbah = el('span', 'sidik-lk-lencana');
     lencanaUbah.setAttribute('aria-live', 'polite');
-    const tombolRiwayat = button('Riwayat', 'sidik-tombol-garis');
+    const tombolRiwayat = button('History', 'sidik-tombol-garis');
     tombolRiwayat.prepend(icon(IKON.riwayat, 16));
     const tombolBatal = button('Batalkan', 'sidik-tombol-garis');
-    const tombolSimpan = button('Simpan', 'sidik-tombol');
+    const tombolSimpan = button('Save', 'sidik-tombol');
     bar.append(barJudul, lencanaUbah, tombolRiwayat, tombolBatal, tombolSimpan);
 
     const spanduk = el('div', 'sidik-spanduk-galat sidik-lk-spanduk');
@@ -492,7 +492,7 @@ export function createLembarKerjaAlat(opsi: ILembarKerjaAlatOpsi): ILembarKerjaA
         tombolRiwayat.disabled = !ada || sibuk;
         tombolBatal.disabled = !ada || sibuk || ubah === 0;
         tombolSimpan.disabled = !ada || sibuk || ubah === 0;
-        tombolSimpan.textContent = sibuk ? 'Menyimpan...' : 'Simpan';
+        tombolSimpan.textContent = sibuk ? 'Menyimpan...' : 'Save';
 
         if (tahapDetail === 'memuat' && detail === undefined) {
             badan.replaceChildren(el('p', 'sidik-kecil sidik-teks2 sidik-lk-info', TEKS_MEMUAT));
@@ -705,7 +705,7 @@ export function createLembarKerjaAlat(opsi: ILembarKerjaAlatOpsi): ILembarKerjaA
                 judul: versi === null ? 'Kembali ke lembar asli?' : `Kembalikan ke versi ${versi}?`,
                 teks: `Lembar kerja di HP ikut berubah untuk sesi baru. Versi sekarang tetap ada di riwayat.${jumlahUbah() > 0 ? ' Perubahan yang belum disimpan dibuang.' : ''}`,
                 labelYa: 'Kembalikan',
-                labelBatal: 'Batal',
+                labelBatal: 'Cancel',
             });
             if (!ya || disposed) {
                 return;

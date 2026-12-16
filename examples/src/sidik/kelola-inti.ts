@@ -107,7 +107,7 @@ export const TEKS_DIBATALKAN = 'Dibatalkan: perubahan tidak dikirim, nilai lama 
 /** A date the sheet holds as a day number (what a paste from Excel brings) as `TTTT-BB-HH`; null when it is not a whole day. */
 /**
  * The sheet to show after the workbook is drawn again. A menu item asks for its own sheet and wins; a plain
- * reload ("Muat ulang") has no request and keeps the sheet the user was on. Ids that are not in the workbook are skipped.
+ * reload ("Refresh") has no request and keeps the sheet the user was on. Ids that are not in the workbook are skipped.
  */
 export function pilihLembarSasaran(tabDiminta: KunciTab | undefined, aktifId: string | undefined, ada: (id: string) => boolean): string | undefined {
     const kandidat = [tabDiminta === undefined ? undefined : `kelola-${tabDiminta}`, aktifId];

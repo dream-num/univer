@@ -123,11 +123,11 @@ export function createSetelanStudio(opsi: ISetelanStudioOpsi): ISetelanStudioLay
     function kartuGemini(d: ISetelanStudio): HTMLElement {
         const maks = d.gemini.batas_bulanan_maks;
         const alasan = kotakAlasan();
-        const tombol = button('Simpan', 'sidik-tombol sidik-kecil-tombol');
+        const tombol = button('Save', 'sidik-tombol sidik-kecil-tombol');
         const angka: Record<string, HTMLInputElement> = {};
         const pilih: Record<string, HTMLSelectElement> = {};
         const isi: HTMLElement[] = [
-            el('p', 'sidik-kecil sidik-teks2', `Isi mengalahkan nilai env server; kosong = pakai env. Batas biaya: paling banyak ${maks} panggilan per bulan, tidak bisa dilewati.`),
+            el('p', 'sidik-kecil sidik-teks2', `Kosong = bawaan server. Maksimal ${maks} panggilan per bulan.`),
         ];
         for (const k of ANGKA) {
             const b = d.gemini.setelan[k];
@@ -171,7 +171,7 @@ export function createSetelanStudio(opsi: ISetelanStudioOpsi): ISetelanStudioLay
 
     function kartuVersi(d: ISetelanStudio): HTMLElement {
         const bagian: HTMLElement[] = [
-            el('p', 'sidik-kecil sidik-teks2', 'Versi minimum dibaca endpoint versi terbaru. "Wajib update" menandai pembaruan sebagai wajib. Kosong dan tidak dicentang = perilaku bawaan.'),
+            el('p', 'sidik-kecil sidik-teks2', 'Kosong = bawaan.'),
         ];
         for (const [kunci, label] of [['lab', 'Aplikasi Lab'], ['studio', 'Sidik Studio']] as const) {
             const v = d.versi[kunci];

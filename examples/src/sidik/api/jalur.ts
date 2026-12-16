@@ -192,7 +192,7 @@ export const JALUR_SESI = {
 
 /** Status filter of the session list (`CalibrationSession::STATUS_*`). */
 export const STATUS_SESI: ReadonlyArray<{ nilai: string; label: string }> = [
-    { nilai: 'draft', label: 'Draf' },
+    { nilai: 'draft', label: 'Draft' },
     { nilai: 'menunggu_approval', label: 'Menunggu approval' },
     { nilai: 'perlu_revisi', label: 'Perlu revisi' },
     { nilai: 'disetujui', label: 'Disetujui' },

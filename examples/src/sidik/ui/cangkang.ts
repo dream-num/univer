@@ -27,7 +27,6 @@ import {
     bisaDibuka,
     bolehBagian,
     labelLencana,
-    labelPeran,
     petunjukBelumSiap,
 } from '../bagian';
 import { el, icon } from '../dom';
@@ -104,7 +103,7 @@ export function createCangkang(opsi: ICangkangOpsi): ICangkang {
 
     let kelompokTerakhir: string | undefined;
     for (const bagian of BAGIAN_STUDIO) {
-        if (!bolehBagian(bagian, boleh, opsi.izin.role)) {
+        if (bagian.sembunyi === true || !bolehBagian(bagian, boleh, opsi.izin.role)) {
             continue;
         }
         if (bagian.kelompok !== undefined && bagian.kelompok !== kelompokTerakhir) {
@@ -294,7 +293,7 @@ export function createCangkang(opsi: ICangkangOpsi): ICangkang {
         }
         bar.append(
             el('span', 'sidik-status-pengisi'),
-            butir(IKON.orang, `${opsi.pengguna.nama} · ${labelPeran(opsi.izin.role)}`)
+            butir(IKON.orang, opsi.pengguna.nama)
         );
     }
 

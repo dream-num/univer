@@ -18,7 +18,7 @@ describe('Studio sections', () => {
         expect(BAGIAN_STUDIO.map((b) => b.label)).toEqual([
             'Beranda',
             'Lembar kerja alat',
-            'Rumus & hitung',
+            'Calculation',
             'Master Excel',
             'Peta foto kamera',
             'Kelola Data',
@@ -33,10 +33,10 @@ describe('Studio sections', () => {
             'Sesi & sertifikat',
             'Rumus',
             'Pengesahan',
-            'Impor',
+            'Import Excel',
             'Saklar fitur',
             'Uji alur',
-            'Pengaturan',
+            'Settings',
         ]);
     });
 
@@ -129,23 +129,23 @@ describe('Studio section access', () => {
 
 describe('Studio account line', () => {
     it('uses the lab names of the roles', () => {
-        expect(labelPeran('super_admin')).toBe('Super Admin');
+        expect(labelPeran('super_admin')).toBe('Full');
         expect(labelPeran('admin')).toBe('Master Data');
         expect(labelPeran('teknisi')).toBe('Teknisi');
         expect(labelPeran('viewer')).toBe('Viewer');
         expect(labelPeran('peran_baru')).toBe('peran_baru');
     });
 
-    it('joins role, employee ID and a non-production environment', () => {
-        expect(barisAkun({ peran: 'admin', idPegawai: 'STU-0001' })).toBe('Master Data · STU-0001');
+    it('joins employee ID and a non-production environment, with no role text', () => {
+        expect(barisAkun({ peran: 'admin', idPegawai: 'STU-0001' })).toBe('STU-0001');
         expect(barisAkun({ peran: 'admin', idPegawai: 'STU-0001', lingkungan: 'staging' })).toBe(
-            'Master Data · STU-0001 · STAGING'
+            'STU-0001 · STAGING'
         );
     });
 
     it('hides the environment in production and skips a missing employee ID', () => {
-        expect(barisAkun({ peran: 'viewer', idPegawai: null, lingkungan: 'production' })).toBe('Viewer');
-        expect(barisAkun({ peran: 'viewer', lingkungan: ' Prod ' })).toBe('Viewer');
+        expect(barisAkun({ peran: 'viewer', idPegawai: null, lingkungan: 'production' })).toBe('');
+        expect(barisAkun({ peran: 'viewer', lingkungan: ' Prod ' })).toBe('');
     });
 });
 

@@ -23,8 +23,8 @@
 import type { IFormulirRingkas, IHasilSimulasiFormulir, IIsiFormulir, IVersiFormulir, IVersiFormulirRingkas } from './api/tipe';
 import type { NadaBadge } from './dom';
 
-export const TEKS_FORMULIR_TERTUTUP = 'Hanya Super Admin yang boleh mengelola formulir lembar kerja.';
-export const TEKS_FORMULIR_PENGANTAR = 'Formulir kertas lembar kerja yang dibaca kamera. Revisi baru: buat draf, ubah titiknya, simulasi, lalu aktifkan. HP ikut sendiri tanpa update aplikasi; versi lama tetap terbaca.';
+export const TEKS_FORMULIR_TERTUTUP = 'Akses ditolak.';
+export const TEKS_FORMULIR_PENGANTAR = 'Peta titik baca kamera per formulir.';
 export const TEKS_ALASAN_WAJIB = 'Isi alasan perubahan dulu (minimal 3 karakter).';
 
 export type AkarIsi = 'peta' | 'draf';
@@ -265,7 +265,7 @@ export function labelStatusVersi(status: string): { label: string; nada: NadaBad
         case 'terjadwal':
             return { label: 'Terjadwal', nada: 'info' };
         case 'draf':
-            return { label: 'Draf', nada: 'aksen' };
+            return { label: 'Draft', nada: 'aksen' };
         case 'diajukan':
             return { label: 'Diajukan', nada: 'aksen' };
         case 'pensiun':

@@ -34,12 +34,12 @@ export interface IDaftarWorkbookOpsi {
 }
 
 export const JEDA_CARI_MS = 300;
-export const PENGANTAR_DAFTAR = 'Satu jenis alat, satu workbook. Yang utama dipakai dan diubah; versi lain tetap tersimpan.';
+export const PENGANTAR_DAFTAR = 'Satu workbook utama per jenis alat.';
 export const TEKS_UTAMA = 'Utama';
 export const TEKS_BUKA = 'Buka';
 export const TEKS_JADIKAN_UTAMA = 'Jadikan utama';
 export const TEKS_DAFTAR_KOSONG = 'Belum ada workbook.';
-export const CATATAN_DAFTAR_KOSONG = 'Daftar ini hanya berisi master yang sudah ada di server. Menu Impor membuka berkas dari komputer ini tanpa menambahkannya ke sini; Studio hanya bisa menyimpan versi baru (Simpan versi) dari master yang sudah ada.';
+export const CATATAN_DAFTAR_KOSONG = 'Impor file baru lewat menu Import Excel.';
 export const TEKS_DAFTAR_GAGAL = 'Workbook gagal dimuat.';
 
 export function teksTidakCocok(cari: string): string {

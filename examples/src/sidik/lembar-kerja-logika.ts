@@ -32,7 +32,7 @@ export const TEKS_BUKAN_ANGKA = 'Isi dengan angka, misalnya 4,00.';
 export const TEKS_TITIK_KEMBAR = 'Titik ini sudah ada.';
 export const TEKS_TITIK_TERAKHIR = 'Minimal satu titik.';
 export const TEKS_PINDAH_ALAT = 'Ada perubahan yang belum disimpan. Kalau pindah, perubahan itu dibuang.';
-export const PETUNJUK_LEMBAR = 'Kotak abu-abu = diisi teknisi di HP. Judul, nama bagian, label, titik dan jumlah ulangan bisa diubah di sini. Bagian yang dipakai rumus tidak bisa dihapus.';
+export const PETUNJUK_LEMBAR = 'Kotak abu-abu diisi teknisi di HP.';
 
 function isRec(v: unknown): v is Rec {
     return typeof v === 'object' && v !== null && !Array.isArray(v);

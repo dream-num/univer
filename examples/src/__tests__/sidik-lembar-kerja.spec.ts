@@ -321,7 +321,7 @@ describe('Studio lembar kerja alat: list and menu', () => {
     it('adds the section for the Super Admin only, in the group LEMBAR KERJA', () => {
         const b = cariBagian('lembarKerjaAlat');
         expect(b).toMatchObject({ label: 'Lembar kerja alat', kelompok: 'LEMBAR KERJA', siap: true, peran: 'super_admin' });
-        expect(cariBagian('lembarHitung').label).toBe('Rumus & hitung');
+        expect(cariBagian('lembarHitung').label).toBe('Calculation');
         expect(cariBagian('formulir').label).toBe('Peta foto kamera');
         expect(cariBagian('workbookAlat').label).toBe('Master Excel');
     });

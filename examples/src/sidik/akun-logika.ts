@@ -49,7 +49,7 @@ export function bolehKelolaAkun(izin: IIzinStudio | null | undefined): boolean {
     return izin !== null && izin !== undefined && izin.role === PERAN_KELOLA_AKUN;
 }
 
-export const TEKS_AKUN_TERTUTUP = 'Hanya Super Admin yang boleh mengelola akun dan pelanggan.';
+export const TEKS_AKUN_TERTUTUP = 'Akses ditolak.';
 
 // ---------- errors ----------
 
@@ -80,7 +80,7 @@ export function jelaskanGalatAkun(error: unknown): IPenjelasanAkun {
             }
             return { pesan: TEKS_AKUN_TERTUTUP, perField: {} };
         case 404:
-            return { pesan: 'Data tidak ditemukan, sudah berubah, atau bukan milik organisasi ini. Muat ulang daftar.', perField: {} };
+            return { pesan: 'Data tidak ditemukan, sudah berubah, atau bukan milik organisasi ini. Refresh daftar.', perField: {} };
         case 429: {
             const tunggu = error.retryAfterDetik === null ? 'sebentar' : `${error.retryAfterDetik} detik`;
             return { pesan: `Terlalu banyak permintaan. Tunggu ${tunggu}, lalu coba lagi.`, perField: {} };
@@ -395,10 +395,9 @@ export function teksKeputusanPengajuan(p: Pick<IPengajuanAkun, 'status' | 'keput
     return [oleh, k.customer_id === null ? '' : `pelanggan #${k.customer_id}`].filter((x) => x !== '').join(' · ') || TEKS_KOSONG;
 }
 
-export const PENGANTAR_PENGAJUAN_AKUN
-    = 'Alur pengajuan lama pelanggan, tetap dipertahankan. Pendaftar mandiri (akun baru lewat Google atau daftar lab) ada di “Akun Menunggu”. Setiap keputusan tercatat di audit.';
+export const PENGANTAR_PENGAJUAN_AKUN = 'Pengajuan pelanggan. Pendaftar mandiri ada di Akun menunggu.';
 
-export const TEKS_TOLAK_PENGAJUAN = 'Pemohon dikabari beserta alasannya dan membacanya apa adanya. Alasan 10 sampai 500 karakter, tercatat di audit.';
+export const TEKS_TOLAK_PENGAJUAN = 'Alasan 10 sampai 500 karakter. Pemohon membacanya apa adanya.';
 
 // ---------- the count badge of the sidebar ----------
 

@@ -97,7 +97,7 @@ export function jelaskanHitungan(hasil: ImporBerhasil, dariServer: boolean): str
             : `${FORMAT_ANGKA.format(rumusTanpaCache)} rumus belum punya hasil tersimpan di server, jadi selnya tampil kosong. Studio tidak menghitung ulang.`;
     }
     if (hasil.modeHitung === 'NO_CALCULATION') {
-        return 'Semua rumus punya hasil tersimpan dari Excel. Nilai ditampilkan apa adanya; saat sel diubah, rumus yang bergantung dihitung ulang.';
+        return 'Nilai dari Excel; rumus dihitung ulang saat sel berubah.';
     }
     return `${FORMAT_ANGKA.format(rumusTanpaCache)} rumus belum punya hasil tersimpan. Hasilnya dihitung oleh mesin Univer saat dibuka dan bisa berbeda dari Excel.`;
 }
@@ -168,7 +168,7 @@ export function gambarRingkasan(wadah: HTMLElement, hasil: HasilImpor | undefine
         el(
             'p',
             'sidik-muted sidik-footnote',
-            'Ringkasan ini dibuat otomatis oleh kode, tanpa model bahasa. Hanya fitur yang dikenali kode impor yang dicantumkan; sisanya belum diperiksa.'
+            'Dibuat otomatis dari isi file.'
         )
     );
 }

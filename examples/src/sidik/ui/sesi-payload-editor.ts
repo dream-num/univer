@@ -33,7 +33,7 @@ export interface IEditorPayloadOpsi {
 export function buatEditorPayload(opsi: IEditorPayloadOpsi): HTMLElement {
     const akar = el('div', 'sidik-payload');
     const buka = button('Sunting lembar penuh', 'sidik-tombol sidik-kecil-tombol');
-    akar.append(el('p', 'sidik-teks2', 'Lembar alat ini punya banyak sensor atau tahap. Semua isiannya bisa disunting di sini, persis seperti yang dikirim aplikasi lab.'), buka);
+    akar.append(el('p', 'sidik-teks2', 'Semua isian bisa disunting di sini.'), buka);
 
     buka.addEventListener('click', () => {
         buka.disabled = true;

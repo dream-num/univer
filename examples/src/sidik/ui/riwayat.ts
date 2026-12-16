@@ -35,8 +35,7 @@ export interface IRiwayat extends IHalaman {
     tampilkan: (workbook: IWorkbookRingkas) => void;
 }
 
-export const PENGANTAR_RIWAYAT
-    = 'Versi-versi sebelumnya dari workbook ini. Impor baru menggantikan yang aktif; yang lama disimpan di sini dan tidak dihapus. Versi lama hanya bisa dibaca.';
+export const PENGANTAR_RIWAYAT = 'Versi sebelumnya; hanya bisa dibaca.';
 export const TEKS_RIWAYAT_KOSONG = 'Belum ada versi lama.';
 export const TEKS_RIWAYAT_GAGAL = 'Versi lama gagal dimuat.';
 export const TEKS_RIWAYAT_HILANG = 'Workbook ini sudah diarsipkan atau diganti.';
@@ -82,7 +81,7 @@ export function createRiwayat(opsi: IRiwayatOpsi): IRiwayat {
     const kembali = tombolIkon(IKON.kembali, 'Kembali');
     kembali.addEventListener('click', opsi.onKembali);
     const judul = el('div', 'sidik-judul-kecil');
-    const muatUlang = tombolIkon(IKON.muatUlang, 'Muat ulang');
+    const muatUlang = tombolIkon(IKON.muatUlang, 'Refresh');
     bar.append(kembali, judul, muatUlang);
 
     const badan = el('div', 'sidik-riwayat');

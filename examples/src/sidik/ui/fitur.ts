@@ -26,7 +26,6 @@ import {
     rencanaKirimFitur,
     selisihSaklar,
     TEKS_DAMPAK_FITUR,
-    TEKS_INTI_FITUR,
     teksDampakPerubahan,
     teksHasilSimpanFitur,
     terapkanSaklar,
@@ -45,8 +44,8 @@ export interface IFitur extends IHalaman {
 }
 
 export const JUDUL_LAYAR_FITUR = 'Saklar fitur';
-export const PENGANTAR_LAYAR_FITUR = `Mematikan fitur opsional lab tanpa deploy. ${TEKS_INTI_FITUR}`;
-export const CATATAN_SAKLAR_FITUR = 'Saklar lab: Nyala berarti lab tidak mematikannya. Fitur ini bisa tetap mati dari sisi server; server tidak memberi tahu status efektifnya.';
+export const PENGANTAR_LAYAR_FITUR = 'Matikan fitur opsional lab tanpa deploy.';
+export const CATATAN_SAKLAR_FITUR = 'Nyala berarti lab tidak mematikannya.';
 const TEKS_MEMUAT = 'Memuat dari server...';
 const FIELD_FORM = ['alasan', 'fitur_nonaktif'];
 
@@ -60,9 +59,9 @@ export function createFitur(opsi: IFiturOpsi): IFitur {
     const kepala = el('div', 'sidik-kelola-kepala');
     const status = el('span', 'sidik-data-status sidik-kecil sidik-teks2');
     status.setAttribute('role', 'status');
-    const muatUlang = button('Muat ulang', 'sidik-tombol-garis sidik-kecil-tombol');
+    const muatUlang = button('Refresh', 'sidik-tombol-garis sidik-kecil-tombol');
     muatUlang.prepend(icon(IKON.muatUlang, 16));
-    const simpan = button('Simpan', 'sidik-tombol sidik-kecil-tombol');
+    const simpan = button('Save', 'sidik-tombol sidik-kecil-tombol');
     kepala.append(el('div', 'sidik-judul-kecil', JUDUL_LAYAR_FITUR), status, muatUlang, simpan);
 
     const pengantar = el('p', 'sidik-pengantar', PENGANTAR_LAYAR_FITUR);
@@ -273,10 +272,10 @@ export function createFitur(opsi: IFiturOpsi): IFitur {
         if (rencana.perluKonfirmasi) {
             const ya = await dialog.tanya(akar, {
                 judul: 'Matikan fitur untuk semua pengguna lab?',
-                teks: 'Fitur yang dimatikan langsung berhenti bekerja untuk semua pengguna lab ini, di semua perangkat, sampai dinyalakan lagi. Alasan Anda dicatat di audit.',
+                teks: 'Berlaku langsung untuk semua pengguna lab.',
                 daftar: data.fitur.filter((f) => rencana.selisih.dimatikan.includes(f.kode)).map((f) => f.label),
                 labelYa: 'Matikan fitur',
-                labelBatal: 'Batal',
+                labelBatal: 'Cancel',
                 bahaya: true,
             });
             if (!ya || disposed) {

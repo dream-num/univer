@@ -26,10 +26,8 @@ import type { IDaftarFitur, IFiturSaklar, IIsiFitur } from './api/tipe';
 export const MIN_ALASAN_FITUR = 5;
 export const MAKS_ALASAN_FITUR = 400;
 
-export const TEKS_INTI_FITUR
-    = 'Pengisian lembar, perhitungan, persetujuan, dan penerbitan sertifikat adalah inti lab: tidak ada saklarnya dan tidak bisa dimatikan.';
-export const TEKS_DAMPAK_FITUR
-    = 'Saklar berlaku untuk lab ini saja dan langsung untuk semua pengguna lab, di semua perangkat. Setiap perubahan tercatat di audit dengan alasannya.';
+export const TEKS_INTI_FITUR = 'Fitur inti lab tidak punya saklar.';
+export const TEKS_DAMPAK_FITUR = 'Berlaku langsung untuk semua pengguna lab.';
 
 /**
  * The off codes after the user set one switch. The result follows the order of the feature list and holds each code

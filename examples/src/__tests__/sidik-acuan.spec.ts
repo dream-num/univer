@@ -253,7 +253,7 @@ describe('sidik the sentence of an error', () => {
         expect(p.jenis).toBe('draf_berubah');
         expect(p.muatUlang).toBe(true);
         expect(p.hanyaSatuSel).toBe(false);
-        expect(p.pesan).toContain('Muat ulang');
+        expect(p.pesan).toContain('Refresh');
     });
 
     it('knows a version that is no longer a draft, and a second draft', () => {
@@ -280,7 +280,7 @@ describe('sidik the sentence of an error', () => {
     });
 
     it('says a Studio token is refused, waits on 429, and marks an unseen answer as maybe stored', () => {
-        expect(jelaskanGalatAcuan(http(403, { message: 'Forbidden' })).pesan).toContain('Super Admin');
+        expect(jelaskanGalatAcuan(http(403, { message: 'Forbidden' })).pesan).toContain('Akses ditolak');
         expect(jelaskanGalatAcuan(apiErrorFromResponse(429, {}, '12')).pesan).toContain('12 detik');
         expect(jelaskanGalatAcuan(http(500, {})).mungkinTersimpan).toBe(true);
         expect(jelaskanGalatAcuan(new ApiError({ status: 0, kind: 'jaringan', message: 'x' })).mungkinTersimpan).toBe(true);

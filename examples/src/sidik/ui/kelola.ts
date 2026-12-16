@@ -28,7 +28,7 @@ import {
     teksSelKelola,
 } from '../kelola-inti';
 import { bangunBukuKelola, GAYA, gayaKolom, idLembar } from '../kelola-lembar';
-import { bolehUbahTab, cariTab, FIELD_KEMAMPUAN_BARU, perluCatatanAcuan, periksaFormKemampuanBaru, pertanyaanHapusKemampuan, TEKS_BUKA_DATA_ACUAN, TEKS_CMC_DARI_ACUAN, tabUntukLingkup } from '../kelola-spek';
+import { bolehUbahTab, cariTab, FIELD_KEMAMPUAN_BARU, periksaFormKemampuanBaru, perluCatatanAcuan, pertanyaanHapusKemampuan, tabUntukLingkup, TEKS_BUKA_DATA_ACUAN, TEKS_CMC_DARI_ACUAN } from '../kelola-spek';
 import { pesanGalat } from '../server-controller';
 import { cobaKirim, createPenampungDialog } from './aksi-akun';
 import { tanyaKonfirmasi } from './dialog-konfirmasi';
@@ -54,9 +54,8 @@ export interface IKelola extends IHalaman {
 }
 
 export const JUDUL_KELOLA = 'Kelola Data';
-export const PENGANTAR_KELOLA
-    = 'Ketik seperti di Excel; tiap perubahan langsung tersimpan. Kolom abu-abu otomatis. Baris baru: isi baris kosong di bawah. Hapus: klik kanan nomor baris, Hapus Baris yang Dipilih.';
-export const PETUNJUK_TANPA_IZIN_KELOLA = 'Akun ini tidak boleh mengubah data ini.';
+export const PENGANTAR_KELOLA = 'Ketik seperti di Excel; tersimpan otomatis.';
+export const PETUNJUK_TANPA_IZIN_KELOLA = 'Hanya lihat.';
 export const TEKS_KELOLA_GAGAL = 'Data gagal dimuat.';
 
 const JEDA_KIRIM_MS = 250;
@@ -103,7 +102,7 @@ export function createKelola(opsi: IKelolaOpsi): IKelola {
     const pulihkan = button('Pulihkan sel merah', 'sidik-tombol-garis sidik-kecil-tombol');
     pulihkan.title = 'Mengembalikan sel yang ditolak server ke nilai terakhir yang tersimpan.';
     pulihkan.hidden = true;
-    const muatUlang = button('Muat ulang', 'sidik-tombol-garis sidik-kecil-tombol');
+    const muatUlang = button('Refresh', 'sidik-tombol-garis sidik-kecil-tombol');
     muatUlang.prepend(icon(IKON.muatUlang, 16));
     const unduh = buatTombolUnduh({
         ambil: () => (bukuAda ? univer?.api.getActiveWorkbook()?.save() : undefined),
@@ -382,7 +381,7 @@ export function createKelola(opsi: IKelolaOpsi): IKelola {
         const adaAcuan = lingkup === 'kemampuan' && tahap === 'ada' && perluCatatanAcuan([...(dasar.get('kemampuan')?.values() ?? [])]);
         catatanAcuan.hidden = !adaAcuan;
         bukaDataAcuan.hidden = !adaAcuan;
-        wadahLencana.replaceChildren(tanpaIzin ? badge('Tanpa izin ubah', 'awas') : badge('Langsung tersimpan', 'lulus'));
+        wadahLencana.replaceChildren(...(tanpaIzin ? [] : [badge('Tersimpan otomatis', 'lulus')]));
         pengantar.textContent = tanpaIzin ? PETUNJUK_TANPA_IZIN_KELOLA : PENGANTAR_KELOLA;
         const teks = antrean.sibuk > 0 ? 'Menyimpan...' : teksStatus;
         status.textContent = teks;
@@ -586,7 +585,7 @@ export function createKelola(opsi: IKelolaOpsi): IKelola {
             judul: 'Lanjutkan perubahan?',
             teks,
             labelYa: 'Lanjutkan',
-            labelBatal: 'Batal',
+            labelBatal: 'Cancel',
             bahaya: true,
         });
         dialogAktif.add(dialog);
@@ -827,7 +826,7 @@ export function createKelola(opsi: IKelolaOpsi): IKelola {
                 : `Baris dihapus dari server dan hilang dari aplikasi. ${spek.kunci === 'pelanggan' ? 'Server menolak bila pelanggan masih punya alat.' : 'Data yang dihapus-lunak masih tersimpan di server.'}`,
             daftar: terpilih.slice(0, 12).map((t) => nama(t.baris)),
             labelYa: 'Hapus',
-            labelBatal: 'Batal',
+            labelBatal: 'Cancel',
             bahaya: true,
         });
         dialogAktif.add(dialog);

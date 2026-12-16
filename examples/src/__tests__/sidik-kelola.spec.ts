@@ -726,7 +726,7 @@ describe('Kelola: sheet shown after a reload', () => {
         expect(pilihLembarSasaran('alat', 'kelola-pelanggan', semua)).toBe('kelola-alat');
     });
 
-    it('keeps the sheet the user was on when nothing was asked (Muat ulang)', () => {
+    it('keeps the sheet the user was on when nothing was asked (Refresh)', () => {
         expect(pilihLembarSasaran(undefined, 'kelola-pelanggan', semua)).toBe('kelola-pelanggan');
     });
 

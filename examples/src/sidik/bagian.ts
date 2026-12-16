@@ -59,12 +59,14 @@ export interface IBagian {
     izin?: string;
     /** Role the account must hold. Absent: any role. The server gates the equipment API by role, not by a permission string. */
     peran?: string;
+    /** True: the section is kept in code but is not listed in the sidebar and cannot be opened. */
+    sembunyi?: boolean;
 }
 
 export const BAGIAN_STUDIO: readonly IBagian[] = [
     { kunci: 'beranda', label: 'Beranda', siap: true },
-    { kunci: 'lembarKerjaAlat', label: 'Lembar kerja alat', kelompok: 'LEMBAR KERJA', siap: true, peran: 'super_admin' },
-    { kunci: 'lembarHitung', label: 'Rumus & hitung', kelompok: 'LEMBAR KERJA', siap: true },
+    { kunci: 'lembarKerjaAlat', label: 'Lembar kerja alat', kelompok: 'LEMBAR KERJA', siap: true, peran: 'super_admin', sembunyi: true },
+    { kunci: 'lembarHitung', label: 'Calculation', kelompok: 'LEMBAR KERJA', siap: true },
     { kunci: 'workbookAlat', label: 'Master Excel', kelompok: 'LEMBAR KERJA', siap: true, izin: 'workbook.lihat' },
     { kunci: 'formulir', label: 'Peta foto kamera', kelompok: 'LEMBAR KERJA', siap: true, peran: 'super_admin' },
     { kunci: 'kelolaData', label: 'Kelola Data', kelompok: 'DATA LAB', siap: true },
@@ -77,12 +79,12 @@ export const BAGIAN_STUDIO: readonly IBagian[] = [
     { kunci: 'akunMenunggu', label: 'Akun menunggu', kelompok: 'AKUN', siap: true, peran: 'super_admin' },
     { kunci: 'pengajuanAkun', label: 'Pengajuan akun', kelompok: 'AKUN', siap: true, peran: 'super_admin' },
     { kunci: 'sesiSertifikat', label: 'Sesi & sertifikat', kelompok: 'LAINNYA', siap: true, peran: 'super_admin' },
-    { kunci: 'rumus', label: 'Rumus', kelompok: 'LAINNYA', siap: true, peran: 'super_admin' },
+    { kunci: 'rumus', label: 'Rumus', kelompok: 'LAINNYA', siap: true, peran: 'super_admin', sembunyi: true },
     { kunci: 'pengesahan', label: 'Pengesahan', kelompok: 'LAINNYA', siap: true },
-    { kunci: 'impor', label: 'Impor', kelompok: 'LAINNYA', siap: true, izin: 'workbook.impor' },
+    { kunci: 'impor', label: 'Import Excel', kelompok: 'LAINNYA', siap: true, izin: 'workbook.impor' },
     { kunci: 'saklarFitur', label: 'Saklar fitur', kelompok: 'LAINNYA', siap: true, peran: 'super_admin' },
     { kunci: 'ujiAlur', label: 'Uji alur', kelompok: 'LAINNYA', siap: true, peran: 'super_admin' },
-    { kunci: 'pengaturan', label: 'Pengaturan', kelompok: 'LAINNYA', siap: true },
+    { kunci: 'pengaturan', label: 'Settings', kelompok: 'LAINNYA', siap: true },
 ];
 
 export const LABEL_BELUM_DIBANGUN = 'Belum dibangun';
@@ -129,14 +131,14 @@ export function bolehBagian(bagian: IBagian, boleh: readonly string[] | null, pe
 
 /** A section the user can click: built and allowed. */
 export function bisaDibuka(bagian: IBagian, boleh: readonly string[] | null, peran?: string | null): boolean {
-    return bagian.siap && bolehBagian(bagian, boleh, peran);
+    return bagian.siap && bagian.sembunyi !== true && bolehBagian(bagian, boleh, peran);
 }
 
 /** Text for a built section the account has no permission for. */
-export const PETUNJUK_TANPA_IZIN = 'Akun ini tidak punya izin untuk bagian ini.';
+export const PETUNJUK_TANPA_IZIN = 'Bagian ini tidak tersedia.';
 
 const LABEL_PERAN: Readonly<Record<string, string>> = {
-    super_admin: 'Super Admin',
+    super_admin: 'Full',
     // The lab calls the holder of master data "Master Data", not "Admin" as the field app does.
     admin: 'Master Data',
     teknisi: 'Teknisi',
@@ -148,9 +150,9 @@ export function labelPeran(peran: string): string {
     return LABEL_PERAN[peran] ?? peran;
 }
 
-/** The opening line of the account footer: "Master Data · 1234 · STAGING". The environment shows only outside production. */
-export function barisAkun(opts: { peran: string; idPegawai?: string | null; lingkungan?: string | null }): string {
-    const bagian = [labelPeran(opts.peran)];
+/** The opening line of the account footer: "1234 · STAGING". No role is shown; the environment shows only outside production. */
+export function barisAkun(opts: { peran?: string; idPegawai?: string | null; lingkungan?: string | null }): string {
+    const bagian: string[] = [];
     if (opts.idPegawai) {
         bagian.push(opts.idPegawai);
     }

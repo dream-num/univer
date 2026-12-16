@@ -24,7 +24,7 @@ export const MIN_ALASAN_KOREKSI = 10;
 export function labelStatusSesi(status: string): { label: string; nada: NadaBadge } {
     switch (status) {
         case 'draft':
-            return { label: 'Draf', nada: 'redup' };
+            return { label: 'Draft', nada: 'redup' };
         case 'menunggu_approval':
             return { label: 'Menunggu approval', nada: 'awas' };
         case 'perlu_revisi':

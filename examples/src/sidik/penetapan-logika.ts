@@ -172,9 +172,9 @@ export function jelaskanGalatPenetapan(error: unknown): IPenjelasanPenetapan {
                 perField: {},
             };
         case 404:
-            return { pesan: 'Penetapan tidak ditemukan. Muat ulang daftar.', perField: {} };
+            return { pesan: 'Penetapan tidak ditemukan. Refresh daftar.', perField: {} };
         case 409:
-            return { pesan: `${error.message} Muat ulang daftar, lalu coba lagi.`, perField: {} };
+            return { pesan: `${error.message} Refresh daftar, lalu coba lagi.`, perField: {} };
         case 422: {
             const perField: Record<string, string> = {};
             for (const [field, daftar] of Object.entries(error.errors)) {

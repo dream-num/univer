@@ -60,8 +60,8 @@ export interface IPengesahan extends IHalaman {
 }
 
 export const JUDUL_LAYAR_PENGESAHAN = 'Pengesahan';
-export const PENGANTAR_PENGESAHAN = 'Daftar info: sisa versi lama yang belum aktif dan hasil simulasi. Simpan di layar lain langsung berlaku, tanpa persetujuan.';
-export const CATATAN_ACUAN = 'Versi lama yang berstatus diajukan bisa diaktifkan sekali ketuk atau ditolak. Simulasi hanya info dan tidak menahan.';
+export const PENGANTAR_PENGESAHAN = 'Versi lama yang belum aktif dan hasil simulasi.';
+export const CATATAN_ACUAN = 'Aktifkan atau tolak versi yang diajukan.';
 const TEKS_MEMUAT = 'Memuat dari server...';
 const MAKS_SESI_TAMPIL = 100;
 const BATAS_MUAT_MS = 30_000;
@@ -74,7 +74,7 @@ export function createPengesahan(opsi: IPengesahanOpsi): IPengesahan {
     const kepala = el('div', 'sidik-kelola-kepala');
     const status = el('span', 'sidik-data-status sidik-kecil sidik-teks2');
     status.setAttribute('role', 'status');
-    const muatUlang = button('Muat ulang', 'sidik-tombol-garis sidik-kecil-tombol');
+    const muatUlang = button('Refresh', 'sidik-tombol-garis sidik-kecil-tombol');
     muatUlang.prepend(icon(IKON.muatUlang, 16));
     kepala.append(el('div', 'sidik-judul-kecil', JUDUL_LAYAR_PENGESAHAN), status, muatUlang);
 
@@ -283,7 +283,7 @@ export function createPengesahan(opsi: IPengesahanOpsi): IPengesahan {
         const nama = (kode: string): string => `${AWALAN_FIELD_AKUI}${kode}`;
         const ok = await dialog.isian(akar, {
             judul: `Aktifkan ${butir.namaPaket} v${v.nomor}`,
-            pengantar: 'Versi ini berlaku mulai tanggal di bawah. Sertifikat yang sudah terbit tidak berubah. Sandi akun ini diminta untuk konfirmasi dan tidak disimpan.',
+            pengantar: 'Berlaku mulai tanggal di bawah. Sandi dipakai untuk konfirmasi, tidak disimpan.',
             labelKirim: 'Aktifkan versi',
             fields: [
                 { nama: 'berlaku_mulai', label: 'Berlaku mulai', jenis: 'teks', wajib: true, nilai: tanggalHariIni(), bantuan: 'TTTT-BB-HH, tidak boleh sebelum hari ini.' },
@@ -431,7 +431,7 @@ export function createPengesahan(opsi: IPengesahanOpsi): IPengesahan {
                 if (opsi.tanganiKedaluwarsa(error)) {
                     return;
                 }
-                galatPenetapan.textContent = `Penetapan gagal dimuat. ${pesanGalatAkun(error)} Tekan Muat ulang untuk mencoba lagi.`;
+                galatPenetapan.textContent = `Penetapan gagal dimuat. ${pesanGalatAkun(error)} Tekan Refresh untuk mencoba lagi.`;
                 galatPenetapan.hidden = false;
             }
         };
@@ -445,14 +445,14 @@ export function createPengesahan(opsi: IPengesahanOpsi): IPengesahan {
                 alur = hasil.alur;
                 laporan.clear();
                 if (hasil.gagal > 0) {
-                    galatAcuan.textContent = `${hasil.habisWaktu ? 'Server lambat: ' : ''}Alur ${hasil.gagal} paket Data Acuan gagal dimuat; antrean di bawah mungkin belum lengkap. Tekan Muat ulang untuk mencoba lagi.`;
+                    galatAcuan.textContent = `${hasil.habisWaktu ? 'Server lambat: ' : ''}Alur ${hasil.gagal} paket Data Acuan gagal dimuat; antrean di bawah mungkin belum lengkap. Tekan Refresh untuk mencoba lagi.`;
                     galatAcuan.hidden = false;
                 }
             } catch (error) {
                 if (opsi.tanganiKedaluwarsa(error)) {
                     return;
                 }
-                galatAcuan.textContent = `Antrean Data Acuan gagal dimuat. ${pesanGalatAkun(error)} Tekan Muat ulang untuk mencoba lagi.`;
+                galatAcuan.textContent = `Antrean Data Acuan gagal dimuat. ${pesanGalatAkun(error)} Tekan Refresh untuk mencoba lagi.`;
                 galatAcuan.hidden = false;
             }
         };

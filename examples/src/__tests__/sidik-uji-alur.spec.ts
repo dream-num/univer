@@ -110,7 +110,7 @@ describe('sidik uji alur rules', () => {
 
     it('says where a failed row stopped and why', () => {
         expect(keteranganBaris(B, 'gagal')).toBe('Berhenti di PDF. Render gagal');
-        expect(keteranganBaris({ ...B, pesan: null }, 'menunggu')).toContain('admin kedua');
+        expect(keteranganBaris({ ...B, pesan: null }, 'menunggu')).toContain('akun kedua');
         expect(keteranganBaris(B, 'belum')).toBe('');
     });
 

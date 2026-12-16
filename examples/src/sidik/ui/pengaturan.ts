@@ -21,7 +21,7 @@ import type { IBarisPengaturan } from '../pengaturan-logika';
 import type { ModeTema } from './tema';
 import type { IHalaman, StateMasuk } from './tipe';
 import { pesanGalatAkun } from '../akun-logika';
-import { barisAkun, labelPeran } from '../bagian';
+import { barisAkun } from '../bagian';
 import { badge, button, el, icon } from '../dom';
 import {
     barisLayanan,
@@ -156,8 +156,6 @@ export function createPengaturan(opsi: IPengaturanOpsi): IPengaturan {
             ['Nama', state.pengguna.nama],
             ['Email', state.pengguna.email ?? '-'],
             ['ID pegawai', state.pengguna.idPegawai ?? '-'],
-            ['Peran', labelPeran(state.izin.role)],
-            ['Izin', `${state.izin.boleh.length} izin dari server`],
         ]);
         const ganti = button('Ganti sandi', 'sidik-tombol-garis sidik-kecil-tombol');
         ganti.dataset.aksi = 'ganti-sandi';
@@ -167,7 +165,7 @@ export function createPengaturan(opsi: IPengaturanOpsi): IPengaturan {
         aksi.style.gap = '8px';
         aksi.append(ganti, keluar);
         const baru = kartu('Akun yang masuk', IKON.orang, badan, aksi);
-        baru.querySelector('.sidik-kartu-kepala')?.append(el('span', 'sidik-kecil sidik-teks2', barisAkun({ peran: state.izin.role, idPegawai: state.pengguna.idPegawai })));
+        baru.querySelector('.sidik-kartu-kepala')?.append(el('span', 'sidik-kecil sidik-teks2', barisAkun({ idPegawai: state.pengguna.idPegawai })));
         kartuAkun.replaceChildren(baru, spanduk);
     }
 
@@ -179,7 +177,7 @@ export function createPengaturan(opsi: IPengaturanOpsi): IPengaturan {
     async function gantiSandi(): Promise<void> {
         const ok = await dialog.isian(akar, {
             judul: 'Ganti sandi',
-            pengantar: 'Sandi baru minimal 10 karakter. Perangkat lain yang memakai akun ini keluar sendiri; Studio ini tetap masuk.',
+            pengantar: 'Minimal 10 karakter. Perangkat lain keluar otomatis.',
             labelKirim: 'Ganti sandi',
             fields: [
                 { nama: 'sandi_lama', label: 'Sandi sekarang', jenis: 'sandi', wajib: true },
@@ -293,7 +291,7 @@ export function createPengaturan(opsi: IPengaturanOpsi): IPengaturan {
             judul: 'Hapus logo?',
             teks: 'Logo tidak lagi tampil di sertifikat berikutnya. Sertifikat yang sudah terbit tidak berubah.',
             labelYa: 'Hapus logo',
-            labelBatal: 'Batal',
+            labelBatal: 'Cancel',
             bahaya: true,
         });
         if (!ya || disposed) {
@@ -338,8 +336,8 @@ export function createPengaturan(opsi: IPengaturanOpsi): IPengaturan {
         const nilaiAwal = nilaiAwalSettings(awal);
         const ok = await dialog.isian(akar, {
             judul: 'Ubah pengaturan sertifikat',
-            pengantar: 'Hanya isian yang berubah yang dikirim. Kosongkan isian untuk memakai bawaan server lagi. Perubahan tercatat di audit server.',
-            labelKirim: 'Simpan',
+            pengantar: 'Kosongkan isian untuk memakai bawaan server.',
+            labelKirim: 'Save',
             fields: SETTINGS_ORGANISASI.map((d) => ({
                 nama: d.kunci,
                 label: d.label,
@@ -405,7 +403,7 @@ export function createPengaturan(opsi: IPengaturanOpsi): IPengaturan {
         const ok = await dialog.isian(akar, {
             judul: 'Ubah profil organisasi',
             pengantar: 'Hanya isian yang berubah yang dikirim. Perubahan tercatat di audit server.',
-            labelKirim: 'Simpan',
+            labelKirim: 'Save',
             fields: KUNCI_ORGANISASI.map((k) => ({
                 nama: k,
                 label: LABEL_ORGANISASI[k],

@@ -122,7 +122,7 @@ describe('summary text on the stage', () => {
     });
 
     it('separates a local file with cached formulas from one without', () => {
-        expect(jelaskanHitungan(hasilImpor(10, 0, 'NO_CALCULATION'), false)).toContain('Semua rumus punya hasil tersimpan');
+        expect(jelaskanHitungan(hasilImpor(10, 0, 'NO_CALCULATION'), false)).toContain('Nilai dari Excel');
         expect(jelaskanHitungan(hasilImpor(10, 4, 'WHEN_EMPTY'), false)).toContain('4 rumus belum punya hasil tersimpan');
     });
 });

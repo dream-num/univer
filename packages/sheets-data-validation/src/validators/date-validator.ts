@@ -14,10 +14,30 @@
  * limitations under the License.
  */
 
-import type { CellValue, IDataValidationRule, IDataValidationRuleBase, ISheetDataValidationRule, Nullable, ParseOptions, Workbook } from '@univerjs/core';
+import type {
+    CellValue,
+    IDataValidationRule,
+    IDataValidationRuleBase,
+    ISheetDataValidationRule,
+    Nullable,
+    ParseOptions,
+    Workbook,
+} from '@univerjs/core';
 import type { IFormulaResult, IFormulaValidResult, IValidatorCellInfo } from '@univerjs/data-validation';
 import type { ISheetLocationBase } from '@univerjs/sheets';
-import { CellValueType, DataValidationOperator, DataValidationType, DateSystem, excelSerialToDateTimeParts, getNumfmtLocaleTag, isFormulaString, IUniverInstanceService, numfmt, Tools, UniverInstanceType } from '@univerjs/core';
+import {
+    CellValueType,
+    DataValidationOperator,
+    DataValidationType,
+    DateSystem,
+    excelSerialToDateTimeParts,
+    getNumfmtLocaleTag,
+    isFormulaString,
+    IUniverInstanceService,
+    numfmt,
+    Tools,
+    UniverInstanceType,
+} from '@univerjs/core';
 import { LexerTreeBuilder } from '@univerjs/engine-formula';
 import type { LocaleKey } from '../locale/types';
 import { DateOperatorErrorTitleMap, DateOperatorNameMap, DateOperatorTitleMap } from '../common/date-text-map';

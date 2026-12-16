@@ -15,7 +15,7 @@
  */
 
 import type { IUnitRange } from '@univerjs/core';
-import type { AstRootNode } from '../ast-node';
+import type { AstRootNode } from '../ast-node/ast-root-node';
 import type { BaseAstNode } from '../ast-node/base-ast-node';
 import type { FormulaDependencyTree } from './dependency-tree';
 import { FunctionNode } from '../ast-node/function-node';

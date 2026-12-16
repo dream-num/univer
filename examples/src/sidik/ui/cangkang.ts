@@ -244,7 +244,7 @@ export function createCangkang(opsi: ICangkangOpsi): ICangkang {
             return { teks: 'Memeriksa server…', ok: 'belum' };
         }
         if (status.tahap === 'gagal') {
-            return { teks: 'Tidak tersambung', ok: 'tidak' };
+            return { teks: 'Offline', ok: 'tidak' };
         }
         return status.kesehatan.status === 'ok'
             ? { teks: 'Tersambung', ok: 'ya' }

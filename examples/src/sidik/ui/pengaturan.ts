@@ -164,7 +164,7 @@ export function createPengaturan(opsi: IPengaturanOpsi): IPengaturan {
         aksi.style.display = 'flex';
         aksi.style.gap = '8px';
         aksi.append(ganti, keluar);
-        const baru = kartu('Akun yang masuk', IKON.orang, badan, aksi);
+        const baru = kartu('Signed in', IKON.orang, badan, aksi);
         baru.querySelector('.sidik-kartu-kepala')?.append(el('span', 'sidik-kecil sidik-teks2', barisAkun({ idPegawai: state.pengguna.idPegawai })));
         kartuAkun.replaceChildren(baru, spanduk);
     }

@@ -81,7 +81,13 @@ import { generateAstNode } from '../utils/generate-ast-node';
 import { getAbsoluteRefTypeWitString } from '../utils/reference';
 import { FormulaDependencyTree, FormulaDependencyTreeType, FormulaDependencyTreeVirtual } from './dependency-tree';
 import { ReferenceContext } from './reference-context';
-import { createReferencePlan, initialReferenceKey, isAbsoluteIndirect, positionIndex, rememberPosition } from './reference-reuse';
+import {
+    createReferencePlan,
+    initialReferenceKey,
+    isAbsoluteIndirect,
+    positionIndex,
+    rememberPosition,
+} from './reference-reuse';
 
 export function generateRandomDependencyTreeId(dependencyManagerService: IDependencyManagerService): number {
     const idNum = dependencyManagerService.getLastTreeId() || 0;

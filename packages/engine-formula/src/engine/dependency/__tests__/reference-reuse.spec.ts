@@ -22,7 +22,10 @@ import { Indirect } from '../../../functions/lookup/indirect';
 import { Match } from '../../../functions/lookup/match';
 import { Row } from '../../../functions/lookup/row';
 import { Mod } from '../../../functions/math/mod';
-import { createIndexedFormulaTestBed, getWorkbookData } from '../../../services/__tests__/create-indexed-formula-test-bed';
+import {
+    createIndexedFormulaTestBed,
+    getWorkbookData,
+} from '../../../services/__tests__/create-indexed-formula-test-bed';
 import { ICalculateFormulaService } from '../../../services/calculate-formula.service';
 import { IFormulaCurrentConfigService } from '../../../services/current-data.service';
 import { IDefinedNamesService } from '../../../services/defined-names.service';

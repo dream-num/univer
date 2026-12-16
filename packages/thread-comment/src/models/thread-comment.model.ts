@@ -29,6 +29,7 @@ import {
 } from '@univerjs/core';
 import { Subject } from 'rxjs';
 import type { IUpdateCommentPayload, IUpdateCommentRefPayload } from '../commands/mutations/comment.mutation';
+import type { IThreadCommentReactionTarget } from '../types/comment-reaction';
 import type { IBaseComment, IThreadComment } from '../types/interfaces/i-thread-comment';
 import { IThreadCommentDataSourceService } from '../services/tc-datasource.service';
 import { deserializeThreadCommentAnchor, ThreadCommentAnchorKind } from '../types/comment-anchor';

@@ -88,7 +88,7 @@ describe('DocThreadCommentPanel', () => {
         univer = undefined;
     });
 
-    it('shows attached comments when the revision panel plugin is absent', () => {
+    it('keeps detached discussions after anchored ones without duplicating ranges when the revision plugin is absent', () => {
         const data = createDocData(['visible-thread', 'visible-thread', 'resolved-thread']);
         data.body!.customDecorations!.push({ id: 'detached-thread', type: CustomDecorationType.DELETED, startIndex: 7, endIndex: 7 });
         data.body!.revisions = {
@@ -97,7 +97,7 @@ describe('DocThreadCommentPanel', () => {
         const testBed = createDocCommentTestBed(data);
         univer = testBed.univer;
         testBed.threadCommentModel.addComment(DOC_ID, DEFAULT_DOC_SUBUNIT_ID, createThread('visible-thread', 'Visible document feedback'));
-        testBed.threadCommentModel.addComment(DOC_ID, DEFAULT_DOC_SUBUNIT_ID, createThread('resolved-thread', 'Resolved document feedback', true));
+        testBed.threadCommentModel.addComment(DOC_ID, DEFAULT_DOC_SUBUNIT_ID, { ...createThread('resolved-thread', 'Resolved document feedback'), resolved: true });
         testBed.threadCommentModel.addComment(DOC_ID, DEFAULT_DOC_SUBUNIT_ID, createThread('detached-thread', 'Detached feedback'));
 
         const rendered = renderPanel(testBed.injector);
@@ -106,10 +106,181 @@ describe('DocThreadCommentPanel', () => {
 
         expect(container.textContent).toContain('Visible document feedback');
         expect(container.textContent).toContain('Resolved document feedback');
-        expect(container.textContent).not.toContain('Detached feedback');
+        expect(container.textContent).toContain('Detached feedback');
+        expect(container.textContent).toContain('Original text unavailable');
+        expect(container.textContent).not.toContain('Range detached-thread');
+        expect(container.textContent!.indexOf('Visible document feedback')).toBeLessThan(container.textContent!.indexOf('Detached feedback'));
         expect(container.textContent?.match(/Visible document feedback/g)).toHaveLength(1);
         expect(container.querySelector('[id$="-visible-thread"]')).toBeTruthy();
         expect(container.querySelector('[data-review-card]')).toBeNull();
+
+        const localeService = testBed.get(LocaleService);
+        localeService.load({ [LocaleType.ZH_CN]: { ...threadCommentZhCN, ...docsThreadCommentZhCN } });
+        act(() => localeService.setLocale(LocaleType.ZH_CN));
+        expect(container.textContent).toContain('原文已不可用');
+        expect(container.textContent).not.toContain('Original text unavailable');
+        expect(container.textContent).toContain('Range visible-thread');
+    });
+
+    it.each(['header', 'footer'])('orders %s discussions by offset before detached discussions', (segmentId) => {
+        const data = createDocData(['body']);
+        const body = createDocData(['later', 'earlier']).body!;
+        body.customDecorations![0].startIndex = 6;
+        body.customDecorations![0].endIndex = 9;
+        if (segmentId === 'header') {
+            data.headers = { header: { headerId: segmentId, body } };
+        } else {
+            data.footers = { footer: { footerId: segmentId, body } };
+        }
+        const testBed = createDocCommentTestBed(data);
+        univer = testBed.univer;
+        for (const id of ['detached', 'later', 'earlier', 'body']) {
+            testBed.threadCommentModel.addComment(DOC_ID, DEFAULT_DOC_SUBUNIT_ID, {
+                ...createThread(id, `Feedback ${id}`),
+                segmentId: id === 'later' || id === 'earlier' ? segmentId : '',
+            });
+        }
+
+        const rendered = renderPanel(testBed.injector);
+        root = rendered.root;
+        container = rendered.container;
+        const threads = container.querySelectorAll<HTMLElement>('[data-comment-thread-id]');
+        expect(Array.from(threads, (thread) => thread.dataset.commentThreadId)).toEqual(['body', 'earlier', 'later', 'detached']);
+        expect(body.customDecorations?.map((range) => range.id)).toEqual(['later', 'earlier']);
+    });
+
+    it('follows a quote cut from the header into the body through save and reopen', () => {
+        const data = createDocData(['body']);
+        data.headers = { header: { headerId: 'header', body: createDocData(['moved']).body! } };
+        const testBed = createDocCommentTestBed(data);
+        univer = testBed.univer;
+        const { doc, threadCommentModel } = testBed;
+        for (const id of ['detached', 'body', 'moved']) {
+            threadCommentModel.addComment(DOC_ID, DEFAULT_DOC_SUBUNIT_ID, {
+                ...createThread(id, `Feedback ${id}`),
+                segmentId: id === 'moved' ? 'header' : '',
+            });
+        }
+
+        const rendered = renderPanel(testBed.injector);
+        root = rendered.root;
+        container = rendered.container;
+        const cut = doc.getSelfOrHeaderFooterModel('header')!.sliceBody(0, 5, SliceBodyType.cut)!;
+        const json = JSONX.getInstance();
+        act(() => {
+            doc.apply(json.editOp([{ t: TextXActionType.DELETE, len: 5 }], getRichTextEditPath(doc, 'header')));
+        });
+        expect(container.textContent).not.toContain('Range moved');
+        act(() => {
+            doc.apply(json.editOp([{ t: TextXActionType.INSERT, len: 5, body: cut }], getRichTextEditPath(doc)));
+        });
+
+        function checkQuotes(panel: HTMLElement) {
+            const threads = panel.querySelectorAll<HTMLElement>('[data-comment-thread-id]');
+            expect(Array.from(threads, (thread) => thread.dataset.commentThreadId)).toEqual(['moved', 'body', 'detached']);
+            expect(threads[0].textContent).toContain('Range moved');
+            expect(threads[1].textContent).toContain('Range body');
+            expect(threads[2].textContent).toContain('Original text unavailable');
+        }
+
+        checkQuotes(container);
+        const saved = {
+            snapshot: doc.getSnapshot(),
+            comments: threadCommentModel.getUnit(DOC_ID).map((thread) => thread.root),
+        };
+        const serialized = JSON.stringify(saved);
+        act(() => rendered.root.unmount());
+        container.remove();
+        univer.dispose();
+
+        const { snapshot, comments }: typeof saved = JSON.parse(serialized);
+        const reopened = createDocCommentTestBed(snapshot);
+        univer = reopened.univer;
+        for (const comment of comments) {
+            reopened.threadCommentModel.addComment(DOC_ID, DEFAULT_DOC_SUBUNIT_ID, comment);
+        }
+        const panel = renderPanel(reopened.injector);
+        root = panel.root;
+        container = panel.container;
+        checkQuotes(container);
+    });
+
+    it('finds a body quote moved to a footer without other comments', () => {
+        const data = createDocData([]);
+        data.footers = { footer: { footerId: 'footer', body: createDocData(['moved']).body! } };
+        const testBed = createDocCommentTestBed(data);
+        univer = testBed.univer;
+        testBed.threadCommentModel.addComment(DOC_ID, DEFAULT_DOC_SUBUNIT_ID, createThread('moved', 'Moved feedback'));
+        const rendered = renderPanel(testBed.injector);
+        root = rendered.root;
+        container = rendered.container;
+        expect(container.textContent).toContain('Range moved');
+        expect(container.textContent).not.toContain('Original text unavailable');
+    });
+
+    it('renders a retained thread without any ranges until the thread itself is deleted', () => {
+        const testBed = createDocCommentTestBed();
+        univer = testBed.univer;
+        const model = testBed.threadCommentModel;
+        model.addComment(DOC_ID, DEFAULT_DOC_SUBUNIT_ID, createThread('retained', 'Check this figure'));
+        const rendered = renderPanel(testBed.injector);
+        root = rendered.root;
+        container = rendered.container;
+        expect(container.textContent).toContain('Check this figure');
+        expect(container.textContent).toContain('Original text unavailable');
+
+        const { doc } = testBed;
+        act(() => doc.reset(createDocData(['retained'])));
+        expect(container.textContent).not.toContain('Original text unavailable');
+        expect(container.textContent).toContain('Range retained');
+        act(() => doc.reset(createDocData([])));
+        expect(container.textContent).toContain('Original text unavailable');
+        expect(container.textContent?.match(/Check this figure/g)).toHaveLength(1);
+
+        act(() => {
+            model.deleteThread(DOC_ID, DEFAULT_DOC_SUBUNIT_ID, 'retained');
+        });
+        expect(container.textContent).not.toContain('Check this figure');
+    });
+
+    it.each(['header', 'footer'])('tracks the %s quote through deletion and undo', (segmentId) => {
+        const data = createDocData([]);
+        data.headers = { header: { headerId: 'header', body: createDocData(['header']).body! } };
+        data.footers = { footer: { footerId: 'footer', body: createDocData(['footer']).body! } };
+        const testBed = createDocCommentTestBed(data);
+        univer = testBed.univer;
+        const { doc, threadCommentModel } = testBed;
+        for (const id of ['header', 'footer']) {
+            threadCommentModel.addComment(DOC_ID, DEFAULT_DOC_SUBUNIT_ID, {
+                ...createThread(id, `Check the ${id}`),
+                segmentId: id,
+            });
+        }
+
+        const rendered = renderPanel(testBed.injector);
+        root = rendered.root;
+        container = rendered.container;
+        expect(container.textContent).toContain('Range header');
+        expect(container.textContent).toContain('Range footer');
+        expect(container.textContent).not.toContain('Original text unavailable');
+
+        const edit = JSONX.getInstance().editOp([
+            { t: TextXActionType.DELETE, len: 5 },
+        ], getRichTextEditPath(doc, segmentId));
+        const undo = JSONX.invertWithDoc(edit, doc.getSnapshot());
+        act(() => {
+            doc.apply(edit);
+        });
+        expect(container.textContent).toContain(`Check the ${segmentId}`);
+        expect(container.textContent).not.toContain(`Range ${segmentId}`);
+        expect(container.textContent).toContain(segmentId === 'header' ? 'Range footer' : 'Range header');
+        expect(container.textContent).toContain('Original text unavailable');
+
+        act(() => {
+            doc.apply(undo);
+        });
+        expect(container.textContent).toContain(`Range ${segmentId}`);
+        expect(container.textContent).not.toContain('Original text unavailable');
     });
 
     it('uses the drawing subunit while a drawing comment draft is active', () => {

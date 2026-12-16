@@ -693,6 +693,30 @@ function findReviewComment(document: DocumentDataModel, id: string): IDocumentWo
     }
 }
 
+/**
+ * Called after the comment-only mutation check. New threads are registered after their decoration,
+ * but an existing discussion must not be reattached to a different range.
+ */
+export function matchesSavedDocumentCommentRanges(document: DocumentDataModel, actions: JSONXActions): boolean {
+    if (!actions) return false;
+    const segmentId = typeof actions[1] === 'string' ? actions[1] : '';
+    const edits = getDocumentReviewTextEdit(actions, getRichTextEditPath(document, segmentId));
+    if (!edits) return false;
+    let offset = 0;
+    for (const edit of edits) {
+        for (const mark of edit.body?.customDecorations ?? []) {
+            if (mark.type !== CustomDecorationType.COMMENT) continue;
+            const root = findReviewComment(document, mark.id);
+            if (root && (root.parentId || (root.segmentId ?? '') !== segmentId ||
+                root.startOffset !== offset + mark.startIndex || root.endOffset !== offset + mark.endIndex + 1)) {
+                return false;
+            }
+        }
+        offset += edit.len;
+    }
+    return true;
+}
+
 /** A discussion anchor may decorate only its saved range and cannot change document content. */
 export function isDocumentCommentAnchorAddition(document: DocumentDataModel, segmentId: string, actions: JSONXActions): boolean {
     const edits = getDocumentReviewTextEdit(actions, getRichTextEditPath(document, segmentId));

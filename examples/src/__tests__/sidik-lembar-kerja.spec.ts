@@ -21,6 +21,7 @@ import { createStudioClient } from '../sidik/api/client';
 import { ApiError } from '../sidik/api/galat';
 import { createTokenStore } from '../sidik/api/sesi';
 import { cariBagian } from '../sidik/bagian';
+import { buatPengetukGanda, JARAK_GESER_TEKS_PX } from '../sidik/ketuk-ganda-teks';
 import {
     aturPengulangan,
     hapusTitik,
@@ -406,5 +407,68 @@ describe('Studio lembar kerja alat: real pH Meter answer of the API', () => {
         expect(d.perubahan).toEqual({ field: { 'equipment.range_resolusi': { satuan: '' } } });
         const l = terapkan(d.asli, d.perubahan, d.bisa_diubah);
         expect(l.bagian[0]?.field.find((x) => x.id === 'equipment.range_resolusi')?.satuan).toBeNull();
+    });
+});
+
+describe('Studio lembar kerja alat: double tap to edit, a drag never edits', () => {
+    const p = (x: number, y: number, t: number) => ({ x, y, t });
+
+    it('a single tap only highlights', () => {
+        const k = buatPengetukGanda();
+        k.turun(p(5, 5, 0));
+        expect(k.naik(p(5, 5, 40))).toBe('sorot');
+    });
+
+    it('two taps on the same text within 300 ms open the edit, a third starts over', () => {
+        const k = buatPengetukGanda();
+        k.turun(p(5, 5, 0));
+        expect(k.naik(p(5, 5, 40))).toBe('sorot');
+        k.turun(p(6, 5, 150));
+        expect(k.naik(p(6, 5, 190))).toBe('edit');
+        k.turun(p(6, 5, 250));
+        expect(k.naik(p(6, 5, 290))).toBe('sorot');
+    });
+
+    it('two slow taps (over 300 ms apart) do not edit', () => {
+        const k = buatPengetukGanda();
+        k.turun(p(5, 5, 0));
+        k.naik(p(5, 5, 40));
+        k.turun(p(5, 5, 500));
+        expect(k.naik(p(5, 5, 540))).toBe('sorot');
+    });
+
+    it('a drag or scroll never edits, and it cancels a first tap', () => {
+        const k = buatPengetukGanda();
+        k.turun(p(5, 5, 0));
+        k.geser(p(5, 5 + JARAK_GESER_TEKS_PX + 1, 30));
+        expect(k.naik(p(5, 40, 60))).toBe('geser');
+        // The tap before the drag does not pair with the tap after it.
+        const j = buatPengetukGanda();
+        j.turun(p(5, 5, 0));
+        j.naik(p(5, 5, 30));
+        j.turun(p(5, 5, 100));
+        j.geser(p(5, 60, 120));
+        expect(j.naik(p(5, 60, 140))).toBe('geser');
+        j.turun(p(5, 5, 200));
+        expect(j.naik(p(5, 5, 230))).toBe('sorot');
+    });
+
+    it('a gesture the browser took (scroll, second finger) is forgotten', () => {
+        const k = buatPengetukGanda();
+        k.turun(p(5, 5, 0));
+        k.naik(p(5, 5, 30));
+        k.turun(p(5, 5, 100));
+        k.batal();
+        expect(k.naik(p(5, 5, 130))).toBe('geser');
+        k.turun(p(5, 5, 150));
+        expect(k.naik(p(5, 5, 180))).toBe('sorot');
+    });
+
+    it('two taps that land far apart are not a double tap', () => {
+        const k = buatPengetukGanda();
+        k.turun(p(5, 5, 0));
+        k.naik(p(5, 5, 30));
+        k.turun(p(80, 5, 100));
+        expect(k.naik(p(80, 5, 130))).toBe('sorot');
     });
 });

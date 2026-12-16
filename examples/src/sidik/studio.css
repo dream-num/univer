@@ -2861,16 +2861,47 @@ button.sidik-baris:disabled {
 }
 
 /* Editor lembar penuh (Sesi & sertifikat): isian yang berubah disorot. */
-.sidik-payload-isi { display: grid; gap: 12px; margin-top: 12px; }
-.sidik-payload-skalar { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 8px 16px; }
-.sidik-payload-baris { display: grid; gap: 4px; }
-.sidik-payload input.sidik-sel-berubah, .sidik-payload select.sidik-sel-berubah { background: #fff4d6; border-color: #d99a00; }
-.sidik-payload table input { min-width: 84px; }
+.sidik-payload-isi {
+    display: grid;
+    gap: 12px;
+    margin-top: 12px;
+}
+.sidik-payload-skalar {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+    gap: 8px 16px;
+}
+.sidik-payload-baris {
+    display: grid;
+    gap: 4px;
+}
+.sidik-payload input.sidik-sel-berubah,
+.sidik-payload select.sidik-sel-berubah {
+    background: #fff4d6;
+    border-color: #d99a00;
+}
+.sidik-payload table input {
+    min-width: 84px;
+}
 
-.sidik-beranda-angka-baris { display: flex; gap: 24px; }
-.sidik-beranda-batang { display: flex; height: 10px; margin-top: 12px; border-radius: 5px; overflow: hidden; background: rgba(128, 128, 128, 0.2); }
-.sidik-beranda-batang-selesai { background: #34c759; }
-.sidik-beranda-batang-menunggu { background: #ff9500; }
+.sidik-beranda-angka-baris {
+    display: flex;
+    gap: 24px;
+}
+.sidik-beranda-batang {
+    display: flex;
+    height: 10px;
+    margin-top: 12px;
+    border-radius: 5px;
+    overflow: hidden;
+    background: rgba(128, 128, 128, 0.2);
+}
+.sidik-beranda-batang-selesai {
+    background: #34c759;
+}
+.sidik-beranda-batang-menunggu {
+    background: #ff9500;
+}
 
 /* ---------- Lembar kerja alat (worksheet as the lab app shows it, edited in place) ---------- */
 
@@ -3118,6 +3149,16 @@ button.sidik-baris:disabled {
     margin: -1px -4px;
     border-radius: 3px;
     cursor: text;
+}
+
+.sidik-lk-teks[role='button'] {
+    -webkit-user-select: none;
+    user-select: none;
+}
+
+.sidik-lk-sorot {
+    background: var(--info-tipis);
+    outline: 1px solid var(--info);
 }
 
 .sidik-lk-teks[role='button']:hover {

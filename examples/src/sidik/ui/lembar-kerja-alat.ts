@@ -21,6 +21,7 @@ import type { IHalaman } from './tipe';
 import { pesanGalatAkun } from '../akun-logika';
 import { isApiError } from '../api/galat';
 import { badge, button, el, formatTanggal, icon } from '../dom';
+import { buatPengetukGanda } from '../ketuk-ganda-teks';
 import {
     aturPengulangan,
     hapusTitik,
@@ -78,7 +79,7 @@ export function createLembarKerjaAlat(opsi: ILembarKerjaAlatOpsi): ILembarKerjaA
     const bar = el('header', 'sidik-lk-bar');
     const barJudul = el('div', 'sidik-lk-bar-judul');
     const namaAlat = el('h2', 'sidik-lk-nama');
-    const subAlat = el('p', 'sidik-kecil sidik-teks2', 'Tampilan sama dengan lembar kerja di HP teknisi. Klik tulisan untuk mengubah.');
+    const subAlat = el('p', 'sidik-kecil sidik-teks2', 'Tampilan sama dengan lembar kerja di HP teknisi. Ketuk dua kali tulisan untuk mengubah.');
     barJudul.append(namaAlat, subAlat);
     const lencanaUbah = el('span', 'sidik-lk-lencana');
     lencanaUbah.setAttribute('aria-live', 'polite');
@@ -146,7 +147,7 @@ export function createLembarKerjaAlat(opsi: ILembarKerjaAlatOpsi): ILembarKerjaA
             teksEl.tabIndex = 0;
             teksEl.setAttribute('role', 'button');
             teksEl.setAttribute('aria-label', `Ubah ${label}`);
-            teksEl.title = 'Klik untuk mengubah';
+            teksEl.title = 'Ketuk dua kali untuk mengubah';
         }
         bungkus.append(teksEl);
         const kalimat = galat.perTarget[kunci];
@@ -202,7 +203,31 @@ export function createLembarKerjaAlat(opsi: ILembarKerjaAlatOpsi): ILembarKerjaA
             input.focus();
             input.select();
         }
-        teksEl.addEventListener('click', mulai);
+        // A tap only highlights; two taps on the same text edit it; a drag or scroll never does (see ketuk-ganda-teks.ts).
+        if (boleh) {
+            const ketuk = buatPengetukGanda();
+            const titik = (e: PointerEvent) => ({ x: e.clientX, y: e.clientY, t: e.timeStamp });
+            teksEl.addEventListener('pointerdown', (e) => {
+                if (e.isPrimary) {
+                    ketuk.turun(titik(e));
+                } else {
+                    ketuk.batal();
+                }
+            });
+            teksEl.addEventListener('pointermove', (e) => ketuk.geser(titik(e)));
+            teksEl.addEventListener('pointercancel', () => ketuk.batal());
+            teksEl.addEventListener('pointerup', (e) => {
+                const hasil = ketuk.naik(titik(e));
+                if (hasil === 'edit') {
+                    mulai();
+                } else if (hasil === 'sorot') {
+                    for (const lama of document.querySelectorAll('.sidik-lk-sorot')) {
+                        lama.classList.remove('sidik-lk-sorot');
+                    }
+                    teksEl.classList.add('sidik-lk-sorot');
+                }
+            });
+        }
         teksEl.addEventListener('keydown', (event) => {
             if (event.key === 'Enter' || event.key === ' ') {
                 event.preventDefault();

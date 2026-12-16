@@ -4991,6 +4991,272 @@ describe('worker document layout session', () => {
         }
     });
 
+    it('bounds initial paginated cursors to appliedPageCount across unapplied packets and layout placeholders', () => {
+        mockWorkerCanvas();
+        const insertAt = (model: DocumentDataModel, index: number, ch: string) => {
+            const textX = new TextX();
+            if (index > 0) {
+                textX.push({ t: TextXActionType.RETAIN, len: index });
+            }
+            textX.push({ t: TextXActionType.INSERT, len: ch.length, body: { dataStream: ch } });
+            model.apply(JSONX.getInstance().editOp(textX.serialize(), ['body']));
+        };
+
+        const unapplied = createExplicitPagesSession(96);
+        const placeholder = createExplicitPagesSession(96);
+        const unappliedMainModel = new DocumentDataModel(structuredClone(unapplied.dataModel.getSnapshot()));
+        const unappliedMain = DocumentSkeleton.create(
+            new DocumentViewModel(unappliedMainModel),
+            unapplied.injector.get(LocaleService)
+        );
+        const placeholderMainModel = new DocumentDataModel(structuredClone(placeholder.dataModel.getSnapshot()));
+        const placeholderMain = DocumentSkeleton.create(
+            new DocumentViewModel(placeholderMainModel),
+            placeholder.injector.get(LocaleService)
+        );
+        const expectedModels: DocumentDataModel[] = [];
+        const expectedSkeletons: DocumentSkeleton[] = [];
+        const limits = { maxMaterializedPages: 4, maxPlaceholderPages: 64 };
+
+        try {
+            // Invalid appliedPageCount throws RangeError without mutating session state.
+            for (const invalid of [-1, Number.NaN, 1.5, Number.POSITIVE_INFINITY]) {
+                expect(() => unapplied.session.start({ reason: 'initial', appliedPageCount: invalid })).toThrow(RangeError);
+            }
+            expect(unapplied.session.getProgress()).toBeNull();
+
+            // Case 1: Worker delivers pages 0..63 for Edit 1, Main never applies them (e.g. cancelled before rAF).
+            const p80 = unapplied.dataModel.getBody()!.dataStream.indexOf('Page 80');
+            insertAt(unapplied.dataModel, p80, 'A');
+            insertAt(unappliedMainModel, p80, 'A');
+            unapplied.session.resetDataModel(unapplied.dataModel);
+            unappliedMain.getViewModel().reset(unappliedMainModel);
+            unappliedMain.beginExternalLayout({ reason: 'edit' });
+
+            const gen1 = unapplied.session.start({
+                reason: 'edit',
+                anchor: p80,
+                priorityAnchor: p80,
+                invalidation: { oldStart: p80, oldEnd: p80, newEnd: p80 + 1 },
+                appliedPageCount: unappliedMain.getAppliedPaginatedPageCount(),
+            });
+            const viewport = { startPageIndex: 76, endPageIndex: 80 };
+            let droppedPacket = unapplied.session.step(gen1, Number.POSITIVE_INFINITY, 16, viewport, limits);
+            for (let i = 0; i < 400 && droppedPacket.publication == null; i++) {
+                droppedPacket = unapplied.session.step(gen1, Number.POSITIVE_INFINITY, 16, viewport, limits);
+            }
+            expect(droppedPacket.progress.publishedPageCount).toBe(64);
+            // Main dropped the packet before rAF so it still has 0 contiguous applied pages.
+            expect(unappliedMain.getAppliedPaginatedPageCount()).toBe(0);
+
+            const p70 = unapplied.dataModel.getBody()!.dataStream.indexOf('Page 70');
+            insertAt(unapplied.dataModel, p70, 'B');
+            insertAt(unappliedMainModel, p70, 'B');
+            unapplied.session.resetDataModel(unapplied.dataModel);
+            unappliedMain.getViewModel().reset(unappliedMainModel);
+            unappliedMain.beginExternalLayout({ reason: 'edit' });
+
+            const gen2 = unapplied.session.start({
+                reason: 'edit',
+                anchor: p70,
+                priorityAnchor: p70,
+                invalidation: { oldStart: p70, oldEnd: p70, newEnd: p70 + 1 },
+                appliedPageCount: unappliedMain.getAppliedPaginatedPageCount(),
+            });
+            expect(unapplied.session.getProgress()?.publishedPageCount).toBe(0);
+
+            const deliveredOnGen2: number[] = [];
+            let current = unapplied.session.step(gen2, Number.POSITIVE_INFINITY, 16, { startPageIndex: 68, endPageIndex: 72 }, limits);
+            for (let i = 0; i < 400; i++) {
+                if (current.publication?.kind === 'page') {
+                    deliveredOnGen2.push(...current.publication.pages.map(({ pageIndex }) => pageIndex));
+                    expect(() =>
+                        unappliedMain.applyLayoutPublication(
+                            structuredClone(current.publication!),
+                            current.progress,
+                            { startPageIndex: 68, endPageIndex: 72 }
+                        )
+                    ).not.toThrow();
+                }
+                if (current.progress.complete) {
+                    break;
+                }
+                current = unapplied.session.step(gen2, Number.POSITIVE_INFINITY, 16, { startPageIndex: 68, endPageIndex: 72 }, limits);
+            }
+            expect(current.progress.complete).toBe(true);
+            expect(deliveredOnGen2[0]).toBe(0);
+            expect(unappliedMain.getAppliedPaginatedPageCount()).toBe(96);
+
+            const expectedModel = new DocumentDataModel(structuredClone(unappliedMainModel.getSnapshot()));
+            const expectedSkeleton = DocumentSkeleton.create(
+                new DocumentViewModel(expectedModel),
+                unapplied.injector.get(LocaleService)
+            );
+            expectedModels.push(expectedModel);
+            expectedSkeletons.push(expectedSkeleton);
+            expectedSkeleton.calculate();
+            expect(unappliedMain.getSkeletonData()!.pages.map(({ st, ed, pageNumber }) => ({ st, ed, pageNumber }))).toEqual(
+                expectedSkeleton.getSkeletonData()!.pages.map(({ st, ed, pageNumber }) => ({ st, ed, pageNumber }))
+            );
+
+            // Case 2: Main has v0 (96 pages), Edit 1 publishes page 50 and marks 51..95 as isLayoutPlaceholder.
+            // getAppliedPaginatedPageCount counts materialized + materialization placeholders (0..50 = 51) and stops at layout placeholders.
+            const v0Viewport = { startPageIndex: 48, endPageIndex: 52 };
+            placeholderMain.beginExternalLayout({ reason: 'initial' });
+            const v0Gen = placeholder.session.start({ reason: 'initial', layoutVersion: 'v0' });
+            let v0Step = placeholder.session.step(v0Gen, Number.POSITIVE_INFINITY, Number.POSITIVE_INFINITY, v0Viewport, limits);
+            for (let i = 0; i < 60; i++) {
+                if (v0Step.publication != null) {
+                    placeholderMain.applyLayoutPublication(structuredClone(v0Step.publication), v0Step.progress, v0Viewport);
+                }
+                if (v0Step.progress.complete) {
+                    break;
+                }
+                v0Step = placeholder.session.publishBacklog(v0Gen, v0Viewport, limits);
+            }
+            expect(placeholderMain.getSkeletonData()!.pages[0]?.isMaterializationPlaceholder).toBe(true);
+            expect(placeholderMain.getAppliedPaginatedPageCount()).toBe(96);
+
+            const p50 = placeholder.dataModel.getBody()!.dataStream.indexOf('Page 50');
+            insertAt(placeholder.dataModel, p50, 'C');
+            insertAt(placeholderMainModel, p50, 'C');
+            placeholder.session.resetDataModel(placeholder.dataModel);
+            placeholderMain.getViewModel().reset(placeholderMainModel);
+            placeholderMain.beginExternalLayout({ reason: 'edit' });
+            const e1Gen = placeholder.session.start({
+                reason: 'edit',
+                anchor: p50,
+                priorityAnchor: p50,
+                invalidation: { oldStart: p50, oldEnd: p50, newEnd: p50 + 1 },
+                acknowledgedLayoutVersion: 'v0',
+                appliedLayoutVersion: 'v0',
+                appliedPageCount: placeholderMain.getAppliedPaginatedPageCount(),
+                layoutVersion: 'v1',
+            });
+            let e1Step = placeholder.session.step(e1Gen, Number.POSITIVE_INFINITY, 16, v0Viewport);
+            for (let i = 0; i < 200 && !e1Step.progress.didPublishAnchor; i++) {
+                e1Step = placeholder.session.step(e1Gen, Number.POSITIVE_INFINITY, 16, v0Viewport);
+            }
+            expect(e1Step.progress.didPublishAnchor).toBe(true);
+            expect(e1Step.progress.complete).toBe(false);
+            placeholderMain.applyLayoutPublication(structuredClone(e1Step.publication!), e1Step.progress, v0Viewport);
+            expect(placeholderMain.getSkeletonData()!.pages[51]?.isLayoutPlaceholder).toBe(true);
+            expect(placeholderMain.getAppliedPaginatedPageCount()).toBe(51);
+
+            // Worker advances & drops another batch (51..66), then Edit 2 overflows page 80 with appliedPageCount: 51.
+            placeholder.session.step(e1Gen, Number.POSITIVE_INFINITY, 16, v0Viewport, { maxMaterializedPages: 4, maxPlaceholderPages: 16 });
+            const p80Two = placeholder.dataModel.getBody()!.dataStream.indexOf('Page 80');
+            const overflowText = 'Overflow line on page eighty.\r'.repeat(12);
+            insertAt(placeholder.dataModel, p80Two, overflowText);
+            insertAt(placeholderMainModel, p80Two, overflowText);
+            placeholder.session.resetDataModel(placeholder.dataModel);
+            placeholderMain.getViewModel().reset(placeholderMainModel);
+            placeholderMain.beginExternalLayout({ reason: 'edit' });
+            const e2Gen = placeholder.session.start({
+                reason: 'edit',
+                anchor: p80Two,
+                priorityAnchor: p80Two,
+                invalidation: { oldStart: p80Two, oldEnd: p80Two, newEnd: p80Two + overflowText.length },
+                acknowledgedLayoutVersion: 'v0',
+                appliedLayoutVersion: 'v0',
+                appliedPageCount: placeholderMain.getAppliedPaginatedPageCount(),
+                layoutVersion: 'v2',
+            });
+            expect(placeholder.session.getProgress()?.publishedPageCount).toBe(51);
+
+            let e2First = placeholder.session.step(e2Gen, Number.POSITIVE_INFINITY, 1, viewport, limits);
+            for (let i = 0; i < 400 && e2First.publication == null; i++) {
+                e2First = placeholder.session.step(e2Gen, Number.POSITIVE_INFINITY, 1, viewport, limits);
+            }
+            expect(e2First.progress.complete).toBe(false);
+            expect(e2First.publication?.kind).toBe('page');
+            if (e2First.publication?.kind === 'page') {
+                const firstCovered = Math.min(
+                    e2First.publication.pages[0]?.pageIndex ?? Number.POSITIVE_INFINITY,
+                    e2First.publication.reusedPages?.[0]?.start ?? Number.POSITIVE_INFINITY
+                );
+                expect(firstCovered).toBe(51);
+            }
+            placeholderMain.applyLayoutPublication(structuredClone(e2First.publication!), e2First.progress, viewport);
+            expect(placeholderMain.getAppliedPaginatedPageCount()).toBeGreaterThan(51);
+
+            let e2Drain = e2First;
+            for (let i = 0; i < 400 && !e2Drain.progress.complete; i++) {
+                e2Drain = placeholder.session.step(e2Gen, Number.POSITIVE_INFINITY, 16, viewport, limits);
+                if (e2Drain.publication != null) {
+                    placeholderMain.applyLayoutPublication(structuredClone(e2Drain.publication), e2Drain.progress, viewport);
+                }
+            }
+            expect(e2Drain.progress.complete).toBe(true);
+            expect(placeholderMain.getAppliedPaginatedPageCount()).toBe(placeholderMain.getSkeletonData()!.pages.length);
+        } finally {
+            for (const skeleton of expectedSkeletons) {
+                skeleton.dispose();
+            }
+            for (const model of expectedModels) {
+                model.dispose();
+            }
+            placeholderMain.dispose();
+            placeholderMainModel.dispose();
+            unappliedMain.dispose();
+            unappliedMainModel.dispose();
+            placeholder.dispose();
+            unapplied.dispose();
+        }
+    });
+
+    it('reports publication readiness accurately and applies explicit limits symmetrically across final and non-final edit anchors', () => {
+        mockWorkerCanvas();
+        const limits = { maxMaterializedPages: 4, maxPlaceholderPages: 64 };
+        const viewport = { startPageIndex: 76, endPageIndex: 80 };
+
+        const runWithPageCount = (pageCount: number) => {
+            const fixture = createExplicitPagesSession(pageCount);
+            try {
+                const anchorOffset = fixture.text.indexOf('Page 80');
+                const generation = fixture.session.start({ reason: 'edit', anchor: 0, priorityAnchor: anchorOffset });
+                expect(fixture.session.getPublicationReadiness(generation)).toBe('none');
+
+                let progress = fixture.session.advance(generation, Number.POSITIVE_INFINITY, 16);
+                for (let i = 0; i < 400 && !progress.didPublishAnchor && !progress.complete; i++) {
+                    expect(fixture.session.getPublicationReadiness(generation)).toBe('none');
+                    progress = fixture.session.advance(generation, Number.POSITIVE_INFINITY, 16);
+                }
+                expect(fixture.session.getPublicationReadiness(generation)).toBe('drain-required');
+
+                const packetsToAnchor: number[] = [];
+                let result = fixture.session.collectPublication(generation, viewport, limits);
+                while (true) {
+                    if (result.publication?.kind === 'page') {
+                        packetsToAnchor.push(result.publication.pages.length);
+                        expect(result.publication.pages.length).toBeLessThanOrEqual(limits.maxPlaceholderPages);
+                    }
+                    if (result.progress.didPublishAnchor) {
+                        break;
+                    }
+                    expect(fixture.session.getPublicationReadiness(generation)).toBe('drain-required');
+                    result = fixture.session.collectPublication(generation, viewport, limits);
+                }
+                return {
+                    packetsToAnchor,
+                    completeAtAnchor: result.progress.complete,
+                    readinessAfterAnchor: fixture.session.getPublicationReadiness(generation),
+                };
+            } finally {
+                fixture.dispose();
+            }
+        };
+
+        const finalAnchor = runWithPageCount(81);
+        const midAnchor = runWithPageCount(96);
+        expect(finalAnchor.completeAtAnchor).toBe(true);
+        expect(midAnchor.completeAtAnchor).toBe(false);
+        expect(finalAnchor.packetsToAnchor).toEqual([64, 16, 1]);
+        expect(midAnchor.packetsToAnchor).toEqual([64, 16, 1]);
+        expect(finalAnchor.readinessAfterAnchor).toBe('none');
+        expect(midAnchor.readinessAfterAnchor).toBe('ready');
+    });
+
     it('keeps only the requested page window materialized on Main and fetches distant pages from Worker', () => {
         vi.stubGlobal('document', undefined);
         vi.stubGlobal('OffscreenCanvas', class {

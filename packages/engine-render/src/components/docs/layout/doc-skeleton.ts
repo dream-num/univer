@@ -4978,6 +4978,22 @@ export class DocumentSkeleton extends Skeleton {
         return this._appliedPaginatedLayout?.version;
     }
 
+    getAppliedPaginatedPageCount(): number {
+        const pages = this._skeletonData?.pages;
+        if (pages == null) {
+            return 0;
+        }
+        let count = 0;
+        while (count < pages.length) {
+            const page = pages[count];
+            if (page == null || page.isLayoutPlaceholder) {
+                break;
+            }
+            count++;
+        }
+        return count;
+    }
+
     getAppliedContinuousLayoutVersion(): string | undefined {
         return this._appliedContinuousWorkerLayout?.version;
     }

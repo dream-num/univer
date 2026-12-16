@@ -77,9 +77,9 @@ function canRetainPageDigest(page: IDocumentSkeletonPage): boolean {
  *
  * When the entire `limits` argument is omitted (`undefined`), ordinary batches
  * and completion tails default to `4` pages, while foreground edit anchors keep
- * the unbatched foreground contract: non-final anchor packets are unbounded and
- * completed anchor packets stop at the anchor page boundary before draining the
- * remaining tail in `4`-page batches.
+ * the legacy unbatched contract for direct callers: non-final anchor packets
+ * emit the bridge prefix through the anchor and completed anchor packets stop
+ * at the anchor page boundary before draining the tail in `4`-page batches.
  *
  * @experimental
  */
@@ -154,6 +154,16 @@ function resolvePublicationLimits(limits?: IDocumentLayoutPublicationLimits): IR
     };
 }
 
+function normalizeAppliedPageCount(value: number | undefined): number | undefined {
+    if (value === undefined) {
+        return undefined;
+    }
+    if (typeof value !== 'number' || !Number.isSafeInteger(value) || value < 0) {
+        throw new RangeError('Document layout option "appliedPageCount" must be a non-negative safe integer.');
+    }
+    return value;
+}
+
 export interface IDocumentLayoutSessionStartOptions {
     reason?: DocumentLayoutReason;
     anchor?: number;
@@ -166,6 +176,8 @@ export interface IDocumentLayoutSessionStartOptions {
     acknowledgedLayoutVersion?: string;
     /** An acknowledged version that this request may use as the first patch's base. */
     appliedLayoutVersion?: string;
+    /** Contiguous non-placeholder paginated pages already applied on Main. */
+    appliedPageCount?: number;
     /** Version of the canonical geometry produced by this request. */
     layoutVersion?: string;
     continuousLayoutVersion?: string;
@@ -261,6 +273,7 @@ export class DocumentLayoutSession extends Disposable {
     }
 
     start(options?: IDocumentLayoutSessionStartOptions): number {
+        const appliedPageCount = normalizeAppliedPageCount(options?.appliedPageCount);
         const reason: DocumentLayoutReason = options?.reason ?? (options?.anchor == null ? 'initial' : 'edit');
         this._resetSessionForStart(reason, options);
 
@@ -275,7 +288,7 @@ export class DocumentLayoutSession extends Disposable {
         const effectiveReason: DocumentLayoutReason = progress?.reason ?? reason;
         this._configureStartedMode(mode, effectiveReason, previous);
 
-        const initialPageCount = this._getInitialPaginatedPageCount(mode, progress);
+        const initialPageCount = this._getInitialPaginatedPageCount(mode, progress, appliedPageCount);
         this._deliveredPaginatedPageCount = initialPageCount;
         this._publicationTask = {
             generation,
@@ -313,7 +326,7 @@ export class DocumentLayoutSession extends Disposable {
      * Passing a `limits` object (including `{}`) enforces its resolved quotas on
      * every paginated batch, including edit anchors. Omitting `limits` uses the
      * default `4`-page quota for ordinary and tail batches while preserving the
-     * foreground edit-anchor boundary.
+     * legacy foreground edit-anchor contract.
      *
      * Invalid `limits` throw a `RangeError` before advancing layout or consuming
      * pending pages, so callers can retry the same `generation` with valid limits.
@@ -362,6 +375,34 @@ export class DocumentLayoutSession extends Disposable {
         }
         const progress = this._skeleton.stepIncrementalLayout(generation, budgetMs, maxWorkUnits);
         return this._recordEngineProgress(task, progress);
+    }
+
+    /**
+     * Reports whether `generation` already has computed output ready to collect
+     * without advancing layout or mutating delivery state.
+     *
+     * - `'drain-required'`: computation finished or a paginated priority anchor is
+     *   pending delivery; callers must collect before advancing further.
+     * - `'ready'`: at least one computed page or continuous block can be collected.
+     * - `'none'`: no publishable output is ready (or `generation` is inactive).
+     *
+     * @experimental
+     */
+    getPublicationReadiness(generation: number): 'none' | 'ready' | 'drain-required' {
+        const task = this._getActiveTask(generation);
+        const progress = task?.latestProgress;
+        if (task == null || progress == null || progress.cancelled) {
+            return 'none';
+        }
+        if (progress.complete || (task.mode === 'paginated' && task.hasUncollectedAnchor)) {
+            return 'drain-required';
+        }
+        if (task.mode === 'continuous') {
+            return task.hasUncollectedPublish ? 'ready' : 'none';
+        }
+        return this._getAvailablePaginatedPageCount(task, progress) > task.nextPageIndex
+            ? 'ready'
+            : 'none';
     }
 
     /**
@@ -526,9 +567,8 @@ export class DocumentLayoutSession extends Disposable {
      * Passing a `limits` object (including `{}`) enforces its resolved quotas
      * (each omitted field defaults to `4` pages) on every paginated batch,
      * including edit anchors. Omitting `limits` uses the default `4`-page quota
-     * for ordinary and tail batches while preserving the foreground edit-anchor
-     * boundary (non-final anchor packets are unbounded; completed anchor packets
-     * stop at the anchor page before draining the tail in `4`-page batches).
+     * for ordinary and tail batches while preserving the legacy foreground
+     * edit-anchor contract.
      * Invalid `limits` throw a `RangeError` before mutating delivery state so
      * callers can retry the same `generation`. Stale, cancelled, or
      * already-completed generations return `publication: null` with
@@ -659,7 +699,8 @@ export class DocumentLayoutSession extends Disposable {
 
     private _getInitialPaginatedPageCount(
         mode: DocumentLayoutMode,
-        progress: Nullable<IDocumentLayoutProgress>
+        progress: Nullable<IDocumentLayoutProgress>,
+        appliedPageCount?: number
     ): number {
         if (mode !== 'paginated') {
             return 0;
@@ -672,6 +713,9 @@ export class DocumentLayoutSession extends Disposable {
             } else if (this._completedPaginatedLayout != null) {
                 deliveredLimit = 0;
             }
+        }
+        if (appliedPageCount != null) {
+            deliveredLimit = Math.min(deliveredLimit, appliedPageCount);
         }
         return Math.min(engineInitialPageCount, deliveredLimit);
     }
@@ -1112,7 +1156,7 @@ export class DocumentLayoutSession extends Disposable {
         anchorPageIndex: number | null,
         hasExplicitLimits: boolean
     ): IEditCompletionLimits {
-        const canYield = progress.complete && this._paginatedEditBase && (anchorPageIndex == null || hasExplicitLimits);
+        const canYield = Boolean(progress.complete && this._paginatedEditBase && (anchorPageIndex == null || hasExplicitLimits));
         const deadline = canYield ? Tools.now() + EDIT_COMPLETION_BUDGET_MS : null;
         return {
             reusedTailStart: progress.complete && progress.paginationRevision === 0

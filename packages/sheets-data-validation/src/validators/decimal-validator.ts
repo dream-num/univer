@@ -14,10 +14,16 @@
  * limitations under the License.
  */
 
-import type { CellValue, IDataValidationRule, IDataValidationRuleBase, ISheetDataValidationRule, Nullable } from '@univerjs/core';
+import type {
+    CellValue,
+    IDataValidationRule,
+    IDataValidationRuleBase,
+    ISheetDataValidationRule,
+    Nullable,
+} from '@univerjs/core';
 import type { IFormulaResult, IFormulaValidResult, IValidatorCellInfo } from '@univerjs/data-validation';
 import type { ISheetLocationBase } from '@univerjs/sheets';
-import { DataValidationOperator, DataValidationType, isFormulaString, Tools } from '@univerjs/core';
+import { CellValueType, DataValidationOperator, DataValidationType, isFormulaString, Tools } from '@univerjs/core';
 import { LexerTreeBuilder } from '@univerjs/engine-formula';
 import type { LocaleKey } from '../locale/types';
 import { DataValidationCustomFormulaService } from '../services/dv-custom-formula.service';
@@ -43,6 +49,19 @@ export function getCellValueNumber(cellValue: CellValue) {
     }
 
     return Number.NaN;
+}
+
+export function getNumericValidationValue(cellInfo: IValidatorCellInfo<CellValue>) {
+    if (cellInfo.isInArrayFormulaRange) {
+        // Excel orders logical results above finite numbers, even when stored as 0 or 1.
+        if (cellInfo.t === CellValueType.BOOLEAN) {
+            return Number.POSITIVE_INFINITY;
+        }
+        if (cellInfo.t !== CellValueType.NUMBER) {
+            return Number.NaN;
+        }
+    }
+    return getCellValueNumber(cellInfo.value);
 }
 
 export class DecimalValidator extends BaseSheetValidator {
@@ -72,17 +91,13 @@ export class DecimalValidator extends BaseSheetValidator {
     }
 
     override async isValidType(cellInfo: IValidatorCellInfo<CellValue>, formula: IFormulaResult, rule: IDataValidationRule) {
-        const { value: cellValue } = cellInfo;
-
-        return !Number.isNaN(getCellValueNumber(cellValue));
+        return !Number.isNaN(getNumericValidationValue(cellInfo));
     }
 
     override transform(cellInfo: IValidatorCellInfo<CellValue>, formula: IFormulaResult, rule: IDataValidationRule) {
-        const { value: cellValue } = cellInfo;
-
         return {
             ...cellInfo,
-            value: getCellValueNumber(cellValue),
+            value: getNumericValidationValue(cellInfo),
         };
     }
 

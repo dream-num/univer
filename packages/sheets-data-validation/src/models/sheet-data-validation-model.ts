@@ -221,9 +221,8 @@ export class SheetDataValidationModel extends Disposable {
         const cell = worksheet.getCellValueOnly(row, col);
         const validator = this.getValidator(rule.type);
         // A spill can have a calculated value and type without a raw cell. Resolve it before applying the blank rule.
-        const validationCell = rule.allowBlank === false && cell?.isInArrayFormulaRange
-            ? cell
-            : worksheet.getCellRaw(row, col);
+        const useSpillValue = rule.allowBlank === false && cell?.isInArrayFormulaRange === true;
+        const validationCell = useSpillValue ? cell : worksheet.getCellRaw(row, col);
 
         if (validator) {
             const cache = this._dataValidationCacheService.ensureCache(unitId, subUnitId);
@@ -241,6 +240,7 @@ export class SheetDataValidationModel extends Disposable {
                         workbook: pos.workbook,
                         interceptValue: getCellValueOrigin(cell),
                         t: validationCell?.t,
+                        isInArrayFormulaRange: useSpillValue,
                     },
                     rule
                 ).then((status) => {

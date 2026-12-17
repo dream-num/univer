@@ -247,21 +247,24 @@ export function getDocumentReviewCardContent(
     body: IDocumentBody,
     ids: readonly string[],
     index?: ReturnType<typeof getDocumentReviewContentIndex>,
-    snapshot?: Pick<IDocumentData, 'notes' | 'drawings'>
+    snapshot?: Pick<IDocumentData, 'notes' | 'drawings'>,
+    segmentId = ''
 ): string {
+    // Notes own their drawings. Body, header, footer and text box anchors share the document store.
+    const resources = snapshot?.notes?.[segmentId] ?? snapshot;
     // Either card decides the entire move. Capture the same rich content and
     // resources for both ends, including moves without explicit Word ranges.
     const moveId = ids.length === 1 && body.revisions![ids[0]].moveId;
     if (!moveId) {
-        return captureReviewContent(body, ids, index, snapshot);
+        return captureReviewContent(body, ids, index, resources);
     }
     const story = index ?? getDocumentReviewContentIndex(body);
     const cached = story.moveContent.get(moveId);
-    if (cached && cached.snapshot === snapshot) {
+    if (cached && cached.snapshot === resources) {
         return cached.content;
     }
-    const content = captureReviewContent(body, story.moves.get(moveId) ?? ids, story, snapshot);
-    story.moveContent.set(moveId, { snapshot, content });
+    const content = captureReviewContent(body, story.moves.get(moveId) ?? ids, story, resources);
+    story.moveContent.set(moveId, { snapshot: resources, content });
     return content;
 }
 
@@ -343,7 +346,16 @@ function getReferencedStoryContent(snapshot: Pick<IDocumentData, 'notes' | 'draw
         [...notes].map((id) => snapshot.notes?.[id]),
         [...drawings].sort().map((id) => {
             const drawing = snapshot.drawings?.[id];
-            return [id, drawing?.textBox?.body, drawing?.docTransform?.size];
+            // Only the saved layout belongs to the decision. The render transform
+            // can change when surrounding text reflows.
+            return [
+                id,
+                drawing?.textBox?.body,
+                drawing?.docTransform,
+                drawing?.layoutType,
+                drawing?.behindDoc,
+                drawing?.wrapText,
+            ];
         }),
     ];
 }

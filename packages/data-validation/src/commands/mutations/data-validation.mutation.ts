@@ -15,12 +15,25 @@
  */
 
 import type { ICommand, IDataValidationRule } from '@univerjs/core';
+import { CommandType } from '@univerjs/core';
 import type { DataValidationChangeSource } from '../../models/data-validation-model';
 import type { IUpdateRulePayload } from '../../types/interfaces/i-update-rule-payload';
-import { CommandType } from '@univerjs/core';
 import { DataValidationModel } from '../../models/data-validation-model';
 
-export interface IAddDataValidationMutationParams {
+// Collaboration metadata belongs to the mutation and is never persisted on a rule.
+interface IValidationFormulaParams {
+    /** Whether each rule's formulas follow its first cell when clipping changes the anchor. */
+    formulaOffsets?: Record<string, boolean>;
+}
+
+interface IValidationRefRangeParams {
+    /** The original sheet operation, even when paste or undo/redo triggers the mutation. */
+    refRangeCommandId?: string;
+}
+
+export interface IAddDataValidationMutationParams extends IValidationFormulaParams {
+    /** Source rules for a transfer or split that creates new rule IDs. */
+    movedFrom?: { subUnitId: string; ruleIds: string[] };
     rule: IDataValidationRule | IDataValidationRule[];
     index?: number;
     source?: DataValidationChangeSource;
@@ -43,7 +56,7 @@ export const AddDataValidationMutation: ICommand<IAddDataValidationMutationParam
     },
 };
 
-export interface IRemoveDataValidationMutationParams {
+export interface IRemoveDataValidationMutationParams extends IValidationRefRangeParams {
     ruleId: string | string[];
     source?: DataValidationChangeSource;
     unitId: string;
@@ -72,7 +85,7 @@ export const RemoveDataValidationMutation: ICommand<IRemoveDataValidationMutatio
     },
 };
 
-export interface IUpdateDataValidationMutationParams {
+export interface IUpdateDataValidationMutationParams extends IValidationFormulaParams, IValidationRefRangeParams {
     payload: IUpdateRulePayload;
     ruleId: string;
     source?: DataValidationChangeSource;

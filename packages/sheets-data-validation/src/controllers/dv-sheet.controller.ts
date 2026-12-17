@@ -15,7 +15,11 @@
  */
 
 import type { IMutationInfo, IRange, ISheetDataValidationRule, Worksheet } from '@univerjs/core';
-import type { IUpdateDataValidationMutationParams } from '@univerjs/data-validation';
+import type {
+    IAddDataValidationMutationParams,
+    IRemoveDataValidationMutationParams,
+    IUpdateDataValidationMutationParams,
+} from '@univerjs/data-validation';
 import type {
     ICopySheetCommandParams,
     IMoveRangeCommandParams,
@@ -86,9 +90,14 @@ export class SheetDataValidationSheetController extends Disposable {
         }));
     }
 
-    private _addRules(unitId: string, subUnitId: string, rules: ISheetDataValidationRule[], movedFrom?: { subUnitId: string; ruleIds: string[] }) {
-        const redos: IMutationInfo[] = [];
-        const undos: IMutationInfo[] = [];
+    private _addRules(
+        unitId: string,
+        subUnitId: string,
+        rules: ISheetDataValidationRule[],
+        movedFrom?: IAddDataValidationMutationParams['movedFrom']
+    ) {
+        const redos: IMutationInfo<IAddDataValidationMutationParams>[] = [];
+        const undos: IMutationInfo<IRemoveDataValidationMutationParams>[] = [];
         if (rules.length) {
             const formulaOffsets = getFormulaOffsets(rules, this._injector.get(DataValidatorRegistryService));
             redos.push({
@@ -127,7 +136,7 @@ export class SheetDataValidationSheetController extends Disposable {
                     continue;
                 }
                 const settings = getRuleSetting(rule);
-                const update = (payload: typeof settings): IMutationInfo<IUpdateDataValidationMutationParams & { refRangeCommandId: string }> => ({
+                const update = (payload: typeof settings): IMutationInfo<IUpdateDataValidationMutationParams> => ({
                     id: UpdateDataValidationMutation.id,
                     params: {
                         unitId,

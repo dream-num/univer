@@ -194,7 +194,7 @@ export class DataValidationRefRangeController extends Disposable {
             }
 
             if (resultRanges.length) {
-                const redoParams: IUpdateDataValidationMutationParams & { refRangeCommandId: EffectRefRangeParams['id'] } = {
+                const redoParams: IUpdateDataValidationMutationParams = {
                     unitId,
                     subUnitId,
                     ruleId: rule.uid,
@@ -223,7 +223,7 @@ export class DataValidationRefRangeController extends Disposable {
                 }];
                 return { redos, undos };
             } else {
-                const redoParams: IRemoveDataValidationMutationParams & { refRangeCommandId: EffectRefRangeParams['id'] } = {
+                const redoParams: IRemoveDataValidationMutationParams = {
                     unitId,
                     subUnitId,
                     ruleId: rule.uid,

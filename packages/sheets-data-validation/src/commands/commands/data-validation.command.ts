@@ -22,7 +22,6 @@ import type {
     IDataValidationRuleBase,
     IDataValidationRuleOptions,
     IMutationInfo,
-    Injector,
     IRange,
     ISheetDataValidationRule,
     Nullable,
@@ -230,7 +229,7 @@ export function getDataValidationDiffMutations(
                         rule: diff.rule,
                         formulaOffsets: getFormulaOffsets([diff.rule], validatorRegistryService),
                         source,
-                    } as IAddDataValidationMutationParams,
+                    } satisfies IAddDataValidationMutationParams,
                 });
                 undoMutations.unshift({
                     id: RemoveDataValidationMutation.id,
@@ -333,7 +332,7 @@ export const AddSheetDataValidationCommand: ICommand<IAddSheetDataValidationComm
         const diffs = matrix.diff(sheetDataValidationModel.getRules(unitId, subUnitId));
         const validator = sheetDataValidationModel.getValidator(rule.type);
 
-        const mutationParams: IAddDataValidationMutationParams & { formulaOffsets?: Record<string, boolean> } = {
+        const mutationParams: IAddDataValidationMutationParams = {
             unitId,
             subUnitId,
             formulaOffsets: getFormulaOffsets([rule], accessor.get(DataValidatorRegistryService)),
@@ -625,7 +624,7 @@ export const RemoveSheetAllDataValidationCommand: ICommand<IRemoveSheetAllDataVa
         const commandService = accessor.get(ICommandService);
         const sheetDataValidationModel = accessor.get(SheetDataValidationModel);
         const undoRedoService = accessor.get(IUndoRedoService);
-        const currentRules = [...sheetDataValidationModel.getRules(unitId, subUnitId)];
+        const currentRules = sheetDataValidationModel.getRules(unitId, subUnitId);
 
         const redoParams: IRemoveDataValidationMutationParams = {
             unitId,
@@ -637,14 +636,7 @@ export const RemoveSheetAllDataValidationCommand: ICommand<IRemoveSheetAllDataVa
             params: redoParams,
         }];
 
-        const undoMutations: IMutationInfo[] = [{
-            id: AddDataValidationMutation.id,
-            params: {
-                unitId,
-                subUnitId,
-                rule: currentRules,
-            },
-        }];
+        const undoMutations = removeDataValidationUndoFactory(accessor, redoParams);
 
         undoRedoService.pushUndoRedo({
             redoMutations,
@@ -661,36 +653,30 @@ export interface IRemoveSheetDataValidationCommandParams extends ISheetCommandSh
     ruleId: string;
 }
 
-export const removeDataValidationUndoFactory = (accessor: Injector, redoParams: IRemoveDataValidationMutationParams) => {
-    const sheetDataValidationModel = accessor.get(SheetDataValidationModel);
+export function removeDataValidationUndoFactory(
+    accessor: IAccessor,
+    redoParams: IRemoveDataValidationMutationParams
+): IMutationInfo<IAddDataValidationMutationParams>[] {
+    const model = accessor.get(SheetDataValidationModel);
     const { unitId, subUnitId, ruleId, source } = redoParams;
-    if (Array.isArray(ruleId)) {
-        const rules = ruleId.map((id) => sheetDataValidationModel.getRuleById(unitId, subUnitId, id)).filter(Boolean) as ISheetDataValidationRule[];
-        return [{
-            id: AddDataValidationMutation.id,
-            params: {
-                unitId,
-                subUnitId,
-                rule: rules,
-                source,
-            } as IAddDataValidationMutationParams,
-        }];
+    const ids = Array.isArray(ruleId) ? ruleId : [ruleId];
+    const rules = ids.map((id) => model.getRuleById(unitId, subUnitId, id)).filter((rule) => !!rule);
+    if (!rules.length) {
+        return [];
     }
 
-    const undoMutations: IMutationInfo[] = [{
+    return [{
         id: AddDataValidationMutation.id,
         params: {
             unitId,
             subUnitId,
-            rule: {
-                ...sheetDataValidationModel.getRuleById(unitId, subUnitId, ruleId),
-            },
-            index: sheetDataValidationModel.getRuleIndex(unitId, subUnitId, ruleId),
-        } as IAddDataValidationMutationParams,
+            formulaOffsets: getFormulaOffsets(rules, accessor.get(DataValidatorRegistryService)),
+            ...(Array.isArray(ruleId)
+                ? { rule: rules, source }
+                : { rule: { ...rules[0] }, index: model.getRuleIndex(unitId, subUnitId, ruleId) }),
+        },
     }];
-
-    return undoMutations;
-};
+}
 
 export const RemoveSheetDataValidationCommand: ICommand<IRemoveSheetDataValidationCommandParams> = {
     type: CommandType.COMMAND,
@@ -699,26 +685,14 @@ export const RemoveSheetDataValidationCommand: ICommand<IRemoveSheetDataValidati
         if (!params) {
             return false;
         }
-        const { unitId, subUnitId, ruleId } = params;
         const commandService = accessor.get(ICommandService);
         const undoRedoService = accessor.get(IUndoRedoService);
-        const sheetDataValidationModel = accessor.get(SheetDataValidationModel);
 
         const redoMutations: IMutationInfo[] = [{
             id: RemoveDataValidationMutation.id,
             params,
         }];
-        const undoMutations: IMutationInfo[] = [{
-            id: AddDataValidationMutation.id,
-            params: {
-                unitId,
-                subUnitId,
-                rule: {
-                    ...sheetDataValidationModel.getRuleById(unitId, subUnitId, ruleId),
-                },
-                index: sheetDataValidationModel.getRuleIndex(unitId, subUnitId, ruleId),
-            } as IAddDataValidationMutationParams,
-        }];
+        const undoMutations = removeDataValidationUndoFactory(accessor, params);
 
         undoRedoService.pushUndoRedo({
             undoMutations,

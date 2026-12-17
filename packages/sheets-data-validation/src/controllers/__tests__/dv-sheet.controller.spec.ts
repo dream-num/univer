@@ -168,6 +168,56 @@ it('splits and rebases several formula rules during a partial cross-sheet move',
     await checkResults();
 });
 
+it.each([
+    ['=$B$1>0', '=$D$3>0'],
+    ['=Active!$B$1>0', '=$D$3>0'],
+    ['=$B1>0', '=$D3>0'],
+    ['=B$1>0', '=D$3>0'],
+    ['=Active!B1+$B$1>0', '=D3+$D$3>0'],
+    ['=SUM($A1:B$1)>0', '=SUM($C3:D$3)>0'],
+    ['=$B$1>$E$1', '=$D$3>$E$1'],
+])('tracks cells cut across sheets while preserving locks in %s', async (formula, expected) => {
+    const { active, other, api, workbook, commandService, unitId } = bed;
+    const from = active.getRange('A1:B1');
+    from.setValues([[1, 1]]);
+    other.getRange('B1').setValue(-1);
+    other.getRange('E1').setValue(0);
+    active.getRange('A1').setDataValidation(api.newDataValidation().requireFormulaSatisfied(formula).build());
+    expect(await commandService.executeCommand(MoveRangeCommand.id, {
+        fromUnitId: unitId,
+        fromSubUnitId: active.getSheetId(),
+        toSubUnitId: other.getSheetId(),
+        fromRange: from.getRange(),
+        toRange: other.getRange('C3:D3').getRange(),
+    })).toBe(true);
+    const check = async () => {
+        const cell = other.getRange('C3');
+        expect(cell.getDataValidation()?.rule.formula1).toBe(expected);
+        await api.getFormula().onCalculationResultApplied(5000);
+        expect(await cell.getValidatorStatus()).toEqual([[DataValidationStatus.VALID]]);
+    };
+    await check();
+    workbook.undo();
+    expect(active.getRange('A1').getDataValidation()?.rule.formula1).toBe(formula);
+    workbook.redo();
+    await check();
+});
+
+it('splits mixed references only where the source cell leaves the cut', async () => {
+    const { active, other, api, commandService, unitId } = bed;
+    active.getRange('A1:A3').setDataValidation(api.newDataValidation().requireFormulaSatisfied('=$B2>0').build());
+    expect(await commandService.executeCommand(MoveRangeCommand.id, {
+        fromUnitId: unitId,
+        fromSubUnitId: active.getSheetId(),
+        toSubUnitId: other.getSheetId(),
+        fromRange: active.getRange('A1:B2').getRange(),
+        toRange: other.getRange('C3:D4').getRange(),
+    })).toBe(true);
+    expect(other.getRange('C3').getDataValidation()?.rule.formula1).toBe('=$D4>0');
+    expect(other.getRange('C4').getDataValidation()?.rule.formula1).toBe('=$B5>0');
+    expect(active.getRange('A3').getDataValidation()?.rule.formula1).toBe('=$B4>0');
+});
+
 it('moves only the qualified references inside the cut and keeps both validation results through redo', async () => {
     const { active, other, api, workbook, commandService, unitId } = bed;
     active.getRange('A1:B1').setValues([[1, 1]]);
@@ -220,13 +270,17 @@ it('splits a partially moved rule where only some cells follow a qualified refer
     expect(other.getRange('C5').getDataValidation()?.getCriteriaValues()).toEqual([between, '=Active!B4+F5', '=$D$4+Other!$F3']);
 });
 
-it('keeps a dropdown source shared and follows only the list cut with the cells', async () => {
+it.each([true, false])('keeps one dropdown source when cutting its cells (absolute: %s)', async (absolute) => {
     const { active, other, api, commandService, unitId } = bed;
     const inside = active.getRange('B1:B2');
     const outside = active.getRange('F1:F2');
     inside.setValues([[1], [2]]);
     outside.setValues([[3], [4]]);
-    active.getRange('A1:A2').setDataValidation(api.newDataValidation().requireValueInRange(inside).build());
+    const dropdown = api.newDataValidation().requireValueInRange(inside).build();
+    if (absolute) {
+        dropdown.setCriteria(DataValidationType.LIST, [DataValidationOperator.EQUAL, '=$B$1:$B$2', '']);
+    }
+    active.getRange('A1:A2').setDataValidation(dropdown);
     active.getRange('C1:C2').setDataValidation(api.newDataValidation().requireValueInRange(outside).build());
     expect(await commandService.executeCommand(MoveRangeCommand.id, {
         fromUnitId: unitId,
@@ -235,7 +289,7 @@ it('keeps a dropdown source shared and follows only the list cut with the cells'
         fromRange: active.getRange('A1:C2').getRange(),
         toRange: other.getRange('C3:E4').getRange(),
     })).toBe(true);
-    expect(other.getRange('C4').getDataValidation()?.rule.formula1).toBe('=D3:D4');
+    expect(other.getRange('C4').getDataValidation()?.rule.formula1).toBe(absolute ? '=$D$3:$D$4' : '=D3:D4');
     expect(other.getRange('E4').getDataValidation()?.rule.formula1).toBe('=Active!F1:F2');
 });
 

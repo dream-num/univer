@@ -353,7 +353,9 @@ it('removes a list and its source together and restores its original settings on
         const commands = injector.get(ICommandService);
         commands.syncExecuteCommand(AddDataValidationMutation.id, { ...target, rule });
         const params = { ...target, range: { startRow: 1, endRow: 3, startColumn: 0, endColumn: 25 } };
-        const { redos } = injector.get(SheetInterceptorService).onCommandExecute({ id: RemoveRowCommand.id, params });
+        const { redos, undos } = injector.get(SheetInterceptorService).onCommandExecute({ id: RemoveRowCommand.id, params });
+        expect(undos.find((mutation) => mutation.id === AddDataValidationMutation.id)?.params)
+            .toMatchObject({ formulaOffsets: { [rule.uid]: false } });
         // A collaborator must not receive a setting update for a rule deleted by the same command.
         expect(redos.filter((m) => m.id === RemoveDataValidationMutation.id || m.id === UpdateDataValidationMutation.id)
             .map((m) => m.id)).toEqual([RemoveDataValidationMutation.id]);

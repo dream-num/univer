@@ -130,7 +130,7 @@ describe('DataValidationCopyPasteController', () => {
             uid: 'relative',
             type: DataValidationType.CUSTOM,
             ranges: [source],
-            formula1: '=SUM(H2:H4)+Sheet1!C2>Sheet1!J2',
+            formula1: '=SUM(H2:H4)+Sheet1!C2+$C2>Sheet1!J2',
         };
         commandService.syncExecuteCommand(AddDataValidationMutation.id, { unitId, subUnitId, rule });
         const hook = testBed.getClipboardHook();
@@ -176,9 +176,9 @@ describe('DataValidationCopyPasteController', () => {
             } else {
                 expect(left).toMatchObject([{
                     ranges: [{ ...source, startRow: 3 }],
-                    formula1: '=SUM(H4:H6)+Sheet1!C4>Sheet1!J4',
+                    formula1: '=SUM(H4:H6)+Sheet1!C4+$C4>Sheet1!J4',
                 }]);
-                expect(right).toMatchObject([{ ranges: [toRange], formula1: '=SUM(S10:S12)+N10>Sheet1!J2' }]);
+                expect(right).toMatchObject([{ ranges: [toRange], formula1: '=SUM(S10:S12)+N10+$N10>Sheet1!J2' }]);
             }
         }
     });

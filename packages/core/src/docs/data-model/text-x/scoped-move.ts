@@ -99,7 +99,7 @@ function getMoveParts(body: IDocumentBody, ids: string[], extended: Map<string, 
         }
         const span = extended.get(id);
         if (span) {
-            parts.push(span);
+            parts.push({ start: span.start, end: span.end });
         } else if (item.spans.length) {
             parts.push({ start: item.spans[0].start, end: item.spans[item.spans.length - 1].end });
         }

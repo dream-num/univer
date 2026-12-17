@@ -31,6 +31,7 @@ import {
     getMovedFormats,
     getPendingMoveEdits,
     hasDirectMoveText,
+    pairMove,
     projectMovedFragments,
 } from './text-x/move-revision';
 import {
@@ -289,15 +290,15 @@ export function getDocumentMovedFormats(body: IDocumentBody, moveId?: string, fo
 // view only, associate the owned portion with the same destination
 // used by rejection. Keep the real deletion independent for later decisions.
 function projectInteriorDeletions(body: IDocumentBody, groups: string[][], sizes?: Map<string, number>) {
-    const { interior, extended } = getPendingMoveEdits(body, groups);
+    const { interior, extended } = getPendingMoveEdits(body, groups, !!sizes);
     if (!interior.size && !extended.size) {
         return body;
     }
     const revisions = { ...body.revisions };
-    for (const [id, span] of extended) {
+    for (const [id, { start, end }] of extended) {
         const item = revisions[id];
         if (item.kind === 'insert') {
-            revisions[id] = { ...item, spans: [span] };
+            revisions[id] = { ...item, spans: [{ start, end }] };
             sizes?.set(item.moveId!, Infinity);
         }
     }
@@ -342,9 +343,8 @@ export function getDocumentMoveRejectionBody(body: IDocumentBody, moveId?: strin
     return restored;
 }
 
-// Plain-text reads do not need layout or formatting. A contiguous move with
-// unchanged length already has its text at the original anchor. Only edited
-// moves can change that text or the removal of the final paragraph mark.
+// Unchanged moves already contain their source text. Plain-text reads
+// can skip projecting their runs and paragraph styles.
 function projectOriginalText(body: IDocumentBody, ids: string[], start: number, end: number): IDocumentBody {
     const sizes = new Map<string, number>();
     const selected = new Set<string>();
@@ -371,8 +371,15 @@ function projectOriginalText(body: IDocumentBody, ids: string[], start: number, 
     }
     const moves = orderedMoves(body);
     const projected = projectInteriorDeletions(body, moves, sizes);
-    for (const id of selected) {
-        if (sizes.get(id) === 0) {
+    // Replacing an edge with equally many direct characters preserves the
+    // length, but changes the text to restore at the source.
+    for (const group of moves) {
+        const id = body.revisions![group[0]].moveId!;
+        if (selected.has(id) && sizes.get(id) === 0 && pairMove(body, group).every(({ source, target }) => {
+            const span = target.spans[0];
+            return span.end - span.start === source.fragment.dataStream.length &&
+                body.dataStream.startsWith(source.fragment.dataStream, span.start);
+        })) {
             selected.delete(id);
         }
     }

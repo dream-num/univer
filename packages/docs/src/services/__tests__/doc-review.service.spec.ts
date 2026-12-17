@@ -51,6 +51,34 @@ import {
 
 const writer = { id: 'bea', name: 'Bea' };
 
+it.each(['picture', 'other'])('checks the size of the referenced picture when resizing %s', async (id) => {
+    const data = createDocumentData('image-size', {
+        dataStream: '\b\b\r\n',
+        customBlocks: ['picture', 'other'].map((blockId, startIndex) => ({ blockId, startIndex, blockType: BlockType.DRAWING })),
+        revisions: { image: { kind: 'insert', author: writer, spans: [{ start: 0, end: 1 }] } },
+    });
+    data.drawingsOrder = ['picture', 'other'];
+    data.drawings = Object.fromEntries(data.drawingsOrder.map((key) => [key, {
+        ...createDrawingData(data.id, key),
+        drawingType: DrawingTypeEnum.DRAWING_IMAGE,
+    }]));
+    const bed = createTestBed(data);
+    onTestFinished(() => bed.univer.dispose());
+    const doc = bed.univerAPI.getActiveDocument()!;
+    await doc.getPermission().setPoint(UnitAction.ReviewChanges, true);
+    const cards = doc.getAllTrackedChanges();
+    const path = ['drawings', id, 'docTransform', 'size'];
+    const size = data.drawings[id].docTransform.size;
+    bed.doc.apply(JSONX.getInstance().replaceOp(path, size, { width: 200, height: 100 }));
+    if (id === 'picture') {
+        expect(() => cards[0].reject()).toThrow('Refresh');
+        expect(doc.getTrackedChangeById('image')!.reject()).toBe(true);
+    } else {
+        expect(cards[0].reject()).toBe(true);
+    }
+    expect(doc.save().drawingsOrder).toEqual(['other']);
+});
+
 it('stops at a cycle when an unanchored text box belongs to a malformed group', () => {
     const data = createDocumentData('cyclic-box', { dataStream: 'Body\r\n' });
     data.drawings = {
@@ -938,6 +966,37 @@ describe('paired moves', () => {
         }
         expect(original.getBody().dataStream).toBe('y\rZ\r\n');
         expect(original.getAllTrackedChanges()).toHaveLength(0);
+    });
+
+    it('keeps direct text with a partially covered move after accepting deletion of the first character', async () => {
+        const moved = movedParagraph();
+        expect(moved.original.insertText(3, 'x', '', 'direct')).toBe(true);
+        const id = moved.suggestDeletion(2, 1);
+        await checkMoveOrders(moved, [id], 'AxBC\rZ\r\n', { id, expected: 'xBC\rZ\r\n' });
+    });
+
+    it.each([2, 3])('preserves an independent deletion card when settling a mixed deletion at %i', async (offset) => {
+        const { original, suggestDeletion } = movedParagraph();
+        await original.getPermission().setPoint(UnitAction.ReviewChanges, true);
+        expect(original.insertText(3, 'x', '', 'direct')).toBe(true);
+        expect(original.insertText(6, 'y', '', 'direct')).toBe(true);
+        const mixed = suggestDeletion(offset, 2);
+        const tail = suggestDeletion(4, 1);
+        const card = original.getTrackedChangeById(tail)!;
+        expect(original.getTrackedChangeById(mixed)!.accept()).toBe(true);
+        expect(card.accept()).toBe(true);
+        expect(original.getReviewedText('original')).toBe(offset === 2 ? 'BC\rZ\r\n' : 'AC\rZ\r\n');
+    });
+
+    it.each([5, 6])('keeps direct text before a moved mark independently of an insertion at %i', async (at) => {
+        const moved = movedParagraph();
+        const { original, endpoints } = moved;
+        await original.getPermission().setPoint(UnitAction.SuggestChanges, true);
+        await original.getPermission().setPoint(UnitAction.ReviewChanges, true);
+        expect(original.insertText(5, 'x', '', 'direct')).toBe(true);
+        expect(original.insertText(at, 'y', '', 'suggest')).toBe(true);
+        const id = original.getAllTrackedChanges().find((change) => !endpoints.includes(change.revisionId))!.revisionId;
+        await checkMoveOrders(moved, [id], 'ABCx\rZ\r\n');
     });
 
     it.each(['whole', 'separate', 'live'])('keeps interior text when the left edge is deleted (%s)', async (mode) => {

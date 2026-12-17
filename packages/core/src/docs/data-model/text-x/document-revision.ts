@@ -723,31 +723,40 @@ function consumedMoveSources(body: IDocumentBody, updates: Iterable<IDocumentRev
     return groupCoveredMoves(body, consumed).flatMap((ids) => getConsumedMoveSources(body, ids, consumed));
 }
 
-// Once the last original character is accepted as deleted, its anchor no
-// longer distinguishes typing before the move from typing before its mark.
-// Transfer that information to the remaining text before retiring the pair.
+// Even a partially covered move can lose an edge when its deletion is
+// accepted. Preserve direct typing inside that edge before retiring the anchor.
 function retainEditedMoves(
     body: IDocumentBody,
     deletionId: string,
+    moves: Set<string>,
     covered: Set<string>,
     updates: IDocumentRevisionUpdate[]
 ) {
     const revisions = body.revisions!;
-    const groups = groupCoveredMoves(body, covered);
+    const groups = groupCoveredMoves(body, moves);
     if (!groups.length) return;
     const { interior, extended } = getPendingMoveEdits(body, groups);
+    const deletion = revisions[deletionId];
+    if (!('at' in deletion)) {
+        return;
+    }
     const retained = new Set<string>();
-    for (const [id, span] of extended) {
+    for (const [id, { owned }] of extended) {
         const target = revisions[id];
-        if (covered.has(id) && target.kind === 'insert') {
-            updates.push({ revisionId: id, revision: { ...target, spans: [span] } });
+        if (moves.has(id) && target.kind === 'insert' && owned.length) {
+            updates.push({ revisionId: id, revision: { ...target, spans: owned } });
             retained.add(id);
         }
     }
     for (const id of Array.from(interior.keys()).sort()) {
         const part = interior.get(id)!;
         const sibling = revisions[id];
-        if (id !== deletionId && covered.has(part.revisionId) && sibling.kind === 'delete') {
+        if (id !== deletionId && moves.has(part.revisionId) && sibling.kind === 'delete') {
+            // Live text still anchors independent deletions elsewhere in the
+            // run. Reassigning them would invalidate unrelated captured cards.
+            if (!covered.has(part.revisionId) && sibling.at.offset !== deletion.at.offset) {
+                continue;
+            }
             updates.push({ revisionId: id, revision: { ...sibling, sourceSpans: [part] } });
             retained.add(part.revisionId);
         }
@@ -763,11 +772,20 @@ function settleCoveredInsertions(
 ): void {
     // A fully covered insertion stays pending while any other deletion still owns part of it.
     const sources = new Set<string>();
+    const moves = new Set<string>();
     for (const { revisionId: sourceId } of sourceSpans) {
         const source = body.revisions![sourceId];
-        if (source && 'spans' in source && !source.spans.length) sources.add(sourceId);
+        if (!source || !('spans' in source)) {
+            continue;
+        }
+        if (!source.spans.length) {
+            sources.add(sourceId);
+        }
+        if (source.moveId) {
+            moves.add(sourceId);
+        }
     }
-    retainEditedMoves(body, revisionId, sources, updates);
+    retainEditedMoves(body, revisionId, moves, sources, updates);
     const holders = new Map<string, Set<string>>();
     if (sources.size) {
         for (const [id, other] of Object.entries(body.revisions!)) {

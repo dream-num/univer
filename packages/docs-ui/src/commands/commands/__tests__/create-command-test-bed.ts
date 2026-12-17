@@ -35,6 +35,7 @@ import {
 import {
     DocBlockMoveValidatorService,
     DocReviewService,
+    DocRichTextEditController,
     DocSelectionManagerService,
     DocSkeletonManagerService,
     DocStateChangeManagerService,
@@ -119,6 +120,7 @@ export function createCommandTestBed(docData?: IDocumentData, dependencies?: Dep
 
             injector.add([IRenderManagerService, { useClass: RenderManagerService }]);
 
+            injector.add([DocRichTextEditController]);
             injector.add([DocSelectionManagerService]);
             injector.add([DocBlockMoveValidatorService]);
             injector.add([DocMenuStyleService]);
@@ -134,6 +136,7 @@ export function createCommandTestBed(docData?: IDocumentData, dependencies?: Dep
 
         override onReady(): void {
             this._injector.get(DocStateChangeManagerService);
+            this._injector.get(DocRichTextEditController);
         }
     }
 

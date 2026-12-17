@@ -15,12 +15,13 @@
  */
 
 import type { IWorkbookData, Workbook } from '@univerjs/core';
-import { AbsoluteRefType, CellValueType, RANGE_TYPE, Univer, UniverInstanceType } from '@univerjs/core';
+import { AbsoluteRefType, CellValueType, Injector, RANGE_TYPE, Univer, UniverInstanceType } from '@univerjs/core';
 import { describe, expect, it, vi } from 'vitest';
 import type { IFormulaData } from '../../../basics/common';
 import type { DependencyManagerService } from '../../../services/dependency-manager.service';
 import type { LexerNode } from '../../analysis/lexer-node';
 import type { BaseAstNode } from '../../ast-node/base-ast-node';
+import { BaseFunction } from '../../../functions/base-function';
 import { Today } from '../../../functions/date/today';
 import { If } from '../../../functions/logical/if';
 import { Column } from '../../../functions/lookup/column';
@@ -50,6 +51,7 @@ import { createCommandTestBed } from '../../analysis/__tests__/create-command-te
 import { Lexer } from '../../analysis/lexer';
 import { AstTreeBuilder } from '../../analysis/parser';
 import { CalcNodeType } from '../../dependency-engine/types';
+import { NumberValueObject } from '../../value-object/primitive-object';
 import { FormulaDependencyTree, FormulaDependencyTreeVirtual } from '../dependency-tree';
 import { FormulaDependencyGenerator, IFormulaDependencyGenerator } from '../formula-dependency';
 
@@ -1227,6 +1229,10 @@ describe('FormulaDependencyGenerator feature formula dependencies', () => {
             { f: '=SUM(OFFSET(2025!B1:C1,0,0,1))', row: 0, column: 2, before: 4, after: 11 },
             { f: '=SUM(OFFSET(2025!B1:C2,0,0))', row: 1, column: 2, before: 7, after: 17 },
             { f: '=SUM(OFFSET(2025!B1,0,0,ROW(1:1)+1,1))', row: 1, column: 1, before: 4, after: 11 },
+            { f: '=SUM(OFFSET(Data!B1,0,0,ROW(1:1),))', row: 1, column: 1, before: 4, after: 11, replaceRow: true },
+            { f: '=SUM(OFFSET(Data!B1,0,0,,ROW(1:1)))', row: 0, column: 2, before: 4, after: 11, replaceRow: true },
+            { f: '=SUM(OFFSET(2025!B1,0,0,ROW(1:1),1))', row: 1, column: 1, before: 4, after: 11, replaceRow: true },
+            { f: '=SUM(OFFSET(2025!B1,0,0,1,ROW(1:1)))', row: 0, column: 2, before: 4, after: 11, replaceRow: true },
             { f: '=SUM(OFFSET(2025!B2,MATCH(2,2025!A1:A2,0)-1,0))', row: 2, column: 1, before: 0, after: 10 },
             { f: '=SUM(OFFSET(2025!B1,2*MATCH(2,2025!A1:A2,0)-1,0))', row: 3, column: 1, before: 0, after: 10 },
             { f: '=Straße!$A$1+ROWS($C$2:C2)', row: 0, column: 0, before: 2, after: 11 },
@@ -1234,8 +1240,8 @@ describe('FormulaDependencyGenerator feature formula dependencies', () => {
             { f: "='Straße'!$A$1+COLUMNS(B2:C2)", row: 0, column: 0, before: 3, after: 12 },
             { f: '=Straße!$A$1+ROW(C2)', row: 0, column: 0, before: 3, after: 12 },
             { f: '=SUM(COLUMN(C2))+Straße!$A$1', row: 0, column: 0, before: 4, after: 13 },
-        ])('updates $f and its dependent after a source edit', async ({ f, row, column, before, after }) => {
-            const sourceName = f.includes('2025') ? '2025' : 'Straße';
+        ])('updates $f and its dependent after a source edit', async ({ f, row, column, before, after, replaceRow }) => {
+            const sourceName = f.includes('Data!') ? 'Data' : f.includes('2025') ? '2025' : 'Straße';
             const book = getWorkbookData();
             book.sheets.source = { id: 'source', name: sourceName, rowCount: 20, columnCount: 10, cellData: {} };
             book.sheetOrder.push('source');
@@ -1250,6 +1256,17 @@ describe('FormulaDependencyGenerator feature formula dependencies', () => {
                 injector.createInstance(Rows, 'ROWS'),
                 injector.createInstance(Columns, 'COLUMNS')
             );
+            if (replaceRow) {
+                class FixedDimension extends BaseFunction {
+                    override calculate() {
+                        return NumberValueObject.create(2);
+                    }
+                }
+                get(IFunctionService).registerFunctionFactories({
+                    name: 'ROW',
+                    create: (accessor) => accessor.get(Injector).createInstance(FixedDimension, 'ROW'),
+                });
+            }
             const source = sheetData.source.cellData;
             source.setValue(0, 0, { v: 1 });
             source.setValue(1, 0, { v: 2 });

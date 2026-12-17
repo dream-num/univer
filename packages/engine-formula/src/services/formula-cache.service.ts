@@ -15,12 +15,12 @@
  */
 
 import type { ICellData, IObjectMatrixPrimitiveType, IRange } from '@univerjs/core';
+import { Disposable, LRUMap, ObjectMatrix, RTree } from '@univerjs/core';
 import type { IFunctionNames } from '../basics/function';
 import type { LexerNode } from '../engine/analysis/lexer-node';
 import type { AstRootNode } from '../engine/ast-node/ast-root-node';
 import type { BaseAstNode } from '../engine/ast-node/base-ast-node';
 import type { ArrayValueObject } from '../engine/value-object/array-value-object';
-import { Disposable, LRUMap, ObjectMatrix, RTree } from '@univerjs/core';
 import { FormulaAstLRU } from '../basics/cache-lru';
 import { normalizeFunctionToken } from '../basics/function';
 import { InvertedIndexCache } from '../basics/inverted-index-cache';
@@ -44,6 +44,8 @@ export class FormulaCalculationCache extends Disposable {
         sheetId: string;
     }>();
 
+    // Scoped to one synchronous probe, never enabled during normal evaluation.
+    probingInheritedOffset = false;
     readCycleCell?: (unitId: string, sheetId: string, row: number, column: number) => ICellData | undefined;
 
     get closed(): boolean {

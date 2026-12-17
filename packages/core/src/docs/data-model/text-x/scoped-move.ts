@@ -21,10 +21,10 @@ import type {
     IDocumentRevisionSpan,
 } from '../../../types/interfaces/i-document-data';
 import type { IDocumentRevisionUpdate, TextXAction } from './action-types';
-import { getDocumentTrackedChangeIds } from '../revision-text';
+import { getDocumentTrackedChangeIds, keepMoveTerminator } from '../revision-text';
 import { PRESERVE_INSERTED_PARAGRAPH_IDS } from './action-types';
 import { RESTORE_INSERTED_PARAGRAPH_IDS } from './apply-utils/common';
-import { getInteriorMoveDeletions, hasDirectMoveText, isPlainMoveText, pairMove } from './move-revision';
+import { getPendingMoveEdits, hasDirectMoveText, isPlainMoveText, pairMove } from './move-revision';
 import { appendRevisionUpdates, captureDocumentRevisionAnchors, revisionPositionMap } from './revision-update';
 import { TextX } from './text-x';
 import { getBodySliceForTextXAction } from './utils';
@@ -42,7 +42,7 @@ export function getDocumentMoveRange(body: IDocumentBody, revision?: IDocumentRe
 
 // A pending deletion still owns part of the moved text. Reuse the range
 // relocation path so it can be reviewed at the restored position. Only infer
-// a range for native text with one source anchor and a contiguous destination.
+// a range for native text with one source anchor and ordered destination runs.
 function getPendingMoveRange(body: IDocumentBody, endpoints: IDocumentRevision[], members: Set<string>) {
     const revisions = body.revisions!;
     if (!Object.values(revisions).some((item) => 'at' in item &&
@@ -55,21 +55,14 @@ function getPendingMoveRange(body: IDocumentBody, endpoints: IDocumentRevision[]
         item.sourceFormats?.length || (item.kind === 'delete' && !isPlainMoveText(item.fragment)))) {
         return;
     }
-    // Include edits inside a split text run but never take a gap between
-    // separate runs or paragraphs as part of the move.
-    const spans = endpoints.flatMap((item) => {
-        if (!('spans' in item) || !item.spans.length) {
-            return [];
-        }
-        return [{ start: item.spans[0].start, end: item.spans[item.spans.length - 1].end }];
-    }).sort((a, b) => a.start - b.start);
-    const start = spans[0]?.start;
-    if (start === undefined || spans.some((span, i) => i > 0 && span.start !== spans[i - 1].end)) {
+    const ordered = getDocumentTrackedChangeIds(body).filter((id) => members.has(id));
+    const { interior, extended } = getPendingMoveEdits(body, [ordered]);
+    const parts = getMoveParts(body, ordered, extended);
+    if (!parts?.length) {
         return;
     }
-    const end = spans[spans.length - 1].end;
-    const ordered = getDocumentTrackedChangeIds(body).filter((id) => members.has(id));
-    const interior = getInteriorMoveDeletions(body, [ordered]);
+    const start = parts[0].start;
+    const end = parts[parts.length - 1].end;
     const children = Array.from(interior.keys());
     for (const [id, item] of Object.entries(revisions)) {
         if (interior.has(id) || !('at' in item) || !item.sourceSpans?.some((span) => members.has(span.revisionId))) {
@@ -85,12 +78,53 @@ function getPendingMoveRange(body: IDocumentBody, endpoints: IDocumentRevision[]
     if (!children.length) {
         return;
     }
+    const keepLastMark = keepMoveTerminator(body, parts);
     return {
         source: { start: anchor, end: anchor, children: [] as string[] },
         target: { start, end, children },
+        parts: joinMoveParts(parts, keepLastMark),
+        keepLastMark,
         ...pendingParagraphs(body, ordered),
         order: sources[0].order ?? 0,
     };
+}
+
+// Include edits inside a split text run, but never take a gap between
+// separate runs or paragraphs as part of the move.
+function getMoveParts(body: IDocumentBody, ids: string[], extended: Map<string, IDocumentRevisionSpan>) {
+    const parts: IDocumentRevisionSpan[] = [];
+    for (const id of ids) {
+        const item = body.revisions![id];
+        if (!('spans' in item)) {
+            continue;
+        }
+        const span = extended.get(id);
+        if (span) {
+            parts.push(span);
+        } else if (item.spans.length) {
+            parts.push({ start: item.spans[0].start, end: item.spans[item.spans.length - 1].end });
+        }
+    }
+    parts.sort((a, b) => a.start - b.start);
+    if (parts.some((span, i) => i > 0 && span.start < parts[i - 1].end)) {
+        return;
+    }
+    return parts;
+}
+
+// Slice contiguous text once even when a move spans many paragraphs.
+// Keep the shared final mark separate so the destination can retain it.
+function joinMoveParts(parts: IDocumentRevisionSpan[], keepLastMark: boolean) {
+    const joined: IDocumentRevisionSpan[] = [];
+    for (const part of parts) {
+        const previous = joined[joined.length - 1];
+        if (previous?.end === part.start && !(keepLastMark && part === parts[parts.length - 1])) {
+            previous.end = part.end;
+        } else {
+            joined.push({ ...part });
+        }
+    }
+    return joined;
 }
 
 function pendingParagraphs(body: IDocumentBody, ordered: string[]) {
@@ -138,24 +172,48 @@ function resolveMoveRanges(body: IDocumentBody, members: Set<string>, decision: 
     return { source, target, sourceOrder, pending };
 }
 
-/** Word retains the destination and its edits on either vote. Rejection relocates them to the source. */
-export function buildScopedMoveDecision(body: IDocumentBody, ids: readonly string[], decision: 'accept' | 'reject'): TextXAction[] | undefined {
-    const revisions = body.revisions!;
-    const members = new Set(ids);
-    const pair = resolveMoveRanges(body, members, decision);
-    if (!pair) {
-        return;
+// Gaps between moved runs belong to the destination. Use the same pieces
+// for restoring text and computing relative anchors of pending changes.
+function restoredOffset(parts: IDocumentRevisionSpan[], offset: number) {
+    let length = 0;
+    for (const { start, end } of parts) {
+        if (offset <= start) {
+            break;
+        }
+        length += Math.min(end, offset) - start;
     }
-    const { source, target, sourceOrder, pending } = pair;
-    const reject = decision === 'reject';
+    return length;
+}
+
+function sliceMove(body: IDocumentBody, parts: IDocumentRevisionSpan[]) {
+    if (parts.length === 1) {
+        return getBodySliceForTextXAction(body, parts[0].start, parts[0].end, false);
+    }
+    const edit = new TextX();
+    for (const { start, end } of parts) {
+        edit.insert(end - start, getBodySliceForTextXAction(body, start, end, false));
+    }
+    return TextX.apply({ dataStream: '' }, edit.serialize());
+}
+
+function moveEdits(
+    body: IDocumentBody,
+    pair: NonNullable<ReturnType<typeof resolveMoveRanges>>,
+    parts: IDocumentRevisionSpan[],
+    reject: boolean
+) {
+    const { source, target, pending } = pair;
     const targetFirst = target.end <= source.start;
-    const ranges = reject ? (targetFirst ? [target, source] : [source, target]) : [source];
+
+    // A final mark shared with live destination text must remain there too.
+    const removed = pending?.keepLastMark ? parts.slice(0, -1) : parts;
+    const ranges = reject ? (targetFirst ? [...removed, source] : [source, ...removed]) : [source];
     const edit = new TextX();
     let position = 0;
     for (const range of ranges) {
         edit.retain(range.start - position);
         if (range === source && reject && target.start < target.end) {
-            const fragment = getBodySliceForTextXAction(body, target.start, target.end, false);
+            const fragment = sliceMove(body, parts);
             if (fragment.paragraphs?.length) {
                 if (pending && pending.paragraphs.length === fragment.paragraphs.length) {
                     fragment.paragraphs.forEach((paragraph, i) => {
@@ -170,11 +228,28 @@ export function buildScopedMoveDecision(body: IDocumentBody, ids: readonly strin
         edit.delete(range.end - range.start);
         position = range.end;
     }
-    const actions = edit.serialize();
+    const restoredAt = source.start - (targetFirst ? restoredOffset(removed, target.end) : 0);
+    return { actions: edit.serialize(), restoredAt };
+}
+
+/** Word retains the destination and its edits on either vote. Rejection relocates them to the source. */
+export function buildScopedMoveDecision(
+    body: IDocumentBody,
+    ids: readonly string[],
+    decision: 'accept' | 'reject'
+): TextXAction[] | undefined {
+    const revisions = body.revisions!;
+    const members = new Set(ids);
+    const pair = resolveMoveRanges(body, members, decision);
+    if (!pair) {
+        return;
+    }
+    const { source, target, sourceOrder, pending } = pair;
+    const reject = decision === 'reject';
+    const parts = pending?.parts ?? [target];
+    const { actions, restoredAt } = moveEdits(body, pair, parts, reject);
     const map = revisionPositionMap(actions);
     const updates: IDocumentRevisionUpdate[] = ids.map((revisionId) => ({ revisionId, revision: null, decision }));
-    const restoredAt = source.start - (targetFirst ? target.end - target.start : 0);
-    const targetShift = restoredAt - target.start;
     const targetChildren = new Set(target.children);
     for (const id of Object.keys(revisions).sort()) {
         if (members.has(id)) {
@@ -188,8 +263,9 @@ export function buildScopedMoveDecision(body: IDocumentBody, ids: readonly strin
             } else if (reject && at === source.start && !targetChildren.has(id) &&
                 (record.order ?? record.source?.order ?? 0) < sourceOrder) {
                 updates.push({ revisionId: id, revision: { ...record, at: { ...record.at, offset: restoredAt } } });
-            } else if (reject && ((target.start < at && at < target.end) || targetChildren.has(id))) {
-                const relocated = { ...record, at: { ...record.at, offset: at + targetShift } };
+            } else if (reject && ((!pending && target.start < at && at < target.end) || targetChildren.has(id))) {
+                const offset = restoredAt + restoredOffset(parts, at);
+                const relocated = { ...record, at: { ...record.at, offset } };
                 if (pending && targetChildren.has(id)) {
                     restorePendingDeletion(relocated, pending.paragraphIds);
                 }
@@ -199,10 +275,17 @@ export function buildScopedMoveDecision(body: IDocumentBody, ids: readonly strin
         }
         const relocated: IDocumentRevisionSpan[] = [];
         if (reject) {
-            for (const span of record.spans) {
-                const left = Math.max(span.start, target.start);
-                const right = Math.min(span.end, target.end);
-                if (left < right) relocated.push({ start: left + targetShift, end: right + targetShift });
+            let offset = restoredAt;
+            for (const part of parts) {
+                const shift = offset - part.start;
+                for (const span of record.spans) {
+                    const left = Math.max(span.start, part.start);
+                    const right = Math.min(span.end, part.end);
+                    if (left < right) {
+                        relocated.push({ start: left + shift, end: right + shift });
+                    }
+                }
+                offset += part.end - part.start;
             }
         }
         const mapped = map(record);

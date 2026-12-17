@@ -675,7 +675,7 @@ export function projectDocumentRevisionBody(source: IDocumentBody, view: Documen
         modelOffset = anchor;
         const length = run.end - run.start;
         if (deletion) {
-            let fragment = deletion.fragment;
+            let fragment = run.fragment ?? deletion.fragment;
             if (view === 'original' && deletion.sourceFormats?.length) {
                 const id = run.revisionId!;
                 if (!originalFragments.has(id)) {

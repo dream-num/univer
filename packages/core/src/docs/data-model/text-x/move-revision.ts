@@ -412,49 +412,100 @@ export function hasDirectMoveText(item: IDocumentRevision): boolean {
     return owned < item.fragment.dataStream.length && isPlainMoveText(item.fragment);
 }
 
+interface IMoveTextBounds extends IDocumentRevisionSpan {
+    firstOrder: number;
+    lastOrder: number;
+}
+
+// A held character still delimits its run. When several deletions collapse
+// to the same offset, use their reading order to disambiguate the two edges.
+function indexMoveDeletions(body: IDocumentBody) {
+    const held = new Map<string, IMoveTextBounds>();
+    const direct: Array<{ id: string; item: IDocumentDeleteRevision }> = [];
+    for (const [id, item] of Object.entries(body.revisions!)) {
+        if (item.kind !== 'delete' || item.moveId) {
+            continue;
+        }
+        if (hasDirectMoveText(item)) {
+            direct.push({ id, item });
+        }
+        const offset = item.at.offset;
+        const order = item.order ?? item.source?.order ?? 0;
+        for (const { revisionId } of item.sourceSpans ?? []) {
+            const range = held.get(revisionId);
+            if (!range) {
+                held.set(revisionId, { start: offset, end: offset, firstOrder: order, lastOrder: order });
+                continue;
+            }
+            if (offset < range.start || (offset === range.start && order < range.firstOrder)) {
+                range.start = offset;
+                range.firstOrder = order;
+            }
+            if (offset > range.end || (offset === range.end && order > range.lastOrder)) {
+                range.end = offset;
+                range.lastOrder = order;
+            }
+        }
+    }
+    direct.sort((a, b) => a.item.at.offset - b.item.at.offset);
+    return { held, direct, offsets: direct.map(({ item }) => item.at.offset) };
+}
+
+function moveTextRange(target: IDocumentInsertRevision, edge?: IMoveTextBounds) {
+    const left = target.spans[0]?.start ?? Infinity;
+    const right = target.spans[target.spans.length - 1]?.end ?? -Infinity;
+    const start = Math.min(left, edge?.start ?? Infinity);
+    const end = Math.max(right, edge?.end ?? -Infinity);
+    return { start, end, extendsLiveText: start < end && (start < left || end > right) };
+}
+
 // A direct edit has no insertion ID. Only the direct portion must lie
 // strictly inside the moved run. An owned prefix or suffix can establish
 // membership when the deletion also covers a boundary.
-export function getInteriorMoveDeletions(body: IDocumentBody, groups: string[][]) {
-    const result = new Map<string, string>();
-    const deletions: Array<{ id: string; item: IDocumentDeleteRevision }> = [];
-    for (const [id, item] of Object.entries(body.revisions!)) {
-        if ('at' in item && hasDirectMoveText(item)) {
-            deletions.push({ id, item });
-        }
+export function getPendingMoveEdits(body: IDocumentBody, groups: string[][]) {
+    const interior = new Map<string, string>();
+    const extended = new Map<string, IDocumentRevisionSpan>();
+    const { held, direct, offsets } = indexMoveDeletions(body);
+    if (!held.size && !direct.length) {
+        return { interior, extended };
     }
-    if (!deletions.length) {
-        return result;
-    }
-    deletions.sort((a, b) => a.item.at.offset - b.item.at.offset);
-    const offsets = deletions.map(({ item }) => item.at.offset);
     for (const group of groups) {
         for (const { to, target, source } of pairMove(body, group)) {
             if (source.source || source.sourceSpans?.length || source.sourceFormats?.length ||
-                source.kind !== 'delete' || !target.spans.length || !isPlainMoveText(source.fragment)) {
+                source.kind !== 'delete' || !isPlainMoveText(source.fragment)) {
                 continue;
             }
-            const start = target.spans[0].start;
-            const end = target.spans[target.spans.length - 1].end;
+            const edge = held.get(to);
+            const { start, end, extendsLiveText } = moveTextRange(target, edge);
+            if (extendsLiveText) {
+                extended.set(to, { start, end });
+            }
             const first = binSearchFirstGreaterThanTarget(offsets, start - 1);
             for (let i = first; i < offsets.length && offsets[i] <= end; i++) {
-                const { id, item } = deletions[i];
-                if (!isInteriorMoveDeletion(item, to, start, end)) {
-                    continue;
+                const { id, item } = direct[i];
+                if (isInteriorMoveDeletion(item, to, start, end, edge)) {
+                    interior.set(id, to);
                 }
-                result.set(id, to);
             }
         }
     }
-    return result;
+    return { interior, extended };
 }
 
-function isInteriorMoveDeletion(item: IDocumentDeleteRevision, id: string, start: number, end: number) {
+function isInteriorMoveDeletion(
+    item: IDocumentDeleteRevision,
+    id: string,
+    start: number,
+    end: number,
+    edge?: IMoveTextBounds
+) {
     const spans = item.sourceSpans ?? [];
     const offset = item.at.offset;
-    return spans.every((part) => part.revisionId === id) &&
-        (start < offset || (start === offset && spans[0]?.start === 0)) &&
-        (offset < end || (offset === end && spans[spans.length - 1]?.end === item.fragment.dataStream.length));
+    const order = item.order ?? 0;
+    const afterStart = start < offset || spans[0]?.start === 0 || (edge?.start === offset && edge.firstOrder < order);
+    const beforeEnd = offset < end || spans[spans.length - 1]?.end === item.fragment.dataStream.length ||
+        (edge?.end === offset && order < edge.lastOrder);
+    return afterStart && beforeEnd && spans.every((part) => part.revisionId === id);
 }
 
 export function isPlainMoveText(part: IDocumentBody): boolean {

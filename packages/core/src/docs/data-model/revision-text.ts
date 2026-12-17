@@ -28,8 +28,8 @@ import type {
 import { BlockType, CustomRangeType } from '../../types/interfaces/i-document-data';
 import { getDrawingTextId, getDrawingTextSegmentId } from './drawing-text';
 import {
-    getInteriorMoveDeletions,
     getMovedFormats,
+    getPendingMoveEdits,
     hasDirectMoveText,
     projectMovedFragments,
 } from './text-x/move-revision';
@@ -105,6 +105,8 @@ export interface IDocumentReviewTextRun {
     start: number;
     end: number;
     text: string;
+    /** Only present when restoration also supplies a missing paragraph mark. */
+    fragment?: IDocumentBody;
 }
 
 interface IReviewBoundary {
@@ -140,7 +142,18 @@ function compareBoundaries(a: IReviewBoundary, b: IReviewBoundary): number {
 }
 
 /** The text removed by rejecting an insertion, excluding the required story terminator. */
-export function getRemovableInsertionSpans(body: IDocumentBody, revision: IDocumentInsertRevision | IDocumentDeletedTableRowRevision | IDocumentDeletedTableCellRevision): IDocumentRevisionSpan[] {
+export function getRemovableInsertionSpans(
+    body: IDocumentBody,
+    revision: IDocumentInsertRevision | IDocumentDeletedTableRowRevision | IDocumentDeletedTableCellRevision
+): IDocumentRevisionSpan[] {
+    return removableSpans(body, revision, false);
+}
+
+function removableSpans(
+    body: IDocumentBody,
+    revision: IDocumentInsertRevision | IDocumentDeletedTableRowRevision | IDocumentDeletedTableCellRevision,
+    original: boolean
+): IDocumentRevisionSpan[] {
     if (revision.tableCell) {
         const effect = revision.kind === 'deleteTableCell' ? getDeletedCellControlEffect(body, revision) : undefined;
         if (effect) return [{ start: effect.start, end: effect.end }];
@@ -181,31 +194,48 @@ export function getRemovableInsertionSpans(body: IDocumentBody, revision: IDocum
         return [{ start: range.startIndex, end: separator || emptyTail ? end + 1 : end }];
     }
     if (revision.kind !== 'insertParagraphMark') return revision.spans;
-    // Both stories and table cells keep their final paragraph when its insertion mark is rejected.
     return revision.spans.filter(({ start, end }) => {
-        if (end !== start + 1 || !body.dataStream.startsWith('\r\n', start) ||
-            (start + 2 !== body.dataStream.length && body.dataStream[start + 2] !== DataStreamTreeTokenType.TABLE_CELL_END)) {
+        if (end !== start + 1 || !isFinalParagraphMark(body, start)) {
             return true;
         }
         if (!revision.moveId) {
             return false;
         }
-        // Only a paragraph outside the rejected move can terminate the remaining text.
-        // Walk the entire contiguous suffix, stopping at any independently inserted text.
         const parts = Object.values(body.revisions ?? {}).flatMap((part) =>
             part.moveId === revision.moveId && (part.kind === 'insert' || part.kind === 'insertParagraphMark') ? part.spans : []);
-        let beginning = start;
-        for (const span of parts.sort((a, b) => b.end - a.end)) {
-            if (span.end === beginning) {
-                beginning = span.start;
-            }
-        }
-        // Keep a terminator for an independent pending deletion left at
-        // the destination. Rejecting it later must insert before the last CR.
-        const pending = !revision.moveRange && !revision.source && Object.values(body.revisions ?? {}).some((part) =>
-            'at' in part && beginning <= part.at.offset && part.at.offset <= start && hasDirectMoveText(part));
+        const beginning = moveSuffixStart(parts.sort((a, b) => a.start - b.start), start);
+        // Only Original displays pending deletions. In the live document a
+        // destination paragraph is needed only if its text is actually restored.
+        const pending = original && !revision.moveRange && !revision.source &&
+            Object.values(body.revisions ?? {}).some((part) =>
+                'at' in part && beginning <= part.at.offset && part.at.offset <= start && hasDirectMoveText(part));
         return !pending && beginning > 0 && body.dataStream[beginning - 1] === '\r';
     });
+}
+
+function isFinalParagraphMark(body: IDocumentBody, start: number) {
+    return body.dataStream.startsWith('\r\n', start) &&
+        (start + 2 === body.dataStream.length || body.dataStream[start + 2] === DataStreamTreeTokenType.TABLE_CELL_END);
+}
+
+// Only a paragraph outside the contiguous moved suffix can terminate what remains.
+function moveSuffixStart(parts: IDocumentRevisionSpan[], start: number) {
+    let beginning = start;
+    for (let i = parts.length - 1; i >= 0; i--) {
+        if (parts[i].end === beginning) {
+            beginning = parts[i].start;
+        }
+    }
+    return beginning;
+}
+
+export function keepMoveTerminator(body: IDocumentBody, parts: IDocumentRevisionSpan[]) {
+    const last = parts[parts.length - 1];
+    if (last.end !== last.start + 1 || !isFinalParagraphMark(body, last.start)) {
+        return false;
+    }
+    const beginning = moveSuffixStart(parts, last.start);
+    return !beginning || body.dataStream[beginning - 1] !== '\r';
 }
 
 // Word may mark each row separately. Only the complete projection removes the
@@ -259,11 +289,18 @@ export function getDocumentMovedFormats(body: IDocumentBody, moveId?: string, fo
 // view only, associate strictly interior anchors with the same destination
 // used by rejection. Keep the real deletion independent for later decisions.
 function projectInteriorDeletions(body: IDocumentBody, groups: string[][], sizes?: Map<string, number>) {
-    const interior = getInteriorMoveDeletions(body, groups);
-    if (!interior.size) {
+    const { interior, extended } = getPendingMoveEdits(body, groups);
+    if (!interior.size && !extended.size) {
         return body;
     }
     const revisions = { ...body.revisions };
+    for (const [id, span] of extended) {
+        const item = revisions[id];
+        if (item.kind === 'insert') {
+            revisions[id] = { ...item, spans: [span] };
+            sizes?.set(item.moveId!, Infinity);
+        }
+    }
     for (const [id, revisionId] of interior) {
         const item = revisions[id];
         if (item.kind === 'delete') {
@@ -291,12 +328,12 @@ export function getDocumentMoveRejectionBody(body: IDocumentBody, moveId?: strin
 function projectOriginalText(body: IDocumentBody, ids: string[], start: number, end: number): IDocumentBody {
     const sizes = new Map<string, number>();
     const selected = new Set<string>();
-    let direct = false;
+    let pendingText = false;
     for (const key of ids) {
         const part = body.revisions![key];
         const id = part.moveId;
         if (!id || part.moveRange) {
-            direct ||= hasDirectMoveText(part);
+            pendingText ||= hasDirectMoveText(part) || ('at' in part && !!part.sourceSpans?.length);
             continue;
         }
         const size = sizes.get(id) ?? 0;
@@ -311,7 +348,7 @@ function projectOriginalText(body: IDocumentBody, ids: string[], start: number, 
             sizes.set(id, Infinity);
         }
     }
-    const moves = direct && selected.size ? orderedMoves(body) : undefined;
+    const moves = pendingText && selected.size ? orderedMoves(body) : undefined;
     const projected = moves ? projectInteriorDeletions(body, moves, sizes) : body;
     for (const id of selected) {
         if (sizes.get(id) === 0) {
@@ -323,6 +360,21 @@ function projectOriginalText(body: IDocumentBody, ids: string[], start: number, 
     }
     const groups = (moves ?? orderedMoves(body)).filter(([first]) => selected.has(body.revisions![first].moveId!));
     return projectMovedFragments(projected, groups, getDocumentNestedInsertionContent(projected), { start, end });
+}
+
+// Rejecting a paragraph move can leave an independent deletion between CR and
+// LF. Restore the final paragraph only when its text becomes visible, once for
+// all siblings at this anchor. Never store the extra mark in a revision.
+export function getRestoredDeletionFragment(body: IDocumentBody, id: string, deletion: IDocumentDeleteRevision) {
+    const { fragment, at: { offset } } = deletion;
+    if (offset < 1 || !isFinalParagraphMark(body, offset - 1) || !hasDirectMoveText(deletion)) {
+        return fragment;
+    }
+    return {
+        ...fragment,
+        dataStream: `${fragment.dataStream}\r`,
+        paragraphs: [{ startIndex: fragment.dataStream.length, paragraphId: `para_${id}` }],
+    };
 }
 
 /** Projects a slice of the current body, retaining the source offsets needed for hit testing. */
@@ -346,7 +398,9 @@ export function getDocumentReviewTextRuns(
             const structuralDeletion = revision.kind === 'deleteTableRow' || revision.kind === 'deleteTableCell';
             if (structuralDeletion ? view === 'original' : view === 'simpleMarkup' || view === 'current') continue;
             if ('spans' in revision) {
-                const spans = tableSpans?.get(revision) ?? (view === 'original' || structuralDeletion ? getRemovableInsertionSpans(body, revision) : revision.spans);
+                const spans = tableSpans?.get(revision) ?? (view === 'original' || structuralDeletion
+                    ? removableSpans(body, revision, view === 'original')
+                    : revision.spans);
                 for (const span of spans) {
                     if (Math.max(start, span.start) < Math.min(end, span.end)) {
                         boundaries.push({ offset: Math.max(start, span.start), edge: 'start', id, revision });
@@ -370,7 +424,7 @@ export function getDocumentReviewTextRuns(
         }
         offset = until;
     }
-    for (const boundary of boundaries) {
+    for (const [index, boundary] of boundaries.entries()) {
         appendBody(boundary.offset);
         if (boundary.edge === 'end') {
             insertions.delete(boundary.id);
@@ -393,11 +447,25 @@ export function getDocumentReviewTextRuns(
         } else if ('fragment' in boundary.revision) {
             if (view === 'original' && insertedRows > 0) continue;
             const deletion = boundary.revision;
-            const text = deletion.fragment.dataStream;
+            const next = boundaries[index + 1];
+            const fragment = next?.offset === boundary.offset && next.edge === 'deletion'
+                ? deletion.fragment
+                : getRestoredDeletionFragment(body, boundary.id, deletion);
+            const text = fragment.dataStream;
             let from = 0;
             function appendFragment(until: number): void {
                 if (until > from) {
-                    runs.push({ source: 'fragment', revisionId: boundary.id, start: from, end: until, text: text.slice(from, until) });
+                    const run: IDocumentReviewTextRun = {
+                        source: 'fragment',
+                        revisionId: boundary.id,
+                        start: from,
+                        end: until,
+                        text: text.slice(from, until),
+                    };
+                    if (fragment !== deletion.fragment) {
+                        run.fragment = fragment;
+                    }
+                    runs.push(run);
                 }
             }
             if (view === 'original') {

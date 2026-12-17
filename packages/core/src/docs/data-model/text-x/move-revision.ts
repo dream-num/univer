@@ -1,0 +1,301 @@
+/**
+ * Copyright 2023-present DreamNum Co., Ltd.
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
+import type {
+    IDocumentBody,
+    IDocumentDeleteRevision,
+    IDocumentFormatRevision,
+    IDocumentInsertRevision,
+    IDocumentRevisionSpan,
+} from '../../../types/interfaces/i-document-data';
+import type { TextXAction } from './action-types';
+import { binSearchFirstGreaterThanTarget } from '../../../shared/array-search';
+import { Tools } from '../../../shared/tools';
+import { TextXActionType } from './action-types';
+import { TextX } from './text-x';
+import { getBodySliceForTextXAction } from './utils';
+
+interface IMovePair {
+    from: string;
+    to: string;
+    source: IDocumentDeleteRevision;
+    target: IDocumentInsertRevision;
+}
+
+// Pair in document order, independent of the endpoint from which the user voted.
+function pairMove(body: IDocumentBody, ids: readonly string[]): IMovePair[] {
+    const revisions = body.revisions!;
+    const sources = ids.filter((id) => 'at' in revisions[id]);
+    const targets = ids.filter((id) => 'spans' in revisions[id]);
+    if (sources.length !== targets.length) return [];
+    const pairs: IMovePair[] = [];
+    for (const [i, from] of sources.entries()) {
+        const to = targets[i];
+        const source = revisions[from];
+        const target = revisions[to];
+        if (source.moveRange || target.moveRange) return [];
+        if ((source.kind === 'delete' && target.kind === 'insert') ||
+            (source.kind === 'deleteParagraphMark' && target.kind === 'insertParagraphMark')) {
+            pairs.push({ from, to, source, target });
+        } else {
+            return [];
+        }
+    }
+    return pairs;
+}
+
+// sourceFormats is relative to the text before it moved. Map only the original
+// characters, skipping edits made between destination spans after the move.
+function mapSourceFormats(body: IDocumentBody, pair: IMovePair, mapped: Map<string, IDocumentRevisionSpan[]>) {
+    const { source, target } = pair;
+    if (!source.sourceFormats?.length || source.sourceSpans?.length) return;
+    const text = target.spans.map((span) => body.dataStream.slice(span.start, span.end)).join('');
+    if (text !== source.fragment.dataStream) return;
+    let offset = 0;
+    for (const span of target.spans) {
+        const next = offset + span.end - span.start;
+        for (const part of source.sourceFormats) {
+            const start = Math.max(offset, part.start);
+            const end = Math.min(next, part.end);
+            if (start >= end) continue;
+            const spans = mapped.get(part.revisionId) ?? [];
+            spans.push({ start: span.start + start - offset, end: span.start + end - offset });
+            mapped.set(part.revisionId, spans);
+        }
+        offset = next;
+    }
+}
+
+export function getMovedFormats(body: IDocumentBody, groups: Iterable<readonly string[]>): Map<string, IDocumentFormatRevision> {
+    const mapped = new Map<string, IDocumentRevisionSpan[]>();
+    for (const ids of groups) {
+        for (const pair of pairMove(body, ids)) mapSourceFormats(body, pair, mapped);
+    }
+    const formats = new Map<string, IDocumentFormatRevision>();
+    for (const [id, extra] of mapped) {
+        const format = body.revisions![id];
+        if (format?.kind !== 'format' || (format.target !== 'textRun' && format.target !== 'paragraph')) continue;
+        const spans: IDocumentRevisionSpan[] = [];
+        for (const { start, end } of [...format.spans, ...extra].sort((a, b) => a.start - b.start)) {
+            const last = spans[spans.length - 1];
+            if (last && last.end >= start) last.end = Math.max(end, last.end);
+            else spans.push({ start, end });
+        }
+        formats.set(id, { ...format, spans });
+    }
+    return formats;
+}
+
+// Original view projects every move at once. Index the story once rather than
+// scanning every revision for each destination. A split span includes its gaps.
+function indexMovePeers(revisions: NonNullable<IDocumentBody['revisions']>) {
+    const ranges: Array<{ id: string; start: number; end: number }> = [];
+    for (const [id, revision] of Object.entries(revisions)) {
+        if ('at' in revision) {
+            ranges.push({ id, start: revision.at.offset, end: revision.at.offset });
+        } else {
+            for (const { start, end } of revision.spans) ranges.push({ id, start, end });
+        }
+    }
+    ranges.sort((a, b) => a.start - b.start);
+    const ends: number[] = [];
+    let maximum = 0;
+    for (const range of ranges) {
+        maximum = Math.max(maximum, range.end);
+        ends.push(maximum);
+    }
+    return (target: IDocumentInsertRevision) => {
+        const spans = target.spans;
+        if (!spans.length || !ends.length) return [];
+        const start = spans[0].start;
+        const end = spans[spans.length - 1].end;
+        const peers = new Set<string>();
+        const first = binSearchFirstGreaterThanTarget(ends, start);
+        for (let i = first; i < ranges.length && ranges[i].start < end; i++) {
+            const range = ranges[i];
+            if (range.end > start && revisions[range.id].moveId !== target.moveId) peers.add(range.id);
+        }
+        return Array.from(peers).sort();
+    };
+}
+
+export function projectMovedFragments(body: IDocumentBody, groups: readonly string[][]): IDocumentBody {
+    if (!groups.length) return body;
+    const revisions = { ...body.revisions };
+    const formats = getMovedFormats(body, groups);
+    const live = { ...body, revisions: { ...revisions, ...Object.fromEntries(formats) } };
+    const peersAt = indexMovePeers(live.revisions);
+    for (const group of groups) {
+        for (const { from, to, source, target } of pairMove(body, group)) {
+            const peers = peersAt(target);
+            if (source.kind === 'deleteParagraphMark') {
+                revisions[from] = restoreMovedParagraph(live, source, target, peers);
+            } else {
+                const restored = restoreMovedText(live, source, target, peers);
+                if (restored) {
+                    revisions[from] = restored.source;
+                    revisions[to] = restored.target;
+                }
+            }
+        }
+    }
+    return { ...body, revisions };
+}
+
+function restoreMovedParagraph(
+    body: IDocumentBody,
+    source: IDocumentDeleteRevision,
+    target: IDocumentInsertRevision,
+    peers: readonly string[]
+): IDocumentDeleteRevision {
+    const original = source.fragment.paragraphs?.[0];
+    if (!original || target.spans.length !== 1 || source.sourceSpans?.length) {
+        return source;
+    }
+    const [{ start, end }] = target.spans;
+    if (end !== start + 1 || body.dataStream[start] !== '\r') {
+        return source;
+    }
+    const current = body.paragraphs?.find((p) => p.startIndex === start);
+    if (!current) {
+        return source;
+    }
+    // Keep the live style and numbering, but restore the identity referenced at the source.
+    const paragraph = { ...current, startIndex: original.startIndex, paragraphId: original.paragraphId };
+    const fragment = { ...source.fragment, paragraphs: [paragraph] };
+    return restoreMoveFormats(body, peers, source, fragment, start, 'paragraph');
+}
+
+// A format proposed before or after the move remains a separate decision. Reuse the
+// deletion's relative ownership spans so TextX reanchors it on restoration.
+function restoreMoveFormats(
+    body: IDocumentBody,
+    peers: readonly string[],
+    source: IDocumentDeleteRevision,
+    fragment: IDocumentBody,
+    offset: number,
+    target: 'paragraph' | 'textRun'
+): IDocumentDeleteRevision {
+    const sourceFormats: NonNullable<IDocumentDeleteRevision['sourceFormats']> = [];
+    for (const revisionId of peers) {
+        const peer = body.revisions![revisionId];
+        if (peer.kind !== 'format' || peer.target !== target) {
+            continue;
+        }
+        for (const span of peer.spans) {
+            const start = Math.max(0, span.start - offset);
+            const end = Math.min(fragment.dataStream.length, span.end - offset);
+            if (start < end) {
+                sourceFormats.push({ revisionId, start, end });
+            }
+        }
+    }
+    return { ...source, fragment, ...(sourceFormats.length && { sourceFormats }) };
+}
+
+function isPlainMoveText(part: IDocumentBody): boolean {
+    // Tabs and inline breaks carry text runs. Story, paragraph and object tokens have separate restoration rules.
+    return !/[\u0000-\u0008\u000A\u000D-\u001F]/u.test(part.dataStream) &&
+        Object.entries(part).every(([key, v]) => key === 'dataStream' || key === 'textRuns' || v == null || (Array.isArray(v) && !v.length));
+}
+
+function hasNestedChange(body: IDocumentBody, peers: readonly string[], spans: IDocumentRevisionSpan[]): boolean {
+    return peers.some((id) => {
+        const other = body.revisions![id];
+        if (other.kind === 'format' && other.target === 'textRun') {
+            return false;
+        }
+        return spans.some((span) => 'at' in other
+            ? span.start < other.at.offset && other.at.offset < span.end
+            : other.spans.some((s) => s.start < span.end && s.end > span.start));
+    });
+}
+
+function restoreMovedText(
+    body: IDocumentBody,
+    source: IDocumentDeleteRevision,
+    target: IDocumentInsertRevision,
+    peers: readonly string[]
+) {
+    if (!target.spans.length ||
+        source.sourceSpans?.length || target.tableRow || target.tableCell ||
+        source.previousFieldCache || source.commentReferenceId) {
+        return;
+    }
+    const spans = target.spans;
+    const start = spans[0].start;
+    const end = spans[spans.length - 1].end;
+    // Only copy runs for plain text. Structures and independently owned changes
+    // retain their own restoration rules, including ownership inside edited gaps.
+    const live = getBodySliceForTextXAction(body, start, end, false);
+    const useLive = isPlainMoveText(source.fragment) && isPlainMoveText(live) && !hasNestedChange(body, peers, spans);
+
+    if (source.sourceFormats?.length && !useLive) return;
+    if (spans.length === 1) {
+        if (source.sourceFormats?.length && live.dataStream !== source.fragment.dataStream) return;
+        return useLive ? { source: restoreMoveFormats(body, peers, source, live, start, 'textRun'), target } : undefined;
+    }
+    const movedText = spans.map((s) => body.dataStream.slice(s.start, s.end)).join('');
+    if (movedText !== source.fragment.dataStream) {
+        return;
+    }
+    const gaps = collectMoveGaps(body, spans, peers);
+    if (!gaps) {
+        return;
+    }
+    const { edits, sourceSpans, sourceFormats } = gaps;
+    const restored = useLive
+        ? restoreMoveFormats(body, peers, source, live, start, 'textRun')
+        : { ...source, fragment: TextX.apply(Tools.deepClone(source.fragment), edits), ...(sourceFormats.length && { sourceFormats }) };
+    return {
+        source: {
+            ...restored,
+            ...(sourceSpans.length && { sourceSpans }),
+        },
+        target: { ...target, spans: [{ start, end }] },
+    };
+}
+
+function collectMoveGaps(body: IDocumentBody, spans: IDocumentInsertRevision['spans'], peers: readonly string[]) {
+    const start = spans[0].start;
+    const sourceSpans: NonNullable<IDocumentDeleteRevision['sourceSpans']> = [];
+    const sourceFormats: NonNullable<IDocumentDeleteRevision['sourceFormats']> = [];
+    const edits: TextXAction[] = [];
+    for (let i = 1; i < spans.length; i++) {
+        const previous = spans[i - 1];
+        const next = spans[i].start;
+        const gap = getBodySliceForTextXAction(body, previous.end, next, false);
+        if (!isPlainMoveText(gap)) {
+            return;
+        }
+        edits.push({ t: TextXActionType.RETAIN, len: previous.end - previous.start }, { t: TextXActionType.INSERT, len: next - previous.end, body: gap });
+        for (const revisionId of peers) {
+            const entry = body.revisions![revisionId];
+            if (entry.kind !== 'insert' && !(entry.kind === 'format' && entry.target === 'textRun')) {
+                continue;
+            }
+            for (const span of entry.spans) {
+                const left = Math.max(previous.end, span.start);
+                const right = Math.min(next, span.end);
+                if (left < right) {
+                    const owners = entry.kind === 'format' ? sourceFormats : sourceSpans;
+                    owners.push({ revisionId, start: left - start, end: right - start });
+                }
+            }
+        }
+    }
+    return { edits, sourceSpans, sourceFormats };
+}

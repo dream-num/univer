@@ -83,9 +83,6 @@ const locale = {
             },
             title: 'Date',
         },
-        time: {
-            title: 'Time',
-        },
         textLength: {
             errorMsg: {
                 between: 'Text length must be between {0} and {1}',
@@ -109,7 +106,6 @@ const locale = {
             number: 'Please input number or formula',
             formula: 'Please input formula',
             date: 'Please input date or formula',
-            time: 'Enter a time or a formula',
             list: 'Please input options',
             listInvalid: 'The list source must be a delimited list or a reference to a single row or column',
             checkboxEqual: 'Enter different values for ticked and unticked cell contents.',

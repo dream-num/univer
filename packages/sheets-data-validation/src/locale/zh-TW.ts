@@ -85,9 +85,6 @@ const locale: typeof enUS = {
             },
             title: '日期',
         },
-        time: {
-            title: '時間',
-        },
         textLength: {
             errorMsg: {
                 between: '文字長度必須介於 {0} 和 {1} 之間',
@@ -111,7 +108,6 @@ const locale: typeof enUS = {
             number: '請輸入合法的數字或公式',
             formula: '請輸入合法的公式',
             date: '請輸入合法的日期或公式',
-            time: '請輸入有效的時間或公式',
             list: '請輸入至少一個合法選項',
             listInvalid: '清單來源必須是分隔清單，或是單一列或欄的參照。',
             checkboxEqual: '為勾選和未勾選的儲存格內容輸入不同的值。',

@@ -85,9 +85,6 @@ const locale: typeof enUS = {
             },
             title: '日付',
         },
-        time: {
-            title: '時刻',
-        },
         textLength: {
             errorMsg: {
                 between: '文字列の長さは {0} と {1} の間である必要があります',
@@ -111,7 +108,6 @@ const locale: typeof enUS = {
             number: '数値または数式を入力してください',
             formula: '数式を入力してください',
             date: '日付または数式を入力してください',
-            time: '時刻または数式を入力してください',
             list: 'リストのオプションを入力してください',
             listInvalid: 'リスト元の値は、区切りリスト、または単一の行または列の参照である必要があります',
             checkboxEqual: 'チェックされた値とチェックされていない値には異なる値を入力してください',

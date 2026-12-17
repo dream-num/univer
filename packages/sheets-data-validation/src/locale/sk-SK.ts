@@ -85,9 +85,6 @@ const locale: typeof enUS = {
             },
             title: 'Dátum',
         },
-        time: {
-            title: 'Čas',
-        },
         textLength: {
             errorMsg: {
                 between: 'Dĺžka textu musí byť medzi {0} a {1}',
@@ -111,7 +108,6 @@ const locale: typeof enUS = {
             number: 'Zadajte číslo alebo vzorec',
             formula: 'Zadajte vzorec',
             date: 'Zadajte dátum alebo vzorec',
-            time: 'Zadajte čas alebo vzorec',
             list: 'Zadajte možnosti',
             listInvalid: 'Zdroj zoznamu musí byť zoznam oddelený oddeľovačmi alebo odkaz na jeden riadok alebo stĺpec',
             checkboxEqual: 'Zadajte odlišné hodnoty pre označený a neoznačený obsah bunky.',

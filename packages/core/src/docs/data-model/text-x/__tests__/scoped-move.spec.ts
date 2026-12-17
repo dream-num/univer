@@ -55,3 +55,51 @@ describe.each(['source-first', 'destination-first'] as const)('reviewing a %s Wo
         expect(decided.revisions).toBeUndefined();
     });
 });
+
+describe.each(['source-first', 'destination-first'] as const)('reviewing a %s native move', (order) => {
+    it.each(['accept', 'reject'] as const)('keeps a peer deletion available to %s after rejection and wire replay', (decision) => {
+        const sourceFirst = order === 'source-first';
+        const dataStream = sourceFirst ? 'D\rAC\r\n' : 'AC\rD\r\n';
+        const offset = sourceFirst ? 0 : 5;
+        const start = dataStream.indexOf('A');
+        const body: IDocumentBody = {
+            dataStream,
+            paragraphs: [
+                { startIndex: dataStream.indexOf('\r'), paragraphId: 'first' },
+                { startIndex: 4, paragraphId: 'last' },
+            ],
+            revisions: {
+                from: { kind: 'delete', author: mover, moveId: 'm', order: 0, at: { offset, bias: 'left' }, fragment: { dataStream: 'ABC' } },
+                mark: {
+                    kind: 'deleteParagraphMark',
+                    author: mover,
+                    moveId: 'm',
+                    order: 3,
+                    at: { offset, bias: 'left' },
+                    fragment: { dataStream: '\r', paragraphs: [{ startIndex: 0, paragraphId: 'abc' }] },
+                },
+                to: { kind: 'insert', author: mover, moveId: 'm', spans: [{ start, end: start + 2 }] },
+                end: { kind: 'insertParagraphMark', author: mover, moveId: 'm', spans: [{ start: start + 2, end: start + 3 }] },
+                hidden: {
+                    kind: 'delete',
+                    author: peer,
+                    at: { offset: start + 1, bias: 'left' },
+                    fragment: { dataStream: 'B' },
+                    sourceSpans: [{ revisionId: 'to', start: 0, end: 1 }],
+                },
+            },
+        };
+        const actions = buildScopedMoveDecision(body, ['end', 'to', 'mark', 'from'], 'reject')!;
+        const undo = TextX.invert(TextX.makeInvertible(structuredClone(actions), body));
+        const decided = TextX.apply(structuredClone(body), JSON.parse(JSON.stringify(actions)));
+        expect(decided.dataStream).toBe(sourceFirst ? 'AC\rD\r\n' : 'D\rAC\r\n');
+        expect(decided.paragraphs?.find((p) => p.paragraphId === 'abc')?.startIndex).toBe(sourceFirst ? 2 : 4);
+        expect(decided.revisions!.hidden).toMatchObject({ author: peer, at: { offset: sourceFirst ? 1 : 3 } });
+        expect(decided.revisions!.hidden).not.toHaveProperty('sourceSpans');
+        expect(TextX.apply(structuredClone(decided), undo).revisions).toEqual(body.revisions);
+        TextX.apply(decided, buildDocumentRevisionDecision(decided, 'hidden', decision));
+        const word = decision === 'accept' ? 'AC' : 'ABC';
+        expect(decided.dataStream).toBe(sourceFirst ? `${word}\rD\r\n` : `D\r${word}\r\n`);
+        expect(decided.revisions).toBeUndefined();
+    });
+});

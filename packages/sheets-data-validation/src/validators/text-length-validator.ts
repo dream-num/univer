@@ -14,10 +14,23 @@
  * limitations under the License.
  */
 
-import type { CellValue, IDataValidationRule, IDataValidationRuleBase, ISheetDataValidationRule, Nullable } from '@univerjs/core';
+import type {
+    CellValue,
+    IDataValidationRule,
+    IDataValidationRuleBase,
+    ISheetDataValidationRule,
+    Nullable,
+} from '@univerjs/core';
 import type { IFormulaResult, IFormulaValidResult, IValidatorCellInfo } from '@univerjs/data-validation';
 import type { ISheetLocationBase } from '@univerjs/sheets';
-import { DataValidationOperator, DataValidationType, isFormulaString, Tools } from '@univerjs/core';
+import {
+    CellValueType,
+    DataValidationOperator,
+    DataValidationType,
+    getDisplayValueFromCell,
+    isFormulaString,
+    Tools,
+} from '@univerjs/core';
 import { LexerTreeBuilder } from '@univerjs/engine-formula';
 import type { LocaleKey } from '../locale/types';
 import { DataValidationCustomFormulaService } from '../services/dv-custom-formula.service';
@@ -100,14 +113,20 @@ export class TextLengthValidator extends BaseSheetValidator {
     }
 
     override transform(cellInfo: IValidatorCellInfo<CellValue>, _formula: IFormulaResult, _rule: IDataValidationRule) {
+        const text = cellInfo.isInArrayFormulaRange && cellInfo.t === CellValueType.BOOLEAN
+            ? getDisplayValueFromCell({ v: cellInfo.value, t: CellValueType.BOOLEAN })
+            : cellInfo.value.toString();
         return {
             ...cellInfo,
-            value: cellInfo.value.toString().length,
+            value: text.length,
         };
     }
 
-    override async isValidType(cellInfo: IValidatorCellInfo<number>, _formula: IFormulaResult, _rule: IDataValidationRule) {
+    override async isValidType(cellInfo: IValidatorCellInfo<CellValue>, _formula: IFormulaResult, _rule: IDataValidationRule) {
         const { value: cellValue } = cellInfo;
+        if (cellInfo.isInArrayFormulaRange && cellInfo.t === CellValueType.STRING) {
+            return isLegalFormulaResult(String(cellValue));
+        }
         return typeof cellValue === 'string' || typeof cellValue === 'number';
     }
 

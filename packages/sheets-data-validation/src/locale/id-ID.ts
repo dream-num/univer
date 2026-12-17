@@ -85,6 +85,9 @@ const locale: typeof enUS = {
             },
             title: 'Tanggal',
         },
+        time: {
+            title: 'Waktu',
+        },
         textLength: {
             errorMsg: {
                 between: 'Panjang teks harus di antara {0} dan {1}',
@@ -108,6 +111,7 @@ const locale: typeof enUS = {
             number: 'Harap masukkan angka atau rumus',
             formula: 'Harap masukkan rumus',
             date: 'Harap masukkan tanggal atau rumus',
+            time: 'Harap masukkan waktu atau rumus',
             list: 'Harap masukkan opsi',
             listInvalid: 'Sumber daftar harus berupa daftar yang dipisahkan atau referensi ke satu baris atau kolom',
             checkboxEqual: 'Masukkan nilai yang berbeda untuk konten sel yang dicentang dan tidak dicentang',

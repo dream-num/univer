@@ -634,9 +634,13 @@ function projectInlineDeletions(body: IDocumentBody, actions: TextXAction[], off
 
 /** Insert removed fragments into an ephemeral rich body before normal shaping and pagination. */
 export function projectDocumentRevisionBody(source: IDocumentBody, view: DocumentReviewView, decorate = true, documentColors?: ReadonlyMap<string, string>, appearance?: IDocumentRevisionAppearance): IDocumentRevisionLayout | undefined {
-    if (!source.revisions) return;
+    if (!source.revisions) {
+        return;
+    }
     const body = view === 'original' ? getDocumentMoveRejectionBody(source) : source;
-    if (!body.revisions || (view !== 'allMarkup' && view !== 'original' && !Object.values(body.revisions).some((r) => r.kind === 'deleteTableRow' || r.kind === 'deleteTableCell'))) return;
+    if (!body.revisions || (view !== 'allMarkup' && view !== 'original' && !Object.values(body.revisions).some((r) => r.kind === 'deleteTableRow' || r.kind === 'deleteTableCell'))) {
+        return;
+    }
     const { revisions, ...current } = body;
     const colors = decorate && view === 'allMarkup' ? documentColors ?? assignAuthorColors({ body }, undefined, appearance?.authorColors) : undefined;
     const projected = Tools.deepClone(current);

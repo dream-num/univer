@@ -32,6 +32,8 @@ import {
 } from '@univerjs/core';
 import {
     DocLayoutExecutorService,
+    DocReviewService,
+    DocRichTextEditController,
     DocSelectionManagerService,
     DocSkeletonManagerService,
     DocStateChangeManagerService,
@@ -95,6 +97,8 @@ export function createDocDrawingTestBed(unitId: string): { univer: Univer; model
     injector.add([IDocDrawingService, { useClass: DocDrawingService }]);
     injector.add([IDocDrawingAdapterService, { useClass: DocDrawingAdapterService }]);
     injector.add([DocLayoutExecutorService]);
+    injector.add([DocReviewService]);
+    injector.add([DocRichTextEditController]);
     injector.add([DocSelectionManagerService]);
     injector.add([DocStateEmitService]);
     injector.add([DocStateChangeManagerService]);
@@ -105,6 +109,7 @@ export function createDocDrawingTestBed(unitId: string): { univer: Univer; model
     commands.registerCommand(RichTextEditingMutation);
     injector.get(IUndoRedoService);
     injector.get(DocStateChangeManagerService);
+    injector.get(DocRichTextEditController);
     const drawingController = injector.get(DocDrawingController);
     const model = univer.createUnit<IDocumentData, DocumentDataModel>(UniverInstanceType.UNIVER_DOC, {
         id: unitId,

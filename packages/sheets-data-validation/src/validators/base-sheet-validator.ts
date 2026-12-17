@@ -17,7 +17,7 @@
 import type { IDataValidationRule, IDataValidationRuleBase } from '@univerjs/core';
 import type { IValidatorCellInfo } from '@univerjs/data-validation';
 import type { ISheetLocationBase } from '@univerjs/sheets';
-import { DataValidationType } from '@univerjs/core';
+import { CellValueType, DataValidationType } from '@univerjs/core';
 import { BaseDataValidator } from '@univerjs/data-validation';
 import type { LocaleKey } from '../locale/types';
 import { OperatorErrorTitleMap, OperatorTextMap, OperatorTitleMap } from '../types/const/operator-text-map';
@@ -38,9 +38,10 @@ export abstract class BaseSheetValidator extends BaseDataValidator {
             case DataValidationType.DECIMAL:
             case DataValidationType.DATE:
             case DataValidationType.TIME: {
-                // An empty string returned by a formula is text, unlike an empty cell.
+                // Only a genuine blank compares as zero. A spill may have no raw cell at all.
                 const cell = cellInfo.worksheet.getCellRaw(cellInfo.row, cellInfo.column);
-                if (cell?.f || cell?.si) {
+                const isText = cellInfo.t === CellValueType.STRING || cellInfo.t === CellValueType.FORCE_STRING;
+                if (cell?.f || cell?.si || cellInfo.isInArrayFormulaRange || (isText && cell?.v === '')) {
                     return false;
                 }
                 return this._validateValue({ ...cellInfo, value: 0 }, rule);

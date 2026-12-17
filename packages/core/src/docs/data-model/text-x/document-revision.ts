@@ -18,6 +18,7 @@ import type {
     IDocumentBody,
     IDocumentDeleteRevision,
     IDocumentFormatRevision,
+    IDocumentInsertRevision,
     IDocumentRevision,
     IDocumentRevisionAuthor,
     IDocumentRevisionSpan,
@@ -27,7 +28,11 @@ import { binSearchFirstGreaterThanTarget } from '../../../shared/array-search';
 import { UpdateDocsAttributeType } from '../../../shared/command-enum';
 import { Tools } from '../../../shared/tools';
 import { CustomRangeType } from '../../../types/interfaces/i-document-data';
-import { getDocumentMovedFormats, getRemovableInsertionSpans } from '../revision-text';
+import {
+    getDocumentMovedFormats,
+    getDocumentTrackedChangeIds,
+    getRemovableInsertionSpans,
+} from '../revision-text';
 import { DataStreamTreeTokenType } from '../types';
 import { PRESERVE_INSERTED_PARAGRAPH_IDS, TextXActionType } from './action-types';
 import {
@@ -44,6 +49,7 @@ import {
     restoreFormatActions,
 } from './format-revision';
 import { prepareHyperlinkEdits } from './hyperlink-revision';
+import { getConsumedMoveSources, isPlainMoveText } from './move-revision';
 import {
     appendRevisionUpdates,
     captureDocumentRevisionAnchors,
@@ -294,6 +300,54 @@ function getTrackedEditParts(body: IDocumentBody, action: IInsertAction | IDelet
     return parts;
 }
 
+// Move existing proposals with the characters while the source and destination
+// still have an exact correspondence. Later edits then use the normal TextX
+// span transforms and format predecessor chain, even for repeated characters.
+function moveFormatSpans(body: IDocumentBody, edits: TextXAction[], updates: Map<string, IDocumentRevisionUpdate>): void {
+    const changes = Array.from(updates.values(), (item) => item.revision);
+    const sources = changes.filter((r): r is IDocumentDeleteRevision => !!r?.moveId && 'at' in r);
+    const targets = changes.filter((r): r is IDocumentInsertRevision =>
+        !!r?.moveId && (r.kind === 'insert' || r.kind === 'insertParagraphMark'));
+    if (sources.length !== targets.length) {
+        return;
+    }
+    const moved = new Map<string, IDocumentRevisionSpan[]>();
+    for (const [index, source] of sources.entries()) {
+        const target = targets[index];
+        if (!source.sourceFormats || source.moveRange || source.sourceSpans?.length || target.spans.length !== 1) {
+            continue;
+        }
+        const { start, end } = target.spans[0];
+        if (source.fragment.dataStream.length !== end - start ||
+            (source.kind === 'delete' && (target.kind !== 'insert' || !isPlainMoveText(source.fragment))) ||
+            (source.kind === 'deleteParagraphMark' && target.kind !== 'insertParagraphMark')) {
+            continue;
+        }
+        const remaining = source.sourceFormats.filter((part) => {
+            const format = body.revisions![part.revisionId];
+            if (format.kind !== 'format' || format.target !== (source.kind === 'delete' ? 'textRun' : 'paragraph')) {
+                return true;
+            }
+            const spans = moved.get(part.revisionId) ?? [];
+            spans.push({ start: start + part.start, end: start + part.end });
+            moved.set(part.revisionId, spans);
+            return false;
+        });
+        if (remaining.length) {
+            source.sourceFormats = remaining;
+        } else {
+            delete source.sourceFormats;
+        }
+    }
+    const project = revisionPositionMap(edits);
+    for (const [revisionId, spans] of moved) {
+        const format = project(body.revisions![revisionId]);
+        if (format.kind === 'format') {
+            updates.set(revisionId, { revisionId, revision: { ...format, spans: joinSpans([...format.spans, ...spans]) } });
+        }
+    }
+}
+
 function assignMoveId(body: IDocumentBody, actions: TextXAction[], changes: IDocumentRevisionUpdate[]): void {
     const inserted = actions.filter((a) => a.t === TextXActionType.INSERT);
     const removed = actions.filter((a) => a.t === TextXActionType.DELETE);
@@ -483,8 +537,16 @@ export function trackDocumentTextActions(
             if (moved.kind === 'insert') updates.set(revisionId, { revisionId, revision: { ...moved, spans: joinSpans([...moved.spans, ...extra]) } });
         }
     }
-    if (trackMove) assignMoveId(body, actions, [...updates.values()]);
+    if (trackMove) {
+        assignMoveId(body, actions, [...updates.values()]);
+    }
     rebaseTrackedDeletions(body, actions, updates, reordered);
+    for (const id of consumedMoveSources(body, updates.values())) {
+        updates.set(id, { revisionId: id, revision: null });
+    }
+    if (trackMove) {
+        moveFormatSpans(body, edits, updates);
+    }
     return captureDocumentRevisionAnchors(body, appendRevisionUpdates(edits, Array.from(updates.values())));
 }
 
@@ -629,6 +691,28 @@ function decideSpannedRevision(
     return actions;
 }
 
+function consumedMoveSources(body: IDocumentBody, updates: Iterable<IDocumentRevisionUpdate>): string[] {
+    const consumed = new Set<string>();
+    const moves = new Map<string, string[]>();
+    for (const { revisionId, revision } of updates) {
+        const previous = body.revisions?.[revisionId];
+        if (!revision && previous?.moveId && 'spans' in previous) {
+            moves.set(previous.moveId, []);
+            consumed.add(revisionId);
+        }
+    }
+    if (!moves.size) {
+        return [];
+    }
+    for (const id of getDocumentTrackedChangeIds(body)) {
+        const moveId = body.revisions![id].moveId;
+        if (moveId) {
+            moves.get(moveId)?.push(id);
+        }
+    }
+    return Array.from(moves.values()).flatMap((ids) => getConsumedMoveSources(body, ids, consumed));
+}
+
 function settleCoveredInsertions(
     body: IDocumentBody,
     revisionId: string,
@@ -662,6 +746,9 @@ function settleCoveredInsertions(
             updates.push({ revisionId: id, revision: null });
         }
     }
+    for (const id of consumedMoveSources(body, updates)) {
+        updates.push({ revisionId: id, revision: null });
+    }
     if (updates[0].coveredInsertions) {
         const order = [...new Set(sourceSpans.map((span) => span.revisionId))];
         if (order.length > 1) updates[0].coveredInsertionOrder = order;
@@ -682,22 +769,35 @@ function acceptCoveredFormats(
         // Transfer ownership once, even when the selected card is a different
         // endpoint. An intermediate batch projection must not count both copies.
         for (const [id, peer] of Object.entries(body.revisions!)) {
-            if (id === revisionId || peer.moveId !== revision.moveId || !('at' in peer) || !peer.sourceFormats) continue;
+            if (id === revisionId || peer.moveId !== revision.moveId || !('at' in peer) || !peer.sourceFormats) {
+                continue;
+            }
             const remaining = peer.sourceFormats.filter((part) => !formats.has(part.revisionId));
-            if (remaining.length === peer.sourceFormats.length) continue;
+            if (remaining.length === peer.sourceFormats.length) {
+                continue;
+            }
             const updated = { ...peer };
-            if (remaining.length) updated.sourceFormats = remaining;
-            else delete updated.sourceFormats;
+            if (remaining.length) {
+                updated.sourceFormats = remaining;
+            } else {
+                delete updated.sourceFormats;
+            }
             updates.push({ revisionId: id, revision: updated });
         }
     }
-    if (!('at' in revision) || !revision.sourceFormats) return;
+    if (!('at' in revision) || !revision.sourceFormats) {
+        return;
+    }
     for (const id of new Set(revision.sourceFormats.map((span) => span.revisionId))) {
         const format = body.revisions![id];
-        if (formats?.has(id) || format?.kind !== 'format' || format.spans.length) continue;
+        if (formats?.has(id) || format?.kind !== 'format' || format.spans.length) {
+            continue;
+        }
         const held = Object.entries(body.revisions!).some(([otherId, other]) =>
             otherId !== revisionId && 'at' in other && other.sourceFormats?.some((span) => span.revisionId === id));
-        if (!held) updates.push({ revisionId: id, revision: null });
+        if (!held) {
+            updates.push({ revisionId: id, revision: null });
+        }
     }
 }
 

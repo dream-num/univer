@@ -21,6 +21,7 @@ import {
     DrawingTypeEnum,
     getBodySliceForTextXAction,
     getDocumentReviewCardGroups,
+    getDocumentReviewDecisionDependencies,
     getRichTextEditPath,
     hasDocumentReviewData,
     ICommandService,
@@ -671,6 +672,112 @@ describe('paired moves', () => {
         expect(doc.getBody().textRuns).toContainEqual(expect.objectContaining({ st: 2, ed: 4, ts: { bl: 1 } }));
     });
 
+    function moveWithFormat(text: string, start: number, style: { it: 1 } | { fs: number }) {
+        const source = createTestBed(createDocumentData('move-edit', {
+            dataStream: `${text}\rD\rE\rF\r\n`,
+            paragraphs: [0, 2, 4, 6].map((offset) => ({ startIndex: text.length + offset, paragraphId: `p${offset}` })),
+            sectionBreaks: [{ startIndex: text.length + 7, sectionId: 's' }],
+        }));
+        onTestFinished(() => source.univer.dispose());
+        const json = JSONX.getInstance();
+        const format = buildSuggestedDocumentEdit(source.doc, '', json.editOp([
+            { t: TextXActionType.RETAIN, len: start },
+            { t: TextXActionType.RETAIN, len: 1, body: { dataStream: '', textRuns: [{ st: 0, ed: 1, ts: style }] } },
+        ], ['body']), writer);
+        source.doc.apply(format.actions);
+        const len = text.length + 1;
+        const moved = getBodySliceForTextXAction(source.doc.getBody()!, 0, len, false);
+        const move = buildSuggestedDocumentEdit(source.doc, '', json.editOp([
+            { t: TextXActionType.DELETE, len },
+            { t: TextXActionType.RETAIN, len: 6 },
+            { t: TextXActionType.INSERT, len, body: moved },
+        ], ['body']), writer, true);
+        validateDocumentReviewSubmission(source.doc, '', JSON.parse(JSON.stringify(move.actions)), move.submission, writer.id);
+        source.doc.apply(move.actions);
+        return { source, ids: move.submission.revisionIds, first: format.submission.revisionIds[0] };
+    }
+
+    it.each([
+        ['ABC', 0, 1, 'AC'],
+        ['AAA', 2, 0, 'AA'],
+    ] as const)('preserves an accepted deletion in moved %s in either rejection order', async (text, start, removed, expected) => {
+        const { source, ids, first } = moveWithFormat(text, start, { it: 1 });
+        const doc = source.univerAPI.getActiveDocument()!;
+        await doc.getPermission().setPoint(UnitAction.ReviewChanges, true);
+        const deletion = buildSuggestedDocumentEdit(source.doc, '', JSONX.getInstance().editOp([
+            { t: TextXActionType.RETAIN, len: 6 + removed },
+            { t: TextXActionType.DELETE, len: 1 },
+        ], ['body']), { id: 'bob', name: 'Bob' });
+        source.doc.apply(deletion.actions);
+        expect(doc.getTrackedChangeById(deletion.submission.revisionIds[0])!.accept()).toBe(true);
+        const saved = doc.save();
+        expect(doc.getTrackedChangeById(first)).toBeDefined();
+        const original = `${expected}\rD\rE\rF\r\n`;
+        expect(doc.getReviewedText('original')).toBe(original);
+        for (const order of [[ids[0], first], [first, ids[3]]]) {
+            const bed = createTestBed(structuredClone(saved));
+            onTestFinished(() => bed.univer.dispose());
+            const copy = bed.univerAPI.getActiveDocument()!;
+            await copy.getPermission().setPoint(UnitAction.ReviewChanges, true);
+            for (const id of order) {
+                expect(copy.getTrackedChangeById(id)!.reject()).toBe(true);
+            }
+            expect(copy.undo()).toBe(true);
+            expect(copy.redo()).toBe(true);
+            const reopened = createTestBed(copy.save());
+            onTestFinished(() => reopened.univer.dispose());
+            const result = reopened.univerAPI.getActiveDocument()!;
+            expect(result.getBody().dataStream).toBe(original);
+            expect(result.getBody().textRuns?.some((run) => run.ts?.it)).toBeFalsy();
+            expect(result.getAllTrackedChanges()).toHaveLength(0);
+        }
+    });
+
+    it('retires the paired source when accepting deletion of an entire moved run', async () => {
+        const { source } = moveWithFormat('ABC', 0, { it: 1 });
+        const doc = source.univerAPI.getActiveDocument()!;
+        await doc.getPermission().setPoint(UnitAction.ReviewChanges, true);
+        const deletion = buildSuggestedDocumentEdit(source.doc, '', JSONX.getInstance().editOp([
+            { t: TextXActionType.RETAIN, len: 6 },
+            { t: TextXActionType.DELETE, len: 3 },
+        ], ['body']), { id: 'bob', name: 'Bob' });
+        source.doc.apply(deletion.actions);
+        expect(doc.getTrackedChangeById(deletion.submission.revisionIds[0])!.accept()).toBe(true);
+        const changes = doc.getAllTrackedChanges();
+        expect(changes).toHaveLength(2);
+        expect(changes[0].reject()).toBe(true);
+        expect(doc.getBody().dataStream).toBe('\rD\rE\rF\r\n');
+        expect(doc.getAllTrackedChanges()).toHaveLength(0);
+    });
+
+    it('preserves the baseline across a move and overlapping font sizes by two authors', async () => {
+        const { source, ids, first } = moveWithFormat('ABC', 0, { fs: 20 });
+        const format = buildSuggestedDocumentEdit(source.doc, '', JSONX.getInstance().editOp([
+            { t: TextXActionType.RETAIN, len: 6 },
+            { t: TextXActionType.RETAIN, len: 1, body: { dataStream: '', textRuns: [{ st: 0, ed: 1, ts: { fs: 32 } }] } },
+        ], ['body']), { id: 'bob', name: 'Bob' });
+        source.doc.apply(format.actions);
+        const second = format.submission.revisionIds[0];
+        const body = source.doc.getBody()!;
+        expect(getDocumentReviewDecisionDependencies(body).get(second)?.has(first)).toBe(true);
+        setDocumentReviewView(source.doc, 'original');
+        expect(getDocumentRevisionLayout(source.doc)?.body.textRuns?.some((r) => r.ts?.fs)).toBeFalsy();
+        const saved = source.univerAPI.getActiveDocument()!.save();
+        for (const order of [[ids[0], first, second], [ids[3], second, first], [first, second, ids[1]], [second, ids[2], first]]) {
+            const bed = createTestBed(structuredClone(saved));
+            onTestFinished(() => bed.univer.dispose());
+            const doc = bed.univerAPI.getActiveDocument()!;
+            await doc.getPermission().setPoint(UnitAction.ReviewChanges, true);
+            for (const id of order) {
+                expect(doc.getTrackedChangeById(id)!.reject()).toBe(true);
+            }
+            expect(doc.undo()).toBe(true);
+            expect(doc.redo()).toBe(true);
+            expect(doc.save().body!.textRuns?.some((r) => r.ts?.fs)).toBeFalsy();
+            expect(doc.getAllTrackedChanges()).toHaveLength(0);
+        }
+    });
+
     it.each(['accept', 'reject'] as const)('keeps independent formatting decisions in either order when moves %s', async (vote) => {
         const source = createTestBed(createDocumentData('move-style', {
             dataStream: 'ABC\rD\rE\rF\r\n',
@@ -749,6 +856,7 @@ describe('paired moves', () => {
         const marks = Object.entries(saved.body!.revisions!).filter(([, r]) => r.kind === 'insertParagraphMark');
         expect(marks).toHaveLength(2);
         expect(original.getReviewedText('original')).toBe(expected);
+        expect(original.getTextRange(offset, offset + 1).getReviewedText('original')).toBe('x');
         setDocumentReviewView(source.doc, 'original');
         expect(getDocumentRevisionLayout(source.doc)?.body.dataStream).toBe(expected);
         for (const [id] of marks) {

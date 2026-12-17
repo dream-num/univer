@@ -1,0 +1,82 @@
+/**
+ * Copyright 2023-present DreamNum Co., Ltd.
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
+import { describe, expect, it } from 'vitest';
+import type { IDocumentBody } from '../../../types/interfaces/i-document-data';
+import {
+    getDocumentMoveRejectionBody,
+    getDocumentReviewedText,
+    getDocumentReviewTextRuns,
+} from '../revision-text';
+
+describe('original text of a move', () => {
+    it('keeps an untracked selection at its own offsets and projects the gap once for the full story', () => {
+        const author = { name: 'Alice' };
+        const body: IDocumentBody = {
+            dataStream: 'D\rAxBC\r\n',
+            revisions: {
+                from: { kind: 'delete', author, moveId: 'm', at: { offset: 0, bias: 'left' }, fragment: { dataStream: 'ABC' } },
+                to: { kind: 'insert', author, moveId: 'm', spans: [{ start: 2, end: 3 }, { start: 4, end: 6 }] },
+            },
+        };
+        for (const [start, end, expected] of [[3, 4, 'x'], [2, 6, 'x'], [0, 8, 'AxBCD\r\r\n']] as const) {
+            expect(getDocumentReviewedText(body, 'original', start, end)).toBe(expected);
+            const runs = getDocumentReviewTextRuns(body, 'original', start, end);
+            expect(runs.map((run) => run.text).join('')).toBe(expected);
+        }
+    });
+
+    it('reads unchanged moved text without slicing rich content and indexes runs for rich projection', () => {
+        const author = { name: 'Alice' };
+        const revisions: NonNullable<IDocumentBody['revisions']> = {};
+        const count = 128;
+        let reads = 0;
+        const body: IDocumentBody = {
+            dataStream: `D\r${'A\r'.repeat(count)}\n`,
+            revisions,
+            paragraphs: [{ startIndex: 1, paragraphId: 'p' }],
+            textRuns: [],
+        };
+        for (let i = 0; i < count; i++) {
+            const start = i * 2 + 2;
+            body.paragraphs!.push({ startIndex: start + 1, paragraphId: `p${i}` });
+            body.textRuns!.push({
+                st: start,
+                get ed() {
+                    reads++;
+                    return start + 1;
+                },
+                ts: { bl: 1 },
+            });
+            const source = { author, moveId: 'm', at: { offset: 0, bias: 'left' } } as const;
+            revisions[`from${i}`] = { ...source, order: start, kind: 'delete', fragment: { dataStream: 'A' } };
+            revisions[`mark${i}`] = {
+                ...source,
+                order: start + 1,
+                kind: 'deleteParagraphMark',
+                fragment: { dataStream: '\r', paragraphs: [{ startIndex: 0, paragraphId: `original${i}` }] },
+            };
+            revisions[`to${i}`] = { author, moveId: 'm', kind: 'insert', spans: [{ start, end: start + 1 }] };
+            revisions[`end${i}`] = { author, moveId: 'm', kind: 'insertParagraphMark', spans: [{ start: start + 1, end: start + 2 }] };
+        }
+        expect(getDocumentReviewedText(body, 'original', 1, 2)).toBe('\r');
+        expect(getDocumentReviewedText(body, 'original')).toBe(`${'A\r'.repeat(count)}D\r\n`);
+        expect(reads).toBe(0);
+        const restored = getDocumentMoveRejectionBody(body);
+        expect(restored.revisions!.from127).toMatchObject({ fragment: { textRuns: [{ st: 0, ed: 1, ts: { bl: 1 } }] } });
+        expect(reads).toBeLessThan(count * 16);
+    });
+});

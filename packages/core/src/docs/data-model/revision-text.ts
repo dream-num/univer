@@ -218,11 +218,15 @@ function getProjectedTableSpans(body: IDocumentBody, view: DocumentReviewView) {
 
 function orderedMoves(body: IDocumentBody, moveId?: string): string[][] {
     const revisions = body.revisions;
-    if (!revisions || !Object.values(revisions).some((r) => r.moveId && (!moveId || r.moveId === moveId))) return [];
+    if (!revisions || !Object.values(revisions).some((r) => r.moveId && (!moveId || r.moveId === moveId))) {
+        return [];
+    }
     const groups = new Map<string, string[]>();
     for (const id of getDocumentTrackedChangeIds(body)) {
         const name = revisions[id].moveId;
-        if (!name || (moveId && name !== moveId)) continue;
+        if (!name || (moveId && name !== moveId)) {
+            continue;
+        }
         const ids = groups.get(name) ?? [];
         ids.push(id);
         groups.set(name, ids);
@@ -241,19 +245,60 @@ export function getDocumentMoveRejectionBody(body: IDocumentBody, moveId?: strin
     return projectMovedFragments(body, orderedMoves(body, moveId));
 }
 
+// Plain-text reads do not need layout or formatting. A contiguous move with
+// unchanged length already has its text at the original anchor. Only edited
+// moves can change that text or the removal of the final paragraph mark.
+function projectOriginalText(body: IDocumentBody, ids: string[], start: number, end: number): IDocumentBody {
+    const sizes = new Map<string, number>();
+    const selected = new Set<string>();
+    for (const key of ids) {
+        const part = body.revisions![key];
+        const id = part.moveId;
+        if (!id || part.moveRange) {
+            continue;
+        }
+        const size = sizes.get(id) ?? 0;
+        if ('at' in part) {
+            if (containsAnchor(part.at.offset, start, end, body.dataStream.length)) {
+                selected.add(id);
+            }
+            sizes.set(id, size + part.fragment.dataStream.length);
+        } else if (part.spans.length === 1) {
+            sizes.set(id, size - (part.spans[0].end - part.spans[0].start));
+        } else {
+            sizes.set(id, Infinity);
+        }
+    }
+    for (const id of selected) {
+        if (sizes.get(id) === 0) {
+            selected.delete(id);
+        }
+    }
+    if (!selected.size) {
+        return body;
+    }
+    const groups = orderedMoves(body).filter(([first]) => selected.has(body.revisions![first].moveId!));
+    return projectMovedFragments(body, groups, { start, end });
+}
+
 /** Projects a slice of the current body, retaining the source offsets needed for hit testing. */
 export function getDocumentReviewTextRuns(
-    body: IDocumentBody,
+    source: IDocumentBody,
     view: DocumentReviewView,
     start = 0,
-    end = body.dataStream.length
+    end = source.dataStream.length
 ): IDocumentReviewTextRun[] {
     const runs: IDocumentReviewTextRun[] = [];
     const boundaries: IReviewBoundary[] = [];
+    const ids = Object.keys(source.revisions ?? {});
+    const body = view === 'original' && ids.length ? projectOriginalText(source, ids, start, end) : source;
     if (body.revisions) {
         const tableSpans = getProjectedTableSpans(body, view);
-        for (const [id, revision] of Object.entries(body.revisions)) {
-            if (revision.kind === 'format') continue;
+        for (const id of ids) {
+            const revision = body.revisions[id];
+            if (revision.kind === 'format') {
+                continue;
+            }
             const structuralDeletion = revision.kind === 'deleteTableRow' || revision.kind === 'deleteTableCell';
             if (structuralDeletion ? view === 'original' : view === 'simpleMarkup' || view === 'current') continue;
             if ('spans' in revision) {
@@ -329,8 +374,7 @@ export function getDocumentReviewTextRuns(
 
 export function getDocumentReviewedText(body: IDocumentBody, view: 'current' | 'original', start = 0, end = body.dataStream.length): string {
     if (!body.revisions || (view === 'current' && !Object.values(body.revisions).some((r) => r.kind === 'deleteTableRow' || r.kind === 'deleteTableCell'))) return body.dataStream.slice(start, end);
-    const projected = view === 'original' ? getDocumentMoveRejectionBody(body) : body;
-    return getDocumentReviewTextRuns(projected, view, start, end).map((run) => run.text).join('');
+    return getDocumentReviewTextRuns(body, view, start, end).map((run) => run.text).join('');
 }
 
 function findTrackedChangeBoundaries(body: IDocumentBody, start: number, end: number): IReviewBoundary[] {
@@ -412,6 +456,15 @@ export function getDocumentReviewDecisionDependencies(body: IDocumentBody): Read
     }
     const tables = new Map<string, string[]>();
     for (const [id, change] of Object.entries(body.revisions ?? {})) {
+        if (change.kind === 'format') {
+            // A decision rebases its successor's baseline. Both the local batch
+            // and the server must account for that same earlier decision.
+            for (const { previousRevisionId } of change.properties) {
+                if (previousRevisionId && previousRevisionId !== id && body.revisions?.[previousRevisionId]?.kind === 'format') {
+                    link(id, previousRevisionId);
+                }
+            }
+        }
         if ('tableRow' in change || 'tableCell' in change) {
             const tableId = change.tableRow?.tableId ?? change.tableCell?.tableId;
             if (tableId) {

@@ -51,9 +51,13 @@ function previousProperties(earlier: Properties, later: Properties): Properties 
 export function trackWordRunFormatting(body: IDocumentBody, actions: TextXAction[], author: IDocumentRevisionAuthor, date: string, createId: () => string, replied: ReadonlySet<string>): TextXAction[] | undefined {
     if (!body.revisions || !author.id) return;
     const protectedIds = new Set(replied);
+    const moved: IDocumentRevisionSpan[] = [];
     const owners: Array<{ id: string; revision: IDocumentFormatRevision } & IDocumentRevisionSpan> = [];
     for (const [id, revision] of Object.entries(body.revisions)) {
         if ('at' in revision) revision.sourceFormats?.forEach((part) => protectedIds.add(part.revisionId));
+        if (revision.kind === 'insert' && revision.moveId) {
+            moved.push(...revision.spans);
+        }
         if (revision.kind !== 'format' || revision.target !== 'textRun') continue;
         for (const p of revision.properties) {
             if (p.previousRevisionId) {
@@ -93,7 +97,11 @@ export function trackWordRunFormatting(body: IDocumentBody, actions: TextXAction
             const start = Math.max(owner.start, change.start);
             const end = Math.min(owner.end, change.end);
             if (end <= start) continue;
-            if (start < at || protectedIds.has(owner.id)) return;
+            // A move and its earlier formatting remain independently reviewable.
+            // Keep the predecessor chain instead of replacing the first author's ID.
+            if (start < at || protectedIds.has(owner.id) || moved.some((span) => span.start < end && start < span.end)) {
+                return;
+            }
             const properties = previousProperties(owner.revision.properties, change.properties);
             if (!properties) return;
             append(at, start, change.properties);

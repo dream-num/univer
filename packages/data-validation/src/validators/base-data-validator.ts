@@ -14,7 +14,15 @@
  * limitations under the License.
  */
 
-import type { CellValue, IDataValidationRule, IDataValidationRuleBase, IStyleData, Nullable, Workbook, Worksheet } from '@univerjs/core';
+import type {
+    CellValue,
+    IDataValidationRule,
+    IDataValidationRuleBase,
+    IStyleData,
+    Nullable,
+    Workbook,
+    Worksheet,
+} from '@univerjs/core';
 import type { CellValueType } from '@univerjs/protocol';
 import type { ISheetLocationBase } from '@univerjs/sheets';
 import { DataValidationOperator, Inject, Injector, LocaleService } from '@univerjs/core';
@@ -47,6 +55,8 @@ export interface IValidatorCellInfo<DataType = Nullable<CellValue>> {
     worksheet: Worksheet;
     workbook: Workbook;
     t: Nullable<CellValueType>;
+    /** The value comes from an array formula and may have no raw cell. */
+    isInArrayFormulaRange?: boolean;
 }
 
 export interface IFormulaResult<T = any> {

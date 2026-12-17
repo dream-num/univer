@@ -3021,7 +3021,9 @@ export class FormulaDependencyGenerator extends Disposable implements IFormulaDe
 
     private _followsRangeOperator(text: string, start: number): boolean {
         for (let i = start - 1; i >= 0; i--) {
-            if (!/\s/.test(text[i])) return text[i] === ':';
+            if (!/\s/.test(text[i])) {
+                return text[i] === ':';
+            }
         }
         return false;
     }

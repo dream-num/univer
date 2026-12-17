@@ -123,16 +123,22 @@ describe('DataValidationCopyPasteController', () => {
         testBed.injector.add([DataValidationCopyPasteController]);
         testBed.injector.get(DataValidationCopyPasteController);
         const { commandService, dataValidationModel, unitId, subUnitId } = testBed;
-        const source = { startRow: 1, endRow: 3, startColumn: 2, endColumn: 2 };
+        const source = { startRow: 1, endRow: 4, startColumn: 2, endColumn: 2 };
         const fromRange = { ...source, endRow: 2 };
         const toRange = { startRow: 9, endRow: 10, startColumn: 13, endColumn: 13 };
         const rule = {
             uid: 'relative',
             type: DataValidationType.CUSTOM,
             ranges: [source],
-            formula1: '=SUM(H2:H4)+Sheet1!C2+$C2>Sheet1!J2',
+            formula1: '=SUM(H2:H4)+Sheet1!C2+$C2+$C$2+$C1>Sheet1!J2',
         };
-        commandService.syncExecuteCommand(AddDataValidationMutation.id, { unitId, subUnitId, rule });
+        const dropdown = {
+            uid: 'outside',
+            type: DataValidationType.LIST,
+            ranges: [{ startRow: 0, endRow: 0, startColumn: 0, endColumn: 0 }],
+            formula1: '=C2:C3',
+        };
+        commandService.syncExecuteCommand(AddDataValidationMutation.id, { unitId, subUnitId, rule: [rule, dropdown] });
         const hook = testBed.getClipboardHook();
         hook.onBeforeCopy!(unitId, subUnitId, fromRange, COPY_TYPE.CUT);
         const mutations = [];
@@ -161,14 +167,19 @@ describe('DataValidationCopyPasteController', () => {
             const left = dataValidationModel.getRules(unitId, subUnitId);
             const right = dataValidationModel.getRules(unitId, 'sheet2');
             if (key === 'undos') {
-                expect(left).toEqual([rule]);
+                expect(left).toEqual([rule, dropdown]);
                 expect(right).toEqual([]);
             } else {
-                expect(left).toMatchObject([{
-                    ranges: [{ ...source, startRow: 3 }],
-                    formula1: '=SUM(H4:H6)+Sheet1!C4+$C4>Sheet1!J4',
-                }]);
-                expect(right).toMatchObject([{ ranges: [toRange], formula1: '=SUM(S10:S12)+N10+$N10>Sheet1!J2' }]);
+                expect(left).toHaveLength(3);
+                expect(right).toHaveLength(2);
+                expect(dataValidationModel.getRuleByLocation(unitId, subUnitId, 1, 2)).toBeUndefined();
+                expect(dataValidationModel.getRuleByLocation(unitId, subUnitId, 0, 0)?.formula1).toBe('=Sheet2!N10:N11');
+                // The relative row of $C1 points into the cut for C4, but stays on Sheet1 for C5.
+                const formulaAt = (sheet: string, row: number, col: number) => dataValidationModel.getRuleByLocation(unitId, sheet, row, col)?.formula1;
+                expect(formulaAt(subUnitId, 3, 2)).toBe('=SUM(H4:H6)+Sheet1!C4+$C4+Sheet2!$N$10+Sheet2!$N11>Sheet1!J4');
+                expect(formulaAt(subUnitId, 4, 2)).toBe('=SUM(H5:H7)+Sheet1!C5+$C5+Sheet2!$N$10+$C4>Sheet1!J5');
+                expect(formulaAt('sheet2', 9, 13)).toBe('=SUM(S10:S12)+N10+$N10+$N$10+Sheet1!$C1>Sheet1!J2');
+                expect(formulaAt('sheet2', 10, 13)).toBe('=SUM(S11:S13)+N11+$N11+$N$10+$N10>Sheet1!J3');
             }
         }
     });

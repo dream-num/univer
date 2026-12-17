@@ -687,6 +687,23 @@ describe('rule formulas after structural edits', () => {
         expect(read(groups, 2, 2)).toEqual(['=Items!D7', '=$N$10']);
     });
 
+    it.each([true, false])('tracks a whole-column reference only if the cut spans all source rows (full: %s)', (full) => {
+        const last = bed.sheet.getSheetBySheetId('items')!.getRowCount() - (full ? 1 : 2);
+        const command = {
+            id: EffectRefRangId.MoveRangeCommandId,
+            params: {
+                fromUnitId: 'test',
+                fromSubUnitId: 'items',
+                fromRange: column(0, last, 1),
+                toSubUnitId: 'summary',
+                toRange: column(0, last, 3),
+            },
+        } as const;
+        const formula = '=SUM(Items!$B:$B,Items!$B:$C)';
+        const groups = edit('summary', [column(0, 0, 0)], [formula], command);
+        expect(read(groups, 0, 0)).toEqual([full ? '=SUM($D:$D,Items!$B:$C)' : formula]);
+    });
+
     it('preserves validation and conditional rule coverage when their own column is sorted', () => {
         const host = column(1, 3, 2);
         const groups = edit('items', [host], ['=SUM(H2:H4)>0'], {

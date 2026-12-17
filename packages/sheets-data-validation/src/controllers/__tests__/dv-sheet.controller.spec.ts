@@ -175,13 +175,20 @@ it.each([
     ['=B$1>0', '=D$3>0'],
     ['=Active!B1+$B$1>0', '=D3+$D$3>0'],
     ['=SUM($A1:B$1)>0', '=SUM($C3:D$3)>0'],
-    ['=$B$1>$E$1', '=$D$3>$E$1'],
+    ['=$B$1>$E$1', '=$D$3>Active!$E$1'],
+    ['=$B$1>$E1', '=$D$3>Active!$E1'],
+    ['=$B$1>E$1', '=$D$3>Active!E$1'],
+    ['=$B$1>Active!$E$1', '=$D$3>Active!$E$1'],
+    ['=$B$1>SUM($E1:F$1)', '=$D$3>SUM(Active!$E1:F$1)'],
 ])('tracks cells cut across sheets while preserving locks in %s', async (formula, expected) => {
     const { active, other, api, workbook, commandService, unitId } = bed;
     const from = active.getRange('A1:B1');
-    from.setValues([[1, 1]]);
+    from.setValues([[1, 5]]);
+    active.getRange('E1').setValue(1);
     other.getRange('B1').setValue(-1);
-    other.getRange('E1').setValue(0);
+    for (const address of ['E1', 'E3', 'G1']) {
+        other.getRange(address).setValue(10);
+    }
     active.getRange('A1').setDataValidation(api.newDataValidation().requireFormulaSatisfied(formula).build());
     expect(await commandService.executeCommand(MoveRangeCommand.id, {
         fromUnitId: unitId,
@@ -203,6 +210,42 @@ it.each([
     await check();
 });
 
+it.each([
+    ['A:B', 'C:D', 'B1', 'C1', '=SUM($B:$B)>0', '=SUM($D:$D)>0', '=SUM(Other!$D:$D)>0'],
+    ['1:2', '3:4', 'A2', 'A3', '=SUM($2:$2)>0', '=SUM($4:$4)>0', '=SUM(Other!$4:$4)>0'],
+    ['A:B', 'C:D', 'B1', 'C1', '=SUM(Active!$B:$B)>0', '=SUM($D:$D)>0', '=SUM(Other!$D:$D)>0'],
+    ['A1:B1', 'C3:D3', 'B1', 'C3', '=SUM($B:$B)>0', '=SUM(Active!$B:$B)>0', '=SUM($B:$B)>0'],
+])('tracks whole-axis references for a cut from %s to %s (%s, %s, %s)', async (from, to, ref, dest, formula, expected, retained) => {
+    const { active, other, api, commandService, unitId, workbook } = bed;
+    active.getRange('A1').setValue(1).setDataValidation(api.newDataValidation().requireFormulaSatisfied(formula).build());
+    const outside = active.getRange('G7');
+    outside.setValue(1).setDataValidation(api.newDataValidation().requireFormulaSatisfied(formula).build());
+    active.getRange(ref).setValue(5);
+    active.getRange('B2').setValue(1);
+    other.getRange(ref).setValue(-5);
+    expect(await commandService.executeCommand(MoveRangeCommand.id, {
+        fromUnitId: unitId,
+        fromSubUnitId: active.getSheetId(),
+        toSubUnitId: other.getSheetId(),
+        fromRange: active.getRange(from).getRange(),
+        toRange: other.getRange(to).getRange(),
+    })).toBe(true);
+    const check = async () => {
+        const cell = other.getRange(dest);
+        expect(cell.getDataValidation()?.rule.formula1).toBe(expected);
+        expect(outside.getDataValidation()?.rule.formula1).toBe(retained);
+        await api.getFormula().onCalculationResultApplied(5000);
+        expect(await cell.getValidatorStatus()).toEqual([[DataValidationStatus.VALID]]);
+        expect(await outside.getValidatorStatus()).toEqual([[DataValidationStatus.VALID]]);
+    };
+    await check();
+    workbook.undo();
+    expect(active.getRange('A1').getDataValidation()?.rule.formula1).toBe(formula);
+    expect(outside.getDataValidation()?.rule.formula1).toBe(formula);
+    workbook.redo();
+    await check();
+});
+
 it('splits mixed references only where the source cell leaves the cut', async () => {
     const { active, other, api, commandService, unitId } = bed;
     active.getRange('A1:A3').setDataValidation(api.newDataValidation().requireFormulaSatisfied('=$B2>0').build());
@@ -214,8 +257,41 @@ it('splits mixed references only where the source cell leaves the cut', async ()
         toRange: other.getRange('C3:D4').getRange(),
     })).toBe(true);
     expect(other.getRange('C3').getDataValidation()?.rule.formula1).toBe('=$D4>0');
-    expect(other.getRange('C4').getDataValidation()?.rule.formula1).toBe('=$B5>0');
+    expect(other.getRange('C4').getDataValidation()?.rule.formula1).toBe('=Active!$B3>0');
     expect(active.getRange('A3').getDataValidation()?.rule.formula1).toBe('=$B4>0');
+});
+
+it('keeps outside thresholds linked through a sheet rename and reload after a partial cut', async () => {
+    const { active, other, api, commandService, unitId, workbook } = bed;
+    active.setName('Source Data');
+    active.getRange('A2:B3').setValues([[5, 1], [6, 2]]);
+    active.getRange('E2:E3').setValues([[8], [4]]);
+    other.getRange('E4:E5').setValues([[0], [10]]);
+    active.getRange('A1:A4').setDataValidation(api.newDataValidation().build().setCriteria(
+        DataValidationType.DECIMAL,
+        [DataValidationOperator.BETWEEN, '=$B1', '=$E1']
+    ));
+    expect(await commandService.executeCommand(MoveRangeCommand.id, {
+        fromUnitId: unitId,
+        fromSubUnitId: active.getSheetId(),
+        toSubUnitId: other.getSheetId(),
+        fromRange: active.getRange('A2:B3').getRange(),
+        toRange: other.getRange('C4:D5').getRange(),
+    })).toBe(true);
+    const cell = other.getRange('C4');
+    expect(cell.getDataValidation()?.getCriteriaValues()).toEqual([DataValidationOperator.BETWEEN, '=$D4', "='Source Data'!$E2"]);
+    active.setName('Thresholds');
+    expect(cell.getDataValidation()?.rule.formula2).toBe('=Thresholds!$E2');
+    const targetId = other.getSheetId();
+    const snapshot = workbook.save();
+    api.disposeUnit(unitId);
+    const restored = api.createWorkbook(snapshot);
+    const range = restored.getSheetBySheetId(targetId)!.getRange('C4:C5');
+    await api.getFormula().onCalculationResultApplied(5000);
+    expect(await range.getValidatorStatus()).toEqual([[DataValidationStatus.VALID, DataValidationStatus.INVALID]]);
+    restored.getSheetByName('Thresholds')!.getRange('E2:E3').setValues([[2], [10]]);
+    await api.getFormula().onCalculationResultApplied(5000);
+    expect(await range.getValidatorStatus()).toEqual([[DataValidationStatus.INVALID, DataValidationStatus.VALID]]);
 });
 
 it('moves only the qualified references inside the cut and keeps both validation results through redo', async () => {
@@ -291,6 +367,32 @@ it.each([true, false])('keeps one dropdown source when cutting its cells (absolu
     })).toBe(true);
     expect(other.getRange('C4').getDataValidation()?.rule.formula1).toBe(absolute ? '=$D$3:$D$4' : '=D3:D4');
     expect(other.getRange('E4').getDataValidation()?.rule.formula1).toBe('=Active!F1:F2');
+});
+
+it('moves the shared dropdown source by the cut offset when the rule starts above the cut', async () => {
+    const { active, other, api, commandService, unitId, workbook } = bed;
+    active.getRange('A2:B3').setValues([[10, 10], [20, 20]]);
+    const dropdown = api.newDataValidation().requireValueInRange(active.getRange('B2:B3')).build();
+    dropdown.setCriteria(DataValidationType.LIST, [DataValidationOperator.EQUAL, '=B2:B3', '']);
+    active.getRange('A1:A4').setDataValidation(dropdown);
+    expect(await commandService.executeCommand(MoveRangeCommand.id, {
+        fromUnitId: unitId,
+        fromSubUnitId: active.getSheetId(),
+        toSubUnitId: other.getSheetId(),
+        fromRange: active.getRange('A2:B3').getRange(),
+        toRange: other.getRange('C5:D6').getRange(),
+    })).toBe(true);
+    const check = async () => {
+        expect(active.getRange('A1').getDataValidation()?.rule.formula1).toBe('=Other!D5:D6');
+        expect(other.getRange('C5').getDataValidation()?.rule.formula1).toBe('=D5:D6');
+        await api.getFormula().onCalculationResultApplied(5000);
+        expect(await other.getRange('C5:C6').getValidatorStatus()).toEqual([[DataValidationStatus.VALID, DataValidationStatus.VALID]]);
+    };
+    await check();
+    workbook.undo();
+    expect(active.getRange('A2').getDataValidation()?.rule.formula1).toBe('=B2:B3');
+    workbook.redo();
+    await check();
 });
 
 it('rewrites dropdown and custom references on rename through undo, redo and reloading', async () => {

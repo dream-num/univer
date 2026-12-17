@@ -140,20 +140,23 @@ export class DataValidationCopyPasteController extends Disposable {
         const additionRules = new Map<string, ISheetDataValidationRule>();
         const additions = [{ id: '', ranges: clearTargetRanges }];
 
+        const move = copyType === COPY_TYPE.CUT && copyUnitId === pastedUnitId
+            ? {
+                fromUnitId: copyUnitId,
+                fromSubUnitId: copySubUnitId,
+                fromRange: discreteRangeToRange(copyRange),
+                toSubUnitId: pastedSubUnitId,
+                toRange: discreteRangeToRange(pastedRange),
+            }
+            : undefined;
         copyInfo.rules.forEach((ranges, ruleId) => {
             const source = this._sheetDataValidationModel.getRuleById(copyUnitId, copySubUnitId, ruleId);
             const targetRanges = Rectangle.sort(getTargetRanges(ranges));
             if (!source || !targetRanges.length) {
                 return;
             }
-            const copies = copyType === COPY_TYPE.CUT && copyUnitId === pastedUnitId
-                ? moveDataValidationRules(this._injector, source, targetRanges, {
-                    fromUnitId: copyUnitId,
-                    fromSubUnitId: copySubUnitId,
-                    fromRange: discreteRangeToRange(copyRange),
-                    toSubUnitId: pastedSubUnitId,
-                    toRange: discreteRangeToRange(pastedRange),
-                })
+            const copies = move
+                ? moveDataValidationRules(this._injector, source, targetRanges, move)
                 : [copyDataValidationRule(this._injector, source, targetRanges, sameSheet)];
             for (const copied of copies) {
                 if (copied.uid !== source.uid) {
@@ -187,7 +190,8 @@ export class DataValidationCopyPasteController extends Disposable {
                 copySheetRuleMatrix.diff(this._sheetDataValidationModel.getRules(copyUnitId, copySubUnitId)),
                 this._injector,
                 'patched',
-                false
+                false,
+                move
             );
             redoMutations.push(...cutRedos);
             undoMutations.push(...cutUndos);

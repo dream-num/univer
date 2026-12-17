@@ -67,6 +67,29 @@ describe('DataValidationAutoFillController', () => {
         expect(read()).toEqual(after);
     });
 
+    it('initializes only new blank checkboxes and keeps formulas during format-only fill', async () => {
+        const { active, api, workbook } = testBed;
+        const formula = '=IF(D1="","",D1)';
+        active.getRange('A1:A4').setDataValidation(api.newDataValidation().requireCheckbox().build());
+        active.getRange('A3').clearContent();
+        active.getRange('A4').setFormula(formula);
+        active.getRange('B1').setFormula(formula);
+        await api.getFormula().onCalculationResultApplied(5000);
+        const read = () => [
+            active.getRange('B1').getFormula(),
+            active.getRange('A4').getFormula(),
+            active.getRange('A3').getValue(),
+            active.getRange('C1').getValue(),
+        ];
+        expect(read()).toEqual([formula, formula, null, null]);
+        expect(await active.getRange('A1').autoFill(active.getRange('A1:C1'), AUTO_FILL_APPLY_TYPE.ONLY_FORMAT)).toBe(true);
+        expect(read()).toEqual([formula, formula, null, 0]);
+        workbook.undo();
+        expect(read()).toEqual([formula, formula, null, null]);
+        workbook.redo();
+        expect(read()).toEqual([formula, formula, null, 0]);
+    });
+
     it('disables series fill for checkbox rules without querying each source cell', async () => {
         await testBed.commandService.executeCommand(AddDataValidationMutation.id, {
             unitId: testBed.unitId,

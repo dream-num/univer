@@ -27,7 +27,12 @@ import type {
 } from '../../types/interfaces/i-document-data';
 import { BlockType, CustomRangeType } from '../../types/interfaces/i-document-data';
 import { getDrawingTextId, getDrawingTextSegmentId } from './drawing-text';
-import { getMovedFormats, projectMovedFragments } from './text-x/move-revision';
+import {
+    getInteriorMoveDeletions,
+    getMovedFormats,
+    hasDirectMoveText,
+    projectMovedFragments,
+} from './text-x/move-revision';
 import {
     getDeletedCellControlEffect,
     getTableFormatPositions,
@@ -195,7 +200,11 @@ export function getRemovableInsertionSpans(body: IDocumentBody, revision: IDocum
                 beginning = span.start;
             }
         }
-        return beginning > 0 && body.dataStream[beginning - 1] === '\r';
+        // Keep a terminator for an independent pending deletion left at
+        // the destination. Rejecting it later must insert before the last CR.
+        const pending = !revision.moveRange && !revision.source && Object.values(body.revisions ?? {}).some((part) =>
+            'at' in part && beginning <= part.at.offset && part.at.offset <= start && hasDirectMoveText(part));
+        return !pending && beginning > 0 && body.dataStream[beginning - 1] === '\r';
     });
 }
 
@@ -246,10 +255,34 @@ export function getDocumentMovedFormats(body: IDocumentBody, moveId?: string, fo
     return getMovedFormats(body, linked ? orderedMoves(body, moveId) : []);
 }
 
+// Direct text deleted after a native move has no insertion ID. For Original
+// view only, associate strictly interior anchors with the same destination
+// used by rejection. Keep the real deletion independent for later decisions.
+function projectInteriorDeletions(body: IDocumentBody, groups: string[][], sizes?: Map<string, number>) {
+    const interior = getInteriorMoveDeletions(body, groups);
+    if (!interior.size) {
+        return body;
+    }
+    const revisions = { ...body.revisions };
+    for (const [id, revisionId] of interior) {
+        const item = revisions[id];
+        if (item.kind === 'delete') {
+            const span = { revisionId, start: 0, end: item.fragment.dataStream.length };
+            revisions[id] = { ...item, sourceSpans: [span] };
+            sizes?.set(revisions[revisionId].moveId!, Infinity);
+        }
+    }
+    return { ...body, revisions };
+}
+
 /** Resolve the same edited move fragments for Original view and rejection. */
 export function getDocumentMoveRejectionBody(body: IDocumentBody, moveId?: string): IDocumentBody {
     const groups = orderedMoves(body, moveId);
-    return groups.length ? projectMovedFragments(body, groups, getDocumentNestedInsertionContent(body)) : body;
+    if (!groups.length) {
+        return body;
+    }
+    const projected = moveId ? body : projectInteriorDeletions(body, groups);
+    return projectMovedFragments(projected, groups, getDocumentNestedInsertionContent(projected));
 }
 
 // Plain-text reads do not need layout or formatting. A contiguous move with
@@ -258,10 +291,12 @@ export function getDocumentMoveRejectionBody(body: IDocumentBody, moveId?: strin
 function projectOriginalText(body: IDocumentBody, ids: string[], start: number, end: number): IDocumentBody {
     const sizes = new Map<string, number>();
     const selected = new Set<string>();
+    let direct = false;
     for (const key of ids) {
         const part = body.revisions![key];
         const id = part.moveId;
         if (!id || part.moveRange) {
+            direct ||= hasDirectMoveText(part);
             continue;
         }
         const size = sizes.get(id) ?? 0;
@@ -276,6 +311,8 @@ function projectOriginalText(body: IDocumentBody, ids: string[], start: number, 
             sizes.set(id, Infinity);
         }
     }
+    const moves = direct && selected.size ? orderedMoves(body) : undefined;
+    const projected = moves ? projectInteriorDeletions(body, moves, sizes) : body;
     for (const id of selected) {
         if (sizes.get(id) === 0) {
             selected.delete(id);
@@ -284,8 +321,8 @@ function projectOriginalText(body: IDocumentBody, ids: string[], start: number, 
     if (!selected.size) {
         return body;
     }
-    const groups = orderedMoves(body).filter(([first]) => selected.has(body.revisions![first].moveId!));
-    return projectMovedFragments(body, groups, getDocumentNestedInsertionContent(body), { start, end });
+    const groups = (moves ?? orderedMoves(body)).filter(([first]) => selected.has(body.revisions![first].moveId!));
+    return projectMovedFragments(projected, groups, getDocumentNestedInsertionContent(projected), { start, end });
 }
 
 /** Projects a slice of the current body, retaining the source offsets needed for hit testing. */

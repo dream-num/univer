@@ -734,6 +734,61 @@ describe('paired moves', () => {
         }
     });
 
+    it.each([
+        [0, 1, 'ABC\rZ\rx\r\n'],
+        [1, 1, 'AxBC\rZ\r\n'],
+        [1, 2, 'AxBC\rZ\r\n'],
+        [3, 1, 'ABC\rZ\rx\r\n'],
+    ] as const)('restores a direct edit at %i after a move and deletion of length %i', async (at, len, expected) => {
+        const initial: IDocumentBody = {
+            dataStream: 'ABC\rZ\r\n',
+            paragraphs: [{ startIndex: 3, paragraphId: 'abc' }, { startIndex: 5, paragraphId: 'z' }],
+            sectionBreaks: [{ startIndex: 6, sectionId: 's' }],
+        };
+        const source = createTestBed(createDocumentData('direct-move', initial));
+        onTestFinished(() => source.univer.dispose());
+        const json = JSONX.getInstance();
+        const move = buildSuggestedDocumentEdit(source.doc, '', json.editOp([
+            { t: TextXActionType.DELETE, len: 4 },
+            { t: TextXActionType.RETAIN, len: 2 },
+            { t: TextXActionType.INSERT, len: 4, body: getBodySliceForTextXAction(initial, 0, 4, false) },
+        ], ['body']), writer, true);
+        source.doc.apply(move.actions);
+        const original = source.univerAPI.getActiveDocument()!;
+        expect(original.insertText(2 + at, 'x', '', 'direct')).toBe(true);
+        const change = buildSuggestedDocumentEdit(source.doc, '', json.editOp([
+            { t: TextXActionType.RETAIN, len: 2 + at },
+            { t: TextXActionType.DELETE, len },
+        ], ['body']), { id: 'chris', name: 'Chris' });
+        source.doc.apply(change.actions);
+        const snapshot = original.save();
+        expect(original.getReviewedText('original')).toBe(expected);
+        setDocumentReviewView(source.doc, 'original');
+        expect(getDocumentRevisionLayout(source.doc)?.body.dataStream).toBe(expected);
+        expect(original.getBody().revisions).toEqual(snapshot.body!.revisions);
+
+        const [deletion] = change.submission.revisionIds;
+        for (const endpoint of move.submission.revisionIds) {
+            for (const ids of [[endpoint, deletion], [deletion, endpoint]]) {
+                const bed = createTestBed(structuredClone(snapshot));
+                onTestFinished(() => bed.univer.dispose());
+                const doc = bed.univerAPI.getActiveDocument()!;
+                await doc.getPermission().setPoint(UnitAction.ReviewChanges, true);
+                for (const id of ids) {
+                    expect(doc.getTrackedChangeById(id)!.reject()).toBe(true);
+                }
+                expect(doc.undo()).toBe(true);
+                expect(doc.redo()).toBe(true);
+                const reopened = createTestBed(doc.save());
+                onTestFinished(() => reopened.univer.dispose());
+                const result = reopened.univerAPI.getActiveDocument()!;
+                expect(result.getBody().dataStream).toBe(expected);
+                expect(result.getParagraphs().map((p) => p.getText())).toEqual(expected.slice(0, -2).split('\r'));
+                expect(result.getAllTrackedChanges()).toHaveLength(0);
+            }
+        }
+    });
+
     it.each([0, 2])('projects pending but not accepted deletions at moved character %i', async (removed) => {
         const { source } = moveWithFormat('ABC', 1, { it: 1 });
         const doc = source.univerAPI.getActiveDocument()!;

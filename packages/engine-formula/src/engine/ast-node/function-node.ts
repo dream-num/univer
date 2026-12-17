@@ -313,11 +313,7 @@ export class FunctionNode extends BaseAstNode {
     }
 
     usesExecutor(implementation: Ctor<BaseFunction>) {
-        return this._functionExecutor.constructor === implementation;
-    }
-
-    isCustomFunction() {
-        return this._functionExecutor.isCustom();
+        return !this._functionExecutor.isCustom() && this._functionExecutor.constructor === implementation;
     }
 
     isFunctionExecutorArgumentsIgnoreNumberPattern() {

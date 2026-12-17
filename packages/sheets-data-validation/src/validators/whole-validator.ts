@@ -14,16 +14,10 @@
  * limitations under the License.
  */
 
-import type {
-    CellValue,
-    IDataValidationRule,
-    IDataValidationRuleBase,
-    ISheetDataValidationRule,
-    Nullable,
-} from '@univerjs/core';
+import type { CellValue, IDataValidationRule, IDataValidationRuleBase, ISheetDataValidationRule, Nullable } from '@univerjs/core';
 import type { IFormulaResult, IFormulaValidResult, IValidatorCellInfo } from '@univerjs/data-validation';
 import type { ISheetLocationBase } from '@univerjs/sheets';
-import { CellValueType, DataValidationOperator, DataValidationType, isFormulaString, Tools } from '@univerjs/core';
+import { DataValidationOperator, DataValidationType, isFormulaString, Tools } from '@univerjs/core';
 import { LexerTreeBuilder } from '@univerjs/engine-formula';
 import type { LocaleKey } from '../locale/types';
 import { DataValidationCustomFormulaService } from '../services/dv-custom-formula.service';
@@ -31,7 +25,7 @@ import { OperatorErrorTitleMap } from '../types';
 import { TWO_FORMULA_OPERATOR_COUNT } from '../types/const/two-formula-operators';
 import { isLegalFormulaResult } from '../utils/formula';
 import { BaseSheetValidator } from './base-sheet-validator';
-import { getNumericValidationValue } from './decimal-validator';
+import { getCellValueNumber } from './decimal-validator';
 import { getTransformedFormula } from './util';
 
 export class WholeValidator extends BaseSheetValidator {
@@ -60,16 +54,16 @@ export class WholeValidator extends BaseSheetValidator {
     }
 
     override async isValidType(cellInfo: IValidatorCellInfo<CellValue>, _formula: IFormulaResult, _rule: IDataValidationRule) {
-        if (cellInfo.isInArrayFormulaRange && cellInfo.t === CellValueType.BOOLEAN) {
-            return true;
-        }
-        return Number.isInteger(getNumericValidationValue(cellInfo));
+        const { value: cellValue } = cellInfo;
+        const num = getCellValueNumber(cellValue);
+        return !Number.isNaN(num) && Number.isInteger(num);
     }
 
     override transform(cellInfo: IValidatorCellInfo<CellValue>, _formula: IFormulaResult, _rule: IDataValidationRule) {
+        const { value: cellValue } = cellInfo;
         return {
             ...cellInfo,
-            value: getNumericValidationValue(cellInfo),
+            value: getCellValueNumber(cellValue),
         };
     }
 

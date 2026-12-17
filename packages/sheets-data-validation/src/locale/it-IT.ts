@@ -85,9 +85,6 @@ const locale: typeof enUS = {
             },
             title: 'Data',
         },
-        time: {
-            title: 'Ora',
-        },
         textLength: {
             errorMsg: {
                 between: 'La lunghezza del testo deve essere tra {0} e {1}',
@@ -111,7 +108,6 @@ const locale: typeof enUS = {
             number: 'Inserire numero o formula',
             formula: 'Inserire formula',
             date: 'Inserire data o formula',
-            time: 'Inserire un orario o una formula',
             list: 'Inserire opzioni',
             listInvalid: 'L\'origine dell\'elenco deve essere un elenco delimitato o un riferimento a una singola riga o colonna',
             checkboxEqual: 'Inserire valori diversi per i contenuti delle celle selezionate e non selezionate.',

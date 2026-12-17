@@ -14,16 +14,10 @@
  * limitations under the License.
  */
 
-import type {
-    CellValue,
-    IDataValidationRule,
-    IDataValidationRuleBase,
-    ISheetDataValidationRule,
-    Nullable,
-} from '@univerjs/core';
+import type { CellValue, IDataValidationRule, IDataValidationRuleBase, ISheetDataValidationRule, Nullable } from '@univerjs/core';
 import type { IFormulaResult, IFormulaValidResult, IValidatorCellInfo } from '@univerjs/data-validation';
 import type { ISheetLocationBase } from '@univerjs/sheets';
-import { CellValueType, DataValidationOperator, DataValidationType, isFormulaString, Tools } from '@univerjs/core';
+import { DataValidationOperator, DataValidationType, isFormulaString, Tools } from '@univerjs/core';
 import { LexerTreeBuilder } from '@univerjs/engine-formula';
 import type { LocaleKey } from '../locale/types';
 import { DataValidationCustomFormulaService } from '../services/dv-custom-formula.service';
@@ -51,19 +45,6 @@ export function getCellValueNumber(cellValue: CellValue) {
     return Number.NaN;
 }
 
-export function getNumericValidationValue(cellInfo: IValidatorCellInfo<CellValue>) {
-    if (cellInfo.isInArrayFormulaRange) {
-        // Excel orders logical results above finite numbers, even when stored as 0 or 1.
-        if (cellInfo.t === CellValueType.BOOLEAN) {
-            return Number.POSITIVE_INFINITY;
-        }
-        if (cellInfo.t !== CellValueType.NUMBER) {
-            return Number.NaN;
-        }
-    }
-    return getCellValueNumber(cellInfo.value);
-}
-
 export class DecimalValidator extends BaseSheetValidator {
     private readonly _customFormulaService = this.injector.get(DataValidationCustomFormulaService);
     id: string = DataValidationType.DECIMAL;
@@ -84,24 +65,26 @@ export class DecimalValidator extends BaseSheetValidator {
 
     scopes: string | string[] = ['sheet'];
 
-    protected readonly _invalidFormulaMessageKey: LocaleKey = 'sheets-data-validation.validFail.number';
-
-    private _isFormulaOrNumber(formula: string, unitId: string) {
-        return !Tools.isBlank(formula) && (isFormulaString(formula) || !Number.isNaN(this._parseNumber(formula, unitId)));
+    private _isFormulaOrNumber(formula: string) {
+        return !Tools.isBlank(formula) && (isFormulaString(formula) || !Number.isNaN(+formula));
     }
 
     override async isValidType(cellInfo: IValidatorCellInfo<CellValue>, formula: IFormulaResult, rule: IDataValidationRule) {
-        return !Number.isNaN(getNumericValidationValue(cellInfo));
+        const { value: cellValue } = cellInfo;
+
+        return !Number.isNaN(getCellValueNumber(cellValue));
     }
 
     override transform(cellInfo: IValidatorCellInfo<CellValue>, formula: IFormulaResult, rule: IDataValidationRule) {
+        const { value: cellValue } = cellInfo;
+
         return {
             ...cellInfo,
-            value: getNumericValidationValue(cellInfo),
+            value: getCellValueNumber(cellValue),
         };
     }
 
-    protected _parseNumber(formula: Nullable<string | number | boolean>, _unitId: string) {
+    private _parseNumber(formula: Nullable<string | number | boolean>) {
         if (formula === undefined || formula === null) {
             return Number.NaN;
         }
@@ -116,8 +99,8 @@ export class DecimalValidator extends BaseSheetValidator {
 
         const isFormulaValid = isLegalFormulaResult(String(formulaResult1?.v)) && isLegalFormulaResult(String(formulaResult2?.v));
         const info = {
-            formula1: this._parseNumber(isFormulaString(formula1) ? formulaResult1?.v : formula1, unitId),
-            formula2: this._parseNumber(isFormulaString(formula2) ? formulaResult2?.v : formula2, unitId),
+            formula1: this._parseNumber(isFormulaString(formula1) ? formulaResult1?.v : formula1),
+            formula2: this._parseNumber(isFormulaString(formula2) ? formulaResult2?.v : formula2),
             isFormulaValid,
         };
 
@@ -131,10 +114,10 @@ export class DecimalValidator extends BaseSheetValidator {
                 success: true,
             };
         }
-        const formula1Success = Tools.isDefine(rule.formula1) && this._isFormulaOrNumber(rule.formula1, unitId);
-        const formula2Success = Tools.isDefine(rule.formula2) && this._isFormulaOrNumber(rule.formula2, unitId);
+        const formula1Success = Tools.isDefine(rule.formula1) && this._isFormulaOrNumber(rule.formula1);
+        const formula2Success = Tools.isDefine(rule.formula2) && this._isFormulaOrNumber(rule.formula2);
         const isTwoFormula = TWO_FORMULA_OPERATOR_COUNT.includes(operator);
-        const errorMsg = this.localeService.t<LocaleKey>(this._invalidFormulaMessageKey);
+        const errorMsg = this.localeService.t<LocaleKey>('sheets-data-validation.validFail.number');
         if (isTwoFormula) {
             return {
                 success: formula1Success && formula2Success,

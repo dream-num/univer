@@ -85,9 +85,6 @@ const locale: typeof enUS = {
             },
             title: 'Datum',
         },
-        time: {
-            title: 'Zeit',
-        },
         textLength: {
             errorMsg: {
                 between: 'Textlänge muss zwischen {0} und {1} liegen',
@@ -111,7 +108,6 @@ const locale: typeof enUS = {
             number: 'Bitte geben Sie eine Zahl oder eine Formel ein',
             formula: 'Bitte geben Sie eine Formel ein',
             date: 'Bitte geben Sie ein Datum oder eine Formel ein',
-            time: 'Bitte geben Sie eine Uhrzeit oder eine Formel ein',
             list: 'Bitte geben Sie Optionen ein',
             listInvalid: 'Die Listenquelle muss eine durch Trennzeichen getrennte Liste oder ein Bezug auf eine einzelne Zeile oder Spalte sein',
             checkboxEqual: 'Geben Sie unterschiedliche Werte für angekreuzte und nicht angekreuzte Zelleninhalte ein.',

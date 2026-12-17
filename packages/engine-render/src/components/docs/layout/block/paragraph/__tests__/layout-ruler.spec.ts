@@ -5557,48 +5557,56 @@ describe('layout-ruler', () => {
     });
 
     it('keeps inline pictures unshifted in modern documents even when renderConfig.applyTextPosition is enabled', () => {
-        const content = `${DataStreamTreeTokenType.CUSTOM_BLOCK}`;
-        const bed = createParagraphLayoutTestBed(content, {
-            documentStyle: {
-                documentFlavor: DocumentFlavor.MODERN,
-                pageSize: { width: 400, height: 800 },
-                marginLeft: 0,
-                marginRight: 0,
-                marginTop: 0,
-                marginBottom: 0,
-                renderConfig: {
-                    applyTextPosition: BooleanNumber.TRUE,
-                } as never,
-            },
-            body: {
-                paragraphs: [{ startIndex: content.length, paragraphId: 'p0' }],
-                customBlocks: [{ startIndex: 0, blockId: 'pic' }],
-                textRuns: [{ st: 0, ed: 1, ts: { fs: 11, pos: 44 } }],
-            },
-            drawings: {
-                pic: {
-                    drawingId: 'pic',
-                    layoutType: PositionedObjectLayoutType.INLINE,
-                    docTransform: {
-                        size: { width: 80, height: 60 },
-                        positionH: { relativeFrom: ObjectRelativeFromH.COLUMN, posOffset: 0 },
-                        positionV: { relativeFrom: ObjectRelativeFromV.PARAGRAPH, posOffset: 0 },
-                        angle: 0,
+        const measureModernPicture = (pos: number) => {
+            const content = `${DataStreamTreeTokenType.CUSTOM_BLOCK}`;
+            const bed = createParagraphLayoutTestBed(content, {
+                documentStyle: {
+                    documentFlavor: DocumentFlavor.MODERN,
+                    pageSize: { width: 400, height: 800 },
+                    marginLeft: 0,
+                    marginRight: 0,
+                    marginTop: 0,
+                    marginBottom: 0,
+                    renderConfig: {
+                        applyTextPosition: BooleanNumber.TRUE,
+                    } as never,
+                },
+                body: {
+                    paragraphs: [{ startIndex: content.length, paragraphId: 'p0' }],
+                    customBlocks: [{ startIndex: 0, blockId: 'pic' }],
+                    textRuns: [{ st: 0, ed: 1, ts: { fs: 11, pos } }],
+                },
+                drawings: {
+                    pic: {
+                        drawingId: 'pic',
+                        layoutType: PositionedObjectLayoutType.INLINE,
+                        docTransform: {
+                            size: { width: 80, height: 60 },
+                            positionH: { relativeFrom: ObjectRelativeFromH.COLUMN, posOffset: 0 },
+                            positionV: { relativeFrom: ObjectRelativeFromV.PARAGRAPH, posOffset: 0 },
+                            angle: 0,
+                        },
                     },
                 },
-            },
-        });
-        const skeleton = DocumentSkeleton.create(bed.viewModel, bed.ctx.docsConfig.localeService);
-        try {
-            skeleton.calculate();
-            const page = skeleton.getSkeletonData()!.pages[0];
-            const pic = page.skeDrawings.get('pic')!;
-            expect(pic.aTop).toBeGreaterThanOrEqual(-1e-6);
-        } finally {
-            skeleton.dispose();
-            bed.viewModel.dispose();
-            bed.dataModel.dispose();
-        }
+            });
+            const skeleton = DocumentSkeleton.create(bed.viewModel, bed.ctx.docsConfig.localeService);
+            try {
+                skeleton.calculate();
+                const page = skeleton.getSkeletonData()!.pages[0];
+                const line = page.sections[0].columns[0].lines[0];
+                const pic = page.skeDrawings.get('pic')!;
+                return { aTop: pic.aTop, lineHeight: line.lineHeight };
+            } finally {
+                skeleton.dispose();
+                bed.viewModel.dispose();
+                bed.dataModel.dispose();
+            }
+        };
+
+        const baseline = measureModernPicture(0);
+        const raised = measureModernPicture(44);
+        expect(raised.aTop).toBeCloseTo(baseline.aTop, 4);
+        expect(raised.lineHeight).toBeCloseTo(baseline.lineHeight, 4);
     });
 
     it('anchors multiple paragraph-relative top-bottom drawings in the same paragraph to the same paragraph origin', () => {

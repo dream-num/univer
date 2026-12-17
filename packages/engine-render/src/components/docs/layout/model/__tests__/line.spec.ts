@@ -880,5 +880,76 @@ describe('line model', () => {
         } as unknown as IDocumentSkeletonPage;
         // A repeating header drawing spanning the entire body height must not push body lines off-page.
         expect(calculateLineTopByDrawings(16, 0, page, fullBodyHeightHeader, null, 0, 100)).toBe(0);
+
+        const insetFullPageHeader = {
+            marginTop: 20,
+            skeDrawings: new Map([['inset-border', {
+                aTop: 55,
+                aLeft: 0,
+                width: 100,
+                height: 650,
+                angle: 0,
+                drawingOrigin: {
+                    layoutType: PositionedObjectLayoutType.WRAP_SQUARE,
+                    behindDoc: BooleanNumber.FALSE,
+                    wrapText: WrapTextType.BOTH_SIDES,
+                },
+            }]]),
+        } as unknown as IDocumentSkeletonPage;
+        // Translated top = 55 + 20 - 70 = 5 (< 16), bottom = 655 (655 + 16 > 660) leaves zero body lines on a fresh page.
+        expect(calculateLineTopByDrawings(16, 0, page, insetFullPageHeader, null, 0, 100)).toBe(0);
+
+        const stackedFullPageHeader = {
+            marginTop: 20,
+            skeDrawings: new Map([
+                ['upper-frame', {
+                    aTop: 10,
+                    aLeft: 0,
+                    width: 100,
+                    height: 400,
+                    angle: 0,
+                    drawingOrigin: {
+                        layoutType: PositionedObjectLayoutType.WRAP_SQUARE,
+                        behindDoc: BooleanNumber.FALSE,
+                        wrapText: WrapTextType.BOTH_SIDES,
+                    },
+                }],
+                ['lower-frame', {
+                    aTop: 390,
+                    aLeft: 0,
+                    width: 100,
+                    height: 370,
+                    angle: 0,
+                    drawingOrigin: {
+                        layoutType: PositionedObjectLayoutType.WRAP_SQUARE,
+                        behindDoc: BooleanNumber.FALSE,
+                        wrapText: WrapTextType.BOTH_SIDES,
+                    },
+                }],
+            ]),
+        } as unknown as IDocumentSkeletonPage;
+        expect(calculateLineTopByDrawings(16, 0, page, stackedFullPageHeader, null, 0, 100)).toBe(0);
+
+        // A body full-column WRAP_POLYGON with vertices pushes overlapping body lines below the polygon.
+        const bodyPolygonPage = {
+            marginTop: 70,
+            marginBottom: 70,
+            pageHeight: 800,
+            skeDrawings: new Map([['body-poly', {
+                aTop: 0,
+                aLeft: 0,
+                width: 100,
+                height: 40,
+                angle: 0,
+                drawingOrigin: {
+                    layoutType: PositionedObjectLayoutType.WRAP_POLYGON,
+                    behindDoc: BooleanNumber.FALSE,
+                    start: [0, 0],
+                    lineTo: [[100, 0], [100, 40], [0, 40], [0, 0]],
+                },
+            }]]),
+            skeTables: new Map(),
+        } as unknown as IDocumentSkeletonPage;
+        expect(calculateLineTopByDrawings(16, 0, bodyPolygonPage, null, null, 0, 100)).toBe(40);
     });
 });

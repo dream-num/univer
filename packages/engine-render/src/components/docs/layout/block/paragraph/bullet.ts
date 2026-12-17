@@ -146,7 +146,10 @@ function _getBulletSke(
     }
 
     const renderTextStyle = glyphSymbol && symbolContent !== glyphSymbol
-        ? stripLegacySymbolPrimaryFont(textStyle, paragraphFallbackFontFamily ?? textStyleConfig?.ff)
+        ? stripLegacySymbolPrimaryFont(
+            textStyle,
+            stripLegacySymbolFontsFromList(textStyleConfig?.ff) ?? paragraphFallbackFontFamily
+        )
         : textStyle;
     const fontStyle = getDocumentFontStyle(
         renderTextStyle,

@@ -2379,10 +2379,10 @@ function _lineOperator(
                 : 0,
             _getLegacyParagraphWrapSpacing(ctx, paragraphConfig, paragraphEnd, spaceBelowApply)
         ); // WRAP_TOP_AND_BOTTOM drawing and WRAP NONE table will change the starting top of the line
-    // An empty anchor keeps its mark height, but has no text to wrap below its own picture.
-    const emptyTraditionalAnchor = isTraditionalDocumentCompatibility(paragraphConfig.documentCompatibilityPolicy!) &&
-        __isPositionedCustomBlockOnlyLine(glyphGroup, paragraphNonInlineSkeDrawings);
-    const previousTopBottomCustomBlockFlowBottom = deferredTopBottomAnchorDrawings.length > 0 && !emptyTraditionalAnchor
+    // Modern flow-stacked custom blocks advance via topBottomCustomBlockFlowBottom;
+    // Traditional Word drawings anchor relative to their owning paragraph origin.
+    const isTraditional = isTraditionalDocumentCompatibility(paragraphConfig.documentCompatibilityPolicy);
+    const previousTopBottomCustomBlockFlowBottom = deferredTopBottomAnchorDrawings.length > 0 && !isTraditional
         ? paragraphConfig.topBottomCustomBlockFlowBottom
         : undefined;
     const newLineTop = previousTopBottomCustomBlockFlowBottom == null
@@ -2525,7 +2525,7 @@ function _lineOperator(
     if (minimumLineLeading > 0) {
         newLine.minimumLineLeading = minimumLineLeading;
     }
-    const blockAnchorTop = deferredTopBottomAnchorDrawings.length > 0 ? newLineTop : lineTop;
+    const blockAnchorTop = deferredTopBottomAnchorDrawings.length > 0 || isTraditional ? newLineTop : lineTop;
     // A leading page break is not the paragraph's content anchor on the destination page.
     if (!isStandalonePageBoundary) {
         createAndUpdateBlockAnchor(paragraphIndex, newLine, blockAnchorTop, pDrawingAnchor);
@@ -2535,13 +2535,15 @@ function _lineOperator(
         }
     }
     if (deferredTopBottomAnchorDrawings.length > 0) {
-        const paragraphDrawingAnchor = pDrawingAnchor?.get(paragraphIndex);
+        const paragraphDrawingAnchor = isTraditional ? pDrawingAnchor?.get(paragraphIndex) : undefined;
         const sameColumnAnchorTop = paragraphDrawingAnchor && paragraphDrawingAnchor.elements[0]?.parent === column
             ? paragraphDrawingAnchor.top
             : undefined;
         const paragraphAnchorTop = sameColumnAnchorTop ?? blockAnchorTop;
         __updateAndPositionDrawings(ctx, newLineTop, lineHeight, column, deferredTopBottomAnchorDrawings, paragraphConfig.paragraphIndex, isParagraphFirstShapedText, paragraphAnchorTop, paragraphAnchorLeft, false, true);
-        __updateTopBottomCustomBlockFlowBottom(paragraphConfig, deferredTopBottomAnchorDrawings, section.top);
+        if (!isTraditional) {
+            __updateTopBottomCustomBlockFlowBottom(paragraphConfig, deferredTopBottomAnchorDrawings, section.top);
+        }
     }
 
     _divideOperator(

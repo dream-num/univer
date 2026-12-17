@@ -210,6 +210,18 @@ describe('bullet', () => {
             expect(multiSymbol?.fontStyle?.fontFamily).toContain('Arial');
             expect(multiSymbol?.fontStyle?.fontFamily.toLowerCase()).not.toContain('symbol');
             expect(multiSymbol?.fontStyle?.fontFamily.toLowerCase()).not.toContain('wingdings');
+
+            const nestedFallback = dealWithBullet(
+                createBullet({ textStyle: { ff: 'Arial' } }),
+                createLists([createNestingLevel({ glyphSymbol: '\uF0B7', textStyle: { ff: 'Symbol' } })]) as unknown as ILists,
+                undefined,
+                undefined,
+                false,
+                { ff: 'Symbol', fs: 11 }
+            );
+            expect(nestedFallback?.symbol).toBe('\u2022');
+            expect(nestedFallback?.fontStyle?.fontFamily).toContain('Arial');
+            expect(nestedFallback?.fontStyle?.fontFamily.toLowerCase()).not.toContain('symbol');
         });
 
         it('does not remap non-Symbol fonts or unverified Symbol code points', () => {

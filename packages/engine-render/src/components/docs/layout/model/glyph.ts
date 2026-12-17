@@ -36,6 +36,7 @@ import {
     isCjkCenterAlignedPunctuation,
     isCjkLeftAlignedPunctuation,
     isCjkRightAlignedPunctuation,
+    ptToPixel,
 } from '../../../../basics/tools';
 import { getCheckboxShapeSize, isCheckboxGlyph } from '../../../../shape/checkbox';
 import {
@@ -48,8 +49,6 @@ import {
 import { FontCache } from '../shaping-engine/font-cache';
 import { validationGrid } from '../tools';
 
-const PT_TO_PX = 4 / 3;
-
 export function getInlineDrawingTextPositionOffsetPx(
     policy: IDocumentCompatibilityPolicy | undefined,
     glyph: Pick<IDocumentSkeletonGlyph, 'streamType' | 'width' | 'ts'>
@@ -59,7 +58,7 @@ export function getInlineDrawingTextPositionOffsetPx(
         && glyph.width > 0
         && typeof glyph.ts?.pos === 'number'
         && Number.isFinite(glyph.ts.pos)
-        ? glyph.ts.pos * PT_TO_PX
+        ? ptToPixel(glyph.ts.pos)
         : 0;
 }
 

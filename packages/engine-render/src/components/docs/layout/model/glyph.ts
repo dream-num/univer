@@ -48,6 +48,21 @@ import {
 import { FontCache } from '../shaping-engine/font-cache';
 import { validationGrid } from '../tools';
 
+const PT_TO_PX = 4 / 3;
+
+export function getInlineDrawingTextPositionOffsetPx(
+    policy: IDocumentCompatibilityPolicy | undefined,
+    glyph: Pick<IDocumentSkeletonGlyph, 'streamType' | 'width' | 'ts'>
+): number {
+    return isTraditionalDocumentCompatibility(policy)
+        && glyph.streamType === DataStreamTreeTokenType.CUSTOM_BLOCK
+        && glyph.width > 0
+        && typeof glyph.ts?.pos === 'number'
+        && Number.isFinite(glyph.ts.pos)
+        ? glyph.ts.pos * PT_TO_PX
+        : 0;
+}
+
 export function isSpace(char: string) {
     const SPACE_CHARS = [' ', '\u{00A0}', '　'];
 
@@ -83,13 +98,7 @@ export function getGlyphGroupFontBoundingBox(
                 markNormalLineHeight = Math.max(markNormalLineHeight, glyph.bBox.normalLineHeight ?? 0);
                 continue;
             }
-            const inlineTextPositionOffsetPx = traditional
-                && glyph.streamType === DataStreamTreeTokenType.CUSTOM_BLOCK
-                && glyph.width > 0
-                && typeof glyph.ts?.pos === 'number'
-                && Number.isFinite(glyph.ts.pos)
-                ? glyph.ts.pos * 4 / 3
-                : 0;
+            const inlineTextPositionOffsetPx = getInlineDrawingTextPositionOffsetPx(policy, glyph);
             const effectiveBa = inlineTextPositionOffsetPx === 0 ? ba : Math.max(0, ba + inlineTextPositionOffsetPx);
             const effectiveBd = inlineTextPositionOffsetPx === 0 ? bd : Math.max(0, bd - inlineTextPositionOffsetPx);
             boundingBoxAscent = Math.max(boundingBoxAscent, effectiveBa);

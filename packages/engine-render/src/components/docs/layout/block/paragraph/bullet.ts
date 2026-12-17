@@ -62,7 +62,8 @@ export function dealWithBullet(
         preserveTextLineHeight,
         image?.source,
         fontPolicy,
-        documentCompatibilityPolicy
+        documentCompatibilityPolicy,
+        paragraphTextStyle?.ff
     );
     return bulletSke;
 }
@@ -105,7 +106,8 @@ function _getBulletSke(
     preserveTextLineHeight = false,
     imageSource?: string,
     fontPolicy?: Pick<IDocumentStyle, 'fontFamilyClasses' | 'fontFamilyFallbacks'>,
-    documentCompatibilityPolicy?: IDocumentCompatibilityPolicy
+    documentCompatibilityPolicy?: IDocumentCompatibilityPolicy,
+    paragraphFallbackFontFamily?: Nullable<string>
 ): IDocumentSkeletonBullet {
     const nesting = nestings[nestingLevel];
     const {
@@ -144,7 +146,7 @@ function _getBulletSke(
     }
 
     const renderTextStyle = glyphSymbol && symbolContent !== glyphSymbol
-        ? stripLegacySymbolPrimaryFont(textStyle, textStyleConfig?.ff)
+        ? stripLegacySymbolPrimaryFont(textStyle, paragraphFallbackFontFamily ?? textStyleConfig?.ff)
         : textStyle;
     const fontStyle = getDocumentFontStyle(
         renderTextStyle,
@@ -183,12 +185,21 @@ const LEGACY_SYMBOL_GLYPH_EQUIVALENTS: Record<string, Record<number, string>> = 
     },
 };
 
+function normalizeFontFamilyToken(entry: string): string {
+    return entry.trim().replace(/^['"]|['"]$/g, '').toLowerCase();
+}
+
 function getPrimaryFontFamilyName(fontFamily?: Nullable<string>): string | undefined {
-    return fontFamily
-        ?.split(',')[0]
-        ?.trim()
-        .replace(/^['"]|['"]$/g, '')
-        .toLowerCase();
+    const first = fontFamily?.split(',')[0];
+    return first ? normalizeFontFamilyToken(first) : undefined;
+}
+
+function stripLegacySymbolFontsFromList(fontFamily?: Nullable<string>): string | undefined {
+    const remaining = fontFamily
+        ?.split(',')
+        .map((entry) => entry.trim())
+        .filter((entry) => entry.length > 0 && !LEGACY_SYMBOL_GLYPH_EQUIVALENTS[normalizeFontFamilyToken(entry)]);
+    return remaining && remaining.length > 0 ? remaining.join(', ') : undefined;
 }
 
 function stripLegacySymbolPrimaryFont(textStyle: ITextStyle, fallbackFontFamily?: Nullable<string>): ITextStyle {
@@ -197,16 +208,8 @@ function stripLegacySymbolPrimaryFont(textStyle: ITextStyle, fallbackFontFamily?
         return textStyle;
     }
 
-    const remainingFonts = textStyle.ff
-        ?.split(',')
-        .slice(1)
-        .map((entry) => entry.trim())
-        .filter(Boolean)
-        .join(', ');
-    const fallbackPrimary = getPrimaryFontFamilyName(fallbackFontFamily);
-    const nextFontFamily = remainingFonts || (
-        fallbackPrimary && !LEGACY_SYMBOL_GLYPH_EQUIVALENTS[fallbackPrimary] ? fallbackFontFamily ?? undefined : undefined
-    );
+    const remainingFonts = stripLegacySymbolFontsFromList(textStyle.ff);
+    const nextFontFamily = remainingFonts || stripLegacySymbolFontsFromList(fallbackFontFamily);
 
     const nextTextStyle = { ...textStyle };
     if (nextFontFamily) {

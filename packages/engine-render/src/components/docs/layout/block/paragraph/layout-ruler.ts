@@ -73,6 +73,7 @@ import {
     getGlyphGroupShrinkability,
     getGlyphGroupStretchability,
     getGlyphPairKerningAdjustment,
+    getInlineDrawingTextPositionOffsetPx,
     getTextHorizontalScale,
     preserveLineStartPunctuationSpace,
 } from '../../model/glyph';
@@ -3784,13 +3785,7 @@ export function updateInlineDrawingPosition(
                         }
                     }
                 }
-                const applyTextPosition = isTraditionalDocumentCompatibility(documentCompatibilityPolicy)
-                    || page.renderConfig?.applyTextPosition === BooleanNumber.TRUE;
-                const textPositionOffsetY = applyTextPosition
-                    && typeof glyph.ts?.pos === 'number'
-                    && Number.isFinite(glyph.ts.pos)
-                    ? glyph.ts.pos * 4 / 3
-                    : 0;
+                const textPositionOffsetY = getInlineDrawingTextPositionOffsetPx(documentCompatibilityPolicy, glyph);
                 drawing.width = drawingWidth;
                 drawing.height = drawingHeight;
                 // Inline pictures sit on the text baseline, not below its descenders or leading.

@@ -172,11 +172,16 @@ export function calculateLineTopByDrawings(
     const headersDrawings = headerPage?.skeDrawings;
     const footersDrawings = footerPage?.skeDrawings;
 
+    const bodyHeight = Number.isFinite(page.pageHeight)
+        ? Math.max(0, page.pageHeight - (page.marginTop ?? 0) - (page.marginBottom ?? 0))
+        : Number.POSITIVE_INFINITY;
+    const isFullPageHeaderFooterWrap = (split: { top: number; bottom: number }) =>
+        Number.isFinite(bodyHeight) && bodyHeight > 0 && split.top <= 0 && split.bottom >= bodyHeight;
+
     const transformedHeaderDrawings: IDocumentSkeletonDrawing[] = [];
     if (headerPage && headersDrawings) {
         headersDrawings.forEach((drawing) => {
             const transformedDrawing = translateHeaderFooterDrawingPosition(drawing, headerPage, page, true);
-            transformedHeaderDrawings.push(transformedDrawing);
             const top = _getLineTopWidthWrapTopBottom(
                 transformedDrawing,
                 lineHeight + paragraphAfterSpacing,
@@ -187,7 +192,7 @@ export function calculateLineTopByDrawings(
             if (top) {
                 maxTop = Math.max(maxTop, top);
             }
-            const blockingWrapTop = _getLineTopWithFullColumnWrap(
+            const split = _getBlockingWrapDrawingSplit(
                 transformedDrawing,
                 lineHeight,
                 absoluteLineTop,
@@ -195,8 +200,11 @@ export function calculateLineTopByDrawings(
                 columnWidth,
                 true
             );
-            if (blockingWrapTop) {
-                maxTop = Math.max(maxTop, blockingWrapTop);
+            if (!split || !isFullPageHeaderFooterWrap(split)) {
+                if (split && split.left <= 0 && split.left + split.width >= columnWidth) {
+                    maxTop = Math.max(maxTop, split.bottom);
+                }
+                transformedHeaderDrawings.push(transformedDrawing);
             }
         });
     }
@@ -205,7 +213,6 @@ export function calculateLineTopByDrawings(
     if (footerPage && footersDrawings) {
         footersDrawings.forEach((drawing) => {
             const transformedDrawing = translateHeaderFooterDrawingPosition(drawing, footerPage, page, false);
-            transformedFooterDrawings.push(transformedDrawing);
             const top = _getLineTopWidthWrapTopBottom(
                 transformedDrawing,
                 lineHeight + paragraphAfterSpacing,
@@ -216,7 +223,7 @@ export function calculateLineTopByDrawings(
             if (top) {
                 maxTop = Math.max(maxTop, top);
             }
-            const blockingWrapTop = _getLineTopWithFullColumnWrap(
+            const split = _getBlockingWrapDrawingSplit(
                 transformedDrawing,
                 lineHeight,
                 absoluteLineTop,
@@ -224,8 +231,11 @@ export function calculateLineTopByDrawings(
                 columnWidth,
                 true
             );
-            if (blockingWrapTop) {
-                maxTop = Math.max(maxTop, blockingWrapTop);
+            if (!split || !isFullPageHeaderFooterWrap(split)) {
+                if (split && split.left <= 0 && split.left + split.width >= columnWidth) {
+                    maxTop = Math.max(maxTop, split.bottom);
+                }
+                transformedFooterDrawings.push(transformedDrawing);
             }
         });
     }
@@ -343,7 +353,7 @@ function _getBlockingWrapDrawingSplit(
     columnLeft: number,
     columnWidth: number,
     requireVerticalOverlap: boolean
-): (IDrawingsSplit & { bottom: number }) | undefined {
+): (IDrawingsSplit & { top: number; bottom: number }) | undefined {
     if (columnWidth <= 0) {
         return;
     }
@@ -354,7 +364,8 @@ function _getBlockingWrapDrawingSplit(
     if (
         layoutType === PositionedObjectLayoutType.INLINE ||
         layoutType === PositionedObjectLayoutType.WRAP_NONE ||
-        layoutType === PositionedObjectLayoutType.WRAP_TOP_AND_BOTTOM
+        layoutType === PositionedObjectLayoutType.WRAP_TOP_AND_BOTTOM ||
+        layoutType === PositionedObjectLayoutType.WRAP_POLYGON
     ) {
         return;
     }
@@ -407,6 +418,7 @@ function _getBlockingWrapDrawingSplit(
 
     return {
         ...split,
+        top: newTop,
         bottom,
     };
 }

@@ -844,5 +844,41 @@ describe('line model', () => {
         } as unknown as IDocumentSkeletonPage;
         // Footer drawing sits near page bottom and must not push the top body line.
         expect(calculateLineTopByDrawings(16, 0, page, null, footerAtPageBottom, 0, 100)).toBe(0);
+
+        const polygonHeader = {
+            marginTop: 20,
+            skeDrawings: new Map([['polygon-frame', {
+                aTop: 10,
+                aLeft: 0,
+                width: 100,
+                height: 80,
+                angle: 0,
+                drawingOrigin: {
+                    layoutType: PositionedObjectLayoutType.WRAP_POLYGON,
+                    behindDoc: BooleanNumber.FALSE,
+                    wrapText: WrapTextType.BOTH_SIDES,
+                },
+            }]]),
+        } as unknown as IDocumentSkeletonPage;
+        // Polygon wraps use polygon intersection splits rather than solid full-column rectangle blocking.
+        expect(calculateLineTopByDrawings(16, 0, page, polygonHeader, null, 0, 100)).toBe(0);
+
+        const fullBodyHeightHeader = {
+            marginTop: 20,
+            skeDrawings: new Map([['full-page-border', {
+                aTop: 10,
+                aLeft: 0,
+                width: 100,
+                height: 750,
+                angle: 0,
+                drawingOrigin: {
+                    layoutType: PositionedObjectLayoutType.WRAP_TIGHT,
+                    behindDoc: BooleanNumber.FALSE,
+                    wrapText: WrapTextType.BOTH_SIDES,
+                },
+            }]]),
+        } as unknown as IDocumentSkeletonPage;
+        // A repeating header drawing spanning the entire body height must not push body lines off-page.
+        expect(calculateLineTopByDrawings(16, 0, page, fullBodyHeightHeader, null, 0, 100)).toBe(0);
     });
 });

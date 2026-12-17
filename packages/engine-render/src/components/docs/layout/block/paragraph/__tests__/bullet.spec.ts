@@ -188,6 +188,28 @@ describe('bullet', () => {
             expect(bare?.ts.ff).toBe('Symbol');
             expect(bare?.fontStyle?.fontFamily).toContain('Calibri');
             expect(bare?.fontStyle?.fontFamily.toLowerCase()).not.toContain('symbol');
+
+            const bulletOverride = dealWithBullet(
+                createBullet({ textStyle: { ff: 'Symbol' } }),
+                createLists([createNestingLevel({ glyphSymbol: '\uF0B7' })]) as unknown as ILists,
+                undefined,
+                undefined,
+                false,
+                { ff: 'Calibri', fs: 11 }
+            );
+            expect(bulletOverride?.symbol).toBe('\u2022');
+            expect(bulletOverride?.ts.ff).toBe('Symbol');
+            expect(bulletOverride?.fontStyle?.fontFamily).toContain('Calibri');
+            expect(bulletOverride?.fontStyle?.fontFamily.toLowerCase()).not.toContain('symbol');
+
+            const multiSymbol = dealWithBullet(
+                createBullet({ textStyle: { ff: 'Symbol, Wingdings, Arial' } }),
+                createLists([createNestingLevel({ glyphSymbol: '\uF0B7' })]) as unknown as ILists
+            );
+            expect(multiSymbol?.symbol).toBe('\u2022');
+            expect(multiSymbol?.fontStyle?.fontFamily).toContain('Arial');
+            expect(multiSymbol?.fontStyle?.fontFamily.toLowerCase()).not.toContain('symbol');
+            expect(multiSymbol?.fontStyle?.fontFamily.toLowerCase()).not.toContain('wingdings');
         });
 
         it('does not remap non-Symbol fonts or unverified Symbol code points', () => {

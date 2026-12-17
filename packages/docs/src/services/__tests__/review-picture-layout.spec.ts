@@ -25,6 +25,7 @@ import {
     PositionedObjectLayoutType,
     TextXActionType,
 } from '@univerjs/core';
+import { UnitAction } from '@univerjs/protocol';
 import { describe, expect, it } from 'vitest';
 import { createDocumentData, createTestBed } from '../../facade/__tests__/create-test-bed';
 import {
@@ -80,6 +81,27 @@ describe.each(['', 'header', 'footer', 'note'])('tracked drawing in story "%s"',
             ], getRichTextEditPath(doc, segmentId)));
         return { bed, content, resources, add, suggest, remove, decide };
     }
+
+    it('checks the owning drawing store when reviewing a captured insertion', async () => {
+        const { bed, add, suggest, resources } = fixture();
+        try {
+            const [id] = suggest(add('picture'));
+            const doc = bed.univerAPI.getActiveDocument()!;
+            await doc.getPermission().setPoint(UnitAction.ReviewChanges, true);
+            const cards = doc.getTrackedChanges(segmentId);
+            const change = doc.getTrackedChangeById(id, segmentId)!;
+            const prefix = segmentId === 'note' ? ['notes', 'note'] : [];
+            const path = [...prefix, 'drawings', 'picture', 'docTransform', 'angle'];
+            bed.doc.apply(JSONX.getInstance().replaceOp(path, 0, 90));
+            expect(() => cards[0].reject()).toThrow('Refresh');
+            expect(() => change.accept()).toThrow('Refresh');
+            expect(resources().drawings?.picture.docTransform.angle).toBe(90);
+            expect(doc.getTrackedChangeById(id, segmentId)!.reject()).toBe(true);
+            expect(resources().drawings?.picture).toBeUndefined();
+        } finally {
+            bed.univer.dispose();
+        }
+    });
 
     it.each(['accept', 'reject'] as const)('keeps the picture available until a deletion is resolved with %s', (vote) => {
         const { bed, content, resources, add, suggest, remove, decide } = fixture();

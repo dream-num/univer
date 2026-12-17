@@ -54,6 +54,7 @@ import { SetTextSelectionsOperation } from './commands/operations/text-selection
 import { defaultPluginConfig, DOCS_PLUGIN_CONFIG_KEY } from './config/config';
 import { DocCustomRangeController } from './controllers/custom-range.controller';
 import { DocPermissionController } from './controllers/doc-permission.controller';
+import { DocRichTextEditController } from './controllers/rich-text-edit.controller';
 import { DocBlockMoveValidatorService } from './services/doc-block-move-validator.service';
 import { DocContentInsertService } from './services/doc-content-insert.service';
 import { DocLayoutExecutorService } from './services/doc-layout-executor.service';
@@ -157,6 +158,7 @@ export class UniverDocsPlugin extends Plugin {
                 [DocTextResolverService],
                 [DocCustomRangeController],
                 [DocPermissionController],
+                [DocRichTextEditController],
             ] as Dependency[]
         ).forEach((d) => this._injector.add(d));
     }
@@ -165,5 +167,6 @@ export class UniverDocsPlugin extends Plugin {
         this._injector.get(DocStateChangeManagerService);
         this._injector.get(DocCustomRangeController);
         this._injector.get(DocPermissionController);
+        this._injector.get(DocRichTextEditController);
     }
 }

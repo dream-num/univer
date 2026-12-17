@@ -341,7 +341,10 @@ function getReferencedStoryContent(snapshot: Pick<IDocumentData, 'notes' | 'draw
     }
     return [
         [...notes].map((id) => snapshot.notes?.[id]),
-        [...drawings].sort().map((id) => [id, snapshot.drawings?.[id]?.textBox?.body]),
+        [...drawings].sort().map((id) => {
+            const drawing = snapshot.drawings?.[id];
+            return [id, drawing?.textBox?.body, drawing?.docTransform?.size];
+        }),
     ];
 }
 

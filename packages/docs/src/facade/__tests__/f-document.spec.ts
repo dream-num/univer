@@ -20,6 +20,7 @@ import {
     ColumnSeparatorType,
     CustomRangeType,
     DataStreamTreeTokenType,
+    DeleteDirection,
     DocumentFlavor,
     DrawingTypeEnum,
     ICommandService,
@@ -37,7 +38,8 @@ import {
 import { UnitAction } from '@univerjs/protocol';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { FDocument } from '../f-document';
-import { InsertTextCommand } from '../../commands/commands/core-editing.command';
+import { DeleteTextCommand, InsertTextCommand } from '../../commands/commands/core-editing.command';
+import { RichTextEditingMutation } from '../../commands/mutations/core-editing.mutation';
 import { DocReviewService, getDocumentRevisionContent } from '../../services/doc-review.service';
 import { DocSelectionManagerService } from '../../services/doc-selection-manager.service';
 import { createDocumentData, createDrawingData, createSimpleDocument, createTestBed } from './create-test-bed';
@@ -1452,6 +1454,45 @@ describe('FDocument review and resource lifecycle', () => {
         expect(doc.save().body?.revisions).toBeUndefined();
     });
 
+    it.each(['direct', 'suggest'] as const)('dispatches reproducible %s edits before executing the mutation', async (mode) => {
+        const data = createDocumentData('prepared-text', { dataStream: 'Body\r\n' });
+        const bed = createTestBed(structuredClone(data));
+        univer = bed.univer;
+        const doc = bed.univerAPI.getActiveDocument()!;
+        await doc.getPermission().setPoint(UnitAction.SuggestChanges, true);
+        bed.get(UserManagerService).setCurrentUser({ userID: 'alice', name: 'Alice' });
+        doc.setWriteMode(mode);
+        let sent = '';
+        const commands = bed.get(ICommandService);
+        const subscription = commands.beforeCommandExecuted(({ id, params }) => {
+            if (id === RichTextEditingMutation.id) {
+                sent = JSON.stringify(params);
+            }
+        });
+        expect(doc.insertText(0, 'Z')).toBe(true);
+        subscription.dispose();
+        const edit = JSON.parse(sent);
+        if (mode === 'suggest') {
+            expect(edit.reviewSubmission).toMatchObject({ kind: 'suggest', operationId: expect.any(String), date: expect.any(String) });
+        } else {
+            expect(edit.writeMode).toBe('direct');
+        }
+        const saved = doc.save();
+        bed.univerAPI.disposeUnit(data.id);
+        const copy = bed.univerAPI.createDocument(data);
+        await copy.getPermission().setPoint(UnitAction.SuggestChanges, true);
+        copy.setWriteMode(mode === 'direct' ? 'suggest' : 'direct');
+        if (mode === 'suggest') {
+            const forged = JSON.parse(sent);
+            forged.reviewSubmission.author.id = 'other';
+            expect(() => commands.syncExecuteCommand(RichTextEditingMutation.id, forged)).toThrow('author');
+            expect(copy.getBody().dataStream).toBe('Body\r\n');
+        }
+        expect(commands.syncExecuteCommand(RichTextEditingMutation.id, edit)).toBeTruthy();
+        expect(edit.reviewSubmission).toEqual(JSON.parse(sent).reviewSubmission);
+        expect(copy.save().body).toEqual(saved.body);
+    });
+
     it('invalidates single and bulk review handles when a document reopens under the same ID', async () => {
         const bed = createTestBed(createDocumentData('reopened-revision', { dataStream: '\r\n' }));
         univer = bed.univer;
@@ -1799,18 +1840,70 @@ describe('FDocument review and resource lifecycle', () => {
         expect(doc.save().notes?.first.body.dataStream).toBe('Note\r\n');
     });
 
-    it('restores the note body and its reference after rejecting a deletion of the final reference', async () => {
+    function referencedNote(rangeType = CustomRangeType.FOOTNOTE) {
         const data = createDocumentData('review-note', {
             dataStream: 'A\uFFFCB\r\n',
             paragraphs: [{ startIndex: 3, paragraphId: 'p' }],
             sectionBreaks: [{ startIndex: 4, sectionId: 's' }],
-            customRanges: [{ rangeId: 'ref', rangeType: CustomRangeType.FOOTNOTE, startIndex: 1, endIndex: 1, wholeEntity: true, properties: { noteId: 'note' } }],
+            customRanges: [{ rangeId: 'ref', rangeType, startIndex: 1, endIndex: 1, wholeEntity: true, properties: { noteId: 'note' } }],
         });
-        data.notes = { note: { noteId: 'note', type: 'footnote', body: {
+        data.notes = { note: { noteId: 'note', type: rangeType === CustomRangeType.FOOTNOTE ? 'footnote' : 'endnote', body: {
             dataStream: 'Note\r\n',
             paragraphs: [{ startIndex: 4, paragraphId: 'np' }],
             sectionBreaks: [{ startIndex: 5, sectionId: 'ns' }],
         } } };
+        return data;
+    }
+
+    it.each([CustomRangeType.FOOTNOTE, CustomRangeType.ENDNOTE])('protects pending changes at the final reference (%s)', async (type) => {
+        const bed = createTestBed(referencedNote(type));
+        univer = bed.univer;
+        const doc = bed.univerAPI.getActiveDocument()!;
+        const users = bed.get(UserManagerService);
+        users.setCurrentUser({ ...users.getCurrentUser(), userID: 'alice', name: 'Alice' });
+        await doc.getPermission().setPoint(UnitAction.SuggestChanges, true);
+        expect(doc.insertText(1, 'PEER', 'note', 'suggest')).toBe(true);
+        const id = doc.getTrackedChanges('note')[0].revisionId;
+        expect(doc.replyToRevision(id, 'Keep', { segmentId: 'note' })).toBeTruthy();
+        users.setCurrentUser({ ...users.getCurrentUser(), userID: 'bob', name: 'Bob' });
+        await doc.getPermission().setPoint(UnitAction.Edit, true);
+        await doc.getPermission().setPoint(UnitAction.ReviewChanges, false);
+        doc.setWriteMode('direct');
+        const before = doc.save();
+        bed.get(IUndoRedoService).clearUndoRedo(before.id);
+        expect(doc.deleteRange({ startOffset: 1, endOffset: 2 })).toBe(false);
+        for (const direction of [DeleteDirection.LEFT, DeleteDirection.RIGHT]) {
+            const offset = direction === DeleteDirection.LEFT ? 2 : 1;
+            expect(bed.get(ICommandService).syncExecuteCommand(DeleteTextCommand.id, {
+                unitId: before.id,
+                direction,
+                range: { startOffset: offset, endOffset: offset, collapsed: true },
+            })).toBe(false);
+        }
+        expect(doc.undo()).toBe(false);
+        expect(doc.save()).toEqual(before);
+    });
+
+    it.each([CustomRangeType.FOOTNOTE, CustomRangeType.ENDNOTE])('only cleans up an unreviewed note at its last reference (%s)', (type) => {
+        const data = referencedNote(type);
+        const body = data.body!;
+        const ref = body.customRanges![0];
+        body.dataStream = 'A\uFFFC\uFFFC\r\n';
+        body.customRanges!.push({ ...ref, rangeId: 'second', startIndex: 2, endIndex: 2 });
+        const bed = createTestBed(data);
+        univer = bed.univer;
+        const doc = bed.univerAPI.getActiveDocument()!;
+        const range = { startOffset: 1, endOffset: 2 };
+        expect(doc.deleteRange(range)).toBe(true);
+        expect(doc.save().notes?.note.body.dataStream).toBe('Note\r\n');
+        expect(doc.deleteRange(range)).toBe(true);
+        expect(doc.save().notes?.note).toBeUndefined();
+        expect(doc.undo()).toBe(true);
+        expect(doc.save().notes?.note.body.dataStream).toBe('Note\r\n');
+    });
+
+    it('restores the note body and its reference after rejecting a deletion of the final reference', async () => {
+        const data = referencedNote();
         const bed = createTestBed(data);
         univer = bed.univer;
         const doc = bed.univerAPI.getActiveDocument()!;

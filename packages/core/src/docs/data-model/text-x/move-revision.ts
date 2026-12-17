@@ -263,7 +263,9 @@ export function projectMovedFragments(
                         target.spans[0].end < range.start || target.spans[target.spans.length - 1].start > range.end)) {
                     continue;
                 }
-                const parts = nested.get(target);
+                // A projection may extend over a peer insertion without a held
+                // deletion. Restore the peer's ownership along with its text.
+                const parts = nested.get(target) ?? (peers.some((id) => revisions[id].kind === 'insert') ? [] : undefined);
                 if (parts && !source.sourceSpans?.length && !source.sourceFormats?.length &&
                     isPlainMoveText(source.fragment)) {
                     const restored = restoreNestedText(live, source, target, parts, peers, index.slice);
@@ -419,10 +421,16 @@ interface IMoveTextBounds extends IDocumentRevisionSpan {
 
 // A held character still delimits its run. When several deletions collapse
 // to the same offset, use their reading order to disambiguate the two edges.
-function indexMoveDeletions(body: IDocumentBody) {
+function indexMoveEdits(body: IDocumentBody) {
+    const insertions: Array<IDocumentRevisionSpan & { id: string }> = [];
     const held = new Map<string, IMoveTextBounds>();
     const direct: Array<{ id: string; item: IDocumentDeleteRevision }> = [];
     for (const [id, item] of Object.entries(body.revisions!)) {
+        if (item.kind === 'insert') {
+            for (const { start, end } of item.spans) {
+                insertions.push({ id, start, end });
+            }
+        }
         if (item.kind !== 'delete' || item.moveId) {
             continue;
         }
@@ -448,7 +456,38 @@ function indexMoveDeletions(body: IDocumentBody) {
         }
     }
     direct.sort((a, b) => a.item.at.offset - b.item.at.offset);
-    return { held, direct, offsets: direct.map(({ item }) => item.at.offset) };
+    return { held, direct, offsets: direct.map(({ item }) => item.at.offset), ownedText: indexMoveInsertions(insertions) };
+}
+
+function indexMoveInsertions(insertions: Array<IDocumentRevisionSpan & { id: string }>) {
+    // A direct edit and a peer suggestion can share a gap. Keep their ownership
+    // separate even if the deletion anchoring the original run is settled first.
+    let ends: number[] | undefined;
+    function ownedText(id: string, start: number, end: number) {
+        if (!ends) {
+            insertions.sort((a, b) => a.start - b.start);
+            let maximum = 0;
+            ends = insertions.map((span) => maximum = Math.max(maximum, span.end));
+        }
+        const spans: IDocumentRevisionSpan[] = [];
+        let cursor = start;
+        const first = ends.length ? binSearchFirstGreaterThanTarget(ends, start) : 0;
+        for (let i = first; i < insertions.length && insertions[i].start < end; i++) {
+            const peer = insertions[i];
+            if (peer.id === id || peer.end <= cursor) {
+                continue;
+            }
+            if (cursor < peer.start) {
+                spans.push({ start: cursor, end: peer.start });
+            }
+            cursor = peer.end;
+        }
+        if (cursor < end) {
+            spans.push({ start: cursor, end });
+        }
+        return spans;
+    }
+    return ownedText;
 }
 
 function moveTextRange(target: IDocumentInsertRevision, edge?: IMoveTextBounds) {
@@ -459,27 +498,40 @@ function moveTextRange(target: IDocumentInsertRevision, edge?: IMoveTextBounds) 
     return { start, end, extendsLiveText: start < end && (start < left || end > right) };
 }
 
-// A move includes its paragraph mark. Only unowned text can extend the
-// preceding run. Do not absorb another insertion, a field or an object.
-function movedParagraphEnd(body: IDocumentBody, end: number, next?: IDocumentInsertRevision) {
+function paragraphMark(body: IDocumentBody, end: number, next?: IDocumentInsertRevision) {
     const mark = next?.kind === 'insertParagraphMark' ? next.spans[0]?.start : undefined;
-    if (mark === undefined || end < 0 || end > mark || body.dataStream[mark] !== '\r') {
-        return;
-    }
-    if (end === mark) {
-        return mark;
-    }
-    const owned = Object.values(body.revisions!).some((item) => item.kind === 'insert' &&
-        item.spans.some((span) => span.start < mark && end < span.end));
-    if (!owned && isPlainMoveText(getBodySliceForTextXAction(body, end, mark, false))) {
+    if (mark !== undefined && end >= 0 && mark >= end && body.dataStream[mark] === '\r') {
         return mark;
     }
 }
 
-export function getPendingMoveEdits(body: IDocumentBody, groups: string[][]) {
+export function getPendingMoveEdits(body: IDocumentBody, groups: string[][], textOnly = false) {
     const interior = new Map<string, IDocumentRevisionSpan & { revisionId: string }>();
-    const extended = new Map<string, IDocumentRevisionSpan>();
-    const { held, direct, offsets } = indexMoveDeletions(body);
+    const extended = new Map<string, IDocumentRevisionSpan & { owned: IDocumentRevisionSpan[] }>();
+    const { held, direct, offsets, ownedText } = indexMoveEdits(body);
+    let indexBody: ReturnType<typeof indexMoveBody> | undefined;
+
+    function extend(id: string, range: ReturnType<typeof moveTextRange>, mark?: number) {
+        const { start, end } = range;
+        if (mark !== undefined && mark > end) {
+            const owned = ownedText(id, start, mark);
+            // Original text already skips peer insertions. Only direct text or
+            // a shared final mark can change the plain-text projection here.
+            const last = owned[owned.length - 1];
+            if (!textOnly || last?.end > end || body.dataStream[mark + 1] === '\n') {
+                indexBody ??= indexMoveBody(body);
+                if (isPlainMoveText(indexBody.slice(end, mark))) {
+                    extended.set(id, { start, end: mark, owned });
+                    return mark;
+                }
+            }
+        }
+        if (range.extendsLiveText) {
+            extended.set(id, { start, end, owned: ownedText(id, start, end) });
+        }
+        return end;
+    }
+
     for (const group of groups) {
         const pairs = pairMove(body, group);
         for (const [index, { to, target, source }] of pairs.entries()) {
@@ -490,15 +542,12 @@ export function getPendingMoveEdits(body: IDocumentBody, groups: string[][]) {
             const edge = held.get(to);
             const range = moveTextRange(target, edge);
             const { start } = range;
-            const mark = movedParagraphEnd(body, range.end, pairs[index + 1]?.target);
-            const end = mark ?? range.end;
-            if (range.extendsLiveText || end > range.end) {
-                extended.set(to, { start, end });
-            }
+            const mark = paragraphMark(body, range.end, pairs[index + 1]?.target);
+            const end = extend(to, range, mark);
             const first = binSearchFirstGreaterThanTarget(offsets, start - 1);
             for (let i = first; i < offsets.length && offsets[i] <= end; i++) {
                 const { id, item } = direct[i];
-                const span = getMoveDeletionSpan(item, to, start, end, mark !== undefined, edge);
+                const span = getMoveDeletionSpan(item, to, start, end, end === mark, edge);
                 if (span) {
                     interior.set(id, span);
                 }

@@ -106,6 +106,41 @@ describe('original text of a move', () => {
         expect(reads).toBeLessThan(32 * count);
     });
 
+    it('indexes peer insertions once across moved paragraphs', () => {
+        const author = { name: 'Alice' };
+        const revisions: NonNullable<IDocumentBody['revisions']> = {};
+        const count = 128;
+        let reads = 0;
+        const body: IDocumentBody = {
+            dataStream: `D\r${'Ax\r'.repeat(count)}Q\r\n`,
+            revisions,
+        };
+        for (let i = 0; i < count; i++) {
+            const start = i * 3 + 2;
+            const spans = [{ start: start + 1, end: start + 2 }];
+            revisions[`peer${i}`] = {
+                kind: 'insert',
+                author: { name: 'Bob' },
+                get spans() {
+                    reads++;
+                    return spans;
+                },
+            };
+            const source = { author, moveId: 'm', at: { offset: 0, bias: 'left' } } as const;
+            revisions[`from${i}`] = { ...source, order: start, kind: 'delete', fragment: { dataStream: 'A' } };
+            revisions[`mark${i}`] = {
+                ...source,
+                order: start + 1,
+                kind: 'deleteParagraphMark',
+                fragment: { dataStream: '\r', paragraphs: [{ startIndex: 0, paragraphId: `original${i}` }] },
+            };
+            revisions[`to${i}`] = { author, moveId: 'm', kind: 'insert', spans: [{ start, end: start + 1 }] };
+            revisions[`end${i}`] = { author, moveId: 'm', kind: 'insertParagraphMark', spans: [{ start: start + 2, end: start + 3 }] };
+        }
+        expect(getDocumentReviewedText(body, 'original')).toBe(`${'A\r'.repeat(count)}D\rQ\r\n`);
+        expect(reads).toBeLessThan(count * 16);
+    });
+
     it('reads unchanged moved text without slicing rich content and indexes runs for rich projection', () => {
         const author = { name: 'Alice' };
         const revisions: NonNullable<IDocumentBody['revisions']> = {};

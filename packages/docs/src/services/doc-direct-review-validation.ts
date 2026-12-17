@@ -23,6 +23,7 @@ import type {
 } from '@univerjs/core';
 import {
     captureDocumentRevisionAnchors,
+    CustomCommandExecutionError,
     deletesDocumentRevisionText,
     hasDocumentReviewData,
     JSON1,
@@ -92,7 +93,9 @@ export function assertDirectDocumentEdit(doc: DocumentDataModel, actions: JSONXA
             const values = path.length === 1
                 ? [...Object.values(snapshot[root] ?? {}), ...Object.values(isRecord(incoming) ? incoming : {})]
                 : [snapshot[root]?.[path[1]], incoming];
-            if (values.some((value) => isRecord(value) && hasRevisions(value.body))) throw new Error('A direct edit cannot replace a reviewed story.');
+            if (values.some((value) => isRecord(value) && hasRevisions(value.body))) {
+                throw new CustomCommandExecutionError('A direct edit cannot replace a reviewed story.');
+            }
             return;
         }
         const bodyIndex = drawingText ? 3 : story ? 2 : 0;

@@ -79,6 +79,7 @@ export type {
     IDocLayoutStepResult,
 } from './common/doc-layout-executor';
 export type { IUniverDocsConfig } from './config/config';
+export { DocRichTextEditController } from './controllers/rich-text-edit.controller';
 export {
     createDocsCustomBlockDrawing,
     createDocsCustomBlockInsertMutation,

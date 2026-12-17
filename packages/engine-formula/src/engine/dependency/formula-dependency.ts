@@ -155,6 +155,13 @@ const STATIC_REFERENCE_METADATA_FUNCTIONS = [
 
 const DIRTY_SUPER_TABLE_PATTERN_CACHE = new WeakMap<Record<string, string>, RegExp | null>();
 
+// Function names are ASCII. An expanded sheet name (e.g. Straße → STRASSE)
+// would shift every subsequent index into the original formula.
+function uppercaseForFunctionScan(formula: string): string {
+    const upper = formula.toUpperCase();
+    return upper.length === formula.length ? upper : formula.replace(/[a-z]+/g, (word) => word.toUpperCase());
+}
+
 function hasNonAsciiToken(value: string): boolean {
     for (let i = 0; i < value.length; i++) {
         if (value.charCodeAt(i) > 0x7F) {
@@ -2394,16 +2401,7 @@ export class FormulaDependencyGenerator extends Disposable implements IFormulaDe
         if (TRIM_REFERENCE.test(scanText)) {
             return false;
         }
-        for (const functionName of STATIC_REFERENCE_METADATA_FUNCTIONS) {
-            dependencyScanText = this._replaceFunctionFirstArguments(dependencyScanText, functionName, 0, (argument) => {
-                const reference = argument.trim();
-                STATIC_REFERENCE_TOKEN.lastIndex = 0;
-                const column = STATIC_REFERENCE_TOKEN.exec(reference);
-                return (column?.index === 0 && column[7] != null && column[0].length === reference.length)
-                    || STATIC_ROW_METADATA_REFERENCE.test(reference)
-                    || this._tryParseSingleStaticReference(tree, sheetNameMap, reference) != null;
-            });
-        }
+        dependencyScanText = this._maskMetadataReferences(tree, sheetNameMap, dependencyScanText);
 
         // Value references to whole rows need AST resolution; metadata arguments were removed above.
         if (/\$?[1-9]\d*\s*:\s*\$?[1-9]\d*/.test(this._replaceQuotedSheetNames(dependencyScanText))) {
@@ -2693,13 +2691,36 @@ export class FormulaDependencyGenerator extends Disposable implements IFormulaDe
         );
     }
 
+    private _maskMetadataReferences(
+        tree: FormulaDependencyTree,
+        sheetNameMap: Record<string, Record<string, string> | undefined>,
+        formula: string
+    ) {
+        if (!/(?:ROW|COLUMN)S?\s*\(/i.test(formula)) {
+            return formula;
+        }
+
+        let result = formula;
+        for (const functionName of STATIC_REFERENCE_METADATA_FUNCTIONS) {
+            result = this._replaceFunctionFirstArguments(result, functionName, 0, (argument) => {
+                const reference = argument.trim();
+                STATIC_REFERENCE_TOKEN.lastIndex = 0;
+                const column = STATIC_REFERENCE_TOKEN.exec(reference);
+                return (column?.index === 0 && column[7] != null && column[0].length === reference.length)
+                    || STATIC_ROW_METADATA_REFERENCE.test(reference)
+                    || this._tryParseSingleStaticReference(tree, sheetNameMap, reference) != null;
+            });
+        }
+        return result;
+    }
+
     private _replaceFunctionFirstArguments(
         formula: string,
         functionName: string,
         argumentIndex = 0,
         shouldMask?: (argument: string) => boolean
     ) {
-        const upper = formula.toUpperCase();
+        const upper = uppercaseForFunctionScan(formula);
         const target = functionName.toUpperCase();
         if (!upper.includes(target)) {
             return formula;
@@ -2763,13 +2784,17 @@ export class FormulaDependencyGenerator extends Disposable implements IFormulaDe
         }
 
         const base = this._tryParseSingleStaticReference(tree, sheetNameMap, args[0]);
-        const rowSpan = this._tryInferOffsetRowSpan(tree, sheetNameMap, args[1], base);
+        if (!base) {
+            return undefined;
+        }
+
+        const rowSpan = this._tryInferOffsetRowSpan(tree, sheetNameMap, args[1]);
         const colOffset = this._tryParseInteger(args[2]);
-        const height = args[3] == null ? 1 : this._tryInferPositiveInteger(args[3]);
-        const width = args[4] == null ? 1 : this._tryInferPositiveInteger(args[4]);
+        // Missing arguments inherit each dimension independently, including a blank height before a width.
+        const height = args[3] ? this._tryInferPositiveInteger(args[3]) : base.range.endRow - base.range.startRow + 1;
+        const width = args[4] ? this._tryInferPositiveInteger(args[4]) : base.range.endColumn - base.range.startColumn + 1;
 
         if (
-            base == null ||
             rowSpan == null ||
             colOffset == null ||
             height == null ||
@@ -2812,39 +2837,39 @@ export class FormulaDependencyGenerator extends Disposable implements IFormulaDe
     private _tryInferOffsetRowSpan(
         tree: FormulaDependencyTree,
         sheetNameMap: Record<string, Record<string, string> | undefined>,
-        expression: string,
-        base: IUnitRange | undefined
+        expression: string
     ) {
         const numeric = this._tryParseInteger(expression);
         if (numeric != null) {
-            return {
-                startOffset: numeric,
-                endOffset: numeric,
-            };
+            return { startOffset: numeric, endOffset: numeric };
         }
 
-        if (base == null) {
+        // MATCH returns a one-based position in its vector, independent of the vector's origin.
+        const prefix = /^\s*(?:([1-9]\d*)\s*([+*])\s*)?MATCH\s*\(/i.exec(expression);
+        if (!prefix) {
+            return undefined;
+        }
+        const open = prefix[0].length - 1;
+        const close = this._findMatchingParen(expression, open);
+        if (close < 0 || !/^\s*-\s*1\s*$/.test(expression.slice(close + 1))) {
             return undefined;
         }
 
-        const matchCall = this._extractFunctionCalls(expression, 'MATCH')[0];
-        if (matchCall == null || matchCall.length < 2) {
+        const args = this._splitTopLevelArguments(expression.slice(open + 1, close));
+        const lookup = this._tryParseSingleStaticReference(tree, sheetNameMap, args[1] ?? '');
+        if (!lookup) {
             return undefined;
         }
-
-        const lookupRange = this._tryParseSingleStaticReference(tree, sheetNameMap, matchCall[1]);
-        if (lookupRange == null || lookupRange.sheetId !== base.sheetId || lookupRange.unitId !== base.unitId) {
+        const { startRow, endRow, startColumn, endColumn } = lookup.range;
+        if (startRow !== endRow && startColumn !== endColumn) {
             return undefined;
         }
-
-        const suffix = expression.slice(expression.toUpperCase().indexOf('MATCH'));
-        if (!/\)\s*-\s*1\s*$/.test(suffix)) {
-            return undefined;
-        }
-
+        const length = Math.max(endRow - startRow, endColumn - startColumn) + 1;
+        const shift = prefix[2] === '+' ? Number(prefix[1]) : 0;
+        const scale = prefix[2] === '*' ? Number(prefix[1]) : 1;
         return {
-            startOffset: lookupRange.range.startRow - base.range.startRow,
-            endOffset: lookupRange.range.endRow - base.range.startRow,
+            startOffset: shift + scale - 1,
+            endOffset: shift + scale * length - 1,
         };
     }
 
@@ -2854,17 +2879,16 @@ export class FormulaDependencyGenerator extends Disposable implements IFormulaDe
             return numeric;
         }
 
-        const rowCall = this._extractFunctionCalls(expression, 'ROW')[0];
-        if (rowCall == null || rowCall.length !== 1) {
+        // Only infer a bound when the entire expression is a monotone function of ROW.
+        const match = /^ROW\s*\(\s*\$?([1-9]\d*)\s*:\s*\$?([1-9]\d*)\s*\)(?:\s*([+*])\s*(\d+))?$/i.exec(expression);
+        if (!match) {
             return undefined;
         }
-
-        const match = /^\s*\$?([1-9]\d*):\$?([1-9]\d*)\s*$/.exec(rowCall[0]);
-        if (match == null) {
-            return undefined;
+        const last = Math.max(Number(match[1]), Number(match[2]));
+        if (match[3] === '+') {
+            return last + Number(match[4]);
         }
-
-        return Math.max(Number(match[1]), Number(match[2]));
+        return match[3] === '*' ? last * Number(match[4]) : last;
     }
 
     private _tryParseInteger(expression: string) {
@@ -2890,7 +2914,7 @@ export class FormulaDependencyGenerator extends Disposable implements IFormulaDe
 
     private _extractFunctionCalls(formula: string, functionName: string): string[][] {
         const calls: string[][] = [];
-        const upper = formula.toUpperCase();
+        const upper = uppercaseForFunctionScan(formula);
         const target = functionName.toUpperCase();
         let searchIndex = 0;
 

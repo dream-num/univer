@@ -16,7 +16,14 @@
 
 import type { CellValue, IDataValidationRule, Nullable, Workbook } from '@univerjs/core';
 import type { IFormulaResult, IValidatorCellInfo } from '@univerjs/data-validation';
-import { CellValueType, DataValidationType, getNumfmtLocaleTag, IUniverInstanceService, numfmt, UniverInstanceType } from '@univerjs/core';
+import {
+    CellValueType,
+    DataValidationType,
+    getNumfmtLocaleTag,
+    IUniverInstanceService,
+    numfmt,
+    UniverInstanceType,
+} from '@univerjs/core';
 import { TWO_FORMULA_OPERATOR_COUNT } from '../types/const/two-formula-operators';
 import { DecimalValidator, getCellValueNumber } from './decimal-validator';
 

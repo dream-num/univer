@@ -42,8 +42,12 @@ import { RangeProtectionPermissionEditPoint } from '../../../services/permission
 import { WorksheetCopyPermission } from '../../../services/permission/permission-point/worksheet/copy';
 import { WorksheetEditPermission } from '../../../services/permission/permission-point/worksheet/edit';
 import { WorksheetFilterPermission } from '../../../services/permission/permission-point/worksheet/filter';
-import { WorksheetProtectionPointModel } from '../../../services/permission/worksheet-permission/worksheet-permission-point.model';
-import { WorksheetProtectionRuleModel } from '../../../services/permission/worksheet-permission/worksheet-permission-rule.model';
+import {
+    WorksheetProtectionPointModel,
+} from '../../../services/permission/worksheet-permission/worksheet-permission-point.model';
+import {
+    WorksheetProtectionRuleModel,
+} from '../../../services/permission/worksheet-permission/worksheet-permission-rule.model';
 import { SheetPermissionInitController } from '../sheet-permission-init.controller';
 
 const rangeRule = {
@@ -265,5 +269,87 @@ describe('protection history boundary', () => {
         } finally {
             batchAllowed.mockRestore();
         }
+    });
+
+    it('preserves worksheet permission points when worksheet protection is deleted while a range protection remains', async () => {
+        const { commands, get } = createTestBed();
+        const permissions = get(IPermissionService);
+        const pointModel = get(WorksheetProtectionPointModel);
+        const editPoint = new WorksheetEditPermission('test', 'sheet1');
+        const filterPoint = new WorksheetFilterPermission('test', 'sheet1');
+        permissions.addPermissionPoint(editPoint);
+        permissions.addPermissionPoint(filterPoint);
+
+        get(SheetPermissionInitController).initPermission();
+        commands.syncExecuteCommand(AddWorksheetProtectionMutation.id, {
+            unitId: 'test',
+            subUnitId: 'sheet1',
+            rule: worksheetRule,
+        });
+        commands.syncExecuteCommand(AddRangeProtectionMutation.id, {
+            unitId: 'test',
+            subUnitId: 'sheet1',
+            rules: [rangeRule],
+        });
+        pointModel.addRule({ unitId: 'test', subUnitId: 'sheet1', permissionId: 'sheet-point-id' });
+        await new Promise((resolve) => setTimeout(resolve, 0));
+        permissions.updatePermissionPoint(editPoint.id, false);
+        permissions.updatePermissionPoint(filterPoint.id, false);
+
+        commands.syncExecuteCommand(DeleteWorksheetProtectionMutation.id, { unitId: 'test', subUnitId: 'sheet1' });
+        expect(permissions.getPermissionPoint(editPoint.id)?.value).toBe(true);
+        expect(pointModel.getRule('test', 'sheet1')).toEqual({
+            unitId: 'test',
+            subUnitId: 'sheet1',
+            permissionId: 'sheet-point-id',
+        });
+        expect(permissions.getPermissionPoint(filterPoint.id)?.value).toBe(false);
+
+        commands.syncExecuteCommand(DeleteRangeProtectionMutation.id, {
+            unitId: 'test',
+            subUnitId: 'sheet1',
+            ruleIds: [rangeRule.id],
+        });
+        expect(pointModel.getRule('test', 'sheet1')).toBeUndefined();
+        expect(permissions.getPermissionPoint(filterPoint.id)?.value).toBe(true);
+    });
+
+    it('preserves worksheet permission points when range protection is deleted while worksheet protection remains', async () => {
+        const { commands, get } = createTestBed();
+        const permissions = get(IPermissionService);
+        const pointModel = get(WorksheetProtectionPointModel);
+        const filterPoint = new WorksheetFilterPermission('test', 'sheet1');
+        permissions.addPermissionPoint(filterPoint);
+
+        get(SheetPermissionInitController).initPermission();
+        commands.syncExecuteCommand(AddWorksheetProtectionMutation.id, {
+            unitId: 'test',
+            subUnitId: 'sheet1',
+            rule: worksheetRule,
+        });
+        commands.syncExecuteCommand(AddRangeProtectionMutation.id, {
+            unitId: 'test',
+            subUnitId: 'sheet1',
+            rules: [rangeRule],
+        });
+        pointModel.addRule({ unitId: 'test', subUnitId: 'sheet1', permissionId: 'sheet-point-id' });
+        await new Promise((resolve) => setTimeout(resolve, 0));
+        permissions.updatePermissionPoint(filterPoint.id, false);
+
+        commands.syncExecuteCommand(DeleteRangeProtectionMutation.id, {
+            unitId: 'test',
+            subUnitId: 'sheet1',
+            ruleIds: [rangeRule.id],
+        });
+        expect(pointModel.getRule('test', 'sheet1')).toEqual({
+            unitId: 'test',
+            subUnitId: 'sheet1',
+            permissionId: 'sheet-point-id',
+        });
+        expect(permissions.getPermissionPoint(filterPoint.id)?.value).toBe(false);
+
+        commands.syncExecuteCommand(DeleteWorksheetProtectionMutation.id, { unitId: 'test', subUnitId: 'sheet1' });
+        expect(pointModel.getRule('test', 'sheet1')).toBeUndefined();
+        expect(permissions.getPermissionPoint(filterPoint.id)?.value).toBe(true);
     });
 });

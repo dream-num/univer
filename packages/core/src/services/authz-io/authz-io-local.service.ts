@@ -29,8 +29,8 @@ import type {
     UnitAction,
     UnitObject,
 } from '@univerjs/protocol';
-import type { IAuthzIoService } from './type';
 import { ObjectScope, UnitRole } from '@univerjs/protocol';
+import type { IAuthzIoService } from './type';
 import { Inject } from '../../common/di';
 import { UniverInstanceType } from '../../common/unit';
 import { generateRandomId } from '../../shared/random-id';
@@ -84,6 +84,13 @@ export class AuthzIoLocalService implements IAuthzIoService {
             return false;
         }
         return isDevRole(user.userID, type);
+    }
+
+    private _hasStrategyRole(role: UnitRole): boolean {
+        if (role === UnitRole.Editor) {
+            return this._getRole(UnitRole.Owner) || this._getRole(UnitRole.Editor);
+        }
+        return this._getRole(role);
     }
 
     private _initSnapshot() {
@@ -175,10 +182,10 @@ export class AuthzIoLocalService implements IAuthzIoService {
                 return { action, allowed: this._getRole(UnitRole.Owner) || this._getRole(UnitRole.Editor) };
             }
 
-            // Has strategy, only check the specified role (no fallback)
+            // Has strategy, evaluate against role hierarchy (Owner satisfies Editor strategies)
             return {
                 action,
-                allowed: this._getRole(strategy.role),
+                allowed: this._hasStrategyRole(strategy.role),
             };
         });
         return result;
@@ -243,8 +250,8 @@ export class AuthzIoLocalService implements IAuthzIoService {
                         const allowed = this._getRole(UnitRole.Owner) || this._getRole(UnitRole.Editor);
                         return { action: a, allowed };
                     }
-                    // Has strategy, only check specified role
-                    return { action: a, allowed: this._getRole(strategy.role) };
+                    // Has strategy, evaluate against role hierarchy (Owner satisfies Editor strategies)
+                    return { action: a, allowed: this._hasStrategyRole(strategy.role) };
                 }),
             };
             result.push(item);

@@ -16,8 +16,13 @@
 
 import type { IDrawingGroupUpdateParam } from '@univerjs/drawing';
 import { DrawingTypeEnum, IPermissionService, LocaleType, SheetTypes } from '@univerjs/core';
-import { WorksheetEditPermission } from '@univerjs/sheets';
-import { GroupSheetDrawingCommand, InsertSheetDrawingCommand, ISheetDrawingService, UngroupSheetDrawingCommand } from '@univerjs/sheets-drawing';
+import { WorksheetEditExtraObjectPermission, WorksheetEditPermission } from '@univerjs/sheets';
+import {
+    GroupSheetDrawingCommand,
+    InsertSheetDrawingCommand,
+    ISheetDrawingService,
+    UngroupSheetDrawingCommand,
+} from '@univerjs/sheets-drawing';
 import { expect, it, onTestFinished } from 'vitest';
 import { createAbsoluteChart } from '../../__tests__/chart-drawing-test-bed';
 import { createSheetsDrawingUiTestBed } from '../../__tests__/create-sheets-drawing-ui-test-bed';
@@ -91,4 +96,41 @@ it.each([undefined, SheetTypes.CHART])('uses existing permission defaults for Dr
     })).toBe(false);
     expect(drawings.getDrawingByParam(denied)).toBeUndefined();
     expect(drawings.getDrawingByParam(drawing)).toEqual(drawing);
+});
+
+it.each([undefined, SheetTypes.CHART])('rejects FlipSheetDrawingCommand when WorksheetEditExtraObjectPermission is false on sheet type %s', (type) => {
+    const runtime = createPermissionRuntime(type);
+    runtime.commandService.registerCommand(FlipSheetDrawingCommand);
+
+    const executed: string[] = [];
+    const listener = runtime.commandService.onCommandExecuted((command) => executed.push(command.id));
+    onTestFinished(() => listener.dispose());
+
+    const drawing = {
+        unitId: runtime.unitId,
+        subUnitId: runtime.subUnitId,
+        drawingId: 'image-1',
+        drawingType: DrawingTypeEnum.DRAWING_IMAGE,
+    };
+    const permissions = runtime.injector.get(IPermissionService);
+    const extraPoint = new WorksheetEditExtraObjectPermission(runtime.unitId, runtime.subUnitId);
+    if (!permissions.getPermissionPoint(extraPoint.id)) {
+        permissions.addPermissionPoint(extraPoint);
+    }
+    permissions.updatePermissionPoint(new WorksheetEditPermission(runtime.unitId, runtime.subUnitId).id, true);
+    permissions.updatePermissionPoint(extraPoint.id, false);
+
+    expect(runtime.commandService.syncExecuteCommand(FlipSheetDrawingCommand.id, {
+        unitId: runtime.unitId,
+        drawings: [drawing],
+        flipH: true,
+    })).toBe(false);
+    expect(executed).toEqual([]);
+
+    permissions.updatePermissionPoint(extraPoint.id, true);
+    expect(runtime.commandService.syncExecuteCommand(FlipSheetDrawingCommand.id, {
+        unitId: runtime.unitId,
+        drawings: [],
+    })).toBe(false);
+    expect(executed).toEqual([FlipSheetDrawingCommand.id]);
 });

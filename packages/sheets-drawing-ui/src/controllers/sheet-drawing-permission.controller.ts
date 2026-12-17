@@ -444,7 +444,7 @@ export class SheetDrawingPermissionController extends Disposable {
             if (command.id === FlipSheetDrawingCommand.id) {
                 const params = command.params as IFlipSheetDrawingCommandParams | undefined;
                 for (const drawing of params?.drawings ?? []) {
-                    this._checkChartSheetEditPermission(drawing.unitId, drawing.subUnitId);
+                    this._checkDrawingEditPermission(drawing.unitId, drawing.subUnitId);
                 }
             }
         }));
@@ -456,6 +456,10 @@ export class SheetDrawingPermissionController extends Disposable {
         if (worksheet?.getConfig().type !== SheetTypes.CHART) {
             return;
         }
+        this._checkDrawingEditPermission(unitId, subUnitId);
+    }
+
+    private _checkDrawingEditPermission(unitId: string, subUnitId: string): void {
         if (!this._sheetPermissionCheckController.permissionCheckWithoutRange({
             workbookTypes: [WorkbookEditablePermission],
             worksheetTypes: [WorksheetEditPermission, WorksheetEditExtraObjectPermission],

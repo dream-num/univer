@@ -16,12 +16,21 @@
 
 import type { ICommandInfo } from '@univerjs/core';
 import type { IDrawingGroupUpdateParam } from '@univerjs/drawing';
-import { Disposable, ICommandService, Inject, LocaleService } from '@univerjs/core';
-import { SheetPermissionCheckController, WorkbookEditablePermission, WorksheetEditExtraObjectPermission, WorksheetEditPermission } from '@univerjs/sheets';
+import { Disposable, ICommandService, Inject, IUniverInstanceService, LocaleService } from '@univerjs/core';
+import {
+    getSheetCommandTarget,
+    SheetPermissionCheckController,
+    WorkbookEditablePermission,
+    WorksheetEditExtraObjectPermission,
+    WorksheetEditPermission,
+} from '@univerjs/sheets';
 import type { IInsertSheetDrawingCommandParams } from '../commands/commands/insert-sheet-drawing.command';
 import type { IRemoveSheetDrawingCommandParams } from '../commands/commands/remove-sheet-drawing.command';
 import type { ISetDrawingArrangeCommandParams } from '../commands/commands/set-drawing-arrange.command';
 import type { ISetDrawingCommandParams } from '../commands/commands/set-sheet-drawing.command';
+import type {
+    ISetWorksheetBackgroundImageCommandParams,
+} from '../commands/commands/set-worksheet-background-image.command';
 import type { LocaleKey } from '../locale/types';
 import { GroupSheetDrawingCommand } from '../commands/commands/group-sheet-drawing.command';
 import { InsertSheetDrawingCommand } from '../commands/commands/insert-sheet-drawing.command';
@@ -29,6 +38,7 @@ import { RemoveSheetDrawingCommand } from '../commands/commands/remove-sheet-dra
 import { SetDrawingArrangeCommand } from '../commands/commands/set-drawing-arrange.command';
 import { SetSheetDrawingPlacementCommand } from '../commands/commands/set-sheet-drawing-placement.command';
 import { SetSheetDrawingCommand } from '../commands/commands/set-sheet-drawing.command';
+import { SetWorksheetBackgroundImageCommand } from '../commands/commands/set-worksheet-background-image.command';
 import { UngroupSheetDrawingCommand } from '../commands/commands/ungroup-sheet-drawing.command';
 
 /**
@@ -39,6 +49,7 @@ export class SheetDrawingPermissionController extends Disposable {
     constructor(
         @ICommandService private readonly _commandService: ICommandService,
         @Inject(LocaleService) private readonly _localeService: LocaleService,
+        @IUniverInstanceService private readonly _univerInstanceService: IUniverInstanceService,
         @Inject(SheetPermissionCheckController) private readonly _sheetPermissionCheckController: SheetPermissionCheckController
     ) {
         super();
@@ -49,26 +60,7 @@ export class SheetDrawingPermissionController extends Disposable {
     private _commandExecutedListener(): void {
         this.disposeWithMe(
             this._commandService.beforeCommandExecuted((command: ICommandInfo) => {
-                let unitId: string | undefined;
-                let subUnitId: string | undefined;
-
-                if (command.id === InsertSheetDrawingCommand.id || command.id === RemoveSheetDrawingCommand.id || command.id === SetSheetDrawingCommand.id) {
-                    const params = command.params as IInsertSheetDrawingCommandParams | IRemoveSheetDrawingCommandParams | ISetDrawingCommandParams | undefined;
-                    const drawings = params?.drawings;
-                    unitId = drawings?.[0]?.unitId;
-                    subUnitId = drawings?.[0]?.subUnitId;
-                } else if (command.id === SetSheetDrawingPlacementCommand.id) {
-                    const target = getPlacementCommandTarget(command.params);
-                    unitId = target.unitId;
-                    subUnitId = target.subUnitId;
-                } else if (command.id === GroupSheetDrawingCommand.id || command.id === UngroupSheetDrawingCommand.id) {
-                    ({ unitId, subUnitId } = getGroupCommandTarget(command.params as IDrawingGroupUpdateParam[] | undefined));
-                } else if (command.id === SetDrawingArrangeCommand.id) {
-                    const params = command.params as ISetDrawingArrangeCommandParams | undefined;
-                    unitId = params?.unitId;
-                    subUnitId = params?.subUnitId;
-                }
-
+                const { unitId, subUnitId } = this._resolveCommandTarget(command);
                 if (!unitId || !subUnitId) {
                     return;
                 }
@@ -84,6 +76,32 @@ export class SheetDrawingPermissionController extends Disposable {
                 }
             })
         );
+    }
+
+    private _resolveCommandTarget(command: ICommandInfo): { unitId?: string; subUnitId?: string } {
+        if (command.id === InsertSheetDrawingCommand.id || command.id === RemoveSheetDrawingCommand.id || command.id === SetSheetDrawingCommand.id) {
+            const params = command.params as IInsertSheetDrawingCommandParams | IRemoveSheetDrawingCommandParams | ISetDrawingCommandParams | undefined;
+            const drawing = params?.drawings?.[0];
+            return { unitId: drawing?.unitId, subUnitId: drawing?.subUnitId };
+        }
+        if (command.id === SetSheetDrawingPlacementCommand.id) {
+            return getPlacementCommandTarget(command.params);
+        }
+        if (command.id === GroupSheetDrawingCommand.id || command.id === UngroupSheetDrawingCommand.id) {
+            return getGroupCommandTarget(command.params as IDrawingGroupUpdateParam[] | undefined);
+        }
+        if (command.id === SetDrawingArrangeCommand.id) {
+            const params = command.params as ISetDrawingArrangeCommandParams | undefined;
+            return { unitId: params?.unitId, subUnitId: params?.subUnitId };
+        }
+        if (command.id === SetWorksheetBackgroundImageCommand.id) {
+            const target = getSheetCommandTarget(
+                this._univerInstanceService,
+                command.params as ISetWorksheetBackgroundImageCommandParams | undefined
+            );
+            return { unitId: target?.unitId, subUnitId: target?.subUnitId };
+        }
+        return {};
     }
 }
 

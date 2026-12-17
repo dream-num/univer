@@ -19,6 +19,7 @@ import {
     BlockType,
     CustomRangeType,
     DrawingTypeEnum,
+    getBodySliceForTextXAction,
     getDocumentReviewCardGroups,
     getRichTextEditPath,
     hasDocumentReviewData,
@@ -670,7 +671,64 @@ describe('paired moves', () => {
         expect(doc.getBody().textRuns).toContainEqual(expect.objectContaining({ st: 2, ed: 4, ts: { bl: 1 } }));
     });
 
-    it('keeps directly typed text in a paragraph from either moved mark, including redo and reopen', async () => {
+    it.each(['accept', 'reject'] as const)('keeps independent formatting decisions in either order when moves %s', async (vote) => {
+        const source = createTestBed(createDocumentData('move-style', {
+            dataStream: 'ABC\rD\rE\rF\r\n',
+            paragraphs: [3, 5, 7, 9].map((startIndex) => ({ startIndex, paragraphId: `p${startIndex}` })),
+            sectionBreaks: [{ startIndex: 10, sectionId: 's' }],
+        }));
+        onTestFinished(() => source.univer.dispose());
+        const original = source.univerAPI.getActiveDocument()!;
+        await original.getPermission().setPoint(UnitAction.SuggestChanges, true);
+        original.setWriteMode('suggest');
+        expect(original.getTextRange(0, 1).setTextStyle({ it: 1 })).toBe(true);
+        expect(original.findParagraphByText('ABC')!.setStyle({ horizontalAlign: 2 })).toBe(true);
+        const formats = Object.keys(original.getBody().revisions!);
+        expect(formats).toHaveLength(2);
+        const moved = getBodySliceForTextXAction(original.getBody(), 0, 4, false);
+        const move = buildSuggestedDocumentEdit(source.doc, '', JSONX.getInstance().editOp([
+            { t: TextXActionType.DELETE, len: 4 },
+            { t: TextXActionType.RETAIN, len: 6 },
+            { t: TextXActionType.INSERT, len: 4, body: moved },
+        ], ['body']), writer, true);
+        source.doc.apply(move.actions);
+        original.setWriteMode('direct');
+        expect(original.getTextRange(7, 9).setTextStyle({ bl: 1 })).toBe(true);
+        expect(original.findParagraphByText('ABC')!.setStyle({ spaceAbove: { v: 18 } })).toBe(true);
+        const saved = original.save();
+
+        for (const moveFirst of [true, false]) {
+            const bed = createTestBed(structuredClone(saved));
+            onTestFinished(() => bed.univer.dispose());
+            const doc = bed.univerAPI.getActiveDocument()!;
+            await doc.getPermission().setPoint(UnitAction.ReviewChanges, true);
+            const id = move.submission.revisionIds[moveFirst ? 3 : 0];
+            const order = moveFirst ? [id, ...formats] : [...formats, id];
+            for (const key of order) {
+                const decision = key === id ? vote : 'reject';
+                expect(doc.getTrackedChangeById(key)![decision]()).toBe(true);
+            }
+            expect(doc.undo()).toBe(true);
+            expect(doc.redo()).toBe(true);
+            const reopened = createTestBed(doc.save());
+            onTestFinished(() => reopened.univer.dispose());
+            const result = reopened.univerAPI.getActiveDocument()!;
+            const body = result.getBody();
+            const pos = vote === 'reject' ? 0 : 6;
+            expect(body.dataStream.indexOf('ABC')).toBe(pos);
+            expect(result.getAllTrackedChanges()).toHaveLength(0);
+            expect(body.textRuns?.some((run) => run.ts?.it)).toBe(false);
+            expect(body.textRuns).toContainEqual(expect.objectContaining({ st: pos + 1, ed: pos + 3, ts: { bl: 1 } }));
+            const style = body.paragraphs?.find((p) => p.startIndex === pos + 3)?.paragraphStyle;
+            expect(style?.spaceAbove?.v).toBe(18);
+            expect(style?.horizontalAlign).not.toBe(2);
+        }
+    });
+
+    it.each([
+        [5, 'AxBC\rD\rE\rF\r\n'],
+        [7, 'ABC\rD\rE\rF\rx\r\n'],
+    ] as const)('projects and restores a direct insertion at %i from either paragraph mark', async (offset, expected) => {
         const text = 'ABC\rD\rE\rF\r\n';
         const source = createTestBed(createDocumentData('move-ending', {
             dataStream: text,
@@ -686,11 +744,11 @@ describe('paired moves', () => {
         ], ['body']), writer, true);
         source.doc.apply(move.actions);
         const original = source.univerAPI.getActiveDocument()!;
-        expect(original.insertText(7, 'x', '', 'direct')).toBe(true);
+        expect(original.insertText(offset, 'x', '', 'direct')).toBe(true);
         const saved = original.save();
         const marks = Object.entries(saved.body!.revisions!).filter(([, r]) => r.kind === 'insertParagraphMark');
         expect(marks).toHaveLength(2);
-        const expected = 'ABC\rD\rE\rF\rx\r\n';
+        expect(original.getReviewedText('original')).toBe(expected);
         setDocumentReviewView(source.doc, 'original');
         expect(getDocumentRevisionLayout(source.doc)?.body.dataStream).toBe(expected);
         for (const [id] of marks) {
@@ -707,7 +765,7 @@ describe('paired moves', () => {
             onTestFinished(() => reopened.univer.dispose());
             const result = reopened.univerAPI.getActiveDocument()!;
             expect(result.getBody().dataStream).toBe(expected);
-            expect(result.getParagraphs().map((p) => p.getText())).toEqual(['ABC', 'D', 'E', 'F', 'x']);
+            expect(result.getParagraphs().map((p) => p.getText())).toEqual(expected.slice(0, -2).split('\r'));
         }
     });
 

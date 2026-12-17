@@ -21,7 +21,6 @@ import type {
     IDocumentBody,
     IDocumentData,
     IDocumentDeleteRevision,
-    IDocumentInsertRevision,
     IDocumentReview,
     IDocumentReviewDiagnostic,
     IDocumentReviewFilter,
@@ -48,6 +47,7 @@ import {
     getBodySliceForTextXAction,
     getDeletedCellControlEffect,
     getDocumentMoveRange,
+    getDocumentMoveRejectionBody,
     getDocumentNestedInsertionContent,
     getDocumentReviewCardGroups,
     getDocumentReviewKind,
@@ -850,176 +850,6 @@ export function assertDocumentCommentReplayOwner(document: DocumentDataModel, se
     });
 }
 
-/** Match in document order, including paragraph marks. Card order depends on which endpoint was clicked. */
-function bodyForRejectedMove(body: IDocumentBody, ids: readonly string[]): IDocumentBody {
-    const revisions = body.revisions!;
-    const members = new Set(ids);
-    const ordered = getDocumentTrackedChangeIds(body).filter((id) => members.has(id));
-    const sources = ordered.filter((id) => 'at' in revisions[id]);
-    const targets = ordered.filter((id) => 'spans' in revisions[id]);
-    if (ordered.length !== ids.length || sources.length !== targets.length) {
-        return body;
-    }
-    const updated = { ...revisions };
-    const peers = Object.keys(revisions).filter((id) => !members.has(id)).sort();
-    for (const [i, from] of sources.entries()) {
-        const to = targets[i];
-        const source = revisions[from];
-        const target = revisions[to];
-        if (source.kind === 'deleteParagraphMark' && target.kind === 'insertParagraphMark') {
-            updated[from] = restoreMovedParagraph(body, source, target, peers);
-            continue;
-        }
-        if (source.kind !== 'delete' || target.kind !== 'insert') {
-            return body;
-        }
-        const restored = restoreMovedText(body, source, target, peers);
-        if (restored) {
-            updated[from] = restored.source;
-            updated[to] = restored.target;
-        }
-    }
-    return { ...body, revisions: updated };
-}
-
-function restoreMovedParagraph(
-    body: IDocumentBody,
-    source: IDocumentDeleteRevision,
-    target: IDocumentInsertRevision,
-    peers: readonly string[]
-): IDocumentDeleteRevision {
-    const original = source.fragment.paragraphs?.[0];
-    if (!original || target.spans.length !== 1 || source.sourceSpans?.length || source.sourceFormats?.length) {
-        return source;
-    }
-    const [{ start, end }] = target.spans;
-    if (end !== start + 1 || body.dataStream[start] !== '\r') {
-        return source;
-    }
-    const current = body.paragraphs?.find((p) => p.startIndex === start);
-    if (!current) {
-        return source;
-    }
-    // Keep the live style and numbering, but restore the identity referenced at the source.
-    const paragraph = { ...current, startIndex: original.startIndex, paragraphId: original.paragraphId };
-    const fragment = { ...source.fragment, paragraphs: [paragraph] };
-    return restoreMoveFormats(body, peers, source, fragment, start, 'paragraph');
-}
-
-// A format proposed after the move remains a separate decision. Reuse the
-// deletion's relative ownership spans so TextX reanchors it on restoration.
-function restoreMoveFormats(
-    body: IDocumentBody,
-    peers: readonly string[],
-    source: IDocumentDeleteRevision,
-    fragment: IDocumentBody,
-    offset: number,
-    target: 'paragraph' | 'textRun'
-): IDocumentDeleteRevision {
-    const sourceFormats: NonNullable<IDocumentDeleteRevision['sourceFormats']> = [];
-    for (const revisionId of peers) {
-        const peer = body.revisions![revisionId];
-        if (peer.kind !== 'format' || peer.target !== target) {
-            continue;
-        }
-        for (const span of peer.spans) {
-            const start = Math.max(0, span.start - offset);
-            const end = Math.min(fragment.dataStream.length, span.end - offset);
-            if (start < end) {
-                sourceFormats.push({ revisionId, start, end });
-            }
-        }
-    }
-    return { ...source, fragment, ...(sourceFormats.length && { sourceFormats }) };
-}
-
-function isPlainMoveText(part: IDocumentBody): boolean {
-    // Tabs and inline breaks carry text runs. Story, paragraph and object tokens have separate restoration rules.
-    return !/[\u0000-\u0008\u000A\u000D-\u001F]/u.test(part.dataStream) &&
-        Object.entries(part).every(([key, v]) => key === 'dataStream' || key === 'textRuns' || v == null || (Array.isArray(v) && !v.length));
-}
-
-function restoreMovedText(
-    body: IDocumentBody,
-    source: IDocumentDeleteRevision,
-    target: IDocumentInsertRevision,
-    peers: readonly string[]
-) {
-    if (!target.spans.length ||
-        source.sourceSpans?.length || source.sourceFormats?.length || target.tableRow || target.tableCell ||
-        source.previousFieldCache || source.commentReferenceId) {
-        return;
-    }
-    const spans = target.spans;
-    const start = spans[0].start;
-    const end = spans[spans.length - 1].end;
-    // Only copy runs for plain text. Structures and independently owned changes
-    // retain their own restoration rules, including ownership inside edited gaps.
-    const live = getBodySliceForTextXAction(body, start, end, false);
-    const useLive = isPlainMoveText(source.fragment) && isPlainMoveText(live) && !peers.some((id) => {
-        const other = body.revisions![id];
-        if (other.kind === 'format' && other.target === 'textRun') {
-            return false;
-        }
-        return spans.some((span) => 'at' in other
-            ? span.start < other.at.offset && other.at.offset < span.end
-            : other.spans.some((s) => s.start < span.end && s.end > span.start));
-    });
-    if (spans.length === 1) {
-        return useLive ? { source: restoreMoveFormats(body, peers, source, live, start, 'textRun'), target } : undefined;
-    }
-    const movedText = spans.map((s) => body.dataStream.slice(s.start, s.end)).join('');
-    if (movedText !== source.fragment.dataStream) {
-        return;
-    }
-    const gaps = collectMoveGaps(body, spans, peers);
-    if (!gaps) {
-        return;
-    }
-    const { edits, sourceSpans, sourceFormats } = gaps;
-    const restored = useLive
-        ? restoreMoveFormats(body, peers, source, live, start, 'textRun')
-        : { ...source, fragment: TextX.apply(Tools.deepClone(source.fragment), edits), ...(sourceFormats.length && { sourceFormats }) };
-    return {
-        source: {
-            ...restored,
-            ...(sourceSpans.length && { sourceSpans }),
-        },
-        target: { ...target, spans: [{ start, end }] },
-    };
-}
-
-function collectMoveGaps(body: IDocumentBody, spans: IDocumentInsertRevision['spans'], peers: readonly string[]) {
-    const start = spans[0].start;
-    const sourceSpans: NonNullable<IDocumentDeleteRevision['sourceSpans']> = [];
-    const sourceFormats: NonNullable<IDocumentDeleteRevision['sourceFormats']> = [];
-    const edits: TextXAction[] = [];
-    for (let i = 1; i < spans.length; i++) {
-        const previous = spans[i - 1];
-        const next = spans[i].start;
-        const gap = getBodySliceForTextXAction(body, previous.end, next, false);
-        if (!isPlainMoveText(gap)) {
-            return;
-        }
-        edits.push({ t: TextXActionType.RETAIN, len: previous.end - previous.start }, { t: TextXActionType.INSERT, len: next - previous.end, body: gap });
-        for (const revisionId of peers) {
-            const entry = body.revisions![revisionId];
-            if (entry.kind !== 'insert' && !(entry.kind === 'format' && entry.target === 'textRun')) {
-                continue;
-            }
-            for (const span of entry.spans) {
-                const left = Math.max(previous.end, span.start);
-                const right = Math.min(next, span.end);
-                if (left < right) {
-                    const owners = entry.kind === 'format' ? sourceFormats : sourceSpans;
-                    owners.push({ revisionId, start: left - start, end: right - start });
-                }
-            }
-        }
-    }
-    return { edits, sourceSpans, sourceFormats };
-}
-
 function buildReviewReply(snapshot: IDocumentData, submission: Extract<IDocumentReviewSubmission, { kind: 'reply' }>): JSONXActions {
     const { review } = snapshot;
     const { revisionId, author, date } = submission;
@@ -1190,7 +1020,7 @@ export function buildDocumentReviewActions(
     const note = snapshot.notes?.[segmentId];
     const members = getReviewDecisionMembers(snapshot, segmentId, body, revision, submission);
     const scoped = revision.moveId && members ? buildScopedMoveDecision(body, members, submission.decision) : undefined;
-    const decisionBody = !scoped && revision.moveId && members && submission.decision === 'reject' ? bodyForRejectedMove(body, members) : body;
+    const decisionBody = !scoped && revision.moveId && members && submission.decision === 'reject' ? getDocumentMoveRejectionBody(body, revision.moveId) : body;
     let actions = scoped ?? buildDocumentRevisionDecision(decisionBody, revisionId, submission.decision);
     const location = segmentId ? { segmentId } : {};
     const decisions: NonNullable<IDocumentReview['decisions']> = { [revisionId]: { author, date, result, ...location } };

@@ -76,6 +76,7 @@ export {
 export type { IResolveDocumentParagraphStyleOptions } from './docs/data-model/paragraph-style';
 export {
     DocumentReviewView,
+    getDocumentMoveRejectionBody,
     getDocumentNestedInsertionContent,
     getDocumentReviewBody,
     getDocumentReviewCardGroups,

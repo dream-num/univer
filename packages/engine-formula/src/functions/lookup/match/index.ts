@@ -32,6 +32,24 @@ function readArgument(argument: FunctionVariantType, keepShape = false): BaseVal
         : reference.toArrayValueObject();
 }
 
+// Materializing the entire OFFSET span here would mark cells beyond the
+// first match as reads, even when the search never reaches them.
+function getCycleLookupVector(input: FunctionVariantType): ILookupVector | undefined {
+    if (!input.isReferenceObject()) return;
+    const reference = input as BaseReferenceObject;
+    if (!reference.getCalculationCache()?.probingInheritedOffset || reference.isMultiArea()) return;
+
+    const { startRow, startColumn, endRow, endColumn } = reference.getRangePosition();
+    const horizontal = startRow === endRow;
+    if (!horizontal && startColumn !== endColumn) return;
+    return {
+        length: horizontal ? endColumn - startColumn + 1 : endRow - startRow + 1,
+        at: (index) => horizontal
+            ? reference.getCellByPosition(startRow, startColumn + index)
+            : reference.getCellByPosition(startRow + index, startColumn),
+    };
+}
+
 function legacyApproximate(vector: ILookupVector, key: BaseValueObject, descending: boolean, compare: CompareValues): number | undefined {
     const rank = valueRank(key);
     const { at, length } = vector;
@@ -81,10 +99,13 @@ export class Match extends BaseFunction {
     override calculate(keyInput: FunctionVariantType, sourceInput: FunctionVariantType, modeInput?: FunctionVariantType): BaseValueObject {
         const key = readArgument(keyInput);
         if (key.isError()) return key;
-        const source = readArgument(sourceInput, true);
-        if (source.isError()) return source;
-        const vector = asVector(source, false);
-        if (!vector) return ErrorValueObject.create(ErrorType.NA);
+        let vector = getCycleLookupVector(sourceInput);
+        if (!vector) {
+            const source = readArgument(sourceInput, true);
+            if (source.isError()) return source;
+            vector = asVector(source, false);
+            if (!vector) return ErrorValueObject.create(ErrorType.NA);
+        }
         const mode = modeInput ? readArgument(modeInput) : NumberValueObject.create(1);
         if (modeInput?.isReferenceObject() && mode.isError()) return ErrorValueObject.create(ErrorType.REF);
         const compare = createComparison();

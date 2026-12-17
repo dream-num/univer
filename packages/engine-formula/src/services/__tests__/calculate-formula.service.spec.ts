@@ -35,6 +35,13 @@ import { Interpreter } from '../../engine/interpreter/interpreter';
 import { createFunctionTestBed } from '../../functions/__tests__/create-function-test-bed';
 import { BaseFunction } from '../../functions/base-function';
 import { AsyncCustomFunction, CustomFunction } from '../../functions/custom-function';
+import { If } from '../../functions/logical/if';
+import { Choose } from '../../functions/lookup/choose';
+import { Column } from '../../functions/lookup/column';
+import { Index } from '../../functions/lookup/index/index';
+import { Match } from '../../functions/lookup/match';
+import { Offset } from '../../functions/lookup/offset';
+import { Row } from '../../functions/lookup/row';
 import { FUNCTION_NAMES_MATH } from '../../functions/math/function-names';
 import { Subtotal } from '../../functions/math/subtotal';
 import { Sum } from '../../functions/math/sum';
@@ -938,6 +945,110 @@ describe('CalculateFormulaService', () => {
         await expect(service.getInRangeFormulas([])).resolves.toEqual([{ treeId: 4 }]);
         await expect(service.getDependentsAndInRangeFormulas([])).resolves.toEqual({ dependents: [], inRanges: [] });
         expect(mocks.currentConfigService.loadDataLite).toHaveBeenCalledTimes(5);
+    });
+});
+
+function createOffsetCycleTestBed(f: string) {
+    const { univer, get, unitId, sheetId, sheetData } = createIndexedFormulaTestBed();
+    const calculator = get(ICalculateFormulaService);
+    const injector = univer.__getInjector();
+    get(IFunctionService).registerExecutors(
+        injector.createInstance(Choose, 'CHOOSE'),
+        injector.createInstance(Column, 'COLUMN'),
+        injector.createInstance(Row, 'ROW'),
+        injector.createInstance(If, 'IF'),
+        injector.createInstance(Index, 'INDEX'),
+        injector.createInstance(Match, 'MATCH'),
+        injector.createInstance(Offset, 'OFFSET'),
+        injector.createInstance(Sum, 'SUM')
+    );
+    const cells = sheetData[sheetId].cellData;
+    const total = { f, v: 20 };
+    const dependent = { f: '=C4*2', v: 40 };
+    for (const row of [0, 1, 2]) {
+        cells.setValue(row, 0, { v: row + 1 });
+    }
+    cells.setValue(0, 3, { v: 1 });
+    cells.setValue(1, 1, { v: 20 });
+    cells.setValue(2, 1, { v: 30 });
+    cells.setValue(3, 1, dependent);
+    cells.setValue(3, 2, total);
+    const config: IFormulaDatasetConfig = {
+        formulaData: { [unitId]: { [sheetId]: { 3: { 1: dependent, 2: total } } } },
+        allUnitData: { [unitId]: sheetData },
+        unitSheetNameMap: { [unitId]: { Sheet1: sheetId } },
+        unitStylesData: {},
+        arrayFormulaCellData: {},
+        arrayFormulaRange: {},
+        forceCalculate: false,
+        dirtyRanges: [],
+        dirtyNameMap: {},
+        dirtyDefinedNameMap: {},
+        dirtyUnitFeatureMap: {},
+        dirtyUnitOtherFormulaMap: {},
+    };
+    return { univer, calculator, cells, unitId, sheetId, config };
+}
+
+describe.each([true, false])('OFFSET cycle detection with forceCalculate=%s', (forceCalculate) => {
+    it.each([
+        '=SUM(OFFSET(B2,MATCH(D1,A1:A3,0)-1,0))',
+        '=INDEX(OFFSET(B2:B4,0,0),D1,1)',
+        '=INDEX(OFFSET(B2:B4,0,0,,1),D1,1)',
+        '=INDEX(B2:B3,MATCH(IF(D1=1,B2,IF(D1=2,B3,999)),OFFSET(B2:B4,0,0),0),1)',
+        '=CHOOSE(D1,B2,B3,SUM(OFFSET(B2:B4,0,0)))',
+        '=IF(D1=1,B2,IF(D1=2,B3,SUM(OFFSET(B2:B4,0,0))))',
+    ])('only reports a cycle when %s reads the dependent row', async (f) => {
+        const { univer, calculator, cells, unitId, sheetId, config } = createOffsetCycleTestBed(f);
+        let result: IAllRuntimeData;
+        const subscription = calculator.executionCompleteListener$.subscribe((data) => {
+            result = data;
+        });
+        try {
+            await calculator.execute({ ...config, forceCalculate });
+
+            const edit = async (row: number, column: number, v: number) => {
+                cells.setValue(row, column, { v });
+                const range = { startRow: row, endRow: row, startColumn: column, endColumn: column };
+                await calculator.execute({ ...config, dirtyRanges: [{ unitId, sheetId, range }] });
+                return result;
+            };
+            const checkValues = (data: IAllRuntimeData, expected: number) => {
+                expect(data.circularReferences).toEqual([]);
+                const values = data.unitData[unitId]?.[sheetId];
+                expect(values?.getValue(3, 2)?.v).toBe(expected);
+                expect(values?.getValue(3, 1)?.v).toBe(expected * 2);
+            };
+
+            checkValues(await edit(1, 1, 70), 70);
+            checkValues(await edit(0, 3, 2), 30);
+            checkValues(await edit(2, 1, 45), 45);
+            expect((await edit(0, 3, 3)).circularReferences).toHaveLength(2);
+            checkValues(await edit(0, 3, 1), 70);
+        } finally {
+            subscription.unsubscribe();
+            univer.dispose();
+        }
+    });
+
+    it.each([
+        { f: '=ROW(OFFSET(B2:B4,0,0))', endRow: 5, endColumn: 2 },
+        { f: '=COLUMN(OFFSET(B4:D4,0,0))', endRow: 3, endColumn: 4 },
+    ])('keeps the spill and dependent values for %s', async ({ f, endRow, endColumn }) => {
+        const { univer, calculator, unitId, sheetId, config } = createOffsetCycleTestBed(f);
+        const results: IAllRuntimeData[] = [];
+        const subscription = calculator.executionCompleteListener$.subscribe((data) => results.push(data));
+        try {
+            const range = { startRow: 1, endRow: 3, startColumn: 1, endColumn: 3 };
+            await calculator.execute({ ...config, forceCalculate, dirtyRanges: [{ unitId, sheetId, range }] });
+            const [result] = results;
+            expect(result.circularReferences).toEqual([]);
+            expect(result.unitData[unitId]?.[sheetId]?.getValue(3, 1)?.v).toBe(4);
+            expect(result.arrayFormulaCellData[unitId]?.[sheetId]?.getValue(endRow, endColumn)?.v).toBe(4);
+        } finally {
+            subscription.unsubscribe();
+            univer.dispose();
+        }
     });
 });
 

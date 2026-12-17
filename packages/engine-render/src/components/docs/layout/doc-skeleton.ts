@@ -5156,14 +5156,8 @@ export class DocumentSkeleton extends Skeleton {
         }
     }
 
-    applyLayoutPublication(
-        publication: IDocumentLayoutGeometryPublication,
-        progress: IDocumentLayoutProgress,
-        materializedPageRange?: IDocumentLayoutPageRange
-    ): IDocumentLayoutApplyResult {
-        const pageUpdates = publication.kind === 'page' ? this._resolvePaginatedPages(publication, progress, materializedPageRange) : undefined;
-        if (pageUpdates === null) return { didReplaceProtectedPages: false, requiresFullPublication: true };
-        if (progress.complete) {
+    private _applyPublishedReferences(publication: IDocumentLayoutGeometryPublication, complete: boolean): void {
+        if (complete) {
             this._pendingPageReferences = undefined;
         } else if (publication.kind === 'page' && publication.pageReferences?.length) {
             this._pendingPageReferences ??= new Map();
@@ -5171,10 +5165,21 @@ export class DocumentSkeleton extends Skeleton {
         }
         if (publication.kind === 'page' && publication.referenceLayout !== undefined) {
             this._publishedReview = publication.review ? projectDocumentRevisionSnapshot(this._docViewModel.getDataModel()) : undefined;
+            const document = this._publishedReview?.document;
             this._referenceLayoutSnapshot = publication.referenceLayout === null
-                ? this._publishedReview?.document
-                : applyReferenceLayoutPatch(this._publishedReview?.document ?? this._docViewModel.getSnapshot(), publication.referenceLayout) as IDocumentData;
+                ? document
+                : applyReferenceLayoutPatch(document ?? this._docViewModel.getSnapshot(), publication.referenceLayout) as IDocumentData;
         }
+    }
+
+    applyLayoutPublication(
+        publication: IDocumentLayoutGeometryPublication,
+        progress: IDocumentLayoutProgress,
+        materializedPageRange?: IDocumentLayoutPageRange
+    ): IDocumentLayoutApplyResult {
+        const pageUpdates = publication.kind === 'page' ? this._resolvePaginatedPages(publication, progress, materializedPageRange) : undefined;
+        if (pageUpdates === null) return { didReplaceProtectedPages: false, requiresFullPublication: true };
+        this._applyPublishedReferences(publication, progress.complete);
         const warmed = this._continuousPreview;
         if (publication.kind === 'block' && progress.reason === 'initial' && warmed && warmed.source === this._skeletonData &&
             publication.block.rewoundFrom != null && publication.block.rewoundFrom <= warmed.start) {

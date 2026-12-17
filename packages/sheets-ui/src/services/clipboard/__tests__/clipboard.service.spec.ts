@@ -73,6 +73,7 @@ import {
     SheetPermissionInterceptorClipboardController,
 } from '../../../controllers/permission/sheet-permission-interceptor-clipboard.controller';
 import enUS from '../../../locale/en-US';
+import { IMarkSelectionService } from '../../mark-selection/mark-selection.service';
 import { SheetSkeletonManagerService } from '../../sheet-skeleton-manager.service';
 import { ISheetClipboardService, PREDEFINED_HOOK_NAME_COPY, PREDEFINED_HOOK_NAME_PASTE } from '../clipboard.service';
 import { COPY_TYPE } from '../type';
@@ -2367,5 +2368,38 @@ describe('CHART clipboard without grid selection', () => {
         expect(await clipboard.pasteByCopyId(copyId)).toBe(false);
         expect(focusedCalls).toBe(0);
         expect(workbook.getSnapshot()).toEqual(before);
+    });
+});
+
+describe('Sheet clipboard write failures', () => {
+    it.each(['copy', 'cut'] as const)('rejects %s without caching or marking when the clipboard write fails', async (operation) => {
+        const writeError = new DOMException('Permission denied', 'NotAllowedError');
+        const boundary: IClipboardInterfaceService = {
+            supportClipboard: true,
+            write: async () => { throw writeError; },
+            writeText: async () => {},
+            readText: async () => '',
+            read: async () => [],
+        };
+        const bed = clipboardTestBed(undefined, undefined, boundary);
+        onTestFinished(() => bed.univer.dispose());
+        const commands = bed.get(ICommandService);
+        commands.registerCommand(SetSelectionsOperation);
+        await commands.executeCommand(SetSelectionsOperation.id, {
+            unitId: 'test',
+            subUnitId: 'sheet1',
+            selections: [{
+                range: { startRow: 0, endRow: 0, startColumn: 0, endColumn: 0, rangeType: RANGE_TYPE.NORMAL },
+                primary: null,
+                style: null,
+            }],
+        });
+        const clipboard = bed.get(ISheetClipboardService);
+        const addShape = vi.spyOn(bed.get(IMarkSelectionService), 'addShape');
+
+        await expect(operation === 'copy' ? clipboard.copy() : clipboard.cut()).rejects.toBe(writeError);
+
+        expect(clipboard.copyContentCache().getLastCopyId()).toBeNull();
+        expect(addShape).not.toHaveBeenCalled();
     });
 });

@@ -419,7 +419,14 @@ export class SheetClipboardService extends Disposable implements ISheetClipboard
         // 2. extract copy content for both internal and external
         const { html, plain, matrixFragment, copyId, discreteRange, formulaClipboardPayload } = copyContent;
 
-        // 3. cache the copy content for internal paste
+        // 3. write html and get plain text info the clipboard interface
+        await this._clipboardInterfaceService.write(
+            plain,
+            wrapHtmlForExcel(html),
+            formulaClipboardPayload ? { [FORMULA_CLIPBOARD_MIME_TYPE]: formulaClipboardPayload } : undefined
+        );
+
+        // 4. cache the copy content for internal paste only after the write succeeds
         this._copyContentCache.set(copyId, {
             unitId: workbook.getUnitId(),
             subUnitId: worksheet.getSheetId(),
@@ -428,13 +435,6 @@ export class SheetClipboardService extends Disposable implements ISheetClipboard
             copyType,
             skipCellCopy: focusedObjectCopied,
         });
-
-        // 4. write html and get plain text info the clipboard interface
-        await this._clipboardInterfaceService.write(
-            plain,
-            wrapHtmlForExcel(html),
-            formulaClipboardPayload ? { [FORMULA_CLIPBOARD_MIME_TYPE]: formulaClipboardPayload } : undefined
-        );
 
         // 5. mark the copy range
         this._markSelectionService.removeAllShapes();

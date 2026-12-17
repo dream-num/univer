@@ -211,11 +211,12 @@ export class BrowserClipboardService extends Disposable implements IClipboardInt
                 } catch (fallbackError) {
                     this._logService.error('[BrowserClipboardService]', fallbackError);
                     this._showClipboardAuthenticationNotification();
-                    return;
+                    throw fallbackError;
                 }
             }
             this._logService.error('[BrowserClipboardService]', error);
             this._showClipboardAuthenticationNotification();
+            throw error;
         }
     }
 

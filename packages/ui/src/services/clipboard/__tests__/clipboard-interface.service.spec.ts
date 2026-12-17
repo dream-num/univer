@@ -207,11 +207,12 @@ describe('BrowserClipboardService', () => {
 
     it('should show notification when write/writeText fails', async () => {
         const { service, logService, notificationService } = createService();
+        const writeError = new DOMException('Permission denied', 'NotAllowedError');
         vi.mocked(navigator.clipboard.writeText).mockRejectedValueOnce(new Error('writeText failed'));
-        vi.mocked(navigator.clipboard.write).mockRejectedValueOnce(new Error('write failed'));
+        vi.mocked(navigator.clipboard.write).mockRejectedValueOnce(writeError);
 
         await service.writeText('failed');
-        await service.write('failed', '<b>failed</b>');
+        await expect(service.write('failed', '<b>failed</b>')).rejects.toBe(writeError);
 
         expect(logService.error).toHaveBeenCalledTimes(2);
         expect(notificationService.show).toHaveBeenCalledWith({
@@ -219,6 +220,33 @@ describe('BrowserClipboardService', () => {
             title: enUS.ui.clipboard.authentication.title,
             content: enUS.ui.clipboard.authentication.content,
         });
+    });
+
+    it('retries without custom data when the browser rejects only the custom format', async () => {
+        const { service, notificationService } = createService();
+        vi.mocked(navigator.clipboard.write)
+            .mockRejectedValueOnce(new DOMException('Unsupported format', 'NotSupportedError'))
+            .mockResolvedValueOnce(undefined);
+
+        await service.write('plain', '<b>plain</b>', { 'web application/x-univer-formula': 'payload' });
+
+        expect(navigator.clipboard.write).toHaveBeenCalledTimes(2);
+        const retryItem = vi.mocked(navigator.clipboard.write).mock.calls[1][0][0] as unknown as MockClipboardItem;
+        expect(Object.keys(retryItem.items).sort()).toEqual(['text/html', 'text/plain']);
+        expect(notificationService.show).not.toHaveBeenCalled();
+    });
+
+    it('rejects when the standard-format retry also fails', async () => {
+        const { service, notificationService } = createService();
+        const retryError = new DOMException('Permission denied', 'NotAllowedError');
+        vi.mocked(navigator.clipboard.write)
+            .mockRejectedValueOnce(new DOMException('Unsupported format', 'NotSupportedError'))
+            .mockRejectedValueOnce(retryError);
+
+        await expect(service.write('plain', '<b>plain</b>', { 'web application/x-univer-formula': 'payload' })).rejects.toBe(retryError);
+
+        expect(navigator.clipboard.write).toHaveBeenCalledTimes(2);
+        expect(notificationService.show).toHaveBeenCalledTimes(1);
     });
 
     it('should throw for read/readText when clipboard api is unsupported', async () => {

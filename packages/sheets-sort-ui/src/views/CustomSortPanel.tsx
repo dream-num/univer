@@ -58,7 +58,7 @@ function CustomSortPanelImpl({ state }: { state: ICustomSortState }) {
 
     const [hasTitle, setHasTitle] = useState(false);
     const [scrollPosition, setScrollPosition] = useState(0);
-    const listEndRef = useRef<HTMLDivElement>(null);
+    const scrollContainerRef = useRef<HTMLDivElement>(null);
 
     const { range, unitId, subUnitId } = state.location!;
 
@@ -109,11 +109,14 @@ function CustomSortPanelImpl({ state }: { state: ICustomSortState }) {
         }
     }, [sheetsSortUIService, range, subUnitId, unitId]);
 
+    const previousLengthRef = useRef(list.length);
     useEffect(() => {
-        if (listEndRef.current && list.length > 5) {
-            listEndRef.current.scrollTop = listEndRef.current.scrollHeight;
+        const viewport = scrollContainerRef.current;
+        if (viewport && list.length > previousLengthRef.current) {
+            viewport.scrollTop = viewport.scrollHeight;
         }
-    }, [list]);
+        previousLengthRef.current = list.length;
+    }, [list.length]);
 
     const canNew = list.length < titles.length;
 
@@ -155,7 +158,7 @@ function CustomSortPanelImpl({ state }: { state: ICustomSortState }) {
 
                 </div>
                 <div
-                    ref={listEndRef}
+                    ref={scrollContainerRef}
                     className={clsx('univer-max-h-[310px] univer-overflow-y-auto univer-overflow-x-hidden', scrollbarClassName)}
                     onScroll={(e) => {
                         const position = e.currentTarget.scrollTop;
@@ -164,6 +167,7 @@ function CustomSortPanelImpl({ state }: { state: ICustomSortState }) {
                 >
                     <DraggableList
                         list={dragList}
+                        scrollContainerRef={scrollContainerRef}
                         onListChange={setList}
                         idKey="id"
                         draggableHandle="[data-u-comp=sort-panel-item-handler]"

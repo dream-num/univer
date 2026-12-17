@@ -321,25 +321,29 @@ export class SheetDataValidationModel extends Disposable {
             this._validStatusChange$.next({ unitId, subUnitId, ruleId: rule.uid, status, row, col });
         };
         try {
-            validator.validator(this._getValidationData(pos), rule).then(finish, (error) => finish({ error }));
+            validator.validator(this._getValidationData(pos, rule), rule).then(finish, (error) => finish({ error }));
         } catch (error) {
             finish({ error });
         }
         return DataValidationStatus.VALIDATING;
     }
 
-    private _getValidationData({ worksheet, workbook, unitId, subUnitId, row, col }: ISheetLocation) {
-        const cellRaw = worksheet.getCellRaw(row, col);
+    private _getValidationData({ worksheet, workbook, unitId, subUnitId, row, col }: ISheetLocation, rule: ISheetDataValidationRule) {
+        const cell = worksheet.getCellValueOnly(row, col);
+        // A spill can have a calculated value and type without a raw cell. Resolve it before applying the blank rule.
+        const useSpillValue = rule.allowBlank === false && cell?.isInArrayFormulaRange === true;
+        const validationCell = useSpillValue ? cell : worksheet.getCellRaw(row, col);
         return {
-            value: getCellValueOrigin(cellRaw),
+            value: getCellValueOrigin(validationCell),
             unitId,
             subUnitId,
             row,
             column: col,
             worksheet,
             workbook,
-            interceptValue: getCellValueOrigin(worksheet.getCellValueOnly(row, col)),
-            t: cellRaw?.t,
+            interceptValue: getCellValueOrigin(cell),
+            t: validationCell?.t,
+            isInArrayFormulaRange: useSpillValue,
         };
     }
 

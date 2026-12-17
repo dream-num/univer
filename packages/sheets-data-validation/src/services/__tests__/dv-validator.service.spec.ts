@@ -85,8 +85,9 @@ describe('SheetsDataValidationValidatorService', () => {
     });
 
     it.each([new DOMException('aborted', 'AbortError'), new Error('unavailable')])('retries unchanged cells after $name and settles all readers', async (error) => {
+        const type = 'test-retry' as DataValidationType;
         class RetryValidator extends AnyValidator {
-            override id = DataValidationType.TIME;
+            override id = type;
             private _first = true;
 
             override async validator() {
@@ -103,7 +104,7 @@ describe('SheetsDataValidationValidatorService', () => {
         try {
             const cell = active.getRange('A1');
             cell.setValue(1).setDataValidation(api.newDataValidation().requireNumberEqualTo(1).setAllowInvalid(false).build());
-            cell.getDataValidation()!.setCriteria(DataValidationType.TIME, [DataValidationOperator.EQUAL, '', '']);
+            cell.getDataValidation()!.setCriteria(type, [DataValidationOperator.EQUAL, '', '']);
             const statuses: DataValidationStatus[] = [];
             api.addEvent(api.Event.SheetDataValidatorStatusChanged, ({ status }) => statuses.push(status));
             const interceptor = injector.get(SheetInterceptorService);

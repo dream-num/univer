@@ -15,6 +15,7 @@
  */
 
 import type { DocumentDataModel, ITextRangeParam, Workbook } from '@univerjs/core';
+import type { IRichTextEditingMutationParams } from '@univerjs/docs';
 import type { Documents, IRenderContext, IRenderModule } from '@univerjs/engine-render';
 import {
     DEFAULT_EMPTY_DOCUMENT_VALUE,
@@ -32,6 +33,7 @@ import {
 import { DocSelectionManagerService, RichTextEditingMutation } from '@univerjs/docs';
 import { ContextMenuPosition, IContextMenuService } from '@univerjs/ui';
 import { DocEventManagerService } from '../../services/doc-event-manager.service';
+import { IEditorService } from '../../services/editor/editor-manager.service';
 
 const SKIP_UNIT_IDS = [
     DEFAULT_EMPTY_DOCUMENT_VALUE,
@@ -51,6 +53,7 @@ export class DocContextMenuRenderController extends Disposable implements IRende
         @Inject(DocEventManagerService) private readonly _docEventManagerService: DocEventManagerService,
         @Inject(DocSelectionManagerService) private readonly _docSelectionManagerService: DocSelectionManagerService,
         @IContextService private readonly _contextService: IContextService,
+        @IEditorService private readonly _editorService: IEditorService,
         @Inject(IUniverInstanceService) private readonly _univerInstanceService: IUniverInstanceService
     ) {
         super();
@@ -91,11 +94,24 @@ export class DocContextMenuRenderController extends Disposable implements IRende
 
     private _initEditChange(): void {
         this.disposeWithMe(
-            this._commandService.onCommandExecuted((command) => {
-                if (command.id === RichTextEditingMutation.id) {
-                    if (this._contextMenuService.visible) {
-                        this._contextMenuService.hideContextMenu();
-                    }
+            this._commandService.onCommandExecuted((command, options) => {
+                if (command.id !== RichTextEditingMutation.id || options?.fromCollab || options?.fromChangeset) {
+                    return;
+                }
+
+                const params = command.params as IRichTextEditingMutationParams | undefined;
+                if (params?.unitId !== this._context.unitId || params.isSync || !this._contextMenuService.visible) {
+                    return;
+                }
+
+                // Inline editors can keep their host focused, but a right-click can switch documents before editor blur.
+                const editorId = this._editorService.getFocusId();
+                const currentDoc = this._univerInstanceService.getCurrentUnitOfType(UniverInstanceType.UNIVER_DOC);
+                const activeUnitId = editorId && editorId === currentDoc?.getUnitId()
+                    ? editorId
+                    : this._univerInstanceService.getFocusedUnit()?.getUnitId();
+                if (activeUnitId === params.unitId) {
+                    this._contextMenuService.hideContextMenu();
                 }
             })
         );

@@ -286,7 +286,7 @@ export function getDocumentMovedFormats(body: IDocumentBody, moveId?: string, fo
 }
 
 // Direct text deleted after a native move has no insertion ID. For Original
-// view only, associate strictly interior anchors with the same destination
+// view only, associate the owned portion with the same destination
 // used by rejection. Keep the real deletion independent for later decisions.
 function projectInteriorDeletions(body: IDocumentBody, groups: string[][], sizes?: Map<string, number>) {
     const { interior, extended } = getPendingMoveEdits(body, groups);
@@ -301,12 +301,11 @@ function projectInteriorDeletions(body: IDocumentBody, groups: string[][], sizes
             sizes?.set(item.moveId!, Infinity);
         }
     }
-    for (const [id, revisionId] of interior) {
+    for (const [id, span] of interior) {
         const item = revisions[id];
         if (item.kind === 'delete') {
-            const span = { revisionId, start: 0, end: item.fragment.dataStream.length };
             revisions[id] = { ...item, sourceSpans: [span] };
-            sizes?.set(revisions[revisionId].moveId!, Infinity);
+            sizes?.set(revisions[span.revisionId].moveId!, Infinity);
         }
     }
     return { ...body, revisions };
@@ -319,7 +318,28 @@ export function getDocumentMoveRejectionBody(body: IDocumentBody, moveId?: strin
         return body;
     }
     const projected = moveId ? body : projectInteriorDeletions(body, groups);
-    return projectMovedFragments(projected, groups, getDocumentNestedInsertionContent(projected));
+    const restored = projectMovedFragments(projected, groups, getDocumentNestedInsertionContent(projected));
+    if (moveId || !body.paragraphs) {
+        return restored;
+    }
+    // Copy the moved style to the source before resetting a shared final
+    // mark. The remaining text belongs to a new paragraph at the destination.
+    const shared = new Set<number>();
+    for (const group of groups) {
+        for (const id of group) {
+            const item = restored.revisions![id];
+            if (item.kind === 'insertParagraphMark' && !item.moveRange && !item.source && item.spans.length === 1 &&
+                isFinalParagraphMark(body, item.spans[0].start) && !removableSpans(restored, item, true).length) {
+                shared.add(item.spans[0].start);
+            }
+        }
+    }
+    if (shared.size) {
+        restored.paragraphs = body.paragraphs.map((p) => shared.has(p.startIndex)
+            ? { startIndex: p.startIndex, paragraphId: p.paragraphId }
+            : p);
+    }
+    return restored;
 }
 
 // Plain-text reads do not need layout or formatting. A contiguous move with
@@ -328,12 +348,10 @@ export function getDocumentMoveRejectionBody(body: IDocumentBody, moveId?: strin
 function projectOriginalText(body: IDocumentBody, ids: string[], start: number, end: number): IDocumentBody {
     const sizes = new Map<string, number>();
     const selected = new Set<string>();
-    let pendingText = false;
     for (const key of ids) {
         const part = body.revisions![key];
         const id = part.moveId;
         if (!id || part.moveRange) {
-            pendingText ||= hasDirectMoveText(part) || ('at' in part && !!part.sourceSpans?.length);
             continue;
         }
         const size = sizes.get(id) ?? 0;
@@ -348,8 +366,11 @@ function projectOriginalText(body: IDocumentBody, ids: string[], start: number, 
             sizes.set(id, Infinity);
         }
     }
-    const moves = pendingText && selected.size ? orderedMoves(body) : undefined;
-    const projected = moves ? projectInteriorDeletions(body, moves, sizes) : body;
+    if (!selected.size) {
+        return body;
+    }
+    const moves = orderedMoves(body);
+    const projected = projectInteriorDeletions(body, moves, sizes);
     for (const id of selected) {
         if (sizes.get(id) === 0) {
             selected.delete(id);
@@ -358,7 +379,7 @@ function projectOriginalText(body: IDocumentBody, ids: string[], start: number, 
     if (!selected.size) {
         return body;
     }
-    const groups = (moves ?? orderedMoves(body)).filter(([first]) => selected.has(body.revisions![first].moveId!));
+    const groups = moves.filter(([first]) => selected.has(body.revisions![first].moveId!));
     return projectMovedFragments(projected, groups, getDocumentNestedInsertionContent(projected), { start, end });
 }
 

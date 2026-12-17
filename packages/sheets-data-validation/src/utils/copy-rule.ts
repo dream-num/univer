@@ -63,7 +63,7 @@ export function copyDataValidationRule(
 
 // Project the cut boundaries onto the cells whose relative references fall entirely inside the cut.
 // A locked endpoint never crosses a boundary as the validated cell changes.
-export function splitValidationRangesByReference(groups: IRange[][], ref: IRange, anchor: IRange, from: IRange, to: IRange) {
+function splitValidationRangesByReference(groups: IRange[][], ref: IRange, anchor: IRange, from: IRange, to: IRange) {
     const next = moveRangeByOffset(ref, 1, 1);
     const bounds = { ...to };
     for (const key of ['startRow', 'endRow', 'startColumn', 'endColumn'] as const) {
@@ -130,8 +130,7 @@ export function moveDataValidationRules(
     return groups.map((group) => ({ ...source, uid: generateRandomId(), ...group }));
 }
 
-// Replaying a cut against edited criteria must use the same anchor and qualifier rules as the original transfer.
-export function groupTransferredValidationFormulas(
+function groupTransferredValidationFormulas(
     lexer: LexerTreeBuilder,
     source: Pick<ISheetDataValidationRule, 'formula1' | 'formula2'>,
     ranges: IRange[],

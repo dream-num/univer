@@ -29,7 +29,7 @@ import type {
     IUpdateSheetDataValidationRangeCommandParams,
     IUpdateSheetDataValidationSettingCommandParams,
 } from '@univerjs/sheets-data-validation';
-import { DataValidationErrorStyle, DataValidationType, ICommandService, IUniverInstanceService } from '@univerjs/core';
+import { DataValidationErrorStyle, DataValidationType, ICommandService, IUniverInstanceService, Tools } from '@univerjs/core';
 import { DataValidationModel, DataValidatorRegistryService, getRuleOptions } from '@univerjs/data-validation';
 import {
     RemoveSheetDataValidationCommand,
@@ -63,7 +63,8 @@ export class FDataValidation {
 
     constructor(rule: IDataValidationRule, worksheet?: Worksheet, _injector?: Injector) {
         this._injector = _injector;
-        this.rule = rule;
+        // Applied rules can also be held by an undo or redo mutation.
+        this.rule = worksheet ? Tools.deepClone(rule) : rule;
         this._worksheet = worksheet;
     }
 

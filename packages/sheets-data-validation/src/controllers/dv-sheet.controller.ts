@@ -14,7 +14,7 @@
  * limitations under the License.
  */
 
-import type { IMutationInfo, IRange, ISheetDataValidationRule, IUnitRangeWithName, Worksheet } from '@univerjs/core';
+import type { IMutationInfo, IRange, ISheetDataValidationRule, Worksheet } from '@univerjs/core';
 import type { IUpdateDataValidationMutationParams } from '@univerjs/data-validation';
 import type {
     ICopySheetCommandParams,
@@ -34,6 +34,7 @@ import {
 } from '@univerjs/core';
 import {
     AddDataValidationMutation,
+    DataValidatorRegistryService,
     getRuleSetting,
     RemoveDataValidationMutation,
     UpdateDataValidationMutation,
@@ -50,11 +51,7 @@ import {
 import { FormulaRefRangeService } from '@univerjs/sheets-formula';
 import { SheetDataValidationModel } from '../models/sheet-data-validation-model';
 import { moveDataValidationRules } from '../utils/copy-rule';
-
-interface IValidationTransfer {
-    move: { from: IUnitRangeWithName; to: IUnitRangeWithName };
-    origins: { uid: string; ruleId: string; subUnitId: string; formulaAnchor: IRange }[];
-}
+import { getFormulaOffsets } from '../utils/formula';
 
 export class SheetDataValidationSheetController extends Disposable {
     constructor(
@@ -89,14 +86,24 @@ export class SheetDataValidationSheetController extends Disposable {
         }));
     }
 
-    private _addRules(unitId: string, subUnitId: string, rules: ISheetDataValidationRule[], transfer?: IValidationTransfer) {
+    private _addRules(unitId: string, subUnitId: string, rules: ISheetDataValidationRule[], movedFrom?: { subUnitId: string; ruleIds: string[] }) {
         const redos: IMutationInfo[] = [];
         const undos: IMutationInfo[] = [];
         if (rules.length) {
-            redos.push({ id: AddDataValidationMutation.id, params: { unitId, subUnitId, rule: rules, source: 'patched', ...transfer } });
+            const formulaOffsets = getFormulaOffsets(rules, this._injector.get(DataValidatorRegistryService));
+            redos.push({
+                id: AddDataValidationMutation.id,
+                params: { unitId, subUnitId, rule: rules, source: 'patched', formulaOffsets, movedFrom },
+            });
             undos.push({
                 id: RemoveDataValidationMutation.id,
-                params: { unitId, subUnitId, ruleId: rules.map((rule) => rule.uid), source: 'patched' },
+                params: {
+                    unitId,
+                    subUnitId,
+                    ruleId: rules.map((rule) => rule.uid),
+                    source: 'patched',
+                    refRangeCommandId: movedFrom && MoveRangeCommand.id,
+                },
             });
         }
         return { redos, undos };
@@ -162,7 +169,7 @@ export class SheetDataValidationSheetController extends Disposable {
 
         // Ref-range handlers already subtract the overwritten cells on both sheets.
         const rules: ISheetDataValidationRule[] = [];
-        const origins: IValidationTransfer['origins'] = [];
+        const ruleIds: string[] = [];
         const x = toRange.startColumn - fromRange.startColumn;
         const y = toRange.startRow - fromRange.startRow;
         for (const rule of this._model.getRules(source.unitId, source.subUnitId)) {
@@ -188,18 +195,10 @@ export class SheetDataValidationSheetController extends Disposable {
                     fromSubUnitId: source.subUnitId,
                     toSubUnitId,
                 });
-                for (const item of moved) {
-                    rules.push(item);
-                    origins.push({ uid: item.uid, ruleId: rule.uid, subUnitId: source.subUnitId, formulaAnchor: rule.ranges[0] });
-                }
+                rules.push(...moved);
+                ruleIds.push(rule.uid);
             }
         }
-        return this._addRules(source.unitId, toSubUnitId, rules, {
-            origins,
-            move: {
-                from: { unitId: source.unitId, sheetId: source.subUnitId, sheetName: source.worksheet.getName(), range: fromRange },
-                to: { unitId: source.unitId, sheetId: toSubUnitId, sheetName: target.getName(), range: toRange },
-            },
-        });
+        return this._addRules(source.unitId, toSubUnitId, rules, { subUnitId: source.subUnitId, ruleIds });
     }
 }

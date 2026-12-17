@@ -60,7 +60,7 @@ import { getSheetCommandTarget, SetRangeValuesMutation, SetRangeValuesUndoMutati
 import type { RangeMutation } from '../../models/rule-matrix';
 import type { CheckboxValidator } from '../../validators';
 import { SheetDataValidationModel } from '../../models/sheet-data-validation-model';
-import { shouldOffsetFormulaByRange } from '../../utils/formula';
+import { getFormulaOffsets, shouldOffsetFormulaByRange } from '../../utils/formula';
 import { getStringCellValue } from '../../utils/get-cell-data-origin';
 import { getRangesInWorksheet } from '../../utils/range';
 import { CHECKBOX_FORMULA_1, CHECKBOX_FORMULA_2 } from '../../validators';
@@ -140,6 +140,7 @@ export function getDataValidationDiffMutations(
                         unitId,
                         subUnitId,
                         ruleId: diff.rule.uid,
+                        refRangeCommandId,
                         source,
                     },
                 });
@@ -149,6 +150,7 @@ export function getDataValidationDiffMutations(
                         unitId,
                         subUnitId,
                         rule: diff.rule,
+                        formulaOffsets: getFormulaOffsets([diff.rule], validatorRegistryService),
                         index: diff.index,
                         source,
                     },
@@ -171,23 +173,25 @@ export function getDataValidationDiffMutations(
                         id: UpdateDataValidationMutation.id,
                         params: {
                             ...ruleTarget,
-                            ...(refRangeCommandId && { source, formulaAnchor: diff.oldRanges[0] }),
+                            ...(refRangeCommandId && { source }),
+                            formulaOffsets: { [diff.ruleId]: true },
                             payload: {
                                 type: UpdateRuleType.ALL,
                                 payload: { formula1: newFormula, formula2: newFormula2, ranges: diff.newRanges },
                             },
-                        } as IUpdateDataValidationMutationParams,
+                        },
                     });
                     undoMutations.unshift({
                         id: UpdateDataValidationMutation.id,
                         params: {
                             ...ruleTarget,
-                            ...(refRangeCommandId && { source, formulaAnchor: diff.newRanges[0] }),
+                            ...(refRangeCommandId && { source }),
+                            formulaOffsets: { [diff.ruleId]: true },
                             payload: {
                                 type: UpdateRuleType.ALL,
                                 payload: { formula1: diff.rule.formula1, formula2: diff.rule.formula2, ranges: diff.oldRanges },
                             },
-                        } as IUpdateDataValidationMutationParams,
+                        },
                     });
                 } else {
                     redoMutations.push({
@@ -224,6 +228,7 @@ export function getDataValidationDiffMutations(
                         unitId,
                         subUnitId,
                         rule: diff.rule,
+                        formulaOffsets: getFormulaOffsets([diff.rule], validatorRegistryService),
                         source,
                     } as IAddDataValidationMutationParams,
                 });
@@ -233,6 +238,7 @@ export function getDataValidationDiffMutations(
                         unitId,
                         subUnitId,
                         ruleId: diff.rule.uid,
+                        refRangeCommandId,
                         source,
                     },
                 });
@@ -327,9 +333,10 @@ export const AddSheetDataValidationCommand: ICommand<IAddSheetDataValidationComm
         const diffs = matrix.diff(sheetDataValidationModel.getRules(unitId, subUnitId));
         const validator = sheetDataValidationModel.getValidator(rule.type);
 
-        const mutationParams: IAddDataValidationMutationParams = {
+        const mutationParams: IAddDataValidationMutationParams & { formulaOffsets?: Record<string, boolean> } = {
             unitId,
             subUnitId,
+            formulaOffsets: getFormulaOffsets([rule], accessor.get(DataValidatorRegistryService)),
             rule: {
                 ...rule,
                 ...validator?.normalizeFormula(rule, unitId, subUnitId),

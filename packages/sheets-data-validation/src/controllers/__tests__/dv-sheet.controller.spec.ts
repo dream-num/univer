@@ -51,6 +51,67 @@ it.each([true, false])('moves validation between sheets and restores both rules 
     expect(read()).toEqual(after);
 });
 
+it.each(['checkbox', 'bounds', 'options', 'ranges'])('replays a cross-sheet move separately from a later %s edit', async (edit) => {
+    const { active, other, api, workbook, commandService } = bed;
+    const from = active.getRange('A1:A3');
+    from.setValues([[10], [15], [20]]);
+    from.setDataValidation(api.newDataValidation().requireNumberBetween(10, 20).build());
+    const target = other.getRange('C3:C5');
+    expect(await commandService.executeCommand(MoveRangeCommand.id, {
+        fromUnitId: workbook.getId(),
+        fromSubUnitId: active.getSheetId(),
+        fromRange: from.getRange(),
+        toUnitId: workbook.getId(),
+        toSubUnitId: other.getSheetId(),
+        toRange: target.getRange(),
+    })).toBe(true);
+    workbook.setActiveSheet(other);
+    const cell = other.getRange('C3');
+    const read = async () => {
+        const rule = cell.getDataValidation()!;
+        return {
+            type: rule.getCriteriaType(),
+            criteria: rule.getCriteriaValues(),
+            prompt: rule.rule.prompt,
+            ranges: rule.rule.ranges,
+            values: target.getValues(),
+            status: await cell.getValidatorStatus(),
+        };
+    };
+    const moved = await read();
+    expect(moved).toMatchObject({
+        type: DataValidationType.DECIMAL,
+        criteria: [DataValidationOperator.BETWEEN, '10', '20'],
+        values: [[10], [15], [20]],
+        status: [[DataValidationStatus.VALID]],
+    });
+    const applied = cell.getDataValidation()!;
+    switch (edit) {
+        case 'checkbox':
+            applied.setCriteria(DataValidationType.CHECKBOX, [DataValidationOperator.EQUAL, '1', '0']);
+            break;
+        case 'bounds':
+            applied.setCriteria(DataValidationType.DECIMAL, [DataValidationOperator.BETWEEN, '30', '40']);
+            break;
+        case 'options':
+            applied.setOptions({ prompt: 'Enter a number' });
+            break;
+        case 'ranges':
+            applied.setRanges([other.getRange('C3:C4')]);
+            break;
+    }
+    const changed = await read();
+    expect(changed).not.toEqual(moved);
+    workbook.undo();
+    workbook.undo();
+    expect(cell.getDataValidation()).toBeFalsy();
+    expect(active.getRange('A1').getDataValidation()?.getCriteriaType()).toBe(DataValidationType.DECIMAL);
+    workbook.redo();
+    expect(await read()).toEqual(moved);
+    workbook.redo();
+    expect(await read()).toEqual(changed);
+});
+
 it('splits and rebases several formula rules during a partial cross-sheet move', async () => {
     const { active, other, api, workbook, commandService, unitId } = bed;
     const from = active.getRange('A2:C3');

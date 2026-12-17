@@ -27,6 +27,7 @@ import type { BaseValueObject } from '../value-object/base-value-object';
 import { AstNodePromiseType } from '../../basics/common';
 import { ErrorType } from '../../basics/error-type';
 import { operatorToken } from '../../basics/token';
+import { Choose } from '../../functions/lookup/choose';
 import { IFormulaCurrentConfigService } from '../../services/current-data.service';
 import { IFormulaRuntimeService } from '../../services/runtime.service';
 import { FunctionNode } from '../ast-node/function-node';
@@ -38,7 +39,7 @@ import { BooleanValueObject, NullValueObject } from '../value-object/primitive-o
 
 type InterpreterRuntimeService = Pick<
     IFormulaRuntimeService,
-    'currentColumn' | 'currentRow' | 'currentUnitId' | 'currentSubUnitId' | 'isStopExecution'
+    'currentColumn' | 'currentRow' | 'currentUnitId' | 'currentSubUnitId' | 'isStopExecution' | 'getCalculationCache'
 >;
 
 export class Interpreter extends Disposable {
@@ -253,7 +254,29 @@ export class Interpreter extends Disposable {
         if (token === 'IFERROR') {
             return this._executeLazyIfError(node, dateSystem, refOffsetX, refOffsetY);
         }
+        if (token === 'CHOOSE' && this._runtimeService.getCalculationCache?.()?.probingInheritedOffset &&
+            node instanceof FunctionNode && node.usesExecutor(Choose)) {
+            return this._executeCycleChoose(node, dateSystem, refOffsetX, refOffsetY);
+        }
         return false;
+    }
+
+    private _executeCycleChoose(node: FunctionNode, dateSystem: DateSystem, refOffsetX: number, refOffsetY: number): boolean {
+        // During the cycle probe an eager SUM in a discarded branch would
+        // report a read that does not contribute to the selected value.
+        const children = node.getChildren();
+        if (children.length < 2) return false;
+        this._execute(children[0], dateSystem, refOffsetX, refOffsetY);
+        const index = this._toLazyIfErrorValue(children[0].getValue());
+        if (index == null || index.isArray()) return false;
+        const number = index.convertToNumberObjectValue();
+        if (number.isError()) return false;
+        const position = Math.trunc(Number(number.getValue()));
+        const selected = children[position];
+        if (position < 1 || !selected) return false;
+        this._execute(selected, dateSystem, refOffsetX, refOffsetY);
+        node.setValue(selected.getValue() ?? ErrorValueObject.create(ErrorType.VALUE));
+        return true;
     }
 
     private async _executeLazyIfAsync(

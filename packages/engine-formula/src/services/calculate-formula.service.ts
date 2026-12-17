@@ -63,17 +63,24 @@ import type { BaseValueObject } from '../engine/value-object/base-value-object';
 import type { IFormulaDataSnapshot } from '../models/formula-data-snapshot';
 import type { IAllRuntimeData, IExecutionInProgressParams } from './runtime.service';
 import { ErrorType } from '../basics/error-type';
+import { matchToken } from '../basics/token';
 import { ENGINE_FORMULA_PLUGIN_CONFIG_KEY } from '../config/config';
 import { Lexer } from '../engine/analysis/lexer';
 import { AstTreeBuilder } from '../engine/analysis/parser';
+import { FunctionNode } from '../engine/ast-node/function-node';
+import { NodeType } from '../engine/ast-node/node-type';
 import { createAddressDependencyResolver } from '../engine/dependency-engine/helpers';
 import { IFormulaDependencyGenerator } from '../engine/dependency/formula-dependency';
 import { Interpreter } from '../engine/interpreter/interpreter';
 import { BaseReferenceObject } from '../engine/reference-object/base-reference-object';
 import { generateAstNode } from '../engine/utils/generate-ast-node';
+import { deserializeRangeWithSheet } from '../engine/utils/reference';
 import { objectValueToCellValue } from '../engine/utils/value-object';
 import { NumberValueObject } from '../engine/value-object/primitive-object';
+import { Column } from '../functions/lookup/column';
 import { FUNCTION_NAMES_LOOKUP } from '../functions/lookup/function-names';
+import { Offset } from '../functions/lookup/offset';
+import { Row } from '../functions/lookup/row';
 import { IFormulaCurrentConfigService } from './current-data.service';
 import { IFormulaExternalReferenceDataLoader } from './external-reference-data-loader.service';
 import { FormulaResultService } from './formula-result.service';
@@ -122,6 +129,29 @@ interface ICycleFormula {
     hasDynamicDeps?: boolean;
 }
 
+function isCoordinateArray(node: BaseAstNode): boolean {
+    const [root] = node.getChildren();
+    return root instanceof FunctionNode && (root.usesExecutor(Row) || root.usesExecutor(Column));
+}
+
+function hasInheritedOffsetRange(node: BaseAstNode): boolean {
+    const children = node.getChildren();
+    if (node instanceof FunctionNode && node.usesExecutor(Offset)) {
+        const [base, , , height, width] = children;
+        if (base?.nodeType !== NodeType.UNION || base.getToken() !== matchToken.COLON) {
+            return false;
+        }
+        const [start, end] = base.getChildren();
+        if (start?.nodeType !== NodeType.REFERENCE || end?.nodeType !== NodeType.REFERENCE) {
+            return false;
+        }
+        const { range } = deserializeRangeWithSheet(`${start.getToken()}:${end.getToken()}`);
+        return ((height == null || height.nodeType === NodeType.NULL) && range.startRow !== range.endRow) ||
+            ((width == null || width.nodeType === NodeType.NULL) && range.startColumn !== range.endColumn);
+    }
+    return children.some(hasInheritedOffsetRange);
+}
+
 const DYNAMIC_DEPENDENCY_RESCHEDULE_LIMIT = 8;
 
 export class CalculateFormulaService extends Disposable implements ICalculateFormulaService {
@@ -168,15 +198,27 @@ export class CalculateFormulaService extends Disposable implements ICalculateFor
         const { unitId, subUnitId, row, column, rowCount, columnCount, formula, refOffsetX, refOffsetY } = tree;
         this._runtimeService.setCurrent(row, column, rowCount, columnCount, subUnitId, unitId);
         const node = generateAstNode(unitId, formula, this._lexer, this._astTreeBuilder, this._currentConfigService, subUnitId, column, row);
+        const cache = this._runtimeService.getCalculationCache?.();
         const restoreRefInfo = this._runtimeService.setFunctionRefInfoOverride(1, 1);
         try {
             if (this._interpreter.checkAsyncNode(node)) return;
+            if (/\bOFFSET\s*\(/i.test(formula)) {
+                // A full span is needed for edits, but INDEX, @ and selectors may
+                // leave some cells unread. Keep explicit sizes on their existing path.
+                const inherited = hasInheritedOffsetRange(node);
+                if (!inherited && !/\bMATCH\s*\(/i.test(formula)) return;
+                if (cache) cache.probingInheritedOffset = inherited;
+            }
             const value = this._interpreter.execute({ node, refOffsetX, refOffsetY });
             let scalar = value as BaseValueObject;
             if (value.isReferenceObject() || scalar.isArray()) {
                 const range = value as BaseReferenceObject | ArrayValueObject;
                 const { startRow, endRow, startColumn, endColumn } = range.getRangePosition();
-                if (startRow !== endRow || startColumn !== endColumn) return;
+                if (startRow !== endRow || startColumn !== endColumn) {
+                    // ROW/COLUMN produce coordinates without reading cell values.
+                    // Probe the anchor only. Normal evaluation still spills the array.
+                    if (!cache?.probingInheritedOffset || !isCoordinateArray(node)) return;
+                }
                 scalar = range.getFirstCell();
             }
             if (scalar.isNull()) scalar = NumberValueObject.create(0);
@@ -184,6 +226,7 @@ export class CalculateFormulaService extends Disposable implements ICalculateFor
                 return objectValueToCellValue(scalar);
             }
         } finally {
+            if (cache) cache.probingInheritedOffset = false;
             restoreRefInfo();
             node.resetCalculationState();
         }
@@ -206,7 +249,7 @@ export class CalculateFormulaService extends Disposable implements ICalculateFor
             // actual reads when the selector changes, even if the old edge is dynamic.
             const hasOffset = /\bOFFSET\s*\(/i.test(tree.formula);
             const selectsRow = hasOffset && /\bMATCH\s*\(/i.test(tree.formula);
-            if ((tree.hasDynamicDeps || hasOffset) && !selectsRow) {
+            if (!selectsRow && (tree.hasDynamicDeps || (hasOffset && !tree.formula.includes(':')))) {
                 return false;
             }
         }

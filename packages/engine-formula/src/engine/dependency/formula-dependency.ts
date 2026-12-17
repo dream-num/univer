@@ -62,6 +62,7 @@ import { prefixToken, suffixToken } from '../../basics/token';
 import { isExcelDatabaseFunction } from '../../functions/database/database-criteria';
 import { FUNCTION_NAMES_LOOKUP } from '../../functions/lookup/function-names';
 import { Match } from '../../functions/lookup/match';
+import { Row } from '../../functions/lookup/row';
 import { IFormulaCurrentConfigService } from '../../services/current-data.service';
 import { IDependencyManagerService } from '../../services/dependency-manager.service';
 import { IFeatureCalculationManagerService } from '../../services/feature-calculation-manager.service';
@@ -137,6 +138,8 @@ const TRIM_REFERENCE = /\b(?:TRIMRANGE|_TRO_LEADING|_TRO_TRAILING|_TRO_ALL)\s*\(
 // the quoted name, bare name and first column. Groups 4–6 describe cells;
 // group 7 is the end column of a whole-column reference.
 const STATIC_REFERENCE_TOKEN = /(?:(?:'((?:[^']|'')+)'|([A-Za-z0-9_][A-Za-z0-9_. ]*))!)?\$?([A-Z]{1,3})(?:\$?([1-9]\d{0,6})(?::\$?([A-Z]{1,3})\$?([1-9]\d{0,6}))?|:\$?([A-Z]{1,3})(?![A-Za-z0-9_.]))/gi;
+
+const DIGIT_LEADING_SHEET_REFERENCE = /^\d[^!]*!/;
 
 const STATIC_RANGE_CONTINUATION = new RegExp(`^\\s*:\\s*${STATIC_REFERENCE_TOKEN.source}(?![A-Za-z0-9_.!]|\\s*\\()`, 'i');
 
@@ -2794,8 +2797,8 @@ export class FormulaDependencyGenerator extends Disposable implements IFormulaDe
         const rowSpan = this._tryInferOffsetRowSpan(tree, sheetNameMap, args, base);
         const colOffset = this._tryParseInteger(args[2]);
         // Missing arguments inherit each dimension independently, including a blank height before a width.
-        const height = args[3] ? this._tryInferPositiveInteger(args[3]) : base.range.endRow - base.range.startRow + 1;
-        const width = args[4] ? this._tryInferPositiveInteger(args[4]) : base.range.endColumn - base.range.startColumn + 1;
+        const height = args[3] ? this._tryInferPositiveInteger(args[3], args) : base.range.endRow - base.range.startRow + 1;
+        const width = args[4] ? this._tryInferPositiveInteger(args[4], args) : base.range.endColumn - base.range.startColumn + 1;
 
         if (
             rowSpan == null ||
@@ -2875,7 +2878,7 @@ export class FormulaDependencyGenerator extends Disposable implements IFormulaDe
         const args = this._splitTopLevelArguments(expression.slice(open + 1, close));
         // Resolve digit-leading qualifiers exactly. Recognizing the sheet name
         // must not add dependencies on unselected rows of a numeric sheet.
-        if (/^\d[^!]*!/.test(offsetArgs[0]) || /^\d[^!]*!/.test(args[1] ?? '')) {
+        if (DIGIT_LEADING_SHEET_REFERENCE.test(offsetArgs[0]) || DIGIT_LEADING_SHEET_REFERENCE.test(args[1] ?? '')) {
             return undefined;
         }
         const lookup = this._tryParseSingleStaticReference(tree, sheetNameMap, args[1] ?? '');
@@ -2889,7 +2892,7 @@ export class FormulaDependencyGenerator extends Disposable implements IFormulaDe
         return { startOffset: 0, endOffset: endRow - startRow };
     }
 
-    private _tryInferPositiveInteger(expression: string) {
+    private _tryInferPositiveInteger(expression: string, offsetArgs: string[]) {
         const numeric = this._tryParseInteger(expression);
         if (numeric != null) {
             return numeric;
@@ -2898,6 +2901,12 @@ export class FormulaDependencyGenerator extends Disposable implements IFormulaDe
         // Only infer a bound when the entire expression is a monotone function of ROW.
         const match = /^ROW\s*\(\s*\$?([1-9]\d*)\s*:\s*\$?([1-9]\d*)\s*\)(?:\s*([+*])\s*(\d+))?$/i.exec(expression);
         if (!match) {
+            return undefined;
+        }
+        // Numeric sheet names and blank dimensions now use this scanner.
+        // A replacement ROW need not return the coordinates in its argument.
+        const needsExecutorCheck = DIGIT_LEADING_SHEET_REFERENCE.test(offsetArgs[0]) || offsetArgs[3] === '' || offsetArgs[4] === '';
+        if (needsExecutorCheck && this._functionService.getExecutor(FUNCTION_NAMES_LOOKUP.ROW)?.constructor !== Row) {
             return undefined;
         }
         const last = Math.max(Number(match[1]), Number(match[2]));

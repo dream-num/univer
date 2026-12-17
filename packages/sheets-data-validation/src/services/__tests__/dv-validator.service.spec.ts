@@ -14,226 +14,252 @@
  * limitations under the License.
  */
 
-import type {
-    IDataValidationRule,
-    IRange,
-    Nullable,
-    Workbook,
-    Worksheet,
+// @vitest-environment node
+
+import {
+    DataValidationOperator,
+    DataValidationStatus,
+    DataValidationType,
+    LifecycleService,
+    LifecycleStages,
 } from '@univerjs/core';
-import type { ISheetLocation } from '@univerjs/sheets';
-import { DataValidationStatus, Injector, IUniverInstanceService, LifecycleService, LifecycleStages, ObjectMatrix } from '@univerjs/core';
-import { BehaviorSubject, defer, Subject } from 'rxjs';
+import { DataValidatorRegistryService } from '@univerjs/data-validation';
+import { SheetInterceptorService } from '@univerjs/sheets';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { createFacadeTestBed } from '../../facade/__tests__/create-test-bed';
-import { SheetDataValidationModel } from '../../models/sheet-data-validation-model';
+import { createHeadlessDvTestBed } from '../../controllers/__tests__/create-headless-dv-test-bed';
+import { AnyValidator } from '../../validators/any-validator';
 import { DataValidationCacheService } from '../dv-cache.service';
 import { SheetsDataValidationValidatorService } from '../dv-validator.service';
 
-function createRule(uid: string, ranges: IRange[]): IDataValidationRule {
-    return { uid, ranges } as IDataValidationRule;
-}
-
-function createService() {
-    const dirtyRanges$ = new Subject<{ unitId: string; subUnitId: string; ranges: IRange[] }>();
-    const lifecycle$ = new BehaviorSubject(LifecycleStages.Rendered);
-    let lifecycleSubscribeCount = 0;
-    const worksheet = {
-        getSheetId: () => 'sheet-1',
-        getMergedCell: vi.fn(() => null),
-        getCell: vi.fn((row: number, col: number) => ({ v: `${row},${col}` })),
-        getMaxColumns: () => 20,
-        getMaxRows: () => 20,
-    } as unknown as Worksheet;
-    const workbook = {
-        getUnitId: () => 'unit-1',
-        getActiveSheet: () => worksheet,
-        getSheetBySheetId: vi.fn((sheetId: string) => (sheetId === 'sheet-1' ? worksheet : null)),
-    } as unknown as Workbook;
-    const cache = new ObjectMatrix<Nullable<DataValidationStatus>>();
-    const rule = createRule('rule-1', [{ startRow: 0, endRow: 1, startColumn: 0, endColumn: 1 }]);
-    const model = {
-        getRuleByLocation: vi.fn(() => rule),
-        validator: vi.fn((_rule: IDataValidationRule, _pos: ISheetLocation, onComplete?: (status: DataValidationStatus, changed: boolean) => void) => {
-            onComplete?.(DataValidationStatus.INVALID, true);
-            return DataValidationStatus.INVALID;
-        }),
-        getRules: vi.fn(() => [rule]),
-        getSubUnitIds: vi.fn(() => ['sheet-1']),
-        getRuleObjectMatrix: vi.fn(() => ({
-            getValue: vi.fn((row: number, col: number) => (row === 0 && col === 0 ? 'rule-1' : undefined)),
-        })),
-        getRuleById: vi.fn((_, __, id: string) => (id === 'rule-1' ? rule : undefined)),
-    } as unknown as SheetDataValidationModel;
-    const cacheService = {
-        dirtyRanges$,
-        getValue: vi.fn(() => DataValidationStatus.INVALID),
-        ensureCache: vi.fn(() => cache),
-    } as unknown as DataValidationCacheService;
-    const univerInstanceService = {
-        getUnit: vi.fn((unitId: string) => (unitId === 'unit-1' ? workbook : null)),
-        getCurrentUnitOfType: vi.fn(() => workbook),
-    } as unknown as IUniverInstanceService;
-    const lifecycleService = {
-        lifecycle$: defer(() => {
-            lifecycleSubscribeCount++;
-            return lifecycle$;
-        }),
-        stage: LifecycleStages.Rendered,
-    } as unknown as LifecycleService;
-
-    const injector = new Injector([
-        [SheetsDataValidationValidatorService],
-        [IUniverInstanceService, { useValue: univerInstanceService }],
-        [SheetDataValidationModel, { useValue: model }],
-        [DataValidationCacheService, { useValue: cacheService }],
-        [LifecycleService, { useValue: lifecycleService }],
-    ]);
-    return {
-        dirtyRanges$,
-        lifecycle$,
-        worksheet,
-        workbook,
-        cache,
-        model,
-        cacheService,
-        univerInstanceService,
-        lifecycleService,
-        getLifecycleSubscribeCount: () => lifecycleSubscribeCount,
-        injector,
-    };
-}
-
 describe('SheetsDataValidationValidatorService', () => {
-    it('does not pollute prototypes when buffering dirty ranges for an unknown unit', () => {
-        const { univer, injector } = createFacadeTestBed();
-        const marker = '__validation_pollution__';
-        try {
-            injector.get(SheetsDataValidationValidatorService);
-            injector.get(DataValidationCacheService).markRangeDirty('__proto__', marker, []);
-            injector.get(LifecycleService).stage = LifecycleStages.Rendered;
-            expect(Object.getOwnPropertyDescriptor(Object.prototype, marker)).toBeUndefined();
-        } finally {
-            Reflect.deleteProperty(Object.prototype, marker);
-            univer.dispose();
-        }
-    });
-
+    let bed: ReturnType<typeof createHeadlessDvTestBed>;
     beforeEach(() => {
-        vi.useFakeTimers();
-        vi.stubGlobal('requestIdleCallback', vi.fn((callback: IdleRequestCallback) => setTimeout(() => {
-            callback({ didTimeout: false, timeRemaining: () => 1 } as IdleDeadline);
-        }, 50)));
-        vi.stubGlobal('cancelIdleCallback', clearTimeout);
+        bed = createHeadlessDvTestBed();
     });
 
     afterEach(() => {
+        bed.univer.dispose();
         vi.useRealTimers();
         vi.unstubAllGlobals();
     });
 
-    it('does not recursively reopen dirty range buffer when created after render', () => {
-        const { injector, getLifecycleSubscribeCount } = createService();
-        const service = injector.get(SheetsDataValidationValidatorService);
-
-        expect(getLifecycleSubscribeCount()).toBe(1);
-
-        service.dispose();
+    it('ignores dirty ranges for an unknown unit without polluting prototypes', async () => {
+        vi.useFakeTimers();
+        const marker = '__validation_pollution__';
+        try {
+            bed.injector.get(DataValidationCacheService).markRangeDirty('__proto__', marker, []);
+            await vi.advanceTimersByTimeAsync(30);
+            expect(Object.getOwnPropertyDescriptor(Object.prototype, marker)).toBeUndefined();
+        } finally {
+            Reflect.deleteProperty(Object.prototype, marker);
+        }
     });
 
-    it('validates single cells, merged cells, ranges, worksheets, and workbooks', async () => {
-        const { injector, worksheet, model, cacheService } = createService();
-        const service = injector.get(SheetsDataValidationValidatorService);
-
-        await expect(service.validatorCell('missing', 'sheet-1', 0, 0)).rejects.toThrow('cannot find current workbook');
-        await expect(service.validatorCell('unit-1', 'missing', 0, 0)).rejects.toThrow('cannot find current worksheet');
-
-        worksheet.getMergedCell = vi.fn(() => ({ startRow: 0, startColumn: 0, endRow: 1, endColumn: 1 }));
-        expect(await service.validatorCell('unit-1', 'sheet-1', 1, 1)).toBe(DataValidationStatus.INVALID);
-        expect(model.getRuleByLocation).toHaveBeenCalledWith('unit-1', 'sheet-1', 0, 0);
-
-        model.validator = vi.fn((_rule: IDataValidationRule, _pos: ISheetLocation, onComplete?: (status: DataValidationStatus, changed: boolean) => void) => {
-            onComplete?.(DataValidationStatus.VALIDATING, true);
-            return DataValidationStatus.VALIDATING;
-        });
-        const rangeStatuses = await service.validatorRanges('unit-1', 'sheet-1', [{ startRow: 0, endRow: 0, startColumn: 0, endColumn: 0 }]);
-        expect(rangeStatuses).toEqual([[DataValidationStatus.INVALID]]);
-
-        expect(await service.validatorRanges('unit-1', 'sheet-1', [])).toEqual([]);
-        expect(await service.validatorWorksheet('unit-1', 'sheet-1')).toBe(cacheService.ensureCache('unit-1', 'sheet-1'));
-        expect(await service.validatorWorkbook('unit-1')).toEqual({
-            'sheet-1': cacheService.ensureCache('unit-1', 'sheet-1'),
-        });
+    it.each([LifecycleStages.Ready, LifecycleStages.Rendered])('automatically validates edits at stage %s', async (stage) => {
+        const { api, active, injector } = bed;
+        vi.useFakeTimers();
+        if (stage === LifecycleStages.Rendered) {
+            injector.get(LifecycleService).stage = stage;
+        }
+        const cell = active.getRange('A1');
+        const statuses: DataValidationStatus[] = [];
+        api.addEvent(api.Event.SheetDataValidatorStatusChanged, ({ status }) => statuses.push(status));
+        cell.setValue(4).setDataValidation(api.newDataValidation().requireNumberGreaterThan(0).build());
+        await vi.advanceTimersByTimeAsync(40);
+        cell.setValue(-1);
+        await vi.advanceTimersByTimeAsync(40);
+        cell.setValue(2);
+        await vi.advanceTimersByTimeAsync(40);
+        expect(statuses).toEqual([DataValidationStatus.VALID, DataValidationStatus.INVALID, DataValidationStatus.VALID]);
     });
 
-    it('returns matched data validations and reacts to dirty ranges after render', async () => {
-        const { injector, dirtyRanges$, lifecycle$, model } = createService();
+    it('shares the final result across concurrent status and error reads', async () => {
+        const { active, api } = bed;
+        const cell = active.getRange('A1');
+        cell.setValue(4).setDataValidation(api.newDataValidation().requireNumberGreaterThan(0).build());
+        const result = await Promise.all([cell.getValidatorStatus(), cell.getDataValidationErrorAsync()]);
+        expect(result).toEqual([[[DataValidationStatus.VALID]], []]);
+        cell.setValue(-2);
+        const invalid = [[DataValidationStatus.INVALID]];
+        expect(await Promise.all([cell.getValidatorStatus(), cell.getValidatorStatus()])).toEqual([invalid, invalid]);
+    });
+
+    it.each([new DOMException('aborted', 'AbortError'), new Error('unavailable')])('retries unchanged cells after $name and settles all readers', async (error) => {
+        class RetryValidator extends AnyValidator {
+            override id = DataValidationType.TIME;
+            private _first = true;
+
+            override async validator() {
+                if (this._first) {
+                    this._first = false;
+                    throw error;
+                }
+                return true;
+            }
+        }
+        const { active, api, injector } = bed;
+        injector.add([RetryValidator]);
+        const registration = injector.get(DataValidatorRegistryService).register(injector.get(RetryValidator));
+        try {
+            const cell = active.getRange('A1');
+            cell.setValue(1).setDataValidation(api.newDataValidation().requireNumberEqualTo(1).setAllowInvalid(false).build());
+            cell.getDataValidation()!.setCriteria(DataValidationType.TIME, [DataValidationOperator.EQUAL, '', '']);
+            const statuses: DataValidationStatus[] = [];
+            api.addEvent(api.Event.SheetDataValidatorStatusChanged, ({ status }) => statuses.push(status));
+            const interceptor = injector.get(SheetInterceptorService);
+            const write = interceptor.onValidateCell(bed.workbook.getWorkbook(), active.getSheet(), 0, 0);
+            const { dataValidationModel, unitId, subUnitId } = bed;
+            const rule = dataValidationModel.getRuleByLocation(unitId, subUnitId, 0, 0)!;
+            const legacy = vi.fn();
+            dataValidationModel.validator(rule, {
+                unitId,
+                subUnitId,
+                row: 0,
+                col: 0,
+                workbook: bed.workbook.getWorkbook(),
+                worksheet: active.getSheet(),
+            }, legacy);
+            const results = await Promise.allSettled([cell.getValidatorStatus(), cell.getValidatorStatus()]);
+            expect(await write).toBe(false);
+            expect(legacy.mock.calls).toEqual([[DataValidationStatus.INVALID, false]]);
+            for (const result of results) {
+                expect(result.status === 'rejected' && result.reason).toBe(error);
+            }
+            expect(await cell.getValidatorStatus()).toEqual([[DataValidationStatus.VALID]]);
+            expect(await interceptor.onValidateCell(bed.workbook.getWorkbook(), active.getSheet(), 0, 0)).toBe(true);
+            expect(statuses).not.toContain(DataValidationStatus.INVALID);
+        } finally {
+            registration.dispose();
+        }
+    });
+
+    it('does not publish a stale result after editing or removing a rule during validation', async () => {
+        const { active, api } = bed;
+        const cell = active.getRange('B1');
+        cell.setValue(-1).setDataValidation(api.newDataValidation().requireNumberGreaterThan(0).build());
+        const statuses: DataValidationStatus[] = [];
+        api.addEvent(api.Event.SheetDataValidatorStatusChanged, ({ status }) => statuses.push(status));
+        const first = cell.getValidatorStatus();
+        cell.setValue(1);
+        const valid = [[DataValidationStatus.VALID]];
+        expect(await Promise.all([first, cell.getValidatorStatus()])).toEqual([valid, valid]);
+        cell.setValue(-1);
+        const pending = cell.getDataValidationErrorAsync();
+        cell.setDataValidation(null);
+        expect(await pending).toEqual([]);
+        expect(statuses).toEqual([DataValidationStatus.VALID]);
+    });
+
+    it.each([false, true])('checks the final STOP rule when replacing a rule during an edit (partial %s)', async (partial) => {
+        const { active, api, injector, workbook } = bed;
+        const cell = active.getRange('A1');
+        const list = (other: string) => api.newDataValidation().requireValueInList(['Yes', other]).setAllowInvalid(false).build();
+        active.getRange(partial ? 'A1:A2' : 'A1').setDataValidation(list('No'));
+        cell.setValue('Other');
+        const validation = injector.get(SheetInterceptorService).onValidateCell(workbook.getWorkbook(), active.getSheet(), 0, 0);
+        // Let the write interceptor start validation before the remove/add mutations of the replacement.
+        await Promise.resolve();
+        const status = cell.getValidatorStatus();
+        const errors = cell.getDataValidationErrorAsync();
+        const replacement = list('OK');
+        cell.setDataValidation(replacement);
+        expect(await validation).toBe(false);
+        expect(await status).toEqual([[DataValidationStatus.INVALID]]);
+        expect(await errors).toMatchObject([{ ruleId: replacement.rule.uid, inputValue: 'Other' }]);
+    });
+
+    it('accepts an edit when the replacement STOP rule allows its value', async () => {
+        const { active, api, injector, workbook } = bed;
+        const cell = active.getRange('A1');
+        cell.setValue(1).setDataValidation(api.newDataValidation().requireNumberGreaterThan(5).setAllowInvalid(false).build());
+        expect(await cell.getValidatorStatus()).toEqual([[DataValidationStatus.INVALID]]);
+        const validation = injector.get(SheetInterceptorService).onValidateCell(workbook.getWorkbook(), active.getSheet(), 0, 0);
+        await Promise.resolve();
+        const status = cell.getValidatorStatus();
+        const errors = cell.getDataValidationErrorAsync();
+        cell.setDataValidation(api.newDataValidation().requireNumberGreaterThan(0).setAllowInvalid(false).build());
+        expect(await validation).toBe(true);
+        expect(await status).toEqual([[DataValidationStatus.VALID]]);
+        expect(await errors).toEqual([]);
+    });
+
+    it('uses updated criteria when the previous validation has not completed', async () => {
+        const { active, api } = bed;
+        const cell = active.getRange('A1');
+        cell.setValue(1).setDataValidation(api.newDataValidation().requireNumberGreaterThan(0).build());
+        const reading = cell.getValidatorStatus();
+        cell.getDataValidation()!.setCriteria(DataValidationType.DECIMAL, [DataValidationOperator.GREATER_THAN, '2', '']);
+        expect(await reading).toEqual([[DataValidationStatus.INVALID]]);
+    });
+
+    it('validates merged cells, ranges, worksheets and workbooks with the same rule', async () => {
+        const { active, api, injector, unitId, subUnitId } = bed;
         const service = injector.get(SheetsDataValidationValidatorService);
-        const validatorRangesSpy = vi.spyOn(service, 'validatorRanges').mockResolvedValue([]);
+        await expect(service.validatorCell('missing', subUnitId, 0, 0)).rejects.toThrow('cannot find current workbook');
+        await expect(service.validatorCell(unitId, 'missing', 0, 0)).rejects.toThrow('cannot find current worksheet');
+        active.getRange('A1:B2').merge();
+        active.getRange('A1').setValue(-1);
+        active.getRange('A1:B2').setDataValidation(api.newDataValidation().requireNumberGreaterThan(0).build());
+        expect(await service.validatorCell(unitId, subUnitId, 1, 1)).toBe(DataValidationStatus.INVALID);
+        expect(await active.getRange('A1:B2').getValidatorStatus()).toEqual([new Array(4).fill(DataValidationStatus.INVALID)]);
+        expect(await service.validatorRanges(unitId, subUnitId, [])).toEqual([]);
+        expect((await service.validatorWorksheet(unitId, subUnitId)).getValue(0, 0)).toBe(DataValidationStatus.INVALID);
+        expect((await service.validatorWorkbook(unitId))[subUnitId].getValue(0, 0)).toBe(DataValidationStatus.INVALID);
+    });
 
-        expect(service.getDataValidations('unit-1', 'sheet-1', [{ startRow: 0, endRow: 1, startColumn: 0, endColumn: 1 }])).toEqual([
-            createRule('rule-1', [{ startRow: 0, endRow: 1, startColumn: 0, endColumn: 1 }]),
-        ]);
-        expect(service.getDataValidation('unit-1', 'sheet-1', [{ startRow: 0, endRow: 1, startColumn: 0, endColumn: 1 }])?.uid).toBe('rule-1');
+    it('excludes a deleted sheet from workbook validation and includes it again on undo', async () => {
+        const { active, other, api, workbook } = bed;
+        const affected = other.getSheetId();
+        const remaining = active.getSheetId();
+        active.getRange('A1').setValue(-1).setDataValidation(api.newDataValidation().requireNumberGreaterThan(0).build());
+        other.getRange('B2').setValue(-2).setDataValidation(api.newDataValidation().requireNumberGreaterThan(0).build());
 
-        dirtyRanges$.next({
-            unitId: 'unit-1',
-            subUnitId: 'sheet-1',
-            ranges: [{ startRow: 0, endRow: 0, startColumn: 0, endColumn: 0 }],
-        });
-        lifecycle$.next(LifecycleStages.Rendered);
-        await vi.runAllTimersAsync();
+        const pending = workbook.getValidatorStatus();
+        expect(workbook.deleteSheet(other)).toBe(true);
+        expect(Object.keys(await pending)).toEqual([remaining]);
+        const after = await workbook.getValidatorStatus();
+        expect(Object.keys(after)).toEqual([remaining]);
+        expect(after[remaining].getValue(0, 0)).toBe(DataValidationStatus.INVALID);
+        expect(await workbook.getAllDataValidationErrorAsync()).toMatchObject([{ inputValue: -1 }]);
 
-        expect(validatorRangesSpy).toHaveBeenCalledWith('unit-1', 'sheet-1', [{ startRow: 0, endRow: 0, startColumn: 0, endColumn: 0 }]);
-
-        model.getRuleById = vi.fn(() => undefined);
-        expect(service.getDataValidations('unit-1', 'sheet-1', [{ startRow: 0, endRow: 0, startColumn: 0, endColumn: 0 }])).toEqual([]);
-
-        service.dispose();
+        workbook.undo();
+        const restored = await workbook.getValidatorStatus();
+        expect(restored[affected].getValue(1, 1)).toBe(DataValidationStatus.INVALID);
+        workbook.redo();
+        expect(Object.keys(await workbook.getValidatorStatus())).toEqual([remaining]);
     });
 
     it('limits validation and rule lookup to the worksheet bounds', async () => {
-        const { injector, model } = createService();
+        const { active, api, injector, unitId, subUnitId } = bed;
         const service = injector.get(SheetsDataValidationValidatorService);
-        const oversizedRange = { startRow: 0, endRow: 1048575, startColumn: 0, endColumn: 16383 };
-        const getValue = vi.fn(() => undefined);
-        model.getRules = vi.fn(() => [createRule('rule-1', [oversizedRange])]);
-        model.getRuleObjectMatrix = vi.fn(() => ({ getValue }) as never);
-
-        await service.validatorRanges('unit-1', 'sheet-1', [oversizedRange]);
-        expect(model.validator).toHaveBeenCalledTimes(400);
-
-        model.validator = vi.fn((_rule: IDataValidationRule, _pos: ISheetLocation, onComplete?: (status: DataValidationStatus, changed: boolean) => void) => {
-            onComplete?.(DataValidationStatus.INVALID, true);
-            return DataValidationStatus.INVALID;
-        });
-        await service.validatorWorksheet('unit-1', 'sheet-1');
-        expect(model.validator).toHaveBeenCalledTimes(400);
-
-        service.getDataValidations('unit-1', 'sheet-1', [oversizedRange]);
-        expect(getValue).toHaveBeenCalledTimes(400);
-
-        await expect(service.validatorRanges('unit-1', 'sheet-1', [{ startRow: 20, endRow: 30, startColumn: 20, endColumn: 30 }])).resolves.toEqual([]);
-        service.dispose();
+        const oversized = [{ startRow: 0, endRow: 1048575, startColumn: 0, endColumn: 16383 }];
+        active.getRange('A1:J20').setDataValidation(api.newDataValidation().requireNumberGreaterThan(0).build());
+        active.getRange('J20').setValue(-1);
+        const [statuses] = await service.validatorRanges(unitId, subUnitId, oversized);
+        expect(statuses).toHaveLength(200);
+        expect(statuses[199]).toBe(DataValidationStatus.INVALID);
+        expect(service.getDataValidations(unitId, subUnitId, oversized)).toHaveLength(1);
+        expect((await service.validatorWorksheet(unitId, subUnitId)).getValue(19, 9)).toBe(DataValidationStatus.INVALID);
+        const outside = [{ ...oversized[0], startRow: 20 }];
+        expect(await service.validatorRanges(unitId, subUnitId, outside)).toEqual([]);
+        expect(service.getDataValidation(unitId, subUnitId, outside)).toBeUndefined();
     });
 
-    it('cancels queued validation before the workbook is disposed', async () => {
-        const { injector, dirtyRanges$, univerInstanceService, model } = createService();
-        const service = injector.get(SheetsDataValidationValidatorService);
-        vi.mocked(univerInstanceService.getCurrentUnitOfType).mockReturnValue(null);
-        dirtyRanges$.next({
-            unitId: 'unit-1',
-            subUnitId: 'sheet-1',
-            ranges: [{ startRow: 0, endRow: 0, startColumn: 0, endColumn: 0 }],
-        });
-        await vi.advanceTimersByTimeAsync(20);
-        expect(requestIdleCallback).toHaveBeenCalledOnce();
-
-        service.dispose();
-        vi.mocked(univerInstanceService.getUnit).mockClear().mockReturnValue(null);
-        await vi.runAllTimersAsync();
-
-        expect(univerInstanceService.getUnit).not.toHaveBeenCalled();
-        expect(model.validator).not.toHaveBeenCalled();
+    it('ignores idle validation for a disposed workbook when its ID is reused', async () => {
+        vi.useFakeTimers();
+        vi.stubGlobal('requestIdleCallback', (callback: IdleRequestCallback) => setTimeout(callback, 50));
+        vi.stubGlobal('cancelIdleCallback', clearTimeout);
+        const { other, api, unitId, workbook } = bed;
+        other.getRange('A1').setValue(-1).setDataValidation(api.newDataValidation().requireNumberGreaterThan(0).build());
+        const events: DataValidationStatus[] = [];
+        api.addEvent(api.Event.SheetDataValidatorStatusChanged, ({ status }) => events.push(status));
+        await vi.advanceTimersByTimeAsync(25);
+        const data = workbook.save();
+        api.disposeUnit(unitId);
+        api.createWorkbook(data);
+        await vi.advanceTimersByTimeAsync(50);
+        expect(events).toEqual([]);
+        await vi.advanceTimersByTimeAsync(25);
+        expect(events).toEqual([DataValidationStatus.INVALID]);
     });
 });

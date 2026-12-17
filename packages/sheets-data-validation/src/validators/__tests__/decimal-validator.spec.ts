@@ -78,6 +78,22 @@ describe('DecimalValidator', () => {
         })).toBe('Value must be between ="{1} $&" and 85');
     });
 
+    it('shows the same locked axes as the thresholds evaluated for the current cell', () => {
+        const localeService = testBed.get(LocaleService);
+        localeService.load({ [LocaleType.EN_US]: enUS });
+        localeService.setLocale(LocaleType.EN_US);
+        localeService.setDirection('ltr');
+        const validator = testBed.get(DataValidatorRegistryService).getValidatorItem(DataValidationType.DECIMAL)!;
+        const rule = {
+            ...BETWEEN_0_AND_100,
+            ranges: [{ startRow: 0, endRow: 3, startColumn: 0, endColumn: 2 }],
+            formula1: '=$F$1',
+            formula2: '=$G1+H$2+A1',
+        };
+        expect(validator.getRuleFinalError(rule, { unitId: 'test', subUnitId: 'sheet1', row: 3, col: 2 }))
+            .toBe('Value must be between =$F$1 and =$G4+J$2+C4');
+    });
+
     it('rejects text that is not a decimal number', async () => {
         const validator = testBed.get(DataValidatorRegistryService).getValidatorItem(DataValidationType.DECIMAL) as DecimalValidator;
         expect(await validator.validator(cellWith(' '), BETWEEN_0_AND_100)).toBe(false);

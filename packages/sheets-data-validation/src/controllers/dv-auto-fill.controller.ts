@@ -18,9 +18,9 @@ import type { IRange } from '@univerjs/core';
 import type { IAutoFillLocation, ISheetAutoFillHook } from '@univerjs/sheets';
 import { DataValidationType, Disposable, getIntersectRange, Inject, Injector, Rectangle } from '@univerjs/core';
 import { AUTO_FILL_APPLY_TYPE, AutoFillTools, IAutoFillService, virtualizeDiscreteRanges } from '@univerjs/sheets';
-import { DATA_VALIDATION_PLUGIN_NAME, getDataValidationDiffMutations, SheetDataValidationModel } from '@univerjs/sheets-data-validation';
-
-// TODO: adjust imports
+import { getDataValidationDiffMutations } from '../commands/commands/data-validation.command';
+import { DATA_VALIDATION_PLUGIN_NAME } from '../common/const';
+import { SheetDataValidationModel } from '../models/sheet-data-validation-model';
 
 export class DataValidationAutoFillController extends Disposable {
     constructor(

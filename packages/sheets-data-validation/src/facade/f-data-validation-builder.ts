@@ -255,6 +255,7 @@ export class FDataValidationBuilder {
      */
     requireCheckbox(checkedValue?: string, uncheckedValue?: string): FDataValidationBuilder {
         this._rule.type = DataValidationType.CHECKBOX;
+        this._rule.operator = undefined;
         this._rule.formula1 = checkedValue;
         this._rule.formula2 = uncheckedValue;
 
@@ -564,6 +565,7 @@ export class FDataValidationBuilder {
      */
     requireFormulaSatisfied(formula: string): FDataValidationBuilder {
         this._rule.type = DataValidationType.CUSTOM;
+        this._rule.operator = undefined;
         this._rule.formula1 = formula;
         this._rule.formula2 = undefined;
         return this;
@@ -857,6 +859,7 @@ export class FDataValidationBuilder {
      */
     requireValueInList(values: string[], multiple?: boolean, showDropdown?: boolean): FDataValidationBuilder {
         this._rule.type = multiple ? DataValidationType.LIST_MULTIPLE : DataValidationType.LIST;
+        this._rule.operator = undefined;
         this._rule.formula1 = serializeListOptions(values);
         this._rule.formula2 = undefined;
         this._rule.showDropDown = showDropdown ?? true;
@@ -899,6 +902,7 @@ export class FDataValidationBuilder {
      */
     requireValueInRange(range: FRange, multiple?: boolean, showDropdown?: boolean): FDataValidationBuilder {
         this._rule.type = multiple ? DataValidationType.LIST_MULTIPLE : DataValidationType.LIST;
+        this._rule.operator = undefined;
         this._rule.formula1 = `=${serializeRangeWithSheet(range.getSheetName(), range.getRange())}`;
         listSourceUnits.set(this._rule, range.getUnitId());
         this._rule.formula2 = undefined;

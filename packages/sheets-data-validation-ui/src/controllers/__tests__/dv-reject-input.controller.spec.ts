@@ -14,83 +14,69 @@
  * limitations under the License.
  */
 
-import type { LocaleService } from '@univerjs/core';
-import type { DataValidatorRegistryService } from '@univerjs/data-validation';
-import type { SheetInterceptorService } from '@univerjs/sheets';
-import type { SheetDataValidationModel, SheetsDataValidationValidatorService } from '@univerjs/sheets-data-validation';
-import type { IDialogService } from '@univerjs/ui';
-import { DataValidationErrorStyle, DataValidationStatus } from '@univerjs/core';
-import { VALIDATE_CELL } from '@univerjs/sheets';
-import { describe, expect, it, vi } from 'vitest';
+import type { IDialogPartMethodOptions } from '@univerjs/ui';
+import { DataValidationErrorStyle, DataValidationType, LocaleService, LocaleType } from '@univerjs/core';
+import { AddDataValidationMutation } from '@univerjs/data-validation';
+import { SheetInterceptorService, VALIDATE_CELL } from '@univerjs/sheets';
+import {
+    ContextMenuHostService,
+    DesktopDialogService,
+    IContextMenuHostService,
+    IDialogService,
+    IUIPartsService,
+    MobileDialogService,
+    UIPartsService,
+} from '@univerjs/ui';
+import { expect, it } from 'vitest';
+import { createDvUiTestBed } from '../../__tests__/create-dv-ui-test-bed';
+import enUS from '../../locale/en-US';
 import { DataValidationRejectInputController } from '../dv-reject-input.controller';
 
-interface IInterceptContext {
-    row: number;
-    col: number;
-    unitId: string;
-    subUnitId: string;
-}
-
-describe('DataValidationRejectInputController', () => {
-    it('intercepts invalid STOP rules and opens a reject dialog, while allowing valid cases through', async () => {
-        let interceptedHandler:
-            | ((lastResult: Promise<boolean>, context: IInterceptContext, next: (value: Promise<boolean>) => Promise<boolean>) => Promise<boolean>)
-            | undefined;
-        const open = vi.fn();
-        const close = vi.fn();
-        const getRuleById = vi.fn(() => ({ type: 'list', errorStyle: DataValidationErrorStyle.STOP, showErrorMessage: true }));
-        const model = {
-            getRuleIdByLocation: vi.fn(() => 'rule-1'),
-            getRuleById,
-        };
-        const validator = { getRuleFinalError: vi.fn(() => 'Invalid value') };
-        const controller = new DataValidationRejectInputController(
-            {
-                writeCellInterceptor: {
-                    intercept: vi.fn((name, config) => {
-                        expect(name).toBe(VALIDATE_CELL);
-                        interceptedHandler = config.handler;
-                        return { dispose: vi.fn() };
-                    }),
-                },
-            } as unknown as SheetInterceptorService,
-            model as unknown as SheetDataValidationModel,
-            { getValidatorItem: vi.fn(() => validator) } as unknown as DataValidatorRegistryService,
-            { open, close } as unknown as IDialogService,
-            { t: (key: string) => key } as LocaleService,
-            {
-                validatorCell: vi.fn()
-                    .mockResolvedValueOnce(DataValidationStatus.INVALID)
-                    .mockResolvedValueOnce(DataValidationStatus.VALID),
-            } as unknown as SheetsDataValidationValidatorService
-        );
-
-        expect(controller).toBeTruthy();
-        expect(interceptedHandler).toBeDefined();
-
-        const next = (value: Promise<boolean>) => value;
-        const context: IInterceptContext = { row: 1, col: 2, unitId: 'book-1', subUnitId: 'sheet-1' };
-
-        await expect(interceptedHandler!(Promise.resolve(false), context, next)).resolves.toBe(false);
-        expect(open).not.toHaveBeenCalled();
-
-        await expect(interceptedHandler!(Promise.resolve(true), context, next)).resolves.toBe(false);
-        expect(open).toHaveBeenCalledWith(expect.objectContaining({
-            id: 'reject-input-dialog',
-            children: { title: 'Invalid value' },
-        }));
-
-        await expect(interceptedHandler!(Promise.resolve(true), context, next)).resolves.toBe(true);
-
-        getRuleById.mockReturnValue({ type: 'list', errorStyle: DataValidationErrorStyle.STOP, showErrorMessage: false });
-        await expect(interceptedHandler!(Promise.resolve(true), context, next)).resolves.toBe(true);
-
-        getRuleById.mockReturnValue({ type: 'list', errorStyle: DataValidationErrorStyle.WARNING, showErrorMessage: true });
-        await expect(interceptedHandler!(Promise.resolve(true), context, next)).resolves.toBe(true);
-
-        controller.showReject('Bad input');
-        expect(open).toHaveBeenLastCalledWith(expect.objectContaining({
-            children: { title: 'Bad input' },
-        }));
-    });
+it.each([
+    { platform: 'desktop', service: DesktopDialogService },
+    { platform: 'mobile', service: MobileDialogService },
+])('shows a single dismissible error only for a rejected STOP edit on $platform', async ({ service }) => {
+    const { univer, injector, workbook, commandService, unitId, subUnitId } = createDvUiTestBed();
+    try {
+        injector.add([IUIPartsService, { useClass: UIPartsService }]);
+        injector.add([IContextMenuHostService, { useClass: ContextMenuHostService }]);
+        injector.add([IDialogService, { useClass: service }]);
+        injector.get(LocaleService).load({ [LocaleType.EN_US]: enUS });
+        injector.get(LocaleService).setDirection('ltr');
+        injector.add([DataValidationRejectInputController]);
+        const controller = injector.get(DataValidationRejectInputController);
+        const dialogs: IDialogPartMethodOptions[][] = [];
+        controller.disposeWithMe(injector.get(IDialogService).getDialogs$().subscribe((options) => dialogs.push(options)));
+        const interceptor = injector.get(SheetInterceptorService);
+        const sheet = workbook.getActiveSheet();
+        const validate = (row: number) => interceptor.onValidateCell(workbook, sheet, row, 0);
+        commandService.syncExecuteCommand(AddDataValidationMutation.id, {
+            unitId,
+            subUnitId,
+            rule: {
+                uid: 'required',
+                type: DataValidationType.LIST,
+                formula1: 'Yes,No',
+                errorStyle: DataValidationErrorStyle.STOP,
+                showErrorMessage: true,
+                allowBlank: false,
+                error: 'Choose Yes or No',
+                ranges: [{ startRow: 0, endRow: 0, startColumn: 0, endColumn: 0 }],
+            },
+        });
+        const block = interceptor.writeCellInterceptor.intercept(VALIDATE_CELL, {
+            priority: 100,
+            handler: (_value, _context, next) => next(Promise.resolve(false))!,
+        });
+        expect(await validate(0)).toBe(false);
+        block();
+        expect(await validate(1)).toBe(true);
+        expect(dialogs).toHaveLength(0);
+        expect(await validate(0)).toBe(false);
+        expect(dialogs).toMatchObject([[{ open: true, children: { title: 'Choose Yes or No' } }]]);
+        dialogs[0][0].onClose?.();
+        expect(dialogs[1]).toMatchObject([{ open: false }]);
+    } finally {
+        univer.dispose();
+    }
 });

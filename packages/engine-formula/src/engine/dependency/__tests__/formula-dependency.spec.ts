@@ -21,6 +21,7 @@ import type { IFormulaData } from '../../../basics/common';
 import type { DependencyManagerService } from '../../../services/dependency-manager.service';
 import type { LexerNode } from '../../analysis/lexer-node';
 import type { BaseAstNode } from '../../ast-node/base-ast-node';
+import { Today } from '../../../functions/date/today';
 import { If } from '../../../functions/logical/if';
 import { Column } from '../../../functions/lookup/column';
 import { Index } from '../../../functions/lookup/index/index';
@@ -31,9 +32,13 @@ import { Rand } from '../../../functions/math/rand';
 import { Sum } from '../../../functions/math/sum';
 import { Sumif } from '../../../functions/math/sumif';
 import { UniverFormulaEnginePlugin } from '../../../plugin';
-import { createIndexedFormulaTestBed, getWorkbookData } from '../../../services/__tests__/create-indexed-formula-test-bed';
+import {
+    createIndexedFormulaTestBed,
+    getWorkbookData,
+} from '../../../services/__tests__/create-indexed-formula-test-bed';
 import { ICalculateFormulaService } from '../../../services/calculate-formula.service';
 import { IFormulaCurrentConfigService } from '../../../services/current-data.service';
+import { IDefinedNamesService } from '../../../services/defined-names.service';
 import { IDependencyManagerService } from '../../../services/dependency-manager.service';
 import { IFunctionService } from '../../../services/function.service';
 import { IOtherFormulaManagerService } from '../../../services/other-formula-manager.service';
@@ -92,6 +97,99 @@ describe('Implicit intersection dependencies', () => {
             expect(Math.max(...ranges.map((range) => range.endRow))).toBe(expectedRows[1]);
             expect(ranges.every((range) => range.startColumn === 0 && range.endColumn === 0)).toBe(true);
         } finally {
+            bed.univer.dispose();
+        }
+    });
+});
+
+describe('Cached formulas and their dependents', () => {
+    function createBed(data: IWorkbookData, formula: string, value: number) {
+        const formulas = { 2: { f: formula }, 3: { f: '=C1*2' } };
+        data.sheets.sheet1.cellData = { 0: {
+            0: { v: 1, t: CellValueType.NUMBER },
+            2: { ...formulas[2], v: value, t: CellValueType.NUMBER },
+            3: { ...formulas[3], v: value * 2, t: CellValueType.NUMBER },
+        } };
+        const { univer, get, unitId, sheetId, sheetData } = createIndexedFormulaTestBed(data);
+        const service = get(ICalculateFormulaService);
+        const sheetNames = Object.fromEntries(data.sheetOrder.map((id) => [data.sheets[id].name, id]));
+        const config = {
+            formulaData: { [unitId]: { [sheetId]: { 0: formulas } } },
+            allUnitData: { [unitId]: sheetData },
+            unitSheetNameMap: { [unitId]: sheetNames },
+            unitStylesData: {},
+            arrayFormulaCellData: {},
+            arrayFormulaRange: {},
+            dirtyNameMap: {},
+            dirtyDefinedNameMap: {},
+            dirtyUnitFeatureMap: {},
+            dirtyUnitOtherFormulaMap: {},
+        };
+
+        async function edit(source: string, row: number, v: number) {
+            const range = { startRow: row, endRow: row, startColumn: 1, endColumn: 1 };
+            sheetData[source].cellData.setValue(row, 1, { v });
+            let result: unknown;
+            const subscription = service.executionCompleteListener$.subscribe(({ unitData }) => {
+                const cells = unitData[unitId]?.[sheetId];
+                result = [cells?.getValue(0, 2)?.v, cells?.getValue(0, 3)?.v];
+            });
+            try {
+                const dirtyRanges = [{ unitId, sheetId: source, range }];
+                await service.execute({ ...config, forceCalculate: false, dirtyRanges });
+                return result;
+            } finally {
+                subscription.unsubscribe();
+            }
+        }
+
+        const initialize = (forceCalculate: boolean) => service.execute({ ...config, forceCalculate, dirtyRanges: [] });
+        return { univer, get, unitId, sheetId, initialize, edit };
+    }
+
+    it.each([false, true])('tracks every sheet of a 3D whole-column sum (force: %s)', async (forceCalculate) => {
+        const data = getWorkbookData();
+        for (const [i, name] of ['Jan', 'Middle', 'Dec2025'].entries()) {
+            data.sheetOrder.push(name);
+            data.sheets[name] = {
+                id: name,
+                name,
+                rowCount: 1000,
+                columnCount: 26,
+                cellData: { 0: { 1: { v: i + 1 } } },
+            };
+        }
+        const { univer, get, initialize, edit } = createBed(data, '=SUM(Jan:Dec2025!B:B)', 6);
+        try {
+            get(IFunctionService).registerExecutors(univer.__getInjector().createInstance(Sum, 'SUM'));
+            await initialize(forceCalculate);
+            expect(await edit('Middle', 0, 10)).toEqual([14, 28]);
+            expect(await edit('Jan', 0, 11)).toEqual([24, 48]);
+            expect(await edit('Dec2025', 0, 4)).toEqual([25, 50]);
+        } finally {
+            univer.dispose();
+        }
+    });
+
+    it.each([false, true])('keeps a volatile name on a deferred INDIRECT (force: %s)', async (forceCalculate) => {
+        const bed = createBed(getWorkbookData(), '=INDIRECT("A1")+AsOf', 46374);
+        const clock = vi.spyOn(Date, 'now').mockReturnValue(Date.parse('2026-12-17T12:00:00'));
+        try {
+            const injector = bed.univer.__getInjector();
+            bed.get(IFunctionService).registerExecutors(
+                injector.createInstance(Indirect, 'INDIRECT'),
+                injector.createInstance(Today, 'TODAY')
+            );
+            bed.get(IDefinedNamesService).registerDefinedName(bed.unitId, {
+                id: 'asof',
+                name: 'AsOf',
+                formulaOrRefString: '=TODAY()',
+            });
+            await bed.initialize(forceCalculate);
+            clock.mockReturnValue(Date.parse('2026-12-18T12:00:00'));
+            expect(await bed.edit(bed.sheetId, 2, 7)).toEqual([46375, 92750]);
+        } finally {
+            clock.mockRestore();
             bed.univer.dispose();
         }
     });

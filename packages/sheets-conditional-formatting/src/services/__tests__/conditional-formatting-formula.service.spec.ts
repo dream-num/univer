@@ -19,8 +19,34 @@ import { FormulaResultStatus, RegisterOtherFormulaService } from '@univerjs/engi
 import { Subject } from 'rxjs';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { CFRuleType, CFSubRuleType, CFValueType } from '../../base/const';
+import { addFormulaHighlight, createHeadlessCfTestBed } from '../../controllers/__tests__/create-headless-cf-test-bed';
 import { ConditionalFormattingRuleModel } from '../../models/conditional-formatting-rule-model';
 import { ConditionalFormattingFormulaService } from '../conditional-formatting-formula.service';
+
+it.each([false, true])('registers rule formulas only on the primary (sync replica: %s)', (replica) => {
+    const { univer, injector, active } = createHeadlessCfTestBed();
+    try {
+        const registration = injector.get(RegisterOtherFormulaService);
+        vi.spyOn(registration, 'isSyncReplica', 'get').mockReturnValue(replica);
+        const formulas = injector.get(ConditionalFormattingFormulaService);
+        const register = vi.spyOn(registration, 'registerFormulaWithRange');
+        const remove = vi.spyOn(registration, 'deleteFormula');
+        addFormulaHighlight(active, '=A1>0', 'B1:B2');
+        const [rule] = active.getConditionalFormattingRules();
+        expect(register).toHaveBeenCalledTimes(replica ? 0 : 1);
+        expect(formulas.getSubUnitFormulaMap('book', 'active')?.getValues().length ?? 0).toBe(replica ? 0 : 1);
+
+        active.setConditionalFormattingRule(rule.cfId, {
+            ...rule,
+            ranges: [active.getRange('B2:B3').getRange()],
+        });
+        active.deleteConditionalFormattingRule(rule.cfId);
+        expect(register).toHaveBeenCalledTimes(replica ? 0 : 2);
+        expect(remove).toHaveBeenCalledTimes(replica ? 0 : 2);
+    } finally {
+        univer.dispose();
+    }
+});
 
 describe('ConditionalFormattingFormulaService', () => {
     let service: ConditionalFormattingFormulaService;
@@ -29,11 +55,8 @@ describe('ConditionalFormattingFormulaService', () => {
     let formulaResults: Map<string, unknown>;
     let formulaResult$: Subject<Record<string, Record<string, unknown[]>>>;
     let ruleChange$: Subject<any>;
-    let isSyncReplica: boolean;
 
     class TestRegisterOtherFormulaService {
-        get isSyncReplica() { return isSyncReplica; }
-
         formulaResult$ = formulaResult$;
         registerFormulaWithRange = registerFormulaWithRange;
         getFormulaValueSync = (_unitId: string, _subUnitId: string, formulaId: string) => formulaResults.get(formulaId);
@@ -58,7 +81,6 @@ describe('ConditionalFormattingFormulaService', () => {
     }
 
     beforeEach(() => {
-        isSyncReplica = false;
         formulaResults = new Map();
         registerFormulaWithRange = vi.fn(() => 'formula-1');
         deleteFormula = vi.fn();
@@ -70,23 +92,6 @@ describe('ConditionalFormattingFormulaService', () => {
         injector.add([IUniverInstanceService, { useClass: TestUniverInstanceService as never }]);
         injector.add([ConditionalFormattingFormulaService]);
         service = injector.get(ConditionalFormattingFormulaService);
-    });
-
-    it('leaves rule registration and removal to the primary on a sync replica', () => {
-        isSyncReplica = true;
-        const rule = {
-            cfId: 'cf-1',
-            ranges: [{ startRow: 0, endRow: 1, startColumn: 0, endColumn: 0 }],
-            rule: { type: CFRuleType.highlightCell, subType: CFSubRuleType.formula, value: '=A1>0' },
-        };
-        const change = { unitId: 'book-1', subUnitId: 'sheet-1', rule };
-        ruleChange$.next({ ...change, type: 'add' });
-        ruleChange$.next({ ...change, type: 'set', oldRule: rule });
-        service.registerFormulaWithRange('book-1', 'sheet-1', rule.cfId, rule.rule.value, rule.ranges);
-        ruleChange$.next({ ...change, type: 'delete' });
-        expect(registerFormulaWithRange).not.toHaveBeenCalled();
-        expect(deleteFormula).not.toHaveBeenCalled();
-        expect(service.getSubUnitFormulaMap('book-1', 'sheet-1')).toBeUndefined();
     });
 
     it('registers conditional-formatting formulas with a stable top-left anchor range', () => {

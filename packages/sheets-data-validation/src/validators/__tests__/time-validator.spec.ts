@@ -63,6 +63,7 @@ describe('TimeValidator', () => {
         const locale = bed.get(LocaleService);
         locale.load({ [LocaleType.EN_US]: enUS });
         locale.setLocale(LocaleType.EN_US);
+        locale.setDirection('ltr');
         const validator = bed.get(DataValidatorRegistryService).getValidatorItem(DataValidationType.TIME)!;
         const localRule = { ...bed.rule, formula1: '6:00 上午', formula2: '6:00 下午' };
         expect(validator.validatorFormula(localRule, 'test', 'sheet1').success).toBe(true);

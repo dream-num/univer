@@ -134,25 +134,25 @@ function CustomSortPanelImpl({ state }: { state: ICustomSortState }) {
                             <div
                                 className={`
                                   univer-flex univer-cursor-pointer univer-select-none univer-items-center
-                                  univer-text-base
+                                  univer-gap-1.5 univer-text-base
                                 `}
                                 onClick={newItem}
                             >
                                 <IncreaseIcon />
-                                <span className="univer-ml-1.5">{localeService.t<LocaleKey>('sheets-sort-ui.dialog.add-condition')}</span>
+                                <span>{localeService.t<LocaleKey>('sheets-sort-ui.dialog.add-condition')}</span>
                             </div>
                         )
                         : (
                             <div
                                 className={`
                                   univer-flex univer-cursor-pointer univer-select-none univer-items-center
-                                  univer-text-base univer-text-primary-500
+                                  univer-gap-1.5 univer-text-base univer-text-primary-500
                                   disabled:univer-cursor-not-allowed disabled:univer-divide-opacity-30
                                   disabled:univer-text-gray-800
                                 `}
                             >
                                 <IncreaseIcon />
-                                <span className="univer-ml-1.5 univer-text-xs">{localeService.t<LocaleKey>('sheets-sort-ui.dialog.add-condition')}</span>
+                                <span className="univer-text-xs">{localeService.t<LocaleKey>('sheets-sort-ui.dialog.add-condition')}</span>
                             </div>
                         )}
 
@@ -185,15 +185,11 @@ function CustomSortPanelImpl({ state }: { state: ICustomSortState }) {
                     />
                 </div>
             </div>
-            <div className="univer-mt-5 univer-flex univer-justify-end">
-                <Button
-                    className="univer-ml-3"
-                    onClick={() => cancel()}
-                >
+            <div className="univer-mt-5 univer-flex univer-justify-end univer-gap-3">
+                <Button onClick={() => cancel()}>
                     {localeService.t<LocaleKey>('sheets-sort-ui.dialog.cancel')}
                 </Button>
                 <Button
-                    className="univer-ml-3"
                     variant="primary"
                     onClick={() => apply(list, hasTitle)}
                 >
@@ -239,12 +235,13 @@ export function SortOptionItem(props: ISortOptionItemProps) {
 
     return (
         <div className="univer-grid univer-grid-flow-col univer-grid-cols-2 univer-items-center univer-gap-2">
-            <div className="univer-flex univer-items-center">
+            <div className="univer-flex univer-items-center univer-gap-2">
                 <div
                     data-u-comp="sort-panel-item-handler"
                     className={`
                       univer-flex univer-cursor-pointer univer-items-center univer-justify-center univer-text-base
                       univer-text-gray-700
+                      dark:!univer-text-gray-300
                     `}
                 >
                     <GripVerticalIcon />
@@ -288,8 +285,8 @@ export function SortOptionItem(props: ISortOptionItemProps) {
                 >
                     <div
                         className={clsx(`
-                          univer-ml-2 univer-flex univer-w-full univer-items-center univer-justify-between
-                          univer-overflow-hidden univer-rounded-md univer-py-1.5 univer-text-sm univer-text-gray-900
+                          univer-flex univer-w-full univer-items-center univer-justify-between univer-overflow-hidden
+                          univer-rounded-md univer-py-1.5 univer-text-sm univer-text-gray-900
                           dark:!univer-text-gray-0
                         `)}
                     >

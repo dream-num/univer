@@ -62,6 +62,7 @@ import { prefixToken, suffixToken } from '../../basics/token';
 import { isExcelDatabaseFunction } from '../../functions/database/database-criteria';
 import { FUNCTION_NAMES_LOOKUP } from '../../functions/lookup/function-names';
 import { Match } from '../../functions/lookup/match';
+import { Offset } from '../../functions/lookup/offset';
 import { Row } from '../../functions/lookup/row';
 import { IFormulaCurrentConfigService } from '../../services/current-data.service';
 import { IDependencyManagerService } from '../../services/dependency-manager.service';
@@ -2677,6 +2678,17 @@ export class FormulaDependencyGenerator extends Disposable implements IFormulaDe
     ): IUnitRange[] | undefined {
         const ranges: IUnitRange[] = [];
         for (const args of this._extractFunctionCalls(formula, FUNCTION_NAMES_LOOKUP.OFFSET)) {
+            // Numeric qualifiers and empty dimensions can bypass AST evaluation.
+            // Only built-in executors guarantee the inferred position and size.
+            if (DIGIT_LEADING_SHEET_REFERENCE.test(args[0]) || args[3] === '' || args[4] === '') {
+                if (this._functionService.getExecutor(FUNCTION_NAMES_LOOKUP.OFFSET)?.constructor !== Offset) {
+                    return;
+                }
+                const usesRow = /^ROW\s*\(/i.test(args[3] ?? '') || /^ROW\s*\(/i.test(args[4] ?? '');
+                if (usesRow && this._functionService.getExecutor(FUNCTION_NAMES_LOOKUP.ROW)?.constructor !== Row) {
+                    return;
+                }
+            }
             const range = this._tryCreateStaticOffsetRange(tree, sheetNameMap, args);
             if (range == null) {
                 return;
@@ -2797,8 +2809,8 @@ export class FormulaDependencyGenerator extends Disposable implements IFormulaDe
         const rowSpan = this._tryInferOffsetRowSpan(tree, sheetNameMap, args, base);
         const colOffset = this._tryParseInteger(args[2]);
         // Missing arguments inherit each dimension independently, including a blank height before a width.
-        const height = args[3] ? this._tryInferPositiveInteger(args[3], args) : base.range.endRow - base.range.startRow + 1;
-        const width = args[4] ? this._tryInferPositiveInteger(args[4], args) : base.range.endColumn - base.range.startColumn + 1;
+        const height = args[3] ? this._tryInferPositiveInteger(args[3]) : base.range.endRow - base.range.startRow + 1;
+        const width = args[4] ? this._tryInferPositiveInteger(args[4]) : base.range.endColumn - base.range.startColumn + 1;
 
         if (
             rowSpan == null ||
@@ -2892,7 +2904,7 @@ export class FormulaDependencyGenerator extends Disposable implements IFormulaDe
         return { startOffset: 0, endOffset: endRow - startRow };
     }
 
-    private _tryInferPositiveInteger(expression: string, offsetArgs: string[]) {
+    private _tryInferPositiveInteger(expression: string) {
         const numeric = this._tryParseInteger(expression);
         if (numeric != null) {
             return numeric;
@@ -2901,12 +2913,6 @@ export class FormulaDependencyGenerator extends Disposable implements IFormulaDe
         // Only infer a bound when the entire expression is a monotone function of ROW.
         const match = /^ROW\s*\(\s*\$?([1-9]\d*)\s*:\s*\$?([1-9]\d*)\s*\)(?:\s*([+*])\s*(\d+))?$/i.exec(expression);
         if (!match) {
-            return undefined;
-        }
-        // Numeric sheet names and blank dimensions now use this scanner.
-        // A replacement ROW need not return the coordinates in its argument.
-        const needsExecutorCheck = DIGIT_LEADING_SHEET_REFERENCE.test(offsetArgs[0]) || offsetArgs[3] === '' || offsetArgs[4] === '';
-        if (needsExecutorCheck && this._functionService.getExecutor(FUNCTION_NAMES_LOOKUP.ROW)?.constructor !== Row) {
             return undefined;
         }
         const last = Math.max(Number(match[1]), Number(match[2]));

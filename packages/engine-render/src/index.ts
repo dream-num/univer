@@ -185,4 +185,8 @@ export * from './shape';
 export { CanvasIconShape } from './shape/canvas-icon-shape';
 export * from './viewport';
 
-export type { IDocumentLayoutSessionStartOptions, IDocumentLayoutStepResult } from './worker-layout';
+export type {
+    IDocumentLayoutPublicationLimits,
+    IDocumentLayoutSessionStartOptions,
+    IDocumentLayoutStepResult,
+} from './worker-layout';

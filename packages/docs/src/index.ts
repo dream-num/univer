@@ -55,6 +55,29 @@ export { SetDocumentPermissionRuleMutation } from './commands/mutations/set-docu
 export { SetDocumentPermissionRulesMutation } from './commands/mutations/set-document-permission-rules.mutation';
 export { SetTextSelectionsOperation } from './commands/operations/text-selection.operation';
 export type { ISetTextSelectionsOperationParams } from './commands/operations/text-selection.operation';
+export { DocLayoutExecutorState, DocLayoutExecutorType, DocLayoutSessionStatus } from './common/doc-layout-executor';
+export type {
+    IDocLayoutCancelRequest,
+    IDocLayoutCreateSessionRequest,
+    IDocLayoutCustomRangePresentation,
+    IDocLayoutCustomRangePresentationContext,
+    IDocLayoutCustomRangePresentationEntry,
+    IDocLayoutCustomRangePresentationPatch,
+    IDocLayoutDisposeMountRequest,
+    IDocLayoutDisposeSessionRequest,
+    IDocLayoutExecutor,
+    IDocLayoutExecutorStatus,
+    IDocLayoutMountIdentity,
+    IDocLayoutMutationProjection,
+    IDocLayoutPageRequest,
+    IDocLayoutPageResult,
+    IDocLayoutPerformanceMetrics,
+    IDocLayoutRecordPatch,
+    IDocLayoutStartRequest,
+    IDocLayoutStartResult,
+    IDocLayoutStepRequest,
+    IDocLayoutStepResult,
+} from './common/doc-layout-executor';
 export type { IUniverDocsConfig } from './config/config';
 export {
     createDocsCustomBlockDrawing,
@@ -74,9 +97,14 @@ export type {
     IDocsCustomBlockMutationParams,
     IEmbedDocsCustomBlockData,
 } from './embed-host-anchor';
-export { DocsLayoutWorkerCapabilityError, DocsLayoutWorkerClientService, UniverDocsLayoutWorkerPlugin } from './layout-worker';
+export { UniverDocsLayoutWorkerPlugin } from './layout-worker';
+export { DocsLayoutWorkerCapabilityError, DocsLayoutWorkerClientService } from './layout-worker/client';
 export type { IUniverDocsLayoutWorkerConfig } from './layout-worker/config/config';
-export type { IDocsLayoutWorkerCapabilities, IDocsLayoutWorkerFontProbe, IDocsLayoutWorkerRuntime } from './layout-worker/protocol';
+export type {
+    IDocsLayoutWorkerCapabilities,
+    IDocsLayoutWorkerFontProbe,
+    IDocsLayoutWorkerRuntime,
+} from './layout-worker/protocol';
 export { UniverDocsPlugin } from './plugin';
 export { DocBlockMoveValidatorService } from './services/doc-block-move-validator.service';
 export type {
@@ -91,35 +119,8 @@ export type { IDocContentInsertRange } from './services/doc-content-insert.servi
 export { assertDirectDocumentEdit } from './services/doc-direct-review-validation';
 export { DocInterceptorService } from './services/doc-interceptor/doc-interceptor.service';
 export { DOC_INTERCEPTOR_POINT } from './services/doc-interceptor/interceptor-const';
-export {
-    DocLayoutExecutorService,
-    DocLayoutExecutorState,
-    DocLayoutExecutorType,
-    DocLayoutSessionStatus,
-} from './services/doc-layout-executor.service';
-export type {
-    IDocLayoutCancelRequest,
-    IDocLayoutCreateSessionRequest,
-    IDocLayoutCustomRangePresentation,
-    IDocLayoutCustomRangePresentationContext,
-    IDocLayoutCustomRangePresentationEntry,
-    IDocLayoutCustomRangePresentationPatch,
-    IDocLayoutDisposeMountRequest,
-    IDocLayoutDisposeSessionRequest,
-    IDocLayoutExecutor,
-    IDocLayoutExecutorStatus,
-    IDocLayoutMountIdentity,
-    IDocLayoutMutationProjection,
-    IDocLayoutPageRequest,
-    IDocLayoutPageResult,
-    IDocLayoutPerformanceMetrics,
-    IDocLayoutRecordPatch,
-    IDocLayoutStartOptions,
-    IDocLayoutStartRequest,
-    IDocLayoutStartResult,
-    IDocLayoutStepRequest,
-    IDocLayoutStepResult,
-} from './services/doc-layout-executor.service';
+export { DocLayoutExecutorService } from './services/doc-layout-executor.service';
+export type { IDocLayoutStartOptions } from './services/doc-layout-executor.service';
 export type { IDocumentWordCommentRoot } from './services/doc-review.service';
 export {
     buildDocumentReviewActions,

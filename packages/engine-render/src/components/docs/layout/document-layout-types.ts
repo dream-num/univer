@@ -53,6 +53,10 @@ export interface IDocumentLayoutApplyResult {
     requiresPageMaterialization?: boolean;
     didReplaceProtectedPages: boolean;
     requiresFullPublication?: true;
+    /** Content or layout changes that require repainting regardless of the draw bounds. */
+    didAffectVisibleGeometry?: boolean;
+    /** First page whose geometry may affect the position of the remaining pages. */
+    firstChangedPageIndex?: number;
 }
 
 export interface IDocumentLayoutProgress {
@@ -62,6 +66,8 @@ export interface IDocumentLayoutProgress {
     paginationRevision?: number;
     /** When block counts no longer describe pending work, page totals are either provisional or final. */
     paginationPhase?: 'resolving' | 'publishing';
+    /** First zero-based page index carried over from the previous layout after convergence. */
+    reusedTailStart?: number;
     didPublish: boolean;
     /** The publication atomically replaced the page containing the edit anchor. */
     didPublishAnchor: boolean;

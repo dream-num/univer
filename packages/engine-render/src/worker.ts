@@ -26,4 +26,5 @@ export { formatNoteNumber, resolveNoteReferences } from './components/docs/layou
 export { FontCache } from './components/docs/layout/shaping-engine/font-cache';
 export { getNumberUnitValue } from './components/docs/layout/tools';
 
+export type { IDocumentLayoutPublicationLimits } from './worker-layout';
 export { DocumentLayoutSession } from './worker-layout';

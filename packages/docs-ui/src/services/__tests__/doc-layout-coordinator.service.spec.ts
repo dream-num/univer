@@ -19,7 +19,7 @@
 import type { IDocLayoutMountIdentity, IDocLayoutStartResult } from '@univerjs/docs';
 import type { IDocumentLayoutProgress } from '@univerjs/engine-render';
 import { createDocumentModelWithStyle, DocumentFlavor, LocaleService, Univer } from '@univerjs/core';
-import { DocLayoutSessionStatus } from '@univerjs/docs';
+import { DocLayoutExecutorService, DocLayoutSessionStatus } from '@univerjs/docs';
 import { DocumentSkeleton, DocumentViewModel } from '@univerjs/engine-render';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { DocumentLayoutSchedulingSkeleton } from '../doc-layout-coordinator.service';
@@ -1016,7 +1016,11 @@ describe('DocLayoutCoordinatorService', () => {
                 mountEpoch: 1,
                 viewportEpoch: 1,
             },
-            { reason: 'edit', anchor: 12 },
+            {
+                reason: 'edit',
+                anchor: 12,
+                publicationLimits: DocLayoutExecutorService.workerPublicationLimits,
+            },
             32
         );
         expect(executorService.publishBacklog).toHaveBeenCalledTimes(1);
@@ -1338,6 +1342,90 @@ describe('DocLayoutCoordinatorService', () => {
             expect(skeleton.cancelExternalLayout).toHaveBeenCalledTimes(1);
             expect(onError).toHaveBeenCalledWith(publicationError);
         });
+        coordinator.dispose();
+    });
+
+    it('skips visual frame wait on non-publishing paginated steps and passes publicationLimits on foreground slices', async () => {
+        const scheduleVisualFrame = vi.fn((callback: () => void) => {
+            callback();
+            return () => {};
+        });
+        let identity: IDocLayoutMountIdentity = {
+            unitId: 'doc-fg-limits',
+            mountId: '',
+            mountEpoch: 0,
+            viewportEpoch: 0,
+        };
+        const executorService = {
+            startLayout: vi.fn(async (requestIdentity: IDocLayoutMountIdentity): Promise<IDocLayoutStartResult> => {
+                identity = requestIdentity;
+                return {
+                    status: DocLayoutSessionStatus.ACCEPTED,
+                    step: {
+                        ...requestIdentity,
+                        progress: createProgress({
+                            generation: 4,
+                            mode: 'paginated',
+                            didPublish: false,
+                            anchorReady: false,
+                            complete: false,
+                        }),
+                        publication: null,
+                        modelRevision: 1,
+                        metricsRevision: 1,
+                    },
+                };
+            }),
+            stepLayout: vi.fn(async () => ({
+                ...identity,
+                progress: createProgress({
+                    generation: 4,
+                    mode: 'paginated',
+                    didPublish: true,
+                    didPublishAnchor: true,
+                    anchorReady: true,
+                    complete: true,
+                    publishedPageCount: 2,
+                    pageCount: 2,
+                }),
+                publication: null,
+                modelRevision: 1,
+                metricsRevision: 1,
+            })),
+            publishBacklog: vi.fn(),
+            getLayoutPage: vi.fn(),
+            cancelLayout: vi.fn(async () => {}),
+            disposeLayoutMount: vi.fn(async () => {}),
+        };
+        const onProgress = vi.fn();
+        const coordinator = new DocLayoutCoordinatorService(scheduleVisualFrame);
+
+        coordinator.scheduleWorker(
+            'doc-fg-limits',
+            { beginExternalLayout: vi.fn(), cancelExternalLayout: vi.fn() },
+            executorService,
+            { reason: 'edit', anchor: 10 },
+            undefined,
+            { onProgress },
+            vi.fn()
+        );
+        await vi.runAllTimersAsync();
+
+        expect(executorService.startLayout).toHaveBeenCalledWith(
+            expect.objectContaining({ unitId: 'doc-fg-limits' }),
+            expect.objectContaining({ publicationLimits: DocLayoutExecutorService.workerPublicationLimits }),
+            DocLayoutExecutorService.workerForegroundBudgetMs
+        );
+        expect(executorService.stepLayout).toHaveBeenCalledWith(
+            expect.objectContaining({
+                generation: 4,
+                publicationLimits: DocLayoutExecutorService.workerPublicationLimits,
+                budgetMs: DocLayoutExecutorService.workerForegroundBudgetMs,
+            })
+        );
+        // Only the publishing step schedules a visual frame; the empty start step presents immediately.
+        expect(scheduleVisualFrame).toHaveBeenCalledTimes(1);
+        expect(onProgress).toHaveBeenCalledTimes(2);
         coordinator.dispose();
     });
 });

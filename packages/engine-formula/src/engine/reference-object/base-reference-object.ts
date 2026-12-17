@@ -750,7 +750,7 @@ export class BaseReferenceObject extends ObjectClassType {
         }
 
         const arrayValueList: BaseValueObject[][] = new Array(rowSize);
-        this.iterator((valueObject: Nullable<BaseValueObject>, rowIndex: number, columnIndex: number) => {
+        const collect = (valueObject: Nullable<BaseValueObject>, rowIndex: number, columnIndex: number) => {
             const row = rowIndex - startRow;
             const column = columnIndex - startColumn;
             if (!arrayValueList[row]) {
@@ -762,7 +762,35 @@ export class BaseReferenceObject extends ObjectClassType {
             }
 
             arrayValueList[row][column] = valueObject;
-        });
+        };
+        if (cache?.probingInheritedOffset) {
+            // Array materialization is not a lookup. Only reading the selected
+            // element should make an unfinished formula a precedent.
+            const pending: Array<{ row: number; column: number; read: () => void }> = [];
+            const previous = cache.deferCycleRead;
+            cache.deferCycleRead = (r, c, read) => pending.push({ row: r - startRow, column: c - startColumn, read });
+            try {
+                this.iterator(collect);
+            } finally {
+                cache.deferCycleRead = previous;
+            }
+            for (const { row, column, read } of pending) {
+                let value = arrayValueList[row][column];
+                Object.defineProperty(arrayValueList[row], column, {
+                    enumerable: true,
+                    configurable: true,
+                    get: () => {
+                        read();
+                        return value;
+                    },
+                    set: (next: BaseValueObject) => {
+                        value = next;
+                    },
+                });
+            }
+        } else {
+            this.iterator(collect);
+        }
 
         const arrayValueObjectData: IArrayValueObject = {
             calculateValueList: arrayValueList,
@@ -772,7 +800,7 @@ export class BaseReferenceObject extends ObjectClassType {
             sheetId: this.getSheetId(),
             row: startRow,
             column: startColumn,
-            useInvertedIndexCache: true,
+            useInvertedIndexCache: !cache?.probingInheritedOffset,
         };
 
         const arrayValueObject = ArrayValueObject[createOwnedArray](arrayValueObjectData, this._dateSystem).withCalculationCache(this._calculationCache);

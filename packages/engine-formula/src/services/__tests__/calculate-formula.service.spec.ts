@@ -35,13 +35,21 @@ import { Interpreter } from '../../engine/interpreter/interpreter';
 import { createFunctionTestBed } from '../../functions/__tests__/create-function-test-bed';
 import { BaseFunction } from '../../functions/base-function';
 import { AsyncCustomFunction, CustomFunction } from '../../functions/custom-function';
+import { Today } from '../../functions/date/today';
+import { Na } from '../../functions/information/na';
 import { If } from '../../functions/logical/if';
+import { Ifna } from '../../functions/logical/ifna';
 import { Choose } from '../../functions/lookup/choose';
 import { Column } from '../../functions/lookup/column';
+import { Drop } from '../../functions/lookup/drop';
 import { Index } from '../../functions/lookup/index/index';
 import { Match } from '../../functions/lookup/match';
 import { Offset } from '../../functions/lookup/offset';
 import { Row } from '../../functions/lookup/row';
+import { Take } from '../../functions/lookup/take';
+import { Vlookup } from '../../functions/lookup/vlookup';
+import { Xlookup } from '../../functions/lookup/xlookup';
+import { Xmatch } from '../../functions/lookup/xmatch';
 import { FUNCTION_NAMES_MATH } from '../../functions/math/function-names';
 import { Subtotal } from '../../functions/math/subtotal';
 import { Sum } from '../../functions/math/sum';
@@ -948,11 +956,19 @@ describe('CalculateFormulaService', () => {
     });
 });
 
-function createOffsetCycleTestBed(f: string) {
+function createOffsetCycleTestBed(f: string, dependentFormula = '=C4*2') {
     const { univer, get, unitId, sheetId, sheetData } = createIndexedFormulaTestBed();
     const calculator = get(ICalculateFormulaService);
     const injector = univer.__getInjector();
     get(IFunctionService).registerExecutors(
+        injector.createInstance(Today, 'TODAY'),
+        injector.createInstance(Ifna, 'IFNA'),
+        injector.createInstance(Drop, 'DROP'),
+        injector.createInstance(Take, 'TAKE'),
+        injector.createInstance(Vlookup, 'VLOOKUP'),
+        injector.createInstance(Xlookup, 'XLOOKUP'),
+        injector.createInstance(Xmatch, 'XMATCH'),
+        injector.createInstance(Na, 'NA'),
         injector.createInstance(Choose, 'CHOOSE'),
         injector.createInstance(Column, 'COLUMN'),
         injector.createInstance(Row, 'ROW'),
@@ -964,7 +980,7 @@ function createOffsetCycleTestBed(f: string) {
     );
     const cells = sheetData[sheetId].cellData;
     const total = { f, v: 20 };
-    const dependent = { f: '=C4*2', v: 40 };
+    const dependent = { f: dependentFormula, v: 40 };
     for (const row of [0, 1, 2]) {
         cells.setValue(row, 0, { v: row + 1 });
     }
@@ -992,14 +1008,22 @@ function createOffsetCycleTestBed(f: string) {
 
 describe.each([true, false])('OFFSET cycle detection with forceCalculate=%s', (forceCalculate) => {
     it.each([
-        '=SUM(OFFSET(B2,MATCH(D1,A1:A3,0)-1,0))',
-        '=INDEX(OFFSET(B2:B4,0,0),D1,1)',
-        '=INDEX(OFFSET(B2:B4,0,0,,1),D1,1)',
-        '=INDEX(B2:B3,MATCH(IF(D1=1,B2,IF(D1=2,B3,999)),OFFSET(B2:B4,0,0),0),1)',
-        '=CHOOSE(D1,B2,B3,SUM(OFFSET(B2:B4,0,0)))',
-        '=IF(D1=1,B2,IF(D1=2,B3,SUM(OFFSET(B2:B4,0,0))))',
-    ])('only reports a cycle when %s reads the dependent row', async (f) => {
-        const { univer, calculator, cells, unitId, sheetId, config } = createOffsetCycleTestBed(f);
+        { f: '=SUM(OFFSET(B2,MATCH(D1,A1:A3,0)-1,0))' },
+        { f: '=INDEX(OFFSET(B2:B4,0,0),D1,1)' },
+        { f: '=INDEX(OFFSET(B2:B4,0,0,,1),D1,1)' },
+        { f: '=INDEX(B2:B3,MATCH(IF(D1=1,B2,IF(D1=2,B3,999)),OFFSET(B2:B4,0,0),0),1)' },
+        { f: '=CHOOSE(D1,B2,B3,SUM(OFFSET(B2:B4,0,0)))' },
+        { f: '=IF(D1=1,B2,IF(D1=2,B3,SUM(OFFSET(B2:B4,0,0))))' },
+        { f: '=INDEX(B2:B3,XMATCH(IF(D1=1,B2,IF(D1=2,B3,999)),OFFSET(B2:B4,0,0),0),1)' },
+        { f: '=VLOOKUP(IF(D1=1,B2,IF(D1=2,B3,999)),OFFSET(B2:B4,0,0),1,0)' },
+        { f: '=XLOOKUP(IF(D1=1,B2,IF(D1=2,B3,999)),OFFSET(B2:B4,0,0),OFFSET(B2:B4,0,0))' },
+        { f: '=IFNA(IF(D1=3,NA(),IF(D1=1,B2,B3)),SUM(OFFSET(B2:B4,0,0)))' },
+        { f: '=INDEX(TAKE(OFFSET(B2:B4,0,0),D1),D1,1)' },
+        { f: '=IF(D1=3,B4,INDEX(DROP(OFFSET(B2:B4,0,0),-1),D1,1))' },
+        { f: '=INDEX(OFFSET(B2:B4,0,0),D1,1)', dependent: '=C4*2+TODAY()*0' },
+        { f: '=INDEX(OFFSET(B2:B4,0,0),D1,1)', dependent: '=C4*2+OFFSET(B2,0,0)*0' },
+    ])('checks actual reads of $f with dependent $dependent', async ({ f, dependent }) => {
+        const { univer, calculator, cells, unitId, sheetId, config } = createOffsetCycleTestBed(f, dependent);
         let result: IAllRuntimeData;
         const subscription = calculator.executionCompleteListener$.subscribe((data) => {
             result = data;
@@ -1032,6 +1056,32 @@ describe.each([true, false])('OFFSET cycle detection with forceCalculate=%s', (f
     });
 
     it.each([
+        { dependent: '=C4*2+B4+TODAY()*0', circular: true },
+        { dependent: '=C4*2+B4', circular: true },
+        { dependent: '=C4*2+TODAY()*0', circular: false },
+    ])('isolates a separate cycle in $dependent from the selected value', async ({ dependent, circular }) => {
+        const { univer, calculator, cells, unitId, sheetId, config } = createOffsetCycleTestBed(
+            '=INDEX(OFFSET(B2:B4,0,0),1,1)',
+            dependent
+        );
+        const results: IAllRuntimeData[] = [];
+        const subscription = calculator.executionCompleteListener$.subscribe((data) => results.push(data));
+        try {
+            await calculator.execute({ ...config, forceCalculate });
+            cells.setValue(1, 1, { v: 70 });
+            const range = { startRow: 1, endRow: 1, startColumn: 1, endColumn: 1 };
+            await calculator.execute({ ...config, dirtyRanges: [{ unitId, sheetId, range }] });
+            const result = results[results.length - 1];
+            expect(result.unitData[unitId]?.[sheetId]?.getValue(3, 2)?.v).toBe(70);
+            expect(result.circularReferences?.map((cell) => [cell.row, cell.column])).toEqual(circular ? [[3, 1]] : []);
+        } finally {
+            subscription.unsubscribe();
+            univer.dispose();
+        }
+    });
+
+    it.each([
+        { f: '=ROW(OFFSET(B2:B4,0,0))+0', endRow: 5, endColumn: 2 },
         { f: '=ROW(OFFSET(B2:B4,0,0))', endRow: 5, endColumn: 2 },
         { f: '=COLUMN(OFFSET(B4:D4,0,0))', endRow: 3, endColumn: 4 },
     ])('keeps the spill and dependent values for %s', async ({ f, endRow, endColumn }) => {

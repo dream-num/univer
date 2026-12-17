@@ -130,8 +130,12 @@ interface ICycleFormula {
 }
 
 function isCoordinateArray(node: BaseAstNode): boolean {
-    const [root] = node.getChildren();
-    return root instanceof FunctionNode && (root.usesExecutor(Row) || root.usesExecutor(Column));
+    if (node instanceof FunctionNode) {
+        return node.usesExecutor(Row) || node.usesExecutor(Column);
+    }
+    // Scalar arithmetic on coordinates preserves the same spill and reads.
+    return (node.nodeType === NodeType.ROOT || node.nodeType === NodeType.OPERATOR || node.nodeType === NodeType.PREFIX) &&
+        node.getChildren().every((child) => child.nodeType === NodeType.VALUE || isCoordinateArray(child));
 }
 
 function hasInheritedOffsetRange(node: BaseAstNode): boolean {
@@ -271,11 +275,36 @@ export class CalculateFormulaService extends Disposable implements ICalculateFor
         return true;
     }
 
-    private _resolveConditionalCycle<T extends ICycleFormula>(group: T[]): T[] | undefined {
-        if (!this._canResolveConditionalCycle(group)) {
-            return;
+    private _getCycleOrder<T extends ICycleFormula>(group: T[], indices?: ReadonlyMap<T, CalcNodeIndex>): T[] | undefined {
+        if (this._canResolveConditionalCycle(group)) {
+            const order = this._resolveConditionalCycle(group);
+            if (order) return order;
         }
 
+        // Never evaluate a volatile or dynamic dependent speculatively. If an
+        // inherited OFFSET reads no such member, schedule them by their own edges.
+        const generator = this._formulaDependencyGenerator as FormulaDependencyGenerator;
+        if (!indices || typeof generator.orderCycleRemainder !== 'function' || !group.some(({ formula }) => /\bOFFSET\s*\(/i.test(formula))) {
+            return;
+        }
+        const probes = new Set<T>();
+        const pending = new Map<CalcNodeIndex, T>();
+        for (const tree of group) {
+            if (tree.formulaId != null || tree.featureId != null) return;
+            if (/\bOFFSET\s*\(/i.test(tree.formula) && this._canResolveConditionalCycle([tree]) &&
+                hasInheritedOffsetRange(this._getCycleNode(tree))) {
+                probes.add(tree);
+            } else {
+                pending.set(indices.get(tree)!, tree);
+            }
+        }
+        if (probes.size === 0 || pending.size === 0) return;
+        const order = this._resolveConditionalCycle(group, probes);
+        if (!order) return;
+        return order.concat(generator.orderCycleRemainder(pending));
+    }
+
+    private _resolveConditionalCycle<T extends ICycleFormula>(group: T[], probes?: ReadonlySet<T>): T[] | undefined {
         const cache = this._runtimeService.getCalculationCache?.();
         if (cache == null) return;
 
@@ -296,13 +325,21 @@ export class CalculateFormulaService extends Disposable implements ICalculateFor
             const tree = members.get(unitId)?.get(sheetId)?.getValue(row, column);
             if (tree == null) return;
             const cell = resolved.get(tree);
-            if (cell == null) read.pending ??= tree;
+            if (cell == null) {
+                if (cache.deferCycleRead) {
+                    cache.deferCycleRead(row, column, () => {
+                        read.pending ??= tree;
+                    });
+                } else {
+                    read.pending ??= tree;
+                }
+            }
             return cell;
         };
 
         this._runtimeService.setFormulaCycleIndex(0);
         try {
-            for (const start of group) {
+            for (const start of probes ?? group) {
                 if (resolved.has(start)) continue;
                 stack.push(start);
                 resolving.add(start);
@@ -318,7 +355,7 @@ export class CalculateFormulaService extends Disposable implements ICalculateFor
                     // may change when that value selects a different branch.
                     const precedent = read.pending;
                     if (precedent != null) {
-                        if (resolving.has(precedent)) return;
+                        if (resolving.has(precedent) || (probes && !probes.has(precedent))) return;
                         resolving.add(precedent);
                         stack.push(precedent);
                     } else {
@@ -340,9 +377,10 @@ export class CalculateFormulaService extends Disposable implements ICalculateFor
 
     protected async* _iterateCalculationGroup<T extends ICycleFormula>(
         group: T[],
-        groupId: string
-    ) {
-        const order = this._resolveConditionalCycle(group);
+        groupId: string,
+        indices?: ReadonlyMap<T, CalcNodeIndex>
+    ): AsyncGenerator<{ tree: T; preserve: boolean; iteration: number }> {
+        const order = this._getCycleOrder(group, indices);
         if (order != null) {
             const cache = this._runtimeService.getCalculationCache?.();
             for (const tree of order) {
@@ -352,8 +390,19 @@ export class CalculateFormulaService extends Disposable implements ICalculateFor
             }
             cache?.references.clear();
             cache?.invertedIndex.clear();
+            if (order.length < group.length) {
+                // A genuine loop in an unselected branch does not make the
+                // successfully evaluated selector circular.
+                const done = new Set(order);
+                const remaining = group.filter((tree) => !done.has(tree));
+                yield* this._iterateCalculationGroup(remaining, groupId);
+            }
             return;
         }
+        yield* this._iterateCircularGroup(group, groupId);
+    }
+
+    private async* _iterateCircularGroup<T extends ICycleFormula>(group: T[], groupId: string) {
         const settings = group.map((item) => this._getCalculationSettings(item.unitId));
         if (group.every((item, i) => {
             const cell = this._currentConfigService.getUnitData()[item.unitId]?.[item.subUnitId]?.cellData.getValue(item.row, item.column);
@@ -1173,7 +1222,7 @@ export class CalculateFormulaService extends Disposable implements ICalculateFor
                     .filter((entry): entry is { tree: IFormulaCalculationTree; nodeIndex: CalcNodeIndex } => entry.tree != null);
                 const groupId = item.nodeIndices.join(',');
                 const indices = new Map(group.map((entry) => [entry.tree, entry.nodeIndex]));
-                for await (const step of this._iterateCalculationGroup(group.map((entry) => entry.tree), groupId)) {
+                for await (const step of this._iterateCalculationGroup(group.map((entry) => entry.tree), groupId, indices)) {
                     if (await visitor(step.tree, indices.get(step.tree)!, step.iteration, step.preserve) === false) {
                         return;
                     }

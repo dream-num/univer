@@ -46,6 +46,7 @@ export class FormulaCalculationCache extends Disposable {
 
     // Scoped to one synchronous probe, never enabled during normal evaluation.
     probingInheritedOffset = false;
+    deferCycleRead?: (row: number, column: number, read: () => void) => void;
     readCycleCell?: (unitId: string, sheetId: string, row: number, column: number) => ICellData | undefined;
 
     get closed(): boolean {

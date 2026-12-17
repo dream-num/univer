@@ -18,6 +18,7 @@ import type { IUnitRange } from '@univerjs/core';
 import type { AstRootNode } from '../ast-node/ast-root-node';
 import type { BaseAstNode } from '../ast-node/base-ast-node';
 import type { FormulaDependencyTree } from './dependency-tree';
+import { Mod } from '../../functions/math/mod';
 import { FunctionNode } from '../ast-node/function-node';
 import { NodeType } from '../ast-node/node-type';
 
@@ -46,8 +47,14 @@ function isReusable(node: BaseAstNode): boolean {
         case NodeType.REFERENCE:
             return true;
         case NodeType.FUNCTION:
-            return node instanceof FunctionNode && !node.isCustomFunction() &&
-                SUPPORTED_FUNCTIONS.has(node.getToken()) && node.getChildren().every(isReusable);
+            if (!(node instanceof FunctionNode) || node.isCustomFunction() || !SUPPORTED_FUNCTIONS.has(node.getToken())) {
+                return false;
+            }
+            // Both literal folding and cyclic selectors require the built-in remainder operation.
+            if (node.getToken() === 'MOD' && !node.usesExecutor(Mod)) {
+                return false;
+            }
+            return node.getChildren().every(isReusable);
         case NodeType.UNION:
         case NodeType.PREFIX:
         case NodeType.OPERATOR:

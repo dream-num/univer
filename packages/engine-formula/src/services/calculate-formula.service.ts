@@ -189,15 +189,32 @@ export class CalculateFormulaService extends Disposable implements ICalculateFor
         }
     }
 
-    private _resolveConditionalCycle<T extends ICycleFormula>(group: T[]): T[] | undefined {
-        if (!group.some(({ formula }) => /\b(?:IF|IFERROR|INDEX)\s*\(/i.test(formula))) {
-            return;
+    private _canResolveConditionalCycle(group: ICycleFormula[]): boolean {
+        if (!group.some(({ formula }) => /\b(?:IF|IFERROR|INDEX|OFFSET)\s*\(/i.test(formula))) {
+            return false;
         }
 
         const arrayRanges = this._currentConfigService.getArrayFormulaRange();
-        if (group.some((tree) => tree.formulaId != null || tree.featureId != null || tree.hasDynamicDeps ||
-            arrayRanges[tree.unitId]?.[tree.subUnitId]?.[tree.row]?.[tree.column] != null ||
-            /\b(?:INDIRECT|OFFSET|RAND|RANDBETWEEN|RANDARRAY|NOW|TODAY)\s*\(/i.test(tree.formula))) {
+        for (const tree of group) {
+            if (tree.formulaId != null || tree.featureId != null ||
+                arrayRanges[tree.unitId]?.[tree.subUnitId]?.[tree.row]?.[tree.column] != null ||
+                /\b(?:INDIRECT|RAND|RANDBETWEEN|RANDARRAY|NOW|TODAY)\s*\(/i.test(tree.formula)) {
+                return false;
+            }
+
+            // A previous MATCH can point OFFSET back into the group. Recheck its
+            // actual reads when the selector changes, even if the old edge is dynamic.
+            const hasOffset = /\bOFFSET\s*\(/i.test(tree.formula);
+            const selectsRow = hasOffset && /\bMATCH\s*\(/i.test(tree.formula);
+            if ((tree.hasDynamicDeps || hasOffset) && !selectsRow) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    private _resolveConditionalCycle<T extends ICycleFormula>(group: T[]): T[] | undefined {
+        if (!this._canResolveConditionalCycle(group)) {
             return;
         }
 

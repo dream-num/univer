@@ -27,6 +27,7 @@ import type { BaseValueObject } from '../value-object/base-value-object';
 import { AstNodePromiseType } from '../../basics/common';
 import { ErrorType } from '../../basics/error-type';
 import { operatorToken } from '../../basics/token';
+import { Ifna } from '../../functions/logical/ifna';
 import { Choose } from '../../functions/lookup/choose';
 import { IFormulaCurrentConfigService } from '../../services/current-data.service';
 import { IFormulaRuntimeService } from '../../services/runtime.service';
@@ -254,6 +255,10 @@ export class Interpreter extends Disposable {
         if (token === 'IFERROR') {
             return this._executeLazyIfError(node, dateSystem, refOffsetX, refOffsetY);
         }
+        if (token === 'IFNA' && this._runtimeService.getCalculationCache?.()?.probingInheritedOffset &&
+            node instanceof FunctionNode && node.usesExecutor(Ifna)) {
+            return this._executeLazyIfError(node, dateSystem, refOffsetX, refOffsetY, true);
+        }
         if (token === 'CHOOSE' && this._runtimeService.getCalculationCache?.()?.probingInheritedOffset &&
             node instanceof FunctionNode && node.usesExecutor(Choose)) {
             return this._executeCycleChoose(node, dateSystem, refOffsetX, refOffsetY);
@@ -392,7 +397,8 @@ export class Interpreter extends Disposable {
         node: BaseAstNode,
         dateSystem: DateSystem,
         refOffsetX: number,
-        refOffsetY: number
+        refOffsetY: number,
+        onlyNA = false
     ): boolean {
         const children = node.getChildren();
         if (children.length !== 2) {
@@ -405,7 +411,7 @@ export class Interpreter extends Disposable {
         if (value == null || value.isArray()) {
             return false;
         }
-        if (!value.isError()) {
+        if (!value.isError() || (onlyNA && value.getValue() !== ErrorType.NA)) {
             node.setValue(value);
             return true;
         }

@@ -15,14 +15,16 @@
  */
 
 import type { Injector, Univer } from '@univerjs/core';
-import type { FUniver } from '@univerjs/core/facade';
 import {
     DataValidationErrorStyle,
     DataValidationOperator,
     DataValidationStatus,
     DataValidationType,
     ICommandService,
+    LifecycleService,
+    LifecycleStages,
 } from '@univerjs/core';
+import { FUniver } from '@univerjs/core/facade';
 import {
     FormulaExecuteStageType,
     OtherFormulaMarkDirty,
@@ -40,13 +42,53 @@ import {
     DataValidationCustomFormulaService,
     DataValidationFormulaService,
     RemoveSheetDataValidationCommand,
+    UniverSheetsDataValidationPlugin,
     UpdateSheetDataValidationOptionsCommand,
     UpdateSheetDataValidationRangeCommand,
     UpdateSheetDataValidationSettingCommand,
 } from '@univerjs/sheets-data-validation';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { createFacadeTestBed } from './create-test-bed';
+import { createFacadeTestBed, createValidationTestUniver } from './create-test-bed';
 import '@univerjs/sheets-formula/facade';
+
+describe('Spilled formula results', () => {
+    it('compares a spill, an entered value and a real blank under the same rule', async () => {
+        const { univer, injector } = createValidationTestUniver();
+        try {
+            univer.registerPlugin(UniverSheetsDataValidationPlugin);
+            const api = FUniver.newAPI(injector);
+            const workbook = api.createWorkbook({
+                id: 'spill',
+                sheetOrder: ['sheet'],
+                sheets: {
+                    sheet: {
+                        id: 'sheet',
+                        name: 'Sheet1',
+                        cellData: {
+                            0: { 0: { f: '=SEQUENCE(2)' } },
+                            1: { 1: { v: 2 } },
+                        },
+                    },
+                },
+            });
+            injector.get(LifecycleService).stage = LifecycleStages.Rendered;
+            const sheet = workbook.getActiveSheet();
+            const row = sheet.getRange('A2:C2');
+            await vi.waitFor(() => expect(sheet.getRange('A2').getValue()).toBe(2));
+            const { VALID, INVALID } = DataValidationStatus;
+            for (const type of [DataValidationType.WHOLE, DataValidationType.DECIMAL, DataValidationType.DATE]) {
+                const rule = api.newDataValidation().requireNumberEqualTo(0).setAllowBlank(false).build();
+                rule.rule.type = type;
+                row.setDataValidation(rule);
+                expect(await row.getValidatorStatus()).toEqual([[INVALID, INVALID, VALID]]);
+            }
+            row.setDataValidation(api.newDataValidation().requireNumberEqualTo(2, true).setAllowBlank(false).build());
+            expect(await row.getValidatorStatus()).toEqual([[VALID, VALID, INVALID]]);
+        } finally {
+            univer.dispose();
+        }
+    });
+});
 
 describe('Test FRange', () => {
     let get: Injector['get'];

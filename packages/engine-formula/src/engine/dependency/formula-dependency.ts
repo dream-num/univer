@@ -1312,7 +1312,9 @@ export class FormulaDependencyGenerator extends Disposable implements IFormulaDe
                                 this._featureFormulaDirtyDependencies.length > 0 ||
                                 shouldReplaceSuperTableDependency ||
                                 shouldReplaceDefinedNameDependency ||
-                                (hasDynamicDeps && (shouldReplaceSharedFormulaDependency || FDtree.isVirtual))
+                                // A defined name can hide a volatile function from the formula text.
+                                (hasDynamicDeps && (shouldReplaceSharedFormulaDependency ||
+                                    FDtree.isVirtual || this._forcedRecalculationNodeIndices.has(nodeIndex)))
                             ) {
                                 await this._ensureTreeInitializedForDependencies(FDtree);
                             } else {
@@ -2421,7 +2423,8 @@ export class FormulaDependencyGenerator extends Disposable implements IFormulaDe
 
             // A skipped qualifier must never turn a cross-sheet reference into a local one.
             if (separator >= 0 && separator < end) {
-                if (separator < match.index) {
+                // A match starting after ':' may be just the last sheet of a 3D reference.
+                if (separator < match.index || this._followsRangeOperator(dependencyScanText, match.index)) {
                     return false;
                 }
                 separator = dependencyScanText.indexOf('!', end);
@@ -3014,6 +3017,13 @@ export class FormulaDependencyGenerator extends Disposable implements IFormulaDe
 
         const zeroBased = index - 1;
         return zeroBased >= 0 && zeroBased < 16_384 ? zeroBased : undefined;
+    }
+
+    private _followsRangeOperator(text: string, start: number): boolean {
+        for (let i = start - 1; i >= 0; i--) {
+            if (!/\s/.test(text[i])) return text[i] === ':';
+        }
+        return false;
     }
 
     private _nextNonSpaceChar(text: string, index: number) {

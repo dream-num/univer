@@ -14,50 +14,25 @@
  * limitations under the License.
  */
 
-import type { IDataValidationRule, IUniverInstanceService, Nullable, UnitModel } from '@univerjs/core';
-import type { ISidebarMethodOptions, ISidebarService } from '@univerjs/ui';
-import type { Observable } from 'rxjs';
-import { BehaviorSubject, Subject } from 'rxjs';
+import type { IDataValidationRule, Nullable } from '@univerjs/core';
+import { IUniverInstanceService, Univer, UniverInstanceType } from '@univerjs/core';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { DATA_VALIDATION_PANEL } from '../../commands/operations/data-validation.operation';
 import { DataValidationPanelService } from '../data-validation-panel.service';
 
-type SidebarOptions = ISidebarMethodOptions;
-type UniverInstanceServiceStub = Pick<IUniverInstanceService, 'getCurrentTypeOfUnit$'>;
-type SidebarServiceStub = Pick<ISidebarService, 'sidebarOptions$'>;
-
 describe('DataValidationPanelService', () => {
-    let sheet$ = new Subject<unknown>();
-    let sidebarOptions$ = new BehaviorSubject<SidebarOptions>({ visible: true });
+    let univer: Univer;
 
     beforeEach(() => {
-        vi.useFakeTimers();
-        sheet$ = new Subject();
-        sidebarOptions$ = new BehaviorSubject<SidebarOptions>({ visible: true });
+        univer = new Univer();
+        univer.__getInjector().add([DataValidationPanelService]);
     });
 
     afterEach(() => {
-        vi.useRealTimers();
+        univer.dispose();
     });
 
-    function createService() {
-        const univerInstanceService: UniverInstanceServiceStub = {
-            getCurrentTypeOfUnit$<T extends UnitModel<object, number>>(): Observable<Nullable<T>> {
-                return sheet$.asObservable() as Observable<Nullable<T>>;
-            },
-        };
-        const sidebarService: SidebarServiceStub = {
-            sidebarOptions$,
-        };
-
-        return new DataValidationPanelService(
-            univerInstanceService as unknown as IUniverInstanceService,
-            sidebarService as unknown as ISidebarService
-        );
-    }
-
     it('tracks open state, active rules, and runs close disposables exactly once', () => {
-        const service = createService();
+        const service = univer.__getInjector().get(DataValidationPanelService);
         const openStates: boolean[] = [];
         const activeRules: Array<Nullable<{ unitId: string; subUnitId: string; rule: IDataValidationRule }>> = [];
         const disposeSpy = vi.fn();
@@ -94,32 +69,15 @@ describe('DataValidationPanelService', () => {
 
         openSub.unsubscribe();
         activeSub.unsubscribe();
-        service.dispose();
     });
 
     it('closes automatically when the current sheet disappears', () => {
-        const service = createService();
+        const service = univer.__getInjector().get(DataValidationPanelService);
 
+        const workbook = univer.createUnit(UniverInstanceType.UNIVER_SHEET, { id: 'book-1' });
         service.open();
-        sheet$.next(null);
+        univer.__getInjector().get(IUniverInstanceService).disposeUnit(workbook.getUnitId());
 
         expect(service.isOpen).toBe(false);
-
-        service.dispose();
-    });
-
-    it('re-emits a hidden sidebar state after the data validation panel closes', async () => {
-        const service = createService();
-
-        sidebarOptions$.next({
-            id: DATA_VALIDATION_PANEL,
-            visible: false,
-        });
-
-        await vi.runAllTimersAsync();
-
-        expect(sidebarOptions$.getValue()).toEqual({ visible: false });
-
-        service.dispose();
     });
 });

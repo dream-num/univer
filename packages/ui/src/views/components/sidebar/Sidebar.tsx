@@ -25,7 +25,7 @@ import { ISidebarService } from '../../../services/sidebar/sidebar.service';
 import { useDependency, useObservable } from '../../../utils/di';
 import { CustomLabel } from '../../custom-label/CustomLabel';
 
-type SidebarCustomLabelProps = ICustomLabelProps & Attributes;
+type SidebarCustomLabelProps = Readonly<ICustomLabelProps & Attributes>;
 
 export interface ISidebarMethodOptions {
     id?: string;

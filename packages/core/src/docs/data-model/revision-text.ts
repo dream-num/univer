@@ -27,6 +27,7 @@ import type {
 } from '../../types/interfaces/i-document-data';
 import { BlockType, CustomRangeType } from '../../types/interfaces/i-document-data';
 import { getDrawingTextId, getDrawingTextSegmentId } from './drawing-text';
+import { getMovedFormats, projectMovedFragments } from './text-x/move-revision';
 import {
     getDeletedCellControlEffect,
     getTableFormatPositions,
@@ -215,6 +216,31 @@ function getProjectedTableSpans(body: IDocumentBody, view: DocumentReviewView) {
     return projected;
 }
 
+function orderedMoves(body: IDocumentBody, moveId?: string): string[][] {
+    const revisions = body.revisions;
+    if (!revisions || !Object.values(revisions).some((r) => r.moveId && (!moveId || r.moveId === moveId))) return [];
+    const groups = new Map<string, string[]>();
+    for (const id of getDocumentTrackedChangeIds(body)) {
+        const name = revisions[id].moveId;
+        if (!name || (moveId && name !== moveId)) continue;
+        const ids = groups.get(name) ?? [];
+        ids.push(id);
+        groups.set(name, ids);
+    }
+    return Array.from(groups.values());
+}
+
+export function getDocumentMovedFormats(body: IDocumentBody, moveId?: string, formatId?: string) {
+    const linked = Object.values(body.revisions ?? {}).some((r) =>
+        r.moveId && (!moveId || r.moveId === moveId) && 'at' in r && r.sourceFormats?.some((part) => !formatId || part.revisionId === formatId));
+    return getMovedFormats(body, linked ? orderedMoves(body, moveId) : []);
+}
+
+/** Resolve the same edited move fragments for Original view and rejection. */
+export function getDocumentMoveRejectionBody(body: IDocumentBody, moveId?: string): IDocumentBody {
+    return projectMovedFragments(body, orderedMoves(body, moveId));
+}
+
 /** Projects a slice of the current body, retaining the source offsets needed for hit testing. */
 export function getDocumentReviewTextRuns(
     body: IDocumentBody,
@@ -303,7 +329,8 @@ export function getDocumentReviewTextRuns(
 
 export function getDocumentReviewedText(body: IDocumentBody, view: 'current' | 'original', start = 0, end = body.dataStream.length): string {
     if (!body.revisions || (view === 'current' && !Object.values(body.revisions).some((r) => r.kind === 'deleteTableRow' || r.kind === 'deleteTableCell'))) return body.dataStream.slice(start, end);
-    return getDocumentReviewTextRuns(body, view, start, end).map((run) => run.text).join('');
+    const projected = view === 'original' ? getDocumentMoveRejectionBody(body) : body;
+    return getDocumentReviewTextRuns(projected, view, start, end).map((run) => run.text).join('');
 }
 
 function findTrackedChangeBoundaries(body: IDocumentBody, start: number, end: number): IReviewBoundary[] {

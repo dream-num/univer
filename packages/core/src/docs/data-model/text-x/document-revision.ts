@@ -27,7 +27,7 @@ import { binSearchFirstGreaterThanTarget } from '../../../shared/array-search';
 import { UpdateDocsAttributeType } from '../../../shared/command-enum';
 import { Tools } from '../../../shared/tools';
 import { CustomRangeType } from '../../../types/interfaces/i-document-data';
-import { getRemovableInsertionSpans } from '../revision-text';
+import { getDocumentMovedFormats, getRemovableInsertionSpans } from '../revision-text';
 import { DataStreamTreeTokenType } from '../types';
 import { PRESERVE_INSERTED_PARAGRAPH_IDS, TextXActionType } from './action-types';
 import {
@@ -668,6 +668,39 @@ function settleCoveredInsertions(
     }
 }
 
+function acceptCoveredFormats(
+    body: IDocumentBody,
+    revisionId: string,
+    revision: IDocumentRevision,
+    updates: IDocumentRevisionUpdate[]
+): void {
+    const formats = revision.moveId ? getDocumentMovedFormats(body, revision.moveId) : undefined;
+    if (formats?.size) {
+        for (const [id, format] of formats) {
+            updates.push({ revisionId: id, revision: format });
+        }
+        // Transfer ownership once, even when the selected card is a different
+        // endpoint. An intermediate batch projection must not count both copies.
+        for (const [id, peer] of Object.entries(body.revisions!)) {
+            if (id === revisionId || peer.moveId !== revision.moveId || !('at' in peer) || !peer.sourceFormats) continue;
+            const remaining = peer.sourceFormats.filter((part) => !formats.has(part.revisionId));
+            if (remaining.length === peer.sourceFormats.length) continue;
+            const updated = { ...peer };
+            if (remaining.length) updated.sourceFormats = remaining;
+            else delete updated.sourceFormats;
+            updates.push({ revisionId: id, revision: updated });
+        }
+    }
+    if (!('at' in revision) || !revision.sourceFormats) return;
+    for (const id of new Set(revision.sourceFormats.map((span) => span.revisionId))) {
+        const format = body.revisions![id];
+        if (formats?.has(id) || format?.kind !== 'format' || format.spans.length) continue;
+        const held = Object.entries(body.revisions!).some(([otherId, other]) =>
+            otherId !== revisionId && 'at' in other && other.sourceFormats?.some((span) => span.revisionId === id));
+        if (!held) updates.push({ revisionId: id, revision: null });
+    }
+}
+
 /** Resolve only the selected identity, preserving separately owned text and pending discussions. */
 export function buildDocumentRevisionDecision(body: IDocumentBody, revisionId: string, decision: 'accept' | 'reject'): TextXAction[] {
     const revision = body.revisions?.[revisionId];
@@ -680,8 +713,12 @@ export function buildDocumentRevisionDecision(body: IDocumentBody, revisionId: s
     } else if (revision.kind === 'format') {
         updates.push(...rebaseFollowingFormats(body, revisionId, revision, reject));
         const competing = revision.target === 'blockSetting' && decideCompetingBlockSettings(body, revisionId, revision, reject, updates);
-        if (competing) actions = competing;
-        else if (reject) actions = restoreFormatActions(body, revision);
+        if (competing) {
+            actions = competing;
+        } else if (reject) {
+            const moved = getDocumentMovedFormats(body, undefined, revisionId).get(revisionId);
+            actions = restoreFormatActions(body, moved ?? revision);
+        }
         for (const [id, deletion] of Object.entries(body.revisions!)) {
             if (!('at' in deletion) || !deletion.sourceFormats?.some((part) => part.revisionId === revisionId)) continue;
             const spans = deletion.sourceFormats.filter((part) => part.revisionId === revisionId);
@@ -701,14 +738,8 @@ export function buildDocumentRevisionDecision(body: IDocumentBody, revisionId: s
     } else if (revision.sourceSpans?.length) {
         settleCoveredInsertions(body, revisionId, revision.sourceSpans, updates);
     }
-    if (!reject && 'sourceFormats' in revision && revision.sourceFormats) {
-        for (const id of new Set(revision.sourceFormats.map((span) => span.revisionId))) {
-            const format = body.revisions![id];
-            if (format?.kind === 'format' && !format.spans.length && !Object.entries(body.revisions!).some(([otherId, other]) =>
-                otherId !== revisionId && 'sourceFormats' in other && other.sourceFormats?.some((span) => span.revisionId === id))) {
-                updates.push({ revisionId: id, revision: null });
-            }
-        }
+    if (!reject && ('at' in revision || revision.moveId)) {
+        acceptCoveredFormats(body, revisionId, revision, updates);
     }
     // Resolving two opposite decisions requires undoing the loser's text in addition
     // to its changes to dependent revisions. Both decisions remove the main identity.

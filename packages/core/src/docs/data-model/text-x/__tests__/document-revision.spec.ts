@@ -858,6 +858,44 @@ describe('tracked document text', () => {
         }]);
     });
 
+    it('transfers earlier formatting once without extending it across later typing', () => {
+        const author = { name: 'Alice' };
+        const body: IDocumentBody = {
+            dataStream: 'D\rAxBC\r\n',
+            textRuns: [{ st: 2, ed: 6, ts: { it: 1 } }],
+            revisions: {
+                italic: {
+                    kind: 'format',
+                    target: 'textRun',
+                    author,
+                    spans: [],
+                    properties: [{ key: 'it', parent: 'ts', after: 1 }],
+                },
+                from: {
+                    kind: 'delete',
+                    moveId: 'pair',
+                    at: { offset: 0, bias: 'left' },
+                    author,
+                    fragment: { dataStream: 'ABC', textRuns: [{ st: 0, ed: 3, ts: { it: 1 } }] },
+                    sourceFormats: [{ revisionId: 'italic', start: 0, end: 3 }],
+                },
+                to: {
+                    kind: 'insert',
+                    moveId: 'pair',
+                    author,
+                    spans: [{ start: 2, end: 3 }, { start: 4, end: 6 }],
+                },
+            },
+        };
+        TextX.apply(body, buildDocumentRevisionDecision(body, 'to', 'accept'));
+        expect(body.revisions!.from).not.toHaveProperty('sourceFormats');
+        expect(body.revisions!.italic).toMatchObject({ spans: [{ start: 2, end: 3 }, { start: 4, end: 6 }] });
+        TextX.apply(body, buildDocumentRevisionDecision(body, 'from', 'accept'));
+        TextX.apply(body, buildDocumentRevisionDecision(body, 'italic', 'reject'));
+        expect(body.textRuns?.filter((run) => run.ts?.it)).toEqual([{ st: 3, ed: 4, ts: { it: 1 } }]);
+        expect(body.revisions).toBeUndefined();
+    });
+
     it('rebuilds the local undo from the receiver after the source formatting changes', () => {
         const body: IDocumentBody = { dataStream: 'AB\r\n' };
         const operation = track(body, remove(0, 1), 'A');

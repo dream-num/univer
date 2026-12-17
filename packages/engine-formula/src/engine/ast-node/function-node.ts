@@ -14,7 +14,7 @@
  * limitations under the License.
  */
 
-import type { ICellData, IRange } from '@univerjs/core';
+import type { Ctor, ICellData, IRange } from '@univerjs/core';
 import { DateSystem, Inject, Injector } from '@univerjs/core';
 import type { BaseFunction } from '../../functions/base-function';
 import type { ArgumentArrayContext } from '../../functions/implicit-intersection-arguments';
@@ -310,6 +310,10 @@ export class FunctionNode extends BaseAstNode {
     isAffectedBySheetMetadata(sheetOrderChanged: boolean, sheetSizeChanged: boolean): boolean {
         return (sheetOrderChanged && this._functionExecutor.needsSheetsInfo) ||
             (sheetSizeChanged && this._functionExecutor.needsSheetRowColumnCount);
+    }
+
+    usesExecutor(implementation: Ctor<BaseFunction>) {
+        return this._functionExecutor.constructor === implementation;
     }
 
     isCustomFunction() {

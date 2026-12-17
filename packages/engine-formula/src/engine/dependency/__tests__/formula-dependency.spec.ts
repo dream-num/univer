@@ -21,6 +21,7 @@ import type { IFormulaData } from '../../../basics/common';
 import type { DependencyManagerService } from '../../../services/dependency-manager.service';
 import type { LexerNode } from '../../analysis/lexer-node';
 import type { BaseAstNode } from '../../ast-node/base-ast-node';
+import type { FunctionVariantType } from '../../reference-object/base-reference-object';
 import { BaseFunction } from '../../../functions/base-function';
 import { Today } from '../../../functions/date/today';
 import { If } from '../../../functions/logical/if';
@@ -1229,6 +1230,8 @@ describe('FormulaDependencyGenerator feature formula dependencies', () => {
             { f: '=SUM(OFFSET(2025!B1:C1,0,0,1))', row: 0, column: 2, before: 4, after: 11 },
             { f: '=SUM(OFFSET(2025!B1:C2,0,0))', row: 1, column: 2, before: 7, after: 17 },
             { f: '=SUM(OFFSET(2025!B1,0,0,ROW(1:1)+1,1))', row: 1, column: 1, before: 4, after: 11 },
+            { f: '=SUM(OFFSET(2025!B1,0,0))', row: 1, column: 1, before: 3, after: 10, replaceOffset: true },
+            { f: '=SUM(OFFSET(Data!B1,0,0,,1))', row: 1, column: 1, before: 3, after: 10, replaceOffset: true },
             { f: '=SUM(OFFSET(Data!B1,0,0,ROW(1:1),))', row: 1, column: 1, before: 4, after: 11, replaceRow: true },
             { f: '=SUM(OFFSET(Data!B1,0,0,,ROW(1:1)))', row: 0, column: 2, before: 4, after: 11, replaceRow: true },
             { f: '=SUM(OFFSET(2025!B1,0,0,ROW(1:1),1))', row: 1, column: 1, before: 4, after: 11, replaceRow: true },
@@ -1240,7 +1243,7 @@ describe('FormulaDependencyGenerator feature formula dependencies', () => {
             { f: "='Straße'!$A$1+COLUMNS(B2:C2)", row: 0, column: 0, before: 3, after: 12 },
             { f: '=Straße!$A$1+ROW(C2)', row: 0, column: 0, before: 3, after: 12 },
             { f: '=SUM(COLUMN(C2))+Straße!$A$1', row: 0, column: 0, before: 4, after: 13 },
-        ])('updates $f and its dependent after a source edit', async ({ f, row, column, before, after, replaceRow }) => {
+        ])('updates $f and its dependent after a source edit', async ({ f, row, column, before, after, replaceRow, replaceOffset }) => {
             const sourceName = f.includes('Data!') ? 'Data' : f.includes('2025') ? '2025' : 'Straße';
             const book = getWorkbookData();
             book.sheets.source = { id: 'source', name: sourceName, rowCount: 20, columnCount: 10, cellData: {} };
@@ -1256,6 +1259,17 @@ describe('FormulaDependencyGenerator feature formula dependencies', () => {
                 injector.createInstance(Rows, 'ROWS'),
                 injector.createInstance(Columns, 'COLUMNS')
             );
+            if (replaceOffset) {
+                class ShiftedOffset extends Offset {
+                    override calculate(reference: FunctionVariantType) {
+                        return super.calculate(reference, NumberValueObject.create(1), NumberValueObject.create(0));
+                    }
+                }
+                get(IFunctionService).registerFunctionFactories({
+                    name: 'OFFSET',
+                    create: (accessor) => accessor.get(Injector).createInstance(ShiftedOffset, 'OFFSET'),
+                });
+            }
             if (replaceRow) {
                 class FixedDimension extends BaseFunction {
                     override calculate() {

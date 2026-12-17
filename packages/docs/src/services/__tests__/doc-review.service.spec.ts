@@ -737,7 +737,10 @@ describe('paired moves', () => {
     function movedParagraph() {
         const initial: IDocumentBody = {
             dataStream: 'ABC\rZ\r\n',
-            paragraphs: [{ startIndex: 3, paragraphId: 'abc' }, { startIndex: 5, paragraphId: 'z' }],
+            paragraphs: [
+                { startIndex: 3, paragraphId: 'abc', paragraphStyle: { horizontalAlign: 2 } },
+                { startIndex: 5, paragraphId: 'z', paragraphStyle: { horizontalAlign: 1 } },
+            ],
             sectionBreaks: [{ startIndex: 6, sectionId: 's' }],
         };
         const source = createTestBed(createDocumentData('direct-move', initial));
@@ -811,19 +814,19 @@ describe('paired moves', () => {
         [0, 1, 'ABC\rZ\rx\r\n'],
         [1, 1, 'AxBC\rZ\r\n'],
         [1, 2, 'AxBC\rZ\r\n'],
-        [3, 1, 'ABC\rZ\rx\r\n'],
+        [3, 1, 'ABCx\rZ\r\n'],
     ] as const)('restores a direct edit at %i after a move and deletion of length %i', async (at, len, expected) => {
         const moved = movedParagraph();
         expect(moved.original.insertText(2 + at, 'x', '', 'direct')).toBe(true);
         await checkMoveOrders(moved, [moved.suggestDeletion(2 + at, len)], expected);
     });
 
-    it.each([2, 6])('keeps the independent edit at %i outside the restored paragraph', async (offset) => {
+    it.each([2, 6])('distinguishes text before a move from text before its paragraph mark at %i', async (offset) => {
         const moved = movedParagraph();
         expect(moved.original.insertText(3, 'x', '', 'direct')).toBe(true);
         expect(moved.original.insertText(offset, 'y', '', 'direct')).toBe(true);
         const x = moved.suggestDeletion(offset === 2 ? 4 : 3, 1);
-        const expected = 'AxBC\rZ\ry\r\n';
+        const expected = offset === 2 ? 'AxBC\rZ\ry\r\n' : 'AxBCy\rZ\r\n';
         await checkMoveOrders(moved, [x], expected);
         const y = moved.suggestDeletion(offset === 2 ? 2 : 5, 1);
         await checkMoveOrders(moved, [x, y], expected);
@@ -834,7 +837,107 @@ describe('paired moves', () => {
         const moved = movedParagraph();
         expect(moved.original.insertText(offset, 'y', '', 'direct')).toBe(true);
         const y = moved.suggestDeletion(offset, 1);
-        await checkMoveOrders(moved, [y], 'ABC\rZ\ry\r\n', { id: y, expected: 'ABC\rZ\r\n' });
+        const expected = offset === 2 ? 'ABC\rZ\ry\r\n' : 'ABCy\rZ\r\n';
+        await checkMoveOrders(moved, [y], expected, { id: y, expected: 'ABC\rZ\r\n' });
+    });
+
+    it.each([
+        ['yAxBC', 2, 3, 'AxBC\rZ\ry\r\n', 'BC\rZ\r\n'],
+        ['ABxCy', 4, 3, 'ABxCy\rZ\r\n', 'AB\rZ\r\n'],
+        ['yABC', 2, 1, 'ABC\rZ\ry\r\n', 'ABC\rZ\r\n'],
+        ['甲A🙂BC', 2, 4, 'A🙂BC\rZ\r甲\r\n', 'BC\rZ\r\n'],
+    ] as const)('restores only the moved part of a deletion in %s', async (text, offset, length, original, accepted) => {
+        const moved = movedParagraph();
+        let position = 2;
+        for (const character of text) {
+            if (!'ABC'.includes(character)) {
+                expect(moved.original.insertText(position, character, '', 'direct')).toBe(true);
+            }
+            position += character.length;
+        }
+        const deletion = moved.suggestDeletion(offset, length);
+        const snapshot = moved.original.save();
+        const alignment = (body: IDocumentBody) => body.paragraphs?.map((p) => p.paragraphStyle?.horizontalAlign);
+        const styles = original.endsWith('Z\r\n') ? [2, 1] : [2, 1, undefined];
+        expect(moved.original.getReviewedText('original')).toBe(original);
+        setDocumentReviewView(moved.source.doc, 'original');
+        const layout = getDocumentRevisionLayout(moved.source.doc)!.body;
+        expect(layout.dataStream).toBe(original);
+        expect(alignment(layout)).toEqual(styles);
+        expect(moved.original.getBody()).toEqual(snapshot.body);
+
+        for (const endpoint of moved.endpoints) {
+            for (const order of ['move', 'deletion']) {
+                for (const choice of ['accept', 'reject'] as const) {
+                    const bed = createTestBed(structuredClone(snapshot));
+                    onTestFinished(() => bed.univer.dispose());
+                    const doc = bed.univerAPI.getActiveDocument()!;
+                    await doc.getPermission().setPoint(UnitAction.ReviewChanges, true);
+                    if (order === 'deletion') {
+                        expect(doc.getTrackedChangeById(deletion)![choice]()).toBe(true);
+                        expect(doc.getTrackedChangeById(endpoint)!.reject()).toBe(true);
+                    } else {
+                        expect(doc.getTrackedChangeById(endpoint)!.reject()).toBe(true);
+                        const changes = doc.getAllTrackedChanges();
+                        const fragments = changes.map((change) => change.kind === 'delete' && change.fragment.dataStream);
+                        const deleted = text.slice(offset - 2, offset - 2 + length);
+                        const split = offset === 2 && length > 1;
+                        expect(fragments).toEqual(split ? [deleted.slice(1), deleted[0]] : [deleted]);
+                        expect(doc.getReviewedText('original')).toBe(original);
+                        expect(doc.undo()).toBe(true);
+                        expect(doc.getAllTrackedChanges()).toHaveLength(moved.endpoints.length + 1);
+                        expect(doc.redo()).toBe(true);
+                        for (const change of changes) {
+                            expect(doc.getTrackedChangeById(change.revisionId)![choice]()).toBe(true);
+                        }
+                    }
+                    expect(doc.undo()).toBe(true);
+                    expect(doc.redo()).toBe(true);
+                    const reopened = createTestBed(doc.save());
+                    onTestFinished(() => reopened.univer.dispose());
+                    const result = reopened.univerAPI.getActiveDocument()!;
+                    expect(result.getAllTrackedChanges()).toHaveLength(0);
+                    expect(result.getBody().dataStream).toBe(choice === 'accept' ? accepted : original);
+                    expect(alignment(result.getBody())).toEqual(choice === 'accept' ? [2, 1] : styles);
+                }
+            }
+        }
+    });
+
+    it('can accept the source deletion and reject the remaining destination deletion after reopening', async () => {
+        const { original, endpoints, suggestDeletion } = movedParagraph();
+        await original.getPermission().setPoint(UnitAction.ReviewChanges, true);
+        expect(original.insertText(3, 'x', '', 'direct')).toBe(true);
+        expect(original.insertText(2, 'y', '', 'direct')).toBe(true);
+        suggestDeletion(2, 3);
+        expect(original.getTrackedChangeById(endpoints[0])!.reject()).toBe(true);
+        const [first] = original.getAllTrackedChanges();
+        expect(first.accept()).toBe(true);
+        const reopened = createTestBed(original.save());
+        onTestFinished(() => reopened.univer.dispose());
+        const doc = reopened.univerAPI.getActiveDocument()!;
+        await doc.getPermission().setPoint(UnitAction.ReviewChanges, true);
+        expect(doc.getBody().dataStream).toBe('BC\rZ\r\n');
+        expect(doc.getAllTrackedChanges()).toHaveLength(1);
+        expect(doc.getAllTrackedChanges()[0].reject()).toBe(true);
+        expect(doc.getBody().dataStream).toBe('BC\rZ\ry\r\n');
+    });
+
+    it.each([true, false])('retains text before the moved mark after accepting the last owned deletion (pending: %s)', async (pending) => {
+        const { original, endpoints, suggestDeletion } = movedParagraph();
+        await original.getPermission().setPoint(UnitAction.ReviewChanges, true);
+        expect(original.insertText(3, 'x', '', 'direct')).toBe(true);
+        expect(original.insertText(6, 'y', '', 'direct')).toBe(true);
+        const removed = suggestDeletion(2, 4);
+        const remaining = pending ? suggestDeletion(2, 1) : undefined;
+        expect(original.getTrackedChangeById(removed)!.accept()).toBe(true);
+        expect(original.getReviewedText('original')).toBe('y\rZ\r\n');
+        expect(original.getTrackedChangeById(endpoints[0])!.reject()).toBe(true);
+        if (remaining) {
+            expect(original.getTrackedChangeById(remaining)!.reject()).toBe(true);
+        }
+        expect(original.getBody().dataStream).toBe('y\rZ\r\n');
+        expect(original.getAllTrackedChanges()).toHaveLength(0);
     });
 
     it.each(['whole', 'separate', 'live'])('keeps interior text when the left edge is deleted (%s)', async (mode) => {
@@ -1029,7 +1132,7 @@ describe('paired moves', () => {
 
     it.each([
         [5, 'AxBC\rD\rE\rF\r\n'],
-        [7, 'ABC\rD\rE\rF\rx\r\n'],
+        [7, 'ABCx\rD\rE\rF\r\n'],
     ] as const)('projects and restores a direct insertion at %i from either paragraph mark', async (offset, expected) => {
         const text = 'ABC\rD\rE\rF\r\n';
         const source = createTestBed(createDocumentData('move-ending', {

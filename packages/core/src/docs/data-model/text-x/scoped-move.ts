@@ -21,10 +21,12 @@ import type {
     IDocumentRevisionSpan,
 } from '../../../types/interfaces/i-document-data';
 import type { IDocumentRevisionUpdate, TextXAction } from './action-types';
+import { UpdateDocsAttributeType } from '../../../shared/command-enum';
 import { getDocumentTrackedChangeIds, keepMoveTerminator } from '../revision-text';
 import { PRESERVE_INSERTED_PARAGRAPH_IDS } from './action-types';
 import { RESTORE_INSERTED_PARAGRAPH_IDS } from './apply-utils/common';
-import { getPendingMoveEdits, hasDirectMoveText, isPlainMoveText, pairMove } from './move-revision';
+import { getPendingMoveEdits, isPlainMoveText, pairMove } from './move-revision';
+import { sliceDeletion } from './rebase-deletion';
 import { appendRevisionUpdates, captureDocumentRevisionAnchors, revisionPositionMap } from './revision-update';
 import { TextX } from './text-x';
 import { getBodySliceForTextXAction } from './utils';
@@ -45,10 +47,6 @@ export function getDocumentMoveRange(body: IDocumentBody, revision?: IDocumentRe
 // a range for native text with one source anchor and ordered destination runs.
 function getPendingMoveRange(body: IDocumentBody, endpoints: IDocumentRevision[], members: Set<string>) {
     const revisions = body.revisions!;
-    if (!Object.values(revisions).some((item) => 'at' in item &&
-        (item.sourceSpans?.some((span) => members.has(span.revisionId)) || hasDirectMoveText(item)))) {
-        return;
-    }
     const sources = endpoints.filter((item) => 'at' in item).sort((a, b) => (a.order ?? 0) - (b.order ?? 0));
     const anchor = sources[0]?.at.offset;
     if (anchor === undefined || sources.some((item) => item.at.offset !== anchor || item.source || item.sourceSpans?.length ||
@@ -75,13 +73,14 @@ function getPendingMoveRange(body: IDocumentBody, endpoints: IDocumentRevision[]
         }
         children.push(id);
     }
-    if (!children.length) {
+    const keepLastMark = keepMoveTerminator(body, parts);
+    if (!children.length && !extended.size && !keepLastMark) {
         return;
     }
-    const keepLastMark = keepMoveTerminator(body, parts);
     return {
         source: { start: anchor, end: anchor, children: [] as string[] },
         target: { start, end, children },
+        interior,
         parts: joinMoveParts(parts, keepLastMark),
         keepLastMark,
         ...pendingParagraphs(body, ordered),
@@ -156,6 +155,34 @@ function restorePendingDeletion(record: IDocumentDeleteRevision, paragraphIds: M
     delete record.sourceSpans;
 }
 
+// Word splits one deletion when rejecting a move separates its text. Keep
+// the original identity on the first fragment, just like an OT deletion split.
+function splitMoveDeletion(
+    id: string,
+    record: IDocumentDeleteRevision,
+    part: IDocumentRevisionSpan,
+    source: number,
+    destination: number
+): IDocumentRevisionUpdate[] {
+    const length = record.fragment.dataStream.length;
+    const cuts = [0, part.start, part.end, length];
+    const updates: IDocumentRevisionUpdate[] = [];
+    for (let i = 1; i < cuts.length; i++) {
+        const start = cuts[i - 1];
+        if (start === cuts[i]) continue;
+        const revision = sliceDeletion(record, start, cuts[i]);
+        revision.at = { ...record.at, offset: i === 2 ? source : destination };
+        delete revision.sourceSpans;
+        updates.push({
+            revisionId: start ? `${id}~part~${start}` : id,
+            revision,
+            splitSource: { revisionId: id, start },
+            ...(start && { createsSplit: true as const }),
+        });
+    }
+    return updates;
+}
+
 function resolveMoveRanges(body: IDocumentBody, members: Set<string>, decision: 'accept' | 'reject') {
     const endpoints = Array.from(members, (id) => body.revisions![id]);
     const oldEndpoint = endpoints.find((r) => r.kind === 'delete' && r.moveRange);
@@ -206,8 +233,8 @@ function moveEdits(
     const targetFirst = target.end <= source.start;
 
     // A final mark shared with live destination text must remain there too.
-    const removed = pending?.keepLastMark ? parts.slice(0, -1) : parts;
-    const ranges = reject ? (targetFirst ? [...removed, source] : [source, ...removed]) : [source];
+    const shared = pending?.keepLastMark ? parts[parts.length - 1] : undefined;
+    const ranges = reject ? (targetFirst ? [...parts, source] : [source, ...parts]) : [source];
     const edit = new TextX();
     let position = 0;
     for (const range of ranges) {
@@ -225,10 +252,18 @@ function moveEdits(
             }
             edit.insert(fragment.dataStream.length, fragment);
         }
-        edit.delete(range.end - range.start);
+        if (range === shared) {
+            const paragraph = body.paragraphs?.find((p) => p.startIndex === range.start);
+            // The moved paragraph retains its formatting at the source.
+            // Text left outside the move uses the document's final mark.
+            const mark = paragraph && { dataStream: '', paragraphs: [{ startIndex: 0, paragraphId: paragraph.paragraphId }] };
+            edit.retain(1, mark, UpdateDocsAttributeType.REPLACE);
+        } else {
+            edit.delete(range.end - range.start);
+        }
         position = range.end;
     }
-    const restoredAt = source.start - (targetFirst ? restoredOffset(removed, target.end) : 0);
+    const restoredAt = source.start - (targetFirst ? restoredOffset(parts, shared?.start ?? target.end) : 0);
     return { actions: edit.serialize(), restoredAt };
 }
 
@@ -265,6 +300,14 @@ export function buildScopedMoveDecision(
                 updates.push({ revisionId: id, revision: { ...record, at: { ...record.at, offset: restoredAt } } });
             } else if (reject && ((!pending && target.start < at && at < target.end) || targetChildren.has(id))) {
                 const offset = restoredAt + restoredOffset(parts, at);
+                const part = pending?.interior.get(id);
+                if (part && (part.start || part.end < record.fragment.dataStream.length)) {
+                    const mapped = map(record);
+                    if ('at' in mapped) {
+                        updates.push(...splitMoveDeletion(id, record, part, offset, mapped.at.offset));
+                        continue;
+                    }
+                }
                 const relocated = { ...record, at: { ...record.at, offset } };
                 if (pending && targetChildren.has(id)) {
                     restorePendingDeletion(relocated, pending.paragraphIds);
@@ -298,7 +341,10 @@ export function buildScopedMoveDecision(
             updates.push({ revisionId: id, revision: null });
         }
     }
-    updates[0].decisionDependencies = updates.slice(1).map(({ revisionId }) => ({ revisionId, revision: revisions[revisionId] }));
+    updates[0].decisionDependencies = updates.slice(1).map(({ revisionId }) => ({
+        revisionId,
+        revision: revisions[revisionId] ?? null,
+    }));
     const invertible = TextX.makeInvertible(actions, { ...body, revisions: undefined });
     return captureDocumentRevisionAnchors(body, appendRevisionUpdates(invertible, updates));
 }

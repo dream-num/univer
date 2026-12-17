@@ -85,9 +85,6 @@ const locale: typeof enUS = {
             },
             title: 'Fecha',
         },
-        time: {
-            title: 'Hora',
-        },
         textLength: {
             errorMsg: {
                 between: 'La longitud del texto debe estar entre {0} y {1}',
@@ -111,7 +108,6 @@ const locale: typeof enUS = {
             number: 'Por favor, introduce un número o fórmula',
             formula: 'Por favor, introduce una fórmula',
             date: 'Por favor, introduce una fecha o fórmula',
-            time: 'Por favor, introduce una hora o una fórmula',
             list: 'Por favor, introduce opciones',
             listInvalid: 'La fuente de la lista debe ser una lista delimitada o una referencia a una sola fila o columna',
             checkboxEqual: 'Introduce valores diferentes para los contenidos de celda marcados y desmarcados.',

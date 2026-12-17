@@ -35,7 +35,6 @@ import { CheckboxValidator, DateValidator, DecimalValidator, ListValidator, Text
 import { AnyValidator } from '../validators/any-validator';
 import { CustomFormulaValidator } from '../validators/custom-validator';
 import { ListMultipleValidator } from '../validators/list-multiple-validator';
-import { TimeValidator } from '../validators/time-validator';
 import { WholeValidator } from '../validators/whole-validator';
 
 export class DataValidationController extends RxDisposable {
@@ -61,7 +60,6 @@ export class DataValidationController extends RxDisposable {
             WholeValidator,
             TextLengthValidator,
             DateValidator,
-            TimeValidator,
             CheckboxValidator,
             ListValidator,
             ListMultipleValidator,

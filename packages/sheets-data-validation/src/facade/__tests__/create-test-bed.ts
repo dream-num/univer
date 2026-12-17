@@ -104,16 +104,9 @@ export interface ITestBed {
     injector: Injector;
 }
 
-export function createValidationTestUniver() {
+export function createFacadeTestBed(workbookData?: IWorkbookData, dependencies?: Dependency[]): ITestBed {
     const univer = new Univer();
     const injector = univer.__getInjector();
-    // load i18n
-    injector.get(LocaleService).load({ 'zh-CN': zhCN, 'en-US': enUS });
-    return { univer, injector };
-}
-
-export function createFacadeTestBed(workbookData?: IWorkbookData, dependencies?: Dependency[]): ITestBed {
-    const { univer, injector } = createValidationTestUniver();
 
     class TestPlugin extends UniverFormulaEnginePlugin {
         static override pluginName = 'test-plugin';
@@ -152,6 +145,9 @@ export function createFacadeTestBed(workbookData?: IWorkbookData, dependencies?:
 
         }
     }
+
+    // load i18n
+    injector.get(LocaleService).load({ 'zh-CN': zhCN, 'en-US': enUS });
 
     // load theme service
     const themeService = injector.get(ThemeService);

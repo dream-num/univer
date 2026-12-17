@@ -31,6 +31,7 @@ import {
     RESTORE_INSERTED_PARAGRAPH_IDS,
     TextX,
     TextXActionType,
+    trackDocumentTextActions,
     UpdateDocsAttributeType,
 } from '@univerjs/core';
 import { getDocumentRevisionLayout, setDocumentReviewView } from '@univerjs/engine-render';
@@ -730,6 +731,87 @@ describe('paired moves', () => {
             expect(result.getBody().dataStream).toBe(original);
             expect(result.getBody().textRuns?.some((run) => run.ts?.it)).toBeFalsy();
             expect(result.getAllTrackedChanges()).toHaveLength(0);
+        }
+    });
+
+    it.each([0, 2])('projects pending but not accepted deletions at moved character %i', async (removed) => {
+        const { source } = moveWithFormat('ABC', 1, { it: 1 });
+        const doc = source.univerAPI.getActiveDocument()!;
+        await doc.getPermission().setPoint(UnitAction.ReviewChanges, true);
+        const remove = (offset: number, id: string) => {
+            const change = buildSuggestedDocumentEdit(source.doc, '', JSONX.getInstance().editOp([
+                { t: TextXActionType.RETAIN, len: 6 + offset },
+                { t: TextXActionType.DELETE, len: 1 },
+            ], ['body']), { id, name: id });
+            source.doc.apply(change.actions);
+            return change.submission.revisionIds[0];
+        };
+        const checkOriginal = (text: string) => {
+            const expected = `${text}\rD\rE\rF\r\n`;
+            expect(doc.getReviewedText('original')).toBe(expected);
+            setDocumentReviewView(source.doc, 'original');
+            const layout = getDocumentRevisionLayout(source.doc)?.body;
+            expect(layout?.dataStream).toBe(expected);
+            expect(layout?.textRuns?.some((run) => run.ts?.it)).toBeFalsy();
+            setDocumentReviewView(source.doc, 'allMarkup');
+        };
+        const first = remove(removed, 'Bob');
+        checkOriginal('ABC');
+        remove(removed ? 0 : 1, 'Chris');
+        checkOriginal('ABC');
+        expect(doc.getTrackedChangeById(first)!.accept()).toBe(true);
+        checkOriginal(removed ? 'AB' : 'BC');
+    });
+
+    it.each([true, false])('pairs collapsed move targets with descending IDs: %s', async (reverse) => {
+        const initial: IDocumentBody = {
+            dataStream: 'ABC\rDEF\rG\r\n',
+            paragraphs: [3, 7, 9].map((startIndex) => ({ startIndex, paragraphId: `p${startIndex}` })),
+            sectionBreaks: [{ startIndex: 10, sectionId: 's' }],
+        };
+        let next = 0;
+        const move = trackDocumentTextActions(initial, [
+            { t: TextXActionType.DELETE, len: 8 },
+            { t: TextXActionType.RETAIN, len: 2 },
+            { t: TextXActionType.INSERT, len: 8, body: getBodySliceForTextXAction(initial, 0, 8, false) },
+        ], writer, () => {
+            const index = next++;
+            return `id${reverse && index >= 4 ? 11 - index : index}`;
+        }, undefined, true);
+        const moved = TextX.apply(initial, move);
+        for (const [length, pending] of [[4, false], [7, false], [4, true]] as const) {
+            const bed = createTestBed(createDocumentData('paired', structuredClone(moved)));
+            onTestFinished(() => bed.univer.dispose());
+            const doc = bed.univerAPI.getActiveDocument()!;
+            await doc.getPermission().setPoint(UnitAction.ReviewChanges, true);
+            const deletion = buildSuggestedDocumentEdit(bed.doc, '', JSONX.getInstance().editOp([
+                { t: TextXActionType.RETAIN, len: 2 },
+                { t: TextXActionType.DELETE, len: length },
+            ], ['body']), { id: 'bob', name: 'Bob' });
+            bed.doc.apply(deletion.actions);
+            expect(doc.getReviewedText('original')).toBe('ABC\rDEF\rG\r\n');
+            if (!pending) {
+                for (const id of deletion.submission.revisionIds) {
+                    expect(doc.getTrackedChangeById(id)!.accept()).toBe(true);
+                }
+            }
+            const expected = pending ? 'ABC\rDEF\rG\r\n' : length === 4 ? 'DEF\rG\r\n' : '\rG\r\n';
+            expect(doc.getReviewedText('original')).toBe(expected);
+            const mark = Object.entries(doc.getBody().revisions!)
+                .find(([, r]) => r.kind === 'insertParagraphMark' && r.spans.length);
+            expect(doc.getTrackedChangeById(mark![0])!.reject()).toBe(true);
+            if (pending) {
+                for (const id of deletion.submission.revisionIds) {
+                    expect(doc.getTrackedChangeById(id)!.reject()).toBe(true);
+                }
+            }
+            expect(doc.undo()).toBe(true);
+            expect(doc.redo()).toBe(true);
+            const reopened = createTestBed(doc.save());
+            onTestFinished(() => reopened.univer.dispose());
+            const result = reopened.doc.getBody()!;
+            expect(result.dataStream).toBe(expected);
+            expect(result.paragraphs?.map((p) => p.paragraphId)).toEqual(pending ? ['p3', 'p7', 'p9'] : ['p7', 'p9']);
         }
     });
 

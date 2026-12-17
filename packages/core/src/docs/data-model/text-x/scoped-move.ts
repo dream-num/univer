@@ -16,13 +16,15 @@
 
 import type {
     IDocumentBody,
+    IDocumentDeleteRevision,
     IDocumentRevision,
     IDocumentRevisionSpan,
 } from '../../../types/interfaces/i-document-data';
 import type { IDocumentRevisionUpdate, TextXAction } from './action-types';
+import { getDocumentTrackedChangeIds } from '../revision-text';
 import { PRESERVE_INSERTED_PARAGRAPH_IDS } from './action-types';
 import { RESTORE_INSERTED_PARAGRAPH_IDS } from './apply-utils/common';
-import { isPlainMoveText } from './move-revision';
+import { isPlainMoveText, pairMove } from './move-revision';
 import { appendRevisionUpdates, captureDocumentRevisionAnchors, revisionPositionMap } from './revision-update';
 import { TextX } from './text-x';
 import { getBodySliceForTextXAction } from './utils';
@@ -80,9 +82,39 @@ function getPendingMoveRange(body: IDocumentBody, endpoints: IDocumentRevision[]
     return {
         source: { start: anchor, end: anchor, children: [] as string[] },
         target: { start, end, children },
-        paragraphs: sources.flatMap((item) => item.fragment.paragraphs ?? []),
+        ...pendingParagraphs(body, members),
         order: sources[0].order ?? 0,
     };
+}
+
+function pendingParagraphs(body: IDocumentBody, members: Set<string>) {
+    // A deleted paragraph mark lives inside the pending fragment until its
+    // own decision. Return its identity there, not to the following live mark.
+    const ordered = getDocumentTrackedChangeIds(body).filter((id) => members.has(id));
+    const paragraphIds = new Map<string, string>();
+    const paragraphs = [];
+    for (const { source, target, to } of pairMove(body, ordered)) {
+        const paragraph = source.fragment.paragraphs?.[0];
+        if (source.kind !== 'deleteParagraphMark' || !paragraph) {
+            continue;
+        }
+        if (target.spans.length) {
+            paragraphs.push(paragraph);
+        } else if (paragraph.paragraphId) {
+            paragraphIds.set(to, paragraph.paragraphId);
+        }
+    }
+    return { paragraphs, paragraphIds };
+}
+
+function restorePendingDeletion(record: IDocumentDeleteRevision, paragraphIds: Map<string, string>) {
+    const owner = record.sourceSpans?.[0]?.revisionId;
+    const paragraphId = owner && paragraphIds.get(owner);
+    if (paragraphId && record.kind === 'deleteParagraphMark' && record.fragment.paragraphs?.length === 1) {
+        const paragraph = { ...record.fragment.paragraphs[0], paragraphId };
+        record.fragment = { ...record.fragment, paragraphs: [paragraph] };
+    }
+    delete record.sourceSpans;
 }
 
 function resolveMoveRanges(body: IDocumentBody, members: Set<string>, decision: 'accept' | 'reject') {
@@ -153,7 +185,7 @@ export function buildScopedMoveDecision(body: IDocumentBody, ids: readonly strin
             } else if (reject && ((target.start < at && at < target.end) || target.children.includes(id))) {
                 const relocated = { ...record, at: { ...record.at, offset: at + targetShift } };
                 if (pending?.target.children.includes(id)) {
-                    delete relocated.sourceSpans;
+                    restorePendingDeletion(relocated, pending.paragraphIds);
                 }
                 updates.push({ revisionId: id, revision: relocated });
             }

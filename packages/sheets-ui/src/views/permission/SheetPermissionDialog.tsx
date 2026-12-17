@@ -28,7 +28,8 @@ import {
 import { ActionRow, borderTopClassName, Button, clsx, Switch } from '@univerjs/design';
 import { ObjectScope, UnitObject, UnitRole } from '@univerjs/protocol';
 import {
-    getAllWorksheetPermissionPoint,
+    defaultWorksheetPermissionPoint,
+    getAllWorksheetPermissionPointByPointPanel,
     SetWorksheetPermissionPointsCommand,
     WorksheetProtectionPointModel,
 } from '@univerjs/sheets';
@@ -183,7 +184,7 @@ export const SheetPermissionDialog = ({ ActionRowComponent = ActionRow }: ISheet
                 },
             });
         } else {
-            authzIoService.update({
+            await authzIoService.update({
                 objectType: UnitObject.Worksheet,
                 objectID: permissionId,
                 unitID: unitId,
@@ -195,15 +196,20 @@ export const SheetPermissionDialog = ({ ActionRowComponent = ActionRow }: ISheet
                     edit: ObjectScope.AllCollaborator,
                 },
                 collaborators: undefined,
-            }).then(() => {
-                getAllWorksheetPermissionPoint().forEach((F) => {
-                    const instance = new F(unitId, subUnitId);
-                    const unitActionName = instance.subType;
-                    const action = actions.find((item) => item.action === unitActionName);
-                    if (action) {
-                        permissionService.updatePermissionPoint(instance.id, action.role === UnitRole.Editor);
-                    }
-                });
+            });
+            const allowedList = await authzIoService.allowed({
+                objectID: permissionId,
+                unitID: unitId,
+                objectType: UnitObject.Worksheet,
+                actions: defaultWorksheetPermissionPoint,
+            });
+            getAllWorksheetPermissionPointByPointPanel().forEach((F) => {
+                const instance = new F(unitId, subUnitId);
+                const unitActionName = instance.subType;
+                const action = allowedList.find((item) => item.action === unitActionName);
+                if (action) {
+                    permissionService.updatePermissionPoint(instance.id, action.allowed);
+                }
             });
         }
     };

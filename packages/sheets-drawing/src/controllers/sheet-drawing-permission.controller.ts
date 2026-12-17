@@ -17,7 +17,7 @@
 import type { ICommandInfo } from '@univerjs/core';
 import type { IDrawingGroupUpdateParam } from '@univerjs/drawing';
 import { Disposable, ICommandService, Inject, LocaleService } from '@univerjs/core';
-import { SheetPermissionCheckController, WorkbookEditablePermission, WorksheetEditPermission } from '@univerjs/sheets';
+import { SheetPermissionCheckController, WorkbookEditablePermission, WorksheetEditExtraObjectPermission, WorksheetEditPermission } from '@univerjs/sheets';
 import type { IInsertSheetDrawingCommandParams } from '../commands/commands/insert-sheet-drawing.command';
 import type { IRemoveSheetDrawingCommandParams } from '../commands/commands/remove-sheet-drawing.command';
 import type { ISetDrawingArrangeCommandParams } from '../commands/commands/set-drawing-arrange.command';
@@ -75,7 +75,7 @@ export class SheetDrawingPermissionController extends Disposable {
 
                 const permission = this._sheetPermissionCheckController.permissionCheckWithoutRange({
                     workbookTypes: [WorkbookEditablePermission],
-                    worksheetTypes: [WorksheetEditPermission],
+                    worksheetTypes: [WorksheetEditPermission, WorksheetEditExtraObjectPermission],
                 }, unitId, subUnitId);
                 if (!permission) {
                     this._sheetPermissionCheckController.blockExecuteWithoutPermission(

@@ -45,6 +45,7 @@ import {
     WorkbookCopyPermission,
     WorkbookEditablePermission,
     WorksheetCopyPermission,
+    WorksheetEditExtraObjectPermission,
     WorksheetEditPermission,
 } from '@univerjs/sheets';
 import {
@@ -364,7 +365,7 @@ export class SheetsDrawingCopyPasteController extends RxDisposable {
         const worksheet = this._instanceService.getUnit<Workbook>(unitId, UniverInstanceType.UNIVER_SHEET)!.getSheetBySheetId(subUnitId)!;
         if (!this._permissions.permissionCheckWithoutRange({
             workbookTypes: [WorkbookEditablePermission],
-            worksheetTypes: [WorksheetEditPermission],
+            worksheetTypes: [WorksheetEditPermission, WorksheetEditExtraObjectPermission],
         }, unitId, subUnitId)) {
             throw new CustomCommandExecutionError(SheetPasteCommand.id);
         }

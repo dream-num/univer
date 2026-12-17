@@ -34,14 +34,17 @@ import {
     SetWorksheetRowAutoHeightMutation,
     SheetPermissionCheckController,
     SheetsSelectionsService,
+    WorksheetCopyPermission,
+    WorksheetEditPermission,
     WorksheetSetCellStylePermission,
     WorksheetSetCellValuePermission,
+    WorksheetViewPermission,
 } from '@univerjs/sheets';
 import { expect, it, vi } from 'vitest';
 import enUS from '../../../locale/en-US';
 import { clipboardTestBed } from '../../../services/clipboard/__tests__/clipboard-test-bed';
 import { PREDEFINED_HOOK_NAME_PASTE } from '../../../services/clipboard/clipboard.service';
-import { SheetOptionalPasteCommand, SheetPasteCommand } from '../clipboard.command';
+import { SheetCopyCommand, SheetCutCommand, SheetOptionalPasteCommand, SheetPasteCommand } from '../clipboard.command';
 
 it.each([false, true])('silently cancels a delayed paste after target disposal (replacement: %s)', async (replace) => {
     let release = () => {};
@@ -155,6 +158,55 @@ it('enforces value and style permissions for both menu paste and floating paste 
         expect(await paste('SPECIAL_PASTE_VALUE')).toBe(true);
         expect(worksheet.getCellRaw(0, 0)?.v).toBe(0.42);
         expect(worksheet.getCellStyle(0, 0)?.n).toBeUndefined();
+    } finally {
+        univer.dispose();
+    }
+});
+
+it('blocks copying and cutting when WorksheetViewPermission is false even if WorksheetCopyPermission is true', async () => {
+    const boundary: IClipboardInterfaceService = {
+        supportClipboard: true,
+        write: vi.fn(async () => {}),
+        writeText: vi.fn(async () => {}),
+        readText: async () => '',
+        read: async () => [],
+    };
+    const { get, sheet, univer } = clipboardTestBed(undefined, undefined, boundary);
+    try {
+        const accessor = get(Injector);
+        const locale = get(LocaleService);
+        locale.load({ [LocaleType.EN_US]: enUS });
+        locale.setLocale(LocaleType.EN_US);
+        locale.setDirection('ltr');
+        const commands = get(ICommandService);
+        for (const command of [SetRangeValuesMutation, SetSelectionsOperation, SetWorksheetActiveOperation]) {
+            commands.registerCommand(command);
+        }
+        const worksheet = sheet.getActiveSheet();
+        const unitId = sheet.getUnitId();
+        const subUnitId = worksheet.getSheetId();
+        get(SheetsSelectionsService).setSelections(unitId, subUnitId, [{
+            range: { startRow: 0, endRow: 0, startColumn: 0, endColumn: 0 },
+            primary: null,
+            style: null,
+        }]);
+        commands.syncExecuteCommand(SetRangeValuesMutation.id, { unitId, subUnitId, cellValue: { 0: { 0: { v: 'Secret' } } } });
+
+        const permissions = get(IPermissionService);
+        const copyPoint = new WorksheetCopyPermission(unitId, subUnitId);
+        const editPoint = new WorksheetEditPermission(unitId, subUnitId);
+        const viewPoint = new WorksheetViewPermission(unitId, subUnitId);
+        permissions.addPermissionPoint(copyPoint);
+        permissions.addPermissionPoint(editPoint);
+        permissions.addPermissionPoint(viewPoint);
+        permissions.updatePermissionPoint(copyPoint.id, true);
+        permissions.updatePermissionPoint(editPoint.id, true);
+        permissions.updatePermissionPoint(viewPoint.id, false);
+
+        await expect(SheetCopyCommand.handler(accessor)).rejects.toThrow('have no permission');
+        await expect(SheetCutCommand.handler(accessor)).rejects.toThrow('have no permission');
+        expect(boundary.write).not.toHaveBeenCalled();
+        expect(boundary.writeText).not.toHaveBeenCalled();
     } finally {
         univer.dispose();
     }

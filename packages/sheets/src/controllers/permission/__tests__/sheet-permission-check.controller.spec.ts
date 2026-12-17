@@ -47,8 +47,10 @@ import { SetWorkbookNameCommand } from '../../../commands/commands/set-workbook-
 import { SetWorksheetColumnCountCommand } from '../../../commands/commands/set-worksheet-column-count.command';
 import { SetWorksheetDefaultStyleCommand } from '../../../commands/commands/set-worksheet-default-style.command';
 import { SetWorksheetHideCommand } from '../../../commands/commands/set-worksheet-hide.command';
+import { SetWorksheetNameCommand } from '../../../commands/commands/set-worksheet-name.command';
 import { SetWorksheetPermissionPointsCommand } from '../../../commands/commands/set-worksheet-permission-points.command';
 import { SetWorksheetRowCountCommand } from '../../../commands/commands/set-worksheet-row-count.command';
+import { SetWorksheetShowCommand } from '../../../commands/commands/set-worksheet-show.command';
 import { SplitTextToColumnsCommand } from '../../../commands/commands/split-text-to-columns.command';
 import { ToggleCellCheckboxCommand } from '../../../commands/commands/toggle-checkbox.command';
 import { AddRangeProtectionMutation } from '../../../commands/mutations/add-range-protection.mutation';
@@ -143,6 +145,37 @@ describe('SheetPermissionCheckController sheet commands', () => {
                 value: '#123456',
             })).resolves.toBe(true);
             expect(testBed.sheet.getActiveSheet().getTabColor()).toBe('#123456');
+        } finally {
+            testBed.univer.dispose();
+        }
+    });
+
+    it('blocks hiding, showing, renaming, recoloring, and deleting a protected worksheet when WorksheetEditPermission is false', async () => {
+        const testBed = createPermissionTestBed();
+        const commandService = testBed.get(ICommandService);
+        const permissionService = testBed.get(IPermissionService);
+        const unitId = testBed.sheet.getUnitId();
+        const subUnitId = testBed.sheet.getActiveSheet().getSheetId();
+
+        [SetTabColorCommand, SetWorksheetHideCommand, SetWorksheetShowCommand, SetWorksheetNameCommand, RemoveSheetCommand, SetTabColorMutation]
+            .forEach((command) => commandService.registerCommand(command));
+
+        try {
+            setPoint(permissionService, new WorksheetEditPermission(unitId, subUnitId), false);
+
+            await expect(commandService.executeCommand(SetWorksheetHideCommand.id, { unitId, subUnitId })).resolves.toBe(false);
+            await expect(commandService.executeCommand(SetWorksheetShowCommand.id, { unitId, subUnitId })).resolves.toBe(false);
+            await expect(commandService.executeCommand(SetWorksheetNameCommand.id, { unitId, subUnitId, name: 'Renamed' })).resolves.toBe(false);
+            await expect(commandService.executeCommand(SetTabColorCommand.id, { unitId, subUnitId, value: '#ff0000' })).resolves.toBe(false);
+            await expect(commandService.executeCommand(RemoveSheetCommand.id, { unitId, subUnitId })).resolves.toBe(false);
+
+            setPoint(permissionService, new WorksheetEditPermission(unitId, subUnitId), true);
+            await expect(commandService.executeCommand(SetTabColorCommand.id, {
+                unitId,
+                subUnitId,
+                value: '#654321',
+            })).resolves.toBe(true);
+            expect(testBed.sheet.getActiveSheet().getTabColor()).toBe('#654321');
         } finally {
             testBed.univer.dispose();
         }

@@ -32,6 +32,7 @@ import {
     SheetPermissionCheckController,
     WorkbookEditablePermission,
     WorkbookViewPermission,
+    WorksheetEditExtraObjectPermission,
     WorksheetEditPermission,
     WorksheetViewPermission,
 } from '@univerjs/sheets';
@@ -163,11 +164,14 @@ export class SheetDrawingPermissionController extends Disposable {
                                 const unitId = workbook.getUnitId();
                                 const subUnitId = sheet.getSheetId();
 
+                                const extraId = new WorksheetEditExtraObjectPermission(unitId, subUnitId).id;
+                                const permissionIds = [
+                                    new WorkbookEditablePermission(unitId).id,
+                                    new WorksheetEditPermission(unitId, subUnitId).id,
+                                    ...(this._permissionService.getPermissionPoint(extraId) ? [extraId] : []),
+                                ];
                                 const worksheetEditPermission = this._permissionService
-                                    .composePermission([
-                                        new WorkbookEditablePermission(unitId).id,
-                                        new WorksheetEditPermission(unitId, subUnitId).id,
-                                    ])
+                                    .composePermission(permissionIds)
                                     .every((permission) => permission.value);
 
                                 if (worksheetEditPermission) {
@@ -329,11 +333,14 @@ export class SheetDrawingPermissionController extends Disposable {
 
                                 const transformer = scene.getTransformerByCreate();
 
+                                const extraId = new WorksheetEditExtraObjectPermission(unitId, subUnitId).id;
+                                const permissionIds = [
+                                    new WorkbookEditablePermission(unitId).id,
+                                    new WorksheetEditPermission(unitId, subUnitId).id,
+                                    ...(this._permissionService.getPermissionPoint(extraId) ? [extraId] : []),
+                                ];
                                 const composeWorksheetEditPermission$ = this._permissionService
-                                    .composePermission$([
-                                        new WorkbookEditablePermission(unitId).id,
-                                        new WorksheetEditPermission(unitId, subUnitId).id,
-                                    ])
+                                    .composePermission$(permissionIds)
                                     .pipe(
                                         map((permissions) => permissions.every((item) => item.value)),
                                         distinctUntilChanged()
@@ -451,7 +458,7 @@ export class SheetDrawingPermissionController extends Disposable {
         }
         if (!this._sheetPermissionCheckController.permissionCheckWithoutRange({
             workbookTypes: [WorkbookEditablePermission],
-            worksheetTypes: [WorksheetEditPermission],
+            worksheetTypes: [WorksheetEditPermission, WorksheetEditExtraObjectPermission],
         }, unitId, subUnitId)) {
             this._sheetPermissionCheckController.blockExecuteWithoutPermission(this._localeService.t<LocaleKey>('sheets-drawing-ui.permission.dialog.editErr'));
         }

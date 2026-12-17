@@ -230,6 +230,7 @@ describe('SheetPermissionCheckUIController', () => {
 
         expect(permissionCheckWithoutRange).toHaveBeenCalledWith({
             workbookTypes: [WorkbookEditablePermission, WorkbookDeleteSheetPermission],
+            worksheetTypes: [WorksheetEditPermission],
         }, undefined, 'sheet1');
         expect(blockExecuteWithoutPermission).toHaveBeenCalledWith('translated:sheets-ui.permission.dialog.operatorSheetErr');
         injector.dispose();
@@ -261,6 +262,7 @@ describe('SheetPermissionCheckUIController', () => {
 
         expect(permissionCheckWithoutRange).toHaveBeenCalledWith({
             workbookTypes: [WorkbookEditablePermission, WorkbookRenameSheetPermission],
+            worksheetTypes: [WorksheetEditPermission],
         }, undefined, 'sheet1');
         expect(blockExecuteWithoutPermission).toHaveBeenCalledWith('translated:sheets-ui.permission.dialog.operatorSheetErr');
         injector.dispose();

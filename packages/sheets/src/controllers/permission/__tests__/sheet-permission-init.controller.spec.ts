@@ -39,7 +39,10 @@ import { SetWorksheetPermissionPointsMutation } from '../../../commands/mutation
 import { SetSelectionsOperation } from '../../../commands/operations/selection.operation';
 import { EditStateEnum, RangeProtectionRuleModel, ViewStateEnum } from '../../../models/range-protection-rule.model';
 import { RangeProtectionPermissionEditPoint } from '../../../services/permission/permission-point/range/edit';
+import { WorksheetCopyPermission } from '../../../services/permission/permission-point/worksheet/copy';
 import { WorksheetEditPermission } from '../../../services/permission/permission-point/worksheet/edit';
+import { WorksheetFilterPermission } from '../../../services/permission/permission-point/worksheet/filter';
+import { WorksheetProtectionPointModel } from '../../../services/permission/worksheet-permission/worksheet-permission-point.model';
 import { WorksheetProtectionRuleModel } from '../../../services/permission/worksheet-permission/worksheet-permission-rule.model';
 import { SheetPermissionInitController } from '../sheet-permission-init.controller';
 
@@ -210,5 +213,57 @@ describe('protection history boundary', () => {
                 authz.mockRestore();
             }
         });
+    });
+
+    it('initializes both worksheet protection and worksheet permission points when both coexist in the snapshot', async () => {
+        const bed = createCommandTestBed();
+        disposables.push(bed.univer);
+        const permissions = bed.get(IPermissionService);
+        const editPoint = new WorksheetEditPermission('test', 'sheet1');
+        const copyPoint = new WorksheetCopyPermission('test', 'sheet1');
+        const filterPoint = new WorksheetFilterPermission('test', 'sheet1');
+        permissions.addPermissionPoint(editPoint);
+        permissions.addPermissionPoint(copyPoint);
+        permissions.addPermissionPoint(filterPoint);
+        permissions.updatePermissionPoint(editPoint.id, true);
+        permissions.updatePermissionPoint(copyPoint.id, true);
+        permissions.updatePermissionPoint(filterPoint.id, true);
+
+        bed.get(WorksheetProtectionRuleModel).addRule('test', {
+            ...worksheetRule,
+            permissionId: 'sheet-protection-id',
+        });
+        bed.get(WorksheetProtectionPointModel).addRule({
+            unitId: 'test',
+            subUnitId: 'sheet1',
+            permissionId: 'sheet-point-id',
+        });
+
+        const batchAllowed = vi.spyOn(bed.get(IAuthzIoService), 'batchAllowed').mockResolvedValue([
+            {
+                unitID: 'test',
+                objectID: 'sheet-protection-id',
+                actions: [{ action: UnitAction.Edit, allowed: false }],
+            },
+            {
+                unitID: 'test',
+                objectID: 'sheet-point-id',
+                actions: [
+                    { action: UnitAction.Copy, allowed: false },
+                    { action: UnitAction.Filter, allowed: false },
+                ],
+            },
+        ]);
+
+        try {
+            bed.injector.add([SheetPermissionInitController]);
+            bed.get(SheetPermissionInitController).initPermission();
+            await new Promise((resolve) => setTimeout(resolve, 0));
+            expect(permissions.getPermissionPoint(editPoint.id)?.value).toBe(false);
+            expect(permissions.getPermissionPoint(copyPoint.id)?.value).toBe(false);
+            expect(permissions.getPermissionPoint(filterPoint.id)?.value).toBe(false);
+        } finally {
+            batchAllowed.mockRestore();
+        }
     });
 });

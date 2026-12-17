@@ -17,6 +17,7 @@
 import type { IDocumentBody, IDocumentInsertRevision, JSONXActions, TextXAction } from '@univerjs/core';
 import {
     BlockType,
+    BooleanNumber,
     CustomRangeType,
     DrawingTypeEnum,
     getBodySliceForTextXAction,
@@ -27,12 +28,14 @@ import {
     ICommandService,
     JSON1,
     JSONX,
+    PositionedObjectLayoutType,
     PRESERVE_INSERTED_PARAGRAPH_IDS,
     RESTORE_INSERTED_PARAGRAPH_IDS,
     TextX,
     TextXActionType,
     trackDocumentTextActions,
     UpdateDocsAttributeType,
+    WrapTextType,
 } from '@univerjs/core';
 import { getDocumentRevisionLayout, setDocumentReviewView } from '@univerjs/engine-render';
 import { UnitAction } from '@univerjs/protocol';
@@ -51,8 +54,19 @@ import {
 
 const writer = { id: 'bea', name: 'Bea' };
 
-it.each(['picture', 'other'])('checks the size of the referenced picture when resizing %s', async (id) => {
-    const data = createDocumentData('image-size', {
+it.each([
+    ['picture', 'resize', true],
+    ['picture', 'rotate', true],
+    ['picture', 'position', true],
+    ['picture', 'flip', true],
+    ['picture', 'wrap', true],
+    ['picture', 'wrapSide', true],
+    ['picture', 'behind', true],
+    ['picture', 'reflow', false],
+    ['other', 'resize', false],
+    ['other', 'rotate', false],
+] as const)('checks whether a change to %s invalidates the captured decision (%s)', async (id, change, stale) => {
+    const data = createDocumentData('image-layout', {
         dataStream: '\b\b\r\n',
         customBlocks: ['picture', 'other'].map((blockId, startIndex) => ({ blockId, startIndex, blockType: BlockType.DRAWING })),
         revisions: { image: { kind: 'insert', author: writer, spans: [{ start: 0, end: 1 }] } },
@@ -61,17 +75,32 @@ it.each(['picture', 'other'])('checks the size of the referenced picture when re
     data.drawings = Object.fromEntries(data.drawingsOrder.map((key) => [key, {
         ...createDrawingData(data.id, key),
         drawingType: DrawingTypeEnum.DRAWING_IMAGE,
+        layoutType: change === 'behind' ? PositionedObjectLayoutType.WRAP_NONE : PositionedObjectLayoutType.WRAP_SQUARE,
+        wrapText: WrapTextType.BOTH_SIDES,
+        behindDoc: BooleanNumber.FALSE,
     }]));
     const bed = createTestBed(data);
     onTestFinished(() => bed.univer.dispose());
     const doc = bed.univerAPI.getActiveDocument()!;
     await doc.getPermission().setPoint(UnitAction.ReviewChanges, true);
     const cards = doc.getAllTrackedChanges();
-    const path = ['drawings', id, 'docTransform', 'size'];
-    const size = data.drawings[id].docTransform.size;
-    bed.doc.apply(JSONX.getInstance().replaceOp(path, size, { width: 200, height: 100 }));
-    if (id === 'picture') {
+    const drawing = data.drawings[id];
+    const { docTransform } = drawing;
+    const changes = {
+        resize: { docTransform: { ...docTransform, size: { width: 200, height: 100 } } },
+        rotate: { docTransform: { ...docTransform, angle: 90 } },
+        position: { docTransform: { ...docTransform, positionH: { ...docTransform.positionH, posOffset: 70 } } },
+        flip: { docTransform: { ...docTransform, flipX: true } },
+        wrap: { layoutType: PositionedObjectLayoutType.WRAP_TOP_AND_BOTTOM },
+        wrapSide: { wrapText: WrapTextType.RIGHT },
+        behind: { behindDoc: BooleanNumber.TRUE },
+        reflow: { transform: { left: 100, top: 80 } },
+    };
+    const updated = { ...drawing, ...changes[change] };
+    bed.doc.apply(JSONX.getInstance().replaceOp(['drawings', id], drawing, updated));
+    if (stale) {
         expect(() => cards[0].reject()).toThrow('Refresh');
+        expect(doc.save().drawings?.[id]).toMatchObject(updated);
         expect(doc.getTrackedChangeById('image')!.reject()).toBe(true);
     } else {
         expect(cards[0].reject()).toBe(true);

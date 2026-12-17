@@ -194,10 +194,14 @@ export class CalculateFormulaService extends Disposable implements ICalculateFor
         return cell.v == null ? { v: 0, t: CellValueType.NUMBER } : cell;
     }
 
+    private _getCycleNode({ unitId, subUnitId, row, column, formula }: ICycleFormula) {
+        return generateAstNode(unitId, formula, this._lexer, this._astTreeBuilder, this._currentConfigService, subUnitId, column, row);
+    }
+
     private _evaluateCycleFormula(tree: ICycleFormula): ICellData | undefined {
         const { unitId, subUnitId, row, column, rowCount, columnCount, formula, refOffsetX, refOffsetY } = tree;
         this._runtimeService.setCurrent(row, column, rowCount, columnCount, subUnitId, unitId);
-        const node = generateAstNode(unitId, formula, this._lexer, this._astTreeBuilder, this._currentConfigService, subUnitId, column, row);
+        const node = this._getCycleNode(tree);
         const cache = this._runtimeService.getCalculationCache?.();
         const restoreRefInfo = this._runtimeService.setFunctionRefInfoOverride(1, 1);
         try {
@@ -240,14 +244,25 @@ export class CalculateFormulaService extends Disposable implements ICalculateFor
         const arrayRanges = this._currentConfigService.getArrayFormulaRange();
         for (const tree of group) {
             if (tree.formulaId != null || tree.featureId != null ||
-                arrayRanges[tree.unitId]?.[tree.subUnitId]?.[tree.row]?.[tree.column] != null ||
                 /\b(?:INDIRECT|RAND|RANDBETWEEN|RANDARRAY|NOW|TODAY)\s*\(/i.test(tree.formula)) {
                 return false;
             }
 
+            const hasOffset = /\bOFFSET\s*\(/i.test(tree.formula);
+            if (arrayRanges[tree.unitId]?.[tree.subUnitId]?.[tree.row]?.[tree.column] != null) {
+                // An edit can revisit a ROW/COLUMN spill created by the previous
+                // calculation. Only those coordinate arrays can use an anchor probe.
+                if (!hasOffset) {
+                    return false;
+                }
+                const node = this._getCycleNode(tree);
+                if (!isCoordinateArray(node) || !hasInheritedOffsetRange(node)) {
+                    return false;
+                }
+            }
+
             // A previous MATCH can point OFFSET back into the group. Recheck its
             // actual reads when the selector changes, even if the old edge is dynamic.
-            const hasOffset = /\bOFFSET\s*\(/i.test(tree.formula);
             const selectsRow = hasOffset && /\bMATCH\s*\(/i.test(tree.formula);
             if (!selectsRow && (tree.hasDynamicDeps || (hasOffset && !tree.formula.includes(':')))) {
                 return false;

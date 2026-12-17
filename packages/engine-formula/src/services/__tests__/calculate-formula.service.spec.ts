@@ -1045,6 +1045,15 @@ describe.each([true, false])('OFFSET cycle detection with forceCalculate=%s', (f
             expect(result.circularReferences).toEqual([]);
             expect(result.unitData[unitId]?.[sheetId]?.getValue(3, 1)?.v).toBe(4);
             expect(result.arrayFormulaCellData[unitId]?.[sheetId]?.getValue(endRow, endColumn)?.v).toBe(4);
+
+            // The next edit sees the spill range produced during the first pass.
+            await calculator.execute({
+                ...config,
+                arrayFormulaRange: result.arrayFormulaRange,
+                dirtyRanges: [{ unitId, sheetId, range }],
+            });
+            expect(results[1].circularReferences).toEqual([]);
+            expect(results[1].arrayFormulaCellData[unitId]?.[sheetId]?.getValue(endRow, endColumn)?.v).toBe(4);
         } finally {
             subscription.unsubscribe();
             univer.dispose();

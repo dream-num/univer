@@ -39,6 +39,40 @@ describe('original text of a move', () => {
         }
     });
 
+    it.each([false, true])('separates adjacent deletions from a split move, tracked gap: %s', (tracked) => {
+        const author = { name: 'Alice' };
+        const anchor = { offset: 2, bias: 'left' } as const;
+        const body: IDocumentBody = {
+            dataStream: 'D\rBxC\r\n',
+            revisions: {
+                from: {
+                    kind: 'delete',
+                    author,
+                    moveId: 'm',
+                    at: { offset: 0, bias: 'left' },
+                    fragment: { dataStream: 'ABC' },
+                },
+                to: { kind: 'insert', author, moveId: 'm', spans: [{ start: 2, end: 3 }, { start: 4, end: 5 }] },
+                outside: { kind: 'delete', author, at: anchor, order: 0, fragment: { dataStream: 'Z' } },
+                held: {
+                    kind: 'delete',
+                    author,
+                    at: anchor,
+                    order: 1,
+                    fragment: { dataStream: 'A' },
+                    sourceSpans: [{ revisionId: 'to', start: 0, end: 1 }],
+                },
+            },
+        };
+        if (tracked) {
+            body.revisions!.gap = { kind: 'insert', author, spans: [{ start: 3, end: 4 }] };
+        }
+        const before = structuredClone(body);
+        expect(getDocumentReviewedText(body, 'original')).toBe(tracked ? 'ABCD\rZ\r\n' : 'ABxCD\rZ\r\n');
+        expect(getDocumentReviewedText(body, 'original', 3, 4)).toBe(tracked ? '' : 'x');
+        expect(body).toEqual(before);
+    });
+
     it('reads unchanged moved text without slicing rich content and indexes runs for rich projection', () => {
         const author = { name: 'Alice' };
         const revisions: NonNullable<IDocumentBody['revisions']> = {};

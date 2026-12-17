@@ -107,6 +107,7 @@ interface IReviewBoundary {
     edge: 'start' | 'end' | 'deletion';
     id: string;
     revision: IDocumentRevision;
+    coveredOrder?: number;
 }
 
 /** Includes an anchored deletion in exactly one of two adjacent nonempty ranges. */
@@ -120,6 +121,11 @@ function compareBoundaries(a: IReviewBoundary, b: IReviewBoundary): number {
     if (a.edge !== b.edge) {
         if (a.edge === 'end' || b.edge === 'start') return -1;
         return 1;
+    }
+    // A move target entirely held by a deletion precedes the live span at
+    // the same offset. Keep the fragment's reading order, even across marks.
+    if (a.coveredOrder !== b.coveredOrder) {
+        return (a.coveredOrder ?? Infinity) - (b.coveredOrder ?? Infinity);
     }
     const aOrder = ('at' in a.revision ? a.revision.order : undefined) ?? a.revision.source?.order ?? 0;
     const bOrder = ('at' in b.revision ? b.revision.order : undefined) ?? b.revision.source?.order ?? 0;
@@ -242,7 +248,8 @@ export function getDocumentMovedFormats(body: IDocumentBody, moveId?: string, fo
 
 /** Resolve the same edited move fragments for Original view and rejection. */
 export function getDocumentMoveRejectionBody(body: IDocumentBody, moveId?: string): IDocumentBody {
-    return projectMovedFragments(body, orderedMoves(body, moveId));
+    const groups = orderedMoves(body, moveId);
+    return groups.length ? projectMovedFragments(body, groups, getDocumentNestedInsertionContent(body)) : body;
 }
 
 // Plain-text reads do not need layout or formatting. A contiguous move with
@@ -278,7 +285,7 @@ function projectOriginalText(body: IDocumentBody, ids: string[], start: number, 
         return body;
     }
     const groups = orderedMoves(body).filter(([first]) => selected.has(body.revisions![first].moveId!));
-    return projectMovedFragments(body, groups, { start, end });
+    return projectMovedFragments(body, groups, getDocumentNestedInsertionContent(body), { start, end });
 }
 
 /** Projects a slice of the current body, retaining the source offsets needed for hit testing. */
@@ -380,24 +387,32 @@ export function getDocumentReviewedText(body: IDocumentBody, view: 'current' | '
 function findTrackedChangeBoundaries(body: IDocumentBody, start: number, end: number): IReviewBoundary[] {
     if (!body.revisions) return [];
     const matches: IReviewBoundary[] = [];
-    const dependencies = new Map<string, number>();
+    const dependencies = new Map<string, IReviewBoundary>();
     for (const [id, revision] of Object.entries(body.revisions)) {
         if ('spans' in revision) {
             const span = revision.spans.find((part) => start < part.end && (part.start < end || (start === end && start === part.start)));
             if (span) matches.push({ offset: Math.max(start, span.start), edge: 'start', id, revision });
         } else if (containsAnchor(revision.at.offset, start, end, body.dataStream.length)) {
             matches.push({ offset: revision.at.offset, edge: 'deletion', id, revision });
-            for (const { revisionId } of [...revision.sourceSpans ?? [], ...revision.sourceFormats ?? []]) {
-                const previous = dependencies.get(revisionId);
-                dependencies.set(revisionId, Math.min(previous ?? revision.at.offset, revision.at.offset));
+            for (const part of [...revision.sourceSpans ?? [], ...revision.sourceFormats ?? []]) {
+                const id = part.revisionId;
+                const owner = body.revisions[id];
+                if (!owner || !('spans' in owner) || owner.spans.length) {
+                    continue;
+                }
+                const boundary: IReviewBoundary = { offset: revision.at.offset, edge: 'start', id, revision: owner };
+                if (owner.moveId && !owner.moveRange) {
+                    boundary.coveredOrder = (revision.order ?? revision.source?.order ?? 0) + part.start;
+                }
+                const previous = dependencies.get(id);
+                if (!previous || compareBoundaries(boundary, previous) < 0) {
+                    dependencies.set(id, boundary);
+                }
             }
         }
     }
-    for (const [id, offset] of dependencies) {
-        const revision = body.revisions[id];
-        if (revision && 'spans' in revision && revision.spans.length === 0) {
-            matches.push({ offset, edge: 'start', id, revision });
-        }
+    for (const boundary of dependencies.values()) {
+        matches.push(boundary);
     }
     return matches.sort(compareBoundaries);
 }

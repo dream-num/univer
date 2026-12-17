@@ -18,17 +18,22 @@ import type { IAccessor, IRange, ISheetDataValidationRule, Worksheet } from '@un
 import type { ISequenceNode } from '@univerjs/engine-formula';
 import type { IMoveRangeCommandParams } from '@univerjs/sheets';
 import {
+    AbsoluteRefType,
     DataValidationType,
     generateRandomId,
     getIntersectRange,
     isFormulaString,
+    isValidRange,
     IUniverInstanceService,
     moveRangeByOffset,
+    Range,
+    RANGE_TYPE,
     Rectangle,
 } from '@univerjs/core';
 import { DataValidatorRegistryService } from '@univerjs/data-validation';
 import {
     deserializeRangeWithSheetWithCache,
+    ErrorType,
     generateStringWithSequence,
     LexerTreeBuilder,
     sequenceNodeType,
@@ -72,23 +77,25 @@ export function copyDataValidationRule(
 function splitValidationRangesByReference(groups: IRange[][], ref: IRange, anchor: IRange, from: IRange, to: IRange) {
     const next = moveRangeByOffset(ref, 1, 1);
     const bounds = { ...to };
-    for (const key of ['startRow', 'endRow', 'startColumn', 'endColumn'] as const) {
-        const start = key === 'startRow' || key === 'startColumn';
-        if (Number.isNaN(ref[key])) {
-            continue;
+    // Both endpoints must stay inside the cut. A relative endpoint can pass
+    // the locked endpoint as a rule expands, so check both limits on each axis.
+    for (const [start, end] of [['startRow', 'endRow'], ['startColumn', 'endColumn']] as const) {
+        bounds[start] = 0;
+        bounds[end] = Number.MAX_SAFE_INTEGER;
+        for (const key of [start, end]) {
+            if (next[key] === ref[key]) {
+                if (ref[key] < from[start] || ref[key] > from[end]) {
+                    return groups;
+                }
+            } else {
+                const offset = anchor[start] - ref[key];
+                bounds[start] = Math.max(bounds[start], to[start] + offset);
+                bounds[end] = Math.min(bounds[end], to[end] + offset);
+            }
         }
-        if (next[key] !== ref[key]) {
-            const origin = key === 'startRow' || key === 'endRow' ? anchor.startRow : anchor.startColumn;
-            bounds[key] += origin - ref[key];
-        } else if (start ? ref[key] < from[key] : ref[key] > from[key]) {
+        if (bounds[start] > bounds[end]) {
             return groups;
-        } else {
-            // A fixed reference inside the cut places no restriction on this host axis.
-            bounds[key] = start ? 0 : Number.MAX_SAFE_INTEGER;
         }
-    }
-    if (bounds.startRow > bounds.endRow || bounds.startColumn > bounds.endColumn) {
-        return groups;
     }
     return groups.flatMap((ranges) => {
         const inside: IRange[] = [];
@@ -106,29 +113,79 @@ function splitValidationRangesByReference(groups: IRange[][], ref: IRange, ancho
     });
 }
 
-// A relative reference can follow the cut for just part of a rule. Partition on the
-// source sheet for retained cells and on the destination sheet for transferred cells.
+// Only some cells in a rule may reference the cut. Retained rules can belong to
+// any sheet, but unqualified references are local to the rule's original sheet.
 function splitValidationRangesForCut(
     nodes: (ISequenceNode | string | null | undefined)[],
     ranges: IRange[],
     anchor: IRange,
-    sheet: Worksheet,
+    sourceSheet: Worksheet,
     from: IRange,
-    to?: IRange
+    context: { owner: Worksheet } | { destination: IRange }
 ) {
+    const to = 'destination' in context ? context.destination : undefined;
+    const localToSource = !('owner' in context) || context.owner === sourceSheet;
     let groups = [ranges];
     for (const node of nodes) {
         if (!node || typeof node === 'string' || node.nodeType !== sequenceNodeType.REFERENCE) {
             continue;
         }
         const ref = deserializeRangeWithSheetWithCache(node.token);
-        const local = !ref.sheetName && !ref.unitId;
-        const onSource = ref.sheetName === sheet.getName() && (!ref.unitId || ref.unitId === sheet.getUnitId());
+        const local = localToSource && !ref.sheetName && !ref.unitId;
+        const onSource = ref.sheetName === sourceSheet.getName() && (!ref.unitId || ref.unitId === sourceSheet.getUnitId());
         if (onSource || (local && (!to || node.token.includes('$')))) {
-            groups = splitValidationRangesByReference(groups, ref.range, anchor, from, to ?? from);
+            // The omitted axis of a whole-row or whole-column reference is fixed
+            // to the source sheet, independent of the host sheet's dimensions.
+            const range = ref.range.rangeType === RANGE_TYPE.COLUMN || ref.range.rangeType === RANGE_TYPE.ROW
+                ? { ...ref.range, ...Range.transformRange(ref.range, sourceSheet) }
+                : ref.range;
+            groups = splitValidationRangesByReference(groups, range, anchor, from, to ?? from);
         }
     }
     return groups;
+}
+
+function mapCutReferences(nodes: (string | ISequenceNode)[], transform: (token: string) => string) {
+    const expanded = nodes.map((node) => {
+        if (typeof node === 'string') {
+            return node;
+        }
+        if (node.nodeType === sequenceNodeType.STRING) {
+            return `"${node.token.slice(1, -1).replace(/"/g, '""')}"`;
+        }
+        return node.nodeType === sequenceNodeType.REFERENCE ? transform(node.token) : node;
+    });
+    return `=${generateStringWithSequence(expanded)}`;
+}
+
+function offsetCutReference(lexer: LexerTreeBuilder, token: string, x: number, y: number, sourceName?: string) {
+    if (!sourceName && !x && !y) {
+        return token;
+    }
+    const ref = deserializeRangeWithSheetWithCache(token);
+    const range = moveRangeByOffset(ref.range, x, y);
+    const flipRows = range.startRow > range.endRow;
+    const flipColumns = range.startColumn > range.endColumn;
+    if (!flipRows && !flipColumns && !sourceName) {
+        return lexer.moveFormulaRefOffset(`=${token}`, x, y).slice(1);
+    }
+    if (!isValidRange(range)) {
+        return ErrorType.REF;
+    }
+    // Parsing orders the coordinates but keeps the locks in token order.
+    // If a relative endpoint passes a fixed one, move the lock with its coordinate.
+    const start = range.startAbsoluteRefType ?? AbsoluteRefType.NONE;
+    const end = range.endAbsoluteRefType ?? AbsoluteRefType.NONE;
+    const normalized = {
+        ...range,
+        startRow: flipRows ? range.endRow : range.startRow,
+        endRow: flipRows ? range.startRow : range.endRow,
+        startColumn: flipColumns ? range.endColumn : range.startColumn,
+        endColumn: flipColumns ? range.startColumn : range.endColumn,
+        startAbsoluteRefType: ((flipRows ? end : start) & AbsoluteRefType.ROW) | ((flipColumns ? end : start) & AbsoluteRefType.COLUMN),
+        endAbsoluteRefType: ((flipRows ? start : end) & AbsoluteRefType.ROW) | ((flipColumns ? start : end) & AbsoluteRefType.COLUMN),
+    };
+    return serializeRangeToRefString({ ...ref, range: normalized, sheetName: sourceName ?? ref.sheetName });
 }
 
 export function rebaseValidationRule(
@@ -137,7 +194,7 @@ export function rebaseValidationRule(
     rule: ISheetDataValidationRule,
     ranges: IRange[],
     perCell: boolean,
-    cut?: IMoveRangeCommandParams
+    cut?: { sourceSheet: Worksheet; params: IMoveRangeCommandParams }
 ) {
     const lexer = accessor.get(LexerTreeBuilder);
     const anchor = rule.ranges[0];
@@ -151,8 +208,9 @@ export function rebaseValidationRule(
             }),
             ranges,
             anchor,
-            sheet,
-            cut.fromRange
+            cut.sourceSheet,
+            cut.params.fromRange,
+            { owner: sheet }
         )
         : [ranges];
 
@@ -165,11 +223,17 @@ export function rebaseValidationRule(
                 return value;
             }
             // Expand at the retained cell before following references into the cut.
-            const expanded = perCell && (x || y) ? lexer.moveFormulaRefOffset(value, x, y) : value;
+            let expanded = value;
+            if (perCell && (x || y)) {
+                const nodes = cut && value.includes('$') && value.includes(':') && lexer.sequenceNodesBuilder(value);
+                expanded = nodes
+                    ? mapCutReferences(nodes, (token) => offsetCutReference(lexer, token, x, y))
+                    : lexer.moveFormulaRefOffset(value, x, y);
+            }
             return cut
                 ? accessor.get(FormulaRefRangeService).transformFormulaByEffectCommand(sheet.getUnitId(), sheet.getSheetId(), expanded, {
                     id: EffectRefRangId.MoveRangeCommandId,
-                    params: cut,
+                    params: cut.params,
                 })
                 : expanded;
         };
@@ -224,19 +288,8 @@ function groupTransferredValidationFormulas(
     const list = isList(source.type);
     const sequences = formulas.map((value) => value && isFormulaString(value) ? lexer.sequenceNodesBuilder(value) : null);
     const groups = perCell && sourceSheet
-        ? splitValidationRangesForCut(sequences.flat(), ranges, anchor, sourceSheet, fromRange, toRange)
+        ? splitValidationRangesForCut(sequences.flat(), ranges, anchor, sourceSheet, fromRange, { destination: toRange })
         : [ranges];
-
-    // Resolve locks and shared dropdown sources on the original sheet. The move
-    // transform then redirects only the references fully contained in the cut.
-    function qualifySource(token: string, sourceX: number, sourceY: number) {
-        if (!sourceName || token.includes('!') || (!list && !token.includes('$'))) {
-            return;
-        }
-        const ref = deserializeRangeWithSheetWithCache(token);
-        const range = perCell ? moveRangeByOffset(ref.range, sourceX, sourceY) : ref.range;
-        return serializeRangeToRefString({ ...ref, range, sheetName: sourceName });
-    }
 
     return groups.map((group) => {
         const first = Rectangle.sort(group)[0];
@@ -248,29 +301,15 @@ function groupTransferredValidationFormulas(
             if (!nodes) {
                 return formulas[index];
             }
-            const expanded = nodes.map((node) => {
-                if (typeof node === 'string') {
-                    return node;
-                }
-                if (node.nodeType === sequenceNodeType.STRING) {
-                    return `"${node.token.slice(1, -1).replace(/"/g, '""')}"`;
-                }
-                if (node.nodeType !== sequenceNodeType.REFERENCE) {
-                    return node;
-                }
-                const sourceRef = qualifySource(node.token, sourceX, sourceY);
-                if (sourceRef) {
-                    return sourceRef;
-                }
-                const qualified = node.token.includes('!');
-                const dx = qualified ? sourceX : x;
-                const dy = qualified ? sourceY : y;
-                if ((!dx && !dy) || !perCell) {
-                    return node;
-                }
-                return lexer.moveFormulaRefOffset(`=${node.token}`, dx, dy).slice(1);
+            const expanded = mapCutReferences(nodes, (token) => {
+                // Locks and shared dropdown sources resolve at the original cell.
+                const qualified = token.includes('!');
+                const qualify = !qualified && (list || token.includes('$'));
+                const dx = perCell ? (qualified || qualify ? sourceX : x) : 0;
+                const dy = perCell ? (qualified || qualify ? sourceY : y) : 0;
+                return offsetCutReference(lexer, token, dx, dy, qualify ? sourceName : undefined);
             });
-            return transform(`=${generateStringWithSequence(expanded)}`);
+            return transform(expanded);
         });
         return { ranges: group, formula1, formula2 };
     });

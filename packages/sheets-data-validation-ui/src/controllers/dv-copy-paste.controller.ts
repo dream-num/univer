@@ -45,11 +45,9 @@ interface ICopyInfoType {
     subUnitId: string;
 }
 
-const specialPastes: IPasteHookValueType[] = [
-    PREDEFINED_HOOK_NAME_PASTE.SPECIAL_PASTE_COL_WIDTH,
-    PREDEFINED_HOOK_NAME_PASTE.SPECIAL_PASTE_VALUE,
-    PREDEFINED_HOOK_NAME_PASTE.SPECIAL_PASTE_FORMAT,
-    PREDEFINED_HOOK_NAME_PASTE.SPECIAL_PASTE_FORMULA,
+const validationPastes: IPasteHookValueType[] = [
+    PREDEFINED_HOOK_NAME_PASTE.DEFAULT_PASTE,
+    PREDEFINED_HOOK_NAME_PASTE.SPECIAL_PASTE_BESIDES_BORDER,
 ];
 
 export class DataValidationCopyPasteController extends Disposable {
@@ -70,7 +68,7 @@ export class DataValidationCopyPasteController extends Disposable {
             id: DATA_VALIDATION_PLUGIN_NAME,
             onBeforeCopy: (unitId, subUnitId, range, _copyType, discreteRange) => this._collect(unitId, subUnitId, range, discreteRange),
             onPasteCells: (pasteFrom, pasteTo, data, payload) => {
-                if (!pasteFrom || !this._copyInfo || specialPastes.includes(payload.pasteType)) {
+                if (!pasteFrom || !this._copyInfo || !validationPastes.includes(payload.pasteType)) {
                     return { redos: [], undos: [] };
                 }
                 return this._generateMutations(pasteFrom, pasteTo, payload);
@@ -113,7 +111,8 @@ export class DataValidationCopyPasteController extends Disposable {
         }
         const { unitId: copyUnitId, subUnitId: copySubUnitId, range: copyRange } = pasteFrom;
         const { unitId: pastedUnitId, subUnitId: pastedSubUnitId, range: pastedRange } = pasteTo;
-        const { copyType = COPY_TYPE.COPY } = payload;
+        // Paste without borders writes the destination only, even if the clipboard holds a cut.
+        const isCut = payload.copyType === COPY_TYPE.CUT && payload.pasteType === PREDEFINED_HOOK_NAME_PASTE.DEFAULT_PASTE;
 
         const target = getSheetCommandTarget(this._univerInstanceService, { unitId: pastedUnitId, subUnitId: pastedSubUnitId });
         if (!target) {
@@ -122,7 +121,7 @@ export class DataValidationCopyPasteController extends Disposable {
 
         // A cell move transfers validation in the base plugin, including across sheets.
         const sameSheet = pastedUnitId === copyUnitId && pastedSubUnitId === copySubUnitId;
-        if (copyType === COPY_TYPE.CUT && (payload.movesCells || sameSheet)) {
+        if (isCut && (payload.movesCells || sameSheet || copyUnitId !== pastedUnitId)) {
             this._copyInfo = null;
             return { redos: [], undos: [] };
         }
@@ -140,7 +139,7 @@ export class DataValidationCopyPasteController extends Disposable {
         const additionRules = new Map<string, ISheetDataValidationRule>();
         const additions = [{ id: '', ranges: clearTargetRanges }];
 
-        const move = copyType === COPY_TYPE.CUT && copyUnitId === pastedUnitId
+        const move = isCut
             ? {
                 fromUnitId: copyUnitId,
                 fromSubUnitId: copySubUnitId,
@@ -172,10 +171,11 @@ export class DataValidationCopyPasteController extends Disposable {
             ruleMatrix.diffWithAddition(this._sheetDataValidationModel.getRules(pastedUnitId, pastedSubUnitId), additionRules.values()),
             this._injector,
             'patched',
-            false
+            false,
+            move
         );
 
-        if (copyType === COPY_TYPE.CUT) {
+        if (move) {
             // Delete rules in copy range
             const copySheetRuleMatrix = this._sheetDataValidationModel.getRuleObjectMatrix(copyUnitId, copySubUnitId).clone();
             copySheetRuleMatrix.addRangeRules([
@@ -195,6 +195,17 @@ export class DataValidationCopyPasteController extends Disposable {
             );
             redoMutations.push(...cutRedos);
             undoMutations.push(...cutUndos);
+
+            // The fallback has no global move notification. Rules on other sheets
+            // can still reference the cut even when their own ranges do not change.
+            for (const sheetId of this._sheetDataValidationModel.getSubUnitIds(copyUnitId)) {
+                if (sheetId === copySubUnitId || sheetId === pastedSubUnitId) {
+                    continue;
+                }
+                const changes = getDataValidationDiffMutations(copyUnitId, sheetId, [], this._injector, 'patched', false, move);
+                redoMutations.push(...changes.redoMutations);
+                undoMutations.push(...changes.undoMutations);
+            }
         }
 
         return {

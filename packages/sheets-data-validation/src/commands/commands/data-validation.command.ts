@@ -131,10 +131,12 @@ export function getDataValidationDiffMutations(
         });
     }
 
+    const cutSource = cut?.fromSubUnitId ? target.workbook.getSheetBySheetId(cut.fromSubUnitId) : worksheet;
+    const move = cut && cutSource ? { sourceSheet: cutSource, params: cut } : undefined;
     const updateRule = (diff: Extract<RangeMutation, { type: 'update' }>) => {
         const { rule, oldRanges, newRanges } = diff;
         const perCell = shouldOffsetFormulaByRange(rule.type, validatorRegistryService);
-        const [first, ...others] = rebaseValidationRule(accessor, worksheet, rule, newRanges, perCell, cut);
+        const [first, ...others] = rebaseValidationRule(accessor, worksheet, rule, newRanges, perCell, move);
         const changedFormula = first.formula1 !== rule.formula1 || first.formula2 !== rule.formula2;
         if (!changedFormula && first.ranges === oldRanges) {
             return;
@@ -224,11 +226,12 @@ export function getDataValidationDiffMutations(
     }
     diffs.forEach(applyDiff);
 
-    if (cut) {
-        // A reference may follow the cut even when its own validation range is untouched.
+    if (move) {
+        // Only qualified references on other sheets can point into the cut.
+        const needsTransform = (formula?: string) => formula && isFormulaString(formula) && (worksheet === cutSource || formula.includes('!'));
         const changed = new Set(diffs.map((diff) => diff.rule.uid));
         for (const rule of sheetDataValidationModel.getRules(unitId, subUnitId)) {
-            if (rule.ranges.length && !changed.has(rule.uid) && (isFormulaString(rule.formula1 ?? '') || isFormulaString(rule.formula2 ?? ''))) {
+            if (rule.ranges.length && !changed.has(rule.uid) && (needsTransform(rule.formula1) || needsTransform(rule.formula2))) {
                 updateRule({ type: 'update', rule, ruleId: rule.uid, oldRanges: rule.ranges, newRanges: rule.ranges });
             }
         }

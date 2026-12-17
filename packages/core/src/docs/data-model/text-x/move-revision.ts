@@ -459,32 +459,48 @@ function moveTextRange(target: IDocumentInsertRevision, edge?: IMoveTextBounds) 
     return { start, end, extendsLiveText: start < end && (start < left || end > right) };
 }
 
-// A direct edit has no insertion ID. Only the direct portion must lie
-// strictly inside the moved run. An owned prefix or suffix can establish
-// membership when the deletion also covers a boundary.
+// A move includes its paragraph mark. Only unowned text can extend the
+// preceding run. Do not absorb another insertion, a field or an object.
+function movedParagraphEnd(body: IDocumentBody, end: number, next?: IDocumentInsertRevision) {
+    const mark = next?.kind === 'insertParagraphMark' ? next.spans[0]?.start : undefined;
+    if (mark === undefined || end < 0 || end > mark || body.dataStream[mark] !== '\r') {
+        return;
+    }
+    if (end === mark) {
+        return mark;
+    }
+    const owned = Object.values(body.revisions!).some((item) => item.kind === 'insert' &&
+        item.spans.some((span) => span.start < mark && end < span.end));
+    if (!owned && isPlainMoveText(getBodySliceForTextXAction(body, end, mark, false))) {
+        return mark;
+    }
+}
+
 export function getPendingMoveEdits(body: IDocumentBody, groups: string[][]) {
-    const interior = new Map<string, string>();
+    const interior = new Map<string, IDocumentRevisionSpan & { revisionId: string }>();
     const extended = new Map<string, IDocumentRevisionSpan>();
     const { held, direct, offsets } = indexMoveDeletions(body);
-    if (!held.size && !direct.length) {
-        return { interior, extended };
-    }
     for (const group of groups) {
-        for (const { to, target, source } of pairMove(body, group)) {
+        const pairs = pairMove(body, group);
+        for (const [index, { to, target, source }] of pairs.entries()) {
             if (source.source || source.sourceSpans?.length || source.sourceFormats?.length ||
                 source.kind !== 'delete' || !isPlainMoveText(source.fragment)) {
                 continue;
             }
             const edge = held.get(to);
-            const { start, end, extendsLiveText } = moveTextRange(target, edge);
-            if (extendsLiveText) {
+            const range = moveTextRange(target, edge);
+            const { start } = range;
+            const mark = movedParagraphEnd(body, range.end, pairs[index + 1]?.target);
+            const end = mark ?? range.end;
+            if (range.extendsLiveText || end > range.end) {
                 extended.set(to, { start, end });
             }
             const first = binSearchFirstGreaterThanTarget(offsets, start - 1);
             for (let i = first; i < offsets.length && offsets[i] <= end; i++) {
                 const { id, item } = direct[i];
-                if (isInteriorMoveDeletion(item, to, start, end, edge)) {
-                    interior.set(id, to);
+                const span = getMoveDeletionSpan(item, to, start, end, mark !== undefined, edge);
+                if (span) {
+                    interior.set(id, span);
                 }
             }
         }
@@ -492,20 +508,27 @@ export function getPendingMoveEdits(body: IDocumentBody, groups: string[][]) {
     return { interior, extended };
 }
 
-function isInteriorMoveDeletion(
+function getMoveDeletionSpan(
     item: IDocumentDeleteRevision,
     id: string,
     start: number,
     end: number,
+    throughMark: boolean,
     edge?: IMoveTextBounds
 ) {
     const spans = item.sourceSpans ?? [];
     const offset = item.at.offset;
     const order = item.order ?? 0;
-    const afterStart = start < offset || spans[0]?.start === 0 || (edge?.start === offset && edge.firstOrder < order);
-    const beforeEnd = offset < end || spans[spans.length - 1]?.end === item.fragment.dataStream.length ||
-        (edge?.end === offset && order < edge.lastOrder);
-    return afterStart && beforeEnd && spans.every((part) => part.revisionId === id);
+    if (spans.some((part) => part.revisionId !== id)) {
+        return;
+    }
+    const afterStart = start < offset || (edge?.start === offset && edge.firstOrder < order);
+    const beforeEnd = throughMark || offset < end || (edge?.end === offset && order < edge.lastOrder);
+    const left = afterStart ? 0 : spans[0]?.start;
+    const right = beforeEnd ? item.fragment.dataStream.length : spans[spans.length - 1]?.end;
+    if (left !== undefined && right !== undefined && left < right) {
+        return { revisionId: id, start: left, end: right };
+    }
 }
 
 export function isPlainMoveText(part: IDocumentBody): boolean {

@@ -50,7 +50,7 @@ import {
     restoreFormatActions,
 } from './format-revision';
 import { prepareHyperlinkEdits } from './hyperlink-revision';
-import { getConsumedMoveSources, isPlainMoveText } from './move-revision';
+import { getConsumedMoveSources, getPendingMoveEdits, isPlainMoveText } from './move-revision';
 import {
     appendRevisionUpdates,
     captureDocumentRevisionAnchors,
@@ -692,14 +692,12 @@ function decideSpannedRevision(
     return actions;
 }
 
-function consumedMoveSources(body: IDocumentBody, updates: Iterable<IDocumentRevisionUpdate>): string[] {
-    const consumed = new Set<string>();
+function groupCoveredMoves(body: IDocumentBody, covered: Set<string>) {
     const moves = new Map<string, string[]>();
-    for (const { revisionId, revision } of updates) {
-        const previous = body.revisions?.[revisionId];
-        if (!revision && previous?.moveId && 'spans' in previous) {
-            moves.set(previous.moveId, []);
-            consumed.add(revisionId);
+    for (const id of covered) {
+        const target = body.revisions![id];
+        if (target.moveId && !target.moveRange) {
+            moves.set(target.moveId, []);
         }
     }
     if (!moves.size) {
@@ -711,7 +709,50 @@ function consumedMoveSources(body: IDocumentBody, updates: Iterable<IDocumentRev
             moves.get(moveId)?.push(id);
         }
     }
-    return Array.from(moves.values()).flatMap((ids) => getConsumedMoveSources(body, ids, consumed));
+    return Array.from(moves.values());
+}
+
+function consumedMoveSources(body: IDocumentBody, updates: Iterable<IDocumentRevisionUpdate>): string[] {
+    const consumed = new Set<string>();
+    for (const { revisionId, revision } of updates) {
+        const previous = body.revisions?.[revisionId];
+        if (!revision && previous?.moveId && 'spans' in previous) {
+            consumed.add(revisionId);
+        }
+    }
+    return groupCoveredMoves(body, consumed).flatMap((ids) => getConsumedMoveSources(body, ids, consumed));
+}
+
+// Once the last original character is accepted as deleted, its anchor no
+// longer distinguishes typing before the move from typing before its mark.
+// Transfer that information to the remaining text before retiring the pair.
+function retainEditedMoves(
+    body: IDocumentBody,
+    deletionId: string,
+    covered: Set<string>,
+    updates: IDocumentRevisionUpdate[]
+) {
+    const revisions = body.revisions!;
+    const groups = groupCoveredMoves(body, covered);
+    if (!groups.length) return;
+    const { interior, extended } = getPendingMoveEdits(body, groups);
+    const retained = new Set<string>();
+    for (const [id, span] of extended) {
+        const target = revisions[id];
+        if (covered.has(id) && target.kind === 'insert') {
+            updates.push({ revisionId: id, revision: { ...target, spans: [span] } });
+            retained.add(id);
+        }
+    }
+    for (const id of Array.from(interior.keys()).sort()) {
+        const part = interior.get(id)!;
+        const sibling = revisions[id];
+        if (id !== deletionId && covered.has(part.revisionId) && sibling.kind === 'delete') {
+            updates.push({ revisionId: id, revision: { ...sibling, sourceSpans: [part] } });
+            retained.add(part.revisionId);
+        }
+    }
+    for (const id of retained) covered.delete(id);
 }
 
 function settleCoveredInsertions(
@@ -726,6 +767,7 @@ function settleCoveredInsertions(
         const source = body.revisions![sourceId];
         if (source && 'spans' in source && !source.spans.length) sources.add(sourceId);
     }
+    retainEditedMoves(body, revisionId, sources, updates);
     const holders = new Map<string, Set<string>>();
     if (sources.size) {
         for (const [id, other] of Object.entries(body.revisions!)) {

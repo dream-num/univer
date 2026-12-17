@@ -36,7 +36,7 @@ function isPiece(item: IDocumentRevisionUpdate): item is IDeletionPiece {
 
 export class DocumentRevisionConflictError extends Error {}
 
-function sliceDeletion(deletion: IDocumentDeleteRevision, from: number, to: number): IDocumentDeleteRevision {
+export function sliceDeletion(deletion: IDocumentDeleteRevision, from: number, to: number): IDocumentDeleteRevision {
     const part = { ...deletion, fragment: getBodySliceForTextXAction(deletion.fragment, from, to, false) };
     for (const key of ['sourceSpans', 'sourceFormats'] as const) {
         const pieces = deletion[key]?.filter((s) => s.start < to && from < s.end).map((s) => ({

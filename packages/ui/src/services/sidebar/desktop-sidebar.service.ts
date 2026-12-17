@@ -29,6 +29,7 @@ export class DesktopSidebarService extends Disposable implements ISidebarService
     readonly scrollEvent$ = new Subject<Event>();
 
     private _container?: HTMLElement;
+    private _activeHandle?: IDisposable;
     private _openAnimationFrameId: number | null = null;
     private _width?: number;
 
@@ -66,6 +67,16 @@ export class DesktopSidebarService extends Disposable implements ISidebarService
         }
     }
 
+    // Keep retained handles independent of the panel content captured by the open frame.
+    private _createHandle(): IDisposable {
+        const handle = toDisposable(() => {
+            if (this._activeHandle === handle) {
+                this.close();
+            }
+        });
+        return handle;
+    }
+
     open(params: ISidebarMethodOptions): IDisposable {
         this._menuHostService.closeAll();
         this._clearPendingOpenFrame();
@@ -77,6 +88,8 @@ export class DesktopSidebarService extends Disposable implements ISidebarService
             visible: true,
         });
 
+        const handle = this._createHandle();
+        this._activeHandle = handle;
         this._sidebarOptions = options;
         this._openAnimationFrameId = requestAnimationFrame(() => {
             this._openAnimationFrameId = null;
@@ -84,12 +97,7 @@ export class DesktopSidebarService extends Disposable implements ISidebarService
         });
         this._sidebarOptions$.next(options);
 
-        return toDisposable(() => {
-            // A later opening can reuse the same panel id.
-            if (this._sidebarOptions === options) {
-                this.close();
-            }
-        });
+        return handle;
     }
 
     close(id?: string) {
@@ -99,6 +107,7 @@ export class DesktopSidebarService extends Disposable implements ISidebarService
         }
 
         this._clearPendingOpenFrame();
+        this._activeHandle = undefined;
         // Release the panel content while retaining its id for close observers.
         this._sidebarOptions = Object.freeze({ id: current.id, visible: false });
         this._sidebarOptions$.next(this._sidebarOptions);

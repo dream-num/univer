@@ -14,6 +14,7 @@
  * limitations under the License.
  */
 
+import type { IDisposable } from '@univerjs/core';
 import { Injector } from '@univerjs/core';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ContextMenuHostService, IContextMenuHostService } from '../../contextmenu/contextmenu-host.service';
@@ -92,6 +93,26 @@ describe('DesktopSidebarService', () => {
         service.close();
         second.dispose();
         expect(closed).toEqual(['second']);
+    });
+
+    it('keeps a panel opened by a close observer dismissible through its own handle', () => {
+        vi.stubGlobal('requestAnimationFrame', vi.fn(() => 1));
+        vi.stubGlobal('cancelAnimationFrame', vi.fn());
+        const service = createInjector().get(ISidebarService);
+        const first = service.open({ id: 'inspector' });
+        let replacement: IDisposable | undefined;
+        const sub = service.sidebarOptions$.subscribe(({ visible }) => {
+            if (!visible) {
+                replacement = service.open({ id: 'inspector' });
+            }
+        });
+
+        first.dispose();
+        sub.unsubscribe();
+        expect(service.visible).toBe(true);
+
+        replacement?.dispose();
+        expect(service.visible).toBe(false);
     });
 
     it('dismisses menus before publishing an opened panel, but preserves them when the panel closes', () => {

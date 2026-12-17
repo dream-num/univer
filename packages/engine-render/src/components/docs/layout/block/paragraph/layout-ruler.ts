@@ -2525,7 +2525,7 @@ function _lineOperator(
     if (minimumLineLeading > 0) {
         newLine.minimumLineLeading = minimumLineLeading;
     }
-    const blockAnchorTop = deferredTopBottomAnchorDrawings.length > 0 || isTraditional ? newLineTop : lineTop;
+    const blockAnchorTop = deferredTopBottomAnchorDrawings.length > 0 ? newLineTop : lineTop;
     // A leading page break is not the paragraph's content anchor on the destination page.
     if (!isStandalonePageBoundary) {
         createAndUpdateBlockAnchor(paragraphIndex, newLine, blockAnchorTop, pDrawingAnchor);
@@ -2536,9 +2536,10 @@ function _lineOperator(
     }
     if (deferredTopBottomAnchorDrawings.length > 0) {
         const paragraphDrawingAnchor = isTraditional ? pDrawingAnchor?.get(paragraphIndex) : undefined;
-        const sameColumnAnchorTop = paragraphDrawingAnchor && paragraphDrawingAnchor.elements[0]?.parent === column
-            ? paragraphDrawingAnchor.top
+        const firstLineInColumn = paragraphDrawingAnchor?.elements[0]?.parent === column
+            ? paragraphDrawingAnchor.elements[0]
             : undefined;
+        const sameColumnAnchorTop = firstLineInColumn?.top;
         const paragraphAnchorTop = sameColumnAnchorTop ?? blockAnchorTop;
         __updateAndPositionDrawings(ctx, newLineTop, lineHeight, column, deferredTopBottomAnchorDrawings, paragraphConfig.paragraphIndex, isParagraphFirstShapedText, paragraphAnchorTop, paragraphAnchorLeft, false, true);
         if (!isTraditional) {

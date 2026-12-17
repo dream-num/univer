@@ -5661,4 +5661,65 @@ describe('layout-ruler', () => {
             bed.dataModel.dispose();
         }
     });
+
+    it('anchors a later-line top-bottom drawing to the pushed first line of its traditional paragraph without shifting blockAnchorTop', () => {
+        const p1 = `${DataStreamTreeTokenType.CUSTOM_BLOCK}`;
+        const p2Prefix = 'word '.repeat(24);
+        const p2 = `${p2Prefix}${DataStreamTreeTokenType.CUSTOM_BLOCK}tail`;
+        const content = `${p1}\r${p2}`;
+        const p2DrawingIndex = p1.length + 1 + p2Prefix.length;
+        const makeTopBottom = (drawingId: string, height: number) => ({
+            drawingId,
+            layoutType: PositionedObjectLayoutType.WRAP_TOP_AND_BOTTOM,
+            behindDoc: BooleanNumber.FALSE,
+            distL: 0,
+            distR: 0,
+            distT: 0,
+            distB: 0,
+            docTransform: {
+                size: { width: 180, height },
+                positionH: { relativeFrom: ObjectRelativeFromH.COLUMN, posOffset: 0 },
+                positionV: { relativeFrom: ObjectRelativeFromV.PARAGRAPH, posOffset: 0 },
+                angle: 0,
+            },
+        });
+        const bed = createParagraphLayoutTestBed(content, {
+            documentStyle: {
+                documentFlavor: DocumentFlavor.TRADITIONAL,
+                pageSize: { width: 200, height: 800 },
+                marginLeft: 0,
+                marginRight: 0,
+                marginTop: 0,
+                marginBottom: 0,
+            },
+            body: {
+                paragraphs: [
+                    { startIndex: p1.length, paragraphId: 'p0' },
+                    { startIndex: content.length, paragraphId: 'p1' },
+                ],
+                customBlocks: [
+                    { startIndex: 0, blockId: 'p1-drawing' },
+                    { startIndex: p2DrawingIndex, blockId: 'p2-drawing' },
+                ],
+            },
+            drawings: {
+                'p1-drawing': makeTopBottom('p1-drawing', 100),
+                'p2-drawing': makeTopBottom('p2-drawing', 40),
+            },
+        });
+        const skeleton = DocumentSkeleton.create(bed.viewModel, bed.ctx.docsConfig.localeService);
+        try {
+            skeleton.calculate();
+            const page = skeleton.getSkeletonData()!.pages[0];
+            const p2FirstLine = page.sections[0].columns[0].lines.find((line) => line.paragraphIndex === content.length)!;
+            const p2Drawing = page.skeDrawings.get('p2-drawing')!;
+            expect(p2FirstLine).toBeDefined();
+            expect(p2Drawing.lineTop).toBeGreaterThan(p2FirstLine.top);
+            expect(p2Drawing.aTop).toBeCloseTo(p2FirstLine.top, 2);
+        } finally {
+            skeleton.dispose();
+            bed.viewModel.dispose();
+            bed.dataModel.dispose();
+        }
+    });
 });

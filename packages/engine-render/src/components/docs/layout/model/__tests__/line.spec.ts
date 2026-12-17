@@ -951,5 +951,41 @@ describe('line model', () => {
             skeTables: new Map(),
         } as unknown as IDocumentSkeletonPage;
         expect(calculateLineTopByDrawings(16, 0, bodyPolygonPage, null, null, 0, 100)).toBe(40);
+
+        // Advancing past a header full-column wrap must also re-check body WRAP_TOP_AND_BOTTOM drawings at the new top.
+        const headerBanner = {
+            marginTop: 30,
+            skeDrawings: new Map([['hdr-banner', {
+                aTop: 0, // translated: 0 + 30 - 70 = -40, height 90 => bottom 50
+                aLeft: 0,
+                width: 100,
+                height: 90,
+                angle: 0,
+                drawingOrigin: {
+                    layoutType: PositionedObjectLayoutType.WRAP_SQUARE,
+                    behindDoc: BooleanNumber.FALSE,
+                    wrapText: WrapTextType.BOTH_SIDES,
+                },
+            }]]),
+        } as unknown as IDocumentSkeletonPage;
+        const bodyTopBottomBelowHeader = {
+            marginTop: 70,
+            marginBottom: 70,
+            pageHeight: 800,
+            skeDrawings: new Map([['body-tb', {
+                aTop: 50,
+                aLeft: 10,
+                width: 80,
+                height: 100,
+                angle: 0,
+                drawingOrigin: {
+                    layoutType: PositionedObjectLayoutType.WRAP_TOP_AND_BOTTOM,
+                    behindDoc: BooleanNumber.FALSE,
+                    wrapText: WrapTextType.BOTH_SIDES,
+                },
+            }]]),
+            skeTables: new Map(),
+        } as unknown as IDocumentSkeletonPage;
+        expect(calculateLineTopByDrawings(16, 0, bodyTopBottomBelowHeader, headerBanner, null, 0, 100)).toBe(150);
     });
 });

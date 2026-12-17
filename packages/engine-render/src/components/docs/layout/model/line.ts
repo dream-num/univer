@@ -243,13 +243,14 @@ export function calculateLineTopByDrawings(
     }
 
     const combinedWrapDrawings = [...usableHeaderFooterDrawings, ...pageWrapDrawings];
-    if (columnWidth > 0 && combinedWrapDrawings.length > 0) {
+    if (combinedWrapDrawings.length > 0) {
         maxTop = _advanceLineTopPastFullColumnWraps(
             combinedWrapDrawings,
             lineHeight,
             maxTop,
             columnLeft,
-            columnWidth
+            columnWidth,
+            lineHeight + paragraphAfterSpacing
         );
     }
 
@@ -470,7 +471,8 @@ function _advanceLineTopPastFullColumnWraps(
     lineHeight: number,
     initialTop: number,
     columnLeft: number,
-    columnWidth: number
+    columnWidth: number,
+    wrapTopBottomLineHeight?: number
 ): number {
     let maxTop = initialTop;
     const maxPasses = drawings.reduce(
@@ -480,6 +482,28 @@ function _advanceLineTopPastFullColumnWraps(
         0
     );
     for (let pass = 0; pass < maxPasses; pass++) {
+        if (wrapTopBottomLineHeight !== undefined) {
+            let nextTopBottom = maxTop;
+            for (const drawing of drawings) {
+                const top = _getLineTopWidthWrapTopBottom(
+                    drawing,
+                    wrapTopBottomLineHeight,
+                    maxTop,
+                    columnLeft,
+                    columnWidth
+                );
+                if (top !== undefined && top > nextTopBottom) {
+                    nextTopBottom = top;
+                }
+            }
+            if (nextTopBottom > maxTop) {
+                maxTop = nextTopBottom;
+                continue;
+            }
+        }
+        if (columnWidth <= 0) {
+            break;
+        }
         const activeSplits: Array<IDrawingsSplit & { bottom: number }> = [];
         for (const drawing of drawings) {
             const split = _calculateSplit(drawing, lineHeight, maxTop, columnLeft, columnWidth);

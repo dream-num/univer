@@ -302,6 +302,9 @@ function restoreNestedText(
     // With a fully covered run there is no live slice between held parts.
     const start = spans[0]?.start ?? 0;
     const end = spans[spans.length - 1]?.end ?? start;
+    // A deletion contributes a held fragment, never a live ownership span.
+    // Filter once per destination rather than revisiting every deletion per slice.
+    const owners = peers.filter((id) => 'spans' in body.revisions![id]);
     let cursor = start;
     let offset = 0;
     function appendLive(until: number) {
@@ -309,7 +312,7 @@ function restoreNestedText(
             return;
         }
         const fragment = slice(cursor, until);
-        collectMoveOwners(body, peers, cursor, until, cursor - offset, sourceSpans, sourceFormats);
+        collectMoveOwners(body, owners, cursor, until, cursor - offset, sourceSpans, sourceFormats);
         edits.push({ t: TextXActionType.INSERT, len: until - cursor, body: fragment });
         offset += until - cursor;
         cursor = until;
@@ -398,6 +401,60 @@ function restoreMoveFormats(
         }
     }
     return { ...source, fragment, ...(sourceFormats.length && { sourceFormats }) };
+}
+
+// A single deletion may hold both an insertion and adjacent direct text.
+export function hasDirectMoveText(item: IDocumentRevision): boolean {
+    if (item.kind !== 'delete' || item.moveId || item.source || item.commentReferenceId || item.previousFieldCache) {
+        return false;
+    }
+    const owned = item.sourceSpans?.reduce((n, span) => n + span.end - span.start, 0) ?? 0;
+    return owned < item.fragment.dataStream.length && isPlainMoveText(item.fragment);
+}
+
+// A direct edit has no insertion ID. Only the direct portion must lie
+// strictly inside the moved run. An owned prefix or suffix can establish
+// membership when the deletion also covers a boundary.
+export function getInteriorMoveDeletions(body: IDocumentBody, groups: string[][]) {
+    const result = new Map<string, string>();
+    const deletions: Array<{ id: string; item: IDocumentDeleteRevision }> = [];
+    for (const [id, item] of Object.entries(body.revisions!)) {
+        if ('at' in item && hasDirectMoveText(item)) {
+            deletions.push({ id, item });
+        }
+    }
+    if (!deletions.length) {
+        return result;
+    }
+    deletions.sort((a, b) => a.item.at.offset - b.item.at.offset);
+    const offsets = deletions.map(({ item }) => item.at.offset);
+    for (const group of groups) {
+        for (const { to, target, source } of pairMove(body, group)) {
+            if (source.source || source.sourceSpans?.length || source.sourceFormats?.length ||
+                source.kind !== 'delete' || !target.spans.length || !isPlainMoveText(source.fragment)) {
+                continue;
+            }
+            const start = target.spans[0].start;
+            const end = target.spans[target.spans.length - 1].end;
+            const first = binSearchFirstGreaterThanTarget(offsets, start - 1);
+            for (let i = first; i < offsets.length && offsets[i] <= end; i++) {
+                const { id, item } = deletions[i];
+                if (!isInteriorMoveDeletion(item, to, start, end)) {
+                    continue;
+                }
+                result.set(id, to);
+            }
+        }
+    }
+    return result;
+}
+
+function isInteriorMoveDeletion(item: IDocumentDeleteRevision, id: string, start: number, end: number) {
+    const spans = item.sourceSpans ?? [];
+    const offset = item.at.offset;
+    return spans.every((part) => part.revisionId === id) &&
+        (start < offset || (start === offset && spans[0]?.start === 0)) &&
+        (offset < end || (offset === end && spans[spans.length - 1]?.end === item.fragment.dataStream.length));
 }
 
 export function isPlainMoveText(part: IDocumentBody): boolean {

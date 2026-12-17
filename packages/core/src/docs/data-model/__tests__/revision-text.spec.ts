@@ -73,6 +73,39 @@ describe('original text of a move', () => {
         expect(body).toEqual(before);
     });
 
+    it('visits scattered deletion records a bounded number of times per Original read', () => {
+        const author = { name: 'Alice' };
+        const count = 256;
+        const text = `${'XY'.repeat(count)}X`;
+        const revisions: NonNullable<IDocumentBody['revisions']> = {
+            from: {
+                kind: 'delete',
+                author,
+                moveId: 'm',
+                at: { offset: 0, bias: 'left' },
+                fragment: { dataStream: text },
+            },
+            to: { kind: 'insert', author, moveId: 'm', spans: [{ start: 2, end: 3 + count }] },
+        };
+        let reads = 0;
+        for (let i = 0; i < count; i++) {
+            revisions[`held${i}`] = {
+                get kind() {
+                    reads++;
+                    return 'delete' as const;
+                },
+                author: { name: 'Bob' },
+                at: { offset: 3 + i, bias: 'left' },
+                fragment: { dataStream: 'Y' },
+                sourceSpans: [{ revisionId: 'to', start: 0, end: 1 }],
+            };
+        }
+        const body = { dataStream: `D\r${'X'.repeat(count + 1)}\r\n`, revisions };
+        expect(getDocumentReviewedText(body, 'original')).toBe(`${text}D\r\r\n`);
+        // Count accesses instead of relying on wall time or the speed of a CI runner.
+        expect(reads).toBeLessThan(32 * count);
+    });
+
     it('reads unchanged moved text without slicing rich content and indexes runs for rich projection', () => {
         const author = { name: 'Alice' };
         const revisions: NonNullable<IDocumentBody['revisions']> = {};

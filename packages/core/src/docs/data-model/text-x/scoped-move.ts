@@ -24,7 +24,7 @@ import type { IDocumentRevisionUpdate, TextXAction } from './action-types';
 import { getDocumentTrackedChangeIds } from '../revision-text';
 import { PRESERVE_INSERTED_PARAGRAPH_IDS } from './action-types';
 import { RESTORE_INSERTED_PARAGRAPH_IDS } from './apply-utils/common';
-import { isPlainMoveText, pairMove } from './move-revision';
+import { getInteriorMoveDeletions, hasDirectMoveText, isPlainMoveText, pairMove } from './move-revision';
 import { appendRevisionUpdates, captureDocumentRevisionAnchors, revisionPositionMap } from './revision-update';
 import { TextX } from './text-x';
 import { getBodySliceForTextXAction } from './utils';
@@ -45,11 +45,8 @@ export function getDocumentMoveRange(body: IDocumentBody, revision?: IDocumentRe
 // a range for native text with one source anchor and a contiguous destination.
 function getPendingMoveRange(body: IDocumentBody, endpoints: IDocumentRevision[], members: Set<string>) {
     const revisions = body.revisions!;
-    const children = Object.keys(revisions).filter((id) => {
-        const record = revisions[id];
-        return 'at' in record && record.sourceSpans?.some((span) => members.has(span.revisionId));
-    });
-    if (!children.length) {
+    if (!Object.values(revisions).some((item) => 'at' in item &&
+        (item.sourceSpans?.some((span) => members.has(span.revisionId)) || hasDirectMoveText(item)))) {
         return;
     }
     const sources = endpoints.filter((item) => 'at' in item).sort((a, b) => (a.order ?? 0) - (b.order ?? 0));
@@ -71,26 +68,34 @@ function getPendingMoveRange(body: IDocumentBody, endpoints: IDocumentRevision[]
         return;
     }
     const end = spans[spans.length - 1].end;
-    for (const child of children) {
-        const item = revisions[child];
-        if (!('at' in item) || item.at.offset < start || item.at.offset > end ||
-            item.sourceSpans?.some((span) => !members.has(span.revisionId)) ||
-            item.sourceSpans?.reduce((length, span) => length + span.end - span.start, 0) !== item.fragment.dataStream.length) {
+    const ordered = getDocumentTrackedChangeIds(body).filter((id) => members.has(id));
+    const interior = getInteriorMoveDeletions(body, [ordered]);
+    const children = Array.from(interior.keys());
+    for (const [id, item] of Object.entries(revisions)) {
+        if (interior.has(id) || !('at' in item) || !item.sourceSpans?.some((span) => members.has(span.revisionId))) {
+            continue;
+        }
+        const covered = item.sourceSpans.reduce((length, span) => length + span.end - span.start, 0);
+        if (item.at.offset < start || item.at.offset > end || covered !== item.fragment.dataStream.length ||
+            item.sourceSpans.some((span) => !members.has(span.revisionId))) {
             return;
         }
+        children.push(id);
+    }
+    if (!children.length) {
+        return;
     }
     return {
         source: { start: anchor, end: anchor, children: [] as string[] },
         target: { start, end, children },
-        ...pendingParagraphs(body, members),
+        ...pendingParagraphs(body, ordered),
         order: sources[0].order ?? 0,
     };
 }
 
-function pendingParagraphs(body: IDocumentBody, members: Set<string>) {
+function pendingParagraphs(body: IDocumentBody, ordered: string[]) {
     // A deleted paragraph mark lives inside the pending fragment until its
     // own decision. Return its identity there, not to the following live mark.
-    const ordered = getDocumentTrackedChangeIds(body).filter((id) => members.has(id));
     const paragraphIds = new Map<string, string>();
     const paragraphs = [];
     for (const { source, target, to } of pairMove(body, ordered)) {
@@ -170,6 +175,7 @@ export function buildScopedMoveDecision(body: IDocumentBody, ids: readonly strin
     const updates: IDocumentRevisionUpdate[] = ids.map((revisionId) => ({ revisionId, revision: null, decision }));
     const restoredAt = source.start - (targetFirst ? target.end - target.start : 0);
     const targetShift = restoredAt - target.start;
+    const targetChildren = new Set(target.children);
     for (const id of Object.keys(revisions).sort()) {
         if (members.has(id)) {
             continue;
@@ -179,12 +185,12 @@ export function buildScopedMoveDecision(body: IDocumentBody, ids: readonly strin
             const at = record.at.offset;
             if ((source.start < at && at < source.end) || source.children.includes(id)) {
                 updates.push({ revisionId: id, revision: null });
-            } else if (reject && at === source.start && !target.children.includes(id) &&
+            } else if (reject && at === source.start && !targetChildren.has(id) &&
                 (record.order ?? record.source?.order ?? 0) < sourceOrder) {
                 updates.push({ revisionId: id, revision: { ...record, at: { ...record.at, offset: restoredAt } } });
-            } else if (reject && ((target.start < at && at < target.end) || target.children.includes(id))) {
+            } else if (reject && ((target.start < at && at < target.end) || targetChildren.has(id))) {
                 const relocated = { ...record, at: { ...record.at, offset: at + targetShift } };
-                if (pending?.target.children.includes(id)) {
+                if (pending && targetChildren.has(id)) {
                     restorePendingDeletion(relocated, pending.paragraphIds);
                 }
                 updates.push({ revisionId: id, revision: relocated });

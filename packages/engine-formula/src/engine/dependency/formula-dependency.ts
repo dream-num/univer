@@ -661,6 +661,40 @@ export class FormulaDependencyGenerator extends Disposable implements IFormulaDe
         });
     }
 
+    /**
+     * Order only the unblocked members, keeping the original graph intact.
+     * @internal
+     */
+    orderCycleRemainder<T>(pending: ReadonlyMap<number, T>): T[] {
+        const counts = new Map<number, number>();
+        const ready: number[] = [];
+        for (const index of pending.keys()) {
+            let count = 0;
+            this._dependencyManagerService.forEachPrecedentNodeByIndex(index, (precedent) => {
+                if (pending.has(precedent)) {
+                    count++;
+                }
+            });
+            counts.set(index, count);
+            if (count === 0) {
+                ready.push(index);
+            }
+        }
+
+        // Reuse the reverse index instead of copying every edge of a large group.
+        for (const index of ready) {
+            this._dependencyManagerService.forEachDependentNodeByIndex(index, (dependent) => {
+                const count = counts.get(dependent);
+                if (count == null) return;
+                counts.set(dependent, count - 1);
+                if (count === 1) {
+                    ready.push(dependent);
+                }
+            });
+        }
+        return ready.map((index) => pending.get(index)!);
+    }
+
     getSharedFormulaCompressionMetrics(): ISharedFormulaCompressionMetrics {
         return this._sharedFormulaCompressionMetrics;
     }

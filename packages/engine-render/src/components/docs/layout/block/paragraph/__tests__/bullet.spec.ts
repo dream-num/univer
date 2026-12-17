@@ -162,6 +162,54 @@ describe('bullet', () => {
             ]);
             const result = dealWithBullet(bullet, lists as unknown as ILists);
             expect(result?.symbol).toBe('\u27A2');
+            expect(result?.ts.ff).toBe('Wingdings');
+            expect(result?.fontStyle?.fontFamily.toLowerCase()).not.toContain('wingdings');
+        });
+
+        it('maps the legacy Symbol PUA bullet U+F0B7 to Unicode bullet and strips Symbol from render fontStyle while preserving ts.ff', () => {
+            const quoted = dealWithBullet(
+                createBullet({ textStyle: { ff: '"Symbol", Arial' } }),
+                createLists([createNestingLevel({ glyphSymbol: '\uF0B7' })]) as unknown as ILists
+            );
+            expect(quoted?.symbol).toBe('\u2022');
+            expect(quoted?.ts.ff).toBe('"Symbol", Arial');
+            expect(quoted?.fontStyle?.fontFamily).toContain('Arial');
+            expect(quoted?.fontStyle?.fontFamily.toLowerCase()).not.toContain('symbol');
+
+            const bare = dealWithBullet(
+                createBullet(),
+                createLists([createNestingLevel({ glyphSymbol: '\uF0B7', textStyle: { ff: 'Symbol' } })]) as unknown as ILists,
+                undefined,
+                undefined,
+                false,
+                { ff: 'Calibri', fs: 11 }
+            );
+            expect(bare?.symbol).toBe('\u2022');
+            expect(bare?.ts.ff).toBe('Symbol');
+            expect(bare?.fontStyle?.fontFamily).toContain('Calibri');
+            expect(bare?.fontStyle?.fontFamily.toLowerCase()).not.toContain('symbol');
+        });
+
+        it('does not remap non-Symbol fonts or unverified Symbol code points', () => {
+            const arialPua = dealWithBullet(
+                createBullet({ textStyle: { ff: 'Arial' } }),
+                createLists([createNestingLevel({ glyphSymbol: '\uF0B7' })]) as unknown as ILists
+            );
+            expect(arialPua?.symbol).toBe('\uF0B7');
+            expect(arialPua?.fontStyle?.fontFamily).toContain('Arial');
+
+            const symbolMiddleDot = dealWithBullet(
+                createBullet({ textStyle: { ff: 'Symbol' } }),
+                createLists([createNestingLevel({ glyphSymbol: '\u00B7' })]) as unknown as ILists
+            );
+            expect(symbolMiddleDot?.symbol).toBe('\u00B7');
+            expect(symbolMiddleDot?.fontStyle?.fontFamily).toContain('Symbol');
+
+            const symbolF0A7 = dealWithBullet(
+                createBullet({ textStyle: { ff: 'Symbol' } }),
+                createLists([createNestingLevel({ glyphSymbol: '\uF0A7' })]) as unknown as ILists
+            );
+            expect(symbolF0A7?.symbol).toBe('\uF0A7');
         });
 
         it('preserves explicitly requested compact spacing', () => {

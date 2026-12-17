@@ -2534,7 +2534,12 @@ function _lineOperator(
         }
     }
     if (deferredTopBottomAnchorDrawings.length > 0) {
-        __updateAndPositionDrawings(ctx, newLineTop, lineHeight, column, deferredTopBottomAnchorDrawings, paragraphConfig.paragraphIndex, isParagraphFirstShapedText, blockAnchorTop, paragraphAnchorLeft, false, true);
+        const paragraphDrawingAnchor = pDrawingAnchor?.get(paragraphIndex);
+        const sameColumnAnchorTop = paragraphDrawingAnchor && paragraphDrawingAnchor.elements[0]?.parent === column
+            ? paragraphDrawingAnchor.top
+            : undefined;
+        const paragraphAnchorTop = sameColumnAnchorTop ?? blockAnchorTop;
+        __updateAndPositionDrawings(ctx, newLineTop, lineHeight, column, deferredTopBottomAnchorDrawings, paragraphConfig.paragraphIndex, isParagraphFirstShapedText, paragraphAnchorTop, paragraphAnchorLeft, false, true);
         __updateTopBottomCustomBlockFlowBottom(paragraphConfig, deferredTopBottomAnchorDrawings, section.top);
     }
 
@@ -3779,12 +3784,19 @@ export function updateInlineDrawingPosition(
                         }
                     }
                 }
+                const applyTextPosition = isTraditionalDocumentCompatibility(documentCompatibilityPolicy)
+                    || page.renderConfig?.applyTextPosition === BooleanNumber.TRUE;
+                const textPositionOffsetY = applyTextPosition
+                    && typeof glyph.ts?.pos === 'number'
+                    && Number.isFinite(glyph.ts.pos)
+                    ? glyph.ts.pos * 4 / 3
+                    : 0;
                 drawing.width = drawingWidth;
                 drawing.height = drawingHeight;
                 // Inline pictures sit on the text baseline, not below its descenders or leading.
-                drawing.aTop = baseline == null
+                drawing.aTop = (baseline == null
                     ? lineTop + lineHeight - 0.5 * glyphHeight - 0.5 * drawingHeight - marginBottom + effectOffsetY
-                    : baseline - glyph.bBox.ba + 0.5 * (glyphHeight - drawingHeight) + effectOffsetY;
+                    : baseline - glyph.bBox.ba + 0.5 * (glyphHeight - drawingHeight) + effectOffsetY) - textPositionOffsetY;
                 drawing.angle = angle;
                 drawing.customBlockRenderViewport = viewport
                     ? {

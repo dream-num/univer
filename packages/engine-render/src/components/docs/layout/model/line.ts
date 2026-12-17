@@ -172,9 +172,11 @@ export function calculateLineTopByDrawings(
     const headersDrawings = headerPage?.skeDrawings;
     const footersDrawings = footerPage?.skeDrawings;
 
+    const transformedHeaderDrawings: IDocumentSkeletonDrawing[] = [];
     if (headerPage && headersDrawings) {
         headersDrawings.forEach((drawing) => {
             const transformedDrawing = translateHeaderFooterDrawingPosition(drawing, headerPage, page, true);
+            transformedHeaderDrawings.push(transformedDrawing);
             const top = _getLineTopWidthWrapTopBottom(
                 transformedDrawing,
                 lineHeight + paragraphAfterSpacing,
@@ -185,12 +187,25 @@ export function calculateLineTopByDrawings(
             if (top) {
                 maxTop = Math.max(maxTop, top);
             }
+            const blockingWrapTop = _getLineTopWithFullColumnWrap(
+                transformedDrawing,
+                lineHeight,
+                absoluteLineTop,
+                columnLeft,
+                columnWidth,
+                true
+            );
+            if (blockingWrapTop) {
+                maxTop = Math.max(maxTop, blockingWrapTop);
+            }
         });
     }
 
+    const transformedFooterDrawings: IDocumentSkeletonDrawing[] = [];
     if (footerPage && footersDrawings) {
         footersDrawings.forEach((drawing) => {
             const transformedDrawing = translateHeaderFooterDrawingPosition(drawing, footerPage, page, false);
+            transformedFooterDrawings.push(transformedDrawing);
             const top = _getLineTopWidthWrapTopBottom(
                 transformedDrawing,
                 lineHeight + paragraphAfterSpacing,
@@ -200,6 +215,17 @@ export function calculateLineTopByDrawings(
             );
             if (top) {
                 maxTop = Math.max(maxTop, top);
+            }
+            const blockingWrapTop = _getLineTopWithFullColumnWrap(
+                transformedDrawing,
+                lineHeight,
+                absoluteLineTop,
+                columnLeft,
+                columnWidth,
+                true
+            );
+            if (blockingWrapTop) {
+                maxTop = Math.max(maxTop, blockingWrapTop);
             }
         });
     }
@@ -214,6 +240,21 @@ export function calculateLineTopByDrawings(
             maxTop = Math.max(maxTop, blockingWrapTop);
         }
     });
+
+    const combinedWrapDrawings: IDocumentSkeletonDrawing[] = [
+        ...transformedHeaderDrawings,
+        ...transformedFooterDrawings,
+        ...(pageSkeDrawings ? pageSkeDrawings.values() : []),
+    ];
+    if (columnWidth > 0 && combinedWrapDrawings.length > 0) {
+        maxTop = _advanceLineTopPastCombinedFullColumnWraps(
+            combinedWrapDrawings,
+            lineHeight,
+            maxTop,
+            columnLeft,
+            columnWidth
+        );
+    }
 
     flowBlockingTables.forEach((table) => {
         const top = _getLineTopWidthWrapNone(table, lineHeight, absoluteLineTop, columnLeft, columnWidth);
@@ -295,13 +336,14 @@ function _getDrawingWrapBounds(drawing: IDocumentSkeletonDrawing) {
     };
 }
 
-function _getLineTopWithFullColumnWrap(
+function _getBlockingWrapDrawingSplit(
     drawing: IDocumentSkeletonDrawing,
     lineHeight: number,
     lineTop: number,
     columnLeft: number,
-    columnWidth: number
-) {
+    columnWidth: number,
+    requireVerticalOverlap: boolean
+): (IDrawingsSplit & { bottom: number }) | undefined {
     if (columnWidth <= 0) {
         return;
     }
@@ -342,7 +384,7 @@ function _getLineTopWithFullColumnWrap(
     const newHeight = drawingHeight + (layoutType === PositionedObjectLayoutType.WRAP_SQUARE ? distB + distT : 0);
     const bottom = newTop + newHeight;
 
-    if (bottom <= lineTop) {
+    if (bottom <= lineTop || (requireVerticalOverlap && newTop >= lineTop + lineHeight)) {
         return;
     }
 
@@ -363,11 +405,91 @@ function _getLineTopWithFullColumnWrap(
         return;
     }
 
-    if (split.left > 0 || split.left + split.width < columnWidth) {
+    return {
+        ...split,
+        bottom,
+    };
+}
+
+function _getLineTopWithFullColumnWrap(
+    drawing: IDocumentSkeletonDrawing,
+    lineHeight: number,
+    lineTop: number,
+    columnLeft: number,
+    columnWidth: number,
+    requireVerticalOverlap = false
+) {
+    const split = _getBlockingWrapDrawingSplit(
+        drawing,
+        lineHeight,
+        lineTop,
+        columnLeft,
+        columnWidth,
+        requireVerticalOverlap
+    );
+
+    if (!split || split.left > 0 || split.left + split.width < columnWidth) {
         return;
     }
 
-    return bottom;
+    return split.bottom;
+}
+
+function _isColumnFullyCoveredBySplits(columnWidth: number, splits: IDrawingsSplit[]): boolean {
+    const relevant = splits
+        .filter(({ left, width }) =>
+            Number.isFinite(left) &&
+            Number.isFinite(width) &&
+            width > 0 &&
+            left < columnWidth &&
+            left + width > 0
+        )
+        .sort((left, right) => left.left - right.left);
+
+    let coveredUntil = 0;
+    for (const { left, width } of relevant) {
+        if (left > coveredUntil) {
+            return false;
+        }
+        coveredUntil = Math.max(coveredUntil, left + width);
+        if (coveredUntil >= columnWidth) {
+            return true;
+        }
+    }
+    return false;
+}
+
+function _advanceLineTopPastCombinedFullColumnWraps(
+    drawings: IDocumentSkeletonDrawing[],
+    lineHeight: number,
+    initialTop: number,
+    columnLeft: number,
+    columnWidth: number
+): number {
+    let maxTop = initialTop;
+    for (let pass = 0; pass < drawings.length; pass++) {
+        const activeSplits: Array<IDrawingsSplit & { bottom: number }> = [];
+        for (const drawing of drawings) {
+            const split = _getBlockingWrapDrawingSplit(drawing, lineHeight, maxTop, columnLeft, columnWidth, true);
+            if (split && split.bottom > maxTop) {
+                activeSplits.push(split);
+            }
+        }
+        if (activeSplits.length === 0 || !_isColumnFullyCoveredBySplits(columnWidth, activeSplits)) {
+            break;
+        }
+        let nextTop = Number.POSITIVE_INFINITY;
+        for (const split of activeSplits) {
+            if (split.bottom > maxTop && split.bottom < nextTop) {
+                nextTop = split.bottom;
+            }
+        }
+        if (!Number.isFinite(nextTop) || nextTop <= maxTop) {
+            break;
+        }
+        maxTop = nextTop;
+    }
+    return maxTop;
 }
 
 function _getLineTopWidthWrapNone(

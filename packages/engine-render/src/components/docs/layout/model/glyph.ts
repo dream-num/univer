@@ -83,11 +83,20 @@ export function getGlyphGroupFontBoundingBox(
                 markNormalLineHeight = Math.max(markNormalLineHeight, glyph.bBox.normalLineHeight ?? 0);
                 continue;
             }
-            boundingBoxAscent = Math.max(boundingBoxAscent, ba);
-            boundingBoxDescent = Math.max(boundingBoxDescent, bd);
+            const inlineTextPositionOffsetPx = traditional
+                && glyph.streamType === DataStreamTreeTokenType.CUSTOM_BLOCK
+                && glyph.width > 0
+                && typeof glyph.ts?.pos === 'number'
+                && Number.isFinite(glyph.ts.pos)
+                ? glyph.ts.pos * 4 / 3
+                : 0;
+            const effectiveBa = inlineTextPositionOffsetPx === 0 ? ba : Math.max(0, ba + inlineTextPositionOffsetPx);
+            const effectiveBd = inlineTextPositionOffsetPx === 0 ? bd : Math.max(0, bd - inlineTextPositionOffsetPx);
+            boundingBoxAscent = Math.max(boundingBoxAscent, effectiveBa);
+            boundingBoxDescent = Math.max(boundingBoxDescent, effectiveBd);
             if (traditional && glyph.bBox.lineLeading) {
-                leadingAscent = Math.max(leadingAscent, ba + glyph.bBox.lineLeading / 2);
-                leadingDescent = Math.max(leadingDescent, bd + glyph.bBox.lineLeading / 2);
+                leadingAscent = Math.max(leadingAscent, effectiveBa + glyph.bBox.lineLeading / 2);
+                leadingDescent = Math.max(leadingDescent, effectiveBd + glyph.bBox.lineLeading / 2);
             }
             normalLineHeight = Math.max(normalLineHeight, glyph.bBox.normalLineHeight ?? 0);
             hasListMarker ||= glyph.glyphType === GlyphType.LIST;

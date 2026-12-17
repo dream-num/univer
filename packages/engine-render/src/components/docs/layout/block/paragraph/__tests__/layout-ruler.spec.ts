@@ -5447,4 +5447,165 @@ describe('layout-ruler', () => {
         pages = layoutParagraph(ctx, [text], pages, sectionBreakConfig, paragraphConfig, true);
         expect(pages[0].sections[0].columns[0].lines[1].top).toBeCloseTo(expected);
     });
+
+    it('applies run text position ts.pos to inline pictures in traditional documents without clipping', () => {
+        const content = `${DataStreamTreeTokenType.CUSTOM_BLOCK}${DataStreamTreeTokenType.CUSTOM_BLOCK}`;
+        const bed = createParagraphLayoutTestBed(content, {
+            documentStyle: {
+                documentFlavor: DocumentFlavor.TRADITIONAL,
+                pageSize: { width: 600, height: 800 },
+                marginLeft: 0,
+                marginRight: 0,
+                marginTop: 0,
+                marginBottom: 0,
+            },
+            body: {
+                paragraphs: [{ startIndex: content.length, paragraphId: 'p0' }],
+                customBlocks: [
+                    { startIndex: 0, blockId: 'raised' },
+                    { startIndex: 1, blockId: 'tall' },
+                ],
+                textRuns: [
+                    { st: 0, ed: 1, ts: { fs: 11, pos: 44 } },
+                    { st: 1, ed: 2, ts: { fs: 11 } },
+                ],
+            },
+            drawings: {
+                raised: {
+                    drawingId: 'raised',
+                    layoutType: PositionedObjectLayoutType.INLINE,
+                    docTransform: {
+                        size: { width: 100, height: 78.75 },
+                        positionH: { relativeFrom: ObjectRelativeFromH.COLUMN, posOffset: 0 },
+                        positionV: { relativeFrom: ObjectRelativeFromV.PARAGRAPH, posOffset: 0 },
+                        angle: 0,
+                    },
+                },
+                tall: {
+                    drawingId: 'tall',
+                    layoutType: PositionedObjectLayoutType.INLINE,
+                    docTransform: {
+                        size: { width: 100, height: 142.56 },
+                        positionH: { relativeFrom: ObjectRelativeFromH.COLUMN, posOffset: 0 },
+                        positionV: { relativeFrom: ObjectRelativeFromV.PARAGRAPH, posOffset: 0 },
+                        angle: 0,
+                    },
+                },
+            },
+        });
+        const skeleton = DocumentSkeleton.create(bed.viewModel, bed.ctx.docsConfig.localeService);
+        try {
+            skeleton.calculate();
+            const page = skeleton.getSkeletonData()!.pages[0];
+            const raised = page.skeDrawings.get('raised')!;
+            const tall = page.skeDrawings.get('tall')!;
+            // 44 pt = 58.6667 px raise reduces the 63.81 px top gap to 5.1433 px.
+            expect(raised.aTop - tall.aTop).toBeCloseTo(142.56 - (78.75 + 44 * 4 / 3), 2);
+            expect(raised.aTop).toBeGreaterThanOrEqual(0);
+            expect(tall.aTop).toBeGreaterThanOrEqual(0);
+        } finally {
+            skeleton.dispose();
+            bed.viewModel.dispose();
+            bed.dataModel.dispose();
+        }
+    });
+
+    it('expands line ascent/descent for standalone raised and lowered inline pictures in traditional documents', () => {
+        for (const pos of [44, -15, 0]) {
+            const content = `${DataStreamTreeTokenType.CUSTOM_BLOCK}`;
+            const bed = createParagraphLayoutTestBed(content, {
+                documentStyle: {
+                    documentFlavor: DocumentFlavor.TRADITIONAL,
+                    pageSize: { width: 400, height: 800 },
+                    marginLeft: 0,
+                    marginRight: 0,
+                    marginTop: 0,
+                    marginBottom: 0,
+                },
+                body: {
+                    paragraphs: [{ startIndex: content.length, paragraphId: 'p0' }],
+                    customBlocks: [{ startIndex: 0, blockId: 'pic' }],
+                    textRuns: [{ st: 0, ed: 1, ts: { fs: 11, pos } }],
+                },
+                drawings: {
+                    pic: {
+                        drawingId: 'pic',
+                        layoutType: PositionedObjectLayoutType.INLINE,
+                        docTransform: {
+                            size: { width: 80, height: 60 },
+                            positionH: { relativeFrom: ObjectRelativeFromH.COLUMN, posOffset: 0 },
+                            positionV: { relativeFrom: ObjectRelativeFromV.PARAGRAPH, posOffset: 0 },
+                            angle: 0,
+                        },
+                    },
+                },
+            });
+            const skeleton = DocumentSkeleton.create(bed.viewModel, bed.ctx.docsConfig.localeService);
+            try {
+                skeleton.calculate();
+                const page = skeleton.getSkeletonData()!.pages[0];
+                const line = page.sections[0].columns[0].lines[0];
+                const pic = page.skeDrawings.get('pic')!;
+                expect(pic.aTop).toBeGreaterThanOrEqual(-1e-6);
+                expect(pic.aTop + pic.height).toBeLessThanOrEqual(line.top + line.lineHeight + 0.01);
+            } finally {
+                skeleton.dispose();
+                bed.viewModel.dispose();
+                bed.dataModel.dispose();
+            }
+        }
+    });
+
+    it('anchors multiple paragraph-relative top-bottom drawings in the same paragraph to the same paragraph origin', () => {
+        const content = `${DataStreamTreeTokenType.CUSTOM_BLOCK}first ${DataStreamTreeTokenType.CUSTOM_BLOCK}second`;
+        const makeDrawing = (drawingId: string, left: number) => ({
+            drawingId,
+            layoutType: PositionedObjectLayoutType.WRAP_TOP_AND_BOTTOM,
+            behindDoc: BooleanNumber.FALSE,
+            distL: 0,
+            distR: 0,
+            distT: 0,
+            distB: 0,
+            docTransform: {
+                size: { width: 32, height: 33 },
+                positionH: { relativeFrom: ObjectRelativeFromH.COLUMN, posOffset: left },
+                positionV: { relativeFrom: ObjectRelativeFromV.PARAGRAPH, posOffset: 32.224 },
+                angle: 0,
+            },
+        });
+        const bed = createParagraphLayoutTestBed(content, {
+            documentStyle: {
+                documentFlavor: DocumentFlavor.TRADITIONAL,
+                pageSize: { width: 400, height: 800 },
+                marginLeft: 0,
+                marginRight: 0,
+                marginTop: 0,
+                marginBottom: 0,
+            },
+            body: {
+                paragraphs: [{ startIndex: content.length, paragraphId: 'p0' }],
+                customBlocks: [
+                    { startIndex: 0, blockId: 'icon-77' },
+                    { startIndex: 7, blockId: 'icon-80' },
+                ],
+            },
+            drawings: {
+                'icon-77': makeDrawing('icon-77', 20),
+                'icon-80': makeDrawing('icon-80', 180),
+            },
+        });
+        const skeleton = DocumentSkeleton.create(bed.viewModel, bed.ctx.docsConfig.localeService);
+        try {
+            skeleton.calculate();
+            const page = skeleton.getSkeletonData()!.pages[0];
+            const first = page.skeDrawings.get('icon-77')!;
+            const second = page.skeDrawings.get('icon-80')!;
+            expect(first.aTop).toBeCloseTo(32.224, 2);
+            expect(second.aTop).toBeCloseTo(first.aTop, 2);
+        } finally {
+            skeleton.dispose();
+            bed.viewModel.dispose();
+            bed.dataModel.dispose();
+        }
+    });
 });

@@ -758,4 +758,91 @@ describe('line model', () => {
 
         expect(() => createAndUpdateBlockAnchor(1, line, 10, undefined)).not.toThrow();
     });
+
+    it('pushes body lines below full-column header wrapTight drawings while keeping watermarks and partial wraps intact', () => {
+        const page = { marginTop: 70, marginBottom: 70, pageHeight: 800, skeDrawings: new Map(), skeTables: new Map() } as unknown as IDocumentSkeletonPage;
+        const singleBlockingHeader = {
+            marginTop: 20,
+            skeDrawings: new Map([['banner', {
+                aTop: 10,
+                aLeft: 0,
+                width: 100,
+                height: 80,
+                angle: 0,
+                drawingOrigin: {
+                    layoutType: PositionedObjectLayoutType.WRAP_TIGHT,
+                    behindDoc: BooleanNumber.FALSE,
+                    wrapText: WrapTextType.BOTH_SIDES,
+                },
+            }]]),
+        } as unknown as IDocumentSkeletonPage;
+        // Translated header drawing top = 10 + 20 - 70 = -40, bottom = 40.
+        expect(calculateLineTopByDrawings(16, 0, page, singleBlockingHeader, null, 0, 100)).toBe(40);
+
+        const combinedBlockingHeader = {
+            marginTop: 20,
+            skeDrawings: new Map([
+                ['left-icon', {
+                    aTop: 10,
+                    aLeft: 0,
+                    width: 60,
+                    height: 80,
+                    angle: 0,
+                    drawingOrigin: {
+                        layoutType: PositionedObjectLayoutType.WRAP_TIGHT,
+                        behindDoc: BooleanNumber.FALSE,
+                        wrapText: WrapTextType.BOTH_SIDES,
+                    },
+                }],
+                ['right-icon', {
+                    aTop: 10,
+                    aLeft: 55,
+                    width: 50,
+                    height: 95,
+                    angle: 0,
+                    drawingOrigin: {
+                        layoutType: PositionedObjectLayoutType.WRAP_TIGHT,
+                        behindDoc: BooleanNumber.FALSE,
+                        wrapText: WrapTextType.BOTH_SIDES,
+                    },
+                }],
+            ]),
+        } as unknown as IDocumentSkeletonPage;
+        // Together [0, 60] and [55, 105] block [0, 100] until left-icon ends at y = 40, opening [0, 55].
+        expect(calculateLineTopByDrawings(16, 0, page, combinedBlockingHeader, null, 0, 100)).toBe(40);
+
+        const watermarkHeader = {
+            marginTop: 20,
+            skeDrawings: new Map([['watermark', {
+                aTop: 10,
+                aLeft: 0,
+                width: 100,
+                height: 200,
+                angle: 0,
+                drawingOrigin: {
+                    layoutType: PositionedObjectLayoutType.WRAP_NONE,
+                    behindDoc: BooleanNumber.TRUE,
+                },
+            }]]),
+        } as unknown as IDocumentSkeletonPage;
+        expect(calculateLineTopByDrawings(16, 0, page, watermarkHeader, null, 0, 100)).toBe(0);
+
+        const footerAtPageBottom = {
+            marginTop: 10,
+            skeDrawings: new Map([['footer-banner', {
+                aTop: 0,
+                aLeft: 0,
+                width: 100,
+                height: 40,
+                angle: 0,
+                drawingOrigin: {
+                    layoutType: PositionedObjectLayoutType.WRAP_SQUARE,
+                    behindDoc: BooleanNumber.FALSE,
+                    wrapText: WrapTextType.BOTH_SIDES,
+                },
+            }]]),
+        } as unknown as IDocumentSkeletonPage;
+        // Footer drawing sits near page bottom and must not push the top body line.
+        expect(calculateLineTopByDrawings(16, 0, page, null, footerAtPageBottom, 0, 100)).toBe(0);
+    });
 });

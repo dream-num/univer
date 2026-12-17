@@ -61,9 +61,11 @@ import type { IInitialReferencePlan, IPositionRanges } from './reference-reuse';
 import { prefixToken, suffixToken } from '../../basics/token';
 import { isExcelDatabaseFunction } from '../../functions/database/database-criteria';
 import { FUNCTION_NAMES_LOOKUP } from '../../functions/lookup/function-names';
+import { Match } from '../../functions/lookup/match';
 import { IFormulaCurrentConfigService } from '../../services/current-data.service';
 import { IDependencyManagerService } from '../../services/dependency-manager.service';
 import { IFeatureCalculationManagerService } from '../../services/feature-calculation-manager.service';
+import { IFunctionService } from '../../services/function.service';
 import { IOtherFormulaManagerService } from '../../services/other-formula-manager.service';
 import { IFormulaRuntimeService } from '../../services/runtime.service';
 import { Lexer } from '../analysis/lexer';
@@ -331,7 +333,8 @@ export class FormulaDependencyGenerator extends Disposable implements IFormulaDe
         @Inject(AstTreeBuilder) protected readonly _astTreeBuilder: AstTreeBuilder,
         @Inject(Lexer) protected readonly _lexer: Lexer,
         @IDependencyManagerService protected readonly _dependencyManagerService: IDependencyManagerService,
-        @Inject(LexerTreeBuilder) protected readonly _lexerTreeBuilder: LexerTreeBuilder
+        @Inject(LexerTreeBuilder) protected readonly _lexerTreeBuilder: LexerTreeBuilder,
+        @IFunctionService private readonly _functionService: IFunctionService
     ) {
         super();
 
@@ -2788,7 +2791,7 @@ export class FormulaDependencyGenerator extends Disposable implements IFormulaDe
             return undefined;
         }
 
-        const rowSpan = this._tryInferOffsetRowSpan(tree, sheetNameMap, args[1]);
+        const rowSpan = this._tryInferOffsetRowSpan(tree, sheetNameMap, args, base);
         const colOffset = this._tryParseInteger(args[2]);
         // Missing arguments inherit each dimension independently, including a blank height before a width.
         const height = args[3] ? this._tryInferPositiveInteger(args[3]) : base.range.endRow - base.range.startRow + 1;
@@ -2822,31 +2825,45 @@ export class FormulaDependencyGenerator extends Disposable implements IFormulaDe
             return undefined;
         }
 
-        return {
+        const target = {
             unitId: base.unitId,
             sheetId: base.sheetId,
-            range: {
-                startRow,
-                endRow,
-                startColumn,
-                endColumn,
-            },
+            range: { startRow, endRow, startColumn, endColumn },
         };
+        if (rowSpan.startOffset !== rowSpan.endOffset && !this._canBoundOffsetRows(tree, target, height)) {
+            return undefined;
+        }
+        return target;
+    }
+
+    private _canBoundOffsetRows(tree: FormulaDependencyTree, target: IUnitRange, height: number): boolean {
+        // Multiple rows can extend beyond the table. An unselected row containing
+        // the formula would introduce a false self-reference.
+        if (height !== 1) {
+            return false;
+        }
+
+        const { startRow, endRow, startColumn, endColumn } = target.range;
+        return target.sheetId !== tree.subUnitId ||
+            tree.row < startRow || tree.row > endRow || tree.column < startColumn || tree.column > endColumn;
     }
 
     private _tryInferOffsetRowSpan(
         tree: FormulaDependencyTree,
         sheetNameMap: Record<string, Record<string, string> | undefined>,
-        expression: string
+        offsetArgs: string[],
+        base: IUnitRange
     ) {
+        const expression = offsetArgs[1];
         const numeric = this._tryParseInteger(expression);
         if (numeric != null) {
             return { startOffset: numeric, endOffset: numeric };
         }
 
-        // MATCH returns a one-based position in its vector, independent of the vector's origin.
-        const prefix = /^\s*(?:([1-9]\d*)\s*([+*])\s*)?MATCH\s*\(/i.exec(expression);
-        if (!prefix) {
+        // Only bound a vertical table from its own anchor. An envelope for a
+        // shifted selector can include unrelated dependents and create a cycle.
+        const prefix = /^MATCH\s*\(/i.exec(expression);
+        if (!prefix || this._functionService.getExecutor(FUNCTION_NAMES_LOOKUP.MATCH)?.constructor !== Match) {
             return undefined;
         }
         const open = prefix[0].length - 1;
@@ -2856,21 +2873,20 @@ export class FormulaDependencyGenerator extends Disposable implements IFormulaDe
         }
 
         const args = this._splitTopLevelArguments(expression.slice(open + 1, close));
+        // Resolve digit-leading qualifiers exactly. Recognizing the sheet name
+        // must not add dependencies on unselected rows of a numeric sheet.
+        if (/^\d[^!]*!/.test(offsetArgs[0]) || /^\d[^!]*!/.test(args[1] ?? '')) {
+            return undefined;
+        }
         const lookup = this._tryParseSingleStaticReference(tree, sheetNameMap, args[1] ?? '');
-        if (!lookup) {
+        if (!lookup || lookup.sheetId !== base.sheetId || lookup.unitId !== base.unitId) {
             return undefined;
         }
         const { startRow, endRow, startColumn, endColumn } = lookup.range;
-        if (startRow !== endRow && startColumn !== endColumn) {
+        if (startRow !== base.range.startRow || startColumn !== base.range.startColumn || startColumn !== endColumn) {
             return undefined;
         }
-        const length = Math.max(endRow - startRow, endColumn - startColumn) + 1;
-        const shift = prefix[2] === '+' ? Number(prefix[1]) : 0;
-        const scale = prefix[2] === '*' ? Number(prefix[1]) : 1;
-        return {
-            startOffset: shift + scale - 1,
-            endOffset: shift + scale * length - 1,
-        };
+        return { startOffset: 0, endOffset: endRow - startRow };
     }
 
     private _tryInferPositiveInteger(expression: string) {

@@ -173,6 +173,50 @@ describe('Persisted calculation settings', () => {
         }
     });
 
+    it.each([true, false])('only reports a cycle when MATCH selects the dependent OFFSET row (forced=%s)', async (forceCalculate) => {
+        const bed = createBed();
+        try {
+            const { unitId, sheetId } = bed;
+            const cells = bed.sheetData[sheetId]!.cellData;
+            const total = { f: '=SUM(OFFSET(B2,MATCH(D1,A1:A3,0)-1,0))', v: 20 };
+            const dependent = { f: '=C4*2', v: 40 };
+            const formulas = { 3: { 1: dependent, 2: total } };
+            for (const row of [0, 1, 2]) {
+                cells.setValue(row, 0, { v: row + 1 });
+            }
+            cells.setValue(0, 3, { v: 1 });
+            cells.setValue(1, 1, { v: 20 });
+            cells.setValue(2, 1, { v: 30 });
+            cells.setValue(3, 1, dependent);
+            cells.setValue(3, 2, total);
+            await calculate(bed, formulas, false, 100, 0.001, { forceCalculate });
+
+            const edit = (row: number, column: number, v: number) => {
+                cells.setValue(row, column, { v });
+                const range = { startRow: row, endRow: row, startColumn: column, endColumn: column };
+                return calculate(bed, formulas, false, 100, 0.001, {
+                    forceCalculate: false,
+                    clearDependencyTreeCache: {},
+                    dirtyRanges: [{ unitId, sheetId, range }],
+                });
+            };
+            const checkValues = (result: IAllRuntimeData, expected: number) => {
+                expect(result.circularReferences).toEqual([]);
+                const values = result.unitData[unitId]?.[sheetId];
+                expect(values?.getValue(3, 2)?.v).toBe(expected);
+                expect(values?.getValue(3, 1)?.v).toBe(expected * 2);
+            };
+
+            checkValues(await edit(1, 1, 70), 70);
+            checkValues(await edit(0, 3, 2), 30);
+            checkValues(await edit(2, 1, 45), 45);
+            expect((await edit(0, 3, 3)).circularReferences).toHaveLength(2);
+            checkValues(await edit(0, 3, 1), 70);
+        } finally {
+            bed.univer.dispose();
+        }
+    });
+
     it('retains unrelated cycle diagnostics on incremental recalculation', async () => {
         const bed = createBed();
         try {

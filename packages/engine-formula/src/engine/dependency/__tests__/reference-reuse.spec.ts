@@ -20,15 +20,11 @@ import type { BaseValueObject } from '../../value-object/base-value-object';
 import type { FormulaDependencyGenerator } from '../formula-dependency';
 import { BaseFunction } from '../../../functions/base-function';
 import { Column } from '../../../functions/lookup/column';
-import { Columns } from '../../../functions/lookup/columns';
 import { Index } from '../../../functions/lookup/index/index';
 import { Indirect } from '../../../functions/lookup/indirect';
 import { Match } from '../../../functions/lookup/match';
-import { Offset } from '../../../functions/lookup/offset';
 import { Row } from '../../../functions/lookup/row';
-import { Rows } from '../../../functions/lookup/rows';
 import { Mod } from '../../../functions/math/mod';
-import { Sum } from '../../../functions/math/sum';
 import {
     createIndexedFormulaTestBed,
     getWorkbookData,
@@ -42,17 +38,12 @@ import { IOtherFormulaManagerService } from '../../../services/other-formula-man
 import { Lexer } from '../../analysis/lexer';
 import { AstTreeBuilder } from '../../analysis/parser';
 import { generateAstNode } from '../../utils/generate-ast-node';
+import { NumberValueObject, StringValueObject } from '../../value-object/primitive-object';
 import { IFormulaDependencyGenerator } from '../formula-dependency';
 import { isAbsoluteIndirect } from '../reference-reuse';
 
-function setup(sourceName?: string) {
-    const book = getWorkbookData();
-    if (sourceName) {
-        book.sheets.source = { id: 'source', name: sourceName, rowCount: 20, columnCount: 10, cellData: {} };
-        book.sheetOrder.push('source');
-    }
-
-    const bed = createIndexedFormulaTestBed(book);
+function setup() {
+    const bed = createIndexedFormulaTestBed();
     const { univer, get, unitId, sheetId, sheetData } = bed;
     const injector = univer.__getInjector();
     get(IFunctionService).registerExecutors(
@@ -81,7 +72,7 @@ function setup(sourceName?: string) {
         dirtyUnitFeatureMap: {},
         dirtyUnitOtherFormulaMap: {},
         allUnitData: { [unitId]: sheetData },
-        unitSheetNameMap: { [unitId]: { Sheet1: sheetId, ...(sourceName ? { [sourceName]: 'source' } : {}) } },
+        unitSheetNameMap: { [unitId]: { Sheet1: sheetId } },
         unitStylesData: {},
         dirtyRanges: [],
     };
@@ -124,62 +115,59 @@ describe('initial formula reference reuse', () => {
         }
     });
 
-    describe.each([true, false])('with forceCalculate=%s', (forceCalculate) => {
-        it.each([
-            { f: '=SUM(OFFSET(2025!B1:B2,0,0))', row: 1, column: 1, before: 4, after: 11 },
-            { f: '=SUM(OFFSET(2025!B1:C1,0,0,1))', row: 0, column: 2, before: 4, after: 11 },
-            { f: '=SUM(OFFSET(2025!B1:C2,0,0))', row: 1, column: 2, before: 7, after: 17 },
-            { f: '=SUM(OFFSET(2025!B1,0,0,ROW(1:1)+1,1))', row: 1, column: 1, before: 4, after: 11 },
-            { f: '=SUM(OFFSET(2025!B2,MATCH(2,2025!A1:A2,0)-1,0))', row: 2, column: 1, before: 0, after: 10 },
-            { f: '=SUM(OFFSET(2025!B1,2*MATCH(2,2025!A1:A2,0)-1,0))', row: 3, column: 1, before: 0, after: 10 },
-            { f: '=Straße!$A$1+ROWS($C$2:C2)', row: 0, column: 0, before: 2, after: 11 },
-            { f: '=ROWS($C$2:C2)+Straße!$A$1', row: 0, column: 0, before: 2, after: 11 },
-            { f: "='Straße'!$A$1+COLUMNS(B2:C2)", row: 0, column: 0, before: 3, after: 12 },
-            { f: '=Straße!$A$1+ROW(C2)', row: 0, column: 0, before: 3, after: 12 },
-            { f: '=SUM(COLUMN(C2))+Straße!$A$1', row: 0, column: 0, before: 4, after: 13 },
-        ])('updates $f and its dependent after a source edit', async ({ f, row, column, before, after }) => {
-            const { univer, get, config, unitId, sheetId, sheetData, formula } = setup(f.includes('2025') ? '2025' : 'Straße');
-            const injector = univer.__getInjector();
-            get(IFunctionService).registerExecutors(
-                injector.createInstance(Sum, 'SUM'),
-                injector.createInstance(Offset, 'OFFSET'),
-                injector.createInstance(Rows, 'ROWS'),
-                injector.createInstance(Columns, 'COLUMNS')
-            );
-            const source = sheetData.source.cellData;
-            source.setValue(0, 0, { v: 1 });
-            source.setValue(1, 0, { v: 2 });
-            source.setValue(0, 1, { v: 1 });
-            source.setValue(1, 1, { v: 3 });
-            source.setValue(0, 2, { v: 3 });
-            formula(1, 2, f, before);
-            formula(1, 3, '=C2*2', before * 2);
-            const range = { startRow: row, endRow: row, startColumn: column, endColumn: column };
-            get(IOtherFormulaManagerService).register({
-                unitId,
-                subUnitId: sheetId,
-                formulaId: 'check',
-                item: { f: '=1', ranges: [range] },
-            });
-            const service = get(ICalculateFormulaService);
-            const results: unknown[] = [];
-            const subscription = service.executionCompleteListener$.subscribe(({ unitData }) => {
-                const data = unitData[unitId]?.[sheetId];
-                results.push([data?.getValue(1, 2)?.v, data?.getValue(1, 3)?.v]);
-            });
-            try {
-                await service.execute({ ...config, forceCalculate, dirtyUnitOtherFormulaMap: { [unitId]: { [sheetId]: { check: true } } } });
-                source.setValue(row, column, { v: 10 });
-                await service.execute({ ...config, dirtyRanges: [{ unitId, sheetId: 'source', range }] });
-                if (forceCalculate) {
-                    expect(results[0]).toEqual([before, before * 2]);
-                }
-                expect(results[1]).toEqual([after, after * 2]);
-            } finally {
-                subscription.unsubscribe();
-                univer.dispose();
+    it('keeps position-dependent INDIRECT replacements bound to each cell', async () => {
+        class CurrentRowAddress extends Indirect {
+            override calculate() {
+                return super.calculate(StringValueObject.create(`A${this.row + 1}`));
             }
-        });
+        }
+
+        const { univer, get, config, formula, id, precedents, generator } = setup();
+        try {
+            get(IFunctionService).registerFunctionFactories({
+                name: 'INDIRECT',
+                create: (accessor) => accessor.get(Injector).createInstance(CurrentRowAddress, 'INDIRECT'),
+            });
+            for (const row of [0, 1]) {
+                formula(row, 0, `=${row + 1}`, row + 1);
+                formula(row, 2, '=INDIRECT("A1")', row + 1);
+            }
+            get(IFormulaCurrentConfigService).load(config);
+            await generator.generatePro();
+            expect(precedents(0, 2)).toEqual([id(0, 0)]);
+            expect(precedents(1, 2)).toEqual([id(1, 0)]);
+        } finally {
+            univer.dispose();
+        }
+    });
+
+    it.each(['ROW', 'COLUMN'])('honors a replaced %s in a cyclic INDEX selector', async (name) => {
+        class ConstantOne extends BaseFunction {
+            override calculate() {
+                return NumberValueObject.create(1);
+            }
+        }
+
+        const { univer, get, config, formula, id, precedents, generator } = setup();
+        try {
+            get(IFunctionService).registerFunctionFactories({
+                name,
+                create: (accessor) => accessor.get(Injector).createInstance(ConstantOne, name),
+            });
+            formula(0, 0, '=10', 10);
+            formula(1, 0, '=30', 30);
+            formula(0, 1, '=1', 1);
+            const expression = '=@INDEX($A$1:$A$2,MOD(ROW()*COLUMN(),2)+1)+INDIRECT("B1")';
+            // D1 and C2 have equal built-in residues but different overridden selectors.
+            formula(0, 3, expression, name === 'ROW' ? 11 : 31);
+            formula(1, 2, expression, name === 'ROW' ? 31 : 11);
+            get(IFormulaCurrentConfigService).load(config);
+            await generator.generatePro();
+            const selected = name === 'ROW' ? 1 : 0;
+            expect(precedents(1, 2)).toEqual([id(selected, 0), id(0, 1)].sort());
+        } finally {
+            univer.dispose();
+        }
     });
 
     it('registers each absolute, relative and cell-derived INDIRECT target independently', async () => {

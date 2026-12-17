@@ -14,10 +14,17 @@
  * limitations under the License.
  */
 
-import type { IUnitRange } from '@univerjs/core';
+import type { Ctor, IUnitRange } from '@univerjs/core';
+import type { BaseFunction } from '../../functions/base-function';
 import type { AstRootNode } from '../ast-node/ast-root-node';
 import type { BaseAstNode } from '../ast-node/base-ast-node';
 import type { FormulaDependencyTree } from './dependency-tree';
+import { Column } from '../../functions/lookup/column';
+import { Index } from '../../functions/lookup/index/index';
+import { Indirect } from '../../functions/lookup/indirect';
+import { Match } from '../../functions/lookup/match';
+import { Row } from '../../functions/lookup/row';
+import { Vlookup } from '../../functions/lookup/vlookup';
 import { Mod } from '../../functions/math/mod';
 import { FunctionNode } from '../ast-node/function-node';
 import { NodeType } from '../ast-node/node-type';
@@ -36,7 +43,17 @@ export interface IPositionRanges {
     ranges: Map<number, IUnitRange[]>;
 }
 
-const SUPPORTED_FUNCTIONS = new Set(['INDIRECT', 'MOD', 'ROW', 'COLUMN', 'INDEX', 'MATCH', 'VLOOKUP']);
+// These plans assume built-in semantics for addresses and position equivalence.
+// A replacement registered by a factory can inherit BaseFunction.isCustom() === false.
+const REUSABLE_EXECUTORS = new Map<string, Ctor<BaseFunction>>([
+    ['INDIRECT', Indirect],
+    ['MOD', Mod],
+    ['ROW', Row],
+    ['COLUMN', Column],
+    ['INDEX', Index],
+    ['MATCH', Match],
+    ['VLOOKUP', Vlookup],
+]);
 
 function isReusable(node: BaseAstNode): boolean {
     if (node.getDefinedNames()?.length || node.isAsync() || node.isForcedCalculateFunction()) {
@@ -46,15 +63,13 @@ function isReusable(node: BaseAstNode): boolean {
         case NodeType.VALUE:
         case NodeType.REFERENCE:
             return true;
-        case NodeType.FUNCTION:
-            if (!(node instanceof FunctionNode) || node.isCustomFunction() || !SUPPORTED_FUNCTIONS.has(node.getToken())) {
-                return false;
-            }
-            // Both literal folding and cyclic selectors require the built-in remainder operation.
-            if (node.getToken() === 'MOD' && !node.usesExecutor(Mod)) {
+        case NodeType.FUNCTION: {
+            const implementation = REUSABLE_EXECUTORS.get(node.getToken());
+            if (!implementation || !(node instanceof FunctionNode) || !node.usesExecutor(implementation)) {
                 return false;
             }
             return node.getChildren().every(isReusable);
+        }
         case NodeType.UNION:
         case NodeType.PREFIX:
         case NodeType.OPERATOR:

@@ -32,6 +32,7 @@ import {
     getDocumentMovedFormats,
     getDocumentTrackedChangeIds,
     getRemovableInsertionSpans,
+    getRestoredDeletionFragment,
 } from '../revision-text';
 import { DataStreamTreeTokenType } from '../types';
 import { PRESERVE_INSERTED_PARAGRAPH_IDS, TextXActionType } from './action-types';
@@ -594,7 +595,7 @@ function restoreRejectedDeletion(
 ): TextXAction[] {
     const offset = revision.at.offset;
     updates[0].restoreOrder = revision.order ?? revision.source?.order ?? 0;
-    const fragment = Tools.deepClone(revision.fragment);
+    const fragment = Tools.deepClone(getRestoredDeletionFragment(body, revisionId, revision));
     if (fragment.paragraphs?.length) {
         Reflect.set(fragment, PRESERVE_INSERTED_PARAGRAPH_IDS, true);
         Reflect.set(fragment, RESTORE_INSERTED_PARAGRAPH_IDS, true);
@@ -621,7 +622,7 @@ function restoreRejectedDeletion(
         if (id === revisionId || !('at' in peer) || peer.at.offset !== offset) continue;
         const difference = (peer.order ?? peer.source?.order ?? 0) - (revision.order ?? revision.source?.order ?? 0);
         const after = difference > 0 || (difference === 0 && id > revisionId);
-        const at = { ...peer.at, offset: offset + (after ? fragment.dataStream.length : 0) };
+        const at = { ...peer.at, offset: offset + (after ? revision.fragment.dataStream.length : 0) };
         const projected = move(peer);
         if ('at' in projected) updates.push({ revisionId: id, revision: { ...projected, at } });
     }

@@ -19,6 +19,7 @@ import type { IRichTextEditingMutationParams } from '@univerjs/docs';
 import {
     createInternalEditorID,
     DataStreamTreeTokenType,
+    DOCS_COMMENT_EDITOR_UNIT_ID_KEY,
     DOCS_NORMAL_EDITOR_UNIT_ID_KEY,
     DocumentBlockRangeType,
     EventSubject,
@@ -112,6 +113,31 @@ describe('DocContextMenuRenderController', () => {
         edit(doc.getUnitId());
 
         expect(getMenu()).toBeNull();
+    });
+
+    it('dismisses the menu on local typing after right-clicking back into the document with a draft still mounted', () => {
+        const { doc, editor, injector, rightClick, edit, getMenu } = createTestBed();
+        const instances = injector.get(IUniverInstanceService);
+        const draft = instances.createUnit<IDocumentData, DocumentDataModel>(UniverInstanceType.UNIVER_DOC, {
+            id: DOCS_COMMENT_EDITOR_UNIT_ID_KEY,
+            body: { dataStream: 'Draft\r\n' },
+        });
+        editor.getFocusId = () => draft.getUnitId();
+
+        // The draft owns editing while the host retains global focus.
+        injector.get(IContextMenuService).triggerContextMenu(new MouseEvent('contextmenu'), ContextMenuPosition.MAIN_AREA, {
+            unitId: draft.getUnitId(),
+        });
+        edit(doc.getUnitId());
+        expect(getMenu()).toBe(ContextMenuPosition.MAIN_AREA);
+
+        // Pointer down changes the current document before the draft editor reports blur.
+        instances.setCurrentUnitForType(doc.getUnitId());
+        rightClick();
+        edit(doc.getUnitId());
+
+        expect(getMenu()).toBeNull();
+        expect(draft.getBody()?.dataStream).toBe('Draft\r\n');
     });
 
     it('opens the drawing context menu when a drawing is focused', () => {

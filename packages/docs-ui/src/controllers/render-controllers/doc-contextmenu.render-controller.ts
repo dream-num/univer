@@ -104,8 +104,12 @@ export class DocContextMenuRenderController extends Disposable implements IRende
                     return;
                 }
 
-                // The menu is shared across units. An inline editor can keep its host focused.
-                const activeUnitId = this._editorService.getFocusId() ?? this._univerInstanceService.getFocusedUnit()?.getUnitId();
+                // Inline editors can keep their host focused, but a right-click can switch documents before editor blur.
+                const editorId = this._editorService.getFocusId();
+                const currentDoc = this._univerInstanceService.getCurrentUnitOfType(UniverInstanceType.UNIVER_DOC);
+                const activeUnitId = editorId && editorId === currentDoc?.getUnitId()
+                    ? editorId
+                    : this._univerInstanceService.getFocusedUnit()?.getUnitId();
                 if (activeUnitId === params.unitId) {
                     this._contextMenuService.hideContextMenu();
                 }

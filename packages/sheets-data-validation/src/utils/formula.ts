@@ -14,9 +14,8 @@
  * limitations under the License.
  */
 
-import type { DataValidationType, ICellData, IDataValidationRule, Nullable } from '@univerjs/core';
+import type { DataValidationType, ICellData, Nullable } from '@univerjs/core';
 import type { DataValidatorRegistryService } from '@univerjs/data-validation';
-import { isFormulaString } from '@univerjs/core';
 import { ERROR_TYPE_SET } from '@univerjs/engine-formula';
 
 type UnitId = string;
@@ -73,12 +72,4 @@ export function isLegalFormulaResult(res: string) {
 export function shouldOffsetFormulaByRange(type: DataValidationType | string, validatorRegistryService: DataValidatorRegistryService) {
     const validator = validatorRegistryService.getValidatorItem(type);
     return validator?.offsetFormulaByRange ?? false;
-}
-
-// Carry the registered validator's policy on the mutation, never on the stored rule.
-export function getFormulaOffsets(rules: IDataValidationRule[], registry: DataValidatorRegistryService) {
-    const formulas = rules.filter((rule) => isFormulaString(rule.formula1 ?? '') || isFormulaString(rule.formula2 ?? ''));
-    if (formulas.length) {
-        return Object.fromEntries(formulas.map((rule) => [rule.uid, shouldOffsetFormulaByRange(rule.type, registry)]));
-    }
 }

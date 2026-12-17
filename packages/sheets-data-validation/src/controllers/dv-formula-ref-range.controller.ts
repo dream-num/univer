@@ -30,7 +30,6 @@ import {
     UpdateDataValidationMutation,
     UpdateRuleType,
 } from '@univerjs/data-validation';
-import { MoveRangeCommand } from '@univerjs/sheets';
 import { FormulaRefRangeService } from '@univerjs/sheets-formula';
 import { SheetDataValidationModel } from '../models/sheet-data-validation-model';
 import { shouldOffsetFormulaByRange } from '../utils/formula';
@@ -78,7 +77,7 @@ export class DataValidationFormulaRefRangeController extends Disposable {
         const oldFormula1 = rule.formula1;
         const oldFormula2 = rule.formula2;
         // eslint-disable-next-line max-lines-per-function
-        const disposable = this._formulaRefRangeService.registerRangeFormula(unitId, subUnitId, oldRanges, [oldFormula1 ?? '', oldFormula2 ?? ''], (res, refRangeCommandId) => {
+        const disposable = this._formulaRefRangeService.registerRangeFormula(unitId, subUnitId, oldRanges, [oldFormula1 ?? '', oldFormula2 ?? ''], (res) => {
             if (res.length === 0) {
                 return {
                     undos: [{
@@ -87,7 +86,6 @@ export class DataValidationFormulaRefRangeController extends Disposable {
                             unitId,
                             subUnitId,
                             rule,
-                            formulaOffsets: { [rule.uid]: true },
                             source: 'patched',
                         },
                     }],
@@ -97,7 +95,6 @@ export class DataValidationFormulaRefRangeController extends Disposable {
                             unitId,
                             subUnitId,
                             ruleId: rule.uid,
-                            refRangeCommandId,
                             source: 'patched',
                         },
                     }],
@@ -112,8 +109,6 @@ export class DataValidationFormulaRefRangeController extends Disposable {
                     unitId,
                     subUnitId,
                     ruleId: rule.uid,
-                    refRangeCommandId,
-                    formulaOffsets: { [rule.uid]: true },
                     payload: {
                         type: UpdateRuleType.ALL,
                         payload: {
@@ -131,8 +126,6 @@ export class DataValidationFormulaRefRangeController extends Disposable {
                     unitId,
                     subUnitId,
                     ruleId: rule.uid,
-                    refRangeCommandId,
-                    formulaOffsets: { [rule.uid]: true },
                     payload: {
                         type: UpdateRuleType.ALL,
                         payload: {
@@ -153,8 +146,6 @@ export class DataValidationFormulaRefRangeController extends Disposable {
                     params: {
                         unitId,
                         subUnitId,
-                        formulaOffsets: { [id]: true },
-                        movedFrom: refRangeCommandId === MoveRangeCommand.id ? { subUnitId, ruleIds: [rule.uid] } : undefined,
                         rule: {
                             ...rule,
                             uid: id,
@@ -171,7 +162,6 @@ export class DataValidationFormulaRefRangeController extends Disposable {
                         unitId,
                         subUnitId,
                         ruleId: id,
-                        refRangeCommandId,
                         source: 'patched',
                     },
                 });

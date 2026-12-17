@@ -20,20 +20,7 @@ import type { DataValidationChangeSource } from '../../models/data-validation-mo
 import type { IUpdateRulePayload } from '../../types/interfaces/i-update-rule-payload';
 import { DataValidationModel } from '../../models/data-validation-model';
 
-// Collaboration metadata belongs to the mutation and is never persisted on a rule.
-interface IValidationFormulaParams {
-    /** Whether each rule's formulas follow its first cell when clipping changes the anchor. */
-    formulaOffsets?: Record<string, boolean>;
-}
-
-interface IValidationRefRangeParams {
-    /** The original sheet operation, even when paste or undo/redo triggers the mutation. */
-    refRangeCommandId?: string;
-}
-
-export interface IAddDataValidationMutationParams extends IValidationFormulaParams {
-    /** Source rules for a transfer or split that creates new rule IDs. */
-    movedFrom?: { subUnitId: string; ruleIds: string[] };
+export interface IAddDataValidationMutationParams {
     rule: IDataValidationRule | IDataValidationRule[];
     index?: number;
     source?: DataValidationChangeSource;
@@ -56,7 +43,7 @@ export const AddDataValidationMutation: ICommand<IAddDataValidationMutationParam
     },
 };
 
-export interface IRemoveDataValidationMutationParams extends IValidationRefRangeParams {
+export interface IRemoveDataValidationMutationParams {
     ruleId: string | string[];
     source?: DataValidationChangeSource;
     unitId: string;
@@ -85,7 +72,7 @@ export const RemoveDataValidationMutation: ICommand<IRemoveDataValidationMutatio
     },
 };
 
-export interface IUpdateDataValidationMutationParams extends IValidationFormulaParams, IValidationRefRangeParams {
+export interface IUpdateDataValidationMutationParams {
     payload: IUpdateRulePayload;
     ruleId: string;
     source?: DataValidationChangeSource;

@@ -15,9 +15,9 @@
  */
 
 import { DataValidationRenderMode, DataValidationType, ObjectMatrix, RANGE_TYPE } from '@univerjs/core';
-import { AddDataValidationMutation, RemoveDataValidationMutation, UpdateDataValidationMutation } from '@univerjs/data-validation';
+import { AddDataValidationMutation } from '@univerjs/data-validation';
 import { LexerTreeBuilder } from '@univerjs/engine-formula';
-import { getMoveRangeCommandMutations, MoveRangeCommand } from '@univerjs/sheets';
+import { getMoveRangeCommandMutations } from '@univerjs/sheets';
 import { ListValidator } from '@univerjs/sheets-data-validation';
 import { COPY_TYPE, PREDEFINED_HOOK_NAME_PASTE } from '@univerjs/sheets-ui';
 import { afterEach, describe, expect, it } from 'vitest';
@@ -153,16 +153,6 @@ describe('DataValidationCopyPasteController', () => {
             { copyType: COPY_TYPE.CUT, pasteType: PREDEFINED_HOOK_NAME_PASTE.DEFAULT_PASTE, movesCells }
         ));
         for (const key of ['redos', 'undos', 'redos'] as const) {
-            const patch = mutations.flatMap((group) => group[key]).find((m) => m.id === UpdateDataValidationMutation.id);
-            expect(patch?.params).toMatchObject({
-                ruleId: rule.uid,
-                source: 'patched',
-                refRangeCommandId: MoveRangeCommand.id,
-            });
-            if (key === 'undos') {
-                const removal = mutations.flatMap((group) => group.undos).find((m) => m.id === RemoveDataValidationMutation.id);
-                expect(removal?.params).toMatchObject({ subUnitId: 'sheet2', refRangeCommandId: MoveRangeCommand.id });
-            }
             for (const group of mutations) {
                 for (const mutation of group[key]) {
                     expect(commandService.syncExecuteCommand(mutation.id, mutation.params)).toBe(true);

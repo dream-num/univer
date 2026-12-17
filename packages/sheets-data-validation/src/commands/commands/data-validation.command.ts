@@ -22,6 +22,7 @@ import type {
     IDataValidationRuleBase,
     IDataValidationRuleOptions,
     IMutationInfo,
+    Injector,
     IRange,
     ISheetDataValidationRule,
     Nullable,
@@ -32,12 +33,13 @@ import type {
     IRemoveDataValidationMutationParams,
     IUpdateDataValidationMutationParams,
 } from '@univerjs/data-validation';
-import type { EffectRefRangeParams, ISetRangeValuesMutationParams, ISheetCommandSharedParams } from '@univerjs/sheets';
+import type { ISetRangeValuesMutationParams, ISheetCommandSharedParams } from '@univerjs/sheets';
 import {
     CommandType,
     DataValidationType,
     ICommandService,
     isFormulaString,
+    isRangesEqual,
     IUndoRedoService,
     IUniverInstanceService,
     ObjectMatrix,
@@ -59,7 +61,7 @@ import { getSheetCommandTarget, SetRangeValuesMutation, SetRangeValuesUndoMutati
 import type { RangeMutation } from '../../models/rule-matrix';
 import type { CheckboxValidator } from '../../validators';
 import { SheetDataValidationModel } from '../../models/sheet-data-validation-model';
-import { getFormulaOffsets, shouldOffsetFormulaByRange } from '../../utils/formula';
+import { shouldOffsetFormulaByRange } from '../../utils/formula';
 import { getStringCellValue } from '../../utils/get-cell-data-origin';
 import { getRangesInWorksheet } from '../../utils/range';
 import { CHECKBOX_FORMULA_1, CHECKBOX_FORMULA_2 } from '../../validators';
@@ -91,8 +93,7 @@ export function getDataValidationDiffMutations(
     diffs: RangeMutation[],
     accessor: IAccessor,
     source: DataValidationChangeSource = 'command',
-    fillDefaultValue = true,
-    refRangeCommandId?: EffectRefRangeParams['id']
+    fillDefaultValue = true
 ) {
     const lexerTreeBuilder = accessor.get(LexerTreeBuilder);
     const validatorRegistryService = accessor.get(DataValidatorRegistryService);
@@ -139,7 +140,6 @@ export function getDataValidationDiffMutations(
                         unitId,
                         subUnitId,
                         ruleId: diff.rule.uid,
-                        refRangeCommandId,
                         source,
                     },
                 });
@@ -149,14 +149,12 @@ export function getDataValidationDiffMutations(
                         unitId,
                         subUnitId,
                         rule: diff.rule,
-                        formulaOffsets: getFormulaOffsets([diff.rule], validatorRegistryService),
                         index: diff.index,
                         source,
                     },
                 });
                 break;
             case 'update': {
-                const ruleTarget = { unitId, subUnitId, ruleId: diff.ruleId, ...(refRangeCommandId && { refRangeCommandId }) };
                 if (shouldOffsetFormulaByRange(diff.rule.type, validatorRegistryService)) {
                     const originRow = diff.oldRanges[0].startRow;
                     const originColumn = diff.oldRanges[0].startColumn;
@@ -167,47 +165,95 @@ export function getDataValidationDiffMutations(
                     const newFormula = isFormulaString(diff.rule.formula1!) ? lexerTreeBuilder.moveFormulaRefOffset(diff.rule.formula1!, columnDiff, rowDiff) : diff.rule.formula1;
                     const newFormula2 = isFormulaString(diff.rule.formula2!) ? lexerTreeBuilder.moveFormulaRefOffset(diff.rule.formula2!, columnDiff, rowDiff) : diff.rule.formula2;
 
-                    // Even a tail-only change may be followed by a concurrent edit that moves the anchor.
-                    redoMutations.push({
-                        id: UpdateDataValidationMutation.id,
-                        params: {
-                            ...ruleTarget,
-                            ...(refRangeCommandId && { source }),
-                            formulaOffsets: { [diff.ruleId]: true },
-                            payload: {
-                                type: UpdateRuleType.ALL,
-                                payload: { formula1: newFormula, formula2: newFormula2, ranges: diff.newRanges },
-                            },
-                        },
-                    });
-                    undoMutations.unshift({
-                        id: UpdateDataValidationMutation.id,
-                        params: {
-                            ...ruleTarget,
-                            ...(refRangeCommandId && { source }),
-                            formulaOffsets: { [diff.ruleId]: true },
-                            payload: {
-                                type: UpdateRuleType.ALL,
-                                payload: { formula1: diff.rule.formula1, formula2: diff.rule.formula2, ranges: diff.oldRanges },
-                            },
-                        },
-                    });
+                    if (newFormula !== diff.rule.formula1 || newFormula2 !== diff.rule.formula2 || !isRangesEqual(diff.newRanges, diff.oldRanges)) {
+                        redoMutations.push({
+                            id: UpdateDataValidationMutation.id,
+                            params: {
+                                unitId,
+                                subUnitId,
+                                ruleId: diff.ruleId,
+                                payload: {
+                                    type: UpdateRuleType.ALL,
+                                    payload: {
+                                        formula1: newFormula,
+                                        formula2: newFormula2,
+                                        ranges: diff.newRanges,
+                                    },
+                                },
+                            } as IUpdateDataValidationMutationParams,
+                        });
+
+                        undoMutations.unshift({
+                            id: UpdateDataValidationMutation.id,
+                            params: {
+                                unitId,
+                                subUnitId,
+                                ruleId: diff.ruleId,
+                                payload: {
+                                    type: UpdateRuleType.ALL,
+                                    payload: {
+                                        formula1: diff.rule.formula1,
+                                        formula2: diff.rule.formula2,
+                                        ranges: diff.oldRanges,
+                                    },
+                                },
+                            } as IUpdateDataValidationMutationParams,
+                        });
+                    } else {
+                        redoMutations.push({
+                            id: UpdateDataValidationMutation.id,
+                            params: {
+                                unitId,
+                                subUnitId,
+                                ruleId: diff.ruleId,
+                                payload: {
+                                    type: UpdateRuleType.RANGE,
+                                    payload: diff.newRanges,
+                                },
+                                source,
+                            } as IUpdateDataValidationMutationParams,
+                        });
+
+                        undoMutations.unshift({
+                            id: UpdateDataValidationMutation.id,
+                            params: {
+                                unitId,
+                                subUnitId,
+                                ruleId: diff.ruleId,
+                                payload: {
+                                    type: UpdateRuleType.RANGE,
+                                    payload: diff.oldRanges,
+                                },
+                                source,
+                            } as IUpdateDataValidationMutationParams,
+                        });
+                    }
                 } else {
                     redoMutations.push({
                         id: UpdateDataValidationMutation.id,
                         params: {
-                            ...ruleTarget,
+                            unitId,
+                            subUnitId,
+                            ruleId: diff.ruleId,
+                            payload: {
+                                type: UpdateRuleType.RANGE,
+                                payload: diff.newRanges,
+                            },
                             source,
-                            payload: { type: UpdateRuleType.RANGE, payload: diff.newRanges },
                         } as IUpdateDataValidationMutationParams,
                     });
 
                     undoMutations.unshift({
                         id: UpdateDataValidationMutation.id,
                         params: {
-                            ...ruleTarget,
+                            unitId,
+                            subUnitId,
+                            ruleId: diff.ruleId,
+                            payload: {
+                                type: UpdateRuleType.RANGE,
+                                payload: diff.oldRanges,
+                            },
                             source,
-                            payload: { type: UpdateRuleType.RANGE, payload: diff.oldRanges },
                         } as IUpdateDataValidationMutationParams,
                     });
                 }
@@ -227,9 +273,8 @@ export function getDataValidationDiffMutations(
                         unitId,
                         subUnitId,
                         rule: diff.rule,
-                        formulaOffsets: getFormulaOffsets([diff.rule], validatorRegistryService),
                         source,
-                    } satisfies IAddDataValidationMutationParams,
+                    } as IAddDataValidationMutationParams,
                 });
                 undoMutations.unshift({
                     id: RemoveDataValidationMutation.id,
@@ -237,7 +282,6 @@ export function getDataValidationDiffMutations(
                         unitId,
                         subUnitId,
                         ruleId: diff.rule.uid,
-                        refRangeCommandId,
                         source,
                     },
                 });
@@ -335,7 +379,6 @@ export const AddSheetDataValidationCommand: ICommand<IAddSheetDataValidationComm
         const mutationParams: IAddDataValidationMutationParams = {
             unitId,
             subUnitId,
-            formulaOffsets: getFormulaOffsets([rule], accessor.get(DataValidatorRegistryService)),
             rule: {
                 ...rule,
                 ...validator?.normalizeFormula(rule, unitId, subUnitId),
@@ -624,7 +667,7 @@ export const RemoveSheetAllDataValidationCommand: ICommand<IRemoveSheetAllDataVa
         const commandService = accessor.get(ICommandService);
         const sheetDataValidationModel = accessor.get(SheetDataValidationModel);
         const undoRedoService = accessor.get(IUndoRedoService);
-        const currentRules = sheetDataValidationModel.getRules(unitId, subUnitId);
+        const currentRules = [...sheetDataValidationModel.getRules(unitId, subUnitId)];
 
         const redoParams: IRemoveDataValidationMutationParams = {
             unitId,
@@ -636,7 +679,14 @@ export const RemoveSheetAllDataValidationCommand: ICommand<IRemoveSheetAllDataVa
             params: redoParams,
         }];
 
-        const undoMutations = removeDataValidationUndoFactory(accessor, redoParams);
+        const undoMutations: IMutationInfo[] = [{
+            id: AddDataValidationMutation.id,
+            params: {
+                unitId,
+                subUnitId,
+                rule: currentRules,
+            },
+        }];
 
         undoRedoService.pushUndoRedo({
             redoMutations,
@@ -653,30 +703,36 @@ export interface IRemoveSheetDataValidationCommandParams extends ISheetCommandSh
     ruleId: string;
 }
 
-export function removeDataValidationUndoFactory(
-    accessor: IAccessor,
-    redoParams: IRemoveDataValidationMutationParams
-): IMutationInfo<IAddDataValidationMutationParams>[] {
-    const model = accessor.get(SheetDataValidationModel);
+export const removeDataValidationUndoFactory = (accessor: Injector, redoParams: IRemoveDataValidationMutationParams) => {
+    const sheetDataValidationModel = accessor.get(SheetDataValidationModel);
     const { unitId, subUnitId, ruleId, source } = redoParams;
-    const ids = Array.isArray(ruleId) ? ruleId : [ruleId];
-    const rules = ids.map((id) => model.getRuleById(unitId, subUnitId, id)).filter((rule) => !!rule);
-    if (!rules.length) {
-        return [];
+    if (Array.isArray(ruleId)) {
+        const rules = ruleId.map((id) => sheetDataValidationModel.getRuleById(unitId, subUnitId, id)).filter(Boolean) as ISheetDataValidationRule[];
+        return [{
+            id: AddDataValidationMutation.id,
+            params: {
+                unitId,
+                subUnitId,
+                rule: rules,
+                source,
+            } as IAddDataValidationMutationParams,
+        }];
     }
 
-    return [{
+    const undoMutations: IMutationInfo[] = [{
         id: AddDataValidationMutation.id,
         params: {
             unitId,
             subUnitId,
-            formulaOffsets: getFormulaOffsets(rules, accessor.get(DataValidatorRegistryService)),
-            ...(Array.isArray(ruleId)
-                ? { rule: rules, source }
-                : { rule: { ...rules[0] }, index: model.getRuleIndex(unitId, subUnitId, ruleId) }),
-        },
+            rule: {
+                ...sheetDataValidationModel.getRuleById(unitId, subUnitId, ruleId),
+            },
+            index: sheetDataValidationModel.getRuleIndex(unitId, subUnitId, ruleId),
+        } as IAddDataValidationMutationParams,
     }];
-}
+
+    return undoMutations;
+};
 
 export const RemoveSheetDataValidationCommand: ICommand<IRemoveSheetDataValidationCommandParams> = {
     type: CommandType.COMMAND,
@@ -685,14 +741,26 @@ export const RemoveSheetDataValidationCommand: ICommand<IRemoveSheetDataValidati
         if (!params) {
             return false;
         }
+        const { unitId, subUnitId, ruleId } = params;
         const commandService = accessor.get(ICommandService);
         const undoRedoService = accessor.get(IUndoRedoService);
+        const sheetDataValidationModel = accessor.get(SheetDataValidationModel);
 
         const redoMutations: IMutationInfo[] = [{
             id: RemoveDataValidationMutation.id,
             params,
         }];
-        const undoMutations = removeDataValidationUndoFactory(accessor, params);
+        const undoMutations: IMutationInfo[] = [{
+            id: AddDataValidationMutation.id,
+            params: {
+                unitId,
+                subUnitId,
+                rule: {
+                    ...sheetDataValidationModel.getRuleById(unitId, subUnitId, ruleId),
+                },
+                index: sheetDataValidationModel.getRuleIndex(unitId, subUnitId, ruleId),
+            } as IAddDataValidationMutationParams,
+        }];
 
         undoRedoService.pushUndoRedo({
             undoMutations,

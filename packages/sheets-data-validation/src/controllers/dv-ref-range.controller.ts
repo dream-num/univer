@@ -94,11 +94,7 @@ export class DataValidationRefRangeController extends Disposable {
         const ruleId = rule.uid;
         const id = this._getIdWithUnitId(unitId, subUnitId, ruleId);
         const disposeSet = this._disposableMap.get(id)!.disposable;
-        const handleFormulaChange = (
-            type: 'formula1' | 'formula2',
-            formulaString: string,
-            refRangeCommandId: EffectRefRangeParams['id']
-        ) => {
+        const handleFormulaChange = (type: 'formula1' | 'formula2', formulaString: string) => {
             const oldRule = this._dataValidationModel.getRuleById(unitId, subUnitId, ruleId);
             if (!oldRule) {
                 return { redos: [], undos: [] };
@@ -107,9 +103,10 @@ export class DataValidationRefRangeController extends Disposable {
             if (!oldFormula || oldFormula === formulaString) {
                 return { redos: [], undos: [] };
             }
-            const target = { unitId, subUnitId, ruleId, refRangeCommandId };
             const redoParams: IUpdateDataValidationMutationParams = {
-                ...target,
+                unitId,
+                subUnitId,
+                ruleId: rule.uid,
                 payload: {
                     type: UpdateRuleType.SETTING,
                     payload: {
@@ -120,7 +117,9 @@ export class DataValidationRefRangeController extends Disposable {
                 source: 'patched',
             };
             const undoParams: IUpdateDataValidationMutationParams = {
-                ...target,
+                unitId,
+                subUnitId,
+                ruleId: rule.uid,
                 payload: {
                     type: UpdateRuleType.SETTING,
                     payload: getRuleSetting(oldRule),
@@ -150,7 +149,7 @@ export class DataValidationRefRangeController extends Disposable {
                     unitId,
                     subUnitId,
                     formula1.text,
-                    (formula, commandId) => handleFormulaChange('formula1', formula, commandId),
+                    (newFormulaString) => handleFormulaChange('formula1', newFormulaString),
                     rule.ranges
                 );
                 disposeSet.add(disposable);
@@ -161,7 +160,7 @@ export class DataValidationRefRangeController extends Disposable {
                     unitId,
                     subUnitId,
                     formula2.text,
-                    (formula, commandId) => handleFormulaChange('formula2', formula, commandId),
+                    (newFormulaString) => handleFormulaChange('formula2', newFormulaString),
                     rule.ranges
                 );
                 disposeSet.add(disposable);
@@ -198,7 +197,6 @@ export class DataValidationRefRangeController extends Disposable {
                     unitId,
                     subUnitId,
                     ruleId: rule.uid,
-                    refRangeCommandId: commandInfo.id,
                     payload: {
                         type: UpdateRuleType.RANGE,
                         payload: resultRanges,
@@ -213,7 +211,6 @@ export class DataValidationRefRangeController extends Disposable {
                         unitId,
                         subUnitId,
                         ruleId: rule.uid,
-                        refRangeCommandId: commandInfo.id,
                         payload: {
                             type: UpdateRuleType.RANGE,
                             payload: oldRanges,
@@ -223,12 +220,7 @@ export class DataValidationRefRangeController extends Disposable {
                 }];
                 return { redos, undos };
             } else {
-                const redoParams: IRemoveDataValidationMutationParams = {
-                    unitId,
-                    subUnitId,
-                    ruleId: rule.uid,
-                    refRangeCommandId: commandInfo.id,
-                };
+                const redoParams: IRemoveDataValidationMutationParams = { unitId, subUnitId, ruleId: rule.uid };
                 const redos = [{ id: RemoveDataValidationMutation.id, params: redoParams }];
                 const undos = removeDataValidationUndoFactory(this._injector, redoParams);
                 return { redos, undos };

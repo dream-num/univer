@@ -49,15 +49,12 @@ import {
 
 export type FormulaChangeMap = Record<string, Record<string, Record<string, string>>>;
 
-export type FormulaChangeCallback = (formulaString: string, commandId: EffectRefRangeParams['id']) => {
+export type FormulaChangeCallback = (formulaString: string) => {
     redos: IMutationInfo[];
     undos: IMutationInfo[];
 };
 
-export type RangeFormulaChangeCallback = (
-    infos: { formulas: string[]; ranges: IRange[] }[],
-    commandId: EffectRefRangeParams['id']
-) => {
+export type RangeFormulaChangeCallback = (infos: { formulas: string[]; ranges: IRange[] }[]) => {
     redos: IMutationInfo[];
     undos: IMutationInfo[];
 };
@@ -351,7 +348,7 @@ export class FormulaRefRangeService extends Disposable {
             if (!edit || (hostRanges && !hostRanges.some((host) => moveHost(host, owner, edit).length))) {
                 return { redos: [], undos: [] };
             }
-            return callback(this._transform(owner, formula, edit), command.id);
+            return callback(this._transform(owner, formula, edit));
         };
         for (const ref of this._references(owner, [formula])) {
             disposables.add(this._refRangeService.registerRefRange(ref.range, update, ref.unitId, ref.subUnitId));
@@ -544,7 +541,7 @@ export class FormulaRefRangeService extends Disposable {
             if (!edit || !hosts.length) {
                 return { redos: [], undos: [] };
             }
-            return callback(this._groups(owner, hosts, formulas, refs, edit), command.id);
+            return callback(this._groups(owner, hosts, formulas, refs, edit));
         };
         for (const host of hosts) {
             disposables.add(this._refRangeService.registerRefRange(host, update, unitId, subUnitId));

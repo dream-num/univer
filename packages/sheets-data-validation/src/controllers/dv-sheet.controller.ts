@@ -15,11 +15,7 @@
  */
 
 import type { IMutationInfo, IRange, ISheetDataValidationRule, Worksheet } from '@univerjs/core';
-import type {
-    IAddDataValidationMutationParams,
-    IRemoveDataValidationMutationParams,
-    IUpdateDataValidationMutationParams,
-} from '@univerjs/data-validation';
+import type { IUpdateDataValidationMutationParams } from '@univerjs/data-validation';
 import type {
     ICopySheetCommandParams,
     IMoveRangeCommandParams,
@@ -38,7 +34,6 @@ import {
 } from '@univerjs/core';
 import {
     AddDataValidationMutation,
-    DataValidatorRegistryService,
     getRuleSetting,
     RemoveDataValidationMutation,
     UpdateDataValidationMutation,
@@ -55,7 +50,6 @@ import {
 import { FormulaRefRangeService } from '@univerjs/sheets-formula';
 import { SheetDataValidationModel } from '../models/sheet-data-validation-model';
 import { moveDataValidationRules } from '../utils/copy-rule';
-import { getFormulaOffsets } from '../utils/formula';
 
 export class SheetDataValidationSheetController extends Disposable {
     constructor(
@@ -82,7 +76,7 @@ export class SheetDataValidationSheetController extends Disposable {
                     const target = getSheetCommandTarget(this._instanceService, params as IRemoveSheetCommandParams);
                     if (target) {
                         const name = id === RemoveSheetCommand.id ? null : (params as ISetWorksheetNameCommandParams).name;
-                        return this._changeSheet(target.unitId, target.subUnitId, target.worksheet.getName(), name, id);
+                        return this._changeSheet(target.unitId, target.subUnitId, target.worksheet.getName(), name);
                     }
                 }
                 return { redos: [], undos: [] };
@@ -90,35 +84,20 @@ export class SheetDataValidationSheetController extends Disposable {
         }));
     }
 
-    private _addRules(
-        unitId: string,
-        subUnitId: string,
-        rules: ISheetDataValidationRule[],
-        movedFrom?: IAddDataValidationMutationParams['movedFrom']
-    ) {
-        const redos: IMutationInfo<IAddDataValidationMutationParams>[] = [];
-        const undos: IMutationInfo<IRemoveDataValidationMutationParams>[] = [];
+    private _addRules(unitId: string, subUnitId: string, rules: ISheetDataValidationRule[]) {
+        const redos: IMutationInfo[] = [];
+        const undos: IMutationInfo[] = [];
         if (rules.length) {
-            const formulaOffsets = getFormulaOffsets(rules, this._injector.get(DataValidatorRegistryService));
-            redos.push({
-                id: AddDataValidationMutation.id,
-                params: { unitId, subUnitId, rule: rules, source: 'patched', formulaOffsets, movedFrom },
-            });
+            redos.push({ id: AddDataValidationMutation.id, params: { unitId, subUnitId, rule: rules, source: 'patched' } });
             undos.push({
                 id: RemoveDataValidationMutation.id,
-                params: {
-                    unitId,
-                    subUnitId,
-                    ruleId: rules.map((rule) => rule.uid),
-                    source: 'patched',
-                    refRangeCommandId: movedFrom && MoveRangeCommand.id,
-                },
+                params: { unitId, subUnitId, ruleId: rules.map((rule) => rule.uid), source: 'patched' },
             });
         }
         return { redos, undos };
     }
 
-    private _changeSheet(unitId: string, sheetId: string, oldName: string, newName: string | null, refRangeCommandId: string) {
+    private _changeSheet(unitId: string, sheetId: string, oldName: string, newName: string | null) {
         const redos: IMutationInfo[] = [];
         const undos: IMutationInfo[] = [];
         const transform = (formula?: string) => formula && this._formulaRefs.transformFormulaBySheetChange(unitId, formula, oldName, newName);
@@ -143,7 +122,6 @@ export class SheetDataValidationSheetController extends Disposable {
                         subUnitId,
                         ruleId: rule.uid,
                         source: 'patched',
-                        refRangeCommandId,
                         payload: { type: UpdateRuleType.SETTING, payload },
                     },
                 });
@@ -178,7 +156,6 @@ export class SheetDataValidationSheetController extends Disposable {
 
         // Ref-range handlers already subtract the overwritten cells on both sheets.
         const rules: ISheetDataValidationRule[] = [];
-        const ruleIds: string[] = [];
         const x = toRange.startColumn - fromRange.startColumn;
         const y = toRange.startRow - fromRange.startRow;
         for (const rule of this._model.getRules(source.unitId, source.subUnitId)) {
@@ -198,16 +175,14 @@ export class SheetDataValidationSheetController extends Disposable {
                 ranges.push(moved);
             }
             if (ranges.length) {
-                const moved = moveDataValidationRules(this._injector, rule, Rectangle.sort(ranges), {
+                rules.push(...moveDataValidationRules(this._injector, rule, Rectangle.sort(ranges), {
                     ...params,
                     fromUnitId: source.unitId,
                     fromSubUnitId: source.subUnitId,
                     toSubUnitId,
-                });
-                rules.push(...moved);
-                ruleIds.push(rule.uid);
+                }));
             }
         }
-        return this._addRules(source.unitId, toSubUnitId, rules, { subUnitId: source.subUnitId, ruleIds });
+        return this._addRules(source.unitId, toSubUnitId, rules);
     }
 }

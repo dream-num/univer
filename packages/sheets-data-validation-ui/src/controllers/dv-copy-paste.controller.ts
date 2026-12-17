@@ -26,7 +26,6 @@ import {
 } from '@univerjs/core';
 import {
     discreteRangeToRange,
-    EffectRefRangId,
     getSheetCommandTarget,
     rangeToDiscreteRange,
     virtualizeDiscreteRanges,
@@ -170,8 +169,7 @@ export class DataValidationCopyPasteController extends Disposable {
             ruleMatrix.diffWithAddition(this._sheetDataValidationModel.getRules(pastedUnitId, pastedSubUnitId), additionRules.values()),
             this._injector,
             'patched',
-            false,
-            copyType === COPY_TYPE.CUT ? EffectRefRangId.MoveRangeCommandId : undefined
+            false
         );
 
         if (copyType === COPY_TYPE.CUT) {
@@ -189,8 +187,7 @@ export class DataValidationCopyPasteController extends Disposable {
                 copySheetRuleMatrix.diff(this._sheetDataValidationModel.getRules(copyUnitId, copySubUnitId)),
                 this._injector,
                 'patched',
-                false,
-                EffectRefRangId.MoveRangeCommandId
+                false
             );
             redoMutations.push(...cutRedos);
             undoMutations.push(...cutUndos);

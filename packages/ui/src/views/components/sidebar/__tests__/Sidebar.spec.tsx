@@ -91,6 +91,7 @@ describe('Sidebar', () => {
 
         expect(sidebarService.visible).toBe(false);
         expect(closes).toBe(1);
+        expect(screen.queryByText('Cell details')).toBeNull();
         expect(screen.queryByRole('complementary', { name: 'Sidebar panel' })).toBeNull();
         expect(rendered.container.querySelector('[data-u-comp="sidebar"]')?.getAttribute('aria-expanded')).toBe('false');
         rendered.dispose();

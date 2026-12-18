@@ -16,16 +16,15 @@
 
 import type { Workbook } from '@univerjs/core';
 import type { IDefinedNamesServiceParam } from '@univerjs/engine-formula';
-import type { LocaleKey } from '../../locale/types';
 import { ICommandService, IUniverInstanceService, LocaleService, UniverInstanceType } from '@univerjs/core';
 import { borderBottomClassName, clsx, scrollbarClassName } from '@univerjs/design';
 import { IDefinedNamesService } from '@univerjs/engine-formula';
 import { SetWorksheetShowCommand } from '@univerjs/sheets';
-import { ISidebarService, useDependency, useObservable, useVirtualList } from '@univerjs/ui';
-import { useEffect, useMemo, useRef } from 'react';
+import { useDependency, useObservable, useVirtualList } from '@univerjs/ui';
+import { useMemo, useRef } from 'react';
 import { map, startWith } from 'rxjs';
+import type { LocaleKey } from '../../locale/types';
 import { SidebarDefinedNameOperation } from '../../commands/operations/sidebar-defined-name.operation';
-import { DEFINED_NAME_CONTAINER } from './component-name';
 
 interface IDefinedNameOverlayProps {
     search: string;
@@ -38,7 +37,6 @@ export function DefinedNameOverlay({ search, isInputEvent, onClose }: IDefinedNa
     const localeService = useDependency(LocaleService);
     const definedNamesService = useDependency(IDefinedNamesService);
     const univerInstanceService = useDependency(IUniverInstanceService);
-    const sidebarService = useDependency(ISidebarService);
     const direction = localeService.getDirection();
 
     const workbook = univerInstanceService.getCurrentUnitOfType<Workbook>(UniverInstanceType.UNIVER_SHEET)!;
@@ -58,29 +56,6 @@ export function DefinedNameOverlay({ search, isInputEvent, onClose }: IDefinedNa
         false,
         [definedNamesService, unitId]
     );
-
-    // When closing the panel, clear the react cache
-    useEffect(() => {
-        let timer: ReturnType<typeof setTimeout> | undefined;
-        const d = sidebarService.sidebarOptions$.subscribe((info) => {
-            if (info.id === DEFINED_NAME_CONTAINER) {
-                if (!info.visible) {
-                    if (timer !== undefined) {
-                        clearTimeout(timer);
-                    }
-                    timer = setTimeout(() => {
-                        sidebarService.sidebarOptions$.next({ visible: false });
-                    });
-                }
-            }
-        });
-        return () => {
-            d.unsubscribe();
-            if (timer !== undefined) {
-                clearTimeout(timer);
-            }
-        };
-    }, []);
 
     const filteredDefinedNames = useMemo(() => {
         return search && isInputEvent

@@ -16,7 +16,6 @@
 
 import type { IDisposable } from '@univerjs/core';
 import type { IConditionFormattingRule } from '@univerjs/sheets-conditional-formatting';
-import type { LocaleKey } from '../locale/types';
 import {
     Disposable,
     generateRandomId,
@@ -26,6 +25,7 @@ import {
     UniverInstanceType,
 } from '@univerjs/core';
 import { ISidebarService } from '@univerjs/ui';
+import type { LocaleKey } from '../locale/types';
 import { CF_PANEL_KEY } from '../const';
 
 export class ConditionalFormattingPanelController extends Disposable {
@@ -43,15 +43,6 @@ export class ConditionalFormattingPanelController extends Disposable {
                 if (!sheet) this._sidebarDisposable?.dispose();
             })
         );
-        this.disposeWithMe(this._sidebarService.sidebarOptions$.subscribe((info) => {
-            if (info.id === CF_PANEL_KEY) {
-                if (!info.visible) {
-                    setTimeout(() => {
-                        this._sidebarService.sidebarOptions$.next({ visible: false });
-                    });
-                }
-            }
-        }));
     }
 
     openPanel(rule?: IConditionFormattingRule) {

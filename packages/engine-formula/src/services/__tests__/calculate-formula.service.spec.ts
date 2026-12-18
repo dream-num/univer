@@ -979,6 +979,7 @@ describe.each([true, false])('cross-sheet cycle detection with forceCalculate=%s
         '=SWITCH(ISNUMBER(A1),TRUE,A1,2025!B3)',
         '=CHOOSE(ISNUMBER(A1)+1,2025!B3,A1)',
         '=IF(ISNUMBER(A1),A1,2025Q1!B3)',
+        '=2025!B3/2',
     ])('checks only the selected input of %s and recovers after feedback', async (f) => {
         const book = getWorkbookData();
         const name = f.includes('2025Q1!') ? '2025Q1' : '2025';
@@ -986,7 +987,11 @@ describe.each([true, false])('cross-sheet cycle detection with forceCalculate=%s
         const initial = intersection ? 3 : 1;
         const total = { f, v: initial };
         const dependent = { f: '=C2*2', v: initial * 2 };
-        const feedback = { f: '=Sheet1!C2*2', v: initial * 2 };
+        // The qualifier and the conditional can be on different sides of the cycle.
+        const feedback = {
+            f: f === '=2025!B3/2' ? '=IF(ISNUMBER(Sheet1!A1),Sheet1!A1*2,Sheet1!C2)' : '=Sheet1!C2*2',
+            v: initial * 2,
+        };
         const main = { 1: { 2: total, 3: dependent } };
         const source = { 2: { 1: feedback } };
         book.sheets.sheet1.cellData = { 0: { 0: { v: 1 } }, ...main };

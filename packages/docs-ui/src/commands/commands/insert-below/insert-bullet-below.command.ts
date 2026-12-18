@@ -17,7 +17,7 @@
 import type { DocumentDataModel, ICommand, IDocumentBody, IMutationInfo, PresetListType } from '@univerjs/core';
 import type { IRichTextEditingMutationParams } from '@univerjs/docs';
 import { BuildTextUtils, CommandType, createParagraphId, getRichTextEditPath, ICommandService, IUniverInstanceService, JSONX, resolveDocumentParagraphBullet, UniverInstanceType } from '@univerjs/core';
-import { DocSelectionManagerService, RichTextEditingMutation } from '@univerjs/docs';
+import { DocSelectionManagerService, getRichTextEditCommandId } from '@univerjs/docs';
 
 interface IInsertBulletBelowCommandParams {
     listType: PresetListType;
@@ -82,7 +82,7 @@ export const InsertBulletBelowCommand: ICommand<IInsertBulletBelowCommandParams>
 
         const jsonX = JSONX.getInstance();
         const doMutation: IMutationInfo<IRichTextEditingMutationParams> = {
-            id: RichTextEditingMutation.id,
+            id: getRichTextEditCommandId(commandService, docDataModel.getUnitId()),
             params: {
                 unitId: docDataModel.getUnitId(),
                 actions: jsonX.editOp(textX.serialize(), getRichTextEditPath(docDataModel, textRanges[0].segmentId)),

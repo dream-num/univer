@@ -82,6 +82,28 @@ describe.each(['', 'header', 'footer', 'note'])('tracked drawing in story "%s"',
         return { bed, content, resources, add, suggest, remove, decide };
     }
 
+    it.each([
+        ['srcRect', { left: 5, right: 10, top: 0, bottom: 0 }],
+        ['prstGeom', 'ellipse'],
+        ['adjustValues', { adj: 5000 }],
+    ] as const)('invalidates captured decisions when the saved picture changes %s', async (key, value) => {
+        const { bed, add, suggest, resources } = fixture();
+        try {
+            const [id] = suggest(add('picture'));
+            const doc = bed.univerAPI.getActiveDocument()!;
+            await doc.getPermission().setPoint(UnitAction.ReviewChanges, true);
+            const change = doc.getTrackedChangeById(id, segmentId)!;
+            const prefix = segmentId === 'note' ? ['notes', 'note'] : [];
+            bed.doc.apply(JSONX.getInstance().insertOp([...prefix, 'drawings', 'picture', key], value));
+            expect(() => change.reject()).toThrow('Refresh');
+            expect(() => change.accept()).toThrow('Refresh');
+            expect(resources().drawings?.picture).toHaveProperty(key, value);
+            expect(doc.getTrackedChangeById(id, segmentId)!.accept()).toBe(true);
+        } finally {
+            bed.univer.dispose();
+        }
+    });
+
     it('checks the owning drawing store when reviewing a captured insertion', async () => {
         const { bed, add, suggest, resources } = fixture();
         try {

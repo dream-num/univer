@@ -29,7 +29,7 @@ import {
     TextXActionType,
     UniverInstanceType,
 } from '@univerjs/core';
-import { DOC_IME_ROLLBACK, DocSkeletonManagerService, RichTextEditingMutation } from '@univerjs/docs';
+import { DOC_IME_ROLLBACK, DocSkeletonManagerService, getRichTextEditCommandId } from '@univerjs/docs';
 import { IRenderManagerService } from '@univerjs/engine-render';
 import {
     getCustomDecorationAtPosition,
@@ -102,7 +102,7 @@ export const IMEInputCommand: ICommand<IIMEInputCommandParams> = {
 
             const localRollback = { onlyLocal: true, [DOC_IME_ROLLBACK]: true };
             const rolledBack = commandService.syncExecuteCommand<IRichTextEditingMutationParams, IRichTextEditingMutationParams>(
-                RichTextEditingMutation.id,
+                getRichTextEditCommandId(commandService, unitId),
                 rollbackMutationParams,
                 localRollback
             );
@@ -110,7 +110,7 @@ export const IMEInputCommand: ICommand<IIMEInputCommandParams> = {
             if (rolledBack && historyParams.createdTextRuns && docDataModel.getSelfOrHeaderFooterModel(segmentId)?.getBody()?.textRuns?.length === 0) {
                 // TextX removed the candidate's styled run. Restore the absent property only if no runs remain.
                 const path = [...getRichTextEditPath(docDataModel, segmentId), 'textRuns'];
-                if (!commandService.syncExecuteCommand(RichTextEditingMutation.id, {
+                if (!commandService.syncExecuteCommand(getRichTextEditCommandId(commandService, unitId), {
                     ...rollbackMutationParams,
                     actions: JSONX.getInstance().removeOp(path, []),
                 }, localRollback)) {
@@ -163,7 +163,7 @@ export const IMEInputCommand: ICommand<IIMEInputCommandParams> = {
         ];
 
         const doMutation: ICommandInfo<IRichTextEditingMutationParams> = {
-            id: RichTextEditingMutation.id,
+            id: getRichTextEditCommandId(commandService, unitId),
             params: {
                 unitId,
                 actions: [],

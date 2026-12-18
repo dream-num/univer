@@ -14,7 +14,13 @@
  * limitations under the License.
  */
 
-export { DeleteTextCommand, InsertTextCommand, UpdateTextCommand } from './commands/commands/core-editing.command';
+export {
+    DeleteTextCommand,
+    getEmbeddedTextEditCommandId,
+    getRichTextEditCommandId,
+    InsertTextCommand,
+    UpdateTextCommand,
+} from './commands/commands/core-editing.command';
 export type {
     IDeleteTextCommandParams,
     IInsertTextCommandParams,

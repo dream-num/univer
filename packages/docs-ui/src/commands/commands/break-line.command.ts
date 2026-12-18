@@ -43,7 +43,7 @@ import {
     DocReviewService,
     DocSelectionManagerService,
     generateParagraphs,
-    RichTextEditingMutation,
+    getRichTextEditCommandId,
     SetHeadingCollapsedCommand,
 } from '@univerjs/docs';
 import { DocumentViewModel } from '@univerjs/engine-render';
@@ -189,7 +189,7 @@ export const BreakLineCommand: ICommand<IBreakLineCommandParams> = {
         ];
 
         const doMutation: IMutationInfo<IRichTextEditingMutationParams> = {
-            id: RichTextEditingMutation.id,
+            id: getRichTextEditCommandId(commandService, unitId),
             params: {
                 unitId,
                 actions: [],

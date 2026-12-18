@@ -300,6 +300,19 @@ export function buildScopedMoveDecision(
     const map = revisionPositionMap(actions);
     const updates: IDocumentRevisionUpdate[] = ids.map((revisionId) => ({ revisionId, revision: null, decision }));
     const targetChildren = new Set(target.children);
+    const trailing = pending?.keepLastMark && body.paragraphs?.find((p) => p.startIndex === target.end - 1);
+    const paragraphStart = trailing ? body.dataStream.lastIndexOf('\r', target.start - 1) + 1 : 0;
+    // A peer's deleted letters can reappear after the visible suggestion is rejected.
+    // Both own the temporary mark while their text remains in this paragraph.
+    const hidden = new Set<string>();
+    if (trailing) {
+        for (const [id, record] of Object.entries(revisions)) {
+            if ('at' in record && !targetChildren.has(id) &&
+                record.at.offset >= paragraphStart && record.at.offset <= target.start) {
+                for (const span of record.sourceSpans ?? []) hidden.add(span.revisionId);
+            }
+        }
+    }
     for (const id of Object.keys(revisions).sort()) {
         if (members.has(id)) {
             continue;
@@ -347,9 +360,13 @@ export function buildScopedMoveDecision(
         }
         const mapped = map(record);
         if (!('spans' in mapped)) continue;
-        if (relocated.length) {
+        const trailingParagraphId = trailing && trailing.paragraphId && record.kind === 'insert' &&
+            (hidden.has(id) || record.spans.some((s) => s.start < target.start && s.end > paragraphStart))
+            ? trailing.paragraphId
+            : undefined;
+        if (relocated.length || trailingParagraphId) {
             const spans = [...mapped.spans, ...relocated].sort((a, b) => a.start - b.start);
-            updates.push({ revisionId: id, revision: { ...mapped, spans } });
+            updates.push({ revisionId: id, revision: { ...mapped, spans, ...(trailingParagraphId && { trailingParagraphId }) } });
         } else if (record.spans.length && !mapped.spans.length && (source.children.includes(id) ||
             record.spans.every((s) => source.start <= s.start && s.end <= source.end))) {
             updates.push({ revisionId: id, revision: null });

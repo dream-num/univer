@@ -14,6 +14,7 @@
  * limitations under the License.
  */
 
+import type { Nullable } from '@univerjs/core';
 import type { BaseReferenceObject, FunctionVariantType } from '../../../engine/reference-object/base-reference-object';
 import type { ArrayValueObject } from '../../../engine/value-object/array-value-object';
 import type { BaseValueObject } from '../../../engine/value-object/base-value-object';
@@ -54,9 +55,16 @@ export class Iferror extends BaseFunction {
         const valueArray = expandArrayValueObject(maxRowLength, maxColumnLength, value, ErrorValueObject.create(ErrorType.NA));
         const valueIfErrorArray = expandArrayValueObject(maxRowLength, maxColumnLength, valueIfError, ErrorValueObject.create(ErrorType.NA));
 
-        valueArray.iterator((value, rowIndex, columnIndex) => {
-            const result = value?.isError() ? valueIfErrorArray.get(rowIndex, columnIndex) : value;
-            valueArray.set(rowIndex, columnIndex, result == null || result.isNull() ? NumberValueObject.create(0) : result);
+        const select = (value: Nullable<BaseValueObject>, r: number, c: number) => {
+            const result = value?.isError() ? valueIfErrorArray.get(r, c) : value;
+            return result == null || result.isNull() ? NumberValueObject.create(0) : result;
+        };
+        const cache = valueArray.getCalculationCache() ?? valueIfErrorArray.getCalculationCache();
+        if (cache?.probingInheritedOffset) {
+            return valueArray.withCalculationCache(cache).mapValue(select);
+        }
+        valueArray.iterator((cell, r, c) => {
+            valueArray.set(r, c, select(cell, r, c));
         });
 
         return valueArray;

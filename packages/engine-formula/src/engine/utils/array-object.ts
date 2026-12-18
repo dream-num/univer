@@ -14,10 +14,15 @@
  * limitations under the License.
  */
 
+import { BooleanNumber, FormulaType } from '@univerjs/core';
 import type { IFormulaCurrentConfigService } from '../../services/current-data.service';
 import type { BaseValueObject, IArrayValueObject } from '../value-object/base-value-object';
-import { BooleanNumber, FormulaType } from '@univerjs/core';
-import { ArrayValueObject } from '../value-object/array-value-object';
+import {
+    ArrayValueObject,
+    broadcastValue,
+    coversArrayPosition,
+    mapCycleValues,
+} from '../value-object/array-value-object';
 import { NullValueObject } from '../value-object/primitive-object';
 
 export function isExplicitDynamicArrayFormula(config: IFormulaCurrentConfigService, unitId: string, sheetId: string, row: number, column: number): boolean {
@@ -37,6 +42,20 @@ export function getFixedArrayResultRange(config: IFormulaCurrentConfigService, u
 export function expandArrayValueObject(rowCount: number, columnCount: number, valueObject: BaseValueObject, defaultValue?: BaseValueObject) {
     const valueRowCount = valueObject.isArray() ? (valueObject as ArrayValueObject).getRowCount() : 1;
     const valueColumnCount = valueObject.isArray() ? (valueObject as ArrayValueObject).getColumnCount() : 1;
+
+    if (valueObject.isArray()) {
+        const array = valueObject as ArrayValueObject;
+        const cache = array.getCalculationCache();
+        if (cache?.probingInheritedOffset) {
+            const values = mapCycleValues(cache, rowCount, columnCount, (r, c) => {
+                if (!coversArrayPosition(array, r, c)) {
+                    return defaultValue ?? NullValueObject.create();
+                }
+                return broadcastValue(array, r, c) as BaseValueObject;
+            });
+            return createNewArray(values, rowCount, columnCount).withCalculationCache(cache);
+        }
+    }
 
     const result: BaseValueObject[][] = [];
 

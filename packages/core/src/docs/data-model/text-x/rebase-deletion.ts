@@ -38,7 +38,7 @@ export class DocumentRevisionConflictError extends Error {}
 
 export function sliceDeletion(deletion: IDocumentDeleteRevision, from: number, to: number): IDocumentDeleteRevision {
     const part = { ...deletion, fragment: getBodySliceForTextXAction(deletion.fragment, from, to, false) };
-    for (const key of ['sourceSpans', 'sourceFormats'] as const) {
+    for (const key of ['sourceSpans', 'sourceFormats', 'movePrefixes'] as const) {
         const pieces = deletion[key]?.filter((s) => s.start < to && from < s.end).map((s) => ({
             ...s,
             start: Math.max(from, s.start) - from,
@@ -107,7 +107,7 @@ function closeGap(pieces: IDeletionPiece[], text: TextXAction[]): IDeletionPiece
             { t: TextXActionType.RETAIN, len },
             { t: TextXActionType.INSERT, len: tail.dataStream.length, body: tail },
         ]) };
-        for (const key of ['sourceSpans', 'sourceFormats'] as const) {
+        for (const key of ['sourceSpans', 'sourceFormats', 'movePrefixes'] as const) {
             const spans = part.revision[key];
             if (spans) last.revision[key] = [...last.revision[key] ?? [], ...spans.map((s) => ({ ...s, start: s.start + len, end: s.end + len }))];
         }
@@ -302,7 +302,7 @@ function applyCuts(revision: IDocumentDeleteRevision, cuts: IDocumentRevisionSpa
     const fragment = textXApply(Tools.deepClone(revision.fragment), actions);
     if (!fragment.dataStream.length) return null;
     const updated = { ...revision, fragment };
-    for (const key of ['sourceSpans', 'sourceFormats'] as const) {
+    for (const key of ['sourceSpans', 'sourceFormats', 'movePrefixes'] as const) {
         if (!revision[key]) continue;
         const map = revisionPositionMap(actions);
         const spans = revision[key].flatMap((span) => {

@@ -33,7 +33,6 @@ import { InsertTextCommand } from '@univerjs/docs';
 import { IMEInputCommand } from '@univerjs/docs-ui';
 import {
     RangeProtectionPermissionEditPoint,
-    RangeProtectionRuleModel,
     SheetPermissionCheckController,
     WorkbookDeleteSheetPermission,
     WorkbookEditablePermission,
@@ -73,7 +72,6 @@ export class SheetPermissionCheckUIController extends Disposable {
         @ICommandService private readonly _commandService: ICommandService,
         @IPermissionService private readonly _permissionService: IPermissionService,
         @IDialogService private readonly _dialogService: IDialogService,
-        @Inject(RangeProtectionRuleModel) private _rangeProtectionRuleModel: RangeProtectionRuleModel,
         @Inject(LocaleService) private readonly _localeService: LocaleService,
         @IContextService private readonly _contextService: IContextService,
 

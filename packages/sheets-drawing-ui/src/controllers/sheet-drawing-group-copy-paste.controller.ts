@@ -27,7 +27,6 @@ import {
     toDisposable,
 } from '@univerjs/core';
 import { IDrawingManagerService } from '@univerjs/drawing';
-import { IRenderManagerService } from '@univerjs/engine-render';
 import {
     attachRangeWithCoord,
     discreteRangeToRange,
@@ -92,7 +91,6 @@ export class SheetsDrawingGroupCopyPasteController extends Disposable {
 
     constructor(
         @ISheetClipboardService private readonly _sheetClipboardService: ISheetClipboardService,
-        @IRenderManagerService private readonly _renderManagerService: IRenderManagerService,
         @Inject(SheetSkeletonService) private readonly _sheetSkeletonService: SheetSkeletonService,
         @ISheetDrawingService private readonly _sheetDrawingService: ISheetDrawingService,
         @IDrawingManagerService private readonly _drawingManagerService: IDrawingManagerService,

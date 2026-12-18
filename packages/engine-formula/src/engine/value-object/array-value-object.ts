@@ -94,6 +94,73 @@ export const rangeCacheIdentity = Symbol('rangeCacheIdentity');
 export const worksheetComparisonIndex = Symbol('worksheetComparisonIndex');
 export const createOwnedArray = Symbol('createOwnedArray');
 
+// Only the first unfinished precedent matters. The cycle resolver retries the
+// formula after resolving it, and the next selected cell can then be different.
+export function deferCycleValue(
+    cache: FormulaCalculationCache,
+    values: Nullable<BaseValueObject>[][],
+    row: number,
+    column: number,
+    read: () => void
+) {
+    let value = values[row][column];
+    Object.defineProperty(values[row], column, {
+        enumerable: true,
+        configurable: true,
+        get: () => {
+            if (cache.deferCycleRead) {
+                cache.deferCycleRead(row, column, read);
+            } else {
+                read();
+            }
+            return value;
+        },
+        set: (next: Nullable<BaseValueObject>) => {
+            value = next;
+        },
+    });
+}
+
+export function coversArrayPosition(array: ArrayValueObject, row: number, column: number) {
+    return (array.getRowCount() === 1 || row < array.getRowCount()) &&
+        (array.getColumnCount() === 1 || column < array.getColumnCount());
+}
+
+export function broadcastValue(array: ArrayValueObject, row: number, column: number) {
+    return array.getValueOrDefault(array.getRowCount() === 1 ? 0 : row, array.getColumnCount() === 1 ? 0 : column);
+}
+
+// Keep pending reads attached to each output position through element-wise
+// transforms. An outer INDEX or TAKE can discard part of the transformed array.
+export function mapCycleValues<T extends Nullable<BaseValueObject>>(
+    cache: FormulaCalculationCache,
+    rows: number,
+    columns: number,
+    calculate: (row: number, column: number) => T
+) {
+    const result: T[][] = [];
+    const previous = cache.deferCycleRead;
+    let pending: (() => void) | undefined;
+    cache.deferCycleRead = (_row, _column, read) => {
+        pending ??= read;
+    };
+    try {
+        for (let r = 0; r < rows; r++) {
+            result[r] = [];
+            for (let c = 0; c < columns; c++) {
+                result[r][c] = calculate(r, c);
+                if (pending) {
+                    deferCycleValue(cache, result, r, c, pending);
+                    pending = undefined;
+                }
+            }
+        }
+        return result;
+    } finally {
+        cache.deferCycleRead = previous;
+    }
+}
+
 export function compareFormulaValues(left: BaseValueObject, right: BaseValueObject, operator: compareToken): BaseValueObject {
     if (left instanceof ArrayValueObject && left.compare === ArrayValueObject.prototype.compare) {
         return left[compareFormulaArray](right, operator);
@@ -891,7 +958,10 @@ export class ArrayValueObject extends BaseValueObject {
     }
 
     transpose() {
-        const transposeArray = this._transposeArray(this._values);
+        const cache = this._calculationCache;
+        const transposeArray = cache?.probingInheritedOffset
+            ? mapCycleValues(cache, this._columnCount, this._rowCount, (r, c) => this.get(c, r))
+            : this._transposeArray(this._values);
 
         const rowCount = this._rowCount;
         const columnCount = this._columnCount;
@@ -1274,7 +1344,19 @@ export class ArrayValueObject extends BaseValueObject {
     override withDateSystem(dateSystem: DateSystem, readRegion?: () => string): this {
         super.withDateSystem(dateSystem);
         // Child values read their own date system during parsing and formatting.
-        this._values.forEach((row) => row.forEach((valueObject) => valueObject?.withDateSystem(dateSystem, readRegion)));
+        const cache = this._calculationCache;
+        const previous = cache?.deferCycleRead;
+        if (cache?.probingInheritedOffset) {
+            // Propagating date metadata does not consume a cell's value.
+            cache.deferCycleRead = () => undefined;
+        }
+        try {
+            this._values.forEach((row) => row.forEach((valueObject) => valueObject?.withDateSystem(dateSystem, readRegion)));
+        } finally {
+            if (cache?.probingInheritedOffset) {
+                cache.deferCycleRead = previous;
+            }
+        }
         this._defaultValue?.withDateSystem(dateSystem, readRegion);
         return this;
     }
@@ -1352,6 +1434,18 @@ export class ArrayValueObject extends BaseValueObject {
     }
 
     override mapValue(callbackFn: callbackMapFnType): ArrayValueObject {
+        const cache = this._calculationCache;
+        if (cache?.probingInheritedOffset) {
+            const result = mapCycleValues(cache, this._rowCount, this._columnCount, (r, c) => {
+                const value = this.getValueOrDefault(r, c);
+                if (value) {
+                    return callbackFn(value, r, c);
+                }
+                return this._values[r] ? NullValueObject.create() : ErrorValueObject.create(ErrorType.VALUE);
+            });
+            return this._createNewArray(result, this._rowCount, this._columnCount);
+        }
+
         const rowCount = this._rowCount;
         const columnCount = this._columnCount;
 
@@ -1788,6 +1882,41 @@ export class ArrayValueObject extends BaseValueObject {
         return transposedArray;
     }
 
+    private _mapCycleOperator(
+        cache: FormulaCalculationCache,
+        value: BaseValueObject,
+        operation: BatchOperatorType,
+        operator?: compareToken,
+        isCaseSensitive?: boolean,
+        literalText?: boolean
+    ) {
+        const right = value.isArray() ? value as ArrayValueObject : undefined;
+        const rows = Math.max(this._rowCount, right?._rowCount ?? 1);
+        const columns = Math.max(this._columnCount, right?._columnCount ?? 1);
+        const result = mapCycleValues(cache, rows, columns, (r, c) => {
+            // Out-of-bounds cells are padding. They do not depend on either operand.
+            if (!coversArrayPosition(this, r, c) || (right && !coversArrayPosition(right, r, c))) {
+                return ErrorValueObject.create(ErrorType.NA);
+            }
+            return evaluateScalarOperator(
+                broadcastValue(this, r, c),
+                right ? broadcastValue(right, r, c) : value,
+                operation,
+                operator,
+                isCaseSensitive,
+                literalText
+            );
+        });
+        const array = this._createNewArray(result, rows, columns).withCalculationCache(cache);
+        if (operation === BatchOperatorType.COMPARE) {
+            array.setDefaultValue(BooleanValueObject.create(false));
+        } else if (operation === BatchOperatorType.PLUS && right && (right._rowCount !== 1 ||
+            (right._columnCount !== 1 && right._columnCount !== this._columnCount))) {
+            array.setLegacyImplicitForAggregate(true);
+        }
+        return array;
+    }
+
     private _batchOperator(
         valueObject: BaseValueObject,
         batchOperatorType: BatchOperatorType,
@@ -1795,6 +1924,12 @@ export class ArrayValueObject extends BaseValueObject {
         isCaseSensitive?: boolean,
         literalText?: boolean
     ): ArrayValueObject {
+        const right = valueObject.isArray() ? valueObject as ArrayValueObject : undefined;
+        const cache = this._calculationCache ?? right?._calculationCache;
+        if (cache?.probingInheritedOffset) {
+            return this._mapCycleOperator(cache, valueObject, batchOperatorType, operator, isCaseSensitive, literalText);
+        }
+
         const valueList: BaseValueObject[] = [];
 
         let rowCount = this._rowCount;

@@ -39,7 +39,12 @@ import { ERROR_TYPE_SET, ErrorType } from '../../basics/error-type';
 import { ObjectClassType } from '../../basics/object-class-type';
 import { getCellValue } from '../utils/cell';
 import { getRuntimeFeatureCell } from '../utils/get-runtime-feature-cell';
-import { ArrayValueObject, createOwnedArray, ValueObjectFactory } from '../value-object/array-value-object';
+import {
+    ArrayValueObject,
+    createOwnedArray,
+    deferCycleValue,
+    ValueObjectFactory,
+} from '../value-object/array-value-object';
 import { ErrorValueObject } from '../value-object/base-value-object';
 import {
     createBooleanValueObjectByRawValue,
@@ -775,18 +780,7 @@ export class BaseReferenceObject extends ObjectClassType {
                 cache.deferCycleRead = previous;
             }
             for (const { row, column, read } of pending) {
-                let value = arrayValueList[row][column];
-                Object.defineProperty(arrayValueList[row], column, {
-                    enumerable: true,
-                    configurable: true,
-                    get: () => {
-                        read();
-                        return value;
-                    },
-                    set: (next: BaseValueObject) => {
-                        value = next;
-                    },
-                });
+                deferCycleValue(cache, arrayValueList, row, column, read);
             }
         } else {
             this.iterator(collect);

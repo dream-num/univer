@@ -31,7 +31,7 @@ import {
     getMovedFormats,
     getPendingMoveEdits,
     hasDirectMoveText,
-    isMoveTextDeletion,
+    isPlainTextDeletion,
     pairMove,
     projectMovedFragments,
 } from './text-x/move-revision';
@@ -418,7 +418,7 @@ function projectOriginalText(body: IDocumentBody, ids: string[], start: number, 
 export function getRestoredDeletionFragment(body: IDocumentBody, id: string, deletion: IDocumentDeleteRevision, original = false) {
     const { fragment, at: { offset } } = deletion;
     if (offset < 1 || !isFinalParagraphMark(body, offset - 1) ||
-        !(original ? hasDirectMoveText(deletion) : isMoveTextDeletion(deletion))) {
+        !(original ? hasDirectMoveText(deletion) : isPlainTextDeletion(deletion))) {
         return fragment;
     }
     return {
@@ -544,12 +544,20 @@ function findTrackedChangeBoundaries(body: IDocumentBody, start: number, end: nu
     if (!body.revisions) return [];
     const matches: IReviewBoundary[] = [];
     const dependencies = new Map<string, IReviewBoundary>();
+    // A fully hidden move can still have a live start before the deletion.
+    // Both locations describe one endpoint. Keep the first one in the query.
+    function includeAnchor(boundary: IReviewBoundary) {
+        const previous = dependencies.get(boundary.id);
+        if (!previous || compareBoundaries(boundary, previous) < 0) {
+            dependencies.set(boundary.id, boundary);
+        }
+    }
     for (const [id, revision] of Object.entries(body.revisions)) {
         if ('spans' in revision) {
             const span = revision.spans.find((part) => start < part.end && (part.start < end || (start === end && start === part.start)));
             if (!span && !revision.spans.length && revision.kind === 'insert' && revision.moveStart !== undefined &&
                 containsAnchor(revision.moveStart, start, end, body.dataStream.length)) {
-                matches.push({ offset: revision.moveStart, edge: 'start', id, revision });
+                includeAnchor({ offset: revision.moveStart, edge: 'start', id, revision });
             }
             if (span) matches.push({ offset: Math.max(start, span.start), edge: 'start', id, revision });
         } else if (containsAnchor(revision.at.offset, start, end, body.dataStream.length)) {
@@ -564,10 +572,7 @@ function findTrackedChangeBoundaries(body: IDocumentBody, start: number, end: nu
                 if (owner.moveId && !owner.moveRange) {
                     boundary.coveredOrder = (revision.order ?? revision.source?.order ?? 0) + part.start;
                 }
-                const previous = dependencies.get(id);
-                if (!previous || compareBoundaries(boundary, previous) < 0) {
-                    dependencies.set(id, boundary);
-                }
+                includeAnchor(boundary);
             }
         }
     }
@@ -653,6 +658,13 @@ export function getDocumentReviewDecisionDependencies(body: IDocumentBody): Read
             }
         }
         if (!('at' in change)) continue;
+        // A move decision releases the prefix without changing the peer's
+        // authorship. Batch review must project this change on both replicas.
+        for (const span of change.movePrefixes ?? []) {
+            if (!body.revisions?.[span.revisionId]?.moveId) continue;
+            link(id, span.revisionId);
+            link(span.revisionId, id);
+        }
         for (const span of change.sourceFormats ?? []) {
             if (body.revisions?.[span.revisionId]?.kind !== 'format') continue;
             link(id, span.revisionId);

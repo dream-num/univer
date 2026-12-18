@@ -160,6 +160,10 @@ function pendingParagraphs(body: IDocumentBody, ordered: string[]) {
 }
 
 function releaseMoveSources(record: IDocumentDeleteRevision, members: Set<string>) {
+    if (record.movePrefixes) {
+        record.movePrefixes = record.movePrefixes.filter((part) => !members.has(part.revisionId));
+        if (!record.movePrefixes.length) delete record.movePrefixes;
+    }
     const peers = record.sourceSpans?.filter((span) => !members.has(span.revisionId));
     if (peers?.length) {
         record.sourceSpans = peers;
@@ -321,9 +325,12 @@ export function buildScopedMoveDecision(
     const hidden = new Set<string>();
     if (trailing) {
         for (const [id, record] of Object.entries(revisions)) {
-            if ('at' in record && !targetChildren.has(id) &&
-                record.at.offset >= paragraphStart && record.at.offset <= target.start) {
-                for (const span of record.sourceSpans ?? []) hidden.add(span.revisionId);
+            if (!('at' in record) || record.at.offset < paragraphStart || record.at.offset > target.start) continue;
+            const inside = pending?.interior.get(id);
+            for (const span of record.sourceSpans ?? []) {
+                if (!targetChildren.has(id) || (inside && span.start < inside.start)) {
+                    hidden.add(span.revisionId);
+                }
             }
         }
     }

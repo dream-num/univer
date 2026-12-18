@@ -193,6 +193,7 @@ export function getDocumentRevisionContent(body: IDocumentBody, revision: IDocum
         return serializeRevisionContent([revision.kind, revision.author, content, dependencies]);
     }
     const content = [revision.kind, revision.author, revision.fragment, revision.sourceSpans];
+    if (revision.movePrefixes?.length) content.push(revision.movePrefixes);
     return serializeRevisionContent(revision.commentReferenceId ? [...content, revision.commentReferenceId, revision.source?.id] : content);
 }
 
@@ -1295,7 +1296,7 @@ export function buildFragmentDeleteEdit(document: DocumentDataModel, segmentId: 
                 piece.author = author;
                 piece.date = date;
             }
-            for (const key of ['sourceSpans', 'sourceFormats'] as const) {
+            for (const key of ['sourceSpans', 'sourceFormats', 'movePrefixes'] as const) {
                 if (!revision[key]) continue;
                 const spans = revision[key].filter((s) => s.start < to && from < s.end).map((s) => ({
                     ...s,

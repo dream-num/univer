@@ -418,9 +418,13 @@ function isFullyHeld(item: IDocumentDeleteRevision): boolean {
     return owned === item.fragment.dataStream.length;
 }
 
-export function isMoveTextDeletion(item: IDocumentRevision): item is IDocumentDeleteRevision {
-    return item.kind === 'delete' && !item.moveId && !item.source && !item.commentReferenceId &&
+export function isPlainTextDeletion(item: IDocumentRevision): item is IDocumentDeleteRevision {
+    return item.kind === 'delete' && !item.moveId && !item.commentReferenceId &&
         !item.previousFieldCache && isPlainMoveText(item.fragment);
+}
+
+function isMoveTextDeletion(item: IDocumentRevision): item is IDocumentDeleteRevision {
+    return isPlainTextDeletion(item) && (!item.source || !!item.movePrefixes?.length);
 }
 
 function isPeerInsertion(owner: IDocumentRevision): boolean {
@@ -611,6 +615,12 @@ function getMoveDeletionSpan(
     }
     const afterStart = start < offset || (edge?.start === offset && edge.firstOrder < order);
     const beforeEnd = throughMark || offset < end || (edge?.end === offset && order < edge.lastOrder);
+    for (const part of item.movePrefixes ?? []) {
+        if (part.revisionId === id) {
+            first = Math.min(first ?? part.start, part.start);
+            last = Math.max(last ?? part.end, part.end);
+        }
+    }
     const left = afterStart ? 0 : first;
     const right = beforeEnd ? item.fragment.dataStream.length : last;
     if (left === undefined || right === undefined || left >= right) {

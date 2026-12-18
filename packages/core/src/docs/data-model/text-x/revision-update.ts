@@ -315,7 +315,7 @@ function validateUpdate({ revisionId, revision }: IDocumentRevisionUpdate, lengt
     } else if (revision.kind === 'delete' || revision.kind === 'deleteParagraphMark') {
         if (!revision.at || !Number.isSafeInteger(revision.at.offset) || revision.at.offset < 0 || revision.at.offset > length ||
             !['left', 'right'].includes(revision.at.bias) || typeof revision.fragment?.dataStream !== 'string' || revision.fragment.revisions ||
-            [revision.sourceSpans, revision.sourceFormats].some((spans) => spans && (!Array.isArray(spans) || spans.some((span) =>
+            [revision.sourceSpans, revision.sourceFormats, revision.movePrefixes].some((spans) => spans && (!Array.isArray(spans) || spans.some((span) =>
                 !validSpan(span, revision.fragment.dataStream.length) || !span.revisionId)))) {
             throw new Error('Invalid deletion revision anchor or fragment.');
         }

@@ -38,6 +38,7 @@ import { AsyncCustomFunction, CustomFunction } from '../../functions/custom-func
 import { Today } from '../../functions/date/today';
 import { Na } from '../../functions/information/na';
 import { If } from '../../functions/logical/if';
+import { Iferror } from '../../functions/logical/iferror';
 import { Ifna } from '../../functions/logical/ifna';
 import { Choose } from '../../functions/lookup/choose';
 import { Column } from '../../functions/lookup/column';
@@ -50,6 +51,7 @@ import { Take } from '../../functions/lookup/take';
 import { Vlookup } from '../../functions/lookup/vlookup';
 import { Xlookup } from '../../functions/lookup/xlookup';
 import { Xmatch } from '../../functions/lookup/xmatch';
+import { Abs } from '../../functions/math/abs';
 import { FUNCTION_NAMES_MATH } from '../../functions/math/function-names';
 import { Subtotal } from '../../functions/math/subtotal';
 import { Sum } from '../../functions/math/sum';
@@ -961,6 +963,8 @@ function createOffsetCycleTestBed(f: string, dependentFormula = '=C4*2') {
     const calculator = get(ICalculateFormulaService);
     const injector = univer.__getInjector();
     get(IFunctionService).registerExecutors(
+        injector.createInstance(Abs, 'ABS'),
+        injector.createInstance(Iferror, 'IFERROR'),
         injector.createInstance(Today, 'TODAY'),
         injector.createInstance(Ifna, 'IFNA'),
         injector.createInstance(Drop, 'DROP'),
@@ -1013,12 +1017,17 @@ describe.each([true, false])('OFFSET cycle detection with forceCalculate=%s', (f
         { f: '=INDEX(OFFSET(B2:B4,0,0,,1),D1,1)' },
         { f: '=INDEX(B2:B3,MATCH(IF(D1=1,B2,IF(D1=2,B3,999)),OFFSET(B2:B4,0,0),0),1)' },
         { f: '=CHOOSE(D1,B2,B3,SUM(OFFSET(B2:B4,0,0)))' },
+        { f: '=IFERROR(CHOOSE(D1-1,B3,SUM(OFFSET(B2:B4,0,0))),B2)' },
+        { f: '=IFERROR(CHOOSE(IF(D1=1,3,D1-1),B3,SUM(OFFSET(B2:B4,0,0))),B2)' },
+        { f: '=IFERROR(CHOOSE(IF(D1=1,"bad",D1-1),B3,SUM(OFFSET(B2:B4,0,0))),B2)' },
+        { f: '=IFNA(CHOOSE(IF(D1=1,NA(),D1-1),B3,SUM(OFFSET(B2:B4,0,0))),B2)' },
         { f: '=IF(D1=1,B2,IF(D1=2,B3,SUM(OFFSET(B2:B4,0,0))))' },
         { f: '=INDEX(B2:B3,XMATCH(IF(D1=1,B2,IF(D1=2,B3,999)),OFFSET(B2:B4,0,0),0),1)' },
         { f: '=VLOOKUP(IF(D1=1,B2,IF(D1=2,B3,999)),OFFSET(B2:B4,0,0),1,0)' },
         { f: '=XLOOKUP(IF(D1=1,B2,IF(D1=2,B3,999)),OFFSET(B2:B4,0,0),OFFSET(B2:B4,0,0))' },
         { f: '=IFNA(IF(D1=3,NA(),IF(D1=1,B2,B3)),SUM(OFFSET(B2:B4,0,0)))' },
         { f: '=INDEX(TAKE(OFFSET(B2:B4,0,0),D1),D1,1)' },
+        { f: '=IF(D1=3,B4,IF(D1=1,B2,B3))+ROW(OFFSET(B2:B4,0,0))-2' },
         { f: '=IF(D1=3,B4,INDEX(DROP(OFFSET(B2:B4,0,0),-1),D1,1))' },
         { f: '=INDEX(OFFSET(B2:B4,0,0),D1,1)', dependent: '=C4*2+TODAY()*0' },
         { f: '=INDEX(OFFSET(B2:B4,0,0),D1,1)', dependent: '=C4*2+OFFSET(B2,0,0)*0' },
@@ -1082,6 +1091,9 @@ describe.each([true, false])('OFFSET cycle detection with forceCalculate=%s', (f
 
     it.each([
         { f: '=ROW(OFFSET(B2:B4,0,0))+0', endRow: 5, endColumn: 2 },
+        { f: '=ROW(OFFSET(B2:B4,0,0))+D1-1', endRow: 5, endColumn: 2 },
+        { f: '=IFERROR(ROW(OFFSET(B2:B4,0,0)),B2)', endRow: 5, endColumn: 2 },
+        { f: '=ABS(COLUMN(OFFSET(B4:D4,0,0)))', endRow: 3, endColumn: 4 },
         { f: '=ROW(OFFSET(B2:B4,0,0))', endRow: 5, endColumn: 2 },
         { f: '=COLUMN(OFFSET(B4:D4,0,0))', endRow: 3, endColumn: 4 },
     ])('keeps the spill and dependent values for %s', async ({ f, endRow, endColumn }) => {

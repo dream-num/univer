@@ -100,9 +100,10 @@ export class UniverDocsPlugin extends Plugin {
         this._initializeDependencies();
         this._initializeCommands();
         this._initializeWordResources();
-        // DocCreated handlers can write synchronously before onReady.
-        this._injector.get(DocPermissionController);
+        // DocCreated can write before onReady. Check permission on the prepared mutation,
+        // including resources released by a withdrawal, just as the server does.
         this._injector.get(DocRichTextEditController);
+        this._injector.get(DocPermissionController);
     }
 
     private _initializeWordResources(): void {

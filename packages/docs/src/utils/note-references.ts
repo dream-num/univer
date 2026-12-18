@@ -18,7 +18,7 @@ import type { IDocumentBody, IDocumentData } from '@univerjs/core';
 import { CustomRangeType } from '@univerjs/core';
 
 export function forEachNoteReference(
-    snapshot: IDocumentData,
+    snapshot: Pick<IDocumentData, 'notes'>,
     body: IDocumentBody,
     visit: (id: string, start: number, end: number) => void
 ): void {
@@ -35,22 +35,24 @@ export function forEachNoteReference(
     }
 }
 
+// An unresolved deletion still owns its note references until it is accepted.
+export function collectStoryNoteIds(snapshot: Pick<IDocumentData, 'notes'>, body: IDocumentBody, ids: Set<string>): void {
+    const add = (id: string) => ids.add(id);
+    forEachNoteReference(snapshot, body, add);
+    for (const revision of Object.values(body.revisions ?? {})) {
+        if ('fragment' in revision) forEachNoteReference(snapshot, revision.fragment, add);
+    }
+}
+
 /** Include saved deletion fragments because rejecting them restores the reference. */
 export function collectReferencedNotes(
     snapshot: IDocumentData,
     edited?: { before: IDocumentBody; after: IDocumentBody; removed: ReadonlySet<IDocumentBody> }
 ): Set<string> {
     const ids = new Set<string>();
-    function collect(part: IDocumentBody): void {
-        forEachNoteReference(snapshot, part, (id) => ids.add(id));
-    }
     function visit(body?: IDocumentBody): void {
         if (!body || edited?.removed.has(body)) return;
-        const current = edited?.before === body ? edited.after : body;
-        collect(current);
-        for (const revision of Object.values(current.revisions ?? {})) {
-            if ('fragment' in revision) collect(revision.fragment);
-        }
+        collectStoryNoteIds(snapshot, edited?.before === body ? edited.after : body, ids);
     }
     for (const story of [...Object.values(snapshot.headers ?? {}), ...Object.values(snapshot.footers ?? {})]) visit(story.body);
     for (const owner of [snapshot, ...Object.values(snapshot.notes ?? {})]) {

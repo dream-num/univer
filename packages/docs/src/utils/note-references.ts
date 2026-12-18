@@ -17,6 +17,24 @@
 import type { IDocumentBody, IDocumentData } from '@univerjs/core';
 import { CustomRangeType } from '@univerjs/core';
 
+export function forEachNoteReference(
+    snapshot: IDocumentData,
+    body: IDocumentBody,
+    visit: (id: string, start: number, end: number) => void
+): void {
+    for (const range of body.customRanges ?? []) {
+        if (range.rangeType === CustomRangeType.FOOTNOTE || range.rangeType === CustomRangeType.ENDNOTE) {
+            const id = range.properties?.noteId;
+            if (typeof id === 'string') visit(id, range.startIndex, range.endIndex + 1);
+        }
+    }
+    for (const { noteType, noteId, startIndex } of body.customBlocks ?? []) {
+        if (noteType && noteId) {
+            visit(snapshot.notes?.[noteId] ? noteId : `${noteType}-${noteId}`, startIndex, startIndex + 1);
+        }
+    }
+}
+
 /** Include saved deletion fragments because rejecting them restores the reference. */
 export function collectReferencedNotes(
     snapshot: IDocumentData,
@@ -24,15 +42,7 @@ export function collectReferencedNotes(
 ): Set<string> {
     const ids = new Set<string>();
     function collect(part: IDocumentBody): void {
-        for (const range of part.customRanges ?? []) {
-            if (range.rangeType === CustomRangeType.FOOTNOTE || range.rangeType === CustomRangeType.ENDNOTE) {
-                const id = range.properties?.noteId;
-                if (typeof id === 'string') ids.add(id);
-            }
-        }
-        for (const { noteType, noteId } of part.customBlocks ?? []) {
-            if (noteType && noteId) ids.add(snapshot.notes?.[noteId] ? noteId : `${noteType}-${noteId}`);
-        }
+        forEachNoteReference(snapshot, part, (id) => ids.add(id));
     }
     function visit(body?: IDocumentBody): void {
         if (!body || edited?.removed.has(body)) return;

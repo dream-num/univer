@@ -24,6 +24,7 @@ import {
     DocumentFlavor,
     DrawingTypeEnum,
     ICommandService,
+    IPermissionService,
     IResourceManagerService,
     IUndoRedoService,
     ObjectRelativeFromH,
@@ -42,6 +43,11 @@ import { DeleteTextCommand, InsertTextCommand } from '../../commands/commands/co
 import { RichTextEditingMutation } from '../../commands/mutations/core-editing.mutation';
 import { DocReviewService, getDocumentRevisionContent } from '../../services/doc-review.service';
 import { DocSelectionManagerService } from '../../services/doc-selection-manager.service';
+import {
+    getDocumentEntityPermissionObjectId,
+    getDocumentSectionPermissionObjectId,
+    setDocumentPermissionValue,
+} from '../../services/permission/document-permission';
 import { createDocumentData, createDrawingData, createSimpleDocument, createTestBed } from './create-test-bed';
 
 it.each([false, true])('prepares synchronous DocCreated writes on the first and next documents (pending %s)', (pending) => {
@@ -1276,6 +1282,7 @@ describe('FDocument review and resource lifecycle', () => {
 
     it('navigates to the deletion anchor of a reviewed text box until restored', async () => {
         const data = createDocumentData('deleted-box', {
+            paragraphs: [{ startIndex: 7, paragraphId: 'p1' }],
             dataStream: 'Alpha\bB\r\n',
             customBlocks: [{ startIndex: 5, blockId: 'box', blockType: BlockType.DRAWING }],
         });
@@ -1299,6 +1306,10 @@ describe('FDocument review and resource lifecycle', () => {
         expect(document.deleteRange({ startOffset: 5, endOffset: 6 })).toBe(true);
         const ids = review.getVisibleChangeIds(bed.doc);
         expect(ids).toContain('child');
+        const host = document.getParagraph('p1')!.getPermission();
+        await host.setEditable(false);
+        expect(document.getTrackedChangeById('child')!.reject()).toBe(false);
+        await host.setEditable(true);
         expect(review.getNavigationRange(bed.doc, 'child')).toEqual({ ...live, endOffset: 5, collapsed: true });
         expect(document.getTrackedChangeById(ids.find((id) => id !== 'child')!)!.reject()).toBe(true);
         expect(review.getNavigationRange(bed.doc, 'child')).toEqual(live);
@@ -1632,6 +1643,145 @@ describe('FDocument review and resource lifecycle', () => {
         expect(doc.save().review?.replies?.[reply].revisionId).toBe(cards[0].groupRevisionIds![1]);
         expect(doc.undo()).toBe(true);
         expect(doc.getTrackedChanges()[0]).toMatchObject({ fragment: { dataStream: '日期待定' } });
+    });
+
+    it.each(['direct', 'group', 'nested', 'cycle'] as const)('inherits host protection for %s text boxes', async (host) => {
+        const data = createDocumentData('box-host', {
+            dataStream: 'A\b\r\n',
+            paragraphs: [{ startIndex: 2, paragraphId: 'p1' }],
+            customBlocks: [{ startIndex: 1, blockId: host === 'direct' ? 'child' : 'outer' }],
+        });
+        data.drawings = {
+            child: {
+                ...createDrawingData(data.id, 'child'),
+                groupId: host === 'group' || host === 'cycle' ? 'outer' : undefined,
+                textBox: { body: {
+                    dataStream: 'XYZ\r\n',
+                    revisions: { r: { kind: 'insert', author: { name: 'A' }, spans: [{ start: 1, end: 2 }] } },
+                } },
+            },
+        };
+        if (host !== 'direct') {
+            data.drawings.outer = {
+                ...createDrawingData(data.id, 'outer'),
+                drawingType: host === 'nested' ? DrawingTypeEnum.DRAWING_SHAPE : DrawingTypeEnum.DRAWING_GROUP,
+                groupId: host === 'cycle' ? 'child' : undefined,
+                textBox: host === 'nested'
+                    ? { body: {
+                        dataStream: '\b\r\n',
+                        paragraphs: [{ startIndex: 1, paragraphId: 'parent' }],
+                        customBlocks: [{ startIndex: 0, blockId: 'child' }],
+                    } }
+                    : undefined,
+            };
+        }
+        const bed = createTestBed(data);
+        univer = bed.univer;
+        const doc = bed.univerAPI.getActiveDocument()!;
+        await doc.getPermission().setPoint(UnitAction.ReviewChanges, true);
+        const permission = doc.getParagraph('p1')!.getPermission();
+        const segment = 'textBox/child';
+        if (host === 'nested') {
+            const parent = doc.getParagraph('parent', 'textBox/outer')!.getPermission();
+            await parent.setEditable(false);
+            expect(doc.getAllTrackedChanges()[0].accept()).toBe(false);
+            await parent.setEditable(true);
+        }
+        await permission.setEditable(false);
+        expect(doc.getAllTrackedChanges()[0].reject()).toBe(false);
+        expect(doc.getBody(segment).dataStream).toBe('XYZ\r\n');
+        await permission.setEditable(true);
+        expect(doc.getAllTrackedChanges()[0].reject()).toBe(true);
+        await permission.setEditable(false);
+        expect(doc.insertText(1, '!', segment, 'direct')).toBe(false);
+        expect(doc.getBody(segment).dataStream).toBe('XZ\r\n');
+        await permission.setEditable(true);
+        expect(doc.insertText(1, '!', segment, 'direct')).toBe(true);
+        expect(doc.getBody(segment).dataStream).toBe('X!Z\r\n');
+    });
+
+    it('requires every enclosing object when a group is anchored inside a text box in a table', async () => {
+        const data = createDocumentData('group-in-table', {
+            dataStream: 'A\b\r\n',
+            paragraphs: [{ startIndex: 2, paragraphId: 'p1' }],
+            sectionBreaks: [{ startIndex: 3, sectionId: 'sec' }],
+            tables: [{ startIndex: 0, endIndex: 2, tableId: 't' }],
+            customBlocks: [{ startIndex: 1, blockId: 'outer' }],
+        });
+        data.drawings = {
+            outer: {
+                ...createDrawingData(data.id, 'outer'),
+                textBox: { body: { dataStream: '\b\r\n', customBlocks: [{ startIndex: 0, blockId: 'group' }] } },
+            },
+            group: { ...createDrawingData(data.id, 'group'), drawingType: DrawingTypeEnum.DRAWING_GROUP },
+            child: {
+                ...createDrawingData(data.id, 'child'),
+                groupId: 'group',
+                textBox: { body: {
+                    dataStream: 'XYZ\r\n',
+                    revisions: { r: { kind: 'insert', author: { name: 'A' }, spans: [{ start: 1, end: 2 }] } },
+                } },
+            },
+        };
+        const bed = createTestBed(data);
+        univer = bed.univer;
+        const doc = bed.univerAPI.getActiveDocument()!;
+        const permissions = bed.get(IPermissionService);
+        await doc.getPermission().setPoint(UnitAction.ReviewChanges, true);
+        for (const id of [
+            getDocumentEntityPermissionObjectId('textBox/outer', 'drawing', 'group'),
+            getDocumentEntityPermissionObjectId('', 'drawing', 'outer'),
+            getDocumentEntityPermissionObjectId('', 'table', 't'),
+            getDocumentSectionPermissionObjectId('', 'sec'),
+        ]) {
+            setDocumentPermissionValue(permissions, data.id, id, UnitAction.Edit, false);
+            expect(doc.getAllTrackedChanges()[0].accept(), id).toBe(false);
+            setDocumentPermissionValue(permissions, data.id, id, UnitAction.Edit, true);
+        }
+        expect(doc.getAllTrackedChanges()[0].accept()).toBe(true);
+    });
+
+    it.each([
+        ['footnote', 'block'],
+        ['endnote', 'prefixed'],
+        ['footnote', 'mixed'],
+        ['endnote', 'ranges'],
+    ] as const)('checks %s note reference protection for %s on decision and replay', async (type, source) => {
+        const noteId = source === 'prefixed' ? 'endnote-n' : 'n';
+        const rangeType = type === 'footnote' ? CustomRangeType.FOOTNOTE : CustomRangeType.ENDNOTE;
+        const range = { rangeType, properties: { noteId } };
+        const data = createDocumentData('note-host', {
+            dataStream: 'A\uFFFC\rB\uFFFC\r\n',
+            paragraphs: [{ startIndex: 2, paragraphId: 'p1' }, { startIndex: 5, paragraphId: 'p2' }],
+            customBlocks: source === 'ranges' ? [] : [{ startIndex: 1, blockId: 'marker', noteType: type, noteId: 'n' }],
+            customRanges: source === 'ranges' || source === 'mixed'
+                ? [{ ...range, startIndex: 4, endIndex: 4, rangeId: 'second' }]
+                : [],
+        });
+        if (source === 'ranges') {
+            data.body!.customRanges!.unshift({ ...range, startIndex: 1, endIndex: 1, rangeId: 'first' });
+        }
+        data.notes = { [noteId]: { type, noteId, body: {
+            dataStream: 'XYZ\r\n',
+            revisions: { r: { kind: 'insert', author: { name: 'A' }, spans: [{ start: 1, end: 2 }] } },
+        } } };
+        const bed = createTestBed(data);
+        univer = bed.univer;
+        const doc = bed.univerAPI.getActiveDocument()!;
+        await doc.getPermission().setPoint(UnitAction.ReviewChanges, true);
+        const permission = doc.getParagraph('p1')!.getPermission();
+        await permission.setEditable(false);
+        expect(doc.getAllTrackedChanges()[0].reject()).toBe(false);
+        expect(doc.getAllTrackedChanges()[0].accept()).toBe(false);
+        expect(doc.getBody(noteId).dataStream).toBe('XYZ\r\n');
+        await permission.setEditable(true);
+        expect(doc.getAllTrackedChanges()[0].reject()).toBe(true);
+        await permission.setEditable(false);
+        doc.undo();
+        expect(doc.getBody(noteId).dataStream).toBe('XZ\r\n');
+        await permission.setEditable(true);
+        expect(doc.undo()).toBe(true);
+        expect(doc.getBody(noteId).dataStream).toBe('XYZ\r\n');
     });
 
     it.each([

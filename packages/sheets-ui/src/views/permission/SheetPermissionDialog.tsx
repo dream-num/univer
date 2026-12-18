@@ -177,10 +177,8 @@ export const SheetPermissionDialog = ({ ActionRowComponent = ActionRow }: ISheet
                 setLoadedRuleId(worksheetPointRuleId);
             }, 100);
         }).catch((error) => {
+            // Keep the form locked: the switches still hold defaults, so confirming would overwrite the saved strategy.
             logService.error(error);
-            if (!cancelled) {
-                setLoadedRuleId(worksheetPointRuleId);
-            }
         });
 
         return () => {
@@ -351,7 +349,6 @@ export const SheetPermissionDialog = ({ ActionRowComponent = ActionRow }: ISheet
             subUnitId: activeSubUnitId,
             permissionId: existingPermissionId,
         };
-        const token = nextRefreshToken(worksheetProtectionPointRuleModel, target.unitId, target.subUnitId);
 
         try {
             await authzIoService.update({
@@ -375,6 +372,9 @@ export const SheetPermissionDialog = ({ ActionRowComponent = ActionRow }: ISheet
             }
             return;
         }
+
+        // Take the token only after the save commits, so a failed save cannot invalidate an earlier committed refresh.
+        const token = nextRefreshToken(worksheetProtectionPointRuleModel, target.unitId, target.subUnitId);
 
         try {
             await refreshPermissionPoints(target, token);

@@ -467,4 +467,110 @@ describe('SheetPermissionDialog', () => {
         expect(bed.permissionService.getPermissionPoint(copyPoint.id)?.value).toBe(true);
         expect(bed.close).toHaveBeenCalledOnce();
     });
+
+    it('keeps the form locked when loading the saved strategies fails', async () => {
+        vi.useFakeTimers();
+        const update = vi.fn<IAuthzIoService['update']>(async () => {});
+        const allowed = vi.fn<IAuthzIoService['allowed']>(async () => [{ action: UnitAction.Copy, allowed: true }]);
+        const list = vi.fn<IAuthzIoService['list']>(async () => {
+            throw new Error('load failed');
+        });
+        const listCollaborators = vi.fn<IAuthzIoService['listCollaborators']>(async () => []);
+
+        const bed = createDialogTestBed({ update, allowed, list, listCollaborators } as unknown as IAuthzIoService);
+        bed.get(WorksheetProtectionPointModel).addRule({
+            unitId: bed.unitId,
+            subUnitId: bed.subUnitId,
+            permissionId: 'point-rule-load-failure',
+        });
+        const copyPoint = new WorksheetCopyPermission(bed.unitId, bed.subUnitId);
+        bed.permissionService.updatePermissionPoint(copyPoint.id, false);
+
+        await bed.render();
+
+        // The switches still show defaults, not the saved strategy, so nothing may be submitted.
+        const confirmButton = findButton(bed.container, 'Confirm');
+        expect(list).toHaveBeenCalledOnce();
+        expect(confirmButton?.disabled).toBe(true);
+        expect(bed.container.querySelector<HTMLInputElement>('input[aria-label="Copy"]')?.disabled).toBe(true);
+
+        await act(async () => {
+            confirmButton!.click();
+            await vi.advanceTimersByTimeAsync(0);
+        });
+
+        expect(update).not.toHaveBeenCalled();
+        expect(bed.close).not.toHaveBeenCalled();
+        expect(bed.permissionService.getPermissionPoint(copyPoint.id)?.value).toBe(false);
+    });
+
+    it('applies the refresh of a committed save when a later save from a reopened dialog fails', async () => {
+        vi.useFakeTimers();
+        const permissionId = 'point-rule-later-save-fails';
+        let storedStrategies: Array<{ action: UnitAction; role: UnitRole }> = [
+            { action: UnitAction.Copy, role: UnitRole.Owner },
+        ];
+        let failUpdate = false;
+        const pendingReads: Array<ReturnType<typeof createDeferred<IActionInfo[]>>> = [];
+
+        const update = vi.fn<IAuthzIoService['update']>(async (config) => {
+            if (failUpdate) {
+                throw new Error('save failed');
+            }
+            if (config.strategies) {
+                storedStrategies = config.strategies;
+            }
+        });
+        const allowed = vi.fn<IAuthzIoService['allowed']>(() => {
+            const deferred = createDeferred<IActionInfo[]>();
+            pendingReads.push(deferred);
+            return deferred.promise;
+        });
+        const list = vi.fn<IAuthzIoService['list']>(async (config) => [{
+            objectID: config.objectIDs[0],
+            unitID: config.unitID,
+            strategies: storedStrategies,
+            actions: [],
+        }] as unknown as Awaited<ReturnType<IAuthzIoService['list']>>);
+        const listCollaborators = vi.fn<IAuthzIoService['listCollaborators']>(async () => []);
+
+        const bed = createDialogTestBed({ update, allowed, list, listCollaborators } as unknown as IAuthzIoService);
+        bed.get(WorksheetProtectionPointModel).addRule({ unitId: bed.unitId, subUnitId: bed.subUnitId, permissionId });
+        const copyPoint = new WorksheetCopyPermission(bed.unitId, bed.subUnitId);
+        bed.permissionService.updatePermissionPoint(copyPoint.id, false);
+
+        // First confirm commits "Copy allowed"; its refresh read stays in flight.
+        await bed.render();
+        await act(async () => {
+            bed.container.querySelector<HTMLInputElement>('input[aria-label="Copy"]')!.click();
+        });
+        await act(async () => {
+            findButton(bed.container, 'Confirm')!.click();
+            await Promise.resolve();
+        });
+        expect(pendingReads).toHaveLength(1);
+        expect(storedStrategies).toEqual([{ action: UnitAction.Copy, role: UnitRole.Editor }]);
+
+        // Reopen and confirm again, but this save is rejected, so the first save stays the committed one.
+        bed.unmount();
+        await bed.render();
+        failUpdate = true;
+        await act(async () => {
+            bed.container.querySelector<HTMLInputElement>('input[aria-label="Copy"]')!.click();
+        });
+        await act(async () => {
+            findButton(bed.container, 'Confirm')!.click();
+            await vi.advanceTimersByTimeAsync(0);
+        });
+        expect(bed.container.querySelector('[role="alert"]')?.textContent).toBe(
+            'Failed to save permissions. Please try again.'
+        );
+        expect(pendingReads).toHaveLength(1);
+
+        await act(async () => {
+            pendingReads[0].resolve([{ action: UnitAction.Copy, allowed: true }]);
+            await Promise.resolve();
+        });
+        expect(bed.permissionService.getPermissionPoint(copyPoint.id)?.value).toBe(true);
+    });
 });

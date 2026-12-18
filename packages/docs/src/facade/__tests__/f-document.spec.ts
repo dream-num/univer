@@ -44,6 +44,55 @@ import { DocReviewService, getDocumentRevisionContent } from '../../services/doc
 import { DocSelectionManagerService } from '../../services/doc-selection-manager.service';
 import { createDocumentData, createDrawingData, createSimpleDocument, createTestBed } from './create-test-bed';
 
+it.each([false, true])('prepares synchronous DocCreated writes on the first and next documents (pending %s)', (pending) => {
+    const data = createDocumentData('first', {
+        dataStream: pending ? 'Body\r\n' : 'A\uFFFCB\r\n',
+        paragraphs: [{ startIndex: pending ? 4 : 3, paragraphId: 'body' }],
+    });
+    if (pending) {
+        data.body!.revisions = { alice: { kind: 'insert', author: { name: 'Alice' }, spans: [{ start: 0, end: 1 }] } };
+    } else {
+        data.body!.customRanges = [{
+            rangeId: 'ref',
+            startIndex: 1,
+            endIndex: 1,
+            wholeEntity: true,
+            rangeType: CustomRangeType.FOOTNOTE,
+            properties: { noteId: 'note' },
+        }];
+        data.notes = { note: { noteId: 'note', type: 'footnote', body: { dataStream: 'Note\r\n' } } };
+    }
+    const handled: string[] = [];
+    const bed = createTestBed(data, {
+        render: false,
+        beforeCreate(api) {
+            api.addEvent(api.Event.DocCreated, ({ unitId }) => {
+                const doc = api.getDocument(unitId)!;
+                const startOffset = pending ? 0 : 1;
+                const remove = () => doc.deleteRange({ startOffset, endOffset: startOffset + 1 });
+                if (pending) {
+                    expect(remove).toThrow('Review the pending insertion');
+                } else {
+                    expect(remove()).toBe(true);
+                }
+                handled.push(unitId);
+            });
+        },
+    });
+    try {
+        bed.univer.createUnit(UniverInstanceType.UNIVER_DOC, { ...structuredClone(data), id: 'next' });
+        expect(handled).toEqual(['first', 'next']);
+        for (const id of ['first', 'next']) {
+            const saved = bed.univerAPI.getDocument(id)!.save();
+            expect(saved.body?.dataStream).toBe(pending ? 'Body\r\n' : 'AB\r\n');
+            if (pending) expect(saved.body?.revisions?.alice).toEqual(data.body!.revisions!.alice);
+            else expect(saved.notes?.note).toBeUndefined();
+        }
+    } finally {
+        bed.univer.dispose();
+    }
+});
+
 describe('FDocument', () => {
     let univer: Univer;
     let document: FDocument;

@@ -596,6 +596,9 @@ function restoreRejectedDeletion(
     const offset = revision.at.offset;
     updates[0].restoreOrder = revision.order ?? revision.source?.order ?? 0;
     const fragment = Tools.deepClone(getRestoredDeletionFragment(body, revisionId, revision));
+    const trailingParagraphId = fragment.dataStream.length > revision.fragment.dataStream.length
+        ? fragment.paragraphs?.[0]?.paragraphId
+        : undefined;
     if (fragment.paragraphs?.length) {
         Reflect.set(fragment, PRESERVE_INSERTED_PARAGRAPH_IDS, true);
         Reflect.set(fragment, RESTORE_INSERTED_PARAGRAPH_IDS, true);
@@ -612,7 +615,11 @@ function restoreRejectedDeletion(
         const origin = body.revisions![id];
         if (!origin || !('spans' in origin)) throw new Error('Missing insertion revision dependency.');
         const moved = move(origin);
-        if ('spans' in moved) updates.push({ revisionId: id, revision: { ...origin, spans: joinSpans([...moved.spans, ...spans]) } });
+        if ('spans' in moved) {
+            const revision = { ...moved, spans: joinSpans([...moved.spans, ...spans]) };
+            if (trailingParagraphId && revision.kind === 'insert') revision.trailingParagraphId = trailingParagraphId;
+            updates.push({ revisionId: id, revision });
+        }
     }
     // Fragments at one anchor have a stable reading order. Restoring an earlier
     // fragment moves later ones past the restored text regardless of cursor bias.
@@ -741,10 +748,14 @@ function retainEditedMoves(
         return;
     }
     const retained = new Set<string>();
-    for (const [id, { owned }] of extended) {
+    for (const [id, { start, owned }] of extended) {
         const target = revisions[id];
-        if (moves.has(id) && target.kind === 'insert' && owned.length) {
-            updates.push({ revisionId: id, revision: { ...target, spans: owned } });
+        if (moves.has(id) && target.kind === 'insert') {
+            // Accepting the first deletion can expose a peer suggestion at the
+            // start. Preserve the boundary without claiming the peer's text.
+            const revision = { ...target, spans: owned };
+            if (!owned.length || start < owned[0].start) revision.moveStart = start;
+            updates.push({ revisionId: id, revision });
             retained.add(id);
         }
     }

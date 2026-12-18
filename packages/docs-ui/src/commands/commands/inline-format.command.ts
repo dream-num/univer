@@ -46,7 +46,7 @@ import {
     UniverInstanceType,
     UpdateDocsAttributeType,
 } from '@univerjs/core';
-import { DocSelectionManagerService, RichTextEditingMutation } from '@univerjs/docs';
+import { DocSelectionManagerService, getRichTextEditCommandId } from '@univerjs/docs';
 import { getTextRunAtPosition } from '../../basics/paragraph';
 import { DocMenuStyleService } from '../../services/doc-menu-style.service';
 import { IEditorService } from '../../services/editor/editor-manager.service';
@@ -396,7 +396,7 @@ export const SetInlineFormatCommand: ICommand<ISetInlineFormatCommandParams> = {
         }
 
         const doMutation: IMutationInfo<IRichTextEditingMutationParams> = {
-            id: RichTextEditingMutation.id,
+            id: getRichTextEditCommandId(commandService, unitId),
             params: {
                 unitId,
                 segmentId,

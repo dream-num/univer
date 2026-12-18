@@ -355,6 +355,9 @@ function getReferencedStoryContent(snapshot: Pick<IDocumentData, 'notes' | 'draw
                 drawing?.layoutType,
                 drawing?.behindDoc,
                 drawing?.wrapText,
+                drawing && Reflect.get(drawing, 'srcRect'),
+                drawing && Reflect.get(drawing, 'prstGeom'),
+                drawing && Reflect.get(drawing, 'adjustValues'),
             ];
         }),
     ];

@@ -100,6 +100,9 @@ export class UniverDocsPlugin extends Plugin {
         this._initializeDependencies();
         this._initializeCommands();
         this._initializeWordResources();
+        // DocCreated handlers can write synchronously before onReady.
+        this._injector.get(DocPermissionController);
+        this._injector.get(DocRichTextEditController);
     }
 
     private _initializeWordResources(): void {
@@ -166,7 +169,5 @@ export class UniverDocsPlugin extends Plugin {
     override onReady(): void {
         this._injector.get(DocStateChangeManagerService);
         this._injector.get(DocCustomRangeController);
-        this._injector.get(DocPermissionController);
-        this._injector.get(DocRichTextEditController);
     }
 }

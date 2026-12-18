@@ -46,7 +46,7 @@ import {
     UniverInstanceType,
     UpdateDocsAttributeType,
 } from '@univerjs/core';
-import { RichTextEditingMutation } from '@univerjs/docs';
+import { getRichTextEditCommandId } from '@univerjs/docs';
 import { getWordBoundaryByIndex } from '../../services/selection/word-boundary';
 
 export interface ITextFormatPainterSnapshot {
@@ -230,7 +230,9 @@ export const ApplyTextFormatPainterCommand: ICommand<IApplyTextFormatPainterComm
             return false;
         }
         const textAction = jsonX.editOp(actions, getRichTextEditPath(model, segmentId));
-        return Boolean(accessor.get(ICommandService).syncExecuteCommand<IRichTextEditingMutationParams>(RichTextEditingMutation.id, {
+        const commands = accessor.get(ICommandService);
+        const id = getRichTextEditCommandId(commands, params.unitId);
+        return Boolean(commands.syncExecuteCommand<IRichTextEditingMutationParams>(id, {
             unitId: params.unitId,
             actions: listAction ? JSONX.compose(listAction, textAction) : textAction,
             textRanges: ranges,

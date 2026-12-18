@@ -99,6 +99,10 @@ export function revisionPositionMap(actions: TextXAction[], inverse = false): (r
     }
 
     return (revision) => {
+        if (revision.kind === 'insert' && revision.moveStart !== undefined) {
+            const start = moveOffset(actions, revision.moveStart, 'right', inverse);
+            if (start !== revision.moveStart) revision = { ...revision, moveStart: start };
+        }
         const scope = revision.moveRange;
         if (scope) {
             const held = scope.nestedText && scope.start === scope.end;
@@ -197,8 +201,14 @@ export function captureDocumentRevisionAnchors(body: IDocumentBody, actions: Tex
     const touched = new Set(getRevisionUpdates(actions).map((update) => update.revisionId));
     const anchors: IDocumentRevisionAnchor[] = [];
     for (const [id, revision] of Object.entries(body.revisions)) {
-        if (!('at' in revision) || touched.has(id)) continue;
-        const { offset: before, bias } = revision.at;
+        if (touched.has(id)) continue;
+        const anchor = 'at' in revision
+            ? revision.at
+            : revision.kind === 'insert' && revision.moveStart !== undefined
+                ? { offset: revision.moveStart, bias: 'right' as const }
+                : undefined;
+        if (!anchor) continue;
+        const { offset: before, bias } = anchor;
         if (deletes.some(({ start, end }) => start <= before && before <= end)) {
             anchors.push({ id, bias, before, after: moveOffset(actions, before, bias) });
         }
@@ -265,6 +275,15 @@ function validateUpdate({ revisionId, revision }: IDocumentRevisionUpdate, lengt
     }
     if (revision === null) return;
     if (!revision?.author || typeof revision.author.name !== 'string') throw new Error('Invalid revision author.');
+    if ('moveStart' in revision && (!revision.moveId || revision.kind !== 'insert' ||
+        typeof revision.moveStart !== 'number' || !Number.isSafeInteger(revision.moveStart) ||
+        revision.moveStart < 0 || revision.moveStart > length)) {
+        throw new Error('Invalid document move start.');
+    }
+    if ('trailingParagraphId' in revision && (revision.kind !== 'insert' ||
+        typeof revision.trailingParagraphId !== 'string' || !revision.trailingParagraphId)) {
+        throw new Error('Invalid trailing paragraph identity.');
+    }
     if (revision.moveRange) {
         const { start, end, children } = revision.moveRange;
         if (!revision.moveId || !Number.isSafeInteger(start) || !Number.isSafeInteger(end) || start < 0 || start > end || end > length ||
@@ -332,6 +351,7 @@ export function revisionsAfterActions(doc: IDocumentBody, actions: TextXAction[]
         if (!Number.isSafeInteger(after) || after < 0 || after > length) throw new Error('Invalid revision anchor offset.');
         const revision = revisions[id];
         if (revision && 'at' in revision) revisions[id] = { ...revision, at: { ...revision.at, offset: after } };
+        else if (revision?.kind === 'insert' && revision.moveStart !== undefined) revisions[id] = { ...revision, moveStart: after };
     }
     for (const { revisionId, revision } of updates) {
         if (revision) revisions[revisionId] = Tools.deepClone(revision);

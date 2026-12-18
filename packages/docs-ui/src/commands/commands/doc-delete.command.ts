@@ -64,7 +64,7 @@ import {
     DocHistoryAction,
     DocReviewService,
     DocSelectionManagerService,
-    RichTextEditingMutation,
+    getRichTextEditCommandId,
     SetHeadingCollapsedCommand,
     UpdateTextCommand,
 } from '@univerjs/docs';
@@ -116,7 +116,7 @@ export const DeleteCustomBlockCommand: ICommand<IDeleteCustomBlockParams> = {
         ] as ITextRangeWithStyle[];
 
         const doMutation: IMutationInfo<IRichTextEditingMutationParams> = {
-            id: RichTextEditingMutation.id,
+            id: getRichTextEditCommandId(commandService, unitId),
             params: {
                 unitId,
                 actions: [],
@@ -232,7 +232,7 @@ export const MergeTwoParagraphCommand: ICommand<IMergeTwoParagraphParams> = {
         ] as ITextRangeWithStyle[];
 
         const doMutation: IMutationInfo<IRichTextEditingMutationParams> = {
-            id: RichTextEditingMutation.id,
+            id: getRichTextEditCommandId(commandService, unitId),
             params: {
                 unitId,
                 segmentId,
@@ -340,7 +340,7 @@ export const RemoveHorizontalLineCommand: ICommand = {
         ] as ITextRangeWithStyle[];
 
         const doMutation: IMutationInfo<IRichTextEditingMutationParams> = {
-            id: RichTextEditingMutation.id,
+            id: getRichTextEditCommandId(commandService, unitId),
             params: {
                 unitId,
                 historyAction: DocHistoryAction.DeleteDivider,
@@ -1078,6 +1078,6 @@ export const DeleteCurrentParagraphCommand: IMultiCommand<IDeleteCurrentParagrap
             }],
         };
 
-        return commandService.syncExecuteCommand(RichTextEditingMutation.id, params);
+        return commandService.syncExecuteCommand(getRichTextEditCommandId(commandService, params.unitId), params);
     },
 };

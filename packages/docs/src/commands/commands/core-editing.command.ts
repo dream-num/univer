@@ -24,6 +24,7 @@ import {
     getRichTextEditPath,
     ICommandService,
     inheritDocumentHyperlink,
+    isInternalEditorID,
     IUniverInstanceService,
     JSONX,
     TextX,
@@ -36,6 +37,26 @@ import type { IRichTextEditingMutationParams } from '../mutations/core-editing.m
 import { buildFragmentDeleteEdit, DocReviewService } from '../../services/doc-review.service';
 import { DocSelectionManagerService } from '../../services/doc-selection-manager.service';
 import { DOC_DELETE_CARET, RichTextEditingMutation } from '../mutations/core-editing.mutation';
+
+/**
+ * Command owned by an embedded editor that commits edits to a host document.
+ * @internal
+ */
+export function getEmbeddedTextEditCommandId(unitId: string): string {
+    return `doc.command.edit-embedded-text.${unitId}`;
+}
+
+/**
+ * Route local input at the command boundary. Replay always uses the original mutation.
+ * @internal
+ */
+export function getRichTextEditCommandId(commands: ICommandService, unitId: string): string {
+    if (isInternalEditorID(unitId)) {
+        const id = getEmbeddedTextEditCommandId(unitId);
+        if (commands.hasCommand(id)) return id;
+    }
+    return RichTextEditingMutation.id;
+}
 
 export interface IInsertTextCommandParams {
     unitId: string;
@@ -96,7 +117,7 @@ export const InsertTextCommand: ICommand<IInsertTextCommandParams> = {
         }];
 
         const doMutation: IMutationInfo<IRichTextEditingMutationParams> = {
-            id: RichTextEditingMutation.id,
+            id: getRichTextEditCommandId(commandService, unitId),
             params: {
                 unitId,
                 segmentId: targetSegmentId,
@@ -208,7 +229,7 @@ export const DeleteTextCommand: ICommand<IDeleteTextCommandParams> = {
                 return id;
             });
             if (!edit) return false;
-            return !!commandService.syncExecuteCommand<IRichTextEditingMutationParams>(RichTextEditingMutation.id, {
+            return !!commandService.syncExecuteCommand<IRichTextEditingMutationParams>(getRichTextEditCommandId(commandService, unitId), {
                 unitId,
                 segmentId,
                 actions: edit.actions,
@@ -232,7 +253,7 @@ export const DeleteTextCommand: ICommand<IDeleteTextCommandParams> = {
         }
 
         const doMutation: IMutationInfo<IRichTextEditingMutationParams> = {
-            id: RichTextEditingMutation.id,
+            id: getRichTextEditCommandId(commandService, unitId),
             params: {
                 unitId,
                 segmentId,
@@ -307,7 +328,7 @@ export const UpdateTextCommand: ICommand<IUpdateTextCommandParams> = {
         }
 
         const doMutation: IMutationInfo<IRichTextEditingMutationParams> = {
-            id: RichTextEditingMutation.id,
+            id: getRichTextEditCommandId(commandService, unitId),
             params: {
                 unitId,
                 actions: [],

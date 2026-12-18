@@ -173,7 +173,10 @@ export interface ITestBed {
     univerAPI: FUniver;
 }
 
-export function createTestBed(documentConfig?: IDocumentData, { render = true } = {}): ITestBed {
+export function createTestBed(
+    documentConfig?: IDocumentData,
+    { render = true, beforeCreate }: { render?: boolean; beforeCreate?: (api: FUniver) => void } = {}
+): ITestBed {
     const univer = new Univer();
     const injector = univer.__getInjector();
 
@@ -184,6 +187,8 @@ export function createTestBed(documentConfig?: IDocumentData, { render = true } 
 
     univer.registerPlugin(UniverDocsPlugin);
     univer.__getInjector().get(ICommandService).registerCommand(ReviewDocumentRevisionCommand);
+    const univerAPI = FUniver.newAPI(injector);
+    beforeCreate?.(univerAPI);
     const documentConfigWithIds = cloneDocumentData(documentConfig ?? getTestDocumentDataDemo());
     const doc = univer.createUnit<IDocumentData, DocumentDataModel>(
         UniverInstanceType.UNIVER_DOC,
@@ -217,7 +222,7 @@ export function createTestBed(documentConfig?: IDocumentData, { render = true } 
         univer,
         get: injector.get.bind(injector),
         doc,
-        univerAPI: FUniver.newAPI(injector),
+        univerAPI,
     };
 }
 

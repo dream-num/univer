@@ -21,7 +21,7 @@ import { RICH_TEXT_EDITING_MUTATION_ID } from '../commands/mutations/core-editin
 
 /**
  * Prepare local text edits after permission checks and before mutation execution.
- * @internal
+ * UniverDocsPlugin registers this controller. Custom command setups must initialize it once.
  */
 export class DocRichTextEditController extends Disposable {
     constructor(

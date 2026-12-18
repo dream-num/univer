@@ -81,10 +81,17 @@ describe('DocsFindModel', () => {
     });
 
     it('finds a deleted fragment at its local UTF-16 offsets and excludes it from Replace All', async () => {
-        const { model, doc } = createModelTestBed('AcatZ\r\n', {
+        const { model, doc, skeletonManager, get } = createModelTestBed('AcatZ\r\n', {
             d: { kind: 'delete', author: { name: 'A' }, at: { offset: 1, bias: 'left' }, fragment: { dataStream: '🐈cat' } },
         });
+        vi.mocked(skeletonManager.getSkeleton).mockReturnValue({} as DocumentSkeleton);
+        const render = get(IRenderManagerService).getRenderUnitById('test-doc')!;
+        (render as unknown as { mainComponent: Documents }).mainComponent = {} as Documents;
         model.start(docsQuery('cat'));
+        expect(getTextRangeFromCharIndexMock.mock.calls[0].slice(-2)).toEqual([
+            { revisionId: 'd', offset: 2 },
+            { revisionId: 'd', offset: 4 },
+        ]);
         expect(model.getMatches()).toMatchObject([
             { replaceable: false, range: { startOffset: 1, endOffset: 1, fragmentStart: { revisionId: 'd', offset: 2 }, fragmentEnd: { revisionId: 'd', offset: 4 } } },
             { replaceable: true, range: { startOffset: 1, endOffset: 4 } },

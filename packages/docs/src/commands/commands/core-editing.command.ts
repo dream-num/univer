@@ -40,7 +40,6 @@ import { DOC_DELETE_CARET, RichTextEditingMutation } from '../mutations/core-edi
 
 /**
  * Command owned by an embedded editor that commits edits to a host document.
- * @internal
  */
 export function getEmbeddedTextEditCommandId(unitId: string): string {
     return `doc.command.edit-embedded-text.${unitId}`;
@@ -48,7 +47,6 @@ export function getEmbeddedTextEditCommandId(unitId: string): string {
 
 /**
  * Route local input at the command boundary. Replay always uses the original mutation.
- * @internal
  */
 export function getRichTextEditCommandId(commands: ICommandService, unitId: string): string {
     if (isInternalEditorID(unitId)) {

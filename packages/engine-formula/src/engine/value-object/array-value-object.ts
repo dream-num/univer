@@ -959,7 +959,7 @@ export class ArrayValueObject extends BaseValueObject {
 
     transpose() {
         const cache = this._calculationCache;
-        const transposeArray = cache?.probingInheritedOffset
+        const transposeArray = cache?.probingArrayReads
             ? mapCycleValues(cache, this._columnCount, this._rowCount, (r, c) => this.get(c, r))
             : this._transposeArray(this._values);
 
@@ -1346,14 +1346,14 @@ export class ArrayValueObject extends BaseValueObject {
         // Child values read their own date system during parsing and formatting.
         const cache = this._calculationCache;
         const previous = cache?.deferCycleRead;
-        if (cache?.probingInheritedOffset) {
+        if (cache?.probingArrayReads) {
             // Propagating date metadata does not consume a cell's value.
             cache.deferCycleRead = () => undefined;
         }
         try {
             this._values.forEach((row) => row.forEach((valueObject) => valueObject?.withDateSystem(dateSystem, readRegion)));
         } finally {
-            if (cache?.probingInheritedOffset) {
+            if (cache?.probingArrayReads) {
                 cache.deferCycleRead = previous;
             }
         }
@@ -1435,7 +1435,7 @@ export class ArrayValueObject extends BaseValueObject {
 
     override mapValue(callbackFn: callbackMapFnType): ArrayValueObject {
         const cache = this._calculationCache;
-        if (cache?.probingInheritedOffset) {
+        if (cache?.probingArrayReads) {
             const result = mapCycleValues(cache, this._rowCount, this._columnCount, (r, c) => {
                 const value = this.getValueOrDefault(r, c);
                 if (value) {
@@ -1926,7 +1926,7 @@ export class ArrayValueObject extends BaseValueObject {
     ): ArrayValueObject {
         const right = valueObject.isArray() ? valueObject as ArrayValueObject : undefined;
         const cache = this._calculationCache ?? right?._calculationCache;
-        if (cache?.probingInheritedOffset) {
+        if (cache?.probingArrayReads) {
             return this._mapCycleOperator(cache, valueObject, batchOperatorType, operator, isCaseSensitive, literalText);
         }
 

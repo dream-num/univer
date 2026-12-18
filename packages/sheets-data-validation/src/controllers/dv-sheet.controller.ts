@@ -14,120 +14,175 @@
  * limitations under the License.
  */
 
-import type { Workbook } from '@univerjs/core';
-import type { IAddDataValidationMutationParams, IRemoveDataValidationMutationParams } from '@univerjs/data-validation';
-import type { ICopySheetCommandParams, IRemoveSheetCommandParams } from '@univerjs/sheets';
-import { Disposable, generateRandomId, Inject, IUniverInstanceService, UniverInstanceType } from '@univerjs/core';
-import { AddDataValidationMutation, RemoveDataValidationMutation } from '@univerjs/data-validation';
-import { CopySheetCommand, RemoveSheetCommand, SheetInterceptorService } from '@univerjs/sheets';
+import type { IMutationInfo, IRange, ISheetDataValidationRule, Worksheet } from '@univerjs/core';
+import type { IUpdateDataValidationMutationParams } from '@univerjs/data-validation';
+import type {
+    ICopySheetCommandParams,
+    IMoveRangeCommandParams,
+    IRemoveSheetCommandParams,
+    ISetWorksheetNameCommandParams,
+} from '@univerjs/sheets';
+import {
+    Disposable,
+    generateRandomId,
+    getIntersectRange,
+    Inject,
+    Injector,
+    IUniverInstanceService,
+    RANGE_TYPE,
+    Rectangle,
+} from '@univerjs/core';
+import {
+    AddDataValidationMutation,
+    getRuleSetting,
+    RemoveDataValidationMutation,
+    UpdateDataValidationMutation,
+    UpdateRuleType,
+} from '@univerjs/data-validation';
+import {
+    CopySheetCommand,
+    getSheetCommandTarget,
+    MoveRangeCommand,
+    RemoveSheetCommand,
+    SetWorksheetNameCommand,
+    SheetInterceptorService,
+} from '@univerjs/sheets';
+import { FormulaRefRangeService } from '@univerjs/sheets-formula';
 import { SheetDataValidationModel } from '../models/sheet-data-validation-model';
+import { moveDataValidationRules } from '../utils/copy-rule';
 
 export class SheetDataValidationSheetController extends Disposable {
     constructor(
-        @Inject(SheetInterceptorService) private _sheetInterceptorService: SheetInterceptorService,
-        @Inject(IUniverInstanceService) private _univerInstanceService: IUniverInstanceService,
-        @Inject(SheetDataValidationModel) private readonly _sheetDataValidationModel: SheetDataValidationModel
+        @Inject(SheetInterceptorService) sheetInterceptorService: SheetInterceptorService,
+        @IUniverInstanceService private readonly _instanceService: IUniverInstanceService,
+        @Inject(SheetDataValidationModel) private readonly _model: SheetDataValidationModel,
+        @Inject(FormulaRefRangeService) private readonly _formulaRefs: FormulaRefRangeService,
+        @Inject(Injector) private readonly _injector: Injector
     ) {
         super();
-        this._initSheetChange();
+        this.disposeWithMe(sheetInterceptorService.interceptCommand({
+            getMutations: ({ id, params }) => {
+                if (id === MoveRangeCommand.id) {
+                    return this._moveAcrossSheets(params as IMoveRangeCommandParams);
+                }
+                if (id === CopySheetCommand.id) {
+                    const { unitId, subUnitId, targetSubUnitId } = params as ICopySheetCommandParams & { targetSubUnitId: string };
+                    if (unitId && subUnitId && targetSubUnitId) {
+                        const rules = this._model.getRules(unitId, subUnitId).map((rule) => ({ ...rule, uid: generateRandomId(6) }));
+                        return this._addRules(unitId, targetSubUnitId, rules);
+                    }
+                }
+                if (id === SetWorksheetNameCommand.id || id === RemoveSheetCommand.id) {
+                    const target = getSheetCommandTarget(this._instanceService, params as IRemoveSheetCommandParams);
+                    if (target) {
+                        const name = id === RemoveSheetCommand.id ? null : (params as ISetWorksheetNameCommandParams).name;
+                        return this._changeSheet(target.unitId, target.subUnitId, target.worksheet.getName(), name);
+                    }
+                }
+                return { redos: [], undos: [] };
+            },
+        }));
     }
 
-    // eslint-disable-next-line max-lines-per-function
-    private _initSheetChange() {
-        this.disposeWithMe(
-            this._sheetInterceptorService.interceptCommand({
-                // eslint-disable-next-line max-lines-per-function
-                getMutations: (commandInfo) => {
-                    if (commandInfo.id === RemoveSheetCommand.id) {
-                        const params = commandInfo.params as IRemoveSheetCommandParams;
-                        const unitId = params.unitId || this._univerInstanceService.getCurrentUnitOfType<Workbook>(UniverInstanceType.UNIVER_SHEET)!.getUnitId();
-                        const workbook = this._univerInstanceService.getUnit<Workbook>(unitId, UniverInstanceType.UNIVER_SHEET);
-                        if (!workbook) {
-                            return { redos: [], undos: [] };
-                        }
-                        const subUnitId = params.subUnitId || workbook.getActiveSheet()?.getSheetId();
+    private _addRules(unitId: string, subUnitId: string, rules: ISheetDataValidationRule[]) {
+        const redos: IMutationInfo[] = [];
+        const undos: IMutationInfo[] = [];
+        if (rules.length) {
+            redos.push({ id: AddDataValidationMutation.id, params: { unitId, subUnitId, rule: rules, source: 'patched' } });
+            undos.push({
+                id: RemoveDataValidationMutation.id,
+                params: { unitId, subUnitId, ruleId: rules.map((rule) => rule.uid), source: 'patched' },
+            });
+        }
+        return { redos, undos };
+    }
 
-                        if (!subUnitId) {
-                            return { redos: [], undos: [] };
-                        }
+    private _changeSheet(unitId: string, sheetId: string, oldName: string, newName: string | null) {
+        const redos: IMutationInfo[] = [];
+        const undos: IMutationInfo[] = [];
+        const transform = (formula?: string) => formula && this._formulaRefs.transformFormulaBySheetChange(unitId, formula, oldName, newName);
+        for (const [subUnitId, rules] of this._model.getUnitRules(unitId)) {
+            if (newName === null && subUnitId === sheetId) {
+                const restore = this._addRules(unitId, subUnitId, [...rules]);
+                redos.push(...restore.undos);
+                undos.push(...restore.redos);
+                continue;
+            }
+            for (const rule of rules) {
+                const formula1 = transform(rule.formula1);
+                const formula2 = transform(rule.formula2);
+                if (formula1 === rule.formula1 && formula2 === rule.formula2) {
+                    continue;
+                }
+                const settings = getRuleSetting(rule);
+                const update = (payload: typeof settings): IMutationInfo<IUpdateDataValidationMutationParams> => ({
+                    id: UpdateDataValidationMutation.id,
+                    params: {
+                        unitId,
+                        subUnitId,
+                        ruleId: rule.uid,
+                        source: 'patched',
+                        payload: { type: UpdateRuleType.SETTING, payload },
+                    },
+                });
+                redos.push(update({ ...settings, formula1, formula2 }));
+                undos.unshift(update(settings));
+            }
+        }
+        return { redos, undos };
+    }
 
-                        const rules = this._sheetDataValidationModel.getRules(unitId, subUnitId);
+    private _getMovedRangeType(range: IRange, type: IRange['rangeType'], target: Worksheet) {
+        const wholeColumn = range.startRow === 0 && range.endRow + 1 === target.getRowCount();
+        const wholeRow = range.startColumn === 0 && range.endColumn + 1 === target.getColumnCount();
+        if (wholeColumn && (type === RANGE_TYPE.COLUMN || type === RANGE_TYPE.ALL)) {
+            return wholeRow && type === RANGE_TYPE.ALL ? RANGE_TYPE.ALL : RANGE_TYPE.COLUMN;
+        }
+        if (wholeRow && (type === RANGE_TYPE.ROW || type === RANGE_TYPE.ALL)) {
+            return RANGE_TYPE.ROW;
+        }
+    }
 
-                        if (rules.length === 0) {
-                            return { redos: [], undos: [] };
-                        }
+    private _moveAcrossSheets(params: IMoveRangeCommandParams) {
+        const { fromRange, toRange, toSubUnitId } = params;
+        const source = getSheetCommandTarget(this._instanceService, {
+            unitId: params.fromUnitId ?? params.toUnitId,
+            subUnitId: params.fromSubUnitId,
+        });
+        const target = toSubUnitId && source?.workbook.getSheetBySheetId(toSubUnitId);
+        if (!source || !toSubUnitId || !target || source.subUnitId === toSubUnitId) {
+            return { redos: [], undos: [] };
+        }
 
-                        const ids = rules.map((i) => i.uid);
-                        const redoParams: IRemoveDataValidationMutationParams = {
-                            unitId,
-                            subUnitId,
-                            ruleId: ids,
-                            source: 'patched',
-                        };
-                        const undoParams: IAddDataValidationMutationParams = {
-                            unitId,
-                            subUnitId,
-                            rule: [...rules],
-                            source: 'patched',
-                        };
-
-                        return {
-                            redos: [{
-                                id: RemoveDataValidationMutation.id,
-                                params: redoParams,
-                            }],
-                            undos: [{
-                                id: AddDataValidationMutation.id,
-                                params: undoParams,
-                            }],
-                        };
-                    } else if (commandInfo.id === CopySheetCommand.id) {
-                        const params = commandInfo.params as ICopySheetCommandParams & { targetSubUnitId: string };
-                        const { unitId, subUnitId, targetSubUnitId } = params;
-
-                        if (!unitId || !subUnitId || !targetSubUnitId) {
-                            return { redos: [], undos: [] };
-                        }
-
-                        const rules = this._sheetDataValidationModel.getRules(unitId, subUnitId);
-
-                        if (rules.length === 0) {
-                            return { redos: [], undos: [] };
-                        }
-
-                        const newRules = rules.map((rule) => {
-                            const newRule = { ...rule, uid: generateRandomId(6) }; // Clear uid to let the system generate a new one
-                            return newRule;
-                        });
-
-                        return {
-                            redos: [
-                                {
-                                    id: AddDataValidationMutation.id,
-                                    params: {
-                                        unitId,
-                                        subUnitId: targetSubUnitId,
-                                        rule: newRules,
-                                        source: 'patched',
-                                    },
-                                },
-                            ],
-                            undos: [
-                                {
-                                    id: RemoveDataValidationMutation.id,
-                                    params: {
-                                        unitId,
-                                        subUnitId: targetSubUnitId,
-                                        ruleId: newRules.map((r) => r.uid),
-                                        source: 'patched',
-                                    },
-                                },
-                            ],
-                        };
-                    }
-                    return { redos: [], undos: [] };
-                },
-            })
-        );
+        // Ref-range handlers already subtract the overwritten cells on both sheets.
+        const rules: ISheetDataValidationRule[] = [];
+        const x = toRange.startColumn - fromRange.startColumn;
+        const y = toRange.startRow - fromRange.startRow;
+        for (const rule of this._model.getRules(source.unitId, source.subUnitId)) {
+            const ranges: IRange[] = [];
+            for (const range of rule.ranges) {
+                const overlap = getIntersectRange(range, fromRange);
+                if (!overlap) {
+                    continue;
+                }
+                const moved = Rectangle.moveOffset(overlap, x, y);
+                const rangeType = this._getMovedRangeType(moved, range.rangeType, target);
+                if (rangeType !== undefined) {
+                    moved.rangeType = rangeType;
+                } else {
+                    delete moved.rangeType;
+                }
+                ranges.push(moved);
+            }
+            if (ranges.length) {
+                rules.push(...moveDataValidationRules(this._injector, rule, Rectangle.sort(ranges), {
+                    ...params,
+                    fromUnitId: source.unitId,
+                    fromSubUnitId: source.subUnitId,
+                    toSubUnitId,
+                }));
+            }
+        }
+        return this._addRules(source.unitId, toSubUnitId, rules);
     }
 }

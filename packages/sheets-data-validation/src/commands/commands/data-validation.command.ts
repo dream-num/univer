@@ -33,19 +33,18 @@ import type {
     IRemoveDataValidationMutationParams,
     IUpdateDataValidationMutationParams,
 } from '@univerjs/data-validation';
-import type { ISetRangeValuesMutationParams, ISheetCommandSharedParams } from '@univerjs/sheets';
-import type { RangeMutation } from '../../models/rule-matrix';
-import type { CheckboxValidator } from '../../validators';
+import type { IMoveRangeCommandParams, ISetRangeValuesMutationParams, ISheetCommandSharedParams } from '@univerjs/sheets';
 import {
     CommandType,
     DataValidationType,
+    generateRandomId,
     ICommandService,
     isFormulaString,
-    isRangesEqual,
     IUndoRedoService,
     IUniverInstanceService,
     ObjectMatrix,
     Range,
+    Rectangle,
     sequenceExecute,
     Tools,
 } from '@univerjs/core';
@@ -58,9 +57,11 @@ import {
     UpdateDataValidationMutation,
     UpdateRuleType,
 } from '@univerjs/data-validation';
-import { LexerTreeBuilder } from '@univerjs/engine-formula';
 import { getSheetCommandTarget, SetRangeValuesMutation, SetRangeValuesUndoMutationFactory } from '@univerjs/sheets';
+import type { RangeMutation } from '../../models/rule-matrix';
+import type { CheckboxValidator } from '../../validators';
 import { SheetDataValidationModel } from '../../models/sheet-data-validation-model';
+import { rebaseValidationRule } from '../../utils/copy-rule';
 import { shouldOffsetFormulaByRange } from '../../utils/formula';
 import { getStringCellValue } from '../../utils/get-cell-data-origin';
 import { getRangesInWorksheet } from '../../utils/range';
@@ -93,9 +94,9 @@ export function getDataValidationDiffMutations(
     diffs: RangeMutation[],
     accessor: IAccessor,
     source: DataValidationChangeSource = 'command',
-    fillDefaultValue = true
+    fillDefaultValue = true,
+    cut?: IMoveRangeCommandParams
 ) {
-    const lexerTreeBuilder = accessor.get(LexerTreeBuilder);
     const validatorRegistryService = accessor.get(DataValidatorRegistryService);
     const redoMutations: IMutationInfo[] = [];
     const undoMutations: IMutationInfo[] = [];
@@ -119,7 +120,7 @@ export function getDataValidationDiffMutations(
             Range.foreach(range, (row, column) => {
                 const cellData = worksheet.getCellRaw(row, column);
                 const value = getStringCellValue(cellData);
-                if ((isBlankCell(cellData) || value === defaultValue) && !cellData?.p) {
+                if (!cellData?.p && !cellData?.f && !cellData?.si && (isBlankCell(cellData) || value === defaultValue)) {
                     setRangeValue = true;
                     redoMatrix.setValue(row, column, {
                         v: defaultValue,
@@ -130,8 +131,36 @@ export function getDataValidationDiffMutations(
         });
     }
 
-    // eslint-disable-next-line max-lines-per-function
-    diffs.forEach((diff) => {
+    const cutSource = cut?.fromSubUnitId ? target.workbook.getSheetBySheetId(cut.fromSubUnitId) : worksheet;
+    const move = cut && cutSource ? { sourceSheet: cutSource, params: cut } : undefined;
+    const updateRule = (diff: Extract<RangeMutation, { type: 'update' }>) => {
+        const { rule, oldRanges, newRanges } = diff;
+        const perCell = shouldOffsetFormulaByRange(rule.type, validatorRegistryService);
+        const [first, ...others] = rebaseValidationRule(accessor, worksheet, rule, newRanges, perCell, move);
+        const changedFormula = first.formula1 !== rule.formula1 || first.formula2 !== rule.formula2;
+        if (!changedFormula && first.ranges === oldRanges) {
+            return;
+        }
+        const update = (payload: typeof first): IMutationInfo<IUpdateDataValidationMutationParams> => ({
+            id: UpdateDataValidationMutation.id,
+            params: {
+                unitId,
+                subUnitId,
+                ruleId: diff.ruleId,
+                source,
+                payload: perCell || changedFormula
+                    ? { type: UpdateRuleType.ALL, payload: { type: rule.type, ...payload } }
+                    : { type: UpdateRuleType.RANGE, payload: payload.ranges },
+            },
+        });
+        redoMutations.push(update(first));
+        undoMutations.unshift(update({ ranges: oldRanges, formula1: rule.formula1, formula2: rule.formula2 }));
+        for (const group of others) {
+            applyDiff({ type: 'add', rule: { ...rule, ...group, uid: generateRandomId() } });
+        }
+    };
+
+    function applyDiff(diff: RangeMutation) {
         switch (diff.type) {
             case 'delete':
                 redoMutations.push({
@@ -155,114 +184,13 @@ export function getDataValidationDiffMutations(
                 });
                 break;
             case 'update': {
-                if (shouldOffsetFormulaByRange(diff.rule.type, validatorRegistryService)) {
-                    const originRow = diff.oldRanges[0].startRow;
-                    const originColumn = diff.oldRanges[0].startColumn;
-                    const newRow = diff.newRanges[0].startRow;
-                    const newColumn = diff.newRanges[0].startColumn;
-                    const rowDiff = newRow - originRow;
-                    const columnDiff = newColumn - originColumn;
-                    const newFormula = isFormulaString(diff.rule.formula1!) ? lexerTreeBuilder.moveFormulaRefOffset(diff.rule.formula1!, columnDiff, rowDiff) : diff.rule.formula1;
-                    const newFormula2 = isFormulaString(diff.rule.formula2!) ? lexerTreeBuilder.moveFormulaRefOffset(diff.rule.formula2!, columnDiff, rowDiff) : diff.rule.formula2;
-
-                    if (newFormula !== diff.rule.formula1 || newFormula2 !== diff.rule.formula2 || !isRangesEqual(diff.newRanges, diff.oldRanges)) {
-                        redoMutations.push({
-                            id: UpdateDataValidationMutation.id,
-                            params: {
-                                unitId,
-                                subUnitId,
-                                ruleId: diff.ruleId,
-                                payload: {
-                                    type: UpdateRuleType.ALL,
-                                    payload: {
-                                        formula1: newFormula,
-                                        formula2: newFormula2,
-                                        ranges: diff.newRanges,
-                                    },
-                                },
-                            } as IUpdateDataValidationMutationParams,
-                        });
-
-                        undoMutations.unshift({
-                            id: UpdateDataValidationMutation.id,
-                            params: {
-                                unitId,
-                                subUnitId,
-                                ruleId: diff.ruleId,
-                                payload: {
-                                    type: UpdateRuleType.ALL,
-                                    payload: {
-                                        formula1: diff.rule.formula1,
-                                        formula2: diff.rule.formula2,
-                                        ranges: diff.oldRanges,
-                                    },
-                                },
-                            } as IUpdateDataValidationMutationParams,
-                        });
-                    } else {
-                        redoMutations.push({
-                            id: UpdateDataValidationMutation.id,
-                            params: {
-                                unitId,
-                                subUnitId,
-                                ruleId: diff.ruleId,
-                                payload: {
-                                    type: UpdateRuleType.RANGE,
-                                    payload: diff.newRanges,
-                                },
-                                source,
-                            } as IUpdateDataValidationMutationParams,
-                        });
-
-                        undoMutations.unshift({
-                            id: UpdateDataValidationMutation.id,
-                            params: {
-                                unitId,
-                                subUnitId,
-                                ruleId: diff.ruleId,
-                                payload: {
-                                    type: UpdateRuleType.RANGE,
-                                    payload: diff.oldRanges,
-                                },
-                                source,
-                            } as IUpdateDataValidationMutationParams,
-                        });
-                    }
-                } else {
-                    redoMutations.push({
-                        id: UpdateDataValidationMutation.id,
-                        params: {
-                            unitId,
-                            subUnitId,
-                            ruleId: diff.ruleId,
-                            payload: {
-                                type: UpdateRuleType.RANGE,
-                                payload: diff.newRanges,
-                            },
-                            source,
-                        } as IUpdateDataValidationMutationParams,
-                    });
-
-                    undoMutations.unshift({
-                        id: UpdateDataValidationMutation.id,
-                        params: {
-                            unitId,
-                            subUnitId,
-                            ruleId: diff.ruleId,
-                            payload: {
-                                type: UpdateRuleType.RANGE,
-                                payload: diff.oldRanges,
-                            },
-                            source,
-                        } as IUpdateDataValidationMutationParams,
-                    });
-                }
-
-                const rule = sheetDataValidationModel.getRuleById(unitId, subUnitId, diff.ruleId);
-                if (rule && rule.type === DataValidationType.CHECKBOX) {
+                updateRule(diff);
+                const { rule } = diff;
+                if (fillDefaultValue && rule.type === DataValidationType.CHECKBOX) {
                     const validator = sheetDataValidationModel.getValidator(DataValidationType.CHECKBOX) as CheckboxValidator;
                     const formula = validator.parseFormulaSync(rule, unitId, subUnitId);
-                    setRangesDefaultValue(diff.newRanges, formula.formula2!);
+                    // Expanding a rule must not write defaults back to its existing cells.
+                    setRangesDefaultValue(Rectangle.subtractMulti(diff.newRanges, diff.oldRanges), formula.formula2!);
                 }
                 break;
             }
@@ -295,7 +223,19 @@ export function getDataValidationDiffMutations(
             default:
                 break;
         }
-    });
+    }
+    diffs.forEach(applyDiff);
+
+    if (move) {
+        // Only qualified references on other sheets can point into the cut.
+        const needsTransform = (formula?: string) => formula && isFormulaString(formula) && (worksheet === cutSource || formula.includes('!'));
+        const changed = new Set(diffs.map((diff) => diff.rule.uid));
+        for (const rule of sheetDataValidationModel.getRules(unitId, subUnitId)) {
+            if (rule.ranges.length && !changed.has(rule.uid) && (needsTransform(rule.formula1) || needsTransform(rule.formula2))) {
+                updateRule({ type: 'update', rule, ruleId: rule.uid, oldRanges: rule.ranges, newRanges: rule.ranges });
+            }
+        }
+    }
 
     if (setRangeValue) {
         const redoSetRangeValues = {
@@ -486,18 +426,22 @@ export const UpdateSheetDataValidationSettingCommand: ICommand<IUpdateSheetDataV
                 const { worksheet } = target;
                 const { formula2: oldFormula2 = CHECKBOX_FORMULA_2, formula1: oldFormula1 = CHECKBOX_FORMULA_1 } = rule;
                 const { formula2 = CHECKBOX_FORMULA_2, formula1 = CHECKBOX_FORMULA_1 } = setting;
+                const wasCheckbox = rule.type === DataValidationType.CHECKBOX;
                 let setted = false;
                 getRangesInWorksheet(ranges, worksheet).forEach((range) => {
                     Range.foreach(range, (row, column) => {
                         const cellData = worksheet.getCellRaw(row, column);
+                        if (cellData?.p || cellData?.f || cellData?.si) {
+                            return;
+                        }
                         const value = getStringCellValue(cellData);
-                        if ((isBlankCell(cellData) || value === String(oldFormula2)) && !cellData?.p) {
+                        if (isBlankCell(cellData) || (wasCheckbox && value === String(oldFormula2))) {
                             redoMatrix.setValue(row, column, {
                                 v: formula2,
                                 p: null,
                             });
                             setted = true;
-                        } else if (value === String(oldFormula1) && !cellData?.p) {
+                        } else if (wasCheckbox && value === String(oldFormula1)) {
                             redoMatrix.setValue(row, column, {
                                 v: formula1,
                                 p: null,

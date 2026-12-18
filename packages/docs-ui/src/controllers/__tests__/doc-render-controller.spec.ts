@@ -278,7 +278,12 @@ function createControllerFixture(options?: {
         cancelIncrementalLayout: vi.fn(),
         beginExternalLayout: vi.fn(),
         cancelExternalLayout: vi.fn(),
-        getAppliedPaginatedLayoutVersion: vi.fn<() => string | undefined>(() => undefined),
+        getAppliedPaginatedLayoutVersion: vi.fn<() => string | undefined>(() =>
+            options?.publicationTarget?.getAppliedPaginatedLayoutVersion()
+        ),
+        getAppliedPaginatedPageCount: vi.fn<() => number>(() =>
+            options?.publicationTarget?.getAppliedPaginatedPageCount() ?? 0
+        ),
         getAppliedContinuousLayoutVersion: vi.fn<() => string | undefined>(() => undefined),
         applyLayoutPublication: vi.fn<DocumentSkeleton['applyLayoutPublication']>((...args) => {
             publicationApplied = true;
@@ -1839,8 +1844,10 @@ describe('doc render controller', () => {
                 reason: 'edit',
                 anchor: 2_630,
                 priorityAnchor: 2_630,
+                appliedPageCount: 0,
                 materializedPageRange: { startPageIndex: 0, endPageIndex: 4 },
                 protectedPageRange: { startPageIndex: 0, endPageIndex: 4 },
+                publicationLimits: DocLayoutExecutorService.workerPublicationLimits,
                 invalidation: {
                     oldStart: 2_630,
                     oldEnd: 2_630,

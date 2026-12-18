@@ -440,7 +440,12 @@ export class EditorBridgeService extends Disposable implements IEditorBridgeServ
             }
             documentLayoutObject = blankModel;
         }
-        documentLayoutObject.documentModel?.setZoomRatio(Math.max(scaleX, scaleY));
+        const model = documentLayoutObject.documentModel;
+        if (model && !cell?.p) {
+            // Leave uncolored input to the Sheet renderer instead of inheriting the Docs theme color.
+            model.documentStyle.textStyle = { cl: null, ...model.documentStyle.textStyle };
+        }
+        model?.setZoomRatio(Math.max(scaleX, scaleY));
 
         if (cell?.isInArrayFormulaRange === true) {
             const body = documentLayoutObject.documentModel?.getBody();

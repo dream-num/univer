@@ -73,6 +73,8 @@ export class DocPageLayoutService extends Disposable implements IRenderModule {
         const alignmentWidth = centerPages
             ? Math.min(docsWidth, Math.max(0, engineWidth / viewScale - horizontalMargin * 2))
             : undefined;
+        const documentAlignmentChanged = docsComponent.pageAlignmentWidth !== alignmentWidth;
+        const backgroundAlignmentChanged = docBackground.pageAlignmentWidth !== alignmentWidth;
         docsComponent.pageAlignmentWidth = alignmentWidth;
         docBackground.pageAlignmentWidth = alignmentWidth;
         let docsLeft = 0;
@@ -114,8 +116,16 @@ export class DocPageLayoutService extends Disposable implements IRenderModule {
             docsTop = -10000;
         }
 
-        docsComponent.translate(docsLeft, docsTop);
-        docBackground.translate(docsLeft, docsTop);
+        if (docsComponent.left !== docsLeft || docsComponent.top !== docsTop) {
+            docsComponent.translate(docsLeft, docsTop);
+        } else if (documentAlignmentChanged) {
+            docsComponent.makeDirty();
+        }
+        if (docBackground.left !== docsLeft || docBackground.top !== docsTop) {
+            docBackground.translate(docsLeft, docsTop);
+        } else if (backgroundAlignmentChanged) {
+            docBackground.makeDirty();
+        }
 
         const viewport = scene.getViewport(VIEWPORT_KEY.VIEW_MAIN);
         if (scrollToX !== Number.POSITIVE_INFINITY && viewport != null && viewport.viewportScrollX !== scrollToX) {

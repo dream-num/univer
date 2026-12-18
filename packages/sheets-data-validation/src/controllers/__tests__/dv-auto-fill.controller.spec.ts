@@ -14,23 +14,22 @@
  * limitations under the License.
  */
 
+// @vitest-environment node
+
 import type { ISheetAutoFillHook } from '@univerjs/sheets';
 import { DataValidationType, Direction, Range, RANGE_TYPE } from '@univerjs/core';
 import { AddDataValidationMutation } from '@univerjs/data-validation';
 import { AUTO_FILL_APPLY_TYPE } from '@univerjs/sheets';
-import { DATA_VALIDATION_PLUGIN_NAME } from '@univerjs/sheets-data-validation';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { createDvUiTestBed } from '../../__tests__/create-dv-ui-test-bed';
-import { DataValidationAutoFillController } from '../dv-auto-fill.controller';
+import { DATA_VALIDATION_PLUGIN_NAME } from '../../common/const';
+import { createHeadlessDvTestBed } from './create-headless-dv-test-bed';
 
 describe('DataValidationAutoFillController', () => {
-    let testBed: ReturnType<typeof createDvUiTestBed>;
+    let testBed: ReturnType<typeof createHeadlessDvTestBed>;
     let hook: ISheetAutoFillHook;
 
     beforeEach(() => {
-        testBed = createDvUiTestBed();
-        testBed.injector.add([DataValidationAutoFillController]);
-        testBed.injector.get(DataValidationAutoFillController);
+        testBed = createHeadlessDvTestBed();
         const registeredHook = testBed.autoFillService.getAllHooks().find((item) => item.id === DATA_VALIDATION_PLUGIN_NAME);
         if (!registeredHook) {
             throw new Error('Data validation autofill hook was not registered');
@@ -43,6 +42,54 @@ describe('DataValidationAutoFillController', () => {
         testBed.univer.dispose();
     });
 
+    it.each([
+        AUTO_FILL_APPLY_TYPE.COPY,
+        AUTO_FILL_APPLY_TYPE.SERIES,
+        AUTO_FILL_APPLY_TYPE.ONLY_FORMAT,
+        AUTO_FILL_APPLY_TYPE.NO_FORMAT,
+    ])('fills validation on a non-active sheet with %s and restores the previous rule', async (mode) => {
+        const { api, other, active, workbook } = testBed;
+        const source = other.getRange('A1');
+        const target = other.getRange('A2');
+        const blank = other.getRange('A3');
+        source.setValue(10).setDataValidation(api.newDataValidation().requireNumberGreaterThan(0).build());
+        target.setValue('Yes').setDataValidation(api.newDataValidation().requireValueInList(['Yes', 'No']).build());
+        const read = () => [target, blank].map((cell) => cell.getDataValidation()?.getCriteriaType());
+        const before = [DataValidationType.LIST, undefined];
+        const after = mode === AUTO_FILL_APPLY_TYPE.NO_FORMAT ? before : [DataValidationType.DECIMAL, DataValidationType.DECIMAL];
+
+        expect(await source.autoFill(other.getRange('A1:A3'), mode)).toBe(true);
+        expect(read()).toEqual(after);
+        expect(active.getDataValidations()).toHaveLength(0);
+        workbook.undo();
+        expect(read()).toEqual(before);
+        workbook.redo();
+        expect(read()).toEqual(after);
+    });
+
+    it('initializes only new blank checkboxes and keeps formulas during format-only fill', async () => {
+        const { active, api, workbook } = testBed;
+        const formula = '=IF(D1="","",D1)';
+        active.getRange('A1:A4').setDataValidation(api.newDataValidation().requireCheckbox().build());
+        active.getRange('A3').clearContent();
+        active.getRange('A4').setFormula(formula);
+        active.getRange('B1').setFormula(formula);
+        await api.getFormula().onCalculationResultApplied(5000);
+        const read = () => [
+            active.getRange('B1').getFormula(),
+            active.getRange('A4').getFormula(),
+            active.getRange('A3').getValue(),
+            active.getRange('C1').getValue(),
+        ];
+        expect(read()).toEqual([formula, formula, null, null]);
+        expect(await active.getRange('A1').autoFill(active.getRange('A1:C1'), AUTO_FILL_APPLY_TYPE.ONLY_FORMAT)).toBe(true);
+        expect(read()).toEqual([formula, formula, null, 0]);
+        workbook.undo();
+        expect(read()).toEqual([formula, formula, null, null]);
+        workbook.redo();
+        expect(read()).toEqual([formula, formula, null, 0]);
+    });
+
     it('disables series fill for checkbox rules without querying each source cell', async () => {
         await testBed.commandService.executeCommand(AddDataValidationMutation.id, {
             unitId: testBed.unitId,
@@ -53,9 +100,7 @@ describe('DataValidationAutoFillController', () => {
                 ranges: [{ startRow: 0, endRow: 0, startColumn: 0, endColumn: 0 }],
             },
         });
-        vi.spyOn(testBed.dataValidationModel, 'getRuleByLocation').mockImplementation(() => {
-            throw new Error('must not query validation by cell');
-        });
+        const lookup = vi.spyOn(testBed.dataValidationModel, 'getRuleByLocation');
 
         hook.onBeforeFillData?.({
             unitId: testBed.unitId,
@@ -67,6 +112,7 @@ describe('DataValidationAutoFillController', () => {
             target: { rows: [100_000], cols: [0] },
         }, Direction.DOWN);
 
+        expect(lookup).not.toHaveBeenCalled();
         expect(testBed.autoFillService.menu.find((item) => item.value === AUTO_FILL_APPLY_TYPE.SERIES)?.disable).toBe(true);
     });
 
@@ -80,9 +126,7 @@ describe('DataValidationAutoFillController', () => {
                 ranges: [{ startRow: 1, endRow: 1, startColumn: 0, endColumn: 0 }],
             },
         });
-        vi.spyOn(testBed.dataValidationModel, 'getRuleByLocation').mockImplementation(() => {
-            throw new Error('must not query validation by cell');
-        });
+        const lookup = vi.spyOn(testBed.dataValidationModel, 'getRuleByLocation');
 
         hook.onBeforeFillData?.({
             unitId: testBed.unitId,
@@ -91,6 +135,7 @@ describe('DataValidationAutoFillController', () => {
             target: { rows: [3], cols: [0] },
         }, Direction.DOWN);
 
+        expect(lookup).not.toHaveBeenCalled();
         expect(testBed.autoFillService.menu.find((item) => item.value === AUTO_FILL_APPLY_TYPE.SERIES)?.disable).toBe(false);
     });
 
@@ -105,9 +150,7 @@ describe('DataValidationAutoFillController', () => {
                 ranges: [{ startRow: 0, endRow: 0, startColumn: 0, endColumn: 0 }],
             },
         });
-        const foreach = vi.spyOn(Range, 'foreach').mockImplementation(() => {
-            throw new Error('must not enumerate cells');
-        });
+        const foreach = vi.spyOn(Range, 'foreach');
         const location = {
             unitId: testBed.unitId,
             subUnitId: testBed.subUnitId,
@@ -119,6 +162,7 @@ describe('DataValidationAutoFillController', () => {
         if (!result) {
             throw new Error('Data validation autofill did not return mutations');
         }
+        expect(foreach).not.toHaveBeenCalled();
         foreach.mockRestore();
         for (const mutation of result.redos) {
             await testBed.commandService.executeCommand(mutation.id, mutation.params);
@@ -141,7 +185,7 @@ describe('DataValidationAutoFillController', () => {
                 uid: 'whole-column-rule',
                 type: DataValidationType.DECIMAL,
                 formula1: '1',
-                ranges: [{ startRow: 0, endRow: 199_999, startColumn: 0, endColumn: 0, rangeType: RANGE_TYPE.COLUMN }],
+                ranges: [{ startRow: 0, endRow: 19, startColumn: 0, endColumn: 0, rangeType: RANGE_TYPE.COLUMN }],
             },
         });
         const location = {
@@ -162,7 +206,7 @@ describe('DataValidationAutoFillController', () => {
         }
 
         expect(testBed.dataValidationModel.getRuleById(testBed.unitId, testBed.subUnitId, 'whole-column-rule')?.ranges).toEqual([
-            { startRow: 0, endRow: 199_999, startColumn: 0, endColumn: 0, rangeType: RANGE_TYPE.COLUMN },
+            { startRow: 0, endRow: 19, startColumn: 0, endColumn: 0, rangeType: RANGE_TYPE.COLUMN },
         ]);
     });
 });

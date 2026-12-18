@@ -15,10 +15,18 @@
  */
 
 import type { IRange, ISheetDataValidationRule, Workbook } from '@univerjs/core';
-import { Disposable, Inject, isFormulaString, IUniverInstanceService, Rectangle, UniverInstanceType } from '@univerjs/core';
+import {
+    Disposable,
+    Inject,
+    isFormulaString,
+    IUniverInstanceService,
+    Rectangle,
+    UniverInstanceType,
+} from '@univerjs/core';
 import { DataValidationModel, DataValidatorRegistryService } from '@univerjs/data-validation';
 import { OtherFormulaBizType, RegisterOtherFormulaService } from '@univerjs/engine-formula';
-import { getFormulaCellData, shouldOffsetFormulaByRange } from '../utils/formula';
+import type { RuleFormulaMap } from '../utils/formula';
+import { deleteRuleFormula, getFormulaCellData, setRuleFormula, shouldOffsetFormulaByRange } from '../utils/formula';
 import { getRangesInWorksheet } from '../utils/range';
 import { DataValidationCacheService } from './dv-cache.service';
 
@@ -29,16 +37,12 @@ interface IFormulaData {
     formulaId: string;
 }
 
-type RuleId = string;
-type UnitId = string;
-type SubUnitId = string;
-
 export class DataValidationCustomFormulaService extends Disposable {
     /**
      * Map of origin formula of rule
      */
-    private _ruleFormulaMap: Map<UnitId, Map<SubUnitId, Map<RuleId, IFormulaData>>> = new Map();
-    private _ruleFormulaMap2: Map<UnitId, Map<SubUnitId, Map<RuleId, IFormulaData>>> = new Map();
+    private readonly _ruleFormulaMap: RuleFormulaMap<IFormulaData> = new Map();
+    private readonly _ruleFormulaMap2: RuleFormulaMap<IFormulaData> = new Map();
 
     constructor(
         @IUniverInstanceService private readonly _instanceSrv: IUniverInstanceService,
@@ -51,6 +55,18 @@ export class DataValidationCustomFormulaService extends Disposable {
 
         this._initFormulaResultHandler();
         this._initDirtyRanges();
+        this.disposeWithMe(this._instanceSrv.getTypeOfUnitDisposed$(UniverInstanceType.UNIVER_SHEET).subscribe((unit) => {
+            const unitId = unit.getUnitId();
+            for (const map of [this._ruleFormulaMap, this._ruleFormulaMap2]) {
+                map.get(unitId)?.forEach((rules, sheetId) => {
+                    const ids = Array.from(rules.values(), (info) => info.formulaId);
+                    if (ids.length) {
+                        this._registerOtherFormulaService.deleteFormula(unitId, sheetId, ids);
+                    }
+                });
+                map.delete(unitId);
+            }
+        }));
     }
 
     override dispose(): void {
@@ -69,12 +85,18 @@ export class DataValidationCustomFormulaService extends Disposable {
 
                 for (const subUnitId in unitMap) {
                     const results = unitMap[subUnitId];
-                    const { ruleFormulaMap } = this._ensureMaps(unitId, subUnitId);
+                    const ruleFormulaMap = this._ruleFormulaMap.get(unitId)?.get(subUnitId);
+                    const ruleFormulaMap2 = this._ruleFormulaMap2.get(unitId)?.get(subUnitId);
+                    if (!ruleFormulaMap && !ruleFormulaMap2) {
+                        continue;
+                    }
                     results.forEach((result) => {
-                        const ruleInfo = ruleFormulaMap.get(result.extra?.ruleId);
-                        const rule = this._dataValidationModel.getRuleById(unitId, subUnitId, result.extra?.ruleId);
-
-                        if (rule && ruleInfo) {
+                        const ruleId = result.extra?.ruleId;
+                        if (!ruleFormulaMap?.has(ruleId) && !ruleFormulaMap2?.has(ruleId)) {
+                            return;
+                        }
+                        const rule = this._dataValidationModel.getRuleById(unitId, subUnitId, ruleId);
+                        if (rule) {
                             this._dataValidationCacheService.markRangeDirty(unitId, subUnitId, rule.ranges);
                         }
                     });
@@ -82,34 +104,6 @@ export class DataValidationCustomFormulaService extends Disposable {
             }
         }));
     }
-
-    private _ensureMaps(unitId: string, subUnitId: string) {
-        let ruleFormulaUnitMap = this._ruleFormulaMap.get(unitId);
-        let ruleFormulaUnitMap2 = this._ruleFormulaMap2.get(unitId);
-        if (!ruleFormulaUnitMap) {
-            ruleFormulaUnitMap = new Map();
-            this._ruleFormulaMap.set(unitId, ruleFormulaUnitMap);
-        }
-        if (!ruleFormulaUnitMap2) {
-            ruleFormulaUnitMap2 = new Map();
-            this._ruleFormulaMap2.set(unitId, ruleFormulaUnitMap2);
-        }
-
-        let ruleFormulaMap = ruleFormulaUnitMap.get(subUnitId);
-
-        if (!ruleFormulaMap) {
-            ruleFormulaMap = new Map();
-            ruleFormulaUnitMap.set(subUnitId, ruleFormulaMap);
-        }
-
-        let ruleFormulaMap2 = ruleFormulaUnitMap2.get(subUnitId);
-        if (!ruleFormulaMap2) {
-            ruleFormulaMap2 = new Map();
-            ruleFormulaUnitMap2.set(subUnitId, ruleFormulaMap2);
-        }
-
-        return { ruleFormulaMap, ruleFormulaMap2 };
-    };
 
     private _registerFormula(unitId: string, subUnitId: string, ruleId: string, formulaString: string, ranges: IRange[]) {
         return this._registerOtherFormulaService.registerFormulaWithRange(unitId, subUnitId, formulaString, ranges, { ruleId }, OtherFormulaBizType.DATA_VALIDATION_CUSTOM, ruleId);
@@ -135,29 +129,16 @@ export class DataValidationCustomFormulaService extends Disposable {
     }
 
     deleteByRuleId(unitId: string, subUnitId: string, ruleId: string) {
-        const { ruleFormulaMap, ruleFormulaMap2 } = this._ensureMaps(unitId, subUnitId);
-        const rule = this._dataValidationModel.getRuleById(unitId, subUnitId, ruleId) as ISheetDataValidationRule;
-        const formulaInfo = ruleFormulaMap.get(ruleId);
-
-        if (!rule || !formulaInfo) {
-            return;
-        }
-
-        const current = ruleFormulaMap.get(ruleId);
-        if (current) {
-            ruleFormulaMap.delete(ruleId);
-            this._registerOtherFormulaService.deleteFormula(unitId, subUnitId, [current.formulaId]);
-        }
-
-        const current2 = ruleFormulaMap2.get(ruleId);
-        if (current2) {
-            ruleFormulaMap2.delete(ruleId);
-            this._registerOtherFormulaService.deleteFormula(unitId, subUnitId, [current2.formulaId]);
+        // The model has already removed the rule when it publishes the removal.
+        for (const map of [this._ruleFormulaMap, this._ruleFormulaMap2]) {
+            const current = deleteRuleFormula(map, unitId, subUnitId, ruleId);
+            if (current) {
+                this._registerOtherFormulaService.deleteFormula(unitId, subUnitId, [current.formulaId]);
+            }
         }
     }
 
     private _addFormulaByRange(unitId: string, subUnitId: string, ruleId: string, formula: string | undefined, formula2: string | undefined, ranges: IRange[]) {
-        const { ruleFormulaMap, ruleFormulaMap2 } = this._ensureMaps(unitId, subUnitId);
         const worksheet = this._instanceSrv
             .getUnit<Workbook>(unitId, UniverInstanceType.UNIVER_SHEET)
             ?.getSheetBySheetId(subUnitId);
@@ -174,7 +155,7 @@ export class DataValidationCustomFormulaService extends Disposable {
 
         if (formula && isFormulaString(formula)) {
             const formulaId = this._registerFormula(unitId, subUnitId, ruleId, formula, effectiveRanges);
-            ruleFormulaMap.set(ruleId, {
+            setRuleFormula(this._ruleFormulaMap, unitId, subUnitId, ruleId, {
                 formula,
                 originCol,
                 originRow,
@@ -184,7 +165,7 @@ export class DataValidationCustomFormulaService extends Disposable {
 
         if (formula2 && isFormulaString(formula2)) {
             const formulaId2 = this._registerFormula(unitId, subUnitId, ruleId, formula2, effectiveRanges);
-            ruleFormulaMap2.set(ruleId, {
+            setRuleFormula(this._ruleFormulaMap2, unitId, subUnitId, ruleId, {
                 formula: formula2,
                 originCol,
                 originRow,
@@ -201,8 +182,7 @@ export class DataValidationCustomFormulaService extends Disposable {
     }
 
     async getCellFormulaValue(unitId: string, subUnitId: string, ruleId: string, row: number, column: number) {
-        const { ruleFormulaMap } = this._ensureMaps(unitId, subUnitId);
-        const current = ruleFormulaMap.get(ruleId);
+        const current = this._ruleFormulaMap.get(unitId)?.get(subUnitId)?.get(ruleId);
         if (!current) {
             return Promise.resolve(undefined);
         }
@@ -215,8 +195,7 @@ export class DataValidationCustomFormulaService extends Disposable {
     }
 
     async getCellFormula2Value(unitId: string, subUnitId: string, ruleId: string, row: number, column: number) {
-        const { ruleFormulaMap2 } = this._ensureMaps(unitId, subUnitId);
-        const current = ruleFormulaMap2.get(ruleId);
+        const current = this._ruleFormulaMap2.get(unitId)?.get(subUnitId)?.get(ruleId);
         if (!current) {
             return Promise.resolve(undefined);
         }
@@ -229,8 +208,7 @@ export class DataValidationCustomFormulaService extends Disposable {
     }
 
     getCellFormulaValueSync(unitId: string, subUnitId: string, ruleId: string, row: number, column: number) {
-        const { ruleFormulaMap } = this._ensureMaps(unitId, subUnitId);
-        const current = ruleFormulaMap.get(ruleId);
+        const current = this._ruleFormulaMap.get(unitId)?.get(subUnitId)?.get(ruleId);
         if (!current) {
             return undefined;
         }
@@ -243,8 +221,7 @@ export class DataValidationCustomFormulaService extends Disposable {
     }
 
     getCellFormula2ValueSync(unitId: string, subUnitId: string, ruleId: string, row: number, column: number) {
-        const { ruleFormulaMap2 } = this._ensureMaps(unitId, subUnitId);
-        const current = ruleFormulaMap2.get(ruleId);
+        const current = this._ruleFormulaMap2.get(unitId)?.get(subUnitId)?.get(ruleId);
         if (!current) {
             return undefined;
         }
@@ -257,9 +234,7 @@ export class DataValidationCustomFormulaService extends Disposable {
     }
 
     getRuleFormulaInfo(unitId: string, subUnitId: string, ruleId: string) {
-        const { ruleFormulaMap } = this._ensureMaps(unitId, subUnitId);
-
-        return ruleFormulaMap.get(ruleId);
+        return this._ruleFormulaMap.get(unitId)?.get(subUnitId)?.get(ruleId);
     }
 
     makeRuleDirty(unitId: string, subUnitId: string, ruleId: string) {

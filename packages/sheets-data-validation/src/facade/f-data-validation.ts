@@ -16,7 +16,6 @@
 
 import type {
     DataValidationOperator,
-    DataValidationType,
     IDataValidationRule,
     IDataValidationRuleOptions,
     Injector,
@@ -30,8 +29,8 @@ import type {
     IUpdateSheetDataValidationRangeCommandParams,
     IUpdateSheetDataValidationSettingCommandParams,
 } from '@univerjs/sheets-data-validation';
-import { DataValidationErrorStyle, ICommandService, IUniverInstanceService } from '@univerjs/core';
-import { DataValidationModel, getRuleOptions } from '@univerjs/data-validation';
+import { DataValidationErrorStyle, DataValidationType, ICommandService, IUniverInstanceService, Tools } from '@univerjs/core';
+import { DataValidationModel, DataValidatorRegistryService, getRuleOptions } from '@univerjs/data-validation';
 import {
     RemoveSheetDataValidationCommand,
     UpdateSheetDataValidationOptionsCommand,
@@ -40,6 +39,16 @@ import {
 } from '@univerjs/sheets-data-validation';
 import { FRange } from '@univerjs/sheets/facade';
 import { copyValidationRule, FDataValidationBuilder } from './f-data-validation-builder';
+
+// Detached rules do not have an injector to look up a validator's operators.
+const NON_COMPARISON_TYPES = new Set([
+    DataValidationType.ANY,
+    DataValidationType.CHECKBOX,
+    DataValidationType.CUSTOM,
+    DataValidationType.LIST,
+    DataValidationType.LIST_MULTIPLE,
+    DataValidationType.NONE,
+]);
 
 /**
  * @hideconstructor
@@ -54,7 +63,8 @@ export class FDataValidation {
 
     constructor(rule: IDataValidationRule, worksheet?: Worksheet, _injector?: Injector) {
         this._injector = _injector;
-        this.rule = rule;
+        // Applied rules can also be held by an undo or redo mutation.
+        this.rule = worksheet ? Tools.deepClone(rule) : rule;
         this._worksheet = worksheet;
     }
 
@@ -290,6 +300,9 @@ export class FDataValidation {
      * ```
      */
     setCriteria(type: DataValidationType, values: [DataValidationOperator, string, string], allowBlank = true): FDataValidation {
+        const validator = this._injector?.get(DataValidatorRegistryService).getValidatorItem(type);
+        const hasOperators = validator ? validator.operators.length > 0 : !NON_COMPARISON_TYPES.has(type);
+        const operator = hasOperators ? values[0] : undefined;
         if (this.getApplied()) {
             const commandService = this._injector!.get(ICommandService);
             const res = commandService.syncExecuteCommand(UpdateSheetDataValidationSettingCommand.id, {
@@ -297,10 +310,10 @@ export class FDataValidation {
                 subUnitId: this.getSheetId(),
                 ruleId: this.rule.uid,
                 setting: {
-                    operator: values[0],
+                    operator,
                     formula1: values[1],
                     formula2: values[2],
-                    type: this.rule.type,
+                    type,
                     allowBlank,
                 },
             } as IUpdateSheetDataValidationSettingCommandParams);
@@ -310,7 +323,7 @@ export class FDataValidation {
             }
         }
 
-        this.rule.operator = values[0];
+        this.rule.operator = operator;
         this.rule.formula1 = values[1];
         this.rule.formula2 = values[2];
         this.rule.type = type;

@@ -406,9 +406,8 @@ export class EditorDataSyncController extends Disposable {
                 pageSize: { ...formulaEditorStyle.pageSize },
                 renderConfig: { ...formulaEditorStyle.renderConfig },
                 textStyle: {
-                    cl: {
-                        rgb: this._getFormulaBarTextColor(),
-                    },
+                    // The formula bar's display color must not be copied into typed text.
+                    cl: this._contextService.getContextValue(FOCUSING_FX_BAR_EDITOR) ? null : { rgb: this._getFormulaBarTextColor() },
                 },
             };
         } else {

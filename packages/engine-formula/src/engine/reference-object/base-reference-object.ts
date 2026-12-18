@@ -592,6 +592,12 @@ export class BaseReferenceObject extends ObjectClassType {
             return cycleCell;
         }
         const activeSheetData = this.getCurrentActiveSheetData();
+        if (activeSheetData?.queryCell) {
+            const queried = activeSheetData.queryCell(row, column);
+            if (queried !== undefined) {
+                return queried;
+            }
+        }
 
         const activeRuntimeData = this.getCurrentRuntimeSheetData();
 
@@ -734,7 +740,7 @@ export class BaseReferenceObject extends ObjectClassType {
         return style?.n?.pattern || '';
     }
 
-    toArrayValueObject(useCache: boolean = true): ArrayValueObject {
+    toArrayValueObject(useCache: boolean = true, retainNumberFormats = false): ArrayValueObject {
         const { startRow, endRow, startColumn, endColumn } = this.getRangePosition();
 
         // A cached range can be reused only when its string and formatted-number interpretation matches.
@@ -762,7 +768,18 @@ export class BaseReferenceObject extends ObjectClassType {
                 arrayValueList[row] = new Array(columnSize);
             }
 
-            arrayValueList[row][column] = valueObject ?? NullValueObject.create();
+            if (valueObject == null) {
+                valueObject = NullValueObject.create();
+            } else if (retainNumberFormats && valueObject.isNumber() && !valueObject.getPattern()) {
+                // Cells without an explicit type are inferred from v. Preserve their
+                // format throughout the range, including positions after the first.
+                const pattern = this.getCellPattern(this.getUnitId(), this.getSheetId(), rowIndex, columnIndex);
+                if (pattern) {
+                    valueObject = NumberValueObject.create(Number(valueObject.getValue()), pattern).withDateSystem(this._dateSystem);
+                }
+            }
+
+            arrayValueList[row][column] = valueObject;
         };
         if (cache?.probingInheritedOffset) {
             // Array materialization is not a lookup. Only reading the selected

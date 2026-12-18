@@ -14,12 +14,15 @@
  * limitations under the License.
  */
 
-import { Injector } from '@univerjs/core';
+import type { IDocumentData } from '@univerjs/core';
+import { Injector, LocaleType } from '@univerjs/core';
 import { FontCache } from '@univerjs/engine-render';
 import { ChannelService, fromModule } from '@univerjs/rpc';
 import { Subject } from 'rxjs';
 import { describe, expect, it, onTestFinished, vi } from 'vitest';
-import { DocsLayoutWorkerClientService } from '../index';
+import type { IDocLayoutStartRequest } from '../../common/doc-layout-executor';
+import { DocLayoutSessionStatus } from '../../common/doc-layout-executor';
+import { DocsLayoutWorkerClientService } from '../client';
 import { DOCS_LAYOUT_WORKER_CHANNEL, DOCS_LAYOUT_WORKER_PROTOCOL_VERSION } from '../protocol';
 
 class FakeWorker {
@@ -172,5 +175,100 @@ describe('DocsLayoutWorkerClientService worker failures', () => {
 
         await expect(Promise.race([recoverySettled, Promise.resolve('pending')])).resolves.toBe('pending');
         expect(second.terminate).not.toHaveBeenCalled();
+    });
+
+    it('preserves session font metrics across recover races and ignores stale disposeSession epochs', async () => {
+        const injector = new Injector();
+        const metrics = { width: 12, actualBoundingBoxAscent: 8, actualBoundingBoxDescent: 2, fontBoundingBoxAscent: 8, fontBoundingBoxDescent: 2 };
+        const measure = vi.spyOn(FontCache, 'getMeasureText').mockReturnValue(metrics);
+        const lineHeights = vi.spyOn(FontCache, 'getNormalLineHeightCache').mockReturnValue({ Arial: 1.2 });
+        const releaseInitialize: Array<() => void> = [];
+        const startedRequests: IDocLayoutStartRequest[] = [];
+        const snapshot: IDocumentData = {
+            id: 'font-race-doc',
+            body: { dataStream: 'Hello\r\n' },
+            documentStyle: { textStyle: { ff: 'Arial', fs: 11 } },
+        };
+
+        const client = injector.createInstance(DocsLayoutWorkerClientService, () => {
+            const worker = new FakeWorker();
+            const requests = new Subject<unknown>();
+            const channel = injector.createInstance(ChannelService, {
+                onMessage: requests,
+                send: (data: unknown) => queueMicrotask(() => worker.dispatch('message', { data })),
+            });
+            vi.spyOn(worker, 'postMessage').mockImplementation((message?: unknown) => {
+                queueMicrotask(() => requests.next(message));
+            });
+            worker.terminate.mockImplementation(() => channel.dispose());
+            channel.registerChannel(DOCS_LAYOUT_WORKER_CHANNEL, fromModule({
+                initialize: () => new Promise<void>((resolve) => {
+                    releaseInitialize.push(resolve);
+                }),
+                getCapabilities: async () => ({
+                    protocolVersion: DOCS_LAYOUT_WORKER_PROTOCOL_VERSION,
+                    offscreenCanvas: true,
+                    structuredClone: true,
+                    fontProbe: { ...metrics, content: 'text', font: '16px Arial' },
+                }),
+                createSession: async () => {},
+                disposeSession: async () => {},
+                startLayout: async (request: IDocLayoutStartRequest) => {
+                    startedRequests.push(request);
+                    return { status: DocLayoutSessionStatus.NOT_FOUND };
+                },
+            }));
+            return worker as unknown as Worker;
+        });
+        onTestFinished(() => {
+            client.dispose();
+            injector.dispose();
+            lineHeights.mockRestore();
+            measure.mockRestore();
+        });
+
+        await vi.waitFor(() => expect(releaseInitialize).toHaveLength(1));
+        // Create session before the first runtime finishes initializing, then trigger recover().
+        const staleCreate = client.createSession({
+            unitId: 'font-race-doc',
+            sessionEpoch: 1,
+            snapshot,
+            modelRevision: 0,
+            locale: LocaleType.EN_US,
+            direction: 'ltr',
+        });
+        const recovery = client.recover();
+        releaseInitialize[0]();
+        await expect(staleCreate).rejects.toThrow();
+
+        await vi.waitFor(() => expect(releaseInitialize).toHaveLength(2));
+        // Create a new session while recovery is still initializing, then complete initialization.
+        const freshCreate = client.createSession({
+            unitId: 'font-race-doc',
+            sessionEpoch: 2,
+            snapshot,
+            modelRevision: 0,
+            locale: LocaleType.EN_US,
+            direction: 'ltr',
+        });
+        releaseInitialize[1]();
+        await Promise.all([recovery, freshCreate]);
+
+        // Stale disposeSession for epoch 1 must not drop epoch 2's font cache.
+        await client.disposeSession({ unitId: 'font-race-doc', sessionEpoch: 1 });
+        await client.startLayout({
+            unitId: 'font-race-doc',
+            mountId: 'view',
+            mountEpoch: 1,
+            viewportEpoch: 1,
+            metricsRevision: 0,
+            baseRevision: 0,
+            modelRevision: 0,
+            mutations: [],
+            reason: 'initial',
+            budgetMs: 32,
+        });
+        expect(startedRequests).toHaveLength(1);
+        expect(startedRequests[0].normalFontLineHeights).toEqual({ Arial: 1.2 });
     });
 });

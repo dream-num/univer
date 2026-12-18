@@ -14,6 +14,7 @@
  * limitations under the License.
  */
 
+import type { IDisposable } from '@univerjs/core';
 import { Injector } from '@univerjs/core';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ContextMenuHostService, IContextMenuHostService } from '../../contextmenu/contextmenu-host.service';
@@ -57,6 +58,61 @@ describe('DesktopSidebarService', () => {
         expect(closed).toEqual(['']);
         expect(snapshots).toMatchObject([{ id: 'inspector', visible: true }, { id: 'inspector', visible: false }]);
         sub.unsubscribe();
+    });
+
+    it('keeps the published panel state independent of caller mutations', () => {
+        vi.stubGlobal('requestAnimationFrame', vi.fn(() => 1));
+        vi.stubGlobal('cancelAnimationFrame', vi.fn());
+        const service = createInjector().get(ISidebarService);
+        const children = { label: 'Inspector' };
+        service.open({ id: 'inspector', children });
+        const opened = service.options;
+
+        children.label = 'Other';
+        expect(Reflect.set(opened, 'visible', false)).toBe(false);
+        expect(service.visible).toBe(true);
+        expect(service.options.children?.label).toBe('Inspector');
+
+        service.close();
+        expect(opened.visible).toBe(true);
+        expect(service.visible).toBe(false);
+    });
+
+    it('keeps a replacement panel open when the previous handle is disposed, even for the same id', () => {
+        vi.stubGlobal('requestAnimationFrame', vi.fn(() => 1));
+        vi.stubGlobal('cancelAnimationFrame', vi.fn());
+        const service = createInjector().get(ISidebarService);
+        const first = service.open({ id: 'inspector' });
+        const closed: string[] = [];
+        const second = service.open({ id: 'inspector', onClose: () => closed.push('second') });
+
+        first.dispose();
+        expect(service.visible).toBe(true);
+        expect(closed).toEqual([]);
+
+        service.close();
+        second.dispose();
+        expect(closed).toEqual(['second']);
+    });
+
+    it('keeps a panel opened by a close observer dismissible through its own handle', () => {
+        vi.stubGlobal('requestAnimationFrame', vi.fn(() => 1));
+        vi.stubGlobal('cancelAnimationFrame', vi.fn());
+        const service = createInjector().get(ISidebarService);
+        const first = service.open({ id: 'inspector' });
+        let replacement: IDisposable | undefined;
+        const sub = service.sidebarOptions$.subscribe(({ visible }) => {
+            if (!visible) {
+                replacement = service.open({ id: 'inspector' });
+            }
+        });
+
+        first.dispose();
+        sub.unsubscribe();
+        expect(service.visible).toBe(true);
+
+        replacement?.dispose();
+        expect(service.visible).toBe(false);
     });
 
     it('dismisses menus before publishing an opened panel, but preserves them when the panel closes', () => {

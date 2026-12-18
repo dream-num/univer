@@ -14,8 +14,8 @@
  * limitations under the License.
  */
 
-import type { CSSProperties, HTMLAttributes, PointerEvent, ReactNode } from 'react';
-import { useContext, useEffect, useMemo, useRef, useState } from 'react';
+import type { CSSProperties, HTMLAttributes, PointerEvent, ReactNode, RefObject } from 'react';
+import { useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { clsx } from '../../helper/clsx';
 import { ConfigContext } from '../config-provider/ConfigProvider';
@@ -35,6 +35,8 @@ export interface IDraggableListProps<T> extends Omit<HTMLAttributes<HTMLDivEleme
     idKey: keyof T;
     itemRender: (item: T, index: number) => ReactNode;
     draggableHandle?: string;
+    /** Scroll this viewport when a dragged item approaches its top or bottom edge. */
+    scrollContainerRef?: RefObject<HTMLElement | null>;
     rowHeight?: number;
     margin?: [number, number];
 }
@@ -48,6 +50,7 @@ export function DraggableList<T = any>(props: IDraggableListProps<T>) {
         className,
         style,
         draggableHandle,
+        scrollContainerRef,
         rowHeight,
         margin = [0, 0],
         onDragStart,
@@ -55,14 +58,16 @@ export function DraggableList<T = any>(props: IDraggableListProps<T>) {
         ...restProps
     } = props;
 
-    const [displayList, setDisplayList] = useState(list);
-    const displayListRef = useRef(list);
+    const [dragList, setDragList] = useState<T[] | null>(null);
+    const displayList = dragList ?? list;
+    const dragListRef = useRef<T[]>([]);
     const [draggingId, setDraggingId] = useState<string | null>(null);
     const [dragOverId, setDragOverId] = useState<string | null>(null);
     const [ghostElement, setGhostElement] = useState<HTMLElement | null>(null);
     const [ghostPosition, setGhostPosition] = useState<{ x: number; y: number } | null>(null);
     const [canUsePortal, setCanUsePortal] = useState(false);
     const pointerIdRef = useRef<number | null>(null);
+    const pointerPositionRef = useRef<{ x: number; y: number } | null>(null);
     const dragPointerOffsetRef = useRef({ x: 0, y: 0 });
     const dragItemSizeRef = useRef({ width: 0, height: 0 });
     const ghostContainerRef = useRef<HTMLDivElement | null>(null);
@@ -72,13 +77,7 @@ export function DraggableList<T = any>(props: IDraggableListProps<T>) {
     const dragStartIndexRef = useRef(-1);
 
     const { direction } = useContext(ConfigContext);
-
-    useEffect(() => {
-        if (!draggingId) {
-            setDisplayList(list);
-            displayListRef.current = list;
-        }
-    }, [draggingId, list]);
+    const getItemId = useCallback((item: T) => String(item[idKey]), [idKey]);
 
     useEffect(() => {
         setCanUsePortal(typeof document !== 'undefined');
@@ -101,53 +100,92 @@ export function DraggableList<T = any>(props: IDraggableListProps<T>) {
             return;
         }
 
-        function moveItemByIndex(list: T[], fromIndex: number, toIndex: number) {
-            if (fromIndex === toIndex || fromIndex < 0 || toIndex < 0 || fromIndex >= list.length || toIndex >= list.length) {
-                return list;
+        let frame: number | null = null;
+        let lastTime: number | null = null;
+
+        function updateTarget(x: number, y: number) {
+            const element = document.elementFromPoint(x, y);
+            const itemElement = element?.closest('[data-draggable-list-item-id]') as HTMLElement | null;
+            const targetId = itemElement?.dataset.draggableListItemId;
+            if (!targetId || targetId === draggingId || (scrollContainerRef && !scrollContainerRef.current?.contains(itemElement))) {
+                return;
             }
-            const next = [...list];
+            const current = dragListRef.current;
+            const fromIndex = current.findIndex((item) => getItemId(item) === draggingId);
+            const toIndex = current.findIndex((item) => getItemId(item) === targetId);
+            if (fromIndex < 0 || toIndex < 0) {
+                return;
+            }
+            const next = [...current];
             const [item] = next.splice(fromIndex, 1);
             next.splice(toIndex, 0, item);
-            return next;
+            dragListRef.current = next;
+            setDragOverId(targetId);
+            setDragList(next);
         }
 
-        const handlePointerMove = (evt: PointerEvent | globalThis.PointerEvent) => {
-            const sourceId = dragSourceIdRef.current;
-            if (!sourceId || pointerIdRef.current !== evt.pointerId) {
+        function scrollAtEdge(time: number) {
+            frame = null;
+            const viewport = scrollContainerRef?.current;
+            const pointer = pointerPositionRef.current;
+            if (!viewport || !pointer || !viewport.clientHeight || viewport.scrollHeight <= viewport.clientHeight) {
+                return;
+            }
+
+            const rect = viewport.getBoundingClientRect();
+            const top = rect.top + viewport.clientTop;
+            const bottom = top + viewport.clientHeight;
+            const edge = Math.min(32, viewport.clientHeight / 3);
+            const distance = Math.min(pointer.y - top, bottom - pointer.y);
+            if (pointer.x < rect.left || pointer.x >= rect.right || distance >= edge) {
+                return;
+            }
+
+            // Ramp up to 480px/s at the edge, without jumping after a suspended frame.
+            const elapsed = lastTime === null ? 16 : Math.min(time - lastTime, 32);
+            const step = Math.max(1, 0.48 * elapsed * (1 - Math.max(0, distance) / edge));
+            const max = viewport.scrollHeight - viewport.clientHeight;
+            const direction = pointer.y < top + edge ? -1 : 1;
+            const previousTop = viewport.scrollTop;
+            viewport.scrollTop = Math.max(0, Math.min(max, previousTop + direction * step));
+
+            // Rows move under a stationary pointer, even when the pointer has left the viewport.
+            updateTarget(pointer.x, Math.max(top, Math.min(bottom - 1, pointer.y)));
+            if (viewport.scrollTop !== previousTop && viewport.scrollTop > 0 && viewport.scrollTop < max) {
+                lastTime = time;
+                frame = requestAnimationFrame(scrollAtEdge);
+            }
+        }
+
+        const handlePointerMove = (evt: globalThis.PointerEvent) => {
+            if (pointerIdRef.current !== evt.pointerId) {
                 return;
             }
             setGhostPosition({
                 x: evt.clientX - dragPointerOffsetRef.current.x,
                 y: evt.clientY - dragPointerOffsetRef.current.y,
             });
-
-            const element = document.elementFromPoint(evt.clientX, evt.clientY);
-            const itemElement = element?.closest('[data-draggable-list-item-id]') as HTMLElement | null;
-            const targetId = itemElement?.dataset.draggableListItemId;
-            if (!targetId || targetId === sourceId) {
-                return;
-            }
-            setDragOverId(targetId);
-
-            setDisplayList((prev) => {
-                const fromIndex = prev.findIndex((it) => getItemId(it) === sourceId);
-                const toIndex = prev.findIndex((it) => getItemId(it) === targetId);
-                if (fromIndex < 0 || toIndex < 0 || fromIndex === toIndex) {
-                    return prev;
+            updateTarget(evt.clientX, evt.clientY);
+            if (scrollContainerRef) {
+                pointerPositionRef.current = { x: evt.clientX, y: evt.clientY };
+                if (frame === null) {
+                    lastTime = null;
+                    frame = requestAnimationFrame(scrollAtEdge);
                 }
-                const next = moveItemByIndex(prev, fromIndex, toIndex);
-                displayListRef.current = next;
-                return next;
-            });
+            }
         };
 
         const handlePointerUp = (evt: globalThis.PointerEvent) => {
             if (pointerIdRef.current !== evt.pointerId) {
                 return;
             }
+            pointerPositionRef.current = null;
+            if (frame !== null) {
+                cancelAnimationFrame(frame);
+            }
             const sourceId = dragSourceIdRef.current;
             const startIndex = dragStartIndexRef.current;
-            const currentList = displayListRef.current;
+            const currentList = dragListRef.current;
             if (sourceId) {
                 const finalIndex = currentList.findIndex((it) => getItemId(it) === sourceId);
                 onDragStop?.(undefined, { y: startIndex }, { y: finalIndex });
@@ -160,22 +198,30 @@ export function DraggableList<T = any>(props: IDraggableListProps<T>) {
             pressedHandleIdRef.current = null;
             dragSourceIdRef.current = null;
             dragStartIndexRef.current = -1;
+            dragListRef.current = [];
+            setDragList(null);
             setDragOverId(null);
             setGhostElement(null);
             setGhostPosition(null);
             setDraggingId(null);
         };
 
-        window.addEventListener('pointermove', handlePointerMove as any);
+        if (pointerPositionRef.current) {
+            frame = requestAnimationFrame(scrollAtEdge);
+        }
+        window.addEventListener('pointermove', handlePointerMove);
         window.addEventListener('pointerup', handlePointerUp);
         window.addEventListener('pointercancel', handlePointerUp);
 
         return () => {
-            window.removeEventListener('pointermove', handlePointerMove as any);
+            if (frame !== null) {
+                cancelAnimationFrame(frame);
+            }
+            window.removeEventListener('pointermove', handlePointerMove);
             window.removeEventListener('pointerup', handlePointerUp);
             window.removeEventListener('pointercancel', handlePointerUp);
         };
-    }, [draggingId, onDragStop, onListChange]);
+    }, [draggingId, getItemId, onDragStop, onListChange, scrollContainerRef]);
 
     const gapStyle: CSSProperties = useMemo(() => {
         const [horizontal, vertical] = margin;
@@ -183,11 +229,12 @@ export function DraggableList<T = any>(props: IDraggableListProps<T>) {
             rowGap: `${vertical}px`,
             paddingLeft: horizontal ? `${horizontal}px` : undefined,
             paddingRight: horizontal ? `${horizontal}px` : undefined,
+            // Prevent the browser from following a displaced row during an upward drag.
+            overflowAnchor: draggingId && scrollContainerRef ? 'none' : undefined,
             ...style,
         };
-    }, [margin, style]);
+    }, [draggingId, margin, scrollContainerRef, style]);
 
-    const getItemId = (item: T) => String(item[idKey]);
     const draggingItem = draggingId ? displayList.find((item) => getItemId(item) === draggingId) : null;
 
     return (
@@ -244,8 +291,9 @@ export function DraggableList<T = any>(props: IDraggableListProps<T>) {
                                 pointerIdRef.current = e.pointerId;
                                 dragSourceIdRef.current = itemId;
                                 dragStartIndexRef.current = index;
+                                setDragList(displayList);
                                 setDraggingId(itemId);
-                                displayListRef.current = displayList;
+                                dragListRef.current = displayList;
                                 onDragStart?.(undefined, { y: index });
                                 e.preventDefault();
                                 (e.currentTarget as HTMLDivElement).setPointerCapture(e.pointerId);

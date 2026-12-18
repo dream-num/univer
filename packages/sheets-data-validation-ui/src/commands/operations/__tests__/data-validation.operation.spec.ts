@@ -14,9 +14,7 @@
  * limitations under the License.
  */
 
-import type { Dependency, IDataValidationRule, IDisposable, IWorkbookData, Workbook } from '@univerjs/core';
-import type { ISidebarMethodOptions } from '@univerjs/ui';
-import type { IDataValidationDropdownParam } from '../../../services/dropdown-manager.service';
+import type { Dependency, IDataValidationRule, IWorkbookData, Workbook } from '@univerjs/core';
 import {
     DataValidationOperator,
     DataValidationType,
@@ -26,14 +24,13 @@ import {
     IUniverInstanceService,
     LocaleType,
     Plugin,
-    toDisposable,
     Univer,
     UniverInstanceType,
 } from '@univerjs/core';
 import { DataValidationModel } from '@univerjs/data-validation';
-import { ISidebarService } from '@univerjs/ui';
-import { BehaviorSubject } from 'rxjs';
-import { afterEach, describe, expect, it } from 'vitest';
+import { ContextMenuHostService, DesktopSidebarService, IContextMenuHostService, ISidebarService } from '@univerjs/ui';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import type { IDataValidationDropdownParam } from '../../../services/dropdown-manager.service';
 import { DataValidationPanelService } from '../../../services/data-validation-panel.service';
 import { DataValidationDropdownManagerService } from '../../../services/dropdown-manager.service';
 import {
@@ -62,19 +59,6 @@ const RULE: IDataValidationRule = {
 class TestDataValidationModel {
     getRuleById(unitId: string, subUnitId: string, ruleId: string): IDataValidationRule | undefined {
         return unitId === 'book-1' && subUnitId === 'sheet-1' && ruleId === RULE.uid ? RULE : undefined;
-    }
-}
-
-class TestSidebarService {
-    readonly sidebarOptions$ = new BehaviorSubject<ISidebarMethodOptions>({ visible: true });
-    readonly openedPanels: ISidebarMethodOptions[] = [];
-    disposeCount = 0;
-
-    open(options: ISidebarMethodOptions): IDisposable {
-        this.openedPanels.push(options);
-        return toDisposable(() => {
-            this.disposeCount++;
-        });
     }
 }
 
@@ -124,7 +108,8 @@ function createWorkbookData(): IWorkbookData {
 function registerDependencies(injector: Injector): void {
     const dependencies: Dependency[] = [
         [DataValidationModel, { useClass: TestDataValidationModel }],
-        [ISidebarService, { useClass: TestSidebarService }],
+        [IContextMenuHostService, { useClass: ContextMenuHostService }],
+        [ISidebarService, { useClass: DesktopSidebarService }],
         [DataValidationPanelService],
         [DataValidationDropdownManagerService, { useClass: TestDropdownManagerService }],
     ];
@@ -191,7 +176,7 @@ describe('data validation operations', () => {
         testBed = createTestBed();
         const commandService = testBed.get(ICommandService);
         const panelService = testBed.get(DataValidationPanelService);
-        const sidebarService = testBed.get(ISidebarService) as unknown as TestSidebarService;
+        const sidebarService = testBed.get(ISidebarService);
 
         await expect(commandService.executeCommand(OpenValidationPanelOperation.id, { ruleId: RULE.uid, isAdd: true })).resolves.toBe(true);
 
@@ -201,16 +186,40 @@ describe('data validation operations', () => {
             subUnitId: 'sheet-1',
             rule: RULE,
         });
-        expect(sidebarService.openedPanels.at(-1)).toMatchObject({
+        expect(sidebarService.options).toMatchObject({
             id: DATA_VALIDATION_PANEL,
             header: { title: 'sheets-data-validation-ui.panel.addTitle' },
             children: { label: DATA_VALIDATION_PANEL },
             width: 312,
         });
 
-        sidebarService.openedPanels.at(-1)!.onClose?.();
+        sidebarService.close(DATA_VALIDATION_PANEL);
 
         expect(panelService.isOpen).toBe(false);
+    });
+
+    it('keeps the next sidebar visible after closing the validation panel in the same turn', () => {
+        testBed = createTestBed();
+        const commandService = testBed.get(ICommandService);
+        const sidebar = testBed.get(ISidebarService);
+        const panels: Array<string | undefined> = [];
+        const subscription = sidebar.sidebarOptions$.subscribe((options) => {
+            panels.push(options.visible ? options.id : undefined);
+        });
+
+        vi.useFakeTimers();
+        try {
+            expect(commandService.syncExecuteCommand(OpenValidationPanelOperation.id, {})).toBe(true);
+            expect(commandService.syncExecuteCommand(CloseValidationPanelOperation.id)).toBe(true);
+            sidebar.open({ id: 'inspector' });
+            vi.runOnlyPendingTimers();
+
+            expect(panels).toEqual([DATA_VALIDATION_PANEL, undefined, 'inspector']);
+            expect(sidebar.options).toMatchObject({ id: 'inspector', visible: true });
+        } finally {
+            subscription.unsubscribe();
+            vi.useRealTimers();
+        }
     });
 
     it('opens the rule list with empty params and returns false when no sheet is active', async () => {
@@ -235,15 +244,15 @@ describe('data validation operations', () => {
         testBed = createTestBed();
         const commandService = testBed.get(ICommandService);
         const panelService = testBed.get(DataValidationPanelService);
-        const sidebarService = testBed.get(ISidebarService) as unknown as TestSidebarService;
+        const sidebarService = testBed.get(ISidebarService);
 
         await expect(commandService.executeCommand(OpenValidationPanelOperation.id, {})).resolves.toBe(true);
         expect(panelService.isOpen).toBe(true);
-        expect(sidebarService.openedPanels).toHaveLength(1);
+        expect(sidebarService.visible).toBe(true);
 
         await expect(commandService.executeCommand(ToggleValidationPanelOperation.id)).resolves.toBe(true);
         expect(panelService.isOpen).toBe(false);
-        expect(sidebarService.disposeCount).toBe(1);
+        expect(sidebarService.visible).toBe(false);
     });
 
     it('does not recreate dropdowns for the same cell and hides an active dropdown on demand', async () => {

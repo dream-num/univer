@@ -53,6 +53,10 @@ export enum AstNodePromiseType {
 }
 
 export interface ISheetItem {
+    /** Request-local read barrier for independent queries. Never serialized. */
+    queryCell?: (row: number, column: number) => Nullable<ICellData>;
+    /** Undefined delegates to the published range. Null masks a previous spill. */
+    querySpillRange?: (row: number, column: number) => Nullable<IRange>;
     cellData: ObjectMatrix<ICellData>;
     rowCount: number;
     columnCount: number;
@@ -183,6 +187,20 @@ export interface IFormulaIdMap {
     c: number;
 }
 
+export const FORMULA_QUERY_TIMEOUT = 'Formula batch calculation timeout';
+
+/**
+ * Sparse replacements for a single batch. A null entry clears the addressed cell.
+ * Omit s to inherit its number format, pass a style or style ID to replace it,
+ * or use s: null to clear the original format.
+ */
+export type IFormulaQueryOverrides = IRuntimeUnitDataPrimitiveType;
+
+export interface IFormulaQueryOptions {
+    timeout?: number;
+    overrides?: IFormulaQueryOverrides;
+}
+
 export interface IFormulaStringMap {
     [unitId: string]: Nullable<{ [sheetId: string]: IObjectMatrixPrimitiveType<string[]> }>;
 }
@@ -192,9 +210,21 @@ export interface IFormulaExecuteResultItem {
     formula: string;
 }
 
+export interface IFormulaQueryResultMap<T> {
+    [unitId: string]: Nullable<{ [sheetId: string]: IObjectMatrixPrimitiveType<T[]> }>;
+}
+
 export interface IFormulaExecuteResultMap {
     [unitId: string]: Nullable<{ [sheetId: string]: IObjectMatrixPrimitiveType<IFormulaExecuteResultItem[]> }>;
 }
+
+/** Internal query results retain cell types and number formats, including for 1x1 results. */
+export interface IFormulaCellResultItem {
+    formula: string;
+    cells: ICellData[][];
+}
+
+export type IFormulaCellResultMap = IFormulaQueryResultMap<IFormulaCellResultItem>;
 
 export interface IFormulaIdMapData {
     [unitId: string]: Nullable<{ [subUnitId: string]: Nullable<{ [formulaId: string]: IFormulaIdMap }> }>;

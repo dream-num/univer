@@ -14,7 +14,7 @@
  * limitations under the License.
  */
 
-import type { IMutationInfo, IRange, Workbook } from '@univerjs/core';
+import type { IMutationInfo, IRange, Workbook, Worksheet } from '@univerjs/core';
 import type { ISequenceNode } from '@univerjs/engine-formula';
 import type { EffectRefRangeParams } from '@univerjs/sheets';
 import {
@@ -28,6 +28,7 @@ import {
     MAX_COLUMN_COUNT,
     MAX_ROW_COUNT,
     moveRangeByOffset,
+    Range,
     RANGE_TYPE,
     Rectangle,
 } from '@univerjs/core';
@@ -66,7 +67,7 @@ interface ISheetAddress {
 
 interface IEdit {
     command: EffectRefRangeParams;
-    source: ISheetAddress;
+    source: ISheetAddress & { worksheet: Worksheet };
     destination: ISheetAddress;
     boundaries: IRange[];
 }
@@ -281,15 +282,21 @@ export class FormulaRefRangeService extends Disposable {
             const parsed = deserializeRangeWithSheetWithCache(node.token);
             let { unitId, sheetName } = parsed;
             const crossSheet = !sameSheet(edit.source, edit.destination);
+            let bounds = ref.range;
             if (crossSheet && edit.command.id === EffectRefRangId.MoveRangeCommandId) {
-                if (!Rectangle.contains(edit.command.params!.fromRange, ref.range)) {
+                // Whole rows and columns omit one axis. Use source sheet bounds for the
+                // move, then serialize with the original range type and absolute markers.
+                if (bounds.rangeType === RANGE_TYPE.COLUMN || bounds.rangeType === RANGE_TYPE.ROW) {
+                    bounds = Range.transformRange(bounds, edit.source.worksheet);
+                }
+                if (!Rectangle.contains(edit.command.params!.fromRange, bounds)) {
                     return node;
                 }
                 const workbook = this._univerInstanceService.getUnit<Workbook>(edit.destination.unitId)!;
                 sheetName = sameSheet(owner, edit.destination) ? '' : workbook.getSheetBySheetId(edit.destination.subUnitId)!.getName();
                 unitId = owner.unitId === edit.destination.unitId ? '' : edit.destination.unitId;
             }
-            const next = changeReference(ref.range, edit);
+            const next = changeReference(bounds, edit);
             if (!next) {
                 return { ...node, token: ErrorType.REF };
             }

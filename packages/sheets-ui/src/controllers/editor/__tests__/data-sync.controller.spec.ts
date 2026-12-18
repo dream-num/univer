@@ -635,8 +635,8 @@ describe('EditorDataSyncController', () => {
         expect(formulaBarSnapshot.documentStyle.renderConfig?.isRenderStyle).toBe(BooleanNumber.FALSE);
     });
 
-    it('uses the resolved theme color for the formula bar default text', () => {
-        const { controller } = createController({ themeTextColor: '#f7f9fc' });
+    it.each([false, true])('uses the formula bar theme color only for display (focused=%s)', (isFocusFxBar) => {
+        const { controller } = createController({ themeTextColor: '#f7f9fc', isFocusFxBar });
         const formulaBarSnapshot: IDocumentData = {
             id: DOCS_FORMULA_BAR_EDITOR_UNIT_ID_KEY,
             body: {
@@ -647,7 +647,7 @@ describe('EditorDataSyncController', () => {
 
         checkAndSetRenderStyleConfig(controller, formulaBarSnapshot);
 
-        expect(formulaBarSnapshot.documentStyle.textStyle?.cl?.rgb).toBe('#f7f9fc');
+        expect(formulaBarSnapshot.documentStyle.textStyle?.cl).toEqual(isFocusFxBar ? null : { rgb: '#f7f9fc' });
     });
 
     it.each([false, true])('shows inherited spill formulas in gray until editing starts (visible=%s)', (isEditorVisible) => {

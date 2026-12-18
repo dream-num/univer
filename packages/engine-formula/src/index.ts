@@ -25,6 +25,7 @@ export type {
     IDirtyUnitSheetNameMap,
     IDirtyUnitSuperTableMap,
     IFeatureDirtyRangeType,
+    IFormulaCellResultMap,
     IFormulaData,
     IFormulaDataItem,
     IFormulaDatasetConfig,
@@ -32,6 +33,8 @@ export type {
     IFormulaExternalReferenceBinding,
     IFormulaExternalReferenceResource,
     IFormulaExternalReferences,
+    IFormulaQueryOptions,
+    IFormulaQueryOverrides,
     IFormulaStringMap,
     IFormulaUnitNameMap,
     IFormulaUnitNameMapItem,
@@ -406,6 +409,7 @@ export type { IFormulaInfo, IOtherFormulaResult } from './services/formula-commo
 export { FormulaResultStatus } from './services/formula-common';
 export { FormulaLastValuePersistenceService } from './services/formula-last-value-persistence.service';
 export type { IFormulaLastValuePersistenceProvider } from './services/formula-last-value-persistence.service';
+export { FormulaQueryService } from './services/formula-query.service';
 export { createUnavailableReferenceDataResponse, FormulaReferenceDataProviderRegistry, IFormulaReferenceDataProviderRegistry, IFormulaReferenceDataService } from './services/formula-reference-data.service';
 export type { FormulaReferenceDataFreshness, FormulaReferenceDataSource, IFormulaReferenceDataCell, IFormulaReferenceDataProvider, IFormulaReferenceDataRangeRequest, IFormulaReferenceDataRequest, IFormulaReferenceDataResponse, IFormulaReferenceDataSheet, IFormulaReferenceDataTable } from './services/formula-reference-data.service';
 export { buildFormulaReference, FormulaReferenceType } from './services/formula-reference-unit.service';

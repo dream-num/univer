@@ -45,6 +45,7 @@ export { DataValidationFormulaService } from './services/dv-formula.service';
 export { DataValidationListCacheService } from './services/dv-list-cache.service';
 export type { IListCacheItem } from './services/dv-list-cache.service';
 export { SheetsDataValidationValidatorService } from './services/dv-validator.service';
+export { copyDataValidationRule, moveDataValidationRules } from './utils/copy-rule';
 export { createDefaultNewRule } from './utils/create';
 export { getFormulaCellData, getFormulaResult } from './utils/formula';
 export { isLegalFormulaResult } from './utils/formula';

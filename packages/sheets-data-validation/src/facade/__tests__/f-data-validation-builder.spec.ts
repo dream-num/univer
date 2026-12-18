@@ -30,6 +30,21 @@ describe('Test FDataValidationBuilder', () => {
         univerAPI = testBed.univerAPI;
     });
 
+    it('clears numeric comparisons when a copied rule switches to a non-comparison criterion', () => {
+        const number = univerAPI.newDataValidation().requireNumberGreaterThan(0).build();
+        const source = univerAPI.getActiveWorkbook()!.getActiveSheet().getRange('B1:B2');
+        const rules = [
+            number.copy().requireValueInList(['Yes', 'No']),
+            number.copy().requireValueInRange(source),
+            number.copy().requireFormulaSatisfied('=B1>0'),
+            number.copy().requireCheckbox(),
+        ];
+        for (const rule of rules) {
+            expect(rule.getCriteriaValues()[0]).toBeUndefined();
+        }
+        expect(number.getCriteriaValues()[0]).toBe(DataValidationOperator.GREATER_THAN);
+    });
+
     it('should build checkbox', () => {
         const builder = new FDataValidationBuilder();
         builder.requireCheckbox('1', '2');

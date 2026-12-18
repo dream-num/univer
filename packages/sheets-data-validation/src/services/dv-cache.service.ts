@@ -45,11 +45,16 @@ export class DataValidationCacheService extends Disposable {
         super();
         this._initDirtyRanges();
         this._initSheetRemove();
+        this.disposeWithMe(() => {
+            this._cacheMatrix.clear();
+            this._dirtyRanges$.complete();
+        });
     }
 
     private _initDirtyRanges() {
         this.disposeWithMe(this._commandService.onCommandExecuted((commandInfo, options) => {
-            if (commandInfo.id === SetRangeValuesMutation.id && !options?.onlyLocal) {
+            const formulaResult = options?.applyFormulaCalculationResult;
+            if (commandInfo.id === SetRangeValuesMutation.id && (!options?.onlyLocal || formulaResult)) {
                 const { cellValue, unitId, subUnitId } = commandInfo.params as ISetRangeValuesMutationParams;
                 if (cellValue) {
                     const range = new ObjectMatrix(cellValue).getDataRange();
@@ -68,7 +73,8 @@ export class DataValidationCacheService extends Disposable {
                         }
                     }
                     if (intersectsRanges.length) {
-                        this.markRangeDirty(unitId, subUnitId, intersectsRanges, true);
+                        // Invalidate the cell without scheduling another calculation of the same formula.
+                        this.markRangeDirty(unitId, subUnitId, intersectsRanges, !formulaResult);
                     }
                 }
             }
@@ -146,7 +152,10 @@ export class DataValidationCacheService extends Disposable {
     }
 
     private _deleteRange(unitId: string, subUnitId: string, ranges: IRange[]) {
-        const cache = this._ensureCache(unitId, subUnitId);
+        const cache = this._cacheMatrix.get(unitId)?.get(subUnitId);
+        if (!cache) {
+            return;
+        }
         const effectiveRanges = this._getEffectiveRanges(unitId, subUnitId, ranges);
         effectiveRanges.forEach((range) => {
             Range.foreach(range, (row, col) => {

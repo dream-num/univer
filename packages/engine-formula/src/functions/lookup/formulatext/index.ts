@@ -53,7 +53,7 @@ export class Formulatext extends BaseFunction {
             const cellValue = cellData.getValue(startRow + rowIndex, startColumn + columnIndex);
 
             if (cellValue?.f || cellValue?.si) {
-                const formulaString = (this._formulaDataModel as FormulaDataModel).getFormulaStringByCell(startRow + rowIndex, startColumn + columnIndex, sheetId, unitId);
+                const formulaString = cellValue.f || (this._formulaDataModel as FormulaDataModel).getFormulaStringByCell(startRow + rowIndex, startColumn + columnIndex, sheetId, unitId);
 
                 return StringValueObject.create(formulaString as string);
             }

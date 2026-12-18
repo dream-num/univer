@@ -30,6 +30,7 @@ import { ENGINE_FORMULA_PLUGIN_CONFIG_KEY } from '../../config/config';
 import { createCommandTestBed } from '../../engine/analysis/__tests__/create-command-test-bed';
 import { Lexer } from '../../engine/analysis/lexer';
 import { AstTreeBuilder } from '../../engine/analysis/parser';
+import { FormulaDependencyTree } from '../../engine/dependency/dependency-tree';
 import { IFormulaDependencyGenerator } from '../../engine/dependency/formula-dependency';
 import { Interpreter } from '../../engine/interpreter/interpreter';
 import { createFunctionTestBed } from '../../functions/__tests__/create-function-test-bed';
@@ -45,6 +46,7 @@ import { IFormulaCurrentConfigService } from '../current-data.service';
 import { DependencyManagerService, IDependencyManagerService } from '../dependency-manager.service';
 import { FeatureCalculationManagerService, IFeatureCalculationManagerService } from '../feature-calculation-manager.service';
 import { FormulaCacheService } from '../formula-cache.service';
+import { FormulaQueryOverlay, MAX_QUERY_BATCH_RETRIES } from '../formula-query-scope';
 import { FormulaResultService } from '../formula-result.service';
 import { IFunctionService } from '../function.service';
 import { FormulaExecutedStateType, FormulaExecuteStageType, IFormulaRuntimeService } from '../runtime.service';
@@ -942,6 +944,263 @@ describe('CalculateFormulaService', () => {
 });
 
 describe('executeFormulas range comparisons', () => {
+    it('keeps candidate formats local and exposes the same typed range after a spill retry', async () => {
+        const data = getWorkbookData();
+        const style = { n: { pattern: '000' } };
+        data.sheets.sheet1!.cellData = { 0: { 0: { v: 7, t: CellValueType.NUMBER, s: style } } };
+        const { univer, unitId, sheetId, get } = createIndexedFormulaTestBed(data);
+        try {
+            const service = get(ICalculateFormulaService);
+            const queries = { [unitId]: { [sheetId]: { 5: { 0: ['=A1:B2', '=B1#'] } } } };
+            const changes = { 0: { 0: { f: '=2+3' }, 1: { f: '=SEQUENCE(2)' } } };
+            const overrides = { [unitId]: { [sheetId]: changes } };
+            const result = await service.executeFormulaCells!(queries, undefined, undefined, overrides);
+            const [range, spill] = result[unitId]![sheetId][5][0];
+            expect(range.cells[0][0]).toEqual({ v: 5, t: CellValueType.NUMBER, s: style });
+            expect(spill.cells).toEqual([[{ v: 1, t: CellValueType.NUMBER }], [{ v: 2, t: CellValueType.NUMBER }]]);
+            expect(range.cells.map((row) => [row[1]])).toEqual(spill.cells);
+            expect(changes[0][0]).toEqual({ f: '=2+3' });
+            const original = await service.executeFormulaCells!({ [unitId]: { [sheetId]: { 5: { 0: ['=A1'] } } } });
+            expect(original[unitId]![sheetId][5][0][0].cells).toEqual([[{ v: 7, t: CellValueType.NUMBER, s: style }]]);
+            await expect(service.executeFormulaCells!(queries, undefined, undefined, overrides, Date.now() - 1)).rejects.toThrow(/timeout/);
+        } finally {
+            univer.dispose();
+        }
+    });
+
+    it('skips override work when every query list is empty or its sheet is missing', async () => {
+        const { univer, unitId, sheetId, get } = createIndexedFormulaTestBed(getWorkbookData());
+        try {
+            const service = get(ICalculateFormulaService);
+            const overrides = { [unitId]: { [sheetId]: { 0: { 0: { f: '=A1+1' } } } } };
+            const empty = { [unitId]: { [sheetId]: { 4: { 0: [] } } } };
+            const queries = { [unitId]: { ...empty[unitId], missing: { 1: { 0: ['=1'] } } } };
+            expect(await service.executeFormulas(queries, undefined, undefined, overrides)).toEqual(empty);
+            expect(await service.executeFormulas({}, undefined, undefined, overrides)).toEqual({});
+            await expect(service.executeFormulas(empty, undefined, undefined, overrides, Date.now() - 1)).rejects.toThrow(/timeout/);
+        } finally {
+            univer.dispose();
+        }
+    });
+
+    it('keeps the expression and position of blank errors in a mixed batch', async () => {
+        const { univer, unitId, sheetId, get } = createIndexedFormulaTestBed(getWorkbookData());
+        try {
+            const expressions = ['', '=', '  ', '=  ', '=""', '=1+2'];
+            const queries = { [unitId]: { [sheetId]: { 4: { 0: [], 1: expressions } } } };
+            const result = await get(ICalculateFormulaService).executeFormulas(queries);
+            const row = result[unitId]![sheetId][4];
+            expect(row[0]).toEqual([]);
+            expect(row[1].map((item) => item.formula)).toEqual(expressions);
+            expect(row[1].map((item) => item.value)).toEqual([...new Array(4).fill(ErrorType.VALUE), '', 3]);
+        } finally {
+            univer.dispose();
+        }
+    });
+
+    it('times out a suspended async query and allows a subsequent independent calculation', async () => {
+        const { univer, unitId, sheetId, get } = createIndexedFormulaTestBed(getWorkbookData());
+        let release!: (value: number) => void;
+        vi.useFakeTimers();
+        try {
+            const service = get(ICalculateFormulaService);
+            const executor = univer.__getInjector().createInstance(AsyncCustomFunction, 'WAITFORVALUE');
+            const delayed = new Promise<number>((resolve) => {
+                release = resolve;
+            });
+            executor.calculateCustom = vi.fn(() => delayed);
+            get(IFunctionService).registerExecutors(executor);
+            const queries = { [unitId]: { [sheetId]: { 4: { 0: ['=WAITFORVALUE(1)'] } } } };
+            const pending = service.executeFormulas(queries, undefined, undefined, {}, Date.now() + 100);
+            const timedOut = expect(pending).rejects.toThrow(/timeout/);
+            await vi.advanceTimersByTimeAsync(101);
+            await timedOut;
+            expect(executor.calculateCustom).toHaveBeenCalledOnce();
+            release(8);
+            const next = await service.executeFormulas({ [unitId]: { [sheetId]: { 4: { 0: ['=2+3'] } } } });
+            expect(next[unitId]![sheetId][4][0][0].value).toBe(5);
+        } finally {
+            release?.(8);
+            vi.useRealTimers();
+            univer.dispose();
+        }
+    });
+
+    it('bounds repeated spill discovery even without a caller deadline', async () => {
+        const data = getWorkbookData();
+        data.sheets.sheet1!.cellData = {};
+        const { univer, unitId, sheetId, get } = createIndexedFormulaTestBed(data);
+        try {
+            const service = get(ICalculateFormulaService);
+            const height = univer.__getInjector().createInstance(CustomFunction, 'NEXTHEIGHT');
+            let calls = 0;
+            // Settle eventually so a broken guard fails the test without hanging it.
+            height.calculateCustom = () => ++calls > 80 ? 2 : 2 + calls % 2;
+            get(IFunctionService).registerExecutors(height);
+            const queries = { [unitId]: { [sheetId]: { 4: { 0: ['=B2+0'] } } } };
+            const overrides = { [unitId]: { [sheetId]: { 0: { 1: { f: '=SEQUENCE(NEXTHEIGHT(1))' } } } } };
+            await expect(service.executeFormulas(queries, undefined, undefined, overrides)).rejects.toThrow(/Unstable spill/);
+            expect(calls).toBeLessThan(80);
+            const next = await service.executeFormulas(queries);
+            expect(next[unitId]![sheetId][4][0][0].value).toBe(0);
+        } finally {
+            univer.dispose();
+        }
+    });
+
+    it('bounds whole-batch retries without a deadline and preserves normal calculation', async () => {
+        const data = getWorkbookData();
+        data.sheets.sheet1!.cellData = { 0: { 0: { v: 1 }, 1: { f: '=A1+1' } } };
+        const { univer, unitId, sheetId, get } = createIndexedFormulaTestBed(data);
+        const service = get(ICalculateFormulaService);
+        const values: unknown[] = [];
+        const subscription = service.executionCompleteListener$.subscribe(({ unitData }) => {
+            values.push(unitData[unitId]?.[sheetId]?.getValue(0, 1)?.v);
+        });
+        // Simulate a probe that keeps requesting replays without changing the spill ranges.
+        // Eventually return true so a missing guard fails the test instead of hanging it.
+        const maxAttempts = MAX_QUERY_BATCH_RETRIES + 1;
+        let attempts = 0;
+        const finish = vi.spyOn(FormulaQueryOverlay.prototype, 'finishBatch').mockImplementation(() => ++attempts > maxAttempts);
+        try {
+            const queries = { [unitId]: { [sheetId]: { 4: { 0: ['=B1'] } } } };
+            const overrides = { [unitId]: { [sheetId]: { 0: { 0: { v: 7 } } } } };
+            await expect(service.executeFormulas(queries, undefined, undefined, overrides)).rejects.toThrow(/batch retry limit/);
+            expect(attempts).toBe(maxAttempts);
+            expect(values).toEqual([]);
+            const model = get(FormulaDataModel);
+            await service.execute({
+                ...model.getCalculateData(),
+                formulaData: model.getFormulaData(),
+                arrayFormulaCellData: {},
+                arrayFormulaRange: {},
+                forceCalculate: true,
+                dirtyRanges: [],
+                dirtyNameMap: {},
+                dirtyDefinedNameMap: {},
+                dirtyUnitFeatureMap: {},
+                dirtyUnitOtherFormulaMap: {},
+            });
+            expect(values).toEqual([2]);
+        } finally {
+            finish.mockRestore();
+            subscription.unsubscribe();
+            univer.dispose();
+        }
+    });
+
+    it('allows a probe and a replay for each of 64 previously unknown spill ranges', async () => {
+        const data = getWorkbookData();
+        const sheet = data.sheets.sheet1!;
+        sheet.rowCount = 132;
+        // Each two-row spill reads the next one's missing follower. The last probe finds a scalar.
+        sheet.cellData = { 128: { 0: { f: '=1' } } };
+        for (let row = 0; row < 128; row += 2) {
+            sheet.cellData[row] = { 0: { f: `=SEQUENCE(2,1,A${row + 4}+1)` } };
+        }
+        const { univer, unitId, sheetId, get } = createIndexedFormulaTestBed(data);
+        try {
+            const queries = { [unitId]: { [sheetId]: { 0: { 5: ['=A2+0'] } } } };
+            const overrides = { [unitId]: { [sheetId]: { 0: { 2: { v: 8 } } } } };
+            const result = await get(ICalculateFormulaService).executeFormulaCells!(queries, undefined, undefined, overrides);
+            expect(result[unitId]![sheetId][0][5][0].cells).toEqual([[{ v: 128, t: CellValueType.NUMBER }]]);
+            expect(get(FormulaDataModel).getArrayFormulaRange()[unitId]?.[sheetId]?.[0]?.[0]).toBeUndefined();
+        } finally {
+            univer.dispose();
+        }
+    });
+
+    it('finds both cold spill owners across a wide sparse row with intervening values', async () => {
+        const data = getWorkbookData();
+        data.sheets.sheet1!.columnCount = 130;
+        data.sheets.sheet1!.cellData = {
+            0: { 1: { f: '=SEQUENCE(3)', v: 1 }, 5: { v: 99 }, 99: { f: '=SEQUENCE(2)', v: 1 } },
+        };
+        const { univer, unitId, sheetId, get } = createIndexedFormulaTestBed(data);
+        try {
+            const service = get(ICalculateFormulaService);
+            const overrides = { [unitId]: { [sheetId]: { 8: { 0: { v: 1 } } } } };
+            const queries = { [unitId]: { [sheetId]: { 4: { 0: ['=CV2+0', '=B2+0'] } } } };
+            const result = await service.executeFormulas(queries, undefined, undefined, overrides);
+            expect(result[unitId]![sheetId][4][0].map((item) => item.value)).toEqual([2, 2]);
+        } finally {
+            univer.dispose();
+        }
+    });
+
+    it('refreshes earlier roots at other query positions after discovering a dirty array', async () => {
+        const data = getWorkbookData();
+        data.sheets.sheet1!.cellData = {
+            0: { 1: { f: '=SEQUENCE(3)', v: 1 }, 2: { f: '=B2+1', v: 1 } },
+        };
+        const { univer, unitId, sheetId, get } = createIndexedFormulaTestBed(data);
+        try {
+            const service = get(ICalculateFormulaService);
+            const graph = get(IDependencyManagerService);
+            const consumer = new FormulaDependencyTree(1);
+            consumer.rangeList = [{ unitId, sheetId, range: { startRow: 1, endRow: 1, startColumn: 1, endColumn: 1 } }];
+            const b = graph.addFormulaDependency(unitId, sheetId, 0, 1, new FormulaDependencyTree(0));
+            const c = graph.addFormulaDependency(unitId, sheetId, 0, 2, consumer);
+            graph.markIndicesChanged([b, c], { onlySelf: true });
+            const overrides = { [unitId]: { [sheetId]: { 8: { 0: { v: 1 } } } } };
+            const queries = { [unitId]: { [sheetId]: { 4: { 0: ['=C1+0', '=B2+0'] }, 5: { 0: ['=B1+0', '=C1+0'] } } } };
+            const result = await service.executeFormulas(queries, undefined, undefined, overrides);
+            const rows = result[unitId]![sheetId];
+            expect(rows[4][0].map((item) => item.value)).toEqual([3, 2]);
+            expect(rows[5][0].map((item) => item.value)).toEqual([1, 3]);
+            expect(get(FormulaDataModel).getArrayFormulaRange()[unitId]?.[sheetId]?.[0]?.[1]).toBeUndefined();
+        } finally {
+            univer.dispose();
+        }
+    });
+
+    it('reuses a requested producer without evaluating sibling branches or resetting normal calculation', async () => {
+        const data = getWorkbookData();
+        data.sheets.sheet1!.cellData = {
+            0: {
+                0: { v: 1 },
+                1: { f: '=2*A1', v: 2 },
+                2: { f: '=B1+3', v: 5 },
+                3: { f: '=A1+1000', v: 1001 },
+                4: { f: '=40+2', v: 42 },
+            },
+        };
+        const { univer, unitId, sheetId, get } = createIndexedFormulaTestBed(data);
+        const spy = vi.spyOn(CalculateFormulaService.prototype, 'calculate');
+        try {
+            const service = get(ICalculateFormulaService);
+            const model = get(FormulaDataModel);
+            await service.execute({
+                ...model.getCalculateData(),
+                formulaData: model.getFormulaData(),
+                arrayFormulaCellData: {},
+                arrayFormulaRange: {},
+                forceCalculate: true,
+                dirtyRanges: [],
+                dirtyNameMap: {},
+                dirtyDefinedNameMap: {},
+                dirtyUnitFeatureMap: {},
+                dirtyUnitOtherFormulaMap: {},
+            });
+            spy.mockClear();
+            const scan = vi.spyOn(model, 'getFormulaData');
+            const reset = vi.spyOn(get(IFormulaRuntimeService), 'reset');
+            const expressions = { [unitId]: { [sheetId]: { 0: { 0: ['=C1+0', '=B1+1', '=E1+0'] } } } };
+            const overrides = { [unitId]: { [sheetId]: { 0: { 0: { v: 4 } } } } };
+            const result = await service.executeFormulas(expressions, undefined, undefined, overrides);
+            expect(result[unitId]![sheetId]![0][0].map((entry) => entry.value)).toEqual([11, 9, 42]);
+            const executed = spy.mock.calls.map(([formula]) => formula);
+            expect(executed.filter((formula) => formula === '=2*A1')).toHaveLength(1);
+            expect(executed).not.toContain('=A1+1000');
+            expect(executed).not.toContain('=40+2');
+            expect(scan).not.toHaveBeenCalled();
+            expect(reset).not.toHaveBeenCalled();
+        } finally {
+            spy.mockRestore();
+            univer.dispose();
+        }
+    });
+
     it('preserves Excel values and spill shapes through nested formulas and custom functions in the same batch', async () => {
         const data = getWorkbookData();
         data.sheets.sheet1!.cellData = {
@@ -1004,6 +1263,35 @@ describe('executeFormulas range comparisons', () => {
 });
 
 describe('executeFormulas conditional aggregate criteria', () => {
+    it('rechecks shared subtotal definitions when the same group id is reused', async () => {
+        const data = getWorkbookData();
+        const shared = { si: 'group', ref: 'B1:B2' };
+        const subtotal = { ...shared, f: '=SUBTOTAL(9,A1:A1)', v: 2 };
+        data.sheets.sheet1!.cellData = {
+            0: { 0: { v: 2 }, 1: subtotal },
+            1: { 0: { v: 3 }, 1: { si: shared.si, v: 3 } },
+            2: { 1: { v: 1 } },
+        };
+        const { univer, unitId, sheetId, sheetData, get } = createIndexedFormulaTestBed(data);
+        try {
+            const queries = ['=SUBTOTAL(9,B1:B3)', '=AGGREGATE(9,0,B1:B3)', '=AGGREGATE(14,0,B1:B3,1)'];
+            const read = async () => {
+                const result = await get(ICalculateFormulaService).executeFormulas({ [unitId]: { [sheetId]: { 0: { 2: queries } } } });
+                return result[unitId]![sheetId]![0][2].map((item) => item.value);
+            };
+            const cells = sheetData[sheetId].cellData;
+            expect(await read()).toEqual([1, 1, 1]);
+            cells.setValue(0, 1, { ...shared, f: '=A1*2', v: 4 });
+            cells.setValue(1, 1, { si: shared.si, v: 6 });
+            expect(await read()).toEqual([11, 11, 6]);
+            cells.setValue(0, 1, subtotal);
+            cells.setValue(1, 1, { si: shared.si, v: 3 });
+            expect(await read()).toEqual([1, 1, 1]);
+        } finally {
+            univer.dispose();
+        }
+    });
+
     it('uses updated shared numbers for range comparisons and SUMIFS in the same calculation', async () => {
         class EditFirstCell extends BaseFunction {
             override calculate(array: ArrayValueObject) {

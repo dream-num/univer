@@ -160,7 +160,7 @@ export interface IFormulaCurrentConfigService {
 
     setSheetNameMap(sheetIdToNameMap: IUnitSheetIdToNameMap): void;
 
-    loadDataLite(rowData?: IUnitRowData, region?: string): void;
+    loadDataLite(rowData?: IUnitRowData, region?: string, deferFormulaData?: boolean): void;
 }
 
 export class FormulaCurrentConfigService extends Disposable implements IFormulaCurrentConfigService {
@@ -513,7 +513,7 @@ export class FormulaCurrentConfigService extends Disposable implements IFormulaC
         this._mergeNameMap(this._sheetNameMap, this._dirtyNameMap);
     }
 
-    loadDataLite(rowData?: IUnitRowData, region?: string) {
+    loadDataLite(rowData?: IUnitRowData, region?: string, deferFormulaData?: boolean) {
         this._calculationRegion = region ?? this._regionService?.getCurrentRegion() ?? this.getLocale();
         this._filteredOutRows.clear();
         const { allUnitData, unitNameMap, unitSheetNameMap, unitStylesData } = this._loadSheetData();
@@ -526,8 +526,9 @@ export class FormulaCurrentConfigService extends Disposable implements IFormulaC
 
         this._unitNameMap = unitNameMap;
 
-        this._formulaData = this._formulaDataModel.getFormulaData();
-        this._formulaDataSnapshot = undefined;
+        // Independent queries usually read only values. Database criteria can still request the formula map.
+        this._formulaData = deferFormulaData ? Object.create(null) : this._formulaDataModel.getFormulaData();
+        this._formulaDataSnapshot = deferFormulaData ? { materialize: () => this._formulaDataModel.getFormulaData() } : undefined;
         DEFERRED_FORMULA_DATA_SNAPSHOTS.delete(this);
         this._arrayFormulaCellData = convertUnitDataToRuntime(this._formulaDataModel.getArrayFormulaCellData());
         this._arrayFormulaRange = this._formulaDataModel.getArrayFormulaRange();

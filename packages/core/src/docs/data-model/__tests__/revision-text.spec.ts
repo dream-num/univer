@@ -73,6 +73,33 @@ describe('original text of a move', () => {
         expect(body).toEqual(before);
     });
 
+    it.each([true, false])('projects the final mark outside an imported move (insertion pending %s)', (pending) => {
+        const author = { name: 'Alice' };
+        const at = { offset: 0, bias: 'left' } as const;
+        const body: IDocumentBody = {
+            dataStream: 'Z\rBC\r\n',
+            revisions: {
+                from: { kind: 'delete', author, moveId: 'm', at, fragment: { dataStream: 'ABC' }, order: 0 },
+                oldMark: { kind: 'deleteParagraphMark', author, moveId: 'm', at, fragment: { dataStream: '\r' }, order: 1 },
+                to: { kind: 'insert', author, moveId: 'm', moveStart: 2, spans: [{ start: 2, end: 4 }] },
+                newMark: { kind: 'insertParagraphMark', author, moveId: 'm', spans: [{ start: 4, end: 5 }] },
+                outside: {
+                    kind: 'delete',
+                    author,
+                    at: { offset: 2, bias: 'left' },
+                    fragment: { dataStream: 'u' },
+                    ...(pending && { sourceSpans: [{ revisionId: 'peer', start: 0, end: 1 }] }),
+                },
+            },
+        };
+        if (pending) body.revisions!.peer = { kind: 'insert', author: { name: 'Bob' }, spans: [] };
+        Object.values(body.revisions!).forEach((item, order) => {
+            item.source = { part: 'word/document.xml', id: String(order), order };
+        });
+        expect(getDocumentReviewedText(body, 'original')).toBe(pending ? 'BC\rZ\r\n' : 'BC\rZ\ru\r\n');
+        expect(getDocumentReviewedText(body, 'current')).toBe('Z\rBC\r\n');
+    });
+
     it('visits scattered deletion records a bounded number of times per Original read', () => {
         const author = { name: 'Alice' };
         const count = 256;

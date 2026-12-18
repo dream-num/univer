@@ -304,8 +304,8 @@ function projectInteriorDeletions(body: IDocumentBody, groups: string[][], sizes
     }
     for (const [id, span] of interior) {
         const item = revisions[id];
-        if (item.kind === 'delete') {
-            revisions[id] = { ...item, sourceSpans: [span] };
+        if (item.kind === 'delete' && span.sourceSpans) {
+            revisions[id] = { ...item, sourceSpans: span.sourceSpans };
             sizes?.set(revisions[span.revisionId].moveId!, Infinity);
         }
     }

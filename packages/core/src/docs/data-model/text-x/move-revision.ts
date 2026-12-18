@@ -338,6 +338,9 @@ function restoreNestedText(
         offset += part.end - part.start;
     }
     appendLive(end);
+    // Peers are traversed in dependency order. Original view skips their
+    // text in fragment order, which must not depend on random revision IDs.
+    sourceSpans.sort((a, b) => a.start - b.start);
     const fragment = TextX.apply({ dataStream: '' }, edits);
     if (!isPlainMoveText(fragment)) {
         return;
@@ -407,11 +410,34 @@ function restoreMoveFormats(
 
 // A single deletion may hold both an insertion and adjacent direct text.
 export function hasDirectMoveText(item: IDocumentRevision): boolean {
-    if (item.kind !== 'delete' || item.moveId || item.source || item.commentReferenceId || item.previousFieldCache) {
+    return isMoveTextDeletion(item) && !isFullyHeld(item);
+}
+
+function isFullyHeld(item: IDocumentDeleteRevision): boolean {
+    const owned = item.sourceSpans?.reduce((n, span) => n + span.end - span.start, 0) ?? 0;
+    return owned === item.fragment.dataStream.length;
+}
+
+function isMoveTextDeletion(item: IDocumentRevision): item is IDocumentDeleteRevision {
+    return item.kind === 'delete' && !item.moveId && !item.source && !item.commentReferenceId &&
+        !item.previousFieldCache && isPlainMoveText(item.fragment);
+}
+
+function isPeerInsertion(owner: IDocumentRevision): boolean {
+    return owner?.kind === 'insert' && !owner.moveId && !owner.tableRow && !owner.tableCell;
+}
+
+// Text held entirely on behalf of a move already follows its endpoints.
+function hasIndependentMoveText(body: IDocumentBody, item: IDocumentDeleteRevision): boolean {
+    if (!isMoveTextDeletion(item)) {
         return false;
     }
-    const owned = item.sourceSpans?.reduce((n, span) => n + span.end - span.start, 0) ?? 0;
-    return owned < item.fragment.dataStream.length && isPlainMoveText(item.fragment);
+    return !isFullyHeld(item) || !!item.sourceSpans?.some((span) => isPeerInsertion(body.revisions![span.revisionId]));
+}
+
+interface IMoveDeletion extends IDocumentRevisionSpan {
+    revisionId: string;
+    sourceSpans?: IDocumentDeleteRevision['sourceSpans'];
 }
 
 interface IMoveTextBounds extends IDocumentRevisionSpan {
@@ -424,7 +450,7 @@ interface IMoveTextBounds extends IDocumentRevisionSpan {
 function indexMoveEdits(body: IDocumentBody) {
     const insertions: Array<IDocumentRevisionSpan & { id: string }> = [];
     const held = new Map<string, IMoveTextBounds>();
-    const direct: Array<{ id: string; item: IDocumentDeleteRevision }> = [];
+    const deletions: Array<{ id: string; item: IDocumentDeleteRevision }> = [];
     for (const [id, item] of Object.entries(body.revisions!)) {
         if (item.kind === 'insert') {
             for (const { start, end } of item.spans) {
@@ -434,8 +460,8 @@ function indexMoveEdits(body: IDocumentBody) {
         if (item.kind !== 'delete' || item.moveId) {
             continue;
         }
-        if (hasDirectMoveText(item)) {
-            direct.push({ id, item });
+        if (hasIndependentMoveText(body, item)) {
+            deletions.push({ id, item });
         }
         const offset = item.at.offset;
         const order = item.order ?? item.source?.order ?? 0;
@@ -455,8 +481,9 @@ function indexMoveEdits(body: IDocumentBody) {
             }
         }
     }
-    direct.sort((a, b) => a.item.at.offset - b.item.at.offset);
-    return { held, direct, offsets: direct.map(({ item }) => item.at.offset), ownedText: indexMoveInsertions(insertions) };
+    deletions.sort((a, b) => a.item.at.offset - b.item.at.offset);
+    const offsets = deletions.map(({ item }) => item.at.offset);
+    return { held, deletions, offsets, ownedText: indexMoveInsertions(insertions) };
 }
 
 function indexMoveInsertions(insertions: Array<IDocumentRevisionSpan & { id: string }>) {
@@ -506,9 +533,9 @@ function paragraphMark(body: IDocumentBody, end: number, next?: IDocumentInsertR
 }
 
 export function getPendingMoveEdits(body: IDocumentBody, groups: string[][], textOnly = false) {
-    const interior = new Map<string, IDocumentRevisionSpan & { revisionId: string }>();
+    const interior = new Map<string, IMoveDeletion>();
     const extended = new Map<string, IDocumentRevisionSpan & { owned: IDocumentRevisionSpan[] }>();
-    const { held, direct, offsets, ownedText } = indexMoveEdits(body);
+    const { held, deletions, offsets, ownedText } = indexMoveEdits(body);
     let indexBody: ReturnType<typeof indexMoveBody> | undefined;
 
     function extend(id: string, range: ReturnType<typeof moveTextRange>, mark?: number) {
@@ -546,8 +573,8 @@ export function getPendingMoveEdits(body: IDocumentBody, groups: string[][], tex
             const end = extend(to, range, mark);
             const first = binSearchFirstGreaterThanTarget(offsets, start - 1);
             for (let i = first; i < offsets.length && offsets[i] <= end; i++) {
-                const { id, item } = direct[i];
-                const span = getMoveDeletionSpan(item, to, start, end, end === mark, edge);
+                const { id, item } = deletions[i];
+                const span = getMoveDeletionSpan(body, item, to, start, end, end === mark, edge);
                 if (span) {
                     interior.set(id, span);
                 }
@@ -558,6 +585,7 @@ export function getPendingMoveEdits(body: IDocumentBody, groups: string[][], tex
 }
 
 function getMoveDeletionSpan(
+    body: IDocumentBody,
     item: IDocumentDeleteRevision,
     id: string,
     start: number,
@@ -568,16 +596,50 @@ function getMoveDeletionSpan(
     const spans = item.sourceSpans ?? [];
     const offset = item.at.offset;
     const order = item.order ?? 0;
-    if (spans.some((part) => part.revisionId !== id)) {
-        return;
+    const peers = [];
+    let first: number | undefined;
+    let last: number | undefined;
+    for (const span of spans) {
+        if (span.revisionId === id) {
+            first ??= span.start;
+            last = span.end;
+        } else if (isPeerInsertion(body.revisions![span.revisionId])) {
+            peers.push(span);
+        } else {
+            return;
+        }
     }
     const afterStart = start < offset || (edge?.start === offset && edge.firstOrder < order);
     const beforeEnd = throughMark || offset < end || (edge?.end === offset && order < edge.lastOrder);
-    const left = afterStart ? 0 : spans[0]?.start;
-    const right = beforeEnd ? item.fragment.dataStream.length : spans[spans.length - 1]?.end;
-    if (left !== undefined && right !== undefined && left < right) {
-        return { revisionId: id, start: left, end: right };
+    const left = afterStart ? 0 : first;
+    const right = beforeEnd ? item.fragment.dataStream.length : last;
+    if (left === undefined || right === undefined || left >= right) {
+        return;
     }
+    // The whole interval travels back together, but only previously unowned
+    // text needs a new source. A peer's suggestion remains independently reviewable.
+    const part = { revisionId: id, start: left, end: right };
+    if (isFullyHeld(item)) {
+        return part;
+    }
+    return { ...part, sourceSpans: fillMoveGaps(part, peers) };
+}
+
+function fillMoveGaps(part: IMoveDeletion, peers: NonNullable<IDocumentDeleteRevision['sourceSpans']>) {
+    const { revisionId, start: left, end: right } = part;
+    const sourceSpans = [];
+    let cursor = left;
+    for (const peer of peers) {
+        if (cursor < peer.start && cursor < right) {
+            sourceSpans.push({ revisionId, start: cursor, end: Math.min(right, peer.start) });
+        }
+        sourceSpans.push(peer);
+        cursor = Math.max(cursor, peer.end);
+    }
+    if (cursor < right) {
+        sourceSpans.push({ revisionId, start: cursor, end: right });
+    }
+    return sourceSpans;
 }
 
 export function isPlainMoveText(part: IDocumentBody): boolean {
@@ -590,6 +652,12 @@ function hasNestedChange(body: IDocumentBody, peers: readonly string[], spans: I
     return peers.some((id) => {
         const other = body.revisions![id];
         if (other.kind === 'format' && other.target === 'textRun') {
+            return false;
+        }
+        // A hidden peer insertion contributes nothing to Original. It must
+        // not prevent restoration of direct edits elsewhere in the same run.
+        if (isMoveTextDeletion(other) && isFullyHeld(other) &&
+            other.sourceSpans?.every((span) => isPeerInsertion(body.revisions![span.revisionId]))) {
             return false;
         }
         return spans.some((span) => 'at' in other

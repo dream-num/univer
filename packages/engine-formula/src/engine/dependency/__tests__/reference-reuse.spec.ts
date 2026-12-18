@@ -141,10 +141,10 @@ describe('initial formula reference reuse', () => {
         }
     });
 
-    it.each(['ROW', 'COLUMN'])('honors a replaced %s in a cyclic INDEX selector', async (name) => {
-        class ConstantOne extends BaseFunction {
-            override calculate() {
-                return NumberValueObject.create(1);
+    it.each(['ROW', 'COLUMN', 'MULTIPLY'])('honors a replaced %s in a cyclic INDEX selector', async (name) => {
+        class SelectorOverride extends BaseFunction {
+            override calculate(first: BaseValueObject) {
+                return name === 'MULTIPLY' ? first : NumberValueObject.create(1);
             }
         }
 
@@ -152,7 +152,7 @@ describe('initial formula reference reuse', () => {
         try {
             get(IFunctionService).registerFunctionFactories({
                 name,
-                create: (accessor) => accessor.get(Injector).createInstance(ConstantOne, name),
+                create: (accessor) => accessor.get(Injector).createInstance(SelectorOverride, name),
             });
             formula(0, 0, '=10', 10);
             formula(1, 0, '=30', 30);

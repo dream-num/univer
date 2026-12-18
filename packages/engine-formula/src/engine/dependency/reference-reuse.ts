@@ -26,8 +26,15 @@ import { Match } from '../../functions/lookup/match';
 import { Row } from '../../functions/lookup/row';
 import { Vlookup } from '../../functions/lookup/vlookup';
 import { Mod } from '../../functions/math/mod';
+import { Power } from '../../functions/math/power';
+import { Divided } from '../../functions/meta/divided';
+import { ExcelFormulaResultMinus } from '../../functions/meta/minus';
+import { Multiply } from '../../functions/meta/multiply';
+import { ExcelFormulaResultPlus } from '../../functions/meta/plus';
+import { ExcelConcatenate } from '../../functions/text/concatenate';
 import { FunctionNode } from '../ast-node/function-node';
 import { NodeType } from '../ast-node/node-type';
+import { OperatorNode } from '../ast-node/operator-node';
 
 // Owned by one sheet's registration pass. Never store these plans on calculation trees.
 export interface IInitialReferencePlan {
@@ -53,6 +60,12 @@ const REUSABLE_EXECUTORS = new Map<string, Ctor<BaseFunction>>([
     ['INDEX', Index],
     ['MATCH', Match],
     ['VLOOKUP', Vlookup],
+    ['+', ExcelFormulaResultPlus],
+    ['-', ExcelFormulaResultMinus],
+    ['*', Multiply],
+    ['/', Divided],
+    ['&', ExcelConcatenate],
+    ['^', Power],
 ]);
 
 function isReusable(node: BaseAstNode): boolean {
@@ -63,16 +76,19 @@ function isReusable(node: BaseAstNode): boolean {
         case NodeType.VALUE:
         case NodeType.REFERENCE:
             return true;
+        case NodeType.OPERATOR:
         case NodeType.FUNCTION: {
             const implementation = REUSABLE_EXECUTORS.get(node.getToken());
-            if (!implementation || !(node instanceof FunctionNode) || !node.usesExecutor(implementation)) {
+            if (!implementation || !(node instanceof FunctionNode || node instanceof OperatorNode)) {
+                return false;
+            }
+            if (!node.usesExecutor(implementation)) {
                 return false;
             }
             return node.getChildren().every(isReusable);
         }
         case NodeType.UNION:
         case NodeType.PREFIX:
-        case NodeType.OPERATOR:
         case NodeType.ROOT:
             return node.getChildren().every(isReusable);
         default:

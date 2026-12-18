@@ -16,6 +16,7 @@
 
 import { BooleanNumber, FormulaType } from '@univerjs/core';
 import type { IFormulaCurrentConfigService } from '../../services/current-data.service';
+import type { FormulaCalculationCache } from '../../services/formula-cache.service';
 import type { BaseValueObject, IArrayValueObject } from '../value-object/base-value-object';
 import {
     ArrayValueObject,
@@ -37,6 +38,35 @@ export function getFixedArrayResultRange(config: IFormulaCurrentConfigService, u
     }
     const anchor = config.getUnitData()[unitId]?.[sheetId]?.cellData.getValue(row, column);
     return anchor?.ft === FormulaType.ARRAY && anchor.fd === BooleanNumber.FALSE ? range : undefined;
+}
+
+export function getCycleExpansionCache(args: BaseValueObject[]) {
+    // A leading array already carries its own context. Do not allocate a
+    // calculation cache for ordinary function calls or scalar arguments.
+    for (let i = 1; i < args.length; i++) {
+        const value = args[i];
+        if (value instanceof ArrayValueObject) {
+            const cache = value.getCalculationCache();
+            if (cache?.probingInheritedOffset) {
+                return cache;
+            }
+        }
+    }
+}
+
+// A scalar argument can drive the element-wise map while the pending read is
+// in another argument. Scope the association to this synchronous call only.
+// Never mutate scalar values, which can be shared by unrelated calculations.
+let expansion: { args: BaseValueObject[]; cache: FormulaCalculationCache } | undefined;
+
+export function withCycleArrayExpansion<T>(cache: FormulaCalculationCache, args: BaseValueObject[], calculate: () => T): T {
+    const previous = expansion;
+    expansion = { args, cache };
+    try {
+        return calculate();
+    } finally {
+        expansion = previous;
+    }
 }
 
 export function expandArrayValueObject(rowCount: number, columnCount: number, valueObject: BaseValueObject, defaultValue?: BaseValueObject) {
@@ -93,7 +123,11 @@ export function expandArrayValueObject(rowCount: number, columnCount: number, va
         result.push(row);
     }
 
-    return createNewArray(result, rowCount, columnCount);
+    const expanded = createNewArray(result, rowCount, columnCount);
+    if (expansion?.args.includes(valueObject)) {
+        expanded.withCalculationCache(expansion.cache);
+    }
+    return expanded;
 }
 
 export function createNewArray(

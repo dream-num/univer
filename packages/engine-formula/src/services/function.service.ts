@@ -154,7 +154,25 @@ export class FunctionService extends Disposable implements IFunctionService {
         return this._functionExecutors;
     }
 
-    getExecutor(functionToken: IFunctionNames) {
+    private _querySource?: FunctionService;
+
+    createQueryScope(injector: Injector) {
+        const scope = new FunctionService(injector.get(FormulaCacheService), injector);
+        scope._querySource = this;
+        return scope;
+    }
+
+    getExecutor(functionToken: IFunctionNames): Nullable<BaseFunction> {
+        if (this._querySource && !this._functionExecutors.has(functionToken)) {
+            const source = this._querySource;
+            const original = source.getExecutor(functionToken);
+            if (original) {
+                const factory = source._registrations.get(original.name)?.definition;
+                // Older registrations may provide a configured executor without a factory.
+                const local = factory?.create(this._injector) ?? Object.assign(Object.create(Object.getPrototypeOf(original)), original);
+                this._functionExecutors.set(functionToken, local);
+            }
+        }
         const executor = this._functionExecutors.get(functionToken);
         if (executor == null && functionToken === FUNCTION_NAMES_TEXT.REGEXTEST) {
             return this._functionExecutors.get(FUNCTION_NAMES_TEXT.REGEXMATCH);

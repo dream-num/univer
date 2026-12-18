@@ -188,13 +188,9 @@ describe('TriggerCalculationController', () => {
                 rowData: testBed.formulaDataModel.getHiddenRowsFiltered(),
             }),
         });
-        expect(testBed.executedCommands.find((command) => command.id === SetFormulaStringBatchCalculationMutation.id)).toMatchObject({
-            id: SetFormulaStringBatchCalculationMutation.id,
-            params: expect.objectContaining({
-                calculationSettings: { test: { iterativeCalculation: true, maxIterations: 7, maxChange: 0.001 } },
-                rowData: testBed.formulaDataModel.getHiddenRowsFiltered(),
-            }),
-        });
+        expect(testBed.executedCommands.find((command) => command.id === SetFormulaStringBatchCalculationMutation.id)?.params)
+            .not
+            .toHaveProperty('rowData');
 
         testBed.executedDisposable.dispose();
         testBed.testBed.univer.dispose();

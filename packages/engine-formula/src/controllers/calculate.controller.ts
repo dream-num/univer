@@ -15,11 +15,13 @@
  */
 
 import type { ICommandInfo } from '@univerjs/core';
+import { Disposable, ICommandService, Inject } from '@univerjs/core';
 import type { ISetArrayFormulaDataMutationParams } from '../commands/mutations/set-array-formula-data.mutation';
 import type {
     ISetFormulaCalculationStartMutation,
     ISetFormulaDependencyCalculationMutation,
     ISetFormulaStringBatchCalculationMutation,
+    ISetFormulaStringBatchCalculationResultMutation,
     ISetQueryFormulaDependencyAllMutation,
     ISetQueryFormulaDependencyMutation,
 } from '../commands/mutations/set-formula-calculation.mutation';
@@ -27,7 +29,6 @@ import type {
     IFormulaDependencyTreeJson,
     IFormulaDependentsAndInRangeResults,
 } from '../engine/dependency/dependency-tree';
-import { Disposable, ICommandService, Inject } from '@univerjs/core';
 import { SetArrayFormulaDataMutation } from '../commands/mutations/set-array-formula-data.mutation';
 import {
     SetCellFormulaDependencyCalculationMutation,
@@ -233,21 +234,23 @@ export class CalculateController extends Disposable {
     }
 
     private async _calculateFormulaString(param: ISetFormulaStringBatchCalculationMutation) {
-        const { formulas, region } = param;
-        const result = await this._calculateFormulaService.executeFormulas(formulas, undefined, region);
-        if (this._disposed) {
-            return;
-        }
-
-        this._commandService.executeCommand(
-            SetFormulaStringBatchCalculationResultMutation.id,
-            {
-                result,
-            },
-            {
-                onlyLocal: true,
+        const { formulas, region, requestId, overrides } = param;
+        const response: ISetFormulaStringBatchCalculationResultMutation = requestId ? { requestId } : {};
+        try {
+            if (param.returnCells) {
+                if (!this._calculateFormulaService.executeFormulaCells) {
+                    throw new Error('Formula engine does not support cell results');
+                }
+                response.cellResults = await this._calculateFormulaService.executeFormulaCells(formulas, undefined, region, overrides, param.deadline);
+            } else {
+                response.result = await this._calculateFormulaService.executeFormulas(formulas, undefined, region, overrides, param.deadline);
             }
-        );
+        } catch (error) {
+            response.error = error instanceof Error ? error.message : String(error);
+        }
+        if (!this._disposed) {
+            await this._commandService.executeCommand(SetFormulaStringBatchCalculationResultMutation.id, response, { onlyLocal: true });
+        }
     }
 
     // Notification

@@ -94,6 +94,8 @@ import { FormulaCacheEligibilityService } from './services/formula-cache-eligibi
 import { FormulaCacheService } from './services/formula-cache.service';
 import { FormulaCalculationTriggerService } from './services/formula-calculation-trigger.service';
 import { FormulaLastValuePersistenceService } from './services/formula-last-value-persistence.service';
+import { FormulaQueryScope, QueryRuntimeService } from './services/formula-query-scope';
+import { FormulaQueryService } from './services/formula-query.service';
 import {
     FormulaReferenceDataProviderRegistry,
     IFormulaReferenceDataProviderRegistry,
@@ -241,6 +243,23 @@ export class UniverFormulaEnginePlugin extends Plugin {
             .subscribe((workbook) => cacheService.clearUnit(workbook.getUnitId())));
         const shouldPerformComputing = !this._config.notExecuteFormula;
         // worker and main thread
+        const evaluationDependencies: Dependency[] = [
+            // Calculation engine
+            [Interpreter],
+            [AstTreeBuilder],
+            [Lexer],
+            // AstNode factory
+            [AstRootNodeFactory],
+            [FunctionNodeFactory],
+            [LambdaNodeFactory],
+            [LambdaParameterNodeFactory],
+            [OperatorNodeFactory],
+            [PrefixNodeFactory],
+            [ReferenceNodeFactory],
+            [SuffixNodeFactory],
+            [UnionNodeFactory],
+            [ValueNodeFactory],
+        ];
         const dependencies: Dependency[] = [
             // Services
             [IFunctionService, { useClass: FunctionService }],
@@ -249,6 +268,7 @@ export class UniverFormulaEnginePlugin extends Plugin {
             [IDescriptionService, { useClass: DescriptionService }],
             [IRegisterFunctionService, { useClass: RegisterFunctionService }],
             [FormulaCalculationSessionService],
+            [FormulaQueryService],
             [FormulaCalculationTriggerService],
             [RegisterOtherFormulaService],
             [IHyperlinkEngineFormulaService, { useClass: HyperlinkEngineFormulaService }],
@@ -279,21 +299,22 @@ export class UniverFormulaEnginePlugin extends Plugin {
                 [SetOtherFormulaController],
                 [SetDependencyController],
                 [SetFeatureCalculationController],
-                // Calculation engine
-                [Interpreter],
-                [AstTreeBuilder],
-                [Lexer],
-                // AstNode factory
-                [AstRootNodeFactory],
-                [FunctionNodeFactory],
-                [LambdaNodeFactory],
-                [LambdaParameterNodeFactory],
-                [OperatorNodeFactory],
-                [PrefixNodeFactory],
-                [ReferenceNodeFactory],
-                [SuffixNodeFactory],
-                [UnionNodeFactory],
-                [ValueNodeFactory]
+                ...evaluationDependencies,
+                [FormulaQueryScope, { useFactory: () => new FormulaQueryScope(() => {
+                    const scope = this._injector.createChild([
+                        ...evaluationDependencies,
+                        [FormulaCacheService],
+                        [IFormulaCurrentConfigService, { useClass: FormulaCurrentConfigService }],
+                        [IFormulaRuntimeService, { useClass: QueryRuntimeService }],
+                        [IFormulaUnitReferenceResolver, { useClass: ExternalFormulaUnitReferenceResolver }],
+                        [CalculateFormulaService],
+                    ]);
+                    const functions = this._injector.get(IFunctionService);
+                    if (functions instanceof FunctionService) {
+                        scope.add([IFunctionService, { useFactory: () => functions.createQueryScope(scope) }]);
+                    }
+                    return scope;
+                }) }]
             );
         }
 

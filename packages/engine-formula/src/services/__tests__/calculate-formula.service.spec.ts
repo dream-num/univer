@@ -35,6 +35,7 @@ import { Interpreter } from '../../engine/interpreter/interpreter';
 import { createFunctionTestBed } from '../../functions/__tests__/create-function-test-bed';
 import { BaseFunction } from '../../functions/base-function';
 import { AsyncCustomFunction, CustomFunction } from '../../functions/custom-function';
+import { DateFunction } from '../../functions/date/date';
 import { Today } from '../../functions/date/today';
 import { Isnumber } from '../../functions/information/isnumber';
 import { Na } from '../../functions/information/na';
@@ -56,9 +57,11 @@ import { Vlookup } from '../../functions/lookup/vlookup';
 import { Xlookup } from '../../functions/lookup/xlookup';
 import { Xmatch } from '../../functions/lookup/xmatch';
 import { Abs } from '../../functions/math/abs';
+import { Ceiling } from '../../functions/math/ceiling';
 import { FUNCTION_NAMES_MATH } from '../../functions/math/function-names';
 import { Mod } from '../../functions/math/mod';
 import { Power } from '../../functions/math/power';
+import { Sequence } from '../../functions/math/sequence';
 import { Subtotal } from '../../functions/math/subtotal';
 import { Sum } from '../../functions/math/sum';
 import { Sumifs } from '../../functions/math/sumifs';
@@ -971,6 +974,9 @@ function createOffsetCycleTestBed(f: string, dependentFormula = '=C4*2') {
     const injector = univer.__getInjector();
     get(IFunctionService).registerExecutors(
         injector.createInstance(Abs, 'ABS'),
+        injector.createInstance(Ceiling, 'CEILING'),
+        injector.createInstance(DateFunction, 'DATE'),
+        injector.createInstance(Sequence, 'SEQUENCE'),
         injector.createInstance(Iferror, 'IFERROR'),
         injector.createInstance(Isnumber, 'ISNUMBER'),
         injector.createInstance(Ifs, 'IFS'),
@@ -1031,6 +1037,9 @@ describe.each([true, false])('OFFSET cycle detection with forceCalculate=%s', (f
         { f: '=INDEX(OFFSET(B2:B4,0,0)+0,D1,1)' },
         { f: '=INDEX(TRANSPOSE(OFFSET(B2:B4,0,0)),1,D1)' },
         { f: '=INDEX(ABS(OFFSET(B2:B4,0,0)),D1,1)' },
+        { f: '=INDEX(DATE(1900,1,OFFSET(B2:B4,0,0)),D1,1)' },
+        { f: '=INDEX(CEILING(7,OFFSET(B2:B4,0,0)),D1,1)' },
+        { f: '=INDEX(IF(SEQUENCE(3),OFFSET(B2:B4,0,0),0),D1,1)' },
         { f: '=INDEX(IFERROR(OFFSET(B2:B4,0,0),0),D1,1)' },
         { f: '=INDEX(IFNA(OFFSET(B2:B4,0,0),0),D1,1)' },
         { f: '=INDEX(OFFSET(B2:B4,0,0)^1,D1,1)' },

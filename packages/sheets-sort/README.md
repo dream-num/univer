@@ -27,8 +27,12 @@ Start with the [integration setup](https://docs.univer.ai/) for your document ty
 ```ts
 import { UniverSheetsSortPlugin } from '@univerjs/sheets-sort';
 
-univer.registerPlugin(UniverSheetsSortPlugin);
+univer.registerPlugin(UniverSheetsSortPlugin, {
+    skipUnchangedSort: true,
+});
 ```
+
+`skipUnchangedSort` skips the reorder mutation and its interceptors when sorting leaves the row order unchanged. It defaults to `false` to preserve the existing behavior.
 
 ## Integration Notes
 

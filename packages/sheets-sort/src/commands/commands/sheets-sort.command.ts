@@ -19,9 +19,11 @@
 
 import type { IAccessor, ICellData, ICommand, IRange, Nullable, Worksheet } from '@univerjs/core';
 import type { IReorderRangeCommandParams, ISheetCommandSharedParams } from '@univerjs/sheets';
-import { CommandType, ICommandService, IUniverInstanceService, Rectangle, sequenceExecute } from '@univerjs/core';
+import { CommandType, ICommandService, IConfigService, IUniverInstanceService, Rectangle, sequenceExecute } from '@univerjs/core';
 import { getSheetCommandTarget, ReorderRangeCommand } from '@univerjs/sheets';
+import type { IUniverSheetsSortConfig } from '../../config/config';
 import type { IOrderRule, SortType } from '../../services/interface';
+import { SHEETS_SORT_PLUGIN_CONFIG_KEY } from '../../config/config';
 import { SheetsSortService } from '../../services/sheets-sort.service';
 
 export interface ISortRangeCommandParams extends ISheetCommandSharedParams {
@@ -106,6 +108,8 @@ export const SortRangeCommand: ICommand = {
             order[oldOrder[oldIndex]] = index;
         });
 
+        const sortConfig = accessor.get(IConfigService).getConfig<IUniverSheetsSortConfig>(SHEETS_SORT_PLUGIN_CONFIG_KEY);
+
         const reorderRangeCommand = {
             id: ReorderRangeCommand.id,
             params: {
@@ -113,6 +117,7 @@ export const SortRangeCommand: ICommand = {
                 subUnitId,
                 range,
                 order,
+                skipIdentityReorder: sortConfig?.skipUnchangedSort,
             } as unknown as IReorderRangeCommandParams,
         };
 

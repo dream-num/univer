@@ -19,6 +19,13 @@ export const SHEETS_SORT_PLUGIN_CONFIG_KEY = 'sheets-sort.config';
 export const configSymbol = Symbol(SHEETS_SORT_PLUGIN_CONFIG_KEY);
 
 export interface IUniverSheetsSortConfig {
+    /**
+     * Skip reorder mutations and their interceptors when sorting does not change the row order.
+     * @default false
+     */
+    skipUnchangedSort?: boolean;
 }
 
-export const defaultPluginConfig: IUniverSheetsSortConfig = {};
+export const defaultPluginConfig: IUniverSheetsSortConfig = {
+    skipUnchangedSort: false,
+};

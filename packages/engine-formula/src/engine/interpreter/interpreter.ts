@@ -261,7 +261,7 @@ export class Interpreter extends Disposable {
         if (token !== 'IFNA' && token !== 'CHOOSE' && token !== 'IFS' && token !== 'SWITCH') {
             return false;
         }
-        if (!(node instanceof FunctionNode) || !this._runtimeService.getCalculationCache?.()?.probingInheritedOffset) {
+        if (!(node instanceof FunctionNode) || !this._runtimeService.getCalculationCache?.()?.probingScalarBranches) {
             return false;
         }
         if (token === 'IFNA' && node.usesExecutor(Ifna)) {
@@ -438,7 +438,9 @@ export class Interpreter extends Disposable {
         }
         let condition = value as BaseValueObject;
         if (value.isArray()) {
-            if (!this._runtimeService.getCalculationCache?.()?.probingInheritedOffset) {
+            // A synchronous cycle probe needs the selected branch even when a
+            // scalar predicate such as ISNUMBER returns a one-cell array.
+            if (!this._runtimeService.getCalculationCache?.()?.probingScalarBranches) {
                 return;
             }
             const scalar = this._unwrapCycleScalar(condition);
@@ -503,7 +505,7 @@ export class Interpreter extends Disposable {
         this._execute(children[0], dateSystem, refOffsetX, refOffsetY);
         const rawValue = children[0].getValue();
         let value = this._toLazyIfErrorValue(rawValue);
-        if (value?.isArray() && this._runtimeService.getCalculationCache?.()?.probingInheritedOffset) {
+        if (value?.isArray() && this._runtimeService.getCalculationCache?.()?.probingScalarBranches) {
             value = this._unwrapCycleScalar(value);
         }
         if (value == null || value.isArray()) {

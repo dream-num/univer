@@ -36,10 +36,13 @@ import { createFunctionTestBed } from '../../functions/__tests__/create-function
 import { BaseFunction } from '../../functions/base-function';
 import { AsyncCustomFunction, CustomFunction } from '../../functions/custom-function';
 import { Today } from '../../functions/date/today';
+import { Isnumber } from '../../functions/information/isnumber';
 import { Na } from '../../functions/information/na';
 import { If } from '../../functions/logical/if';
 import { Iferror } from '../../functions/logical/iferror';
 import { Ifna } from '../../functions/logical/ifna';
+import { Ifs } from '../../functions/logical/ifs';
+import { Switch } from '../../functions/logical/switch';
 import { Choose } from '../../functions/lookup/choose';
 import { Column } from '../../functions/lookup/column';
 import { Drop } from '../../functions/lookup/drop';
@@ -965,6 +968,9 @@ function createOffsetCycleTestBed(f: string, dependentFormula = '=C4*2') {
     get(IFunctionService).registerExecutors(
         injector.createInstance(Abs, 'ABS'),
         injector.createInstance(Iferror, 'IFERROR'),
+        injector.createInstance(Isnumber, 'ISNUMBER'),
+        injector.createInstance(Ifs, 'IFS'),
+        injector.createInstance(Switch, 'SWITCH'),
         injector.createInstance(Today, 'TODAY'),
         injector.createInstance(Ifna, 'IFNA'),
         injector.createInstance(Drop, 'DROP'),
@@ -1017,6 +1023,12 @@ describe.each([true, false])('OFFSET cycle detection with forceCalculate=%s', (f
         { f: '=INDEX(OFFSET(B2:B4,0,0,,1),D1,1)' },
         { f: '=INDEX(B2:B3,MATCH(IF(D1=1,B2,IF(D1=2,B3,999)),OFFSET(B2:B4,0,0),0),1)' },
         { f: '=CHOOSE(D1,B2,B3,SUM(OFFSET(B2:B4,0,0)))' },
+        { f: '=IF(ISNUMBER(IF(D1=3,"",D1)),IF(D1=1,B2,B3),SUM(OFFSET(B2:B4,0,0)))' },
+        { f: '=IFS(D1=1,B2,D1=2,B3,TRUE,SUM(OFFSET(B2:B4,0,0)))' },
+        { f: '=IFS(D1=1,B2,D1=2,B3,SUM(OFFSET(B2:B4,0,0))>0,0)' },
+        { f: '=SWITCH(D1,1,B2,2,B3,SUM(OFFSET(B2:B4,0,0)),0)' },
+        { f: '=IFERROR(ISNUMBER(B2),SUM(OFFSET(B2:B4,0,0)))+IF(D1=1,B2,IF(D1=2,B3,B4))-1' },
+        { f: '=SWITCH(D1,1,B2,2,B3,SUM(OFFSET(B2:B4,0,0)))' },
         { f: '=IFERROR(CHOOSE(D1-1,B3,SUM(OFFSET(B2:B4,0,0))),B2)' },
         { f: '=IFERROR(CHOOSE(IF(D1=1,3,D1-1),B3,SUM(OFFSET(B2:B4,0,0))),B2)' },
         { f: '=IFERROR(CHOOSE(IF(D1=1,"bad",D1-1),B3,SUM(OFFSET(B2:B4,0,0))),B2)' },
@@ -1089,8 +1101,42 @@ describe.each([true, false])('OFFSET cycle detection with forceCalculate=%s', (f
         }
     });
 
+    it.each(['=TAKE(OFFSET(B2:B4,0,0),D1+1)', '=DROP(OFFSET(B2:B4,0,0),2*D1-3)'])(
+        'checks the entire returned part of %s on each edit',
+        async (f) => {
+            const { univer, calculator, cells, unitId, sheetId, config } = createOffsetCycleTestBed(f);
+            const results: IAllRuntimeData[] = [];
+            const subscription = calculator.executionCompleteListener$.subscribe((data) => results.push(data));
+            try {
+                const edit = async (row: number, column: number, v: number) => {
+                    cells.setValue(row, column, { v });
+                    const range = { startRow: row, endRow: row, startColumn: column, endColumn: column };
+                    await calculator.execute({
+                        ...config,
+                        arrayFormulaRange: results[results.length - 1].arrayFormulaRange,
+                        dirtyRanges: [{ unitId, sheetId, range }],
+                    });
+                    return results[results.length - 1];
+                };
+                await calculator.execute({ ...config, forceCalculate });
+                const result = await edit(1, 1, 70);
+                expect(result.circularReferences).toEqual([]);
+                expect(result.unitData[unitId]?.[sheetId]?.getValue(3, 1)?.v).toBe(140);
+                expect(result.arrayFormulaCellData[unitId]?.[sheetId]?.getValue(4, 2)?.v).toBe(30);
+                expect((await edit(0, 3, 2)).circularReferences).toHaveLength(2);
+                const recovered = await edit(0, 3, 1);
+                expect(recovered.circularReferences).toEqual([]);
+                expect(recovered.unitData[unitId]?.[sheetId]?.getValue(3, 1)?.v).toBe(140);
+            } finally {
+                subscription.unsubscribe();
+                univer.dispose();
+            }
+        }
+    );
+
     it.each([
         { f: '=ROW(OFFSET(B2:B4,0,0))+0', endRow: 5, endColumn: 2 },
+        { f: '=ROW(OFFSET(B2:B4,0,0))+SUM(A1:A2)-3', endRow: 5, endColumn: 2 },
         { f: '=ROW(OFFSET(B2:B4,0,0))+D1-1', endRow: 5, endColumn: 2 },
         { f: '=IFERROR(ROW(OFFSET(B2:B4,0,0)),B2)', endRow: 5, endColumn: 2 },
         { f: '=ABS(COLUMN(OFFSET(B4:D4,0,0)))', endRow: 3, endColumn: 4 },

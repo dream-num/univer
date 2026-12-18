@@ -1112,6 +1112,7 @@ export class FormulaDependencyGenerator extends Disposable implements IFormulaDe
             for (const sheetId of sheetDataKeys) {
                 // const matrixData = new ObjectMatrix(sheetData[sheetId] || {});
                 const sIdCache = new Map<string, FormulaDependencyTree>();
+                const unchangedOffsetAnchors = new Set<FormulaDependencyTree>();
                 const sharedRegistrationStateBySi = new Map<string, ICompressedSharedFormulaRegistrationState>();
                 const compressedSharedFormulaIds = new Set<string>();
                 const compressedGroupMemberNodeIndices = new Map<string, number[]>();
@@ -1199,6 +1200,9 @@ export class FormulaDependencyGenerator extends Disposable implements IFormulaDe
                             } else {
                                 // Static references do not need a new AST; dynamic formulas still use the AST fallback.
                                 await this._initialDependencyRanges(FDtree);
+                                if (FDtree.addressFunctionNodes.some((node) => node.getToken() === FUNCTION_NAMES_LOOKUP.OFFSET)) {
+                                    unchangedOffsetAnchors.add(FDtree);
+                                }
 
                                 const featureNodes = this._getFeatureFormulaDependencyNodes(FDtree.rangeList);
 
@@ -1355,8 +1359,13 @@ export class FormulaDependencyGenerator extends Disposable implements IFormulaDe
                         } else {
                             const shouldReplaceSuperTableDependency = this._includeDirtySuperTablePro(unitId, FDtree.formula);
                             const shouldReplaceDefinedNameDependency = this._referenceContextChanged || this._usesDirtyDefinedName(FDtree);
-                            const shouldReplaceSharedFormulaDependency = sharedFormulaAnchor != null;
                             const hasDynamicDeps = dependencyManager.hasDynamicDepsByIndex(nodeIndex);
+                            // Formula mutations invalidate changed nodes. On value edits keep the follower's
+                            // resolved OFFSET target until the selector itself requests a refresh.
+                            const shouldReplaceSharedFormulaDependency = sharedFormulaAnchor != null && (
+                                !hasDynamicDeps || !unchangedOffsetAnchors.has(sharedFormulaAnchor) ||
+                                this._featureFormulaDirtyDependencies.length > 0
+                            );
                             if (
                                 this._cacheDependencyTreeModelRangeList ||
                                 this._featureFormulaDirtyDependencies.length > 0 ||
@@ -1384,6 +1393,12 @@ export class FormulaDependencyGenerator extends Disposable implements IFormulaDe
                                     featureNodes,
                                     'replace'
                                 );
+                                // Replacing a shared follower clears its resolved target. Reattach
+                                // it at the follower's coordinates before marking changed ranges.
+                                if (sharedFormulaAnchor &&
+                                    FDtree.addressFunctionNodes.some((node) => node.getToken() === FUNCTION_NAMES_LOOKUP.OFFSET)) {
+                                    await this._prewarmCachedAddressDependencies(FDtree, nodeIndex, dependencyManager, unitData);
+                                }
                             } else if (featureNodes.length > 0) {
                                 nodeIndex = dependencyManager.addFormulaDependency(
                                     unitId,
@@ -2535,7 +2550,8 @@ export class FormulaDependencyGenerator extends Disposable implements IFormulaDe
                     return;
                 }
             } else {
-                out += formula.slice(start, open) + ' '.repeat(i + 1 - open);
+                // Keep the delimiters so a quoted dimension cannot become an omitted argument.
+                out += `${formula.slice(start, open + 1)}${' '.repeat(i - open - 1)}"`;
                 start = i + 1;
             }
         }

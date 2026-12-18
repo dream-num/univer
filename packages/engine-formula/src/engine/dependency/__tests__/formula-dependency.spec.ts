@@ -1227,6 +1227,9 @@ describe('FormulaDependencyGenerator feature formula dependencies', () => {
     describe.each([true, false])('with forceCalculate=%s', (forceCalculate) => {
         it.each([
             { f: '=SUM(OFFSET(2025!B1:B2,0,0))', row: 1, column: 1, before: 4, after: 11 },
+            { f: '=SUM(OFFSET(Data!B1,0,0,"2",1))', row: 1, column: 1, before: 4, after: 11 },
+            { f: '=SUM(OFFSET(Data!B1,0,0,1,"2"))', row: 0, column: 2, before: 4, after: 11 },
+            { f: '=SUM(OFFSET(Data!B1:B2,0,0,,1))', row: 1, column: 1, before: 4, after: 11 },
             { f: '=SUM(OFFSET(2025!B1:C1,0,0,1))', row: 0, column: 2, before: 4, after: 11 },
             { f: '=SUM(OFFSET(2025!B1:C2,0,0))', row: 1, column: 2, before: 7, after: 17 },
             { f: '=SUM(OFFSET(2025!B1,0,0,ROW(1:1)+1,1))', row: 1, column: 1, before: 4, after: 11 },

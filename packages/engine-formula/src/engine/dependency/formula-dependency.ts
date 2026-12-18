@@ -64,6 +64,9 @@ import { FUNCTION_NAMES_LOOKUP } from '../../functions/lookup/function-names';
 import { Match } from '../../functions/lookup/match';
 import { Offset } from '../../functions/lookup/offset';
 import { Row } from '../../functions/lookup/row';
+import { FUNCTION_NAMES_META } from '../../functions/meta/function-names';
+import { Multiply } from '../../functions/meta/multiply';
+import { ExcelFormulaResultPlus } from '../../functions/meta/plus';
 import { IFormulaCurrentConfigService } from '../../services/current-data.service';
 import { IDependencyManagerService } from '../../services/dependency-manager.service';
 import { IFeatureCalculationManagerService } from '../../services/feature-calculation-manager.service';
@@ -140,7 +143,7 @@ const TRIM_REFERENCE = /\b(?:TRIMRANGE|_TRO_LEADING|_TRO_TRAILING|_TRO_ALL)\s*\(
 // group 7 is the end column of a whole-column reference.
 const STATIC_REFERENCE_TOKEN = /(?:(?:'((?:[^']|'')+)'|([A-Za-z0-9_][A-Za-z0-9_. ]*))!)?\$?([A-Z]{1,3})(?:\$?([1-9]\d{0,6})(?::\$?([A-Z]{1,3})\$?([1-9]\d{0,6}))?|:\$?([A-Z]{1,3})(?![A-Za-z0-9_.]))/gi;
 
-const DIGIT_LEADING_SHEET_REFERENCE = /^\d[^!]*!/;
+export const DIGIT_LEADING_SHEET_REFERENCE = /^\d[^!]*!/;
 
 const STATIC_RANGE_CONTINUATION = new RegExp(`^\\s*:\\s*${STATIC_REFERENCE_TOKEN.source}(?![A-Za-z0-9_.!]|\\s*\\()`, 'i');
 
@@ -2469,6 +2472,7 @@ export class FormulaDependencyGenerator extends Disposable implements IFormulaDe
         // Preserve the existing column-before-cell registration order.
         const cells: IUnitRange[] = [];
         let separator = dependencyScanText.indexOf('!');
+        const hasIntersection = separator >= 0 && identifierScanText.includes('@');
         STATIC_REFERENCE_TOKEN.lastIndex = 0;
         let match: RegExpExecArray | null;
         while ((match = STATIC_REFERENCE_TOKEN.exec(dependencyScanText)) != null) {
@@ -2479,6 +2483,12 @@ export class FormulaDependencyGenerator extends Disposable implements IFormulaDe
 
             // A skipped qualifier must never turn a cross-sheet reference into a local one.
             if (separator >= 0 && separator < end) {
+                // For digit-leading qualifiers, let the AST select the intersecting
+                // cell instead of adding the whole range to the dependency graph.
+                if (hasIntersection && DIGIT_LEADING_SHEET_REFERENCE.test(match[0])) {
+                    return false;
+                }
+
                 // A match starting after ':' may be just the last sheet of a 3D reference.
                 if (separator < match.index || this._followsRangeOperator(dependencyScanText, match.index)) {
                     return false;
@@ -2732,16 +2742,12 @@ export class FormulaDependencyGenerator extends Disposable implements IFormulaDe
         for (const args of this._extractFunctionCalls(formula, FUNCTION_NAMES_LOOKUP.OFFSET)) {
             // Numeric qualifiers and empty dimensions can bypass AST evaluation.
             // Only built-in executors guarantee the inferred position and size.
-            if (DIGIT_LEADING_SHEET_REFERENCE.test(args[0]) || args[3] === '' || args[4] === '') {
-                if (this._functionService.getExecutor(FUNCTION_NAMES_LOOKUP.OFFSET)?.constructor !== Offset) {
-                    return;
-                }
-                const usesRow = /^ROW\s*\(/i.test(args[3] ?? '') || /^ROW\s*\(/i.test(args[4] ?? '');
-                if (usesRow && this._functionService.getExecutor(FUNCTION_NAMES_LOOKUP.ROW)?.constructor !== Row) {
-                    return;
-                }
+            const checkExecutors = DIGIT_LEADING_SHEET_REFERENCE.test(args[0]) || args[3] === '' || args[4] === '';
+            if (checkExecutors && this._functionService.getExecutor(FUNCTION_NAMES_LOOKUP.OFFSET)?.constructor !== Offset) {
+                return;
             }
-            const range = this._tryCreateStaticOffsetRange(tree, sheetNameMap, args);
+
+            const range = this._tryCreateStaticOffsetRange(tree, sheetNameMap, args, checkExecutors);
             if (range == null) {
                 return;
             }
@@ -2847,7 +2853,8 @@ export class FormulaDependencyGenerator extends Disposable implements IFormulaDe
     private _tryCreateStaticOffsetRange(
         tree: FormulaDependencyTree,
         sheetNameMap: Record<string, Record<string, string> | undefined>,
-        args: string[]
+        args: string[],
+        checkExecutors: boolean
     ): IUnitRange | undefined {
         if (args.length < 3) {
             return undefined;
@@ -2861,8 +2868,12 @@ export class FormulaDependencyGenerator extends Disposable implements IFormulaDe
         const rowSpan = this._tryInferOffsetRowSpan(tree, sheetNameMap, args, base);
         const colOffset = this._tryParseInteger(args[2]);
         // Missing arguments inherit each dimension independently, including a blank height before a width.
-        const height = args[3] ? this._tryInferPositiveInteger(args[3]) : base.range.endRow - base.range.startRow + 1;
-        const width = args[4] ? this._tryInferPositiveInteger(args[4]) : base.range.endColumn - base.range.startColumn + 1;
+        const height = args[3]
+            ? this._tryInferPositiveInteger(args[3], checkExecutors)
+            : base.range.endRow - base.range.startRow + 1;
+        const width = args[4]
+            ? this._tryInferPositiveInteger(args[4], checkExecutors)
+            : base.range.endColumn - base.range.startColumn + 1;
 
         if (
             rowSpan == null ||
@@ -2956,7 +2967,7 @@ export class FormulaDependencyGenerator extends Disposable implements IFormulaDe
         return { startOffset: 0, endOffset: endRow - startRow };
     }
 
-    private _tryInferPositiveInteger(expression: string) {
+    private _tryInferPositiveInteger(expression: string, checkExecutors: boolean) {
         const numeric = this._tryParseInteger(expression);
         if (numeric != null) {
             return numeric;
@@ -2966,6 +2977,19 @@ export class FormulaDependencyGenerator extends Disposable implements IFormulaDe
         const match = /^ROW\s*\(\s*\$?([1-9]\d*)\s*:\s*\$?([1-9]\d*)\s*\)(?:\s*([+*])\s*(\d+))?$/i.exec(expression);
         if (!match) {
             return undefined;
+        }
+        if (checkExecutors) {
+            if (this._functionService.getExecutor(FUNCTION_NAMES_LOOKUP.ROW)?.constructor !== Row) {
+                return;
+            }
+            if (match[3] === '+' &&
+                this._functionService.getExecutor(FUNCTION_NAMES_META.PLUS)?.constructor !== ExcelFormulaResultPlus) {
+                return;
+            }
+            if (match[3] === '*' &&
+                this._functionService.getExecutor(FUNCTION_NAMES_META.MULTIPLY)?.constructor !== Multiply) {
+                return;
+            }
         }
         const last = Math.max(Number(match[1]), Number(match[2]));
         if (match[3] === '+') {

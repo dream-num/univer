@@ -21,10 +21,14 @@ import {
     ICommandService,
     IConfigService,
     IUniverInstanceService,
+    LifecycleService,
+    LifecycleStages,
+    LocaleService,
     LocaleType,
     Univer,
     UniverInstanceType,
 } from '@univerjs/core';
+import { FUniver } from '@univerjs/core/facade';
 import {
     ActiveDirtyManagerService,
     ENGINE_FORMULA_RETURN_DEPENDENCY_TREE,
@@ -57,7 +61,11 @@ import { CalculationMode, PLUGIN_CONFIG_KEY_BASE } from '../../config/config';
 import { createFacadeTestBed } from '../../facade/__tests__/create-test-bed';
 import enUS from '../../locale/en-US';
 import { UniverSheetsFormulaPlugin } from '../../plugin';
+import { createFormulaTestBed } from '../../services/__tests__/util';
 import { TriggerCalculationController } from '../trigger-calculation.controller';
+import '@univerjs/engine-formula/facade';
+import '@univerjs/sheets/facade';
+import '../../facade';
 
 function createWorkbookData(): IWorkbookData {
     return {
@@ -172,6 +180,46 @@ describe('TriggerCalculationController', () => {
     afterEach(() => {
         vi.restoreAllMocks();
         vi.useRealTimers();
+    });
+
+    it('tracks the selected OFFSET cell after AutoFill and retargeting a shared formula', async () => {
+        vi.useRealTimers();
+        const { univer, get } = createFormulaTestBed();
+        onTestFinished(() => univer.dispose());
+        const locale = get(LocaleService);
+        locale.load({ [LocaleType.EN_US]: {} });
+        locale.setLocale(LocaleType.EN_US);
+        univer.registerPlugin(UniverSheetsFormulaPlugin);
+        const api = FUniver.newAPI(univer);
+        const data = createWorkbookData();
+        data.sheets.sheet1.cellData = {
+            0: { 0: { v: 1 }, 1: { v: 10 }, 3: { v: 1 }, 4: { f: '=SUM(OFFSET($B$1,MATCH($D1,$A$1:$A$3,0)-1,0))' } },
+            1: { 0: { v: 2 }, 1: { v: 20 }, 3: { v: 2 } },
+            2: { 0: { v: 3 }, 1: { v: 30 }, 3: { v: 3 } },
+        };
+        const sheet = api.createWorkbook(data).getActiveSheet();
+        get(LifecycleService).stage = LifecycleStages.Rendered;
+        const calculated = () => api.getFormula().onCalculationResultApplied(10_000);
+        await calculated();
+        expect(await sheet.getRange('E1').autoFill(sheet.getRange('E1:E3'))).toBe(true);
+        await calculated();
+        expect(sheet.getRange('E3').getCellData()?.si).toBeTruthy();
+        sheet.getRange('F3').setFormula('=E3*2');
+        await calculated();
+        const pair = sheet.getRange('E3:F3');
+        expect(pair.getValues()).toEqual([[30, 60]]);
+        sheet.getRange('B3').setValue(81);
+        await calculated();
+        expect(pair.getValues()).toEqual([[81, 162]]);
+        sheet.getRange('D3').setValue(2);
+        await calculated();
+        expect(pair.getValues()).toEqual([[20, 40]]);
+        sheet.getRange('B3').setValue(99);
+        await calculated();
+        expect(pair.getValues()).toEqual([[20, 40]]);
+        sheet.getRange('B2').setValue(42);
+        await calculated();
+        expect(pair.getValues()).toEqual([[42, 84]]);
     });
 
     it('should trigger initial calculation and enrich calculation params through real command hooks', async () => {

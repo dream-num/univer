@@ -1239,6 +1239,9 @@ describe('FormulaDependencyGenerator feature formula dependencies', () => {
             { f: '=SUM(OFFSET(Data!B1,0,0,,ROW(1:1)))', row: 0, column: 2, before: 4, after: 11, replaceRow: true },
             { f: '=SUM(OFFSET(2025!B1,0,0,ROW(1:1),1))', row: 1, column: 1, before: 4, after: 11, replaceRow: true },
             { f: '=SUM(OFFSET(2025!B1,0,0,1,ROW(1:1)))', row: 0, column: 2, before: 4, after: 11, replaceRow: true },
+            { f: '=SUM(OFFSET(2025!B1,0,0,ROW(1:1)*2,1))', row: 2, column: 1, before: 4, after: 14, operator: 'MULTIPLY' },
+            { f: '=SUM(OFFSET(2025!B1,0,0,1,ROW(1:1)+1))', row: 0, column: 3, before: 4, after: 14, operator: 'PLUS' },
+            { f: '=SUM(OFFSET(Data!B1,0,0,,ROW(1:1)*2))', row: 0, column: 3, before: 4, after: 14, operator: 'MULTIPLY' },
             { f: '=SUM(OFFSET(2025!B2,MATCH(2,2025!A1:A2,0)-1,0))', row: 2, column: 1, before: 0, after: 10 },
             { f: '=SUM(OFFSET(2025!B1,2*MATCH(2,2025!A1:A2,0)-1,0))', row: 3, column: 1, before: 0, after: 10 },
             { f: '=Straße!$A$1+ROWS($C$2:C2)', row: 0, column: 0, before: 2, after: 11 },
@@ -1246,7 +1249,16 @@ describe('FormulaDependencyGenerator feature formula dependencies', () => {
             { f: "='Straße'!$A$1+COLUMNS(B2:C2)", row: 0, column: 0, before: 3, after: 12 },
             { f: '=Straße!$A$1+ROW(C2)', row: 0, column: 0, before: 3, after: 12 },
             { f: '=SUM(COLUMN(C2))+Straße!$A$1', row: 0, column: 0, before: 4, after: 13 },
-        ])('updates $f and its dependent after a source edit', async ({ f, row, column, before, after, replaceRow, replaceOffset }) => {
+        ])('updates $f and its dependent after a source edit', async ({
+            f,
+            row,
+            column,
+            before,
+            after,
+            replaceRow,
+            replaceOffset,
+            operator,
+        }) => {
             const sourceName = f.includes('Data!') ? 'Data' : f.includes('2025') ? '2025' : 'Straße';
             const book = getWorkbookData();
             book.sheets.source = { id: 'source', name: sourceName, rowCount: 20, columnCount: 10, cellData: {} };
@@ -1273,15 +1285,16 @@ describe('FormulaDependencyGenerator feature formula dependencies', () => {
                     create: (accessor) => accessor.get(Injector).createInstance(ShiftedOffset, 'OFFSET'),
                 });
             }
-            if (replaceRow) {
+            if (replaceRow || operator) {
+                const name = operator ?? 'ROW';
                 class FixedDimension extends BaseFunction {
                     override calculate() {
-                        return NumberValueObject.create(2);
+                        return NumberValueObject.create(operator ? 3 : 2);
                     }
                 }
                 get(IFunctionService).registerFunctionFactories({
-                    name: 'ROW',
-                    create: (accessor) => accessor.get(Injector).createInstance(FixedDimension, 'ROW'),
+                    name,
+                    create: (accessor) => accessor.get(Injector).createInstance(FixedDimension, name),
                 });
             }
             const source = sheetData.source.cellData;
@@ -1291,9 +1304,10 @@ describe('FormulaDependencyGenerator feature formula dependencies', () => {
             source.setValue(1, 1, { v: 3 });
             source.setValue(0, 2, { v: 3 });
             sheetData[sheetId].cellData.setValue(1, 2, { f, v: before });
-            sheetData[sheetId].cellData.setValue(1, 3, { f: '=C2*2', v: before * 2 });
+            const dependent = { f: operator ? '=C2/0.5' : '=C2*2' };
+            sheetData[sheetId].cellData.setValue(1, 3, { ...dependent, v: before * 2 });
             const config = {
-                formulaData: { [unitId]: { [sheetId]: { 1: { 2: { f }, 3: { f: '=C2*2' } } } } },
+                formulaData: { [unitId]: { [sheetId]: { 1: { 2: { f }, 3: dependent } } } },
                 arrayFormulaCellData: {},
                 arrayFormulaRange: {},
                 forceCalculate: false,

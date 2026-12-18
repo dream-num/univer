@@ -71,7 +71,7 @@ import { AstTreeBuilder } from '../engine/analysis/parser';
 import { FunctionNode } from '../engine/ast-node/function-node';
 import { NodeType } from '../engine/ast-node/node-type';
 import { createAddressDependencyResolver } from '../engine/dependency-engine/helpers';
-import { IFormulaDependencyGenerator } from '../engine/dependency/formula-dependency';
+import { DIGIT_LEADING_SHEET_REFERENCE, IFormulaDependencyGenerator } from '../engine/dependency/formula-dependency';
 import { Interpreter } from '../engine/interpreter/interpreter';
 import { BaseReferenceObject } from '../engine/reference-object/base-reference-object';
 import { generateAstNode } from '../engine/utils/generate-ast-node';
@@ -126,6 +126,13 @@ interface ICycleFormula {
     formulaId?: Nullable<string>;
     featureId?: Nullable<string>;
     hasDynamicDeps?: boolean;
+}
+
+function hasDigitLeadingSheetReference(node: BaseAstNode): boolean {
+    if (node.nodeType === NodeType.REFERENCE) {
+        return DIGIT_LEADING_SHEET_REFERENCE.test(node.getToken());
+    }
+    return node.getChildren().some(hasDigitLeadingSheetReference);
 }
 
 function hasInheritedOffsetRange(node: BaseAstNode): boolean {
@@ -212,6 +219,10 @@ export class CalculateFormulaService extends Disposable implements ICalculateFor
                 }
                 cache.probingInheritedOffset = inherited;
             }
+            // The scanner now records digit-leading sheet references in all branches.
+            // Probe the selected branch without enabling OFFSET array tracking.
+            cache.probingScalarBranches = cache.probingInheritedOffset ||
+                (formula.includes('!') && hasDigitLeadingSheetReference(node));
             const value = this._interpreter.execute({ node, refOffsetX, refOffsetY });
             let scalar = value as BaseValueObject;
             if (value.isReferenceObject() || scalar.isArray()) {
@@ -246,13 +257,21 @@ export class CalculateFormulaService extends Disposable implements ICalculateFor
             }
         } finally {
             cache.probingInheritedOffset = false;
+            cache.probingScalarBranches = false;
             restoreRefInfo();
             node.resetCalculationState();
         }
     }
 
     private _canResolveConditionalCycle(group: ICycleFormula[]): boolean {
-        if (!group.some(({ formula }) => /\b(?:IF|IFERROR|INDEX|OFFSET)\s*\(/i.test(formula))) {
+        const canSelect = group.some((tree) => {
+            if (/\b(?:IF|IFERROR|INDEX|OFFSET)\s*\(/i.test(tree.formula)) {
+                return true;
+            }
+            return tree.formula.includes('!') && /\b(?:IFNA|IFS|SWITCH|CHOOSE)\s*\(/i.test(tree.formula) &&
+                hasDigitLeadingSheetReference(this._getCycleNode(tree));
+        });
+        if (!canSelect) {
             return false;
         }
 

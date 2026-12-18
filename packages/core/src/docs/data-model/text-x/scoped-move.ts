@@ -42,18 +42,32 @@ export function getDocumentMoveRange(body: IDocumentBody, revision?: IDocumentRe
     return { ...range, end: Math.min(range.end, end) };
 }
 
-// A pending deletion still owns part of the moved text. Reuse the range
-// relocation path so it can be reviewed at the restored position. Only infer
-// a range for native text with one source anchor and ordered destination runs.
-function getPendingMoveRange(body: IDocumentBody, endpoints: IDocumentRevision[], members: Set<string>) {
-    const revisions = body.revisions!;
+function getPendingMoveSource(body: IDocumentBody, endpoints: IDocumentRevision[], ordered: string[]) {
     const sources = endpoints.filter((item) => 'at' in item).sort((a, b) => (a.order ?? 0) - (b.order ?? 0));
     const anchor = sources[0]?.at.offset;
-    if (anchor === undefined || sources.some((item) => item.at.offset !== anchor || item.source || item.sourceSpans?.length ||
+    if (anchor === undefined || sources.some((item) => item.at.offset !== anchor || item.sourceSpans?.length ||
         item.sourceFormats?.length || (item.kind === 'delete' && !isPlainMoveText(item.fragment)))) {
         return;
     }
+    // Word provenance alone does not exclude a complete pair. An unmatched
+    // imported group still needs its own fragment restoration rules.
+    if (sources.some((item) => item.source) && !pairMove(body, ordered).length) {
+        return;
+    }
+    return { anchor, order: sources[0].order ?? 0 };
+}
+
+// A pending deletion still owns part of the moved text. Reuse the range
+// relocation path so it can be reviewed at the restored position. Only infer
+// a range for plain text with one source anchor and ordered destination runs.
+function getPendingMoveRange(body: IDocumentBody, endpoints: IDocumentRevision[], members: Set<string>) {
+    const revisions = body.revisions!;
     const ordered = getDocumentTrackedChangeIds(body).filter((id) => members.has(id));
+    const source = getPendingMoveSource(body, endpoints, ordered);
+    if (!source) {
+        return;
+    }
+    const { anchor, order } = source;
     const { interior, extended } = getPendingMoveEdits(body, [ordered]);
     const parts = getMoveParts(body, ordered, extended);
     if (!parts?.length) {
@@ -84,7 +98,7 @@ function getPendingMoveRange(body: IDocumentBody, endpoints: IDocumentRevision[]
         parts: joinMoveParts(parts, keepLastMark),
         keepLastMark,
         ...pendingParagraphs(body, ordered),
-        order: sources[0].order ?? 0,
+        order,
     };
 }
 

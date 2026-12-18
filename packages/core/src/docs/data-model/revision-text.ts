@@ -217,7 +217,7 @@ function removableSpans(
         }
         const parts = Object.values(body.revisions ?? {}).flatMap((part) =>
             part.moveId === revision.moveId && (part.kind === 'insert' || part.kind === 'insertParagraphMark') ? part.spans : []);
-        const beginning = original && !revision.source && !revision.moveRange
+        const beginning = original && !revision.moveRange
             ? originalSuffixStart(body, start)
             : moveSuffixStart(parts.sort((a, b) => a.start - b.start), start);
         // Only Original displays pending deletions. In the live document a

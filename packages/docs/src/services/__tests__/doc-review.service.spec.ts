@@ -822,18 +822,27 @@ describe('paired moves', () => {
     }
 
     it.each([
-        [3, 2, 'pBC\rZ\r\n'],
-        [2, 3, 'BC\rZ\rp\r\n'],
-    ] as const)('remembers which side of the moved paragraph contains a suggestion at %i', async (at, offset, expected) => {
+        [3, 2, 'pBC\rZ\r\n', false],
+        [2, 3, 'BC\rZ\rp\r\n', false],
+        [3, 2, 'pBC\rZ\r\n', true],
+        [2, 3, 'BC\rZ\rp\r\n', true],
+    ] as const)('reopens a suggestion at %i after deleting at %i (%s, Word %s)', async (at, offset, expected, word) => {
         const { original, endpoints, suggestDeletion } = movedParagraph();
         await original.getPermission().setPoint(UnitAction.SuggestChanges, true);
         await original.getPermission().setPoint(UnitAction.ReviewChanges, true);
         expect(original.insertText(at, 'p', '', 'suggest')).toBe(true);
         expect(original.getTrackedChangeById(suggestDeletion(offset, 1))!.accept()).toBe(true);
-        const bed = createTestBed(JSON.parse(JSON.stringify(original.save())));
+        const saved = original.save();
+        if (word) {
+            Object.values(saved.body!.revisions!).forEach((item, order) => {
+                item.source = { part: 'word/document.xml', id: String(order), order };
+            });
+        }
+        const bed = createTestBed(JSON.parse(JSON.stringify(saved)));
         onTestFinished(() => bed.univer.dispose());
         const doc = bed.univerAPI.getActiveDocument()!;
         await doc.getPermission().setPoint(UnitAction.ReviewChanges, true);
+        expect(doc.getReviewedText('original')).toBe('BC\rZ\r\n');
         expect(doc.getTrackedChangeById(endpoints[0])!.reject()).toBe(true);
         expect(doc.getBody().dataStream).toBe(expected);
         expect(doc.getReviewedText('original')).toBe('BC\rZ\r\n');

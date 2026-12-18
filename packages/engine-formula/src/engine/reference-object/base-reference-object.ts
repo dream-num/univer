@@ -768,7 +768,7 @@ export class BaseReferenceObject extends ObjectClassType {
 
             arrayValueList[row][column] = valueObject;
         };
-        if (cache?.probingInheritedOffset) {
+        if (cache?.probingArrayReads) {
             // Array materialization is not a lookup. Only reading the selected
             // element should make an unfinished formula a precedent.
             const pending: Array<{ row: number; column: number; read: () => void }> = [];
@@ -794,7 +794,7 @@ export class BaseReferenceObject extends ObjectClassType {
             sheetId: this.getSheetId(),
             row: startRow,
             column: startColumn,
-            useInvertedIndexCache: !cache?.probingInheritedOffset,
+            useInvertedIndexCache: !cache?.probingArrayReads,
         };
 
         const arrayValueObject = ArrayValueObject[createOwnedArray](arrayValueObjectData, this._dateSystem).withCalculationCache(this._calculationCache);

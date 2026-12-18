@@ -128,6 +128,10 @@ interface ICycleFormula {
     hasDynamicDeps?: boolean;
 }
 
+const BRANCH_SELECTOR = /\b(?:IF|IFERROR|IFNA|IFS|SWITCH|CHOOSE)\s*\(/i;
+const ARRAY_SELECTOR =
+    /\b(?:INDEX|[HVX]LOOKUP|X?MATCH|SUMIFS|AVERAGEIFS|MAXIFS|MINIFS|TAKE|DROP|CHOOSECOLS|CHOOSEROWS|FILTER|ISREF|ISFORMULA)\s*\(/i;
+
 function hasDigitLeadingSheetReference(node: BaseAstNode): boolean {
     if (node.nodeType === NodeType.REFERENCE) {
         return DIGIT_LEADING_SHEET_REFERENCE.test(node.getToken());
@@ -210,25 +214,21 @@ export class CalculateFormulaService extends Disposable implements ICalculateFor
         const node = this._getCycleNode(tree);
         const restoreRefInfo = this._runtimeService.setFunctionRefInfoOverride(1, 1);
         try {
-            if (this._interpreter.checkAsyncNode(node)) return;
-            if (/\bOFFSET\s*\(/i.test(formula)) {
-                // A full span is needed for edits, but INDEX, @ and selectors may
-                // leave some cells unread. Keep explicit sizes on their existing path.
-                const inherited = hasInheritedOffsetRange(node);
-                if (!inherited && !/\bMATCH\s*\(/i.test(formula)) {
-                    return;
-                }
-                cache.probingInheritedOffset = inherited;
+            if (this._interpreter.checkAsyncNode(node)) {
+                return;
             }
-            // Scalar branch selection does not require OFFSET array tracking.
-            cache.probingScalarBranches = cache.probingInheritedOffset || hasNumericSheet;
+            const inherited = /\bOFFSET\s*\(/i.test(formula) && hasInheritedOffsetRange(node);
+            // Keep full ranges for edits, but observe only the selected elements
+            // when testing whether the group actually reads back into itself.
+            cache.probingScalarBranches = inherited || hasNumericSheet;
+            cache.probingArrayReads = inherited || (hasNumericSheet && ARRAY_SELECTOR.test(formula));
             const value = this._interpreter.execute({ node, refOffsetX, refOffsetY });
             let scalar = value as BaseValueObject;
             if (value.isReferenceObject() || scalar.isArray()) {
                 const range = value as BaseReferenceObject | ArrayValueObject;
                 const { startRow, endRow, startColumn, endColumn } = range.getRangePosition();
                 if (startRow !== endRow || startColumn !== endColumn) {
-                    if (!cache.probingInheritedOffset) {
+                    if (!inherited) {
                         return;
                     }
                     // Only the returned slice spills. A computed array can still have
@@ -255,65 +255,83 @@ export class CalculateFormulaService extends Disposable implements ICalculateFor
                 return objectValueToCellValue(scalar);
             }
         } finally {
-            cache.probingInheritedOffset = false;
+            cache.probingArrayReads = false;
             cache.probingScalarBranches = false;
             restoreRefInfo();
             node.resetCalculationState();
         }
     }
 
-    private _canResolveConditionalCycle(group: ICycleFormula[]): boolean {
-        if (!group.some(({ formula }) => /\b(?:IF|IFERROR|IFNA|IFS|SWITCH|CHOOSE|INDEX|OFFSET)\s*\(/i.test(formula))) {
+    private _canProbeCycleMember(tree: ICycleFormula, hasNumericSheet: boolean): boolean {
+        const { formula, unitId, subUnitId, row, column } = tree;
+        if (/\b(?:INDIRECT|RAND|RANDBETWEEN|RANDARRAY|NOW|TODAY)\s*\(/i.test(formula)) {
             return false;
         }
 
-        const arrayRanges = this._currentConfigService.getArrayFormulaRange();
-        for (const tree of group) {
-            if (tree.formulaId != null || tree.featureId != null ||
-                /\b(?:INDIRECT|RAND|RANDBETWEEN|RANDARRAY|NOW|TODAY)\s*\(/i.test(tree.formula)) {
-                return false;
-            }
-
-            const hasOffset = /\bOFFSET\s*\(/i.test(tree.formula);
-            if (arrayRanges[tree.unitId]?.[tree.subUnitId]?.[tree.row]?.[tree.column] != null) {
-                // An edit can revisit a spill created by the previous calculation.
-                if (!hasOffset || !hasInheritedOffsetRange(this._getCycleNode(tree))) {
-                    return false;
-                }
-            }
-
-            // A previous MATCH can point OFFSET back into the group. Recheck its
-            // actual reads when the selector changes, even if the old edge is dynamic.
-            const selectsRow = hasOffset && /\bMATCH\s*\(/i.test(tree.formula);
-            if (!selectsRow && (tree.hasDynamicDeps || (hasOffset && !tree.formula.includes(':')))) {
+        const hasOffset = /\bOFFSET\s*\(/i.test(formula);
+        const inherited = hasOffset && hasInheritedOffsetRange(this._getCycleNode(tree));
+        if (this._currentConfigService.getArrayFormulaRange()[unitId]?.[subUnitId]?.[row]?.[column] != null) {
+            // An edit can revisit a spill created by the previous calculation.
+            if (!inherited) {
                 return false;
             }
         }
-        return true;
+
+        // A previous MATCH can point OFFSET back into the group. Recheck its
+        // actual reads when the selector changes, even if the old edge is dynamic.
+        if (hasOffset && /\bMATCH\s*\(/i.test(formula)) {
+            return true;
+        }
+        if (tree.hasDynamicDeps) {
+            return false;
+        }
+        return !hasOffset || inherited || (hasNumericSheet && BRANCH_SELECTOR.test(formula));
     }
 
     private _getCycleOrder<T extends ICycleFormula>(group: T[], indices?: ReadonlyMap<T, CalcNodeIndex>): T[] | undefined {
-        if (this._canResolveConditionalCycle(group)) {
-            const order = this._resolveConditionalCycle(group);
+        if (group.some((tree) => tree.formulaId != null || tree.featureId != null)) {
+            return;
+        }
+        const hasOffset = group.some(({ formula }) => /\bOFFSET\s*\(/i.test(formula));
+        if (!hasOffset && !group.some(({ formula }) => BRANCH_SELECTOR.test(formula) || ARRAY_SELECTOR.test(formula))) {
+            return;
+        }
+        // The numeric sheet reference and selector can be in different cells.
+        const hasNumericSheet = group.some((tree) =>
+            tree.formula.includes('!') && hasDigitLeadingSheetReference(this._getCycleNode(tree))
+        );
+        if (!hasNumericSheet && !hasOffset && !group.some(({ formula }) => /\b(?:IF|IFERROR|INDEX)\s*\(/i.test(formula))) {
+            return;
+        }
+        if (group.every((tree) => this._canProbeCycleMember(tree, hasNumericSheet))) {
+            const order = this._resolveConditionalCycle(group, hasNumericSheet);
             if (order) {
                 return order;
             }
         }
 
-        // Never evaluate a volatile or dynamic dependent speculatively. If an
-        // inherited OFFSET reads no such member, schedule them by their own edges.
+        if (indices && (hasOffset || hasNumericSheet)) {
+            return this._getPartialCycleOrder(group, indices, hasNumericSheet);
+        }
+    }
+
+    // Probe only safe selectors. Unread volatile or dynamic dependents
+    // can then be scheduled by their own edges without executing them twice.
+    private _getPartialCycleOrder<T extends ICycleFormula>(
+        group: T[],
+        indices: ReadonlyMap<T, CalcNodeIndex>,
+        hasNumericSheet: boolean
+    ): T[] | undefined {
         const generator = this._formulaDependencyGenerator as FormulaDependencyGenerator;
-        if (!indices || typeof generator.orderCycleRemainder !== 'function' || !group.some(({ formula }) => /\bOFFSET\s*\(/i.test(formula))) {
+        if (typeof generator.orderCycleRemainder !== 'function') {
             return;
         }
         const probes = new Set<T>();
         const pending = new Map<CalcNodeIndex, T>();
         for (const tree of group) {
-            if (tree.formulaId != null || tree.featureId != null) {
-                return;
-            }
-            if (/\bOFFSET\s*\(/i.test(tree.formula) && this._canResolveConditionalCycle([tree]) &&
-                hasInheritedOffsetRange(this._getCycleNode(tree))) {
+            const selects = hasNumericSheet && (BRANCH_SELECTOR.test(tree.formula) || ARRAY_SELECTOR.test(tree.formula));
+            const inherited = !selects && /\bOFFSET\s*\(/i.test(tree.formula) && hasInheritedOffsetRange(this._getCycleNode(tree));
+            if ((selects || inherited) && this._canProbeCycleMember(tree, hasNumericSheet)) {
                 probes.add(tree);
             } else {
                 pending.set(indices.get(tree)!, tree);
@@ -322,24 +340,20 @@ export class CalculateFormulaService extends Disposable implements ICalculateFor
         if (probes.size === 0 || pending.size === 0) {
             return;
         }
-        const order = this._resolveConditionalCycle(group, probes);
+        const order = this._resolveConditionalCycle(group, hasNumericSheet, probes);
         if (!order) {
             return;
         }
         return order.concat(generator.orderCycleRemainder(pending));
     }
 
-    private _resolveConditionalCycle<T extends ICycleFormula>(group: T[], probes?: ReadonlySet<T>): T[] | undefined {
+    private _resolveConditionalCycle<T extends ICycleFormula>(
+        group: T[],
+        hasNumericSheet: boolean,
+        probes?: ReadonlySet<T>
+    ): T[] | undefined {
         const cache = this._runtimeService.getCalculationCache?.();
         if (cache == null) return;
-
-        // The numeric sheet reference and the selector can occur in different members of the cycle.
-        const hasNumericSheet = !probes && group.some((tree) =>
-            tree.formula.includes('!') && hasDigitLeadingSheetReference(this._getCycleNode(tree))
-        );
-        if (!hasNumericSheet && !group.some(({ formula }) => /\b(?:IF|IFERROR|INDEX|OFFSET)\s*\(/i.test(formula))) {
-            return;
-        }
 
         const members = new Map<string, Map<string, ObjectMatrix<T>>>();
         for (const tree of group) {

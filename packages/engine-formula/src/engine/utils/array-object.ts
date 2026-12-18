@@ -47,7 +47,7 @@ export function getCycleExpansionCache(args: BaseValueObject[]) {
         const value = args[i];
         if (value instanceof ArrayValueObject) {
             const cache = value.getCalculationCache();
-            if (cache?.probingInheritedOffset) {
+            if (cache?.probingArrayReads) {
                 return cache;
             }
         }
@@ -76,7 +76,7 @@ export function expandArrayValueObject(rowCount: number, columnCount: number, va
     if (valueObject.isArray()) {
         const array = valueObject as ArrayValueObject;
         const cache = array.getCalculationCache();
-        if (cache?.probingInheritedOffset) {
+        if (cache?.probingArrayReads) {
             const values = mapCycleValues(cache, rowCount, columnCount, (r, c) => {
                 if (!coversArrayPosition(array, r, c)) {
                     return defaultValue ?? NullValueObject.create();

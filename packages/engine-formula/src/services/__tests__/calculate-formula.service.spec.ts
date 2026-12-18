@@ -37,6 +37,7 @@ import { BaseFunction } from '../../functions/base-function';
 import { AsyncCustomFunction, CustomFunction } from '../../functions/custom-function';
 import { DateFunction } from '../../functions/date/date';
 import { Today } from '../../functions/date/today';
+import { Isformula } from '../../functions/information/isformula';
 import { Isnumber } from '../../functions/information/isnumber';
 import { Na } from '../../functions/information/na';
 import { If } from '../../functions/logical/if';
@@ -47,6 +48,7 @@ import { Switch } from '../../functions/logical/switch';
 import { Choose } from '../../functions/lookup/choose';
 import { Column } from '../../functions/lookup/column';
 import { Drop } from '../../functions/lookup/drop';
+import { Filter } from '../../functions/lookup/filter';
 import { Index } from '../../functions/lookup/index/index';
 import { Match } from '../../functions/lookup/match';
 import { Offset } from '../../functions/lookup/offset';
@@ -970,28 +972,34 @@ describe('CalculateFormulaService', () => {
 
 describe.each([true, false])('cross-sheet cycle detection with forceCalculate=%s', (forceCalculate) => {
     it.each([
-        '=@2025!B:B+A1',
-        '=@2025!B1:B3+A1',
-        '=IF(ISNUMBER(A1),A1,2025!B3)',
-        '=IF(IFERROR(ISNUMBER(A1),FALSE),A1,2025!B3)',
-        '=IFNA(IF(ISNUMBER(A1),A1,NA()),2025!B3)',
-        '=IFS(ISNUMBER(A1),A1,TRUE,2025!B3)',
-        '=SWITCH(ISNUMBER(A1),TRUE,A1,2025!B3)',
-        '=CHOOSE(ISNUMBER(A1)+1,2025!B3,A1)',
-        '=IF(ISNUMBER(A1),A1,2025Q1!B3)',
-        '=2025!B3/2',
-    ])('checks only the selected input of %s and recovers after feedback', async (f) => {
+        { f: '=@2025!B:B+A1' },
+        { f: '=@2025!B1:B3+A1' },
+        { f: '=IF(ISNUMBER(A1),A1,2025!B3)' },
+        { f: '=IF(IFERROR(ISNUMBER(A1),FALSE),A1,2025!B3)' },
+        { f: '=IFNA(IF(ISNUMBER(A1),A1,NA()),2025!B3)' },
+        { f: '=IFS(ISNUMBER(A1),A1,TRUE,2025!B3)' },
+        { f: '=SWITCH(ISNUMBER(A1),TRUE,A1,2025!B3)' },
+        { f: '=CHOOSE(ISNUMBER(A1)+1,2025!B3,A1)' },
+        { f: '=IF(ISNUMBER(A1),A1,2025Q1!B3)' },
+        // The qualifier and the conditional can be on different sides of the cycle.
+        { f: '=2025!B3/2', backReference: '=IF(ISNUMBER(Sheet1!A1),Sheet1!A1*2,Sheet1!C2)' },
+        { f: '=IF(ISNUMBER(A1),A1,2025!B3)', backReference: '=Sheet1!C2*2+0*TODAY()' },
+        { f: '=IF(ISNUMBER(A1),A1,2025!B3)+0*SUM(OFFSET(A1,0,0))' },
+        { f: '=IF(ISNUMBER(A1),ISFORMULA(2025!B3)*A1,2025!B3)' },
+        { f: '=IF(ISNUMBER(A1),A1+MATCH(2,2025!B1:B3,0)-2,2025!B3)' },
+        { f: '=FILTER(2025!B1:B3,2025!A1:A3=A1)', selectsRow: true },
+        { f: '=VLOOKUP(A1,2025!A1:B3,2,FALSE)', selectsRow: true },
+        { f: '=XLOOKUP(A1,2025!A1:A3,2025!B1:B3)', selectsRow: true, backReference: '=Sheet1!C2*2+0*TODAY()' },
+        { f: '=SUMIFS(2025!B1:B3,2025!A1:A3,A1)', selectsRow: true },
+        { f: '=INDEX(TRANSPOSE(2025!B1:B3),1,A1)', selectsRow: true },
+    ])('checks the selected input of $f with feedback $backReference', async ({ f, backReference, selectsRow }) => {
         const book = getWorkbookData();
         const name = f.includes('2025Q1!') ? '2025Q1' : '2025';
         const intersection = f.startsWith('=@');
         const initial = intersection ? 3 : 1;
         const total = { f, v: initial };
         const dependent = { f: '=C2*2', v: initial * 2 };
-        // The qualifier and the conditional can be on different sides of the cycle.
-        const feedback = {
-            f: f === '=2025!B3/2' ? '=IF(ISNUMBER(Sheet1!A1),Sheet1!A1*2,Sheet1!C2)' : '=Sheet1!C2*2',
-            v: initial * 2,
-        };
+        const feedback = { f: backReference ?? '=Sheet1!C2*2', v: initial * 2 };
         const main = { 1: { 2: total, 3: dependent } };
         const source = { 2: { 1: feedback } };
         book.sheets.sheet1.cellData = { 0: { 0: { v: 1 } }, ...main };
@@ -1001,7 +1009,11 @@ describe.each([true, false])('cross-sheet cycle detection with forceCalculate=%s
             name,
             rowCount: 20,
             columnCount: 10,
-            cellData: { 0: { 1: { v: 1 } }, 1: { 1: { v: 2 } }, ...source },
+            cellData: {
+                0: { 0: { v: 1 }, 1: { v: 1 } },
+                1: { 0: { v: 2 }, 1: { v: 2 } },
+                2: { 0: { v: 3 }, ...source[2] },
+            },
         };
         const { univer, get, unitId, sheetId, sheetData } = createIndexedFormulaTestBed(book);
         const injector = univer.__getInjector();
@@ -1013,7 +1025,18 @@ describe.each([true, false])('cross-sheet cycle detection with forceCalculate=%s
             injector.createInstance(Na, 'NA'),
             injector.createInstance(Ifs, 'IFS'),
             injector.createInstance(Switch, 'SWITCH'),
-            injector.createInstance(Choose, 'CHOOSE')
+            injector.createInstance(Choose, 'CHOOSE'),
+            injector.createInstance(Today, 'TODAY'),
+            injector.createInstance(Sum, 'SUM'),
+            injector.createInstance(Offset, 'OFFSET'),
+            injector.createInstance(Vlookup, 'VLOOKUP'),
+            injector.createInstance(Xlookup, 'XLOOKUP'),
+            injector.createInstance(Sumifs, 'SUMIFS'),
+            injector.createInstance(Isformula, 'ISFORMULA'),
+            injector.createInstance(Filter, 'FILTER'),
+            injector.createInstance(Match, 'MATCH'),
+            injector.createInstance(Transpose, 'TRANSPOSE'),
+            injector.createInstance(Index, 'INDEX')
         );
         const formulas = { [sheetId]: main, source };
         const config: IFormulaDatasetConfig = {
@@ -1052,6 +1075,16 @@ describe.each([true, false])('cross-sheet cycle detection with forceCalculate=%s
             await calculator.execute({ ...config, forceCalculate });
             if (forceCalculate) {
                 check(initial);
+            }
+            if (selectsRow) {
+                await edit(sheetId, 0, { v: 2 });
+                check(2);
+                await edit('source', 1, { v: 9 });
+                check(9);
+                expect((await edit(sheetId, 0, { v: 3 })).circularReferences).toHaveLength(2);
+                await edit(sheetId, 0, { v: 2 });
+                check(9);
+                return;
             }
             await edit(sheetId, 0, { v: 5 });
             check(intersection ? 7 : 5);

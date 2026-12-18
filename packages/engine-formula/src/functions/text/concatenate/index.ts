@@ -75,7 +75,7 @@ export class Concatenate extends BaseFunction {
         for (const textValue of textValues) {
             const textValueArray = expandArrayValueObject(maxRowLength, maxColumnLength, textValue, ErrorValueObject.create(ErrorType.NA));
             const cache = result?.isArray() && (result as ArrayValueObject).getCalculationCache();
-            if (cache && cache.probingInheritedOffset) {
+            if (cache && cache.probingArrayReads) {
                 textValueArray.withCalculationCache(cache);
             }
             result = textValueArray.mapValue((textValueObject, rowIndex, columnIndex) => {

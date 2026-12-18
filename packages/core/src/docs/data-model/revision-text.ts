@@ -222,7 +222,9 @@ function removableSpans(
             : moveSuffixStart(parts.sort((a, b) => a.start - b.start), start);
         // Only Original displays pending deletions. In the live document a
         // destination paragraph is needed only if its text is actually restored.
-        const pending = original && !revision.moveRange && !revision.source &&
+        // Imported and local deletions both need the separator if they expose
+        // accepted text outside the move. A pending insertion stays hidden.
+        const pending = original && !revision.moveRange &&
             Object.values(body.revisions ?? {}).some((part) =>
                 'at' in part && beginning <= part.at.offset && part.at.offset <= start && hasDirectMoveText(part));
         return !pending && beginning > 0 && body.dataStream[beginning - 1] === '\r';

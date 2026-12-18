@@ -410,7 +410,7 @@ function restoreMoveFormats(
 
 // A single deletion may hold both an insertion and adjacent direct text.
 export function hasDirectMoveText(item: IDocumentRevision): boolean {
-    return isMoveTextDeletion(item) && !isFullyHeld(item);
+    return isPlainTextDeletion(item) && !isFullyHeld(item);
 }
 
 function isFullyHeld(item: IDocumentDeleteRevision): boolean {

@@ -84,7 +84,7 @@ import { FormulaDataModel } from '../models/formula-data.model';
 import { IFormulaCurrentConfigService } from './current-data.service';
 import { IDependencyManagerService } from './dependency-manager.service';
 import { IFormulaExternalReferenceDataLoader } from './external-reference-data-loader.service';
-import { checkQueryDeadline, FormulaQueryOverlay, FormulaQueryScope } from './formula-query-scope';
+import { checkQueryDeadline, FormulaQueryOverlay, FormulaQueryScope, MAX_QUERY_BATCH_RETRIES } from './formula-query-scope';
 import { FormulaResultService } from './formula-result.service';
 import { FormulaExecutedStateType, FormulaExecuteStageType, IFormulaRuntimeService } from './runtime.service';
 
@@ -574,7 +574,7 @@ export class CalculateFormulaService extends Disposable implements ICalculateFor
                 });
             // Discovery can occur after earlier query positions have already
             // been materialized. Only return a batch from a stable view.
-            for (;;) {
+            for (let retry = 0; retry <= MAX_QUERY_BATCH_RETRIES; retry++) {
                 checkQueryDeadline(deadline);
                 const batch = calculator._evaluateQueries(formulas, serialize, overlay, deadline);
                 const result = await (timeout ? Promise.race([batch, timeout]) : batch);
@@ -583,6 +583,7 @@ export class CalculateFormulaService extends Disposable implements ICalculateFor
                 checkQueryDeadline(deadline);
                 if (done) return result;
             }
+            throw new Error('Formula query batch retry limit exceeded');
         } finally {
             if (timer !== undefined) clearTimeout(timer);
             scope?.dispose();

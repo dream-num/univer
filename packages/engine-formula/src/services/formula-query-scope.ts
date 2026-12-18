@@ -29,6 +29,11 @@ import { objectValueToCellValue } from '../engine/utils/value-object';
 import { ErrorValueObject } from '../engine/value-object/base-value-object';
 import { FormulaRuntimeService } from './runtime.service';
 
+const MAX_SPILL_RESTARTS = 64;
+// Each restart can need one batch to probe a missing owner and one to replay
+// the changed spill. A final probe can find no new spill.
+export const MAX_QUERY_BATCH_RETRIES = 2 * MAX_SPILL_RESTARTS + 1;
+
 export function checkQueryDeadline(deadline: number | undefined) {
     if (deadline !== undefined && Date.now() >= deadline) throw new Error(FORMULA_QUERY_TIMEOUT);
 }
@@ -184,7 +189,7 @@ export class FormulaQueryOverlay {
     }
 
     private _nextPass() {
-        if (++this._passes > 64) throw new Error('Unstable spill ranges in formula query');
+        if (++this._passes > MAX_SPILL_RESTARTS) throw new Error('Unstable spill ranges in formula query');
         this._restart();
     }
 

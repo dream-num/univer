@@ -46,6 +46,7 @@ import { IFormulaCurrentConfigService } from '../current-data.service';
 import { DependencyManagerService, IDependencyManagerService } from '../dependency-manager.service';
 import { FeatureCalculationManagerService, IFeatureCalculationManagerService } from '../feature-calculation-manager.service';
 import { FormulaCacheService } from '../formula-cache.service';
+import { FormulaQueryOverlay, MAX_QUERY_BATCH_RETRIES } from '../formula-query-scope';
 import { FormulaResultService } from '../formula-result.service';
 import { IFunctionService } from '../function.service';
 import { FormulaExecutedStateType, FormulaExecuteStageType, IFormulaRuntimeService } from '../runtime.service';
@@ -1042,6 +1043,68 @@ describe('executeFormulas range comparisons', () => {
             expect(calls).toBeLessThan(80);
             const next = await service.executeFormulas(queries);
             expect(next[unitId]![sheetId][4][0][0].value).toBe(0);
+        } finally {
+            univer.dispose();
+        }
+    });
+
+    it('bounds whole-batch retries without a deadline and preserves normal calculation', async () => {
+        const data = getWorkbookData();
+        data.sheets.sheet1!.cellData = { 0: { 0: { v: 1 }, 1: { f: '=A1+1' } } };
+        const { univer, unitId, sheetId, get } = createIndexedFormulaTestBed(data);
+        const service = get(ICalculateFormulaService);
+        const values: unknown[] = [];
+        const subscription = service.executionCompleteListener$.subscribe(({ unitData }) => {
+            values.push(unitData[unitId]?.[sheetId]?.getValue(0, 1)?.v);
+        });
+        // Simulate a probe that keeps requesting replays without changing the spill ranges.
+        // Eventually return true so a missing guard fails the test instead of hanging it.
+        const maxAttempts = MAX_QUERY_BATCH_RETRIES + 1;
+        let attempts = 0;
+        const finish = vi.spyOn(FormulaQueryOverlay.prototype, 'finishBatch').mockImplementation(() => ++attempts > maxAttempts);
+        try {
+            const queries = { [unitId]: { [sheetId]: { 4: { 0: ['=B1'] } } } };
+            const overrides = { [unitId]: { [sheetId]: { 0: { 0: { v: 7 } } } } };
+            await expect(service.executeFormulas(queries, undefined, undefined, overrides)).rejects.toThrow(/batch retry limit/);
+            expect(attempts).toBe(maxAttempts);
+            expect(values).toEqual([]);
+            const model = get(FormulaDataModel);
+            await service.execute({
+                ...model.getCalculateData(),
+                formulaData: model.getFormulaData(),
+                arrayFormulaCellData: {},
+                arrayFormulaRange: {},
+                forceCalculate: true,
+                dirtyRanges: [],
+                dirtyNameMap: {},
+                dirtyDefinedNameMap: {},
+                dirtyUnitFeatureMap: {},
+                dirtyUnitOtherFormulaMap: {},
+            });
+            expect(values).toEqual([2]);
+        } finally {
+            finish.mockRestore();
+            subscription.unsubscribe();
+            univer.dispose();
+        }
+    });
+
+    it('allows a probe and a replay for each of 64 previously unknown spill ranges', async () => {
+        const data = getWorkbookData();
+        const sheet = data.sheets.sheet1!;
+        sheet.rowCount = 132;
+        // Each two-row spill reads the next one's missing follower. The last probe finds a scalar.
+        sheet.cellData = { 128: { 0: { f: '=1' } } };
+        for (let row = 0; row < 128; row += 2) {
+            sheet.cellData[row] = { 0: { f: `=SEQUENCE(2,1,A${row + 4}+1)` } };
+        }
+        const { univer, unitId, sheetId, get } = createIndexedFormulaTestBed(data);
+        try {
+            const queries = { [unitId]: { [sheetId]: { 0: { 5: ['=A2+0'] } } } };
+            const overrides = { [unitId]: { [sheetId]: { 0: { 2: { v: 8 } } } } };
+            const result = await get(ICalculateFormulaService).executeFormulaCells!(queries, undefined, undefined, overrides);
+            expect(result[unitId]![sheetId][0][5][0].cells).toEqual([[{ v: 128, t: CellValueType.NUMBER }]]);
+            expect(get(FormulaDataModel).getArrayFormulaRange()[unitId]?.[sheetId]?.[0]?.[0]).toBeUndefined();
         } finally {
             univer.dispose();
         }

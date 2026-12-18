@@ -145,14 +145,27 @@ function pendingParagraphs(body: IDocumentBody, ordered: string[]) {
     return { paragraphs, paragraphIds };
 }
 
-function restorePendingDeletion(record: IDocumentDeleteRevision, paragraphIds: Map<string, string>) {
+function releaseMoveSources(record: IDocumentDeleteRevision, members: Set<string>) {
+    const peers = record.sourceSpans?.filter((span) => !members.has(span.revisionId));
+    if (peers?.length) {
+        record.sourceSpans = peers;
+    } else {
+        delete record.sourceSpans;
+    }
+}
+
+function restorePendingDeletion(
+    record: IDocumentDeleteRevision,
+    paragraphIds: Map<string, string>,
+    members: Set<string>
+) {
     const owner = record.sourceSpans?.[0]?.revisionId;
     const paragraphId = owner && paragraphIds.get(owner);
     if (paragraphId && record.kind === 'deleteParagraphMark' && record.fragment.paragraphs?.length === 1) {
         const paragraph = { ...record.fragment.paragraphs[0], paragraphId };
         record.fragment = { ...record.fragment, paragraphs: [paragraph] };
     }
-    delete record.sourceSpans;
+    releaseMoveSources(record, members);
 }
 
 // Word splits one deletion when rejecting a move separates its text. Keep
@@ -162,7 +175,8 @@ function splitMoveDeletion(
     record: IDocumentDeleteRevision,
     part: IDocumentRevisionSpan,
     source: number,
-    destination: number
+    destination: number,
+    members: Set<string>
 ): IDocumentRevisionUpdate[] {
     const length = record.fragment.dataStream.length;
     const cuts = [0, part.start, part.end, length];
@@ -172,7 +186,7 @@ function splitMoveDeletion(
         if (start === cuts[i]) continue;
         const revision = sliceDeletion(record, start, cuts[i]);
         revision.at = { ...record.at, offset: i === 2 ? source : destination };
-        delete revision.sourceSpans;
+        releaseMoveSources(revision, members);
         updates.push({
             revisionId: start ? `${id}~part~${start}` : id,
             revision,
@@ -304,13 +318,13 @@ export function buildScopedMoveDecision(
                 if (part && (part.start || part.end < record.fragment.dataStream.length)) {
                     const mapped = map(record);
                     if ('at' in mapped) {
-                        updates.push(...splitMoveDeletion(id, record, part, offset, mapped.at.offset));
+                        updates.push(...splitMoveDeletion(id, record, part, offset, mapped.at.offset, members));
                         continue;
                     }
                 }
                 const relocated = { ...record, at: { ...record.at, offset } };
                 if (pending && targetChildren.has(id)) {
-                    restorePendingDeletion(relocated, pending.paragraphIds);
+                    restorePendingDeletion(relocated, pending.paragraphIds, members);
                 }
                 updates.push({ revisionId: id, revision: relocated });
             }

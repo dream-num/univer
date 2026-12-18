@@ -418,7 +418,7 @@ function isFullyHeld(item: IDocumentDeleteRevision): boolean {
     return owned === item.fragment.dataStream.length;
 }
 
-function isMoveTextDeletion(item: IDocumentRevision): item is IDocumentDeleteRevision {
+export function isMoveTextDeletion(item: IDocumentRevision): item is IDocumentDeleteRevision {
     return item.kind === 'delete' && !item.moveId && !item.source && !item.commentReferenceId &&
         !item.previousFieldCache && isPlainMoveText(item.fragment);
 }
@@ -520,8 +520,8 @@ function indexMoveInsertions(insertions: Array<IDocumentRevisionSpan & { id: str
 function moveTextRange(target: IDocumentInsertRevision, edge?: IMoveTextBounds) {
     const left = target.spans[0]?.start ?? Infinity;
     const right = target.spans[target.spans.length - 1]?.end ?? -Infinity;
-    const start = Math.min(left, edge?.start ?? Infinity);
-    const end = Math.max(right, edge?.end ?? -Infinity);
+    const start = Math.min(left, edge?.start ?? Infinity, target.moveStart ?? Infinity);
+    const end = Math.max(right, edge?.end ?? -Infinity, target.moveStart ?? -Infinity);
     return { start, end, extendsLiveText: start < end && (start < left || end > right) };
 }
 

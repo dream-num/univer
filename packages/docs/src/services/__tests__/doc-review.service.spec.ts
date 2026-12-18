@@ -821,6 +821,72 @@ describe('paired moves', () => {
         return { source, original, endpoints: move.submission.revisionIds, suggestDeletion };
     }
 
+    it.each([
+        [3, 2, 'pBC\rZ\r\n'],
+        [2, 3, 'BC\rZ\rp\r\n'],
+    ] as const)('remembers which side of the moved paragraph contains a suggestion at %i', async (at, offset, expected) => {
+        const { original, endpoints, suggestDeletion } = movedParagraph();
+        await original.getPermission().setPoint(UnitAction.SuggestChanges, true);
+        await original.getPermission().setPoint(UnitAction.ReviewChanges, true);
+        expect(original.insertText(at, 'p', '', 'suggest')).toBe(true);
+        expect(original.getTrackedChangeById(suggestDeletion(offset, 1))!.accept()).toBe(true);
+        const bed = createTestBed(JSON.parse(JSON.stringify(original.save())));
+        onTestFinished(() => bed.univer.dispose());
+        const doc = bed.univerAPI.getActiveDocument()!;
+        await doc.getPermission().setPoint(UnitAction.ReviewChanges, true);
+        expect(doc.getTrackedChangeById(endpoints[0])!.reject()).toBe(true);
+        expect(doc.getBody().dataStream).toBe(expected);
+        expect(doc.getReviewedText('original')).toBe('BC\rZ\r\n');
+        expect(doc.undo()).toBe(true);
+        expect(doc.redo()).toBe(true);
+        expect(doc.getBody().dataStream).toBe(expected);
+        expect(doc.getAllTrackedChanges()[0].reject()).toBe(true);
+        expect(doc.getBody().dataStream).toBe('BC\rZ\r\n');
+        expect(doc.getBody().paragraphs?.map(({ startIndex }) => startIndex)).toEqual([2, 4]);
+    });
+
+    it.each(['accept', 'reject'] as const)('keeps a restored peer suggestion before the terminal CRLF on %s', async (decision) => {
+        const { original, endpoints, suggestDeletion } = movedParagraph();
+        await original.getPermission().setPoint(UnitAction.SuggestChanges, true);
+        await original.getPermission().setPoint(UnitAction.ReviewChanges, true);
+        expect(original.insertText(2, 'p', '', 'suggest')).toBe(true);
+        const [peer] = original.getAllTrackedChanges().filter(({ revisionId }) => !endpoints.includes(revisionId));
+        const deletion = suggestDeletion(2, 1);
+        expect(original.getTrackedChangeById(endpoints[1])!.reject()).toBe(true);
+        expect(original.getTrackedChangeById(deletion)!.reject()).toBe(true);
+        expect(original.getBody().dataStream).toBe('ABC\rZ\rp\r\n');
+        expect(original.getReviewedText('original')).toBe('ABC\rZ\r\n');
+        expect(original.getTrackedChangeById(peer.revisionId)![decision]()).toBe(true);
+        const bed = createTestBed(JSON.parse(JSON.stringify(original.save())));
+        onTestFinished(() => bed.univer.dispose());
+        const expected = decision === 'accept' ? 'ABC\rZ\rp\r\n' : 'ABC\rZ\r\n';
+        expect(bed.doc.getBody()?.dataStream).toBe(expected);
+        expect(bed.doc.getBody()?.paragraphs?.at(-1)?.startIndex).toBe(expected.length - 2);
+    });
+
+    it.each([true, false])('removes the shared terminal mark after restoring hidden peer text (reverse %s)', async (reverse) => {
+        const { original, source, endpoints, suggestDeletion } = movedParagraph();
+        await original.getPermission().setPoint(UnitAction.ReviewChanges, true);
+        const peers = ['u', 'v'].map((name, index) => {
+            const change = buildSuggestedDocumentEdit(source.doc, '', JSONX.getInstance().editOp([
+                { t: TextXActionType.RETAIN, len: 2 + index },
+                { t: TextXActionType.INSERT, len: 1, body: { dataStream: name } },
+            ], ['body']), { id: name, name });
+            source.doc.apply(change.actions);
+            return change.submission.revisionIds[0];
+        });
+        const deletion = suggestDeletion(2, 1);
+        expect(original.getTrackedChangeById(endpoints[0])!.reject()).toBe(true);
+        expect(original.getTrackedChangeById(deletion)!.reject()).toBe(true);
+        expect(original.getBody().dataStream).toBe('ABC\rZ\ruv\r\n');
+        if (reverse) peers.reverse();
+        for (const id of peers) {
+            expect(original.getTrackedChangeById(id)!.reject()).toBe(true);
+            expect(original.getReviewedText('original')).toBe('ABC\rZ\r\n');
+        }
+        expect(original.getBody().dataStream).toBe('ABC\rZ\r\n');
+    });
+
     async function checkMoveOrders(
         moved: ReturnType<typeof movedParagraph>,
         deletions: string[],

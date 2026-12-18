@@ -31,6 +31,7 @@ import {
     getMovedFormats,
     getPendingMoveEdits,
     hasDirectMoveText,
+    isMoveTextDeletion,
     pairMove,
     projectMovedFragments,
 } from './text-x/move-revision';
@@ -194,7 +195,19 @@ function removableSpans(
             body.dataStream[range.startIndex - 1] === '\r' && body.dataStream.startsWith('\r\n', end);
         return [{ start: range.startIndex, end: separator || emptyTail ? end + 1 : end }];
     }
-    if (revision.kind !== 'insertParagraphMark') return revision.spans;
+    if (revision.kind !== 'insertParagraphMark') {
+        if (revision.kind === 'insert' && revision.trailingParagraphId) {
+            const mark = body.paragraphs?.find((p) => p.paragraphId === revision.trailingParagraphId)?.startIndex;
+            const last = revision.spans[revision.spans.length - 1];
+            if (mark !== undefined && last?.end === mark && isFinalParagraphMark(body, mark)) {
+                const start = original ? originalSuffixStart(body, mark) : last.start;
+                if (start > 0 && body.dataStream[start - 1] === '\r') {
+                    return [...revision.spans.slice(0, -1), { start: last.start, end: mark + 1 }];
+                }
+            }
+        }
+        return revision.spans;
+    }
     return revision.spans.filter(({ start, end }) => {
         if (end !== start + 1 || !isFinalParagraphMark(body, start)) {
             return true;
@@ -204,7 +217,9 @@ function removableSpans(
         }
         const parts = Object.values(body.revisions ?? {}).flatMap((part) =>
             part.moveId === revision.moveId && (part.kind === 'insert' || part.kind === 'insertParagraphMark') ? part.spans : []);
-        const beginning = moveSuffixStart(parts.sort((a, b) => a.start - b.start), start);
+        const beginning = original && !revision.source && !revision.moveRange
+            ? originalSuffixStart(body, start)
+            : moveSuffixStart(parts.sort((a, b) => a.start - b.start), start);
         // Only Original displays pending deletions. In the live document a
         // destination paragraph is needed only if its text is actually restored.
         const pending = original && !revision.moveRange && !revision.source &&
@@ -223,11 +238,18 @@ function isFinalParagraphMark(body: IDocumentBody, start: number) {
 function moveSuffixStart(parts: IDocumentRevisionSpan[], start: number) {
     let beginning = start;
     for (let i = parts.length - 1; i >= 0; i--) {
-        if (parts[i].end === beginning) {
+        if (parts[i].start < beginning && parts[i].end >= beginning) {
             beginning = parts[i].start;
         }
     }
     return beginning;
+}
+
+function originalSuffixStart(body: IDocumentBody, mark: number) {
+    // Original hides all pending insertions, including text outside the move.
+    const spans = Object.values(body.revisions ?? {}).flatMap((item) =>
+        item.kind === 'insert' || item.kind === 'insertParagraphMark' ? item.spans : []);
+    return moveSuffixStart(spans.sort((a, b) => a.start - b.start), mark);
 }
 
 export function keepMoveTerminator(body: IDocumentBody, parts: IDocumentRevisionSpan[]) {
@@ -393,9 +415,10 @@ function projectOriginalText(body: IDocumentBody, ids: string[], start: number, 
 // Rejecting a paragraph move can leave an independent deletion between CR and
 // LF. Restore the final paragraph only when its text becomes visible, once for
 // all siblings at this anchor. Never store the extra mark in a revision.
-export function getRestoredDeletionFragment(body: IDocumentBody, id: string, deletion: IDocumentDeleteRevision) {
+export function getRestoredDeletionFragment(body: IDocumentBody, id: string, deletion: IDocumentDeleteRevision, original = false) {
     const { fragment, at: { offset } } = deletion;
-    if (offset < 1 || !isFinalParagraphMark(body, offset - 1) || !hasDirectMoveText(deletion)) {
+    if (offset < 1 || !isFinalParagraphMark(body, offset - 1) ||
+        !(original ? hasDirectMoveText(deletion) : isMoveTextDeletion(deletion))) {
         return fragment;
     }
     return {
@@ -478,7 +501,7 @@ export function getDocumentReviewTextRuns(
             const next = boundaries[index + 1];
             const fragment = next?.offset === boundary.offset && next.edge === 'deletion'
                 ? deletion.fragment
-                : getRestoredDeletionFragment(body, boundary.id, deletion);
+                : getRestoredDeletionFragment(body, boundary.id, deletion, view === 'original');
             const text = fragment.dataStream;
             let from = 0;
             function appendFragment(until: number): void {
@@ -524,6 +547,10 @@ function findTrackedChangeBoundaries(body: IDocumentBody, start: number, end: nu
     for (const [id, revision] of Object.entries(body.revisions)) {
         if ('spans' in revision) {
             const span = revision.spans.find((part) => start < part.end && (part.start < end || (start === end && start === part.start)));
+            if (!span && !revision.spans.length && revision.kind === 'insert' && revision.moveStart !== undefined &&
+                containsAnchor(revision.moveStart, start, end, body.dataStream.length)) {
+                matches.push({ offset: revision.moveStart, edge: 'start', id, revision });
+            }
             if (span) matches.push({ offset: Math.max(start, span.start), edge: 'start', id, revision });
         } else if (containsAnchor(revision.at.offset, start, end, body.dataStream.length)) {
             matches.push({ offset: revision.at.offset, edge: 'deletion', id, revision });

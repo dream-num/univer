@@ -31,7 +31,7 @@ import {
     TextXActionType,
     UniverInstanceType,
 } from '@univerjs/core';
-import { consumeContentInsertRange, DocSelectionManagerService, RichTextEditingMutation } from '@univerjs/docs';
+import { consumeContentInsertRange, DocSelectionManagerService, getRichTextEditCommandId } from '@univerjs/docs';
 
 export interface ISetParagraphNamedStyleCommandParams {
     value: NamedStyleType;
@@ -98,8 +98,9 @@ export const SetParagraphNamedStyleCommand: ICommand<ISetParagraphNamedStyleComm
 
         });
 
+        const commandService = accessor.get(ICommandService);
         const doMutation: IMutationInfo<IRichTextEditingMutationParams> = {
-            id: RichTextEditingMutation.id,
+            id: getRichTextEditCommandId(commandService, unitId),
             params: {
                 actions: [],
                 textRanges: selections as ITextRangeWithStyle[],
@@ -111,7 +112,6 @@ export const SetParagraphNamedStyleCommand: ICommand<ISetParagraphNamedStyleComm
         const jsonX = JSONX.getInstance();
         const path = getRichTextEditPath(doc, segmentId);
         doMutation.params.actions = jsonX.editOp(textX.serialize(), path);
-        const commandService = accessor.get(ICommandService);
         const result = commandService.syncExecuteCommand(doMutation.id, doMutation.params);
         return Boolean(result);
     },
@@ -153,7 +153,8 @@ function insertNamedStyleParagraph(
 
     const jsonX = JSONX.getInstance();
     const commandService = accessor.get(ICommandService);
-    const success = Boolean(commandService.syncExecuteCommand<IRichTextEditingMutationParams>(RichTextEditingMutation.id, {
+    const id = getRichTextEditCommandId(commandService, doc.getUnitId());
+    const success = Boolean(commandService.syncExecuteCommand<IRichTextEditingMutationParams>(id, {
         actions: jsonX.editOp(textX.serialize(), getRichTextEditPath(doc, segmentId)),
         isEditing: false,
         textRanges: [{
@@ -208,7 +209,7 @@ export const QuickHeadingCommand: ICommand<ISetParagraphNamedStyleCommandParams>
         const { paragraphStyle = {} } = paragraph;
 
         const doMutation: IMutationInfo<IRichTextEditingMutationParams> = {
-            id: RichTextEditingMutation.id,
+            id: getRichTextEditCommandId(commandService, docDataModel.getUnitId()),
             params: {
                 unitId: docDataModel.getUnitId(),
                 actions: [],

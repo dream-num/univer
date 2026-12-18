@@ -232,8 +232,12 @@ export class CalculateFormulaService extends Disposable implements ICalculateFor
                 // A full span is needed for edits, but INDEX, @ and selectors may
                 // leave some cells unread. Keep explicit sizes on their existing path.
                 const inherited = hasInheritedOffsetRange(node);
-                if (!inherited && !/\bMATCH\s*\(/i.test(formula)) return;
-                if (cache) cache.probingInheritedOffset = inherited;
+                if (!inherited && !/\bMATCH\s*\(/i.test(formula)) {
+                    return;
+                }
+                if (cache) {
+                    cache.probingInheritedOffset = inherited;
+                }
             }
             const value = this._interpreter.execute({ node, refOffsetX, refOffsetY });
             let scalar = value as BaseValueObject;
@@ -254,7 +258,9 @@ export class CalculateFormulaService extends Disposable implements ICalculateFor
                 return objectValueToCellValue(scalar);
             }
         } finally {
-            if (cache) cache.probingInheritedOffset = false;
+            if (cache) {
+                cache.probingInheritedOffset = false;
+            }
             restoreRefInfo();
             node.resetCalculationState();
         }
@@ -298,7 +304,9 @@ export class CalculateFormulaService extends Disposable implements ICalculateFor
     private _getCycleOrder<T extends ICycleFormula>(group: T[], indices?: ReadonlyMap<T, CalcNodeIndex>): T[] | undefined {
         if (this._canResolveConditionalCycle(group)) {
             const order = this._resolveConditionalCycle(group);
-            if (order) return order;
+            if (order) {
+                return order;
+            }
         }
 
         // Never evaluate a volatile or dynamic dependent speculatively. If an
@@ -310,7 +318,9 @@ export class CalculateFormulaService extends Disposable implements ICalculateFor
         const probes = new Set<T>();
         const pending = new Map<CalcNodeIndex, T>();
         for (const tree of group) {
-            if (tree.formulaId != null || tree.featureId != null) return;
+            if (tree.formulaId != null || tree.featureId != null) {
+                return;
+            }
             if (/\bOFFSET\s*\(/i.test(tree.formula) && this._canResolveConditionalCycle([tree]) &&
                 hasInheritedOffsetRange(this._getCycleNode(tree))) {
                 probes.add(tree);
@@ -318,9 +328,13 @@ export class CalculateFormulaService extends Disposable implements ICalculateFor
                 pending.set(indices.get(tree)!, tree);
             }
         }
-        if (probes.size === 0 || pending.size === 0) return;
+        if (probes.size === 0 || pending.size === 0) {
+            return;
+        }
         const order = this._resolveConditionalCycle(group, probes);
-        if (!order) return;
+        if (!order) {
+            return;
+        }
         return order.concat(generator.orderCycleRemainder(pending));
     }
 
@@ -375,7 +389,9 @@ export class CalculateFormulaService extends Disposable implements ICalculateFor
                     // may change when that value selects a different branch.
                     const precedent = read.pending;
                     if (precedent != null) {
-                        if (resolving.has(precedent) || (probes && !probes.has(precedent))) return;
+                        if (resolving.has(precedent) || (probes && !probes.has(precedent))) {
+                            return;
+                        }
                         resolving.add(precedent);
                         stack.push(precedent);
                     } else {

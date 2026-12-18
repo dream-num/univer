@@ -987,5 +987,130 @@ describe('line model', () => {
             skeTables: new Map(),
         } as unknown as IDocumentSkeletonPage;
         expect(calculateLineTopByDrawings(16, 0, bodyTopBottomBelowHeader, headerBanner, null, 0, 100)).toBe(150);
+
+        // A tall inline-image line must not cause a normal repeating header banner to be misclassified as a full-page frame.
+        expect(calculateLineTopByDrawings(600, 0, page, headerBanner, null, 0, 100)).toBe(50);
+        expect(calculateLineTopByDrawings(620, 0, page, headerBanner, null, 0, 100)).toBe(50);
+
+        // On a compact page where a short line still fits below a normal header banner, keep the banner active.
+        const compactPage = {
+            marginTop: 20,
+            marginBottom: 20,
+            pageHeight: 64, // bodyHeight = 24
+            skeDrawings: new Map(),
+            skeTables: new Map(),
+        } as unknown as IDocumentSkeletonPage;
+        const compactHeaderBanner = {
+            marginTop: 10,
+            skeDrawings: new Map([['compact-banner', {
+                aTop: 0, // translated: 0 + 10 - 20 = -10, height 20 => bottom 10 (14px remains for a 10px line)
+                aLeft: 0,
+                width: 100,
+                height: 20,
+                angle: 0,
+                drawingOrigin: {
+                    layoutType: PositionedObjectLayoutType.WRAP_SQUARE,
+                    behindDoc: BooleanNumber.FALSE,
+                    wrapText: WrapTextType.BOTH_SIDES,
+                },
+            }]]),
+        } as unknown as IDocumentSkeletonPage;
+        expect(calculateLineTopByDrawings(10, 0, compactPage, compactHeaderBanner, null, 0, 100)).toBe(10);
+
+        // Exempting a single full-page header background frame must preserve coexisting normal header banners and WRAP_TOP_AND_BOTTOM elements.
+        const compoundHeader = {
+            marginTop: 30,
+            skeDrawings: new Map([
+                ['full-page-bg', {
+                    aTop: 40, // translated: 40 + 30 - 70 = 0, height 660 => bottom 660
+                    aLeft: 0,
+                    width: 100,
+                    height: 660,
+                    angle: 0,
+                    drawingOrigin: {
+                        layoutType: PositionedObjectLayoutType.WRAP_SQUARE,
+                        behindDoc: BooleanNumber.FALSE,
+                        wrapText: WrapTextType.BOTH_SIDES,
+                    },
+                }],
+                ['normal-banner', {
+                    aTop: 0, // translated: -40..50
+                    aLeft: 0,
+                    width: 100,
+                    height: 90,
+                    angle: 0,
+                    drawingOrigin: {
+                        layoutType: PositionedObjectLayoutType.WRAP_SQUARE,
+                        behindDoc: BooleanNumber.FALSE,
+                        wrapText: WrapTextType.BOTH_SIDES,
+                    },
+                }],
+                ['header-tb', {
+                    aTop: 90, // translated: 90 + 30 - 70 = 50, height 50 => bottom 100
+                    aLeft: 10,
+                    width: 80,
+                    height: 50,
+                    angle: 0,
+                    drawingOrigin: {
+                        layoutType: PositionedObjectLayoutType.WRAP_TOP_AND_BOTTOM,
+                        behindDoc: BooleanNumber.FALSE,
+                        wrapText: WrapTextType.BOTH_SIDES,
+                    },
+                }],
+            ]),
+        } as unknown as IDocumentSkeletonPage;
+        expect(calculateLineTopByDrawings(16, 0, page, compoundHeader, null, 0, 100)).toBe(100);
+
+        // Advancing past a header wrap must converge with flow-blocking (NONE) tables, body WRAP_TOP_AND_BOTTOM drawings, and WRAP tables.
+        const convergedObstaclesPage = {
+            marginTop: 70,
+            marginBottom: 70,
+            pageHeight: 800,
+            skeDrawings: new Map([['body-tb-after-table', {
+                aTop: 130,
+                aLeft: 10,
+                width: 80,
+                height: 70,
+                angle: 0,
+                drawingOrigin: {
+                    layoutType: PositionedObjectLayoutType.WRAP_TOP_AND_BOTTOM,
+                    behindDoc: BooleanNumber.FALSE,
+                    wrapText: WrapTextType.BOTH_SIDES,
+                },
+            }]]),
+            skeTables: new Map([
+                ['none-table', {
+                    top: 50,
+                    left: 0,
+                    width: 100,
+                    height: 80,
+                    tableSource: { textWrap: TableTextWrapType.NONE },
+                }],
+                ['wrap-table', {
+                    top: 200,
+                    left: 0,
+                    width: 100,
+                    height: 60,
+                    tableSource: { textWrap: TableTextWrapType.WRAP },
+                }],
+            ]),
+        } as unknown as IDocumentSkeletonPage;
+        expect(calculateLineTopByDrawings(16, 0, convergedObstaclesPage, headerBanner, null, 0, 100)).toBe(260);
+
+        // A page with zero drawings still clears flow-blocking (NONE) tables.
+        const tableOnlyPage = {
+            marginTop: 70,
+            marginBottom: 70,
+            pageHeight: 800,
+            skeDrawings: new Map(),
+            skeTables: new Map([['only-none-table', {
+                top: 0,
+                left: 0,
+                width: 100,
+                height: 80,
+                tableSource: { textWrap: TableTextWrapType.NONE },
+            }]]),
+        } as unknown as IDocumentSkeletonPage;
+        expect(calculateLineTopByDrawings(16, 0, tableOnlyPage, null, null, 0, 100)).toBe(80);
     });
 });

@@ -2536,9 +2536,7 @@ function _lineOperator(
     }
     if (deferredTopBottomAnchorDrawings.length > 0) {
         const paragraphDrawingAnchor = isTraditional ? pDrawingAnchor?.get(paragraphIndex) : undefined;
-        const firstLineInColumn = paragraphDrawingAnchor?.elements[0]?.parent === column
-            ? paragraphDrawingAnchor.elements[0]
-            : undefined;
+        const firstLineInColumn = paragraphDrawingAnchor?.elements.find((line) => line.parent === column);
         const sameColumnAnchorTop = firstLineInColumn?.top;
         const paragraphAnchorTop = sameColumnAnchorTop ?? blockAnchorTop;
         __updateAndPositionDrawings(ctx, newLineTop, lineHeight, column, deferredTopBottomAnchorDrawings, paragraphConfig.paragraphIndex, isParagraphFirstShapedText, paragraphAnchorTop, paragraphAnchorLeft, false, true);

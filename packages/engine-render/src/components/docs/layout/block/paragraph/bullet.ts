@@ -145,12 +145,16 @@ function _getBulletSke(
         ); // Ordered list processing
     }
 
-    const renderTextStyle = glyphSymbol && symbolContent !== glyphSymbol
+    const hasNormalizedLegacySymbol = Boolean(glyphSymbol && symbolContent !== glyphSymbol);
+    const renderTextStyle = hasNormalizedLegacySymbol
         ? stripLegacySymbolPrimaryFont(
             textStyle,
             stripLegacySymbolFontsFromList(textStyleConfig?.ff) ?? paragraphFallbackFontFamily
         )
         : textStyle;
+    const renderFontFamily = hasNormalizedLegacySymbol && renderTextStyle !== textStyle
+        ? (renderTextStyle.ff ?? null)
+        : undefined;
     const fontStyle = getDocumentFontStyle(
         renderTextStyle,
         fontPolicy?.fontFamilyFallbacks,
@@ -164,6 +168,7 @@ function _getBulletSke(
         listId,
         symbol: symbolContent, // symbol list content
         ts: textStyle, // text style
+        ...(renderFontFamily !== undefined ? { renderFontFamily } : {}),
         fontStyle, //
         startIndexItem: startIndex + 1,
         startNumber: effectiveStartNumber,
@@ -203,6 +208,25 @@ function stripLegacySymbolFontsFromList(fontFamily?: Nullable<string>): string |
         .map((entry) => entry.trim())
         .filter((entry) => entry.length > 0 && !LEGACY_SYMBOL_GLYPH_EQUIVALENTS[normalizeFontFamilyToken(entry)]);
     return remaining && remaining.length > 0 ? remaining.join(', ') : undefined;
+}
+
+export function resolveBulletRenderTextStyle(
+    textStyle: ITextStyle,
+    renderFontFamily: string | null | undefined,
+    fallbackFontFamily?: Nullable<string>
+): ITextStyle {
+    if (renderFontFamily === undefined) {
+        return textStyle;
+    }
+
+    const nextFontFamily = renderFontFamily ?? stripLegacySymbolFontsFromList(fallbackFontFamily);
+    const nextTextStyle = { ...textStyle };
+    if (nextFontFamily) {
+        nextTextStyle.ff = nextFontFamily;
+    } else {
+        delete nextTextStyle.ff;
+    }
+    return nextTextStyle;
 }
 
 function stripLegacySymbolPrimaryFont(textStyle: ITextStyle, fallbackFontFamily?: Nullable<string>): ITextStyle {

@@ -5722,4 +5722,182 @@ describe('layout-ruler', () => {
             bed.dataModel.dispose();
         }
     });
+
+    it('strips normalized Symbol/Wingdings fonts on real DocumentSkeleton list glyphs while preserving unremapped symbol bullets', () => {
+        const p1 = 'First item';
+        const p2 = 'Second item';
+        const p3 = 'Third item';
+        const content = `${p1}\r${p2}\r${p3}`;
+        const p1End = p1.length;
+        const p2End = p1End + 1 + p2.length;
+        const p3End = content.length;
+        const bed = createParagraphLayoutTestBed(content, {
+            documentStyle: {
+                documentFlavor: DocumentFlavor.TRADITIONAL,
+                pageSize: { width: 400, height: 600 },
+                marginLeft: 20,
+                marginRight: 20,
+                marginTop: 20,
+                marginBottom: 20,
+            },
+            body: {
+                paragraphs: [
+                    {
+                        startIndex: p1End,
+                        paragraphId: 'p1',
+                        bullet: { listId: 'l-symbol', listType: 'list-symbol', nestingLevel: 0 },
+                    },
+                    {
+                        startIndex: p2End,
+                        paragraphId: 'p2',
+                        bullet: { listId: 'l-wingdings', listType: 'list-wingdings', nestingLevel: 0 },
+                    },
+                    {
+                        startIndex: p3End,
+                        paragraphId: 'p3',
+                        bullet: { listId: 'l-unremapped', listType: 'list-unremapped', nestingLevel: 0 },
+                    },
+                ],
+                textRuns: [
+                    { st: 0, ed: p1End + 1, ts: { ff: 'Calibri', fs: 11 } },
+                    { st: p1End + 1, ed: p2End + 1, ts: { fs: 11 } },
+                    { st: p2End + 1, ed: p3End + 1, ts: { ff: 'Calibri', fs: 11 } },
+                ],
+            },
+            lists: {
+                'list-symbol': {
+                    listType: 'list-symbol',
+                    nestingLevel: [{
+                        bulletAlignment: 0,
+                        glyphFormat: '%1',
+                        glyphSymbol: '\uF0B7',
+                        startNumber: 1,
+                        textStyle: { ff: 'Symbol', fs: 11 },
+                    }],
+                },
+                'list-wingdings': {
+                    listType: 'list-wingdings',
+                    nestingLevel: [{
+                        bulletAlignment: 0,
+                        glyphFormat: '%1',
+                        glyphSymbol: '\u00D8',
+                        startNumber: 1,
+                        textStyle: { ff: 'Wingdings', fs: 11 },
+                    }],
+                },
+                'list-unremapped': {
+                    listType: 'list-unremapped',
+                    nestingLevel: [{
+                        bulletAlignment: 0,
+                        glyphFormat: '%1',
+                        glyphSymbol: 'p',
+                        startNumber: 1,
+                        textStyle: { ff: 'Wingdings', fs: 11 },
+                    }],
+                },
+            },
+        });
+        const skeleton = DocumentSkeleton.create(bed.viewModel, bed.ctx.docsConfig.localeService);
+        try {
+            skeleton.calculate();
+            const columnLines = skeleton.getSkeletonData()!.pages[0].sections[0].columns[0].lines;
+            const listGlyphs = columnLines
+                .flatMap((line) => line.divides.flatMap((divide) => divide.glyphGroup))
+                .filter((glyph) => glyph.glyphType === GlyphType.LIST);
+            expect(listGlyphs).toHaveLength(3);
+
+            expect(listGlyphs[0].content).toBe('\u2022');
+            expect(listGlyphs[0].ts?.ff).toBe('Symbol');
+            expect(listGlyphs[0].fontStyle?.fontFamily).toContain('Calibri');
+            expect(listGlyphs[0].fontStyle?.fontString.toLowerCase()).not.toContain('symbol');
+
+            expect(listGlyphs[1].content).toBe('\u27A2');
+            expect(listGlyphs[1].ts?.ff).toBe('Wingdings');
+            expect(listGlyphs[1].fontStyle?.fontFamily.toLowerCase()).not.toContain('wingdings');
+            expect(listGlyphs[1].fontStyle?.fontString.toLowerCase()).not.toContain('wingdings');
+
+            expect(listGlyphs[2].content).toBe('p');
+            expect(listGlyphs[2].ts?.ff).toBe('Wingdings');
+            expect(listGlyphs[2].fontStyle?.fontFamily).toContain('Wingdings');
+            expect(listGlyphs[2].fontStyle?.fontString).toContain('Wingdings');
+        } finally {
+            skeleton.dispose();
+            bed.viewModel.dispose();
+            bed.dataModel.dispose();
+        }
+    });
+
+    it('anchors a wrapped traditional paragraph top-bottom drawing to the first line in its destination column', () => {
+        const col1Text = 'First col';
+        const colBreakIndex = col1Text.length;
+        const prefix = `${col1Text}${DataStreamTreeTokenType.COLUMN_BREAK}${'word '.repeat(24)}`;
+        const content = `${prefix}${DataStreamTreeTokenType.CUSTOM_BLOCK}tail`;
+        const drawingIndex = prefix.length;
+        const bed = createParagraphLayoutTestBed(content, {
+            documentStyle: {
+                documentFlavor: DocumentFlavor.TRADITIONAL,
+                pageSize: { width: 320, height: 400 },
+                marginLeft: 10,
+                marginRight: 10,
+                marginTop: 10,
+                marginBottom: 10,
+            },
+            body: {
+                paragraphs: [{ startIndex: content.length, paragraphId: 'p0' }],
+                customRanges: [{
+                    startIndex: colBreakIndex,
+                    endIndex: colBreakIndex,
+                    rangeId: 'col-break-range',
+                    rangeType: 5,
+                    wholeEntity: true,
+                    properties: { breakType: 'column' },
+                }],
+                sectionBreaks: [{
+                    sectionId: 'two-col',
+                    startIndex: content.length + 1,
+                    columnProperties: [
+                        { width: 140, paddingEnd: 20 },
+                        { width: 140, paddingEnd: 0 },
+                    ],
+                }],
+                customBlocks: [{ startIndex: drawingIndex, blockId: 'col2-drawing' }],
+            },
+            drawings: {
+                'col2-drawing': {
+                    drawingId: 'col2-drawing',
+                    layoutType: PositionedObjectLayoutType.WRAP_TOP_AND_BOTTOM,
+                    behindDoc: BooleanNumber.FALSE,
+                    distL: 0,
+                    distR: 0,
+                    distT: 0,
+                    distB: 0,
+                    docTransform: {
+                        size: { width: 120, height: 20 },
+                        positionH: { relativeFrom: ObjectRelativeFromH.COLUMN, posOffset: 0 },
+                        positionV: { relativeFrom: ObjectRelativeFromV.PARAGRAPH, posOffset: 0 },
+                        angle: 0,
+                    },
+                },
+            },
+        });
+        const skeleton = DocumentSkeleton.create(bed.viewModel, bed.ctx.docsConfig.localeService);
+        try {
+            skeleton.calculate();
+            const page = skeleton.getSkeletonData()!.pages[0];
+            const firstColumn = page.sections[0].columns[0];
+            const secondColumn = page.sections[0].columns[1];
+            expect(firstColumn.lines.length).toBeGreaterThan(0);
+            expect(secondColumn).toBeDefined();
+            const secondColLines = secondColumn.lines.filter((line) => line.paragraphIndex === content.length);
+            expect(secondColLines.length).toBeGreaterThan(1);
+            const drawing = page.skeDrawings.get('col2-drawing')!;
+            expect(drawing).toBeDefined();
+            expect(drawing.lineTop).toBeGreaterThan(secondColLines[0].top);
+            expect(drawing.aTop).toBeCloseTo(secondColLines[0].top, 2);
+        } finally {
+            skeleton.dispose();
+            bed.viewModel.dispose();
+            bed.dataModel.dispose();
+        }
+    });
 });

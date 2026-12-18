@@ -46,6 +46,7 @@ import {
     getSmallCapsFontStyle,
     isTraditionalDocumentCompatibility,
 } from '../../document-compatibility';
+import { resolveBulletRenderTextStyle } from '../block/paragraph/bullet';
 import { FontCache } from '../shaping-engine/font-cache';
 import { validationGrid } from '../tools';
 
@@ -691,6 +692,7 @@ export function createSkeletonBulletGlyph(
     const {
         symbol: content,
         ts: bulletTextStyle,
+        renderFontFamily,
         bulletAlign = BulletAlignment.START,
         bulletType = false,
     } = bulletSkeleton;
@@ -701,7 +703,8 @@ export function createSkeletonBulletGlyph(
             s: BooleanNumber.FALSE,
         },
     };
-    const fontStyle = getDocumentFontStyle(textStyle, undefined, undefined, documentCompatibilityPolicy);
+    const renderTextStyle = resolveBulletRenderTextStyle(textStyle, renderFontFamily, glyph.ts?.ff);
+    const fontStyle = getDocumentFontStyle(renderTextStyle, undefined, undefined, documentCompatibilityPolicy);
     const metrics = applyFontMetricCompatibility(
         content,
         fontStyle,

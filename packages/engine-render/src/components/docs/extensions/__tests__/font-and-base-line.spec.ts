@@ -716,6 +716,45 @@ describe('docs font and baseline extension', () => {
         registration.dispose();
     });
 
+    it('resolves custom glyph renderers for list glyphs from resolved fontStyle before raw ts.ff', () => {
+        const extension = new FontAndBaseLine();
+        const TestContext = createContext();
+        const symbolRenderer = vi.fn(() => true);
+        const fallbackRenderer = vi.fn(() => true);
+        const symbolReg = registerDocCustomGlyphRenderer({ fontFamily: 'Symbol', renderer: symbolRenderer });
+        const fallbackReg = registerDocCustomGlyphRenderer({ fontFamily: 'Calibri', renderer: fallbackRenderer });
+        extension.extensionOffset = {
+            spanPointWithFont: Vector2.create(12, 20),
+            spanStartPoint: Vector2.create(10, 10),
+            centerPoint: Vector2.create(8, 8),
+            renderConfig: {
+                useCustomGlyphRenderer: BooleanNumber.TRUE,
+                vertexAngle: 0,
+                centerAngle: 0,
+            },
+        };
+
+        try {
+            extension.draw(TestContext, DEFAULT_SCALE, createGlyph('\u2022', {
+                glyphType: GlyphType.LIST,
+                ts: { ff: 'Symbol', fs: 12 },
+                fontStyle: {
+                    fontFamily: 'Calibri',
+                    fontSize: 12,
+                    fontString: '12px Calibri',
+                    fontCache: '12px Calibri',
+                    originFontSize: 12,
+                },
+            }));
+
+            expect(symbolRenderer).not.toHaveBeenCalled();
+            expect(fallbackRenderer).toHaveBeenCalledOnce();
+        } finally {
+            symbolReg.dispose();
+            fallbackReg.dispose();
+        }
+    });
+
     it('renders public glow and outer shadow behind the source text without canvas filters', () => {
         const extension = new FontAndBaseLine();
         const TestContext = createContext();

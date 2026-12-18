@@ -795,7 +795,8 @@ export class SheetsFilterController extends Disposable {
                     redos.push({ id: SetSheetsFilterCriteriaMutation.id, params: setCriteriaMutationParams });
                     undos.push({ id: SetSheetsFilterCriteriaMutation.id, params: undoSetCriteriaMutationParams });
                 }
-                if (!filterCol[oldColIndex]?.filter) {
+                // A replacement outside the new range is never written, so clear the old criterion there too.
+                if (oldColIndex < newStart || oldColIndex > newEnd || !filterCol[oldColIndex]?.filter) {
                     const setCriteriaMutationParams: ISetSheetsFilterCriteriaMutationParams = {
                         unitId,
                         subUnitId,

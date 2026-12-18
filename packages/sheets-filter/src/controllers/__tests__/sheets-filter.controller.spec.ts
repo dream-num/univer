@@ -649,6 +649,46 @@ describe('test controller of sheets filter', () => {
     });
 
     describe('test interceptor of move-cols-command', () => {
+        it.each([
+            { from: 1, to: 3, startColumn: 0, endColumn: 1, expected: ['A2', 'C2', null] },
+            { from: 1, to: 0, startColumn: 1, endColumn: 2, expected: [null, 'A2', 'C2'] },
+            { from: 2, to: 1, startColumn: 0, endColumn: 2, expected: ['A2', 'C2', 'B2'] },
+        ])('keeps criteria inside the filter after moving column $from to $to, undo and redo', async ({ from, to, startColumn, endColumn, expected }) => {
+            const target = { unitId: 'test', subUnitId: 'sheet1' };
+            const sheet = instanceService.getUnit<Workbook>(target.unitId)!.getSheetBySheetId(target.subUnitId)!;
+            const filter = sheetsFilterService.getFilterModel(target.unitId, target.subUnitId)!;
+            const initial = ['A2', 'B2', 'C2'];
+            const range = { startRow: 0, endRow: 2, startColumn: 0, endColumn: 2 };
+            commandService.syncExecuteCommand(SetSheetsFilterRangeMutation.id, { ...target, range });
+            initial.forEach((value, col) => {
+                commandService.syncExecuteCommand(SetSheetsFilterCriteriaMutation.id, {
+                    ...target,
+                    col,
+                    criteria: { colId: col, filters: { filters: [value] } },
+                });
+            });
+
+            const expectFilter = (first: number, last: number, values: Array<string | null>) => {
+                expect(filter.getRange()).toEqual({ ...range, startColumn: first, endColumn: last });
+                expect(initial.map((_, col) => filter.getFilterColumn(col)?.serialize().filters?.filters?.[0] ?? null)).toEqual(values);
+                expect(sheet.getRowFiltered(1)).toBe(false);
+                expect(sheet.getRowFiltered(2)).toBe(true);
+            };
+            expectFilter(0, 2, initial);
+            const column = (col: number) => ({ rangeType: RANGE_TYPE.COLUMN, startRow: 0, endRow: 10, startColumn: col, endColumn: col });
+            expect(await commandService.executeCommand(MoveColsCommand.id, {
+                ...target,
+                range: column(from),
+                fromRange: column(from),
+                toRange: column(to),
+            })).toBe(true);
+            expectFilter(startColumn, endColumn, expected);
+            expect(await commandService.executeCommand(UndoCommandId, target)).toBe(true);
+            expectFilter(0, 2, initial);
+            expect(await commandService.executeCommand(RedoCommandId, target)).toBe(true);
+            expectFilter(startColumn, endColumn, expected);
+        });
+
         it('should be restored when undo move cols command', async () => {
             await commandService.executeCommand(SetSelectionsOperation.id, {
                 unitId: 'test',

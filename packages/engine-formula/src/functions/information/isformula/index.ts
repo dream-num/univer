@@ -42,10 +42,18 @@ export class Isformula extends BaseFunction {
             return ErrorValueObject.create(ErrorType.NA);
         }
 
-        const cellDataMatrix = (reference as BaseReferenceObject).getCurrentActiveSheetData()?.cellData.getMatrix();
-        const { startRow, startColumn } = (reference as BaseReferenceObject).getRangePosition();
+        const ref = reference as BaseReferenceObject;
+        const cellDataMatrix = ref.getCurrentActiveSheetData()?.cellData.getMatrix();
+        const { startRow, startColumn, endRow, endColumn } = ref.getRangePosition();
 
-        const _reference = (reference as BaseReferenceObject).toArrayValueObject();
+        // A single-cell ISFORMULA needs the formula metadata even if its
+        // result is still pending. Reading that value would create a false cycle.
+        if (ref.getCalculationCache()?.probingArrayReads && startRow === endRow && startColumn === endColumn && !ref.isMultiArea()) {
+            const cell = cellDataMatrix?.[startRow]?.[startColumn];
+            return BooleanValueObject.create(Boolean(cell?.f || cell?.si));
+        }
+
+        const _reference = ref.toArrayValueObject();
 
         const resultArray = _reference.mapValue((valueObject, rowIndex, columnIndex) => {
             const cellData = cellDataMatrix?.[startRow + rowIndex]?.[startColumn + columnIndex];

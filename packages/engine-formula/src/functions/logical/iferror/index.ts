@@ -60,7 +60,7 @@ export class Iferror extends BaseFunction {
             return result == null || result.isNull() ? NumberValueObject.create(0) : result;
         };
         const cache = valueArray.getCalculationCache() ?? valueIfErrorArray.getCalculationCache();
-        if (cache?.probingInheritedOffset) {
+        if (cache?.probingArrayReads) {
             return valueArray.withCalculationCache(cache).mapValue(select);
         }
         valueArray.iterator((cell, r, c) => {

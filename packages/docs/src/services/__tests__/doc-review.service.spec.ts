@@ -194,8 +194,8 @@ it('compares only the tracked rich text and checks its inline resource identity 
     expect(getDocumentRevisionContent({ ...latest, textRuns: [{ st: 0, ed: 1, ts: style }] }, split)).not.toBe(content);
 });
 
-function fixture(segmentId: string) {
-    const body: IDocumentBody = { dataStream: 'Univer\r\n', paragraphs: [{ startIndex: 6, paragraphId: 'story' }], textRuns: [{ st: 0, ed: 2, ts: { it: 1 } }, { st: 4, ed: 6, ts: { fs: 16 } }], sectionBreaks: [{ startIndex: 7, sectionId: 'section' }] };
+function fixture(segmentId: string, paragraphId = 'story') {
+    const body: IDocumentBody = { dataStream: 'Univer\r\n', paragraphs: [{ startIndex: 6, paragraphId }], textRuns: [{ st: 0, ed: 2, ts: { it: 1 } }, { st: 4, ed: 6, ts: { fs: 16 } }], sectionBreaks: [{ startIndex: 7, sectionId: 'section' }] };
     const source = createDocumentData('styles', body);
     source.headers = { header: { headerId: 'header', body } };
     source.footers = { footer: { footerId: 'footer', body } };
@@ -388,23 +388,33 @@ it('validates a historical rejection with a different order of independent sibli
     }
 });
 
-it.each(['', 'header', 'footer', 'note'])('verifies a split from an older writer in story "%s"', (segmentId) => {
-    const { bed } = fixture(segmentId);
+it.each(['', 'header', 'footer', 'note'])('requires the original paragraph identity for a new split in "%s"', (segmentId) => {
+    const { bed, content, decide } = fixture(segmentId, 'para_original');
     try {
         const edit: TextXAction[] = [
             { t: TextXActionType.RETAIN, len: 2 },
-            { t: TextXActionType.INSERT, len: 1, body: { dataStream: '\r', paragraphs: [{ startIndex: 0, paragraphId: 'new-paragraph' }] } },
+            { t: TextXActionType.INSERT, len: 1, body: { dataStream: '\r', paragraphs: [{ startIndex: 0, paragraphId: 'para_added' }] } },
         ];
         const raw = JSONX.getInstance().editOp(edit, getRichTextEditPath(bed.doc, segmentId));
         const { actions, submission } = buildSuggestedDocumentEdit(bed.doc, segmentId, raw, writer);
         const wire = JSON.stringify(actions);
-        expect(wire).toContain('"splitParagraphId":"story"');
-        const legacy = JSON.parse(JSON.stringify(actions, (key, value) => key === 'splitParagraphId' ? undefined : value));
-        validateDocumentReviewSubmission(bed.doc, segmentId, legacy, submission, writer.id);
-        JSONX.invertWithDoc(legacy, bed.doc.getSnapshot());
-        validateDocumentReviewSubmission(bed.doc, segmentId, JSON.parse(JSON.stringify(legacy)), submission, writer.id);
-        const incorrect = JSON.parse(JSON.stringify(actions, (key, value) => key === 'splitParagraphId' ? 'another-paragraph' : value));
-        expect(() => validateDocumentReviewSubmission(bed.doc, segmentId, incorrect, submission, writer.id)).toThrow();
+        expect(wire).toContain('"splitParagraphId":"para_original"');
+        for (const splitId of [undefined, 'another-paragraph']) {
+            const changed = JSON.parse(JSON.stringify(actions, (key, value) => key === 'splitParagraphId' ? splitId : value));
+            const submit = () => validateDocumentReviewSubmission(bed.doc, segmentId, JSON.parse(JSON.stringify(changed)), submission, writer.id);
+            expect(submit).toThrow('no longer matches');
+            JSONX.invertWithDoc(changed, bed.doc.getSnapshot());
+            expect(submit).toThrow('no longer matches');
+        }
+        expect(content().paragraphs).toEqual([{ startIndex: 6, paragraphId: 'para_original' }]);
+        const valid = JSON.parse(wire);
+        validateDocumentReviewSubmission(bed.doc, segmentId, valid, submission, writer.id);
+        JSONX.invertWithDoc(valid, bed.doc.getSnapshot());
+        validateDocumentReviewSubmission(bed.doc, segmentId, JSON.parse(JSON.stringify(valid)), submission, writer.id);
+        bed.doc.apply(valid);
+        decide(submission.revisionIds[0], 'reject');
+        expect(content().dataStream).toBe('Univer\r\n');
+        expect(content().paragraphs).toEqual([{ startIndex: 6, paragraphId: 'para_original' }]);
     } finally {
         bed.univer.dispose();
     }

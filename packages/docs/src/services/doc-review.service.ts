@@ -85,7 +85,7 @@ import {
     setDocumentReviewView,
 } from '@univerjs/engine-render';
 import { Subject } from 'rxjs';
-import { collectReferencedNotes } from '../utils/note-references';
+import { collectReferencedNotes, collectStoryNoteIds } from '../utils/note-references';
 import { DocSkeletonManagerService } from './doc-skeleton-manager.service';
 import { DocTextResolverService } from './doc-text-resolver.service';
 import { getDocumentDrawingSegmentId } from './permission/document-permission-resolver';
@@ -342,6 +342,11 @@ function getReferencedStoryContent(snapshot: Pick<IDocumentData, 'notes' | 'draw
     if (!notes.size && !drawings.size) return;
     if (drawings.size && snapshot.drawings) {
         BuildTextUtils.drawing.getDependencies(snapshot.drawings).expand(drawings);
+        // A decision on the anchor also releases notes owned only by its text boxes.
+        for (const id of drawings) {
+            const story = snapshot.drawings[id]?.textBox?.body;
+            if (story && snapshot.notes) collectStoryNoteIds(snapshot, story, notes);
+        }
     }
     return [
         [...notes].map((id) => snapshot.notes?.[id]),
@@ -671,6 +676,7 @@ function releaseResolvedResources(
         const story = drawing.textBox?.body;
         if (!story) return;
         removedStories.add(story);
+        if (snapshot.notes) collectStoryNoteIds(snapshot, story, notes);
         const address = getDrawingTextSegmentId(id);
         if (snapshot.notes?.[segmentId] || getDrawingTextId(snapshot, address) !== id) {
             // This would archive a nested or shadowed text box under another story's identity.
@@ -1515,27 +1521,6 @@ function validatePreparedSuggestion(
     return false;
 }
 
-function matchesLegacyParagraphSplit(document: DocumentDataModel, canonical: JSONXActions, actions: JSONXActions): boolean {
-    // Older writers did not capture a paragraph's identity when recording a split.
-    const legacy = Tools.deepClone(canonical);
-    let hasSplit = false;
-    JSON1.type.readCursor(legacy).traverse(null, (component) => {
-        if (component.et !== TextX.id || !Array.isArray(component.e)) return;
-        for (const { revision } of getRevisionUpdates(component.e as TextXAction[])) {
-            if (revision?.kind === 'insertParagraphMark' && revision.splitParagraphId) {
-                delete revision.splitParagraphId;
-                hasSplit = true;
-            }
-        }
-    });
-    if (hasSplit) {
-        if (Tools.diffValue(legacy, actions)) return true;
-        JSONX.invertWithDoc(legacy, document.getSnapshot());
-        if (Tools.diffValue(JSON.parse(JSON.stringify(legacy)), actions)) return true;
-    }
-    return false;
-}
-
 function matchesStoredDecision(canonical: JSONXActions, actions: JSONXActions, decision: 'accept' | 'reject'): boolean {
     if (decision === 'reject' && Tools.diffValue(orderSiblingDeletionUpdates(canonical), orderSiblingDeletionUpdates(actions))) return true;
     // JSON1 transform replaces removed values with true. Derive that wire form from
@@ -1619,7 +1604,6 @@ export function validateDocumentReviewSubmission(
         const withUndo = Tools.deepClone(canonical);
         JSONX.invertWithDoc(withUndo, document.getSnapshot());
         if (Tools.diffValue(JSON.parse(JSON.stringify(withUndo)), actions)) return;
-        if (submission.kind === 'suggest' && matchesLegacyParagraphSplit(document, canonical, actions)) return;
         if (submission.kind === 'decision' && matchesStoredDecision(canonical, actions, submission.decision)) return;
     }
     throw new Error('The review operation no longer matches the document.');

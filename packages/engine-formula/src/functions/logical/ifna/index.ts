@@ -14,6 +14,7 @@
  * limitations under the License.
  */
 
+import type { Nullable } from '@univerjs/core';
 import type { BaseReferenceObject, FunctionVariantType } from '../../../engine/reference-object/base-reference-object';
 import type { ArrayValueObject } from '../../../engine/value-object/array-value-object';
 import type { BaseValueObject } from '../../../engine/value-object/base-value-object';
@@ -56,9 +57,16 @@ export class Ifna extends BaseFunction {
         const valueArray = expandArrayValueObject(maxRowLength, maxColumnLength, value, ErrorValueObject.create(ErrorType.NA));
         const valueIfNaArray = expandArrayValueObject(maxRowLength, maxColumnLength, valueIfNa, ErrorValueObject.create(ErrorType.NA));
 
-        valueArray.iterator((cellValue, rowIndex, columnIndex) => {
-            const result = cellValue?.isError() && (cellValue as ErrorValueObject).getErrorType() === ErrorType.NA ? valueIfNaArray.get(rowIndex, columnIndex) : cellValue;
-            valueArray.set(rowIndex, columnIndex, result == null || result.isNull() ? NumberValueObject.create(0) : result);
+        const select = (cellValue: Nullable<BaseValueObject>, r: number, c: number) => {
+            const result = cellValue?.isError() && (cellValue as ErrorValueObject).getErrorType() === ErrorType.NA ? valueIfNaArray.get(r, c) : cellValue;
+            return result == null || result.isNull() ? NumberValueObject.create(0) : result;
+        };
+        const cache = valueArray.getCalculationCache() ?? valueIfNaArray.getCalculationCache();
+        if (cache?.probingInheritedOffset) {
+            return valueArray.withCalculationCache(cache).mapValue(select);
+        }
+        valueArray.iterator((cell, r, c) => {
+            valueArray.set(r, c, select(cell, r, c));
         });
 
         return valueArray;

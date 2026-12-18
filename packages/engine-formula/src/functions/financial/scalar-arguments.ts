@@ -41,6 +41,10 @@ export function mapFinancialScalars(
     const rows = Math.max(...arrays.map((value) => value.getRowCount()));
     const columns = Math.max(...arrays.map((value) => value.getColumnCount()));
     const expanded = args.map((value) => expandArrayValueObject(rows, columns, value, ErrorValueObject.create(ErrorType.NA)));
+    const cache = arrays.find((array) => array.getCalculationCache()?.probingInheritedOffset)?.getCalculationCache();
+    if (cache) {
+        expanded[0].withCalculationCache(cache);
+    }
     const result = expanded[0].mapValue((_, row, column) => calculate(expanded.map((array) => array.get(row, column) as BaseValueObject), row, column));
     return rows === 1 && columns === 1 && !preserveSingletonArray ? result.getFirstCell() : result;
 }

@@ -51,14 +51,18 @@ import { Match } from '../../functions/lookup/match';
 import { Offset } from '../../functions/lookup/offset';
 import { Row } from '../../functions/lookup/row';
 import { Take } from '../../functions/lookup/take';
+import { Transpose } from '../../functions/lookup/transpose';
 import { Vlookup } from '../../functions/lookup/vlookup';
 import { Xlookup } from '../../functions/lookup/xlookup';
 import { Xmatch } from '../../functions/lookup/xmatch';
 import { Abs } from '../../functions/math/abs';
 import { FUNCTION_NAMES_MATH } from '../../functions/math/function-names';
+import { Mod } from '../../functions/math/mod';
+import { Power } from '../../functions/math/power';
 import { Subtotal } from '../../functions/math/subtotal';
 import { Sum } from '../../functions/math/sum';
 import { Sumifs } from '../../functions/math/sumifs';
+import { ExcelConcatenate } from '../../functions/text/concatenate';
 import { FormulaDataModel } from '../../models/formula-data.model';
 import { CalculateFormulaService, ICalculateFormulaService } from '../calculate-formula.service';
 import { IFormulaCurrentConfigService } from '../current-data.service';
@@ -975,6 +979,10 @@ function createOffsetCycleTestBed(f: string, dependentFormula = '=C4*2') {
         injector.createInstance(Ifna, 'IFNA'),
         injector.createInstance(Drop, 'DROP'),
         injector.createInstance(Take, 'TAKE'),
+        injector.createInstance(Transpose, 'TRANSPOSE'),
+        injector.createInstance(Mod, 'MOD'),
+        injector.createInstance(Power, 'POWER'),
+        injector.createInstance(ExcelConcatenate, 'CONCATENATE'),
         injector.createInstance(Vlookup, 'VLOOKUP'),
         injector.createInstance(Xlookup, 'XLOOKUP'),
         injector.createInstance(Xmatch, 'XMATCH'),
@@ -1020,6 +1028,18 @@ describe.each([true, false])('OFFSET cycle detection with forceCalculate=%s', (f
     it.each([
         { f: '=SUM(OFFSET(B2,MATCH(D1,A1:A3,0)-1,0))' },
         { f: '=INDEX(OFFSET(B2:B4,0,0),D1,1)' },
+        { f: '=INDEX(OFFSET(B2:B4,0,0)+0,D1,1)' },
+        { f: '=INDEX(TRANSPOSE(OFFSET(B2:B4,0,0)),1,D1)' },
+        { f: '=INDEX(ABS(OFFSET(B2:B4,0,0)),D1,1)' },
+        { f: '=INDEX(IFERROR(OFFSET(B2:B4,0,0),0),D1,1)' },
+        { f: '=INDEX(IFNA(OFFSET(B2:B4,0,0),0),D1,1)' },
+        { f: '=INDEX(OFFSET(B2:B4,0,0)^1,D1,1)' },
+        { f: '=INDEX(MOD(OFFSET(B2:B4,0,0),1000),D1,1)' },
+        { f: '=INDEX(POWER(1,OFFSET(B2:B4,0,0))+OFFSET(B2:B4,0,0)-1,D1,1)' },
+        { f: '=INDEX(OFFSET(B2:B4,0,0)&"",D1,1)+0' },
+        { f: '=INDEX(TRANSPOSE(OFFSET(B2:B4,0,0)*1+0),1,D1)' },
+        { f: '=INDEX(OFFSET(B2:B4,0,0)+A1:A3-A1:A3,D1,1)' },
+        { f: '=INDEX(A1:A3+OFFSET(B2:B4,0,0)-A1:A3,D1,1)' },
         { f: '=INDEX(OFFSET(B2:B4,0,0,,1),D1,1)' },
         { f: '=INDEX(B2:B3,MATCH(IF(D1=1,B2,IF(D1=2,B3,999)),OFFSET(B2:B4,0,0),0),1)' },
         { f: '=CHOOSE(D1,B2,B3,SUM(OFFSET(B2:B4,0,0)))' },
@@ -1101,7 +1121,11 @@ describe.each([true, false])('OFFSET cycle detection with forceCalculate=%s', (f
         }
     });
 
-    it.each(['=TAKE(OFFSET(B2:B4,0,0),D1+1)', '=DROP(OFFSET(B2:B4,0,0),2*D1-3)'])(
+    it.each([
+        '=TAKE(OFFSET(B2:B4,0,0),D1+1)',
+        '=TAKE(OFFSET(B2:B4,0,0)+0,D1+1)',
+        '=DROP(OFFSET(B2:B4,0,0),2*D1-3)',
+    ])(
         'checks the entire returned part of %s on each edit',
         async (f) => {
             const { univer, calculator, cells, unitId, sheetId, config } = createOffsetCycleTestBed(f);

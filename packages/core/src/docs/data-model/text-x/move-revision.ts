@@ -562,7 +562,7 @@ export function getPendingMoveEdits(body: IDocumentBody, groups: string[][], tex
     for (const group of groups) {
         const pairs = pairMove(body, group);
         for (const [index, { to, target, source }] of pairs.entries()) {
-            if (source.source || source.sourceSpans?.length || source.sourceFormats?.length ||
+            if ((source.source && target.moveStart === undefined) || source.sourceSpans?.length || source.sourceFormats?.length ||
                 source.kind !== 'delete' || !isPlainMoveText(source.fragment)) {
                 continue;
             }

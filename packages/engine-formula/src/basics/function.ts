@@ -211,12 +211,29 @@ export type IFunctionNames =
     | FUNCTION_NAMES_UNIVER
     | FUNCTION_NAMES_WEB;
 
+const EXCEL_FUNCTION_TOKEN_PREFIXES = ['_XLFN.', '_XLWS.', '_XLETA.'];
+
+/**
+ * Removes the compatibility prefixes Excel writes in front of newer worksheet functions so the
+ * token can be matched against the registered function names.
+ *
+ * Excel stacks prefixes for dynamic array functions, for example `_xlfn._xlws.FILTER` or
+ * `_xlfn._xlws.SORT`, so every leading prefix has to be removed rather than only the first one.
+ */
 export function normalizeFunctionToken(token: string): string {
-    for (const prefix of ['_XLFN.', '_XLWS.', '_XLETA.']) {
-        if (token.startsWith(prefix)) {
-            return token.slice(prefix.length);
+    let normalized = token;
+    let matched = true;
+
+    while (matched) {
+        matched = false;
+        for (const prefix of EXCEL_FUNCTION_TOKEN_PREFIXES) {
+            if (normalized.startsWith(prefix)) {
+                normalized = normalized.slice(prefix.length);
+                matched = true;
+                break;
+            }
         }
     }
 
-    return token;
+    return normalized;
 }

@@ -353,6 +353,7 @@ export class FWorkbook extends FBaseInitialable {
      * @param {number} [options.index] The position index where the new sheet is to be inserted
      * @param {Partial<IWorksheetData>} [options.sheet] The data configuration for the new sheet
      * @returns {FWorksheet} The new sheet
+     * @throws {Error} If the insertion command rejects the new sheet.
      * @example
      * ```ts
      * const fWorkbook = univerAPI.getActiveWorkbook();
@@ -395,11 +396,14 @@ export class FWorkbook extends FBaseInitialable {
 
         const newSheetIndex = options?.index ?? this._workbook.getSheets().length;
 
-        this._commandService.syncExecuteCommand(InsertSheetCommand.id, {
+        const inserted = this._commandService.syncExecuteCommand(InsertSheetCommand.id, {
             unitId: this.id,
             index: newSheetIndex,
             sheet: newSheet,
         });
+        if (!inserted) {
+            throw new Error('Failed to insert sheet');
+        }
 
         this._commandService.syncExecuteCommand(SetWorksheetActiveOperation.id, {
             unitId: this.id,

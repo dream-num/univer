@@ -25,7 +25,7 @@ import { BaseFunction } from '../../base-function';
 import { mapFinancialScalars } from '../../financial/scalar-arguments';
 import { resolveSelectionArgument, selectionResult } from '../excel-logical';
 
-function switchValuesEqual(expression: BaseValueObject, candidate: BaseValueObject): boolean {
+export function switchValuesEqual(expression: BaseValueObject, candidate: BaseValueObject): boolean {
     const left = expression.getValue() ?? 0;
     const right = candidate.getValue() ?? 0;
     if (typeof left === 'string' && typeof right === 'string') return left.toLowerCase() === right.toLowerCase();

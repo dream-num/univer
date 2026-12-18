@@ -61,6 +61,7 @@ import type { FunctionVariantType } from '../engine/reference-object/base-refere
 import type { ArrayValueObject } from '../engine/value-object/array-value-object';
 import type { BaseValueObject } from '../engine/value-object/base-value-object';
 import type { IFormulaDataSnapshot } from '../models/formula-data-snapshot';
+import type { FormulaCalculationCache } from './formula-cache.service';
 import type { IAllRuntimeData, IExecutionInProgressParams } from './runtime.service';
 import { ErrorType } from '../basics/error-type';
 import { matchToken } from '../basics/token';
@@ -77,10 +78,8 @@ import { generateAstNode } from '../engine/utils/generate-ast-node';
 import { deserializeRangeWithSheet } from '../engine/utils/reference';
 import { objectValueToCellValue } from '../engine/utils/value-object';
 import { NumberValueObject } from '../engine/value-object/primitive-object';
-import { Column } from '../functions/lookup/column';
 import { FUNCTION_NAMES_LOOKUP } from '../functions/lookup/function-names';
 import { Offset } from '../functions/lookup/offset';
-import { Row } from '../functions/lookup/row';
 import { IFormulaCurrentConfigService } from './current-data.service';
 import { IFormulaExternalReferenceDataLoader } from './external-reference-data-loader.service';
 import { FormulaResultService } from './formula-result.service';
@@ -127,33 +126,6 @@ interface ICycleFormula {
     formulaId?: Nullable<string>;
     featureId?: Nullable<string>;
     hasDynamicDeps?: boolean;
-}
-
-function canProbeCoordinateArray(node: BaseAstNode): boolean {
-    // Every inherited OFFSET must supply coordinates to ROW or COLUMN.
-    // Wrapping those coordinates in a calculation does not read the span.
-    // Keep other ranges and address-producing functions on the normal path.
-    if (node instanceof FunctionNode) {
-        if (node.usesExecutor(Row) || node.usesExecutor(Column)) {
-            return true;
-        }
-        if (node.isAddress()) {
-            return false;
-        }
-        return node.getChildren().every(canProbeCoordinateArray);
-    }
-
-    switch (node.nodeType) {
-        case NodeType.VALUE:
-        case NodeType.REFERENCE:
-            return true;
-        case NodeType.ROOT:
-        case NodeType.OPERATOR:
-        case NodeType.PREFIX:
-            return node.getChildren().every(canProbeCoordinateArray);
-        default:
-            return false;
-    }
 }
 
 function hasInheritedOffsetRange(node: BaseAstNode): boolean {
@@ -220,11 +192,14 @@ export class CalculateFormulaService extends Disposable implements ICalculateFor
         return generateAstNode(unitId, formula, this._lexer, this._astTreeBuilder, this._currentConfigService, subUnitId, column, row);
     }
 
-    private _evaluateCycleFormula(tree: ICycleFormula): ICellData | undefined {
+    private _evaluateCycleFormula<T extends ICycleFormula>(
+        tree: T,
+        cache: FormulaCalculationCache,
+        members: ReadonlyMap<string, ReadonlyMap<string, ObjectMatrix<T>>>
+    ): ICellData | undefined {
         const { unitId, subUnitId, row, column, rowCount, columnCount, formula, refOffsetX, refOffsetY } = tree;
         this._runtimeService.setCurrent(row, column, rowCount, columnCount, subUnitId, unitId);
         const node = this._getCycleNode(tree);
-        const cache = this._runtimeService.getCalculationCache?.();
         const restoreRefInfo = this._runtimeService.setFunctionRefInfoOverride(1, 1);
         try {
             if (this._interpreter.checkAsyncNode(node)) return;
@@ -235,9 +210,7 @@ export class CalculateFormulaService extends Disposable implements ICalculateFor
                 if (!inherited && !/\bMATCH\s*\(/i.test(formula)) {
                     return;
                 }
-                if (cache) {
-                    cache.probingInheritedOffset = inherited;
-                }
+                cache.probingInheritedOffset = inherited;
             }
             const value = this._interpreter.execute({ node, refOffsetX, refOffsetY });
             let scalar = value as BaseValueObject;
@@ -245,10 +218,24 @@ export class CalculateFormulaService extends Disposable implements ICalculateFor
                 const range = value as BaseReferenceObject | ArrayValueObject;
                 const { startRow, endRow, startColumn, endColumn } = range.getRangePosition();
                 if (startRow !== endRow || startColumn !== endColumn) {
-                    // ROW/COLUMN produce coordinates without reading cell values.
-                    // Probe the anchor only. Normal evaluation still spills the array.
-                    if (!cache?.probingInheritedOffset || value.isReferenceObject() || !canProbeCoordinateArray(node)) {
+                    if (!cache.probingInheritedOffset) {
                         return;
+                    }
+                    // Only the returned slice spills. A computed array can still have
+                    // deferred reads after its anchor, unlike a reference with known bounds.
+                    if (value.isReferenceObject()) {
+                        // A reference may span a whole column. Only cycle members
+                        // inside the returned bounds can block the calculation.
+                        const reference = value as BaseReferenceObject;
+                        const unit = reference.getUnitId();
+                        const sheet = reference.getSheetId();
+                        members.get(unit)?.get(sheet)?.forValue((r, c) => {
+                            if (r >= startRow && r <= endRow && c >= startColumn && c <= endColumn) {
+                                cache.readCycleCell?.(unit, sheet, r, c);
+                            }
+                        });
+                    } else {
+                        range.iterator(() => true);
                     }
                 }
                 scalar = range.getFirstCell();
@@ -258,9 +245,7 @@ export class CalculateFormulaService extends Disposable implements ICalculateFor
                 return objectValueToCellValue(scalar);
             }
         } finally {
-            if (cache) {
-                cache.probingInheritedOffset = false;
-            }
+            cache.probingInheritedOffset = false;
             restoreRefInfo();
             node.resetCalculationState();
         }
@@ -280,13 +265,8 @@ export class CalculateFormulaService extends Disposable implements ICalculateFor
 
             const hasOffset = /\bOFFSET\s*\(/i.test(tree.formula);
             if (arrayRanges[tree.unitId]?.[tree.subUnitId]?.[tree.row]?.[tree.column] != null) {
-                // An edit can revisit a ROW/COLUMN spill created by the previous
-                // calculation. Only those coordinate arrays can use an anchor probe.
-                if (!hasOffset) {
-                    return false;
-                }
-                const node = this._getCycleNode(tree);
-                if (!canProbeCoordinateArray(node) || !hasInheritedOffsetRange(node)) {
+                // An edit can revisit a spill created by the previous calculation.
+                if (!hasOffset || !hasInheritedOffsetRange(this._getCycleNode(tree))) {
                     return false;
                 }
             }
@@ -383,7 +363,7 @@ export class CalculateFormulaService extends Disposable implements ICalculateFor
                     cache.references.clear();
                     cache.invertedIndex.clear();
                     read.pending = undefined;
-                    const cell = this._evaluateCycleFormula(tree);
+                    const cell = this._evaluateCycleFormula(tree, cache, members);
 
                     // Retry once the first unfinished read has a value. Later reads
                     // may change when that value selects a different branch.

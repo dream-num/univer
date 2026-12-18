@@ -14,8 +14,9 @@
  * limitations under the License.
  */
 
-import type { IDisposable, IDrawingGroupNestedParam, IMutationInfo, Nullable } from '@univerjs/core';
+import type { IDisposable, IDrawingGroupNestedParam, IMutationInfo, ITransformState, Nullable } from '@univerjs/core';
 import type { IDrawingJsonUndo1 } from '@univerjs/drawing';
+import type { SpreadsheetSkeleton } from '@univerjs/engine-render';
 import type { ISheetDrawing } from '@univerjs/sheets-drawing';
 import type { IPasteHookValueType, ISheetDiscreteRangeLocation } from '@univerjs/sheets-ui';
 import {
@@ -177,16 +178,46 @@ export class SheetsDrawingGroupCopyPasteController extends Disposable {
         return { redos, undos, cancel };
     }
 
+    private _canEditTargetDrawings(unitId: string, subUnitId: string): boolean {
+        return this._permissions.permissionCheckWithoutRange({
+            workbookTypes: [WorkbookEditablePermission],
+            worksheetTypes: [WorksheetEditPermission, WorksheetEditExtraObjectPermission],
+        }, unitId, subUnitId);
+    }
+
+    private _buildPastedGroupDrawings(
+        cloned: IDrawingGroupNestedParam,
+        unitId: string,
+        subUnitId: string,
+        newRootGroupId: string,
+        newTransform: ITransformState,
+        origRootGroup: ISheetDrawing,
+        pasteToSkeleton: SpreadsheetSkeleton
+    ): ISheetDrawing[] {
+        return [
+            ...(cloned.flatChildren ?? []).map((d) => ({ ...d, unitId, subUnitId } as ISheetDrawing)),
+            ...cloned.groups.map((d) => {
+                if (d.drawingId !== newRootGroupId) {
+                    return { ...d, unitId, subUnitId } as ISheetDrawing;
+                }
+                return {
+                    ...d,
+                    unitId,
+                    subUnitId,
+                    transform: newTransform,
+                    axisAlignSheetTransform: transformToAxisAlignPosition(newTransform, pasteToSkeleton) ?? origRootGroup.axisAlignSheetTransform,
+                } as ISheetDrawing;
+            }),
+        ];
+    }
+
     private _generateGroupPasteMutations(pasteTo: ISheetDiscreteRangeLocation): { redos: IMutationInfo[]; undos: IMutationInfo[] } {
         if (!this._copyInfo) {
             return { redos: [], undos: [] };
         }
 
         const { unitId, subUnitId, range } = pasteTo;
-        if (!this._permissions.permissionCheckWithoutRange({
-            workbookTypes: [WorkbookEditablePermission],
-            worksheetTypes: [WorksheetEditPermission, WorksheetEditExtraObjectPermission],
-        }, unitId, subUnitId)) {
+        if (!this._canEditTargetDrawings(unitId, subUnitId)) {
             throw new CustomCommandExecutionError(SheetPasteCommand.id);
         }
         const pasteToSkeleton = this._sheetSkeletonService.getSkeleton(unitId, subUnitId);
@@ -222,22 +253,15 @@ export class SheetsDrawingGroupCopyPasteController extends Disposable {
         // Only the root group's absolute position changes; all other drawings keep their
         // group-relative transforms as-is.
         const newTransform = { ...(origRootGroup.transform), left: pasteRect.startX, top: pasteRect.startY };
-
-        const allDrawings: ISheetDrawing[] = [
-            ...(cloned.flatChildren ?? []).map((d) => ({ ...d, unitId, subUnitId } as ISheetDrawing)),
-            ...cloned.groups.map((d) => {
-                if (d.drawingId !== newRootGroupId) {
-                    return { ...d, unitId, subUnitId } as ISheetDrawing;
-                }
-                return {
-                    ...d,
-                    unitId,
-                    subUnitId,
-                    transform: newTransform,
-                    axisAlignSheetTransform: transformToAxisAlignPosition(newTransform, pasteToSkeleton) ?? origRootGroup.axisAlignSheetTransform,
-                } as ISheetDrawing;
-            }),
-        ];
+        const allDrawings = this._buildPastedGroupDrawings(
+            cloned,
+            unitId,
+            subUnitId,
+            newRootGroupId,
+            newTransform,
+            origRootGroup,
+            pasteToSkeleton
+        );
 
         // A single batch INSERT is sufficient: the shape rendering layer calls insertGroupObject()
         // for each shape's groupId, which automatically reconstructs the full group hierarchy in

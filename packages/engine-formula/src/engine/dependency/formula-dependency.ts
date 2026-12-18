@@ -685,7 +685,9 @@ export class FormulaDependencyGenerator extends Disposable implements IFormulaDe
         for (const index of ready) {
             this._dependencyManagerService.forEachDependentNodeByIndex(index, (dependent) => {
                 const count = counts.get(dependent);
-                if (count == null) return;
+                if (count == null) {
+                    return;
+                }
                 counts.set(dependent, count - 1);
                 if (count === 1) {
                     ready.push(dependent);

@@ -46,24 +46,26 @@ export class Isformula extends BaseFunction {
         const cellDataMatrix = ref.getCurrentActiveSheetData()?.cellData.getMatrix();
         const { startRow, startColumn, endRow, endColumn } = ref.getRangePosition();
 
-        // A single-cell ISFORMULA needs the formula metadata even if its
-        // result is still pending. Reading that value would create a false cycle.
-        if (ref.getCalculationCache()?.probingArrayReads && startRow === endRow && startColumn === endColumn && !ref.isMultiArea()) {
-            const cell = cellDataMatrix?.[startRow]?.[startColumn];
+        const hasFormula = (row: number, column: number) => {
+            const cell = cellDataMatrix?.[startRow + row]?.[startColumn + column];
             return BooleanValueObject.create(Boolean(cell?.f || cell?.si));
+        };
+
+        // ISFORMULA uses only metadata. Materializing pending cell values during
+        // a cycle check would turn them into precedents of the result.
+        const cache = ref.getCalculationCache();
+        if (cache?.probingArrayReads && !ref.isMultiArea()) {
+            if (startRow === endRow && startColumn === endColumn) {
+                return hasFormula(0, 0);
+            }
+            const rows = endRow - startRow + 1;
+            const columns = endColumn - startColumn + 1;
+            const values = Array.from({ length: rows }, (_, r) => Array.from({ length: columns }, (_, c) => hasFormula(r, c)));
+            return createNewArray(values, rows, columns).withCalculationCache(cache);
         }
 
         const _reference = ref.toArrayValueObject();
-
-        const resultArray = _reference.mapValue((valueObject, rowIndex, columnIndex) => {
-            const cellData = cellDataMatrix?.[startRow + rowIndex]?.[startColumn + columnIndex];
-
-            if (cellData?.f || cellData?.si) {
-                return BooleanValueObject.create(true);
-            }
-
-            return BooleanValueObject.create(false);
-        });
+        const resultArray = _reference.mapValue((_, row, column) => hasFormula(row, column));
 
         if (_reference.getRowCount() === 1 && _reference.getColumnCount() === 1) {
             return (resultArray as ArrayValueObject).get(0, 0) as BaseValueObject;

@@ -132,6 +132,15 @@ const BRANCH_SELECTOR = /\b(?:IF|IFERROR|IFNA|IFS|SWITCH|CHOOSE)\s*\(/i;
 const ARRAY_SELECTOR =
     /\b(?:INDEX|[HVX]LOOKUP|X?MATCH|SUMIFS|AVERAGEIFS|MAXIFS|MINIFS|TAKE|DROP|CHOOSECOLS|CHOOSEROWS|FILTER|ISREF|ISFORMULA)\s*\(/i;
 
+function isCycleSelector(formula: string): boolean {
+    return BRANCH_SELECTOR.test(formula) || ARRAY_SELECTOR.test(formula);
+}
+
+// Apply the same rule to the current result and a spill from the previous edit.
+function canProbeSpill(inherited: boolean, hasNumericSheet: boolean, formula: string): boolean {
+    return inherited || (hasNumericSheet && isCycleSelector(formula));
+}
+
 function hasDigitLeadingSheetReference(node: BaseAstNode): boolean {
     if (node.nodeType === NodeType.REFERENCE) {
         return DIGIT_LEADING_SHEET_REFERENCE.test(node.getToken());
@@ -228,7 +237,7 @@ export class CalculateFormulaService extends Disposable implements ICalculateFor
                 const range = value as BaseReferenceObject | ArrayValueObject;
                 const { startRow, endRow, startColumn, endColumn } = range.getRangePosition();
                 if (startRow !== endRow || startColumn !== endColumn) {
-                    if (!inherited) {
+                    if (!canProbeSpill(inherited, hasNumericSheet, formula)) {
                         return;
                     }
                     // Only the returned slice spills. A computed array can still have
@@ -272,7 +281,7 @@ export class CalculateFormulaService extends Disposable implements ICalculateFor
         const inherited = hasOffset && hasInheritedOffsetRange(this._getCycleNode(tree));
         if (this._currentConfigService.getArrayFormulaRange()[unitId]?.[subUnitId]?.[row]?.[column] != null) {
             // An edit can revisit a spill created by the previous calculation.
-            if (!inherited) {
+            if (!canProbeSpill(inherited, hasNumericSheet, formula)) {
                 return false;
             }
         }
@@ -293,7 +302,7 @@ export class CalculateFormulaService extends Disposable implements ICalculateFor
             return;
         }
         const hasOffset = group.some(({ formula }) => /\bOFFSET\s*\(/i.test(formula));
-        if (!hasOffset && !group.some(({ formula }) => BRANCH_SELECTOR.test(formula) || ARRAY_SELECTOR.test(formula))) {
+        if (!hasOffset && !group.some(({ formula }) => isCycleSelector(formula))) {
             return;
         }
         // The numeric sheet reference and selector can be in different cells.
@@ -329,7 +338,7 @@ export class CalculateFormulaService extends Disposable implements ICalculateFor
         const probes = new Set<T>();
         const pending = new Map<CalcNodeIndex, T>();
         for (const tree of group) {
-            const selects = hasNumericSheet && (BRANCH_SELECTOR.test(tree.formula) || ARRAY_SELECTOR.test(tree.formula));
+            const selects = hasNumericSheet && isCycleSelector(tree.formula);
             const inherited = !selects && /\bOFFSET\s*\(/i.test(tree.formula) && hasInheritedOffsetRange(this._getCycleNode(tree));
             if ((selects || inherited) && this._canProbeCycleMember(tree, hasNumericSheet)) {
                 probes.add(tree);

@@ -987,12 +987,15 @@ describe.each([true, false])('cross-sheet cycle detection with forceCalculate=%s
         { f: '=IF(ISNUMBER(A1),A1,2025!B3)+0*SUM(OFFSET(A1,0,0))' },
         { f: '=IF(ISNUMBER(A1),ISFORMULA(2025!B3)*A1,2025!B3)' },
         { f: '=IF(ISNUMBER(A1),A1+MATCH(2,2025!B1:B3,0)-2,2025!B3)' },
+        { f: '=IF(ISNUMBER(A1),SUM(--ISFORMULA(2025!A1:B3))*A1,2025!B3)' },
+        { f: '=TAKE(2025!B1:B3,A1)', spills: true },
+        { f: '=FILTER(2025!B1:B3,2025!A1:A3<=A1)', spills: true, backReference: '=Sheet1!C2*2+0*TODAY()' },
         { f: '=FILTER(2025!B1:B3,2025!A1:A3=A1)', selectsRow: true },
         { f: '=VLOOKUP(A1,2025!A1:B3,2,FALSE)', selectsRow: true },
         { f: '=XLOOKUP(A1,2025!A1:A3,2025!B1:B3)', selectsRow: true, backReference: '=Sheet1!C2*2+0*TODAY()' },
         { f: '=SUMIFS(2025!B1:B3,2025!A1:A3,A1)', selectsRow: true },
         { f: '=INDEX(TRANSPOSE(2025!B1:B3),1,A1)', selectsRow: true },
-    ])('checks the selected input of $f with feedback $backReference', async ({ f, backReference, selectsRow }) => {
+    ])('checks the selected input of $f with feedback $backReference', async ({ f, backReference, selectsRow, spills }) => {
         const book = getWorkbookData();
         const name = f.includes('2025Q1!') ? '2025Q1' : '2025';
         const intersection = f.startsWith('=@');
@@ -1033,6 +1036,7 @@ describe.each([true, false])('cross-sheet cycle detection with forceCalculate=%s
             injector.createInstance(Xlookup, 'XLOOKUP'),
             injector.createInstance(Sumifs, 'SUMIFS'),
             injector.createInstance(Isformula, 'ISFORMULA'),
+            injector.createInstance(Take, 'TAKE'),
             injector.createInstance(Filter, 'FILTER'),
             injector.createInstance(Match, 'MATCH'),
             injector.createInstance(Transpose, 'TRANSPOSE'),
@@ -1069,21 +1073,31 @@ describe.each([true, false])('cross-sheet cycle detection with forceCalculate=%s
             const edit = async (id: string, index: number, cell: ICellData) => {
                 sheetData[id].cellData.setValue(index, index, cell);
                 const range = { startRow: index, endRow: index, startColumn: index, endColumn: index };
-                await calculator.execute({ ...config, dirtyRanges: [{ unitId, sheetId: id, range }] });
+                await calculator.execute({
+                    ...config,
+                    arrayFormulaRange: result.arrayFormulaRange,
+                    dirtyRanges: [{ unitId, sheetId: id, range }],
+                });
                 return result;
             };
             await calculator.execute({ ...config, forceCalculate });
             if (forceCalculate) {
                 check(initial);
             }
-            if (selectsRow) {
+            if (selectsRow || spills) {
+                const checkSecondRow = (expected: number) => {
+                    check(spills ? 1 : expected);
+                    if (spills) {
+                        expect(result.arrayFormulaCellData[unitId]?.[sheetId]?.getValue(2, 2)?.v).toBe(expected);
+                    }
+                };
                 await edit(sheetId, 0, { v: 2 });
-                check(2);
+                checkSecondRow(2);
                 await edit('source', 1, { v: 9 });
-                check(9);
+                checkSecondRow(9);
                 expect((await edit(sheetId, 0, { v: 3 })).circularReferences).toHaveLength(2);
                 await edit(sheetId, 0, { v: 2 });
-                check(9);
+                checkSecondRow(9);
                 return;
             }
             await edit(sheetId, 0, { v: 5 });

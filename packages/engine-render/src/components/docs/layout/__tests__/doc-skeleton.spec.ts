@@ -30,6 +30,7 @@ import {
     DrawingTypeEnum,
     GridType,
     HorizontalAlign,
+    JSONX,
     LocaleService,
     LocaleType,
     NamedStyleType,
@@ -3043,6 +3044,26 @@ describe('doc skeleton', () => {
         univer.dispose();
     });
 
+    it('locates the second page in vertical and horizontal layouts', () => {
+        mockCanvasTextMetrics();
+        const { injector } = createParagraphLayoutTestBed('A\rB', {
+            body: {
+                paragraphs: [
+                    { startIndex: 1, paragraphId: 'a' },
+                    { startIndex: 3, paragraphId: 'b', paragraphStyle: { pageBreakBefore: BooleanNumber.TRUE } },
+                ],
+            },
+            documentStyle: { documentFlavor: DocumentFlavor.TRADITIONAL },
+        });
+        const skeleton = injector.get(DocumentSkeleton);
+        skeleton.calculate();
+        const [first, second] = skeleton.getSkeletonData()!.pages;
+        const below = Vector2.FromArray([first.pageWidth / 2, first.pageHeight + second.pageHeight / 2]);
+        const beside = Vector2.FromArray([first.pageWidth + second.pageWidth / 2, first.pageHeight / 2]);
+        expect(skeleton.findEditAreaByCoord(below, PageLayoutType.VERTICAL, 0, 0).page).toBe(second);
+        expect(skeleton.findEditAreaByCoord(beside, PageLayoutType.HORIZONTAL, 0, 0).page).toBe(second);
+    });
+
     it('covers coordinate search helpers and nearest-node strategies', () => {
         const body = createPage(DocumentSkeletonPageType.BODY, 0);
         const header = createPage(DocumentSkeletonPageType.HEADER, 200);
@@ -3113,15 +3134,6 @@ describe('doc skeleton', () => {
             ]
         )).toEqual({ node: body.glyphs.glyphB });
 
-        expect((skeleton as any)._getPageBoundingBox(body.page, PageLayoutType.VERTICAL)).toEqual(
-            expect.objectContaining({ endX: body.page.pageWidth })
-        );
-        expect((skeleton as any)._getPageBoundingBox(body.page, PageLayoutType.HORIZONTAL)).toEqual(
-            expect.objectContaining({ endY: body.page.pageHeight })
-        );
-
-        (skeleton as any)._translatePage(body.page, PageLayoutType.VERTICAL, 1, 2);
-        expect((skeleton as any)._findLiquid.x).toBeGreaterThanOrEqual(0);
         skeleton.dispose();
         model.dispose();
         univer.dispose();
@@ -4796,6 +4808,53 @@ describe('doc skeleton', () => {
         expected.dispose();
         nextModel.dispose();
         univer.dispose();
+    });
+
+    it('keeps an earlier local edit when typing on a later page interrupts pagination', () => {
+        mockCanvasTextMetrics();
+        const text = 'First\rSecond\rThird\rFourth\rFifth\rSixth';
+        const { injector, dataModel, viewModel } = createParagraphLayoutTestBed(text, {
+            body: {
+                paragraphs: [...`${text}\r`.matchAll(/\r/g)].map((match, i) => ({
+                    startIndex: match.index,
+                    paragraphId: `p${i}`,
+                    paragraphStyle: { pageBreakBefore: i ? BooleanNumber.TRUE : BooleanNumber.FALSE },
+                })),
+            },
+            documentStyle: { documentFlavor: DocumentFlavor.TRADITIONAL },
+        });
+        const skeleton = injector.get(DocumentSkeleton);
+        skeleton.calculate();
+
+        const replace = new TextX().delete(1).insert(1, { dataStream: 'f' });
+        dataModel.apply(JSONX.getInstance().editOp(replace.serialize(), ['body']));
+        viewModel.reset(dataModel);
+        const first = skeleton.startIncrementalLayout({
+            reason: 'edit',
+            anchor: 0,
+            priorityAnchor: 1,
+            invalidation: { oldStart: 0, oldEnd: 1, newEnd: 1 },
+        });
+        expect(skeleton.stepIncrementalLayout(first, 0, 1).complete).toBe(false);
+        skeleton.cancelIncrementalLayout(first);
+
+        const offset = text.indexOf('Third');
+        const insert = new TextX().retain(offset).insert(1, { dataStream: 'X' });
+        dataModel.apply(JSONX.getInstance().editOp(insert.serialize(), ['body']));
+        viewModel.reset(dataModel);
+        const second = skeleton.startIncrementalLayout({
+            reason: 'edit',
+            anchor: offset,
+            priorityAnchor: offset + 1,
+            invalidation: { oldStart: offset, oldEnd: offset, newEnd: offset + 1 },
+        });
+        let progress = skeleton.stepIncrementalLayout(second, 0, 1);
+        for (let i = 0; i < 20 && !progress.complete; i++) {
+            progress = skeleton.stepIncrementalLayout(second, 0, 1);
+        }
+        expect(progress.complete).toBe(true);
+        expect(skeleton.findNodeByCharIndex(0)?.content).toBe('f');
+        expect(skeleton.findNodeByCharIndex(offset)?.content).toBe('X');
     });
 
     it('keeps cancelled typing generations anchored to the first dirty physical page', () => {

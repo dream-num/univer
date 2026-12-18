@@ -138,6 +138,8 @@ const locale: typeof enUS = {
             style: 'Estil',
             openTools: 'Obre les eines del full',
             closeTools: 'Tanca les eines del full',
+            expandTools: 'Amplia les eines del full',
+            collapseTools: 'Replega les eines del full',
             addSheet: 'Afegeix un full',
             sheetMenu: 'Obre el menú del full',
             borderColor: 'Color de la vora',

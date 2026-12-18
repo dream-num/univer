@@ -33,7 +33,7 @@ import {
 import { Button, clsx, resetButtonClassName, useMobileKeyboardViewportLayout } from '@univerjs/design';
 import { IEditorService } from '@univerjs/docs-ui';
 import { DeviceInputEventType, IRenderManagerService } from '@univerjs/engine-render';
-import { KeyboardIcon, MenuIcon, MoreLeftIcon } from '@univerjs/icons';
+import { CloseIcon, KeyboardIcon, MenuIcon, MoreLeftIcon } from '@univerjs/icons';
 import {
     checkRangesEditablePermission,
     getPrimaryForRange,
@@ -278,6 +278,10 @@ function MobileSheetActionPanelContent() {
     const [menuNavigation, setMenuNavigation] = useState<IMobileMenuNavigation | null>(null);
     const [recentColors, setRecentColors] = useState<string[]>([]);
     const editingMenuRef = useRef<HTMLButtonElement>(null);
+    const launcherRef = useRef<HTMLButtonElement>(null);
+    const restoreLauncherFocusRef = useRef(false);
+    const closeButtonRef = useRef<HTMLButtonElement>(null);
+    const backButtonRef = useRef<HTMLButtonElement>(null);
     const panelRef = useRef<HTMLElement>(null);
     const contentRef = useRef<HTMLDivElement>(null);
     const keyboardLayout = useMobileKeyboardViewportLayout(editingMenuRef);
@@ -386,6 +390,44 @@ function MobileSheetActionPanelContent() {
         if (contentRef.current) contentRef.current.scrollTop = 0;
     }, [activeTab, menuNavigation?.title, styleViewStack.length]);
 
+    // The launcher unmounts when the panel opens, so hand keyboard focus to the panel. Otherwise
+    // focus falls back to the document body and Escape never reaches the panel.
+    useEffect(() => {
+        if (!toolsOpen) return;
+
+        const panel = panelRef.current;
+        const target = panel?.querySelector<HTMLElement>('[role="tab"][aria-selected="true"]') ?? closeButtonRef.current;
+        target?.focus({ preventScroll: true });
+    }, [toolsOpen]);
+
+    // Switching tabs or entering/leaving a nested view (for example Style, then More formats) removes the
+    // focused control. Keep focus in the panel so Escape still reaches it, but never steal it from a control
+    // that still owns focus.
+    useEffect(() => {
+        if (!toolsOpen) return;
+
+        const panel = panelRef.current;
+        const focused = panel?.ownerDocument.activeElement;
+        if (!panel || (focused && focused !== panel.ownerDocument.body)) return;
+
+        const target = backButtonRef.current
+            ?? panel.querySelector<HTMLElement>('[role="tab"][aria-selected="true"]')
+            ?? closeButtonRef.current;
+        target?.focus({ preventScroll: true });
+    }, [toolsOpen, activeTab, currentStyleView, menuNavigation]);
+
+    useEffect(() => {
+        if (toolsOpen || !restoreLauncherFocusRef.current) return;
+
+        restoreLauncherFocusRef.current = false;
+        const launcher = launcherRef.current;
+        // Only reclaim focus when the dismissed panel left it nowhere; another control may own it already.
+        const focused = launcher?.ownerDocument.activeElement;
+        if (launcher && (!focused || focused === launcher.ownerDocument.body)) {
+            launcher.focus({ preventScroll: true });
+        }
+    }, [toolsOpen]);
+
     if (!workbook) {
         return null;
     }
@@ -397,7 +439,14 @@ function MobileSheetActionPanelContent() {
         setMenuNavigation(null);
     }
 
+    // Explicit dismissal (close button, Escape, swipe down) hands focus back to the launcher.
+    function dismissTools() {
+        restoreLauncherFocusRef.current = true;
+        closeTools();
+    }
+
     async function openTools() {
+        restoreLauncherFocusRef.current = false;
         if (editing) {
             await commandService.executeCommand(SetCellEditVisibleOperation.id, {
                 visible: false,
@@ -522,6 +571,7 @@ function MobileSheetActionPanelContent() {
                     <KeyboardIcon />
                 </button>
                 <button
+                    ref={launcherRef}
                     type="button"
                     aria-label={localeService.t<LocaleKey>('sheets-ui.mobile.openTools')}
                     className={clsx(resetButtonClassName, `
@@ -537,16 +587,36 @@ function MobileSheetActionPanelContent() {
         );
     }
 
+    const closeButton = (
+        <button
+            ref={closeButtonRef}
+            type="button"
+            aria-label={localeService.t<LocaleKey>('sheets-ui.mobile.closeTools')}
+            className={clsx(resetButtonClassName, `
+              univer-flex univer-size-10 univer-shrink-0 univer-items-center univer-justify-center univer-rounded-full
+              univer-text-gray-700
+              active:univer-bg-gray-100
+              dark:!univer-text-gray-300
+              dark:active:!univer-bg-gray-700
+              [&>svg]:univer-size-5
+            `)}
+            onClick={dismissTools}
+        >
+            <CloseIcon />
+        </button>
+    );
+
     return (
         <MobileDrawer
             panelRef={panelRef}
             contentRef={contentRef}
             componentName="mobile-sheet-action-panel"
             snap={drawerSnap}
-            expandLabel={localeService.t<LocaleKey>('sheets-ui.mobile.openTools')}
-            collapseLabel={localeService.t<LocaleKey>('sheets-ui.mobile.closeTools')}
+            expandLabel={localeService.t<LocaleKey>('sheets-ui.mobile.expandTools')}
+            collapseLabel={localeService.t<LocaleKey>('sheets-ui.mobile.collapseTools')}
             onSnapChange={setDrawerSnap}
-            onClose={closeTools}
+            onClose={dismissTools}
+            closeOnEscape
             floatingActions={(
                 <button
                     type="button"
@@ -574,6 +644,7 @@ function MobileSheetActionPanelContent() {
                         "
                     >
                         <button
+                            ref={backButtonRef}
                             type="button"
                             aria-label={localeService.t<LocaleKey>('sheets-ui.mobile.back')}
                             className={clsx(resetButtonClassName, `
@@ -599,41 +670,45 @@ function MobileSheetActionPanelContent() {
                         >
                             {nestedTitle}
                         </div>
+                        <div className="univer-flex univer-justify-end">{closeButton}</div>
                     </div>
                 )
                 : (
-                    <div className="univer-grid univer-h-10 univer-flex-1 univer-grid-cols-3">
-                        {MOBILE_SHEET_PANEL_TABS.map((tab) => (
-                            <button
-                                key={tab.key}
-                                type="button"
-                                role="tab"
-                                aria-selected={activeTab === tab.key}
-                                className={clsx(resetButtonClassName, `
-                                  univer-relative univer-flex univer-min-h-10 univer-items-center univer-justify-center
-                                  univer-text-base univer-font-semibold univer-text-gray-900
-                                  dark:!univer-text-gray-100
-                                `, {
-                                    'univer-text-primary-600 dark:!univer-text-primary-400': activeTab === tab.key,
-                                })}
-                                onClick={() => {
-                                    setActiveTab(tab.key);
-                                    setStyleViewStack([]);
-                                    setMenuNavigation(null);
-                                }}
-                            >
-                                {localeService.t<LocaleKey>(tab.title)}
-                                {activeTab === tab.key && (
-                                    <span
-                                        className="
-                                          univer-absolute univer-bottom-0 univer-h-0.5 univer-w-8 univer-rounded-full
-                                          univer-bg-primary-600
-                                        "
-                                    />
-                                )}
-                            </button>
-                        ))}
-                    </div>
+                    <>
+                        <div className="univer-grid univer-h-10 univer-flex-1 univer-grid-cols-3">
+                            {MOBILE_SHEET_PANEL_TABS.map((tab) => (
+                                <button
+                                    key={tab.key}
+                                    type="button"
+                                    role="tab"
+                                    aria-selected={activeTab === tab.key}
+                                    className={clsx(resetButtonClassName, `
+                                      univer-relative univer-flex univer-min-h-10 univer-items-center
+                                      univer-justify-center univer-text-base univer-font-semibold univer-text-gray-900
+                                      dark:!univer-text-gray-100
+                                    `, {
+                                        'univer-text-primary-600 dark:!univer-text-primary-400': activeTab === tab.key,
+                                    })}
+                                    onClick={() => {
+                                        setActiveTab(tab.key);
+                                        setStyleViewStack([]);
+                                        setMenuNavigation(null);
+                                    }}
+                                >
+                                    {localeService.t<LocaleKey>(tab.title)}
+                                    {activeTab === tab.key && (
+                                        <span
+                                            className="
+                                              univer-absolute univer-bottom-0 univer-h-0.5 univer-w-8
+                                              univer-rounded-full univer-bg-primary-600
+                                            "
+                                        />
+                                    )}
+                                </button>
+                            ))}
+                        </div>
+                        {closeButton}
+                    </>
                 )}
         >
             {activeTab === 'insert' && (

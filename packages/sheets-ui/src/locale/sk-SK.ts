@@ -138,6 +138,8 @@ const locale: typeof enUS = {
             style: 'Štýl',
             openTools: 'Otvoriť nástroje hárka',
             closeTools: 'Zavrieť nástroje hárka',
+            expandTools: 'Rozbaliť nástroje hárka',
+            collapseTools: 'Zbaliť nástroje hárka',
             addSheet: 'Pridať hárok',
             sheetMenu: 'Otvoriť ponuku hárka',
             borderColor: 'Farba orámovania',

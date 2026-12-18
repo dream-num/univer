@@ -330,4 +330,45 @@ describe('mobile drawer snap behavior', () => {
         expect(screen.queryByRole('dialog', { name: 'Parent drawer' })).not.toBeNull();
         expect(screen.queryByRole('dialog', { name: 'Child drawer' })).toBeNull();
     });
+
+    it('dismisses a non-dialog drawer with Escape only when it opts in', () => {
+        const onClose = vi.fn();
+        const renderDrawer = (closeOnEscape?: boolean) => render(createElement(MobileDrawer, {
+            snap: 'compact',
+            expandLabel: 'Expand drawer',
+            collapseLabel: 'Collapse drawer',
+            onSnapChange: vi.fn(),
+            onClose,
+            closeOnEscape,
+        }, createElement('button', { type: 'button' }, 'Drawer action')));
+
+        const first = renderDrawer();
+        fireEvent.keyDown(screen.getByRole('button', { name: 'Drawer action' }), { key: 'Escape' });
+        expect(onClose).not.toHaveBeenCalled();
+        first.unmount();
+
+        renderDrawer(true);
+        fireEvent.keyDown(screen.getByRole('button', { name: 'Drawer action' }), { key: 'Escape' });
+        expect(onClose).toHaveBeenCalledOnce();
+    });
+
+    it('ignores Escape from outside an opted-in drawer and from prevented events', () => {
+        const onClose = vi.fn();
+        render(createElement('div', null, createElement('button', { type: 'button' }, 'Outside action'), createElement(MobileDrawer, {
+            snap: 'compact',
+            expandLabel: 'Expand drawer',
+            collapseLabel: 'Collapse drawer',
+            onSnapChange: vi.fn(),
+            onClose,
+            closeOnEscape: true,
+        }, createElement('button', { type: 'button' }, 'Drawer action'))));
+
+        fireEvent.keyDown(screen.getByRole('button', { name: 'Outside action' }), { key: 'Escape' });
+        expect(onClose).not.toHaveBeenCalled();
+
+        const action = screen.getByRole('button', { name: 'Drawer action' });
+        action.addEventListener('keydown', (event) => event.preventDefault());
+        fireEvent.keyDown(action, { key: 'Escape' });
+        expect(onClose).not.toHaveBeenCalled();
+    });
 });

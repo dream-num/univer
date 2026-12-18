@@ -138,6 +138,8 @@ const locale: typeof enUS = {
             style: 'Kiểu',
             openTools: 'Mở công cụ trang tính',
             closeTools: 'Đóng công cụ trang tính',
+            expandTools: 'Mở rộng công cụ trang tính',
+            collapseTools: 'Thu gọn công cụ trang tính',
             addSheet: 'Thêm trang tính',
             sheetMenu: 'Mở menu trang tính',
             borderColor: 'Màu viền',

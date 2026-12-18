@@ -327,7 +327,9 @@ describe('mobile sheet action panel visibility', () => {
         try {
             for (const detailed of [false, true]) {
                 act(() => presets.next(preset('m/d/yyyy;@')));
-                clickButton(container, 'Open sheet tools');
+                if (!container.querySelector('[data-u-comp="mobile-sheet-action-panel"]')) {
+                    clickButton(container, 'Open sheet tools');
+                }
                 clickButton(container, 'Style');
                 if (detailed) clickButton(container, 'More formats');
                 act(() => presets.next(preset('dd/mm/yyyy;@')));
@@ -388,6 +390,153 @@ describe('mobile sheet action panel visibility', () => {
             expect(execute).toHaveBeenCalledOnce();
             expect(container.querySelector('[data-u-comp="mobile-sheet-action-panel"]')).toBeNull();
         } finally {
+            disposeRenderedPanel(root, container, univer);
+        }
+    });
+});
+
+describe('mobile sheet action panel dismissal', () => {
+    const PANEL_SELECTOR = '[data-u-comp="mobile-sheet-action-panel"]';
+
+    function getLauncher(container: HTMLElement) {
+        return container.querySelector<HTMLButtonElement>('button[aria-label="Open sheet tools"]');
+    }
+
+    it('moves focus into the panel on open so Escape dismisses it immediately and restores the launcher', async () => {
+        const { container, root, univer } = await renderMobileSheetActionPanel();
+
+        try {
+            act(() => getLauncher(container)!.focus());
+            expect(document.activeElement).toBe(getLauncher(container));
+
+            clickButton(container, 'Open sheet tools');
+            const owner = document.activeElement as HTMLElement;
+            // No manual focus: opening alone must leave focus inside the panel.
+            expect(container.querySelector(PANEL_SELECTOR)?.contains(owner)).toBe(true);
+            expect(owner.getAttribute('role')).toBe('tab');
+
+            const event = new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true });
+            act(() => {
+                owner.dispatchEvent(event);
+            });
+
+            expect(event.defaultPrevented).toBe(true);
+            expect(container.querySelector(PANEL_SELECTOR)).toBeNull();
+            expect(getLauncher(container)).not.toBeNull();
+            expect(document.activeElement).toBe(getLauncher(container));
+        } finally {
+            disposeRenderedPanel(root, container, univer);
+        }
+    });
+
+    it('keeps focus in the panel when nested navigation removes the focused control', async () => {
+        const { container, root, univer } = await renderMobileSheetActionPanel(createNumberFormatRibbon());
+        const findButton = (name: string) => Array.from(container.querySelectorAll('button')).find((item) =>
+            item.getAttribute('aria-label') === name || item.textContent?.includes(name))!;
+        const pressEscape = (target: Element) => {
+            const event = new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true });
+            act(() => {
+                target.dispatchEvent(event);
+            });
+            return event;
+        };
+
+        try {
+            clickButton(container, 'Open sheet tools');
+            clickButton(container, 'Style');
+
+            // Style, then More formats: the focused control is replaced by the nested view.
+            const moreFormats = findButton('More formats');
+            act(() => moreFormats.focus());
+            expect(document.activeElement).toBe(moreFormats);
+            clickButton(container, 'More formats');
+            expect(moreFormats.isConnected).toBe(false);
+
+            const back = findButton('Back');
+            expect(document.activeElement).toBe(back);
+            expect(container.querySelector(PANEL_SELECTOR)?.contains(back)).toBe(true);
+
+            // Leaving the nested view removes Back, so focus returns to the selected tab.
+            clickButton(container, 'Back');
+            expect(back.isConnected).toBe(false);
+            const tab = document.activeElement as HTMLElement;
+            expect(tab.getAttribute('role')).toBe('tab');
+            expect(tab.textContent).toContain('Style');
+
+            // Escape still reaches the drawer from the restored focus and from the nested view.
+            act(() => findButton('More formats').focus());
+            clickButton(container, 'More formats');
+            const event = pressEscape(document.activeElement!);
+            expect(event.defaultPrevented).toBe(true);
+            expect(container.querySelector(PANEL_SELECTOR)).toBeNull();
+            expect(document.activeElement).toBe(getLauncher(container));
+        } finally {
+            disposeRenderedPanel(root, container, univer);
+        }
+    });
+
+    it('does not steal focus when a control in the panel still owns it', async () => {
+        const { container, root, univer } = await renderMobileSheetActionPanel(createNumberFormatRibbon());
+
+        try {
+            clickButton(container, 'Open sheet tools');
+            const insertTab = Array.from(container.querySelectorAll('button')).find((item) => item.textContent === 'Insert')!;
+            const closeButton = container.querySelector<HTMLButtonElement>('button[aria-label="Close sheet tools"]')!;
+            act(() => closeButton.focus());
+
+            clickButton(container, 'Style');
+
+            expect(insertTab.isConnected).toBe(true);
+            expect(document.activeElement).toBe(closeButton);
+        } finally {
+            disposeRenderedPanel(root, container, univer);
+        }
+    });
+
+    it('announces snap changes as Expand and Collapse and keeps a named Close action in both snaps', async () => {
+        const { container, root, univer } = await renderMobileSheetActionPanel();
+        const panel = () => container.querySelector<HTMLElement>(PANEL_SELECTOR);
+
+        try {
+            clickButton(container, 'Open sheet tools');
+            expect(panel()?.dataset.snap).toBe('compact');
+            expect(container.querySelector('button[aria-label="Collapse sheet tools"]')).toBeNull();
+            clickButton(container, 'Close sheet tools');
+            expect(panel()).toBeNull();
+            expect(document.activeElement).toBe(getLauncher(container));
+
+            clickButton(container, 'Open sheet tools');
+            clickButton(container, 'Expand sheet tools');
+            expect(panel()?.dataset.snap).toBe('expanded');
+            expect(container.querySelector('button[aria-label="Expand sheet tools"]')).toBeNull();
+            expect(container.querySelector('button[aria-label="Close sheet tools"]')).not.toBeNull();
+
+            // The handle only collapses; the separately named Close action dismisses.
+            clickButton(container, 'Collapse sheet tools');
+            expect(panel()?.dataset.snap).toBe('compact');
+            clickButton(container, 'Expand sheet tools');
+            clickButton(container, 'Close sheet tools');
+            expect(panel()).toBeNull();
+            expect(document.activeElement).toBe(getLauncher(container));
+        } finally {
+            disposeRenderedPanel(root, container, univer);
+        }
+    });
+
+    it('does not move focus to the launcher when another control already owns it', async () => {
+        const { container, root, univer } = await renderMobileSheetActionPanel();
+        const other = document.createElement('button');
+        document.body.appendChild(other);
+
+        try {
+            clickButton(container, 'Open sheet tools');
+            other.focus();
+            clickButton(container, 'Close sheet tools');
+
+            expect(container.querySelector(PANEL_SELECTOR)).toBeNull();
+            expect(document.activeElement).toBe(other);
+        } finally {
+            other.remove();
             disposeRenderedPanel(root, container, univer);
         }
     });

@@ -202,7 +202,8 @@ export class CalculateFormulaService extends Disposable implements ICalculateFor
     private _evaluateCycleFormula<T extends ICycleFormula>(
         tree: T,
         cache: FormulaCalculationCache,
-        members: ReadonlyMap<string, ReadonlyMap<string, ObjectMatrix<T>>>
+        members: ReadonlyMap<string, ReadonlyMap<string, ObjectMatrix<T>>>,
+        hasNumericSheet: boolean
     ): ICellData | undefined {
         const { unitId, subUnitId, row, column, rowCount, columnCount, formula, refOffsetX, refOffsetY } = tree;
         this._runtimeService.setCurrent(row, column, rowCount, columnCount, subUnitId, unitId);
@@ -219,10 +220,8 @@ export class CalculateFormulaService extends Disposable implements ICalculateFor
                 }
                 cache.probingInheritedOffset = inherited;
             }
-            // The scanner now records digit-leading sheet references in all branches.
-            // Probe the selected branch without enabling OFFSET array tracking.
-            cache.probingScalarBranches = cache.probingInheritedOffset ||
-                (formula.includes('!') && hasDigitLeadingSheetReference(node));
+            // Scalar branch selection does not require OFFSET array tracking.
+            cache.probingScalarBranches = cache.probingInheritedOffset || hasNumericSheet;
             const value = this._interpreter.execute({ node, refOffsetX, refOffsetY });
             let scalar = value as BaseValueObject;
             if (value.isReferenceObject() || scalar.isArray()) {
@@ -264,14 +263,7 @@ export class CalculateFormulaService extends Disposable implements ICalculateFor
     }
 
     private _canResolveConditionalCycle(group: ICycleFormula[]): boolean {
-        const canSelect = group.some((tree) => {
-            if (/\b(?:IF|IFERROR|INDEX|OFFSET)\s*\(/i.test(tree.formula)) {
-                return true;
-            }
-            return tree.formula.includes('!') && /\b(?:IFNA|IFS|SWITCH|CHOOSE)\s*\(/i.test(tree.formula) &&
-                hasDigitLeadingSheetReference(this._getCycleNode(tree));
-        });
-        if (!canSelect) {
+        if (!group.some(({ formula }) => /\b(?:IF|IFERROR|IFNA|IFS|SWITCH|CHOOSE|INDEX|OFFSET)\s*\(/i.test(formula))) {
             return false;
         }
 
@@ -341,6 +333,14 @@ export class CalculateFormulaService extends Disposable implements ICalculateFor
         const cache = this._runtimeService.getCalculationCache?.();
         if (cache == null) return;
 
+        // The numeric sheet reference and the selector can occur in different members of the cycle.
+        const hasNumericSheet = !probes && group.some((tree) =>
+            tree.formula.includes('!') && hasDigitLeadingSheetReference(this._getCycleNode(tree))
+        );
+        if (!hasNumericSheet && !group.some(({ formula }) => /\b(?:IF|IFERROR|INDEX|OFFSET)\s*\(/i.test(formula))) {
+            return;
+        }
+
         const members = new Map<string, Map<string, ObjectMatrix<T>>>();
         for (const tree of group) {
             let sheets = members.get(tree.unitId);
@@ -382,7 +382,7 @@ export class CalculateFormulaService extends Disposable implements ICalculateFor
                     cache.references.clear();
                     cache.invertedIndex.clear();
                     read.pending = undefined;
-                    const cell = this._evaluateCycleFormula(tree, cache, members);
+                    const cell = this._evaluateCycleFormula(tree, cache, members, hasNumericSheet);
 
                     // Retry once the first unfinished read has a value. Later reads
                     // may change when that value selects a different branch.

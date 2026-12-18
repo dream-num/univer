@@ -16,6 +16,7 @@
 
 import { describe, expect, it } from 'vitest';
 import type { IDocumentBody } from '../../../../types/interfaces';
+import { getDocumentReviewedText } from '../../revision-text';
 import { buildDocumentRevisionDecision } from '../document-revision';
 import { buildScopedMoveDecision } from '../scoped-move';
 import { TextX } from '../text-x';
@@ -57,16 +58,17 @@ describe.each(['source-first', 'destination-first'] as const)('reviewing a %s Wo
 });
 
 describe.each(['source-first', 'destination-first'] as const)('reviewing a %s native move', (order) => {
-    it.each(['accept', 'reject'] as const)('keeps a peer deletion available to %s after rejection and wire replay', (decision) => {
+    function movedParagraph(text = 'AC'): IDocumentBody {
         const sourceFirst = order === 'source-first';
-        const dataStream = sourceFirst ? 'D\rAC\r\n' : 'AC\rD\r\n';
-        const offset = sourceFirst ? 0 : 5;
-        const start = dataStream.indexOf('A');
-        const body: IDocumentBody = {
+        const dataStream = sourceFirst ? `D\r${text}\r\n` : `${text}\rD\r\n`;
+        const offset = sourceFirst ? 0 : dataStream.length - 1;
+        const start = dataStream.indexOf(text);
+        const end = start + text.length;
+        return {
             dataStream,
             paragraphs: [
                 { startIndex: dataStream.indexOf('\r'), paragraphId: 'first' },
-                { startIndex: 4, paragraphId: 'last' },
+                { startIndex: dataStream.length - 2, paragraphId: 'last' },
             ],
             revisions: {
                 from: { kind: 'delete', author: mover, moveId: 'm', order: 0, at: { offset, bias: 'left' }, fragment: { dataStream: 'ABC' } },
@@ -78,8 +80,8 @@ describe.each(['source-first', 'destination-first'] as const)('reviewing a %s na
                     at: { offset, bias: 'left' },
                     fragment: { dataStream: '\r', paragraphs: [{ startIndex: 0, paragraphId: 'abc' }] },
                 },
-                to: { kind: 'insert', author: mover, moveId: 'm', spans: [{ start, end: start + 2 }] },
-                end: { kind: 'insertParagraphMark', author: mover, moveId: 'm', spans: [{ start: start + 2, end: start + 3 }] },
+                to: { kind: 'insert', author: mover, moveId: 'm', spans: [{ start, end }] },
+                end: { kind: 'insertParagraphMark', author: mover, moveId: 'm', spans: [{ start: end, end: end + 1 }] },
                 hidden: {
                     kind: 'delete',
                     author: peer,
@@ -89,6 +91,112 @@ describe.each(['source-first', 'destination-first'] as const)('reviewing a %s na
                 },
             },
         };
+    }
+
+    function original(text: string): string {
+        return order === 'source-first' ? `${text}\rD\r\n` : `D\r${text}\r\n`;
+    }
+
+    it('excludes live suggestions in reading order even when their IDs sort backwards', () => {
+        const body = movedParagraph('ApqC');
+        const revisions = body.revisions!;
+        const start = body.dataStream.indexOf('A');
+        revisions.to = {
+            kind: 'insert',
+            author: mover,
+            moveId: 'm',
+            spans: [{ start, end: start + 1 }, { start: start + 3, end: start + 4 }],
+        };
+        revisions.z = { kind: 'insert', author: peer, spans: [{ start: start + 1, end: start + 2 }] };
+        revisions.a = { kind: 'insert', author: { name: 'Carol' }, spans: [{ start: start + 2, end: start + 3 }] };
+        expect(getDocumentReviewedText(body, 'original')).toBe(original('ABC'));
+    });
+
+    it('keeps direct edits when a separate deletion hides only a peer suggestion', () => {
+        const body = movedParagraph('AxBCy');
+        const revisions = body.revisions!;
+        const start = body.dataStream.indexOf('A');
+        revisions.to = {
+            kind: 'insert',
+            author: mover,
+            moveId: 'm',
+            spans: [{ start, end: start + 1 }, { start: start + 2, end: start + 4 }],
+        };
+        revisions.added = { kind: 'insert', author: { name: 'Carol' }, spans: [] };
+        revisions.hidden = {
+            kind: 'delete',
+            author: peer,
+            at: { offset: start + 3, bias: 'left' },
+            fragment: { dataStream: 'p' },
+            sourceSpans: [{ revisionId: 'added', start: 0, end: 1 }],
+        };
+        expect(getDocumentReviewedText(body, 'original')).toBe(original('AxBCy'));
+    });
+
+    it('keeps a peer suggestion pending when another deletion releases the start of the move', () => {
+        const body = movedParagraph('BC');
+        const revisions = body.revisions!;
+        const offset = body.dataStream.indexOf('B');
+        revisions.first = {
+            kind: 'delete',
+            author: peer,
+            order: 0,
+            at: { offset, bias: 'left' },
+            fragment: { dataStream: 'A' },
+            sourceSpans: [{ revisionId: 'to', start: 0, end: 1 }],
+        };
+        revisions.added = { kind: 'insert', author: { name: 'Carol' }, spans: [] };
+        const suggestion = { revisionId: 'added', start: 1, end: 2 };
+        revisions.hidden = {
+            kind: 'delete',
+            author: peer,
+            order: 1,
+            at: { offset, bias: 'left' },
+            fragment: { dataStream: 'xp' },
+            sourceSpans: [suggestion],
+        };
+        TextX.apply(body, buildDocumentRevisionDecision(body, 'first', 'accept'));
+        expect(body.revisions!.hidden).toMatchObject({
+            sourceSpans: [{ revisionId: 'to', start: 0, end: 1 }, suggestion],
+        });
+        expect(getDocumentReviewedText(body, 'original')).toBe(original('xBC'));
+        TextX.apply(body, buildScopedMoveDecision(body, ['from', 'mark', 'to', 'end'], 'reject')!);
+        TextX.apply(body, buildDocumentRevisionDecision(body, 'hidden', 'reject'));
+        expect(body.dataStream).toBe(original('xpBC'));
+        TextX.apply(body, buildDocumentRevisionDecision(body, 'added', 'reject'));
+        expect(body.dataStream).toBe(original('xBC'));
+        expect(body.revisions).toBeUndefined();
+    });
+
+    it.each(['accept', 'reject'] as const)('allows %s of peer text after restoring a mixed deletion', (decision) => {
+        const body = movedParagraph();
+        const revisions = body.revisions!;
+        const held = revisions.hidden;
+        if (held.kind !== 'delete') throw new Error('Expected a deletion');
+        // After moving ABC, x was typed directly and p suggested. A single deletion covers xpB.
+        revisions.added = { kind: 'insert', author: { name: 'Carol' }, spans: [] };
+        const suggestion = { revisionId: 'added', start: 1, end: 2 };
+        held.fragment = { dataStream: 'xpB' };
+        held.sourceSpans = [suggestion, { revisionId: 'to', start: 2, end: 3 }];
+        expect(getDocumentReviewedText(body, 'original')).toBe(original('AxBC'));
+        const actions = buildScopedMoveDecision(body, ['end', 'to', 'mark', 'from'], 'reject')!;
+        const undo = TextX.invert(TextX.makeInvertible(structuredClone(actions), body));
+        const decided = TextX.apply(structuredClone(body), JSON.parse(JSON.stringify(actions)));
+        expect(decided.revisions!.hidden).toMatchObject({
+            at: { offset: decided.dataStream.indexOf('C') },
+            sourceSpans: [suggestion],
+        });
+        expect(TextX.apply(structuredClone(decided), undo).revisions).toEqual(revisions);
+        TextX.apply(decided, buildDocumentRevisionDecision(decided, 'hidden', 'reject'));
+        expect(decided.dataStream).toBe(original('AxpBC'));
+        TextX.apply(decided, buildDocumentRevisionDecision(decided, 'added', decision));
+        expect(decided.dataStream).toBe(original(decision === 'accept' ? 'AxpBC' : 'AxBC'));
+        expect(decided.revisions).toBeUndefined();
+    });
+
+    it.each(['accept', 'reject'] as const)('can %s a peer deletion after rejection and wire replay', (decision) => {
+        const sourceFirst = order === 'source-first';
+        const body = movedParagraph();
         const actions = buildScopedMoveDecision(body, ['end', 'to', 'mark', 'from'], 'reject')!;
         const undo = TextX.invert(TextX.makeInvertible(structuredClone(actions), body));
         const decided = TextX.apply(structuredClone(body), JSON.parse(JSON.stringify(actions)));

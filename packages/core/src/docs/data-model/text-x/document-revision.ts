@@ -751,13 +751,13 @@ function retainEditedMoves(
     for (const id of Array.from(interior.keys()).sort()) {
         const part = interior.get(id)!;
         const sibling = revisions[id];
-        if (id !== deletionId && moves.has(part.revisionId) && sibling.kind === 'delete') {
+        if (part.sourceSpans && id !== deletionId && moves.has(part.revisionId) && sibling.kind === 'delete') {
             // Live text still anchors independent deletions elsewhere in the
             // run. Reassigning them would invalidate unrelated captured cards.
             if (!covered.has(part.revisionId) && sibling.at.offset !== deletion.at.offset) {
                 continue;
             }
-            updates.push({ revisionId: id, revision: { ...sibling, sourceSpans: [part] } });
+            updates.push({ revisionId: id, revision: { ...sibling, sourceSpans: part.sourceSpans } });
             retained.add(part.revisionId);
         }
     }

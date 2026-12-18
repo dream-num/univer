@@ -30,7 +30,6 @@ import {
     getDrawingTextSegmentId,
     getParagraphContentStartOffset,
     getParagraphContentStartOffsets,
-    getRevisionUpdates,
     JSON1,
     resolveSectionHeaderFooterReference,
     TextX,
@@ -238,9 +237,12 @@ export function getDocumentEditTargetObjectIdsFromActions(
     if (actions == null) {
         return [];
     }
+    const removedStories = new Set<string>();
+    const revisedStories = new Set<string>();
     const cursor = JSON1.type.readCursor(actions);
     cursor.traverse(null, (edit) => {
         const path = cursor.getPath();
+        collectRemovedStory(documentDataModel, path, edit, removedStories);
         if (path[0] === 'notes' && typeof path[1] === 'string') {
             getSectionPermissionObjectIds(documentDataModel, path[1], { startOffset: 0, endOffset: 0 })
                 .forEach((objectId) => result.add(objectId));
@@ -265,10 +267,30 @@ export function getDocumentEditTargetObjectIdsFromActions(
                 result.add(getDocumentSectionPermissionObjectId('', sectionId));
             }
         }
-        if (path[path.length - 1] === 'body' && edit.et === TextX.id) {
-            addTextActionTargets(documentDataModel, getTextActionSegmentId(path, segmentId), edit.e, result);
+        const text = getBodyTextActions(path, edit);
+        if (text) {
+            const segment = getTextActionSegmentId(path, segmentId);
+            // Withdrawing an insertion may have no decision entry in the review log.
+            if (text.some(hasRevisionUpdate)) revisedStories.add(segment);
+            addTextActionTargets(documentDataModel, segment, text, result);
         }
     });
+
+    // Undo may restore an already resolved record that is absent from the current snapshot.
+    for (const id of revisedStories) {
+        if (documentDataModel.getSnapshot().notes?.[id]) {
+            for (const target of getHostPermissionObjectIds(documentDataModel, id)) result.add(target);
+        }
+    }
+    // A decision or withdrawal can discard a story without a TextX edit inside it.
+    if (revisedStories.size) {
+        for (const id of removedStories) {
+            const body = documentDataModel.getSelfOrHeaderFooterModel(id)?.getBody();
+            if (!body) continue;
+            const range = { startOffset: 0, endOffset: body.dataStream.length };
+            for (const target of getDocumentEditTargetObjectIds(documentDataModel, id, range)) result.add(target);
+        }
+    }
 
     getDrawingIdsFromActions(actions).forEach((drawingId) => {
         const owner = getDocumentPermissionResolverIndex(documentDataModel).drawingSegmentIds.get(drawingId) ?? segmentId;
@@ -286,6 +308,31 @@ export function getDocumentEditTargetObjectIdsFromActions(
     return [...result];
 }
 
+function collectRemovedStory(
+    document: DocumentDataModel,
+    path: readonly unknown[],
+    edit: object,
+    removed: Set<string>
+): void {
+    if (!('r' in edit) || 'i' in edit) return;
+    const [root, id] = path;
+    if (path.length !== 2 || typeof id !== 'string') return;
+    if (root === 'notes') removed.add(id);
+    if (root === 'drawings') {
+        const segment = getDrawingTextSegmentId(id);
+        if (getDrawingTextId(document.getSnapshot(), segment) === id) removed.add(segment);
+    }
+}
+
+function getBodyTextActions(path: readonly unknown[], edit: { et?: unknown; e?: unknown }): TextXAction[] | undefined {
+    if (path[path.length - 1] !== 'body' || edit.et !== TextX.id) return;
+    return Array.isArray(edit.e) && edit.e.every(isTextXAction) ? edit.e : undefined;
+}
+
+function hasRevisionUpdate(action: TextXAction): boolean {
+    return action.t === TextXActionType.RETAIN && !!(action.revisionUpdates?.length || action.oldRevisionUpdates?.length);
+}
+
 function getTextActionSegmentId(path: readonly unknown[], fallback: string): string {
     const [root, id, field] = path;
     if (typeof id !== 'string') return fallback;
@@ -297,15 +344,9 @@ function getTextActionSegmentId(path: readonly unknown[], fallback: string): str
 function addTextActionTargets(
     documentDataModel: DocumentDataModel,
     scopedSegment: string,
-    actions: unknown,
+    actions: TextXAction[],
     result: Set<string>
 ): void {
-    if (!Array.isArray(actions) || !actions.every(isTextXAction)) return;
-    // Undo may restore an already resolved record that is absent from the current snapshot.
-    if (documentDataModel.getSnapshot().notes?.[scopedSegment] &&
-        (getRevisionUpdates(actions).length || getRevisionUpdates(actions, true).length)) {
-        for (const id of getHostPermissionObjectIds(documentDataModel, scopedSegment)) result.add(id);
-    }
     // A decision and its inverse can change only revision records, without touching text.
     const stableOffsets = actions.every((action) => action.t === TextXActionType.RETAIN);
     let offset = 0;

@@ -1315,6 +1315,125 @@ describe('FDocument review and resource lifecycle', () => {
         expect(review.getNavigationRange(bed.doc, 'child')).toEqual(live);
     });
 
+    it.each([
+        ['reject', 'block'],
+        ['accept', 'pending'],
+        ['withdraw', 'range'],
+        ['withdraw', 'shared'],
+    ] as const)('checks the text box and its %s operation before releasing a %s note reference', async (operation, source) => {
+        const author = { id: 'alice', name: 'Alice' };
+        const anchor = { blockId: 'group', startIndex: 0 };
+        const deleted = operation === 'accept';
+        const shared = source === 'shared';
+        const range = {
+            startIndex: 0,
+            endIndex: 0,
+            rangeId: 'ref',
+            rangeType: CustomRangeType.FOOTNOTE,
+            properties: { noteId: 'footnote-1' },
+        };
+        const block = { blockId: 'marker', noteType: 'footnote' as const, noteId: '1', startIndex: 0 };
+        const data = createDocumentData('box-note', {
+            dataStream: deleted ? 'A\r\n' : '\bA\r\n',
+            customBlocks: deleted ? [] : [anchor],
+            revisions: { host: deleted
+                ? { kind: 'delete', author, at: { offset: 0, bias: 'left' }, fragment: { dataStream: '\b', customBlocks: [anchor] } }
+                : { kind: 'insert', author, spans: [{ start: 0, end: 1 }] } },
+        });
+        if (shared) {
+            data.body!.dataStream = '\b\uFFFC\r\n';
+            data.body!.customRanges = [{ ...range, startIndex: 1, endIndex: 1 }];
+        }
+        const body: IDocumentBody = { dataStream: '\b\r\n', paragraphs: [{ startIndex: 1, paragraphId: 'box-p' }] };
+        if (source === 'pending') {
+            body.dataStream = 'X\r\n';
+            body.revisions = { marker: {
+                kind: 'delete',
+                author,
+                at: { offset: 0, bias: 'left' },
+                fragment: { dataStream: '\b', customBlocks: [block] },
+            } };
+        } else if (source === 'range') {
+            body.dataStream = '\uFFFC\r\n';
+            body.customRanges = [range];
+        } else {
+            body.customBlocks = [block];
+        }
+        data.drawings = {
+            group: { ...createDrawingData(data.id, 'group'), drawingType: DrawingTypeEnum.DRAWING_GROUP },
+            box: { ...createDrawingData(data.id, 'box'), groupId: 'group', textBox: { body } },
+        };
+        const noteId = 'footnote-1';
+        data.notes = { [noteId]: { noteId, type: 'footnote', body: {
+            dataStream: 'XYZ\r\n',
+            paragraphs: [{ startIndex: 3, paragraphId: 'note-p' }],
+            revisions: { child: { kind: 'insert', author: { name: 'Bob' }, spans: [{ start: 1, end: 2 }] } },
+        } } };
+        const bed = createTestBed(data);
+        univer = bed.univer;
+        const doc = bed.univerAPI.getActiveDocument()!;
+        const users = bed.get(UserManagerService);
+        users.setCurrentUser({ ...users.getCurrentUser(), userID: author.id, name: author.name });
+        await doc.getPermission().setPoint(UnitAction.ReviewChanges, true);
+        await doc.getPermission().setPoint(UnitAction.SuggestChanges, true);
+        if (operation === 'withdraw') {
+            doc.setWriteMode('suggest');
+        }
+        const remove = () => operation === 'withdraw'
+            ? doc.deleteRange({ startOffset: 0, endOffset: 1 })
+            : doc.getTrackedChangeById('host')![operation]();
+        const box = doc.getParagraph('box-p', 'textBox/box')!.getPermission();
+        await box.setEditable(false);
+        expect(remove()).toBe(false);
+        await box.setEditable(true);
+        const note = doc.getParagraph('note-p', noteId)!.getPermission();
+        await note.setEditable(false);
+        if (!shared) {
+            expect(remove()).toBe(false);
+            await note.setEditable(true);
+        }
+        expect(remove()).toBe(true);
+        const saved = doc.save();
+        expect(saved.drawings?.box).toBeUndefined();
+        if (shared) {
+            expect(saved.notes?.[noteId].body.revisions?.child).toBeDefined();
+            expect(saved.review?.decisions?.child).toBeUndefined();
+        } else {
+            expect(saved.notes?.[noteId]).toBeUndefined();
+            expect(saved.review?.decisions?.child).toMatchObject({ segmentId: noteId, result: 'invalidated' });
+        }
+        expect(doc.undo()).toBe(true);
+        expect(doc.getTrackedChangeById('child')).toBeDefined();
+        expect(doc.redo()).toBe(true);
+        expect(doc.save().notes).toEqual(saved.notes);
+    });
+
+    it('refreshes a text box decision when another author edits the note inside it', async () => {
+        const data = createDocumentData('box-note-refresh', {
+            dataStream: '\b\r\n',
+            customBlocks: [{ blockId: 'box', startIndex: 0 }],
+            revisions: { host: { kind: 'insert', author: { name: 'A' }, spans: [{ start: 0, end: 1 }] } },
+        });
+        data.drawings = { box: {
+            ...createDrawingData(data.id, 'box'),
+            textBox: { body: {
+                dataStream: '\b\r\n',
+                customBlocks: [{ blockId: 'mark', noteType: 'endnote', noteId: 'n', startIndex: 0 }],
+            } },
+        } };
+        data.notes = { n: { type: 'endnote', noteId: 'n', body: { dataStream: 'Note\r\n' } } };
+        const bed = createTestBed(data);
+        univer = bed.univer;
+        const doc = bed.univerAPI.getActiveDocument()!;
+        await doc.getPermission().setPoint(UnitAction.ReviewChanges, true);
+        const old = doc.getTrackedChangeById('host')!;
+        expect(doc.insertText(1, '!', 'n', 'direct')).toBe(true);
+        expect(() => old.reject()).toThrow('Refresh');
+        expect(doc.save().notes?.n.body.dataStream).toBe('N!ote\r\n');
+        expect(doc.getTrackedChangeById('host')!.reject()).toBe(true);
+        expect(doc.save().notes?.n).toBeUndefined();
+    });
+
     it.each(['reject', 'withdraw'])('archives the released text box discussion on %s', async (action) => {
         const author = { id: 'alice', name: 'A' };
         const data = createDocumentData('reviewed-shape', {

@@ -270,15 +270,28 @@ export class Interpreter extends Disposable {
         // During the cycle probe an eager SUM in a discarded branch would
         // report a read that does not contribute to the selected value.
         const children = node.getChildren();
-        if (children.length < 2) return false;
+        if (children.length < 2) {
+            return false;
+        }
         this._execute(children[0], dateSystem, refOffsetX, refOffsetY);
         const index = this._toLazyIfErrorValue(children[0].getValue());
-        if (index == null || index.isArray()) return false;
-        const number = index.convertToNumberObjectValue();
-        if (number.isError()) return false;
+        if (index == null || index.isArray()) {
+            return false;
+        }
+
+        // An invalid scalar selects no branch. Falling back to eager evaluation
+        // would make an unused argument look circular before IFERROR can run.
+        const number = index.isError() ? index : index.convertToNumberObjectValue();
+        if (number.isError()) {
+            node.setValue(number);
+            return true;
+        }
         const position = Math.trunc(Number(number.getValue()));
         const selected = children[position];
-        if (position < 1 || !selected) return false;
+        if (position < 1 || !selected) {
+            node.setValue(ErrorValueObject.create(ErrorType.VALUE));
+            return true;
+        }
         this._execute(selected, dateSystem, refOffsetX, refOffsetY);
         node.setValue(selected.getValue() ?? ErrorValueObject.create(ErrorType.VALUE));
         return true;

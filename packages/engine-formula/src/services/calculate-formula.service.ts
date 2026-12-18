@@ -129,13 +129,31 @@ interface ICycleFormula {
     hasDynamicDeps?: boolean;
 }
 
-function isCoordinateArray(node: BaseAstNode): boolean {
+function canProbeCoordinateArray(node: BaseAstNode): boolean {
+    // Every inherited OFFSET must supply coordinates to ROW or COLUMN.
+    // Wrapping those coordinates in a calculation does not read the span.
+    // Keep other ranges and address-producing functions on the normal path.
     if (node instanceof FunctionNode) {
-        return node.usesExecutor(Row) || node.usesExecutor(Column);
+        if (node.usesExecutor(Row) || node.usesExecutor(Column)) {
+            return true;
+        }
+        if (node.isAddress()) {
+            return false;
+        }
+        return node.getChildren().every(canProbeCoordinateArray);
     }
-    // Scalar arithmetic on coordinates preserves the same spill and reads.
-    return (node.nodeType === NodeType.ROOT || node.nodeType === NodeType.OPERATOR || node.nodeType === NodeType.PREFIX) &&
-        node.getChildren().every((child) => child.nodeType === NodeType.VALUE || isCoordinateArray(child));
+
+    switch (node.nodeType) {
+        case NodeType.VALUE:
+        case NodeType.REFERENCE:
+            return true;
+        case NodeType.ROOT:
+        case NodeType.OPERATOR:
+        case NodeType.PREFIX:
+            return node.getChildren().every(canProbeCoordinateArray);
+        default:
+            return false;
+    }
 }
 
 function hasInheritedOffsetRange(node: BaseAstNode): boolean {
@@ -225,7 +243,9 @@ export class CalculateFormulaService extends Disposable implements ICalculateFor
                 if (startRow !== endRow || startColumn !== endColumn) {
                     // ROW/COLUMN produce coordinates without reading cell values.
                     // Probe the anchor only. Normal evaluation still spills the array.
-                    if (!cache?.probingInheritedOffset || !isCoordinateArray(node)) return;
+                    if (!cache?.probingInheritedOffset || value.isReferenceObject() || !canProbeCoordinateArray(node)) {
+                        return;
+                    }
                 }
                 scalar = range.getFirstCell();
             }
@@ -260,7 +280,7 @@ export class CalculateFormulaService extends Disposable implements ICalculateFor
                     return false;
                 }
                 const node = this._getCycleNode(tree);
-                if (!isCoordinateArray(node) || !hasInheritedOffsetRange(node)) {
+                if (!canProbeCoordinateArray(node) || !hasInheritedOffsetRange(node)) {
                     return false;
                 }
             }

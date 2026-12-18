@@ -47,7 +47,12 @@ import { IFunctionService } from '../../services/function.service';
 import { IFormulaRuntimeService } from '../../services/runtime.service';
 import { ISuperTableService } from '../../services/super-table.service';
 import { IFormulaUnitReferenceResolver } from '../../services/unit-reference-resolver.service';
-import { getCycleExpansionCache, getFixedArrayResultRange, isExplicitDynamicArrayFormula, withCycleArrayExpansion } from '../utils/array-object';
+import {
+    getCycleExpansionCache,
+    getFixedArrayResultRange,
+    isExplicitDynamicArrayFormula,
+    withCycleArrayExpansion,
+} from '../utils/array-object';
 import { prefixHandler } from '../utils/prefix-handler';
 import { ArrayValueObject, transformToValueObject, ValueObjectFactory } from '../value-object/array-value-object';
 import { ErrorValueObject } from '../value-object/base-value-object';

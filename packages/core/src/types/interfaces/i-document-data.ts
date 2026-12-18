@@ -258,6 +258,8 @@ export interface IDocumentDeleteRevision extends IDocumentRevisionBase {
     commentReferenceId?: string;
     /** Ownership within the deleted fragment, relative to fragment.dataStream. */
     sourceSpans?: Array<IDocumentRevisionSpan & { revisionId: string }>;
+    /** Text before a moved run held by this deletion, relative to the fragment. Its author remains independent. */
+    movePrefixes?: Array<IDocumentRevisionSpan & { revisionId: string }>;
     /** Formatting proposals on text held in this deletion, relative to the fragment. */
     sourceFormats?: Array<IDocumentRevisionSpan & { revisionId: string }>;
 }

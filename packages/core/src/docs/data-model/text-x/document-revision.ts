@@ -83,17 +83,27 @@ function joinSpans(spans: IDocumentRevisionSpan[]): IDocumentRevisionSpan[] {
     return merged;
 }
 
-function ownershipInRange(body: IDocumentBody, start: number, end: number): ISourceSpan[] {
+function ownershipInRange(body: IDocumentBody, start: number, end: number, heldStarts?: ReadonlyMap<string, number>) {
     const result: ISourceSpan[] = [];
+    const prefixes: ISourceSpan[] = [];
     for (const [revisionId, revision] of Object.entries(body.revisions ?? {})) {
         if (!('spans' in revision) || revision.kind === 'format' || revision.tableRow || revision.tableCell) continue;
+        // The move and a peer may cover the same letters. Keep range membership
+        // separate from authorship when the deletion collapses the move start.
+        if (revision.kind === 'insert' && revision.moveStart !== undefined) {
+            const from = Math.max(start, revision.moveStart);
+            const first = Math.min(revision.spans[0]?.start ?? Infinity, heldStarts?.get(revisionId) ?? Infinity);
+            if (Number.isFinite(first) && from < Math.min(end, first)) {
+                prefixes.push({ revisionId, start: from - start, end: Math.min(end, first) - start });
+            }
+        }
         for (const span of revision.spans) {
             const from = Math.max(start, span.start);
             const to = Math.min(end, span.end);
             if (from < to) result.push({ revisionId, start: from - start, end: to - start });
         }
     }
-    return result.sort((a, b) => a.start - b.start);
+    return { spans: result.sort((a, b) => a.start - b.start), prefixes };
 }
 
 /**
@@ -157,8 +167,19 @@ export function deletesDocumentRevisionText(body: IDocumentBody, actions: TextXA
 
 /** Imported orders are run ordinals. Reserve space for the live text between anchors before they coalesce. */
 function getDeletionAnchorOrders(body: IDocumentBody) {
-    const anchors = Object.entries(body.revisions ?? {}).flatMap(([id, revision]) =>
-        'at' in revision ? [{ id, at: revision.at.offset, length: revision.fragment.dataStream.length, order: revision.order ?? revision.source?.order ?? 0 }] : []);
+    const heldStarts = new Map<string, number>();
+    const anchors = Object.entries(body.revisions ?? {}).flatMap(([id, revision]) => {
+        if (!('at' in revision)) return [];
+        const at = revision.at.offset;
+        // A prior pending deletion can hold the first or even all of the moved letters.
+        for (const { revisionId } of revision.sourceSpans ?? []) {
+            const owner = body.revisions?.[revisionId];
+            if (owner?.kind === 'insert' && owner.moveStart !== undefined) {
+                heldStarts.set(revisionId, Math.min(at, heldStarts.get(revisionId) ?? Infinity));
+            }
+        }
+        return [{ id, at, length: revision.fragment.dataStream.length, order: revision.order ?? revision.source?.order ?? 0 }];
+    });
     anchors.sort((a, b) => a.at - b.at || a.order - b.order || (a.id < b.id ? -1 : 1));
     let shift = 0;
     const entries = anchors.map(({ id, at, length, order }) => {
@@ -166,7 +187,7 @@ function getDeletionAnchorOrders(body: IDocumentBody) {
         shift = next + Math.max(1, length) - at;
         return { id, at, order, next, shift };
     });
-    return { entries, offsets: anchors.map(({ at }) => at) };
+    return { entries, heldStarts, offsets: anchors.map(({ at }) => at) };
 }
 
 function getDeletionSlices(body: IDocumentBody, anchors: ReturnType<typeof getDeletionAnchorOrders> | undefined, start: number, end: number, reordered: Map<string, number>) {
@@ -201,13 +222,29 @@ function excludeEnclosingRanges(fragment: IDocumentBody, body: IDocumentBody, st
     }
 }
 
-function buildDeletion(body: IDocumentBody, start: number, end: number, offset: number, order: number, author: IDocumentRevisionAuthor, date: string): { revision: IDocumentDeleteRevision; captured: NonNullable<IDocumentRevisionUpdate['captured']> } | undefined {
+function remapSources(parts: ISourceSpan[], actions: TextXAction[], author: IDocumentRevisionAuthor): ISourceSpan[] {
+    const map = revisionPositionMap(actions);
+    return parts.flatMap((part) => {
+        const moved = map({ kind: 'insert', author, spans: [part] });
+        return 'spans' in moved ? moved.spans.map((span) => ({ ...span, revisionId: part.revisionId })) : [];
+    });
+}
+
+function buildDeletion(
+    body: IDocumentBody,
+    { start, end, order }: { start: number; end: number; order: number },
+    offset: number,
+    author: IDocumentRevisionAuthor,
+    date: string,
+    heldStarts?: ReadonlyMap<string, number>
+): { revision: IDocumentDeleteRevision; captured: NonNullable<IDocumentRevisionUpdate['captured']> } | undefined {
     const fragment = getBodySliceForTextXAction(body, start, end, false);
     excludeEnclosingRanges(fragment, body, start, end);
     const owned: ISourceSpan[] = [];
     const sourceSpans: ISourceSpan[] = [];
     let removed = 0;
-    for (const span of ownershipInRange(body, start, end)) {
+    const { spans, prefixes } = ownershipInRange(body, start, end, heldStarts);
+    for (const span of spans) {
         const source = body.revisions![span.revisionId];
         if (author.id && source.author.id === author.id) {
             owned.push(span);
@@ -230,6 +267,10 @@ function buildDeletion(body: IDocumentBody, start: number, end: number, offset: 
         fragment,
     };
     if (sourceSpans.length) deletion.sourceSpans = sourceSpans;
+    if (prefixes.length) {
+        const held = owned.length ? remapSources(prefixes, removeIntervals(owned), author) : prefixes;
+        if (held.length) deletion.movePrefixes = held;
+    }
     const captured = [];
     let previous = 0;
     let fragmentStart = 0;
@@ -511,7 +552,7 @@ export function trackDocumentTextActions(
                 }
             } else {
                 for (const slice of getDeletionSlices(body, anchors, source + offset, source + offset + part.length, reordered)) {
-                    const deletion = buildDeletion(body, slice.start, slice.end, result - precedingInsert, slice.order, author, date);
+                    const deletion = buildDeletion(body, slice, result - precedingInsert, author, date, anchors?.heldStarts);
                     if (!deletion) continue;
                     captureDeletedFieldCache(body, action, slice, deletion.revision);
                     add(deletion.revision, deletion.captured);
@@ -555,17 +596,17 @@ function decideSource(deletion: IDocumentDeleteRevision, revisionId: string, rej
     const pieces = deletion.sourceSpans!;
     const remaining = pieces.filter((span) => span.revisionId !== revisionId);
     const fragment = reject ? Tools.deepClone(deletion.fragment) : deletion.fragment;
-    let sourceFormats = deletion.sourceFormats;
+    const result = { ...deletion, fragment };
     if (reject) {
         const cuts = pieces.filter((span) => span.revisionId === revisionId);
         const removal = removeIntervals(cuts);
         TextX.apply(fragment, removal);
-        if (sourceFormats?.length) {
-            const map = revisionPositionMap(removal);
-            sourceFormats = sourceFormats.flatMap((part) => {
-                const moved = map({ kind: 'insert', author: deletion.author, spans: [part] });
-                return 'spans' in moved ? moved.spans.map((span) => ({ ...span, revisionId: part.revisionId })) : [];
-            });
+        for (const key of ['sourceFormats', 'movePrefixes'] as const) {
+            const pieces = deletion[key];
+            if (!pieces?.length) continue;
+            const mapped = remapSources(pieces, removal, deletion.author);
+            if (mapped.length) result[key] = mapped;
+            else delete result[key];
         }
         if (!fragment.dataStream.length) return null;
         let removed = 0;
@@ -579,9 +620,6 @@ function decideSource(deletion: IDocumentDeleteRevision, revisionId: string, rej
             remaining[i] = { ...span, start: span.start - removed, end: span.end - removed };
         }
     }
-    const result = { ...deletion, fragment };
-    if (sourceFormats?.length) result.sourceFormats = sourceFormats;
-    else delete result.sourceFormats;
     if (remaining.length) result.sourceSpans = remaining;
     else delete result.sourceSpans;
     return result;
@@ -617,6 +655,10 @@ function restoreRejectedDeletion(
         const moved = move(origin);
         if ('spans' in moved) {
             const revision = { ...moved, spans: joinSpans([...moved.spans, ...spans]) };
+            // Restoring a held move before its peer must not push the start past its own first letter.
+            if (revision.kind === 'insert' && revision.moveStart !== undefined) {
+                revision.moveStart = Math.min(revision.moveStart, revision.spans[0].start);
+            }
             if (trailingParagraphId && revision.kind === 'insert') revision.trailingParagraphId = trailingParagraphId;
             updates.push({ revisionId: id, revision });
         }
@@ -632,6 +674,18 @@ function restoreRejectedDeletion(
         const at = { ...peer.at, offset: offset + (after ? revision.fragment.dataStream.length : 0) };
         const projected = move(peer);
         if ('at' in projected) updates.push({ revisionId: id, revision: { ...projected, at } });
+    }
+    // The live anchor alone cannot distinguish a peer inside the move from
+    // a peer before it once both have been deleted at the same caret.
+    for (const part of revision.movePrefixes ?? []) {
+        const owner = body.revisions![part.revisionId];
+        if (owner?.kind !== 'insert' || owner.moveStart !== offset) continue;
+        const existing = updates.find((u) => u.revisionId === part.revisionId);
+        const projected = existing?.revision ?? move(owner);
+        if (projected.kind !== 'insert' || projected.moveStart === undefined) continue;
+        const next = { ...projected, moveStart: Math.min(projected.moveStart, offset + part.start) };
+        if (existing) existing.revision = next;
+        else updates.push({ revisionId: part.revisionId, revision: next });
     }
     // A rejected child deletion at a named range boundary restores text inside that range.
     for (const [id, owner] of Object.entries(body.revisions!)) {
@@ -691,10 +745,16 @@ function decideSpannedRevision(
                 continue;
             }
         }
-        if ('at' in dependent && dependent.sourceSpans?.some((span) => span.revisionId === revisionId)) {
-            const next = decideSource(dependent, revisionId, reject);
-            updates.push({ revisionId: id, revision: next && move(next) });
+        if (!('at' in dependent)) continue;
+        const ownsText = dependent.sourceSpans?.some((span) => span.revisionId === revisionId);
+        const holdsPrefix = dependent.movePrefixes?.some((span) => span.revisionId === revisionId);
+        if (!ownsText && !holdsPrefix) continue;
+        const next = ownsText ? decideSource(dependent, revisionId, reject) : { ...dependent };
+        if (next && holdsPrefix) {
+            next.movePrefixes = next.movePrefixes?.filter((part) => part.revisionId !== revisionId);
+            if (!next.movePrefixes?.length) delete next.movePrefixes;
         }
+        updates.push({ revisionId: id, revision: next && move(next) });
     }
     return actions;
 }

@@ -854,6 +854,100 @@ describe('paired moves', () => {
         expect(doc.getBody().paragraphs?.map(({ startIndex }) => startIndex)).toEqual([2, 4]);
     });
 
+    it.each([true, false])('restores each side of a deletion across a move start (move first %s)', async (moveFirst) => {
+        const { source, original, endpoints, suggestDeletion } = movedParagraph();
+        await original.getPermission().setPoint(UnitAction.ReviewChanges, true);
+        function insert(offset: number, text: string) {
+            const change = buildSuggestedDocumentEdit(source.doc, '', JSONX.getInstance().editOp([
+                { t: TextXActionType.RETAIN, len: offset },
+                { t: TextXActionType.INSERT, len: text.length, body: { dataStream: text } },
+            ], ['body']), { id: text, name: text });
+            source.doc.apply(change.actions);
+            return change.submission.revisionIds[0];
+        }
+        const inside = insert(3, '中');
+        const outside = insert(2, '文😀');
+        expect(original.getTrackedChangeById(suggestDeletion(5, 1))!.accept()).toBe(true);
+        const deletion = suggestDeletion(3, 3);
+        const bed = createTestBed(JSON.parse(JSON.stringify(original.save())));
+        onTestFinished(() => bed.univer.dispose());
+        const doc = bed.univerAPI.getActiveDocument()!;
+        await doc.getPermission().setPoint(UnitAction.ReviewChanges, true);
+        if (moveFirst) {
+            expect(doc.getTrackedChangeById(endpoints[0])!.reject()).toBe(true);
+            const parts = doc.getAllTrackedChanges().filter((change) => {
+                const item = doc.getBody().revisions![change.revisionId];
+                return item.kind === 'delete';
+            });
+            for (const part of parts) {
+                expect(doc.getTrackedChangeById(part.revisionId)!.reject()).toBe(true);
+            }
+        } else {
+            expect(doc.getTrackedChangeById(deletion)!.reject()).toBe(true);
+            expect(doc.getTrackedChangeById(endpoints[0])!.reject()).toBe(true);
+        }
+        expect(doc.getBody().dataStream).toBe('中BC\rZ\r文😀\r\n');
+        expect(doc.getReviewedText('original')).toBe('BC\rZ\r\n');
+        expect(doc.getTrackedChangeById(outside)!.reject()).toBe(true);
+        expect(doc.getTrackedChangeById(inside)!.accept()).toBe(true);
+        expect(doc.getBody().dataStream).toBe('中BC\rZ\r\n');
+        expect(doc.undo()).toBe(true);
+        expect(doc.redo()).toBe(true);
+        expect(doc.getAllTrackedChanges()).toHaveLength(0);
+    });
+
+    it.each([true, false])('keeps one moved run when a deletion hides all remaining letters (move first %s)', async (moveFirst) => {
+        const { original, endpoints, suggestDeletion } = movedParagraph();
+        await original.getPermission().setPoint(UnitAction.SuggestChanges, true);
+        await original.getPermission().setPoint(UnitAction.ReviewChanges, true);
+        expect(original.insertText(3, 'p', '', 'suggest')).toBe(true);
+        expect(original.getTrackedChangeById(suggestDeletion(2, 1))!.accept()).toBe(true);
+        const deletion = suggestDeletion(3, 2);
+        const bed = createTestBed(JSON.parse(JSON.stringify(original.save())));
+        onTestFinished(() => bed.univer.dispose());
+        const doc = bed.univerAPI.getActiveDocument()!;
+        await doc.getPermission().setPoint(UnitAction.ReviewChanges, true);
+        expect(doc.getReviewedText('original')).toBe('BC\rZ\r\n');
+        const order = moveFirst ? [endpoints[0], deletion] : [deletion, endpoints[0]];
+        for (const id of order) {
+            expect(doc.getTrackedChangeById(id)!.reject()).toBe(true);
+        }
+        expect(doc.getBody().dataStream).toBe('pBC\rZ\r\n');
+        expect(doc.undo()).toBe(true);
+        expect(doc.redo()).toBe(true);
+        expect(doc.getBody().dataStream).toBe('pBC\rZ\r\n');
+        expect(doc.getAllTrackedChanges()[0].reject()).toBe(true);
+        expect(doc.getBody().dataStream).toBe('BC\rZ\r\n');
+    });
+
+    it.each([
+        ['move', 'letters', 'peer'],
+        ['peer', 'letters', 'move'],
+        ['letters', 'peer', 'move'],
+    ] as const)('restores separate deletions in a move in order %s, %s, %s', async (...order) => {
+        const { original, endpoints, suggestDeletion } = movedParagraph();
+        await original.getPermission().setPoint(UnitAction.SuggestChanges, true);
+        await original.getPermission().setPoint(UnitAction.ReviewChanges, true);
+        expect(original.insertText(3, 'p', '', 'suggest')).toBe(true);
+        expect(original.getTrackedChangeById(suggestDeletion(2, 1))!.accept()).toBe(true);
+        const letters = suggestDeletion(3, 2);
+        const peer = suggestDeletion(2, 1);
+        const ids = { move: endpoints[0], letters, peer };
+        const saved = original.save();
+        Object.values(saved.body!.revisions!).forEach((item, index) => {
+            item.source = { part: 'word/document.xml', id: String(index), order: index };
+        });
+        const bed = createTestBed(saved);
+        onTestFinished(() => bed.univer.dispose());
+        const doc = bed.univerAPI.getActiveDocument()!;
+        await doc.getPermission().setPoint(UnitAction.ReviewChanges, true);
+        for (const key of order) {
+            expect(doc.getTrackedChangeById(ids[key])!.reject()).toBe(true);
+        }
+        expect(doc.getBody().dataStream).toBe('pBC\rZ\r\n');
+        expect(doc.getReviewedText('original')).toBe('BC\rZ\r\n');
+    });
+
     it.each(['accept', 'reject'] as const)('keeps a restored peer suggestion before the terminal CRLF on %s', async (decision) => {
         const { original, endpoints, suggestDeletion } = movedParagraph();
         await original.getPermission().setPoint(UnitAction.SuggestChanges, true);

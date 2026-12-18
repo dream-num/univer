@@ -968,6 +968,112 @@ describe('CalculateFormulaService', () => {
     });
 });
 
+describe.each([true, false])('cross-sheet cycle detection with forceCalculate=%s', (forceCalculate) => {
+    it.each([
+        '=@2025!B:B+A1',
+        '=@2025!B1:B3+A1',
+        '=IF(ISNUMBER(A1),A1,2025!B3)',
+        '=IF(IFERROR(ISNUMBER(A1),FALSE),A1,2025!B3)',
+        '=IFNA(IF(ISNUMBER(A1),A1,NA()),2025!B3)',
+        '=IFS(ISNUMBER(A1),A1,TRUE,2025!B3)',
+        '=SWITCH(ISNUMBER(A1),TRUE,A1,2025!B3)',
+        '=CHOOSE(ISNUMBER(A1)+1,2025!B3,A1)',
+        '=IF(ISNUMBER(A1),A1,2025Q1!B3)',
+    ])('checks only the selected input of %s and recovers after feedback', async (f) => {
+        const book = getWorkbookData();
+        const name = f.includes('2025Q1!') ? '2025Q1' : '2025';
+        const intersection = f.startsWith('=@');
+        const initial = intersection ? 3 : 1;
+        const total = { f, v: initial };
+        const dependent = { f: '=C2*2', v: initial * 2 };
+        const feedback = { f: '=Sheet1!C2*2', v: initial * 2 };
+        const main = { 1: { 2: total, 3: dependent } };
+        const source = { 2: { 1: feedback } };
+        book.sheets.sheet1.cellData = { 0: { 0: { v: 1 } }, ...main };
+        book.sheetOrder.push('source');
+        book.sheets.source = {
+            id: 'source',
+            name,
+            rowCount: 20,
+            columnCount: 10,
+            cellData: { 0: { 1: { v: 1 } }, 1: { 1: { v: 2 } }, ...source },
+        };
+        const { univer, get, unitId, sheetId, sheetData } = createIndexedFormulaTestBed(book);
+        const injector = univer.__getInjector();
+        get(IFunctionService).registerExecutors(
+            injector.createInstance(If, 'IF'),
+            injector.createInstance(Isnumber, 'ISNUMBER'),
+            injector.createInstance(Iferror, 'IFERROR'),
+            injector.createInstance(Ifna, 'IFNA'),
+            injector.createInstance(Na, 'NA'),
+            injector.createInstance(Ifs, 'IFS'),
+            injector.createInstance(Switch, 'SWITCH'),
+            injector.createInstance(Choose, 'CHOOSE')
+        );
+        const formulas = { [sheetId]: main, source };
+        const config: IFormulaDatasetConfig = {
+            formulaData: { [unitId]: formulas },
+            allUnitData: { [unitId]: sheetData },
+            unitSheetNameMap: { [unitId]: { Sheet1: sheetId, [name]: 'source' } },
+            unitStylesData: {},
+            arrayFormulaCellData: {},
+            arrayFormulaRange: {},
+            forceCalculate: false,
+            dirtyRanges: [],
+            dirtyNameMap: {},
+            dirtyDefinedNameMap: {},
+            dirtyUnitFeatureMap: {},
+            dirtyUnitOtherFormulaMap: {},
+        };
+        const calculator = get(ICalculateFormulaService);
+        let result: IAllRuntimeData;
+        const subscription = calculator.executionCompleteListener$.subscribe((data) => {
+            result = data;
+        });
+        try {
+            const check = (expected: number) => {
+                expect(result.circularReferences).toEqual([]);
+                const values = result.unitData[unitId];
+                expect(values?.[sheetId]?.getValue(1, 2)?.v).toBe(expected);
+                expect(values?.[sheetId]?.getValue(1, 3)?.v).toBe(expected * 2);
+                expect(values?.source?.getValue(2, 1)?.v).toBe(expected * 2);
+            };
+            const edit = async (id: string, index: number, cell: ICellData) => {
+                sheetData[id].cellData.setValue(index, index, cell);
+                const range = { startRow: index, endRow: index, startColumn: index, endColumn: index };
+                await calculator.execute({ ...config, dirtyRanges: [{ unitId, sheetId: id, range }] });
+                return result;
+            };
+            await calculator.execute({ ...config, forceCalculate });
+            if (forceCalculate) {
+                check(initial);
+            }
+            await edit(sheetId, 0, { v: 5 });
+            check(intersection ? 7 : 5);
+            if (intersection) {
+                await edit('source', 1, { v: 9 });
+                check(14);
+                // Match SetDependencyController when replacing the selected cell's formula.
+                const manager = get(IDependencyManagerService);
+                manager.removeFormulaDependency(unitId, 'source', 1, 1);
+                config.formulaData[unitId] = { ...formulas, source: { ...source, 1: { 1: feedback } } };
+                expect((await edit('source', 1, feedback)).circularReferences).toHaveLength(2);
+                manager.removeFormulaDependency(unitId, 'source', 1, 1);
+                config.formulaData[unitId] = formulas;
+                await edit('source', 1, { v: 11 });
+                check(16);
+            } else {
+                expect((await edit(sheetId, 0, { v: 'off', t: CellValueType.STRING })).circularReferences).toHaveLength(2);
+                await edit(sheetId, 0, { v: 7 });
+                check(7);
+            }
+        } finally {
+            subscription.unsubscribe();
+            univer.dispose();
+        }
+    });
+});
+
 function createOffsetCycleTestBed(f: string, dependentFormula = '=C4*2') {
     const { univer, get, unitId, sheetId, sheetData } = createIndexedFormulaTestBed();
     const calculator = get(ICalculateFormulaService);

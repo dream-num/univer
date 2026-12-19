@@ -399,12 +399,21 @@ it.each(['', 'header', 'footer', 'note'])('requires the original paragraph ident
         const { actions, submission } = buildSuggestedDocumentEdit(bed.doc, segmentId, raw, writer);
         const wire = JSON.stringify(actions);
         expect(wire).toContain('"splitParagraphId":"para_original"');
-        for (const splitId of [undefined, 'another-paragraph']) {
-            const changed = JSON.parse(JSON.stringify(actions, (key, value) => key === 'splitParagraphId' ? splitId : value));
-            const submit = () => validateDocumentReviewSubmission(bed.doc, segmentId, JSON.parse(JSON.stringify(changed)), submission, writer.id);
-            expect(submit).toThrow('no longer matches');
-            JSONX.invertWithDoc(changed, bed.doc.getSnapshot());
-            expect(submit).toThrow('no longer matches');
+        expect(wire).toContain('"createdParagraphId":"para_added"');
+        for (const field of ['splitParagraphId', 'createdParagraphId']) {
+            for (const splitId of [undefined, 'another-paragraph']) {
+                const changed = JSON.parse(JSON.stringify(actions, (key, value) => key === field ? splitId : value));
+                const submit = () => validateDocumentReviewSubmission(
+                    bed.doc,
+                    segmentId,
+                    JSON.parse(JSON.stringify(changed)),
+                    submission,
+                    writer.id
+                );
+                expect(submit).toThrow('no longer matches');
+                JSONX.invertWithDoc(changed, bed.doc.getSnapshot());
+                expect(submit).toThrow('no longer matches');
+            }
         }
         expect(content().paragraphs).toEqual([{ startIndex: 6, paragraphId: 'para_original' }]);
         const valid = JSON.parse(wire);
@@ -418,6 +427,96 @@ it.each(['', 'header', 'footer', 'note'])('requires the original paragraph ident
     } finally {
         bed.univer.dispose();
     }
+});
+
+function insertBreak(at: number, paragraphId: string): TextXAction[] {
+    const paragraphs = [{ startIndex: 0, paragraphId }];
+    return [
+        { t: TextXActionType.RETAIN, len: at },
+        { t: TextXActionType.INSERT, len: 1, body: { dataStream: '\r', paragraphs } },
+    ];
+}
+
+it.each(['', 'header', 'footer', 'note'])('checks split withdrawal identity in "%s"', (segmentId) => {
+    const { bed, content, suggest } = fixture(segmentId, 'para_original');
+    onTestFinished(() => bed.univer.dispose());
+    suggest(insertBreak(2, 'para_added'));
+    const edit: TextXAction[] = [{ t: TextXActionType.RETAIN, len: 2 }, { t: TextXActionType.DELETE, len: 1 }];
+    const raw = JSONX.getInstance().editOp(edit, getRichTextEditPath(bed.doc, segmentId));
+    const { actions, submission } = buildSuggestedDocumentEdit(bed.doc, segmentId, raw, writer);
+    const validate = () => validateDocumentReviewSubmission(
+        bed.doc,
+        segmentId,
+        JSON.parse(JSON.stringify(actions)),
+        submission,
+        writer.id
+    );
+    validate();
+    JSONX.invertWithDoc(actions, bed.doc.getSnapshot());
+    validate();
+    const forged = JSON.parse(JSON.stringify(actions, (key, value) =>
+        key === 'paragraphId' && value === 'para_original' ? 'para_other' : value));
+    expect(() => validateDocumentReviewSubmission(bed.doc, segmentId, forged, submission, writer.id)).toThrow();
+    bed.doc.apply(actions);
+    expect(content().dataStream).toBe('Univer\r\n');
+    expect(content().paragraphs).toEqual([{ startIndex: 6, paragraphId: 'para_original' }]);
+    expect(content().revisions).toBeUndefined();
+});
+
+it.each([true, false])('keeps a peer card valid across a join but detects formatting edits (held: %s)', (held) => {
+    const { bed, content, suggest, decide } = fixture('', 'para_original');
+    onTestFinished(() => bed.univer.dispose());
+    const [left] = suggest(insertBreak(2, 'para_middle'));
+    const [right] = suggest(insertBreak(4, 'para_right'), { id: 'charlie', name: 'Charlie' });
+    const remove: TextXAction[] = [{ t: TextXActionType.RETAIN, len: 4 }, { t: TextXActionType.DELETE, len: 1 }];
+    const [deletion] = held ? suggest(remove) : [];
+    const card = () => getDocumentReviewCardContent(content(), [deletion ?? right]);
+    const before = card();
+    decide(left, 'reject');
+    expect(card()).toBe(before);
+    const change = content().revisions![deletion ?? right];
+    const paragraph = 'at' in change ? change.fragment.paragraphs![0] : content().paragraphs![0];
+    expect(paragraph.paragraphId).toBe('para_original');
+    paragraph.paragraphStyle = { headingId: 'later' };
+    expect(card()).not.toBe(before);
+});
+
+it.each([0, 6])('validates the allocated ID after preparing undo at a paragraph boundary (%i)', (offset) => {
+    const { bed, content } = fixture('', 'para_original');
+    onTestFinished(() => bed.univer.dispose());
+    const raw = JSONX.getInstance().editOp(insertBreak(offset, 'para_added'), getRichTextEditPath(bed.doc, ''));
+    const { actions, submission } = buildSuggestedDocumentEdit(bed.doc, '', raw, writer);
+    JSONX.invertWithDoc(actions, bed.doc.getSnapshot());
+    const wire = JSON.parse(JSON.stringify(actions));
+    validateDocumentReviewSubmission(bed.doc, '', wire, submission, writer.id);
+    bed.doc.apply(wire);
+    const mark = content().revisions![submission.revisionIds[0]];
+    expect(mark).toMatchObject({ kind: 'insertParagraphMark', createdParagraphId: 'para_added' });
+    expect(mark).not.toHaveProperty('splitParagraphId');
+});
+
+it('keeps a boundary break identifiable when rejecting an interior split before it', () => {
+    const { bed, content, suggest, decide } = fixture('', 'para_original');
+    onTestFinished(() => bed.univer.dispose());
+    const [end] = suggest(insertBreak(6, 'para_end'));
+    const [middle] = suggest(insertBreak(2, 'para_middle'));
+    const before = getDocumentReviewCardContent(content(), [end]);
+    decide(middle, 'reject');
+    expect(getDocumentReviewCardContent(content(), [end])).toBe(before);
+    expect(content().paragraphs?.map((p) => p.paragraphId)).toEqual(['para_end', 'para_original']);
+    decide(end, 'reject');
+    expect(content().paragraphs).toEqual([{ startIndex: 6, paragraphId: 'para_original' }]);
+});
+
+it('retains identity checks for a mark without an allocated paragraph ID', () => {
+    const body: IDocumentBody = {
+        dataStream: 'A\rB\r\n',
+        paragraphs: [{ startIndex: 1, paragraphId: 'para_first' }, { startIndex: 3, paragraphId: 'para_last' }],
+        revisions: { mark: { kind: 'insertParagraphMark', spans: [{ start: 1, end: 2 }], author: writer } },
+    };
+    const before = getDocumentReviewCardContent(body, ['mark']);
+    body.paragraphs![0].paragraphId = 'para_other';
+    expect(getDocumentReviewCardContent(body, ['mark'])).not.toBe(before);
 });
 
 it.each([['added', 'removed'], ['removed', 'added']])('rejects hidden field edits in either order, starting with %s', (first, second) => {

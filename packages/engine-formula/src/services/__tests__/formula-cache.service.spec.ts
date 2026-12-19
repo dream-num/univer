@@ -109,6 +109,7 @@ describe('FormulaCacheService calculation isolation', () => {
         ['=_xlfn.CUSTOM(0)', 'CUSTOM', 42],
         ['=_xlws.CUSTOM(0)', 'CUSTOM', 42],
         ['=_xleta.CUSTOM(0)', 'CUSTOM', 42],
+        ['=_xlfn._xlws.CUSTOM(0)', 'CUSTOM', 42],
         ['=_XlFn.cUsToM (0)', 'CUSTOM', 42],
         ['=-_xlfn.CUSTOM(0)', 'CUSTOM', -42],
         ['=@_xlws.CUSTOM(0)', 'CUSTOM', 42],

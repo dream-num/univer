@@ -165,6 +165,21 @@ export function deletesDocumentRevisionText(body: IDocumentBody, actions: TextXA
     return false;
 }
 
+interface IDeletionAnchor {
+    id: string;
+    at: number;
+    order: number;
+    deletion: IDocumentDeleteRevision;
+}
+
+function deletionAnchor(id: string, deletion: IDocumentDeleteRevision): IDeletionAnchor {
+    return { id, at: deletion.at.offset, order: deletion.order ?? deletion.source?.order ?? 0, deletion };
+}
+
+function compareDeletionAnchors(a: IDeletionAnchor, b: IDeletionAnchor) {
+    return a.at - b.at || a.order - b.order || (a.id < b.id ? -1 : 1);
+}
+
 /** Imported orders are run ordinals. Reserve space for the live text between anchors before they coalesce. */
 function getDeletionAnchorOrders(body: IDocumentBody) {
     const heldStarts = new Map<string, number>();
@@ -178,13 +193,13 @@ function getDeletionAnchorOrders(body: IDocumentBody) {
                 heldStarts.set(revisionId, Math.min(at, heldStarts.get(revisionId) ?? Infinity));
             }
         }
-        return [{ id, at, length: revision.fragment.dataStream.length, order: revision.order ?? revision.source?.order ?? 0 }];
+        return [deletionAnchor(id, revision)];
     });
-    anchors.sort((a, b) => a.at - b.at || a.order - b.order || (a.id < b.id ? -1 : 1));
+    anchors.sort(compareDeletionAnchors);
     let shift = 0;
-    const entries = anchors.map(({ id, at, length, order }) => {
+    const entries = anchors.map(({ id, at, deletion, order }) => {
         const next = Math.max(order, at + shift);
-        shift = next + Math.max(1, length) - at;
+        shift = next + Math.max(1, deletion.fragment.dataStream.length) - at;
         return { id, at, order, next, shift };
     });
     return { entries, heldStarts, offsets: anchors.map(({ at }) => at) };
@@ -705,6 +720,41 @@ function restoreRejectedDeletion(
     return actions;
 }
 
+// A decision can collapse separate deletion anchors just like a tracked
+// backspace. Their original orders may come from different editing states.
+// Preserve document order before the former offsets become indistinguishable.
+function orderJoinedDeletions(
+    anchors: IDeletionAnchor[],
+    updates: IDocumentRevisionUpdate[],
+    move: ReturnType<typeof revisionPositionMap>
+) {
+    if (anchors.length < 2) return;
+    const pending = new Map(updates.map((update) => [update.revisionId, update]));
+    anchors.sort(compareDeletionAnchors);
+    let joinedAt = -1;
+    let firstSource = -1;
+    let previousOrder = -1;
+    for (const { id, at, order, deletion } of anchors) {
+        const update = pending.get(id);
+        const projected = update ? update.revision : move(deletion);
+        if (!projected || !('at' in projected)) continue;
+        if (projected.at.offset !== joinedAt) {
+            firstSource = at;
+            joinedAt = projected.at.offset;
+        }
+        // Preserve ties at the original caret. Only later anchors need to
+        // advance when their old ordinal would put them before earlier text.
+        if (at === firstSource || order > previousOrder) {
+            previousOrder = order;
+            continue;
+        }
+        previousOrder++;
+        const revision = { ...projected, order: previousOrder };
+        if (update) update.revision = revision;
+        else updates.push({ revisionId: id, revision });
+    }
+}
+
 function decideSpannedRevision(
     body: IDocumentBody,
     revisionId: string,
@@ -736,6 +786,7 @@ function decideSpannedRevision(
         }
     }
     const move = revisionPositionMap(actions);
+    const anchors: IDeletionAnchor[] = [];
     const removedRows = revision.tableRow || revision.tableCell ? removed : [];
     for (const [id, dependent] of Object.entries(body.revisions!)) {
         if (removedRows.length && id !== revisionId) {
@@ -748,6 +799,10 @@ function decideSpannedRevision(
             }
         }
         if (!('at' in dependent)) continue;
+        const at = dependent.at.offset;
+        if (reject && removed.length && removed[0].start <= at && at <= removed[removed.length - 1].end) {
+            anchors.push(deletionAnchor(id, dependent));
+        }
         const ownsText = dependent.sourceSpans?.some((span) => span.revisionId === revisionId);
         const holdsPrefix = dependent.movePrefixes?.some((span) => span.revisionId === revisionId);
         if (!ownsText && !holdsPrefix) continue;
@@ -758,6 +813,7 @@ function decideSpannedRevision(
         }
         updates.push({ revisionId: id, revision: next && move(next) });
     }
+    orderJoinedDeletions(anchors, updates, move);
     return actions;
 }
 

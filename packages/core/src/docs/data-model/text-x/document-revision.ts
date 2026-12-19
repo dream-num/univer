@@ -37,7 +37,6 @@ import {
 import { DataStreamTreeTokenType } from '../types';
 import { PRESERVE_INSERTED_PARAGRAPH_IDS, TextXActionType } from './action-types';
 import {
-    getParagraphSplitByInsert,
     hasParagraphContainerBoundary,
     RESTORE_INSERTED_PARAGRAPH_IDS,
 } from './apply-utils/common';
@@ -51,6 +50,7 @@ import {
 } from './format-revision';
 import { prepareHyperlinkEdits } from './hyperlink-revision';
 import { getConsumedMoveSources, getPendingMoveEdits, isPlainMoveText } from './move-revision';
+import { getParagraphMarkIds, rejoinParagraphSplits } from './paragraph-split-revision';
 import {
     appendRevisionUpdates,
     captureDocumentRevisionAnchors,
@@ -542,13 +542,11 @@ export function trackDocumentTextActions(
                     expandedFields.set(owner[0], extra);
                 } else {
                     const paragraphMark = part === '\r';
-                    const splitId = paragraphMark && !trackMove && body.paragraphs &&
-                        action.body.paragraphs?.some((p) => p.startIndex === offset) &&
-                        !action.body.paragraphs.some((p) => p.startIndex < offset) &&
-                        !Reflect.get(action.body, PRESERVE_INSERTED_PARAGRAPH_IDS)
-                        ? getParagraphSplitByInsert(body.paragraphs, source, body.dataStream)?.paragraphId
+                    const identity = paragraphMark && !trackMove
+                        ? getParagraphMarkIds(body, action.body, source, offset)
                         : undefined;
-                    add({ kind: paragraphMark ? 'insertParagraphMark' : 'insert', author, date, spans: [span], ...(splitId ? { splitParagraphId: splitId } : {}) });
+                    const kind = paragraphMark ? 'insertParagraphMark' : 'insert';
+                    add({ kind, author, date, spans: [span], ...identity });
                 }
             } else {
                 for (const slice of getDeletionSlices(body, anchors, source + offset, source + offset + part.length, reordered)) {
@@ -589,7 +587,9 @@ export function trackDocumentTextActions(
     if (trackMove) {
         moveFormatSpans(body, edits, updates);
     }
-    return captureDocumentRevisionAnchors(body, appendRevisionUpdates(edits, Array.from(updates.values())));
+    const changes = Array.from(updates.values());
+    const tracked = !trackMove && anchors ? rejoinParagraphSplits(body, edits, changes) : edits;
+    return captureDocumentRevisionAnchors(body, appendRevisionUpdates(tracked, changes));
 }
 
 function decideSource(deletion: IDocumentDeleteRevision, revisionId: string, reject: boolean): IDocumentDeleteRevision | null {
@@ -721,7 +721,9 @@ function decideSpannedRevision(
     } else if (removed.length) {
         actions = removeIntervals(removed);
     }
-    if (revision.kind === 'insertParagraphMark' && revision.splitParagraphId && removed.length === 1) {
+    if (revision.kind === 'insertParagraphMark' && reject && revision.splitParagraphId && revision.createdParagraphId) {
+        actions = rejoinParagraphSplits(body, actions, updates);
+    } else if (revision.kind === 'insertParagraphMark' && revision.splitParagraphId && removed.length === 1) {
         const { start, end } = removed[0];
         const paragraphs = body.paragraphs ?? [];
         const index = paragraphs.findIndex((p) => p.startIndex === start && p.paragraphId === revision.splitParagraphId);

@@ -75,6 +75,7 @@ import {
     Tools,
     trackDocumentTextActions,
     trackWordRunFormatting,
+    UpdateDocsAttributeType,
     withoutRevisionUpdates,
 } from '@univerjs/core';
 import {
@@ -147,6 +148,15 @@ function serializeRevisionContent(parts: unknown[]): string {
     });
 }
 
+// Joining a neighbouring split can transfer a different paragraph ID onto
+// the same mark. Compare its allocated ID while keeping the actual formatting.
+function reviewParagraphContent(fragment: IDocumentBody, owner?: IDocumentRevision) {
+    if (owner?.kind !== 'insertParagraphMark' || !owner.createdParagraphId || fragment.paragraphs?.length !== 1) {
+        return fragment;
+    }
+    return { ...fragment, paragraphs: [{ ...fragment.paragraphs[0], paragraphId: owner.createdParagraphId }] };
+}
+
 /** The content under review excludes its current absolute position in the story. */
 export function getDocumentRevisionContent(body: IDocumentBody, revision: IDocumentRevision, nested?: ReadonlyMap<IDocumentRevision, IDocumentRevisionContentPart[]>): string {
     if (revision.kind === 'format') {
@@ -172,7 +182,7 @@ export function getDocumentRevisionContent(body: IDocumentBody, revision: IDocum
         if (revision.kind === 'insertParagraphMark') {
             // Comparing structural content must not allocate a new paragraph identity.
             return serializeRevisionContent([revision.kind, revision.author, parts.map(({ body: source, start, end }, index) => [
-                getBodySliceForTextXAction(source, start, end, false),
+                reviewParagraphContent(getBodySliceForTextXAction(source, start, end, false), revision),
                 captured?.[index].deletionId,
             ])]);
         }
@@ -192,7 +202,11 @@ export function getDocumentRevisionContent(body: IDocumentBody, revision: IDocum
         }
         return serializeRevisionContent([revision.kind, revision.author, content, dependencies]);
     }
-    const content = [revision.kind, revision.author, revision.fragment, revision.sourceSpans];
+    const owner = revision.kind === 'deleteParagraphMark' && revision.sourceSpans?.length === 1
+        ? body.revisions?.[revision.sourceSpans[0].revisionId]
+        : undefined;
+    const fragment = reviewParagraphContent(revision.fragment, owner);
+    const content = [revision.kind, revision.author, fragment, revision.sourceSpans];
     if (revision.movePrefixes?.length) content.push(revision.movePrefixes);
     return serializeRevisionContent(revision.commentReferenceId ? [...content, revision.commentReferenceId, revision.source?.id] : content);
 }
@@ -1216,9 +1230,28 @@ function suggestedDrawingActions(snapshot: IDocumentData, segmentId: string, tex
     return JSONX.compose(JSONX.compose(text, remove), BuildTextUtils.drawing.insertResources(afterRemoval, segmentId, drawings));
 }
 
+// A withdrawal may carry a derived paragraph-ID transfer. Rebuild that transfer
+// from the stored split before comparing the complete wire operation, including undo.
+function suggestionInput(edit: TextXAction[]): TextXAction[] {
+    const actions = withoutRevisionUpdates(edit);
+    if (!actions.some((action) => action.t === TextXActionType.DELETE) ||
+        !getRevisionUpdates(edit).some((update) => update.revision === null)) {
+        return actions;
+    }
+    let changed = false;
+    for (const [i, action] of actions.entries()) {
+        if (action.t !== TextXActionType.RETAIN || action.len !== 1) continue;
+        if (action.coverType !== UpdateDocsAttributeType.REPLACE || action.body?.paragraphs?.length !== 1) continue;
+        if (!Reflect.get(action.body, RESTORE_INSERTED_PARAGRAPH_IDS)) continue;
+        actions[i] = { t: TextXActionType.RETAIN, len: 1 };
+        changed = true;
+    }
+    return changed ? TextX.compose(actions, []) : actions;
+}
+
 function trackSuggestedEdit(document: DocumentDataModel, segmentId: string, parts: ReturnType<typeof getSuggestedEditParts>, author: IDocumentRevisionAuthor, createId: () => string, date: string, trackMove = false): JSONXActions {
     const { body, edit, path, removed, drawings, notes } = parts;
-    const tracked = trackDocumentTextActions(body, withoutRevisionUpdates(edit), author, createId, date, trackMove);
+    const tracked = trackDocumentTextActions(body, suggestionInput(edit), author, createId, date, trackMove);
     const text = JSONX.getInstance().editOp(tracked, path);
     const snapshot = document.getSnapshot();
     const invalidated: NonNullable<IDocumentReview['decisions']> = {};

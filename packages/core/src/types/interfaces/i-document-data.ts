@@ -218,6 +218,8 @@ export interface IDocumentInsertRevision extends IDocumentRevisionBase {
     kind: 'insert' | 'insertParagraphMark';
     /** Identity transferred to the left paragraph by an interior split. */
     splitParagraphId?: string;
+    /** ID allocated by this insertion. For an interior split it identifies the right remainder. */
+    createdParagraphId?: string;
     /** Start of a moved run when a peer insertion precedes the first remaining owned span. */
     moveStart?: number;
     /** Final paragraph retained for this suggestion after a move is rejected. */

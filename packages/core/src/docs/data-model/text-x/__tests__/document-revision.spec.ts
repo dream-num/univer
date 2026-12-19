@@ -228,6 +228,73 @@ describe('tracked document text', () => {
         expect(body.paragraphs).toEqual([{ startIndex: 4, paragraphId: 'para_original', paragraphStyle: { headingId: 'later' } }]);
     });
 
+    function split(at: number, paragraphId: string): TextXAction[] {
+        const paragraphs = [{ startIndex: 0, paragraphId }];
+        return [
+            { t: TextXActionType.RETAIN, len: at },
+            { t: TextXActionType.INSERT, len: 1, body: { dataStream: '\r', paragraphs } },
+        ];
+    }
+
+    it.each([true, false])('restores the source when a peer hides a split (split left first: %s)', (leftFirst) => {
+        const body: IDocumentBody = {
+            dataStream: 'ABC\r\n',
+            paragraphs: [{ startIndex: 3, paragraphId: 'para_root' }],
+        };
+        // The same visible text can have its original ID on the live or the hidden mark.
+        if (leftFirst) TextX.apply(body, track(body, split(1, 'para_left'), 'left'));
+        const at = leftFirst ? 3 : 2;
+        TextX.apply(body, track(body, split(at, 'para_right'), 'right'));
+        TextX.apply(body, track(body, remove(at, 1), 'peer'));
+        if (!leftFirst) TextX.apply(body, track(body, split(1, 'para_left'), 'left'));
+        expect(body.dataStream).toBe('A\rBC\r\n');
+
+        for (const order of [['peer1', 'right1', 'left1'], ['left1', 'peer1', 'right1'], ['right1', 'left1']]) {
+            const reopened = JSON.parse(JSON.stringify(body)) as IDocumentBody;
+            for (const id of order) {
+                expect(reopened.revisions?.[id]).toBeDefined();
+                TextX.apply(reopened, buildDocumentRevisionDecision(reopened, id, 'reject'));
+            }
+            expect(reopened.dataStream).toBe('ABC\r\n');
+            expect(reopened.paragraphs).toEqual([{ startIndex: 3, paragraphId: 'para_root' }]);
+            expect(reopened.revisions).toBeUndefined();
+        }
+    });
+
+    it.each(['left', 'right'] as const)('withdraws a split alongside peer input with %s priority', (priority) => {
+        const body: IDocumentBody = {
+            dataStream: 'AB\r\n',
+            paragraphs: [{ startIndex: 2, paragraphId: 'para_root' }],
+        };
+        TextX.apply(body, track(body, split(1, 'para_right'), 'A'));
+        const paragraphStyle = { headingId: 'later' };
+        body.paragraphs![1].paragraphStyle = paragraphStyle;
+        const withdraw = track(body, remove(1, 1), 'A');
+        const merged = converge(body, withdraw, track(body, insert(2, '文'), 'B'), priority);
+        expect(merged.dataStream).toBe('A文B\r\n');
+        expect(merged.paragraphs).toEqual([{ startIndex: 3, paragraphId: 'para_root', paragraphStyle }]);
+        expect(Object.keys(merged.revisions!)).toEqual(['B1']);
+    });
+
+    it('joins the original paragraph through a peer break captured in the same withdrawal', () => {
+        const body: IDocumentBody = {
+            dataStream: 'ABC\r\n',
+            paragraphs: [{ startIndex: 3, paragraphId: 'para_root' }],
+        };
+        TextX.apply(body, track(body, split(1, 'para_middle'), 'A'));
+        TextX.apply(body, track(body, split(3, 'para_right'), 'B'));
+        let index = 0;
+        const deletion = trackDocumentTextActions(body, remove(1, 3), { id: 'A', name: 'A' }, () => `del${++index}`);
+        TextX.apply(body, deletion);
+        expect(body.revisions?.A1).toBeUndefined();
+        expect(body.dataStream).toBe('AC\r\n');
+        for (const id of Object.keys(body.revisions!)) {
+            if (body.revisions?.[id]) TextX.apply(body, buildDocumentRevisionDecision(body, id, 'reject'));
+        }
+        expect(body.dataStream).toBe('ABC\r\n');
+        expect(body.paragraphs).toEqual([{ startIndex: 3, paragraphId: 'para_root' }]);
+    });
+
     it.each([CustomRangeType.HYPERLINK, CustomRangeType.FIELD])('restores a split paragraph containing an inline range (%s)', (rangeType) => {
         const range = { rangeType, rangeId: 'inline', startIndex: 2, endIndex: 4 };
         const body: IDocumentBody = {

@@ -235,7 +235,11 @@ export class BaseAstNode {
     }
 
     hasDefinedName(definedName: string) {
-        return this._definedNames?.includes(definedName) || false;
+        if (!this._definedNames?.length) {
+            return false;
+        }
+        const target = definedName.toLowerCase();
+        return this._definedNames.some((name) => name.toLowerCase() === target);
     }
 
     setDefinedNames(definedNames: Array<string>) {

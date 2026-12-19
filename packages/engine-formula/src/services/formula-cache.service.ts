@@ -147,6 +147,19 @@ export class FormulaCacheService extends Disposable {
         });
     }
 
+    clearUnitCompiled(unitId: string): void {
+        this._asts.forEach((entry, key) => {
+            if (entry.unitId === unitId) {
+                this._asts.delete(key);
+            }
+        });
+        this._lexerTrees.forEach((entry, key) => {
+            if (entry.unitId === unitId || entry.unitId == null) {
+                this._lexerTrees.delete(key);
+            }
+        });
+    }
+
     clearUnit(unitId: string): void {
         this._asts.forEach((entry, key) => {
             if (entry.unitId === unitId) {

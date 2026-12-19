@@ -38,6 +38,13 @@ describe('Test ceiling function', () => {
             expect(result.getValue()).toBe(3);
         });
 
+        it('Value is tiny number', () => {
+            const number = NumberValueObject.create(1e-20);
+            const significance = NumberValueObject.create(1);
+            const result = testFunction.calculate(number, significance);
+            expect(result.getValue()).toBe(1);
+        });
+
         it('number > 0 and significance < 0', () => {
             const number = NumberValueObject.create(2.15);
             const significance = NumberValueObject.create(-1);

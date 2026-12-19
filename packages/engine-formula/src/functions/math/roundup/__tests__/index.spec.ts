@@ -45,6 +45,16 @@ describe('Test roundup function', () => {
             expect(result.getValue()).toBe(2.2);
         });
 
+        it('Value is tiny number', () => {
+            const numDigits = NumberValueObject.create(0);
+            expect(testFunction.calculate(NumberValueObject.create(1e-16), numDigits).getValue()).toBe(1);
+            expect(testFunction.calculate(NumberValueObject.create(2e-16), numDigits).getValue()).toBe(1);
+            expect(testFunction.calculate(NumberValueObject.create(-1e-20), numDigits).getValue()).toBe(-1);
+
+            const twoDigits = NumberValueObject.create(2);
+            expect(testFunction.calculate(NumberValueObject.create(1e-18), twoDigits).getValue()).toBe(0.01);
+        });
+
         it('Value is number valid', () => {
             const number = NumberValueObject.create(-1.475);
             const numDigits = NumberValueObject.create(2);

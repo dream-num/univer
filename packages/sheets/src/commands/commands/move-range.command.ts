@@ -42,6 +42,7 @@ import {
 import type { LocaleKey } from '../../locale/types';
 import type { IMoveRangeMutationParams } from '../mutations/move-range.mutation';
 import type { ISetSelectionsOperationParams } from '../operations/selection.operation';
+import { canEditRuntimeSpans } from '../../services/runtime-span/runtime-span.service';
 import { SelectionMoveType } from '../../services/selections/type';
 import { SheetInterceptorService } from '../../services/sheet-interceptor/sheet-interceptor.service';
 import { MoveRangeMutation } from '../mutations/move-range.mutation';
@@ -160,13 +161,39 @@ export function getMoveRangeCommandMutations(
 
     const sheetInterceptorService = accessor.get(SheetInterceptorService);
     const { unitId, fromSubUnitId, toSubUnitId, fromWorksheet, toWorksheet } = context;
-    const writtenRange = { ...params.toRange, endRow: Math.max(params.toRange.endRow, params.toRange.startRow + params.fromRange.endRow - params.fromRange.startRow), endColumn: Math.max(params.toRange.endColumn, params.toRange.startColumn + params.fromRange.endColumn - params.fromRange.startColumn) };
-    if (fromWorksheet.getSpanModel().hasRuntimeSpansInRange(params.fromRange) || toWorksheet.getSpanModel().hasRuntimeSpansInRange(writtenRange)) return null;
+    const { fromRange, toRange } = params;
+    const writtenRange = {
+        ...toRange,
+        endRow: Math.max(toRange.endRow, toRange.startRow + fromRange.endRow - fromRange.startRow),
+        endColumn: Math.max(toRange.endColumn, toRange.startColumn + fromRange.endColumn - fromRange.startColumn),
+    };
+    const targetSpans = toWorksheet.getSpanModel();
+    const overlapsSpans = targetSpans.hasRuntimeSpansInRange(writtenRange);
+    const movingSpans = fromWorksheet.getSpanModel().hasRuntimeSpansInRange(fromRange);
+    // Include every written cell in the undo snapshot, even for a single-cell paste target.
+    const move = movingSpans
+        ? { ...params, fromUnitId: unitId, fromSubUnitId, toUnitId: unitId, toSubUnitId, toRange: writtenRange }
+        : undefined;
+    if (move && !canEditRuntimeSpans(accessor, fromWorksheet, [fromRange], move)) return null;
+    if (overlapsSpans) {
+        // The source moves away. Only its own spans may cross the destination's boundary.
+        if (!move || fromWorksheet !== toWorksheet || Rectangle.subtractMulti([writtenRange], [fromRange])
+            .some((range) => targetSpans.hasRuntimeSpansInRange(range))) {
+            return null;
+        }
+        const { startRow, startColumn, endRow, endColumn } = writtenRange;
+        if (targetSpans.getNativeMergedCellRange(startRow, startColumn, endRow, endColumn)
+            .some((range) => !Rectangle.contains(writtenRange, range))) {
+            return null;
+        }
+    }
 
+    const destination = move?.toRange ?? toRange;
     const moveRangeMutations = getMoveRangeUndoRedoMutations(
         accessor,
         { unitId, subUnitId: fromSubUnitId, range: params.fromRange },
-        { unitId, subUnitId: toSubUnitId, range: params.toRange }
+        { unitId, subUnitId: toSubUnitId, range: destination },
+        overlapsSpans
     );
     if (moveRangeMutations === null) {
         return null;
@@ -174,7 +201,7 @@ export function getMoveRangeCommandMutations(
 
     const commandInfo = {
         id: MoveRangeCommand.id,
-        params,
+        params: move ?? params,
     };
 
     const interceptorCommands = sheetInterceptorService.onCommandExecute(commandInfo);
@@ -195,7 +222,7 @@ export function getMoveRangeCommandMutations(
             params: {
                 unitId,
                 subUnitId: toSubUnitId,
-                selections: [{ range: params.toRange, primary: getPrimaryAfterMove(params.fromRange, params.toRange, fromWorksheet, toWorksheet) }],
+                selections: [{ range: destination, primary: getPrimaryAfterMove(fromRange, destination, fromWorksheet, toWorksheet) }],
                 type: SelectionMoveType.MOVE_END,
             } as ISetSelectionsOperationParams,
         });
@@ -220,7 +247,7 @@ export function getMoveRangeCommandMutations(
         const { undos: autoHeightUndos, redos: autoHeightRedos } = sheetInterceptorService.generateMutationsOfAutoHeight({
             unitId,
             subUnitId: toSubUnitId,
-            ranges: fromSubUnitId === toSubUnitId ? [params.fromRange, params.toRange] : [params.toRange],
+            ranges: fromSubUnitId === toSubUnitId ? [fromRange, destination] : [destination],
         });
 
         redos.push(...autoHeightRedos);
@@ -261,8 +288,7 @@ export function getMoveRangeUndoRedoMutations(
         return null;
     }
 
-    const alignedRangeWithToRange = alignToMergedCellsBorders(toRange, toWorksheet, false);
-    if (!Rectangle.equals(toRange, alignedRangeWithToRange) && !ignoreMerge) {
+    if (!ignoreMerge && !Rectangle.equals(toRange, alignToMergedCellsBorders(toRange, toWorksheet, false))) {
         return null;
     }
 

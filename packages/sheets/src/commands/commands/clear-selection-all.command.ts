@@ -18,6 +18,7 @@ import type { ICommand, IMutationInfo, IRange } from '@univerjs/core';
 import { CommandType, ICommandService, IUndoRedoService, IUniverInstanceService, sequenceExecute } from '@univerjs/core';
 import type { ISetRangeValuesMutationParams } from '../mutations/set-range-values.mutation';
 import { generateNullCell, getVisibleRanges } from '../../basics/utils';
+import { canEditRuntimeSpans } from '../../services/runtime-span/runtime-span.service';
 import { SheetsSelectionsService } from '../../services/selections/selection.service';
 import { SheetInterceptorService } from '../../services/sheet-interceptor/sheet-interceptor.service';
 import { SheetSkeletonService } from '../../skeleton/skeleton.service';
@@ -64,7 +65,7 @@ export const ClearSelectionAllCommand: ICommand<IClearSelectionAllCommandParams>
         // clear style and content
         const isRowFiltered = displaySkeleton ? (row: number) => displaySkeleton.getRowFiltered(row) : undefined;
         const visibleRanges = getVisibleRanges(ranges, accessor, unitId, subUnitId, isRowFiltered);
-        if (visibleRanges.some((range) => target.worksheet.getSpanModel().hasRuntimeSpansInRange(range))) return false;
+        if (!canEditRuntimeSpans(accessor, target.worksheet, visibleRanges)) return false;
         const clearMutationParams: ISetRangeValuesMutationParams = {
             subUnitId,
             unitId,

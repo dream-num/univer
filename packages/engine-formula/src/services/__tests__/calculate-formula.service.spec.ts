@@ -995,6 +995,9 @@ describe.each([true, false])('cross-sheet cycle detection with forceCalculate=%s
         { f: '=XLOOKUP(A1,2025!A1:A3,2025!B1:B3)', selectsRow: true, backReference: '=Sheet1!C2*2+0*TODAY()' },
         { f: '=SUMIFS(2025!B1:B3,2025!A1:A3,A1)', selectsRow: true },
         { f: '=INDEX(TRANSPOSE(2025!B1:B3),1,A1)', selectsRow: true },
+        { f: '=INDEX(2025!B1:B3,A1)+SUM(OFFSET(A1,0,0))-A1', selectsRow: true },
+        { f: '=VLOOKUP(A1,2025!A1:B3,2,FALSE)+SUM(OFFSET(B1,0,0,A1,1))', selectsRow: true },
+        { f: '=SUMIFS(2025!B1:B3,2025!A1:A3,A1)+SUM(OFFSET(B1,0,0,1+0,1))', selectsRow: true, backReference: '=Sheet1!C2*2+0*TODAY()' },
     ])('checks the selected input of $f with feedback $backReference', async ({ f, backReference, selectsRow, spills }) => {
         const book = getWorkbookData();
         const name = f.includes('2025Q1!') ? '2025Q1' : '2025';

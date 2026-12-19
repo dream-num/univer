@@ -298,6 +298,10 @@ export class FormulaCalculationSessionService extends Disposable {
         return firstValueFrom(settled$, { defaultValue: undefined });
     }
 
+    get isIdle(): boolean {
+        return this._isIdle();
+    }
+
     private _isIdle(): boolean {
         const state = this.state;
         return !this._calculationPending && !this._preparations && !this._pendingWrites &&

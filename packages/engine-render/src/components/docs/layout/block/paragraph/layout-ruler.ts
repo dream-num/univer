@@ -73,6 +73,7 @@ import {
     getGlyphGroupShrinkability,
     getGlyphGroupStretchability,
     getGlyphPairKerningAdjustment,
+    getInlineDrawingTextPositionOffsetPx,
     getTextHorizontalScale,
     preserveLineStartPunctuationSpace,
 } from '../../model/glyph';
@@ -81,6 +82,7 @@ import {
     collisionDetection,
     createAndUpdateBlockAnchor,
     createSkeletonLine,
+    getBoundingBox,
     setLineMarginBottom,
     TRADITIONAL_TABLE_WRAP_MIN_WIDTH,
     updateDivideInfo,
@@ -2362,6 +2364,11 @@ function _lineOperator(
             tableFlowTop = Math.max(lineTop, item.table.top + item.table.height - section.top);
         }
     }
+    const isTraditional = isTraditionalDocumentCompatibility(paragraphConfig.documentCompatibilityPolicy);
+    const minimumTableWrapWidth = isTraditional
+        ? Math.max(TRADITIONAL_TABLE_WRAP_MIN_WIDTH, Math.min(__getGlyphGroupWidth(glyphGroup) - 0.001, column.width - 1))
+        : 0;
+    const legacyParagraphWrapSpacing = _getLegacyParagraphWrapSpacing(ctx, paragraphConfig, paragraphEnd, spaceBelowApply);
     const calculatedLineTop = positionedCustomBlockOnly
         ? tableFlowTop
         : calculateLineTopByDrawings(
@@ -2373,15 +2380,12 @@ function _lineOperator(
             column.left,
             column.width,
             section.top,
-            isTraditionalDocumentCompatibility(paragraphConfig.documentCompatibilityPolicy!)
-                ? Math.max(TRADITIONAL_TABLE_WRAP_MIN_WIDTH, Math.min(__getGlyphGroupWidth(glyphGroup) - 0.001, column.width - 1))
-                : 0,
-            _getLegacyParagraphWrapSpacing(ctx, paragraphConfig, paragraphEnd, spaceBelowApply)
+            minimumTableWrapWidth,
+            legacyParagraphWrapSpacing
         ); // WRAP_TOP_AND_BOTTOM drawing and WRAP NONE table will change the starting top of the line
-    // An empty anchor keeps its mark height, but has no text to wrap below its own picture.
-    const emptyTraditionalAnchor = isTraditionalDocumentCompatibility(paragraphConfig.documentCompatibilityPolicy!) &&
-        __isPositionedCustomBlockOnlyLine(glyphGroup, paragraphNonInlineSkeDrawings);
-    const previousTopBottomCustomBlockFlowBottom = deferredTopBottomAnchorDrawings.length > 0 && !emptyTraditionalAnchor
+    // Modern flow-stacked custom blocks advance via topBottomCustomBlockFlowBottom;
+    // Traditional Word drawings anchor relative to their owning paragraph origin (excluding own wrap displacement).
+    const previousTopBottomCustomBlockFlowBottom = deferredTopBottomAnchorDrawings.length > 0 && !isTraditional
         ? paragraphConfig.topBottomCustomBlockFlowBottom
         : undefined;
     const newLineTop = previousTopBottomCustomBlockFlowBottom == null
@@ -2532,10 +2536,51 @@ function _lineOperator(
         if (paragraphDrawingAnchor) {
             paragraphDrawingAnchor.left = paragraphAnchorLeft;
         }
+        const ownParagraphTopBottomIds = isTraditional
+            ? paragraphConfig.traditionalParagraphTopBottomDrawingIds
+            : undefined;
+        if (ownParagraphTopBottomIds && ownParagraphTopBottomIds.size > 0) {
+            let columnAnchorTops = paragraphConfig.traditionalParagraphColumnAnchorTops;
+            if (!columnAnchorTops?.has(column)) {
+                let hasOwnDrawingOnPage = false;
+                for (const drawingId of ownParagraphTopBottomIds) {
+                    if (lastPage.skeDrawings.has(drawingId)) {
+                        hasOwnDrawingOnPage = true;
+                        break;
+                    }
+                }
+                const columnAnchorOriginTop = positionedCustomBlockOnly || !hasOwnDrawingOnPage
+                    ? calculatedLineTop
+                    : calculateLineTopByDrawings(
+                        lineHeight,
+                        tableFlowTop,
+                        lastPage,
+                        headerPage,
+                        footerPage,
+                        column.left,
+                        column.width,
+                        section.top,
+                        minimumTableWrapWidth,
+                        legacyParagraphWrapSpacing,
+                        ownParagraphTopBottomIds
+                    );
+                if (!columnAnchorTops) {
+                    columnAnchorTops = new WeakMap();
+                    paragraphConfig.traditionalParagraphColumnAnchorTops = columnAnchorTops;
+                }
+                columnAnchorTops.set(column, columnAnchorOriginTop);
+            }
+        }
     }
     if (deferredTopBottomAnchorDrawings.length > 0) {
-        __updateAndPositionDrawings(ctx, newLineTop, lineHeight, column, deferredTopBottomAnchorDrawings, paragraphConfig.paragraphIndex, isParagraphFirstShapedText, blockAnchorTop, paragraphAnchorLeft, false, true);
-        __updateTopBottomCustomBlockFlowBottom(paragraphConfig, deferredTopBottomAnchorDrawings, section.top);
+        const sameColumnAnchorTop = isTraditional
+            ? paragraphConfig.traditionalParagraphColumnAnchorTops?.get(column)
+            : undefined;
+        const paragraphAnchorTop = sameColumnAnchorTop ?? blockAnchorTop;
+        __updateAndPositionDrawings(ctx, newLineTop, lineHeight, column, deferredTopBottomAnchorDrawings, paragraphConfig.paragraphIndex, isParagraphFirstShapedText, paragraphAnchorTop, paragraphAnchorLeft, false, true);
+        if (!isTraditional) {
+            __updateTopBottomCustomBlockFlowBottom(paragraphConfig, deferredTopBottomAnchorDrawings, section.top);
+        }
     }
 
     _divideOperator(
@@ -3162,14 +3207,27 @@ function __hasFlowGlyph(glyphGroup: IDocumentSkeletonGlyph[]) {
     });
 }
 
-function _isTableTouchingLineWithoutOverlap(
+function _isFloatTouchingLineWithoutOverlap(
     floatObject: IFloatObject,
     lineHeight: number,
     lineTop: number
 ): boolean {
-    return floatObject.type === FloatObjectType.TABLE &&
-        lineHeight > 0 &&
-        (floatObject.top >= lineTop + lineHeight || floatObject.top + floatObject.height <= lineTop);
+    if (lineHeight <= 0) {
+        return false;
+    }
+    if (floatObject.type === FloatObjectType.TABLE) {
+        return floatObject.top >= lineTop + lineHeight || floatObject.top + floatObject.height <= lineTop;
+    }
+    if (floatObject.layoutType === PositionedObjectLayoutType.WRAP_TOP_AND_BOTTOM) {
+        const { top: oTop, height: oHeight, left: oLeft, width: oWidth, angle = 0 } = floatObject;
+        const { top = oTop, height = oHeight } = angle !== 0
+            ? getBoundingBox(angle, oLeft, oWidth, oTop, oHeight)
+            : { top: oTop, height: oHeight };
+        const extent = floatObject.effectExtent;
+        return top - (extent?.top ?? 0) >= lineTop + lineHeight
+            || top + height + (extent?.bottom ?? 0) <= lineTop;
+    }
+    return false;
 }
 
 function _reLayoutCheck(
@@ -3223,7 +3281,7 @@ function _reLayoutCheck(
 
                 const { width: columnWidth, left: columnLeft } = column;
                 const top = (column.parent?.top ?? 0) + line.top;
-                if (_isTableTouchingLineWithoutOverlap(floatObjectCache.floatObject, lineHeight, top)) {
+                if (_isFloatTouchingLineWithoutOverlap(floatObjectCache.floatObject, lineHeight, top)) {
                     return;
                 }
                 const collision = collisionDetection(floatObjectCache.floatObject, lineHeight, top, columnLeft, columnWidth);
@@ -3269,11 +3327,13 @@ function _reLayoutCheck(
                 }
             }
 
-            if (_isTableTouchingLineWithoutOverlap(targetObject, lineHeight, top)) {
+            if (_isFloatTouchingLineWithoutOverlap(targetObject, lineHeight, top)
+                && (targetObject === floatObject || _isFloatTouchingLineWithoutOverlap(floatObject, lineHeight, top))) {
                 continue;
             }
 
-            const collision = collisionDetection(targetObject, lineHeight, top, columnLeft, columnWidth);
+            const collision = collisionDetection(targetObject, lineHeight, top, columnLeft, columnWidth)
+                || (targetObject !== floatObject && collisionDetection(floatObject, lineHeight, top, columnLeft, columnWidth));
             if (collision) {
                 // No need to loop next line.
                 needBreakLineIterator = true;
@@ -3312,8 +3372,11 @@ function checkRelativeDrawingNeedRePosition(ctx: ILayoutContext, floatObject: IF
     if (relativeFrom === ObjectRelativeFromV.PARAGRAPH || relativeFrom === ObjectRelativeFromV.LINE) {
         const { count, floatObject: prevObject } = drawingCache;
         // Floating elements can be positioned no more than 5 times,
-        // and when the error is within 5 pixels, there is no need to re-layout
-        if (count < FLOAT_OBJECT_RELAYOUT_LIMIT && Math.abs(floatObject.top - prevObject.top) > 5) {
+        // and when the error is within 5 pixels on both axes, there is no need to re-layout.
+        if (
+            count < FLOAT_OBJECT_RELAYOUT_LIMIT
+            && (Math.abs(floatObject.top - prevObject.top) > 5 || Math.abs(floatObject.left - prevObject.left) > 5)
+        ) {
             return true;
         }
     }
@@ -3779,12 +3842,13 @@ export function updateInlineDrawingPosition(
                         }
                     }
                 }
+                const textPositionOffsetY = getInlineDrawingTextPositionOffsetPx(documentCompatibilityPolicy, glyph);
                 drawing.width = drawingWidth;
                 drawing.height = drawingHeight;
                 // Inline pictures sit on the text baseline, not below its descenders or leading.
-                drawing.aTop = baseline == null
+                drawing.aTop = (baseline == null
                     ? lineTop + lineHeight - 0.5 * glyphHeight - 0.5 * drawingHeight - marginBottom + effectOffsetY
-                    : baseline - glyph.bBox.ba + 0.5 * (glyphHeight - drawingHeight) + effectOffsetY;
+                    : baseline - glyph.bBox.ba + 0.5 * (glyphHeight - drawingHeight) + effectOffsetY) - textPositionOffsetY;
                 drawing.angle = angle;
                 drawing.customBlockRenderViewport = viewport
                     ? {

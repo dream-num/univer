@@ -148,6 +148,25 @@ function hasDigitLeadingSheetReference(node: BaseAstNode): boolean {
     return node.getChildren().some(hasDigitLeadingSheetReference);
 }
 
+// A selector can use a digit-leading sheet while a separate OFFSET reads
+// local cells. Keep OFFSETs containing the qualified reference on their own path.
+function hasIndependentOffsets(node: BaseAstNode): boolean {
+    let found = false;
+    const visit = (current: BaseAstNode): boolean => {
+        if (current.isAsync() || current.isForcedCalculateFunction() || current.getDefinedNames()?.length) {
+            return false;
+        }
+        if (current.isAddress()) {
+            if (!(current instanceof FunctionNode) || !current.usesExecutor(Offset) || hasDigitLeadingSheetReference(current)) {
+                return false;
+            }
+            found = true;
+        }
+        return current.getChildren().every(visit);
+    };
+    return visit(node) && found;
+}
+
 function hasInheritedOffsetRange(node: BaseAstNode): boolean {
     const children = node.getChildren();
     if (node instanceof FunctionNode && node.usesExecutor(Offset)) {
@@ -278,7 +297,8 @@ export class CalculateFormulaService extends Disposable implements ICalculateFor
         }
 
         const hasOffset = /\bOFFSET\s*\(/i.test(formula);
-        const inherited = hasOffset && hasInheritedOffsetRange(this._getCycleNode(tree));
+        const node = hasOffset ? this._getCycleNode(tree) : undefined;
+        const inherited = node != null && hasInheritedOffsetRange(node);
         if (this._currentConfigService.getArrayFormulaRange()[unitId]?.[subUnitId]?.[row]?.[column] != null) {
             // An edit can revisit a spill created by the previous calculation.
             if (!canProbeSpill(inherited, hasNumericSheet, formula)) {
@@ -291,10 +311,10 @@ export class CalculateFormulaService extends Disposable implements ICalculateFor
         if (hasOffset && /\bMATCH\s*\(/i.test(formula)) {
             return true;
         }
-        if (tree.hasDynamicDeps) {
-            return false;
+        if (!tree.hasDynamicDeps && (!node || inherited || (hasNumericSheet && BRANCH_SELECTOR.test(formula)))) {
+            return true;
         }
-        return !hasOffset || inherited || (hasNumericSheet && BRANCH_SELECTOR.test(formula));
+        return node != null && hasNumericSheet && isCycleSelector(formula) && hasIndependentOffsets(node);
     }
 
     private _getCycleOrder<T extends ICycleFormula>(group: T[], indices?: ReadonlyMap<T, CalcNodeIndex>): T[] | undefined {

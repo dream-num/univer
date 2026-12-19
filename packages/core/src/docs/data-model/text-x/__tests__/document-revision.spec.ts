@@ -508,6 +508,34 @@ describe('tracked document text', () => {
         expect(body.dataStream).toBe(base.dataStream);
     });
 
+    it.each(['AB', 'BA'])('keeps a deleted paragraph mark before its text after anchors join (%s)', (order) => {
+        const body: IDocumentBody = {
+            dataStream: '甲\rCD\r\n',
+            paragraphs: [{ startIndex: 1, paragraphId: 'para_first' }, { startIndex: 4, paragraphId: 'para_last' }],
+        };
+        TextX.apply(body, track(body, [
+            { t: TextXActionType.RETAIN, len: 2 },
+            {
+                t: TextXActionType.INSERT,
+                len: 1,
+                body: { dataStream: '\r', paragraphs: [{ startIndex: 0, paragraphId: 'para_new' }] },
+            },
+        ], 'break'));
+        TextX.apply(body, track(body, remove(3, 2), 'B'));
+        TextX.apply(body, track(body, insert(0, '新增内容'), 'prefix'));
+        TextX.apply(body, track(body, remove(5, 1), 'A'));
+        TextX.apply(body, buildDocumentRevisionDecision(body, 'break1', 'reject'));
+        TextX.apply(body, buildDocumentRevisionDecision(body, 'prefix1', 'reject'));
+        for (const author of order) {
+            TextX.apply(body, buildDocumentRevisionDecision(body, `${author}1`, 'reject'));
+        }
+        expect(body.dataStream).toBe('甲\rCD\r\n');
+        expect(body.paragraphs).toEqual([
+            { startIndex: 1, paragraphId: 'para_first' },
+            { startIndex: 4, paragraphId: 'para_last' },
+        ]);
+    });
+
     it('sends identical rejection evidence after peers receive deletions in different orders', () => {
         const body: IDocumentBody = { dataStream: 'A\r\n', revisions: {} };
         for (const [order, id] of ['first', 'second', 'third'].entries()) {

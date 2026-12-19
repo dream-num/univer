@@ -14,8 +14,26 @@
  * limitations under the License.
  */
 
-import type { Ctor } from '@univerjs/core';
-import type { BaseFunction } from '../../base-function';
-import { byteTextFunction, midText } from '../excel-byte-text';
+import type { BaseValueObject } from '../../../engine/value-object/base-value-object';
+import { BaseFunction } from '../../base-function';
+import { mapFinancialScalars } from '../../financial/scalar-arguments';
+import { midText, midTextBytes } from '../excel-byte-text';
+import { usesEastAsianCharacterWidth } from '../excel-text-width';
 
-export const Midb: Ctor<BaseFunction> = byteTextFunction(3, 3, midText);
+export class Midb extends BaseFunction {
+    override minParams = 3;
+
+    override maxParams = 3;
+
+    private _getRegion?: () => string;
+
+    override bindCalculationRegion(getRegion: () => string): void {
+        this._getRegion = getRegion;
+    }
+
+    override calculate(...args: BaseValueObject[]): BaseValueObject {
+        const useDbcs = usesEastAsianCharacterWidth(this._getRegion?.() ?? this.getLocale());
+        const slice = useDbcs ? midTextBytes : midText;
+        return mapFinancialScalars(args, (values) => values.find((value) => value.isError()) ?? slice(values));
+    }
+}

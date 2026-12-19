@@ -14,7 +14,7 @@
  * limitations under the License.
  */
 
-import type { IObjectArrayPrimitiveType, IRowData, Nullable } from '@univerjs/core';
+import type { ICellData, IObjectArrayPrimitiveType, IRowData, Nullable, ObjectMatrix } from '@univerjs/core';
 import { BooleanNumber, isRealNum } from '@univerjs/core';
 import type { BaseReferenceObject, FunctionVariantType } from '../engine/reference-object/base-reference-object';
 import type { MultiAreaReferenceObject } from '../engine/reference-object/multi-area-reference-object';
@@ -1305,33 +1305,52 @@ function isRowHidden(rowData: IObjectArrayPrimitiveType<Partial<IRowData>>, rowI
     return row.hd === BooleanNumber.TRUE;
 }
 
-// A shared id is unique within this sheet, but an edit can reuse it for a
-// different formula. Keep the classification local to this reference scan.
-function createNestedAggregateCheck(ref: BaseReferenceObject, formulaDataModel: FormulaDataModel) {
-    const unitId = ref.getUnitId();
-    const sheetId = ref.getSheetId();
-    const cellData = ref.getUnitData()[unitId]?.[sheetId]?.cellData;
-    let shared: Map<string, boolean> | undefined;
+const NESTED_AGGREGATE_FORMULA_CACHE = new WeakMap<FormulaDataModel, Map<string, boolean>>();
 
-    return (row: number, column: number) => {
-        const cell = cellData?.getValue(row, column);
-        if (cell?.f) {
-            return hasNestedAggregateFormula(cell.f);
-        }
-        if (!cell?.si) {
-            return false;
-        }
+// Check if the cell is a nested SUBTOTAL or AGGREGATE result
+function isNestedAggregateOrSubtotal(
+    cellData: Nullable<ObjectMatrix<ICellData>>,
+    rowIndex: number,
+    columnIndex: number,
+    sheetId: string,
+    unitId: string,
+    formulaDataModel: FormulaDataModel
+): boolean {
+    if (!cellData) {
+        return false;
+    }
 
-        const cached = shared?.get(cell.si);
-        if (cached !== undefined) {
-            return cached;
-        }
-        const formula = formulaDataModel.getFormulaStringByCell(row, column, sheetId, unitId);
-        const nested = hasNestedAggregateFormula(formula);
-        shared ??= new Map();
-        shared.set(cell.si, nested);
-        return nested;
-    };
+    const cellValue = cellData.getValue(rowIndex, columnIndex);
+
+    if (!cellValue?.f && !cellValue?.si) {
+        return false;
+    }
+
+    if (typeof cellValue.f === 'string') {
+        return hasNestedAggregateFormula(cellValue.f);
+    }
+
+    if (cellValue.si == null) {
+        return false;
+    }
+
+    let cache = NESTED_AGGREGATE_FORMULA_CACHE.get(formulaDataModel);
+    if (cache == null) {
+        cache = new Map<string, boolean>();
+        NESTED_AGGREGATE_FORMULA_CACHE.set(formulaDataModel, cache);
+    }
+
+    const cacheKey = `${unitId}\0${sheetId}\0${cellValue.si}`;
+    const cached = cache.get(cacheKey);
+    if (cached != null) {
+        return cached;
+    }
+
+    const formulaString = formulaDataModel.getFormulaStringByCell(rowIndex, columnIndex, sheetId, unitId);
+    const result = hasNestedAggregateFormula(formulaString);
+    cache.set(cacheKey, result);
+
+    return result;
 }
 
 function hasNestedAggregateFormula(formulaString: Nullable<string>): boolean {
@@ -1390,7 +1409,10 @@ export function getAggregateResult(
 
         const filteredOutRows = ref.getFilteredOutRows();
         const rowData = ref.getRowData();
-        const isNested = ignoreNested ? createNestedAggregateCheck(ref, formulaDataModel) : undefined;
+        const unitId = ref.getUnitId();
+        const sheetId = ref.getSheetId();
+        const unitData = ref.getUnitData();
+        const cellData = unitData[unitId]?.[sheetId]?.cellData;
 
         let errorValueObject: Nullable<BaseValueObject>;
 
@@ -1403,7 +1425,7 @@ export function getAggregateResult(
                 return true; // continue
             }
 
-            if (isNested?.(rowIndex, columnIndex)) {
+            if (ignoreNested && isNestedAggregateOrSubtotal(cellData, rowIndex, columnIndex, sheetId, unitId, formulaDataModel)) {
                 return true; // continue
             }
 
@@ -1538,9 +1560,10 @@ export function getArrayValuesByAggregateIgnoreOptions(
     if (array.isReferenceObject()) {
         const filteredOutRows = (array as BaseReferenceObject).getFilteredOutRows();
         const rowData = (array as BaseReferenceObject).getRowData();
-        const isNested = ignoreNested && formulaDataModel
-            ? createNestedAggregateCheck(array as BaseReferenceObject, formulaDataModel)
-            : undefined;
+        const unitId = (array as BaseReferenceObject).getUnitId();
+        const sheetId = (array as BaseReferenceObject).getSheetId();
+        const unitData = (array as BaseReferenceObject).getUnitData();
+        const cellData = unitData[unitId]?.[sheetId]?.cellData;
 
         let errorValueObject: Nullable<BaseValueObject>;
 
@@ -1560,7 +1583,7 @@ export function getArrayValuesByAggregateIgnoreOptions(
                 return false; // break
             }
 
-            if (isNested?.(rowIndex, columnIndex)) {
+            if (ignoreNested && formulaDataModel && isNestedAggregateOrSubtotal(cellData, rowIndex, columnIndex, sheetId, unitId, formulaDataModel)) {
                 return true; // continue
             }
 

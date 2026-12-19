@@ -35,13 +35,9 @@ import { Subject } from 'rxjs';
 import type {
     IArrayFormulaRangeType,
     IFeatureDirtyRangeType,
-    IFormulaCellResultItem,
-    IFormulaCellResultMap,
     IFormulaDatasetConfig,
     IFormulaExecuteResultItem,
     IFormulaExecuteResultMap,
-    IFormulaQueryOverrides,
-    IFormulaQueryResultMap,
     IFormulaStringMap,
     IRuntimeUnitDataType,
     IUnitExcludedCell,
@@ -50,7 +46,7 @@ import type {
 import type { IUniverEngineFormulaConfig } from '../config/config';
 import type { LexerNode } from '../engine/analysis/lexer-node';
 import type { BaseAstNode } from '../engine/ast-node/base-ast-node';
-import type { CalcNodeIndex, ICalculationOrderResult, IDecodedCell, IDynamicResolver } from '../engine/dependency-engine/types';
+import type { CalcNodeIndex, ICalculationOrderResult, IDynamicResolver } from '../engine/dependency-engine/types';
 import type {
     IFormulaDependencyTreeFullJson,
     IFormulaDependencyTreeJson,
@@ -66,7 +62,6 @@ import type { ArrayValueObject } from '../engine/value-object/array-value-object
 import type { BaseValueObject } from '../engine/value-object/base-value-object';
 import type { IFormulaDataSnapshot } from '../models/formula-data-snapshot';
 import type { IAllRuntimeData, IExecutionInProgressParams } from './runtime.service';
-import { FORMULA_QUERY_TIMEOUT } from '../basics/common';
 import { ErrorType } from '../basics/error-type';
 import { ENGINE_FORMULA_PLUGIN_CONFIG_KEY } from '../config/config';
 import { Lexer } from '../engine/analysis/lexer';
@@ -77,14 +72,10 @@ import { Interpreter } from '../engine/interpreter/interpreter';
 import { BaseReferenceObject } from '../engine/reference-object/base-reference-object';
 import { generateAstNode } from '../engine/utils/generate-ast-node';
 import { objectValueToCellValue } from '../engine/utils/value-object';
-import { ErrorValueObject } from '../engine/value-object/base-value-object';
 import { NumberValueObject } from '../engine/value-object/primitive-object';
 import { FUNCTION_NAMES_LOOKUP } from '../functions/lookup/function-names';
-import { FormulaDataModel } from '../models/formula-data.model';
 import { IFormulaCurrentConfigService } from './current-data.service';
-import { IDependencyManagerService } from './dependency-manager.service';
 import { IFormulaExternalReferenceDataLoader } from './external-reference-data-loader.service';
-import { checkQueryDeadline, FormulaQueryOverlay, FormulaQueryScope, MAX_QUERY_BATCH_RETRIES } from './formula-query-scope';
 import { FormulaResultService } from './formula-result.service';
 import { FormulaExecutedStateType, FormulaExecuteStageType, IFormulaRuntimeService } from './runtime.service';
 
@@ -106,8 +97,7 @@ export interface ICalculateFormulaService {
     execute(formulaDatasetConfig: IFormulaDatasetConfig): Promise<void>;
     stopFormulaExecution(): void;
     calculate(formulaString: string, transformSuffix?: boolean, unitId?: string): void;
-    executeFormulas(formulas: IFormulaStringMap, rowData?: IUnitRowData, region?: string, overrides?: IFormulaQueryOverrides, deadline?: number): Promise<IFormulaExecuteResultMap>;
-    executeFormulaCells?(formulas: IFormulaStringMap, rowData?: IUnitRowData, region?: string, overrides?: IFormulaQueryOverrides, deadline?: number): Promise<IFormulaCellResultMap>;
+    executeFormulas(formulas: IFormulaStringMap, rowData?: IUnitRowData, region?: string): Promise<IFormulaExecuteResultMap>;
     getAllDependencyJson(rowData?: IUnitRowData): Promise<IFormulaDependencyTreeJson[]>;
     getCellDependencyJson(unitId: string, sheetId: string, row: number, column: number, rowData?: IUnitRowData): Promise<IFormulaDependencyTreeFullJson | undefined>;
     getRangeDependents(unitRanges: IUnitRange[]): Promise<IFormulaDependencyTreeJson[]>;
@@ -116,24 +106,6 @@ export interface ICalculateFormulaService {
 }
 
 export const ICalculateFormulaService = createIdentifier<ICalculateFormulaService>('engine-formula.calculate-formula.service');
-
-function queryValue(formula: string, value?: BaseValueObject): IFormulaExecuteResultItem {
-    if (!value?.isArray()) return { formula, value: value ? value.getValue() : null };
-    const array = value as ArrayValueObject;
-    return {
-        formula,
-        value: array.getRowCount() === 1 && array.getColumnCount() === 1 ? array.getFirstCell().getValue() : array.toValue(),
-    };
-}
-
-function queryCells(formula: string, value?: BaseValueObject): IFormulaCellResultItem {
-    const cell = (item: Nullable<BaseValueObject>) => objectValueToCellValue(item) ?? { v: null };
-    if (!value?.isArray()) return { formula, cells: [[cell(value)]] };
-    const array = value as ArrayValueObject;
-    const cells = Array.from({ length: array.getRowCount() }, (_, row) =>
-        Array.from({ length: array.getColumnCount() }, (_, col) => cell(array.get(row, col))));
-    return { formula, cells };
-}
 
 interface ICycleFormula {
     unitId: string;
@@ -389,8 +361,7 @@ export class CalculateFormulaService extends Disposable implements ICalculateFor
         @Inject(Interpreter) protected readonly _interpreter: Interpreter,
         @Inject(AstTreeBuilder) protected readonly _astTreeBuilder: AstTreeBuilder,
         @Inject(FormulaResultService) protected readonly _formulaResultService: FormulaResultService,
-        @Optional(IFormulaExternalReferenceDataLoader) private readonly _externalReferenceDataLoader?: IFormulaExternalReferenceDataLoader,
-        @Optional(FormulaQueryScope) private readonly _queryScope?: FormulaQueryScope
+        @Optional(IFormulaExternalReferenceDataLoader) private readonly _externalReferenceDataLoader?: IFormulaExternalReferenceDataLoader
     ) {
         super();
     }
@@ -521,112 +492,18 @@ export class CalculateFormulaService extends Disposable implements ICalculateFor
         return { dirtyRanges, excludedCell };
     }
 
-    async executeFormulas(
-        formulas: IFormulaStringMap,
-        rowData?: IUnitRowData,
-        region?: string,
-        overrides?: IFormulaQueryOverrides,
-        deadline?: number
-    ): Promise<IFormulaExecuteResultMap> {
-        return this._runQueries(formulas, queryValue, rowData, region, overrides, deadline);
-    }
-
-    executeFormulaCells(
-        formulas: IFormulaStringMap,
-        rowData?: IUnitRowData,
-        region?: string,
-        overrides?: IFormulaQueryOverrides,
-        deadline?: number
-    ): Promise<IFormulaCellResultMap> {
-        return this._runQueries(formulas, queryCells, rowData, region, overrides, deadline);
-    }
-
-    private async _runQueries<T>(
-        formulas: IFormulaStringMap,
-        serialize: (formula: string, value?: BaseValueObject) => T,
-        rowData?: IUnitRowData,
-        region?: string,
-        overrides?: IFormulaQueryOverrides,
-        deadline?: number
-    ): Promise<IFormulaQueryResultMap<T>> {
+    async executeFormulas(formulas: IFormulaStringMap, rowData?: IUnitRowData, region?: string) {
         if (this._disposed) {
-            return Object.create(null);
+            return Object.create(null) as IFormulaExecuteResultMap;
         }
-        checkQueryDeadline(deadline);
-        const scope = this._queryScope?.create();
-        let timer: ReturnType<typeof setTimeout> | undefined;
         try {
-            const calculator = scope?.get(CalculateFormulaService) ?? this;
-            const config = calculator._currentConfigService;
-            config.loadDataLite(rowData, region, true);
-            if (overrides && !scope) {
-                throw new Error('Formula query scope is unavailable');
-            }
-            const overlay = overrides && scope
-                ? new FormulaQueryOverlay(config.getUnitData(), overrides, scope.get(IDependencyManagerService), scope.get(FormulaDataModel), config.getUnitStylesData(), deadline)
-                : undefined;
-            // An async custom function may never settle. Bound the wait for
-            // the entire request as well as checking synchronous work below.
-            const timeout = deadline === undefined
-                ? undefined
-                : new Promise<never>((_, reject) => {
-                    timer = setTimeout(() => reject(new Error(FORMULA_QUERY_TIMEOUT)), deadline - Date.now());
-                });
-            // Discovery can occur after earlier query positions have already
-            // been materialized. Only return a batch from a stable view.
-            for (let retry = 0; retry <= MAX_QUERY_BATCH_RETRIES; retry++) {
-                checkQueryDeadline(deadline);
-                const batch = calculator._evaluateQueries(formulas, serialize, overlay, deadline);
-                const result = await (timeout ? Promise.race([batch, timeout]) : batch);
-                checkQueryDeadline(deadline);
-                const done = calculator._disposed || !overlay || overlay.finishBatch();
-                checkQueryDeadline(deadline);
-                if (done) return result;
-            }
-            throw new Error('Formula query batch retry limit exceeded');
-        } finally {
-            if (timer !== undefined) clearTimeout(timer);
-            scope?.dispose();
-        }
-    }
+            this._currentConfigService.loadDataLite(rowData, region);
 
-    private async _evaluateQueries<T>(
-        formulas: IFormulaStringMap,
-        serialize: (formula: string, value?: BaseValueObject) => T,
-        overlay?: FormulaQueryOverlay,
-        deadline?: number
-    ) {
-        const unitData = this._currentConfigService.getUnitData();
-        const runtime = this._runtimeService;
-        let nextYield = Date.now() + 16;
-        const execute = async ({ row, col, sheetId, unitId }: IDecodedCell, text: string) => {
-            if (deadline !== undefined) {
-                if (Date.now() >= nextYield) {
-                    await new Promise<void>((resolve) => setTimeout(resolve, 0));
-                    nextYield = Date.now() + 16;
-                }
-                checkQueryDeadline(deadline);
-            }
-            const sheet = unitData[unitId]![sheetId];
-            if (overlay) {
-                runtime.setCurrent(row, col, sheet.rowCount || 0, sheet.columnCount || 0, sheetId, unitId);
-            }
-            const expression = text.trim();
-            if (!expression || expression === '=') return ErrorValueObject.create(ErrorType.VALUE);
-            const result = await this.calculate(text);
-            checkQueryDeadline(deadline);
-            if (result?.isReferenceObject()) {
-                // Runtime references such as INDIRECT may only carry the value provider.
-                const reference = result as BaseReferenceObject;
-                if (serialize !== queryCells) return reference.toArrayValueObject();
-                reference.setUnitStylesData(this._currentConfigService.getUnitStylesData());
-                return reference.toArrayValueObject(false, true);
-            }
-            return result as BaseValueObject | undefined;
-        };
-        try {
-            runtime.reset();
-            const result: IFormulaQueryResultMap<T> = Object.create(null);
+            const unitData = this._currentConfigService.getUnitData();
+
+            this._runtimeService.reset();
+
+            const result: IFormulaExecuteResultMap = Object.create(null);
 
             for (const unitId of Object.keys(formulas)) {
                 const sheetFormulas = formulas[unitId];
@@ -656,20 +533,62 @@ export class CalculateFormulaService extends Disposable implements ICalculateFor
                             const formulaStrings = cellData[column];
                             if (!formulaStrings) continue;
 
-                            if (!overlay) {
-                                runtime.setCurrent(row, column, sheetItem.rowCount || 0, sheetItem.columnCount || 0, sheetId, unitId);
-                            }
-                            const item: T[] = [];
+                            const rowCount = sheetItem.rowCount || 0;
+                            const columnCount = sheetItem.columnCount || 0;
+
+                            this._runtimeService.setCurrent(
+                                row,
+                                column,
+                                rowCount,
+                                columnCount,
+                                sheetId,
+                                unitId
+                            );
+
+                            const item: IFormulaExecuteResultItem[] = [];
 
                             for (const formulaString of formulaStrings) {
-                                const position = { unitId, sheetId, row, col: column, formula: formulaString };
-                                const resultCell = overlay
-                                    ? await overlay.evaluate(position, execute, () => runtime.reset())
-                                    : await execute(position, formulaString);
+                                let resultCell = await this.calculate(formulaString);
                                 if (this._disposed) {
-                                    return Object.create(null) as IFormulaQueryResultMap<T>;
+                                    return Object.create(null) as IFormulaExecuteResultMap;
                                 }
-                                item.push(serialize(formulaString, resultCell));
+                                if (!resultCell) {
+                                    item.push({
+                                        value: null,
+                                        formula: formulaString,
+                                    });
+
+                                    continue;
+                                }
+
+                                if (resultCell.isReferenceObject()) {
+                                    resultCell = (resultCell as BaseReferenceObject).toArrayValueObject();
+                                }
+
+                                const resultRefObject = resultCell as BaseValueObject;
+
+                                if (resultRefObject.isArray()) {
+                                    const resultRefArrayObject = resultRefObject as ArrayValueObject;
+                                    if (resultRefArrayObject.getRowCount() === 1 && resultRefArrayObject.getColumnCount() === 1) {
+                                        item.push({
+                                            value: resultRefArrayObject.getFirstCell().getValue(),
+                                            formula: formulaString,
+                                        });
+                                        continue;
+                                    }
+
+                                    item.push({
+                                        value: resultRefArrayObject.toValue(),
+                                        formula: formulaString,
+                                    });
+
+                                    continue;
+                                }
+
+                                item.push({
+                                    value: resultRefObject.getValue(),
+                                    formula: formulaString,
+                                });
                             }
 
                             result[unitId]![sheetId]![row]![column] = item;

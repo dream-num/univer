@@ -476,18 +476,6 @@ export class DependencyManagerBaseService extends Disposable {
         );
     }
 
-    queryDirtyCells(...args: Parameters<DependencyEngine['queryDirtyCells']>) {
-        return this._dependencyEngineCache.queryDirtyCells(...args);
-    }
-
-    queryCellHasInputs(...args: Parameters<DependencyEngine['queryCellHasInputs']>) {
-        return this._dependencyEngineCache.queryCellHasInputs(...args);
-    }
-
-    createQueryInvalidation(...args: Parameters<DependencyEngine['createQueryInvalidation']>) {
-        return this._dependencyEngineCache.createQueryInvalidation(...args);
-    }
-
     forEachRangeDependent(range: IUnitRange, visit: (index: number) => void) {
         this._dependencyEngineCache.forEachDependentByRange(range, (_node, index) => visit(index));
     }

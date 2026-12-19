@@ -41,11 +41,6 @@ export class CellCodec {
         this._sheetIdByKey.length = 0;
     }
 
-    findCell(unitId: string, sheetId: string, row: number, col: number): CellId | undefined {
-        const key = this._sheetKeyById.get(`${unitId}\0${sheetId}`);
-        return key === undefined ? undefined : key * this.sheetSize + row * this.maxCols + col;
-    }
-
     encodeCell(unitId: string, sheetId: string, row: number, col: number): CellId {
         return this.encodeSheet(unitId, sheetId) * this.sheetSize + row * this.maxCols + col;
     }

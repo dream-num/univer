@@ -34,6 +34,7 @@ import {
     SetFormulaCalculationNotificationMutation,
     SetFormulaCalculationStartMutation,
     SetFormulaCalculationStopMutation,
+    SetFormulaStringBatchCalculationMutation,
     SetTriggerFormulaCalculationStartMutation,
 } from '@univerjs/engine-formula';
 import { BehaviorSubject } from 'rxjs';
@@ -157,9 +158,12 @@ export class TriggerCalculationController extends Disposable {
         // The filtering information is not synchronized to the worker and must be passed in from the main thread each time
         this.disposeWithMe(
             this._commandService.beforeCommandExecuted((command: ICommandInfo) => {
-                if (command.id === SetFormulaCalculationStartMutation.id) {
+                if (command.id === SetFormulaCalculationStartMutation.id || command.id === SetFormulaStringBatchCalculationMutation.id) {
                     const params = command.params as ISetFormulaCalculationStartMutation;
-                    params.isCalculateTreeModel = this._configService.getConfig<boolean>(ENGINE_FORMULA_RETURN_DEPENDENCY_TREE) || false;
+                    if (command.id === SetFormulaCalculationStartMutation.id) {
+                        const isCalculateTreeModel = this._configService.getConfig<boolean>(ENGINE_FORMULA_RETURN_DEPENDENCY_TREE) || false;
+                        params.isCalculateTreeModel = isCalculateTreeModel;
+                    }
 
                     params.calculationSettings = Object.fromEntries(
                         this._univerInstanceService.getAllUnitsForType<Workbook>(UniverInstanceType.UNIVER_SHEET)

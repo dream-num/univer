@@ -5662,65 +5662,97 @@ describe('layout-ruler', () => {
         }
     });
 
-    it('anchors a later-line top-bottom drawing to the pushed first line of its traditional paragraph without shifting blockAnchorTop', () => {
-        const p1 = `${DataStreamTreeTokenType.CUSTOM_BLOCK}`;
-        const p2Prefix = 'word '.repeat(24);
-        const p2 = `${p2Prefix}${DataStreamTreeTokenType.CUSTOM_BLOCK}tail`;
-        const content = `${p1}\r${p2}`;
-        const p2DrawingIndex = p1.length + 1 + p2Prefix.length;
-        const makeTopBottom = (drawingId: string, height: number) => ({
-            drawingId,
-            layoutType: PositionedObjectLayoutType.WRAP_TOP_AND_BOTTOM,
-            behindDoc: BooleanNumber.FALSE,
-            distL: 0,
-            distR: 0,
-            distT: 0,
-            distB: 0,
-            docTransform: {
-                size: { width: 180, height },
-                positionH: { relativeFrom: ObjectRelativeFromH.COLUMN, posOffset: 0 },
-                positionV: { relativeFrom: ObjectRelativeFromV.PARAGRAPH, posOffset: 0 },
-                angle: 0,
-            },
-        });
-        const bed = createParagraphLayoutTestBed(content, {
-            documentStyle: {
-                documentFlavor: DocumentFlavor.TRADITIONAL,
-                pageSize: { width: 200, height: 800 },
-                marginLeft: 0,
-                marginRight: 0,
-                marginTop: 0,
-                marginBottom: 0,
-            },
-            body: {
-                paragraphs: [
-                    { startIndex: p1.length, paragraphId: 'p0' },
-                    { startIndex: content.length, paragraphId: 'p1' },
-                ],
-                customBlocks: [
-                    { startIndex: 0, blockId: 'p1-drawing' },
-                    { startIndex: p2DrawingIndex, blockId: 'p2-drawing' },
-                ],
-            },
-            drawings: {
-                'p1-drawing': makeTopBottom('p1-drawing', 100),
-                'p2-drawing': makeTopBottom('p2-drawing', 40),
-            },
-        });
-        const skeleton = DocumentSkeleton.create(bed.viewModel, bed.ctx.docsConfig.localeService);
-        try {
-            skeleton.calculate();
-            const page = skeleton.getSkeletonData()!.pages[0];
-            const p2FirstLine = page.sections[0].columns[0].lines.find((line) => line.paragraphIndex === content.length)!;
-            const p2Drawing = page.skeDrawings.get('p2-drawing')!;
-            expect(p2FirstLine).toBeDefined();
-            expect(p2Drawing.lineTop).toBeGreaterThan(p2FirstLine.top);
-            expect(p2Drawing.aTop).toBeCloseTo(p2FirstLine.top, 2);
-        } finally {
-            skeleton.dispose();
-            bed.viewModel.dispose();
-            bed.dataModel.dispose();
-        }
+    it('anchors a later-line top-bottom drawing to its un-pushed traditional paragraph origin without overlapping paragraph text', () => {
+        const runScenario = (p1Height: number, p2Height: number, includeTail: boolean) => {
+            const p1 = `${DataStreamTreeTokenType.CUSTOM_BLOCK}`;
+            const p2Prefix = 'word '.repeat(24);
+            const p2 = `${p2Prefix}${DataStreamTreeTokenType.CUSTOM_BLOCK}${includeTail ? 'tail' : ''}`;
+            const content = `${p1}\r${p2}`;
+            const p2DrawingIndex = p1.length + 1 + p2Prefix.length;
+            const makeTopBottom = (drawingId: string, height: number) => ({
+                drawingId,
+                layoutType: PositionedObjectLayoutType.WRAP_TOP_AND_BOTTOM,
+                behindDoc: BooleanNumber.FALSE,
+                distL: 0,
+                distR: 0,
+                distT: 0,
+                distB: 0,
+                docTransform: {
+                    size: { width: 180, height },
+                    positionH: { relativeFrom: ObjectRelativeFromH.COLUMN, posOffset: 0 },
+                    positionV: { relativeFrom: ObjectRelativeFromV.PARAGRAPH, posOffset: 0 },
+                    angle: 0,
+                },
+            });
+            const bed = createParagraphLayoutTestBed(content, {
+                documentStyle: {
+                    documentFlavor: DocumentFlavor.TRADITIONAL,
+                    pageSize: { width: 200, height: 800 },
+                    marginLeft: 0,
+                    marginRight: 0,
+                    marginTop: 0,
+                    marginBottom: 0,
+                },
+                body: {
+                    paragraphs: [
+                        { startIndex: p1.length, paragraphId: 'p0', paragraphStyle: { lineSpacing: 20, spacingRule: SpacingRule.EXACT, snapToGrid: BooleanNumber.FALSE } },
+                        { startIndex: content.length, paragraphId: 'p1', paragraphStyle: { lineSpacing: 20, spacingRule: SpacingRule.EXACT, snapToGrid: BooleanNumber.FALSE } },
+                    ],
+                    customBlocks: [
+                        { startIndex: 0, blockId: 'p1-drawing' },
+                        { startIndex: p2DrawingIndex, blockId: 'p2-drawing' },
+                    ],
+                },
+                drawings: {
+                    'p1-drawing': makeTopBottom('p1-drawing', p1Height),
+                    'p2-drawing': makeTopBottom('p2-drawing', p2Height),
+                },
+            });
+            const skeleton = DocumentSkeleton.create(bed.viewModel, bed.ctx.docsConfig.localeService);
+            try {
+                skeleton.calculate();
+                const page = skeleton.getSkeletonData()!.pages[0];
+                const p2Lines = page.sections[0].columns[0].lines.filter((line) => line.paragraphIndex === content.length);
+                const visibleP2Lines = p2Lines.filter((line) =>
+                    line.divides.some((divide) => divide.glyphGroup.some((glyph) => glyph.content.trim().length > 0))
+                );
+                const p2Drawing = page.skeDrawings.get('p2-drawing')!;
+                expect(p2Drawing).toBeDefined();
+                expect(visibleP2Lines.length).toBeGreaterThan(0);
+                // Every visible text line in p2 must sit strictly outside p2-drawing's vertical wrap span.
+                for (const line of visibleP2Lines) {
+                    const lineBottom = line.top + line.lineHeight;
+                    const drawingBottom = p2Drawing.aTop + p2Drawing.height;
+                    expect(
+                        lineBottom <= p2Drawing.aTop || line.top >= drawingBottom,
+                        `line [${line.top}, ${lineBottom}) overlaps drawing [${p2Drawing.aTop}, ${drawingBottom}) (includeTail=${includeTail})`
+                    ).toBe(true);
+                }
+                return {
+                    aTop: p2Drawing.aTop,
+                    firstVisibleLineTop: visibleP2Lines[0].top,
+                    drawingBottom: p2Drawing.aTop + p2Drawing.height,
+                };
+            } finally {
+                skeleton.dispose();
+                bed.viewModel.dispose();
+                bed.dataModel.dispose();
+            }
+        };
+
+        const withoutTail = runScenario(100, 40, false);
+        const withTail = runScenario(100, 40, true);
+        const tallerOwnDrawing = runScenario(100, 80, false);
+        const tallerPreviousDrawing = runScenario(150, 40, false);
+
+        expect(withoutTail.aTop).toBeCloseTo(120, 2);
+        expect(withoutTail.firstVisibleLineTop).toBeGreaterThanOrEqual(withoutTail.drawingBottom);
+        expect(withTail.aTop).toBeCloseTo(120, 2);
+        // Changing the paragraph's own drawing height must not shift its paragraph anchor origin.
+        expect(tallerOwnDrawing.aTop).toBeCloseTo(withoutTail.aTop, 2);
+        expect(tallerOwnDrawing.firstVisibleLineTop).toBeGreaterThanOrEqual(tallerOwnDrawing.drawingBottom);
+        // Changing an external upstream obstacle moves the paragraph anchor origin accordingly.
+        expect(tallerPreviousDrawing.aTop).toBeCloseTo(170, 2);
     });
 
     it('strips normalized Symbol/Wingdings fonts on real DocumentSkeleton list glyphs while preserving unremapped symbol bullets', () => {
@@ -5892,8 +5924,11 @@ describe('layout-ruler', () => {
             expect(secondColLines.length).toBeGreaterThan(1);
             const drawing = page.skeDrawings.get('col2-drawing')!;
             expect(drawing).toBeDefined();
-            expect(drawing.lineTop).toBeGreaterThan(secondColLines[0].top);
-            expect(drawing.aTop).toBeCloseTo(secondColLines[0].top, 2);
+            expect(drawing.aTop).toBeCloseTo(0, 2);
+            expect(secondColLines[0].top).toBeGreaterThanOrEqual(drawing.aTop + drawing.height);
+            for (const line of secondColLines) {
+                expect(line.top + line.lineHeight <= drawing.aTop || line.top >= drawing.aTop + drawing.height).toBe(true);
+            }
         } finally {
             skeleton.dispose();
             bed.viewModel.dispose();

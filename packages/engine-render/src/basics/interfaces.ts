@@ -42,6 +42,7 @@ import type { DocumentViewModel } from '../components/docs/view-model/document-v
 import type {
     DocumentSkeletonPageType,
     IDocumentSkeletonBullet,
+    IDocumentSkeletonColumn,
     IDocumentSkeletonDrawing,
     IDocumentSkeletonDrawingAnchor,
     IDocumentSkeletonFontStyle,
@@ -165,6 +166,8 @@ export interface IParagraphConfig {
     paragraphNonInlineSkeDrawings?: Map<string, IDocumentSkeletonDrawing>;
     paragraphInlineSkeDrawings?: Map<string, IDocumentSkeletonDrawing>;
     topBottomCustomBlockFlowBottom?: number;
+    traditionalParagraphTopBottomDrawingIds?: ReadonlySet<string>;
+    traditionalParagraphColumnAnchorTops?: WeakMap<IDocumentSkeletonColumn, number>;
     skeTablesInParagraph?: IParagraphTableCache[];
     // headerAndFooterAffectSkeDrawings?: Map<string, IDocumentSkeletonDrawing>;
     bulletSkeleton?: IDocumentSkeletonBullet;

@@ -17,6 +17,7 @@
 import { BooleanNumber, DocumentFlavor, PositionedObjectLayoutType, TableTextWrapType, WrapTextType } from '@univerjs/core';
 import { describe, expect, it } from 'vitest';
 import type { IDocumentSkeletonPage } from '../../../../../basics/i-document-skeleton-cached';
+import type { IParagraphConfig } from '../../../../../basics/interfaces';
 import { LineType } from '../../../../../basics/i-document-skeleton-cached';
 import { getDocumentCompatibilityPolicy } from '../../../document-compatibility';
 import {
@@ -1112,5 +1113,247 @@ describe('line model', () => {
             }]]),
         } as unknown as IDocumentSkeletonPage;
         expect(calculateLineTopByDrawings(16, 0, tableOnlyPage, null, null, 0, 100)).toBe(80);
+    });
+
+    it('clips wrap-polygon and rotated tight splits to the active line band and translates header polygon coordinates', () => {
+        const emptyPage = {
+            marginTop: 50,
+            marginBottom: 50,
+            pageHeight: 800,
+            skeDrawings: new Map(),
+            skeTables: new Map(),
+        } as unknown as IDocumentSkeletonPage;
+        const triangleHeader = {
+            marginTop: 50,
+            skeDrawings: new Map([['triangle', {
+                aTop: 0,
+                aLeft: 0,
+                width: 200,
+                height: 100,
+                angle: 0,
+                drawingOrigin: {
+                    layoutType: PositionedObjectLayoutType.WRAP_POLYGON,
+                    behindDoc: BooleanNumber.FALSE,
+                    start: [0, 0],
+                    lineTo: [[200, 0], [100, 100], [0, 0]],
+                },
+            }]]),
+        } as unknown as IDocumentSkeletonPage;
+
+        // Band [60, 76) intersects the triangle horizontally on [60, 140], leaving [0, 60) and [140, 200) usable.
+        expect(calculateLineTopByDrawings(16, 60, emptyPage, triangleHeader, null, 0, 200)).toBe(60);
+        const triangleLine = createSkeletonLine(
+            0,
+            LineType.PARAGRAPH,
+            { lineHeight: 16, contentHeight: 16, lineTop: 60 },
+            200,
+            0,
+            true,
+            { skeHeaders: new Map(), skeFooters: new Map() } as unknown as IParagraphConfig,
+            emptyPage,
+            triangleHeader,
+            null,
+            0,
+            0
+        );
+        expect(triangleLine.divides.map(({ left, width }) => ({ left, width }))).toEqual([
+            { left: 0, width: 60 },
+            { left: 140, width: 60 },
+        ]);
+
+        // Equivalent header rectangle [50, 100) with header marginTop=0 vs body marginTop=50 translates to [0, 50).
+        const makeHeaderRect = (layoutType: PositionedObjectLayoutType) => ({
+            marginTop: 0,
+            skeDrawings: new Map([['rect', {
+                aTop: 50,
+                aLeft: 0,
+                width: 200,
+                height: 50,
+                angle: 0,
+                drawingOrigin: {
+                    layoutType,
+                    behindDoc: BooleanNumber.FALSE,
+                    wrapText: WrapTextType.BOTH_SIDES,
+                    ...(layoutType === PositionedObjectLayoutType.WRAP_POLYGON
+                        ? { start: [0, 50], lineTo: [[200, 50], [200, 100], [0, 100], [0, 50]] }
+                        : {}),
+                },
+            }]]),
+        } as unknown as IDocumentSkeletonPage);
+
+        const squareHeader = makeHeaderRect(PositionedObjectLayoutType.WRAP_SQUARE);
+        const polygonHeader = makeHeaderRect(PositionedObjectLayoutType.WRAP_POLYGON);
+        expect(calculateLineTopByDrawings(16, 0, emptyPage, squareHeader, null, 0, 200)).toBe(50);
+        expect(calculateLineTopByDrawings(16, 0, emptyPage, polygonHeader, null, 0, 200)).toBe(50);
+        expect(calculateLineTopByDrawings(16, 50, emptyPage, squareHeader, null, 0, 200)).toBe(50);
+        expect(calculateLineTopByDrawings(16, 50, emptyPage, polygonHeader, null, 0, 200)).toBe(50);
+
+        // Rotated WRAP_TIGHT obstacle in the middle of a 200px column leaves usable divides on both sides.
+        const rotatedTightPage = {
+            marginTop: 0,
+            marginBottom: 0,
+            pageHeight: 800,
+            skeDrawings: new Map([['rot-tight', {
+                aTop: 20,
+                aLeft: 80,
+                width: 40,
+                height: 40,
+                angle: 45,
+                drawingOrigin: {
+                    layoutType: PositionedObjectLayoutType.WRAP_TIGHT,
+                    behindDoc: BooleanNumber.FALSE,
+                    wrapText: WrapTextType.BOTH_SIDES,
+                },
+            }]]),
+            skeTables: new Map(),
+        } as unknown as IDocumentSkeletonPage;
+        const rotatedLine = createSkeletonLine(
+            0,
+            LineType.PARAGRAPH,
+            { lineHeight: 16, contentHeight: 16, lineTop: 32 },
+            200,
+            0,
+            true,
+            { skeHeaders: new Map(), skeFooters: new Map() } as unknown as IParagraphConfig,
+            rotatedTightPage,
+            null,
+            null,
+            0,
+            0
+        );
+        expect(rotatedLine.divides).toHaveLength(2);
+        expect(rotatedLine.divides[0].left).toBe(0);
+        expect(rotatedLine.divides[0].width).toBeCloseTo(71.72, 1);
+        expect(rotatedLine.divides[1].left).toBeCloseTo(128.28, 1);
+        expect(rotatedLine.divides[1].width).toBeCloseTo(71.72, 1);
+    });
+
+    it('shares full-page header frame filtering with horizontal divides and combines drawing plus wrap-table column coverage', () => {
+        const fullPageHeader = {
+            marginTop: 70,
+            skeDrawings: new Map([['full-bg', {
+                aTop: 0,
+                aLeft: 0,
+                width: 200,
+                height: 660,
+                angle: 0,
+                drawingOrigin: {
+                    layoutType: PositionedObjectLayoutType.WRAP_SQUARE,
+                    behindDoc: BooleanNumber.FALSE,
+                    wrapText: WrapTextType.BOTH_SIDES,
+                },
+            }]]),
+        } as unknown as IDocumentSkeletonPage;
+
+        const pageWithSideDrawing = {
+            marginTop: 70,
+            marginBottom: 70,
+            pageHeight: 800,
+            skeDrawings: new Map([['side-img', {
+                aTop: 0,
+                aLeft: 0,
+                width: 60,
+                height: 150,
+                angle: 0,
+                drawingOrigin: {
+                    layoutType: PositionedObjectLayoutType.WRAP_SQUARE,
+                    behindDoc: BooleanNumber.FALSE,
+                    wrapText: WrapTextType.BOTH_SIDES,
+                },
+            }]]),
+            skeTables: new Map(),
+        } as unknown as IDocumentSkeletonPage;
+        expect(calculateLineTopByDrawings(16, 0, pageWithSideDrawing, fullPageHeader, null, 0, 200)).toBe(0);
+        const lineWithSideDrawing = createSkeletonLine(
+            0,
+            LineType.PARAGRAPH,
+            { lineHeight: 16, contentHeight: 16, lineTop: 0 },
+            200,
+            0,
+            true,
+            { skeHeaders: new Map(), skeFooters: new Map() } as unknown as IParagraphConfig,
+            pageWithSideDrawing,
+            fullPageHeader,
+            null,
+            0,
+            0
+        );
+        expect(lineWithSideDrawing.divides.map(({ left, width }) => ({ left, width }))).toEqual([{ left: 60, width: 140 }]);
+
+        const pageWithSideTable = {
+            marginTop: 70,
+            marginBottom: 70,
+            pageHeight: 800,
+            skeDrawings: new Map(),
+            skeTables: new Map([['side-table', {
+                left: 0,
+                top: 0,
+                width: 60,
+                height: 150,
+                tableSource: { textWrap: TableTextWrapType.WRAP },
+            }]]),
+        } as unknown as IDocumentSkeletonPage;
+        expect(calculateLineTopByDrawings(16, 0, pageWithSideTable, fullPageHeader, null, 0, 200)).toBe(0);
+        const lineWithSideTable = createSkeletonLine(
+            0,
+            LineType.PARAGRAPH,
+            { lineHeight: 16, contentHeight: 16, lineTop: 0 },
+            200,
+            0,
+            true,
+            { skeHeaders: new Map(), skeFooters: new Map() } as unknown as IParagraphConfig,
+            pageWithSideTable,
+            fullPageHeader,
+            null,
+            0,
+            0
+        );
+        expect(lineWithSideTable.divides.map(({ left, width }) => ({ left, width }))).toEqual([{ left: 60, width: 140 }]);
+
+        // Left-half header drawing [0, 100] x [0, 45) plus right-half WRAP table [100, 200] x [0, 100) block [0, 200) until y = 45.
+        const leftHalfHeader = {
+            marginTop: 70,
+            skeDrawings: new Map([['left-hdr', {
+                aTop: 0,
+                aLeft: 0,
+                width: 100,
+                height: 45,
+                angle: 0,
+                drawingOrigin: {
+                    layoutType: PositionedObjectLayoutType.WRAP_SQUARE,
+                    behindDoc: BooleanNumber.FALSE,
+                    wrapText: WrapTextType.BOTH_SIDES,
+                },
+            }]]),
+        } as unknown as IDocumentSkeletonPage;
+        const rightHalfTablePage = {
+            marginTop: 70,
+            marginBottom: 70,
+            pageHeight: 800,
+            skeDrawings: new Map(),
+            skeTables: new Map([['right-wrap-table', {
+                left: 100,
+                top: 0,
+                width: 100,
+                height: 100,
+                tableSource: { textWrap: TableTextWrapType.WRAP },
+            }]]),
+        } as unknown as IDocumentSkeletonPage;
+        expect(calculateLineTopByDrawings(16, 0, rightHalfTablePage, leftHalfHeader, null, 0, 200)).toBe(45);
+        const lineAfterHeaderClears = createSkeletonLine(
+            0,
+            LineType.PARAGRAPH,
+            { lineHeight: 16, contentHeight: 16, lineTop: 45 },
+            200,
+            0,
+            true,
+            { skeHeaders: new Map(), skeFooters: new Map() } as unknown as IParagraphConfig,
+            rightHalfTablePage,
+            leftHalfHeader,
+            null,
+            0,
+            0
+        );
+        expect(lineAfterHeaderClears.divides.map(({ left, width }) => ({ left, width }))).toEqual([{ left: 0, width: 100 }]);
     });
 });

@@ -37,6 +37,7 @@ import {
     DocxBreakType,
     GridType,
     ListGlyphType,
+    ObjectRelativeFromV,
     PositionedObjectLayoutType,
     resolveDocumentParagraphBullet,
     resolveDocumentParagraphStyle,
@@ -1288,7 +1289,18 @@ export function prepareParagraphLineBreaking(
         if (drawingOrigin.layoutType === PositionedObjectLayoutType.INLINE) {
             paragraphInlineSkeDrawingsByBlockId.set(blockId, _getDrawingSkeletonFormat(drawingOrigin));
         } else {
-            paragraphNonInlineSkeDrawingsByBlockId.set(blockId, _getDrawingSkeletonFormat(drawingOrigin));
+            const drawingSkeleton = _getDrawingSkeletonFormat(drawingOrigin);
+            paragraphNonInlineSkeDrawingsByBlockId.set(blockId, drawingSkeleton);
+            if (
+                drawingOrigin.layoutType === PositionedObjectLayoutType.WRAP_TOP_AND_BOTTOM
+                && drawingOrigin.docTransform.positionV.relativeFrom === ObjectRelativeFromV.PARAGRAPH
+            ) {
+                if (!paragraphConfig.traditionalParagraphTopBottomDrawingIds) {
+                    paragraphConfig.traditionalParagraphTopBottomDrawingIds = new Set([drawingSkeleton.drawingId]);
+                } else {
+                    (paragraphConfig.traditionalParagraphTopBottomDrawingIds as Set<string>).add(drawingSkeleton.drawingId);
+                }
+            }
         }
     }
 

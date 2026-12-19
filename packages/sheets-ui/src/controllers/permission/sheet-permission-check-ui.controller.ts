@@ -33,7 +33,6 @@ import { InsertTextCommand } from '@univerjs/docs';
 import { IMEInputCommand } from '@univerjs/docs-ui';
 import {
     RangeProtectionPermissionEditPoint,
-    RangeProtectionRuleModel,
     SheetPermissionCheckController,
     WorkbookDeleteSheetPermission,
     WorkbookEditablePermission,
@@ -73,7 +72,6 @@ export class SheetPermissionCheckUIController extends Disposable {
         @ICommandService private readonly _commandService: ICommandService,
         @IPermissionService private readonly _permissionService: IPermissionService,
         @IDialogService private readonly _dialogService: IDialogService,
-        @Inject(RangeProtectionRuleModel) private _rangeProtectionRuleModel: RangeProtectionRuleModel,
         @Inject(LocaleService) private readonly _localeService: LocaleService,
         @IContextService private readonly _contextService: IContextService,
 
@@ -178,9 +176,10 @@ export class SheetPermissionCheckUIController extends Disposable {
                 params = commandInfo.params as { subUnitId?: string } | undefined;
 
                 // Check before the confirmation dialog opens so users without delete
-                // permission are blocked up front instead of after confirming.
+                // permission or edit access to a protected sheet are blocked up front.
                 permission = this._sheetPermissionCheckController.permissionCheckWithoutRange({
                     workbookTypes: [WorkbookEditablePermission, WorkbookDeleteSheetPermission],
+                    worksheetTypes: [WorksheetEditPermission],
                 }, undefined, params?.subUnitId);
                 errorMsg = this._localeService.t<LocaleKey>('sheets-ui.permission.dialog.operatorSheetErr');
                 break;
@@ -190,6 +189,7 @@ export class SheetPermissionCheckUIController extends Disposable {
                 // Check before the inline rename editor opens.
                 permission = this._sheetPermissionCheckController.permissionCheckWithoutRange({
                     workbookTypes: [WorkbookEditablePermission, WorkbookRenameSheetPermission],
+                    worksheetTypes: [WorksheetEditPermission],
                 }, undefined, params?.subUnitId);
                 errorMsg = this._localeService.t<LocaleKey>('sheets-ui.permission.dialog.operatorSheetErr');
                 break;

@@ -14,12 +14,12 @@
  * limitations under the License.
  */
 
-import type { Univer } from '../../../univer';
 import { UnitAction, UnitObject, UnitRole } from '@univerjs/protocol';
 import { BehaviorSubject } from 'rxjs';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { UnitModel, UniverInstanceType } from '../../../common/unit';
+import type { Univer } from '../../../univer';
 import { createTestBed } from '../../__tests__/create-test-bed';
+import { UnitModel, UniverInstanceType } from '../../../common/unit';
 import { IUniverInstanceService } from '../../instance/instance.service';
 import { IResourceLoaderService } from '../../resource-loader/type';
 import { UserManagerService } from '../../user-manager/user-manager.service';
@@ -223,5 +223,78 @@ describe('AuthzIoLocalService', () => {
 
         expect(reloaded[0].name).toBe('Board permission');
         expect(reloaded[0].actions).toEqual([{ action: UnitAction.Edit, allowed: true }]);
+    });
+
+    it('treats Owner as satisfying Editor strategies while restricting Owner-only strategies for Editor and Reader', async () => {
+        const injector = univer.__getInjector();
+        const authzIoService = injector.get(IAuthzIoService);
+        const userManagerService = injector.get(UserManagerService);
+
+        const objectID = await authzIoService.create({
+            objectType: UnitObject.Worksheet,
+            worksheetObject: {
+                unitID: unitId,
+                name: 'Worksheet points',
+                collaborators: [],
+                strategies: [],
+                scope: undefined,
+            },
+        });
+
+        await authzIoService.update({
+            objectType: UnitObject.Worksheet,
+            objectID,
+            unitID: unitId,
+            share: undefined,
+            name: 'Worksheet points',
+            strategies: [
+                { action: UnitAction.Copy, role: UnitRole.Editor },
+                { action: UnitAction.Filter, role: UnitRole.Owner },
+            ],
+            scope: undefined,
+            collaborators: undefined,
+        });
+
+        userManagerService.setCurrentUser({ userID: 'Owner_user', name: 'Owner', avatar: '' });
+        expect(await authzIoService.allowed({
+            unitID: unitId,
+            objectID,
+            objectType: UnitObject.Worksheet,
+            actions: [UnitAction.Copy, UnitAction.Filter],
+        })).toEqual([
+            { action: UnitAction.Copy, allowed: true },
+            { action: UnitAction.Filter, allowed: true },
+        ]);
+        const ownerListed = await authzIoService.list({
+            unitID: unitId,
+            objectIDs: [objectID],
+            actions: [UnitAction.Copy, UnitAction.Filter],
+        });
+        expect(ownerListed[0].actions).toEqual([
+            { action: UnitAction.Copy, allowed: true },
+            { action: UnitAction.Filter, allowed: true },
+        ]);
+
+        userManagerService.setCurrentUser({ userID: 'Editor_user', name: 'Editor', avatar: '' });
+        expect(await authzIoService.allowed({
+            unitID: unitId,
+            objectID,
+            objectType: UnitObject.Worksheet,
+            actions: [UnitAction.Copy, UnitAction.Filter],
+        })).toEqual([
+            { action: UnitAction.Copy, allowed: true },
+            { action: UnitAction.Filter, allowed: false },
+        ]);
+
+        userManagerService.setCurrentUser({ userID: 'Reader_user', name: 'Reader', avatar: '' });
+        expect(await authzIoService.allowed({
+            unitID: unitId,
+            objectID,
+            objectType: UnitObject.Worksheet,
+            actions: [UnitAction.Copy, UnitAction.Filter],
+        })).toEqual([
+            { action: UnitAction.Copy, allowed: false },
+            { action: UnitAction.Filter, allowed: false },
+        ]);
     });
 });

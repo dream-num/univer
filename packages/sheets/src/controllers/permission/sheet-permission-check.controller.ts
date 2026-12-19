@@ -620,20 +620,32 @@ export class SheetPermissionCheckController extends Disposable {
             case SetWorksheetNameCommand.id:
                 params = commandInfo.params as ISetWorksheetNameCommandParams;
 
-                permission = this._permissionCheckByWorksheetCommand([WorkbookEditablePermission, WorkbookRenameSheetPermission], params);
+                permission = this._permissionCheckByWorksheetCommand(
+                    [WorkbookEditablePermission, WorkbookRenameSheetPermission],
+                    params,
+                    [WorksheetEditPermission]
+                );
                 errorMsg = this._localeService.t<LocaleKey>('sheets.permission.dialog.operatorSheetErr');
                 break;
             case SetWorksheetShowCommand.id:
             case SetWorksheetHideCommand.id:
                 params = commandInfo.params as ISetWorksheetShowCommandParams | ISetWorksheetHiddenCommandParams;
 
-                permission = this._permissionCheckByWorksheetCommand([WorkbookEditablePermission, WorkbookHideSheetPermission], params);
+                permission = this._permissionCheckByWorksheetCommand(
+                    [WorkbookEditablePermission, WorkbookHideSheetPermission],
+                    params,
+                    [WorksheetEditPermission]
+                );
                 errorMsg = this._localeService.t<LocaleKey>('sheets.permission.dialog.operatorSheetErr');
                 break;
             case SetTabColorCommand.id:
                 params = commandInfo.params as ISetTabColorCommandParams;
 
-                permission = this._permissionCheckByWorksheetCommand([WorkbookEditablePermission], params);
+                permission = this._permissionCheckByWorksheetCommand(
+                    [WorkbookEditablePermission],
+                    params,
+                    [WorksheetEditPermission]
+                );
                 errorMsg = this._localeService.t<LocaleKey>('sheets.permission.dialog.operatorSheetErr');
                 break;
             case InsertSheetCommand.id:
@@ -645,7 +657,11 @@ export class SheetPermissionCheckController extends Disposable {
             case RemoveSheetCommand.id:
                 params = commandInfo.params as IRemoveSheetCommandParams;
 
-                permission = this._permissionCheckByWorksheetCommand([WorkbookEditablePermission, WorkbookDeleteSheetPermission], params);
+                permission = this._permissionCheckByWorksheetCommand(
+                    [WorkbookEditablePermission, WorkbookDeleteSheetPermission],
+                    params,
+                    [WorksheetEditPermission]
+                );
                 errorMsg = this._localeService.t<LocaleKey>('sheets.permission.dialog.operatorSheetErr');
                 break;
             case CopySheetCommand.id:
@@ -1561,7 +1577,8 @@ export class SheetPermissionCheckController extends Disposable {
 
     private _permissionCheckByWorksheetCommand(
         workbookPermissionTypes: WorkbookPermissionPointConstructor[],
-        params?: { unitId?: string; subUnitId?: string }
+        params?: { unitId?: string; subUnitId?: string },
+        worksheetPermissionTypes?: IPermissionTypes['worksheetTypes']
     ) {
         const target = getSheetCommandTarget(this._univerInstanceService, params);
         if (!target) {
@@ -1569,11 +1586,22 @@ export class SheetPermissionCheckController extends Disposable {
             return false;
         }
 
-        const { unitId } = target;
+        const { unitId, subUnitId } = target;
 
         if (
             workbookPermissionTypes.some((F) => {
                 const instance = new F(unitId);
+                const permissionPoint = this._permissionService.getPermissionPoint(instance.id)?.value;
+                return permissionPoint === false;
+            })
+        ) {
+            this._worksheetProtectionRuleModel.resetOrder();
+            return false;
+        }
+
+        if (
+            worksheetPermissionTypes?.some((F) => {
+                const instance = new F(unitId, subUnitId);
                 const permissionPoint = this._permissionService.getPermissionPoint(instance.id)?.value;
                 return permissionPoint === false;
             })

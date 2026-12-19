@@ -175,7 +175,7 @@ export class SheetPermissionInitController extends Disposable {
                     });
                 } else {
                     const ruleList = this._rangeProtectionRuleModel.getSubunitRuleList(info.unitId, info.subUnitId);
-                    if (ruleList.length === 0) {
+                    if (ruleList.length === 0 && !this._worksheetProtectionRuleModel.getRule(info.unitId, info.subUnitId)) {
                         // because this rule is attached to other protection, if other protection is deleted, this rule should be deleted.
                         this._worksheetProtectionPointRuleModel.deleteRule(info.unitId, info.subUnitId);
                         [...getAllWorksheetPermissionPointByPointPanel()].forEach((F) => {
@@ -257,11 +257,17 @@ export class SheetPermissionInitController extends Disposable {
                         this._worksheetProtectionRuleModel.ruleRefresh(info.rule.permissionId);
                     });
                 } else {
-                    [...getAllWorksheetPermissionPoint(), ...getAllWorksheetPermissionPointByPointPanel()].forEach((F) => {
+                    getAllWorksheetPermissionPoint().forEach((F) => {
                         const instance = new F(info.unitId, info.subUnitId);
                         this._permissionService.updatePermissionPoint(instance.id, true);
                     });
-                    this._worksheetProtectionPointRuleModel.deleteRule(info.unitId, info.subUnitId);
+                    if (this._rangeProtectionRuleModel.getSubunitRuleList(info.unitId, info.subUnitId).length === 0) {
+                        getAllWorksheetPermissionPointByPointPanel().forEach((F) => {
+                            const instance = new F(info.unitId, info.subUnitId);
+                            this._permissionService.updatePermissionPoint(instance.id, true);
+                        });
+                        this._worksheetProtectionPointRuleModel.deleteRule(info.unitId, info.subUnitId);
+                    }
                 }
             })
         );
@@ -305,12 +311,12 @@ export class SheetPermissionInitController extends Disposable {
             }[] = [];
             const unitId = workbook.getUnitId();
             const allSheets = workbook.getSheets();
-            const permissionIdWithRuleInstanceMap = new Map();
+            const permissionIdWithRuleInstanceMap = new Map<string, { subUnitId: string; kind: 'rule' | 'point' }>();
             allSheets.forEach((sheet) => {
                 const subUnitId = sheet.getSheetId();
                 const rule = this._worksheetProtectionRuleModel.getRule(unitId, subUnitId);
                 if (rule) {
-                    permissionIdWithRuleInstanceMap.set(rule.permissionId, rule);
+                    permissionIdWithRuleInstanceMap.set(rule.permissionId, { subUnitId, kind: 'rule' });
                     allAllowedParams.push({
                         objectID: rule.permissionId,
                         unitID: unitId,
@@ -321,7 +327,7 @@ export class SheetPermissionInitController extends Disposable {
 
                 const pointRule = this._worksheetProtectionPointRuleModel.getRule(unitId, subUnitId);
                 if (pointRule) {
-                    permissionIdWithRuleInstanceMap.set(pointRule.permissionId, pointRule);
+                    permissionIdWithRuleInstanceMap.set(pointRule.permissionId, { subUnitId, kind: 'point' });
                     allAllowedParams.push({
                         objectID: pointRule.permissionId,
                         unitID: unitId,
@@ -338,17 +344,21 @@ export class SheetPermissionInitController extends Disposable {
 
             this._authzIoService.batchAllowed(allAllowedParams).then((permissionMap) => {
                 permissionMap.forEach((item) => {
-                    const rule = permissionIdWithRuleInstanceMap.get(item.objectID);
-                    if (rule) {
-                        // Re-check if the rule still exists, as it may have been deleted during the async operation
-                        const currentRule = this._worksheetProtectionRuleModel.getRule(unitId, rule.subUnitId)
-                            || this._worksheetProtectionPointRuleModel.getRule(unitId, rule.subUnitId);
+                    const entry = permissionIdWithRuleInstanceMap.get(item.objectID);
+                    if (entry) {
+                        // Re-check if the matching rule still exists, as it may have been deleted during the async operation.
+                        const currentRule = entry.kind === 'rule'
+                            ? this._worksheetProtectionRuleModel.getRule(unitId, entry.subUnitId)
+                            : this._worksheetProtectionPointRuleModel.getRule(unitId, entry.subUnitId);
                         if (!currentRule || currentRule.permissionId !== item.objectID) {
                             return;
                         }
 
-                        [...getAllWorksheetPermissionPoint(), ...getAllWorksheetPermissionPointByPointPanel()].forEach((F) => {
-                            const instance = new F(unitId, rule.subUnitId);
+                        const points = entry.kind === 'rule'
+                            ? getAllWorksheetPermissionPoint()
+                            : getAllWorksheetPermissionPointByPointPanel();
+                        points.forEach((F) => {
+                            const instance = new F(unitId, entry.subUnitId);
                             const unitActionName = instance.subType;
                             const result = item.actions.find((action) => action.action === unitActionName);
                             if (result?.allowed !== undefined) {

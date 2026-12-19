@@ -35,7 +35,21 @@ import { DocSelectionManagerService, DocStateChangeManagerService, DocStateEmitS
 import { EditorService, IEditorService, IMEInputCommand } from '@univerjs/docs-ui';
 import { CanvasColorService, ICanvasColorService, IRenderManagerService, RenderManagerService, SHEET_VIEWPORT_KEY, Spreadsheet, Viewport } from '@univerjs/engine-render';
 import { UnitObject } from '@univerjs/protocol';
-import { EditStateEnum, RangeProtectionPermissionEditPoint, RangeProtectionRuleModel, SheetPermissionCheckController, SheetsSelectionsService, UniverSheetsPlugin, ViewStateEnum, WorkbookDeleteSheetPermission, WorkbookEditablePermission, WorkbookHideSheetPermission, WorkbookRenameSheetPermission, WorksheetEditPermission, WorksheetSetColumnStylePermission } from '@univerjs/sheets';
+import {
+    EditStateEnum,
+    RangeProtectionPermissionEditPoint,
+    RangeProtectionRuleModel,
+    SheetPermissionCheckController,
+    SheetsSelectionsService,
+    UniverSheetsPlugin,
+    ViewStateEnum,
+    WorkbookDeleteSheetPermission,
+    WorkbookEditablePermission,
+    WorkbookHideSheetPermission,
+    WorkbookRenameSheetPermission,
+    WorksheetEditPermission,
+    WorksheetSetColumnStylePermission,
+} from '@univerjs/sheets';
 import { IDialogService, IPlatformService, IShortcutService, IUIRuntimeScopeService, KeyCode, PlatformService, ShortcutService, UIRuntimeScopeService } from '@univerjs/ui';
 import { EMPTY } from 'rxjs';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -230,6 +244,7 @@ describe('SheetPermissionCheckUIController', () => {
 
         expect(permissionCheckWithoutRange).toHaveBeenCalledWith({
             workbookTypes: [WorkbookEditablePermission, WorkbookDeleteSheetPermission],
+            worksheetTypes: [WorksheetEditPermission],
         }, undefined, 'sheet1');
         expect(blockExecuteWithoutPermission).toHaveBeenCalledWith('translated:sheets-ui.permission.dialog.operatorSheetErr');
         injector.dispose();
@@ -261,6 +276,7 @@ describe('SheetPermissionCheckUIController', () => {
 
         expect(permissionCheckWithoutRange).toHaveBeenCalledWith({
             workbookTypes: [WorkbookEditablePermission, WorkbookRenameSheetPermission],
+            worksheetTypes: [WorksheetEditPermission],
         }, undefined, 'sheet1');
         expect(blockExecuteWithoutPermission).toHaveBeenCalledWith('translated:sheets-ui.permission.dialog.operatorSheetErr');
         injector.dispose();

@@ -35,6 +35,7 @@ import {
     WorksheetSetCellStylePermission,
     WorksheetSetCellValuePermission,
     WorksheetSetColumnStylePermission,
+    WorksheetViewPermission,
 } from '@univerjs/sheets';
 import {
     CopyCommand,
@@ -167,7 +168,7 @@ function checkSheetClipboardPermission(accessor: IAccessor, commandId: string, p
         case CopyCommand.id:
             permission = permissionCheckController.permissionCheckWithRanges({
                 workbookTypes: [WorkbookCopyPermission],
-                worksheetTypes: [WorksheetCopyPermission],
+                worksheetTypes: [WorksheetCopyPermission, WorksheetViewPermission],
                 rangeTypes: [RangeProtectionPermissionViewPoint],
             });
             errorKey = 'sheets-ui.permission.dialog.copyErr';
@@ -175,7 +176,7 @@ function checkSheetClipboardPermission(accessor: IAccessor, commandId: string, p
         case CutCommand.id:
             permission = permissionCheckController.permissionCheckWithRanges({
                 workbookTypes: [WorkbookCopyPermission, WorkbookEditablePermission],
-                worksheetTypes: [WorksheetCopyPermission, WorksheetEditPermission],
+                worksheetTypes: [WorksheetCopyPermission, WorksheetEditPermission, WorksheetViewPermission],
                 rangeTypes: [RangeProtectionPermissionViewPoint, RangeProtectionPermissionEditPoint],
             });
             errorKey = 'sheets-ui.permission.dialog.cutErr';

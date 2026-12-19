@@ -25,6 +25,7 @@ import {
     LifecycleService,
     LifecycleStages,
 } from '@univerjs/core';
+import { DataSyncReplicaController } from '@univerjs/rpc';
 import { describe, expect, it, vi } from 'vitest';
 import { OtherFormulaMarkDirty } from '../../commands/mutations/formula.mutation';
 import { SetFormulaCalculationResultMutation } from '../../commands/mutations/set-formula-calculation.mutation';
@@ -37,6 +38,7 @@ import { OtherFormulaBizType, RegisterOtherFormulaService } from '../register-ot
 type FormulaResultMatrix = Record<number, Record<number, Array<{ v?: unknown }>>>;
 
 function createService(registerCommands = true, remoteSync?: () => Promise<void>): {
+    injector: Injector;
     service: RegisterOtherFormulaService;
     commandService: ICommandService;
     activeDirtyManagerService: IActiveDirtyManagerService;
@@ -61,6 +63,7 @@ function createService(registerCommands = true, remoteSync?: () => Promise<void>
     }
 
     return {
+        injector,
         service,
         commandService,
         activeDirtyManagerService: injector.get(IActiveDirtyManagerService),
@@ -76,6 +79,13 @@ async function flushCommandChain() {
 }
 
 describe('RegisterOtherFormulaService', () => {
+    it('detects the sync replica after worker plugins have registered', () => {
+        const { injector, service } = createService();
+        expect(service.isSyncReplica).toBe(false);
+        injector.add([DataSyncReplicaController]);
+        expect(service.isSyncReplica).toBe(true);
+    });
+
     it('should register dirty conversion for other-formula commands', () => {
         const { activeDirtyManagerService } = createService();
 

@@ -27,6 +27,11 @@ import type { BaseValueObject } from '../value-object/base-value-object';
 import { AstNodePromiseType } from '../../basics/common';
 import { ErrorType } from '../../basics/error-type';
 import { operatorToken } from '../../basics/token';
+import { resolveSelectionArgument, selectionResult } from '../../functions/logical/excel-logical';
+import { Ifna } from '../../functions/logical/ifna';
+import { conditionValue, Ifs } from '../../functions/logical/ifs';
+import { Switch, switchValuesEqual } from '../../functions/logical/switch';
+import { Choose } from '../../functions/lookup/choose';
 import { IFormulaCurrentConfigService } from '../../services/current-data.service';
 import { IFormulaRuntimeService } from '../../services/runtime.service';
 import { FunctionNode } from '../ast-node/function-node';
@@ -38,7 +43,7 @@ import { BooleanValueObject, NullValueObject } from '../value-object/primitive-o
 
 type InterpreterRuntimeService = Pick<
     IFormulaRuntimeService,
-    'currentColumn' | 'currentRow' | 'currentUnitId' | 'currentSubUnitId' | 'isStopExecution'
+    'currentColumn' | 'currentRow' | 'currentUnitId' | 'currentSubUnitId' | 'isStopExecution' | 'getCalculationCache'
 >;
 
 export class Interpreter extends Disposable {
@@ -253,7 +258,114 @@ export class Interpreter extends Disposable {
         if (token === 'IFERROR') {
             return this._executeLazyIfError(node, dateSystem, refOffsetX, refOffsetY);
         }
+        if (token !== 'IFNA' && token !== 'CHOOSE' && token !== 'IFS' && token !== 'SWITCH') {
+            return false;
+        }
+        if (!(node instanceof FunctionNode) || !this._runtimeService.getCalculationCache?.()?.probingScalarBranches) {
+            return false;
+        }
+        if (token === 'IFNA' && node.usesExecutor(Ifna)) {
+            return this._executeLazyIfError(node, dateSystem, refOffsetX, refOffsetY, true);
+        }
+        if (token === 'CHOOSE' && node.usesExecutor(Choose)) {
+            return this._executeCycleChoose(node, dateSystem, refOffsetX, refOffsetY);
+        }
+        if ((token === 'IFS' && node.usesExecutor(Ifs)) || (token === 'SWITCH' && node.usesExecutor(Switch))) {
+            return this._executeCycleSelection(node, dateSystem, refOffsetX, refOffsetY);
+        }
         return false;
+    }
+
+    private _executeCycleSelection(node: FunctionNode, dateSystem: DateSystem, refOffsetX: number, refOffsetY: number): boolean {
+        const children = node.getChildren();
+        const isSwitch = node.usesExecutor(Switch);
+        if (children.length < (isSwitch ? 3 : 2) || (!isSwitch && children.length % 2 !== 0)) {
+            return false;
+        }
+
+        // Evaluate conditions in order. An unused result or a later condition
+        // can read a dependent cell even though it cannot affect the result.
+        const evaluate = (child: BaseAstNode) => {
+            this._execute(child, dateSystem, refOffsetX, refOffsetY);
+            const value = child.getValue();
+            return value && resolveSelectionArgument(value);
+        };
+        let index = 0;
+        let expression: Nullable<BaseValueObject>;
+        if (isSwitch) {
+            expression = this._unwrapCycleScalar(evaluate(children[index++]));
+            if (!expression || expression.isArray()) {
+                return false;
+            }
+            if (expression.isError()) {
+                node.setValue(expression);
+                return true;
+            }
+        }
+
+        for (; index + 1 < children.length; index += 2) {
+            const condition = this._unwrapCycleScalar(evaluate(children[index]));
+            if (!condition || condition.isArray()) {
+                return false;
+            }
+            if (condition.isError()) {
+                node.setValue(condition);
+                return true;
+            }
+            const match = expression ? switchValuesEqual(expression, condition) : conditionValue(condition);
+            if (typeof match !== 'boolean') {
+                node.setValue(match);
+                return true;
+            }
+            if (match) {
+                index++;
+                break;
+            }
+        }
+        const result = children[index] && evaluate(children[index]);
+        node.setValue(result ? selectionResult(result) : ErrorValueObject.create(ErrorType.NA));
+        return true;
+    }
+
+    private _unwrapCycleScalar(value: Nullable<BaseValueObject>): Nullable<BaseValueObject> {
+        if (value?.isArray()) {
+            const array = value as ArrayValueObject;
+            if (array.getRowCount() === 1 && array.getColumnCount() === 1) {
+                return array.getFirstCell();
+            }
+        }
+        return value;
+    }
+
+    private _executeCycleChoose(node: FunctionNode, dateSystem: DateSystem, refOffsetX: number, refOffsetY: number): boolean {
+        // During the cycle probe an eager SUM in a discarded branch would
+        // report a read that does not contribute to the selected value.
+        const children = node.getChildren();
+        if (children.length < 2) {
+            return false;
+        }
+        this._execute(children[0], dateSystem, refOffsetX, refOffsetY);
+        const index = this._unwrapCycleScalar(this._toLazyIfErrorValue(children[0].getValue()));
+        if (index == null || index.isArray()) {
+            return false;
+        }
+
+        // An invalid scalar selects no branch. Falling back to eager evaluation
+        // would make an unused argument look circular before IFERROR can run.
+        const number = index.isError() ? index : index.convertToNumberObjectValue();
+        if (number.isError()) {
+            node.setValue(number);
+            return true;
+        }
+        const position = Math.trunc(Number(number.getValue()));
+        const selected = children[position];
+        if (position < 1 || !selected) {
+            node.setValue(ErrorValueObject.create(ErrorType.VALUE));
+            return true;
+        }
+        this._execute(selected, dateSystem, refOffsetX, refOffsetY);
+        node.setValue(selected.getValue() ?? ErrorValueObject.create(ErrorType.VALUE));
+        return true;
     }
 
     private async _executeLazyIfAsync(
@@ -321,9 +433,22 @@ export class Interpreter extends Disposable {
     }
 
     private _getLazyIfCondition(value: Nullable<FunctionVariantType>): BaseValueObject | undefined {
-        if (value == null || value.isArray()) return;
+        if (value == null) {
+            return;
+        }
         let condition = value as BaseValueObject;
-        if (value.isReferenceObject()) {
+        if (value.isArray()) {
+            // A synchronous cycle probe needs the selected branch even when a
+            // scalar predicate such as ISNUMBER returns a one-cell array.
+            if (!this._runtimeService.getCalculationCache?.()?.probingScalarBranches) {
+                return;
+            }
+            const scalar = this._unwrapCycleScalar(condition);
+            if (scalar == null || scalar.isArray()) {
+                return;
+            }
+            condition = scalar;
+        } else if (value.isReferenceObject()) {
             const reference = value as BaseReferenceObject;
             if (reference.getRowCount() !== 1 || reference.getColumnCount() !== 1) return;
             condition = reference.getCellByPosition();
@@ -369,7 +494,8 @@ export class Interpreter extends Disposable {
         node: BaseAstNode,
         dateSystem: DateSystem,
         refOffsetX: number,
-        refOffsetY: number
+        refOffsetY: number,
+        onlyNA = false
     ): boolean {
         const children = node.getChildren();
         if (children.length !== 2) {
@@ -378,11 +504,14 @@ export class Interpreter extends Disposable {
 
         this._execute(children[0], dateSystem, refOffsetX, refOffsetY);
         const rawValue = children[0].getValue();
-        const value = this._toLazyIfErrorValue(rawValue);
+        let value = this._toLazyIfErrorValue(rawValue);
+        if (value?.isArray() && this._runtimeService.getCalculationCache?.()?.probingScalarBranches) {
+            value = this._unwrapCycleScalar(value);
+        }
         if (value == null || value.isArray()) {
             return false;
         }
-        if (!value.isError()) {
+        if (!value.isError() || (onlyNA && value.getValue() !== ErrorType.NA)) {
             node.setValue(value);
             return true;
         }

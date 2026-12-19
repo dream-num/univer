@@ -65,21 +65,27 @@ import type { FunctionVariantType } from '../engine/reference-object/base-refere
 import type { ArrayValueObject } from '../engine/value-object/array-value-object';
 import type { BaseValueObject } from '../engine/value-object/base-value-object';
 import type { IFormulaDataSnapshot } from '../models/formula-data-snapshot';
+import type { FormulaCalculationCache } from './formula-cache.service';
 import type { IAllRuntimeData, IExecutionInProgressParams } from './runtime.service';
 import { FORMULA_QUERY_TIMEOUT } from '../basics/common';
 import { ErrorType } from '../basics/error-type';
+import { matchToken } from '../basics/token';
 import { ENGINE_FORMULA_PLUGIN_CONFIG_KEY } from '../config/config';
 import { Lexer } from '../engine/analysis/lexer';
 import { AstTreeBuilder } from '../engine/analysis/parser';
+import { FunctionNode } from '../engine/ast-node/function-node';
+import { NodeType } from '../engine/ast-node/node-type';
 import { createAddressDependencyResolver } from '../engine/dependency-engine/helpers';
-import { IFormulaDependencyGenerator } from '../engine/dependency/formula-dependency';
+import { DIGIT_LEADING_SHEET_REFERENCE, IFormulaDependencyGenerator } from '../engine/dependency/formula-dependency';
 import { Interpreter } from '../engine/interpreter/interpreter';
 import { BaseReferenceObject } from '../engine/reference-object/base-reference-object';
 import { generateAstNode } from '../engine/utils/generate-ast-node';
+import { deserializeRangeWithSheet } from '../engine/utils/reference';
 import { objectValueToCellValue } from '../engine/utils/value-object';
 import { ErrorValueObject } from '../engine/value-object/base-value-object';
 import { NumberValueObject } from '../engine/value-object/primitive-object';
 import { FUNCTION_NAMES_LOOKUP } from '../functions/lookup/function-names';
+import { Offset } from '../functions/lookup/offset';
 import { FormulaDataModel } from '../models/formula-data.model';
 import { IFormulaCurrentConfigService } from './current-data.service';
 import { IDependencyManagerService } from './dependency-manager.service';
@@ -150,6 +156,63 @@ interface ICycleFormula {
     hasDynamicDeps?: boolean;
 }
 
+const BRANCH_SELECTOR = /\b(?:IF|IFERROR|IFNA|IFS|SWITCH|CHOOSE)\s*\(/i;
+const ARRAY_SELECTOR =
+    /\b(?:INDEX|[HVX]LOOKUP|X?MATCH|SUMIFS|AVERAGEIFS|MAXIFS|MINIFS|TAKE|DROP|CHOOSECOLS|CHOOSEROWS|FILTER|ISREF|ISFORMULA)\s*\(/i;
+
+function isCycleSelector(formula: string): boolean {
+    return BRANCH_SELECTOR.test(formula) || ARRAY_SELECTOR.test(formula);
+}
+
+// Apply the same rule to the current result and a spill from the previous edit.
+function canProbeSpill(inherited: boolean, hasNumericSheet: boolean, formula: string): boolean {
+    return inherited || (hasNumericSheet && isCycleSelector(formula));
+}
+
+function hasDigitLeadingSheetReference(node: BaseAstNode): boolean {
+    if (node.nodeType === NodeType.REFERENCE) {
+        return DIGIT_LEADING_SHEET_REFERENCE.test(node.getToken());
+    }
+    return node.getChildren().some(hasDigitLeadingSheetReference);
+}
+
+// A selector can use a digit-leading sheet while a separate OFFSET reads
+// local cells. Keep OFFSETs containing the qualified reference on their own path.
+function hasIndependentOffsets(node: BaseAstNode): boolean {
+    let found = false;
+    const visit = (current: BaseAstNode): boolean => {
+        if (current.isAsync() || current.isForcedCalculateFunction() || current.getDefinedNames()?.length) {
+            return false;
+        }
+        if (current.isAddress()) {
+            if (!(current instanceof FunctionNode) || !current.usesExecutor(Offset) || hasDigitLeadingSheetReference(current)) {
+                return false;
+            }
+            found = true;
+        }
+        return current.getChildren().every(visit);
+    };
+    return visit(node) && found;
+}
+
+function hasInheritedOffsetRange(node: BaseAstNode): boolean {
+    const children = node.getChildren();
+    if (node instanceof FunctionNode && node.usesExecutor(Offset)) {
+        const [base, , , height, width] = children;
+        if (base?.nodeType !== NodeType.UNION || base.getToken() !== matchToken.COLON) {
+            return false;
+        }
+        const [start, end] = base.getChildren();
+        if (start?.nodeType !== NodeType.REFERENCE || end?.nodeType !== NodeType.REFERENCE) {
+            return false;
+        }
+        const { range } = deserializeRangeWithSheet(`${start.getToken()}:${end.getToken()}`);
+        return ((height == null || height.nodeType === NodeType.NULL) && range.startRow !== range.endRow) ||
+            ((width == null || width.nodeType === NodeType.NULL) && range.startColumn !== range.endColumn);
+    }
+    return children.some(hasInheritedOffsetRange);
+}
+
 const DYNAMIC_DEPENDENCY_RESCHEDULE_LIMIT = 8;
 
 export class CalculateFormulaService extends Disposable implements ICalculateFormulaService {
@@ -192,19 +255,55 @@ export class CalculateFormulaService extends Disposable implements ICalculateFor
         return cell.v == null ? { v: 0, t: CellValueType.NUMBER } : cell;
     }
 
-    private _evaluateCycleFormula(tree: ICycleFormula): ICellData | undefined {
+    private _getCycleNode({ unitId, subUnitId, row, column, formula }: ICycleFormula) {
+        return generateAstNode(unitId, formula, this._lexer, this._astTreeBuilder, this._currentConfigService, subUnitId, column, row);
+    }
+
+    private _evaluateCycleFormula<T extends ICycleFormula>(
+        tree: T,
+        cache: FormulaCalculationCache,
+        members: ReadonlyMap<string, ReadonlyMap<string, ObjectMatrix<T>>>,
+        hasNumericSheet: boolean
+    ): ICellData | undefined {
         const { unitId, subUnitId, row, column, rowCount, columnCount, formula, refOffsetX, refOffsetY } = tree;
         this._runtimeService.setCurrent(row, column, rowCount, columnCount, subUnitId, unitId);
-        const node = generateAstNode(unitId, formula, this._lexer, this._astTreeBuilder, this._currentConfigService, subUnitId, column, row);
+        const node = this._getCycleNode(tree);
         const restoreRefInfo = this._runtimeService.setFunctionRefInfoOverride(1, 1);
         try {
-            if (this._interpreter.checkAsyncNode(node)) return;
+            if (this._interpreter.checkAsyncNode(node)) {
+                return;
+            }
+            const inherited = /\bOFFSET\s*\(/i.test(formula) && hasInheritedOffsetRange(node);
+            // Keep full ranges for edits, but observe only the selected elements
+            // when testing whether the group actually reads back into itself.
+            cache.probingScalarBranches = inherited || hasNumericSheet;
+            cache.probingArrayReads = inherited || (hasNumericSheet && ARRAY_SELECTOR.test(formula));
             const value = this._interpreter.execute({ node, refOffsetX, refOffsetY });
             let scalar = value as BaseValueObject;
             if (value.isReferenceObject() || scalar.isArray()) {
                 const range = value as BaseReferenceObject | ArrayValueObject;
                 const { startRow, endRow, startColumn, endColumn } = range.getRangePosition();
-                if (startRow !== endRow || startColumn !== endColumn) return;
+                if (startRow !== endRow || startColumn !== endColumn) {
+                    if (!canProbeSpill(inherited, hasNumericSheet, formula)) {
+                        return;
+                    }
+                    // Only the returned slice spills. A computed array can still have
+                    // deferred reads after its anchor, unlike a reference with known bounds.
+                    if (value.isReferenceObject()) {
+                        // A reference may span a whole column. Only cycle members
+                        // inside the returned bounds can block the calculation.
+                        const reference = value as BaseReferenceObject;
+                        const unit = reference.getUnitId();
+                        const sheet = reference.getSheetId();
+                        members.get(unit)?.get(sheet)?.forValue((r, c) => {
+                            if (r >= startRow && r <= endRow && c >= startColumn && c <= endColumn) {
+                                cache.readCycleCell?.(unit, sheet, r, c);
+                            }
+                        });
+                    } else {
+                        range.iterator(() => true);
+                    }
+                }
                 scalar = range.getFirstCell();
             }
             if (scalar.isNull()) scalar = NumberValueObject.create(0);
@@ -212,23 +311,104 @@ export class CalculateFormulaService extends Disposable implements ICalculateFor
                 return objectValueToCellValue(scalar);
             }
         } finally {
+            cache.probingArrayReads = false;
+            cache.probingScalarBranches = false;
             restoreRefInfo();
             node.resetCalculationState();
         }
     }
 
-    private _resolveConditionalCycle<T extends ICycleFormula>(group: T[]): T[] | undefined {
-        if (!group.some(({ formula }) => /\b(?:IF|IFERROR|INDEX)\s*\(/i.test(formula))) {
-            return;
+    private _canProbeCycleMember(tree: ICycleFormula, hasNumericSheet: boolean): boolean {
+        const { formula, unitId, subUnitId, row, column } = tree;
+        if (/\b(?:INDIRECT|RAND|RANDBETWEEN|RANDARRAY|NOW|TODAY)\s*\(/i.test(formula)) {
+            return false;
         }
 
-        const arrayRanges = this._currentConfigService.getArrayFormulaRange();
-        if (group.some((tree) => tree.formulaId != null || tree.featureId != null || tree.hasDynamicDeps ||
-            arrayRanges[tree.unitId]?.[tree.subUnitId]?.[tree.row]?.[tree.column] != null ||
-            /\b(?:INDIRECT|OFFSET|RAND|RANDBETWEEN|RANDARRAY|NOW|TODAY)\s*\(/i.test(tree.formula))) {
-            return;
+        const hasOffset = /\bOFFSET\s*\(/i.test(formula);
+        const node = hasOffset ? this._getCycleNode(tree) : undefined;
+        const inherited = node != null && hasInheritedOffsetRange(node);
+        if (this._currentConfigService.getArrayFormulaRange()[unitId]?.[subUnitId]?.[row]?.[column] != null) {
+            // An edit can revisit a spill created by the previous calculation.
+            if (!canProbeSpill(inherited, hasNumericSheet, formula)) {
+                return false;
+            }
         }
 
+        // A previous MATCH can point OFFSET back into the group. Recheck its
+        // actual reads when the selector changes, even if the old edge is dynamic.
+        if (hasOffset && /\bMATCH\s*\(/i.test(formula)) {
+            return true;
+        }
+        if (!tree.hasDynamicDeps && (!node || inherited || (hasNumericSheet && BRANCH_SELECTOR.test(formula)))) {
+            return true;
+        }
+        return node != null && hasNumericSheet && isCycleSelector(formula) && hasIndependentOffsets(node);
+    }
+
+    private _getCycleOrder<T extends ICycleFormula>(group: T[], indices?: ReadonlyMap<T, CalcNodeIndex>): T[] | undefined {
+        if (group.some((tree) => tree.formulaId != null || tree.featureId != null)) {
+            return;
+        }
+        const hasOffset = group.some(({ formula }) => /\bOFFSET\s*\(/i.test(formula));
+        if (!hasOffset && !group.some(({ formula }) => isCycleSelector(formula))) {
+            return;
+        }
+        // The numeric sheet reference and selector can be in different cells.
+        const hasNumericSheet = group.some((tree) =>
+            tree.formula.includes('!') && hasDigitLeadingSheetReference(this._getCycleNode(tree))
+        );
+        if (!hasNumericSheet && !hasOffset && !group.some(({ formula }) => /\b(?:IF|IFERROR|INDEX)\s*\(/i.test(formula))) {
+            return;
+        }
+        if (group.every((tree) => this._canProbeCycleMember(tree, hasNumericSheet))) {
+            const order = this._resolveConditionalCycle(group, hasNumericSheet);
+            if (order) {
+                return order;
+            }
+        }
+
+        if (indices && (hasOffset || hasNumericSheet)) {
+            return this._getPartialCycleOrder(group, indices, hasNumericSheet);
+        }
+    }
+
+    // Probe only safe selectors. Unread volatile or dynamic dependents
+    // can then be scheduled by their own edges without executing them twice.
+    private _getPartialCycleOrder<T extends ICycleFormula>(
+        group: T[],
+        indices: ReadonlyMap<T, CalcNodeIndex>,
+        hasNumericSheet: boolean
+    ): T[] | undefined {
+        const generator = this._formulaDependencyGenerator as FormulaDependencyGenerator;
+        if (typeof generator.orderCycleRemainder !== 'function') {
+            return;
+        }
+        const probes = new Set<T>();
+        const pending = new Map<CalcNodeIndex, T>();
+        for (const tree of group) {
+            const selects = hasNumericSheet && isCycleSelector(tree.formula);
+            const inherited = !selects && /\bOFFSET\s*\(/i.test(tree.formula) && hasInheritedOffsetRange(this._getCycleNode(tree));
+            if ((selects || inherited) && this._canProbeCycleMember(tree, hasNumericSheet)) {
+                probes.add(tree);
+            } else {
+                pending.set(indices.get(tree)!, tree);
+            }
+        }
+        if (probes.size === 0 || pending.size === 0) {
+            return;
+        }
+        const order = this._resolveConditionalCycle(group, hasNumericSheet, probes);
+        if (!order) {
+            return;
+        }
+        return order.concat(generator.orderCycleRemainder(pending));
+    }
+
+    private _resolveConditionalCycle<T extends ICycleFormula>(
+        group: T[],
+        hasNumericSheet: boolean,
+        probes?: ReadonlySet<T>
+    ): T[] | undefined {
         const cache = this._runtimeService.getCalculationCache?.();
         if (cache == null) return;
 
@@ -249,13 +429,21 @@ export class CalculateFormulaService extends Disposable implements ICalculateFor
             const tree = members.get(unitId)?.get(sheetId)?.getValue(row, column);
             if (tree == null) return;
             const cell = resolved.get(tree);
-            if (cell == null) read.pending ??= tree;
+            if (cell == null) {
+                if (cache.deferCycleRead) {
+                    cache.deferCycleRead(row, column, () => {
+                        read.pending ??= tree;
+                    });
+                } else {
+                    read.pending ??= tree;
+                }
+            }
             return cell;
         };
 
         this._runtimeService.setFormulaCycleIndex(0);
         try {
-            for (const start of group) {
+            for (const start of probes ?? group) {
                 if (resolved.has(start)) continue;
                 stack.push(start);
                 resolving.add(start);
@@ -265,13 +453,15 @@ export class CalculateFormulaService extends Disposable implements ICalculateFor
                     cache.references.clear();
                     cache.invertedIndex.clear();
                     read.pending = undefined;
-                    const cell = this._evaluateCycleFormula(tree);
+                    const cell = this._evaluateCycleFormula(tree, cache, members, hasNumericSheet);
 
                     // Retry once the first unfinished read has a value. Later reads
                     // may change when that value selects a different branch.
                     const precedent = read.pending;
                     if (precedent != null) {
-                        if (resolving.has(precedent)) return;
+                        if (resolving.has(precedent) || (probes && !probes.has(precedent))) {
+                            return;
+                        }
                         resolving.add(precedent);
                         stack.push(precedent);
                     } else {
@@ -293,9 +483,10 @@ export class CalculateFormulaService extends Disposable implements ICalculateFor
 
     protected async* _iterateCalculationGroup<T extends ICycleFormula>(
         group: T[],
-        groupId: string
-    ) {
-        const order = this._resolveConditionalCycle(group);
+        groupId: string,
+        indices?: ReadonlyMap<T, CalcNodeIndex>
+    ): AsyncGenerator<{ tree: T; preserve: boolean; iteration: number }> {
+        const order = this._getCycleOrder(group, indices);
         if (order != null) {
             const cache = this._runtimeService.getCalculationCache?.();
             for (const tree of order) {
@@ -305,8 +496,19 @@ export class CalculateFormulaService extends Disposable implements ICalculateFor
             }
             cache?.references.clear();
             cache?.invertedIndex.clear();
+            if (order.length < group.length) {
+                // A genuine loop in an unselected branch does not make the
+                // successfully evaluated selector circular.
+                const done = new Set(order);
+                const remaining = group.filter((tree) => !done.has(tree));
+                yield* this._iterateCalculationGroup(remaining, groupId);
+            }
             return;
         }
+        yield* this._iterateCircularGroup(group, groupId);
+    }
+
+    private async* _iterateCircularGroup<T extends ICycleFormula>(group: T[], groupId: string) {
         const settings = group.map((item) => this._getCalculationSettings(item.unitId));
         if (group.every((item, i) => {
             const cell = this._currentConfigService.getUnitData()[item.unitId]?.[item.subUnitId]?.cellData.getValue(item.row, item.column);
@@ -1179,7 +1381,7 @@ export class CalculateFormulaService extends Disposable implements ICalculateFor
                     .filter((entry): entry is { tree: IFormulaCalculationTree; nodeIndex: CalcNodeIndex } => entry.tree != null);
                 const groupId = item.nodeIndices.join(',');
                 const indices = new Map(group.map((entry) => [entry.tree, entry.nodeIndex]));
-                for await (const step of this._iterateCalculationGroup(group.map((entry) => entry.tree), groupId)) {
+                for await (const step of this._iterateCalculationGroup(group.map((entry) => entry.tree), groupId, indices)) {
                     if (await visitor(step.tree, indices.get(step.tree)!, step.iteration, step.preserve) === false) {
                         return;
                     }

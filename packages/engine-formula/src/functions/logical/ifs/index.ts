@@ -23,7 +23,7 @@ import { BaseFunction } from '../../base-function';
 import { mapFinancialScalars } from '../../financial/scalar-arguments';
 import { booleanText, resolveSelectionArgument, selectionResult } from '../excel-logical';
 
-function conditionValue(condition: BaseValueObject): boolean | BaseValueObject {
+export function conditionValue(condition: BaseValueObject): boolean | BaseValueObject {
     if (condition.isError()) return condition;
     if (condition.isNumber() || condition.isBoolean() || condition.isNull()) return Boolean(condition.getValue());
     return booleanText(condition) ?? ErrorValueObject.create(ErrorType.VALUE);

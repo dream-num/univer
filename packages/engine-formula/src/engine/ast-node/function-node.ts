@@ -14,8 +14,8 @@
  * limitations under the License.
  */
 
-import type { ICellData, IRange } from '@univerjs/core';
-
+import type { Ctor, ICellData, IRange } from '@univerjs/core';
+import { DateSystem, Inject, Injector } from '@univerjs/core';
 import type { BaseFunction } from '../../functions/base-function';
 import type { ArgumentArrayContext } from '../../functions/implicit-intersection-arguments';
 import type { LexerNode } from '../analysis/lexer-node';
@@ -29,7 +29,6 @@ import type {
 import type { MultiAreaReferenceObject } from '../reference-object/multi-area-reference-object';
 import type { BaseValueObject } from '../value-object/base-value-object';
 import type { FormulaFunctionResultValueType } from '../value-object/primitive-object';
-import { DateSystem, Inject, Injector } from '@univerjs/core';
 import { AstNodePromiseType } from '../../basics/common';
 import { ErrorType } from '../../basics/error-type';
 import { normalizeFunctionToken } from '../../basics/function';
@@ -48,7 +47,12 @@ import { IFunctionService } from '../../services/function.service';
 import { IFormulaRuntimeService } from '../../services/runtime.service';
 import { ISuperTableService } from '../../services/super-table.service';
 import { IFormulaUnitReferenceResolver } from '../../services/unit-reference-resolver.service';
-import { getFixedArrayResultRange, isExplicitDynamicArrayFormula } from '../utils/array-object';
+import {
+    getCycleExpansionCache,
+    getFixedArrayResultRange,
+    isExplicitDynamicArrayFormula,
+    withCycleArrayExpansion,
+} from '../utils/array-object';
 import { prefixHandler } from '../utils/prefix-handler';
 import { ArrayValueObject, transformToValueObject, ValueObjectFactory } from '../value-object/array-value-object';
 import { ErrorValueObject } from '../value-object/base-value-object';
@@ -313,6 +317,10 @@ export class FunctionNode extends BaseAstNode {
             (sheetSizeChanged && this._functionExecutor.needsSheetRowColumnCount);
     }
 
+    usesExecutor(implementation: Ctor<BaseFunction>) {
+        return !this._functionExecutor.isCustom() && this._functionExecutor.constructor === implementation;
+    }
+
     isFunctionExecutorArgumentsIgnoreNumberPattern() {
         return this._functionExecutor.isArgumentsIgnoreNumberPattern();
     }
@@ -491,7 +499,10 @@ export class FunctionNode extends BaseAstNode {
             resultVariant = this._handleCustomResult(resultVariantCustom, dateSystem);
         } else {
             this._handleAddressFunction();
-            resultVariant = this._functionExecutor.calculate(...variants);
+            const cache = getCycleExpansionCache(variants);
+            resultVariant = cache
+                ? withCycleArrayExpansion(cache, variants, () => this._functionExecutor.calculate(...variants))
+                : this._functionExecutor.calculate(...variants);
         }
 
         return resultVariant;

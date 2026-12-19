@@ -36,10 +36,39 @@ import { Interpreter } from '../../engine/interpreter/interpreter';
 import { createFunctionTestBed } from '../../functions/__tests__/create-function-test-bed';
 import { BaseFunction } from '../../functions/base-function';
 import { AsyncCustomFunction, CustomFunction } from '../../functions/custom-function';
+import { DateFunction } from '../../functions/date/date';
+import { Today } from '../../functions/date/today';
+import { Isformula } from '../../functions/information/isformula';
+import { Isnumber } from '../../functions/information/isnumber';
+import { Na } from '../../functions/information/na';
+import { If } from '../../functions/logical/if';
+import { Iferror } from '../../functions/logical/iferror';
+import { Ifna } from '../../functions/logical/ifna';
+import { Ifs } from '../../functions/logical/ifs';
+import { Switch } from '../../functions/logical/switch';
+import { Choose } from '../../functions/lookup/choose';
+import { Column } from '../../functions/lookup/column';
+import { Drop } from '../../functions/lookup/drop';
+import { Filter } from '../../functions/lookup/filter';
+import { Index } from '../../functions/lookup/index/index';
+import { Match } from '../../functions/lookup/match';
+import { Offset } from '../../functions/lookup/offset';
+import { Row } from '../../functions/lookup/row';
+import { Take } from '../../functions/lookup/take';
+import { Transpose } from '../../functions/lookup/transpose';
+import { Vlookup } from '../../functions/lookup/vlookup';
+import { Xlookup } from '../../functions/lookup/xlookup';
+import { Xmatch } from '../../functions/lookup/xmatch';
+import { Abs } from '../../functions/math/abs';
+import { Ceiling } from '../../functions/math/ceiling';
 import { FUNCTION_NAMES_MATH } from '../../functions/math/function-names';
+import { Mod } from '../../functions/math/mod';
+import { Power } from '../../functions/math/power';
+import { Sequence } from '../../functions/math/sequence';
 import { Subtotal } from '../../functions/math/subtotal';
 import { Sum } from '../../functions/math/sum';
 import { Sumifs } from '../../functions/math/sumifs';
+import { ExcelConcatenate } from '../../functions/text/concatenate';
 import { FormulaDataModel } from '../../models/formula-data.model';
 import { CalculateFormulaService, ICalculateFormulaService } from '../calculate-formula.service';
 import { IFormulaCurrentConfigService } from '../current-data.service';
@@ -940,6 +969,399 @@ describe('CalculateFormulaService', () => {
         await expect(service.getInRangeFormulas([])).resolves.toEqual([{ treeId: 4 }]);
         await expect(service.getDependentsAndInRangeFormulas([])).resolves.toEqual({ dependents: [], inRanges: [] });
         expect(mocks.currentConfigService.loadDataLite).toHaveBeenCalledTimes(5);
+    });
+});
+
+describe.each([true, false])('cross-sheet cycle detection with forceCalculate=%s', (forceCalculate) => {
+    it.each([
+        { f: '=@2025!B:B+A1' },
+        { f: '=@2025!B1:B3+A1' },
+        { f: '=IF(ISNUMBER(A1),A1,2025!B3)' },
+        { f: '=IF(IFERROR(ISNUMBER(A1),FALSE),A1,2025!B3)' },
+        { f: '=IFNA(IF(ISNUMBER(A1),A1,NA()),2025!B3)' },
+        { f: '=IFS(ISNUMBER(A1),A1,TRUE,2025!B3)' },
+        { f: '=SWITCH(ISNUMBER(A1),TRUE,A1,2025!B3)' },
+        { f: '=CHOOSE(ISNUMBER(A1)+1,2025!B3,A1)' },
+        { f: '=IF(ISNUMBER(A1),A1,2025Q1!B3)' },
+        // The qualifier and the conditional can be on different sides of the cycle.
+        { f: '=2025!B3/2', backReference: '=IF(ISNUMBER(Sheet1!A1),Sheet1!A1*2,Sheet1!C2)' },
+        { f: '=IF(ISNUMBER(A1),A1,2025!B3)', backReference: '=Sheet1!C2*2+0*TODAY()' },
+        { f: '=IF(ISNUMBER(A1),A1,2025!B3)+0*SUM(OFFSET(A1,0,0))' },
+        { f: '=IF(ISNUMBER(A1),ISFORMULA(2025!B3)*A1,2025!B3)' },
+        { f: '=IF(ISNUMBER(A1),A1+MATCH(2,2025!B1:B3,0)-2,2025!B3)' },
+        { f: '=IF(ISNUMBER(A1),SUM(--ISFORMULA(2025!A1:B3))*A1,2025!B3)' },
+        { f: '=TAKE(2025!B1:B3,A1)', spills: true },
+        { f: '=FILTER(2025!B1:B3,2025!A1:A3<=A1)', spills: true, backReference: '=Sheet1!C2*2+0*TODAY()' },
+        { f: '=FILTER(2025!B1:B3,2025!A1:A3=A1)', selectsRow: true },
+        { f: '=VLOOKUP(A1,2025!A1:B3,2,FALSE)', selectsRow: true },
+        { f: '=XLOOKUP(A1,2025!A1:A3,2025!B1:B3)', selectsRow: true, backReference: '=Sheet1!C2*2+0*TODAY()' },
+        { f: '=SUMIFS(2025!B1:B3,2025!A1:A3,A1)', selectsRow: true },
+        { f: '=INDEX(TRANSPOSE(2025!B1:B3),1,A1)', selectsRow: true },
+        { f: '=INDEX(2025!B1:B3,A1)+SUM(OFFSET(A1,0,0))-A1', selectsRow: true },
+        { f: '=VLOOKUP(A1,2025!A1:B3,2,FALSE)+SUM(OFFSET(B1,0,0,A1,1))', selectsRow: true },
+        { f: '=SUMIFS(2025!B1:B3,2025!A1:A3,A1)+SUM(OFFSET(B1,0,0,1+0,1))', selectsRow: true, backReference: '=Sheet1!C2*2+0*TODAY()' },
+    ])('checks the selected input of $f with feedback $backReference', async ({ f, backReference, selectsRow, spills }) => {
+        const book = getWorkbookData();
+        const name = f.includes('2025Q1!') ? '2025Q1' : '2025';
+        const intersection = f.startsWith('=@');
+        const initial = intersection ? 3 : 1;
+        const total = { f, v: initial };
+        const dependent = { f: '=C2*2', v: initial * 2 };
+        const feedback = { f: backReference ?? '=Sheet1!C2*2', v: initial * 2 };
+        const main = { 1: { 2: total, 3: dependent } };
+        const source = { 2: { 1: feedback } };
+        book.sheets.sheet1.cellData = { 0: { 0: { v: 1 } }, ...main };
+        book.sheetOrder.push('source');
+        book.sheets.source = {
+            id: 'source',
+            name,
+            rowCount: 20,
+            columnCount: 10,
+            cellData: {
+                0: { 0: { v: 1 }, 1: { v: 1 } },
+                1: { 0: { v: 2 }, 1: { v: 2 } },
+                2: { 0: { v: 3 }, ...source[2] },
+            },
+        };
+        const { univer, get, unitId, sheetId, sheetData } = createIndexedFormulaTestBed(book);
+        const injector = univer.__getInjector();
+        get(IFunctionService).registerExecutors(
+            injector.createInstance(If, 'IF'),
+            injector.createInstance(Isnumber, 'ISNUMBER'),
+            injector.createInstance(Iferror, 'IFERROR'),
+            injector.createInstance(Ifna, 'IFNA'),
+            injector.createInstance(Na, 'NA'),
+            injector.createInstance(Ifs, 'IFS'),
+            injector.createInstance(Switch, 'SWITCH'),
+            injector.createInstance(Choose, 'CHOOSE'),
+            injector.createInstance(Today, 'TODAY'),
+            injector.createInstance(Sum, 'SUM'),
+            injector.createInstance(Offset, 'OFFSET'),
+            injector.createInstance(Vlookup, 'VLOOKUP'),
+            injector.createInstance(Xlookup, 'XLOOKUP'),
+            injector.createInstance(Sumifs, 'SUMIFS'),
+            injector.createInstance(Isformula, 'ISFORMULA'),
+            injector.createInstance(Take, 'TAKE'),
+            injector.createInstance(Filter, 'FILTER'),
+            injector.createInstance(Match, 'MATCH'),
+            injector.createInstance(Transpose, 'TRANSPOSE'),
+            injector.createInstance(Index, 'INDEX')
+        );
+        const formulas = { [sheetId]: main, source };
+        const config: IFormulaDatasetConfig = {
+            formulaData: { [unitId]: formulas },
+            allUnitData: { [unitId]: sheetData },
+            unitSheetNameMap: { [unitId]: { Sheet1: sheetId, [name]: 'source' } },
+            unitStylesData: {},
+            arrayFormulaCellData: {},
+            arrayFormulaRange: {},
+            forceCalculate: false,
+            dirtyRanges: [],
+            dirtyNameMap: {},
+            dirtyDefinedNameMap: {},
+            dirtyUnitFeatureMap: {},
+            dirtyUnitOtherFormulaMap: {},
+        };
+        const calculator = get(ICalculateFormulaService);
+        let result: IAllRuntimeData;
+        const subscription = calculator.executionCompleteListener$.subscribe((data) => {
+            result = data;
+        });
+        try {
+            const check = (expected: number) => {
+                expect(result.circularReferences).toEqual([]);
+                const values = result.unitData[unitId];
+                expect(values?.[sheetId]?.getValue(1, 2)?.v).toBe(expected);
+                expect(values?.[sheetId]?.getValue(1, 3)?.v).toBe(expected * 2);
+                expect(values?.source?.getValue(2, 1)?.v).toBe(expected * 2);
+            };
+            const edit = async (id: string, index: number, cell: ICellData) => {
+                sheetData[id].cellData.setValue(index, index, cell);
+                const range = { startRow: index, endRow: index, startColumn: index, endColumn: index };
+                await calculator.execute({
+                    ...config,
+                    arrayFormulaRange: result.arrayFormulaRange,
+                    dirtyRanges: [{ unitId, sheetId: id, range }],
+                });
+                return result;
+            };
+            await calculator.execute({ ...config, forceCalculate });
+            if (forceCalculate) {
+                check(initial);
+            }
+            if (selectsRow || spills) {
+                const checkSecondRow = (expected: number) => {
+                    check(spills ? 1 : expected);
+                    if (spills) {
+                        expect(result.arrayFormulaCellData[unitId]?.[sheetId]?.getValue(2, 2)?.v).toBe(expected);
+                    }
+                };
+                await edit(sheetId, 0, { v: 2 });
+                checkSecondRow(2);
+                await edit('source', 1, { v: 9 });
+                checkSecondRow(9);
+                expect((await edit(sheetId, 0, { v: 3 })).circularReferences).toHaveLength(2);
+                await edit(sheetId, 0, { v: 2 });
+                checkSecondRow(9);
+                return;
+            }
+            await edit(sheetId, 0, { v: 5 });
+            check(intersection ? 7 : 5);
+            if (intersection) {
+                await edit('source', 1, { v: 9 });
+                check(14);
+                // Match SetDependencyController when replacing the selected cell's formula.
+                const manager = get(IDependencyManagerService);
+                manager.removeFormulaDependency(unitId, 'source', 1, 1);
+                config.formulaData[unitId] = { ...formulas, source: { ...source, 1: { 1: feedback } } };
+                expect((await edit('source', 1, feedback)).circularReferences).toHaveLength(2);
+                manager.removeFormulaDependency(unitId, 'source', 1, 1);
+                config.formulaData[unitId] = formulas;
+                await edit('source', 1, { v: 11 });
+                check(16);
+            } else {
+                expect((await edit(sheetId, 0, { v: 'off', t: CellValueType.STRING })).circularReferences).toHaveLength(2);
+                await edit(sheetId, 0, { v: 7 });
+                check(7);
+            }
+        } finally {
+            subscription.unsubscribe();
+            univer.dispose();
+        }
+    });
+});
+
+function createOffsetCycleTestBed(f: string, dependentFormula = '=C4*2') {
+    const { univer, get, unitId, sheetId, sheetData } = createIndexedFormulaTestBed();
+    const calculator = get(ICalculateFormulaService);
+    const injector = univer.__getInjector();
+    get(IFunctionService).registerExecutors(
+        injector.createInstance(Abs, 'ABS'),
+        injector.createInstance(Ceiling, 'CEILING'),
+        injector.createInstance(DateFunction, 'DATE'),
+        injector.createInstance(Sequence, 'SEQUENCE'),
+        injector.createInstance(Iferror, 'IFERROR'),
+        injector.createInstance(Isnumber, 'ISNUMBER'),
+        injector.createInstance(Ifs, 'IFS'),
+        injector.createInstance(Switch, 'SWITCH'),
+        injector.createInstance(Today, 'TODAY'),
+        injector.createInstance(Ifna, 'IFNA'),
+        injector.createInstance(Drop, 'DROP'),
+        injector.createInstance(Take, 'TAKE'),
+        injector.createInstance(Transpose, 'TRANSPOSE'),
+        injector.createInstance(Mod, 'MOD'),
+        injector.createInstance(Power, 'POWER'),
+        injector.createInstance(ExcelConcatenate, 'CONCATENATE'),
+        injector.createInstance(Vlookup, 'VLOOKUP'),
+        injector.createInstance(Xlookup, 'XLOOKUP'),
+        injector.createInstance(Xmatch, 'XMATCH'),
+        injector.createInstance(Na, 'NA'),
+        injector.createInstance(Choose, 'CHOOSE'),
+        injector.createInstance(Column, 'COLUMN'),
+        injector.createInstance(Row, 'ROW'),
+        injector.createInstance(If, 'IF'),
+        injector.createInstance(Index, 'INDEX'),
+        injector.createInstance(Match, 'MATCH'),
+        injector.createInstance(Offset, 'OFFSET'),
+        injector.createInstance(Sum, 'SUM')
+    );
+    const cells = sheetData[sheetId].cellData;
+    const total = { f, v: 20 };
+    const dependent = { f: dependentFormula, v: 40 };
+    for (const row of [0, 1, 2]) {
+        cells.setValue(row, 0, { v: row + 1 });
+    }
+    cells.setValue(0, 3, { v: 1 });
+    cells.setValue(1, 1, { v: 20 });
+    cells.setValue(2, 1, { v: 30 });
+    cells.setValue(3, 1, dependent);
+    cells.setValue(3, 2, total);
+    const config: IFormulaDatasetConfig = {
+        formulaData: { [unitId]: { [sheetId]: { 3: { 1: dependent, 2: total } } } },
+        allUnitData: { [unitId]: sheetData },
+        unitSheetNameMap: { [unitId]: { Sheet1: sheetId } },
+        unitStylesData: {},
+        arrayFormulaCellData: {},
+        arrayFormulaRange: {},
+        forceCalculate: false,
+        dirtyRanges: [],
+        dirtyNameMap: {},
+        dirtyDefinedNameMap: {},
+        dirtyUnitFeatureMap: {},
+        dirtyUnitOtherFormulaMap: {},
+    };
+    return { univer, calculator, cells, unitId, sheetId, config };
+}
+
+describe.each([true, false])('OFFSET cycle detection with forceCalculate=%s', (forceCalculate) => {
+    it.each([
+        { f: '=SUM(OFFSET(B2,MATCH(D1,A1:A3,0)-1,0))' },
+        { f: '=INDEX(OFFSET(B2:B4,0,0),D1,1)' },
+        { f: '=INDEX(OFFSET(B2:B4,0,0)+0,D1,1)' },
+        { f: '=INDEX(TRANSPOSE(OFFSET(B2:B4,0,0)),1,D1)' },
+        { f: '=INDEX(ABS(OFFSET(B2:B4,0,0)),D1,1)' },
+        { f: '=INDEX(DATE(1900,1,OFFSET(B2:B4,0,0)),D1,1)' },
+        { f: '=INDEX(CEILING(7,OFFSET(B2:B4,0,0)),D1,1)' },
+        { f: '=INDEX(IF(SEQUENCE(3),OFFSET(B2:B4,0,0),0),D1,1)' },
+        { f: '=INDEX(IFERROR(OFFSET(B2:B4,0,0),0),D1,1)' },
+        { f: '=INDEX(IFNA(OFFSET(B2:B4,0,0),0),D1,1)' },
+        { f: '=INDEX(OFFSET(B2:B4,0,0)^1,D1,1)' },
+        { f: '=INDEX(MOD(OFFSET(B2:B4,0,0),1000),D1,1)' },
+        { f: '=INDEX(POWER(1,OFFSET(B2:B4,0,0))+OFFSET(B2:B4,0,0)-1,D1,1)' },
+        { f: '=INDEX(OFFSET(B2:B4,0,0)&"",D1,1)+0' },
+        { f: '=INDEX(TRANSPOSE(OFFSET(B2:B4,0,0)*1+0),1,D1)' },
+        { f: '=INDEX(OFFSET(B2:B4,0,0)+A1:A3-A1:A3,D1,1)' },
+        { f: '=INDEX(A1:A3+OFFSET(B2:B4,0,0)-A1:A3,D1,1)' },
+        { f: '=INDEX(OFFSET(B2:B4,0,0,,1),D1,1)' },
+        { f: '=INDEX(B2:B3,MATCH(IF(D1=1,B2,IF(D1=2,B3,999)),OFFSET(B2:B4,0,0),0),1)' },
+        { f: '=CHOOSE(D1,B2,B3,SUM(OFFSET(B2:B4,0,0)))' },
+        { f: '=IF(ISNUMBER(IF(D1=3,"",D1)),IF(D1=1,B2,B3),SUM(OFFSET(B2:B4,0,0)))' },
+        { f: '=IFS(D1=1,B2,D1=2,B3,TRUE,SUM(OFFSET(B2:B4,0,0)))' },
+        { f: '=IFS(D1=1,B2,D1=2,B3,SUM(OFFSET(B2:B4,0,0))>0,0)' },
+        { f: '=SWITCH(D1,1,B2,2,B3,SUM(OFFSET(B2:B4,0,0)),0)' },
+        { f: '=IFERROR(ISNUMBER(B2),SUM(OFFSET(B2:B4,0,0)))+IF(D1=1,B2,IF(D1=2,B3,B4))-1' },
+        { f: '=SWITCH(D1,1,B2,2,B3,SUM(OFFSET(B2:B4,0,0)))' },
+        { f: '=IFERROR(CHOOSE(D1-1,B3,SUM(OFFSET(B2:B4,0,0))),B2)' },
+        { f: '=IFERROR(CHOOSE(IF(D1=1,3,D1-1),B3,SUM(OFFSET(B2:B4,0,0))),B2)' },
+        { f: '=IFERROR(CHOOSE(IF(D1=1,"bad",D1-1),B3,SUM(OFFSET(B2:B4,0,0))),B2)' },
+        { f: '=IFNA(CHOOSE(IF(D1=1,NA(),D1-1),B3,SUM(OFFSET(B2:B4,0,0))),B2)' },
+        { f: '=IF(D1=1,B2,IF(D1=2,B3,SUM(OFFSET(B2:B4,0,0))))' },
+        { f: '=INDEX(B2:B3,XMATCH(IF(D1=1,B2,IF(D1=2,B3,999)),OFFSET(B2:B4,0,0),0),1)' },
+        { f: '=VLOOKUP(IF(D1=1,B2,IF(D1=2,B3,999)),OFFSET(B2:B4,0,0),1,0)' },
+        { f: '=XLOOKUP(IF(D1=1,B2,IF(D1=2,B3,999)),OFFSET(B2:B4,0,0),OFFSET(B2:B4,0,0))' },
+        { f: '=IFNA(IF(D1=3,NA(),IF(D1=1,B2,B3)),SUM(OFFSET(B2:B4,0,0)))' },
+        { f: '=INDEX(TAKE(OFFSET(B2:B4,0,0),D1),D1,1)' },
+        { f: '=IF(D1=3,B4,IF(D1=1,B2,B3))+ROW(OFFSET(B2:B4,0,0))-2' },
+        { f: '=IF(D1=3,B4,INDEX(DROP(OFFSET(B2:B4,0,0),-1),D1,1))' },
+        { f: '=INDEX(OFFSET(B2:B4,0,0),D1,1)', dependent: '=C4*2+TODAY()*0' },
+        { f: '=INDEX(OFFSET(B2:B4,0,0),D1,1)', dependent: '=C4*2+OFFSET(B2,0,0)*0' },
+    ])('checks actual reads of $f with dependent $dependent', async ({ f, dependent }) => {
+        const { univer, calculator, cells, unitId, sheetId, config } = createOffsetCycleTestBed(f, dependent);
+        let result: IAllRuntimeData;
+        const subscription = calculator.executionCompleteListener$.subscribe((data) => {
+            result = data;
+        });
+        try {
+            await calculator.execute({ ...config, forceCalculate });
+
+            const edit = async (row: number, column: number, v: number) => {
+                cells.setValue(row, column, { v });
+                const range = { startRow: row, endRow: row, startColumn: column, endColumn: column };
+                await calculator.execute({ ...config, dirtyRanges: [{ unitId, sheetId, range }] });
+                return result;
+            };
+            const checkValues = (data: IAllRuntimeData, expected: number) => {
+                expect(data.circularReferences).toEqual([]);
+                const values = data.unitData[unitId]?.[sheetId];
+                expect(values?.getValue(3, 2)?.v).toBe(expected);
+                expect(values?.getValue(3, 1)?.v).toBe(expected * 2);
+            };
+
+            checkValues(await edit(1, 1, 70), 70);
+            checkValues(await edit(0, 3, 2), 30);
+            checkValues(await edit(2, 1, 45), 45);
+            expect((await edit(0, 3, 3)).circularReferences).toHaveLength(2);
+            checkValues(await edit(0, 3, 1), 70);
+        } finally {
+            subscription.unsubscribe();
+            univer.dispose();
+        }
+    });
+
+    it.each([
+        { dependent: '=C4*2+B4+TODAY()*0', circular: true },
+        { dependent: '=C4*2+B4', circular: true },
+        { dependent: '=C4*2+TODAY()*0', circular: false },
+    ])('isolates a separate cycle in $dependent from the selected value', async ({ dependent, circular }) => {
+        const { univer, calculator, cells, unitId, sheetId, config } = createOffsetCycleTestBed(
+            '=INDEX(OFFSET(B2:B4,0,0),1,1)',
+            dependent
+        );
+        const results: IAllRuntimeData[] = [];
+        const subscription = calculator.executionCompleteListener$.subscribe((data) => results.push(data));
+        try {
+            await calculator.execute({ ...config, forceCalculate });
+            cells.setValue(1, 1, { v: 70 });
+            const range = { startRow: 1, endRow: 1, startColumn: 1, endColumn: 1 };
+            await calculator.execute({ ...config, dirtyRanges: [{ unitId, sheetId, range }] });
+            const result = results[results.length - 1];
+            expect(result.unitData[unitId]?.[sheetId]?.getValue(3, 2)?.v).toBe(70);
+            expect(result.circularReferences?.map((cell) => [cell.row, cell.column])).toEqual(circular ? [[3, 1]] : []);
+        } finally {
+            subscription.unsubscribe();
+            univer.dispose();
+        }
+    });
+
+    it.each([
+        '=TAKE(OFFSET(B2:B4,0,0),D1+1)',
+        '=TAKE(OFFSET(B2:B4,0,0)+0,D1+1)',
+        '=DROP(OFFSET(B2:B4,0,0),2*D1-3)',
+    ])(
+        'checks the entire returned part of %s on each edit',
+        async (f) => {
+            const { univer, calculator, cells, unitId, sheetId, config } = createOffsetCycleTestBed(f);
+            const results: IAllRuntimeData[] = [];
+            const subscription = calculator.executionCompleteListener$.subscribe((data) => results.push(data));
+            try {
+                const edit = async (row: number, column: number, v: number) => {
+                    cells.setValue(row, column, { v });
+                    const range = { startRow: row, endRow: row, startColumn: column, endColumn: column };
+                    await calculator.execute({
+                        ...config,
+                        arrayFormulaRange: results[results.length - 1].arrayFormulaRange,
+                        dirtyRanges: [{ unitId, sheetId, range }],
+                    });
+                    return results[results.length - 1];
+                };
+                await calculator.execute({ ...config, forceCalculate });
+                const result = await edit(1, 1, 70);
+                expect(result.circularReferences).toEqual([]);
+                expect(result.unitData[unitId]?.[sheetId]?.getValue(3, 1)?.v).toBe(140);
+                expect(result.arrayFormulaCellData[unitId]?.[sheetId]?.getValue(4, 2)?.v).toBe(30);
+                expect((await edit(0, 3, 2)).circularReferences).toHaveLength(2);
+                const recovered = await edit(0, 3, 1);
+                expect(recovered.circularReferences).toEqual([]);
+                expect(recovered.unitData[unitId]?.[sheetId]?.getValue(3, 1)?.v).toBe(140);
+            } finally {
+                subscription.unsubscribe();
+                univer.dispose();
+            }
+        }
+    );
+
+    it.each([
+        { f: '=ROW(OFFSET(B2:B4,0,0))+0', endRow: 5, endColumn: 2 },
+        { f: '=ROW(OFFSET(B2:B4,0,0))+SUM(A1:A2)-3', endRow: 5, endColumn: 2 },
+        { f: '=ROW(OFFSET(B2:B4,0,0))+D1-1', endRow: 5, endColumn: 2 },
+        { f: '=IFERROR(ROW(OFFSET(B2:B4,0,0)),B2)', endRow: 5, endColumn: 2 },
+        { f: '=ABS(COLUMN(OFFSET(B4:D4,0,0)))', endRow: 3, endColumn: 4 },
+        { f: '=ROW(OFFSET(B2:B4,0,0))', endRow: 5, endColumn: 2 },
+        { f: '=COLUMN(OFFSET(B4:D4,0,0))', endRow: 3, endColumn: 4 },
+    ])('keeps the spill and dependent values for %s', async ({ f, endRow, endColumn }) => {
+        const { univer, calculator, unitId, sheetId, config } = createOffsetCycleTestBed(f);
+        const results: IAllRuntimeData[] = [];
+        const subscription = calculator.executionCompleteListener$.subscribe((data) => results.push(data));
+        try {
+            const range = { startRow: 1, endRow: 3, startColumn: 1, endColumn: 3 };
+            await calculator.execute({ ...config, forceCalculate, dirtyRanges: [{ unitId, sheetId, range }] });
+            const [result] = results;
+            expect(result.circularReferences).toEqual([]);
+            expect(result.unitData[unitId]?.[sheetId]?.getValue(3, 1)?.v).toBe(4);
+            expect(result.arrayFormulaCellData[unitId]?.[sheetId]?.getValue(endRow, endColumn)?.v).toBe(4);
+
+            // The next edit sees the spill range produced during the first pass.
+            await calculator.execute({
+                ...config,
+                arrayFormulaRange: result.arrayFormulaRange,
+                dirtyRanges: [{ unitId, sheetId, range }],
+            });
+            expect(results[1].circularReferences).toEqual([]);
+            expect(results[1].arrayFormulaCellData[unitId]?.[sheetId]?.getValue(endRow, endColumn)?.v).toBe(4);
+        } finally {
+            subscription.unsubscribe();
+            univer.dispose();
+        }
     });
 });
 

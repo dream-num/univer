@@ -57,12 +57,20 @@ import type {
     IFormulaDependencyTreeJson,
     IFormulaDependentsAndInRangeResults,
 } from './dependency-tree';
+import type { IInitialReferencePlan, IPositionRanges } from './reference-reuse';
 import { prefixToken, suffixToken } from '../../basics/token';
 import { isExcelDatabaseFunction } from '../../functions/database/database-criteria';
 import { FUNCTION_NAMES_LOOKUP } from '../../functions/lookup/function-names';
+import { Match } from '../../functions/lookup/match';
+import { Offset } from '../../functions/lookup/offset';
+import { Row } from '../../functions/lookup/row';
+import { FUNCTION_NAMES_META } from '../../functions/meta/function-names';
+import { Multiply } from '../../functions/meta/multiply';
+import { ExcelFormulaResultPlus } from '../../functions/meta/plus';
 import { IFormulaCurrentConfigService } from '../../services/current-data.service';
 import { IDependencyManagerService } from '../../services/dependency-manager.service';
 import { IFeatureCalculationManagerService } from '../../services/feature-calculation-manager.service';
+import { IFunctionService } from '../../services/function.service';
 import { IOtherFormulaManagerService } from '../../services/other-formula-manager.service';
 import { IFormulaRuntimeService } from '../../services/runtime.service';
 import { Lexer } from '../analysis/lexer';
@@ -80,6 +88,13 @@ import { generateAstNode } from '../utils/generate-ast-node';
 import { getAbsoluteRefTypeWitString } from '../utils/reference';
 import { FormulaDependencyTree, FormulaDependencyTreeType, FormulaDependencyTreeVirtual } from './dependency-tree';
 import { ReferenceContext } from './reference-context';
+import {
+    createReferencePlan,
+    initialReferenceKey,
+    isAbsoluteIndirect,
+    positionIndex,
+    rememberPosition,
+} from './reference-reuse';
 
 export function generateRandomDependencyTreeId(dependencyManagerService: IDependencyManagerService): number {
     const idNum = dependencyManagerService.getLastTreeId() || 0;
@@ -123,15 +138,20 @@ const CONDITIONAL_AGGREGATE_CALL = /\b(?:SUMIF|AVERAGEIF)\s*\(/gi;
 
 const TRIM_REFERENCE = /\b(?:TRIMRANGE|_TRO_LEADING|_TRO_TRAILING|_TRO_ALL)\s*\(|\.:|:\./i;
 
-const STATIC_REFERENCE_TOKEN = /(?:(?:'((?:[^']|'')+)'|([A-Za-z_][A-Za-z0-9_. ]*))!)?\$?([A-Z]{1,3})\$?([1-9]\d{0,6})(?::\$?([A-Z]{1,3})\$?([1-9]\d{0,6}))?/gi;
+// A sheet qualifier and its address must be consumed together. Groups 1–3 are
+// the quoted name, bare name and first column. Groups 4–6 describe cells;
+// group 7 is the end column of a whole-column reference.
+const STATIC_REFERENCE_TOKEN = /(?:(?:'((?:[^']|'')+)'|([A-Za-z0-9_][A-Za-z0-9_. ]*))!)?\$?([A-Z]{1,3})(?:\$?([1-9]\d{0,6})(?::\$?([A-Z]{1,3})\$?([1-9]\d{0,6}))?|:\$?([A-Z]{1,3})(?![A-Za-z0-9_.]))/gi;
+
+export const DIGIT_LEADING_SHEET_REFERENCE = /^\d[^!]*!/;
 
 const STATIC_RANGE_CONTINUATION = new RegExp(`^\\s*:\\s*${STATIC_REFERENCE_TOKEN.source}(?![A-Za-z0-9_.!]|\\s*\\()`, 'i');
-
-const STATIC_COLUMN_REFERENCE_TOKEN = /(?:(?:'((?:[^']|'')+)'|([A-Za-z_][A-Za-z0-9_. ]*))!)?\$?([A-Z]{1,3}):\$?([A-Z]{1,3})(?![A-Za-z0-9_.])/gi;
 
 const STATIC_ROW_METADATA_REFERENCE = /^(?:(?:'(?:[^']|'')+'|[A-Za-z_][A-Za-z0-9_. ]*)!)?\$?[1-9]\d*:\$?[1-9]\d*$/;
 
 const IDENTIFIER_TOKEN = /[A-Za-z_][A-Za-z0-9_.]*/g;
+
+const UNQUOTED_SHEET_REFERENCE = /(^|[(,+\-*/^&=<>])(\p{L}[\p{L}\p{N}_]*)(?=!\$?[A-Za-z]{1,3}(?:\$?[1-9]\d{0,6}(?![\w.])|:))/gu;
 
 const BOOLEAN_LITERAL = /^(?:TRUE|FALSE)$/i;
 
@@ -143,6 +163,13 @@ const STATIC_REFERENCE_METADATA_FUNCTIONS = [
 ];
 
 const DIRTY_SUPER_TABLE_PATTERN_CACHE = new WeakMap<Record<string, string>, RegExp | null>();
+
+// Function names are ASCII. An expanded sheet name (e.g. Straße → STRASSE)
+// would shift every subsequent index into the original formula.
+function uppercaseForFunctionScan(formula: string): string {
+    const upper = formula.toUpperCase();
+    return upper.length === formula.length ? upper : formula.replace(/[a-z]+/g, (word) => word.toUpperCase());
+}
 
 function hasNonAsciiToken(value: string): boolean {
     for (let i = 0; i < value.length; i++) {
@@ -313,7 +340,8 @@ export class FormulaDependencyGenerator extends Disposable implements IFormulaDe
         @Inject(AstTreeBuilder) protected readonly _astTreeBuilder: AstTreeBuilder,
         @Inject(Lexer) protected readonly _lexer: Lexer,
         @IDependencyManagerService protected readonly _dependencyManagerService: IDependencyManagerService,
-        @Inject(LexerTreeBuilder) protected readonly _lexerTreeBuilder: LexerTreeBuilder
+        @Inject(LexerTreeBuilder) protected readonly _lexerTreeBuilder: LexerTreeBuilder,
+        @IFunctionService private readonly _functionService: IFunctionService
     ) {
         super();
 
@@ -636,6 +664,42 @@ export class FormulaDependencyGenerator extends Disposable implements IFormulaDe
         });
     }
 
+    /**
+     * Order only the unblocked members, keeping the original graph intact.
+     * @internal
+     */
+    orderCycleRemainder<T>(pending: ReadonlyMap<number, T>): T[] {
+        const counts = new Map<number, number>();
+        const ready: number[] = [];
+        for (const index of pending.keys()) {
+            let count = 0;
+            this._dependencyManagerService.forEachPrecedentNodeByIndex(index, (precedent) => {
+                if (pending.has(precedent)) {
+                    count++;
+                }
+            });
+            counts.set(index, count);
+            if (count === 0) {
+                ready.push(index);
+            }
+        }
+
+        // Reuse the reverse index instead of copying every edge of a large group.
+        for (const index of ready) {
+            this._dependencyManagerService.forEachDependentNodeByIndex(index, (dependent) => {
+                const count = counts.get(dependent);
+                if (count == null) {
+                    return;
+                }
+                counts.set(dependent, count - 1);
+                if (count === 1) {
+                    ready.push(dependent);
+                }
+            });
+        }
+        return ready.map((index) => pending.get(index)!);
+    }
+
     getSharedFormulaCompressionMetrics(): ISharedFormulaCompressionMetrics {
         return this._sharedFormulaCompressionMetrics;
     }
@@ -941,6 +1005,13 @@ export class FormulaDependencyGenerator extends Disposable implements IFormulaDe
                     const { firstRow, firstColumn } = this._getFirstCellOfRange(ranges);
                     const firstTreeId = generateRandomDependencyTreeId(this._dependencyManagerService);
                     const firstFDtree = new FormulaDependencyTree(firstTreeId);
+                    // ROW/COLUMN use sheet coordinates, while results are keyed by range offsets.
+                    if (sheetSize.rowCount > 0 && sheetSize.columnCount > 0) {
+                        firstFDtree.row = firstRow;
+                        firstFDtree.column = firstColumn;
+                        firstFDtree.rowCount = rowCount;
+                        firstFDtree.columnCount = columnCount;
+                    }
 
                     for (let i = 0; i < ranges.length; i++) {
                         const range = ranges[i];
@@ -986,6 +1057,7 @@ export class FormulaDependencyGenerator extends Disposable implements IFormulaDe
                                 virtual.treeId = generateRandomDependencyTreeId(this._dependencyManagerService);
 
                                 virtual.refTree = firstFDtree;
+                                virtual.addressFunctionNodes = firstFDtree.addressFunctionNodes;
                                 virtual.refOffsetX = x;
                                 virtual.refOffsetY = y;
                                 virtual.type = FormulaDependencyTreeType.OTHER_FORMULA;
@@ -1025,7 +1097,9 @@ export class FormulaDependencyGenerator extends Disposable implements IFormulaDe
          */
         const sharedGroupById = this._createSharedFormulaGroupMap(sharedFormulaAnalysis.groups);
         const dependencyManager = this._dependencyManagerService;
-        const shouldEagerCacheCalculationTrees = this._shouldEagerCacheCalculationTrees();
+        const cacheCellFormulaNodes = this._shouldCacheCellFormulaNodes();
+        const shouldEagerCacheCalculationTrees = cacheCellFormulaNodes ||
+            this._hasAnyDirtyMapValue(this._currentConfigService.getDirtyUnitOtherFormulaMap());
         recordEngineProfileCounter(
             shouldEagerCacheCalculationTrees
                 ? 'dependency.eagerCalculationTreeCache.enabled'
@@ -1041,6 +1115,7 @@ export class FormulaDependencyGenerator extends Disposable implements IFormulaDe
             for (const sheetId of sheetDataKeys) {
                 // const matrixData = new ObjectMatrix(sheetData[sheetId] || {});
                 const sIdCache = new Map<string, FormulaDependencyTree>();
+                const unchangedOffsetAnchors = new Set<FormulaDependencyTree>();
                 const sharedRegistrationStateBySi = new Map<string, ICompressedSharedFormulaRegistrationState>();
                 const compressedSharedFormulaIds = new Set<string>();
                 const compressedGroupMemberNodeIndices = new Map<string, number[]>();
@@ -1128,6 +1203,9 @@ export class FormulaDependencyGenerator extends Disposable implements IFormulaDe
                             } else {
                                 // Static references do not need a new AST; dynamic formulas still use the AST fallback.
                                 await this._initialDependencyRanges(FDtree);
+                                if (FDtree.addressFunctionNodes.some((node) => node.getToken() === FUNCTION_NAMES_LOOKUP.OFFSET)) {
+                                    unchangedOffsetAnchors.add(FDtree);
+                                }
 
                                 const featureNodes = this._getFeatureFormulaDependencyNodes(FDtree.rangeList);
 
@@ -1166,6 +1244,16 @@ export class FormulaDependencyGenerator extends Disposable implements IFormulaDe
                 }
                 recordEngineProfileTiming('dependency.registerFormulas.sharedAnchorPass', nowForProfile() - firstPassStart);
 
+                // Scope reuse to this sheet and this registration pass. Dirty calculations
+                // and shared formula members need their own anchor/offset handling.
+                const reuse = cacheCellFormulaNodes
+                    ? undefined
+                    : {
+                        staticRanges: new Map<string, IUnitRange[]>(),
+                        plans: new Map<string, IInitialReferencePlan>(),
+                        positions: new Map<string, IPositionRanges>(),
+                    };
+                const arrays = this._currentConfigService.getArrayFormulaRange?.()?.[unitId]?.[sheetId];
                 const secondPassStart = nowForProfile();
                 for (const rowKey of rowDataKeys) {
                     const row = +rowKey;
@@ -1216,6 +1304,7 @@ export class FormulaDependencyGenerator extends Disposable implements IFormulaDe
 
                         let nodeIndex = dependencyManager.getFormulaDependency(unitId, sheetId, row, column);
                         let FDtree: IFormulaDependencyTree;
+                        let keepDynamic = false;
                         const sharedFormulaAnchor = sharedFormulaId == null ? undefined : sIdCache.get(sharedFormulaId);
 
                         if (sharedFormulaAnchor != null) {
@@ -1226,8 +1315,27 @@ export class FormulaDependencyGenerator extends Disposable implements IFormulaDe
                         }
 
                         if (nodeIndex === undefined) {
+                            const eligible = reuse && sharedFormulaId == null && !FDtree.isVirtual && !arrays?.[row]?.[column] &&
+                                FDtree.formula?.length <= 1024;
+                            const formula = FDtree.formula;
+                            const key = eligible && formula.includes('INDIRECT(') && !/[\[\]#{}]/.test(formula)
+                                ? initialReferenceKey(formula)
+                                : undefined;
+                            const plan = key ? reuse?.plans.get(key) : undefined;
                             if (!FDtree.isVirtual) {
-                                await this._initialDependencyRanges(FDtree as FormulaDependencyTree);
+                                const tree = FDtree as FormulaDependencyTree;
+                                const ranges = eligible ? reuse.staticRanges.get(formula) : undefined;
+                                if (ranges) {
+                                    tree.pushRangeList(ranges);
+                                } else if (plan) {
+                                    await this._reuseInitialPlan(tree, plan);
+                                } else {
+                                    await this._initialDependencyRanges(tree);
+                                    if (eligible && !tree.node && !tree.addressFunctionNodes.length && tree.rangeList.length > 0 &&
+                                        tree.rangeList.length <= 32 && reuse.staticRanges.size < 2048 && !/\bOFFSET\s*\(/i.test(formula)) {
+                                        reuse.staticRanges.set(formula, tree.rangeList);
+                                    }
+                                }
                             }
 
                             const featureNodes = this._getFeatureFormulaDependencyNodes(FDtree.rangeList);
@@ -1241,20 +1349,39 @@ export class FormulaDependencyGenerator extends Disposable implements IFormulaDe
                                 featureNodes
                             );
                             if (FDtree.addressFunctionNodes.length > 0) {
-                                await this._prewarmCachedAddressDependencies(FDtree, nodeIndex, dependencyManager, unitData);
+                                const target = await this._prewarmCachedAddressDependencies(FDtree, nodeIndex, dependencyManager, unitData, plan?.target);
+                                if (target && key && reuse && reuse.plans.size < 2048 && FDtree.node) {
+                                    const refs: PreCalculateNodeType[] = [];
+                                    this._nodeTraversalRef(FDtree.node, refs);
+                                    const entry = createReferencePlan(FDtree as FormulaDependencyTree, target, refs, reuse.positions);
+                                    if (entry) {
+                                        reuse.plans.set(key, entry);
+                                    }
+                                }
                             }
                         } else {
                             const shouldReplaceSuperTableDependency = this._includeDirtySuperTablePro(unitId, FDtree.formula);
                             const shouldReplaceDefinedNameDependency = this._referenceContextChanged || this._usesDirtyDefinedName(FDtree);
-                            const shouldReplaceSharedFormulaDependency = sharedFormulaAnchor != null;
+                            const hasDynamicDeps = dependencyManager.hasDynamicDepsByIndex(nodeIndex);
+                            // Formula mutations invalidate changed nodes. On value edits keep the follower's
+                            // resolved OFFSET target until the selector itself requests a refresh.
+                            const shouldReplaceSharedFormulaDependency = sharedFormulaAnchor != null && (
+                                !hasDynamicDeps || !unchangedOffsetAnchors.has(sharedFormulaAnchor) ||
+                                this._featureFormulaDirtyDependencies.length > 0
+                            );
                             if (
                                 this._cacheDependencyTreeModelRangeList ||
                                 this._featureFormulaDirtyDependencies.length > 0 ||
                                 shouldReplaceSuperTableDependency ||
                                 shouldReplaceDefinedNameDependency ||
-                                dependencyManager.hasDynamicDepsByIndex(nodeIndex)
+                                // A defined name can hide a volatile function from the formula text.
+                                (hasDynamicDeps && (shouldReplaceSharedFormulaDependency ||
+                                    FDtree.isVirtual || this._forcedRecalculationNodeIndices.has(nodeIndex)))
                             ) {
                                 await this._ensureTreeInitializedForDependencies(FDtree);
+                            } else {
+                                // The evaluator still needs to refresh runtime references after a lazy parse.
+                                keepDynamic = hasDynamicDeps;
                             }
 
                             const featureNodes = this._getFeatureFormulaDependencyNodes(FDtree.rangeList);
@@ -1269,6 +1396,12 @@ export class FormulaDependencyGenerator extends Disposable implements IFormulaDe
                                     featureNodes,
                                     'replace'
                                 );
+                                // Replacing a shared follower clears its resolved target. Reattach
+                                // it at the follower's coordinates before marking changed ranges.
+                                if (sharedFormulaAnchor &&
+                                    FDtree.addressFunctionNodes.some((node) => node.getToken() === FUNCTION_NAMES_LOOKUP.OFFSET)) {
+                                    await this._prewarmCachedAddressDependencies(FDtree, nodeIndex, dependencyManager, unitData);
+                                }
                             } else if (featureNodes.length > 0) {
                                 nodeIndex = dependencyManager.addFormulaDependency(
                                     unitId,
@@ -1285,7 +1418,9 @@ export class FormulaDependencyGenerator extends Disposable implements IFormulaDe
                         const isForcedRecalculationNode = this._syncForcedRecalculationNodeIndex(nodeIndex, FDtree);
                         if (shouldEagerCacheCalculationTrees || isForcedRecalculationNode) {
                             recordEngineProfileCounter('dependency.calculationTreeCache.normal');
-                            this._cacheCalculationTree(nodeIndex, FDtree);
+                            // Other formulas need the dependency graph, but cell ASTs can be rebuilt on demand.
+                            const cacheNodeData = cacheCellFormulaNodes || sharedFormulaId != null || isForcedRecalculationNode;
+                            this._cacheCalculationTree(nodeIndex, FDtree, cacheNodeData, keepDynamic);
                         }
 
                         this._releaseDependencyTree(FDtree);
@@ -1540,7 +1675,7 @@ export class FormulaDependencyGenerator extends Disposable implements IFormulaDe
             (this._sharedFormulaCompressionMetrics.fallbackReasonCounts[state.fallbackReason] ?? 0) + 1;
     }
 
-    private _shouldEagerCacheCalculationTrees() {
+    private _shouldCacheCellFormulaNodes() {
         if (this._cacheDependencyTreeModelRangeList || this._referenceContextChanged ||
             this._currentConfigService.isForceCalculate() || this._currentConfigService.getDirtyRanges().length > 0) {
             return true;
@@ -1554,8 +1689,7 @@ export class FormulaDependencyGenerator extends Disposable implements IFormulaDe
         return this._hasAnyDirtyMapValue(this._currentConfigService.getDirtyNameMap()) ||
             this._hasAnyDirtyMapValue(this._currentConfigService.getDirtyDefinedNameMap()) ||
             this._hasAnyDirtyMapValue(this._currentConfigService.getDirtySuperTableMap?.()) ||
-            this._hasAnyDirtyMapValue(this._currentConfigService.getDirtyUnitFeatureMap()) ||
-            this._hasAnyDirtyMapValue(this._currentConfigService.getDirtyUnitOtherFormulaMap());
+            this._hasAnyDirtyMapValue(this._currentConfigService.getDirtyUnitFeatureMap());
     }
 
     private _hasAnyDirtyMapValue(value: unknown): boolean {
@@ -1744,7 +1878,12 @@ export class FormulaDependencyGenerator extends Disposable implements IFormulaDe
         }
     }
 
-    private _cacheCalculationTree(nodeIndex: number, tree: IFormulaDependencyTree) {
+    private _cacheCalculationTree(
+        nodeIndex: number,
+        tree: IFormulaDependencyTree,
+        cacheNodeData = true,
+        keepDynamic = false
+    ) {
         const calculationTree: IFormulaCalculationTree = {
             unitId: tree.unitId,
             subUnitId: tree.subUnitId,
@@ -1758,7 +1897,7 @@ export class FormulaDependencyGenerator extends Disposable implements IFormulaDe
             formulaId: tree.formulaId,
             featureId: tree.featureId,
             getDirtyData: tree.getDirtyData,
-            hasDynamicDeps: tree.addressFunctionNodes.length > 0,
+            hasDynamicDeps: tree.addressFunctionNodes.length > 0 || keepDynamic,
             type: tree.type,
         };
 
@@ -1766,13 +1905,16 @@ export class FormulaDependencyGenerator extends Disposable implements IFormulaDe
             calculationTree.rangeList = tree.rangeList;
         }
 
-        const nodeData = tree.nodeData;
+        const nodeData = cacheNodeData ? tree.nodeData : null;
         if (nodeData?.node != null) {
             this._calculationNodeDataCache.set(nodeIndex, {
                 node: nodeData.node,
                 refOffsetX: nodeData.refOffsetX,
                 refOffsetY: nodeData.refOffsetY,
             });
+        } else if (!cacheNodeData) {
+            // A preceding dependency query may have populated this entry.
+            this._calculationNodeDataCache.delete(nodeIndex);
         }
 
         this._calculationTreeCache.set(nodeIndex, calculationTree);
@@ -2077,9 +2219,14 @@ export class FormulaDependencyGenerator extends Disposable implements IFormulaDe
         tree: IFormulaDependencyTree,
         nodeIndex: number,
         dependencies: IDependencyManagerService,
-        unitData: IUnitData
-    ): Promise<void> {
+        unitData: IUnitData,
+        target?: IUnitRange
+    ): Promise<IUnitRange | undefined> {
         if (this._currentConfigService.isForceCalculate()) {
+            return;
+        }
+        if (target) {
+            dependencies.refreshDynamicDepsByIndex(nodeIndex, createAddressDependencyResolver([target]), false);
             return;
         }
         const addressReference = tree.addressFunctionNodes.some((node) =>
@@ -2097,8 +2244,46 @@ export class FormulaDependencyGenerator extends Disposable implements IFormulaDe
         try {
             const ranges = await this._getRangeListByFunctionRefNode(nodes, tree.refOffsetX, tree.refOffsetY);
             dependencies.refreshDynamicDepsByIndex(nodeIndex, createAddressDependencyResolver(ranges), false);
+            if (nodes.length === 1 && ranges.length === 1 && isAbsoluteIndirect(nodes[0])) {
+                const { range } = ranges[0];
+                if (ranges[0].unitId === tree.unitId && range.startRow === range.endRow && range.startColumn === range.endColumn) {
+                    return ranges[0];
+                }
+            }
         } finally {
             nodes.forEach((node) => node.resetCalculationState());
+        }
+    }
+
+    private async _reuseInitialPlan(tree: FormulaDependencyTree, plan: IInitialReferencePlan) {
+        tree.addressFunctionNodes = plan.addresses;
+        const { positions, node } = plan;
+        if (!positions) {
+            tree.pushRangeList(plan.ranges);
+            return;
+        }
+
+        const index = positionIndex(tree, positions.period);
+        const ranges = positions.ranges.get(index);
+        if (ranges) {
+            tree.pushRangeList(ranges);
+            return;
+        }
+
+        // The interpreter still resolves every distinct position. Never install the
+        // representative AST as this cell's calculation AST.
+        this._runtimeService.setCurrent(tree.row, tree.column, tree.rowCount, tree.columnCount, tree.subUnitId, tree.unitId);
+        this._currentConfigService.setExecuteUnitId(tree.unitId);
+        this._currentConfigService.setExecuteSubUnitId(tree.subUnitId);
+        node.resetCalculationState();
+        try {
+            const resolved = await this._getRangeListByNode({ node, refOffsetX: 0, refOffsetY: 0 });
+            tree.pushRangeList(resolved);
+            if (resolved.length === plan.ranges.length) {
+                rememberPosition(positions, index, resolved);
+            }
+        } finally {
+            node.resetCalculationState();
         }
     }
 
@@ -2174,7 +2359,17 @@ export class FormulaDependencyGenerator extends Disposable implements IFormulaDe
             return false;
         }
 
-        const scanText = this._replaceDoubleQuotedStrings(formulaBody);
+        let scanText = this._replaceDoubleQuotedStrings(formulaBody);
+        if (scanText == null) {
+            return false;
+        }
+        const conditionalCalls = scanText.match(CONDITIONAL_AGGREGATE_CALL);
+        const hasOffset = /\bOFFSET\s*\(/i.test(scanText);
+        // Only normalize sheet qualifiers in the scanner. Dynamic targets and implicit
+        // intersections still need the AST to determine which cells they read.
+        if (!conditionalCalls && !hasOffset && scanText.includes('!') && !/['@]/.test(scanText) && hasNonAsciiToken(scanText)) {
+            scanText = scanText.replace(UNQUOTED_SHEET_REFERENCE, "$1'$2'");
+        }
         const identifierScanText = this._replaceQuotedSheetNames(scanText);
         // Evaluating an endpoint can introduce dependencies between the written references.
         if (COMPUTED_RANGE_ENDPOINT.test(identifierScanText)) {
@@ -2194,7 +2389,6 @@ export class FormulaDependencyGenerator extends Disposable implements IFormulaDe
             getSheetNameMap?: () => Record<string, Record<string, string> | undefined>;
         }).getSheetNameMap?.();
         const sheetNameMap: Record<string, Record<string, string> | undefined> = maybeSheetNameMap ?? {};
-        const conditionalCalls = scanText.match(CONDITIONAL_AGGREGATE_CALL);
         if (conditionalCalls) {
             const calls = ['SUMIF', 'AVERAGEIF'].flatMap((name) =>
                 this._extractFunctionCalls(scanText, name));
@@ -2219,7 +2413,6 @@ export class FormulaDependencyGenerator extends Disposable implements IFormulaDe
                 }
             }
         }
-        const hasOffset = /\bOFFSET\s*\(/i.test(scanText);
         let hasDynamicOffset = false;
         let dependencyScanText = scanText;
         if (hasOffset) {
@@ -2269,62 +2462,65 @@ export class FormulaDependencyGenerator extends Disposable implements IFormulaDe
         if (TRIM_REFERENCE.test(scanText)) {
             return false;
         }
-        for (const functionName of STATIC_REFERENCE_METADATA_FUNCTIONS) {
-            dependencyScanText = this._replaceFunctionFirstArguments(dependencyScanText, functionName, 0, (argument) => {
-                const reference = argument.trim();
-                STATIC_COLUMN_REFERENCE_TOKEN.lastIndex = 0;
-                const column = STATIC_COLUMN_REFERENCE_TOKEN.exec(reference);
-                return (column?.index === 0 && column[0].length === reference.length)
-                    || STATIC_ROW_METADATA_REFERENCE.test(reference)
-                    || this._tryParseSingleStaticReference(tree, sheetNameMap, reference) != null;
-            });
-        }
+        dependencyScanText = this._maskMetadataReferences(tree, sheetNameMap, dependencyScanText);
 
         // Value references to whole rows need AST resolution; metadata arguments were removed above.
         if (/\$?[1-9]\d*\s*:\s*\$?[1-9]\d*/.test(this._replaceQuotedSheetNames(dependencyScanText))) {
             return false;
         }
 
-        STATIC_COLUMN_REFERENCE_TOKEN.lastIndex = 0;
-        let columnMatch: RegExpExecArray | null;
-        while ((columnMatch = STATIC_COLUMN_REFERENCE_TOKEN.exec(dependencyScanText)) != null) {
-            if (!this._isStaticReferenceTokenBoundarySafe(dependencyScanText, columnMatch.index, STATIC_COLUMN_REFERENCE_TOKEN.lastIndex)) {
-                continue;
-            }
-
-            const range = this._tryCreateStaticColumnReferenceRange(tree, sheetNameMap, columnMatch);
-            if (range == null) {
-                incStaticProfileCounter('static.skip.referenceParse');
-                pushStaticProfileSample('referenceParse', formula);
-                return false;
-            }
-
-            ranges.push(range);
-        }
-
+        // Preserve the existing column-before-cell registration order.
+        const cells: IUnitRange[] = [];
+        let separator = dependencyScanText.indexOf('!');
+        const hasIntersection = separator >= 0 && identifierScanText.includes('@');
         STATIC_REFERENCE_TOKEN.lastIndex = 0;
-
         let match: RegExpExecArray | null;
         while ((match = STATIC_REFERENCE_TOKEN.exec(dependencyScanText)) != null) {
-            if (!this._isStaticReferenceTokenBoundarySafe(dependencyScanText, match.index, STATIC_REFERENCE_TOKEN.lastIndex)) {
+            const end = STATIC_REFERENCE_TOKEN.lastIndex;
+            if (!this._isStaticReferenceTokenBoundarySafe(dependencyScanText, match.index, end)) {
                 continue;
+            }
+
+            // A skipped qualifier must never turn a cross-sheet reference into a local one.
+            if (separator >= 0 && separator < end) {
+                // For digit-leading qualifiers, let the AST select the intersecting
+                // cell instead of adding the whole range to the dependency graph.
+                if (hasIntersection && DIGIT_LEADING_SHEET_REFERENCE.test(match[0])) {
+                    return false;
+                }
+
+                // A match starting after ':' may be just the last sheet of a 3D reference.
+                if (separator < match.index || this._followsRangeOperator(dependencyScanText, match.index)) {
+                    return false;
+                }
+                separator = dependencyScanText.indexOf('!', end);
             }
 
             // Another colon after the token can introduce cells outside either scanned endpoint.
-            const end = STATIC_REFERENCE_TOKEN.lastIndex;
             if (this._nextNonSpaceChar(dependencyScanText, end) === ':' && STATIC_RANGE_CONTINUATION.test(dependencyScanText.slice(end))) {
                 return false;
             }
 
-            const range = this._tryCreateStaticReferenceRange(tree, sheetNameMap, match);
+            const isColumn = match[7] != null;
+            const range = isColumn
+                ? this._tryCreateStaticColumnReferenceRange(tree, sheetNameMap, match)
+                : this._tryCreateStaticReferenceRange(tree, sheetNameMap, match);
             if (range == null) {
                 incStaticProfileCounter('static.skip.referenceParse');
                 pushStaticProfileSample('referenceParse', formula);
                 return false;
             }
 
-            ranges.push(range);
+            if (isColumn) {
+                ranges.push(range);
+            } else {
+                cells.push(range);
+            }
         }
+        if (separator >= 0) {
+            return false;
+        }
+        ranges.push(...cells);
 
         if (!hasDynamicOffset) {
             tree.addressFunctionNodes = [];
@@ -2334,31 +2530,48 @@ export class FormulaDependencyGenerator extends Disposable implements IFormulaDe
     }
 
     private _replaceDoubleQuotedStrings(formula: string) {
+        if (!formula.includes('"') && !formula.includes("'")) {
+            return formula;
+        }
+
         let out = '';
-        let inString = false;
-
+        let start = 0;
         for (let i = 0; i < formula.length; i++) {
-            const char = formula[i];
-
-            if (char === '"') {
-                out += ' ';
-                if (inString && formula[i + 1] === '"') {
-                    i++;
-                    out += ' ';
-                    continue;
-                }
-
-                inString = !inString;
+            const quote = formula[i];
+            if (quote !== '"' && quote !== "'") {
                 continue;
             }
 
-            out += inString ? ' ' : char;
-        }
+            const open = i;
+            do {
+                i = formula.indexOf(quote, i + 1);
+                if (i < 0) {
+                    return;
+                }
+                if (formula[i + 1] !== quote) {
+                    break;
+                }
+                i++;
+            } while (i < formula.length);
 
-        return out;
+            if (quote === "'") {
+                // Argument splitting cannot treat commas or parentheses in a name as syntax.
+                if (formula[i + 1] !== '!' || /[(),]/.test(formula.slice(open, i))) {
+                    return;
+                }
+            } else {
+                // Keep the delimiters so a quoted dimension cannot become an omitted argument.
+                out += `${formula.slice(start, open + 1)}${' '.repeat(i - open - 1)}"`;
+                start = i + 1;
+            }
+        }
+        return start === 0 ? formula : out + formula.slice(start);
     }
 
     private _replaceQuotedSheetNames(formula: string) {
+        if (!formula.includes("'")) {
+            return formula;
+        }
         return formula.replace(/'(?:(?:[^']|'')+)'(?=!)/g, (match) => ' '.repeat(match.length));
     }
 
@@ -2493,7 +2706,7 @@ export class FormulaDependencyGenerator extends Disposable implements IFormulaDe
         }
 
         const startColumn = this._columnNameToIndex(match[3]);
-        const endColumn = this._columnNameToIndex(match[4]);
+        const endColumn = this._columnNameToIndex(match[7]);
         const absoluteRefTypes = getAbsoluteRefTypeWitString(match[0]);
 
         if (startColumn === undefined || endColumn === undefined) {
@@ -2527,7 +2740,14 @@ export class FormulaDependencyGenerator extends Disposable implements IFormulaDe
     ): IUnitRange[] | undefined {
         const ranges: IUnitRange[] = [];
         for (const args of this._extractFunctionCalls(formula, FUNCTION_NAMES_LOOKUP.OFFSET)) {
-            const range = this._tryCreateStaticOffsetRange(tree, sheetNameMap, args);
+            // Numeric qualifiers and empty dimensions can bypass AST evaluation.
+            // Only built-in executors guarantee the inferred position and size.
+            const checkExecutors = DIGIT_LEADING_SHEET_REFERENCE.test(args[0]) || args[3] === '' || args[4] === '';
+            if (checkExecutors && this._functionService.getExecutor(FUNCTION_NAMES_LOOKUP.OFFSET)?.constructor !== Offset) {
+                return;
+            }
+
+            const range = this._tryCreateStaticOffsetRange(tree, sheetNameMap, args, checkExecutors);
             if (range == null) {
                 return;
             }
@@ -2547,15 +2767,42 @@ export class FormulaDependencyGenerator extends Disposable implements IFormulaDe
         );
     }
 
+    private _maskMetadataReferences(
+        tree: FormulaDependencyTree,
+        sheetNameMap: Record<string, Record<string, string> | undefined>,
+        formula: string
+    ) {
+        if (!/(?:ROW|COLUMN)S?\s*\(/i.test(formula)) {
+            return formula;
+        }
+
+        let result = formula;
+        for (const functionName of STATIC_REFERENCE_METADATA_FUNCTIONS) {
+            result = this._replaceFunctionFirstArguments(result, functionName, 0, (argument) => {
+                const reference = argument.trim();
+                STATIC_REFERENCE_TOKEN.lastIndex = 0;
+                const column = STATIC_REFERENCE_TOKEN.exec(reference);
+                return (column?.index === 0 && column[7] != null && column[0].length === reference.length)
+                    || STATIC_ROW_METADATA_REFERENCE.test(reference)
+                    || this._tryParseSingleStaticReference(tree, sheetNameMap, reference) != null;
+            });
+        }
+        return result;
+    }
+
     private _replaceFunctionFirstArguments(
         formula: string,
         functionName: string,
         argumentIndex = 0,
         shouldMask?: (argument: string) => boolean
     ) {
-        const masked = formula.split('');
-        const upper = formula.toUpperCase();
+        const upper = uppercaseForFunctionScan(formula);
         const target = functionName.toUpperCase();
+        if (!upper.includes(target)) {
+            return formula;
+        }
+
+        const masked = formula.split('');
         let searchIndex = 0;
 
         while (searchIndex < formula.length) {
@@ -2606,20 +2853,29 @@ export class FormulaDependencyGenerator extends Disposable implements IFormulaDe
     private _tryCreateStaticOffsetRange(
         tree: FormulaDependencyTree,
         sheetNameMap: Record<string, Record<string, string> | undefined>,
-        args: string[]
+        args: string[],
+        checkExecutors: boolean
     ): IUnitRange | undefined {
         if (args.length < 3) {
             return undefined;
         }
 
         const base = this._tryParseSingleStaticReference(tree, sheetNameMap, args[0]);
-        const rowSpan = this._tryInferOffsetRowSpan(tree, sheetNameMap, args[1], base);
+        if (!base) {
+            return undefined;
+        }
+
+        const rowSpan = this._tryInferOffsetRowSpan(tree, sheetNameMap, args, base);
         const colOffset = this._tryParseInteger(args[2]);
-        const height = args[3] == null ? 1 : this._tryInferPositiveInteger(args[3]);
-        const width = args[4] == null ? 1 : this._tryInferPositiveInteger(args[4]);
+        // Missing arguments inherit each dimension independently, including a blank height before a width.
+        const height = args[3]
+            ? this._tryInferPositiveInteger(args[3], checkExecutors)
+            : base.range.endRow - base.range.startRow + 1;
+        const width = args[4]
+            ? this._tryInferPositiveInteger(args[4], checkExecutors)
+            : base.range.endColumn - base.range.startColumn + 1;
 
         if (
-            base == null ||
             rowSpan == null ||
             colOffset == null ||
             height == null ||
@@ -2647,74 +2903,99 @@ export class FormulaDependencyGenerator extends Disposable implements IFormulaDe
             return undefined;
         }
 
-        return {
+        const target = {
             unitId: base.unitId,
             sheetId: base.sheetId,
-            range: {
-                startRow,
-                endRow,
-                startColumn,
-                endColumn,
-            },
+            range: { startRow, endRow, startColumn, endColumn },
         };
+        if (rowSpan.startOffset !== rowSpan.endOffset && !this._canBoundOffsetRows(tree, target, height)) {
+            return undefined;
+        }
+        return target;
+    }
+
+    private _canBoundOffsetRows(tree: FormulaDependencyTree, target: IUnitRange, height: number): boolean {
+        // Multiple rows can extend beyond the table. An unselected row containing
+        // the formula would introduce a false self-reference.
+        if (height !== 1) {
+            return false;
+        }
+
+        const { startRow, endRow, startColumn, endColumn } = target.range;
+        return target.sheetId !== tree.subUnitId ||
+            tree.row < startRow || tree.row > endRow || tree.column < startColumn || tree.column > endColumn;
     }
 
     private _tryInferOffsetRowSpan(
         tree: FormulaDependencyTree,
         sheetNameMap: Record<string, Record<string, string> | undefined>,
-        expression: string,
-        base: IUnitRange | undefined
+        offsetArgs: string[],
+        base: IUnitRange
     ) {
+        const expression = offsetArgs[1];
         const numeric = this._tryParseInteger(expression);
         if (numeric != null) {
-            return {
-                startOffset: numeric,
-                endOffset: numeric,
-            };
+            return { startOffset: numeric, endOffset: numeric };
         }
 
-        if (base == null) {
+        // Only bound a vertical table from its own anchor. An envelope for a
+        // shifted selector can include unrelated dependents and create a cycle.
+        const prefix = /^MATCH\s*\(/i.exec(expression);
+        if (!prefix || this._functionService.getExecutor(FUNCTION_NAMES_LOOKUP.MATCH)?.constructor !== Match) {
+            return undefined;
+        }
+        const open = prefix[0].length - 1;
+        const close = this._findMatchingParen(expression, open);
+        if (close < 0 || !/^\s*-\s*1\s*$/.test(expression.slice(close + 1))) {
             return undefined;
         }
 
-        const matchCall = this._extractFunctionCalls(expression, 'MATCH')[0];
-        if (matchCall == null || matchCall.length < 2) {
+        const args = this._splitTopLevelArguments(expression.slice(open + 1, close));
+        // Resolve digit-leading qualifiers exactly. Recognizing the sheet name
+        // must not add dependencies on unselected rows of a numeric sheet.
+        if (DIGIT_LEADING_SHEET_REFERENCE.test(offsetArgs[0]) || DIGIT_LEADING_SHEET_REFERENCE.test(args[1] ?? '')) {
             return undefined;
         }
-
-        const lookupRange = this._tryParseSingleStaticReference(tree, sheetNameMap, matchCall[1]);
-        if (lookupRange == null || lookupRange.sheetId !== base.sheetId || lookupRange.unitId !== base.unitId) {
+        const lookup = this._tryParseSingleStaticReference(tree, sheetNameMap, args[1] ?? '');
+        if (!lookup || lookup.sheetId !== base.sheetId || lookup.unitId !== base.unitId) {
             return undefined;
         }
-
-        const suffix = expression.slice(expression.toUpperCase().indexOf('MATCH'));
-        if (!/\)\s*-\s*1\s*$/.test(suffix)) {
+        const { startRow, endRow, startColumn, endColumn } = lookup.range;
+        if (startRow !== base.range.startRow || startColumn !== base.range.startColumn || startColumn !== endColumn) {
             return undefined;
         }
-
-        return {
-            startOffset: lookupRange.range.startRow - base.range.startRow,
-            endOffset: lookupRange.range.endRow - base.range.startRow,
-        };
+        return { startOffset: 0, endOffset: endRow - startRow };
     }
 
-    private _tryInferPositiveInteger(expression: string) {
+    private _tryInferPositiveInteger(expression: string, checkExecutors: boolean) {
         const numeric = this._tryParseInteger(expression);
         if (numeric != null) {
             return numeric;
         }
 
-        const rowCall = this._extractFunctionCalls(expression, 'ROW')[0];
-        if (rowCall == null || rowCall.length !== 1) {
+        // Only infer a bound when the entire expression is a monotone function of ROW.
+        const match = /^ROW\s*\(\s*\$?([1-9]\d*)\s*:\s*\$?([1-9]\d*)\s*\)(?:\s*([+*])\s*(\d+))?$/i.exec(expression);
+        if (!match) {
             return undefined;
         }
-
-        const match = /^\s*\$?([1-9]\d*):\$?([1-9]\d*)\s*$/.exec(rowCall[0]);
-        if (match == null) {
-            return undefined;
+        if (checkExecutors) {
+            if (this._functionService.getExecutor(FUNCTION_NAMES_LOOKUP.ROW)?.constructor !== Row) {
+                return;
+            }
+            if (match[3] === '+' &&
+                this._functionService.getExecutor(FUNCTION_NAMES_META.PLUS)?.constructor !== ExcelFormulaResultPlus) {
+                return;
+            }
+            if (match[3] === '*' &&
+                this._functionService.getExecutor(FUNCTION_NAMES_META.MULTIPLY)?.constructor !== Multiply) {
+                return;
+            }
         }
-
-        return Math.max(Number(match[1]), Number(match[2]));
+        const last = Math.max(Number(match[1]), Number(match[2]));
+        if (match[3] === '+') {
+            return last + Number(match[4]);
+        }
+        return match[3] === '*' ? last * Number(match[4]) : last;
     }
 
     private _tryParseInteger(expression: string) {
@@ -2731,7 +3012,7 @@ export class FormulaDependencyGenerator extends Disposable implements IFormulaDe
         STATIC_REFERENCE_TOKEN.lastIndex = 0;
         const match = STATIC_REFERENCE_TOKEN.exec(normalized);
 
-        if (match == null || match.index !== 0 || STATIC_REFERENCE_TOKEN.lastIndex !== normalized.length) {
+        if (match == null || match[7] != null || match.index !== 0 || STATIC_REFERENCE_TOKEN.lastIndex !== normalized.length) {
             return undefined;
         }
 
@@ -2740,7 +3021,7 @@ export class FormulaDependencyGenerator extends Disposable implements IFormulaDe
 
     private _extractFunctionCalls(formula: string, functionName: string): string[][] {
         const calls: string[][] = [];
-        const upper = formula.toUpperCase();
+        const upper = uppercaseForFunctionScan(formula);
         const target = functionName.toUpperCase();
         let searchIndex = 0;
 
@@ -2867,6 +3148,15 @@ export class FormulaDependencyGenerator extends Disposable implements IFormulaDe
 
         const zeroBased = index - 1;
         return zeroBased >= 0 && zeroBased < 16_384 ? zeroBased : undefined;
+    }
+
+    private _followsRangeOperator(text: string, start: number): boolean {
+        for (let i = start - 1; i >= 0; i--) {
+            if (!/\s/.test(text[i])) {
+                return text[i] === ':';
+            }
+        }
+        return false;
     }
 
     private _nextNonSpaceChar(text: string, index: number) {

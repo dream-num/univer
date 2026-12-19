@@ -19,8 +19,34 @@ import { FormulaResultStatus, RegisterOtherFormulaService } from '@univerjs/engi
 import { Subject } from 'rxjs';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { CFRuleType, CFSubRuleType, CFValueType } from '../../base/const';
+import { addFormulaHighlight, createHeadlessCfTestBed } from '../../controllers/__tests__/create-headless-cf-test-bed';
 import { ConditionalFormattingRuleModel } from '../../models/conditional-formatting-rule-model';
 import { ConditionalFormattingFormulaService } from '../conditional-formatting-formula.service';
+
+it.each([false, true])('registers rule formulas only on the primary (sync replica: %s)', (replica) => {
+    const { univer, injector, active } = createHeadlessCfTestBed();
+    try {
+        const registration = injector.get(RegisterOtherFormulaService);
+        vi.spyOn(registration, 'isSyncReplica', 'get').mockReturnValue(replica);
+        const formulas = injector.get(ConditionalFormattingFormulaService);
+        const register = vi.spyOn(registration, 'registerFormulaWithRange');
+        const remove = vi.spyOn(registration, 'deleteFormula');
+        addFormulaHighlight(active, '=A1>0', 'B1:B2');
+        const [rule] = active.getConditionalFormattingRules();
+        expect(register).toHaveBeenCalledTimes(replica ? 0 : 1);
+        expect(formulas.getSubUnitFormulaMap('book', 'active')?.getValues().length ?? 0).toBe(replica ? 0 : 1);
+
+        active.setConditionalFormattingRule(rule.cfId, {
+            ...rule,
+            ranges: [active.getRange('B2:B3').getRange()],
+        });
+        active.deleteConditionalFormattingRule(rule.cfId);
+        expect(register).toHaveBeenCalledTimes(replica ? 0 : 2);
+        expect(remove).toHaveBeenCalledTimes(replica ? 0 : 2);
+    } finally {
+        univer.dispose();
+    }
+});
 
 describe('ConditionalFormattingFormulaService', () => {
     let service: ConditionalFormattingFormulaService;

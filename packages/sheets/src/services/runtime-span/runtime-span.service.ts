@@ -14,9 +14,20 @@
  * limitations under the License.
  */
 
-import type { IDisposable, IRange, IRuntimeSpanSource, Workbook, Worksheet } from '@univerjs/core';
-import { Disposable, IUniverInstanceService, RANGE_TYPE, toDisposable, UniverInstanceType } from '@univerjs/core';
+import type { IAccessor, IDisposable, IRange, IRuntimeSpanSource, Workbook, Worksheet } from '@univerjs/core';
+import {
+    Disposable,
+    Injector,
+    IUniverInstanceService,
+    Quantity,
+    Range,
+    RANGE_TYPE,
+    Rectangle,
+    toDisposable,
+    UniverInstanceType,
+} from '@univerjs/core';
 import { Subject } from 'rxjs';
+import type { IMoveRangeCommandParams } from '../../commands/commands/move-range.command';
 
 export interface IRuntimeSpanSourceKey {
     worksheet: Worksheet;
@@ -66,8 +77,32 @@ interface IPreparedSheet {
     changed: boolean;
 }
 
+type RuntimeSpanEditOwner = (worksheet: Worksheet, ranges: IRange[], move?: Required<IMoveRangeCommandParams>) => string[];
+
+// Keep sheets without derived geometry independent of the optional owner registrations.
+export function canEditRuntimeSpans(
+    accessor: IAccessor,
+    worksheet: Worksheet,
+    ranges: IRange[],
+    move?: Required<IMoveRangeCommandParams>
+): boolean {
+    const source = worksheet.getSpanModel().getRuntimeSpanSource();
+    if (!source?.hasRanges) return true;
+    const owners = new Set<string>();
+    for (const range of ranges) {
+        const { startRow, startColumn, endRow, endColumn } = Range.transformRange(range, worksheet);
+        for (const match of source.intersect(startRow, startColumn, endRow, endColumn)) {
+            owners.add(match.sourceId);
+        }
+    }
+    if (!owners.size) return true;
+    const service = accessor.get(Injector).get(RuntimeSpanService, Quantity.OPTIONAL);
+    return service?.canEditSources(worksheet, owners, ranges, move) === true;
+}
+
 /** Owns derived geometry only; snapshots and ordinary merge mutations stay independent. */
 export class RuntimeSpanService extends Disposable {
+    private readonly _editOwners = new Set<RuntimeSpanEditOwner>();
     private readonly _worksheets = new Set<Worksheet>();
     private readonly _workbooks = new Map<Workbook, IDisposable>();
     private readonly _changed$ = new Subject<readonly IRuntimeSpanSheetChange[]>();
@@ -85,6 +120,30 @@ export class RuntimeSpanService extends Disposable {
                 this._workbooks.get(workbook)?.dispose();
                 this._workbooks.delete(workbook);
             }));
+    }
+
+    /** Return only source IDs whose complete business objects the command will move or remove. */
+    registerEditOwner(owner: RuntimeSpanEditOwner): IDisposable {
+        this._editOwners.add(owner);
+        return toDisposable(() => this._editOwners.delete(owner));
+    }
+
+    canEditSources(worksheet: Worksheet, ids: Set<string>, ranges: IRange[], move?: Required<IMoveRangeCommandParams>): boolean {
+        if (this._disposed || this._updating || !this._editOwners.size || !this._isCurrent(worksheet)) return false;
+        const sources = worksheet.getSpanModel().getRuntimeSpanSources();
+        for (const id of ids) {
+            const spans = sources.get(id);
+            if (!spans || !spans.every((span) => ranges.length === 1
+                ? Rectangle.contains(ranges[0], span)
+                : Rectangle.subtractMulti([span], ranges).length === 0)) {
+                return false;
+            }
+        }
+        const confirmed = new Set<string>();
+        for (const owner of this._editOwners) {
+            for (const id of owner(worksheet, ranges, move)) confirmed.add(id);
+        }
+        return [...ids].every((id) => confirmed.has(id));
     }
 
     applyBatch(changes: readonly RuntimeSpanChange[]): RuntimeSpanUpdateResult {
@@ -370,6 +429,7 @@ export class RuntimeSpanService extends Disposable {
         for (const subscription of this._workbooks.values()) {
             subscription.dispose();
         }
+        this._editOwners.clear();
         this._workbooks.clear();
         this._changed$.complete();
         this._invalidated$.complete();

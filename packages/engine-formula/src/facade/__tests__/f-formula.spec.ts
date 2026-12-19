@@ -15,7 +15,7 @@
  */
 
 import type { ICommandInfo } from '@univerjs/core';
-import { DesktopLogService, ICommandService, ILogService, Injector } from '@univerjs/core';
+import { DesktopLogService, ILogService, Injector } from '@univerjs/core';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
     SetCellFormulaDependencyCalculationMutation,
@@ -34,7 +34,6 @@ import {
     SetTriggerFormulaCalculationStartMutation,
 } from '../../commands/mutations/set-formula-calculation.mutation';
 import { ENGINE_FORMULA_RETURN_DEPENDENCY_TREE } from '../../config/config';
-import { FormulaQueryService } from '../../services/formula-query.service';
 import { FormulaCalculationSessionService } from '../../services/formula/formula-calculation-session.service';
 import { FFormula } from '../f-formula';
 
@@ -84,8 +83,6 @@ function createFFormula() {
     const injector = new Injector([
         [ILogService, { useClass: DesktopLogService }],
         [FormulaCalculationSessionService],
-        [ICommandService, { useValue: commandService as never }],
-        [FormulaQueryService],
     ]);
 
     const formula = new FFormula(
@@ -100,7 +97,6 @@ function createFFormula() {
 
     return {
         formula,
-        queries: injector.get(FormulaQueryService),
         commandService,
         configService,
         lexerTreeBuilder,
@@ -176,84 +172,22 @@ describe('FFormula', () => {
         const { formula, commandService } = createFFormula();
         const pending = formula.executeFormulas({ unit: { sheet: {} } }, 100);
 
-        const { requestId } = commandService.executeCommand.mock.calls[0][1];
         commandService.emit(SetFormulaStringBatchCalculationResultMutation.id, {
-            requestId,
             result: { unit: { sheet: { 0: { 0: [{ value: 1, formula: '=1' }] } } } },
         });
         await expect(pending).resolves.toEqual({ unit: { sheet: { 0: { 0: [{ value: 1, formula: '=1' }] } } } });
 
         expect(commandService.executeCommand).toHaveBeenCalledWith(
             SetFormulaStringBatchCalculationMutation.id,
-            { requestId, deadline: expect.any(Number), formulas: { unit: { sheet: {} } } },
+            { formulas: { unit: { sheet: {} } } },
             { onlyLocal: true }
         );
-    });
-
-    it('correlates out-of-order queries and sends overrides only with the requested batch', async () => {
-        const { formula, commandService } = createFFormula();
-        const overrides = { unit: { sheet: { 0: { 0: { v: 9 } } } } };
-        const first = formula.executeFormulas({}, { overrides });
-        const second = formula.executeFormulas({});
-        const [a, b] = commandService.executeCommand.mock.calls.map((call) => call[1]);
-        expect(a.overrides).toEqual(overrides);
-        expect(b.overrides).toBeUndefined();
-        expect(a.requestId).not.toBe(b.requestId);
-        commandService.emit(SetFormulaStringBatchCalculationResultMutation.id, { requestId: b.requestId, result: { b: {} } });
-        commandService.emit(SetFormulaStringBatchCalculationResultMutation.id, { requestId: a.requestId, result: { a: {} } });
-        await expect(first).resolves.toEqual({ a: {} });
-        await expect(second).resolves.toEqual({ b: {} });
-    });
-
-    it('routes concurrent cell and value responses by request ID and rejects old workers without cell results', async () => {
-        const { formula, queries, commandService } = createFFormula();
-        const values = formula.executeFormulas({});
-        const cells = queries.executeFormulaCells({}, { overrides: {} });
-        const [a, b] = commandService.executeCommand.mock.calls.map((call) => call[1]);
-        expect(a.returnCells).toBeUndefined();
-        expect(b.returnCells).toBe(true);
-        const cellResults = { book: { data: { 0: { 0: [{ formula: '=1', cells: [[{ v: 1 }]] }] } } } };
-        commandService.emit(SetFormulaStringBatchCalculationResultMutation.id, { requestId: b.requestId, cellResults });
-        commandService.emit(SetFormulaStringBatchCalculationResultMutation.id, { requestId: a.requestId, result: {} });
-        await expect(cells).resolves.toEqual(cellResults);
-        await expect(values).resolves.toEqual({});
-
-        const legacy = queries.executeFormulaCells({});
-        const { requestId } = commandService.executeCommand.mock.calls[2][1];
-        commandService.emit(SetFormulaStringBatchCalculationResultMutation.id, { requestId, result: {} });
-        await expect(legacy).rejects.toThrow(/no result/);
-    });
-
-    it('rejects an obsolete preview and ignores its late response', async () => {
-        const { formula, commandService } = createFFormula();
-        const first = formula.executeFormulas({}, { overrides: { unit: { sheet: { 0: { 0: { v: 1 } } } } } });
-        const { requestId } = commandService.executeCommand.mock.calls[0][1];
-        commandService.emit(SetFormulaCalculationStartMutation.id, {});
-        await expect(first).rejects.toThrow('Workbook changed');
-        const second = formula.executeFormulas({});
-        commandService.emit(SetFormulaStringBatchCalculationResultMutation.id, { requestId, result: { stale: {} } });
-        commandService.emit(SetFormulaStringBatchCalculationResultMutation.id, {
-            requestId: commandService.executeCommand.mock.calls[1][1].requestId,
-            result: { current: {} },
-        });
-        await expect(second).resolves.toEqual({ current: {} });
-    });
-
-    it('rejects a response past its deadline even before the timer callback runs', async () => {
-        vi.useFakeTimers();
-        const { formula, commandService } = createFFormula();
-        const pending = formula.executeFormulas({}, { timeout: 10, overrides: {} });
-        const { requestId, deadline } = commandService.executeCommand.mock.calls[0][1];
-        expect(deadline).toBe(Date.now() + 10);
-        vi.setSystemTime(deadline + 1);
-        commandService.emit(SetFormulaStringBatchCalculationResultMutation.id, { requestId, result: {} });
-        await expect(pending).rejects.toThrow('Formula batch calculation timeout');
     });
 
     it('should reject executeFormulas for empty result or timeout', async () => {
         const { formula, commandService } = createFFormula();
         const emptyResult = formula.executeFormulas({ unit: { sheet: {} } }, 100);
-        commandService.emit(SetFormulaStringBatchCalculationResultMutation.id, { requestId: commandService.executeCommand.mock.calls[0][1].requestId, result: null });
+        commandService.emit(SetFormulaStringBatchCalculationResultMutation.id, { result: null });
         await expect(emptyResult).rejects.toThrow('Formula batch calculation returned no result');
 
         vi.useFakeTimers();

@@ -1847,18 +1847,20 @@ describe('docs layout tools extra', () => {
         }
     });
 
-    it.each([undefined, 'eastAsia'] as const)('honors a font-specific symbol without leaking its font through the styled-run cache (%s)', (fontHint) => {
+    it.each([[undefined, '\uF0B0'], ['eastAsia', '\uF0B0'], [undefined, '😉'], ['eastAsia', '😉']] as const)('honors a font-specific symbol without leaking its font through the styled-run cache (%s, %s)', (fontHint, character) => {
         clearFontCreateConfigCache();
-        const paragraph = { startIndex: 3, paragraphId: 'symbol-run', paragraphStyle: {} };
-        const { dataModel, viewModel, paragraphNode, sectionBreakConfig } = createParagraphLayoutTestBed('A\uF0B0B', {
+        const code = character.codePointAt(0)!;
+        const text = `A${character}B`;
+        const paragraph = { startIndex: text.length, paragraphId: 'symbol-run', paragraphStyle: {} };
+        const { dataModel, viewModel, paragraphNode, sectionBreakConfig } = createParagraphLayoutTestBed(text, {
             body: {
                 paragraphs: [paragraph],
-                textRuns: [{ st: 0, ed: 3, ts: {
+                textRuns: [{ st: 0, ed: text.length, ts: {
                     ff: 'Times New Roman',
                     fs: 10,
                     fontHint,
                     eastAsiaFontFamily: 'SimSun',
-                    symbol: { font: 'Symbol', code: 0xF0B0 },
+                    symbol: { font: 'Symbol', code },
                 } }],
             },
         });
@@ -1866,15 +1868,15 @@ describe('docs layout tools extra', () => {
             const before = JSON.stringify(dataModel.getSnapshot());
             const config = (index: number) => getFontCreateConfig(index, viewModel, paragraphNode, sectionBreakConfig, paragraph);
             const first = createSkeletonLetterGlyph('A', config(0));
-            const symbol = createSkeletonLetterGlyph('\uF0B0', config(1));
-            const last = createSkeletonLetterGlyph('B', config(2));
+            const symbol = createSkeletonLetterGlyph(character, config(1));
+            const last = createSkeletonLetterGlyph('B', config(1 + character.length));
             expect(first.fontStyle?.fontFamily.split(',')[0]).toBe('"Times New Roman"');
             expect(symbol.fontStyle?.fontFamily.split(',')[0]).toBe('Symbol');
             expect(last.fontStyle?.fontFamily.split(',')[0]).toBe('"Times New Roman"');
-            expect(createSkeletonLetterGlyph('\uF0B0', config(1)).fontStyle?.fontFamily.split(',')[0]).toBe('Symbol');
-            expect(symbol.raw).toBe('\uF0B0');
-            expect(symbol.count).toBe(1);
-            expect(symbol.ts?.symbol).toEqual({ font: 'Symbol', code: 0xF0B0 });
+            expect(createSkeletonLetterGlyph(character, config(1)).fontStyle?.fontFamily.split(',')[0]).toBe('Symbol');
+            expect(symbol.raw).toBe(character);
+            expect(symbol.count).toBe(character.length);
+            expect(symbol.ts?.symbol).toEqual({ font: 'Symbol', code });
             expect(JSON.stringify(dataModel.getSnapshot())).toBe(before);
         } finally {
             viewModel.dispose();

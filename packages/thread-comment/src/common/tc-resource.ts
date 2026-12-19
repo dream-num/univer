@@ -62,13 +62,14 @@ export function createThreadCommentResourceHook(
     threadCommentModel: ThreadCommentModel,
     threadCommentDataSourceService: IThreadCommentDataSourceService,
     pluginName: IResourceHook['pluginName'],
-    businesses: UniverInstanceType[]
+    businesses: UniverInstanceType[],
+    archived = false
 ): IResourceHook<UnitThreadCommentJSON> {
     return {
         pluginName,
         businesses,
         toJson: (unitID) => {
-            const map = threadCommentModel.getUnit(unitID);
+            const map = threadCommentModel.getUnit(unitID, archived);
             const resultMap: UnitThreadCommentJSON = {};
             map.forEach((info) => {
                 const subUnitComments = resultMap[info.subUnitId] ?? [];

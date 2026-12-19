@@ -17,7 +17,6 @@
 import type { DocumentDataModel, ISize, PaperType } from '@univerjs/core';
 import type { IConfirmChildrenProps } from '@univerjs/ui';
 import type { ReactNode } from 'react';
-import type { LocaleKey } from '../locale/types';
 import {
     DocumentFlavor,
     IUniverInstanceService,
@@ -30,8 +29,10 @@ import {
     UniverInstanceType,
 } from '@univerjs/core';
 import { borderClassName, clsx, InputNumber, resetButtonClassName, Select } from '@univerjs/design';
+import { getTopLevelSectionBreaks } from '@univerjs/docs';
 import { useDependency } from '@univerjs/ui';
 import { useEffect, useState } from 'react';
+import type { LocaleKey } from '../locale/types';
 
 export interface IPageSettingsProps {
     onClose: () => void;
@@ -62,11 +63,14 @@ const MODERN_WIDTH_OPTIONS = [
 ];
 
 const getPaperSize = (size: ISize) => {
+    const { width: pageWidth, height: pageHeight } = size;
+    if (pageWidth === undefined || pageHeight === undefined) return 'A4';
     const keys = Object.keys(PAGE_SIZE);
 
     const result = keys.find((key) => {
         const { width, height } = PAGE_SIZE[key as PaperType];
-        if (size.width === width && size.height === height) {
+        if ((Math.abs(pageWidth - width) < 1 && Math.abs(pageHeight - height) < 1) ||
+            (Math.abs(pageWidth - height) < 1 && Math.abs(pageHeight - width) < 1)) {
             return true;
         }
 
@@ -108,7 +112,10 @@ export function PageSettings(props: IConfirmChildrenProps & { InputNumberCompone
     const { hooks, InputNumberComponent = InputNumber, SelectComponent = Select } = props;
     const univerInstanceService = useDependency(IUniverInstanceService);
     const currentDoc = univerInstanceService.getCurrentUnitOfType<DocumentDataModel>(UniverInstanceType.UNIVER_DOC)!;
-    const documentStyle = currentDoc.getDocumentStyle();
+    const defaults = currentDoc.getDocumentStyle();
+    const body = currentDoc.getBody();
+    const firstSection = defaults.documentFlavor === DocumentFlavor.TRADITIONAL && body ? getTopLevelSectionBreaks(body)[0] : undefined;
+    const documentStyle = { ...defaults, ...firstSection };
     const localeService = useDependency(LocaleService);
     const [settings, setSettings] = useState<IPageSettings>(() => ({
         mode: documentStyle.documentFlavor === DocumentFlavor.TRADITIONAL ? DocumentFlavor.TRADITIONAL : DocumentFlavor.MODERN,

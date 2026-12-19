@@ -18,6 +18,7 @@ import type {
     DocumentDataModel,
     ICustomRange,
     IDocumentBody,
+    IDocumentData,
     ISectionBreak,
     JSONXActions,
     SectionHeaderFooterReferenceKey,
@@ -25,6 +26,8 @@ import type {
 } from '@univerjs/core';
 import {
     CustomRangeType,
+    getDrawingTextId,
+    getDrawingTextSegmentId,
     getParagraphContentStartOffset,
     getParagraphContentStartOffsets,
     JSON1,
@@ -32,6 +35,7 @@ import {
     TextX,
     TextXActionType,
 } from '@univerjs/core';
+import { forEachNoteReference } from '../../utils/note-references';
 import { getTopLevelSectionBreaks } from '../../utils/sections';
 import {
     getDocumentEntityPermissionObjectId,
@@ -61,7 +65,12 @@ interface IDocumentPermissionSegmentIndex {
     paragraphsById: Map<string, NonNullable<IDocumentBody['paragraphs']>[number]>;
 }
 
+interface IHostAnchor extends IDocumentPermissionRange {
+    segmentId: string;
+}
+
 interface IDocumentPermissionResolverIndex {
+    hosts?: Map<string, IHostAnchor[]>;
     drawingSegmentIds: Map<string, string>;
     footnoteReferenceRanges: Map<string, IDocumentPermissionRange>;
     mutationRevision: number;
@@ -180,15 +189,43 @@ export function getDocumentEditTargetObjectIds(
 ): string[] {
     const resolverIndex = getDocumentPermissionResolverIndex(documentDataModel);
     const segmentIndex = getDocumentPermissionSegmentIndex(documentDataModel, segmentId, resolverIndex);
-    const { body } = segmentIndex;
-    if (!body) {
-        return [];
-    }
+    if (!segmentIndex.body) return [];
     return [
         ...getSectionPermissionObjectIds(documentDataModel, segmentId, range, resolverIndex),
-        ...getParagraphPermissionObjectIds(body, segmentId, range, segmentIndex),
-        ...getEntityPermissionObjectIds(segmentId, range, segmentIndex),
+        ...getSegmentContentObjectIds(segmentId, range, segmentIndex),
     ];
+}
+
+function getSegmentContentObjectIds(
+    segmentId: string,
+    range: IDocumentPermissionRange,
+    index: IDocumentPermissionSegmentIndex
+): string[] {
+    if (!index.body) return [];
+    return [
+        ...getParagraphPermissionObjectIds(index.body, segmentId, range, index),
+        ...getEntityPermissionObjectIds(segmentId, range, index),
+    ];
+}
+
+export function getDocumentRevisionTargetObjectIds(document: DocumentDataModel, segmentId: string, revisionId: string): string[] {
+    const revisions = document.getSelfOrHeaderFooterModel(segmentId)?.getBody()?.revisions;
+    const revision = revisions?.[revisionId];
+    if (!revision || !revisions) return [];
+    const ranges = 'spans' in revision ? [...revision.spans] : [{ start: revision.at.offset, end: revision.at.offset }];
+    if ('spans' in revision) {
+        for (const other of Object.values(revisions)) {
+            if ('at' in other && [other.sourceSpans, other.sourceFormats].some((spans) => spans?.some((span) => span.revisionId === revisionId))) {
+                ranges.push({ start: other.at.offset, end: other.at.offset });
+            }
+        }
+    }
+    const ids = new Set(ranges.flatMap(({ start, end }) =>
+        getDocumentEditTargetObjectIds(document, segmentId, { startOffset: start, endOffset: end })));
+    if (document.getSnapshot().notes?.[segmentId]) {
+        for (const id of getHostPermissionObjectIds(document, segmentId)) ids.add(id);
+    }
+    return [...ids];
 }
 
 export function getDocumentEditTargetObjectIdsFromActions(
@@ -200,62 +237,68 @@ export function getDocumentEditTargetObjectIdsFromActions(
     if (actions == null) {
         return [];
     }
+    const removedStories = new Set<string>();
+    const revisedStories = new Set<string>();
     const cursor = JSON1.type.readCursor(actions);
-    cursor.traverse(null, () => {
+    cursor.traverse(null, (edit) => {
         const path = cursor.getPath();
-        const edit = cursor.getComponent();
-        const scopedSegment = ['headers', 'footers', 'notes'].includes(String(path[0])) && typeof path[1] === 'string'
-            ? path[1]
-            : segmentId;
+        collectRemovedStory(documentDataModel, path, edit, removedStories);
         if (path[0] === 'notes' && typeof path[1] === 'string') {
             getSectionPermissionObjectIds(documentDataModel, path[1], { startOffset: 0, endOffset: 0 })
                 .forEach((objectId) => result.add(objectId));
         }
-        if (path[0] === 'noteSettings') {
+        if (path[0] === 'noteSettings' || (path[0] === 'documentStyle' && path[1] === 'evenAndOddHeaders')) {
             getDocumentPermissionResolverIndex(documentDataModel).topLevelSections.forEach((section) => {
                 result.add(getDocumentSectionPermissionObjectId('', section.sectionId));
             });
         }
-        if (path[0] === 'body' && path[1] === 'sectionBreaks' && typeof path[2] === 'number' && (path[3] === 'noteProperties' || path[3] === 'suppressEndnotes')) {
+        if (path[0] === 'documentStyle' && path.length === 2 && HEADER_FOOTER_REFERENCE_KEYS.includes(path[1] as SectionHeaderFooterReferenceKey)) {
+            const key = path[1] as SectionHeaderFooterReferenceKey;
+            const { topLevelSections } = getDocumentPermissionResolverIndex(documentDataModel);
+            for (const section of topLevelSections) {
+                // Explicit references also supply the inherited story for all following sections.
+                if (section[key] !== undefined) break;
+                result.add(getDocumentSectionPermissionObjectId('', section.sectionId));
+            }
+        }
+        if (path[0] === 'body' && path[1] === 'sectionBreaks' && typeof path[2] === 'number') {
             const sectionId = documentDataModel.getBody()?.sectionBreaks?.[path[2]]?.sectionId;
             if (sectionId) {
                 result.add(getDocumentSectionPermissionObjectId('', sectionId));
             }
         }
-        if (path[path.length - 1] !== 'body' || edit?.et !== TextX.id || !Array.isArray(edit.e) || !edit.e.every(isTextXAction)) {
-            return;
+        const text = getBodyTextActions(path, edit);
+        if (text) {
+            const segment = getTextActionSegmentId(path, segmentId);
+            // Withdrawing an insertion may have no decision entry in the review log.
+            if (text.some(hasRevisionUpdate)) revisedStories.add(segment);
+            addTextActionTargets(documentDataModel, segment, text, result);
         }
-        const textActions = edit.e;
-        let offset = 0;
-        const addRange = (startOffset: number, endOffset: number): void => {
-            getDocumentEditTargetObjectIds(documentDataModel, scopedSegment, { startOffset, endOffset })
-                .forEach((objectId) => result.add(objectId));
-        };
-
-        textActions.forEach((action) => {
-            if (action.t === TextXActionType.INSERT) {
-                addRange(offset, offset);
-                return;
-            }
-            if (action.t === TextXActionType.DELETE) {
-                addRange(offset, offset + action.len);
-                offset += action.len;
-                return;
-            }
-            if (action.body !== undefined || action.oldBody !== undefined || action.coverType !== undefined) {
-                addRange(offset, offset + action.len);
-            }
-            offset += action.len;
-        });
-        addCustomRangeUpdateTargets(documentDataModel, scopedSegment, textActions, result, addRange);
     });
 
+    // Undo may restore an already resolved record that is absent from the current snapshot.
+    for (const id of revisedStories) {
+        if (documentDataModel.getSnapshot().notes?.[id]) {
+            for (const target of getHostPermissionObjectIds(documentDataModel, id)) result.add(target);
+        }
+    }
+    // A decision or withdrawal can discard a story without a TextX edit inside it.
+    if (revisedStories.size) {
+        for (const id of removedStories) {
+            const body = documentDataModel.getSelfOrHeaderFooterModel(id)?.getBody();
+            if (!body) continue;
+            const range = { startOffset: 0, endOffset: body.dataStream.length };
+            for (const target of getDocumentEditTargetObjectIds(documentDataModel, id, range)) result.add(target);
+        }
+    }
+
     getDrawingIdsFromActions(actions).forEach((drawingId) => {
-        result.add(getDocumentEntityPermissionObjectId(segmentId, 'drawing', drawingId));
-        const body = documentDataModel.getSelfOrHeaderFooterModel(segmentId)?.getBody();
+        const owner = getDocumentPermissionResolverIndex(documentDataModel).drawingSegmentIds.get(drawingId) ?? segmentId;
+        result.add(getDocumentEntityPermissionObjectId(owner, 'drawing', drawingId));
+        const body = documentDataModel.getSelfOrHeaderFooterModel(owner)?.getBody();
         const block = body?.customBlocks?.find((item) => item.blockId === drawingId);
         if (block) {
-            getSectionPermissionObjectIds(documentDataModel, segmentId, {
+            getSectionPermissionObjectIds(documentDataModel, owner, {
                 startOffset: block.startIndex,
                 endOffset: block.startIndex + 1,
             }).forEach((objectId) => result.add(objectId));
@@ -263,6 +306,83 @@ export function getDocumentEditTargetObjectIdsFromActions(
     });
 
     return [...result];
+}
+
+function collectRemovedStory(
+    document: DocumentDataModel,
+    path: readonly unknown[],
+    edit: object,
+    removed: Set<string>
+): void {
+    if (!('r' in edit) || 'i' in edit) return;
+    const [root, id] = path;
+    if (path.length !== 2 || typeof id !== 'string') return;
+    if (root === 'notes') removed.add(id);
+    if (root === 'drawings') {
+        const segment = getDrawingTextSegmentId(id);
+        if (getDrawingTextId(document.getSnapshot(), segment) === id) removed.add(segment);
+    }
+}
+
+function getBodyTextActions(path: readonly unknown[], edit: { et?: unknown; e?: unknown }): TextXAction[] | undefined {
+    if (path[path.length - 1] !== 'body' || edit.et !== TextX.id) return;
+    return Array.isArray(edit.e) && edit.e.every(isTextXAction) ? edit.e : undefined;
+}
+
+function hasRevisionUpdate(action: TextXAction): boolean {
+    return action.t === TextXActionType.RETAIN && !!(action.revisionUpdates?.length || action.oldRevisionUpdates?.length);
+}
+
+function getTextActionSegmentId(path: readonly unknown[], fallback: string): string {
+    const [root, id, field] = path;
+    if (typeof id !== 'string') return fallback;
+    if (root === 'drawings' && field === 'textBox') return getDrawingTextSegmentId(id);
+    if (root === 'headers' || root === 'footers' || root === 'notes') return id;
+    return fallback;
+}
+
+function addTextActionTargets(
+    documentDataModel: DocumentDataModel,
+    scopedSegment: string,
+    actions: TextXAction[],
+    result: Set<string>
+): void {
+    // A decision and its inverse can change only revision records, without touching text.
+    const stableOffsets = actions.every((action) => action.t === TextXActionType.RETAIN);
+    let offset = 0;
+    const addRange = (startOffset: number, endOffset: number): void => {
+        getDocumentEditTargetObjectIds(documentDataModel, scopedSegment, { startOffset, endOffset })
+            .forEach((objectId) => result.add(objectId));
+    };
+
+    actions.forEach((action) => {
+        if (action.t === TextXActionType.INSERT) {
+            addRange(offset, offset);
+            return;
+        }
+        if (action.t === TextXActionType.DELETE) {
+            addRange(offset, offset + action.len);
+            offset += action.len;
+            return;
+        }
+        if (action.body !== undefined || action.oldBody !== undefined || action.coverType !== undefined) {
+            addRange(offset, offset + action.len);
+        }
+        for (const update of action.revisionUpdates ?? []) {
+            const revision = update.revision;
+            if (!stableOffsets && revision?.kind !== 'format') continue;
+            if (!revision) {
+                getDocumentRevisionTargetObjectIds(documentDataModel, scopedSegment, update.revisionId)
+                    .forEach((objectId) => result.add(objectId));
+            } else if ('at' in revision) {
+                addRange(revision.at.offset, revision.at.offset);
+            } else {
+                for (const span of revision.spans) addRange(span.start, span.end);
+            }
+        }
+        offset += action.len;
+    });
+    addCustomRangeUpdateTargets(documentDataModel, scopedSegment, actions, result, addRange);
 }
 
 function addCustomRangeUpdateTargets(
@@ -415,6 +535,74 @@ export function getDocumentSectionIdsAtOffset(body: IDocumentBody, offset: numbe
     }).map((section) => section.sectionId);
 }
 
+// A reference can occur in more than one story. Keep each anchor, including
+// the restore position of a block held in a pending deletion.
+function indexHostAnchors(snapshot: IDocumentData): Map<string, IHostAnchor[]> {
+    const hosts = new Map<string, IHostAnchor[]>();
+    function visit(segmentId: string, body?: IDocumentBody): void {
+        if (!body) return;
+        function index(part: IDocumentBody, deletedAt?: number): void {
+            function add(key: string, start: number, end: number): void {
+                const anchors = hosts.get(key) ?? [];
+                anchors.push({ segmentId, startOffset: deletedAt ?? start, endOffset: deletedAt ?? end });
+                hosts.set(key, anchors);
+            }
+            for (const { blockId, noteType, startIndex } of part.customBlocks ?? []) {
+                if (!noteType) add(`drawing:${blockId}`, startIndex, startIndex + 1);
+            }
+            forEachNoteReference(snapshot, part, (id, start, end) => add(`note:${id}`, start, end));
+        }
+        index(body);
+        for (const revision of Object.values(body.revisions ?? {})) {
+            if (revision.kind === 'delete') index(revision.fragment, revision.at.offset);
+        }
+    }
+    visit('', snapshot.body);
+    for (const stories of [snapshot.headers, snapshot.footers, snapshot.notes]) {
+        for (const [id, story] of Object.entries(stories ?? {})) visit(id, story.body);
+    }
+    for (const drawing of Object.values(snapshot.drawings ?? {})) {
+        if (drawing.textBox) visit(getDrawingTextSegmentId(drawing.drawingId), drawing.textBox.body);
+    }
+    return hosts;
+}
+
+function getHostPermissionObjectIds(document: DocumentDataModel, segmentId: string): string[] {
+    const snapshot = document.getSnapshot();
+    const resolver = getDocumentPermissionResolverIndex(document);
+    const hosts = resolver.hosts ??= indexHostAnchors(snapshot);
+    const ids = new Set<string>();
+    const pending = new Set<IHostAnchor>();
+    const drawings = new Set<string>();
+    function enqueue(segment: string): void {
+        let id = getDrawingTextId(snapshot, segment);
+        if (!id) {
+            for (const host of hosts.get(`note:${segment}`) ?? []) pending.add(host);
+            return;
+        }
+        while (id && !drawings.has(id)) {
+            drawings.add(id);
+            const owner = resolver.drawingSegmentIds.get(id) ?? '';
+            ids.add(getDocumentEntityPermissionObjectId(owner, 'drawing', id));
+            for (const host of hosts.get(`drawing:${id}`) ?? []) pending.add(host);
+            id = snapshot.drawings?.[id]?.groupId;
+        }
+    }
+    enqueue(segmentId);
+    // Visit each anchor and group once, even when imported ownership links are cyclic.
+    for (const anchor of pending) {
+        const owner = anchor.segmentId;
+        if (!getDrawingTextId(snapshot, owner) && !snapshot.notes?.[owner]) {
+            for (const id of getDocumentEditTargetObjectIds(document, owner, anchor)) ids.add(id);
+            continue;
+        }
+        const index = getDocumentPermissionSegmentIndex(document, owner, resolver);
+        for (const id of getSegmentContentObjectIds(owner, anchor, index)) ids.add(id);
+        enqueue(owner);
+    }
+    return [...ids];
+}
+
 function getSectionPermissionObjectIds(
     documentDataModel: DocumentDataModel,
     segmentId: string,
@@ -422,6 +610,10 @@ function getSectionPermissionObjectIds(
     resolverIndex = getDocumentPermissionResolverIndex(documentDataModel)
 ): string[] {
     if (segmentId) {
+        const drawingId = getDrawingTextId(documentDataModel.getSnapshot(), segmentId);
+        if (drawingId) {
+            return getHostPermissionObjectIds(documentDataModel, segmentId);
+        }
         const referenceRange = resolverIndex.footnoteReferenceRanges.get(segmentId);
         if (referenceRange) {
             // A note belongs to its reference, including the enclosing paragraph,

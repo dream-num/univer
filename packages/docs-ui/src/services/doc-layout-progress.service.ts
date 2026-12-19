@@ -15,14 +15,14 @@
  */
 
 import type { DocumentDataModel } from '@univerjs/core';
-import type { DocumentLayoutReason } from '@univerjs/engine-render';
+import type { DocumentLayoutReason, IDocumentLayoutProgress } from '@univerjs/engine-render';
 import type { Observable } from 'rxjs';
 import { IUniverInstanceService, RxDisposable, UniverInstanceType } from '@univerjs/core';
 import { BehaviorSubject, combineLatest, distinctUntilChanged, map, takeUntil } from 'rxjs';
 
 export interface IDocLayoutProgressState {
     progress: number | null;
-    reason: DocumentLayoutReason;
+    phase: DocumentLayoutReason | NonNullable<IDocumentLayoutProgress['paginationPhase']>;
     unitId: string;
 }
 
@@ -50,14 +50,14 @@ export class DocLayoutProgressService extends RxDisposable {
         );
     }
 
-    setProgress(unitId: string, progress: number | null, reason: DocumentLayoutReason): void {
+    setProgress(unitId: string, progress: number | null, phase: IDocLayoutProgressState['phase']): void {
         const current = this._progressByUnit$.value;
         const previous = current.get(unitId);
-        if (previous?.progress === progress && previous.reason === reason) {
+        if (previous?.progress === progress && previous.phase === phase) {
             return;
         }
 
-        this._progressByUnit$.next(new Map(current).set(unitId, { unitId, progress, reason }));
+        this._progressByUnit$.next(new Map(current).set(unitId, { unitId, progress, phase }));
     }
 
     clearProgress(unitId: string): void {

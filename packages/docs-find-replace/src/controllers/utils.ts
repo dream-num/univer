@@ -14,7 +14,7 @@
  * limitations under the License.
  */
 
-import type { IDocumentBody } from '@univerjs/core';
+import type { IDocumentBody, IDocumentRevisionPosition } from '@univerjs/core';
 import type { IResolvedDocText } from '@univerjs/docs';
 import type { IFindQuery } from '@univerjs/find-replace';
 import { regexp } from '@univerjs/core';
@@ -23,6 +23,8 @@ export interface IDocFindRange {
     startOffset: number;
     endOffset: number;
     replaceable: boolean;
+    fragmentStart?: IDocumentRevisionPosition;
+    fragmentEnd?: IDocumentRevisionPosition;
 }
 
 export function findDocRanges(
@@ -67,6 +69,8 @@ export function findDocRanges(
             return [{
                 startOffset,
                 endOffset,
+                ...(characters[0].fragmentStart && { fragmentStart: characters[0].fragmentStart }),
+                ...(characters[characters.length - 1].fragmentEnd && { fragmentEnd: characters[characters.length - 1].fragmentEnd }),
                 replaceable: !disabled &&
                     !overlapsWholeEntity &&
                     characters.every((character) => character.replaceable),

@@ -16,7 +16,13 @@
 
 import { addCustomDecorationTextX, deleteCustomDecorationTextX } from './custom-decoration';
 import { copyCustomRange, getCustomRangesInterestsWithSelection, isIntersecting } from './custom-range';
-import { addDrawing, removeDrawingReferences } from './drawings';
+import {
+    addDrawing,
+    getDrawingDependencies,
+    insertDrawingResources,
+    removeDrawingReferences,
+    removeDrawingsById,
+} from './drawings';
 import {
     changeParagraphBulletNestLevel,
     setParagraphBullet,
@@ -96,7 +102,10 @@ export class BuildTextUtils {
 
     static drawing = {
         add: addDrawing,
+        insertResources: insertDrawingResources,
         remove: removeDrawingReferences,
+        removeById: removeDrawingsById,
+        getDependencies: getDrawingDependencies,
     };
 }
 

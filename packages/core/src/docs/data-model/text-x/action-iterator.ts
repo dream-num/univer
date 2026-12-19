@@ -25,7 +25,7 @@ export class ActionIterator {
     private _index = 0;
     private _offset = 0;
 
-    constructor(private _actions: TextXAction[]) {
+    constructor(private _actions: TextXAction[], private readonly _preserveWholeBodies = false) {
         // empty
     }
 
@@ -62,7 +62,7 @@ export class ActionIterator {
              *    3) Reassemble the returned action
              */
 
-            if (nextAction.t === TextXActionType.DELETE || (nextAction.t === TextXActionType.RETAIN && nextAction.body == null)) {
+            if (!nextAction.body || ((this._preserveWholeBodies || nextAction.t === TextXActionType.DELETE) && offset === 0 && length === actionLength)) {
                 return Tools.deepClone({
                     ...nextAction,
                     len: length,

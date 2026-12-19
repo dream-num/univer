@@ -14,7 +14,14 @@
  * limitations under the License.
  */
 
-import { FOCUSING_DOC, FOCUSING_UNIVER_EDITOR, IContextService, LocaleService, LocaleType } from '@univerjs/core';
+import {
+    DataStreamTreeTokenType,
+    FOCUSING_DOC,
+    FOCUSING_UNIVER_EDITOR,
+    IContextService,
+    LocaleService,
+    LocaleType,
+} from '@univerjs/core';
 import { DocSkeletonManagerService } from '@univerjs/docs';
 import { DocumentEditArea } from '@univerjs/engine-render';
 import {
@@ -40,15 +47,21 @@ import { act, createElement } from 'react';
 import { createRoot } from 'react-dom/client';
 import { describe, expect, it } from 'vitest';
 import { createCommandTestBed } from '../../commands/commands/__tests__/create-command-test-bed';
-import { BreakLineCommand } from '../../commands/commands/break-line.command';
+import { InsertDocControlCharacterCommand } from '../../commands/commands/auto-format.command';
 import { CloseHeaderFooterCommand } from '../../commands/commands/doc-header-footer.command';
-import { createCloseHeaderFooterShortcut, SoftBreakLineShortcut } from '../core-editing.shortcut';
+import { createCloseHeaderFooterShortcut, PageBreakShortcut, SoftBreakLineShortcut } from '../core-editing.shortcut';
 
 describe('docs core editing shortcuts', () => {
     it('registers Shift+Enter as a soft line break', () => {
         expect(SoftBreakLineShortcut).toMatchObject({
-            id: BreakLineCommand.id,
+            id: InsertDocControlCharacterCommand.id,
             binding: KeyCode.ENTER | MetaKeys.SHIFT,
+            staticParameters: { value: DataStreamTreeTokenType.COLUMN_BREAK },
+        });
+        expect(PageBreakShortcut).toMatchObject({
+            id: InsertDocControlCharacterCommand.id,
+            binding: KeyCode.ENTER | MetaKeys.CTRL_COMMAND,
+            staticParameters: { value: DataStreamTreeTokenType.PAGE_BREAK },
         });
     });
 

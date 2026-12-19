@@ -99,6 +99,8 @@ export interface IDocLayoutReferenceStories {
 }
 
 export interface IDocLayoutStartRequest extends IDocLayoutMountIdentity {
+    decorationPresentations?: IDocumentLayoutSessionStartOptions['decorationPresentations'];
+    review?: IDocumentLayoutSessionStartOptions['review'];
     publicationLimits?: IDocumentLayoutPublicationLimits;
     materializedPageRange?: IDocumentLayoutPageRange;
     protectedPageRange?: IDocumentLayoutPageRange;

@@ -27,7 +27,7 @@ import {
     TextX,
     UniverInstanceType,
 } from '@univerjs/core';
-import { RichTextEditingMutation } from '@univerjs/docs';
+import { DocTextResolverService, RichTextEditingMutation } from '@univerjs/docs';
 import { findDocRanges } from '../../controllers/utils';
 
 export interface IDocsReplaceCommandParams {
@@ -48,7 +48,8 @@ export const DocsReplaceCommand: ICommand<IDocsReplaceCommandParams, IReplaceAll
         const body = doc?.getBody();
         if (!doc || !body) return { success: 0, failure: params.range ? 1 : 0 };
 
-        const matches = findDocRanges(body, params.query, !!doc.getSnapshot().disabled);
+        const resolved = body.revisions ? accessor.get(DocTextResolverService).resolveForReview(doc, body) : undefined;
+        const matches = findDocRanges(body, params.query, !!doc.getSnapshot().disabled, resolved);
         const candidates = params.range
             ? matches.filter((match) => match.startOffset === params.range!.startOffset && match.endOffset === params.range!.endOffset)
             : matches;

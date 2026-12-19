@@ -26,26 +26,37 @@ export const DOC_LAYOUT_PROGRESS_DELAY_MS = 2_000;
 export const DOC_LAYOUT_PROGRESS_CANCEL_GRACE_MS = 1_000;
 const EDIT_SETTLE_DELAY_MS = 400;
 
-export function resolveDocLayoutProgressPercent(progress: IDocumentLayoutProgress): number {
+function getProgressPhase(progress: IDocumentLayoutProgress) {
+    return progress.mode === 'paginated' && progress.reason === 'edit'
+        ? progress.paginationPhase ?? progress.reason
+        : progress.reason;
+}
+
+export function resolveDocLayoutProgressPercent(progress: IDocumentLayoutProgress): number | null {
     if (progress.complete) {
         return 100;
     }
 
+    const phase = getProgressPhase(progress);
+    if (phase === 'resolving') return null;
     const blockProgress = progress.totalBlockCount > 0
         ? progress.processedBlockCount / progress.totalBlockCount
         : 0;
-    const estimatedPageCount = Math.max(progress.estimatedPageCount, progress.pageCount);
+    const pageCount = phase === 'publishing' ? progress.pageCount : Math.max(progress.estimatedPageCount, progress.pageCount);
     // A reused paginated tail still publishes page by page after block layout
     // stops advancing. Continuous mode has one physical page, so only its block
     // progress represents remaining work.
-    const pageProgress = progress.mode === 'paginated' && estimatedPageCount > 0
-        ? progress.publishedPageCount / estimatedPageCount
+    const pageProgress = progress.mode === 'paginated' && pageCount > 0
+        ? progress.publishedPageCount / pageCount
         : 0;
     // Before the first Worker slice, the page estimate only contains the Main
     // interaction window. Publishing that window does not complete initial layout.
-    const completedFraction = progress.reason === 'initial' && progress.totalBlockCount > 0
-        ? blockProgress
-        : Math.max(blockProgress, pageProgress);
+    let completedFraction = Math.max(blockProgress, pageProgress);
+    if (phase === 'publishing') {
+        completedFraction = pageProgress;
+    } else if (progress.reason === 'initial' && progress.totalBlockCount > 0) {
+        completedFraction = blockProgress;
+    }
     return Math.min(99, Math.max(0, Math.floor(completedFraction * 100)));
 }
 
@@ -121,7 +132,10 @@ export class DocLayoutProgressRenderController extends RxDisposable implements I
         // Main previews and Worker counters can use different generations for the same revision.
         if (!interactionPreview) {
             const percent = resolveDocLayoutProgressPercent(progress);
-            if (percent > 0 || progress.reason === 'initial') {
+            if (percent == null) {
+                // A provisional pass cannot set a lower bound for the final page set.
+                this._maxProgress = null;
+            } else if (percent > 0 || progress.reason === 'initial') {
                 this._maxProgress = Math.max(this._maxProgress ?? 0, percent);
             }
         }
@@ -161,8 +175,9 @@ export class DocLayoutProgressRenderController extends RxDisposable implements I
 
     private _publish(): void {
         if (this._visible && this._latestProgress != null) {
-            const percent = this._editSettleTimer == null ? this._maxProgress : null;
-            this._docLayoutProgressService.setProgress(this._context.unitId, percent, this._latestProgress.reason);
+            const settled = this._editSettleTimer == null;
+            const phase = settled ? getProgressPhase(this._latestProgress) : this._latestProgress.reason;
+            this._docLayoutProgressService.setProgress(this._context.unitId, settled ? this._maxProgress : null, phase);
         }
     }
 

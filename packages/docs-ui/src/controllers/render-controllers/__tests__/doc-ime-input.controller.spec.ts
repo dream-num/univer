@@ -18,8 +18,8 @@ import { awaitTime } from '@univerjs/core';
 import { RichTextEditingMutation } from '@univerjs/docs';
 import { Subject } from 'rxjs';
 import { describe, expect, it, vi } from 'vitest';
-import { IMEInputCommand } from '../../commands/commands/ime-input.command';
-import { DocIMEInputController } from '../render-controllers/doc-ime-input.controller';
+import { IMEInputCommand } from '../../../commands/commands/ime-input.command';
+import { DocIMEInputController } from '../doc-ime-input.controller';
 
 function createRange() {
     return {
@@ -56,6 +56,7 @@ describe('doc ime input controller', () => {
                 storedActiveRange = range;
             }),
             getActiveRange: vi.fn(() => storedActiveRange),
+            hasTrackedPreview: vi.fn(() => false),
             getPreviousDocRanges: vi.fn(() => []),
             getPreviousSelectionOptions: vi.fn(() => null),
             setPreviousDocRanges: vi.fn(),
@@ -146,6 +147,7 @@ describe('doc ime input controller', () => {
                 storedActiveRange = range;
             }),
             getActiveRange: vi.fn(() => storedActiveRange),
+            hasTrackedPreview: vi.fn(() => false),
             getPreviousDocRanges: vi.fn(() => []),
             getPreviousSelectionOptions: vi.fn(() => null),
             setPreviousDocRanges: vi.fn(),
@@ -217,6 +219,7 @@ describe('doc ime input controller', () => {
         const docImeInputManagerService = {
             setActiveRange: vi.fn(),
             getActiveRange: vi.fn(() => activeRange),
+            hasTrackedPreview: vi.fn(() => false),
             getPreviousDocRanges: vi.fn(() => []),
             getPreviousSelectionOptions: vi.fn(() => null),
             setPreviousDocRanges: vi.fn(),
@@ -286,6 +289,7 @@ describe('doc ime input controller', () => {
             {
                 setActiveRange: vi.fn(),
                 getActiveRange: vi.fn(() => activeRange),
+                hasTrackedPreview: vi.fn(() => false),
                 getPreviousDocRanges: vi.fn(() => []),
                 getPreviousSelectionOptions: vi.fn(() => null),
                 setPreviousDocRanges: vi.fn(),

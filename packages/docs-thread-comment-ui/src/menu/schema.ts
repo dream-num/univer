@@ -15,8 +15,15 @@
  */
 
 import type { MenuSchemaType } from '@univerjs/ui';
-import { FLOAT_TOOLBAR_MENU_POSITION } from '@univerjs/docs-ui';
-import { ContextMenuGroup, ContextMenuPosition, FloatingObjectToolbarPosition, RibbonInsertGroup } from '@univerjs/ui';
+import { DOC_REVIEW_RIBBON_TAB, FLOAT_TOOLBAR_MENU_POSITION } from '@univerjs/docs-ui';
+import {
+    ContextMenuGroup,
+    ContextMenuPosition,
+    FloatingObjectToolbarPosition,
+    MenuManagerPosition,
+    RibbonInsertGroup,
+    RibbonPosition,
+} from '@univerjs/ui';
 import {
     AddDocDrawingCommentOperation,
     StartAddCommentOperation,
@@ -28,17 +35,33 @@ import {
     ToolbarDocCommentMenuItemFactory,
 } from './menu';
 
-export const menuSchema: MenuSchemaType = {
-    [RibbonInsertGroup.OTHERS]: {
-        [ToggleCommentPanelOperation.id]: {
-            order: 0,
-            gridLayout: { row: 1, column: 1, showLabel: true },
-            menuItemFactory: ToolbarDocCommentMenuItemFactory,
+export const menuSchema = {
+    [MenuManagerPosition.RIBBON]: {
+        [DOC_REVIEW_RIBBON_TAB]: {
+            title: 'docs-thread-comment-ui.reviewTab',
+            'doc.review.comments': {
+                order: 0,
+                title: 'docs-thread-comment-ui.panel.title',
+                [StartAddCommentOperation.id]: {
+                    order: 0,
+                    gridLayout: { row: 1, column: 1, rowSpan: 2, showLabel: true },
+                    menuItemFactory: AddDocCommentMenuItemFactory,
+                },
+            },
         },
-        [StartAddCommentOperation.id]: {
-            order: 0.1,
-            gridLayout: { row: 2, column: 1, showLabel: true },
-            menuItemFactory: AddDocCommentMenuItemFactory,
+        [RibbonPosition.INSERT]: {
+            [RibbonInsertGroup.OTHERS]: {
+                [ToggleCommentPanelOperation.id]: {
+                    order: 0,
+                    gridLayout: { row: 1, column: 1, showLabel: true },
+                    menuItemFactory: ToolbarDocCommentMenuItemFactory,
+                },
+                [StartAddCommentOperation.id]: {
+                    order: 0.1,
+                    gridLayout: { row: 2, column: 1, showLabel: true },
+                    menuItemFactory: AddDocCommentMenuItemFactory,
+                },
+            },
         },
     },
     [FLOAT_TOOLBAR_MENU_POSITION]: {
@@ -61,4 +84,4 @@ export const menuSchema: MenuSchemaType = {
             },
         },
     },
-};
+} satisfies MenuSchemaType;

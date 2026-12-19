@@ -1979,7 +1979,7 @@ export function getFontCreateConfig(
     }
     textStyle = resolveTextStyleEastAsiaFont(textStyle, sectionBreakConfig.eastAsiaFontScheme);
     const symbol = textStyle.symbol;
-    if (symbol?.font && snapshot?.body?.dataStream.charCodeAt(index + startIndex) === symbol.code) {
+    if (symbol?.font && snapshot?.body?.dataStream.codePointAt(index + startIndex) === symbol.code) {
         textStyle = { ...textStyle, ff: symbol.font, fontHint: 'default' };
     }
     const fontStyle = getDocumentFontStyle(
@@ -2168,8 +2168,10 @@ export interface ILayoutContext {
     noteReferences?: ReadonlyMap<number, INoteReferenceLayout>;
     footnoteLayout?: DocumentFootnoteLayout;
     endnoteLayout?: DocumentEndnoteLayout;
-    /** Virtual marker in a note body; it never consumes a persisted character. */
+    /** Text displayed for the note reference in this story. */
     noteLabel?: string;
+    /** Controls the generated prefix when the note body contains no explicit marker. */
+    showImplicitNoteLabel?: boolean;
     noteReferenceTextStyle?: IDocumentLayoutTextStyle;
     /** Preserve the local note segment when the paragraph/table pipeline opens a continuation page. */
     noteSegmentId?: string;

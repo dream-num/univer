@@ -18,9 +18,12 @@ import type { DocumentDataModel, IDocumentData, Injector } from '@univerjs/core'
 import {
     DisposableCollection,
     DocumentBlockRangeType,
+    DrawingTypeEnum,
+    ICommandService,
     ILogService,
     IUniverInstanceService,
     LogLevel,
+    PositionedObjectLayoutType,
     PresetListType,
     Univer,
     UniverInstanceType,
@@ -28,6 +31,7 @@ import {
 import { FUniver } from '@univerjs/core/facade';
 import { IRenderManagerService, RenderManagerService } from '@univerjs/engine-render';
 import { BehaviorSubject } from 'rxjs';
+import { ReviewDocumentRevisionCommand } from '../../commands/commands/review-document-revision.command';
 import { UniverDocsPlugin } from '../../plugin';
 import '../index';
 
@@ -169,7 +173,10 @@ export interface ITestBed {
     univerAPI: FUniver;
 }
 
-export function createTestBed(documentConfig?: IDocumentData, { render = true } = {}): ITestBed {
+export function createTestBed(
+    documentConfig?: IDocumentData,
+    { render = true, beforeCreate }: { render?: boolean; beforeCreate?: (api: FUniver) => void } = {}
+): ITestBed {
     const univer = new Univer();
     const injector = univer.__getInjector();
 
@@ -179,6 +186,9 @@ export function createTestBed(documentConfig?: IDocumentData, { render = true } 
     }
 
     univer.registerPlugin(UniverDocsPlugin);
+    univer.__getInjector().get(ICommandService).registerCommand(ReviewDocumentRevisionCommand);
+    const univerAPI = FUniver.newAPI(injector);
+    beforeCreate?.(univerAPI);
     const documentConfigWithIds = cloneDocumentData(documentConfig ?? getTestDocumentDataDemo());
     const doc = univer.createUnit<IDocumentData, DocumentDataModel>(
         UniverInstanceType.UNIVER_DOC,
@@ -212,6 +222,22 @@ export function createTestBed(documentConfig?: IDocumentData, { render = true } 
         univer,
         get: injector.get.bind(injector),
         doc,
-        univerAPI: FUniver.newAPI(injector),
+        univerAPI,
+    };
+}
+
+export function createDrawingData(unitId: string, drawingId: string) {
+    return {
+        drawingId,
+        drawingType: DrawingTypeEnum.DRAWING_SHAPE,
+        docTransform: {
+            angle: 0,
+            positionH: { posOffset: 0, relativeFrom: 0 },
+            positionV: { posOffset: 0, relativeFrom: 0 },
+            size: { height: 40, width: 80 },
+        },
+        layoutType: PositionedObjectLayoutType.WRAP_SQUARE,
+        subUnitId: unitId,
+        unitId,
     };
 }

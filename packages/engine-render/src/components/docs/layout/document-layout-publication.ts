@@ -56,6 +56,8 @@ export interface IDocumentLayoutPageReuse {
 
 export interface IDocumentLayoutPageGeometryPublication extends IDocumentLayoutGeometryPublicationBase {
     kind: 'page';
+    /** Page patches and their reuse deltas are expressed in the displayed story. */
+    review?: boolean;
     pageReferences?: IDocumentPageReferenceResult[];
     referenceLayout?: ReferenceLayoutPatch | null;
     /** Ranges refer to the last complete version acknowledged by Main. */

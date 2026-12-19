@@ -22,6 +22,7 @@ import {
     HorizontalAlign,
     ICommandService,
     IUniverInstanceService,
+    LocaleService,
     NamedStyleType,
     RANGE_DIRECTION,
     RedoCommand,
@@ -32,27 +33,105 @@ import {
 import {
     DeleteTextCommand,
     DocLayoutExecutorService,
+    DocReviewService,
     DocSelectionManagerService,
     DocSkeletonManagerService,
     DocStateChangeManagerService,
     DocStateEmitService,
+    ReviewDocumentRevisionCommand,
     RichTextEditingMutation,
     UniverDocsPlugin,
     UpdateTextCommand,
 } from '@univerjs/docs';
 import {
     CanvasColorService,
+    DocumentSkeleton,
     ICanvasColorService,
     IRenderManagerService,
     NORMAL_TEXT_SELECTION_PLUGIN_STYLE,
     RenderManagerService,
 } from '@univerjs/engine-render';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { DocMoveCursorController } from '../../../controllers/doc-move-cursor.controller';
 import { EditorService, IEditorService } from '../../../services/editor/editor-manager.service';
 import { MoveSelectionOperation } from '../../operations/doc-cursor.operation';
 import { CutContentCommand } from '../clipboard.inner.command';
 import { DeleteLeftCommand, DeleteRightCommand, MergeTwoParagraphCommand } from '../doc-delete.command';
+import { createCommandTestBed } from './create-command-test-bed';
+
+describe.each(['header', 'footer', 'footnote', 'endnote'] as const)('selected text in a %s', (type) => {
+    describe.each(['direct', 'suggest'] as const)('%s mode', (mode) => {
+        it.each([DeleteLeftCommand, DeleteRightCommand, CutContentCommand])('edits only the selected segment via $id', async (command) => {
+            const body = { dataStream: 'ABCDE\r\n', paragraphs: [{ startIndex: 5, paragraphId: 'segment' }] };
+            const segmentId = 's';
+            const data: IDocumentData = {
+                id: 'review-segment',
+                documentStyle: {},
+                body: { dataStream: 'Body\r\n', paragraphs: [{ startIndex: 4, paragraphId: 'p' }] },
+            };
+            if (type === 'header') data.headers = { s: { headerId: segmentId, body } };
+            else if (type === 'footer') data.footers = { s: { footerId: segmentId, body } };
+            else data.notes = { s: { noteId: segmentId, type, body } };
+            const { doc, get, univer } = createCommandTestBed(data, [[DocReviewService]]);
+            try {
+                const unitId = doc.getUnitId();
+                const commands = get(ICommandService);
+                [DeleteLeftCommand, DeleteRightCommand, CutContentCommand, RichTextEditingMutation, MoveSelectionOperation]
+                    .forEach((entry) => commands.registerCommand(entry));
+                const manager = get(DocSkeletonManagerService);
+                vi.spyOn(manager, 'getSkeleton').mockReturnValue(DocumentSkeleton.create(manager.getViewModel(), get(LocaleService)));
+                get(DocReviewService).setWriteMode(doc, mode);
+                const selections = get(DocSelectionManagerService);
+                selections.__TEST_ONLY_setCurrentSelection({ unitId, subUnitId: unitId });
+                selections.__TEST_ONLY_add([{ startOffset: 1, endOffset: 3, collapsed: false, isActive: true, segmentId }]);
+                const textRanges = [{ startOffset: 1, endOffset: 1, collapsed: true, segmentId }];
+                expect(await commands.executeCommand(command.id, { segmentId, textRanges })).toBe(true);
+                expect(doc.getBody()?.dataStream).toBe('Body\r\n');
+                const target = doc.getSelfOrHeaderFooterModel(segmentId)!.getBody()!;
+                expect(target.dataStream).toBe('ADE\r\n');
+                if (mode === 'suggest') {
+                    expect(Object.values(target.revisions!)).toMatchObject([{ kind: 'delete', fragment: { dataStream: 'BC' } }]);
+                } else {
+                    expect(target.revisions).toBeUndefined();
+                }
+            } finally {
+                univer.dispose();
+            }
+        });
+    });
+});
+
+it.each([DeleteDirection.LEFT, DeleteDirection.RIGHT])('rejects a tracked paragraph join and restores both paragraph styles', async (direction) => {
+    const paragraphs = [
+        { startIndex: 1, paragraphId: 'first', paragraphStyle: { horizontalAlign: HorizontalAlign.CENTER } },
+        { startIndex: 3, paragraphId: 'second', paragraphStyle: { horizontalAlign: HorizontalAlign.RIGHT } },
+    ];
+    const { doc, get, univer } = createCommandTestBed({
+        id: 'review-join',
+        documentStyle: {},
+        body: { dataStream: 'A\rB\r\n', paragraphs },
+    }, [[DocReviewService]]);
+    try {
+        const unitId = doc.getUnitId();
+        const commands = get(ICommandService);
+        [MergeTwoParagraphCommand, RichTextEditingMutation].forEach((entry) => commands.registerCommand(entry));
+        get(DocReviewService).setWriteMode(doc, 'suggest');
+        const selections = get(DocSelectionManagerService);
+        selections.__TEST_ONLY_setCurrentSelection({ unitId, subUnitId: unitId });
+        const offset = direction === DeleteDirection.LEFT ? 2 : 1;
+        const range = { startOffset: offset, endOffset: offset, collapsed: true, isActive: true, segmentId: '' };
+        selections.__TEST_ONLY_add([range]);
+        expect(await commands.executeCommand(MergeTwoParagraphCommand.id, { direction, range })).toBe(true);
+        expect(doc.getBody()?.dataStream).toBe('AB\r\n');
+        const [revisionId] = get(DocReviewService).getVisibleChangeIds(doc);
+        expect(doc.getBody()?.revisions?.[revisionId].kind).toBe('deleteParagraphMark');
+        expect(commands.syncExecuteCommand(ReviewDocumentRevisionCommand.id, { unitId, revisionId, kind: 'decision', decision: 'reject' })).toBe(true);
+        expect(doc.getBody()?.paragraphs).toEqual(paragraphs);
+        expect(doc.getBody()?.dataStream).toBe('A\rB\r\n');
+    } finally {
+        univer.dispose();
+    }
+});
 
 describe('empty editor deletion', () => {
     it.each([DeleteLeftCommand, DeleteRightCommand])('keeps registered embedded editor formatting for $id', async (command) => {

@@ -16,7 +16,6 @@
 
 import type { DocumentDataModel, IAccessor, ICommand, IMutationInfo, JSONXActions } from '@univerjs/core';
 import type { IRichTextEditingMutationParams } from '@univerjs/docs';
-import type { IDocDrawing } from '../../services/doc-drawing.service';
 import {
     BooleanNumber,
     CommandType,
@@ -29,7 +28,7 @@ import {
     UniverInstanceType,
 } from '@univerjs/core';
 import { DocHistoryAction, RichTextEditingMutation } from '@univerjs/docs';
-
+import type { IDocDrawing } from '../../services/doc-drawing.service';
 /**
  * Controls how a document drawing participates in text layout.
  *
@@ -120,6 +119,11 @@ export const UpdateDocDrawingWrappingStyleCommand: ICommand = {
         const jsonX = JSONX.getInstance();
         const rawActions: JSONXActions = [];
 
+        const setValue = (path: (string | number)[], current: unknown, value: unknown) => {
+            const action = current === undefined ? jsonX.insertOp(path, value) : jsonX.replaceOp(path, current, value);
+            if (action) rawActions.push(action);
+        };
+
         for (const drawing of drawings) {
             const source = findDocDrawing(snapshot, drawing.drawingId);
             const oldDrawing = source?.drawing as IDocDrawing | undefined;
@@ -129,13 +133,13 @@ export const UpdateDocDrawingWrappingStyleCommand: ICommand = {
 
             const layoutType = WRAPPING_STYLE_TO_LAYOUT_TYPE[wrappingStyle];
             if (oldDrawing.layoutType !== layoutType) {
-                rawActions.push(jsonX.replaceOp([...source.path, 'layoutType'], oldDrawing.layoutType, layoutType)!);
+                setValue([...source.path, 'layoutType'], oldDrawing.layoutType, layoutType);
             }
 
             if (wrappingStyle === TextWrappingStyle.BEHIND_TEXT || wrappingStyle === TextWrappingStyle.IN_FRONT_OF_TEXT) {
                 const behindDoc = wrappingStyle === TextWrappingStyle.BEHIND_TEXT ? BooleanNumber.TRUE : BooleanNumber.FALSE;
                 if (oldDrawing.behindDoc !== behindDoc) {
-                    rawActions.push(jsonX.replaceOp([...source.path, 'behindDoc'], oldDrawing.behindDoc, behindDoc)!);
+                    setValue([...source.path, 'behindDoc'], oldDrawing.behindDoc, behindDoc);
                 }
             }
 
@@ -144,7 +148,7 @@ export const UpdateDocDrawingWrappingStyleCommand: ICommand = {
                     const value = drawing.docTransform?.[key];
                     const oldValue = oldDrawing.docTransform[key];
                     if (value && !Tools.diffValue(oldValue, value)) {
-                        rawActions.push(jsonX.replaceOp([...source.path, 'docTransform', key], oldValue, value)!);
+                        setValue([...source.path, 'docTransform', key], oldValue, value);
                     }
                 }
             }

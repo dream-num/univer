@@ -1,0 +1,284 @@
+/**
+ * Copyright 2023-present DreamNum Co., Ltd.
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
+import type {
+    IDocumentBody,
+    IDocumentFormatRevision,
+    IParagraph,
+    ISectionBreak,
+    ITextRun,
+} from '../../../types/interfaces/i-document-data';
+import type { IDocumentRevisionUpdate, IRetainAction, TextXAction } from './action-types';
+import { UpdateDocsAttributeType } from '../../../shared/command-enum';
+import { Tools } from '../../../shared/tools';
+import { TextXActionType } from './action-types';
+import { RESTORE_INSERTED_PARAGRAPH_IDS } from './apply-utils/common';
+import { updateAttribute } from './apply-utils/update-apply';
+import { captureBlockSettings } from './block-setting-revision';
+import { getFieldCodeEdit, isListNumberRevision, rejectFieldCodeEdit } from './field-code-revision';
+import { isTableFormatRevision, validTableFormatProperties } from './table-format-revision';
+import { getTextRunSlice } from './utils';
+
+type FormatTarget = IDocumentFormatRevision['target'];
+type Property = IDocumentFormatRevision['properties'][number];
+type PropertyBag = Record<string, unknown>;
+type FormatChange = Pick<IDocumentFormatRevision, 'properties' | 'spans' | 'target'>;
+
+function bag(value: unknown): PropertyBag {
+    return (value ?? {}) as PropertyBag;
+}
+
+function safeKey(key: string): boolean {
+    return !!key && key !== '__proto__' && key !== 'prototype' && key !== 'constructor';
+}
+
+function validKey(target: FormatTarget, { key, parent }: Property): boolean {
+    if (!safeKey(key)) return false;
+    if (parent) return (parent === 'ts' && target === 'textRun') || (parent === 'paragraphStyle' && target === 'paragraph');
+    if (target === 'textRun') return key === 'sId';
+    return !['startIndex', 'paragraphId', 'sectionId', 'paragraphStyle'].includes(key);
+}
+
+export function validFormatProperties(revision: IDocumentFormatRevision): boolean {
+    if (!Array.isArray(revision.properties) || !revision.properties.length) return false;
+    if (revision.target === 'blockSetting') {
+        const [property] = revision.properties;
+        return revision.properties.length === 1 && !!property && !property.parent &&
+            (property.key === 'language' || property.key === 'backgroundColor') &&
+            (typeof property.before === 'string' || property.before === undefined) &&
+            (typeof property.after === 'string' || property.after === undefined) &&
+            property.before !== property.after && (property.previousRevisionId === undefined || typeof property.previousRevisionId === 'string');
+    }
+    if (revision.target === 'fieldCode') return isListNumberRevision(revision) || !!getFieldCodeEdit(revision);
+    if (isTableFormatRevision(revision)) return validTableFormatProperties(revision);
+    return ['textRun', 'paragraph', 'section'].includes(revision.target) && Array.isArray(revision.properties) &&
+        revision.properties.length > 0 && revision.properties.every((prop) =>
+        !!prop && typeof prop.key === 'string' && validKey(revision.target, prop) && (prop.previousRevisionId === undefined || typeof prop.previousRevisionId === 'string') && ('before' in prop || 'after' in prop));
+}
+
+function diffProperties(target: FormatTarget, before: PropertyBag, after: PropertyBag): Property[] {
+    const changes: Property[] = [];
+    function diff(left: PropertyBag, right: PropertyBag, parent?: Property['parent']): void {
+        for (const key of new Set([...Object.keys(left), ...Object.keys(right)])) {
+            if (!parent && ((key === 'ts' && target === 'textRun') || (key === 'paragraphStyle' && target === 'paragraph'))) {
+                diff(bag(left[key]), bag(right[key]), key);
+            } else if (left[key] !== right[key] && !Tools.diffValue(left[key], right[key])) {
+                const prop = { key, ...(parent && { parent }), ...(left[key] !== undefined && { before: left[key] }), ...(right[key] !== undefined && { after: right[key] }) };
+                if (!validKey(target, prop)) throw new Error('Cannot track a change of structural identity.');
+                changes.push(prop);
+            }
+        }
+    }
+    diff(before, after);
+    return changes;
+}
+
+/** Partition two sorted run lists at every boundary, including inherited (unformatted) gaps. */
+function visitRuns(before: ITextRun[], after: ITextRun[], length: number, visit: (start: number, end: number, oldRun?: ITextRun, newRun?: ITextRun) => void): void {
+    let a = 0;
+    let b = 0;
+    for (let start = 0; start < length;) {
+        while (a < before.length && before[a].ed <= start) a++;
+        while (b < after.length && after[b].ed <= start) b++;
+        const left = before[a];
+        const right = after[b];
+        const end = Math.min(length, left ? left.st > start ? left.st : left.ed : length, right ? right.st > start ? right.st : right.ed : length);
+        visit(start, end, left?.st <= start ? left : undefined, right?.st <= start ? right : undefined);
+        start = end;
+    }
+}
+
+function runStyle(run?: ITextRun): PropertyBag {
+    return { ts: run?.ts, sId: run?.sId };
+}
+
+function segmentItems<T extends IParagraph | ISectionBreak>(items: T[] | undefined, start: number, end: number): T[] | undefined {
+    return items?.filter((item) => item.startIndex >= start && item.startIndex < end)
+        .map((item) => ({ ...item, startIndex: item.startIndex - start }));
+}
+
+export function captureFormatChanges(body: IDocumentBody, action: IRetainAction, source: number, result: number): FormatChange[] {
+    const edit = action.body!;
+    const { len } = action;
+    if (edit.blockSettings) return captureBlockSettings(body, edit, len, source, result);
+    // TextX may include an empty inline-object slice alongside a run or section change.
+    const emptyBlocks = !edit.customBlocks?.length && !body.customBlocks?.some((block) =>
+        source <= block.startIndex && block.startIndex < source + len);
+    if (!len || source + len > body.dataStream.length || edit.dataStream !== '' ||
+        Object.keys(edit).some((key) => !(key === 'customBlocks' && emptyBlocks) &&
+            !['dataStream', 'textRuns', 'paragraphs', 'sectionBreaks', RESTORE_INSERTED_PARAGRAPH_IDS].includes(key))) {
+        throw new Error('Unsupported tracked attribute change.');
+    }
+    const before: IDocumentBody = { dataStream: body.dataStream.slice(source, source + len) };
+    if (edit.textRuns) {
+        if (edit.textRuns.some(({ st, ed }) => !Number.isInteger(st) || !Number.isInteger(ed) || st < 0 || ed <= st || ed > len)) {
+            throw new Error('Invalid tracked formatting range.');
+        }
+        before.textRuns = getTextRunSlice(body, source, source + len, false);
+    }
+    if (edit.paragraphs) before.paragraphs = segmentItems(body.paragraphs, source, source + len);
+    if (edit.sectionBreaks) before.sectionBreaks = segmentItems(body.sectionBreaks, source, source + len);
+    const after = Tools.deepClone(before);
+    updateAttribute(after, Tools.deepClone(edit), len, 0, action.coverType ?? UpdateDocsAttributeType.COVER);
+    const changes: FormatChange[] = [];
+    function compare(target: FormatTarget, start: number, end: number, left: PropertyBag, right: PropertyBag): void {
+        const properties = diffProperties(target, left, right);
+        if (!properties.length) return;
+        const last = changes[changes.length - 1];
+        if (target === 'textRun' && last?.target === target && last.spans[0].end === result + start &&
+            Tools.diffValue(last.properties, properties)) {
+            last.spans[0].end = result + end;
+        } else {
+            changes.push({ target, properties, spans: [{ start: result + start, end: result + end }] });
+        }
+    }
+    if (edit.textRuns) {
+        visitRuns(before.textRuns ?? [], after.textRuns ?? [], len, (st, ed, left, right) =>
+            compare('textRun', st, ed, runStyle(left), runStyle(right)));
+    }
+    for (const [key, target] of [['paragraphs', 'paragraph'], ['sectionBreaks', 'section']] as const) {
+        if (!edit[key]) continue;
+        const previous = before[key] ?? [];
+        const next = after[key] ?? [];
+        if (previous.length !== next.length) throw new Error('Cannot add or remove structural metadata as formatting.');
+        for (let i = 0; i < next.length; i++) {
+            const index = previous[i].startIndex;
+            if (index !== next[i].startIndex || !Number.isInteger(index) || index < 0 || index >= len) throw new Error('Invalid tracked structure.');
+            compare(target, index, index + 1, bag(previous[i]), bag(next[i]));
+        }
+    }
+    return changes;
+}
+
+function sameProperty(a: Property, b: Property): boolean {
+    return a.key === b.key && a.parent === b.parent;
+}
+
+/** Word keeps the first previous property set when an author continues formatting the same run. */
+export function continueFormatRevision(body: IDocumentBody, next: IDocumentFormatRevision): IDocumentRevisionUpdate | undefined {
+    if (!next.author.id || !body.revisions) return;
+    const owners: Array<[string, IDocumentFormatRevision]> = [];
+    const held = new Set<string>();
+    for (const [id, revision] of Object.entries(body.revisions)) {
+        if ('at' in revision) {
+            revision.sourceFormats?.forEach((part) => held.add(part.revisionId));
+        } else if (revision.kind === 'format' && revision.target === next.target &&
+            revision.spans.some((a) => next.spans.some((b) => a.start < b.end && b.start < a.end))) {
+            owners.push([id, revision]);
+        }
+    }
+    const exact = owners.filter(([id, r]) => !held.has(id) && Tools.diffValue(r.spans, next.spans));
+    if (owners.length === 1 && exact.length === 1) {
+        const [revisionId, previous] = exact[0];
+        if (!previous.source && previous.author.id === next.author.id) {
+            const properties = previous.properties.map((p) => ({ ...p }));
+            for (const value of next.properties) {
+                const index = properties.findIndex((p) => sameProperty(p, value));
+                if (index < 0) {
+                    properties.push(value);
+                    continue;
+                }
+                if (!Tools.diffValue(properties[index].after, value.before)) return;
+                if (Tools.diffValue(properties[index].before, value.after)) {
+                    properties.splice(index, 1);
+                } else if (value.after === undefined) {
+                    delete properties[index].after;
+                } else {
+                    properties[index].after = value.after;
+                }
+            }
+            return { revisionId, revision: properties.length ? { ...previous, properties } : null };
+        }
+    }
+    for (const property of next.properties) {
+        const candidates = exact.filter(([, r]) => r.properties.some((p) => sameProperty(p, property) && Tools.diffValue(p.after, property.before)));
+        const predecessors = new Set(exact.flatMap(([, r]) => r.properties.filter((p) => sameProperty(p, property)).map((p) => p.previousRevisionId)));
+        const tips = candidates.filter(([id]) => !predecessors.has(id));
+        if (tips.length === 1) property.previousRevisionId = tips[0][0];
+    }
+}
+
+/** Following proposals inherit the effective baseline of the decision on their predecessor. */
+export function rebaseFollowingFormats(body: IDocumentBody, id: string, revision: IDocumentFormatRevision, reject: boolean): IDocumentRevisionUpdate[] {
+    const updates: IDocumentRevisionUpdate[] = [];
+    for (const [revisionId, next] of Object.entries(body.revisions ?? {})) {
+        if (next.kind !== 'format' || !next.properties.some((p) => p.previousRevisionId === id)) continue;
+        const properties = next.properties.flatMap((property) => {
+            if (property.previousRevisionId !== id) return [property];
+            const { previousRevisionId: _previous, ...updated } = property;
+            const original = revision.properties.find((p) => sameProperty(property, p));
+            if (reject && original) {
+                if (Tools.diffValue(original.before, updated.after)) return [];
+                if (original.before === undefined) delete updated.before;
+                else updated.before = original.before;
+                return [{ ...updated, ...(original.previousRevisionId && { previousRevisionId: original.previousRevisionId }) }];
+            }
+            return [updated];
+        });
+        updates.push({ revisionId, revision: properties.length ? { ...next, properties } : null });
+    }
+    return updates;
+}
+
+function restoreProperties(current: PropertyBag, properties: Property[]): PropertyBag {
+    const restored = { ...current };
+    for (const { key, parent, before, after } of properties) {
+        const fields = parent ? { ...bag(restored[parent]) } : restored;
+        if (!Tools.diffValue(fields[key], after)) continue;
+        if (before === undefined) delete fields[key];
+        else fields[key] = Tools.deepClone(before);
+        if (parent) {
+            if (Object.keys(fields).length) restored[parent] = fields;
+            else delete restored[parent];
+        }
+    }
+    return restored;
+}
+
+/** Reject only the recorded properties, preserving later edits to other formatting on the same text. */
+export function restoreFormatActions(body: IDocumentBody, revision: IDocumentFormatRevision): TextXAction[] {
+    if (revision.target === 'fieldCode') return rejectFieldCodeEdit(body, '', revision, []);
+    if (isTableFormatRevision(revision)) return [];
+    const actions: TextXAction[] = [];
+    let offset = 0;
+    for (const { start, end } of revision.spans) {
+        if (offset < start) actions.push({ t: TextXActionType.RETAIN, len: start - offset });
+        const update: IDocumentBody = { dataStream: '' };
+        if (revision.target === 'blockSetting') {
+            const { key, before, after } = revision.properties[0];
+            if ((key === 'language' || key === 'backgroundColor') &&
+                (body.blockSettings?.find((entry) => entry.startIndex === start && entry.key === key)?.value ?? undefined) === after) {
+                update.blockSettings = [{ startIndex: 0, key, value: typeof before === 'string' ? before : null }];
+            }
+        } else if (revision.target === 'textRun') {
+            const runs: ITextRun[] = [];
+            visitRuns(getTextRunSlice(body, start, end, false) ?? [], [], end - start, (st, ed, run) => {
+                const style = restoreProperties(runStyle(run), revision.properties);
+                if (style.ts !== undefined || style.sId !== undefined) runs.push({ ...style, st, ed });
+            });
+            update.textRuns = runs;
+        } else if (revision.target === 'paragraph') {
+            update.paragraphs = segmentItems(body.paragraphs, start, end)?.map((p) =>
+                restoreProperties(bag(p), revision.properties) as unknown as IParagraph);
+            Reflect.set(update, RESTORE_INSERTED_PARAGRAPH_IDS, true);
+        } else {
+            update.sectionBreaks = segmentItems(body.sectionBreaks, start, end)?.map((s) => restoreProperties(bag(s), revision.properties) as unknown as ISectionBreak);
+        }
+        actions.push({ t: TextXActionType.RETAIN, len: end - start, body: update, coverType: UpdateDocsAttributeType.REPLACE });
+        offset = end;
+    }
+    return actions;
+}

@@ -15,8 +15,11 @@
  */
 
 import type { DocumentDataModel } from '@univerjs/core';
+import type { IDocReviewCommentsPanelProps, IDocReviewReplyEditorProps } from '@univerjs/docs-ui';
 import {
+    BuildTextUtils,
     CustomDecorationType,
+    DOCS_COMMENT_EDITOR_UNIT_ID_KEY,
     ICommandService,
     Injector,
     IPermissionService,
@@ -26,7 +29,7 @@ import {
     UniverInstanceType,
     UserManagerService,
 } from '@univerjs/core';
-import { DocSelectionManagerService } from '@univerjs/docs';
+import { DocReviewService, DocSelectionManagerService } from '@univerjs/docs';
 import { DEFAULT_DOC_SUBUNIT_ID } from '@univerjs/docs-thread-comment';
 import {
     deserializeThreadCommentAnchor,
@@ -34,9 +37,14 @@ import {
     ThreadCommentAnchorKind,
     ThreadCommentModel,
 } from '@univerjs/thread-comment';
-import { ThreadCommentDraftService, ThreadCommentPanel } from '@univerjs/thread-comment-ui';
+import {
+    ThreadCommentDraftService,
+    ThreadCommentEditor,
+    ThreadCommentPanel,
+    ThreadCommentPanelService,
+} from '@univerjs/thread-comment-ui';
 import { useDependency, useObservable } from '@univerjs/ui';
-import { useMemo } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { debounceTime, filter, map, merge, Observable } from 'rxjs';
 import type { IAddDocCommentComment } from '../commands/commands/add-doc-comment.command';
 import type { IDeleteDocCommentComment } from '../commands/commands/delete-doc-comment.command';
@@ -51,10 +59,10 @@ export function getDocCommentPanelSubUnitId(draft: { unitId: string; subUnitId: 
     return draft && draft.unitId === unitId ? draft.subUnitId : DEFAULT_DOC_SUBUNIT_ID;
 }
 
-function getAnchoredCommentIds(doc: DocumentDataModel) {
+function getAnchoredCommentOffsets(doc: DocumentDataModel) {
     // A cut moves the decoration but can leave the thread's segmentId pointing to its old location.
     // Visit the body first and sort within each segment because offsets are local to that segment.
-    const ids = new Set<string>();
+    const offsets = new Map<string, number>();
     const collect = (segment: DocumentDataModel) => {
         const comments = segment.getCustomDecorations()?.filter((range) => range.type === CustomDecorationType.COMMENT);
         if (!comments?.length) {
@@ -62,23 +70,48 @@ function getAnchoredCommentIds(doc: DocumentDataModel) {
         }
         comments.sort((a, b) => a.startIndex - b.startIndex);
         for (const comment of comments) {
-            ids.add(comment.id);
+            if (!offsets.has(comment.id)) {
+                offsets.set(comment.id, segment === doc ? comment.startIndex : Infinity);
+            }
         }
     };
     collect(doc);
     doc.headerModelMap.forEach(collect);
     doc.footerModelMap.forEach(collect);
     doc.noteModelMap.forEach(collect);
-    return ids;
+    return offsets;
 }
 
-export const DocThreadCommentPanel = () => {
+function RevisionReplyEditor({ unitId, revisionId, draft, replyTo, onChange, onSubmit, onCancel }: IDocReviewReplyEditorProps) {
+    const locale = useDependency(LocaleService);
+    const [initial] = useState(() => {
+        if (!draft) return undefined;
+        const text = BuildTextUtils.transform.fromPlainText(`${draft}\r`);
+        text.dataStream += '\n';
+        return { text };
+    });
+    return (
+        <ThreadCommentEditor
+            type={UniverInstanceType.UNIVER_DOC}
+            unitId={unitId}
+            subUnitId={DEFAULT_DOC_SUBUNIT_ID}
+            editorId={`${DOCS_COMMENT_EDITOR_UNIT_ID_KEY}_REVIEW_${unitId}_${revisionId}`}
+            comment={initial}
+            placeholder={replyTo ? `@${replyTo}` : locale.t<LocaleKey>('docs-thread-comment-ui.panel.replyToChange')}
+            onTextChange={onChange}
+            onCancel={onCancel}
+            onSave={({ text }) => onSubmit(BuildTextUtils.transform.getPlainText(text.dataStream))}
+        />
+    );
+}
+
+export const DocThreadCommentPanel = ({ RevisionList, initialDocument }: IDocReviewCommentsPanelProps) => {
     const univerInstanceService = useDependency(IUniverInstanceService);
     const injector = useDependency(Injector);
     const localeService = useDependency(LocaleService);
     useObservable(localeService.currentLocale$);
     const doc$ = useMemo(() => univerInstanceService.getCurrentTypeOfUnit$<DocumentDataModel>(UniverInstanceType.UNIVER_DOC).pipe(filter((doc) => !!doc && !isInternalEditorID(doc.getUnitId()))), [univerInstanceService]);
-    const doc = useObservable(doc$);
+    const doc = useObservable(doc$) ?? initialDocument;
     const draftService = useDependency(ThreadCommentDraftService);
     const drawingDraft = useObservable(draftService.draft$, draftService.draft);
     const subUnitId$ = useMemo(
@@ -107,6 +140,7 @@ export const DocThreadCommentPanel = () => {
     const docCommentService = useDependency(DocThreadCommentService);
     const textTempComment = useObservable(docCommentService.addingComment$);
     const userManagerService = useDependency(UserManagerService);
+    const currentUser = useObservable(userManagerService.currentUser$, userManagerService.getCurrentUser());
     const drawingTempComment = drawingDraft?.anchor.kind === ThreadCommentAnchorKind.DOC_DRAWING && drawingDraft.unitId === doc?.getUnitId()
         ? {
             id: '',
@@ -126,6 +160,20 @@ export const DocThreadCommentPanel = () => {
         return anchor?.kind === ThreadCommentAnchorKind.DOC_DRAWING
             || (comment.ref.startsWith('#') && drawingIds.has(comment.ref.slice(1)));
     };
+    const panelService = useDependency(ThreadCommentPanelService);
+    useEffect(() => {
+        if (!doc || !RevisionList) return;
+        const revisionService = injector.get(DocReviewService);
+        const selection = panelService.activeCommentId$.subscribe((active) => {
+            if (active?.unitId === doc.getUnitId() && revisionService.getSelection(doc)) revisionService.select(doc, undefined);
+        });
+        selection.add(revisionService.changed$.subscribe((changed) => {
+            if (changed === doc && revisionService.getSelection(doc) && panelService.activeCommentId?.unitId === doc.getUnitId()) {
+                panelService.setActiveComment(null);
+            }
+        }));
+        return () => selection.unsubscribe();
+    }, [doc, injector, panelService, RevisionList]);
     useObservable(doc?.change$);
 
     if (!doc) {
@@ -133,20 +181,41 @@ export const DocThreadCommentPanel = () => {
     }
 
     const unitId = doc.getUnitId();
-    const anchoredIds = getAnchoredCommentIds(doc);
+    const offsets = getAnchoredCommentOffsets(doc);
     const drawingCommentIds: string[] = [];
     const detachedIds: string[] = [];
     for (const { root, subUnitId } of threadCommentModel.getUnit(unitId)) {
         if (isDrawingComment(root)) {
             drawingCommentIds.push(root.id);
-        } else if (subUnitId === DEFAULT_DOC_SUBUNIT_ID && !anchoredIds.has(root.id)) {
+        } else if (subUnitId === DEFAULT_DOC_SUBUNIT_ID && !offsets.has(root.id)) {
             detachedIds.push(root.id);
         }
     }
 
     return (
         <ThreadCommentPanel
+            key={unitId}
             unitId={unitId}
+            defaultStatus={RevisionList ? 'unsolved' : undefined}
+            allItemsLabel={RevisionList && localeService.t<LocaleKey>('docs-thread-comment-ui.panel.allItems')}
+            emptyLabel={RevisionList && localeService.t<LocaleKey>('docs-thread-comment-ui.panel.empty')}
+            renderList={RevisionList && ((threads, status, empty) => (
+                <RevisionList
+                    document={doc}
+                    comments={{
+                        status,
+                        empty,
+                        userId: currentUser.userID,
+                        ReplyEditor: RevisionReplyEditor,
+                        items: threads.map(({ comment, content }) => ({
+                            key: `comment-${comment.subUnitId}-${comment.id}`,
+                            offset: comment.id ? offsets.get(comment.id) ?? Infinity : -1,
+                            resolved: !!comment.resolved,
+                            content,
+                        })),
+                    }}
+                />
+            ))}
             subUnitId$={subUnitId$}
             type={UniverInstanceType.UNIVER_DOC}
             onAdd={() => {
@@ -189,10 +258,10 @@ export const DocThreadCommentPanel = () => {
                     await commandService.executeCommand(DeleteDocCommentComment.id, params);
                 }
             }}
-            showComments={[...anchoredIds, ...drawingCommentIds, ...detachedIds]}
+            showComments={[...offsets.keys(), ...drawingCommentIds, ...detachedIds]}
             onTempCommentClose={() => draftService.cancel()}
             formatRef={(comment) => {
-                if (comment.id && !anchoredIds.has(comment.id) && !isDrawingComment(comment)) {
+                if (comment.id && !offsets.has(comment.id) && !isDrawingComment(comment)) {
                     return localeService.t<LocaleKey>('docs-thread-comment-ui.panel.textUnavailable');
                 }
                 const anchor = deserializeThreadCommentAnchor(comment.ref);

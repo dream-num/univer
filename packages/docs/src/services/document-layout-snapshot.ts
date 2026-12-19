@@ -69,7 +69,14 @@ function projectStories<T extends { body: IDocumentBody; drawings?: IDrawings }>
  * the structured-clone boundary because they do not affect document geometry.
  */
 export function createDocumentLayoutSnapshot(snapshot: IDocumentData): IDocumentData {
-    const { resources: _resources, body, drawings, headers, footers, footnotes, endnotes, ...layoutSnapshot } = snapshot;
+    const { resources, body, drawings, headers, footers, footnotes, endnotes, ...layoutSnapshot } = snapshot;
+    // Resolve the Word Bi defaults before dropping the exchange resource.
+    if (resources?.some((resource) => resource.name === 'DOC_WORD_STYLES_PLUGIN' && resource.data)) {
+        layoutSnapshot.documentStyle = {
+            ...snapshot.documentStyle,
+            textStyle: { complexScriptBold: false, complexScriptItalic: false, ...snapshot.documentStyle.textStyle },
+        };
+    }
     return {
         ...layoutSnapshot,
         ...(drawings == null ? {} : { drawings: projectDrawings(drawings) }),

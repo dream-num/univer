@@ -17,6 +17,13 @@
 import { describe, expect, it } from 'vitest';
 import { createDateTimeField, resolveDateTimeField } from '../date-time-field';
 
+it('refreshes an imported DATE field using the language of its result', () => {
+    const date = new Date(2026, 6, 9, 14, 32, 1);
+    expect(resolveDateTimeField(' DATE ', 'en-US', date)).toBe('7/9/2026');
+    expect(resolveDateTimeField('date', 'de-DE', date)).toBe('9.7.2026');
+    expect(resolveDateTimeField(' DATE \\@ "unsupported" ', 'en-US', date)).toBeUndefined();
+});
+
 describe('date and time fields', () => {
     it.each(['short', 'long', 'time'] as const)('inserts and refreshes %s fields for a private-use language', (format) => {
         const inserted = new Date(2026, 0, 15, 8, 10, 5);

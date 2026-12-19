@@ -20,14 +20,18 @@ import {
     CommandType,
     CustomDecorationType,
     CustomRangeType,
+    DOCS_COMMENT_EDITOR_UNIT_ID_KEY,
     DocumentFlavor,
     DrawingTypeEnum,
     ErrorService,
+    IAuthzIoService,
     ICommandService,
+    IConfigService,
     IPermissionService,
     IUndoRedoService,
     IUniverInstanceService,
     JSONX,
+    OBJECT_PERMISSION_CONFIG_KEY,
     RedoCommand,
     TextX,
     TextXActionType,
@@ -43,6 +47,7 @@ import { DeleteDocumentSectionBreakCommand } from '../../commands/commands/updat
 import { RichTextEditingMutation } from '../../commands/mutations/core-editing.mutation';
 import { DocsRenameMutation } from '../../commands/mutations/docs-rename.mutation';
 import { createDocumentData, createTableDocument, createTestBed } from '../../facade/__tests__/create-test-bed';
+import { registerDocumentReviewCommentLookup } from '../../services/doc-review.service';
 import { isDocCommentDecorationMutation } from '../../services/permission/doc-comment-decoration';
 import {
     createDocumentPermissionPoint,
@@ -52,6 +57,7 @@ import {
     getDocumentSectionPermissionObjectId,
     hasDocumentObjectEditPoints,
 } from '../../services/permission/document-permission';
+import { DocPermissionController } from '../doc-permission.controller';
 
 function createTwoSectionDocument(): IDocumentData {
     const data = createDocumentData('permission-test', {
@@ -119,6 +125,16 @@ describe('DocPermissionController', () => {
         univer.dispose();
     });
 
+    it('types directly without scanning paragraph targets when only unit permissions exist', async () => {
+        const model = document.getDocumentDataModel();
+        await document.getPermission().setPoint(UnitAction.Edit, true);
+        const controller = get(DocPermissionController);
+        const resolve = vi.spyOn(controller as unknown as { _resolveTargetObjectIds: (...args: unknown[]) => unknown }, '_resolveTargetObjectIds');
+        for (let i = 0; i < 6; i++) expect(document.insertText(i, 'x', '', 'direct')).toBe(true);
+        expect(resolve).not.toHaveBeenCalled();
+        expect(model.getBody()?.dataStream.startsWith('xxxxxx')).toBe(true);
+    });
+
     it('registers every whole-Document permission point when the unit is created', () => {
         const permissionService = get(IPermissionService);
         DOCUMENT_UNIT_PERMISSION_ACTIONS.forEach((action) => {
@@ -147,6 +163,27 @@ describe('DocPermissionController', () => {
         permissions.clearPermissionMap();
         expect(hasDocumentObjectEditPoints(permissions, 'other')).toBe(false);
         expect(scan).not.toHaveBeenCalled();
+    });
+
+    it('allows local comment drafts while the document is waiting for its permissions', () => {
+        get(IConfigService).setConfig(OBJECT_PERMISSION_CONFIG_KEY, [UnitObject.Document]);
+        const list = vi.spyOn(get(IAuthzIoService), 'list');
+        const draftId = `${DOCS_COMMENT_EDITOR_UNIT_ID_KEY}_PANEL`;
+        const hostId = 'reviewed-document';
+        const instances = get(IUniverInstanceService);
+        for (const id of [hostId, draftId]) {
+            instances.createUnit(UniverInstanceType.UNIVER_DOC, { ...createTwoSectionDocument(), id }, { makeCurrent: false });
+        }
+
+        const insert = {
+            range: { startOffset: 0, endOffset: 0, collapsed: true },
+            body: { dataStream: 'A' },
+            noNeedSetTextRange: true,
+        };
+        const commands = get(ICommandService);
+        expect(commands.syncExecuteCommand(InsertTextCommand.id, { ...insert, unitId: draftId })).toBe(true);
+        expect(commands.syncExecuteCommand(InsertTextCommand.id, { ...insert, unitId: hostId })).toBe(false);
+        expect(list.mock.calls.map(([request]) => request.unitID)).toEqual([hostId]);
     });
 
     it('uses dedicated UnitObject values for stable Document scopes', () => {
@@ -275,6 +312,37 @@ describe('DocPermissionController', () => {
 
         expect(document.getEntityPermission('', 'table', 'table-1').canEdit()).toBe(false);
         expect(document.getTextRange(0, 2).setText('Denied')).toBe(false);
+    });
+
+    it('requires direct edit permission for untracked drawing layout in suggest mode', async () => {
+        univer.dispose();
+        const bed = createTestBed(createDrawingDocument());
+        univer = bed.univer;
+        const doc = bed.univerAPI.getActiveDocument()!;
+        doc.setWriteMode('suggest');
+        await doc.getPermission().setPoint(UnitAction.SuggestChanges, true);
+        await doc.getPermission().setPoint(UnitAction.Edit, false);
+        const rotate = () => bed.get(ICommandService).syncExecuteCommand(RichTextEditingMutation.id, {
+            unitId: doc.getId(),
+            segmentId: '',
+            actions: JSONX.getInstance().replaceOp(['drawings', 'drawing-one', 'docTransform', 'angle'], 0, 15),
+            textRanges: [],
+        });
+        const angle = () => doc.getDocumentDataModel().getSnapshot().drawings?.['drawing-one'].docTransform?.angle;
+        expect(rotate()).toBe(false);
+        expect(angle()).toBe(0);
+        await doc.getPermission().setPoint(UnitAction.Edit, true);
+        expect(rotate()).toBeTruthy();
+        expect(angle()).toBe(15);
+        await doc.getPermission().setPoint(UnitAction.Edit, false);
+        const replay = bed.get(ICommandService).syncExecuteCommand(RichTextEditingMutation.id, {
+            unitId: doc.getId(),
+            trigger: UndoCommand.id,
+            actions: JSONX.getInstance().removeOp(['drawings', 'drawing-one', 'docTransform', 'angle'], 15),
+            textRanges: [],
+        });
+        expect(replay).toBe(false);
+        expect(angle()).toBe(15);
     });
 
     it('enforces Drawing entity permission on direct JSONX transform mutations', async () => {
@@ -507,6 +575,34 @@ describe('DocPermissionController', () => {
 
         expect(commandService.syncExecuteCommand('doc.command.copy-current-paragraph')).toBe(true);
         expect(commandService.syncExecuteCommand('docs.command.add-comment')).toBe(true);
+    });
+
+    it('allows a comment-only reviewer to anchor the saved discussion at its selected text', async () => {
+        const unitId = document.getId();
+        const model = document.getDocumentDataModel();
+        const release = registerDocumentReviewCommentLookup(model, (id) => id === 'discussion'
+            ? { id, segmentId: '', startOffset: 0, endOffset: 2 }
+            : undefined);
+        onTestFinished(release);
+        await document.getPermission().setPoint(UnitAction.Edit, false);
+        await document.getPermission().setPoint(UnitAction.Comment, true);
+        const apply = (edits: TextXAction[]) => get(ICommandService).syncExecuteCommand(RichTextEditingMutation.id, {
+            unitId,
+            writeMode: 'direct',
+            noNeedSetTextRange: true,
+            textRanges: null,
+            actions: JSONX.getInstance().editOp(edits),
+        });
+        const anchor: TextXAction = { t: TextXActionType.RETAIN, len: 2, body: {
+            dataStream: '',
+            customDecorations: [{ id: 'discussion', type: CustomDecorationType.COMMENT, startIndex: 0, endIndex: 1 }],
+        } };
+        expect(apply([{ t: TextXActionType.RETAIN, len: 1 }, anchor])).toBe(false);
+        expect(apply([anchor])).toBeTruthy();
+        expect(apply([{ t: TextXActionType.RETAIN, len: 1 }, anchor])).toBe(false);
+        expect(apply([anchor, { t: TextXActionType.DELETE, len: 1 }])).toBe(false);
+        await document.getPermission().setPoint(UnitAction.Comment, false);
+        expect(apply([anchor])).toBe(false);
     });
 
     it('blocks local comment mutations and still accepts remote comments', async () => {

@@ -15,10 +15,16 @@
  */
 
 import type { Injector, ITextStyle } from '@univerjs/core';
-import type { FDocument } from './f-document';
-import type { IFDocumentTextRange } from './utils';
-import { DataStreamTreeTokenType, ICommandService, Tools, UpdateDocsAttributeType } from '@univerjs/core';
+import {
+    DataStreamTreeTokenType,
+    getDocumentReviewedText,
+    ICommandService,
+    Tools,
+    UpdateDocsAttributeType,
+} from '@univerjs/core';
 import { FBaseInitialable } from '@univerjs/core/facade';
+import type { FDocument, IFDocumentTrackedChanges } from './f-document';
+import type { IFDocumentTextRange } from './utils';
 import { buildPlainTextInsertBody, normalizePlainTextDataStream, replaceBodyRange, retainBodyRange } from './utils';
 
 /** A clipped text-style run in document offsets. */
@@ -89,6 +95,16 @@ export class FDocumentTextRange extends FBaseInitialable {
      */
     getText(): string {
         return this._document.getBody(this._segmentId).dataStream.slice(this._startOffset, this._endOffset);
+    }
+
+    /** Read this range as if all its pending changes were accepted or rejected. */
+    getReviewedText(view: 'original' | 'current'): string {
+        return getDocumentReviewedText(this._document.getBody(this._segmentId), view, this._startOffset, this._endOffset);
+    }
+
+    /** List the pending revisions intersecting this range in document order. */
+    getTrackedChanges(): IFDocumentTrackedChanges {
+        return this._document.getTrackedChanges(this._segmentId, this.getRange());
     }
 
     /**

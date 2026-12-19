@@ -24,22 +24,33 @@ import {
     BooleanNumber,
     DataStreamTreeTokenType,
     DocumentFlavor,
+    DrawingTypeEnum,
+    getRichTextEditPath,
     ICommandService,
+    IConfirmService,
     IUniverInstanceService,
+    JSONX,
     LocaleService,
     LocaleType,
+    PositionedObjectLayoutType,
+    registerDependencies,
     SectionType,
+    TestConfirmService,
+    TextXActionType,
     Univer,
     UniverInstanceType,
 } from '@univerjs/core';
 import {
     CreateHeaderFooterCommand,
     DocLayoutExecutorService,
+    DocReviewService,
     DocSelectionManagerService,
     DocSkeletonManagerService,
     DocStateChangeManagerService,
     DocStateEmitService,
+    ReviewDocumentRevisionCommand,
     RichTextEditingMutation,
+    SetSectionHeaderFooterLinkCommand,
     SetTextSelectionsOperation,
 } from '@univerjs/docs';
 import {
@@ -50,17 +61,25 @@ import {
     RenderManagerService,
 } from '@univerjs/engine-render';
 import {
+    BuiltInUIPart,
+    ComponentManager,
+    DesktopConfirmService,
     DesktopLayoutService,
     DesktopRibbonService,
+    IconManager,
     ILayoutService,
     IMenuManagerService,
+    IMessageService,
     IRibbonService,
+    IUIPartsService,
     MenuManagerService,
+    MockMessageService,
     RediContext,
+    UIPartsService,
 } from '@univerjs/ui';
 import { act } from 'react';
 import { createRoot } from 'react-dom/client';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
     CloseHeaderFooterCommand,
     CoreHeaderFooterCommand,
@@ -69,23 +88,36 @@ import { DocHeaderFooterRibbonOperation } from '../../../../commands/operations/
 import enUS from '../../../../locale/en-US';
 import { DocSelectionRenderService } from '../../../../services/selection/doc-selection-render.service';
 import { DocHeaderFooterOptions } from '../DocHeaderFooterOptions';
+import { DocHeaderFooterRibbonControl } from '../DocHeaderFooterRibbonControl';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 const UNIT_ID = 'header-footer-options-doc';
 const cleanups: Array<() => void> = [];
 
-async function renderHeaderFooterOptions() {
+async function renderHeaderFooterOptions(desktop = false, pending = false) {
     const univer = new Univer();
     cleanups.push(() => univer.dispose());
     const injector = univer.__getInjector();
     injector.add([IRenderManagerService, { useClass: RenderManagerService }]);
     injector.add([ICanvasColorService, { useClass: CanvasColorService }]);
     injector.add([ILayoutService, { useClass: DesktopLayoutService }]);
+    if (desktop) {
+        registerDependencies(injector, [
+            [ComponentManager],
+            [IconManager],
+            [IUIPartsService, { useClass: UIPartsService }],
+            [IConfirmService, { useClass: DesktopConfirmService }],
+        ]);
+    } else {
+        injector.add([IConfirmService, { useClass: TestConfirmService }]);
+    }
+    injector.add([IMessageService, { useClass: MockMessageService }]);
     injector.add([IMenuManagerService, { useClass: MenuManagerService }]);
     injector.add([IRibbonService, { useClass: DesktopRibbonService }]);
     injector.add([DocLayoutExecutorService]);
     injector.add([DocSelectionManagerService]);
+    injector.add([DocReviewService]);
     injector.add([DocStateEmitService]);
     injector.add([DocStateChangeManagerService]);
     const locale = injector.get(LocaleService);
@@ -107,6 +139,7 @@ async function renderHeaderFooterOptions() {
         headers: { 'default-header': { headerId: 'default-header', body: {
             dataStream: 'Header\r\n',
             paragraphs: [{ paragraphId: 'header-p', startIndex: 6 }],
+            revisions: pending ? { edit: { kind: 'insert', author: { name: 'Ann' }, spans: [{ start: 0, end: 1 }] } } : undefined,
             textRuns: [],
         } } },
         body: {
@@ -138,7 +171,7 @@ async function renderHeaderFooterOptions() {
     selection.setSegmentPage(3);
     selection.setSegment('default-header');
     const commands = injector.get(ICommandService);
-    for (const command of [CoreHeaderFooterCommand, CreateHeaderFooterCommand, RichTextEditingMutation, SetTextSelectionsOperation, CloseHeaderFooterCommand, DocHeaderFooterRibbonOperation]) {
+    for (const command of [CoreHeaderFooterCommand, CreateHeaderFooterCommand, SetSectionHeaderFooterLinkCommand, RichTextEditingMutation, SetTextSelectionsOperation, CloseHeaderFooterCommand, DocHeaderFooterRibbonOperation]) {
         commands.registerCommand(command);
     }
     const state = { ranges: [] as ISuccinctDocRangeParam[] };
@@ -160,7 +193,7 @@ async function renderHeaderFooterOptions() {
             </RediContext.Provider>
         );
     });
-    return { model, injector, selection, skeletonManager, container, state };
+    return { model, injector, selection, skeletonManager, container, state, root };
 }
 
 function changeInput(input: HTMLInputElement, value: string) {
@@ -193,6 +226,208 @@ describe('DocHeaderFooterOptions', () => {
             expect(document.activeElement).toBe(focus);
         } finally {
             registration.dispose();
+        }
+    });
+
+    it('confirms a replacement after the compact navigation menu closes', async () => {
+        const { container, injector, model, root } = await renderHeaderFooterOptions(true);
+        await act(async () => container.querySelector<HTMLInputElement>('input[type="checkbox"]')!.click());
+        const section = () => model.getBody()!.sectionBreaks![1];
+        expect(section().defaultHeaderId).toBeTruthy();
+        const commands = injector.get(ICommandService);
+        commands.registerCommand(ReviewDocumentRevisionCommand);
+        const actions = JSONX.getInstance().editOp([
+            { t: TextXActionType.INSERT, len: 5, body: { dataStream: 'Peer ' } },
+        ], getRichTextEditPath(model, section().defaultHeaderId!));
+        await act(async () => {
+            await commands.executeCommand(RichTextEditingMutation.id, {
+                unitId: UNIT_ID,
+                segmentId: section().defaultHeaderId,
+                actions,
+            }, { fromCollab: true });
+            injector.get(DocReviewService).setWriteMode(model, 'suggest');
+        });
+        const [Confirm] = injector.get(IUIPartsService).getComponents(BuiltInUIPart.GLOBAL);
+        const NativeObserver = globalThis.ResizeObserver;
+        const observer = vi.spyOn(globalThis, 'ResizeObserver').mockImplementation(class extends NativeObserver {
+            constructor(private readonly _resize: ResizeObserverCallback) {
+                super(_resize);
+            }
+
+            override observe(element: Element) {
+                if (element.getAttribute('role') === 'toolbar') {
+                    vi.spyOn(element, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 0, 620, 40));
+                    this._resize([], this);
+                } else {
+                    super.observe(element);
+                }
+            }
+        });
+        cleanups.push(() => observer.mockRestore());
+        await act(async () => root.render(
+            <RediContext.Provider value={{ injector }}>
+                <div role="toolbar"><DocHeaderFooterRibbonControl kind="navigation" /></div>
+                <Confirm />
+            </RediContext.Provider>
+        ));
+        const trigger = container.querySelector('button')!;
+        expect(trigger.textContent).toContain('Navigation');
+        await act(async () => {
+            trigger.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+        });
+        const checkbox = document.querySelector<HTMLInputElement>('[role="menu"] input[type="checkbox"]')!;
+        await act(async () => checkbox.click());
+        expect(document.body.textContent).toContain('cannot be rejected in review');
+        expect(checkbox.isConnected).toBe(false);
+        expect(section().defaultHeaderId).toBeTruthy();
+        await act(async () => document.querySelector<HTMLButtonElement>('footer button:last-child')!.click());
+        expect(section().defaultHeaderId).toBeUndefined();
+    });
+
+    it.each(['direct', 'suggest'] as const)('explains why a reviewed header stays linked in %s mode', async (mode) => {
+        const { container, injector, model } = await renderHeaderFooterOptions(false, true);
+        injector.get(ICommandService).registerCommand(ReviewDocumentRevisionCommand);
+        injector.get(DocReviewService).setWriteMode(model, mode);
+        const show = vi.spyOn(injector.get(IMessageService), 'show');
+        const link = container.querySelector<HTMLInputElement>('input[type="checkbox"]')!;
+        await act(async () => link.click());
+        expect(link.checked).toBe(true);
+        expect(model.getBody()!.sectionBreaks![1].defaultHeaderId).toBeUndefined();
+        expect(show).toHaveBeenCalledWith(expect.objectContaining({ content: enUS['docs-ui'].headerFooter.resolveBeforeUnlink }));
+    });
+
+    it('keeps the independent header when relinking is cancelled and relinks after confirmation', async () => {
+        const { container, injector, model } = await renderHeaderFooterOptions();
+        const link = () => container.querySelector<HTMLInputElement>('input[type="checkbox"]')!;
+        await act(async () => link().click());
+        const independent = model.getBody()!.sectionBreaks![1].defaultHeaderId;
+        expect(independent).toBeTruthy();
+        expect(link().checked).toBe(false);
+        const confirm = vi.spyOn(injector.get(IConfirmService), 'confirm').mockResolvedValueOnce(false);
+        await act(async () => link().click());
+        expect(confirm).toHaveBeenCalledTimes(1);
+        expect(model.getBody()!.sectionBreaks![1].defaultHeaderId).toBe(independent);
+        confirm.mockResolvedValueOnce(true);
+        await act(async () => link().click());
+        expect(model.getBody()!.sectionBreaks![1].defaultHeaderId).toBeUndefined();
+    });
+
+    it.each(['switch', 'return', 'unmount', 'mode'])('invalidates a pending link when its editing context changes (%s)', async (action) => {
+        const { container, injector, model, root } = await renderHeaderFooterOptions();
+        const link = () => container.querySelector<HTMLInputElement>('input[type="checkbox"]')!;
+        await act(async () => link().click());
+        const independent = model.getBody()!.sectionBreaks![1].defaultHeaderId!;
+        expect(independent).toBeTruthy();
+        let confirm!: (result: boolean) => void;
+        vi.spyOn(injector.get(IConfirmService), 'confirm').mockImplementationOnce(() => new Promise((resolve) => {
+            confirm = resolve;
+        }));
+        await act(async () => link().click());
+        const instances = injector.get(IUniverInstanceService);
+        await act(async () => {
+            if (action === 'unmount') {
+                root.render(null);
+            } else if (action === 'mode') {
+                injector.get(ICommandService).registerCommand(ReviewDocumentRevisionCommand);
+                injector.get(DocReviewService).setWriteMode(model, 'suggest');
+            } else {
+                instances.createUnit<IDocumentData, DocumentDataModel>(UniverInstanceType.UNIVER_DOC, { id: 'other-doc', documentStyle: {} });
+                instances.focusUnit('other-doc');
+                if (action === 'return') instances.focusUnit(UNIT_ID);
+            }
+        });
+        await act(async () => confirm(true));
+        expect(model.getBody()!.sectionBreaks![1].defaultHeaderId).toBe(independent);
+        expect(model.getSnapshot().headers?.[independent]).toBeDefined();
+    });
+
+    it.each(['current', 'previous', 'unrelated'])('checks edits to the %s text box during link confirmation', async (owner) => {
+        const { container, injector, model } = await renderHeaderFooterOptions();
+        const link = () => container.querySelector<HTMLInputElement>('input[type="checkbox"]')!;
+        await act(async () => link().click());
+        const section = () => model.getBody()!.sectionBreaks![1];
+        const independent = section().defaultHeaderId!;
+        const json = JSONX.getInstance();
+        const drawing = {
+            drawingId: 'box',
+            unitId: UNIT_ID,
+            subUnitId: UNIT_ID,
+            drawingType: DrawingTypeEnum.DRAWING_SHAPE,
+            layoutType: PositionedObjectLayoutType.INLINE,
+            docTransform: {
+                size: { width: 20, height: 10 },
+                angle: 0,
+                positionH: { relativeFrom: 0, posOffset: 0 },
+                positionV: { relativeFrom: 0, posOffset: 0 },
+            },
+            textBox: { body: { dataStream: 'Box\r\n' } },
+        };
+        const drawings = model.getSnapshot().drawings;
+        model.apply(drawings ? json.insertOp(['drawings', 'box'], drawing) : json.insertOp(['drawings'], { box: drawing }));
+        if (owner !== 'unrelated') {
+            const id = owner === 'previous' ? 'default-header' : independent;
+            model.apply(json.editOp([{
+                t: TextXActionType.INSERT,
+                len: 1,
+                body: { dataStream: '\b', customBlocks: [{ startIndex: 0, blockId: 'box' }] },
+            }], getRichTextEditPath(model, id)));
+        }
+        let confirm!: (value: boolean) => void;
+        vi.spyOn(injector.get(IConfirmService), 'confirm').mockImplementationOnce(() => new Promise((resolve) => {
+            confirm = resolve;
+        }));
+        await act(async () => link().click());
+        const segmentId = 'textBox/box';
+        const actions = json.editOp([
+            { t: TextXActionType.INSERT, len: 5, body: { dataStream: 'Peer ' } },
+        ], getRichTextEditPath(model, segmentId));
+        await act(async () => {
+            await injector.get(ICommandService).executeCommand(RichTextEditingMutation.id, { unitId: UNIT_ID, segmentId, actions }, { fromCollab: true });
+            confirm(true);
+        });
+        expect(model.getSnapshot().drawings?.box.textBox?.body.dataStream).toBe('Peer Box\r\n');
+        expect(section().defaultHeaderId).toBe(owner === 'unrelated' ? undefined : independent);
+    });
+
+    it.each(['replace', 'edit', 'previous', 'body'])('revalidates the pending link after a peer edit (%s)', async (action) => {
+        const { container, injector, model } = await renderHeaderFooterOptions();
+        const link = () => container.querySelector<HTMLInputElement>('input[type="checkbox"]')!;
+        await act(async () => link().click());
+        const section = () => model.getBody()!.sectionBreaks![1];
+        const commands = injector.get(ICommandService);
+        const params = { unitId: UNIT_ID, sectionId: section().sectionId, kind: 'header', variant: 'default' };
+        let confirm!: (result: boolean) => void;
+        vi.spyOn(injector.get(IConfirmService), 'confirm').mockImplementationOnce(() => new Promise((resolve) => {
+            confirm = resolve;
+        }));
+        await act(async () => link().click());
+        await act(async () => {
+            if (action === 'replace') {
+                expect(await commands.executeCommand(SetSectionHeaderFooterLinkCommand.id, {
+                    ...params,
+                    linkedToPrevious: true,
+                })).toBe(true);
+                expect(await commands.executeCommand(SetSectionHeaderFooterLinkCommand.id, {
+                    ...params,
+                    linkedToPrevious: false,
+                    segmentId: 'peerId',
+                })).toBe(true);
+            }
+            const segmentId = action === 'body' ? '' : action === 'previous' ? 'default-header' : section().defaultHeaderId!;
+            const actions = JSONX.getInstance().editOp([
+                { t: TextXActionType.INSERT, len: 5, body: { dataStream: 'Peer ' } },
+            ], getRichTextEditPath(model, segmentId));
+            await commands.executeCommand(RichTextEditingMutation.id, { unitId: UNIT_ID, segmentId, actions }, { fromCollab: true });
+        });
+        const peerId = section().defaultHeaderId;
+        await act(async () => confirm(true));
+        if (action === 'body') {
+            expect(section().defaultHeaderId).toBeUndefined();
+            expect(model.getBody()!.dataStream.startsWith('Peer ')).toBe(true);
+        } else {
+            expect(section().defaultHeaderId).toBe(peerId);
+            const edited = action === 'previous' ? 'default-header' : peerId;
+            expect(model.getSelfOrHeaderFooterModel(edited)!.getBody()!.dataStream).toBe('Peer Header\r\n');
         }
     });
 

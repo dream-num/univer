@@ -58,7 +58,7 @@ import {
     Tools,
     UniverInstanceType,
 } from '@univerjs/core';
-import { DocSelectionManagerService, RichTextEditingMutation } from '@univerjs/docs';
+import { DocSelectionManagerService, getRichTextEditCommandId } from '@univerjs/docs';
 import { getCustomDecorationAtPosition, getCustomRangeAtPosition } from '../../basics/paragraph';
 import {
     IDocClipboardPasteAdapterService,
@@ -134,7 +134,7 @@ export const InnerPasteCommand: ICommand<IInnerPasteCommandParams> = {
         }
 
         const doMutation: IMutationInfo<IRichTextEditingMutationParams> = {
-            id: RichTextEditingMutation.id,
+            id: getRichTextEditCommandId(commandService, unitId),
             params: {
                 unitId,
                 actions: [],
@@ -945,9 +945,10 @@ export const CutContentCommand: ICommand<IInnerCutCommandParams> = {
         const clearsBody = wholeBodySelected || (body != null && isWholeBodySelected(selections, rectRanges, body));
 
         const doMutation: IMutationInfo<IRichTextEditingMutationParams> = {
-            id: RichTextEditingMutation.id,
+            id: getRichTextEditCommandId(commandService, unitId),
             params: {
                 unitId,
+                segmentId,
                 actions: [],
                 // Whole-document selection can contain several ranges with the last one active.
                 // Clearing the body must place the caret at its new start, not that last range.

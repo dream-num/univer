@@ -161,6 +161,7 @@ export class DocStateChangeManagerService extends RxDisposable {
         }
 
         if (type === 'history' && (trigger === RedoCommandId || trigger === UndoCommandId)) {
+            this._updateReviewHistoryInverse(changeState);
             return;
         }
 
@@ -174,7 +175,9 @@ export class DocStateChangeManagerService extends RxDisposable {
 
         const pendingStates = stateCache.get(unitId);
         // Switching segments ends the current debounce group so body, header, and footer edits keep separate history entries.
-        if (pendingStates?.length && pendingStates[pendingStates.length - 1].segmentId !== changeState.segmentId) {
+        if (pendingStates?.length && (pendingStates[pendingStates.length - 1].segmentId !== changeState.segmentId ||
+            changeState.redoState.reviewSubmission || changeState.redoState.reviewReplay ||
+            pendingStates[pendingStates.length - 1].redoState.reviewSubmission || pendingStates[pendingStates.length - 1].redoState.reviewReplay)) {
             cb(unitId);
         }
 
@@ -186,7 +189,7 @@ export class DocStateChangeManagerService extends RxDisposable {
             stateCache.set(unitId, [changeState]);
         }
 
-        if (debounce) {
+        if (debounce && !changeState.redoState.reviewSubmission && !changeState.redoState.reviewReplay) {
             if (type === 'history') {
                 if (this._historyTimer) {
                     clearTimeout(this._historyTimer);
@@ -206,6 +209,27 @@ export class DocStateChangeManagerService extends RxDisposable {
             }
         } else {
             cb(unitId);
+        }
+    }
+
+    private _updateReviewHistoryInverse(change: IDocStateChangeParams): void {
+        const replay = change.redoState.reviewReplay;
+        if (!replay || !this._undoRedoService) return;
+        const undo = change.trigger === UndoCommandId;
+        if (replay.direction !== (undo ? 'undo' : 'redo')) return;
+        const item = undo ? this._undoRedoService.pitchTopUndoElement() : this._undoRedoService.pitchTopRedoElement();
+        if (item?.unitID !== change.unitId) return;
+
+        // A rebased replace can have several equivalent TextX encodings. Replay the inverse of the actual edit.
+        for (const mutation of undo ? item.redoMutations : item.undoMutations) {
+            const params = mutation.params as IRichTextEditingMutationParams;
+            const inverse = params.reviewReplay;
+            if (mutation.id === change.commandId && (params.segmentId ?? '') === (change.segmentId ?? '') &&
+                inverse?.operationId === replay.operationId && inverse.fromRevision === replay.fromRevision &&
+                inverse.originalKind === replay.originalKind && inverse.direction !== replay.direction) {
+                params.actions = change.undoState.actions;
+                return;
+            }
         }
     }
 
@@ -246,6 +270,12 @@ export class DocStateChangeManagerService extends RxDisposable {
             options: firstState.undoState.options,
             isEditing: firstState.undoState.isEditing,
         };
+        const review = firstState.redoState.reviewSubmission;
+        if (review?.operationId && review.fromRevision !== undefined) {
+            const original = { operationId: review.operationId, fromRevision: review.fromRevision, originalKind: review.kind };
+            undoParams.reviewReplay = { ...original, direction: 'undo' };
+            redoParams.reviewReplay = { ...original, direction: 'redo' };
+        }
 
         undoRedoService.pushUndoRedo({
             unitID: unitId,
@@ -273,6 +303,8 @@ export class DocStateChangeManagerService extends RxDisposable {
 
         const redoState: IRichTextEditingMutationParams = {
             unitId,
+            ...(lastState.redoState.reviewSubmission ? { reviewSubmission: lastState.redoState.reviewSubmission } : {}),
+            ...(lastState.redoState.reviewReplay ? { reviewReplay: lastState.redoState.reviewReplay } : {}),
             actions: cacheStates.reduce((acc, cur) => JSONX.compose(acc, cur.redoState.actions), null as JSONXActions),
             textRanges: lastState.redoState.textRanges,
             segmentId: lastState.segmentId,

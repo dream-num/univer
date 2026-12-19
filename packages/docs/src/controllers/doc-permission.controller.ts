@@ -24,8 +24,11 @@ import {
     Inject,
     Injector,
     IPermissionService,
+    isInternalEditorID,
     IUniverInstanceService,
     ObjectPermissionService,
+    RedoCommandId,
+    UndoCommandId,
     UniverInstanceType,
 } from '@univerjs/core';
 import { UnitAction, UnitObject } from '@univerjs/protocol';
@@ -35,6 +38,7 @@ import type {
     IUpdateTextCommandParams,
 } from '../commands/commands/core-editing.command';
 import type { ICreateHeaderFooterCommandParams } from '../commands/commands/create-header-footer.command';
+import type { IDocumentReviewCommandParams } from '../commands/commands/review-document-revision.command';
 import type {
     ISetSectionHeaderFooterLinkCommandParams,
 } from '../commands/commands/set-section-header-footer-link.command';
@@ -50,6 +54,10 @@ import type {
 import type { IRichTextEditingMutationParams } from '../commands/mutations/core-editing.mutation';
 import { DeleteTextCommand, InsertTextCommand, UpdateTextCommand } from '../commands/commands/core-editing.command';
 import { CreateHeaderFooterCommand } from '../commands/commands/create-header-footer.command';
+import {
+    REVIEW_DOCUMENT_REVISION_COLLECTION_ID,
+    ReviewDocumentRevisionCommand,
+} from '../commands/commands/review-document-revision.command';
 import { SetDocumentPermissionCommand } from '../commands/commands/set-document-permission.command';
 import { SetDocumentPermissionsCommand } from '../commands/commands/set-document-permissions.command';
 import { SetSectionHeaderFooterLinkCommand } from '../commands/commands/set-section-header-footer-link.command';
@@ -62,6 +70,11 @@ import {
 } from '../commands/commands/update-document-section.command';
 import { RichTextEditingMutation } from '../commands/mutations/core-editing.mutation';
 import { DocsRenameMutation } from '../commands/mutations/docs-rename.mutation';
+import {
+    DocReviewService,
+    isDocumentCommentAnchorAddition,
+    matchesSavedDocumentCommentRanges,
+} from '../services/doc-review.service';
 import { isDocCommentDecorationMutation } from '../services/permission/doc-comment-decoration';
 import {
     canEditDocumentTargets,
@@ -78,12 +91,14 @@ import {
     getDocumentEditTargetObjectIds,
     getDocumentEditTargetObjectIdsFromActions,
     getDocumentEntityParentPermissionObjectIds,
+    getDocumentRevisionTargetObjectIds,
     getDocumentSectionIdsAtOffset,
     getDocumentSectionPermissionObjectIdsByIds,
 } from '../services/permission/document-permission-resolver';
 import { getTopLevelSectionBreaks } from '../utils/sections';
 
 const NON_EDIT_DOCUMENT_COMMAND_IDS = new Set([
+    REVIEW_DOCUMENT_REVISION_COLLECTION_ID,
     SetDocumentPermissionCommand.id,
     SetDocumentPermissionsCommand.id,
     'doc.command.open-header-footer-panel',
@@ -130,7 +145,10 @@ export class DocPermissionController extends Disposable {
                 this._permissionService.addPermissionPoint(point);
             }
         });
-        this._injector.get(ObjectPermissionService).initializeUnit({ unitId, objectId: unitId, objectType: UnitObject.Document });
+        // Embedded editors own local drafts. Only persisted documents load file permissions.
+        if (!isInternalEditorID(unitId)) {
+            this._injector.get(ObjectPermissionService).initializeUnit({ unitId, objectId: unitId, objectType: UnitObject.Document });
+        }
     }
 
     private _check(commandInfo: Readonly<ICommandInfo>, options?: IExecutionOptions): void {
@@ -158,23 +176,58 @@ export class DocPermissionController extends Disposable {
         if (!documentDataModel) {
             return;
         }
-        const documentData = documentDataModel.getSnapshot();
-        if (isDocCommentDecorationMutation(commandInfo, { unitId, documentData })) {
-            if (!getDocumentPermissionValue(this._permissionService, unitId, unitId, UnitAction.Comment)) {
+        const service = this._injector.get(DocReviewService);
+        const reviewCommand = commandInfo.id === ReviewDocumentRevisionCommand.id
+            ? commandInfo.params as IDocumentReviewCommandParams
+            : undefined;
+        const mutation = commandInfo.id === RichTextEditingMutation.id ? commandInfo.params as IRichTextEditingMutationParams : undefined;
+        const review = reviewCommand ?? mutation?.reviewSubmission;
+        if (mutation && !review && service.getView(documentDataModel) === 'original') {
+            throw new CustomCommandExecutionError('Switch from Original to an editable review view.');
+        }
+        if (mutation && !review && !mutation.reviewReplay &&
+            isDocCommentDecorationMutation(commandInfo, { unitId, documentData: documentDataModel.getSnapshot() })) {
+            if (!getDocumentPermissionValue(this._permissionService, unitId, unitId, UnitAction.Comment) ||
+                !matchesSavedDocumentCommentRanges(documentDataModel, mutation.actions)) {
                 this._injector.get(ErrorService).emitPermissionDenied(unitId);
                 throw new CustomCommandExecutionError(`Document ${UnitAction[UnitAction.Comment]} permission denied.`);
             }
             return;
         }
-        if (getDocumentPermissionValue(this._permissionService, unitId, unitId, UnitAction.Edit) &&
-            !hasDocumentObjectEditPoints(this._permissionService, unitId)) {
+        const mode = (commandInfo.params as IInsertTextCommandParams | undefined)?.writeMode ??
+            (mutation && !review && !mutation.reviewReplay
+                ? service.getMutationWriteMode(documentDataModel, mutation.segmentId ?? '', mutation.actions)
+                : service.getWriteMode(documentDataModel));
+        if (!review && !mutation?.reviewReplay && mode !== 'suggest' &&
+            getDocumentPermissionValue(this._permissionService, unitId, unitId, UnitAction.Edit) &&
+            !hasDocumentObjectEditPoints(this._permissionService, unitId) &&
+            !(mutation?.writeMode === 'direct' && isDocumentCommentAnchorAddition(documentDataModel, mutation.segmentId ?? '', mutation.actions))) {
             return;
         }
         const targetObjectIds = this._resolveTargetObjectIds(documentDataModel, commandInfo);
-        if (targetObjectIds === null) {
-            return;
+        if (targetObjectIds === null) return;
+        let required = UnitAction.Edit;
+        const kind = review?.kind ?? mutation?.reviewReplay?.originalKind;
+        if (mutation?.writeMode === 'direct' && !kind && isDocumentCommentAnchorAddition(documentDataModel, mutation.segmentId ?? '', mutation.actions)) {
+            required = UnitAction.Comment;
+        } else if (kind === 'decision' || kind === 'reply') {
+            required = kind === 'decision' ? UnitAction.ReviewChanges : UnitAction.Comment;
+            const segment = reviewCommand?.segmentId ?? mutation?.segmentId ?? '';
+            if (review?.kind === 'decision') {
+                for (const id of review.groupRevisionIds ?? [review.revisionId]) {
+                    targetObjectIds.push(...getDocumentRevisionTargetObjectIds(documentDataModel, segment, id));
+                }
+            }
+        } else if (!kind && (mutation?.trigger === UndoCommandId || mutation?.trigger === RedoCommandId)) {
+            // Direct history stays direct even when the current toolbar mode is Suggest.
+            required = UnitAction.Edit;
+        } else if (kind === 'suggest' || mode === 'suggest') {
+            if (isDocumentDataMutation(commandInfo) && !mutation) {
+                throw new CustomCommandExecutionError('This operation cannot be tracked.');
+            }
+            required = UnitAction.SuggestChanges;
         }
-        if (!canEditDocumentTargets(this._permissionService, unitId, targetObjectIds)) {
+        if (!canEditDocumentTargets(this._permissionService, unitId, targetObjectIds, required)) {
             this._injector.get(ErrorService).emitPermissionDenied(unitId, targetObjectIds);
             throw new CustomCommandExecutionError('Document edit permission denied.');
         }

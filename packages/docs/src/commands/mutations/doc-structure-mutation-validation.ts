@@ -27,6 +27,8 @@ import type {
 import {
     CustomRangeType,
     DataStreamTreeTokenType,
+    getDrawingTextId,
+    getDrawingTextSegmentId,
     getRichTextEditPath,
     getSdtBindingKey,
     getSdtBindingValue,
@@ -150,7 +152,7 @@ function isStructurePreservingJSONXEdit(actions: JSONXActions, expectedPath: JSO
 
         const path = cursor.getPath();
         hasComponent = true;
-        if (NON_STRUCTURAL_ROOT_FIELDS.has(String(path[0]))) {
+        if (NON_STRUCTURAL_ROOT_FIELDS.has(String(path[0])) && !(path[0] === 'drawings' && path[2] === 'textBox')) {
             return;
         }
 
@@ -192,6 +194,8 @@ function getSnapshotBody(snapshot: IDocumentData, segmentId: string): IDocumentB
     if (!segmentId) {
         return snapshot.body;
     }
+    const drawingId = getDrawingTextId(snapshot, segmentId);
+    if (drawingId) return snapshot.drawings?.[drawingId]?.textBox?.body;
     return snapshot.headers?.[segmentId]?.body ?? snapshot.footers?.[segmentId]?.body ?? snapshot.notes?.[segmentId]?.body;
 }
 
@@ -358,7 +362,7 @@ function isBoundSdtValueUpdate(
     if (!key || key !== getSdtBindingKey(current) || value === undefined) {
         return false;
     }
-    const segments = ['', ...Object.keys(before.headers ?? {}), ...Object.keys(before.footers ?? {}), ...Object.keys(before.notes ?? {})];
+    const segments = ['', ...Object.keys(before.headers ?? {}), ...Object.keys(before.footers ?? {}), ...Object.keys(before.notes ?? {}), ...Object.values(before.drawings ?? {}).filter((drawing) => drawing.textBox).map((drawing) => getDrawingTextSegmentId(drawing.drawingId))];
     return segments.some((segmentId) => {
         const previousBody = getSnapshotBody(before, segmentId);
         const nextBody = getSnapshotBody(after, segmentId);

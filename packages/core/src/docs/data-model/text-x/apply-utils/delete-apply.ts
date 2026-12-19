@@ -46,6 +46,14 @@ export function updateAttributeByDelete(body: IDocumentBody, textLength: number,
             .map((offset) => offset >= endIndex ? offset - textLength : offset);
     }
 
+    const removedSettings = body.blockSettings?.filter(({ startIndex: at }) => startIndex <= at && at < endIndex)
+        .map((entry) => ({ ...entry, startIndex: entry.startIndex - startIndex }));
+    if (body.blockSettings?.length) {
+        body.blockSettings = body.blockSettings.filter(({ startIndex: at }) => at < startIndex || at >= endIndex)
+            .map((entry) => entry.startIndex < startIndex ? entry : { ...entry, startIndex: entry.startIndex - textLength });
+        if (!body.blockSettings.length) delete body.blockSettings;
+    }
+
     const removeTextRuns = deleteTextRuns(body, textLength, currentIndex);
 
     const removeParagraphs = deleteParagraphs(body, textLength, currentIndex);
@@ -78,6 +86,7 @@ export function updateAttributeByDelete(body: IDocumentBody, textLength: number,
 
     return {
         dataStream: removeDataStream,
+        ...(removedSettings?.length && { blockSettings: removedSettings }),
         renderedPageBreaks: removedRenderedPageBreaks,
         textRuns: removeTextRuns,
         paragraphs: removeParagraphs,

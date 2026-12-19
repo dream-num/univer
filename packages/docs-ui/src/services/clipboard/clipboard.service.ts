@@ -16,7 +16,7 @@
 
 import type { DocumentDataModel, IDisposable, IDocumentBody, IDocumentData, IUndoRedoItem } from '@univerjs/core';
 import type { IDocImage } from '@univerjs/docs-drawing';
-import type { IRectRangeWithStyle, ITextRangeWithStyle } from '@univerjs/engine-render';
+import type { DocumentSkeleton, IRectRangeWithStyle, ITextRangeWithStyle } from '@univerjs/engine-render';
 import type { Observable } from 'rxjs';
 import {
     BuildTextUtils,
@@ -25,6 +25,7 @@ import {
     createParagraphId,
     createSectionId,
     DataStreamTreeTokenType,
+    deletesDocumentRevisionText,
     Disposable,
     DOC_RANGE_TYPE,
     DOCS_NORMAL_EDITOR_UNIT_ID_KEY,
@@ -38,6 +39,7 @@ import {
     ILogService,
     ImageSourceType,
     Inject,
+    Injector,
     IPermissionService,
     isCommentEditorID,
     isInternalEditorID,
@@ -50,6 +52,7 @@ import {
     PositionedObjectLayoutType,
     RedoCommand,
     SliceBodyType,
+    TextXActionType,
     toDisposable,
     Tools,
     UndoCommand,
@@ -58,11 +61,20 @@ import {
 } from '@univerjs/core';
 import {
     canEditDocumentTargets,
+    DocReviewService,
     DocSelectionManagerService,
+    DocSkeletonManagerService,
     DocStateChangeManagerService,
     getDocumentEditTargetObjectIds,
     getDocumentPermissionValue,
 } from '@univerjs/docs';
+import {
+    getDocumentReviewFilter,
+    getDocumentReviewView,
+    getDocumentRevisionLayout,
+    getReviewDisplayOffset,
+    IRenderManagerService,
+} from '@univerjs/engine-render';
 import { UnitAction } from '@univerjs/protocol';
 import {
     FILE__BMP_CLIPBOARD_MIME_TYPE,
@@ -246,6 +258,17 @@ export interface IDocClipboardService {
     addClipboardHook(hook: IDocClipboardHook): IDisposable;
 }
 
+type RevisionLayout = NonNullable<ReturnType<typeof getDocumentRevisionLayout>>;
+
+function isEditableProjectedRange(layout: RevisionLayout, from: number, to: number, start: number, end: number): boolean {
+    if (to - from !== end - start) return false;
+    if (layout.markedRuns.some((part) => part.run.source === 'fragment' && part.from < to && part.to > from)) return false;
+    for (let i = from; i < to; i++) {
+        if (layout.offsets[i] !== start + i - from) return false;
+    }
+    return true;
+}
+
 export function getTableClipboardBodySlice(body: IDocumentBody, range: IRectRangeWithStyle): IDocumentBody {
     const { startOffset, endOffset, spanEntireTable, tableId } = range;
 
@@ -338,7 +361,8 @@ export class DocClipboardService extends Disposable implements IDocClipboardServ
         @Inject(DocSelectionManagerService) private readonly _docSelectionManagerService: DocSelectionManagerService,
         @Inject(DocStateChangeManagerService) private readonly _stateChangeManager: DocStateChangeManagerService,
         @Inject(DocMenuStyleService) private readonly _menuStyleService: DocMenuStyleService,
-        @IUndoRedoService private readonly _undoRedoService: IUndoRedoService
+        @IUndoRedoService private readonly _undoRedoService: IUndoRedoService,
+        @Inject(Injector) private readonly _injector: Injector
     ) {
         super();
         this._umdToHtml = new UDMToHtmlService(docHtmlExportService);
@@ -683,7 +707,8 @@ export class DocClipboardService extends Disposable implements IDocClipboardServ
             getDocumentEditTargetObjectIds(document, range.segmentId ?? '', range)
                 .forEach((objectId) => objectIds.add(objectId));
         });
-        const canEdit = canEditDocumentTargets(this._permissionService, document.getUnitId(), objectIds);
+        const suggest = this._injector.has(DocReviewService) && this._injector.get(DocReviewService).getWriteMode(document) === 'suggest';
+        const canEdit = canEditDocumentTargets(this._permissionService, document.getUnitId(), objectIds, suggest ? UnitAction.SuggestChanges : UnitAction.Edit);
         if (!canEdit) {
             this._errorService.emitPermissionDenied(document.getUnitId(), objectIds);
         }
@@ -691,7 +716,7 @@ export class DocClipboardService extends Disposable implements IDocClipboardServ
     }
 
     private async _cut(ranges?: ITextRangeWithStyle[]): Promise<boolean> {
-        const textRanges = ranges?.filter((range) => range.rangeType === DOC_RANGE_TYPE.TEXT) ?? this._docSelectionManagerService.getTextRanges() ?? [];
+        const textRanges = ranges?.filter((range) => range.rangeType !== DOC_RANGE_TYPE.RECT) ?? this._docSelectionManagerService.getTextRanges() ?? [];
         const rectRanges = ranges?.filter((range) => range.rangeType === DOC_RANGE_TYPE.RECT) as IRectRangeWithStyle[] ?? this._docSelectionManagerService.getRectRanges() ?? [];
         const {
             segmentId,
@@ -706,15 +731,29 @@ export class DocClipboardService extends Disposable implements IDocClipboardServ
             return false;
         }
 
-        const unitId = this._getCurrentDocumentUnitId();
-        if (!unitId || !this._canEditTargets(unitId, [...textRanges, ...rectRanges])) {
+        const document = this._univerInstanceService.getCurrentUnitOfType<DocumentDataModel>(UniverInstanceType.UNIVER_DOC);
+        const unitId = document?.getUnitId();
+        if (!document || !unitId || !this._canEditTargets(unitId, [...textRanges, ...rectRanges])) {
             return false;
         }
 
         const wholeBodySelected = this._docSelectionManagerService.getSelectionInfo()?.options?.wholeDocument === true;
+        const selectedStories = new Set([...textRanges, ...rectRanges].map((range) => range.segmentId ?? ''));
+        const hasSelectedRevisions = () => Array.from(selectedStories).some((id) => document.getSelfOrHeaderFooterModel(id)?.getBody()?.revisions);
+        const reviewed = hasSelectedRevisions();
+        const version = document.getMutationRevision();
+        const view = getDocumentReviewView(document);
+        const filter = getDocumentReviewFilter(document);
         // Set content to clipboard.
         if (!await this.copy(SliceBodyType.cut, ranges)) {
             return false;
+        }
+        if (reviewed || hasSelectedRevisions()) {
+            const currentFilter = getDocumentReviewFilter(document);
+            if (version !== document.getMutationRevision() || view !== getDocumentReviewView(document) ||
+                filter.author !== currentFilter.author || filter.kind !== currentFilter.kind) {
+                return false;
+            }
         }
         if (!this._canEditTargets(unitId, [...textRanges, ...rectRanges])) {
             return false;
@@ -962,25 +1001,62 @@ export class DocClipboardService extends Disposable implements IDocClipboardServ
 
         const segmentId = allRanges[0].segmentId;
 
-        const body = docDataModel?.getSelfOrHeaderFooterModel(segmentId)?.getBody();
+        const source = docDataModel.getSelfOrHeaderFooterModel(segmentId)?.getBody();
 
         const snapshot = docDataModel.getSnapshot();
 
-        if (body == null) {
+        if (source == null) {
             return;
         }
+        const layout = source.revisions ? getDocumentRevisionLayout(docDataModel, false, source) : undefined;
+        const body = layout?.body ?? source;
+        const selectionOptions = !ranges ? this._docSelectionManagerService.getSelectionInfo()?.options : undefined;
+        const sidebarSelection = allRanges.length === 1 && selectionOptions?.reviewFragment;
+        let skeleton: DocumentSkeleton | undefined;
 
         for (const range of allRanges) {
-            const { startOffset, endOffset, collapsed, rangeType } = range;
+            let { startOffset, endOffset } = range;
+            const { collapsed, rangeType, startNodePosition, endNodePosition } = range;
 
-            if (collapsed || startOffset == null || endOffset == null) {
+            if (startOffset == null || endOffset == null) continue;
+            if (sliceType === SliceBodyType.cut && source.revisions && startOffset < endOffset &&
+                this._injector.get(DocReviewService).getWriteMode(docDataModel) === 'direct' &&
+                deletesDocumentRevisionText(source, [{ t: TextXActionType.RETAIN, len: startOffset }, { t: TextXActionType.DELETE, len: endOffset - startOffset }])) {
+                return;
+            }
+            if (layout && sidebarSelection && collapsed) {
+                if (sliceType === SliceBodyType.cut) return;
+                const service = this._injector.get(DocReviewService);
+                const selected = service.getSelection(docDataModel);
+                if (!selected || !service.getVisibleChangeIds(docDataModel).includes(selected)) continue;
+                const parts = layout.markedRuns.filter(({ run }) => run.revisionId === selected && run.source === 'fragment');
+                if (!parts.length || layout.offsets[parts[0].from] !== startOffset) continue;
+                startOffset = parts[0].from;
+                endOffset = parts[parts.length - 1].to;
+            } else if (layout) {
+                if (collapsed && !selectionOptions?.wholeDocument && (!startNodePosition || !endNodePosition)) continue;
+                if (startNodePosition || endNodePosition) {
+                    skeleton ??= this._injector.get(IRenderManagerService).getRenderUnitById(docDataModel.getUnitId())?.with(DocSkeletonManagerService).getSkeleton();
+                }
+                const from = selectionOptions?.wholeDocument && startOffset === 0 ? 0 : getReviewDisplayOffset(layout, startOffset, skeleton?.findGlyphByPosition(startNodePosition) ?? undefined, startNodePosition?.isBack);
+                const to = selectionOptions?.wholeDocument && endOffset === source.dataStream.length - 2
+                    ? body.dataStream.length - 2
+                    : getReviewDisplayOffset(layout, endOffset, skeleton?.findGlyphByPosition(endNodePosition) ?? undefined, endNodePosition?.isBack);
+                if (from == null || to == null || to <= from) {
+                    if (sliceType === SliceBodyType.cut && startOffset !== endOffset) return;
+                    continue;
+                }
+                if (sliceType === SliceBodyType.cut && !isEditableProjectedRange(layout, from, to, startOffset, endOffset)) return;
+                startOffset = from;
+                endOffset = to;
+            } else if (collapsed) {
                 continue;
             }
 
             if (rangeType === DOC_RANGE_TYPE.RECT) {
                 needCache = false;
 
-                const bodySlice = getTableClipboardBodySlice(body, range as IRectRangeWithStyle);
+                const bodySlice = getTableClipboardBodySlice(body, { ...range as IRectRangeWithStyle, startOffset, endOffset });
 
                 results.push(bodySlice);
                 plainTextResults.push(bodySlice.dataStream);

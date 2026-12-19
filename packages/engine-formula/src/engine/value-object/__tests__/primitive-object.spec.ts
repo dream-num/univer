@@ -16,7 +16,10 @@
 
 import { DateSystem } from '@univerjs/core';
 import { describe, expect, it } from 'vitest';
+import { ErrorType } from '../../../basics/error-type';
 import { compareToken } from '../../../basics/token';
+import { ArrayValueObject, transformToValue } from '../array-value-object';
+import { ErrorValueObject } from '../base-value-object';
 import { NullValueObject, NumberValueObject, StringValueObject } from '../primitive-object';
 
 describe('NullValueObject', () => {
@@ -160,5 +163,175 @@ describe('StringValueObject', () => {
 
         expect(second).not.toBe(first);
         expect(second.getCustomData()).toBeUndefined();
+    });
+
+    it('coerces numeric strings in all unary and binary math operations', () => {
+        expect(StringValueObject.create('-5').abs().getValue()).toBe(5);
+        expect(StringValueObject.create('1').acos().getValue()).toBe(0);
+        expect(StringValueObject.create('1').acosh().getValue()).toBe(0);
+        expect(StringValueObject.create('0').asin().getValue()).toBe(0);
+        expect(StringValueObject.create('0').asinh().getValue()).toBe(0);
+        expect(StringValueObject.create('0').atan().getValue()).toBe(0);
+        expect(StringValueObject.create('1').atan2(NumberValueObject.create(1)).getValue()).toBeCloseTo(Math.PI / 4, 12);
+        expect(StringValueObject.create('0').atanh().getValue()).toBe(0);
+        expect(StringValueObject.create('27').cbrt().getValue()).toBe(3);
+        expect(StringValueObject.create('1e2').ceil(NumberValueObject.create(0)).getValue()).toBe(100);
+        expect(StringValueObject.create('42.1').ceil(NumberValueObject.create(0)).getValue()).toBe(43);
+        expect(StringValueObject.create('0').cos().getValue()).toBe(1);
+        expect(StringValueObject.create('0').cosh().getValue()).toBe(1);
+        expect(StringValueObject.create('0').exp().getValue()).toBe(1);
+        expect(StringValueObject.create('42.9').floor(NumberValueObject.create(0)).getValue()).toBe(42);
+        expect(StringValueObject.create('1').log().getValue()).toBe(0);
+        expect(StringValueObject.create('100').log10().getValue()).toBe(2);
+        expect(StringValueObject.create('42').mod(NumberValueObject.create(5)).getValue()).toBe(2);
+        expect(StringValueObject.create('2').pow(NumberValueObject.create(3)).getValue()).toBe(8);
+        expect(StringValueObject.create('42.5').round(NumberValueObject.create(0)).getValue()).toBe(43);
+        expect(StringValueObject.create('42.5').round(StringValueObject.create('1')).getValue()).toBe(42.5);
+        expect(StringValueObject.create('0').sin().getValue()).toBe(0);
+        expect(StringValueObject.create('0').sinh().getValue()).toBe(0);
+        expect(StringValueObject.create('9').sqrt().getValue()).toBe(3);
+        expect(StringValueObject.create('0').tan().getValue()).toBe(0);
+        expect(StringValueObject.create('0').tanh().getValue()).toBe(0);
+    });
+
+    it('returns #VALUE! for non-numeric strings in math operations', () => {
+        const text = StringValueObject.create('abc');
+        const blankText = StringValueObject.create(' ');
+
+        expect(text.abs().getValue()).toBe(ErrorType.VALUE);
+        expect(text.sqrt().getValue()).toBe(ErrorType.VALUE);
+        expect(text.round(NumberValueObject.create(0)).getValue()).toBe(ErrorType.VALUE);
+        expect(text.ceil(NumberValueObject.create(0)).getValue()).toBe(ErrorType.VALUE);
+        expect(text.floor(NumberValueObject.create(0)).getValue()).toBe(ErrorType.VALUE);
+        expect(text.mod(NumberValueObject.create(5)).getValue()).toBe(ErrorType.VALUE);
+        expect(text.pow(NumberValueObject.create(2)).getValue()).toBe(ErrorType.VALUE);
+        expect(text.atan2(NumberValueObject.create(1)).getValue()).toBe(ErrorType.VALUE);
+        expect(blankText.round(NumberValueObject.create(0)).getValue()).toBe(ErrorType.VALUE);
+    });
+
+    it('coerces numeric string second operands and propagates errors in NumberValueObject binary math methods', () => {
+        expect(NumberValueObject.create(3.14159).round(StringValueObject.create('2')).getValue()).toBe(3.14);
+        expect(NumberValueObject.create(3.14159).ceil(StringValueObject.create('2')).getValue()).toBe(3.15);
+        expect(NumberValueObject.create(3.14159).floor(StringValueObject.create('2')).getValue()).toBe(3.14);
+        expect(NumberValueObject.create(42).mod(StringValueObject.create('5')).getValue()).toBe(2);
+        expect(NumberValueObject.create(2).pow(StringValueObject.create('3')).getValue()).toBe(8);
+        expect(NumberValueObject.create(1).atan2(StringValueObject.create('1')).getValue()).toBeCloseTo(Math.PI / 4, 12);
+
+        expect(NumberValueObject.create(3.14159).round(StringValueObject.create('abc')).getValue()).toBe(ErrorType.VALUE);
+        expect(NumberValueObject.create(42).mod(StringValueObject.create('0')).getValue()).toBe(ErrorType.DIV_BY_ZERO);
+
+        const naError = ErrorValueObject.create(ErrorType.NA);
+        expect(NumberValueObject.create(3.14159).round(naError).getValue()).toBe(ErrorType.NA);
+        expect(NumberValueObject.create(3.14159).ceil(naError).getValue()).toBe(ErrorType.NA);
+        expect(NumberValueObject.create(3.14159).floor(naError).getValue()).toBe(ErrorType.NA);
+        expect(NumberValueObject.create(42).mod(naError).getValue()).toBe(ErrorType.NA);
+        expect(NumberValueObject.create(1).atan2(naError).getValue()).toBe(ErrorType.NA);
+    });
+
+    it('preserves original error types on ErrorValueObject math methods', () => {
+        const divError = ErrorValueObject.create(ErrorType.DIV_BY_ZERO);
+        const naError = ErrorValueObject.create(ErrorType.NA);
+
+        expect(divError.abs().getValue()).toBe(ErrorType.DIV_BY_ZERO);
+        expect(divError.sqrt().getValue()).toBe(ErrorType.DIV_BY_ZERO);
+        expect(divError.round(NumberValueObject.create(0)).getValue()).toBe(ErrorType.DIV_BY_ZERO);
+        expect(naError.ceil(NumberValueObject.create(0)).getValue()).toBe(ErrorType.NA);
+        expect(naError.floor(NumberValueObject.create(0)).getValue()).toBe(ErrorType.NA);
+        expect(naError.mod(NumberValueObject.create(5)).getValue()).toBe(ErrorType.NA);
+        expect(naError.pow(NumberValueObject.create(2)).getValue()).toBe(ErrorType.NA);
+        expect(naError.atan2(NumberValueObject.create(1)).getValue()).toBe(ErrorType.NA);
+    });
+
+    it('evaluates math operations on ArrayValueObject containing StringValueObject elements', () => {
+        const stringNumbers = ArrayValueObject.create({
+            calculateValueList: [[StringValueObject.create('42.4'), StringValueObject.create('100.6'), StringValueObject.create('abc')]],
+            rowCount: 1,
+            columnCount: 3,
+            unitId: '',
+            sheetId: '',
+            row: 0,
+            column: 0,
+        });
+        const stringDigits = ArrayValueObject.create({
+            calculateValueList: [[StringValueObject.create('0')]],
+            rowCount: 1,
+            columnCount: 1,
+            unitId: '',
+            sheetId: '',
+            row: 0,
+            column: 0,
+        });
+
+        expect(transformToValue(stringNumbers.round(stringDigits).getArrayValue())).toStrictEqual([[42, 101, ErrorType.VALUE]]);
+        expect(transformToValue(stringNumbers.ceil(stringDigits).getArrayValue())).toStrictEqual([[43, 101, ErrorType.VALUE]]);
+        expect(transformToValue(stringNumbers.floor(stringDigits).getArrayValue())).toStrictEqual([[42, 100, ErrorType.VALUE]]);
+
+        const sqrtInputs = ArrayValueObject.create({
+            calculateValueList: [[StringValueObject.create('9'), StringValueObject.create('16')]],
+            rowCount: 1,
+            columnCount: 2,
+            unitId: '',
+            sheetId: '',
+            row: 0,
+            column: 0,
+        });
+        expect(transformToValue(sqrtInputs.sqrt().getArrayValue())).toStrictEqual([[3, 4]]);
+
+        const absInputs = ArrayValueObject.create({
+            calculateValueList: [[StringValueObject.create('-5')]],
+            rowCount: 1,
+            columnCount: 1,
+            unitId: '',
+            sheetId: '',
+            row: 0,
+            column: 0,
+        });
+        expect(transformToValue(absInputs.abs().getArrayValue())).toStrictEqual([[5]]);
+
+        const powInputs = ArrayValueObject.create({
+            calculateValueList: [[StringValueObject.create('2')]],
+            rowCount: 1,
+            columnCount: 1,
+            unitId: '',
+            sheetId: '',
+            row: 0,
+            column: 0,
+        });
+        expect(transformToValue(powInputs.pow(NumberValueObject.create(3)).getArrayValue())).toStrictEqual([[8]]);
+
+        const modInputs = ArrayValueObject.create({
+            calculateValueList: [[StringValueObject.create('42')]],
+            rowCount: 1,
+            columnCount: 1,
+            unitId: '',
+            sheetId: '',
+            row: 0,
+            column: 0,
+        });
+        expect(transformToValue(modInputs.mod(NumberValueObject.create(5)).getArrayValue())).toStrictEqual([[2]]);
+
+        const logInputs = ArrayValueObject.create({
+            calculateValueList: [[StringValueObject.create('100'), StringValueObject.create('1000')]],
+            rowCount: 1,
+            columnCount: 2,
+            unitId: '',
+            sheetId: '',
+            row: 0,
+            column: 0,
+        });
+        expect(transformToValue(logInputs.log10().getArrayValue())).toStrictEqual([[2, 3]]);
+
+        const trigInputs = ArrayValueObject.create({
+            calculateValueList: [[StringValueObject.create('0')]],
+            rowCount: 1,
+            columnCount: 1,
+            unitId: '',
+            sheetId: '',
+            row: 0,
+            column: 0,
+        });
+        expect(transformToValue(trigInputs.exp().getArrayValue())).toStrictEqual([[1]]);
+        expect(transformToValue(trigInputs.sin().getArrayValue())).toStrictEqual([[0]]);
+        expect(transformToValue(trigInputs.cos().getArrayValue())).toStrictEqual([[1]]);
     });
 });

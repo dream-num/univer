@@ -165,6 +165,7 @@ export const AutoClearContentCommand: ICommand = {
         const ranges = display
             ? getVisibleRanges([clearRange], accessor, unitId, subUnitId, (row) => display.getRowFiltered(row))
             : [clearRange];
+        if (ranges.some((range) => target.worksheet.getSpanModel().hasRuntimeSpansInRange(range))) return false;
 
         const clearMutationParams: ISetRangeValuesMutationParams = {
             subUnitId,

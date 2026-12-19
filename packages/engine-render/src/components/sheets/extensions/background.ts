@@ -169,8 +169,8 @@ export class Background extends SheetExtension {
             const renderRanges = diffRanges && diffRanges.length > 0 ? diffRanges : viewRanges;
             const rangeForEachFn = (row: number, col: number, bgConfigParam?: string) => {
                 if (hasMergeData) {
-                    const index = spreadsheetSkeleton.worksheet.getSpanModel().getMergeDataIndex(row, col);
-                    if (index !== -1) {
+                    const index = spreadsheetSkeleton.worksheet.getSpanModel().getMergeIdentity(row, col);
+                    if (index !== undefined) {
                         return;
                     }
                 }

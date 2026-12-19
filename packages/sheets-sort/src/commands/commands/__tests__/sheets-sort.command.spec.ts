@@ -16,7 +16,12 @@
 
 import type { ICellData, Workbook } from '@univerjs/core';
 import { CellValueType, ICommandService, IUniverInstanceService, LocaleType, RegionService } from '@univerjs/core';
-import { ReorderRangeCommand, ReorderRangeMutation, SetSelectionsOperation } from '@univerjs/sheets';
+import {
+    IExclusiveRangeService,
+    ReorderRangeCommand,
+    ReorderRangeMutation,
+    SetSelectionsOperation,
+} from '@univerjs/sheets';
 import { describe, expect, it } from 'vitest';
 import type { IOrderRule } from '../../../services/interface';
 import type { ISortRangeCommandParams } from '../sheets-sort.command';
@@ -227,6 +232,78 @@ it('blocks local sorting while allowing resolved reorder mutations and sorting a
 
         expect(commands.syncExecuteCommand(SortRangeCommand.id, { ...sort, orderRules: [{ colIndex: 0, type: SortType.ASC }] })).toBe(true);
         expect(worksheet.getCellRaw(0, 0)?.v).toBe(1);
+    } finally {
+        univer.dispose();
+    }
+});
+
+it.each([false, true])('protects read-only output for direct commands (fromFacade: %s)', (fromFacade) => {
+    const { get, sheet, univer } = createCommandTestBed();
+    try {
+        const commands = get(ICommandService);
+        commands.registerCommand(SetSelectionsOperation);
+        commands.registerCommand(ReorderRangeCommand);
+        commands.registerCommand(ReorderRangeMutation);
+        const range = { startRow: 0, endRow: 1, startColumn: 0, endColumn: 2 };
+        const exclusiveRanges = get(IExclusiveRangeService);
+        exclusiveRanges.addExclusiveRange('test', 'sheet1', 'third-party', [{
+            groupId: 'report',
+            readOnly: true,
+            range: { startRow: 1, endRow: 1, startColumn: 2, endColumn: 2 },
+        }]);
+        const worksheet = sheet.getActiveSheet()!;
+        const values = () => [0, 1].map((row) => [0, 1, 2].map((col) => worksheet.getCellRaw(row, col)?.v));
+        const before = values();
+        const params = { unitId: 'test', subUnitId: 'sheet1', range, hasTitle: false, orderRules: [{ colIndex: 0, type: SortType.DESC }] };
+        expect(commands.syncExecuteCommand(SortRangeCommand.id, params, { fromFacade })).toBe(false);
+        expect(values()).toEqual(before);
+
+        exclusiveRanges.clearExclusiveRanges('test', 'sheet1', 'third-party');
+        exclusiveRanges.addExclusiveRange('test', 'sheet1', 'SHEET_TABLE', [{ groupId: 'table', range }]);
+        expect(commands.syncExecuteCommand(SortRangeCommand.id, params, { fromFacade })).toBe(true);
+        expect(values()).toEqual([before[1], before[0]]);
+    } finally {
+        univer.dispose();
+    }
+});
+
+it.each([false, true])('allows a protected title while protecting reordered rows (fromFacade: %s)', (fromFacade) => {
+    const { get, sheet, univer } = createCommandTestBed();
+    try {
+        const commands = get(ICommandService);
+        commands.registerCommand(SetSelectionsOperation);
+        commands.registerCommand(ReorderRangeCommand);
+        commands.registerCommand(ReorderRangeMutation);
+        const worksheet = sheet.getActiveSheet()!;
+        worksheet.getCellMatrix().setValue(0, 0, { v: 'Title' });
+        worksheet.getCellMatrix().setValue(1, 0, { v: 3 });
+        worksheet.getCellMatrix().setValue(2, 0, { v: 1 });
+        const registry = get(IExclusiveRangeService);
+        registry.addExclusiveRange('test', 'sheet1', 'third-party', [{
+            groupId: 'title',
+            readOnly: true,
+            range: { startRow: 0, endRow: 0, startColumn: 0, endColumn: 0 },
+        }]);
+        const params = {
+            unitId: 'test',
+            subUnitId: 'sheet1',
+            hasTitle: true,
+            range: { startRow: 0, endRow: 2, startColumn: 0, endColumn: 0 },
+            orderRules: [{ colIndex: 0, type: SortType.ASC }],
+        };
+        const values = () => [0, 1, 2].map((row) => worksheet.getCellRaw(row, 0)?.v);
+        expect(commands.syncExecuteCommand(SortRangeCommand.id, params, { fromFacade })).toBe(true);
+        expect(values()).toEqual(['Title', 1, 3]);
+        registry.addExclusiveRange('test', 'sheet1', 'third-party', [{
+            groupId: 'body',
+            readOnly: true,
+            range: { startRow: 2, endRow: 2, startColumn: 0, endColumn: 0 },
+        }]);
+        expect(commands.syncExecuteCommand(SortRangeCommand.id, {
+            ...params,
+            orderRules: [{ colIndex: 0, type: SortType.DESC }],
+        }, { fromFacade })).toBe(false);
+        expect(values()).toEqual(['Title', 1, 3]);
     } finally {
         univer.dispose();
     }

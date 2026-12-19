@@ -34,6 +34,7 @@ import type {
     ISetQueryFormulaDependencyAllResultMutation,
 } from '@univerjs/engine-formula';
 import {
+    generateRandomId,
     ICommandService,
     IConfigService,
     Inject,
@@ -369,18 +370,20 @@ export class FFormula extends FBase {
         formulas: IFormulaStringMap,
         timeout = 30_000
     ): Promise<IFormulaExecuteResultMap> {
+        const requestId = generateRandomId(16);
         return new Promise((resolve, reject) => {
-            const disposable = this._commandService.onCommandExecuted((command: ICommandInfo) => {
-                if (command.id !== SetFormulaStringBatchCalculationResultMutation.id) {
-                    return;
-                }
-
-                const params = command.params as ISetFormulaStringBatchCalculationResultMutation;
-
+            const dispose = (): void => {
                 clearTimeout(timer);
                 disposable.dispose();
-
-                if (params.result != null) {
+            };
+            const disposable = this._commandService.onCommandExecuted((command: ICommandInfo) => {
+                if (command.id !== SetFormulaStringBatchCalculationResultMutation.id) return;
+                const params = command.params as ISetFormulaStringBatchCalculationResultMutation;
+                if (params.requestId !== requestId) return;
+                dispose();
+                if (params.error != null) {
+                    reject(new Error(params.error));
+                } else if (params.result != null) {
                     resolve(params.result);
                 } else {
                     reject(new Error('Formula batch calculation returned no result'));
@@ -388,16 +391,24 @@ export class FFormula extends FBase {
             });
 
             const timer = setTimeout(() => {
-                disposable.dispose();
+                dispose();
                 reject(new Error('Formula batch calculation timeout'));
             }, timeout);
 
             const region = this._regionService?.getCurrentRegion();
             this._commandService.executeCommand(
                 SetFormulaStringBatchCalculationMutation.id,
-                { formulas, ...(region === undefined ? {} : { region }) },
+                { requestId, formulas, deadline: Date.now() + timeout, ...(region === undefined ? {} : { region }) },
                 { onlyLocal: true }
-            );
+            ).then((accepted) => {
+                if (accepted === false) {
+                    dispose();
+                    reject(new Error('Formula batch calculation rejected'));
+                }
+            }, (error) => {
+                dispose();
+                reject(error);
+            });
         });
     }
 

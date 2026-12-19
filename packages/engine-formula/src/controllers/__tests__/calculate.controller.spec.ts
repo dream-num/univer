@@ -167,6 +167,7 @@ describe('CalculateController', () => {
         injector.get(CalculateController);
 
         commandService.emit(SetFormulaStringBatchCalculationMutation.id, {
+            requestId: 'batch',
             formulas: {
                 unit: {
                     sheet: {
@@ -181,7 +182,7 @@ describe('CalculateController', () => {
         expect(calculateFormulaService.executeFormulas).toHaveBeenCalled();
         expect(commandService.executeCommand).toHaveBeenCalledWith(
             SetFormulaStringBatchCalculationResultMutation.id,
-            { result: { unit: { sheet: {} } } },
+            { requestId: 'batch', result: { unit: { sheet: {} } } },
             { onlyLocal: true }
         );
 

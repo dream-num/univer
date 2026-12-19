@@ -14,7 +14,7 @@
  * limitations under the License.
  */
 
-import type { ICellData, IUnitRange, IWorkbookCalculationSettings, Nullable } from '@univerjs/core';
+import type { ICellData, Injector, IUnitRange, IWorkbookCalculationSettings, Nullable } from '@univerjs/core';
 import type { Observable } from 'rxjs';
 import {
     CellValueType,
@@ -97,7 +97,7 @@ export interface ICalculateFormulaService {
     execute(formulaDatasetConfig: IFormulaDatasetConfig): Promise<void>;
     stopFormulaExecution(): void;
     calculate(formulaString: string, transformSuffix?: boolean, unitId?: string): void;
-    executeFormulas(formulas: IFormulaStringMap, rowData?: IUnitRowData, region?: string): Promise<IFormulaExecuteResultMap>;
+    executeFormulas(formulas: IFormulaStringMap, rowData?: IUnitRowData, region?: string, deadline?: number): Promise<IFormulaExecuteResultMap>;
     getAllDependencyJson(rowData?: IUnitRowData): Promise<IFormulaDependencyTreeJson[]>;
     getCellDependencyJson(unitId: string, sheetId: string, row: number, column: number, rowData?: IUnitRowData): Promise<IFormulaDependencyTreeFullJson | undefined>;
     getRangeDependents(unitRanges: IUnitRange[]): Promise<IFormulaDependencyTreeJson[]>;
@@ -123,6 +123,11 @@ interface ICycleFormula {
 }
 
 const DYNAMIC_DEPENDENCY_RESCHEDULE_LIMIT = 8;
+
+/** Each query needs its own parser, function instances and runtime caches. */
+export class FormulaQueryScope {
+    constructor(readonly create: () => Injector) {}
+}
 
 export class CalculateFormulaService extends Disposable implements ICalculateFormulaService {
     protected readonly _executionInProgressListener$ = new Subject<IExecutionInProgressParams>();
@@ -361,7 +366,8 @@ export class CalculateFormulaService extends Disposable implements ICalculateFor
         @Inject(Interpreter) protected readonly _interpreter: Interpreter,
         @Inject(AstTreeBuilder) protected readonly _astTreeBuilder: AstTreeBuilder,
         @Inject(FormulaResultService) protected readonly _formulaResultService: FormulaResultService,
-        @Optional(IFormulaExternalReferenceDataLoader) private readonly _externalReferenceDataLoader?: IFormulaExternalReferenceDataLoader
+        @Optional(IFormulaExternalReferenceDataLoader) private readonly _externalReferenceDataLoader?: IFormulaExternalReferenceDataLoader,
+        @Optional(FormulaQueryScope) private readonly _queryScope?: FormulaQueryScope
     ) {
         super();
     }
@@ -492,12 +498,31 @@ export class CalculateFormulaService extends Disposable implements ICalculateFor
         return { dirtyRanges, excludedCell };
     }
 
-    async executeFormulas(formulas: IFormulaStringMap, rowData?: IUnitRowData, region?: string) {
+    async executeFormulas(formulas: IFormulaStringMap, rowData?: IUnitRowData, region?: string, deadline?: number) {
         if (this._disposed) {
             return Object.create(null) as IFormulaExecuteResultMap;
         }
+        const scope = this._queryScope?.create();
+        let timer: ReturnType<typeof setTimeout> | undefined;
         try {
-            this._currentConfigService.loadDataLite(rowData, region);
+            const calculator = scope?.get(CalculateFormulaService) ?? this;
+            // Release the child injector even if an asynchronous function never settles.
+            if (!scope || deadline === undefined) return await calculator._evaluateBatch(formulas, rowData, region);
+            const remaining = deadline - Date.now();
+            if (remaining <= 0) throw new Error('Formula batch calculation timeout');
+            const timeout = new Promise<never>((_, reject) => {
+                timer = setTimeout(() => reject(new Error('Formula batch calculation timeout')), remaining);
+            });
+            return await Promise.race([calculator._evaluateBatch(formulas, rowData, region), timeout]);
+        } finally {
+            if (timer !== undefined) clearTimeout(timer);
+            scope?.dispose();
+        }
+    }
+
+    private async _evaluateBatch(formulas: IFormulaStringMap, rowData?: IUnitRowData, region?: string) {
+        try {
+            this._currentConfigService.loadDataLite(rowData, region, true);
 
             const unitData = this._currentConfigService.getUnitData();
 
@@ -548,6 +573,11 @@ export class CalculateFormulaService extends Disposable implements ICalculateFor
                             const item: IFormulaExecuteResultItem[] = [];
 
                             for (const formulaString of formulaStrings) {
+                                const expression = formulaString.trim();
+                                if (!expression || expression === '=') {
+                                    item.push({ formula: formulaString, value: ErrorType.VALUE });
+                                    continue;
+                                }
                                 let resultCell = await this.calculate(formulaString);
                                 if (this._disposed) {
                                     return Object.create(null) as IFormulaExecuteResultMap;

@@ -21,6 +21,7 @@ import type {
     ISetFormulaCalculationStartMutation,
     ISetFormulaDependencyCalculationMutation,
     ISetFormulaStringBatchCalculationMutation,
+    ISetFormulaStringBatchCalculationResultMutation,
     ISetQueryFormulaDependencyAllMutation,
     ISetQueryFormulaDependencyMutation,
 } from '../commands/mutations/set-formula-calculation.mutation';
@@ -233,21 +234,17 @@ export class CalculateController extends Disposable {
     }
 
     private async _calculateFormulaString(param: ISetFormulaStringBatchCalculationMutation) {
-        const { formulas, region } = param;
-        const result = await this._calculateFormulaService.executeFormulas(formulas, undefined, region);
-        if (this._disposed) {
-            return;
+        const { formulas, region, requestId } = param;
+        const response: ISetFormulaStringBatchCalculationResultMutation = { result: {} };
+        if (requestId) response.requestId = requestId;
+        try {
+            response.result = await this._calculateFormulaService.executeFormulas(formulas, undefined, region, param.deadline);
+        } catch (error) {
+            response.error = error instanceof Error ? error.message : String(error);
         }
-
-        this._commandService.executeCommand(
-            SetFormulaStringBatchCalculationResultMutation.id,
-            {
-                result,
-            },
-            {
-                onlyLocal: true,
-            }
-        );
+        if (!this._disposed) {
+            await this._commandService.executeCommand(SetFormulaStringBatchCalculationResultMutation.id, response, { onlyLocal: true });
+        }
     }
 
     // Notification

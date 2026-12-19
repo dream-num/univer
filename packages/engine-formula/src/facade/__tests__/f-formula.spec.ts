@@ -172,22 +172,37 @@ describe('FFormula', () => {
         const { formula, commandService } = createFFormula();
         const pending = formula.executeFormulas({ unit: { sheet: {} } }, 100);
 
+        const { requestId } = commandService.executeCommand.mock.calls[0][1];
         commandService.emit(SetFormulaStringBatchCalculationResultMutation.id, {
+            requestId,
             result: { unit: { sheet: { 0: { 0: [{ value: 1, formula: '=1' }] } } } },
         });
         await expect(pending).resolves.toEqual({ unit: { sheet: { 0: { 0: [{ value: 1, formula: '=1' }] } } } });
 
         expect(commandService.executeCommand).toHaveBeenCalledWith(
             SetFormulaStringBatchCalculationMutation.id,
-            { formulas: { unit: { sheet: {} } } },
+            { requestId, deadline: expect.any(Number), formulas: { unit: { sheet: {} } } },
             { onlyLocal: true }
         );
+    });
+
+    it('matches out-of-order responses and errors to their own requests', async () => {
+        const { formula, commandService } = createFFormula();
+        const first = formula.executeFormulas({});
+        const second = formula.executeFormulas({});
+        const [a, b] = commandService.executeCommand.mock.calls.map((call) => call[1]);
+        const reply = SetFormulaStringBatchCalculationResultMutation.id;
+        commandService.emit(reply, { requestId: b.requestId, result: { b: {} } });
+        commandService.emit(reply, { requestId: a.requestId, error: 'invalid expression' });
+        await expect(first).rejects.toThrow('invalid expression');
+        await expect(second).resolves.toEqual({ b: {} });
     });
 
     it('should reject executeFormulas for empty result or timeout', async () => {
         const { formula, commandService } = createFFormula();
         const emptyResult = formula.executeFormulas({ unit: { sheet: {} } }, 100);
-        commandService.emit(SetFormulaStringBatchCalculationResultMutation.id, { result: null });
+        const { requestId } = commandService.executeCommand.mock.calls[0][1];
+        commandService.emit(SetFormulaStringBatchCalculationResultMutation.id, { requestId, result: null });
         await expect(emptyResult).rejects.toThrow('Formula batch calculation returned no result');
 
         vi.useFakeTimers();

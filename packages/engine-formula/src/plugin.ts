@@ -79,7 +79,7 @@ import { ExternalReferenceModel } from './models/external-reference.model';
 import { FormulaDataModel } from './models/formula-data.model';
 import { HostExternalReferenceModel } from './models/host-external-reference.model';
 import { ActiveDirtyManagerService, IActiveDirtyManagerService } from './services/active-dirty-manager.service';
-import { CalculateFormulaService, ICalculateFormulaService } from './services/calculate-formula.service';
+import { CalculateFormulaService, FormulaQueryScope, ICalculateFormulaService } from './services/calculate-formula.service';
 import { FormulaCurrentConfigService, IFormulaCurrentConfigService } from './services/current-data.service';
 import { DefinedNamesService, IDefinedNamesService } from './services/defined-names.service';
 import { DependencyManagerService, IDependencyManagerService } from './services/dependency-manager.service';
@@ -118,7 +118,7 @@ import {
 import { MainFormulaReferenceDataService } from './services/main-formula-reference-data.service';
 import { IOtherFormulaManagerService, OtherFormulaManagerService } from './services/other-formula-manager.service';
 import { RegisterOtherFormulaService } from './services/register-other-formula.service';
-import { FormulaRuntimeService, IFormulaRuntimeService } from './services/runtime.service';
+import { FormulaRuntimeService, IFormulaRuntimeService, QueryRuntimeService } from './services/runtime.service';
 import { ISheetRowFilteredService, SheetRowFilteredService } from './services/sheet-row-filtered.service';
 import { ISuperTableService, SuperTableService } from './services/super-table.service';
 import { IFormulaUnitReferenceResolver } from './services/unit-reference-resolver.service';
@@ -241,6 +241,23 @@ export class UniverFormulaEnginePlugin extends Plugin {
             .subscribe((workbook) => cacheService.clearUnit(workbook.getUnitId())));
         const shouldPerformComputing = !this._config.notExecuteFormula;
         // worker and main thread
+        const evaluationDependencies: Dependency[] = [
+            // Calculation engine
+            [Interpreter],
+            [AstTreeBuilder],
+            [Lexer],
+            // AstNode factory
+            [AstRootNodeFactory],
+            [FunctionNodeFactory],
+            [LambdaNodeFactory],
+            [LambdaParameterNodeFactory],
+            [OperatorNodeFactory],
+            [PrefixNodeFactory],
+            [ReferenceNodeFactory],
+            [SuffixNodeFactory],
+            [UnionNodeFactory],
+            [ValueNodeFactory],
+        ];
         const dependencies: Dependency[] = [
             // Services
             [IFunctionService, { useClass: FunctionService }],
@@ -279,21 +296,22 @@ export class UniverFormulaEnginePlugin extends Plugin {
                 [SetOtherFormulaController],
                 [SetDependencyController],
                 [SetFeatureCalculationController],
-                // Calculation engine
-                [Interpreter],
-                [AstTreeBuilder],
-                [Lexer],
-                // AstNode factory
-                [AstRootNodeFactory],
-                [FunctionNodeFactory],
-                [LambdaNodeFactory],
-                [LambdaParameterNodeFactory],
-                [OperatorNodeFactory],
-                [PrefixNodeFactory],
-                [ReferenceNodeFactory],
-                [SuffixNodeFactory],
-                [UnionNodeFactory],
-                [ValueNodeFactory]
+                ...evaluationDependencies,
+                [FormulaQueryScope, { useFactory: () => new FormulaQueryScope(() => {
+                    const scope = this._injector.createChild([
+                        ...evaluationDependencies,
+                        [FormulaCacheService],
+                        [IFormulaCurrentConfigService, { useClass: FormulaCurrentConfigService }],
+                        [IFormulaRuntimeService, { useClass: QueryRuntimeService }],
+                        [IFormulaUnitReferenceResolver, { useClass: ExternalFormulaUnitReferenceResolver }],
+                        [CalculateFormulaService],
+                    ]);
+                    const functions = this._injector.get(IFunctionService);
+                    if (functions instanceof FunctionService) {
+                        scope.add([IFunctionService, { useFactory: () => functions.createQueryScope(scope) }]);
+                    }
+                    return scope;
+                }) }]
             );
         }
 

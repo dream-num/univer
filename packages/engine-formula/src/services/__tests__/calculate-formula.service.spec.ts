@@ -942,6 +942,71 @@ describe('CalculateFormulaService', () => {
 });
 
 describe('executeFormulas range comparisons', () => {
+    it('times out a suspended async query and allows a subsequent independent calculation', async () => {
+        const { univer, unitId, sheetId, get } = createIndexedFormulaTestBed(getWorkbookData());
+        let release!: (value: number) => void;
+        vi.useFakeTimers();
+        try {
+            const service = get(ICalculateFormulaService);
+            const executor = univer.__getInjector().createInstance(AsyncCustomFunction, 'WAITFORVALUE');
+            const delayed = new Promise<number>((resolve) => {
+                release = resolve;
+            });
+            executor.calculateCustom = vi.fn(() => delayed);
+            get(IFunctionService).registerExecutors(executor);
+            const queries = { [unitId]: { [sheetId]: { 4: { 0: ['=WAITFORVALUE(1)'] } } } };
+            const pending = service.executeFormulas(queries, undefined, undefined, Date.now() + 100);
+            const timedOut = expect(pending).rejects.toThrow(/timeout/);
+            await vi.advanceTimersByTimeAsync(101);
+            await timedOut;
+            expect(executor.calculateCustom).toHaveBeenCalledOnce();
+            release(8);
+            const next = await service.executeFormulas({ [unitId]: { [sheetId]: { 4: { 0: ['=2+3'] } } } });
+            expect(next[unitId]![sheetId][4][0][0].value).toBe(5);
+        } finally {
+            release?.(8);
+            vi.useRealTimers();
+            univer.dispose();
+        }
+    });
+
+    it('keeps the active row of a suspended batch independent from the next one', async () => {
+        const { univer, unitId, sheetId, get } = createIndexedFormulaTestBed();
+        let release!: (value: number) => void;
+        const delayed = new Promise<number>((resolve) => {
+            release = resolve;
+        });
+        try {
+            const service = get(ICalculateFormulaService);
+            const executor = univer.__getInjector().createInstance(AsyncCustomFunction, 'WAITFORVALUE');
+            executor.calculateCustom = () => delayed;
+            get(IFunctionService).registerExecutors(executor);
+            const first = service.executeFormulas({ [unitId]: { [sheetId]: { 4: { 0: ['=WAITFORVALUE(1)', '=ROW()'] } } } });
+            const second = await service.executeFormulas({ [unitId]: { [sheetId]: { 2: { 0: ['=ROW()'] } } } });
+            expect(second[unitId]![sheetId][2][0][0].value).toBe(3);
+            release(8);
+            expect((await first)[unitId]![sheetId][4][0].map((item) => item.value)).toEqual([8, 5]);
+        } finally {
+            release(8);
+            univer.dispose();
+        }
+    });
+
+    it('keeps the expression and position of blank errors in a mixed batch', async () => {
+        const { univer, unitId, sheetId, get } = createIndexedFormulaTestBed(getWorkbookData());
+        try {
+            const expressions = ['', '=', '  ', '=  ', '=""', '=1+2'];
+            const queries = { [unitId]: { [sheetId]: { 4: { 0: [], 1: expressions } } } };
+            const result = await get(ICalculateFormulaService).executeFormulas(queries);
+            const row = result[unitId]![sheetId][4];
+            expect(row[0]).toEqual([]);
+            expect(row[1].map((item) => item.formula)).toEqual(expressions);
+            expect(row[1].map((item) => item.value)).toEqual([...new Array(4).fill(ErrorType.VALUE), '', 3]);
+        } finally {
+            univer.dispose();
+        }
+    });
+
     it('preserves Excel values and spill shapes through nested formulas and custom functions in the same batch', async () => {
         const data = getWorkbookData();
         data.sheets.sheet1!.cellData = {
@@ -1004,6 +1069,35 @@ describe('executeFormulas range comparisons', () => {
 });
 
 describe('executeFormulas conditional aggregate criteria', () => {
+    it('rechecks shared subtotal definitions when the same group id is reused', async () => {
+        const data = getWorkbookData();
+        const shared = { si: 'group', ref: 'B1:B2' };
+        const subtotal = { ...shared, f: '=SUBTOTAL(9,A1:A1)', v: 2 };
+        data.sheets.sheet1!.cellData = {
+            0: { 0: { v: 2 }, 1: subtotal },
+            1: { 0: { v: 3 }, 1: { si: shared.si, v: 3 } },
+            2: { 1: { v: 1 } },
+        };
+        const { univer, unitId, sheetId, sheetData, get } = createIndexedFormulaTestBed(data);
+        try {
+            const queries = ['=SUBTOTAL(9,B1:B3)', '=AGGREGATE(9,0,B1:B3)', '=AGGREGATE(14,0,B1:B3,1)'];
+            const read = async () => {
+                const result = await get(ICalculateFormulaService).executeFormulas({ [unitId]: { [sheetId]: { 0: { 2: queries } } } });
+                return result[unitId]![sheetId]![0][2].map((item) => item.value);
+            };
+            const cells = sheetData[sheetId].cellData;
+            expect(await read()).toEqual([1, 1, 1]);
+            cells.setValue(0, 1, { ...shared, f: '=A1*2', v: 4 });
+            cells.setValue(1, 1, { si: shared.si, v: 6 });
+            expect(await read()).toEqual([11, 11, 6]);
+            cells.setValue(0, 1, subtotal);
+            cells.setValue(1, 1, { si: shared.si, v: 3 });
+            expect(await read()).toEqual([1, 1, 1]);
+        } finally {
+            univer.dispose();
+        }
+    });
+
     it('uses updated shared numbers for range comparisons and SUMIFS in the same calculation', async () => {
         class EditFirstCell extends BaseFunction {
             override calculate(array: ArrayValueObject) {

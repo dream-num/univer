@@ -38,15 +38,15 @@ export interface ISetFormulaCalculationStartMutation extends IFormulaDirtyData {
 
 export interface ISetFormulaStringBatchCalculationMutation {
     formulas: IFormulaStringMap;
+    requestId?: string;
+    deadline?: number;
     region?: string;
 }
 
 export interface ISetFormulaStringBatchCalculationResultMutation {
+    requestId?: string;
     result: IFormulaExecuteResultMap;
-}
-
-export interface ISetFormulaStringBatchCalculationResultMutation {
-    result: IFormulaExecuteResultMap;
+    error?: string;
 }
 
 export interface ISetFormulaDependencyCalculationMutation {

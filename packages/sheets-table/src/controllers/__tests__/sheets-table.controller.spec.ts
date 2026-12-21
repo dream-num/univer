@@ -14,11 +14,11 @@
  * limitations under the License.
  */
 
-import type { ITableAddedEvent, ITableDeletedEvent, ITableRangeChangedEvent } from '../../types/type';
 import { Injector, IResourceManagerService, IUniverInstanceService } from '@univerjs/core';
 import { SheetInterceptorService } from '@univerjs/sheets';
 import { Subject } from 'rxjs';
 import { describe, expect, it, vi } from 'vitest';
+import type { ITableAddedEvent, ITableDeletedEvent, ITableRangeChangedEvent } from '../../types/type';
 import { TableManager } from '../../models/table-manager';
 import { SheetsTableController } from '../sheets-table.controller';
 
@@ -100,6 +100,7 @@ describe('SheetsTableController', () => {
         const tableRange = { startRow: 2, endRow: 6, startColumn: 1, endColumn: 4 };
         const table = {
             getRange: () => tableRange,
+            isShowHeader: () => true,
             getColumnNameByIndex: (index: number) => ['Name', 'Qty', 'Price', 'Note'][index],
         };
 

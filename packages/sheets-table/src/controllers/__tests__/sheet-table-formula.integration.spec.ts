@@ -38,6 +38,8 @@ import {
 import { AstRootNodeFactory, AstTreeBuilder, CalculateFormulaService, FormulaCurrentConfigService, FormulaDataModel, FormulaDependencyGenerator, FormulaResultService, FormulaRuntimeService, FormulaUnitReferenceResolver, functionMath, FunctionNodeFactory, generateExecuteAstNodeData, getObjectValue, ICalculateFormulaService, IFormulaCurrentConfigService, IFormulaDependencyGenerator, IFormulaExternalReferenceDataLoader, IFormulaRuntimeService, IFormulaUnitReferenceResolver, IFunctionService, Interpreter, IOtherFormulaManagerService, LambdaNodeFactory, LambdaParameterNodeFactory, Lexer, LexerNode, LexerTreeBuilder, NoopFormulaExternalReferenceDataLoader, OperatorNodeFactory, OtherFormulaManagerService, PrefixNodeFactory, ReferenceNodeFactory, RemoveSuperTableMutation, SetArrayFormulaDataMutation, SetFormulaDataMutation, SetSuperTableMutation, SuffixNodeFactory, UnionNodeFactory, UniverFormulaEnginePlugin, ValueNodeFactory } from '@univerjs/engine-formula';
 import { Engine, IRenderManagerService, RenderManagerService } from '@univerjs/engine-render';
 import {
+    ExclusiveRangeService,
+    IExclusiveRangeService,
     InsertColMutation,
     InsertRowMutation,
     MoveRangeCommand,
@@ -66,6 +68,7 @@ import enUS from '@univerjs/sheets/locale/en-US';
 import zhCN from '@univerjs/sheets/locale/zh-CN';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { DeleteSheetTableCommand } from '../../commands/commands/delete-sheet-table.command';
+import { ExpandSheetTableCommand } from '../../commands/commands/expand-sheet-table.command';
 import { SetSheetTableCommand } from '../../commands/commands/set-sheet-table.command';
 import {
     SheetTableInsertColumnAtCommand,
@@ -77,8 +80,10 @@ import { DeleteSheetTableMutation } from '../../commands/mutations/delete-sheet-
 import { MoveSheetTableMutation } from '../../commands/mutations/move-sheet-table.mutation';
 import { SetSheetTableMutation } from '../../commands/mutations/set-sheet-table.mutation';
 import { getCalculatedColumnFillMutation } from '../../commands/utils/calculated-column';
+import tableEnUS from '../../locale/en-US';
 import { TableManager } from '../../models/table-manager';
 import { SheetTableService } from '../../services/table.service';
+import { SheetTableExpandController } from '../sheet-table-expand.controller';
 import { SheetTableFormulaController } from '../sheet-table-formula.controller';
 import { SheetTableMoveController } from '../sheet-table-move.controller';
 import { SheetTableRefRangeController } from '../sheet-table-ref-range.controller';
@@ -397,6 +402,55 @@ describe('Sheet table formula integration', () => {
     afterEach(() => {
         vi.restoreAllMocks();
         testBed?.univer.dispose();
+    });
+
+    it.each([
+        { row: 0, input: 'Amount', heading: 'Amount2' },
+        { row: 1, input: 91, heading: 'Column1' },
+    ])('resolves direct and structured references to the expanded header $heading', async ({ row, input, heading }) => {
+        const { injector } = testBed;
+        const locale = injector.get(LocaleService);
+        locale.load({ [LocaleType.EN_US]: tableEnUS });
+        locale.setLocale(LocaleType.EN_US);
+        locale.setDirection('ltr');
+        injector.add([IExclusiveRangeService, { useClass: ExclusiveRangeService }]);
+        injector.add([SheetTableExpandController]);
+        injector.get(SheetTableExpandController);
+        commandService.registerCommand(ExpandSheetTableCommand);
+        const workbook = injector.get(IUniverInstanceService).getUnit<Workbook>('test')!;
+        const worksheet = workbook.getActiveSheet();
+        const target = { unitId: 'test', subUnitId: 'sheet1' };
+        const table = injector.get(TableManager).getTableById('test', 'orders-table')!;
+        const sum = () => calculate('=SUM(Orders[amount])', 5, 4);
+        expect(sum()).toBe(60);
+        expect(commandService.syncExecuteCommand(SetRangeValuesCommand.id, {
+            ...target,
+            range: { startRow: row, endRow: row, startColumn: 3, endColumn: 3 },
+            value: { v: input },
+            redoUndoId: 'edit',
+        })).toBe(true);
+        await injector.get(SheetInterceptorService).onValidateCell(workbook, worksheet, row, 3, 'edit');
+        if (row === 0) {
+            expect(commandService.syncExecuteCommand(SetRangeValuesMutation.id, {
+                ...target,
+                cellValue: { 1: { 3: { v: 91 } } },
+            })).toBe(true);
+        }
+        const checkReferences = () => {
+            expect(table.getColumnNameByIndex(3)).toBe(heading);
+            expect(calculate('=D1', 5, 6)).toEqual([[heading]]);
+            expect(calculate(`=Orders[[#Headers],[${heading}]]`, 5, 7)).toEqual([[heading]]);
+            expect(sum()).toBe(60);
+            expect(calculate(`=SUM(Orders[${heading}])`, 5, 5)).toBe(91);
+        };
+        checkReferences();
+        expect(commandService.syncExecuteCommand(UndoCommand.id)).toBe(true);
+        expect(table.getColumnsCount()).toBe(3);
+        expect(worksheet.getCellRaw(0, 3)?.v).toBe(row === 0 ? input : undefined);
+        expect(worksheet.getCellRaw(1, 3)?.v).toBe(91);
+        expect(sum()).toBe(60);
+        expect(commandService.syncExecuteCommand(RedoCommand.id)).toBe(true);
+        checkReferences();
     });
 
     it.each(['sheet1', 'sheet2'])('preserves structured references and calculated column anchors when moving to %s', async (sheetId) => {

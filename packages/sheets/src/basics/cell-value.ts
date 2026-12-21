@@ -109,6 +109,10 @@ export function setNull(value: Nullable<ICellData>) {
         value.si = null;
     }
 
+    if (value.ref === undefined) {
+        value.ref = null;
+    }
+
     if (value.p === undefined) {
         value.p = null;
     }

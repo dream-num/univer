@@ -30,6 +30,7 @@ import {
 import { SheetsSelectionsService } from '../../services/selections/selection.service';
 import { SheetInterceptorService } from '../../services/sheet-interceptor/sheet-interceptor.service';
 import { SetRangeValuesMutation, SetRangeValuesUndoMutationFactory } from '../mutations/set-range-values.mutation';
+import { appendClearedArrayFormulaSpillCache } from './utils/array-formula-spill-utils';
 import { followSelectionOperation } from './utils/selection-utils';
 import { getSheetCommandTarget } from './utils/target-util';
 
@@ -105,11 +106,19 @@ export const SetRangeValuesCommand: ICommand = {
         };
         // User formula replacement starts fresh; internal reference mutations retain their type.
         new ObjectMatrix(setRangeValuesMutationRedoParams.cellValue).forValue((row, col, cell) => {
-            if (cell?.f !== undefined && cell.f !== worksheet.getCell(row, col)?.f) {
+            if (cell?.f !== undefined && cell.f !== worksheet.getCellRaw(row, col)?.f) {
                 cell.ft ??= null;
                 cell.fd ??= null;
+                cell.ref ??= null;
             }
         });
+        appendClearedArrayFormulaSpillCache(
+            accessor,
+            unitId,
+            subUnitId,
+            worksheet,
+            setRangeValuesMutationRedoParams.cellValue
+        );
         const setRangeValuesMutationUndoParams = SetRangeValuesUndoMutationFactory(accessor, setRangeValuesMutationRedoParams);
         const cellHeights = mapObjectMatrix(setRangeValuesMutationRedoParams.cellValue, (row, col) => worksheet.getCellHeight(row, col) || undefined);
 

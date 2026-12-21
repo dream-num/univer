@@ -18,16 +18,18 @@ import type { UnitModel } from '../../common/unit';
 import type { DocumentDataModel } from '../../docs';
 import type { Workbook } from '../../sheets/workbook';
 import type { IResourceHook, IResources } from '../resource-manager/type';
-import type { IResourceLoaderService } from './type';
+import type { IResourceLoaderService, SaveSnapshotHook } from './type';
 import { isInternalEditorID } from '../../common/const';
 import { Inject } from '../../common/di';
 import { UniverInstanceType } from '../../common/unit';
 import { Tools } from '../../shared';
-import { Disposable } from '../../shared/lifecycle';
+import { Disposable, toDisposable } from '../../shared/lifecycle';
 import { IUniverInstanceService } from '../instance/instance.service';
 import { IResourceManagerService } from '../resource-manager/type';
 
 export class ResourceLoaderService extends Disposable implements IResourceLoaderService {
+    private readonly _saveSnapshotHooks = new Map<UniverInstanceType, Set<SaveSnapshotHook<unknown>>>();
+
     constructor(
         @Inject(IResourceManagerService) private readonly _resourceManagerService: IResourceManagerService,
         @Inject(IUniverInstanceService) private readonly _univerInstanceService: IUniverInstanceService
@@ -161,6 +163,27 @@ export class ResourceLoaderService extends Disposable implements IResourceLoader
         );
     }
 
+    override dispose(): void {
+        super.dispose();
+        this._saveSnapshotHooks.clear();
+    }
+
+    registerSaveSnapshotHook<T = object>(type: UniverInstanceType, hook: SaveSnapshotHook<T>) {
+        let hooks = this._saveSnapshotHooks.get(type);
+        if (!hooks) {
+            hooks = new Set();
+            this._saveSnapshotHooks.set(type, hooks);
+        }
+        const typedHook = hook as SaveSnapshotHook<unknown>;
+        hooks.add(typedHook);
+        return toDisposable(() => {
+            hooks?.delete(typedHook);
+            if (hooks && hooks.size === 0) {
+                this._saveSnapshotHooks.delete(type);
+            }
+        });
+    }
+
     saveUnit<T = object>(unitId: string) {
         const unit = this._univerInstanceService.getUnit(unitId);
         if (!unit) {
@@ -169,6 +192,12 @@ export class ResourceLoaderService extends Disposable implements IResourceLoader
         const resources = this._resourceManagerService.getResources(unitId, unit.type);
         const snapshot = Tools.deepClone(unit.getSnapshot()) as { resources: typeof resources } & T;
         snapshot.resources = resources;
+        const hooks = this._saveSnapshotHooks.get(unit.type);
+        if (hooks && hooks.size > 0) {
+            hooks.forEach((hook) => {
+                hook(unitId, snapshot);
+            });
+        }
         return snapshot;
     }
 }

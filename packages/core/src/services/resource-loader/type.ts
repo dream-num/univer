@@ -14,10 +14,15 @@
  * limitations under the License.
  */
 
+import type { IDisposable } from '../../common/di';
+import type { UniverInstanceType } from '../../common/unit';
 import type { IResources } from '../resource-manager/type';
 import { createIdentifier } from '../../common/di';
+
+export type SaveSnapshotHook<T = object> = (unitId: string, snapshot: T) => void;
 
 export const IResourceLoaderService = createIdentifier<IResourceLoaderService>('resource-loader-service');
 export interface IResourceLoaderService {
     saveUnit<T = object>(unitId: string): T & { resources: IResources } | null;
+    registerSaveSnapshotHook<T = object>(type: UniverInstanceType, hook: SaveSnapshotHook<T>): IDisposable;
 }

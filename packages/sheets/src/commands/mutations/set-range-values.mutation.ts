@@ -239,6 +239,9 @@ function mergeCellData(newValue: ICellData, oldValue: ICellData, styles: Styles,
     if ((newValue.f === null || newValue.f === '') && !isFormulaId(newValue.si)) {
         delete oldValue.ft;
         delete oldValue.fd;
+        if (newValue.ref === undefined) {
+            delete oldValue.ref;
+        }
     }
 
     const numberFormatChanged = canPreserveValue &&

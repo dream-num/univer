@@ -354,10 +354,10 @@ export function getDocsPageRelativeDrawingLeft(config: {
         : hostPage.pageWidth;
 
     if (positionH.align === AlignTypeH.RIGHT) {
-        return left + availableWidth - width;
+        return Number.isFinite(availableWidth) ? left + availableWidth - width : left;
     }
     if (positionH.align === AlignTypeH.CENTER) {
-        return left + availableWidth / 2 - width / 2;
+        return Number.isFinite(availableWidth) ? left + availableWidth / 2 - width / 2 : left;
     }
     if (positionH.align != null) {
         return left;
@@ -366,7 +366,7 @@ export function getDocsPageRelativeDrawingLeft(config: {
         return left + positionH.posOffset;
     }
 
-    return left + (positionH.percent ? positionH.percent * availableWidth : 0);
+    return left + (positionH.percent != null && Number.isFinite(availableWidth) ? positionH.percent * availableWidth : 0);
 }
 
 export function getDocsPageRelativeDrawingTop(config: {
@@ -398,7 +398,7 @@ export function getDocsPageRelativeDrawingTop(config: {
         return positionV.posOffset;
     }
 
-    return positionV.percent ? positionV.percent * hostPage.pageHeight : 0;
+    return positionV.percent != null ? positionV.percent * hostPage.pageHeight : 0;
 }
 
 export function getDocsPageRelativeDrawingAnchorPage(config: {
@@ -1272,6 +1272,8 @@ export class DocDrawingTransformUpdateController extends Disposable implements I
     ): void {
         const { aLeft, aTop, angle: skeletonAngle, drawingId, drawingOrigin, height: skeletonHeight, width: skeletonWidth } = drawing;
         const currentDrawing = this._context.unit?.getSnapshot?.().drawings?.[drawingId];
+        const isLiveOverlay = drawingOrigin.layoutType === PositionedObjectLayoutType.WRAP_NONE &&
+            currentDrawing?.layoutType === PositionedObjectLayoutType.WRAP_NONE;
         const runtimeDrawing = getDocsOverlayRuntimeDrawing(
             drawingOrigin,
             currentDrawing,
@@ -1305,20 +1307,23 @@ export class DocDrawingTransformUpdateController extends Disposable implements I
             hostPage: context.hostPage,
             drawingLayoutType: runtimeDrawing.layoutType,
         });
-        const pageRelativeLeft = anchorPage == null
-            ? undefined
-            : getDocsPageRelativeDrawingLeft({
+        // Body drawings that participate in layout use the published skeleton geometry directly.
+        // Only header/footer host-page stories and live WRAP_NONE overlays project from the model.
+        const usePageRelativeProjection = anchorPage != null && (context.hostPage != null || isLiveOverlay);
+        const pageRelativeLeft = usePageRelativeProjection
+            ? getDocsPageRelativeDrawingLeft({
                 hostPage: anchorPage,
                 positionH: runtimeDrawing.docTransform.positionH,
                 width,
-            });
-        const pageRelativeTop = anchorPage == null
-            ? undefined
-            : getDocsPageRelativeDrawingTop({
+            })
+            : undefined;
+        const pageRelativeTop = usePageRelativeProjection
+            ? getDocsPageRelativeDrawingTop({
                 hostPage: anchorPage,
                 positionV: runtimeDrawing.docTransform.positionV,
                 height,
-            });
+            })
+            : undefined;
         const measuredPositionV = drawingOrigin.docTransform.positionV;
         const currentPositionV = runtimeDrawing.docTransform.positionV;
         let drawingTop = aTop;

@@ -911,6 +911,7 @@ describe('docs drawing commands integration', () => {
 
     it('converts aligned drawing positions to offsets before an arrow-key move', async () => {
         const data = createDrawingDocData();
+        data.drawings!['shape-1'].docTransform.size = { width: 100, height: 40 };
         data.drawings!['shape-1'].docTransform.positionH = {
             relativeFrom: ObjectRelativeFromH.PAGE,
             align: AlignTypeH.CENTER,
@@ -931,10 +932,12 @@ describe('docs drawing commands integration', () => {
                     pageHeight: 840,
                     pageWidth: 594,
                     skeDrawings: new Map([['shape-1', {
-                        aLeft: 247,
-                        aTop: 10,
+                        aLeft: 157,
+                        aTop: -52,
+                        width: 100,
+                        height: 40,
                         blockAnchorTop: 0,
-                        columnLeft: 90,
+                        columnLeft: 0,
                         lineTop: 0,
                     }]]),
                     skeTables: new Map(),
@@ -954,6 +957,89 @@ describe('docs drawing commands integration', () => {
         expect(doc.getSnapshot().drawings?.['shape-1'].docTransform.positionH).toEqual({
             relativeFrom: ObjectRelativeFromH.PAGE,
             posOffset: 249,
+        });
+
+        testBed.univer.dispose();
+    });
+
+    it('accumulates consecutive arrow-key moves from committed model offsets without stale-skeleton drift', async () => {
+        const data = createDrawingDocData();
+        data.drawings!['shape-1'].layoutType = PositionedObjectLayoutType.WRAP_NONE;
+        data.drawings!['shape-1'].docTransform = {
+            size: { width: 120, height: 60 },
+            angle: 0,
+            positionH: { relativeFrom: ObjectRelativeFromH.PAGE, posOffset: 150 },
+            positionV: { relativeFrom: ObjectRelativeFromV.PAGE, posOffset: 264 },
+        };
+        const testBed = setupDrawingTestBed(data);
+        // Simulate a stale skeleton (as in WRAP_NONE dual-PAGE fast path or pending Worker relayout)
+        // whose content-normalized aLeft=100 (150 - marginLeft 50) does not update between keypresses.
+        vi.spyOn(testBed.get(DocSkeletonManagerService), 'getSkeleton').mockReturnValue({
+            getSkeletonData: () => ({
+                pages: [{
+                    footerId: '',
+                    headerId: '',
+                    marginBottom: 64,
+                    marginLeft: 50,
+                    marginTop: 64,
+                    pageHeight: 960,
+                    pageWidth: 720,
+                    skeDrawings: new Map([['shape-1', {
+                        aLeft: 100,
+                        aTop: 200,
+                        width: 120,
+                        height: 60,
+                        blockAnchorTop: 0,
+                        columnLeft: 0,
+                        lineTop: 0,
+                    }]]),
+                    skeTables: new Map(),
+                }],
+                skeFooters: new Map(),
+                skeHeaders: new Map(),
+            }),
+        } as never);
+        testBed.docDrawingService.focusDrawing([{ unitId: 'test-doc', subUnitId: 'test-doc', drawingId: 'shape-1' }]);
+
+        const doc = testBed.get(IUniverInstanceService)
+            .getUnit<DocumentDataModel>('test-doc', UniverInstanceType.UNIVER_DOC)!;
+
+        expect(await testBed.commandService.executeCommand(MoveDocDrawingsCommand.id, { direction: Direction.RIGHT })).toBe(true);
+        expect(doc.getSnapshot().drawings?.['shape-1'].docTransform.positionH).toEqual({ relativeFrom: ObjectRelativeFromH.PAGE, posOffset: 152 });
+        expect(doc.getSnapshot().drawings?.['shape-1'].docTransform.positionV).toEqual({ relativeFrom: ObjectRelativeFromV.PAGE, posOffset: 264 });
+
+        expect(await testBed.commandService.executeCommand(MoveDocDrawingsCommand.id, { direction: Direction.RIGHT })).toBe(true);
+        expect(doc.getSnapshot().drawings?.['shape-1'].docTransform.positionH).toEqual({ relativeFrom: ObjectRelativeFromH.PAGE, posOffset: 154 });
+
+        expect(await testBed.commandService.executeCommand(MoveDocDrawingsCommand.id, { direction: Direction.DOWN })).toBe(true);
+        expect(doc.getSnapshot().drawings?.['shape-1'].docTransform.positionV).toEqual({ relativeFrom: ObjectRelativeFromV.PAGE, posOffset: 266 });
+
+        expect(await testBed.commandService.executeCommand(MoveDocDrawingsCommand.id, { direction: Direction.DOWN })).toBe(true);
+        expect(doc.getSnapshot().drawings?.['shape-1'].docTransform.positionV).toEqual({ relativeFrom: ObjectRelativeFromV.PAGE, posOffset: 268 });
+        expect(doc.getSnapshot().drawings?.['shape-1'].docTransform.positionH).toEqual({ relativeFrom: ObjectRelativeFromH.PAGE, posOffset: 154 });
+
+        testBed.univer.dispose();
+    });
+
+    it('rejects arrow-key moves when an omitted offset has no materialized skeleton reference', async () => {
+        const data = createDrawingDocData();
+        data.drawings!['shape-1'].docTransform.positionH = {
+            relativeFrom: ObjectRelativeFromH.MARGIN,
+        };
+        const testBed = setupDrawingTestBed(data);
+        vi.spyOn(testBed.get(DocSkeletonManagerService), 'getSkeleton').mockReturnValue({
+            getSkeletonData: () => null,
+        } as never);
+        testBed.docDrawingService.focusDrawing([{ unitId: 'test-doc', subUnitId: 'test-doc', drawingId: 'shape-1' }]);
+
+        expect(await testBed.commandService.executeCommand(MoveDocDrawingsCommand.id, {
+            direction: Direction.RIGHT,
+        })).toBe(false);
+
+        const doc = testBed.get(IUniverInstanceService)
+            .getUnit<DocumentDataModel>('test-doc', UniverInstanceType.UNIVER_DOC)!;
+        expect(doc.getSnapshot().drawings?.['shape-1'].docTransform.positionH).toEqual({
+            relativeFrom: ObjectRelativeFromH.MARGIN,
         });
 
         testBed.univer.dispose();
@@ -1128,7 +1214,7 @@ describe('docs drawing commands integration', () => {
         expect(drawing?.layoutType).toBe(PositionedObjectLayoutType.WRAP_SQUARE);
         expect(drawing?.docTransform.positionH).toEqual({
             relativeFrom: ObjectRelativeFromH.PAGE,
-            posOffset: 12,
+            posOffset: 17,
         });
         expect(drawing?.docTransform.positionV).toEqual({
             relativeFrom: ObjectRelativeFromV.PARAGRAPH,
@@ -1205,7 +1291,7 @@ describe('docs drawing commands integration', () => {
         expect(drawing?.behindDoc).toBe(BooleanNumber.TRUE);
         expect(drawing?.docTransform.positionH).toEqual({
             relativeFrom: ObjectRelativeFromH.MARGIN,
-            posOffset: 50,
+            posOffset: 140,
         });
         expect(drawing?.docTransform.positionV).toEqual({
             relativeFrom: ObjectRelativeFromV.PAGE,

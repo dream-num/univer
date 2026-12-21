@@ -22,6 +22,7 @@ import {
     BooleanNumber,
     CustomDecorationType,
     CustomRangeType,
+    DataStreamTreeTokenType,
     DOCS_NORMAL_EDITOR_UNIT_ID_KEY,
     DocumentDataModel,
     DocumentFlavor,
@@ -34,6 +35,7 @@ import {
     ObjectRelativeFromH,
     ObjectRelativeFromV,
     PositionedObjectLayoutType,
+    TableSizeType,
     TextXActionType,
     ThemeService,
 } from '@univerjs/core';
@@ -803,6 +805,169 @@ describe('doc render controller', () => {
 
         expect(skeletonManager.getSkeleton().startIncrementalLayout).not.toHaveBeenCalled();
         expect(skeletonManager.recalculate).not.toHaveBeenCalled();
+    });
+
+    it('recalculates cell skeleton geometry when a dual-PAGE WRAP_NONE drawing inside a table cell moves while skipping root-page overlays', () => {
+        const injector = new Injector([[LocaleService]]);
+        const T = DataStreamTreeTokenType;
+        const tableStream = `${T.TABLE_START}${T.TABLE_ROW_START}${T.TABLE_CELL_START}\b\r\n${T.TABLE_CELL_END}${T.TABLE_ROW_END}${T.TABLE_END}`;
+        const tableDataStream = `${tableStream}\r\b\r\n`;
+        const rootBlockIndex = tableStream.length + 1;
+        const initialSnapshot: IDocumentData = {
+            id: 'doc-unit',
+            body: {
+                dataStream: tableDataStream,
+                customBlocks: [
+                    { startIndex: 3, blockId: 'cell-overlay' },
+                    { startIndex: rootBlockIndex, blockId: 'root-overlay' },
+                ],
+                paragraphs: [
+                    { startIndex: 4, paragraphId: 'cell-para' },
+                    { startIndex: rootBlockIndex + 1, paragraphId: 'root-para' },
+                ],
+                sectionBreaks: [
+                    { startIndex: 5, sectionId: 'cell-sec' },
+                    { startIndex: rootBlockIndex + 2, sectionId: 'root-sec' },
+                ],
+                tables: [{ tableId: 'table-1', startIndex: 0, endIndex: tableStream.length }],
+            },
+            tableSource: {
+                'table-1': {
+                    tableId: 'table-1',
+                    size: { type: TableSizeType.SPECIFIED, width: { v: 240 } },
+                    tableRows: [{
+                        tableCells: [{
+                            margin: {
+                                start: { v: 8 },
+                                end: { v: 8 },
+                                top: { v: 4 },
+                                bottom: { v: 4 },
+                            },
+                            rowSpan: 1,
+                            columnSpan: 1,
+                            vAlign: 0,
+                        }],
+                        trHeight: { val: { v: 60 }, hRule: 1 },
+                        cantSplit: 0,
+                        isFirstRow: 1,
+                        repeatHeaderRow: 0,
+                    }],
+                    tableColumns: [{ size: { type: TableSizeType.SPECIFIED, width: { v: 240 } } }],
+                    align: 0,
+                    indent: { v: 0 },
+                    textWrap: 0,
+                    position: {
+                        positionH: { relativeFrom: ObjectRelativeFromH.COLUMN, posOffset: 0 },
+                        positionV: { relativeFrom: ObjectRelativeFromV.PARAGRAPH, posOffset: 0 },
+                    },
+                    dist: { distB: 0, distL: 0, distR: 0, distT: 0 },
+                    cellMargin: {
+                        start: { v: 8 },
+                        end: { v: 8 },
+                        top: { v: 4 },
+                        bottom: { v: 4 },
+                    },
+                },
+            },
+            drawings: {
+                'cell-overlay': {
+                    unitId: 'doc-unit',
+                    subUnitId: 'doc-unit',
+                    drawingId: 'cell-overlay',
+                    drawingType: 0,
+                    layoutType: PositionedObjectLayoutType.WRAP_NONE,
+                    docTransform: {
+                        size: { width: 40, height: 30 },
+                        angle: 0,
+                        positionH: { relativeFrom: ObjectRelativeFromH.PAGE, posOffset: 10 },
+                        positionV: { relativeFrom: ObjectRelativeFromV.PAGE, posOffset: 12 },
+                    },
+                },
+                'root-overlay': {
+                    unitId: 'doc-unit',
+                    subUnitId: 'doc-unit',
+                    drawingId: 'root-overlay',
+                    drawingType: 0,
+                    layoutType: PositionedObjectLayoutType.WRAP_NONE,
+                    docTransform: {
+                        size: { width: 40, height: 30 },
+                        angle: 0,
+                        positionH: { relativeFrom: ObjectRelativeFromH.PAGE, posOffset: 10 },
+                        positionV: { relativeFrom: ObjectRelativeFromV.PAGE, posOffset: 12 },
+                    },
+                },
+            },
+            drawingsOrder: ['cell-overlay', 'root-overlay'],
+            documentStyle: {
+                documentFlavor: DocumentFlavor.TRADITIONAL,
+                pageSize: { width: 594, height: 840 },
+                marginTop: 72,
+                marginBottom: 72,
+                marginLeft: 90,
+                marginRight: 90,
+            },
+        };
+        const model = injector.createInstance(DocumentDataModel, initialSnapshot);
+        const locale = injector.get(LocaleService);
+        const viewModel = injector.createInstance(DocumentViewModel, model);
+        const realSkeleton = DocumentSkeleton.create(viewModel, locale);
+        onTestFinished(() => {
+            realSkeleton.dispose();
+            viewModel.dispose();
+            model.dispose();
+            injector.dispose();
+        });
+        realSkeleton.calculate();
+
+        const getCellDrawingLeft = () => [...realSkeleton.getSkeletonData()!.pages[0].skeTables.values()][0]
+            .rows[0]
+            .cells[0]
+            .skeDrawings
+            .get('cell-overlay')!
+            .aLeft;
+        const getRootDrawingLeft = () => realSkeleton.getSkeletonData()!.pages[0].skeDrawings.get('root-overlay')!.aLeft;
+
+        const initialCellLeft = getCellDrawingLeft();
+        const initialRootLeft = getRootDrawingLeft();
+
+        const { commandCallbacks, skeletonManager } = createControllerFixture({
+            snapshot: model.getSnapshot(),
+        });
+        vi.spyOn(skeletonManager.getSkeleton(), 'startIncrementalLayout').mockImplementation(() => {
+            realSkeleton.makeDirty(true);
+            realSkeleton.calculate();
+            return 1;
+        });
+
+        // Root-page dual-PAGE WRAP_NONE overlay skips document layout; its skeleton entry stays unchanged.
+        model.getSnapshot().drawings!['root-overlay'].docTransform.positionH.posOffset = 30;
+        commandCallbacks[0]({
+            id: RichTextEditingMutation.id,
+            params: {
+                unitId: 'doc-unit',
+                actions: JSONX.getInstance().replaceOp(
+                    ['drawings', 'root-overlay', 'docTransform', 'positionH'],
+                    { relativeFrom: ObjectRelativeFromH.PAGE, posOffset: 10 },
+                    { relativeFrom: ObjectRelativeFromH.PAGE, posOffset: 30 }
+                ),
+            },
+        } satisfies ICommandInfo);
+        expect(getRootDrawingLeft()).toBeCloseTo(initialRootLeft);
+
+        // Table-cell dual-PAGE WRAP_NONE overlay requires layout and updates cell skeleton geometry by +20.
+        model.getSnapshot().drawings!['cell-overlay'].docTransform.positionH.posOffset = 30;
+        commandCallbacks[0]({
+            id: RichTextEditingMutation.id,
+            params: {
+                unitId: 'doc-unit',
+                actions: JSONX.getInstance().replaceOp(
+                    ['drawings', 'cell-overlay', 'docTransform', 'positionH'],
+                    { relativeFrom: ObjectRelativeFromH.PAGE, posOffset: 10 },
+                    { relativeFrom: ObjectRelativeFromH.PAGE, posOffset: 30 }
+                ),
+            },
+        } satisfies ICommandInfo);
+        expect(getCellDrawingLeft()).toBeCloseTo(initialCellLeft + 20);
     });
 
     it.each([

@@ -14,7 +14,7 @@
  * limitations under the License.
  */
 
-import type { IDocumentData, IParagraph } from '@univerjs/core';
+import type { IDocumentData, IObjectPositionV, IParagraph } from '@univerjs/core';
 import {
     AlignTypeV,
     BooleanNumber,
@@ -8872,6 +8872,163 @@ describe('doc skeleton', () => {
             const firstLine = footer.sections[0].columns[0].lines[0];
             const textDivide = firstLine.divides.find((divide) => divide.glyphGroup.some((glyph) => glyph.content === 'L'))!;
             expect(textDivide).toBeDefined();
+            expect(textDivide.left).toBeGreaterThanOrEqual(100);
+        } finally {
+            measureSpy.mockRestore();
+        }
+    });
+
+    it.each([
+        { layoutType: PositionedObjectLayoutType.WRAP_NONE, percent: 0, spaceBelow: 12 },
+        { layoutType: PositionedObjectLayoutType.WRAP_TIGHT, percent: 0, spaceBelow: 12 },
+        { layoutType: PositionedObjectLayoutType.WRAP_SQUARE, percent: 0.5, spaceBelow: 12 },
+        { layoutType: PositionedObjectLayoutType.WRAP_SQUARE, percent: 0.5, spaceBelow: 0 },
+    ])('recomputes footer MARGIN percent=$percent using measured footer height and trailing space ($layoutType, spaceBelow=$spaceBelow)', ({ layoutType, percent, spaceBelow }) => {
+        const measureSpy = mockCanvasTextMetrics();
+        const storyBody = (drawingId: string) => ({
+            dataStream: '\bFooter line\r\n',
+            paragraphs: [{
+                startIndex: 12,
+                paragraphId: `p-${drawingId}`,
+                paragraphStyle: {
+                    spacingRule: SpacingRule.EXACT,
+                    lineSpacing: 25.06,
+                    spaceAbove: { v: 0 },
+                    spaceBelow: { v: spaceBelow },
+                },
+            }],
+            customBlocks: [{ startIndex: 0, blockId: drawingId }],
+        });
+        const pageHeight = 1122.53;
+        const marginTop = 96;
+        const marginBottom = 96;
+        const expectedPhysicalTop = marginTop + percent * (pageHeight - marginTop - marginBottom);
+
+        const buildDrawing = (drawingId: string, positionV: IObjectPositionV) => ({
+            unitId: 'footer-percent',
+            subUnitId: drawingId,
+            drawingId,
+            drawingType: DrawingTypeEnum.DRAWING_IMAGE,
+            layoutType,
+            distL: 0,
+            distR: 0,
+            distT: 0,
+            distB: 0,
+            docTransform: {
+                size: { width: 80, height: 40 },
+                positionH: { relativeFrom: ObjectRelativeFromH.COLUMN, posOffset: 0 },
+                positionV,
+                angle: 0,
+            },
+        });
+
+        const { injector } = createDocumentLayoutTestBed({
+            id: 'footer-percent',
+            body: { dataStream: 'Body\r\n', paragraphs: [{ startIndex: 4, paragraphId: 'body' }] },
+            documentStyle: {
+                documentFlavor: DocumentFlavor.TRADITIONAL,
+                pageSize: { width: 794, height: pageHeight },
+                marginLeft: 96,
+                marginRight: 96,
+                marginTop,
+                marginBottom,
+                marginHeader: 40,
+                marginFooter: 66.13,
+                defaultHeaderId: 'header',
+                defaultFooterId: 'footer',
+            },
+            headers: { header: { headerId: 'header', body: storyBody('header-pct') } },
+            footers: { footer: { footerId: 'footer', body: storyBody('footer-pct') } },
+            drawings: {
+                'header-pct': buildDrawing('header-pct', { relativeFrom: ObjectRelativeFromV.MARGIN, percent }),
+                'footer-pct': buildDrawing('footer-pct', { relativeFrom: ObjectRelativeFromV.MARGIN, percent }),
+            },
+        });
+        const skeleton = injector.get(DocumentSkeleton);
+        try {
+            skeleton.calculate();
+            const data = skeleton.getSkeletonData()!;
+            const page = data.pages[0];
+            const header = data.skeHeaders.get('header')!.get(page.headerLayoutKey ?? page.pageWidth)!;
+            const footer = data.skeFooters.get('footer')!.get(page.footerLayoutKey ?? page.pageWidth)!;
+            const footerOrigin = page.pageHeight - footer.height - footer.marginBottom;
+
+            expect(header.marginTop + header.skeDrawings.get('header-pct')!.aTop).toBeCloseTo(expectedPhysicalTop, 2);
+            expect(footerOrigin + footer.skeDrawings.get('footer-pct')!.aTop).toBeCloseTo(expectedPhysicalTop, 2);
+        } finally {
+            measureSpy.mockRestore();
+        }
+    });
+
+    it('re-flows footer text around a bottom-overlapping MARGIN percent wrapped drawing after second measurement', () => {
+        const measureSpy = mockCanvasTextMetrics();
+        const footerStream = '\bLine1\rLine2\rLine3\rLine4\r\n';
+        const { injector } = createDocumentLayoutTestBed({
+            id: 'footer-wrap-margin-percent',
+            body: { dataStream: 'Body\r\n', paragraphs: [{ startIndex: 4, paragraphId: 'body' }] },
+            documentStyle: {
+                documentFlavor: DocumentFlavor.TRADITIONAL,
+                pageSize: { width: 400, height: 300 },
+                marginLeft: 40,
+                marginRight: 40,
+                marginTop: 50,
+                marginBottom: 50,
+                marginHeader: 20,
+                marginFooter: 20,
+                defaultFooterId: 'footer',
+            },
+            footers: {
+                footer: {
+                    footerId: 'footer',
+                    body: {
+                        dataStream: footerStream,
+                        paragraphs: [...footerStream.matchAll(/\r/g)].map((match) => ({
+                            startIndex: match.index!,
+                            paragraphId: `fp-${match.index}`,
+                            paragraphStyle: {
+                                spacingRule: SpacingRule.EXACT,
+                                lineSpacing: 16,
+                                spaceAbove: { v: 0 },
+                                spaceBelow: { v: 0 },
+                            },
+                        })),
+                        customBlocks: [{ startIndex: 0, blockId: 'footer-pct-wrap' }],
+                    },
+                },
+            },
+            drawings: {
+                'footer-pct-wrap': {
+                    unitId: 'footer-wrap-margin-percent',
+                    subUnitId: 'footer-pct-wrap',
+                    drawingId: 'footer-pct-wrap',
+                    drawingType: DrawingTypeEnum.DRAWING_SHAPE,
+                    layoutType: PositionedObjectLayoutType.WRAP_SQUARE,
+                    distL: 0,
+                    distR: 0,
+                    distT: 0,
+                    distB: 0,
+                    docTransform: {
+                        size: { width: 100, height: 40 },
+                        positionH: { relativeFrom: ObjectRelativeFromH.COLUMN, posOffset: 0 },
+                        // 0.85 * (300 - 50 - 50) + 50 = 220, overlapping footer lines at footerOrigin = 300 - 64 - 20 = 216.
+                        positionV: { relativeFrom: ObjectRelativeFromV.MARGIN, percent: 0.85 },
+                        angle: 0,
+                    },
+                },
+            },
+        });
+        const skeleton = injector.get(DocumentSkeleton);
+        try {
+            skeleton.calculate();
+            const data = skeleton.getSkeletonData()!;
+            const page = data.pages[0];
+            const footer = data.skeFooters.get('footer')!.get(page.footerLayoutKey ?? page.pageWidth)!;
+            const drawing = footer.skeDrawings.get('footer-pct-wrap')!;
+            const footerOrigin = page.pageHeight - footer.height - footer.marginBottom;
+            expect(footerOrigin + drawing.aTop).toBeCloseTo(220, 2);
+
+            const firstLine = footer.sections[0].columns[0].lines[0];
+            const textDivide = firstLine.divides.find((divide) => divide.glyphGroup.some((glyph) => glyph.content === 'L'))!;
             expect(textDivide.left).toBeGreaterThanOrEqual(100);
         } finally {
             measureSpy.mockRestore();

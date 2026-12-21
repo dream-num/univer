@@ -47,13 +47,18 @@ export interface IDrawingAnchorInPage {
     pageMarginLeft: number;
 }
 
-export function findDrawingAnchor(
+export interface IDrawingAnchorLookup {
+    anchor: IDrawingAnchorInPage | null;
+    previewOnly: boolean;
+}
+
+export function findDrawingAnchorLookup(
     unitId: string,
     drawingId: string,
     skeleton: IDocumentSkeletonCached,
-    editArea: DocumentEditArea,
+    editArea?: DocumentEditArea,
     currentDrawing?: IDocumentSkeletonDrawing['drawingOrigin']
-): IDrawingAnchorInPage | null {
+): IDrawingAnchorLookup {
     function findInPage(
         page: IDocumentSkeletonPage | IDocumentSkeletonHeaderFooter,
         pageMarginLeft: number,
@@ -67,7 +72,7 @@ export function findDrawingAnchor(
         if (skeDrawing) {
             return { skeDrawing, page, hostPage, pageMarginLeft, pageMarginTop };
         }
-        for (const table of page.skeTables.values()) {
+        for (const table of page.skeTables?.values() ?? []) {
             for (const row of table.rows) {
                 for (const cell of row.cells) {
                     const offset = getDocsTableCellDrawingOffset(unitId, table, row, cell);
@@ -80,7 +85,11 @@ export function findDrawingAnchor(
         }
         for (const group of page.skeColumnGroups?.values() ?? []) {
             for (const column of group.columns) {
-                const found = findInPage(column.page, pageMarginLeft + group.left + column.left + column.page.marginLeft, pageMarginTop + group.top + column.top + column.page.marginTop);
+                const found = findInPage(
+                    column.page,
+                    pageMarginLeft + group.left + column.left + column.page.marginLeft,
+                    pageMarginTop + group.top + column.top + column.page.marginTop
+                );
                 if (found) {
                     return found;
                 }
@@ -89,35 +98,64 @@ export function findDrawingAnchor(
         return null;
     }
 
-    for (const page of skeleton.pages) {
+    function findInRootPage(page: IDocumentSkeletonPage): IDrawingAnchorInPage | null {
         const { headerId, footerId, marginLeft, marginTop, pageWidth, pageHeight } = page;
-        let found: IDrawingAnchorInPage | null = null;
-        if (editArea === DocumentEditArea.HEADER) {
-            const header = skeleton.skeHeaders.get(headerId)?.get(page.headerLayoutKey ?? pageWidth);
-            if (header) {
-                found = findInPage(header, marginLeft, header.marginTop, page);
+        const searchHeader = () => {
+            const header = headerId == null ? undefined : skeleton.skeHeaders.get(headerId)?.get(page.headerLayoutKey ?? pageWidth);
+            return header ? findInPage(header, marginLeft, header.marginTop, page) : null;
+        };
+        const searchFooter = () => {
+            const footer = footerId == null ? undefined : skeleton.skeFooters.get(footerId)?.get(page.footerLayoutKey ?? pageWidth);
+            return footer ? findInPage(footer, marginLeft, pageHeight - footer.height - footer.marginBottom, page) : null;
+        };
+        const searchBody = () => {
+            const bodyAnchor = findInPage(page, marginLeft, marginTop);
+            if (bodyAnchor) {
+                return bodyAnchor;
             }
-        } else if (editArea === DocumentEditArea.FOOTER) {
-            const footer = skeleton.skeFooters.get(footerId)?.get(page.footerLayoutKey ?? pageWidth);
-            if (footer) {
-                found = findInPage(footer, marginLeft, pageHeight - footer.height - footer.marginBottom, page);
-            }
-        } else {
-            found = findInPage(page, marginLeft, marginTop);
-            if (!found) {
-                for (const note of page.notes ?? []) {
-                    found = findInPage(note.page, note.left, note.top);
-                    if (found) {
-                        break;
-                    }
+            for (const note of page.notes ?? []) {
+                const noteAnchor = findInPage(note.page, note.left, note.top);
+                if (noteAnchor) {
+                    return noteAnchor;
                 }
             }
+            return null;
+        };
+
+        if (editArea === DocumentEditArea.HEADER) {
+            return searchHeader();
         }
-        if (found) {
-            return found;
+        if (editArea === DocumentEditArea.FOOTER) {
+            return searchFooter();
         }
+        if (editArea === DocumentEditArea.BODY) {
+            return searchBody();
+        }
+        return searchBody() ?? searchHeader() ?? searchFooter();
     }
-    return null;
+
+    let foundInPreview = false;
+    for (const page of skeleton.pages) {
+        const found = findInRootPage(page);
+        if (!found) {
+            continue;
+        }
+        if (!page.isLayoutPlaceholder && !page.isMaterializationPlaceholder) {
+            return { anchor: found, previewOnly: false };
+        }
+        foundInPreview = true;
+    }
+    return { anchor: null, previewOnly: foundInPreview };
+}
+
+export function findDrawingAnchor(
+    unitId: string,
+    drawingId: string,
+    skeleton: IDocumentSkeletonCached,
+    editArea?: DocumentEditArea,
+    currentDrawing?: IDocumentSkeletonDrawing['drawingOrigin']
+): IDrawingAnchorInPage | null {
+    return findDrawingAnchorLookup(unitId, drawingId, skeleton, editArea, currentDrawing).anchor;
 }
 
 function getColumnOrigin(anchor: IDrawingAnchorInPage, relativeFromV: ObjectRelativeFromV): number {
@@ -210,8 +248,10 @@ export function getDrawingWrappingPosition(
     offset?: { left: number; top: number }
 ): IDocDrawingPosition {
     const { skeDrawing, page, hostPage, pageMarginLeft, pageMarginTop } = anchor;
-    const { drawingOrigin, width, height, aLeft, aTop } = skeDrawing;
+    const { drawingOrigin, aLeft, aTop } = skeDrawing;
     const { positionH, positionV } = drawingOrigin.docTransform;
+    const width = skeDrawing.width ?? drawingOrigin.docTransform.size?.width ?? 0;
+    const height = skeDrawing.height ?? drawingOrigin.docTransform.size?.height ?? 0;
     const clipPage = getDocsDrawingClipPage({
         drawing: { behindText: getDocsDrawingBehindText({ drawingOrigin, hostPage }), transform: { width, height } },
         page,
@@ -230,11 +270,14 @@ export function getDrawingWrappingPosition(
         const left = (wasPageRelative ? getDocsPageRelativeDrawingLeft({ hostPage: anchorPage!, positionH, width }) : undefined)
             ?? aLeft + pageMarginLeft;
         const origins: Partial<Record<ObjectRelativeFromH, number>> = {
-            [ObjectRelativeFromH.PAGE]: isPageRelative ? 0 : pageMarginLeft - (skeDrawing.pageAnchorLeft ?? 0),
-            [ObjectRelativeFromH.MARGIN]: pageMarginLeft + page.marginLeft - (skeDrawing.pageAnchorLeft ?? 0),
+            [ObjectRelativeFromH.PAGE]: isPageRelative ? 0 : pageMarginLeft - page.marginLeft,
+            [ObjectRelativeFromH.MARGIN]: pageMarginLeft,
             [ObjectRelativeFromH.COLUMN]: pageMarginLeft + getColumnOrigin(anchor, relativeFromV),
         };
-        result.positionH = { relativeFrom: relativeFromH, posOffset: left + (offset?.left ?? 0) - (origins[relativeFromH] ?? pageMarginLeft) };
+        result.positionH = {
+            ...(relativeFromH == null ? {} : { relativeFrom: relativeFromH }),
+            posOffset: left + (offset?.left ?? 0) - (origins[relativeFromH] ?? pageMarginLeft),
+        } as IDocDrawingPosition['positionH'];
     }
 
     if (offset?.top || wasInline || relativeFromV !== positionV.relativeFrom || (positionV.relativeFrom === ObjectRelativeFromV.PAGE && wasPageRelative !== isPageRelative)) {
@@ -245,7 +288,10 @@ export function getDrawingWrappingPosition(
             [ObjectRelativeFromV.LINE]: pageMarginTop + skeDrawing.lineTop,
             [ObjectRelativeFromV.PARAGRAPH]: pageMarginTop + (skeDrawing.isPageBreak ? 0 : skeDrawing.blockAnchorTop),
         };
-        result.positionV = { relativeFrom: relativeFromV, posOffset: top + (offset?.top ?? 0) - (origins[relativeFromV] ?? pageMarginTop) };
+        result.positionV = {
+            ...(relativeFromV == null ? {} : { relativeFrom: relativeFromV }),
+            posOffset: top + (offset?.top ?? 0) - (origins[relativeFromV] ?? pageMarginTop),
+        } as IDocDrawingPosition['positionV'];
     }
 
     return result;

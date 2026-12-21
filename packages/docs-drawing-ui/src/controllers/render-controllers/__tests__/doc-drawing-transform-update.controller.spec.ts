@@ -1033,6 +1033,8 @@ describe('DocDrawingTransformUpdateController', () => {
         };
         const squareDrawing = {
             ...normalDrawing,
+            aLeft: 88,
+            aTop: 75,
             drawingId: 'square-drawing',
             drawingOrigin: {
                 layoutType: PositionedObjectLayoutType.WRAP_SQUARE,
@@ -1042,8 +1044,8 @@ describe('DocDrawingTransformUpdateController', () => {
         };
         const topBottomDrawing = {
             ...squareDrawing,
-            aLeft: 12,
-            aTop: 22,
+            aLeft: 88,
+            aTop: 75,
             drawingId: 'top-bottom-drawing',
             drawingOrigin: {
                 ...squareDrawing.drawingOrigin,
@@ -1794,5 +1796,107 @@ describe('DocDrawingTransformUpdateController', () => {
             positionV: { ...positionV, relativeFrom: ObjectRelativeFromV.PAGE },
             height: 486,
         })).toBeUndefined();
+    });
+
+    it('renders layout-participating body drawings from published skeleton geometry instead of un-laid-out model changes', () => {
+        const unitId = 'published-skeleton-geometry';
+        const { univer, model, render } = createDocDrawingTestBed(unitId);
+        try {
+            const injector = univer.__getInjector();
+            const locale = injector.get(LocaleService);
+            locale.load({ [LocaleType.EN_US]: {} });
+            locale.setLocale(LocaleType.EN_US);
+            locale.setDirection('ltr');
+            const snapshot = model.getSnapshot();
+            snapshot.documentStyle!.documentFlavor = DocumentFlavor.MODERN;
+            snapshot.documentStyle!.marginLeft = 120;
+            snapshot.documentStyle!.marginTop = 96;
+            snapshot.body!.sectionBreaks![0].marginLeft = 120;
+            snapshot.body!.sectionBreaks![0].marginTop = 96;
+            snapshot.drawings!.b.layoutType = PositionedObjectLayoutType.WRAP_TIGHT;
+            snapshot.drawings!.b.docTransform = {
+                size: { width: 54, height: 56.6667 },
+                angle: 0,
+                positionH: { relativeFrom: ObjectRelativeFromH.PAGE, posOffset: 158.1333 },
+                positionV: { relativeFrom: ObjectRelativeFromV.PARAGRAPH, posOffset: 21.0667 },
+            };
+            model.reset(snapshot);
+            const drawings = injector.get(IDrawingManagerService);
+            const source = model.getDrawings()!.b;
+            Object.assign(drawings.getDrawingByParam(source)!, source);
+            const skeletonManager = render.with(DocSkeletonManagerService);
+            skeletonManager.getViewModel().reset(model);
+            skeletonManager.getSkeleton().makeDirty(true);
+            skeletonManager.recalculate();
+            injector.add([IEditorService, { useClass: EditorService }]);
+            render.mainComponent = injector.createInstance(Documents, `${unitId}-document`);
+            render.addRenderDependencies([[DocDrawingTransformUpdateController]]);
+            const controller = render.with(DocDrawingTransformUpdateController);
+            const skeleton = skeletonManager.getSkeleton();
+            const page = skeleton.getSkeletonData()!.pages[0];
+            const skeDrawing = page.skeDrawings.get('b')!;
+            expect(skeDrawing.aLeft).toBeCloseTo(38.1333, 4);
+
+            const before = drawings.getDrawingByParam(source)!.transform!;
+            expect(before.left).toBeCloseTo(render.mainComponent.left + 158.1333, 4);
+
+            // Mutate model before relayout completes: body wrapping drawings must keep published skeleton geometry.
+            model.getDrawings()!.b.docTransform.positionH.posOffset = 358.1333;
+            (controller as unknown as { _refreshDrawing(s: typeof skeleton): void })._refreshDrawing(skeleton);
+            expect(drawings.getDrawingByParam(source)!.transform!.left).toBeCloseTo(before.left!, 4);
+        } finally {
+            univer.dispose();
+            vi.restoreAllMocks();
+        }
+    });
+
+    it.each([AlignTypeH.INSIDE, AlignTypeH.OUTSIDE, AlignTypeH.LEFT])('keeps MARGIN alignment %s at marginLeft across WRAP_TIGHT and WRAP_NONE', (align) => {
+        const unitId = `margin-align-${align}`;
+        const { univer, model, render } = createDocDrawingTestBed(unitId);
+        try {
+            const injector = univer.__getInjector();
+            const locale = injector.get(LocaleService);
+            locale.load({ [LocaleType.EN_US]: {} });
+            locale.setLocale(LocaleType.EN_US);
+            locale.setDirection('ltr');
+
+            const snapshot = model.getSnapshot();
+            snapshot.documentStyle.documentFlavor = DocumentFlavor.MODERN;
+            snapshot.documentStyle.marginLeft = 120;
+            snapshot.documentStyle.marginRight = 60;
+            snapshot.body!.sectionBreaks![0].marginLeft = 120;
+            snapshot.body!.sectionBreaks![0].marginRight = 60;
+            snapshot.drawings!.b.layoutType = PositionedObjectLayoutType.WRAP_TIGHT;
+            snapshot.drawings!.b.docTransform = {
+                size: { width: 54, height: 56 },
+                angle: 0,
+                positionH: { relativeFrom: ObjectRelativeFromH.MARGIN, align },
+                positionV: { relativeFrom: ObjectRelativeFromV.PARAGRAPH, posOffset: 10 },
+            };
+            model.reset(snapshot);
+            const drawings = injector.get(IDrawingManagerService);
+            const source = model.getDrawings()!.b;
+            Object.assign(drawings.getDrawingByParam(source)!, source);
+            const skeletonManager = render.with(DocSkeletonManagerService);
+            skeletonManager.getViewModel().reset(model);
+            skeletonManager.getSkeleton().makeDirty(true);
+            skeletonManager.recalculate();
+            injector.add([IEditorService, { useClass: EditorService }]);
+            render.mainComponent = injector.createInstance(Documents, `${unitId}-document`);
+            render.addRenderDependencies([[DocDrawingTransformUpdateController]]);
+            const controller = render.with(DocDrawingTransformUpdateController);
+            const skeleton = skeletonManager.getSkeleton();
+            const tightLeft = drawings.getDrawingByParam(source)!.transform!.left!;
+            expect(tightLeft).toBeCloseTo(render.mainComponent.left + 120, 4);
+
+            // Switching to WRAP_NONE must keep the exact same physical x coordinate.
+            model.getDrawings()!.b.layoutType = PositionedObjectLayoutType.WRAP_NONE;
+            skeleton.getSkeletonData()!.pages[0].skeDrawings.get('b')!.drawingOrigin.layoutType = PositionedObjectLayoutType.WRAP_NONE;
+            (controller as unknown as { _refreshDrawing(s: typeof skeleton): void })._refreshDrawing(skeleton);
+            expect(drawings.getDrawingByParam(source)!.transform!.left).toBeCloseTo(tightLeft, 4);
+        } finally {
+            univer.dispose();
+            vi.restoreAllMocks();
+        }
     });
 });

@@ -79,7 +79,7 @@ const locale: typeof enUS = {
         },
         permission: {
             dialog: {
-                editErr: 'Rozsah je chránený a nemáte oprávnenie na úpravy. Ak chcete upravovať, kontaktujte autora.',
+                editErr: 'Nemáte oprávnenie upravovať objekty v tomto hárku. Ak ich potrebujete upraviť, kontaktujte autora.',
             },
         },
         shortcut: {

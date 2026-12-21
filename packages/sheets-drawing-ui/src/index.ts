@@ -47,6 +47,7 @@ export {
 export type { ICanvasFloatDom, ICanvasFloatDomInfo, IDOMAnchor } from './services/canvas-float-dom-manager.service';
 export { DrawingContextMenuService, IDrawingContextMenuService } from './services/drawing-context-menu.service';
 export type { IDrawingContextMenuProvider, IDrawingContextMenuProviderContext } from './services/drawing-context-menu.service';
+export { assertDrawingPastePermission, getDrawingMenuDisabled$ } from './services/drawing-permission';
 export { SHEET_CHART_RENDER_OBJECT_CONFIG } from './services/sheet-chart-render-object.config';
 export { SheetDrawingHitTestService } from './services/sheet-drawing-hit-test.service';
 export type { ISheetDrawingDoubleClickEvent, ISheetDrawingHitTestResult } from './services/sheet-drawing-hit-test.service';

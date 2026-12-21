@@ -17,6 +17,8 @@
 import type { ICommand, Nullable } from '@univerjs/core';
 import { CommandType, IUniverInstanceService, UniverInstanceType } from '@univerjs/core';
 import { getCurrentTypeOfRenderer, IRenderManagerService } from '@univerjs/engine-render';
+import { getSheetCommandTarget, SheetPermissionCheckController } from '@univerjs/sheets';
+import { canEditDrawing } from '@univerjs/sheets-drawing';
 import { SheetDrawingUpdateController } from '../../controllers/sheet-drawing-update.controller';
 
 export interface IInsertImageCommandParams {
@@ -28,6 +30,8 @@ export const InsertFloatImageCommand: ICommand<IInsertImageCommandParams> = {
     type: CommandType.COMMAND,
     handler: async (accessor, params) => {
         const univerInstanceService = accessor.get(IUniverInstanceService);
+        const target = getSheetCommandTarget(univerInstanceService);
+        if (!target || !canEditDrawing(accessor.get(SheetPermissionCheckController), target.unitId, target.subUnitId)) return false;
         const renderManagerService = accessor.get(IRenderManagerService);
         const sheetDrawingUpdateController = getCurrentTypeOfRenderer(
             UniverInstanceType.UNIVER_SHEET,

@@ -19,7 +19,7 @@ import type enUS from './en-US';
 const locale: typeof enUS = {
     'sheets-drawing': {
         permission: {
-            editErr: 'Rozsah je chránený a nemáte oprávnenie na úpravy. Ak chcete upravovať, kontaktujte autora.',
+            editErr: 'Nemáte oprávnenie upravovať objekty v tomto hárku. Ak ich potrebujete upraviť, kontaktujte autora.',
         },
     },
 };

@@ -79,7 +79,7 @@ const locale: typeof enUS = {
         },
         permission: {
             dialog: {
-                editErr: '該範圍已被保護，目前無編輯權限。如需編輯，請聯絡建立者。',
+                editErr: '目前無權編輯此工作表中的物件。如需編輯，請聯絡建立者。',
             },
         },
         shortcut: {

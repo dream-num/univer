@@ -176,12 +176,17 @@ export function appendClearedArrayFormulaSpillCache(
         for (let j = 0; j < colKeys.length; j++) {
             const col = Number(colKeys[j]);
             const anchor = worksheet.getCellRaw(row, col);
-            if (!anchor?.ref || isFormulaId(anchor.si) || !isAnchorFormulaClearedOrReplaced(anchor, rowData[col])) {
+            if (
+                !anchor?.ref ||
+                !isFormulaString(anchor.f) ||
+                isFormulaId(anchor.si) ||
+                !isAnchorFormulaClearedOrReplaced(anchor, rowData[col])
+            ) {
                 continue;
             }
 
             const range = parseMultiCellArrayRef(anchor.ref);
-            if (!range) {
+            if (!range || row !== range.startRow || col !== range.startColumn) {
                 continue;
             }
 

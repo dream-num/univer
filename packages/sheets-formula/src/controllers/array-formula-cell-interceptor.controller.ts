@@ -160,6 +160,10 @@ function projectAnchorToSnapshot(
     anchorCol: number,
     range: IRange
 ): void {
+    if (!isValidRange(range)) {
+        return;
+    }
+
     const anchor = cellData[anchorRow]?.[anchorCol];
     if (!anchor || (!isFormulaString(anchor.f) && !isFormulaId(anchor.si))) {
         return;
@@ -185,11 +189,15 @@ function projectAnchorToSnapshot(
     }
 
     for (let r = range.startRow; r <= range.endRow; r++) {
+        const spillRow = sheetArrayCellMap[r];
+        if (!spillRow) {
+            continue;
+        }
         for (let c = range.startColumn; c <= range.endColumn; c++) {
             if (r === anchorRow && c === anchorCol) {
                 continue;
             }
-            const spillCell = sheetArrayCellMap[r]?.[c];
+            const spillCell = spillRow[c];
             if (spillCell == null) {
                 continue;
             }

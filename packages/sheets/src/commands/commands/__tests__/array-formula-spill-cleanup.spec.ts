@@ -252,4 +252,34 @@ describe('Array formula anchor ref & imported spill cache cleanup', () => {
         expect(worksheet.getCellRaw(1, 0)).toEqual({ s: 'style-1' });
         expect(worksheet.getCellRaw(2, 0)).toEqual({ v: 3, t: CellValueType.NUMBER, ref: 'A1:A3' });
     });
+
+    it('does not clear sibling cached followers when only a single follower cell is edited or cleared', async () => {
+        const testBed = createCommandTestBed(createImportedArrayWorkbook());
+        univer = testBed.univer;
+        const commandService = testBed.get(ICommandService);
+        const worksheet = testBed.sheet.getSheetBySheetId('sheet1')!;
+
+        commandService.registerCommand(SetRangeValuesCommand);
+        commandService.registerCommand(SetRangeValuesMutation);
+
+        // Editing only A2 with { f: null, v: 999 } must not clear sibling A3.
+        await commandService.executeCommand(SetRangeValuesCommand.id, {
+            unitId: 'test',
+            subUnitId: 'sheet1',
+            range: { startRow: 1, endRow: 1, startColumn: 0, endColumn: 0 },
+            value: { f: null, v: 999 },
+        });
+        expect(worksheet.getCellRaw(1, 0)?.v).toBe(999);
+        expect(worksheet.getCellRaw(1, 0)?.ref).toBeUndefined();
+        expect(worksheet.getCellRaw(2, 0)).toEqual({ v: 3, t: CellValueType.NUMBER, ref: 'A1:A3' });
+
+        // Clearing only A2 with null content patch must still preserve sibling A3.
+        await commandService.executeCommand(SetRangeValuesCommand.id, {
+            unitId: 'test',
+            subUnitId: 'sheet1',
+            range: { startRow: 1, endRow: 1, startColumn: 0, endColumn: 0 },
+            value: { f: null, v: null, p: null, si: null },
+        });
+        expect(worksheet.getCellRaw(2, 0)).toEqual({ v: 3, t: CellValueType.NUMBER, ref: 'A1:A3' });
+    });
 });

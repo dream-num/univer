@@ -20,15 +20,21 @@ import type { ISheetDrawing, ISheetImage } from '@univerjs/sheets-drawing';
 import type { ISheetClipboardHook } from '@univerjs/sheets-ui';
 import {
     BooleanNumber,
+    CustomCommandExecutionError,
     DrawingTypeEnum,
     ImageSourceType,
+    IPermissionService,
     LocaleType,
     ObjectMatrix,
     SheetTypes,
     UniverInstanceType,
 } from '@univerjs/core';
 import { IDrawingManagerService } from '@univerjs/drawing';
-import { SheetSkeletonService } from '@univerjs/sheets';
+import {
+    SheetSkeletonService,
+    WorksheetEditExtraObjectPermission,
+    WorksheetEditPermission,
+} from '@univerjs/sheets';
 import { ISheetDrawingService, RemoveSheetDrawingCommand, SheetDrawingAnchorType } from '@univerjs/sheets-drawing';
 import {
     COPY_TYPE,
@@ -570,6 +576,59 @@ describe('SheetsDrawingCopyPasteController', () => {
             id: InsertFloatImageCommand.id,
             params: { files: [externalImage] },
         }]);
+
+        controller.dispose();
+    });
+
+    it('blocks single-image and range-image pastes on grid sheets when WorksheetEditExtraObjectPermission is false while edit stays allowed', () => {
+        const focusedDrawing = createImageDrawing({ drawingId: 'grid-image' });
+        const { bed, controller, hook, drawingService } = createController({
+            focusedDrawings: [focusedDrawing],
+            drawingData: {
+                [focusedDrawing.drawingId]: focusedDrawing,
+            },
+        });
+        const permissions = bed.get(IPermissionService);
+        const extraPoint = new WorksheetEditExtraObjectPermission('unit-2', 'sheet-2');
+        if (!permissions.getPermissionPoint(extraPoint.id)) {
+            permissions.addPermissionPoint(extraPoint);
+        }
+        permissions.updatePermissionPoint(new WorksheetEditPermission('unit-2', 'sheet-2').id, true);
+        permissions.updatePermissionPoint(extraPoint.id, false);
+
+        (controller as unknown as IPrivateControllerAccess)._copyInfo = {
+            unitId: 'unit-1',
+            subUnitId: 'sheet-1',
+            drawings: [focusedDrawing],
+        };
+
+        expect(() => hook.onPasteCells(
+            { unitId: 'unit-1', subUnitId: 'sheet-1', range: { rows: [0], cols: [0] } },
+            { unitId: 'unit-2', subUnitId: 'sheet-2', range: { rows: [2], cols: [3] } },
+            new ObjectMatrix(),
+            { copyId: 'single-image-copy', copyType: COPY_TYPE.COPY, pasteType: PREDEFINED_HOOK_NAME_PASTE.DEFAULT_PASTE }
+        )).toThrow(CustomCommandExecutionError);
+
+        expect(() => hook.onPasteUnrecognized({
+            unitId: 'unit-2',
+            subUnitId: 'sheet-2',
+            range: { rows: [2], cols: [3] },
+        })).toThrow(CustomCommandExecutionError);
+
+        hook.onBeforeCopy('unit-1', 'sheet-1', {
+            startRow: 0,
+            endRow: 1,
+            startColumn: 0,
+            endColumn: 1,
+        }, COPY_TYPE.COPY);
+        const rangeMutations = hook.onPasteCells(
+            { unitId: 'unit-1', subUnitId: 'sheet-1', range: { rows: [0, 1], cols: [0, 1] } },
+            { unitId: 'unit-2', subUnitId: 'sheet-2', range: { rows: [2, 3], cols: [3, 4] } },
+            new ObjectMatrix(),
+            { copyId: 'range-image-copy', copyType: COPY_TYPE.COPY, pasteType: PREDEFINED_HOOK_NAME_PASTE.DEFAULT_PASTE }
+        );
+        expect(rangeMutations).toEqual({ redos: [], undos: [] });
+        expect(drawingService.getBatchAddOp).not.toHaveBeenCalled();
 
         controller.dispose();
     });

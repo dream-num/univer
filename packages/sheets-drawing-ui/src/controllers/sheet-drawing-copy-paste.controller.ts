@@ -45,6 +45,7 @@ import {
     WorkbookCopyPermission,
     WorkbookEditablePermission,
     WorksheetCopyPermission,
+    WorksheetEditExtraObjectPermission,
     WorksheetEditPermission,
 } from '@univerjs/sheets';
 import {
@@ -294,6 +295,13 @@ export class SheetsDrawingCopyPasteController extends RxDisposable {
         }
     }
 
+    private _canEditTargetDrawings(unitId: string, subUnitId: string): boolean {
+        return this._permissions.permissionCheckWithoutRange({
+            workbookTypes: [WorkbookEditablePermission],
+            worksheetTypes: [WorksheetEditPermission, WorksheetEditExtraObjectPermission],
+        }, unitId, subUnitId);
+    }
+
     private _generateSingleDrawingPasteMutations(pasteContext: {
         pasteTo: ISheetDiscreteRangeLocation;
         pasteType: IPasteHookValueType;
@@ -308,6 +316,9 @@ export class SheetsDrawingCopyPasteController extends RxDisposable {
         const worksheet = this._instanceService.getUnit<Workbook>(unitId, UniverInstanceType.UNIVER_SHEET)?.getSheetBySheetId(subUnitId);
         if (worksheet?.getConfig().type === SheetTypes.CHART) {
             return this._generateChartSheetImagePasteMutations(pasteTo);
+        }
+        if (!this._canEditTargetDrawings(unitId, subUnitId)) {
+            throw new CustomCommandExecutionError(SheetPasteCommand.id);
         }
         const pasteToSkeleton = this._sheetSkeletonService.getSkeleton(unitId, subUnitId);
         if (!pasteToSkeleton) {
@@ -364,7 +375,7 @@ export class SheetsDrawingCopyPasteController extends RxDisposable {
         const worksheet = this._instanceService.getUnit<Workbook>(unitId, UniverInstanceType.UNIVER_SHEET)!.getSheetBySheetId(subUnitId)!;
         if (!this._permissions.permissionCheckWithoutRange({
             workbookTypes: [WorkbookEditablePermission],
-            worksheetTypes: [WorksheetEditPermission],
+            worksheetTypes: [WorksheetEditPermission, WorksheetEditExtraObjectPermission],
         }, unitId, subUnitId)) {
             throw new CustomCommandExecutionError(SheetPasteCommand.id);
         }
@@ -504,6 +515,13 @@ export class SheetsDrawingCopyPasteController extends RxDisposable {
                 pasteTo: { unitId: toUnitId, subUnitId: toSubUnitId, range: discreteRangeToRange(pasteRange) as unknown as IDiscreteRange },
                 pasteType,
             }, copyType);
+        }
+
+        if (
+            !this._canEditTargetDrawings(toUnitId, toSubUnitId)
+            || (copyType === COPY_TYPE.CUT && (!fromUnitId || !fromSubUnitId || !this._canEditTargetDrawings(fromUnitId, fromSubUnitId)))
+        ) {
+            return { redos: [], undos: [] };
         }
 
         const fromSkeleton = this._sheetSkeletonService.getSkeleton(fromUnitId!, fromSubUnitId!);

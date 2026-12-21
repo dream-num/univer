@@ -48,6 +48,7 @@ import {
 } from '@univerjs/docs-drawing';
 import { IDrawingManagerService } from '@univerjs/drawing';
 import { IRenderManagerService } from '@univerjs/engine-render';
+import { DocDrawingGestureCoordinator } from '../services/doc-drawing-gesture.service';
 import { DocRefreshDrawingsService } from '../services/doc-refresh-drawings.service';
 import { findDrawingAnchor, getDrawingWrappingPosition } from '../utils/drawing-wrapping-position';
 
@@ -150,7 +151,8 @@ export class DocDrawingAddRemoveController extends Disposable {
         @IDrawingManagerService private readonly _drawingManagerService: IDrawingManagerService,
         @IDocDrawingService private readonly _docDrawingService: IDocDrawingService,
         @IRenderManagerService private readonly _renderManagerService: IRenderManagerService,
-        @Inject(DocRefreshDrawingsService) private readonly _docRefreshDrawingsService: DocRefreshDrawingsService
+        @Inject(DocRefreshDrawingsService) private readonly _docRefreshDrawingsService: DocRefreshDrawingsService,
+        @Inject(DocDrawingGestureCoordinator) private readonly _gestureCoordinator: DocDrawingGestureCoordinator
     ) {
         super();
 
@@ -253,7 +255,9 @@ export class DocDrawingAddRemoveController extends Disposable {
                 if (command.id === UpdateDocDrawingWrappingStyleCommand.id) {
                     this._docRefreshDrawingsService.refreshDrawings(renderObject.with(DocSkeletonManagerService).getSkeleton());
                 }
-                scene.getTransformerByCreate().refreshControls();
+                if (!this._gestureCoordinator.isGestureActive(unitId)) {
+                    scene.getTransformerByCreate().refreshControls();
+                }
             })
         );
 
@@ -276,9 +280,11 @@ export class DocDrawingAddRemoveController extends Disposable {
                     return false;
                 }
                 this._docRefreshDrawingsService.refreshDrawings(renderObject.with(DocSkeletonManagerService).getSkeleton());
-                const transformer = scene.getTransformerByCreate();
+                if (!this._gestureCoordinator.isGestureActive(unitId)) {
+                    const transformer = scene.getTransformerByCreate();
 
-                transformer.refreshControls();
+                    transformer.refreshControls();
+                }
             })
         );
     }
@@ -370,6 +376,7 @@ export class DocDrawingAddRemoveController extends Disposable {
         if (existingDrawingIds.length === 0) {
             return;
         }
+        this._gestureCoordinator.invalidateDrawings(unitId, existingDrawingIds);
 
         const jsonOp = this._docDrawingService.getBatchRemoveOp(existingDrawingIds.map((drawingId) => {
             return {
@@ -506,9 +513,26 @@ export class DocDrawingAddRemoveController extends Disposable {
         }
 
         if (hierarchyChanged) {
+            this._gestureCoordinator.invalidateDrawings(unitId, Object.keys(drawingData));
             this._drawingManagerService.addNotification(Object.values(renderedDrawings));
         }
         this._docDrawingService.updateNotification(objects);
-        this._drawingManagerService.updateNotification(objects);
+        if (hierarchyChanged) {
+            this._drawingManagerService.updateNotification(objects);
+            return;
+        }
+
+        const immediateObjects: IDrawingSearch[] = [];
+        for (const item of objects) {
+            if (this._gestureCoordinator.isDrawingActive(unitId, item.drawingId, drawingData)) {
+                this._gestureCoordinator.deferUpdate(unitId, item.drawingId);
+            } else {
+                this._gestureCoordinator.clearDeferredUpdate(unitId, item.drawingId);
+                immediateObjects.push(item);
+            }
+        }
+        if (immediateObjects.length > 0) {
+            this._drawingManagerService.updateNotification(immediateObjects);
+        }
     }
 }

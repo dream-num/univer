@@ -20,6 +20,7 @@ import { IPermissionService, IUniverInstanceService, SheetTypes, UniverInstanceT
 import {
     RangeProtectionPermissionEditPoint,
     WorkbookEditablePermission,
+    WorksheetEditExtraObjectPermission,
     WorksheetEditPermission,
 } from '@univerjs/sheets';
 import { deriveStateFromActiveSheet$, getCurrentRangeDisable$ } from '@univerjs/sheets-ui';
@@ -42,15 +43,17 @@ function getImageMenuDisabled$(accessor: IAccessor, floating: boolean) {
                 new WorkbookEditablePermission(workbook.getUnitId()).id,
                 new WorksheetEditPermission(workbook.getUnitId(), worksheet.getSheetId()).id,
             ];
+            const extraId = new WorksheetEditExtraObjectPermission(workbook.getUnitId(), worksheet.getSheetId()).id;
             return permissions.permissionPointUpdate$.pipe(
                 startWith(null),
-                map(() => ids.some((id) => permissions.getPermissionPoint(id)?.value !== true)),
+                map(() => ids.some((id) => permissions.getPermissionPoint(id)?.value !== true)
+                    || permissions.getPermissionPoint(extraId)?.value === false),
                 distinctUntilChanged()
             );
         }
         return getCurrentRangeDisable$(accessor, {
             workbookTypes: [WorkbookEditablePermission],
-            worksheetTypes: [WorksheetEditPermission],
+            worksheetTypes: [WorksheetEditPermission, WorksheetEditExtraObjectPermission],
             rangeTypes: [RangeProtectionPermissionEditPoint],
         });
     });

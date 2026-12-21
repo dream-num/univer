@@ -18,12 +18,30 @@ import type { IDisposable, IDrawingGroupNestedParam, IMutationInfo, Nullable } f
 import type { IDrawingJsonUndo1 } from '@univerjs/drawing';
 import type { ISheetDrawing } from '@univerjs/sheets-drawing';
 import type { IPasteHookValueType, ISheetDiscreteRangeLocation } from '@univerjs/sheets-ui';
-import { Disposable, DrawingTypeEnum, Inject, toDisposable } from '@univerjs/core';
+import {
+    CustomCommandExecutionError,
+    Disposable,
+    DrawingTypeEnum,
+    Inject,
+    toDisposable,
+} from '@univerjs/core';
 import { IDrawingManagerService } from '@univerjs/drawing';
-import { IRenderManagerService } from '@univerjs/engine-render';
-import { attachRangeWithCoord, discreteRangeToRange, SheetSkeletonService } from '@univerjs/sheets';
-import { DrawingApplyType, ISheetDrawingService, SetDrawingApplyMutation, transformToAxisAlignPosition } from '@univerjs/sheets-drawing';
-import { ISheetClipboardService, PREDEFINED_HOOK_NAME_PASTE } from '@univerjs/sheets-ui';
+import {
+    attachRangeWithCoord,
+    discreteRangeToRange,
+    SheetPermissionCheckController,
+    SheetSkeletonService,
+    WorkbookEditablePermission,
+    WorksheetEditExtraObjectPermission,
+    WorksheetEditPermission,
+} from '@univerjs/sheets';
+import {
+    DrawingApplyType,
+    ISheetDrawingService,
+    SetDrawingApplyMutation,
+    transformToAxisAlignPosition,
+} from '@univerjs/sheets-drawing';
+import { ISheetClipboardService, PREDEFINED_HOOK_NAME_PASTE, SheetPasteCommand } from '@univerjs/sheets-ui';
 import { cloneGroupParams } from '../commands/commands/utils';
 
 export interface IGroupFeaturePasteHookParams {
@@ -72,10 +90,10 @@ export class SheetsDrawingGroupCopyPasteController extends Disposable {
 
     constructor(
         @ISheetClipboardService private readonly _sheetClipboardService: ISheetClipboardService,
-        @IRenderManagerService private readonly _renderManagerService: IRenderManagerService,
         @Inject(SheetSkeletonService) private readonly _sheetSkeletonService: SheetSkeletonService,
         @ISheetDrawingService private readonly _sheetDrawingService: ISheetDrawingService,
-        @IDrawingManagerService private readonly _drawingManagerService: IDrawingManagerService
+        @IDrawingManagerService private readonly _drawingManagerService: IDrawingManagerService,
+        @Inject(SheetPermissionCheckController) private readonly _permissions: SheetPermissionCheckController
     ) {
         super();
         this._initCopyPaste();
@@ -163,6 +181,12 @@ export class SheetsDrawingGroupCopyPasteController extends Disposable {
         }
 
         const { unitId, subUnitId, range } = pasteTo;
+        if (!this._permissions.permissionCheckWithoutRange({
+            workbookTypes: [WorkbookEditablePermission],
+            worksheetTypes: [WorksheetEditPermission, WorksheetEditExtraObjectPermission],
+        }, unitId, subUnitId)) {
+            throw new CustomCommandExecutionError(SheetPasteCommand.id);
+        }
         const pasteToSkeleton = this._sheetSkeletonService.getSkeleton(unitId, subUnitId);
         if (!pasteToSkeleton) {
             return { redos: [], undos: [] };

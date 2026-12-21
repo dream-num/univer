@@ -16,7 +16,6 @@
 
 import type { IAccessor, Workbook } from '@univerjs/core';
 import type { IMenuItem } from '@univerjs/ui';
-import type { LocaleKey } from '../locale/types';
 import {
     DisposableCollection,
     ICommandService,
@@ -26,12 +25,14 @@ import {
 import {
     SetWorksheetActiveOperation,
     WorkbookEditablePermission,
+    WorksheetEditExtraObjectPermission,
     WorksheetEditPermission,
 } from '@univerjs/sheets';
 import { SetWorksheetBackgroundImageMutation } from '@univerjs/sheets-drawing';
 import { getCurrentRangeDisable$ } from '@univerjs/sheets-ui';
 import { getMenuHiddenObservable, MenuItemType } from '@univerjs/ui';
 import { combineLatest, map, Observable } from 'rxjs';
+import type { LocaleKey } from '../locale/types';
 import {
     AddWorksheetBackgroundImageCommand,
     DeleteWorksheetBackgroundImageCommand,
@@ -68,7 +69,7 @@ function worksheetBackgroundImagePresent$(accessor: IAccessor): Observable<boole
 function worksheetBackgroundImagePermissionDisabled$(accessor: IAccessor) {
     return getCurrentRangeDisable$(accessor, {
         workbookTypes: [WorkbookEditablePermission],
-        worksheetTypes: [WorksheetEditPermission],
+        worksheetTypes: [WorksheetEditPermission, WorksheetEditExtraObjectPermission],
     });
 }
 

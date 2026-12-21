@@ -14,9 +14,9 @@
  * limitations under the License.
  */
 
-import type { IDocumentBody, IDocumentNote } from '../../../../types/interfaces/i-document-data';
 import { describe, expect, it } from 'vitest';
-import { CustomRangeType, DocumentBlockRangeType } from '../../../../types/interfaces';
+import type { IDocumentBody, IDocumentNote } from '../../../../types/interfaces/i-document-data';
+import { CustomRangeType, DocumentBlockRangeType } from '../../../../types/interfaces/i-document-data';
 import { DataStreamTreeTokenType } from '../../types';
 import { validateDocBodyStructure, validateDocumentStructure } from '../structure-validator';
 

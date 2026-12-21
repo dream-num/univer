@@ -358,6 +358,10 @@ it('keeps all twenty authors legible and distinct when a custom theme repeats a 
     for (const dark of [false, true]) {
         theme.setDarkMode(dark);
         const palette = getRevisionThemeColors(theme, canvas);
+        for (const marker of ['expandedMargin', 'simpleMargin']) {
+            const ink = canvas.getRenderColor(palette.get(marker)!);
+            expect(ColorKit.getContrastRatio(ink, canvas.getRenderColor('gray.0'))).toBeGreaterThanOrEqual(3);
+        }
         const colors = authorColors.map((color) => canvas.getRenderColor(palette.get(color)!));
         expect(new Set(colors).size).toBe(20);
         for (const color of colors) expect(ColorKit.getContrastRatio(color, canvas.getRenderColor('gray.0'))).toBeGreaterThanOrEqual(4.5);

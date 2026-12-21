@@ -433,14 +433,22 @@ export function getRevisionThemeColors(theme: ThemeService, canvas?: ICanvasColo
         }
         colors.set(wordColor, availableInk(base) ?? availableInk(wordColor) ?? base);
     }
-    function marginColor(override: string | undefined, fallback: string, token: string): string {
-        if (!override) return themeColor(fallback, token);
-        const themed = theme.getColorFromTheme(override);
-        if (typeof themed === 'string') return themed;
-        return /^#[a-f\d]{6}$/i.test(override) ? override : themeColor(fallback, token);
+    function marginColor(override: string | undefined, token: string): string {
+        if (override) {
+            const themed = theme.getColorFromTheme(override);
+            if (typeof themed === 'string') return themed;
+            if (/^#[a-f\d]{6}$/i.test(override)) return override;
+        }
+        // Screen markers are interactive. Keep the Word colors for unthemed print output.
+        const base = theme.getColorFromTheme(token);
+        for (let step = 0; step < 8; step++) {
+            const ink = step ? ColorKit.mix(base, foreground, step / 8).toHexString() : base;
+            if (ColorKit.getContrastRatio(paint(ink), background) >= 3) return ink;
+        }
+        return foreground;
     }
-    colors.set('expandedMargin', marginColor(appearance?.expandedMargin, expandedReviewMarkerColor, 'gray.300'));
-    colors.set('simpleMargin', marginColor(appearance?.simpleMargin, simpleReviewMarkerColor, 'red.600'));
+    colors.set('expandedMargin', marginColor(appearance?.expandedMargin, 'gray.500'));
+    colors.set('simpleMargin', marginColor(appearance?.simpleMargin, 'red.600'));
     return colors;
 }
 

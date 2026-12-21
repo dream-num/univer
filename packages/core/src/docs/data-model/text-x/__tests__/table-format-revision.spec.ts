@@ -15,7 +15,12 @@
  */
 
 import { describe, expect, it } from 'vitest';
-import type { IDocumentBody, IDocumentFormatRevision, ITable, ITableCell } from '../../../../types/interfaces';
+import type {
+    IDocumentBody,
+    IDocumentFormatRevision,
+    ITable,
+    ITableCell,
+} from '../../../../types/interfaces/i-document-data';
 import {
     CustomRangeType,
     ObjectRelativeFromH,
@@ -24,7 +29,7 @@ import {
     TableRowHeightRule,
     TableSizeType,
     TableTextWrapType,
-} from '../../../../types/interfaces';
+} from '../../../../types/interfaces/i-document-data';
 import { getDocumentReviewCardGroups, getDocumentReviewedText } from '../../revision-text';
 import { DataStreamTreeTokenType as Token } from '../../types';
 import { buildDocumentRevisionDecision } from '../document-revision';

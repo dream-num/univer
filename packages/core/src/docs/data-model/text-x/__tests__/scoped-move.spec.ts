@@ -15,7 +15,7 @@
  */
 
 import { describe, expect, it } from 'vitest';
-import type { IDocumentBody } from '../../../../types/interfaces';
+import type { IDocumentBody } from '../../../../types/interfaces/i-document-data';
 import { getDocumentReviewedText } from '../../revision-text';
 import { buildDocumentRevisionDecision } from '../document-revision';
 import { buildScopedMoveDecision } from '../scoped-move';

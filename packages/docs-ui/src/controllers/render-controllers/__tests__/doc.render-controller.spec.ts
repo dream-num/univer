@@ -68,23 +68,12 @@ import {
     SetHeadingCollapsedCommand,
     SetTextSelectionsOperation,
 } from '@univerjs/docs';
-import {
-    CanvasColorService,
-    DocumentSkeleton,
-    DocumentViewModel,
-    FontCache,
-    ICanvasColorService,
-    IRenderManagerService,
-    PageLayoutType,
-    registerDocumentReferenceLayoutResolver,
-    RenderManagerService,
-} from '@univerjs/engine-render';
-import * as render from '@univerjs/engine-render';
+import * as engineRender from '@univerjs/engine-render';
 import { DocumentLayoutSession } from '@univerjs/engine-render/worker';
 import { CanvasPopupService, ContextMenuService, ICanvasPopupService, IContextMenuService, ILayoutService } from '@univerjs/ui';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { BehaviorSubject, NEVER, Subject } from 'rxjs';
+import { NEVER, Subject } from 'rxjs';
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import { DOCS_VIEW_KEY, VIEWPORT_KEY } from '../../../basics/docs-view-key';
 import { AfterSpaceCommand } from '../../../commands/commands/auto-format.command';
@@ -132,12 +121,12 @@ function createEditor(paragraphCount = 8, withDrawing = true, workerBeforeLayout
         rootContainerElement: root,
         registerContainerElement: () => ({ dispose() {} }),
     } as unknown as ILayoutService }]);
-    injector.add([IRenderManagerService, { useClass: RenderManagerService }]);
+    injector.add([engineRender.IRenderManagerService, { useClass: engineRender.RenderManagerService }]);
     injector.add([ICanvasPopupService, { useClass: CanvasPopupService }]);
     injector.add([IContextMenuService, { useClass: ContextMenuService }]);
     injector.add([DocCanvasPopManagerService]);
     injector.add([DocMobileElementMenuService]);
-    injector.add([ICanvasColorService, { useClass: CanvasColorService }]);
+    injector.add([engineRender.ICanvasColorService, { useClass: engineRender.CanvasColorService }]);
     injector.add([DocLayoutExecutorService]);
     // The transport boundary stays pending; the real controller and coordinator
     // must still hand off before Main paginates the entire document.
@@ -226,7 +215,7 @@ function createEditor(paragraphCount = 8, withDrawing = true, workerBeforeLayout
             marginBottom: 20,
         },
     });
-    const references = referenceWorkerId && registerDocumentReferenceLayoutResolver(model, {
+    const references = referenceWorkerId && engineRender.registerDocumentReferenceLayoutResolver(model, {
         workerId: referenceWorkerId,
         hasReferences: () => true,
         project: () => undefined,
@@ -235,7 +224,7 @@ function createEditor(paragraphCount = 8, withDrawing = true, workerBeforeLayout
     const instances = injector.get(IUniverInstanceService);
     instances.setCurrentUnitForType(unitId);
     instances.focusUnit(unitId);
-    const render = injector.get(IRenderManagerService).createRender(unitId) as RenderUnit;
+    const render = injector.get(engineRender.IRenderManagerService).createRender(unitId) as RenderUnit;
     render.engine.resizeBySize(800, 600);
     render.deactivate();
     render.addRenderDependencies([
@@ -370,8 +359,8 @@ describe('DocRenderController bounded input publication', () => {
             }
             return getBoundingClientRect.call(this);
         });
-        Reflect.set(FontCache, '_context', null);
-        FontCache.invalidateMetrics(() => true);
+        Reflect.set(engineRender.FontCache, '_context', null);
+        engineRender.FontCache.invalidateMetrics(() => true);
     });
 
     afterEach(() => {
@@ -1386,14 +1375,14 @@ describe('DocRenderController bounded input publication', () => {
     });
 
     it.each([
-        { direction: PageLayoutType.VERTICAL, visible: true, delivery: 'placeholder' },
-        { direction: PageLayoutType.HORIZONTAL, visible: true, delivery: 'placeholder' },
-        { direction: PageLayoutType.VERTICAL, visible: false, delivery: 'placeholder' },
-        { direction: PageLayoutType.VERTICAL, visible: true, delivery: 'reuse' },
-        { direction: PageLayoutType.VERTICAL, visible: false, delivery: 'reuse' },
-        { direction: PageLayoutType.VERTICAL, visible: false, delivery: 'full' },
+        { direction: engineRender.PageLayoutType.VERTICAL, visible: true, delivery: 'placeholder' },
+        { direction: engineRender.PageLayoutType.HORIZONTAL, visible: true, delivery: 'placeholder' },
+        { direction: engineRender.PageLayoutType.VERTICAL, visible: false, delivery: 'placeholder' },
+        { direction: engineRender.PageLayoutType.VERTICAL, visible: true, delivery: 'reuse' },
+        { direction: engineRender.PageLayoutType.VERTICAL, visible: false, delivery: 'reuse' },
+        { direction: engineRender.PageLayoutType.VERTICAL, visible: false, delivery: 'full' },
     ])('repaints paper inside the draw bounds ($direction, visible=$visible, $delivery)', async ({ direction, visible, delivery }) => {
-        const vertical = direction === PageLayoutType.VERTICAL;
+        const vertical = direction === engineRender.PageLayoutType.VERTICAL;
         const paragraph = 'Page\r';
         const text = `${paragraph.repeat(11)}\n${paragraph.repeat(9)}\n`;
         const docData: IDocumentData = {
@@ -1429,12 +1418,12 @@ describe('DocRenderController bounded input publication', () => {
             rootContainerElement: root,
             registerContainerElement: () => ({ dispose() {} }),
         } as unknown as ILayoutService }]);
-        injector.add([IRenderManagerService, { useClass: RenderManagerService }]);
+        injector.add([engineRender.IRenderManagerService, { useClass: engineRender.RenderManagerService }]);
         injector.add([ICanvasPopupService, { useClass: CanvasPopupService }]);
         injector.add([IContextMenuService, { useClass: ContextMenuService }]);
         injector.add([DocCanvasPopManagerService]);
         injector.add([DocMobileElementMenuService]);
-        injector.add([ICanvasColorService, { useClass: CanvasColorService }]);
+        injector.add([engineRender.ICanvasColorService, { useClass: engineRender.CanvasColorService }]);
         injector.add([DocLayoutExecutorService]);
         injector.add([DocSelectionManagerService]);
         injector.add([DocAutoFormatService]);
@@ -1509,7 +1498,7 @@ describe('DocRenderController bounded input publication', () => {
         const instances = injector.get(IUniverInstanceService);
         instances.setCurrentUnitForType(unitId);
         instances.focusUnit(unitId);
-        const render = injector.get(IRenderManagerService).createRender(unitId) as RenderUnit;
+        const render = injector.get(engineRender.IRenderManagerService).createRender(unitId) as RenderUnit;
         render.engine.resizeBySize(800, 600);
         render.deactivate();
         render.addRenderDependencies([
@@ -1635,8 +1624,8 @@ function mockRenderSurface(): void {
             cursorList: [],
         };
     });
-    vi.spyOn(render, 'Viewport').mockImplementation(MockViewport as unknown as typeof render.Viewport);
-    vi.spyOn(render, 'ScrollBar').mockImplementation(MockScrollBar as unknown as typeof render.ScrollBar);
+    vi.spyOn(engineRender, 'Viewport').mockImplementation(MockViewport as unknown as typeof engineRender.Viewport);
+    vi.spyOn(engineRender, 'ScrollBar').mockImplementation(MockScrollBar as unknown as typeof engineRender.ScrollBar);
 }
 
 function createControllerFixture(options?: {
@@ -1683,7 +1672,7 @@ function createControllerFixture(options?: {
     initialSkeletonDataMissing?: boolean;
     useWorker?: boolean;
     workerCompletes?: boolean;
-    publicationTarget?: DocumentSkeleton;
+    publicationTarget?: engineRender.DocumentSkeleton;
     workerCompletionPromise?: Promise<void>;
     workerReplacesProtectedPages?: boolean;
     focusedUnitId?: string;
@@ -1697,14 +1686,9 @@ function createControllerFixture(options?: {
     mockScrollBarProps.length = 0;
     mockScrollAfterCallbacks.length = 0;
     const commandCallbacks: Array<(command: ICommandInfo, options?: IExecutionOptions) => void> = [];
-    const darkMode$ = new BehaviorSubject<boolean>(false);
-    const currentTheme$ = new BehaviorSubject<unknown>({});
     const compositionStart$ = new Subject<Record<string, unknown> | null>();
     const compositionEnd$ = new Subject<Record<string, unknown> | null>();
     const canvasElement = { style: {} as Record<string, string> };
-    const canvasColorService = {
-        getRenderColor: vi.fn((color: string) => color),
-    };
     const layoutProgress = [...(options?.layoutProgress ?? [{
         complete: true,
         anchorReady: true,
@@ -1760,14 +1744,14 @@ function createControllerFixture(options?: {
             options?.publicationTarget?.getAppliedPaginatedPageCount() ?? 0
         ),
         getAppliedContinuousLayoutVersion: vi.fn<() => string | undefined>(() => undefined),
-        applyLayoutPublication: vi.fn<DocumentSkeleton['applyLayoutPublication']>((...args) => {
+        applyLayoutPublication: vi.fn<engineRender.DocumentSkeleton['applyLayoutPublication']>((...args) => {
             publicationApplied = true;
             if (options?.publicationTarget) {
                 return options.publicationTarget.applyLayoutPublication(...args);
             }
             return { didReplaceProtectedPages: options?.workerReplacesProtectedPages ?? false };
         }),
-        applyLayoutPagePublication: vi.fn<DocumentSkeleton['applyLayoutPagePublication']>((...args) =>
+        applyLayoutPagePublication: vi.fn<engineRender.DocumentSkeleton['applyLayoutPagePublication']>((...args) =>
             options?.publicationTarget?.applyLayoutPagePublication(...args) ?? false
         ),
         getLayoutProgress: vi.fn(() => null),
@@ -1833,6 +1817,7 @@ function createControllerFixture(options?: {
             viewBound: activeViewBound,
         })),
     };
+    let canvasColorService: engineRender.ICanvasColorService;
     const context = {
         unitId,
         unit: {
@@ -1863,7 +1848,9 @@ function createControllerFixture(options?: {
         engine: {
             beginFrame$: options?.engineBeginFrame$,
             onTransformChange$: { subscribeEvent: vi.fn(() => ({ dispose: vi.fn() })) },
-            canvasColorService,
+            get canvasColorService(): engineRender.ICanvasColorService {
+                return canvasColorService;
+            },
             runRenderLoop: vi.fn(),
             stopRenderLoop: vi.fn(),
             getCanvas: vi.fn(() => ({
@@ -1991,7 +1978,7 @@ function createControllerFixture(options?: {
             getEditor: vi.fn(() => null),
             getEditorRenderConfig: vi.fn(() => editorRenderConfig),
         } }],
-        [IRenderManagerService, { useValue: renderManagerService }],
+        [engineRender.IRenderManagerService, { useValue: renderManagerService }],
         [IUniverInstanceService, { useValue: {
             getCurrentUnitOfType: vi.fn(() => ({ getUnitId: vi.fn(() => unitId) })),
             getFocusedUnit: vi.fn(() => ({ getUnitId: vi.fn(() => options?.focusedUnitId ?? unitId) })),
@@ -2005,11 +1992,13 @@ function createControllerFixture(options?: {
                 align: options?.fitToWidth?.align ?? 'center',
             })),
         } }],
-        [ThemeService, { useValue: { currentTheme$, darkMode$ } }],
+        [ThemeService],
+        [engineRender.ICanvasColorService, { useClass: engineRender.CanvasColorService }],
         [DocLayoutExecutorService, { useValue: layoutExecutorService }],
         [ILogService, { useValue: { error: vi.fn(), warn: vi.fn() } }],
     ]);
     onTestFinished(() => injector.dispose());
+    canvasColorService = injector.get(engineRender.ICanvasColorService);
     layoutInteractionService = injector.get(DocLayoutInteractionService);
     const controller = injector.createInstance(DocRenderController, context as unknown as IRenderContext<DocumentDataModel>);
 
@@ -2018,9 +2007,8 @@ function createControllerFixture(options?: {
         controller,
         context,
         canvasElement,
+        theme: injector.get(ThemeService),
         canvasColorService,
-        currentTheme$,
-        darkMode$,
         skeletonManager,
         viewport,
         backScrollController,
@@ -2050,37 +2038,23 @@ describe('doc render controller', () => {
         [DocumentFlavor.TRADITIONAL, 'gray.100'],
         [DocumentFlavor.MODERN, 'gray.0'],
     ])('resolves the %s workspace background again when dark mode changes', (documentFlavor, backgroundToken) => {
-        const { canvasColorService, canvasElement, darkMode$ } = createControllerFixture({ documentFlavor });
-        canvasColorService.getRenderColor.mockImplementation((color: string) => `dark:${color}`);
-
-        darkMode$.next(true);
-
-        expect(canvasColorService.getRenderColor).toHaveBeenLastCalledWith(backgroundToken);
-        expect(canvasElement.style.backgroundColor).toBe(`dark:${backgroundToken}`);
+        const { canvasColorService, canvasElement, theme } = createControllerFixture({ documentFlavor });
+        theme.setDarkMode(true);
+        expect(canvasElement.style.backgroundColor).toBe(canvasColorService.getRenderColor(backgroundToken));
     });
 
     it('keeps the unspecified workspace background unchanged when dark mode changes', () => {
-        const { canvasColorService, canvasElement, darkMode$ } = createControllerFixture({
-            documentFlavor: DocumentFlavor.UNSPECIFIED,
-        });
-        canvasColorService.getRenderColor.mockImplementation((color: string) => `dark:${color}`);
-
-        darkMode$.next(true);
-
-        expect(canvasColorService.getRenderColor).not.toHaveBeenCalled();
-        expect(canvasElement.style.backgroundColor).toBe('var(--univer-gray-100)');
+        const { canvasElement, theme } = createControllerFixture({ documentFlavor: DocumentFlavor.UNSPECIFIED });
+        const original = canvasElement.style.backgroundColor;
+        theme.setDarkMode(true);
+        expect(canvasElement.style.backgroundColor).toBe(original);
     });
 
     it('resolves the workspace background again when the theme changes', () => {
-        const { canvasColorService, canvasElement, currentTheme$ } = createControllerFixture({
-            documentFlavor: DocumentFlavor.TRADITIONAL,
-        });
-        canvasColorService.getRenderColor.mockImplementation((color: string) => `theme:${color}`);
-
-        currentTheme$.next({});
-
-        expect(canvasColorService.getRenderColor).toHaveBeenLastCalledWith('gray.100');
-        expect(canvasElement.style.backgroundColor).toBe('theme:gray.100');
+        const { canvasElement, theme } = createControllerFixture({ documentFlavor: DocumentFlavor.TRADITIONAL });
+        const current = theme.getCurrentTheme();
+        theme.setTheme({ ...current, gray: { ...current.gray, 100: '#345678' } });
+        expect(canvasElement.style.backgroundColor).toBe('#345678');
     });
 
     it('disables only the horizontal scrollbar for container-fitted embedded docs', () => {
@@ -2389,8 +2363,8 @@ describe('doc render controller', () => {
         };
         const model = injector.createInstance(DocumentDataModel, initialSnapshot);
         const locale = injector.get(LocaleService);
-        const viewModel = injector.createInstance(DocumentViewModel, model);
-        const realSkeleton = DocumentSkeleton.create(viewModel, locale);
+        const viewModel = injector.createInstance(engineRender.DocumentViewModel, model);
+        const realSkeleton = engineRender.DocumentSkeleton.create(viewModel, locale);
         onTestFinished(() => {
             realSkeleton.dispose();
             viewModel.dispose();
@@ -3560,8 +3534,8 @@ describe('doc render controller', () => {
         const injector = createLayoutInjector();
         const model = injector.createInstance(DocumentDataModel, createPaginatedTestDocumentData(options.initialTexts));
         const locale = injector.get(LocaleService);
-        const viewModel = injector.createInstance(DocumentViewModel, model);
-        const main = DocumentSkeleton.create(viewModel, locale);
+        const viewModel = injector.createInstance(engineRender.DocumentViewModel, model);
+        const main = engineRender.DocumentSkeleton.create(viewModel, locale);
         const worker = injector.createInstance(DocumentLayoutSession, model, locale);
         onTestFinished(() => {
             worker.dispose();
@@ -5137,7 +5111,7 @@ describe('doc render controller', () => {
     });
 
     it('keeps internal editor doc background transparent before the render config is registered', () => {
-        const fill = vi.spyOn(render.DocBackground.prototype, 'setFillColors');
+        const fill = vi.spyOn(engineRender.DocBackground.prototype, 'setFillColors');
         const { canvasElement, skeletonManager } = createControllerFixture({
             documentFlavor: DocumentFlavor.UNSPECIFIED,
             unitId: DOCS_NORMAL_EDITOR_UNIT_ID_KEY,
@@ -5161,7 +5135,7 @@ describe('doc render controller', () => {
     });
 
     it('keeps editor doc background transparent when the host provides a surface color', () => {
-        const fill = vi.spyOn(render.DocBackground.prototype, 'setFillColors');
+        const fill = vi.spyOn(engineRender.DocBackground.prototype, 'setFillColors');
         const { canvasElement, skeletonManager } = createControllerFixture({
             documentFlavor: DocumentFlavor.UNSPECIFIED,
             pendingEditorBackgroundColor: '#fff',

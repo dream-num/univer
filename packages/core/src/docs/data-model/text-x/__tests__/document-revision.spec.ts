@@ -15,9 +15,9 @@
  */
 
 import { describe, expect, it, vi } from 'vitest';
-import type { IDocumentBody, IDocumentData } from '../../../../types/interfaces';
+import type { IDocumentBody, IDocumentData } from '../../../../types/interfaces/i-document-data';
 import type { TextXAction } from '../action-types';
-import { CustomRangeType, DocumentBlockRangeType } from '../../../../types/interfaces';
+import { CustomRangeType, DocumentBlockRangeType } from '../../../../types/interfaces/i-document-data';
 import { JSONX } from '../../json-x/json-x';
 import {
     getDocumentReviewedText,

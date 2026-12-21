@@ -100,7 +100,10 @@ export {
     AlignOperationCommand,
     AlignRightCommand,
 } from './commands/commands/paragraph-align.command';
-export { ISelectedDocReferenceUpdater } from './commands/commands/refresh-header-footer-fields.command';
+export {
+    ISelectedDocReferenceUpdater,
+    prepareSelectedDateTimeFields,
+} from './commands/commands/refresh-header-footer-fields.command';
 export { ReplaceTextRunsCommand } from './commands/commands/replace-content.command';
 export {
     CoverContentCommand,

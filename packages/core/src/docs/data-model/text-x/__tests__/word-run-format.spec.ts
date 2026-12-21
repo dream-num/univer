@@ -15,7 +15,7 @@
  */
 
 import { describe, expect, it } from 'vitest';
-import type { IDocumentBody } from '../../../../types/interfaces';
+import type { IDocumentBody } from '../../../../types/interfaces/i-document-data';
 import type { TextXAction } from '../action-types';
 import { TextXActionType } from '../action-types';
 import { buildDocumentRevisionDecision, trackDocumentTextActions } from '../document-revision';

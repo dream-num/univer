@@ -60,7 +60,7 @@ import {
     DEFAULT_TOKEN_TYPE_ROOT,
 } from '../../basics/token-type';
 import { FUNCTION_NAMES_LOOKUP } from '../../functions/lookup/function-names';
-import { NEW_EXCEL_FUNCTIONS } from '../../functions/new-excel-functions';
+import { NEW_EXCEL_FUNCTIONS, WORKSHEET_ONLY_EXCEL_FUNCTIONS } from '../../functions/new-excel-functions';
 import { getLambdaParameterDeclaration, normalizeLambdaVariable } from '../utils/function-definition';
 import {
     isReferenceStringWithEffectiveColumn,
@@ -2297,7 +2297,10 @@ export class LexerTreeBuilder extends Disposable {
         } else if (token === DEFAULT_TOKEN_TYPE_LAMBDA_PARAMETER) {
             curNodeType = NewExcelFunctionNodeType.LAMBDA_PARAMETER;
         } else if (NEW_EXCEL_FUNCTIONS.has(tokenForFunction)) {
-            formulaStrings.push(`${this._xlfnPrefix}${tokenTrim}`);
+            const prefix = WORKSHEET_ONLY_EXCEL_FUNCTIONS.has(tokenForFunction)
+                ? `${this._xlfnPrefix}_xlws.`
+                : this._xlfnPrefix;
+            formulaStrings.push(`${prefix}${tokenTrim}`);
             this._hasNewExcelFunction = true;
         } else if (tokenTrimUpper === DEFAULT_TOKEN_LAMBDA_FUNCTION_NAME) {
             formulaStrings.push(`${this._xlfnPrefix}${tokenTrim}`);

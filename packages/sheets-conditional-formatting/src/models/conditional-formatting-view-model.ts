@@ -15,7 +15,8 @@
  */
 
 import type { Workbook } from '@univerjs/core';
-import { Disposable, Inject, Injector, IUniverInstanceService, LRUMap } from '@univerjs/core';
+import { Disposable, Inject, Injector, IUniverInstanceService, LRUMap, Optional, Rectangle } from '@univerjs/core';
+import { IExclusiveRangeService } from '@univerjs/sheets';
 import { Subject } from 'rxjs';
 import { bufferTime, filter, map } from 'rxjs/operators';
 import type { BaseCalculateUnit, IContext } from './calculate-unit-v2/base-calculate-unit';
@@ -53,11 +54,31 @@ export class ConditionalFormattingViewModel extends Disposable {
         @Inject(ConditionalFormattingRuleModel) private _conditionalFormattingRuleModel: ConditionalFormattingRuleModel,
         @Inject(ConditionalFormattingRangeIndexModel) private _conditionalFormattingRangeIndexModel: ConditionalFormattingRangeIndexModel,
         @Inject(ConditionalFormattingFormulaService) private _conditionalFormattingFormulaService: ConditionalFormattingFormulaService,
-        @IUniverInstanceService private _univerInstanceService: IUniverInstanceService
+        @IUniverInstanceService private _univerInstanceService: IUniverInstanceService,
+        @Optional(IExclusiveRangeService) private _exclusiveRangeService?: IExclusiveRangeService
     ) {
         super();
         this._initRuleListener();
         this._initCFFormulaListener();
+        this._initExclusiveRangeListener();
+    }
+
+    private _initExclusiveRangeListener() {
+        if (!this._exclusiveRangeService) return;
+        this.disposeWithMe(
+            this._exclusiveRangeService.exclusiveRangesChange$.subscribe(({ unitId, subUnitId, ranges }) => {
+                const rules = this._conditionalFormattingRuleModel.getSubunitRules(unitId, subUnitId);
+                if (!rules?.length) return;
+                for (const rule of rules) {
+                    const intersects = ranges.length === 0 || rule.ranges.some((ruleRange) =>
+                        ranges.some((exRange) => Rectangle.intersects(ruleRange, exRange))
+                    );
+                    if (intersects) {
+                        this.markRuleDirty(unitId, subUnitId, rule.cfId);
+                    }
+                }
+            })
+        );
     }
 
     private _initCFFormulaListener() {
@@ -256,7 +277,24 @@ export class ConditionalFormattingViewModel extends Disposable {
             accessor: this._injector,
             rule,
             limit: CONDITIONAL_FORMATTING_VIEWPORT_CACHE_LENGTH,
-            getCellValue: (row: number, col: number) => worksheet.getCellRaw(row, col) || {},
+            getCellValue: (row: number, col: number) => {
+                const raw = worksheet.getCellRaw(row, col);
+                if (raw && (raw.v != null || raw.p != null)) {
+                    return raw;
+                }
+                if (
+                    this._exclusiveRangeService?.hasExclusiveRange(unitId, subUnitId) &&
+                    this._exclusiveRangeService.hasExclusiveRange(unitId, subUnitId, {
+                        startRow: row,
+                        endRow: row,
+                        startColumn: col,
+                        endColumn: col,
+                    })
+                ) {
+                    return worksheet.getCellValueOnly(row, col) || raw || {};
+                }
+                return raw || {};
+            },
         };
         switch (rule.rule.type) {
             case CFRuleType.colorScale: {

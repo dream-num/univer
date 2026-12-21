@@ -1140,6 +1140,205 @@ describe('docs drawing commands integration', () => {
         testBed.univer.dispose();
     });
 
+    it('rejects empty, missing, note, and mixed-invalid batches without partial writes in wrap distance and wrap text commands', async () => {
+        const data = createDrawingDocData();
+        data.drawings!['shape-1'].distL = 4;
+        data.drawings!['shape-1'].wrapText = WrapTextType.BOTH_SIDES;
+        data.notes = {
+            'note-1': {
+                body: {
+                    dataStream: '\b\r\n',
+                    customBlocks: [{ startIndex: 0, blockId: 'note-img' }],
+                },
+                drawings: {
+                    'note-img': {
+                        drawingId: 'note-img',
+                        unitId: 'test-doc',
+                        subUnitId: 'test-doc',
+                        drawingType: 'image',
+                        layoutType: PositionedObjectLayoutType.INLINE,
+                        distL: 2,
+                        wrapText: WrapTextType.BOTH_SIDES,
+                        docTransform: { positionH: { posOffset: 0 }, positionV: { posOffset: 0 } },
+                    } as never,
+                },
+                drawingsOrder: ['note-img'],
+            } as never,
+        };
+        const testBed = setupDrawingTestBed(data);
+        const doc = testBed.get(IUniverInstanceService)
+            .getUnit<DocumentDataModel>('test-doc', UniverInstanceType.UNIVER_DOC)!;
+
+        // Empty batch
+        expect(await testBed.commandService.executeCommand(UpdateDocDrawingDistanceCommand.id, {
+            unitId: 'test-doc',
+            subUnitId: 'test-doc',
+            drawings: [],
+            dist: { distL: 20 },
+        })).toBe(false);
+        expect(await testBed.commandService.executeCommand(UpdateDocDrawingWrapTextCommand.id, {
+            unitId: 'test-doc',
+            subUnitId: 'test-doc',
+            drawings: [],
+            wrapText: WrapTextType.LEFT,
+        })).toBe(false);
+
+        // Missing drawing and mixed batch with valid drawing
+        expect(await testBed.commandService.executeCommand(UpdateDocDrawingDistanceCommand.id, {
+            unitId: 'test-doc',
+            subUnitId: 'test-doc',
+            drawings: [{ drawingId: 'shape-1' }, { drawingId: 'missing-id' }],
+            dist: { distL: 20 },
+        })).toBe(false);
+        expect(await testBed.commandService.executeCommand(UpdateDocDrawingWrapTextCommand.id, {
+            unitId: 'test-doc',
+            subUnitId: 'test-doc',
+            drawings: [{ drawingId: 'shape-1' }, { drawingId: 'missing-id' }],
+            wrapText: WrapTextType.LEFT,
+        })).toBe(false);
+
+        // Note drawing alone or mixed with valid body drawing
+        expect(await testBed.commandService.executeCommand(UpdateDocDrawingDistanceCommand.id, {
+            unitId: 'test-doc',
+            subUnitId: 'test-doc',
+            drawings: [{ drawingId: 'shape-1' }, { drawingId: 'note-img' }],
+            dist: { distL: 20 },
+        })).toBe(false);
+        expect(await testBed.commandService.executeCommand(UpdateDocDrawingWrapTextCommand.id, {
+            unitId: 'test-doc',
+            subUnitId: 'test-doc',
+            drawings: [{ drawingId: 'note-img' }],
+            wrapText: WrapTextType.LEFT,
+        })).toBe(false);
+
+        // Neither the body drawing nor the note drawing was mutated.
+        expect(doc.getSnapshot().drawings?.['shape-1'].distL).toBe(4);
+        expect(doc.getSnapshot().drawings?.['shape-1'].wrapText).toBe(WrapTextType.BOTH_SIDES);
+        expect(doc.getSnapshot().notes?.['note-1'].drawings?.['note-img'].distL).toBe(2);
+        expect(doc.getSnapshot().notes?.['note-1'].drawings?.['note-img'].wrapText).toBe(WrapTextType.BOTH_SIDES);
+
+        // No-op update succeeds cleanly.
+        expect(await testBed.commandService.executeCommand(UpdateDocDrawingDistanceCommand.id, {
+            unitId: 'test-doc',
+            subUnitId: 'test-doc',
+            drawings: [{ drawingId: 'shape-1' }],
+            dist: { distL: 4 },
+        })).toBe(true);
+        expect(await testBed.commandService.executeCommand(UpdateDocDrawingWrapTextCommand.id, {
+            unitId: 'test-doc',
+            subUnitId: 'test-doc',
+            drawings: [{ drawingId: 'shape-1' }],
+            wrapText: WrapTextType.BOTH_SIDES,
+        })).toBe(true);
+
+        testBed.univer.dispose();
+    });
+
+    it('enforces wrap capability rules across single, mixed, invalid, and duplicate batches', async () => {
+        const data = createMultiDrawingDocData();
+        data.drawings!['drawing-a'].layoutType = PositionedObjectLayoutType.WRAP_TIGHT;
+        data.drawings!['drawing-a'].docTransform.angle = 0;
+        data.drawings!['drawing-a'].distL = 4;
+        data.drawings!['drawing-a'].distT = 5;
+        data.drawings!['drawing-a'].wrapText = WrapTextType.BOTH_SIDES;
+
+        data.drawings!['drawing-b'].layoutType = PositionedObjectLayoutType.WRAP_POLYGON;
+        data.drawings!['drawing-b'].distL = 6;
+        data.drawings!['drawing-b'].distT = 7;
+        data.drawings!['drawing-b'].wrapText = WrapTextType.BOTH_SIDES;
+
+        data.drawings!['drawing-c'].layoutType = PositionedObjectLayoutType.WRAP_THROUGH;
+        data.drawings!['drawing-c'].docTransform.angle = 0;
+        data.drawings!['drawing-c'].distR = 8;
+        data.drawings!['drawing-c'].wrapText = WrapTextType.BOTH_SIDES;
+
+        const testBed = setupDrawingTestBed(data);
+        const doc = testBed.get(IUniverInstanceService)
+            .getUnit<DocumentDataModel>('test-doc', UniverInstanceType.UNIVER_DOC)!;
+
+        // Mixed [unrotated TIGHT, POLYGON] rejects wrapText, distL, and distT atomically without modifying either drawing.
+        expect(await testBed.commandService.executeCommand(UpdateDocDrawingWrapTextCommand.id, {
+            unitId: 'test-doc',
+            subUnitId: 'test-doc',
+            drawings: [{ drawingId: 'drawing-a' }, { drawingId: 'drawing-b' }],
+            wrapText: WrapTextType.LEFT,
+        })).toBe(false);
+        expect(await testBed.commandService.executeCommand(UpdateDocDrawingDistanceCommand.id, {
+            unitId: 'test-doc',
+            subUnitId: 'test-doc',
+            drawings: [{ drawingId: 'drawing-a' }, { drawingId: 'drawing-b' }],
+            dist: { distL: 24 },
+        })).toBe(false);
+        expect(await testBed.commandService.executeCommand(UpdateDocDrawingDistanceCommand.id, {
+            unitId: 'test-doc',
+            subUnitId: 'test-doc',
+            drawings: [{ drawingId: 'drawing-a' }],
+            dist: { distT: 24 },
+        })).toBe(false);
+        expect(doc.getSnapshot().drawings!['drawing-a']).toMatchObject({ distL: 4, distT: 5, wrapText: WrapTextType.BOTH_SIDES });
+        expect(doc.getSnapshot().drawings!['drawing-b']).toMatchObject({ distL: 6, distT: 7, wrapText: WrapTextType.BOTH_SIDES });
+
+        // Reject unknown keys, negative/non-finite numbers, empty dist, and invalid wrapText enum values.
+        expect(await testBed.commandService.executeCommand(UpdateDocDrawingDistanceCommand.id, {
+            unitId: 'test-doc',
+            subUnitId: 'test-doc',
+            drawings: [{ drawingId: 'drawing-a' }],
+            dist: { distL: -1 },
+        })).toBe(false);
+        expect(await testBed.commandService.executeCommand(UpdateDocDrawingDistanceCommand.id, {
+            unitId: 'test-doc',
+            subUnitId: 'test-doc',
+            drawings: [{ drawingId: 'drawing-a' }],
+            dist: { unknown: 10 } as never,
+        })).toBe(false);
+        expect(await testBed.commandService.executeCommand(UpdateDocDrawingDistanceCommand.id, {
+            unitId: 'test-doc',
+            subUnitId: 'test-doc',
+            drawings: [{ drawingId: 'drawing-a' }],
+            dist: {},
+        })).toBe(false);
+        expect(await testBed.commandService.executeCommand(UpdateDocDrawingWrapTextCommand.id, {
+            unitId: 'test-doc',
+            subUnitId: 'test-doc',
+            drawings: [{ drawingId: 'drawing-a' }],
+            wrapText: 99 as WrapTextType,
+        })).toBe(false);
+
+        // Positive: unrotated TIGHT + THROUGH support distL/distR, wrapText, explicit undefined skipping, and duplicate ID deduplication.
+        expect(await testBed.commandService.executeCommand(UpdateDocDrawingDistanceCommand.id, {
+            unitId: 'test-doc',
+            subUnitId: 'test-doc',
+            drawings: [{ drawingId: 'drawing-a' }, { drawingId: 'drawing-a' }, { drawingId: 'drawing-c' }],
+            dist: { distT: undefined, distL: 16, distR: 18 },
+        })).toBe(true);
+        expect(await testBed.commandService.executeCommand(UpdateDocDrawingWrapTextCommand.id, {
+            unitId: 'test-doc',
+            subUnitId: 'test-doc',
+            drawings: [{ drawingId: 'drawing-a' }, { drawingId: 'drawing-c' }],
+            wrapText: WrapTextType.LEFT,
+        })).toBe(true);
+        expect(doc.getSnapshot().drawings!['drawing-a']).toMatchObject({ distL: 16, distR: 18, distT: 5, wrapText: WrapTextType.LEFT });
+        expect(doc.getSnapshot().drawings!['drawing-c']).toMatchObject({ distL: 16, distR: 18, wrapText: WrapTextType.LEFT });
+
+        // Rotated TIGHT rejects side distance and wrapText.
+        doc.getSnapshot().drawings!['drawing-a'].docTransform.angle = 15;
+        expect(await testBed.commandService.executeCommand(UpdateDocDrawingDistanceCommand.id, {
+            unitId: 'test-doc',
+            subUnitId: 'test-doc',
+            drawings: [{ drawingId: 'drawing-a' }],
+            dist: { distL: 30 },
+        })).toBe(false);
+        expect(await testBed.commandService.executeCommand(UpdateDocDrawingWrapTextCommand.id, {
+            unitId: 'test-doc',
+            subUnitId: 'test-doc',
+            drawings: [{ drawingId: 'drawing-a' }],
+            wrapText: WrapTextType.RIGHT,
+        })).toBe(false);
+        expect(doc.getSnapshot().drawings!['drawing-a']).toMatchObject({ distL: 16, wrapText: WrapTextType.LEFT });
+
+        testBed.univer.dispose();
+    });
+
     it('keeps table cell drawing position when switching from inline to floating layout', async () => {
         const docData = createDrawingDocData();
         docData.drawings!['shape-1'].layoutType = PositionedObjectLayoutType.INLINE;

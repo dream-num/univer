@@ -14,7 +14,14 @@
  * limitations under the License.
  */
 
-import type { DocumentDataModel, ICommand, ICustomRange, IDocumentBody, JSONXActions } from '@univerjs/core';
+import type {
+    DocumentDataModel,
+    IAccessor,
+    ICommand,
+    ICustomRange,
+    IDocumentBody,
+    JSONXActions,
+} from '@univerjs/core';
 import {
     BooleanNumber,
     CommandType,
@@ -41,6 +48,37 @@ import {
 } from '@univerjs/docs';
 import { resolveDateTimeField } from '../../utils/date-time-field';
 
+function prepareDateTimeFields(accessor: IAccessor, model: DocumentDataModel, selectionOnly: boolean) {
+    const unitId = model.getUnitId();
+    const snapshot = model.getSnapshot();
+    const permissions = accessor.get(IPermissionService);
+    const locale = accessor.get(LocaleService).getCurrentLocale();
+    const now = new Date();
+    const selections = accessor.get(DocSelectionManagerService).getTextRanges({ unitId, subUnitId: unitId }) ?? [];
+    let actions: JSONXActions = null;
+    for (const [segmentId, segment] of Object.entries({ '': { body: snapshot.body }, ...snapshot.headers, ...snapshot.footers })) {
+        if (!segment.body) {
+            continue;
+        }
+        const textX = refreshDateTimeFields(segment.body, locale, now, (field) =>
+            (!selectionOnly || selections.some((selection) => (selection.segmentId ?? '') === segmentId &&
+                selection.startOffset <= field.endIndex && selection.endOffset > field.startIndex)) && canEditDocumentTargets(
+                permissions,
+                unitId,
+                getDocumentEditTargetObjectIds(model, segmentId, { startOffset: field.startIndex, endOffset: field.endIndex + 1 })
+            ));
+        if (textX.length) {
+            actions = JSONX.compose(actions, JSONX.getInstance().editOp(textX, getRichTextEditPath(model, segmentId)));
+        }
+    }
+    return { selections, actions };
+}
+
+/** Prepare permitted F9 edits for a reference provider's detached evaluation, without creating history. */
+export function prepareSelectedDateTimeFields(accessor: IAccessor, model: DocumentDataModel): JSONXActions {
+    return prepareDateTimeFields(accessor, model, true).actions;
+}
+
 export const RefreshHeaderFooterFieldsCommand: ICommand<{ unitId: string; onOpen?: boolean; selectionOnly?: boolean }> = {
     id: 'doc.command.refresh-header-footer-fields',
     type: CommandType.COMMAND,
@@ -53,26 +91,7 @@ export const RefreshHeaderFooterFieldsCommand: ICommand<{ unitId: string; onOpen
         if (!model || !snapshot || snapshot.disabled) {
             return false;
         }
-        const permissions = accessor.get(IPermissionService);
-        const locale = accessor.get(LocaleService).getCurrentLocale();
-        const now = new Date();
-        const selections = accessor.get(DocSelectionManagerService).getTextRanges({ unitId: params.unitId, subUnitId: params.unitId }) ?? [];
-        let actions: JSONXActions = null;
-        for (const [segmentId, segment] of Object.entries({ '': { body: snapshot.body }, ...snapshot.headers, ...snapshot.footers })) {
-            if (!segment.body) {
-                continue;
-            }
-            const textX = refreshDateTimeFields(segment.body, locale, now, (field) =>
-                (!params.selectionOnly || selections.some((selection) => (selection.segmentId ?? '') === segmentId &&
-                    selection.startOffset <= field.endIndex && selection.endOffset > field.startIndex)) && canEditDocumentTargets(
-                    permissions,
-                    params.unitId,
-                    getDocumentEditTargetObjectIds(model, segmentId, { startOffset: field.startIndex, endOffset: field.endIndex + 1 })
-                ));
-            if (textX.length) {
-                actions = JSONX.compose(actions, JSONX.getInstance().editOp(textX, getRichTextEditPath(model, segmentId)));
-            }
-        }
+        const { selections, actions } = prepareDateTimeFields(accessor, model, params.selectionOnly === true);
         if (JSONX.isNoop(actions)) {
             return true;
         }
@@ -92,7 +111,8 @@ export const RefreshHeaderFooterFieldsCommand: ICommand<{ unitId: string; onOpen
 
 /** Optional field evaluators provided by document feature plugins. */
 export const ISelectedDocReferenceUpdater = createIdentifier<{
-    update(unitId: string, fieldIds: string[]): boolean;
+    /** Own the entire selection, including date/time fields. Return undefined if no reference is supported. */
+    update(unitId: string, fieldIds: string[]): boolean | undefined;
 }>('docs.selected-reference-updater');
 
 export const UpdateSelectedDocFieldsCommand: ICommand = {
@@ -100,7 +120,7 @@ export const UpdateSelectedDocFieldsCommand: ICommand = {
     type: CommandType.COMMAND,
     handler(accessor) {
         const model = accessor.get(IUniverInstanceService).getCurrentUnitOfType<DocumentDataModel>(UniverInstanceType.UNIVER_DOC);
-        if (!model) {
+        if (!model || model.getSnapshot().disabled) {
             return false;
         }
         const unitId = model.getUnitId();
@@ -127,10 +147,11 @@ export const UpdateSelectedDocFieldsCommand: ICommand = {
                 }
             }
         }
-        if (!commands.syncExecuteCommand(RefreshHeaderFooterFieldsCommand.id, { unitId, selectionOnly: true })) {
-            return false;
+        if (fieldIds.size) {
+            const result = accessor.get(ISelectedDocReferenceUpdater).update(unitId, [...fieldIds]);
+            if (result !== undefined) return result;
         }
-        return !fieldIds.size || accessor.get(ISelectedDocReferenceUpdater).update(unitId, [...fieldIds]);
+        return commands.syncExecuteCommand(RefreshHeaderFooterFieldsCommand.id, { unitId, selectionOnly: true });
     },
 };
 

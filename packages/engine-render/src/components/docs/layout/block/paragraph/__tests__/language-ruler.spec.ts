@@ -18,7 +18,6 @@ import { describe, expect, it, vi } from 'vitest';
 import type { ISectionBreakConfig } from '../../../../../../basics/interfaces';
 import type { DocumentViewModel } from '../../../../view-model/document-view-model';
 import { ArabicHandler, emojiHandler, otherHandler, ThaiHandler, TibetanHandler } from '../language-ruler';
-
 import { createDocumentLayoutTestBed } from './create-paragraph-layout-test-bed';
 
 function createViewModel(content: string, textRuns = [{ st: 0, ed: content.length + 2, ts: {} }]) {

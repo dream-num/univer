@@ -469,7 +469,7 @@ interface IWordAutoTextDrawContext {
 }
 
 export class Documents extends DocComponent {
-    private _getRevisionColor?: (wordColor: string) => string | undefined;
+    private _revisionColors?: ReadonlyMap<string, string>;
     private _glyphPaintSink?: (paints: readonly IDocumentGlyphPaint[]) => void;
     private _glyphPaints: IDocumentGlyphPaint[] = [];
     private _tablePaintRanges?: {
@@ -483,11 +483,7 @@ export class Documents extends DocComponent {
     private readonly _tablePaintExtents = new WeakMap<IDocumentSkeletonCached, WeakMap<IDocumentSkeletonTable, ITablePaintExtent | null>>();
 
     setRevisionTheme(theme: ThemeService, canvas?: ICanvasColorService, appearance?: IDocumentRevisionAppearance): void {
-        let colors: ReadonlyMap<string, string> | undefined;
-        this._getRevisionColor = (wordColor) => {
-            colors ??= getRevisionThemeColors(theme, canvas, appearance);
-            return colors.get(wordColor);
-        };
+        this._revisionColors = getRevisionThemeColors(theme, canvas, appearance);
     }
 
     /** Route actual Docs glyph painters into a host's ordered compositor. */
@@ -532,7 +528,7 @@ export class Documents extends DocComponent {
     }
 
     override dispose() {
-        this._getRevisionColor = undefined;
+        this._revisionColors = undefined;
         this._glyphPaintSink = undefined;
         this._glyphPaints = [];
         this._tablePaintRanges = undefined;
@@ -1413,7 +1409,7 @@ export class Documents extends DocComponent {
                 renderConfig,
             };
             if (line.reviewMarker?.expanded && glyph.reviewLocation && glyph.ts?.cl?.rgb) {
-                extensionOffset.revisionColor = this._getRevisionColor?.(glyph.ts.cl.rgb) ?? glyph.ts.cl.rgb;
+                extensionOffset.revisionColor = this._revisionColors?.get(glyph.ts.cl.rgb) ?? glyph.ts.cl.rgb;
             }
 
             const background = glyph.ts?.bg;
@@ -1516,7 +1512,7 @@ export class Documents extends DocComponent {
             if (tableSkeleton.reviewMarker) {
                 const expanded = tableSkeleton.reviewMarker.expanded;
                 ctx.save();
-                ctx.fillStyle = this._getRevisionColor?.(expanded ? 'expandedMargin' : 'simpleMargin') ?? (expanded ? expandedReviewMarkerColor : simpleReviewMarkerColor);
+                ctx.fillStyle = this._revisionColors?.get(expanded ? 'expandedMargin' : 'simpleMargin') ?? (expanded ? expandedReviewMarkerColor : simpleReviewMarkerColor);
                 fillRectByPrecisionBounds(ctx, drawLiquid.x + page.marginLeft - getReviewMarkerInset(page.marginLeft), drawLiquid.y + page.marginTop + tableTop, 2, tableSkeleton.height);
                 ctx.restore();
             }
@@ -1867,7 +1863,7 @@ export class Documents extends DocComponent {
         }
         if (line.reviewMarker) {
             const color = line.reviewMarker.expanded ? expandedReviewMarkerColor : simpleReviewMarkerColor;
-            ctx.fillStyle = this._getRevisionColor?.(line.reviewMarker.expanded ? 'expandedMargin' : 'simpleMargin') ?? color;
+            ctx.fillStyle = this._revisionColors?.get(line.reviewMarker.expanded ? 'expandedMargin' : 'simpleMargin') ?? color;
             fillRectByPrecisionBounds(ctx, x - getReviewMarkerInset(marginLeft), y, 2, line.lineHeight);
         }
         ctx.restore();

@@ -144,6 +144,9 @@ export const SetRangeValuesUndoMutationFactory = (
             ? oldStyle ?? null
             : transformStyle(oldStyle, newStyle);
 
+        if (newVal?.ref !== undefined && cell.ref === undefined) {
+            cell.ref = null;
+        }
         undoData.setValue(row, col, setNull(cell));
     });
 

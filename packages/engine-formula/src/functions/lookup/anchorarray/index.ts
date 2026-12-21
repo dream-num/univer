@@ -50,18 +50,15 @@ export function resolveSpillAnchor(
         return ErrorValueObject.create(ErrorType.REF);
     }
 
-    const sheet = anchor.getCurrentActiveSheetData();
-    const preview = sheet?.querySpillRange?.(startRow, startColumn);
     const current = anchor.getCurrentRuntimeActiveArrayFormulaRange()?.[startRow]?.[startColumn];
     // An anchor already recalculated as a scalar must not reuse its old spill extent.
-    const published = current || anchor.getCurrentRuntimeSheetData()?.getValue(startRow, startColumn) != null
+    const range = current || anchor.getCurrentRuntimeSheetData()?.getValue(startRow, startColumn) != null
         ? current
         : anchor.getCurrentActiveArrayFormulaRange()?.[startRow]?.[startColumn];
-    const range = preview === undefined ? published : preview;
     if (range != null && anchor.getCellData(startRow, startColumn)?.v !== ErrorType.SPILL) {
         return createReference(range);
     }
 
-    const source = sheet?.cellData.getValue(startRow, startColumn);
+    const source = anchor.getCurrentActiveSheetData()?.cellData.getValue(startRow, startColumn);
     return isFormulaString(source?.f) || isFormulaId(source?.si) ? anchor : ErrorValueObject.create(ErrorType.REF);
 }

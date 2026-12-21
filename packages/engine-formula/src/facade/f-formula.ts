@@ -23,7 +23,6 @@ import type {
     IFormulaDependencyTreeJson,
     IFormulaDependentsAndInRangeResults,
     IFormulaExecuteResultMap,
-    IFormulaQueryOptions,
     IFormulaStringMap,
     ISequenceNode,
     ISetCellFormulaDependencyCalculationResultMutation,
@@ -31,6 +30,7 @@ import type {
     ISetFormulaCalculationResultMutation,
     ISetFormulaCalculationStartMutation,
     ISetFormulaDependencyCalculationResultMutation,
+    ISetFormulaStringBatchCalculationResultMutation,
     ISetQueryFormulaDependencyAllResultMutation,
 } from '@univerjs/engine-formula';
 import {
@@ -47,7 +47,6 @@ import { FBase } from '@univerjs/core/facade';
 import {
     ENGINE_FORMULA_RETURN_DEPENDENCY_TREE,
     FormulaCalculationSessionService,
-    FormulaQueryService,
     IDefinedNamesService,
     IFunctionService,
     ISuperTableService,
@@ -59,6 +58,8 @@ import {
     SetFormulaCalculationStopMutation,
     SetFormulaDependencyCalculationMutation,
     SetFormulaDependencyCalculationResultMutation,
+    SetFormulaStringBatchCalculationMutation,
+    SetFormulaStringBatchCalculationResultMutation,
     SetQueryFormulaDependencyAllMutation,
     SetQueryFormulaDependencyAllResultMutation,
     SetQueryFormulaDependencyMutation,
@@ -321,11 +322,10 @@ export class FFormula extends FBase {
      * @param {IFormulaStringMap} formulas
      *        Nested structure (unit → sheet → row → column) describing formulas and
      *        their decomposed sub-expressions.
-     *        Empty lists stay empty. A blank expression or a lone equals sign
-     *        returns `#VALUE!` at its original position. Other expressions still run.
      *
-     * @param options Timeout in milliseconds, or options including sparse cell overrides.
-     *        All expressions see the same temporary replacements. Query positions never write cells.
+     * @param {number} [timeout]
+     *        Optional timeout in milliseconds. If no result is received within this
+     *        period, the promise will be rejected.
      *
      * @returns {Promise<IFormulaExecuteResultMap>}
      *          A promise that resolves with the computed value map mirroring
@@ -367,9 +367,38 @@ export class FFormula extends FBase {
      */
     executeFormulas(
         formulas: IFormulaStringMap,
-        options?: number | IFormulaQueryOptions
+        timeout = 30_000
     ): Promise<IFormulaExecuteResultMap> {
-        return this._injector.get(FormulaQueryService).executeFormulas(formulas, options, this._regionService?.getCurrentRegion());
+        return new Promise((resolve, reject) => {
+            const disposable = this._commandService.onCommandExecuted((command: ICommandInfo) => {
+                if (command.id !== SetFormulaStringBatchCalculationResultMutation.id) {
+                    return;
+                }
+
+                const params = command.params as ISetFormulaStringBatchCalculationResultMutation;
+
+                clearTimeout(timer);
+                disposable.dispose();
+
+                if (params.result != null) {
+                    resolve(params.result);
+                } else {
+                    reject(new Error('Formula batch calculation returned no result'));
+                }
+            });
+
+            const timer = setTimeout(() => {
+                disposable.dispose();
+                reject(new Error('Formula batch calculation timeout'));
+            }, timeout);
+
+            const region = this._regionService?.getCurrentRegion();
+            this._commandService.executeCommand(
+                SetFormulaStringBatchCalculationMutation.id,
+                { formulas, ...(region === undefined ? {} : { region }) },
+                { onlyLocal: true }
+            );
+        });
     }
 
     /**

@@ -17,10 +17,8 @@
 import type { IExecutionOptions, IMutation, IUnitRange, Nullable } from '@univerjs/core';
 import { CommandType } from '@univerjs/core';
 import type {
-    IFormulaCellResultMap,
     IFormulaData,
     IFormulaExecuteResultMap,
-    IFormulaQueryOverrides,
     IFormulaStringMap,
     IRuntimeOtherUnitDataType,
     IRuntimeUnitDataPrimitiveType,
@@ -40,19 +38,15 @@ export interface ISetFormulaCalculationStartMutation extends IFormulaDirtyData {
 
 export interface ISetFormulaStringBatchCalculationMutation {
     formulas: IFormulaStringMap;
-    requestId?: string;
-    overrides?: IFormulaQueryOverrides;
-    returnCells?: boolean;
-    /** Absolute time so waiting for projection or worker delivery uses the same budget. */
-    deadline?: number;
     region?: string;
 }
 
 export interface ISetFormulaStringBatchCalculationResultMutation {
-    requestId?: string;
-    result?: IFormulaExecuteResultMap;
-    cellResults?: IFormulaCellResultMap;
-    error?: string;
+    result: IFormulaExecuteResultMap;
+}
+
+export interface ISetFormulaStringBatchCalculationResultMutation {
+    result: IFormulaExecuteResultMap;
 }
 
 export interface ISetFormulaDependencyCalculationMutation {

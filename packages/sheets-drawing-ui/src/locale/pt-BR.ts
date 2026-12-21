@@ -79,7 +79,7 @@ const locale: typeof enUS = {
         },
         permission: {
             dialog: {
-                editErr: 'O intervalo está protegido e você não tem permissão de edição. Para editar, entre em contato com o criador.',
+                editErr: 'Você não tem permissão para editar objetos nesta planilha. Se precisar editá-los, entre em contato com o criador.',
             },
         },
         shortcut: {

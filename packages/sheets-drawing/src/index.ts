@@ -43,6 +43,7 @@ export { isKnownSheetNonRotatableDrawingType, resolveSheetDrawingRotateEnabled }
 export type { IUniverSheetsDrawingConfig } from './config/config';
 export { SHEET_DRAWING_PLUGIN } from './controllers/sheet-drawing.controller';
 export { UniverSheetsDrawingPlugin } from './plugin';
+export { blockDrawingEdit, canEditDrawing } from './services/drawing-permission';
 export { assertCurrentSheetDrawingEdit } from './services/sheet-drawing-changeset';
 export {
     applySheetDrawingPlacement,

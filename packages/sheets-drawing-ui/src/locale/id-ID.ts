@@ -79,7 +79,7 @@ const locale: typeof enUS = {
         },
         permission: {
             dialog: {
-                editErr: 'Rentang ini dilindungi, dan Anda tidak memiliki izin edit. Untuk mengedit, silakan hubungi pembuatnya.',
+                editErr: 'Anda tidak memiliki izin untuk mengedit objek di lembar kerja ini. Jika perlu mengeditnya, hubungi pembuatnya.',
             },
         },
         shortcut: {

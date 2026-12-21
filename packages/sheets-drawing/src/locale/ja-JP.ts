@@ -19,7 +19,7 @@ import type enUS from './en-US';
 const locale: typeof enUS = {
     'sheets-drawing': {
         permission: {
-            editErr: 'この範囲は保護されており、編集権限がありません。編集するには作成者に連絡してください。',
+            editErr: 'このワークシートのオブジェクトを編集する権限がありません。編集が必要な場合は、作成者にお問い合わせください。',
         },
     },
 };

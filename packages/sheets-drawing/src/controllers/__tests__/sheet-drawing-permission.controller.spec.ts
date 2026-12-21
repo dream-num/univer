@@ -15,7 +15,7 @@
  */
 
 import { DrawingTypeEnum, IPermissionService } from '@univerjs/core';
-import { WorksheetEditPermission } from '@univerjs/sheets';
+import { WorksheetEditExtraObjectPermission, WorksheetEditPermission } from '@univerjs/sheets';
 import { expect, it, onTestFinished } from 'vitest';
 import { createSheetsDrawingTestBed } from '../../__tests__/create-sheets-drawing-test-bed';
 import { GroupSheetDrawingCommand } from '../../commands/commands/group-sheet-drawing.command';
@@ -23,7 +23,7 @@ import { InsertSheetDrawingCommand } from '../../commands/commands/insert-sheet-
 import { UngroupSheetDrawingCommand } from '../../commands/commands/ungroup-sheet-drawing.command';
 import { ISheetDrawingService } from '../../services/sheet-drawing.service';
 
-it('rejects group and ungroup commands on a worksheet without edit permission, without the UI package', () => {
+it.each([WorksheetEditPermission, WorksheetEditExtraObjectPermission])('rejects group and ungroup commands without %s in the base package', (Permission) => {
     const bed = createSheetsDrawingTestBed();
     onTestFinished(() => bed.univer.dispose());
     const unitId = bed.workbook.getUnitId();
@@ -37,10 +37,28 @@ it('rejects group and ungroup commands on a worksheet without edit permission, w
     expect(bed.commandService.syncExecuteCommand(InsertSheetDrawingCommand.id, { unitId, drawings: [shape('first', 100), shape('second', 200)] })).toBe(true);
     expect(bed.commandService.syncExecuteCommand(GroupSheetDrawingCommand.id, groupParams('allowed'))).toBe(true);
 
-    bed.get(IPermissionService).updatePermissionPoint(new WorksheetEditPermission(unitId, subUnitId).id, false);
+    bed.get(IPermissionService).updatePermissionPoint(new Permission(unitId, subUnitId).id, false);
     const ungroupParams = [{ parent: service.getDrawingByParam({ unitId, subUnitId, drawingId: 'allowed' })!, children: [shape('first', 100), shape('second', 200)] }];
     expect(bed.commandService.syncExecuteCommand(UngroupSheetDrawingCommand.id, ungroupParams)).toBe(false);
     expect(service.getDrawingByParam({ unitId, subUnitId, drawingId: 'allowed' })).toBeDefined();
     expect(bed.commandService.syncExecuteCommand(GroupSheetDrawingCommand.id, groupParams('denied'))).toBe(false);
     expect(service.getDrawingByParam({ unitId, subUnitId, drawingId: 'denied' })).toBeUndefined();
+});
+
+it('rejects the entire batch if a later drawing belongs to a protected sheet', () => {
+    const bed = createSheetsDrawingTestBed();
+    onTestFinished(() => bed.univer.dispose());
+    const unitId = bed.workbook.getUnitId();
+    const drawings = bed.workbook.getSheets().map((sheet) => ({
+        unitId,
+        subUnitId: sheet.getSheetId(),
+        drawingId: sheet.getSheetId(),
+        drawingType: DrawingTypeEnum.DRAWING_IMAGE,
+        transform: { left: 20, top: 20, width: 40, height: 30 },
+    }));
+    bed.get(IPermissionService).updatePermissionPoint(new WorksheetEditExtraObjectPermission(unitId, drawings[1].subUnitId).id, false);
+    expect(bed.commandService.syncExecuteCommand(InsertSheetDrawingCommand.id, { unitId, drawings })).toBe(false);
+    for (const drawing of drawings) {
+        expect(bed.get(ISheetDrawingService).getDrawingByParam(drawing)).toBeUndefined();
+    }
 });

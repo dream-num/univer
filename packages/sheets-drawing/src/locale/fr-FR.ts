@@ -19,7 +19,7 @@ import type enUS from './en-US';
 const locale: typeof enUS = {
     'sheets-drawing': {
         permission: {
-            editErr: 'La plage est protégée, et vous n\'avez pas la permission de modifier. Pour modifier, veuillez contacter le créateur.',
+            editErr: 'Vous n’avez pas l’autorisation de modifier les objets de cette feuille de calcul. Pour obtenir cette autorisation, contactez le créateur.',
         },
     },
 };

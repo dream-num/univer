@@ -21,10 +21,11 @@ import type { IPasteHookValueType, ISheetDiscreteRangeLocation } from '@univerjs
 import { Disposable, DrawingTypeEnum, Inject, toDisposable } from '@univerjs/core';
 import { IDrawingManagerService } from '@univerjs/drawing';
 import { IRenderManagerService } from '@univerjs/engine-render';
-import { attachRangeWithCoord, discreteRangeToRange, SheetSkeletonService } from '@univerjs/sheets';
+import { attachRangeWithCoord, discreteRangeToRange, SheetPermissionCheckController, SheetSkeletonService } from '@univerjs/sheets';
 import { DrawingApplyType, ISheetDrawingService, SetDrawingApplyMutation, transformToAxisAlignPosition } from '@univerjs/sheets-drawing';
-import { ISheetClipboardService, PREDEFINED_HOOK_NAME_PASTE } from '@univerjs/sheets-ui';
+import { COPY_TYPE, ISheetClipboardService, PREDEFINED_HOOK_NAME_PASTE } from '@univerjs/sheets-ui';
 import { cloneGroupParams } from '../commands/commands/utils';
+import { assertDrawingPastePermission } from '../services/drawing-permission';
 
 export interface IGroupFeaturePasteHookParams {
     /** Unit ID of the copy source */
@@ -75,6 +76,7 @@ export class SheetsDrawingGroupCopyPasteController extends Disposable {
         @IRenderManagerService private readonly _renderManagerService: IRenderManagerService,
         @Inject(SheetSkeletonService) private readonly _sheetSkeletonService: SheetSkeletonService,
         @ISheetDrawingService private readonly _sheetDrawingService: ISheetDrawingService,
+        @Inject(SheetPermissionCheckController) private readonly _permissions: SheetPermissionCheckController,
         @IDrawingManagerService private readonly _drawingManagerService: IDrawingManagerService
     ) {
         super();
@@ -120,6 +122,7 @@ export class SheetsDrawingGroupCopyPasteController extends Disposable {
                 const { pasteType } = payload;
                 if (specialPastes.includes(pasteType)) return { redos: [], undos: [] };
 
+                assertDrawingPastePermission(this._permissions, this._copyInfo, pasteTo, payload.copyType === COPY_TYPE.CUT);
                 return this._generateGroupPasteMutations(pasteTo);
             },
         });

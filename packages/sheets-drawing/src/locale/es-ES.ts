@@ -19,7 +19,7 @@ import type enUS from './en-US';
 const locale: typeof enUS = {
     'sheets-drawing': {
         permission: {
-            editErr: 'El rango está protegido y no tienes permiso de edición. Para editar, contacta al creador.',
+            editErr: 'No tienes permiso para editar los objetos de esta hoja de cálculo. Si necesitas editarlos, ponte en contacto con el creador.',
         },
     },
 };

@@ -15,11 +15,12 @@
  */
 
 import type { IAccessor, ICommand } from '@univerjs/core';
-import type { LocaleKey } from '../../locale/types';
 import { CommandType, DrawingTypeEnum, ICommandService, IUniverInstanceService, LocaleService } from '@univerjs/core';
 import { IDrawingManagerService, SetDrawingSelectedOperation } from '@univerjs/drawing';
-import { getSheetCommandTarget } from '@univerjs/sheets';
+import { getSheetCommandTarget, SheetPermissionCheckController } from '@univerjs/sheets';
+import { canEditDrawing } from '@univerjs/sheets-drawing';
 import { ISidebarService } from '@univerjs/ui';
+import type { LocaleKey } from '../../locale/types';
 import { COMPONENT_SHEET_DRAWING_PANEL } from '../../views/sheet-image-panel/component-name';
 
 export interface IUIComponentCommandParams {
@@ -41,6 +42,7 @@ export const SidebarSheetDrawingOperation: ICommand = {
 
         switch (params.value) {
             case 'open':
+                if (!canEditDrawing(accessor.get(SheetPermissionCheckController), target.unitId, target.subUnitId)) return false;
                 sidebarService.open({
                     id: COMPONENT_SHEET_DRAWING_PANEL,
                     header: { title: localeService.t<LocaleKey>('sheets-drawing-ui.panel.title') },

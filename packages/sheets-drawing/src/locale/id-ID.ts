@@ -19,7 +19,7 @@ import type enUS from './en-US';
 const locale: typeof enUS = {
     'sheets-drawing': {
         permission: {
-            editErr: 'Rentang ini dilindungi, dan Anda tidak memiliki izin edit. Untuk mengedit, silakan hubungi pembuatnya.',
+            editErr: 'Anda tidak memiliki izin untuk mengedit objek di lembar kerja ini. Jika perlu mengeditnya, hubungi pembuatnya.',
         },
     },
 };

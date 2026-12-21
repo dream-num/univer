@@ -79,7 +79,7 @@ const locale: typeof enUS = {
         },
         permission: {
             dialog: {
-                editErr: 'Zakres jest chroniony i nie masz uprawnień do edycji. Aby edytować, skontaktuj się z twórcą.',
+                editErr: 'Nie masz uprawnień do edytowania obiektów w tym arkuszu. Jeśli chcesz je edytować, skontaktuj się z twórcą.',
             },
         },
         shortcut: {

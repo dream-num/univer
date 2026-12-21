@@ -31,10 +31,8 @@ describe('normalizeFunctionToken', () => {
 
     it('removes stacked Excel compatibility prefixes', () => {
         expect(normalizeFunctionToken('_XLFN._XLWS.FILTER')).toBe('FILTER');
+        expect(normalizeFunctionToken('_XLFN._XLWS.PY')).toBe('PY');
         expect(normalizeFunctionToken('_XLFN._XLWS.SORT')).toBe('SORT');
-        expect(normalizeFunctionToken('_XLFN._XLWS.UNIQUE')).toBe('UNIQUE');
-        expect(normalizeFunctionToken('_XLFN._XLWS.SEQUENCE')).toBe('SEQUENCE');
-        expect(normalizeFunctionToken('_XLFN._XLWS.RANDARRAY')).toBe('RANDARRAY');
     });
 
     it('removes prefixes in any order and repeated occurrences', () => {

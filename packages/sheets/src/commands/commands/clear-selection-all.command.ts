@@ -23,7 +23,6 @@ import { SheetInterceptorService } from '../../services/sheet-interceptor/sheet-
 import { SheetSkeletonService } from '../../skeleton/skeleton.service';
 import { SetRangeValuesMutation, SetRangeValuesUndoMutationFactory } from '../mutations/set-range-values.mutation';
 import { getSuitableRangesInView } from './util';
-import { appendClearedArrayFormulaSpillCache } from './utils/array-formula-spill-utils';
 import { getSheetCommandTarget } from './utils/target-util';
 
 export interface IClearSelectionAllCommandParams {
@@ -43,7 +42,7 @@ export const ClearSelectionAllCommand: ICommand<IClearSelectionAllCommandParams>
         if (!target) return false;
 
         const selectionManagerService = accessor.get(SheetsSelectionsService);
-        const { unitId, subUnitId, worksheet } = target;
+        const { unitId, subUnitId } = target;
         const ranges = params?.ranges || selectionManagerService.getCurrentSelections()?.map((s) => s.range);
         if (!ranges?.length) return false;
 
@@ -70,7 +69,6 @@ export const ClearSelectionAllCommand: ICommand<IClearSelectionAllCommandParams>
             unitId,
             cellValue: generateNullCell(visibleRanges),
         };
-        appendClearedArrayFormulaSpillCache(accessor, unitId, subUnitId, worksheet, clearMutationParams.cellValue!);
         const undoClearMutationParams: ISetRangeValuesMutationParams = SetRangeValuesUndoMutationFactory(
             accessor,
             clearMutationParams

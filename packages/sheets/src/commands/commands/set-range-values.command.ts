@@ -30,7 +30,6 @@ import {
 import { SheetsSelectionsService } from '../../services/selections/selection.service';
 import { SheetInterceptorService } from '../../services/sheet-interceptor/sheet-interceptor.service';
 import { SetRangeValuesMutation, SetRangeValuesUndoMutationFactory } from '../mutations/set-range-values.mutation';
-import { appendClearedArrayFormulaSpillCache } from './utils/array-formula-spill-utils';
 import { followSelectionOperation } from './utils/selection-utils';
 import { getSheetCommandTarget } from './utils/target-util';
 
@@ -112,13 +111,6 @@ export const SetRangeValuesCommand: ICommand = {
                 cell.ref ??= null;
             }
         });
-        appendClearedArrayFormulaSpillCache(
-            accessor,
-            unitId,
-            subUnitId,
-            worksheet,
-            setRangeValuesMutationRedoParams.cellValue
-        );
         const setRangeValuesMutationUndoParams = SetRangeValuesUndoMutationFactory(accessor, setRangeValuesMutationRedoParams);
         const cellHeights = mapObjectMatrix(setRangeValuesMutationRedoParams.cellValue, (row, col) => worksheet.getCellHeight(row, col) || undefined);
 

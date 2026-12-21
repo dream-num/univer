@@ -14,8 +14,8 @@
  * limitations under the License.
  */
 
-import type { Workbook } from '@univerjs/core';
-import { Disposable, Inject, Injector, IUniverInstanceService, LRUMap, Optional, Rectangle } from '@univerjs/core';
+import type { ICellInterceptor, Workbook } from '@univerjs/core';
+import { Disposable, Inject, Injector, InterceptorEffectEnum, IUniverInstanceService, LRUMap, Optional, Rectangle } from '@univerjs/core';
 import { IExclusiveRangeService } from '@univerjs/sheets';
 import { Subject } from 'rxjs';
 import { bufferTime, filter, map } from 'rxjs/operators';
@@ -32,6 +32,11 @@ import { ConditionalFormattingRuleModel } from './conditional-formatting-rule-mo
 
 // The default is a 50-row,20-column viewable area.
 export const CONDITIONAL_FORMATTING_VIEWPORT_CACHE_LENGTH = 50 * 20 * 3 * 3;
+
+const BOTH_INTERCEPTOR_EFFECT = InterceptorEffectEnum.Style | InterceptorEffectEnum.Value;
+const CF_VIRTUAL_VALUE_INTERCEPTOR_KEY = 'CF_VIRTUAL_VALUE';
+const CF_VIRTUAL_VALUE_INTERCEPTOR_FILTER = (interceptor: ICellInterceptor<unknown, unknown>) =>
+    !interceptor.displayOnly && (((interceptor.effect || BOTH_INTERCEPTOR_EFFECT) & InterceptorEffectEnum.Value) > 0);
 export class ConditionalFormattingViewModel extends Disposable {
     //  Map<unitID ,<sheetId ,ObjectMatrix>>
     private _calculateUnitManagers: Map<string, Map<string, Map<string, BaseCalculateUnit>>> = new Map();
@@ -67,10 +72,11 @@ export class ConditionalFormattingViewModel extends Disposable {
         if (!this._exclusiveRangeService) return;
         this.disposeWithMe(
             this._exclusiveRangeService.exclusiveRangesChange$.subscribe(({ unitId, subUnitId, ranges }) => {
+                if (!ranges.length) return;
                 const rules = this._conditionalFormattingRuleModel.getSubunitRules(unitId, subUnitId);
                 if (!rules?.length) return;
                 for (const rule of rules) {
-                    const intersects = ranges.length === 0 || rule.ranges.some((ruleRange) =>
+                    const intersects = rule.ranges.some((ruleRange) =>
                         ranges.some((exRange) => Rectangle.intersects(ruleRange, exRange))
                     );
                     if (intersects) {
@@ -291,7 +297,12 @@ export class ConditionalFormattingViewModel extends Disposable {
                         endColumn: col,
                     })
                 ) {
-                    return worksheet.getCellValueOnly(row, col) || raw || {};
+                    return worksheet.getCellWithFilteredInterceptors(
+                        row,
+                        col,
+                        CF_VIRTUAL_VALUE_INTERCEPTOR_KEY,
+                        CF_VIRTUAL_VALUE_INTERCEPTOR_FILTER
+                    ) || raw || {};
                 }
                 return raw || {};
             },

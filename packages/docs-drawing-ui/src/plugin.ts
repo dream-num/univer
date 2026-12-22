@@ -42,7 +42,7 @@ import {
 import { DocDrawingUIController } from './controllers/ui.controller';
 import { DocDrawingPopupMenuController } from './menu/drawing-popup-menu.controller';
 import { DocDrawingFloatingToolbarAdapterService } from './services/doc-drawing-floating-toolbar-adapter.service';
-import { DocDrawingGestureCoordinator } from './services/doc-drawing-gesture.service';
+import { DocDrawingGestureService } from './services/doc-drawing-gesture.service';
 import { DocRefreshDrawingsService } from './services/doc-refresh-drawings.service';
 
 @DependentOn(
@@ -83,7 +83,7 @@ export class UniverDocsDrawingUIPlugin extends Plugin {
             [DocDrawingPopupMenuController],
             [DocDrawingTransformerController],
             [DocDrawingAddRemoveController],
-            [DocDrawingGestureCoordinator],
+            [DocDrawingGestureService],
             [DocRefreshDrawingsService],
             [DocDrawingFloatingToolbarAdapterService],
             [DocFloatDomController],

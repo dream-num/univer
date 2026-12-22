@@ -76,7 +76,7 @@ import { DocDrawingAddRemoveController } from '../../../controllers/doc-drawing-
 import {
     DocDrawingUpdateRenderController,
 } from '../../../controllers/render-controllers/doc-drawing-update.render-controller';
-import { DocDrawingGestureCoordinator } from '../../../services/doc-drawing-gesture.service';
+import { DocDrawingGestureService } from '../../../services/doc-drawing-gesture.service';
 import { DocRefreshDrawingsService } from '../../../services/doc-refresh-drawings.service';
 import { ClearDocDrawingTransformerOperation } from '../../operations/clear-drawing-transformer.operation';
 import { DeleteDocDrawingsCommand } from '../delete-doc-drawing.command';
@@ -361,7 +361,7 @@ function setupDrawingTestBed(docData: IDocumentData, dependencies: Dependency[] 
     injector.add([IDocDrawingAdapterService, { useClass: DocDrawingAdapterService }]);
     injector.add([IDrawingManagerService, { useClass: DrawingManagerService }]);
     injector.add([DocContentInsertService]);
-    injector.add([DocDrawingGestureCoordinator]);
+    injector.add([DocDrawingGestureService]);
     injector.add([DocRefreshDrawingsService]);
     injector.add([CoreDocDrawingController]);
     injector.add([DocDrawingAddRemoveController]);

@@ -47,7 +47,7 @@ import {
 } from '../../../commands/commands/update-doc-drawing.command';
 import { DocDrawingAddRemoveController } from '../../../controllers/doc-drawing-notification.controller';
 import locale from '../../../locale/en-US';
-import { DocDrawingGestureCoordinator } from '../../../services/doc-drawing-gesture.service';
+import { DocDrawingGestureService } from '../../../services/doc-drawing-gesture.service';
 import { DocRefreshDrawingsService } from '../../../services/doc-refresh-drawings.service';
 import { DocDrawingTextWrap } from '../DocDrawingTextWrap';
 import { MobileDocDrawingTextWrap } from '../MobileDocDrawingTextWrap';
@@ -218,7 +218,7 @@ function createPanelTestBed(docData: IDocumentData = createDocData(), focusDrawi
     injector.add([DocDrawingService]);
     injector.add([IDocDrawingService, { useClass: DocDrawingService }]);
     injector.add([IDrawingManagerService, { useClass: DrawingManagerService }]);
-    injector.add([DocDrawingGestureCoordinator]);
+    injector.add([DocDrawingGestureService]);
     injector.add([DocRefreshDrawingsService]);
     injector.add([DocDrawingController]);
     injector.add([DocDrawingAddRemoveController]);

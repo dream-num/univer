@@ -37,7 +37,7 @@ interface IDocDrawingUnitGestureState {
  * Coordinates Docs drawing canvas sync paths while an interactive Transformer gesture
  * owns live scene geometry, buffering non-invalidating updates until gesture end.
  */
-export class DocDrawingGestureCoordinator extends Disposable {
+export class DocDrawingGestureService extends Disposable {
     private readonly _units = new Map<string, IDocDrawingUnitGestureState>();
 
     private _getOrCreateUnit(unitId: string): IDocDrawingUnitGestureState {

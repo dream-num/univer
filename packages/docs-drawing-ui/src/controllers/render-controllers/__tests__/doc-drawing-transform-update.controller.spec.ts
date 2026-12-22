@@ -79,7 +79,7 @@ import type { DocumentDrawingPublicationProgress } from '../doc-drawing-transfor
 import { createDocDrawingTestBed } from '../../../__tests__/create-doc-drawing-test-bed';
 import { MoveDocDrawingsCommand } from '../../../commands/commands/move-drawings.command';
 import { UpdateDocDrawingDistanceCommand } from '../../../commands/commands/update-doc-drawing.command';
-import { DocDrawingGestureCoordinator } from '../../../services/doc-drawing-gesture.service';
+import { DocDrawingGestureService } from '../../../services/doc-drawing-gesture.service';
 import { DocRefreshDrawingsService } from '../../../services/doc-refresh-drawings.service';
 import { getDocsTableCellAnchorContext } from '../../doc-drawing-transformer-update.controller';
 import { doesDocMutationAffectDrawingPresentation, getDocMutationAffectedDrawingIds } from '../doc-drawing-mutation';
@@ -993,11 +993,11 @@ describe('DocDrawingTransformUpdateController', () => {
             removeNotification: vi.fn(),
             addNotification: vi.fn(),
         };
-        const coordinatorInjector = new Injector([[DocDrawingGestureCoordinator]]);
+        const coordinatorInjector = new Injector([[DocDrawingGestureService]]);
         try {
             const controller = Object.create(DocDrawingTransformUpdateController.prototype);
             controller._pendingMultiDrawingSelection = new Set<string>();
-            controller._gestureCoordinator = coordinatorInjector.get(DocDrawingGestureCoordinator);
+            controller._docDrawingGestureService = coordinatorInjector.get(DocDrawingGestureService);
             controller._context = context;
             controller._drawingManagerService = drawingManagerService;
             controller._liquid = new Liquid();
@@ -1339,11 +1339,11 @@ describe('DocDrawingTransformUpdateController', () => {
     });
 
     it('restores visibility and presentation when publishing a previously hidden header drawing', () => {
-        const coordinatorInjector = new Injector([[DocDrawingGestureCoordinator]]);
+        const coordinatorInjector = new Injector([[DocDrawingGestureService]]);
         try {
             const controller = Object.create(DocDrawingTransformUpdateController.prototype);
             controller._pendingMultiDrawingSelection = new Set<string>();
-            controller._gestureCoordinator = coordinatorInjector.get(DocDrawingGestureCoordinator);
+            controller._docDrawingGestureService = coordinatorInjector.get(DocDrawingGestureService);
             const drawing = { drawingId: 'logo', hidden: true, source: 'image-source' };
             const update = {
                 drawingId: 'logo',
@@ -2267,7 +2267,7 @@ describe('DocDrawingTransformUpdateController', () => {
             locale.setDirection('ltr');
 
             const manager = injector.get(IDrawingManagerService);
-            const coordinator = injector.get(DocDrawingGestureCoordinator);
+            const coordinator = injector.get(DocDrawingGestureService);
 
             groupBed.model.getSnapshot().drawings!.a.groupId = 'g';
             coordinator.beginGesture(groupUnitId);
@@ -2392,7 +2392,7 @@ describe('DocDrawingTransformUpdateController', () => {
             model.reset(snapshot);
 
             const manager = injector.get(IDrawingManagerService);
-            const coordinator = injector.get(DocDrawingGestureCoordinator);
+            const coordinator = injector.get(DocDrawingGestureService);
             Object.assign(manager.getDrawingByParam(model.getDrawings()!.a)!, model.getDrawings()!.a);
             Object.assign(manager.getDrawingByParam(model.getDrawings()!.b)!, model.getDrawings()!.b);
 

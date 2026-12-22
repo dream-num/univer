@@ -74,7 +74,7 @@ import {
     TRANSFORM_CHANGE_OBSERVABLE_TYPE,
 } from '@univerjs/engine-render';
 import { animationFrames, debounceTime, EMPTY, filter, map, merge, startWith, Subscription, switchMap, take } from 'rxjs';
-import { DocDrawingGestureCoordinator } from '../../services/doc-drawing-gesture.service';
+import { DocDrawingGestureService } from '../../services/doc-drawing-gesture.service';
 import { DocRefreshDrawingsService } from '../../services/doc-refresh-drawings.service';
 import { getDocMutationAffectedDrawingIds } from './doc-drawing-mutation';
 
@@ -620,7 +620,7 @@ export class DocDrawingTransformUpdateController extends Disposable implements I
         @IEditorService private readonly _editorService: IEditorService,
         @IDrawingManagerService private readonly _drawingManagerService: IDrawingManagerService,
         @Inject(DocRefreshDrawingsService) private readonly _docRefreshDrawingsService: DocRefreshDrawingsService,
-        @Inject(DocDrawingGestureCoordinator) private readonly _gestureCoordinator: DocDrawingGestureCoordinator,
+        @Inject(DocDrawingGestureService) private readonly _docDrawingGestureService: DocDrawingGestureService,
         @IUniverInstanceService private _univerInstanceService: IUniverInstanceService,
         @Inject(LifecycleService) private _lifecycleService: LifecycleService
     ) {
@@ -646,7 +646,7 @@ export class DocDrawingTransformUpdateController extends Disposable implements I
 
     private _registerGestureReconciler(): void {
         const { unitId } = this._context;
-        this.disposeWithMe(this._gestureCoordinator.registerReconciler(unitId, (flush) => {
+        this.disposeWithMe(this._docDrawingGestureService.registerReconciler(unitId, (flush) => {
             if (this._disposed) {
                 return;
             }
@@ -683,7 +683,7 @@ export class DocDrawingTransformUpdateController extends Disposable implements I
         this._transformerGestureSubscription = undefined;
         this._transformerGestureTransformer = undefined;
         this._gestureStartGeometries.clear();
-        this._gestureCoordinator.clearUnit(this._context.unitId);
+        this._docDrawingGestureService.clearUnit(this._context.unitId);
     }
 
     private _ensureTransformerGestureListener(): void {
@@ -701,7 +701,7 @@ export class DocDrawingTransformUpdateController extends Disposable implements I
         if (transformer.changeStart$) {
             subscriptions.add(transformer.changeStart$.subscribe(({ objects }) => {
                 this._gestureStartGeometries.clear();
-                this._gestureCoordinator.beginGesture(unitId);
+                this._docDrawingGestureService.beginGesture(unitId);
                 objects?.forEach((object, key) => {
                     this._gestureStartGeometries.set(key, readObjectGeometry(object));
                 });
@@ -710,7 +710,7 @@ export class DocDrawingTransformUpdateController extends Disposable implements I
         if (transformer.changing$) {
             subscriptions.add(transformer.changing$.subscribe((state) => {
                 if (!isInteractiveTransformChange(state)) {
-                    if (!this._gestureCoordinator.isGestureActive(unitId)) {
+                    if (!this._docDrawingGestureService.isGestureActive(unitId)) {
                         this._gestureStartGeometries.clear();
                     }
                     return;
@@ -720,7 +720,7 @@ export class DocDrawingTransformUpdateController extends Disposable implements I
                     if (!start || !isSameObjectGeometry(start, readObjectGeometry(object))) {
                         const target = this._drawingManagerService.getDrawingOKey(key);
                         if (target && target.unitId === unitId) {
-                            this._gestureCoordinator.markDrawingActive(unitId, target.drawingId);
+                            this._docDrawingGestureService.markDrawingActive(unitId, target.drawingId);
                         }
                     }
                 });
@@ -731,13 +731,13 @@ export class DocDrawingTransformUpdateController extends Disposable implements I
                 this._gestureStartGeometries.clear();
                 // Defer flush past synchronous changeEnd$ subscribers (e.g. DocDrawingTransformerController)
                 // so the commit handler reads the released scene geometry before any deferred reconciliation runs.
-                this._gestureCoordinator.endGesture(unitId);
+                this._docDrawingGestureService.endGesture(unitId);
             }));
         }
         if (transformer.clearControl$) {
             subscriptions.add(transformer.clearControl$.subscribe(() => {
                 this._gestureStartGeometries.clear();
-                this._gestureCoordinator.endGesture(unitId);
+                this._docDrawingGestureService.endGesture(unitId);
             }));
         }
         this._transformerGestureSubscription = toDisposable(() => subscriptions.unsubscribe());
@@ -811,7 +811,7 @@ export class DocDrawingTransformUpdateController extends Disposable implements I
                 continue;
             }
 
-            if (!this._gestureCoordinator.isGestureActive(unitId)) {
+            if (!this._docDrawingGestureService.isGestureActive(unitId)) {
                 const previousGeometry = previousSelectedGeometries.get(selectedKey);
                 if (!previousGeometry || !isSameObjectGeometry(previousGeometry, readObjectGeometry(liveShape))) {
                     needsControlRefresh = true;
@@ -834,7 +834,7 @@ export class DocDrawingTransformUpdateController extends Disposable implements I
             return;
         }
 
-        if (!this._gestureCoordinator.isGestureActive(unitId) && needsControlRefresh && transformer.getSelectedObjectMap().size > 0) {
+        if (!this._docDrawingGestureService.isGestureActive(unitId) && needsControlRefresh && transformer.getSelectedObjectMap().size > 0) {
             transformer.refreshControls?.();
         }
     }
@@ -979,7 +979,7 @@ export class DocDrawingTransformUpdateController extends Disposable implements I
                 const skeleton = this._docSkeletonManagerService.getSkeleton();
                 const { scene } = this._context;
 
-                if (!this._gestureCoordinator.isGestureActive(this._context.unitId)) {
+                if (!this._docDrawingGestureService.isGestureActive(this._context.unitId)) {
                     scene.getTransformer()?.refreshControls();
                 }
                 this._refreshDrawing(skeleton);
@@ -1133,23 +1133,23 @@ export class DocDrawingTransformUpdateController extends Disposable implements I
         const nonMultiDrawings: IDrawingParamsWithBehindText[] = [];
         for (const drawing of candidateNonMultiDrawings) {
             const invalidatesTarget = drawing.hidden === true || drawing.selectable === false;
-            if (this._gestureCoordinator.isDrawingActive(unitId, drawing.drawingId, snapshotDrawings)) {
+            if (this._docDrawingGestureService.isDrawingActive(unitId, drawing.drawingId, snapshotDrawings)) {
                 if (invalidatesTarget) {
-                    this._gestureCoordinator.invalidateDrawings(unitId, [drawing.drawingId]);
+                    this._docDrawingGestureService.invalidateDrawings(unitId, [drawing.drawingId]);
                     nonMultiDrawings.push(drawing);
                 } else {
-                    this._gestureCoordinator.deferLayout(unitId, drawing.drawingId);
+                    this._docDrawingGestureService.deferLayout(unitId, drawing.drawingId);
                 }
                 continue;
             }
-            this._gestureCoordinator.clearDeferredLayout(unitId, drawing.drawingId);
+            this._docDrawingGestureService.clearDeferredLayout(unitId, drawing.drawingId);
             nonMultiDrawings.push(drawing);
         }
 
         if (nonMultiDrawings.length > 0) {
             const transformer = this._context.scene?.getTransformer?.();
             const previousSelectedGeometries = new Map<string, IObjectGeometrySnapshot>();
-            if (transformer && !this._gestureCoordinator.isGestureActive(unitId)) {
+            if (transformer && !this._docDrawingGestureService.isGestureActive(unitId)) {
                 const selectedObjects = transformer.getSelectedObjectMap?.();
                 if (selectedObjects && selectedObjects.size > 0) {
                     const pendingKeys = new Set(nonMultiDrawings.map((drawing) => getDrawingShapeKeyByDrawingSearch({
@@ -1402,16 +1402,16 @@ export class DocDrawingTransformUpdateController extends Disposable implements I
                 continue;
             }
             const invalidatesTarget = drawing.hidden === true || drawing.selectable === false;
-            if (this._gestureCoordinator.isDrawingActive(unitId, drawing.drawingId, snapshotDrawings)) {
+            if (this._docDrawingGestureService.isDrawingActive(unitId, drawing.drawingId, snapshotDrawings)) {
                 if (invalidatesTarget) {
-                    this._gestureCoordinator.invalidateDrawings(unitId, [drawing.drawingId]);
+                    this._docDrawingGestureService.invalidateDrawings(unitId, [drawing.drawingId]);
                 } else {
                     deferredMultiIds.add(drawing.drawingId);
-                    this._gestureCoordinator.deferLayout(unitId, drawing.drawingId, forceRecreate);
+                    this._docDrawingGestureService.deferLayout(unitId, drawing.drawingId, forceRecreate);
                     continue;
                 }
             } else {
-                this._gestureCoordinator.clearDeferredLayout(unitId, drawing.drawingId);
+                this._docDrawingGestureService.clearDeferredLayout(unitId, drawing.drawingId);
             }
             changedDrawings.push(drawing);
         }
@@ -1448,7 +1448,7 @@ export class DocDrawingTransformUpdateController extends Disposable implements I
         });
 
         if (removedDrawings.length > 0) {
-            this._gestureCoordinator.invalidateDrawings(unitId, removedDrawings.map((drawing) => drawing.drawingId));
+            this._docDrawingGestureService.invalidateDrawings(unitId, removedDrawings.map((drawing) => drawing.drawingId));
             this._drawingManagerService.removeNotification(removedDrawings);
             for (const drawing of removedDrawings) {
                 if (!publishedDrawingIds.has(drawing.drawingId)) {
@@ -1464,7 +1464,7 @@ export class DocDrawingTransformUpdateController extends Disposable implements I
                 this._drawingManagerService.refreshTransform(changedDrawings);
             }
         }
-        if (!this._gestureCoordinator.isGestureActive(unitId)) {
+        if (!this._docDrawingGestureService.isGestureActive(unitId)) {
             if (forceRecreate) {
                 this._restoreMultiDrawingSelection(selectedObjectKeys);
             } else if (this._pendingMultiDrawingSelection.size > 0) {

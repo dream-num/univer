@@ -36,7 +36,7 @@ import { DocDrawingTransformUpdateController } from './controllers/render-contro
 import { DocDrawingUpdateRenderController } from './controllers/render-controllers/doc-drawing-update.render-controller';
 import { MobileDocDrawingUpdateRenderController } from './controllers/render-controllers/mobile/doc-drawing-update.render-controller';
 import { DocDrawingFloatingToolbarAdapterService } from './services/doc-drawing-floating-toolbar-adapter.service';
-import { DocDrawingGestureCoordinator } from './services/doc-drawing-gesture.service';
+import { DocDrawingGestureService } from './services/doc-drawing-gesture.service';
 import { DocRefreshDrawingsService } from './services/doc-refresh-drawings.service';
 
 @DependentOn(
@@ -76,7 +76,7 @@ export class UniverDocsDrawingMobileUIPlugin extends Plugin {
             [MobileDocDrawingPopupMenuController],
             [DocDrawingTransformerController],
             [DocDrawingAddRemoveController],
-            [DocDrawingGestureCoordinator],
+            [DocDrawingGestureService],
             [DocRefreshDrawingsService],
             [DocDrawingFloatingToolbarAdapterService],
             [DocFloatDomController],

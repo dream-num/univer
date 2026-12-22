@@ -19,6 +19,7 @@ export type { IAddSheetTableCommandParams } from './commands/commands/add-sheet-
 export type { IAddTableThemeCommandParams } from './commands/commands/add-table-theme.command';
 export { AddTableThemeCommand } from './commands/commands/add-table-theme.command';
 export { DeleteSheetTableCommand } from './commands/commands/delete-sheet-table.command';
+export type { ITableHeaderValueParams } from './commands/commands/expand-sheet-table.command';
 export { RemoveTableThemeCommand } from './commands/commands/remove-table-theme.command';
 export { SetSheetTableCommand } from './commands/commands/set-sheet-table.command';
 export type { ISetSheetTableCommandParams } from './commands/commands/set-sheet-table.command';
@@ -79,6 +80,7 @@ export type {
     TableRelationTupleType,
 } from './types/type';
 export type { ITableJson, ITableSetConfig } from './types/type';
+export { IRangeOperationTypeEnum, IRowColTypeEnum } from './types/type';
 export {
     getExistingNamesSet,
     isColorTableFilter,

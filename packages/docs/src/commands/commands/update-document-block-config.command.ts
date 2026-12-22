@@ -67,20 +67,40 @@ export function updateDocumentBlockConfig<T extends object>(accessor: IAccessor,
     const state = injector.has(DocStateChangeManagerService) ? injector.get(DocStateChangeManagerService) : undefined;
     state?.flushPendingChanges(unitId);
     const group = actions && resource ? undoRedo?.beginUndoRedoGroup(unitId, generateRandomId(), 'append') : undefined;
+    const recordResource = () => {
+        if (resource) undoRedo?.pushUndoRedo({ unitID: unitId, redoMutations: [resource.redo], undoMutations: [resource.undo] });
+    };
+    const rollbackResource = () => {
+        if (!resource) return;
+        try {
+            if (commands.syncExecuteCommand(resource.undo.id, resource.undo.params)) return;
+        } catch (error) {
+            recordResource();
+            throw error;
+        }
+        // A permission change may also refuse compensation. Keep only the committed resource undoable.
+        recordResource();
+        throw new Error('Block configuration rollback was refused.');
+    };
     try {
         if (resource && !commands.syncExecuteCommand(resource.redo.id, resource.redo.params)) return false;
-        if (actions && !commands.syncExecuteCommand<IRichTextEditingMutationParams>(RichTextEditingMutation.id, {
-            unitId,
-            actions,
-            textRanges: null,
-            noNeedSetTextRange: true,
-            isEditing: false,
-            trigger: edit.trigger,
-        })) {
-            if (resource) commands.syncExecuteCommand(resource.undo.id, resource.undo.params);
-            return false;
+        if (actions) {
+            let applied = false;
+            try {
+                applied = commands.syncExecuteCommand<IRichTextEditingMutationParams>(RichTextEditingMutation.id, {
+                    unitId,
+                    actions,
+                    textRanges: null,
+                    noNeedSetTextRange: true,
+                    isEditing: false,
+                    trigger: edit.trigger,
+                });
+            } finally {
+                if (!applied) rollbackResource();
+            }
+            if (!applied) return false;
         }
-        if (resource) undoRedo?.pushUndoRedo({ unitID: unitId, redoMutations: [resource.redo], undoMutations: [resource.undo] });
+        recordResource();
         return true;
     } finally {
         group?.dispose();

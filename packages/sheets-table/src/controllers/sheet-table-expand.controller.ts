@@ -14,7 +14,14 @@
  * limitations under the License.
  */
 
-import { Disposable, ICommandService, ILogService, Inject, IUndoRedoService, IUniverInstanceService } from '@univerjs/core';
+import {
+    Disposable,
+    ICommandService,
+    ILogService,
+    Inject,
+    IUndoRedoService,
+    IUniverInstanceService,
+} from '@univerjs/core';
 import { SheetInterceptorService } from '@univerjs/sheets';
 import { catchError, EMPTY, filter, from, merge, mergeMap, takeUntil, tap } from 'rxjs';
 import { ExpandSheetTableCommand, getAdjacentTable } from '../commands/commands/expand-sheet-table.command';

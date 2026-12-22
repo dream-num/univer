@@ -40,6 +40,7 @@ import {
     FormulaExecuteStageType,
     FormulaResultApplicationType,
     IActiveDirtyManagerService,
+    ICalculateFormulaService,
     RegisterOtherFormulaService,
     SetFormulaCalculationNotificationMutation,
     SetFormulaCalculationResultMutation,
@@ -182,15 +183,63 @@ describe('TriggerCalculationController', () => {
         vi.useRealTimers();
     });
 
-    it('tracks the selected OFFSET cell after AutoFill and retargeting a shared formula', async () => {
+    function createSharedFormulaTestBed() {
         vi.useRealTimers();
         const { univer, get } = createFormulaTestBed();
         onTestFinished(() => univer.dispose());
         const locale = get(LocaleService);
         locale.load({ [LocaleType.EN_US]: {} });
         locale.setLocale(LocaleType.EN_US);
-        univer.registerPlugin(UniverSheetsFormulaPlugin);
-        const api = FUniver.newAPI(univer);
+        univer.registerPlugin(UniverSheetsFormulaPlugin, { initialFormulaComputing: CalculationMode.WHEN_EMPTY });
+        return { api: FUniver.newAPI(univer), get };
+    }
+
+    it.each([
+        { input: 'A3', source: 'B1', dependent: 'B3', formula: '=A1+SUM(OFFSET($B$1,0,0,,1))' },
+        { input: 'A3', source: 'B1', dependent: 'B3', formula: '=A1+SUM(OFFSET($B$1:B1,0,0,1,))' },
+        { input: 'A3', source: 'B1', dependent: 'B3', formula: '=A1+SUM(OFFSET(D1,0,0,,1),OFFSET(B$1,0,0,1,1))' },
+        { input: 'C1', source: 'A2', dependent: 'C2', formula: '=A1+SUM(OFFSET($A2,0,0,1,))' },
+    ])('keeps the locked OFFSET source when editing a cached shared formula $formula', async ({ input, source, dependent, formula }) => {
+        const { api, get } = createSharedFormulaTestBed();
+        const data = createWorkbookData();
+        const anchor = { si: 'shared', f: formula, v: 2 };
+        const follower = { si: 'shared', v: 3 };
+        const last = { si: 'shared', v: 4 };
+        const downstream = { f: '=C3*2', v: 8 };
+        data.sheets.sheet1.cellData = input === 'A3'
+            ? {
+                0: { 0: { v: 1 }, 1: { v: 1 }, 2: anchor },
+                1: { 0: { v: 2 }, 2: follower },
+                2: { 0: { v: 3 }, 1: downstream, 2: last },
+            }
+            : {
+                0: { 0: { v: 1 }, 1: { v: 2 }, 2: { v: 3 } },
+                1: { 0: { v: 1 }, 2: downstream },
+                2: { 0: anchor, 1: follower, 2: last },
+            };
+        const sheet = api.createWorkbook(data).getActiveSheet();
+        const cycles: number[] = [];
+        const subscription = get(ICalculateFormulaService).executionCompleteListener$.subscribe(({ circularReferences }) => {
+            cycles.push(circularReferences?.length ?? 0);
+        });
+        onTestFinished(() => subscription.unsubscribe());
+        get(LifecycleService).stage = LifecycleStages.Rendered;
+        const calculated = () => api.getFormula().onCalculationResultApplied(10_000);
+        const values = () => [sheet.getRange('C3').getValue(), sheet.getRange(dependent).getValue()];
+        await calculated();
+        expect(values()).toEqual([4, 8]);
+        sheet.getRange(input).setValue(10);
+        await calculated();
+        expect(values()).toEqual([11, 22]);
+        expect(cycles.at(-1)).toBe(0);
+        sheet.getRange(source).setValue(5);
+        await calculated();
+        expect(values()).toEqual([15, 30]);
+        expect(cycles.at(-1)).toBe(0);
+    });
+
+    it('tracks the selected OFFSET cell after AutoFill and retargeting a shared formula', async () => {
+        const { api, get } = createSharedFormulaTestBed();
         const data = createWorkbookData();
         data.sheets.sheet1.cellData = {
             0: { 0: { v: 1 }, 1: { v: 10 }, 3: { v: 1 }, 4: { f: '=SUM(OFFSET($B$1,MATCH($D1,$A$1:$A$3,0)-1,0))' } },

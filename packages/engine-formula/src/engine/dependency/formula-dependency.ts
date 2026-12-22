@@ -171,6 +171,10 @@ function uppercaseForFunctionScan(formula: string): string {
     return upper.length === formula.length ? upper : formula.replace(/[a-z]+/g, (word) => word.toUpperCase());
 }
 
+function hasBlankOffsetDimension(args: string[]): boolean {
+    return args[3] === '' || args[4] === '';
+}
+
 function hasNonAsciiToken(value: string): boolean {
     for (let i = 0; i < value.length; i++) {
         if (value.charCodeAt(i) > 0x7F) {
@@ -2739,19 +2743,39 @@ export class FormulaDependencyGenerator extends Disposable implements IFormulaDe
         formula: string
     ): IUnitRange[] | undefined {
         const ranges: IUnitRange[] = [];
-        for (const args of this._extractFunctionCalls(formula, FUNCTION_NAMES_LOOKUP.OFFSET)) {
+        const calls = this._extractFunctionCalls(formula, FUNCTION_NAMES_LOOKUP.OFFSET);
+        // Inferring a blank dimension makes the whole formula static. Shared followers
+        // must be able to move every OFFSET target, including calls with explicit sizes.
+        const requireMovableTarget = calls.some(hasBlankOffsetDimension) &&
+            this._currentConfigService.getFormulaData()[tree.unitId]?.[tree.subUnitId]?.[tree.row]?.[tree.column]?.si != null;
+        for (const args of calls) {
             // Numeric qualifiers and empty dimensions can bypass AST evaluation.
             // Only built-in executors guarantee the inferred position and size.
-            const checkExecutors = DIGIT_LEADING_SHEET_REFERENCE.test(args[0]) || args[3] === '' || args[4] === '';
+            const checkExecutors = DIGIT_LEADING_SHEET_REFERENCE.test(args[0]) || hasBlankOffsetDimension(args);
             if (checkExecutors && this._functionService.getExecutor(FUNCTION_NAMES_LOOKUP.OFFSET)?.constructor !== Offset) {
                 return;
             }
 
-            const range = this._tryCreateStaticOffsetRange(tree, sheetNameMap, args, checkExecutors);
-            if (range == null) {
+            const base = this._tryParseSingleStaticReference(tree, sheetNameMap, args[0]);
+            if (!base || args.length < 3) {
                 return;
             }
-            ranges.push(range);
+
+            const target = this._tryCreateStaticOffsetRange(tree, sheetNameMap, args, base, checkExecutors);
+            if (target == null) {
+                return;
+            }
+            if (requireMovableTarget) {
+                // Mixed endpoints and computed arguments can change the extent at each follower.
+                const { startAbsoluteRefType, endAbsoluteRefType } = base.range;
+                if (startAbsoluteRefType !== endAbsoluteRefType ||
+                    args.some((arg, index) => index > 0 && arg !== '' && this._tryParseInteger(arg) == null)) {
+                    return;
+                }
+                target.range.startAbsoluteRefType = startAbsoluteRefType;
+                target.range.endAbsoluteRefType = endAbsoluteRefType;
+            }
+            ranges.push(target);
         }
         return ranges;
     }
@@ -2854,17 +2878,9 @@ export class FormulaDependencyGenerator extends Disposable implements IFormulaDe
         tree: FormulaDependencyTree,
         sheetNameMap: Record<string, Record<string, string> | undefined>,
         args: string[],
+        base: IUnitRange,
         checkExecutors: boolean
     ): IUnitRange | undefined {
-        if (args.length < 3) {
-            return undefined;
-        }
-
-        const base = this._tryParseSingleStaticReference(tree, sheetNameMap, args[0]);
-        if (!base) {
-            return undefined;
-        }
-
         const rowSpan = this._tryInferOffsetRowSpan(tree, sheetNameMap, args, base);
         const colOffset = this._tryParseInteger(args[2]);
         // Missing arguments inherit each dimension independently, including a blank height before a width.

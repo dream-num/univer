@@ -19,14 +19,13 @@ import type {
     DataValidationType,
     IDataValidationRuleBase,
     IDataValidationRuleOptions,
-    IExecutionOptions,
     ISheetDataValidationRule,
     IUnitRange,
     Workbook,
 } from '@univerjs/core';
+import type { IFormulaValue } from '@univerjs/data-validation';
 import type { IUpdateSheetDataValidationRangeCommandParams } from '@univerjs/sheets-data-validation';
 import type { IRangeSelectorInstance } from '@univerjs/sheets-formula-ui';
-import type { LocaleKey } from '../../locale/types';
 import {
     debounce,
     ICommandService,
@@ -59,17 +58,10 @@ import { RangeSelector } from '@univerjs/sheets-formula-ui';
 import { ComponentManager, useDependency, useEvent, useObservable } from '@univerjs/ui';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { of } from 'rxjs';
+import type { LocaleKey } from '../../locale/types';
 import { DataValidationPanelService } from '../../services/data-validation-panel.service';
 import { DataValidationOptions } from './DataValidationOptions';
 
-// debounce execute commands, for better redo-undo experience
-const debounceExecuteFactory = (commandService: ICommandService) => debounce(
-    async (id: string, params?: any, options?: IExecutionOptions | undefined, callback?: (success: boolean) => void) => {
-        const res = await commandService.executeCommand(id, params, options);
-        callback?.(res);
-    },
-    1000
-);
 function getSheetIdByName(univerInstanceService: IUniverInstanceService, unitId: string, name: string) {
     if (unitId) {
         return univerInstanceService.getUnit<Workbook>(unitId)?.getSheetBySheetName(name)?.getSheetId() || '';
@@ -111,10 +103,14 @@ function DataValidationDetailInner(props: { activeRuleInfo: { unitId: string; su
     const [showError, setShowError] = useState(false);
     const validators = validatorService.getValidatorsByScope(DataValidatorRegistryScope.SHEET);
     const [localRanges, setLocalRanges] = useState<IUnitRange[]>(() => localRule.ranges.map((i) => ({ unitId: '', sheetId: '', range: i })));
-    const debounceExecute = useMemo(() => debounceExecuteFactory(commandService), [commandService]);
+    const pendingCommandRef = useRef<string | undefined>(undefined);
+    const executeUpdate = useMemo(() => debounce((id: string, params: object) => {
+        pendingCommandRef.current = undefined;
+        return commandService.syncExecuteCommand(id, params);
+    }, 1000), [commandService]);
     const [isRangeError, setIsRangeError] = useState(false);
     const [isFocusRangeSelector, setIsFocusRangeSelector] = useState(false);
-    const rangeSelectorInstance = useRef<IRangeSelectorInstance>(null);
+    const rangeSelectorRef = useRef<IRangeSelectorInstance>(null);
     const sheetSelectionService = useDependency(SheetsSelectionsService);
 
     useEffect(() => {
@@ -130,6 +126,8 @@ function DataValidationDetailInner(props: { activeRuleInfo: { unitId: string; su
         let timer: ReturnType<typeof setTimeout> | undefined;
         const disposable = commandService.onCommandExecuted((commandInfo) => {
             if (commandInfo.id === UndoCommand.id || commandInfo.id === RedoCommand.id) {
+                executeUpdate.cancel();
+                pendingCommandRef.current = undefined;
                 if (timer !== undefined) {
                     clearTimeout(timer);
                 }
@@ -146,11 +144,21 @@ function DataValidationDetailInner(props: { activeRuleInfo: { unitId: string; su
 
         return () => {
             disposable.dispose();
+            executeUpdate.flush();
             if (timer !== undefined) {
                 clearTimeout(timer);
             }
         };
-    }, [commandService, dataValidationModel, ruleId, subUnitId, unitId]);
+    }, [commandService, dataValidationModel, executeUpdate, ruleId, subUnitId, unitId]);
+
+    function scheduleUpdate(id: string, params: object) {
+        // Only coalesce edits of the same kind. Date normalization reads the saved show-time option.
+        if (pendingCommandRef.current && pendingCommandRef.current !== id) {
+            executeUpdate.flush();
+        }
+        pendingCommandRef.current = id;
+        executeUpdate(id, params);
+    }
 
     const handleUpdateRuleRanges = useEvent((rangeText: string) => {
         const unitRanges = rangeText.split(',').filter(Boolean).map(deserializeRangeWithSheet).map((unitRange) => {
@@ -185,9 +193,9 @@ function DataValidationDetailInner(props: { activeRuleInfo: { unitId: string; su
             ranges,
         };
 
-        debounceExecute(UpdateSheetDataValidationRangeCommand.id, params);
+        scheduleUpdate(UpdateSheetDataValidationRangeCommand.id, params);
     });
-    const rangeStr = useMemo(() => localRanges.map((i) => serializeRange(i.range)).join(','), []);
+    const [initialRange] = useState(() => localRanges.map((i) => serializeRange(i.range)).join(','));
 
     if (!validator) {
         return null;
@@ -207,17 +215,18 @@ function DataValidationDetailInner(props: { activeRuleInfo: { unitId: string; su
     };
 
     const handleOk = () => {
-        if (rangeSelectorInstance.current?.editor?.isFocus()) {
-            handleUpdateRuleRanges(rangeSelectorInstance.current?.getValue());
+        if (rangeSelectorRef.current?.editor?.isFocus()) {
+            handleUpdateRuleRanges(rangeSelectorRef.current?.getValue());
         }
         if (!localRule.ranges.length || isRangeError) {
             return;
         }
 
-        if (validator.validatorFormula(localRule, unitId, subUnitId).success) {
-            dataValidationPanelService.setActiveRule(null);
-        } else {
+        const valid = validator.validatorFormula(localRule, unitId, subUnitId).success;
+        if (!valid || (pendingCommandRef.current && !executeUpdate.flush())) {
             setShowError(true);
+        } else {
+            dataValidationPanelService.setActiveRule(null);
         }
 
         goBackActiveRuleSheet();
@@ -239,19 +248,18 @@ function DataValidationDetailInner(props: { activeRuleInfo: { unitId: string; su
             setting,
         };
 
-        debounceExecute(
-            UpdateSheetDataValidationSettingCommand.id,
-            params,
-            undefined
-        );
+        scheduleUpdate(UpdateSheetDataValidationSettingCommand.id, params);
     };
 
     const handleDelete = async () => {
-        await commandService.executeCommand(RemoveSheetDataValidationCommand.id, {
+        executeUpdate.cancel();
+        pendingCommandRef.current = undefined;
+        const removed = await commandService.executeCommand(RemoveSheetDataValidationCommand.id, {
             ruleId,
             unitId,
             subUnitId,
         });
+        if (!removed) return;
         dataValidationPanelService.setActiveRule(null);
         goBackActiveRuleSheet();
     };
@@ -270,6 +278,7 @@ function DataValidationDetailInner(props: { activeRuleInfo: { unitId: string; su
             return;
         }
 
+        executeUpdate.flush();
         const operators = validator.operators;
         const rule = dataValidationModel.getRuleById(unitId, subUnitId, ruleId);
         const newRule = (newType === rule?.type || (newType.includes('list') && rule?.type.includes('list')))
@@ -284,14 +293,17 @@ function DataValidationDetailInner(props: { activeRuleInfo: { unitId: string; su
                 formula1: undefined,
                 formula2: undefined,
             };
+        // A newly selected type can still require values, such as the two bounds of a date range.
+        if (validator.validatorFormula(newRule, unitId, subUnitId).success) {
+            const updated = commandService.syncExecuteCommand(UpdateSheetDataValidationSettingCommand.id, {
+                unitId,
+                subUnitId,
+                ruleId,
+                setting: getRuleSetting(newRule),
+            });
+            if (!updated) return;
+        }
         setLocalRule(newRule);
-
-        commandService.executeCommand(UpdateSheetDataValidationSettingCommand.id, {
-            unitId,
-            subUnitId,
-            ruleId: localRule.uid,
-            setting: getRuleSetting(newRule),
-        });
     };
 
     const FormulaInput = componentManager.get(validator.formulaInput!);
@@ -307,7 +319,7 @@ function DataValidationDetailInner(props: { activeRuleInfo: { unitId: string; su
             ...newOptions,
         });
 
-        debounceExecute(
+        scheduleUpdate(
             UpdateSheetDataValidationOptionsCommand.id,
             {
                 unitId,
@@ -327,18 +339,18 @@ function DataValidationDetailInner(props: { activeRuleInfo: { unitId: string; su
                 error={(!localRule.ranges.length || isRangeError) ? localeService.t<LocaleKey>('sheets-data-validation-ui.panel.rangeError') : ''}
             >
                 <RangeSelector
-                    selectorRef={rangeSelectorInstance}
+                    selectorRef={rangeSelectorRef}
                     unitId={unitId}
                     subUnitId={subUnitId}
-                    initialValue={rangeStr}
+                    initialValue={initialRange}
                     onChange={(doc, str) => {
-                        if (!isFocusRangeSelector && rangeSelectorInstance.current?.verify()) {
+                        if (!isFocusRangeSelector && rangeSelectorRef.current?.verify()) {
                             handleUpdateRuleRanges(str);
                         }
                     }}
                     onFocusChange={(focusing, str) => {
                         setIsFocusRangeSelector(focusing);
-                        if (!focusing && str && rangeSelectorInstance.current?.verify()) {
+                        if (!focusing && str && rangeSelectorRef.current?.verify()) {
                             handleUpdateRuleRanges(str);
                         }
                     }}
@@ -387,11 +399,13 @@ function DataValidationDetailInner(props: { activeRuleInfo: { unitId: string; su
                     <FormulaInput
                         key={key + localRule.type}
                         isTwoFormula={isTwoFormula}
+                        showTime={localRule.bizInfo?.showTime}
+                        normalizedValue={validator.normalizeFormula(localRule, unitId, subUnitId)}
                         value={{
                             formula1: localRule.formula1,
                             formula2: localRule.formula2,
                         }}
-                        onChange={(value: any) => {
+                        onChange={(value?: IFormulaValue) => {
                             handleUpdateRuleSetting({
                                 ...baseRule,
                                 ...value,

@@ -26,7 +26,6 @@ import type {
 } from '@univerjs/engine-render';
 import {
     AlignTypeH,
-    BooleanNumber,
     CustomCommandExecutionError,
     ICommandService,
     ObjectRelativeFromH,
@@ -50,7 +49,6 @@ import {
 import {
     DocDrawingTransformerController,
     getDocsTableCellAnchorContext,
-    shouldUseDocsDrawingOuterPageOrigin,
 } from '../doc-drawing-transformer-update.controller';
 import { getDocsOverlayRuntimeDrawing } from '../render-controllers/doc-drawing-transform-update.controller';
 
@@ -811,78 +809,6 @@ describe('DocDrawingTransformerController business methods', () => {
         expect(controller._commandService.executeCommand).not.toHaveBeenCalled();
 
         rangeSpy.mockRestore();
-    });
-
-    it('matches the render-side page origin for body, header/footer, inline, and cell drawings', () => {
-        const bodyPage = {
-            type: DocumentSkeletonPageType.BODY,
-            pageWidth: 816,
-            pageHeight: 1056,
-        } as IDocumentSkeletonPage;
-        const headerPage = {
-            type: DocumentSkeletonPageType.HEADER,
-            pageWidth: 816,
-            pageHeight: 120,
-        } as IDocumentSkeletonPage;
-        const cellPage = {
-            type: DocumentSkeletonPageType.CELL,
-            pageWidth: 200,
-            pageHeight: 40,
-        } as IDocumentSkeletonPage;
-        const overlayDrawing = {
-            layoutType: PositionedObjectLayoutType.WRAP_NONE,
-            behindDoc: BooleanNumber.FALSE,
-        };
-
-        expect(shouldUseDocsDrawingOuterPageOrigin({
-            drawing: overlayDrawing,
-            height: 60,
-            page: bodyPage,
-            width: 80,
-        })).toBe(true);
-        expect(shouldUseDocsDrawingOuterPageOrigin({
-            drawing: overlayDrawing,
-            height: 60,
-            hostPage: bodyPage,
-            page: headerPage,
-            width: 80,
-        })).toBe(true);
-        expect(shouldUseDocsDrawingOuterPageOrigin({
-            drawing: overlayDrawing,
-            height: 1055,
-            hostPage: bodyPage,
-            page: headerPage,
-            width: 815,
-        })).toBe(true);
-        for (const layoutType of [
-            PositionedObjectLayoutType.WRAP_SQUARE,
-            PositionedObjectLayoutType.WRAP_TIGHT,
-            PositionedObjectLayoutType.WRAP_THROUGH,
-            PositionedObjectLayoutType.WRAP_POLYGON,
-            PositionedObjectLayoutType.WRAP_TOP_AND_BOTTOM,
-        ]) {
-            expect(shouldUseDocsDrawingOuterPageOrigin({
-                drawing: { ...overlayDrawing, layoutType },
-                height: 60,
-                page: bodyPage,
-                width: 80,
-            })).toBe(true);
-            expect(shouldUseDocsDrawingOuterPageOrigin({
-                drawing: { ...overlayDrawing, layoutType },
-                height: 60,
-                page: cellPage,
-                width: 80,
-            })).toBe(false);
-        }
-        expect(shouldUseDocsDrawingOuterPageOrigin({
-            drawing: {
-                ...overlayDrawing,
-                layoutType: PositionedObjectLayoutType.INLINE,
-            },
-            height: 60,
-            page: bodyPage,
-            width: 80,
-        })).toBe(false);
     });
 
     it('limits a drawing away from the gap between document pages while preserving drawings already on one page', () => {

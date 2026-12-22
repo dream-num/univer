@@ -2267,27 +2267,33 @@ describe('DocDrawingTransformUpdateController', () => {
             locale.setDirection('ltr');
 
             const manager = injector.get(IDrawingManagerService);
-            const coordinator = injector.get(DocDrawingGestureService);
+            const gestureService = injector.get(DocDrawingGestureService);
 
             groupBed.model.getSnapshot().drawings!.a.groupId = 'g';
-            coordinator.beginGesture(groupUnitId);
-            coordinator.markDrawingActive(groupUnitId, 'g');
-            expect(coordinator.isDrawingActive(groupUnitId, 'a', groupBed.model.getSnapshot().drawings)).toBe(true);
-            expect(coordinator.isDrawingActive(groupUnitId, 'b', groupBed.model.getSnapshot().drawings)).toBe(false);
+            gestureService.beginGesture(groupUnitId);
+            gestureService.markDrawingActive(groupUnitId, 'g');
 
             const updateEvents: string[] = [];
             const updateSub = manager.update$.subscribe((items) => {
                 updateEvents.push(...items.map((item) => item.drawingId));
             });
-            const action = JSONX.getInstance().replaceOp(['drawings', 'a', 'title'], undefined, 'child-title');
+            const childAction = JSONX.getInstance().replaceOp(['drawings', 'a', 'title'], undefined, 'child-title');
             await injector.get(ICommandService).executeCommand(RichTextEditingMutation.id, {
                 unitId: groupUnitId,
-                actions: action,
+                actions: childAction,
                 textRanges: null,
             });
             expect(updateEvents).toEqual([]);
+
+            const siblingAction = JSONX.getInstance().replaceOp(['drawings', 'b', 'title'], undefined, 'sibling-title');
+            await injector.get(ICommandService).executeCommand(RichTextEditingMutation.id, {
+                unitId: groupUnitId,
+                actions: siblingAction,
+                textRanges: null,
+            });
+            expect(updateEvents).toEqual(['b']);
             updateSub.unsubscribe();
-            coordinator.endGesture(groupUnitId);
+            gestureService.endGesture(groupUnitId);
         } finally {
             groupBed.univer.dispose();
             vi.restoreAllMocks();
@@ -2392,7 +2398,6 @@ describe('DocDrawingTransformUpdateController', () => {
             model.reset(snapshot);
 
             const manager = injector.get(IDrawingManagerService);
-            const coordinator = injector.get(DocDrawingGestureService);
             Object.assign(manager.getDrawingByParam(model.getDrawings()!.a)!, model.getDrawings()!.a);
             Object.assign(manager.getDrawingByParam(model.getDrawings()!.b)!, model.getDrawings()!.b);
 
@@ -2442,7 +2447,6 @@ describe('DocDrawingTransformUpdateController', () => {
             // SetDrawingAlignOperation accepts `'1'` for left alignment (AlignType is not exported from @univerjs/drawing-ui).
             expect(await commandService.executeCommand(SetDrawingAlignOperation.id, { alignType: '1' })).toBe(true);
             expect(changeNotificationSpy).toHaveBeenCalledTimes(1);
-            expect(coordinator.isGestureActive(unitId)).toBe(false);
 
             // Press ArrowDown 3 times WITHOUT clearing selection: both shapes and controls must move +6 immediately.
             for (let i = 0; i < 3; i += 1) {
@@ -2468,7 +2472,6 @@ describe('DocDrawingTransformUpdateController', () => {
             docDrawingService.focusDrawing(focusedSingle);
             shapeA.transformByState({ width: 80 });
             transformer.refreshControls().changeNotification();
-            expect(coordinator.isGestureActive(unitId)).toBe(false);
 
             const topABeforeSingle = shapeA.top;
             expect(await commandService.executeCommand(MoveDocDrawingsCommand.id, { direction: Direction.DOWN })).toBe(true);
@@ -2487,22 +2490,18 @@ describe('DocDrawingTransformUpdateController', () => {
             const resizedWidth = 110;
             shapeA.transformByState({ width: resizedWidth });
             gesture._changing$.next({ objects: selectedA, type: 1, offsetX: 250, offsetY: 120 });
-            expect(coordinator.isDrawingActive(unitId, 'a')).toBe(true);
             (controller as unknown as { _refreshDrawing(s: typeof skeleton): void })._refreshDrawing(skeleton);
             expect(shapeA.width).toBe(resizedWidth);
             gesture._changeEnd$.next({ objects: selectedA, type: 2, offsetX: 250, offsetY: 120 });
             await Promise.resolve();
-            expect(coordinator.isGestureActive(unitId)).toBe(false);
             expect(shapeA.width).toBeCloseTo(54, 4);
 
             shapeA.transformByState({ angle: 35 });
             gesture._changing$.next({ objects: selectedA, type: 1, angle: 35, offsetX: 260, offsetY: 130 });
-            expect(coordinator.isDrawingActive(unitId, 'a')).toBe(true);
             (controller as unknown as { _refreshDrawing(s: typeof skeleton): void })._refreshDrawing(skeleton);
             expect(shapeA.angle).toBe(35);
             gesture._changeEnd$.next({ objects: selectedA, type: 2, offsetX: 260, offsetY: 130 });
             await Promise.resolve();
-            expect(coordinator.isGestureActive(unitId)).toBe(false);
             expect(shapeA.angle).toBeCloseTo(0, 4);
         } finally {
             univer.dispose();

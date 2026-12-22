@@ -3738,6 +3738,7 @@ describe('layout-ruler', () => {
     it.each([
         { positionV: { relativeFrom: ObjectRelativeFromV.PAGE, posOffset: 264 }, expectedPageY: 264 },
         { positionV: { relativeFrom: ObjectRelativeFromV.PAGE, align: AlignTypeV.CENTER }, expectedPageY: 450 },
+        { positionV: { relativeFrom: ObjectRelativeFromV.PAGE, align: AlignTypeV.CENTER, posOffset: 0 }, expectedPageY: 450 },
         { positionV: { relativeFrom: ObjectRelativeFromV.PAGE, align: AlignTypeV.BOTTOM }, expectedPageY: 900 },
         { positionV: { relativeFrom: ObjectRelativeFromV.PAGE, percent: 0.5 }, expectedPageY: 480 },
         { positionV: { relativeFrom: ObjectRelativeFromV.PAGE }, expectedPageY: 0 },
@@ -5646,60 +5647,6 @@ describe('layout-ruler', () => {
                 divide.glyphGroup.some((glyph) => glyph.content === 'H')
             )!;
             expect(textDivide.left).toBeCloseTo(66);
-        } finally {
-            bed.viewModel.dispose();
-            bed.dataModel.dispose();
-        }
-    });
-
-    it('prioritizes align over posOffset for vertical PAGE normalization on drawings', () => {
-        const content = `${DataStreamTreeTokenType.CUSTOM_BLOCK}Text`;
-        const bed = createParagraphLayoutTestBed(content, {
-            documentStyle: {
-                documentFlavor: DocumentFlavor.TRADITIONAL,
-                pageSize: { width: 600, height: 800 },
-                marginLeft: 80,
-                marginRight: 80,
-                marginTop: 96,
-                marginBottom: 96,
-            },
-            body: {
-                sectionBreaks: [{
-                    startIndex: content.length + 1,
-                    marginLeft: 80,
-                    marginRight: 80,
-                    marginTop: 96,
-                    marginBottom: 96,
-                }],
-                customBlocks: [{ startIndex: 0, blockId: 'mixed' }],
-            },
-            drawings: {
-                mixed: {
-                    drawingId: 'mixed',
-                    layoutType: PositionedObjectLayoutType.WRAP_SQUARE,
-                    docTransform: {
-                        size: { width: 100, height: 100 },
-                        positionH: { relativeFrom: ObjectRelativeFromH.PAGE, align: AlignTypeH.CENTER },
-                        positionV: { relativeFrom: ObjectRelativeFromV.PAGE, align: AlignTypeV.CENTER, posOffset: 0 },
-                        angle: 0,
-                    },
-                },
-            },
-        });
-        try {
-            const pages = lineBreaking(
-                bed.ctx,
-                bed.viewModel,
-                shaping(bed.ctx, bed.paragraphNode.content!, bed.viewModel, bed.paragraphNode, bed.sectionBreakConfig),
-                bed.curPage,
-                bed.paragraphNode,
-                bed.sectionBreakConfig,
-                null
-            );
-            const drawing = pages[0].skeDrawings.get('mixed')!;
-            // Center of 800px page for 100px height is physical y=350 => content aTop = 350 - 96 = 254.
-            expect(drawing.aTop).toBeCloseTo(254);
-            expect(pages[0].marginTop + drawing.aTop).toBeCloseTo(350);
         } finally {
             bed.viewModel.dispose();
             bed.dataModel.dispose();

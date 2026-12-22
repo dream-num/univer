@@ -16,7 +16,6 @@
 
 import type { IAccessor } from '@univerjs/core';
 import type { IMenuButtonItem, IMenuSelectorItem } from '@univerjs/ui';
-import type { LocaleKey } from '../locale/types';
 import {
     DEFAULT_STYLES,
     EDITOR_ACTIVATED,
@@ -31,9 +30,6 @@ import { SetTextSelectionsOperation } from '@univerjs/docs';
 import { SetInlineFormatCommand } from '@univerjs/docs-ui';
 import {
     RangeProtectionPermissionEditPoint,
-    SetRangeValuesMutation,
-    SetSelectionsOperation,
-    SetWorksheetActiveOperation,
     SheetsSelectionsService,
     WorkbookEditablePermission,
     WorksheetEditPermission,
@@ -41,13 +37,14 @@ import {
 } from '@univerjs/sheets';
 import { FONT_SIZE_COMPONENT, FONT_SIZE_LIST, getMenuHiddenObservable, MenuItemType } from '@univerjs/ui';
 import { Observable } from 'rxjs';
+import type { LocaleKey } from '../locale/types';
 import {
     SetRangeFontDecreaseCommand,
     SetRangeFontIncreaseCommand,
     SetRangeFontSizeCommand,
 } from '../commands/commands/inline-format.command';
 import { deriveStateFromActiveSheet$, getCurrentRangeDisable$ } from './menu-util';
-import { getFontStyleAtCursor } from './utils';
+import { getFontStyleAtCursor, isStyleChange } from './utils';
 
 function updateFontSizeValue(accessor: IAccessor, defaultValue: number) {
     const selectionManagerService = accessor.get(SheetsSelectionsService);
@@ -80,7 +77,7 @@ function updateFontSizeValue(accessor: IAccessor, defaultValue: number) {
 
         const disposable = commandService.onCommandExecuted((c) => {
             const id = c.id;
-            if (id === SetRangeValuesMutation.id || id === SetSelectionsOperation.id || id === SetWorksheetActiveOperation.id) {
+            if (isStyleChange(accessor, c)) {
                 updateSheet();
             }
 

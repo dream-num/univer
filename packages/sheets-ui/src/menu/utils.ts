@@ -14,10 +14,24 @@
  * limitations under the License.
  */
 
-import type { DocumentDataModel, IAccessor } from '@univerjs/core';
-import { DOCS_NORMAL_EDITOR_UNIT_ID_KEY, IUniverInstanceService, UniverInstanceType } from '@univerjs/core';
+import type { DocumentDataModel, IAccessor, ICommandInfo } from '@univerjs/core';
+import { CommandType, DOCS_NORMAL_EDITOR_UNIT_ID_KEY, IUniverInstanceService, UniverInstanceType } from '@univerjs/core';
 import { DocSelectionManagerService } from '@univerjs/docs';
 import { IEditorService } from '@univerjs/docs-ui';
+import {
+    INTERCEPTOR_POINT,
+    SetRangeValuesMutation,
+    SetSelectionsOperation,
+    SetWorksheetActiveOperation,
+    SheetInterceptorService,
+} from '@univerjs/sheets';
+
+export function isStyleChange(accessor: IAccessor, command: ICommandInfo): boolean {
+    const { id } = command;
+    if (id === SetRangeValuesMutation.id || id === SetSelectionsOperation.id || id === SetWorksheetActiveOperation.id) return true;
+    return command.type === CommandType.MUTATION
+        && !!accessor.get(SheetInterceptorService).fetchThroughInterceptors(INTERCEPTOR_POINT.STYLE_MUTATION)(false, command);
+}
 
 export function getFontStyleAtCursor(accessor: IAccessor) {
     const univerInstanceService = accessor.get(IUniverInstanceService);

@@ -16,6 +16,7 @@
 
 import type { IDocumentBody, IDocumentData, ITextStyle } from '../../types/interfaces/i-document-data';
 import { DrawingTypeEnum } from '../../types/interfaces/i-drawing';
+import { PARAGRAPH_ID_PREFIX } from '../paragraph-id';
 
 export function getDrawingTextSegmentId(drawingId: string): string {
     return `textBox/${drawingId}`;
@@ -43,7 +44,10 @@ function plainDrawingTextBody(source?: ILegacyShapeText): IDocumentBody {
     const dataStream = `${text}\r\n`;
     const paragraphs: NonNullable<IDocumentBody['paragraphs']> = [];
     for (let offset = dataStream.indexOf('\r'); offset !== -1; offset = dataStream.indexOf('\r', offset + 1)) {
-        paragraphs.push({ startIndex: offset, paragraphId: `shape-text-${paragraphs.length}` });
+        paragraphs.push({
+            startIndex: offset,
+            paragraphId: `${PARAGRAPH_ID_PREFIX}shape-text-${paragraphs.length}`,
+        });
     }
     const style: ITextStyle = {};
     if (source?.fontFamily) style.ff = source.fontFamily;

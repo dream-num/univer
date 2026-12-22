@@ -93,7 +93,7 @@ describe('legacy drawing text', () => {
         const segment = getDrawingTextSegmentId('box');
         const expected = {
             dataStream: '甲😀\rB\r\r尾\r\n',
-            paragraphs: [3, 5, 6, 8].map((startIndex, i) => ({ startIndex, paragraphId: `shape-text-${i}` })),
+            paragraphs: [3, 5, 6, 8].map((startIndex, i) => ({ startIndex, paragraphId: `para_shape-text-${i}` })),
             textRuns: [{ st: 0, ed: 8, ts: { ff: 'Arial', fs: 14, cl: { rgb: '#123456' }, bl: 0, it: 1, ul: { s: 0 } } }],
         };
         const firstBody = first.getSelfOrHeaderFooterModel(segment)!.getBody()!;
@@ -162,7 +162,7 @@ describe('legacy drawing text', () => {
         const doc = load(source);
         expect(doc.getSelfOrHeaderFooterModel('textBox/saved')?.getBody()).toEqual(body('已编辑'));
         expect(doc.getSelfOrHeaderFooterModel('textBox/rich')?.getBody()).toEqual(rich);
-        expect(doc.getSelfOrHeaderFooterModel('textBox/empty')?.getBody()).toEqual({ dataStream: '\r\n', paragraphs: [{ startIndex: 0, paragraphId: 'shape-text-0' }] });
+        expect(doc.getSelfOrHeaderFooterModel('textBox/empty')?.getBody()).toEqual({ dataStream: '\r\n', paragraphs: [{ startIndex: 0, paragraphId: 'para_shape-text-0' }] });
         for (const id of ['formula', 'smart', 'image', 'removed']) expect(doc.getSelfOrHeaderFooterModel(`textBox/${id}`)).toBeNull();
     });
 

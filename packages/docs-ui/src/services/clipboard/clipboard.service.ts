@@ -684,6 +684,10 @@ export class DocClipboardService extends Disposable implements IDocClipboardServ
             ?.getUnitId() ?? null;
     }
 
+    private _isSuggesting(document: DocumentDataModel): boolean {
+        return this._injector.has(DocReviewService) && this._injector.get(DocReviewService).getWriteMode(document) === 'suggest';
+    }
+
     private _canEditTargets(
         expectedUnitId?: string,
         ranges?: ReadonlyArray<ITextRangeWithStyle | IRectRangeWithStyle>
@@ -707,7 +711,7 @@ export class DocClipboardService extends Disposable implements IDocClipboardServ
             getDocumentEditTargetObjectIds(document, range.segmentId ?? '', range)
                 .forEach((objectId) => objectIds.add(objectId));
         });
-        const suggest = this._injector.has(DocReviewService) && this._injector.get(DocReviewService).getWriteMode(document) === 'suggest';
+        const suggest = this._isSuggesting(document);
         const canEdit = canEditDocumentTargets(this._permissionService, document.getUnitId(), objectIds, suggest ? UnitAction.SuggestChanges : UnitAction.Edit);
         if (!canEdit) {
             this._errorService.emitPermissionDenied(document.getUnitId(), objectIds);
@@ -740,12 +744,16 @@ export class DocClipboardService extends Disposable implements IDocClipboardServ
         const wholeBodySelected = this._docSelectionManagerService.getSelectionInfo()?.options?.wholeDocument === true;
         const selectedStories = new Set([...textRanges, ...rectRanges].map((range) => range.segmentId ?? ''));
         const hasSelectedRevisions = () => Array.from(selectedStories).some((id) => document.getSelfOrHeaderFooterModel(id)?.getBody()?.revisions);
-        const reviewed = hasSelectedRevisions();
+        const suggesting = this._isSuggesting(document);
+        const reviewed = suggesting || hasSelectedRevisions();
         const version = document.getMutationRevision();
         const view = getDocumentReviewView(document);
         const filter = getDocumentReviewFilter(document);
         // Set content to clipboard.
         if (!await this.copy(SliceBodyType.cut, ranges)) {
+            return false;
+        }
+        if (suggesting !== this._isSuggesting(document)) {
             return false;
         }
         if (reviewed || hasSelectedRevisions()) {

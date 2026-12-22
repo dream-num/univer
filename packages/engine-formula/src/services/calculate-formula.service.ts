@@ -64,6 +64,7 @@ import type { IFormulaDataSnapshot } from '../models/formula-data-snapshot';
 import type { FormulaCalculationCache } from './formula-cache.service';
 import type { IAllRuntimeData, IExecutionInProgressParams } from './runtime.service';
 import { ErrorType } from '../basics/error-type';
+import { regexTestSingleRow } from '../basics/regex';
 import { matchToken } from '../basics/token';
 import { ENGINE_FORMULA_PLUGIN_CONFIG_KEY } from '../config/config';
 import { Lexer } from '../engine/analysis/lexer';
@@ -80,6 +81,7 @@ import { objectValueToCellValue } from '../engine/utils/value-object';
 import { NumberValueObject } from '../engine/value-object/primitive-object';
 import { FUNCTION_NAMES_LOOKUP } from '../functions/lookup/function-names';
 import { Offset } from '../functions/lookup/offset';
+import { Row } from '../functions/lookup/row';
 import { IFormulaCurrentConfigService } from './current-data.service';
 import { IFormulaExternalReferenceDataLoader } from './external-reference-data-loader.service';
 import { FormulaResultService } from './formula-result.service';
@@ -137,8 +139,8 @@ function isCycleSelector(formula: string): boolean {
 }
 
 // Apply the same rule to the current result and a spill from the previous edit.
-function canProbeSpill(inherited: boolean, hasNumericSheet: boolean, formula: string): boolean {
-    return inherited || (hasNumericSheet && isCycleSelector(formula));
+function canProbeSpill(hasOffsetRange: boolean, hasNumericSheet: boolean, formula: string): boolean {
+    return hasOffsetRange || (hasNumericSheet && isCycleSelector(formula));
 }
 
 function hasDigitLeadingSheetReference(node: BaseAstNode): boolean {
@@ -167,22 +169,48 @@ function hasIndependentOffsets(node: BaseAstNode): boolean {
     return visit(node) && found;
 }
 
-function hasInheritedOffsetRange(node: BaseAstNode): boolean {
+function usesWholeRowPosition(node: BaseAstNode): boolean {
+    if (!(node instanceof FunctionNode && node.usesExecutor(Row))) {
+        return node.getChildren().some(usesWholeRowPosition);
+    }
+    const [reference] = node.getChildren();
+    return reference?.nodeType === NodeType.UNION && reference.getToken() === matchToken.COLON &&
+        reference.getChildren().every((part) => part.nodeType === NodeType.REFERENCE && regexTestSingleRow(part.getToken()));
+}
+
+function inheritsOffsetRange(base: BaseAstNode, height?: BaseAstNode, width?: BaseAstNode): boolean {
+    if (base?.nodeType !== NodeType.UNION || base.getToken() !== matchToken.COLON) {
+        return false;
+    }
+    const [start, end] = base.getChildren();
+    if (start?.nodeType !== NodeType.REFERENCE || end?.nodeType !== NodeType.REFERENCE) {
+        return false;
+    }
+    const { range } = deserializeRangeWithSheet(`${start.getToken()}:${end.getToken()}`);
+    return ((height == null || height.nodeType === NodeType.NULL) && range.startRow !== range.endRow) ||
+        ((width == null || width.nodeType === NodeType.NULL) && range.startColumn !== range.endColumn);
+}
+
+function getOffsetRangeKind(node: BaseAstNode): 'inherited' | 'computed' | undefined {
     const children = node.getChildren();
     if (node instanceof FunctionNode && node.usesExecutor(Offset)) {
         const [base, , , height, width] = children;
-        if (base?.nodeType !== NodeType.UNION || base.getToken() !== matchToken.COLON) {
-            return false;
+        // An expression around ROW can extend the range beyond the row numbers
+        // alone. Let the interpreter evaluate it regardless of operand order.
+        if (height?.getChildren().some(usesWholeRowPosition) || width?.getChildren().some(usesWholeRowPosition)) {
+            return 'computed';
         }
-        const [start, end] = base.getChildren();
-        if (start?.nodeType !== NodeType.REFERENCE || end?.nodeType !== NodeType.REFERENCE) {
-            return false;
-        }
-        const { range } = deserializeRangeWithSheet(`${start.getToken()}:${end.getToken()}`);
-        return ((height == null || height.nodeType === NodeType.NULL) && range.startRow !== range.endRow) ||
-            ((width == null || width.nodeType === NodeType.NULL) && range.startColumn !== range.endColumn);
+        return inheritsOffsetRange(base, height, width) ? 'inherited' : undefined;
     }
-    return children.some(hasInheritedOffsetRange);
+
+    // A second OFFSET with a computed size can make the entire formula dynamic.
+    let kind: 'inherited' | undefined;
+    for (const child of children) {
+        const childKind = getOffsetRangeKind(child);
+        if (childKind === 'computed') return childKind;
+        kind ??= childKind;
+    }
+    return kind;
 }
 
 const DYNAMIC_DEPENDENCY_RESCHEDULE_LIMIT = 8;
@@ -245,18 +273,18 @@ export class CalculateFormulaService extends Disposable implements ICalculateFor
             if (this._interpreter.checkAsyncNode(node)) {
                 return;
             }
-            const inherited = /\bOFFSET\s*\(/i.test(formula) && hasInheritedOffsetRange(node);
+            const hasOffsetRange = /\bOFFSET\s*\(/i.test(formula) && getOffsetRangeKind(node) != null;
             // Keep full ranges for edits, but observe only the selected elements
             // when testing whether the group actually reads back into itself.
-            cache.probingScalarBranches = inherited || hasNumericSheet;
-            cache.probingArrayReads = inherited || (hasNumericSheet && ARRAY_SELECTOR.test(formula));
+            cache.probingScalarBranches = hasOffsetRange || hasNumericSheet;
+            cache.probingArrayReads = hasOffsetRange || (hasNumericSheet && ARRAY_SELECTOR.test(formula));
             const value = this._interpreter.execute({ node, refOffsetX, refOffsetY });
             let scalar = value as BaseValueObject;
             if (value.isReferenceObject() || scalar.isArray()) {
                 const range = value as BaseReferenceObject | ArrayValueObject;
                 const { startRow, endRow, startColumn, endColumn } = range.getRangePosition();
                 if (startRow !== endRow || startColumn !== endColumn) {
-                    if (!canProbeSpill(inherited, hasNumericSheet, formula)) {
+                    if (!canProbeSpill(hasOffsetRange, hasNumericSheet, formula)) {
                         return;
                     }
                     // Only the returned slice spills. A computed array can still have
@@ -298,10 +326,10 @@ export class CalculateFormulaService extends Disposable implements ICalculateFor
 
         const hasOffset = /\bOFFSET\s*\(/i.test(formula);
         const node = hasOffset ? this._getCycleNode(tree) : undefined;
-        const inherited = node != null && hasInheritedOffsetRange(node);
+        const rangeKind = node && getOffsetRangeKind(node);
         if (this._currentConfigService.getArrayFormulaRange()[unitId]?.[subUnitId]?.[row]?.[column] != null) {
             // An edit can revisit a spill created by the previous calculation.
-            if (!canProbeSpill(inherited, hasNumericSheet, formula)) {
+            if (!canProbeSpill(rangeKind != null, hasNumericSheet, formula)) {
                 return false;
             }
         }
@@ -311,10 +339,10 @@ export class CalculateFormulaService extends Disposable implements ICalculateFor
         if (hasOffset && /\bMATCH\s*\(/i.test(formula)) {
             return true;
         }
-        if (!tree.hasDynamicDeps && (!node || inherited || (hasNumericSheet && BRANCH_SELECTOR.test(formula)))) {
+        if (!tree.hasDynamicDeps && (!node || rangeKind != null || (hasNumericSheet && BRANCH_SELECTOR.test(formula)))) {
             return true;
         }
-        return node != null && hasNumericSheet && isCycleSelector(formula) && hasIndependentOffsets(node);
+        return node != null && (hasNumericSheet || rangeKind === 'computed') && isCycleSelector(formula) && hasIndependentOffsets(node);
     }
 
     private _getCycleOrder<T extends ICycleFormula>(group: T[], indices?: ReadonlyMap<T, CalcNodeIndex>): T[] | undefined {
@@ -359,8 +387,8 @@ export class CalculateFormulaService extends Disposable implements ICalculateFor
         const pending = new Map<CalcNodeIndex, T>();
         for (const tree of group) {
             const selects = hasNumericSheet && isCycleSelector(tree.formula);
-            const inherited = !selects && /\bOFFSET\s*\(/i.test(tree.formula) && hasInheritedOffsetRange(this._getCycleNode(tree));
-            if ((selects || inherited) && this._canProbeCycleMember(tree, hasNumericSheet)) {
+            const hasOffsetRange = !selects && /\bOFFSET\s*\(/i.test(tree.formula) && getOffsetRangeKind(this._getCycleNode(tree)) != null;
+            if ((selects || hasOffsetRange) && this._canProbeCycleMember(tree, hasNumericSheet)) {
                 probes.add(tree);
             } else {
                 pending.set(indices.get(tree)!, tree);

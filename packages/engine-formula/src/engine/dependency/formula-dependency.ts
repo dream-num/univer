@@ -171,8 +171,9 @@ function uppercaseForFunctionScan(formula: string): string {
     return upper.length === formula.length ? upper : formula.replace(/[a-z]+/g, (word) => word.toUpperCase());
 }
 
-function hasBlankOffsetDimension(args: string[]): boolean {
-    return args[3] === '' || args[4] === '';
+// These calls can now bypass AST evaluation, including in shared formulas.
+function needsStaticOffsetChecks(args: string[]): boolean {
+    return args[3] === '' || args[4] === '' || DIGIT_LEADING_SHEET_REFERENCE.test(args[0]);
 }
 
 function hasNonAsciiToken(value: string): boolean {
@@ -2744,14 +2745,13 @@ export class FormulaDependencyGenerator extends Disposable implements IFormulaDe
     ): IUnitRange[] | undefined {
         const ranges: IUnitRange[] = [];
         const calls = this._extractFunctionCalls(formula, FUNCTION_NAMES_LOOKUP.OFFSET);
-        // Inferring a blank dimension makes the whole formula static. Shared followers
-        // must be able to move every OFFSET target, including calls with explicit sizes.
-        const requireMovableTarget = calls.some(hasBlankOffsetDimension) &&
+        // A single newly inferred call can make the whole formula static. Shared
+        // followers must respect the locks on every OFFSET target in the formula.
+        const requireMovableTarget = calls.some(needsStaticOffsetChecks) &&
             this._currentConfigService.getFormulaData()[tree.unitId]?.[tree.subUnitId]?.[tree.row]?.[tree.column]?.si != null;
         for (const args of calls) {
-            // Numeric qualifiers and empty dimensions can bypass AST evaluation.
             // Only built-in executors guarantee the inferred position and size.
-            const checkExecutors = DIGIT_LEADING_SHEET_REFERENCE.test(args[0]) || hasBlankOffsetDimension(args);
+            const checkExecutors = needsStaticOffsetChecks(args);
             if (checkExecutors && this._functionService.getExecutor(FUNCTION_NAMES_LOOKUP.OFFSET)?.constructor !== Offset) {
                 return;
             }

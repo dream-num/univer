@@ -1129,7 +1129,7 @@ describe.each([true, false])('cross-sheet cycle detection with forceCalculate=%s
     });
 });
 
-function createOffsetCycleTestBed(f: string, dependentFormula = '=C4*2') {
+function createOffsetCycleTestBed(f: string, dependentFormula = '=C4*2', initialValue = 20) {
     const { univer, get, unitId, sheetId, sheetData } = createIndexedFormulaTestBed();
     const calculator = get(ICalculateFormulaService);
     const injector = univer.__getInjector();
@@ -1164,8 +1164,8 @@ function createOffsetCycleTestBed(f: string, dependentFormula = '=C4*2') {
         injector.createInstance(Sum, 'SUM')
     );
     const cells = sheetData[sheetId].cellData;
-    const total = { f, v: 20 };
-    const dependent = { f: dependentFormula, v: 40 };
+    const total = { f, v: initialValue };
+    const dependent = { f: dependentFormula, v: initialValue * 2 };
     for (const row of [0, 1, 2]) {
         cells.setValue(row, 0, { v: row + 1 });
     }
@@ -1194,6 +1194,13 @@ function createOffsetCycleTestBed(f: string, dependentFormula = '=C4*2') {
 describe.each([true, false])('OFFSET cycle detection with forceCalculate=%s', (forceCalculate) => {
     it.each([
         { f: '=SUM(OFFSET(B2,MATCH(D1,A1:A3,0)-1,0))' },
+        { f: '=IF(D1=1,B2,IF(D1=2,B3,SUM(OFFSET(B2,0,0,ROW(1:1)+2,1))))' },
+        { f: '=INDEX(OFFSET(B2,0,0,ROW(1:1)*3,1),D1,1)' },
+        { f: '=INDEX(OFFSET(B2,0,0,3*ROW(1:1),1),D1,1)' },
+        { f: '=INDEX(OFFSET(B2,0,0,ROW(1:1)*2+1,1),D1,1)' },
+        { f: '=INDEX(OFFSET(B2,0,0,ROW(1:1)+2,1),D1,1)', dependent: '=C4*2+TODAY()*0' },
+        { f: '=INDEX(OFFSET(B2:B4,0,0),D1)+SUM(OFFSET(A1,0,0,2*ROW(1:1),1))', addend: 3 },
+        { f: '=INDEX(OFFSET(B2:B4,0,0),D1)+SUM(OFFSET(A1,0,0,ROW(1:1)*2,1))', addend: 3 },
         { f: '=INDEX(OFFSET(B2:B4,0,0),D1,1)' },
         { f: '=INDEX(OFFSET(B2:B4,0,0)+0,D1,1)' },
         { f: '=INDEX(TRANSPOSE(OFFSET(B2:B4,0,0)),1,D1)' },
@@ -1233,8 +1240,8 @@ describe.each([true, false])('OFFSET cycle detection with forceCalculate=%s', (f
         { f: '=IF(D1=3,B4,INDEX(DROP(OFFSET(B2:B4,0,0),-1),D1,1))' },
         { f: '=INDEX(OFFSET(B2:B4,0,0),D1,1)', dependent: '=C4*2+TODAY()*0' },
         { f: '=INDEX(OFFSET(B2:B4,0,0),D1,1)', dependent: '=C4*2+OFFSET(B2,0,0)*0' },
-    ])('checks actual reads of $f with dependent $dependent', async ({ f, dependent }) => {
-        const { univer, calculator, cells, unitId, sheetId, config } = createOffsetCycleTestBed(f, dependent);
+    ])('checks actual reads of $f with dependent $dependent', async ({ f, dependent, addend = 0 }) => {
+        const { univer, calculator, cells, unitId, sheetId, config } = createOffsetCycleTestBed(f, dependent, 20 + addend);
         let result: IAllRuntimeData;
         const subscription = calculator.executionCompleteListener$.subscribe((data) => {
             result = data;
@@ -1255,11 +1262,14 @@ describe.each([true, false])('OFFSET cycle detection with forceCalculate=%s', (f
                 expect(values?.getValue(3, 1)?.v).toBe(expected * 2);
             };
 
-            checkValues(await edit(1, 1, 70), 70);
-            checkValues(await edit(0, 3, 2), 30);
-            checkValues(await edit(2, 1, 45), 45);
+            checkValues(await edit(1, 1, 70), 70 + addend);
+            checkValues(await edit(0, 3, 2), 30 + addend);
+            checkValues(await edit(2, 1, 45), 45 + addend);
             expect((await edit(0, 3, 3)).circularReferences).toHaveLength(2);
-            checkValues(await edit(0, 3, 1), 70);
+            checkValues(await edit(0, 3, 1), 70 + addend);
+            if (addend) {
+                checkValues(await edit(1, 0, 7), 78);
+            }
         } finally {
             subscription.unsubscribe();
             univer.dispose();

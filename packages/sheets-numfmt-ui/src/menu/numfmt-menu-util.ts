@@ -17,8 +17,8 @@
 import type { IAccessor } from '@univerjs/core';
 import type { FormatType } from '@univerjs/sheets';
 import type { Observable } from 'rxjs';
-import type { LocaleKey } from '../locale/types';
 import {
+    CommandType,
     fromCallback,
     ICommandService,
     isDefaultFormat,
@@ -26,10 +26,18 @@ import {
     isTextFormat,
     IUniverInstanceService,
 } from '@univerjs/core';
-import { RemoveNumfmtMutation, SetNumfmtMutation, SetRangeValuesMutation, SheetsSelectionsService } from '@univerjs/sheets';
+import {
+    INTERCEPTOR_POINT,
+    RemoveNumfmtMutation,
+    SetNumfmtMutation,
+    SetRangeValuesMutation,
+    SheetInterceptorService,
+    SheetsSelectionsService,
+} from '@univerjs/sheets';
 import { getPatternType } from '@univerjs/sheets-numfmt';
 import { deriveStateFromActiveSheet$ } from '@univerjs/sheets-ui';
 import { distinctUntilChanged, filter, map, merge, startWith } from 'rxjs';
+import type { LocaleKey } from '../locale/types';
 import { MENU_OPTIONS } from './number-format-options';
 
 const FORMAT_TYPE_LABELS: Partial<Record<FormatType, LocaleKey>> = {
@@ -71,7 +79,8 @@ export function getCurrentNumfmtPattern$(accessor: IAccessor): Observable<string
     return deriveStateFromActiveSheet$<string | undefined>(instanceService, undefined, ({ worksheet }) => merge(
         selectionService.selectionChanged$,
         fromCallback(commandService.onCommandExecuted.bind(commandService)).pipe(
-            filter(([command]) => commandIds.includes(command.id))
+            filter(([command]) => commandIds.includes(command.id) || (command.type === CommandType.MUTATION
+                && !!accessor.get(SheetInterceptorService).fetchThroughInterceptors(INTERCEPTOR_POINT.STYLE_MUTATION)(false, command)))
         )
     ).pipe(
         startWith(null),

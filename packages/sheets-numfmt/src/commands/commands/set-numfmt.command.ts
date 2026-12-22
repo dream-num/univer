@@ -26,10 +26,12 @@ import {
     CellValueType,
     CommandType,
     ICommandService,
+    Injector,
     isTextFormat,
     IUndoRedoService,
     IUniverInstanceService,
     ObjectMatrix,
+    Quantity,
     sequenceExecute,
 } from '@univerjs/core';
 import {
@@ -37,10 +39,12 @@ import {
     factoryRemoveNumfmtUndoMutation,
     factorySetNumfmtUndoMutation,
     getSheetCommandTarget,
+    INTERCEPTOR_POINT,
     rangeMerge,
     RemoveNumfmtMutation,
     SetNumfmtMutation,
     SetRangeValuesMutation,
+    SheetInterceptorService,
     transformCellsToRange,
 } from '@univerjs/sheets';
 import { isAllowedPatternForScientificNotationNumber, isScientificNotationNumericCell } from '../../utils/scientific-notation';
@@ -69,15 +73,18 @@ export const SetNumfmtCommand: ICommand<ISetNumfmtCommandParams> = {
 
         const { unitId, subUnitId, worksheet } = target;
         // Because of precision issues with scientific notation values, filter out some format settings for them here.
-        const values = params.values.filter((value) => {
+        const filtered = params.values.filter((value) => {
             const cell = worksheet.getCellRaw(value.row, value.col);
             return !isScientificNotationNumericCell(cell) || isAllowedPatternForScientificNotationNumber(value.pattern);
         });
-        const setCells = values.filter((value) => !!value.pattern) as ISetCellsNumfmt;
-        const removeCells = values.filter((value) => !value.pattern);
-        if (!setCells.length && !removeCells.length) {
-            return false;
-        }
+        if (!filtered.length) return false;
+        const interceptor = accessor.get(Injector).get(SheetInterceptorService, Quantity.OPTIONAL);
+        const initial = { values: filtered, undos: [], redos: [], hasChanged: undefined };
+        const edit = interceptor ? interceptor.fetchThroughInterceptors(INTERCEPTOR_POINT.NUMFMT)(initial, { worksheet }) : initial;
+        if (!edit || edit.redos.length !== edit.undos.length) return false;
+        const setCells = edit.values.filter((value) => !!value.pattern) as ISetCellsNumfmt;
+        const removeCells = edit.values.filter((value) => !value.pattern);
+        if (!edit.values.length && !edit.redos.length) return true;
 
         const setRedos = transformCellsToRange(unitId, subUnitId, setCells);
         const removeRedos: IRemoveNumfmtMutationParams = {
@@ -92,6 +99,7 @@ export const SetNumfmtCommand: ICommand<ISetNumfmtCommandParams> = {
         };
         const redos: Array<IMutationInfo<IRemoveNumfmtMutationParams | ISetNumfmtMutationParams | ISetRangeValuesMutationParams>> = [];
         const undos: Array<IMutationInfo<IRemoveNumfmtMutationParams | ISetNumfmtMutationParams | ISetRangeValuesMutationParams>> = [];
+        const rollback: Array<typeof undos> = [];
         if (setCells.length) {
             const setCellTypeObj = setCells.reduce((pre, cur) => {
                 if (isTextFormat(cur.pattern)) {
@@ -125,6 +133,7 @@ export const SetNumfmtCommand: ICommand<ISetNumfmtCommandParams> = {
                 params: setRedos,
             });
             const undo = factorySetNumfmtUndoMutation(accessor, setRedos);
+            rollback.push(undo);
             undos.push(...undo);
         }
 
@@ -165,24 +174,36 @@ export const SetNumfmtCommand: ICommand<ISetNumfmtCommandParams> = {
             });
             const undo = factoryRemoveNumfmtUndoMutation(accessor, removeRedos);
 
-            undos.push({
+            const restoreTypes = {
                 id: SetRangeValuesMutation.id,
                 params: {
                     unitId,
                     subUnitId,
                     cellValue: undoSetCellTypeObj.getMatrix(),
                 },
-            }, ...undo);
+            };
+            rollback.push(undo, [restoreTypes]);
+            undos.push(restoreTypes, ...undo);
         }
 
-        const result = sequenceExecute(redos, commandService).result;
-        if (result) {
-            undoRedoService.pushUndoRedo({
-                unitID: unitId,
-                undoMutations: undos,
-                redoMutations: redos,
-            });
+        const redoMutations = [...redos, ...edit.redos];
+        const result = sequenceExecute(redoMutations, commandService);
+        if (!result.result) {
+            // The native number-format factories can emit several inverses for one mutation.
+            const applied = result.index - redos.length + (edit.hasChanged?.get(redoMutations[result.index])?.() ? 1 : 0);
+            for (let i = edit.undos.length - applied; i < edit.undos.length; i++) {
+                sequenceExecute([edit.undos[i]], commandService);
+            }
+            for (let i = Math.min(result.index, rollback.length) - 1; i >= 0; i--) {
+                sequenceExecute(rollback[i], commandService);
+            }
+            return false;
         }
-        return result;
+        undoRedoService.pushUndoRedo({
+            unitID: unitId,
+            undoMutations: [...edit.undos, ...undos],
+            redoMutations,
+        });
+        return true;
     },
 };

@@ -34,11 +34,10 @@ import {
     Tools,
 } from '@univerjs/core';
 import type { IBorderInfo } from '../../services/border-style-manager.service';
-import type { ISetRangeValuesMutationParams } from '../mutations/set-range-values.mutation';
 import type { IResult } from './utils/target-util';
 import { BorderStyleManagerService } from '../../services/border-style-manager.service';
 import { SheetsSelectionsService } from '../../services/selections/selection.service';
-import { SetRangeValuesMutation, SetRangeValuesUndoMutationFactory } from '../mutations/set-range-values.mutation';
+import { executeRangeStyleMutations, getRangeStyleMutations } from './set-style.command';
 import { getSheetCommandTarget } from './utils/target-util';
 
 function forEach(range: IRange, action: (row: number, column: number) => void): void {
@@ -478,25 +477,15 @@ export const SetBorderCommand: ICommand = {
         otherBorders(borderContext);
         clearBorder(borderContext);
 
-        const { unitId, subUnitId, mr } = borderContext;
-        const setRangeValuesMutationParams: ISetRangeValuesMutationParams = {
-            unitId,
-            subUnitId,
-            cellValue: mr.clone(),
-        };
-
-        const undoSetRangeValuesMutationParams: ISetRangeValuesMutationParams = SetRangeValuesUndoMutationFactory(
-            accessor,
-            setRangeValuesMutationParams
-        );
-
-        // execute do mutations and add undo mutations to undo stack if completed
-        const result = commandService.syncExecuteCommand(SetRangeValuesMutation.id, setRangeValuesMutationParams);
-        if (result) {
+        // Border commands also write the opposite edge on adjacent cells.
+        const mutations = getRangeStyleMutations(accessor, target, borderContext.mr.clone());
+        if (!mutations) return false;
+        if (!mutations.redos.length) return true;
+        if (executeRangeStyleMutations(mutations, commandService)) {
             undoRedoService.pushUndoRedo({
-                unitID: unitId,
-                undoMutations: [{ id: SetRangeValuesMutation.id, params: undoSetRangeValuesMutationParams }],
-                redoMutations: [{ id: SetRangeValuesMutation.id, params: setRangeValuesMutationParams }],
+                unitID: target.unitId,
+                undoMutations: mutations.undos,
+                redoMutations: mutations.redos,
             });
 
             return true;

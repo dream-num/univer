@@ -21,6 +21,7 @@ import type {
     IColorStyle,
     ICommand,
     IMutationInfo,
+    IObjectMatrixPrimitiveType,
     IRange,
     IStyleData,
     ITextRotation,
@@ -40,9 +41,12 @@ import {
     Tools,
     WrapStrategy,
 } from '@univerjs/core';
+import type { IStyleMutations } from '../../services/sheet-interceptor/interceptor-const';
 import type { ISetRangeValuesMutationParams } from '../mutations/set-range-values.mutation';
 import type { ISheetCommandSharedParams } from '../utils/interface';
+import type { IResult } from './utils/target-util';
 import { SheetsSelectionsService } from '../../services/selections/selection.service';
+import { INTERCEPTOR_POINT } from '../../services/sheet-interceptor/interceptor-const';
 import { SheetInterceptorService } from '../../services/sheet-interceptor/sheet-interceptor.service';
 import { SheetSkeletonService } from '../../skeleton/skeleton.service';
 import { SetRangeValuesMutation, SetRangeValuesUndoMutationFactory } from '../mutations/set-range-values.mutation';
@@ -100,6 +104,55 @@ function createStyleCellValue<T>(worksheet: Worksheet, ranges: IRange[], style: 
     return cellValue;
 }
 
+/** Range-style interceptors prepend one inverse for each appended mutation. */
+export function executeRangeStyleMutations(mutations: IStyleMutations, commandService: ICommandService): boolean {
+    const { redos, undos } = mutations;
+    if (redos.length !== undos.length) return false;
+    const result = sequenceExecute(redos, commandService);
+    if (!result.result) {
+        const applied = result.index + (mutations.hasChanged?.get(redos[result.index])?.() ? 1 : 0);
+        // A failing listener may also reject its inverse. Always continue restoring the earlier cells.
+        for (let i = undos.length - applied; i < undos.length; i++) {
+            sequenceExecute([undos[i]], commandService);
+        }
+    }
+    return result.result;
+}
+
+/** Shared by style, border and clear-format commands. Only remaining cells enter worksheet history. */
+export function getRangeStyleMutations(
+    accessor: IAccessor,
+    target: IResult,
+    cellValue: IObjectMatrixPrimitiveType<ICellData>,
+    ranges?: IRange[],
+    checkSpans = false
+): IStyleMutations | null {
+    const { unitId, subUnitId, worksheet } = target;
+    const edit = accessor.get(SheetInterceptorService).fetchThroughInterceptors(INTERCEPTOR_POINT.RANGE_STYLE)(
+        { cellValue, redos: [], undos: [] },
+        { worksheet, ranges }
+    );
+    if (!edit) return null;
+    if (!edit.cellValue) return edit;
+    if (checkSpans && worksheet.getSpanModel().getRuntimeSpanSource()?.hasRanges) {
+        let blocked = false;
+        new ObjectMatrix(edit.cellValue).forValue((row, column) => {
+            if (worksheet.getSpanModel().hasRuntimeSpansInRange({ startRow: row, endRow: row, startColumn: column, endColumn: column })) {
+                blocked = true;
+                return false;
+            }
+        });
+        if (blocked) return null;
+    }
+    const params: ISetRangeValuesMutationParams = { unitId, subUnitId, cellValue: edit.cellValue };
+    const undo = SetRangeValuesUndoMutationFactory(accessor, params);
+    return {
+        hasChanged: edit.hasChanged,
+        redos: [{ id: SetRangeValuesMutation.id, params }, ...edit.redos],
+        undos: [...edit.undos, { id: SetRangeValuesMutation.id, params: undo }],
+    };
+}
+
 /**
  * The command to set cell style.
  * Set style to a bunch of ranges.
@@ -123,28 +176,10 @@ export const SetStyleCommand: ICommand<ISetStyleCommandParams<unknown>> = {
         const ranges = range ? [range] : selectionManagerService.getCurrentSelections()?.map((s) => s.range);
         if (!ranges?.length) return false;
 
-        const setRangeValuesMutationParams: ISetRangeValuesMutationParams = {
-            subUnitId,
-            unitId,
-            cellValue: createStyleCellValue(worksheet, ranges, style).getMatrix(),
-        };
-        if (worksheet.getSpanModel().getRuntimeSpanSource()?.hasRanges) {
-            let blocked = false;
-            new ObjectMatrix(setRangeValuesMutationParams.cellValue).forValue((row, column) => {
-                if (worksheet.getSpanModel().hasRuntimeSpansInRange({ startRow: row, endRow: row, startColumn: column, endColumn: column })) {
-                    blocked = true;
-                    return false;
-                }
-            });
-            if (blocked) return false;
-        }
-
+        const mutations = getRangeStyleMutations(accessor, target, createStyleCellValue(worksheet, ranges, style).getMatrix(), ranges, true);
+        if (!mutations) return false;
+        if (!mutations.redos.length) return true;
         const skeleton = accessor.get(SheetSkeletonService).getSkeleton(unitId, subUnitId);
-
-        const undoSetRangeValuesMutationParams: ISetRangeValuesMutationParams = SetRangeValuesUndoMutationFactory(
-            accessor,
-            setRangeValuesMutationParams
-        );
 
         let autoHeightContext = null;
         if (AFFECT_LAYOUT_STYLES.includes(params?.style.type)) {
@@ -157,10 +192,7 @@ export const SetStyleCommand: ICommand<ISetStyleCommandParams<unknown>> = {
             };
         }
 
-        const setRangeValuesResult = commandService.syncExecuteCommand(
-            SetRangeValuesMutation.id,
-            setRangeValuesMutationParams
-        );
+        if (!executeRangeStyleMutations(mutations, commandService)) return false;
 
         const interceptor = accessor.get(SheetInterceptorService);
         let autoHeightUndos: IMutationInfo<object>[] = [];
@@ -185,18 +217,20 @@ export const SetStyleCommand: ICommand<ISetStyleCommandParams<unknown>> = {
         });
 
         const result = sequenceExecute([...redos, ...autoHeightRedos], commandService);
-
-        if (setRangeValuesResult && result.result) {
-            undoRedoService.pushUndoRedo({
-                unitID: setRangeValuesMutationParams.unitId,
-                undoMutations: [{ id: SetRangeValuesMutation.id, params: undoSetRangeValuesMutationParams }, ...undos, ...autoHeightUndos],
-                redoMutations: [{ id: SetRangeValuesMutation.id, params: setRangeValuesMutationParams }, ...redos, ...autoHeightRedos],
-            });
-
-            return true;
+        if (!result.result) {
+            if (result.index > redos.length) sequenceExecute(autoHeightUndos, commandService);
+            if (result.index > 0) sequenceExecute(undos, commandService);
+            sequenceExecute(mutations.undos, commandService);
+            return false;
         }
 
-        return false;
+        undoRedoService.pushUndoRedo({
+            unitID: unitId,
+            undoMutations: [...mutations.undos, ...undos, ...autoHeightUndos],
+            redoMutations: [...mutations.redos, ...redos, ...autoHeightRedos],
+        });
+
+        return true;
     },
 };
 
@@ -216,7 +250,9 @@ export const SetBoldCommand: ICommand = {
 
         const { worksheet } = target;
         const { actualRow, actualColumn } = selection.primary;
-        const currentlyBold = worksheet.getRange(actualRow, actualColumn).getFontWeight() === FontWeight.BOLD;
+        const currentlyBold = worksheet.getCellRaw(actualRow, actualColumn)?.p?.body?.textRuns?.length
+            ? worksheet.getRange(actualRow, actualColumn).getFontWeight() === FontWeight.BOLD
+            : worksheet.getCellStyle(actualRow, actualColumn)?.bl === BooleanNumber.TRUE;
 
         const setStyleParams: ISetStyleCommandParams<BooleanNumber> = {
             style: {
@@ -249,7 +285,9 @@ export const SetItalicCommand: ICommand = {
         if (selection.primary) {
             const { startRow, startColumn } = selection.primary;
 
-            currentlyItalic = worksheet.getRange(startRow, startColumn).getFontStyle() === FontItalic.ITALIC;
+            currentlyItalic = worksheet.getCellRaw(startRow, startColumn)?.p?.body?.textRuns?.length
+                ? worksheet.getRange(startRow, startColumn).getFontStyle() === FontItalic.ITALIC
+                : worksheet.getCellStyle(startRow, startColumn)?.it === BooleanNumber.TRUE;
         }
 
         const setStyleParams: ISetStyleCommandParams<BooleanNumber> = {
@@ -280,10 +318,10 @@ export const SetUnderlineCommand: ICommand = {
 
         let currentlyUnderline = true;
         if (selection.primary) {
-            currentlyUnderline = !!worksheet
-                .getRange(selection.primary.startRow, selection.primary.startColumn)
-                .getUnderline()
-                .s;
+            const { startRow, startColumn } = selection.primary;
+            currentlyUnderline = worksheet.getCellRaw(startRow, startColumn)?.p?.body?.textRuns?.length
+                ? worksheet.getRange(startRow, startColumn).getUnderline()?.s === BooleanNumber.TRUE
+                : worksheet.getCellStyle(startRow, startColumn)?.ul?.s === BooleanNumber.TRUE;
         }
 
         const setStyleParams: ISetStyleCommandParams<{ s: number }> = {
@@ -316,10 +354,10 @@ export const SetStrikeThroughCommand: ICommand = {
 
         let currentlyStrokeThrough = true;
         if (selection.primary) {
-            currentlyStrokeThrough = !!worksheet
-                .getRange(selection.primary.actualRow, selection.primary.actualColumn)
-                .getStrikeThrough()
-                .s;
+            const { actualRow, actualColumn } = selection.primary;
+            currentlyStrokeThrough = worksheet.getCellRaw(actualRow, actualColumn)?.p?.body?.textRuns?.length
+                ? worksheet.getRange(actualRow, actualColumn).getStrikeThrough()?.s === BooleanNumber.TRUE
+                : worksheet.getCellStyle(actualRow, actualColumn)?.st?.s === BooleanNumber.TRUE;
         }
 
         const setStyleParams: ISetStyleCommandParams<{ s: number }> = {
@@ -349,10 +387,7 @@ export const SetOverlineCommand: ICommand = {
         const { worksheet } = target;
         let currentlyOverline = true;
         if (selection.primary) {
-            currentlyOverline = !!worksheet
-                .getRange(selection.primary.startRow, selection.primary.startColumn)
-                .getOverline()
-                .s;
+            currentlyOverline = worksheet.getCellStyle(selection.primary.startRow, selection.primary.startColumn)?.ol?.s === BooleanNumber.TRUE;
         }
 
         const setStyleParams: ISetStyleCommandParams<{ s: number }> = {

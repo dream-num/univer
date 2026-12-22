@@ -244,6 +244,46 @@ describe('DocClipboardService revision views', () => {
         }
     });
 
+    it.each(['replacement', 'mode change', 'unchanged'])('checks the first suggested cut after %s', async (action) => {
+        const { doc, get, clipboard, service } = setup();
+        doc.reset({ ...doc.getSnapshot(), body: {
+            dataStream: 'AZB\r\n',
+            paragraphs: [{ startIndex: 3, paragraphId: 'para_source' }],
+        } });
+        const unitId = doc.getUnitId();
+        setDocumentPermissionValue(get(IPermissionService), unitId, unitId, UnitAction.SuggestChanges, true);
+        setDocumentPermissionValue(get(IPermissionService), unitId, unitId, UnitAction.Edit, true);
+        const commands = get(ICommandService);
+        commands.registerCommand(CutContentCommand);
+        commands.registerCommand(RichTextEditingMutation);
+        const review = get(DocReviewService);
+        review.setWriteMode(doc, 'suggest');
+        const write = clipboard.write.bind(clipboard);
+        vi.spyOn(clipboard, 'write').mockImplementationOnce(async (...args) => {
+            await write(...args);
+            if (action === 'replacement') {
+                doc.apply(JSONX.getInstance().editOp([
+                    { t: TextXActionType.RETAIN, len: 1 },
+                    { t: TextXActionType.DELETE, len: 1 },
+                    { t: TextXActionType.INSERT, len: 1, body: { dataStream: 'Y' } },
+                ], ['body']));
+            } else if (action === 'mode change') {
+                review.setWriteMode(doc, 'direct');
+            }
+        });
+        const cut = await service.cut([{ startOffset: 1, endOffset: 2, collapsed: false, segmentId: '' }]);
+        expect(clipboard.writes[0].text).toBe('Z');
+        expect(cut).toBe(action === 'unchanged');
+        const body = doc.getBody()!;
+        if (action === 'unchanged') {
+            expect(body.dataStream).toBe('AB\r\n');
+            expect(Object.values(body.revisions ?? {})).toMatchObject([{ kind: 'delete', fragment: { dataStream: 'Z' } }]);
+        } else {
+            expect(body.dataStream).toBe(action === 'replacement' ? 'AYB\r\n' : 'AZB\r\n');
+            expect(body.revisions).toBeUndefined();
+        }
+    });
+
     it('keeps a peer replacement in a tracked header while a cut writes the original text', async () => {
         const { doc, clipboard, service } = setup();
         const snapshot = doc.getSnapshot();

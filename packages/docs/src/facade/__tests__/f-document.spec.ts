@@ -117,6 +117,49 @@ describe('FDocument', () => {
         createDocumentFacade();
     });
 
+    it('keeps a legacy shape paragraph addressable after replaying a suggested split and acceptance', async () => {
+        const data = createSimpleDocument('shape-split');
+        const segment = 'textBox/box';
+        data.drawings = { box: createDrawingData(data.id, 'box') };
+        data.resources = [{
+            name: 'DOC_SHAPE_PLUGIN',
+            data: JSON.stringify([{ id: 'box', shapeType: 'rect', shapeData: { shapeText: { text: 'ABCD' } } }]),
+        }];
+        univer.dispose();
+        createDocumentFacade(data, false);
+        await document.getPermission().setPoint(UnitAction.SuggestChanges, true);
+        await document.getPermission().setPoint(UnitAction.ReviewChanges, true);
+        const mutations: string[] = [];
+        const listener = get(ICommandService).onCommandExecuted(({ id, params }) => {
+            if (id === RichTextEditingMutation.id) mutations.push(JSON.stringify(params));
+        });
+        expect(document.insertText(2, '\r', segment, 'suggest')).toBe(true);
+        expect(document.getTrackedChanges(segment)[0].accept()).toBe(true);
+        listener.dispose();
+        const ids = document.getParagraphs(segment).map((paragraph) => paragraph.getId());
+        expect(ids).toHaveLength(2);
+        expect(mutations).toHaveLength(2);
+        univer.dispose();
+        createDocumentFacade(data, false);
+        document.setReviewView('original');
+        for (const params of mutations) {
+            expect(get(ICommandService).syncExecuteCommand(
+                RichTextEditingMutation.id,
+                JSON.parse(params),
+                { fromChangeset: true }
+            )).toBeTruthy();
+        }
+
+        expect(document.getBody(segment).dataStream).toBe('AB\rCD\r\n');
+        expect(document.getParagraphs(segment).map((paragraph) => paragraph.getId())).toEqual(ids);
+        document.setReviewView('allMarkup');
+        const permission = document.getParagraph(ids[0], segment)!.getPermission();
+        await permission.setEditable(false);
+        expect(document.insertText(1, '!', segment)).toBe(false);
+        await permission.setEditable(true);
+        expect(document.insertText(1, '!', segment)).toBe(true);
+    });
+
     it('exposes document layout enums through univerAPI', () => {
         expect(univerAPI.Enum.DocumentFlavor).toBe(DocumentFlavor);
         expect(univerAPI.Enum.SectionType).toMatchObject({

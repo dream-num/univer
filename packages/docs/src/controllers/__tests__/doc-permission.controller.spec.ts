@@ -314,6 +314,35 @@ describe('DocPermissionController', () => {
         expect(document.getTextRange(0, 2).setText('Denied')).toBe(false);
     });
 
+    it('blocks local suggestions in Original while allowing replies and review decisions', async () => {
+        univer.dispose();
+        const bed = createTestBed(createDocumentData('preview', {
+            dataStream: 'AB\r\n',
+            paragraphs: [{ startIndex: 2, paragraphId: 'para_ab' }],
+        }), { render: false });
+        univer = bed.univer;
+        document = bed.univerAPI.getActiveDocument()!;
+        await document.getPermission().setPoint(UnitAction.SuggestChanges, true);
+        await document.getPermission().setPoint(UnitAction.ReviewChanges, true);
+        await document.getPermission().setPoint(UnitAction.Comment, true);
+        bed.get(IUndoRedoService).clearUndoRedo(document.getId());
+        document.setWriteMode('suggest').setReviewView('original');
+        const before = document.getBody().dataStream;
+        expect(document.insertText(1, 'Q')).toBe(false);
+        expect(document.insertText(1, 'W', '', 'suggest')).toBe(false);
+        expect(document.getBody().dataStream).toBe(before);
+        expect(document.getTrackedChanges()).toHaveLength(0);
+        expect(document.undo()).toBe(false);
+
+        document.setReviewView('allMarkup');
+        expect(document.insertText(1, 'Q')).toBe(true);
+        document.setReviewView('original');
+        const [change] = document.getTrackedChanges();
+        expect(document.replyToRevision(change.revisionId, 'Looks good')).toBeTruthy();
+        expect(document.getTrackedChanges()[0].accept()).toBe(true);
+        expect(document.getBody().dataStream).toBe('AQB\r\n');
+    });
+
     it('requires direct edit permission for untracked drawing layout in suggest mode', async () => {
         univer.dispose();
         const bed = createTestBed(createDrawingDocument());

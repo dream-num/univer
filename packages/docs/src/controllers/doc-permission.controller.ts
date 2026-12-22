@@ -182,7 +182,7 @@ export class DocPermissionController extends Disposable {
             : undefined;
         const mutation = commandInfo.id === RichTextEditingMutation.id ? commandInfo.params as IRichTextEditingMutationParams : undefined;
         const review = reviewCommand ?? mutation?.reviewSubmission;
-        if (mutation && !review && service.getView(documentDataModel) === 'original') {
+        if (mutation && (!review || review.kind === 'suggest') && service.getView(documentDataModel) === 'original') {
             throw new CustomCommandExecutionError('Switch from Original to an editable review view.');
         }
         if (mutation && !review && !mutation.reviewReplay &&

@@ -25,6 +25,7 @@ import {
     Injector,
     IPermissionService,
     isInternalEditorID,
+    IUndoRedoService,
     IUniverInstanceService,
     ObjectPermissionService,
     RedoCommandId,
@@ -155,6 +156,32 @@ export class DocPermissionController extends Disposable {
         if (options?.fromCollab || options?.fromChangeset) {
             return;
         }
+        if (commandInfo.id === UndoCommandId || commandInfo.id === RedoCommandId) {
+            const mutations = this._historyMutations(commandInfo.id);
+            // Text and plugin resources share a history entry. Check both before either one runs.
+            if (mutations.some((item) => item.id === RichTextEditingMutation.id) &&
+                mutations.some((item) => item.id !== RichTextEditingMutation.id && isDocumentDataMutation(item))) {
+                for (const item of mutations) {
+                    if (isDocumentDataMutation(item)) this._checkWrite(item, undefined, true);
+                }
+            }
+            return;
+        }
+        const trigger = isRecord(commandInfo.params) ? commandInfo.params.trigger : undefined;
+        const history = (trigger === UndoCommandId || trigger === RedoCommandId) &&
+            this._historyMutations(trigger).some((item) => item.id === commandInfo.id && item.params === commandInfo.params);
+        this._checkWrite(commandInfo, options, history);
+    }
+
+    private _historyMutations(direction: string): ICommandInfo[] {
+        if (!this._injector.has(IUndoRedoService)) return [];
+        const history = this._injector.get(IUndoRedoService);
+        return direction === UndoCommandId
+            ? history.pitchTopUndoElement()?.undoMutations ?? []
+            : history.pitchTopRedoElement()?.redoMutations ?? [];
+    }
+
+    private _checkWrite(commandInfo: Readonly<ICommandInfo>, options: IExecutionOptions | undefined, history: boolean): void {
         const unitAction = getDocumentUnitAction(commandInfo.id);
         const unitId = getUnitId(commandInfo, options) ?? (unitAction
             ? this._univerInstanceService.getCurrentUnitOfType(UniverInstanceType.UNIVER_DOC)?.getUnitId()
@@ -218,7 +245,7 @@ export class DocPermissionController extends Disposable {
                     targetObjectIds.push(...getDocumentRevisionTargetObjectIds(documentDataModel, segment, id));
                 }
             }
-        } else if (!kind && (mutation?.trigger === UndoCommandId || mutation?.trigger === RedoCommandId)) {
+        } else if (!kind && (history || mutation?.trigger === UndoCommandId || mutation?.trigger === RedoCommandId)) {
             // Direct history stays direct even when the current toolbar mode is Suggest.
             required = UnitAction.Edit;
         } else if (kind === 'suggest' || mode === 'suggest') {

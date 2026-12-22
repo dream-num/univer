@@ -931,6 +931,43 @@ describe('tracked document text', () => {
         expect(restored.body?.textRuns).toEqual(original.textRuns);
     });
 
+    it.each(['oldest', 'newest'])('restores the baseline of overlapping font changes, %s first', (order) => {
+        const body: IDocumentBody = { dataStream: 'AB', textRuns: [{ st: 0, ed: 2, ts: { fs: 12 } }] };
+        const size = (st: number, fs: number, id: string) => {
+            TextX.apply(body, trackDocumentTextActions(body, [{
+                t: TextXActionType.RETAIN,
+                len: 2,
+                body: { dataStream: '', textRuns: [{ st, ed: 2, ts: { fs } }] },
+            }], { id: 'author', name: 'Author' }, () => id, '2026-01-01T00:00:00Z'));
+        };
+        size(0, 14, 'first');
+        size(1, 16, 'second');
+        const reopened = snapshot(body).body!;
+        for (const id of order === 'oldest' ? ['first', 'second'] : ['second', 'first']) {
+            TextX.apply(reopened, buildDocumentRevisionDecision(reopened, id, 'reject'));
+        }
+        expect(Object.keys(reopened.revisions ?? {})).toHaveLength(0);
+        expect(reopened.textRuns).toEqual([{ st: 0, ed: 2, ts: { fs: 12 } }]);
+    });
+
+    it('separates equal font sizes with different baselines when the next edit crosses a suggestion', () => {
+        const body: IDocumentBody = {
+            dataStream: 'AB',
+            textRuns: [{ st: 0, ed: 1, ts: { fs: 12 } }, { st: 1, ed: 2, ts: { fs: 14 } }],
+        };
+        for (const [author, len, fs] of [['alice', 1, 14], ['bob', 2, 16]] as const) {
+            TextX.apply(body, track(body, [{
+                t: TextXActionType.RETAIN,
+                len,
+                body: { dataStream: '', textRuns: [{ st: 0, ed: len, ts: { fs } }] },
+            }], author));
+        }
+        for (const id of Object.keys(body.revisions!)) {
+            TextX.apply(body, buildDocumentRevisionDecision(body, id, 'reject'));
+        }
+        expect(body.textRuns).toEqual([{ st: 0, ed: 1, ts: { fs: 12 } }, { st: 1, ed: 2, ts: { fs: 14 } }]);
+    });
+
     it('tracks character formatting on runtimes without Array.at', () => {
         const body: IDocumentBody = { dataStream: 'AB' };
         const at = vi.spyOn(Array.prototype, 'at').mockImplementation(() => {

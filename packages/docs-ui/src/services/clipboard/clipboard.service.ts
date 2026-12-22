@@ -461,8 +461,9 @@ export class DocClipboardService extends Disposable implements IDocClipboardServ
             }
             throw new Error('Clipboard read unavailable');
         }
+        const isCurrent = this._captureWriteIntent();
         const items = await this._clipboardInterfaceService.read();
-        if (generation !== this._pasteGeneration || selectionKey !== this._getPasteSelectionKey()) {
+        if (!isCurrent() || generation !== this._pasteGeneration || selectionKey !== this._getPasteSelectionKey()) {
             return false;
         }
         return this.paste(items, mode);
@@ -475,8 +476,9 @@ export class DocClipboardService extends Disposable implements IDocClipboardServ
                 : false;
         }
         const generation = this._pasteGeneration;
+        const isCurrent = this._captureWriteIntent();
         const payload = await this._readClipboardItems(items);
-        if (generation !== this._pasteGeneration) {
+        if (!isCurrent() || generation !== this._pasteGeneration) {
             return false;
         }
         return this.legacyPaste({ ...payload, mode });
@@ -511,9 +513,10 @@ export class DocClipboardService extends Disposable implements IDocClipboardServ
             return false;
         }
         const generation = this._pasteGeneration;
+        const isCurrent = this._captureWriteIntent(state.unitId);
         const source = await this._preparePaste(session.payload, mode, session.source);
         // Both history identity and the invalidation generation must still match after asynchronous image loading.
-        if (generation !== this._pasteGeneration || session !== this._pasteSession ||
+        if (!isCurrent() || generation !== this._pasteGeneration || session !== this._pasteSession ||
             this._undoRedoService.pitchTopUndoElement() !== session.history ||
             this._getPasteSelectionKey() !== session.selectionKey ||
             this._getCurrentDocumentUnitId() !== state.unitId || !this._canEditTargets(state.unitId)) {
@@ -589,10 +592,11 @@ export class DocClipboardService extends Disposable implements IDocClipboardServ
         const generation = this._pasteGeneration;
         const mode = isCommentEditor || unitId === DOCS_NORMAL_EDITOR_UNIT_ID_KEY ? 'text' : payload.mode ?? 'source';
         const style = this._getPasteStyle(unitId);
+        const isCurrent = this._captureWriteIntent(unitId);
         const source = await (isCommentEditor && payload.text !== undefined
             ? { body: { dataStream: payload.text } }
             : this._preparePaste(payload, mode, cachedSource));
-        if (generation !== this._pasteGeneration || !this._canEditTargets(unitId)) {
+        if (!isCurrent() || generation !== this._pasteGeneration || !this._canEditTargets(unitId)) {
             return false;
         }
         let doc: Partial<IDocumentData>;
@@ -684,6 +688,14 @@ export class DocClipboardService extends Disposable implements IDocClipboardServ
             ?.getUnitId() ?? null;
     }
 
+    private _captureWriteIntent(unitId = this._getCurrentDocumentUnitId()): () => boolean {
+        const document = unitId && this._univerInstanceService.getUnit<DocumentDataModel>(unitId, UniverInstanceType.UNIVER_DOC);
+        if (!document) return () => false;
+        const suggesting = this._isSuggesting(document);
+        return () => this._univerInstanceService.getUnit(unitId, UniverInstanceType.UNIVER_DOC) === document &&
+            this._isSuggesting(document) === suggesting;
+    }
+
     private _isSuggesting(document: DocumentDataModel): boolean {
         return this._injector.has(DocReviewService) && this._injector.get(DocReviewService).getWriteMode(document) === 'suggest';
     }
@@ -753,7 +765,8 @@ export class DocClipboardService extends Disposable implements IDocClipboardServ
         if (!await this.copy(SliceBodyType.cut, ranges)) {
             return false;
         }
-        if (suggesting !== this._isSuggesting(document)) {
+        if (this._univerInstanceService.getUnit(unitId, UniverInstanceType.UNIVER_DOC) !== document ||
+            suggesting !== this._isSuggesting(document)) {
             return false;
         }
         if (reviewed || hasSelectedRevisions()) {

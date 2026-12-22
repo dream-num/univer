@@ -160,7 +160,33 @@ export function captureFormatChanges(body: IDocumentBody, action: IRetainAction,
             compare(target, index, index + 1, bag(previous[i]), bag(next[i]));
         }
     }
-    return changes;
+    return edit.textRuns && body.revisions && source === result ? splitFormatChanges(changes, body.revisions) : changes;
+}
+
+// Equal styles can straddle an earlier proposal. Each property needs one baseline per resulting span.
+function splitFormatChanges(changes: FormatChange[], revisions: NonNullable<IDocumentBody['revisions']>): FormatChange[] {
+    const formats = Object.values(revisions).filter((r): r is IDocumentFormatRevision =>
+        r.kind === 'format' && r.target === 'textRun');
+    if (!formats.length) return changes;
+    return changes.flatMap((change) => {
+        if (change.target !== 'textRun') return change;
+        const { start, end } = change.spans[0];
+        const boundaries = new Set<number>();
+        for (const format of formats) {
+            if (!format.properties.some((p) => change.properties.some((q) => sameProperty(p, q)))) continue;
+            for (const span of format.spans) {
+                if (start < span.start && span.start < end) boundaries.add(span.start);
+                if (start < span.end && span.end < end) boundaries.add(span.end);
+            }
+        }
+        if (!boundaries.size) return change;
+        const edges = [start, ...Array.from(boundaries).sort((a, b) => a - b), end];
+        return edges.slice(1).map((edge, i) => ({
+            ...change,
+            spans: [{ start: edges[i], end: edge }],
+            properties: change.properties.map((property) => ({ ...property })),
+        }));
+    });
 }
 
 function sameProperty(a: Property, b: Property): boolean {
@@ -169,7 +195,7 @@ function sameProperty(a: Property, b: Property): boolean {
 
 /** Word keeps the first previous property set when an author continues formatting the same run. */
 export function continueFormatRevision(body: IDocumentBody, next: IDocumentFormatRevision): IDocumentRevisionUpdate | undefined {
-    if (!next.author.id || !body.revisions) return;
+    if (!body.revisions) return;
     const owners: Array<[string, IDocumentFormatRevision]> = [];
     const held = new Set<string>();
     for (const [id, revision] of Object.entries(body.revisions)) {
@@ -180,8 +206,10 @@ export function continueFormatRevision(body: IDocumentBody, next: IDocumentForma
             owners.push([id, revision]);
         }
     }
-    const exact = owners.filter(([id, r]) => !held.has(id) && Tools.diffValue(r.spans, next.spans));
-    if (owners.length === 1 && exact.length === 1) {
+    const covering = owners.filter(([id, r]) => !held.has(id) && next.spans.every((span) =>
+        r.spans.some((part) => part.start <= span.start && span.end <= part.end)));
+    const exact = covering.filter(([, r]) => Tools.diffValue(r.spans, next.spans));
+    if (owners.length === 1 && exact.length === 1 && next.author.id) {
         const [revisionId, previous] = exact[0];
         if (!previous.source && previous.author.id === next.author.id) {
             const properties = previous.properties.map((p) => ({ ...p }));
@@ -204,8 +232,8 @@ export function continueFormatRevision(body: IDocumentBody, next: IDocumentForma
         }
     }
     for (const property of next.properties) {
-        const candidates = exact.filter(([, r]) => r.properties.some((p) => sameProperty(p, property) && Tools.diffValue(p.after, property.before)));
-        const predecessors = new Set(exact.flatMap(([, r]) => r.properties.filter((p) => sameProperty(p, property)).map((p) => p.previousRevisionId)));
+        const candidates = covering.filter(([, r]) => r.properties.some((p) => sameProperty(p, property) && Tools.diffValue(p.after, property.before)));
+        const predecessors = new Set(covering.flatMap(([, r]) => r.properties.filter((p) => sameProperty(p, property)).map((p) => p.previousRevisionId)));
         const tips = candidates.filter(([id]) => !predecessors.has(id));
         if (tips.length === 1) property.previousRevisionId = tips[0][0];
     }

@@ -244,6 +244,40 @@ describe('DocClipboardService revision views', () => {
         }
     });
 
+    it('does not cut from a new document that reused the original unit ID', async () => {
+        const { doc, get, clipboard, service, univer } = setup();
+        const unitId = doc.getUnitId();
+        const data = {
+            id: unitId,
+            documentStyle: {},
+            body: { dataStream: 'AZB\r\n', paragraphs: [{ startIndex: 3, paragraphId: 'source' }] },
+        };
+        doc.reset(data);
+        const permissions = get(IPermissionService);
+        setDocumentPermissionValue(permissions, unitId, unitId, UnitAction.SuggestChanges, true);
+        setDocumentPermissionValue(permissions, unitId, unitId, UnitAction.Edit, false);
+        get(DocReviewService).setWriteMode(doc, 'suggest');
+        get(ICommandService).registerCommand(CutContentCommand);
+        get(ICommandService).registerCommand(RichTextEditingMutation);
+        let replacement = doc;
+        const write = clipboard.write.bind(clipboard);
+        vi.spyOn(clipboard, 'write').mockImplementationOnce(async (...args) => {
+            await write(...args);
+            get(IUniverInstanceService).disposeUnit(unitId);
+            replacement = univer.createUnit<IDocumentData, DocumentDataModel>(UniverInstanceType.UNIVER_DOC, {
+                ...data,
+                body: { dataStream: 'AYB\r\n', paragraphs: [{ startIndex: 3, paragraphId: 'replacement' }] },
+            });
+            setDocumentPermissionValue(permissions, unitId, unitId, UnitAction.Edit, true);
+            get(DocReviewService).setWriteMode(replacement, 'direct');
+        });
+        expect(await service.cut([{ startOffset: 1, endOffset: 2, collapsed: false, segmentId: '' }])).toBe(false);
+        expect(clipboard.writes[0].text).toBe('Z');
+        expect(replacement.getBody()?.dataStream).toBe('AYB\r\n');
+        expect(replacement.getBody()?.revisions).toBeUndefined();
+        expect(get(IUndoRedoService).getUndoRedoStatus(unitId)).toEqual({ undos: 0, redos: 0 });
+    });
+
     it.each(['replacement', 'mode change', 'unchanged'])('checks the first suggested cut after %s', async (action) => {
         const { doc, get, clipboard, service } = setup();
         doc.reset({ ...doc.getSnapshot(), body: {
@@ -2392,6 +2426,37 @@ describe('DocClipboardService paste options', () => {
         } finally {
             bed.univer.dispose();
         }
+    });
+
+    it.each(['read', 'decode', 'prepare'])('cancels a suggested paste if tracking changes during %s', async (stage) => {
+        const bed = setup();
+        onTestFinished(() => bed.univer.dispose());
+        const { doc, clipboard, get } = bed;
+        const unitId = doc.getUnitId();
+        const review = get(DocReviewService);
+        for (const action of [UnitAction.Edit, UnitAction.SuggestChanges]) {
+            setDocumentPermissionValue(get(IPermissionService), unitId, unitId, action, true);
+        }
+        review.setWriteMode(doc, 'suggest');
+        const items: ClipboardItem[] = [{
+            presentationStyle: 'unspecified',
+            types: ['text/plain'],
+            getType: async () => {
+                if (stage === 'decode') review.setWriteMode(doc, 'direct');
+                return new Blob(['Rich text']);
+            },
+        }];
+        vi.spyOn(get(IClipboardInterfaceService), 'read').mockImplementationOnce(async () => {
+            if (stage === 'read') review.setWriteMode(doc, 'direct');
+            return items;
+        });
+        const pending = stage === 'prepare' ? clipboard.legacyPaste(bed.payload) : clipboard.pasteFromClipboard('text');
+        if (stage === 'prepare') review.setWriteMode(doc, 'direct');
+        expect(await pending).toBe(false);
+        expect(review.getWriteMode(doc)).toBe('direct');
+        expect(doc.getBody()?.dataStream).toBe('Before selected after\r\n');
+        expect(doc.getBody()?.revisions).toBeUndefined();
+        expect(get(IUndoRedoService).getUndoRedoStatus(unitId)).toEqual({ undos: 0, redos: 0 });
     });
 
     it('does not paste at a different selection after waiting for clipboard permission', async () => {

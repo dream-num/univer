@@ -194,6 +194,15 @@ describe('TriggerCalculationController', () => {
         return { api: FUniver.newAPI(univer), get };
     }
 
+    function trackCycles(calculator: ICalculateFormulaService) {
+        const cycles: number[] = [];
+        const subscription = calculator.executionCompleteListener$.subscribe(({ circularReferences }) => {
+            cycles.push(circularReferences?.length ?? 0);
+        });
+        onTestFinished(() => subscription.unsubscribe());
+        return cycles;
+    }
+
     it.each([
         { input: 'A3', source: 'B1', dependent: 'B3', formula: '=A1+SUM(OFFSET($B$1,0,0,,1))' },
         { input: 'A3', source: 'B1', dependent: 'B3', formula: '=A1+SUM(OFFSET($B$1:B1,0,0,1,))' },
@@ -218,11 +227,7 @@ describe('TriggerCalculationController', () => {
                 2: { 0: anchor, 1: follower, 2: last },
             };
         const sheet = api.createWorkbook(data).getActiveSheet();
-        const cycles: number[] = [];
-        const subscription = get(ICalculateFormulaService).executionCompleteListener$.subscribe(({ circularReferences }) => {
-            cycles.push(circularReferences?.length ?? 0);
-        });
-        onTestFinished(() => subscription.unsubscribe());
+        const cycles = trackCycles(get(ICalculateFormulaService));
         get(LifecycleService).stage = LifecycleStages.Rendered;
         const calculated = () => api.getFormula().onCalculationResultApplied(10_000);
         const values = () => [sheet.getRange('C3').getValue(), sheet.getRange(dependent).getValue()];
@@ -236,6 +241,41 @@ describe('TriggerCalculationController', () => {
         await calculated();
         expect(values()).toEqual([15, 30]);
         expect(cycles.at(-1)).toBe(0);
+    });
+
+    it('preserves a locked OFFSET on a numeric sheet after AutoFill', async () => {
+        const { api, get } = createSharedFormulaTestBed();
+        const data = createWorkbookData();
+        data.sheets.sheet1.cellData = {
+            0: { 0: { v: 1 }, 2: { f: '=A1+SUM(OFFSET(2025!$B$1,0,0))' } },
+            1: { 0: { v: 2 } },
+            2: { 0: { v: 3 } },
+        };
+        data.sheetOrder.push('year');
+        data.sheets.year = { id: 'year', name: '2025', rowCount: 20, columnCount: 20, cellData: { 0: { 1: { v: 1 } } } };
+        const workbook = api.createWorkbook(data);
+        const sheet = workbook.getActiveSheet();
+        const year = workbook.getSheetBySheetId('year')!;
+        const cycles = trackCycles(get(ICalculateFormulaService));
+        const calculated = () => api.getFormula().onCalculationResultApplied(10_000);
+        const values = () => [sheet.getRange('C3').getValue(), year.getRange('B2').getValue()];
+        get(LifecycleService).stage = LifecycleStages.Rendered;
+        await calculated();
+        expect(await sheet.getRange('C1').autoFill(sheet.getRange('C1:C3'))).toBe(true);
+        await calculated();
+        const sharedId = sheet.getRange('C2').getCellData()?.si;
+        expect(sharedId).toBeTruthy();
+        expect(sheet.getRange('C3').getCellData()?.si).toBe(sharedId);
+        year.getRange('B2').setFormula('=Sheet1!C3*2');
+        await calculated();
+        expect(values()).toEqual([4, 8]);
+        sheet.getRange('A3').setValue(10);
+        await calculated();
+        expect(values()).toEqual([11, 22]);
+        year.getRange('B1').setValue(5);
+        await calculated();
+        expect(values()).toEqual([15, 30]);
+        expect(Math.max(...cycles)).toBe(0);
     });
 
     it('tracks the selected OFFSET cell after AutoFill and retargeting a shared formula', async () => {

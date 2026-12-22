@@ -160,7 +160,6 @@ const locale: typeof enUS = {
             inFrontText: '텍스트 앞',
             tight: '빽빽하게',
             through: '통과',
-            polygon: '다각형',
         },
     },
 };

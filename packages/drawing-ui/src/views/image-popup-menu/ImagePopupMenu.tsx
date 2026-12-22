@@ -184,13 +184,12 @@ enum TextWrappingStyle {
     WRAP_TOP_AND_BOTTOM = 'wrapTopAndBottom',
 }
 
-type ReadonlyTextWrappingStyle = 'wrapTight' | 'wrapThrough' | 'wrapPolygon';
+type ReadonlyTextWrappingStyle = 'wrapTight' | 'wrapThrough';
 type DisplayWrappingStyle = TextWrappingStyle | ReadonlyTextWrappingStyle;
 
 const READONLY_WRAPPING_STYLE_LABELS: Record<ReadonlyTextWrappingStyle, LocaleKey> = {
     wrapTight: 'drawing-ui.image-text-wrap.tight',
     wrapThrough: 'drawing-ui.image-text-wrap.through',
-    wrapPolygon: 'drawing-ui.image-text-wrap.polygon',
 };
 
 interface IDocImageFloatingToolbarProps {
@@ -244,15 +243,13 @@ function getDisplayWrappingStyle(
             return 'wrapTight';
         case PositionedObjectLayoutType.WRAP_THROUGH:
             return 'wrapThrough';
-        case PositionedObjectLayoutType.WRAP_POLYGON:
-            return 'wrapPolygon';
         default:
             return undefined;
     }
 }
 
 function isReadonlyWrappingStyle(style: DisplayWrappingStyle | undefined): style is ReadonlyTextWrappingStyle {
-    return style === 'wrapTight' || style === 'wrapThrough' || style === 'wrapPolygon';
+    return style === 'wrapTight' || style === 'wrapThrough';
 }
 
 function ToolbarGroup(props: { children: ReactNode }) {

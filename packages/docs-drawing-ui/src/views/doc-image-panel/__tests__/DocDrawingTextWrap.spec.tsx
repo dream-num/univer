@@ -499,10 +499,8 @@ describe('DocDrawingTextWrap', () => {
     it.each([
         { layoutType: PositionedObjectLayoutType.WRAP_TIGHT, label: 'Tight', mobile: false },
         { layoutType: PositionedObjectLayoutType.WRAP_THROUGH, label: 'Through', mobile: false },
-        { layoutType: PositionedObjectLayoutType.WRAP_POLYGON, label: 'Polygon', mobile: false },
         { layoutType: PositionedObjectLayoutType.WRAP_TIGHT, label: 'Tight', mobile: true },
         { layoutType: PositionedObjectLayoutType.WRAP_THROUGH, label: 'Through', mobile: true },
-        { layoutType: PositionedObjectLayoutType.WRAP_POLYGON, label: 'Polygon', mobile: true },
     ])('renders imported $label wrapping without throwing and switches cleanly to Square (mobile: $mobile)', async ({ layoutType, label, mobile }) => {
         const data = createDocData();
         data.drawings![DRAWING_ID].layoutType = layoutType;
@@ -588,8 +586,8 @@ describe('DocDrawingTextWrap', () => {
 
         // Clean up and verify rotated WRAP_TIGHT and WRAP_POLYGON disable wrapText and all distance inputs while preserving stored values.
         for (const variant of [
-            { layoutType: PositionedObjectLayoutType.WRAP_TIGHT, angle: 25 },
-            { layoutType: PositionedObjectLayoutType.WRAP_POLYGON, angle: 0 },
+            { layoutType: PositionedObjectLayoutType.WRAP_TIGHT, angle: 25, firstWrapTextRadioIndex: 6 },
+            { layoutType: PositionedObjectLayoutType.WRAP_POLYGON, angle: 0, firstWrapTextRadioIndex: 5 },
         ]) {
             act(() => root!.unmount());
             currentTestBed.univer.dispose();
@@ -606,7 +604,14 @@ describe('DocDrawingTextWrap', () => {
             root = createRoot(container);
             renderPanel(root, currentTestBed);
 
-            expect(getRadioInput(container, 6).disabled).toBe(true);
+            if (variant.layoutType === PositionedObjectLayoutType.WRAP_POLYGON) {
+                // Internal WRAP_POLYGON must not expose a "Polygon" option or mislabel as any writable style.
+                expect(container.querySelectorAll('[data-u-comp="radio"] input')).toHaveLength(8);
+                for (let i = 0; i < 5; i += 1) {
+                    expect(getRadioInput(container, i).checked).toBe(false);
+                }
+            }
+            expect(getRadioInput(container, variant.firstWrapTextRadioIndex).disabled).toBe(true);
             expect(getNumberInput(container, 0).disabled).toBe(true);
             expect(getNumberInput(container, 1).disabled).toBe(true);
             expect(getNumberInput(container, 2).disabled).toBe(true);

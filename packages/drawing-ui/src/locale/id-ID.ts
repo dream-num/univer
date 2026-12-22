@@ -160,7 +160,6 @@ const locale: typeof enUS = {
             inFrontText: 'Di depan teks',
             tight: 'Rapat',
             through: 'Menembus',
-            polygon: 'Poligon',
         },
     },
 };

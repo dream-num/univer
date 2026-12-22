@@ -160,7 +160,6 @@ const locale: typeof enUS = {
             inFrontText: '文字列の前面',
             tight: '狭く',
             through: '内部',
-            polygon: '多角形',
         },
     },
 };

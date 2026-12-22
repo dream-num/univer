@@ -177,10 +177,10 @@ function createDocToolbarDocData(
 }
 
 it.each([
-    { layoutType: PositionedObjectLayoutType.WRAP_TIGHT, label: 'Tight' },
-    { layoutType: PositionedObjectLayoutType.WRAP_THROUGH, label: 'Through' },
-    { layoutType: PositionedObjectLayoutType.WRAP_POLYGON, label: 'Polygon' },
-])('displays imported $label wrapping without mislabeling it as inline and switches only on explicit selection', async ({ layoutType, label }) => {
+    { layoutType: PositionedObjectLayoutType.WRAP_TIGHT, label: 'Tight', expectedTriggerLabel: 'Tight', hasReadonlyRow: true },
+    { layoutType: PositionedObjectLayoutType.WRAP_THROUGH, label: 'Through', expectedTriggerLabel: 'Through', hasReadonlyRow: true },
+    { layoutType: PositionedObjectLayoutType.WRAP_POLYGON, label: 'internal polygon', expectedTriggerLabel: 'Text wrapping', hasReadonlyRow: false },
+])('displays imported $label wrapping without mislabeling it as inline and switches only on explicit selection', async ({ layoutType, expectedTriggerLabel, hasReadonlyRow }) => {
     const univer = new Univer();
     cleanups.push(() => univer.dispose());
     const injector = univer.__getInjector();
@@ -232,7 +232,7 @@ it.each([
     ));
 
     const trigger = container.querySelector<HTMLButtonElement>('button')!;
-    expect(trigger.getAttribute('aria-label')).toBe(label);
+    expect(trigger.getAttribute('aria-label')).toBe(expectedTriggerLabel);
     expect(trigger.querySelector('svg.univerjs-icon-text-wrap-shape-icon')).not.toBeNull();
     expect(trigger.querySelector('svg.univerjs-icon-wrap-inline-icon')).toBeNull();
     expect(executed).toHaveLength(0);
@@ -241,7 +241,11 @@ it.each([
     expect(executed).toHaveLength(0);
 
     const currentRow = document.querySelector('[aria-current="true"]');
-    expect(currentRow?.textContent).toBe(label);
+    if (hasReadonlyRow) {
+        expect(currentRow?.textContent).toBe(expectedTriggerLabel);
+    } else {
+        expect(currentRow).toBeNull();
+    }
     const optionButtons = Array.from(document.querySelectorAll<HTMLButtonElement>('button[aria-pressed]'));
     expect(optionButtons).toHaveLength(5);
     expect(optionButtons.every((button) => button.getAttribute('aria-pressed') === 'false')).toBe(true);

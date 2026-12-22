@@ -43,13 +43,12 @@ const MAX_MARGIN = 100;
 
 export type IDistToText = Record<DocDrawingWrapDistanceKey, number | null>;
 
-export type ReadonlyDocDrawingWrappingStyle = 'wrapTight' | 'wrapThrough' | 'wrapPolygon';
+export type ReadonlyDocDrawingWrappingStyle = 'wrapTight' | 'wrapThrough';
 export type DocDrawingWrappingStyleValue = TextWrappingStyle | ReadonlyDocDrawingWrappingStyle;
 
 const READONLY_WRAPPING_STYLE_LABELS: Record<ReadonlyDocDrawingWrappingStyle, LocaleKey> = {
     wrapTight: 'docs-drawing-ui.image-text-wrap.tight',
     wrapThrough: 'docs-drawing-ui.image-text-wrap.through',
-    wrapPolygon: 'docs-drawing-ui.image-text-wrap.polygon',
 };
 
 function getWrappingStyleValue(
@@ -71,8 +70,6 @@ function getWrappingStyleValue(
             return 'wrapTight';
         case PositionedObjectLayoutType.WRAP_THROUGH:
             return 'wrapThrough';
-        case PositionedObjectLayoutType.WRAP_POLYGON:
-            return 'wrapPolygon';
         default:
             return undefined;
     }
@@ -81,7 +78,7 @@ function getWrappingStyleValue(
 export function isReadonlyDocDrawingWrappingStyle(
     style: DocDrawingWrappingStyleValue | undefined
 ): style is ReadonlyDocDrawingWrappingStyle {
-    return style === 'wrapTight' || style === 'wrapThrough' || style === 'wrapPolygon';
+    return style === 'wrapTight' || style === 'wrapThrough';
 }
 
 export function useDocDrawingTextWrap(props: IDocDrawingTextWrapProps) {

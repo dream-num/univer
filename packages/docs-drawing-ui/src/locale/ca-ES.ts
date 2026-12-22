@@ -48,7 +48,6 @@ const locale: typeof enUS = {
             inFrontText: 'Davant del text',
             tight: 'Estret',
             through: 'Transparent',
-            polygon: 'Polígon',
             wrapText: 'Ajusta el text',
             bothSide: 'Ambdós costats',
             leftOnly: 'Només esquerra',

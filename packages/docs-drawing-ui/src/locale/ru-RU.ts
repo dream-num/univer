@@ -48,7 +48,6 @@ const locale: typeof enUS = {
             inFrontText: 'Перед текстом',
             tight: 'По контуру',
             through: 'Сквозное',
-            polygon: 'Полигон',
             wrapText: 'Обтекание текстом',
             bothSide: 'С обеих сторон',
             leftOnly: 'Только слева',

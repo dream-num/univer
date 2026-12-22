@@ -48,7 +48,6 @@ const locale: typeof enUS = {
             inFrontText: 'Phía trước văn bản',
             tight: 'Chặt',
             through: 'Xuyên qua',
-            polygon: 'Đa giác',
             wrapText: 'Bọc văn bản',
             bothSide: 'Cả hai bên',
             leftOnly: 'Chỉ bên trái',

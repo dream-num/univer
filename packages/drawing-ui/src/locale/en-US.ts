@@ -158,7 +158,6 @@ const locale = {
             inFrontText: 'In front of text',
             tight: 'Tight',
             through: 'Through',
-            polygon: 'Polygon',
         },
     },
 };

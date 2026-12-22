@@ -160,7 +160,6 @@ const locale: typeof enUS = {
             inFrontText: 'Phía trước văn bản',
             tight: 'Chặt',
             through: 'Xuyên qua',
-            polygon: 'Đa giác',
         },
     },
 };

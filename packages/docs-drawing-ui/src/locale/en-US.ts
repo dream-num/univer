@@ -46,7 +46,6 @@ const locale = {
             inFrontText: 'In front of text',
             tight: 'Tight',
             through: 'Through',
-            polygon: 'Polygon',
             wrapText: 'Wrap text',
             bothSide: 'Both sides',
             leftOnly: 'Left only',

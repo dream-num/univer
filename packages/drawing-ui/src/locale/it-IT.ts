@@ -160,7 +160,6 @@ const locale: typeof enUS = {
             inFrontText: 'Davanti al testo',
             tight: 'Ravvicinato',
             through: 'Attraverso',
-            polygon: 'Poligono',
         },
     },
 };

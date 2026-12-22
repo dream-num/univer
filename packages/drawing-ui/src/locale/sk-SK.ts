@@ -160,7 +160,6 @@ const locale: typeof enUS = {
             inFrontText: 'Pred textom',
             tight: 'Tesné',
             through: 'Skrz',
-            polygon: 'Polygón',
         },
     },
 };

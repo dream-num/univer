@@ -48,7 +48,6 @@ const locale: typeof enUS = {
             inFrontText: 'Di depan teks',
             tight: 'Rapat',
             through: 'Menembus',
-            polygon: 'Poligon',
             wrapText: 'Bungkus teks',
             bothSide: 'Kedua sisi',
             leftOnly: 'Kiri saja',

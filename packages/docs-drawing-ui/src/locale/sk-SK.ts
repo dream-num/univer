@@ -48,7 +48,6 @@ const locale: typeof enUS = {
             inFrontText: 'Pred textom',
             tight: 'Tesné',
             through: 'Skrz',
-            polygon: 'Polygón',
             wrapText: 'Obtekať text',
             bothSide: 'Obe strany',
             leftOnly: 'Len ľavá',

@@ -82,7 +82,7 @@ import {
 import { DocPageRenderComponent } from '../../components/doc-page-render-component';
 import { DocLayoutCoordinatorService } from '../../services/doc-layout-coordinator.service';
 import { DocLayoutInteractionService } from '../../services/doc-layout-interaction.service';
-import { DocPageLayoutService } from '../../services/doc-page-layout.service';
+import { DOC_OFFSCREEN_POSITION, DocPageLayoutService } from '../../services/doc-page-layout.service';
 import { resolveDocRenderBackground } from '../../services/doc-render-background';
 import { DocViewScaleService } from '../../services/doc-view-scale';
 import { IEditorService } from '../../services/editor/editor-manager.service';
@@ -306,13 +306,16 @@ function resolveMaterializedPageAxis(
         pageMarginTop,
     } = docsComponent.getOffsetConfig();
     const vertical = pageLayoutType !== PageLayoutType.HORIZONTAL;
+    const pageGap = vertical ? pageMarginTop : pageMarginLeft;
+    const offset = vertical ? docsTop : docsLeft;
+    // Resize can notify the viewport before the document moves back onscreen.
+    // Use the page margin while the canvas is parked offscreen to avoid evicting the visible pages.
+    const pageOffset = offset === DOC_OFFSCREEN_POSITION ? pageGap : offset;
     return {
-        pageGap: vertical ? pageMarginTop : pageMarginLeft,
+        pageGap,
         vertical,
-        drawEnd: vertical ? drawBound.bottom - docsTop : drawBound.right - docsLeft,
-        viewportCenter: vertical
-            ? (viewBound.top + viewBound.bottom) / 2 - docsTop
-            : (viewBound.left + viewBound.right) / 2 - docsLeft,
+        drawEnd: (vertical ? drawBound.bottom : drawBound.right) - pageOffset,
+        viewportCenter: (vertical ? viewBound.top + viewBound.bottom : viewBound.left + viewBound.right) / 2 - pageOffset,
     };
 }
 

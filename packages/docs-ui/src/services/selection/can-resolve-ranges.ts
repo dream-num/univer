@@ -100,16 +100,22 @@ export function canResolveDocRanges(
             }
         }
 
-        const fallbackTextRange = getTextRangeFromCharIndex(
-            startOffset,
-            endOffset,
-            scene,
-            document,
-            docSkeleton,
-            rangeStyle,
-            segmentId,
-            segmentPage
-        );
+        let fallbackTextRange: ReturnType<typeof getTextRangeFromCharIndex> = null;
+        try {
+            fallbackTextRange = getTextRangeFromCharIndex(
+                startOffset,
+                endOffset,
+                scene,
+                document,
+                docSkeleton,
+                rangeStyle,
+                segmentId,
+                segmentPage
+            );
+        } catch {
+            // Ranges spanning table boundaries or cells throw in single-range construction and fall back to split ranges.
+            fallbackTextRange = null;
+        }
         if (fallbackTextRange != null) {
             const resolved = fallbackTextRange.startOffset != null && fallbackTextRange.endOffset != null;
             fallbackTextRange.dispose();

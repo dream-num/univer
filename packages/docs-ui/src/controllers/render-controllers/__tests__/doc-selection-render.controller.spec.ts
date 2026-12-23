@@ -1455,7 +1455,10 @@ describe('DocSelectionRenderController', () => {
         lease.dispose();
     });
 
-    it('synchronizes editArea and segment across body/header undo, redo, header creation, options toggle, and remote edits', async () => {
+    async function createCrossSegmentEnv(
+        snapshot: IDocumentData,
+        options: { registerEditingCommands?: boolean; autoRelayout?: boolean; initialCalculate?: boolean } = {}
+    ) {
         const componentTools = await vi.importActual<typeof import('../../../basics/component-tools')>('../../../basics/component-tools');
         const selectionTools = await vi.importActual<typeof import('../../../basics/selection')>('../../../basics/selection');
         neoGetDocObjectMock.mockImplementation(componentTools.neoGetDocObject);
@@ -1463,88 +1466,121 @@ describe('DocSelectionRenderController', () => {
         const univer = new Univer();
         const root = document.createElement('div');
         document.body.appendChild(root);
-        try {
-            const injector = univer.__getInjector();
-            injector.add([IRenderManagerService, { useClass: RenderManagerService }]);
-            injector.add([ICanvasColorService, { useClass: CanvasColorService }]);
-            injector.add([IContextMenuService, { useClass: ContextMenuService }]);
-            injector.add([ICanvasPopupService, { useClass: CanvasPopupService }]);
-            injector.add([DocCanvasPopManagerService]);
-            injector.add([DocMobileElementMenuService]);
-            injector.add([DocLayoutExecutorService]);
-            injector.add([DocSelectionManagerService]);
-            injector.add([DocMenuStyleService]);
-            injector.add([DocStateEmitService]);
-            injector.add([DocStateChangeManagerService]);
-            injector.add([IEditorService, { useClass: EditorService }]);
-            injector.add([ILayoutService, { useClass: DesktopLayoutService }]);
-            injector.get(ILayoutService).registerRootContainerElement(root);
+        const injector = univer.__getInjector();
+        injector.add([IRenderManagerService, { useClass: RenderManagerService }]);
+        injector.add([ICanvasColorService, { useClass: CanvasColorService }]);
+        injector.add([IContextMenuService, { useClass: ContextMenuService }]);
+        injector.add([ICanvasPopupService, { useClass: CanvasPopupService }]);
+        injector.add([DocCanvasPopManagerService]);
+        injector.add([DocMobileElementMenuService]);
+        injector.add([DocLayoutExecutorService]);
+        injector.add([DocSelectionManagerService]);
+        injector.add([DocMenuStyleService]);
+        injector.add([DocStateEmitService]);
+        injector.add([DocStateChangeManagerService]);
+        injector.add([IEditorService, { useClass: EditorService }]);
+        injector.add([ILayoutService, { useClass: DesktopLayoutService }]);
+        injector.get(ILayoutService).registerRootContainerElement(root);
 
-            const commands = injector.get(ICommandService);
-            commands.registerCommand(SetTextSelectionsOperation);
-            commands.registerCommand(RichTextEditingMutation);
+        const commands = injector.get(ICommandService);
+        commands.registerCommand(SetTextSelectionsOperation);
+        commands.registerCommand(RichTextEditingMutation);
+        if (options.registerEditingCommands !== false) {
             commands.registerCommand(InsertTextCommand);
             commands.registerCommand(CreateHeaderFooterCommand);
             injector.get(IUndoRedoService);
             injector.get(DocStateChangeManagerService);
+        }
 
-            const unit = univer.createUnit<IDocumentData, DocumentDataModel>(UniverInstanceType.UNIVER_DOC, {
-                id: 'cross-area-sync-doc',
-                body: {
-                    dataStream: '0123456789AB\r\n',
-                    paragraphs: [{ startIndex: 12, paragraphId: 'body-p' }],
-                    sectionBreaks: [{ startIndex: 13, sectionId: 'body-s' }],
-                },
-                headers: {
-                    header: {
-                        headerId: 'header',
-                        body: {
-                            dataStream: 'XY\r\n',
-                            paragraphs: [{ startIndex: 2, paragraphId: 'header-p' }],
-                            sectionBreaks: [{ startIndex: 3, sectionId: 'header-s' }],
-                        },
-                    },
-                },
-                documentStyle: {
-                    documentFlavor: DocumentFlavor.TRADITIONAL,
-                    pageSize: { width: 400, height: 600 },
-                    marginLeft: 20,
-                    marginRight: 20,
-                    marginTop: 40,
-                    marginBottom: 40,
-                    defaultHeaderId: 'header',
-                },
-            });
-            const unitId = unit.getUnitId();
-            injector.get(IUniverInstanceService).setCurrentUnitForType(unitId);
-            injector.get(IUniverInstanceService).focusUnit(unitId);
+        const unit = univer.createUnit<IDocumentData, DocumentDataModel>(UniverInstanceType.UNIVER_DOC, snapshot);
+        const unitId = unit.getUnitId();
+        injector.get(IUniverInstanceService).setCurrentUnitForType(unitId);
+        injector.get(IUniverInstanceService).focusUnit(unitId);
 
-            const render = injector.get(IRenderManagerService).createRender(unitId) as RenderUnit;
-            render.deactivate();
-            render.engine.resizeBySize(400, 600);
-            render.addRenderDependencies([[DocSkeletonManagerService]]);
-            const skeletonManager = render.with(DocSkeletonManagerService);
-            const documents = new Documents('doc-main', skeletonManager.getSkeleton(), { pageMarginTop: 20, pageMarginLeft: 0 });
-            documents.resize(400, 600);
-            render.mainComponent = documents;
-            render.scene.addObject(documents);
-            const viewport = new Viewport(VIEWPORT_KEY.VIEW_MAIN, render.scene, { left: 0, top: 0, width: 400, height: 600, active: true });
-            viewport.resetCanvasSizeAndUpdateScroll();
-            render.addRenderDependencies([[DocSelectionRenderService], [DocSelectionRenderController]]);
-            render.with(DocSelectionRenderController);
+        const render = injector.get(IRenderManagerService).createRender(unitId) as RenderUnit;
+        render.deactivate();
+        render.engine.resizeBySize(400, 600);
+        render.addRenderDependencies([[DocSkeletonManagerService]]);
+        const skeletonManager = render.with(DocSkeletonManagerService);
+        const skeleton = skeletonManager.getSkeleton();
+        const documents = new Documents('doc-main', skeleton, { pageMarginTop: 20, pageMarginLeft: 0 });
+        documents.resize(400, 600);
+        render.mainComponent = documents;
+        render.scene.addObject(documents);
+        const viewport = new Viewport(VIEWPORT_KEY.VIEW_MAIN, render.scene, { left: 0, top: 0, width: 400, height: 600, active: true });
+        viewport.resetCanvasSizeAndUpdateScroll();
+        render.addRenderDependencies([[DocSelectionRenderService], [DocSelectionRenderController]]);
+        render.with(DocSelectionRenderController);
+        if (options.initialCalculate !== false) {
             skeletonManager.recalculate();
+        }
 
-            const selections = injector.get(DocSelectionManagerService);
-            const selectionRender = render.with(DocSelectionRenderService);
-            const viewModel = skeletonManager.getViewModel();
-            const transformer = render.scene.getTransformerByCreate();
-            const clearSelectedObjects = vi.spyOn(transformer, 'clearSelectedObjects');
-            const recalcSub = commands.onCommandExecuted((command) => {
+        const recalcSub = options.autoRelayout === false
+            ? null
+            : commands.onCommandExecuted((command) => {
                 if (command.id === RichTextEditingMutation.id) {
                     skeletonManager.requestLayout();
                 }
             });
 
+        return {
+            injector,
+            commands,
+            unit,
+            unitId,
+            skeletonManager,
+            skeleton,
+            selections: injector.get(DocSelectionManagerService),
+            selectionRender: render.with(DocSelectionRenderService),
+            viewModel: skeletonManager.getViewModel(),
+            clearSelectedObjects: vi.spyOn(render.scene.getTransformerByCreate(), 'clearSelectedObjects'),
+            async flush(mode: 'request' | 'recalculate' = 'request') {
+                if (mode === 'recalculate') {
+                    skeletonManager.recalculate();
+                } else {
+                    skeletonManager.requestLayout();
+                }
+                await Promise.resolve();
+            },
+            dispose() {
+                recalcSub?.dispose();
+                univer.dispose();
+                root.remove();
+                findFirstCursorOffsetMock.mockImplementation(() => 3);
+            },
+        };
+    }
+
+    it('synchronizes editArea and segment across body/header undo, redo, header creation, options toggle, and remote edits', async () => {
+        const env = await createCrossSegmentEnv({
+            id: 'cross-area-sync-doc',
+            body: {
+                dataStream: '0123456789AB\r\n',
+                paragraphs: [{ startIndex: 12, paragraphId: 'body-p' }],
+                sectionBreaks: [{ startIndex: 13, sectionId: 'body-s' }],
+            },
+            headers: {
+                header: {
+                    headerId: 'header',
+                    body: {
+                        dataStream: 'XY\r\n',
+                        paragraphs: [{ startIndex: 2, paragraphId: 'header-p' }],
+                        sectionBreaks: [{ startIndex: 3, sectionId: 'header-s' }],
+                    },
+                },
+            },
+            documentStyle: {
+                documentFlavor: DocumentFlavor.TRADITIONAL,
+                pageSize: { width: 400, height: 600 },
+                marginLeft: 20,
+                marginRight: 20,
+                marginTop: 40,
+                marginBottom: 40,
+                defaultHeaderId: 'header',
+            },
+        });
+        const { injector, commands, unit, unitId, selections, selectionRender, viewModel, clearSelectedObjects, flush } = env;
+        try {
             // 1. Body edit -> Undo -> switch to Header -> Redo switches back to BODY (Word-aligned) instead of corrupting Header.
             selections.replaceDocRanges([{ startOffset: 10, endOffset: 10, segmentId: '' }]);
             expect(commands.syncExecuteCommand(InsertTextCommand.id, {
@@ -1553,11 +1589,9 @@ describe('DocSelectionRenderController', () => {
                 body: { dataStream: 'Z' },
                 debounce: false,
             })).toBe(true);
-            skeletonManager.recalculate();
-            await Promise.resolve();
+            await flush('recalculate');
             expect(await commands.executeCommand(UndoCommand.id)).toBe(true);
-            skeletonManager.recalculate();
-            await Promise.resolve();
+            await flush('recalculate');
 
             selections.replaceDocRanges([{ startOffset: 1, endOffset: 1, segmentId: 'header', segmentPage: 0 }]);
             expect(viewModel.getEditArea()).toBe(DocumentEditArea.HEADER);
@@ -1577,8 +1611,7 @@ describe('DocSelectionRenderController', () => {
                 textRanges: [{ startOffset: 1, endOffset: 1, collapsed: true, segmentId: '' }],
                 trigger: 'collab',
             }, { fromCollab: true });
-            skeletonManager.recalculate();
-            await Promise.resolve();
+            await flush('recalculate');
             expect(viewModel.getEditArea()).toBe(DocumentEditArea.HEADER);
             expect(selectionRender.getSegment()).toBe('header');
             expect(selections.getActiveTextRange()).toMatchObject({ segmentId: 'header', startOffset: 2, endOffset: 2 });
@@ -1586,8 +1619,7 @@ describe('DocSelectionRenderController', () => {
             // Redo the body edit while in header: exits header to BODY, clears cross-area transformer selection, and edits body cleanly.
             clearSelectedObjects.mockClear();
             expect(await commands.executeCommand(RedoCommand.id)).toBe(true);
-            skeletonManager.recalculate();
-            await Promise.resolve();
+            await flush('recalculate');
             expect(clearSelectedObjects).toHaveBeenCalledTimes(1);
             expect(viewModel.getEditArea()).toBe(DocumentEditArea.BODY);
             expect(selectionRender.getSegment()).toBe('');
@@ -1598,8 +1630,7 @@ describe('DocSelectionRenderController', () => {
                 body: { dataStream: '!' },
                 debounce: false,
             })).toBe(true);
-            skeletonManager.recalculate();
-            await Promise.resolve();
+            await flush('recalculate');
             expect(unit.getSelfOrHeaderFooterModel('header')?.getBody()?.dataStream).toBe('XY\r\n');
             expect(unit.getBody()?.dataStream).toContain('Z!');
 
@@ -1611,16 +1642,14 @@ describe('DocSelectionRenderController', () => {
                 body: { dataStream: 'H' },
                 debounce: false,
             })).toBe(true);
-            skeletonManager.recalculate();
-            await Promise.resolve();
+            await flush('recalculate');
             expect(unit.getSelfOrHeaderFooterModel('header')?.getBody()?.dataStream).toBe('XHY\r\n');
 
             selections.replaceDocRanges([{ startOffset: 0, endOffset: 0, segmentId: '' }]);
             expect(viewModel.getEditArea()).toBe(DocumentEditArea.BODY);
 
             expect(await commands.executeCommand(UndoCommand.id)).toBe(true);
-            skeletonManager.recalculate();
-            await Promise.resolve();
+            await flush('recalculate');
             expect(viewModel.getEditArea()).toBe(DocumentEditArea.HEADER);
             expect(selectionRender.getSegment()).toBe('header');
             expect(unit.getSelfOrHeaderFooterModel('header')?.getBody()?.dataStream).toBe('XY\r\n');
@@ -1638,8 +1667,7 @@ describe('DocSelectionRenderController', () => {
                 headerFooterProps: { useFirstPageHeaderFooter: BooleanNumber.TRUE },
                 createMode: 'single',
             })).toBe(true);
-            skeletonManager.requestLayout();
-            await Promise.resolve();
+            await flush();
             expect(viewModel.getEditArea()).toBe(DocumentEditArea.HEADER);
             expect(selectionRender.getSegment()).toBe('h-first');
             // Switching header A ('header') -> header B ('h-first') clears previous transformer controls even within HEADER.
@@ -1654,8 +1682,7 @@ describe('DocSelectionRenderController', () => {
                 headerFooterProps: { evenAndOddHeaders: BooleanNumber.TRUE },
                 createMode: 'single',
             })).toBe(true);
-            skeletonManager.requestLayout();
-            await Promise.resolve();
+            await flush();
             expect(viewModel.getEditArea()).toBe(DocumentEditArea.HEADER);
             expect(selectionRender.getSegment()).toBe('h-first');
 
@@ -1666,26 +1693,22 @@ describe('DocSelectionRenderController', () => {
                 headerFooterProps: { marginHeader: 24 },
             })).toBe(true);
             injector.get(DocStateChangeManagerService).flushPendingChanges(unitId);
-            skeletonManager.requestLayout();
-            await Promise.resolve();
+            await flush();
             expect(selectionRender.getSegment()).toBe('h-first');
             expect(await commands.executeCommand(UndoCommand.id)).toBe(true);
-            skeletonManager.requestLayout();
-            await Promise.resolve();
+            await flush();
             expect(selectionRender.getSegment()).toBe('h-first');
 
             // Undo the even-header toggle: stays in h-first.
             expect(await commands.executeCommand(UndoCommand.id)).toBe(true);
-            skeletonManager.requestLayout();
-            await Promise.resolve();
+            await flush();
             expect(viewModel.getEditArea()).toBe(DocumentEditArea.HEADER);
             expect(selectionRender.getSegment()).toBe('h-first');
 
             // Undo h-first creation: h-first is removed and selection returns to the previous default header.
             clearSelectedObjects.mockClear();
             expect(await commands.executeCommand(UndoCommand.id)).toBe(true);
-            skeletonManager.requestLayout();
-            await Promise.resolve();
+            await flush();
             expect(unit.getSnapshot().headers?.['h-first']).toBeUndefined();
             expect(selectionRender.getSegment()).toBe('header');
             expect(viewModel.getEditArea()).toBe(DocumentEditArea.HEADER);
@@ -1693,16 +1716,14 @@ describe('DocSelectionRenderController', () => {
 
             // Redo h-first creation restores focus to h-first symmetrically.
             expect(await commands.executeCommand(RedoCommand.id)).toBe(true);
-            skeletonManager.requestLayout();
-            await Promise.resolve();
+            await flush();
             expect(unit.getSnapshot().headers?.['h-first']).toBeDefined();
             expect(selectionRender.getSegment()).toBe('h-first');
             expect(viewModel.getEditArea()).toBe(DocumentEditArea.HEADER);
 
             // Explicit isActive: true on a non-last range is preserved after rendering.
             expect(await commands.executeCommand(UndoCommand.id)).toBe(true);
-            skeletonManager.requestLayout();
-            await Promise.resolve();
+            await flush();
             selections.replaceDocRanges([
                 { startOffset: 1, endOffset: 2, segmentId: 'header', segmentPage: 0, isActive: true },
                 { startOffset: 0, endOffset: 1, segmentId: 'header', segmentPage: 0 },
@@ -1720,95 +1741,41 @@ describe('DocSelectionRenderController', () => {
             expect(selectionRender.getSegment()).toBe('');
             expect(selectionRender.getSegmentPage()).toBe(-1);
             expect(selections.getActiveTextRange()).toMatchObject({ segmentId: '', startOffset: 0, endOffset: 0 });
-            recalcSub.dispose();
         } finally {
-            univer.dispose();
-            root.remove();
-            findFirstCursorOffsetMock.mockImplementation(() => 3);
+            env.dispose();
         }
     });
 
     it('defers non-collapsed header selection without premature side effects until layout is ready and cancels if superseded', async () => {
-        const componentTools = await vi.importActual<typeof import('../../../basics/component-tools')>('../../../basics/component-tools');
-        const selectionTools = await vi.importActual<typeof import('../../../basics/selection')>('../../../basics/selection');
-        neoGetDocObjectMock.mockImplementation(componentTools.neoGetDocObject);
-        findFirstCursorOffsetMock.mockImplementation(selectionTools.findFirstCursorOffset);
-        const univer = new Univer();
-        const root = document.createElement('div');
-        document.body.appendChild(root);
-        try {
-            const injector = univer.__getInjector();
-            injector.add([IRenderManagerService, { useClass: RenderManagerService }]);
-            injector.add([ICanvasColorService, { useClass: CanvasColorService }]);
-            injector.add([IContextMenuService, { useClass: ContextMenuService }]);
-            injector.add([ICanvasPopupService, { useClass: CanvasPopupService }]);
-            injector.add([DocCanvasPopManagerService]);
-            injector.add([DocMobileElementMenuService]);
-            injector.add([DocLayoutExecutorService]);
-            injector.add([DocSelectionManagerService]);
-            injector.add([DocMenuStyleService]);
-            injector.add([DocStateEmitService]);
-            injector.add([DocStateChangeManagerService]);
-            injector.add([IEditorService, { useClass: EditorService }]);
-            injector.add([ILayoutService, { useClass: DesktopLayoutService }]);
-            injector.get(ILayoutService).registerRootContainerElement(root);
-
-            const commands = injector.get(ICommandService);
-            commands.registerCommand(SetTextSelectionsOperation);
-            commands.registerCommand(RichTextEditingMutation);
-
-            const unit = univer.createUnit<IDocumentData, DocumentDataModel>(UniverInstanceType.UNIVER_DOC, {
-                id: 'pending-non-collapsed-doc',
-                body: {
-                    dataStream: 'BodyText\r\n',
-                    paragraphs: [{ startIndex: 8, paragraphId: 'bp' }],
-                    sectionBreaks: [{ startIndex: 9, sectionId: 'bs' }],
-                },
-                headers: {
-                    header: {
-                        headerId: 'header',
-                        body: {
-                            dataStream: 'ABC\r\n',
-                            paragraphs: [{ startIndex: 3, paragraphId: 'hp' }],
-                            sectionBreaks: [{ startIndex: 4, sectionId: 'hs' }],
-                        },
+        const env = await createCrossSegmentEnv({
+            id: 'pending-non-collapsed-doc',
+            body: {
+                dataStream: 'BodyText\r\n',
+                paragraphs: [{ startIndex: 8, paragraphId: 'bp' }],
+                sectionBreaks: [{ startIndex: 9, sectionId: 'bs' }],
+            },
+            headers: {
+                header: {
+                    headerId: 'header',
+                    body: {
+                        dataStream: 'ABC\r\n',
+                        paragraphs: [{ startIndex: 3, paragraphId: 'hp' }],
+                        sectionBreaks: [{ startIndex: 4, sectionId: 'hs' }],
                     },
                 },
-                documentStyle: {
-                    documentFlavor: DocumentFlavor.TRADITIONAL,
-                    pageSize: { width: 400, height: 600 },
-                    marginLeft: 20,
-                    marginRight: 20,
-                    marginTop: 40,
-                    marginBottom: 40,
-                    defaultHeaderId: 'header',
-                },
-            });
-            const unitId = unit.getUnitId();
-            injector.get(IUniverInstanceService).setCurrentUnitForType(unitId);
-            injector.get(IUniverInstanceService).focusUnit(unitId);
-
-            const render = injector.get(IRenderManagerService).createRender(unitId) as RenderUnit;
-            render.deactivate();
-            render.engine.resizeBySize(400, 600);
-            render.addRenderDependencies([[DocSkeletonManagerService]]);
-            const skeletonManager = render.with(DocSkeletonManagerService);
-            const skeleton = skeletonManager.getSkeleton();
-            const documents = new Documents('doc-main', skeleton, { pageMarginTop: 20, pageMarginLeft: 0 });
-            documents.resize(400, 600);
-            render.mainComponent = documents;
-            render.scene.addObject(documents);
-            const viewport = new Viewport(VIEWPORT_KEY.VIEW_MAIN, render.scene, { left: 0, top: 0, width: 400, height: 600, active: true });
-            viewport.resetCanvasSizeAndUpdateScroll();
-            render.addRenderDependencies([[DocSelectionRenderService], [DocSelectionRenderController]]);
-            render.with(DocSelectionRenderController);
-
-            const selections = injector.get(DocSelectionManagerService);
-            const selectionRender = render.with(DocSelectionRenderService);
-            const viewModel = skeletonManager.getViewModel();
-            const transformer = render.scene.getTransformerByCreate();
-            const clearSelectedObjects = vi.spyOn(transformer, 'clearSelectedObjects');
-
+            },
+            documentStyle: {
+                documentFlavor: DocumentFlavor.TRADITIONAL,
+                pageSize: { width: 400, height: 600 },
+                marginLeft: 20,
+                marginRight: 20,
+                marginTop: 40,
+                marginBottom: 40,
+                defaultHeaderId: 'header',
+            },
+        }, { registerEditingCommands: false, autoRelayout: false, initialCalculate: false });
+        const { unitId, skeletonManager, skeleton, selections, selectionRender, viewModel, clearSelectedObjects } = env;
+        try {
             // 1. Before initial layout pages exist: requesting non-collapsed header range [1, 2) must defer with zero side effects.
             const getSkeletonDataSpy = vi.spyOn(skeleton, 'getSkeletonData').mockReturnValue(undefined);
             const findPosSpy = vi.spyOn(skeleton, 'findNodePositionByCharIndex').mockReturnValue(undefined);
@@ -1830,7 +1797,7 @@ describe('DocSelectionRenderController', () => {
 
             // 2. During Worker edit layout (anchorReady: false), a cross-area refresh defers without side effects,
             //    and a newer selection supersedes it so completion never steals selection back.
-            skeletonManager.getSkeleton().beginExternalLayout({ reason: 'edit' });
+            skeleton.beginExternalLayout({ reason: 'edit' });
             clearSelectedObjects.mockClear();
             selections.replaceSelectionInfoWithoutRefresh({
                 textRanges: [{ startOffset: 2, endOffset: 4, collapsed: false, isActive: true, segmentId: '', segmentPage: -1 }],
@@ -1852,91 +1819,32 @@ describe('DocSelectionRenderController', () => {
             expect(viewModel.getEditArea()).toBe(DocumentEditArea.HEADER);
             expect(selections.getActiveTextRange()).toMatchObject({ segmentId: 'header', startOffset: 0, endOffset: 1 });
         } finally {
-            univer.dispose();
-            root.remove();
-            findFirstCursorOffsetMock.mockImplementation(() => 3);
+            env.dispose();
         }
     });
 
     it('restores page 5 repeated header/footer segmentPage on create Redo and same-segment edit Redo', async () => {
-        const componentTools = await vi.importActual<typeof import('../../../basics/component-tools')>('../../../basics/component-tools');
-        const selectionTools = await vi.importActual<typeof import('../../../basics/selection')>('../../../basics/selection');
-        neoGetDocObjectMock.mockImplementation(componentTools.neoGetDocObject);
-        findFirstCursorOffsetMock.mockImplementation(selectionTools.findFirstCursorOffset);
-        const univer = new Univer();
-        const root = document.createElement('div');
-        document.body.appendChild(root);
+        const pb = DataStreamTreeTokenType.PAGE_BREAK;
+        const stream = `P1${pb}P2${pb}P3${pb}P4${pb}P5\r\n`;
+        const env = await createCrossSegmentEnv({
+            id: 'five-page-header-doc',
+            body: {
+                dataStream: stream,
+                paragraphs: [{ startIndex: stream.length - 2, paragraphId: 'body-p' }],
+                sectionBreaks: [{ startIndex: stream.length - 1, sectionId: 'body-s' }],
+            },
+            documentStyle: {
+                documentFlavor: DocumentFlavor.TRADITIONAL,
+                pageSize: { width: 400, height: 600 },
+                marginLeft: 20,
+                marginRight: 20,
+                marginTop: 40,
+                marginBottom: 40,
+            },
+        });
+        const { commands, unit, unitId, skeleton, selections, selectionRender, viewModel, flush } = env;
         try {
-            const injector = univer.__getInjector();
-            injector.add([IRenderManagerService, { useClass: RenderManagerService }]);
-            injector.add([ICanvasColorService, { useClass: CanvasColorService }]);
-            injector.add([IContextMenuService, { useClass: ContextMenuService }]);
-            injector.add([ICanvasPopupService, { useClass: CanvasPopupService }]);
-            injector.add([DocCanvasPopManagerService]);
-            injector.add([DocMobileElementMenuService]);
-            injector.add([DocLayoutExecutorService]);
-            injector.add([DocSelectionManagerService]);
-            injector.add([DocMenuStyleService]);
-            injector.add([DocStateEmitService]);
-            injector.add([DocStateChangeManagerService]);
-            injector.add([IEditorService, { useClass: EditorService }]);
-            injector.add([ILayoutService, { useClass: DesktopLayoutService }]);
-            injector.get(ILayoutService).registerRootContainerElement(root);
-
-            const commands = injector.get(ICommandService);
-            commands.registerCommand(SetTextSelectionsOperation);
-            commands.registerCommand(RichTextEditingMutation);
-            commands.registerCommand(InsertTextCommand);
-            commands.registerCommand(CreateHeaderFooterCommand);
-            injector.get(IUndoRedoService);
-            injector.get(DocStateChangeManagerService);
-
-            const pb = DataStreamTreeTokenType.PAGE_BREAK;
-            const stream = `P1${pb}P2${pb}P3${pb}P4${pb}P5\r\n`;
-            const unit = univer.createUnit<IDocumentData, DocumentDataModel>(UniverInstanceType.UNIVER_DOC, {
-                id: 'five-page-header-doc',
-                body: {
-                    dataStream: stream,
-                    paragraphs: [{ startIndex: stream.length - 2, paragraphId: 'body-p' }],
-                    sectionBreaks: [{ startIndex: stream.length - 1, sectionId: 'body-s' }],
-                },
-                documentStyle: {
-                    documentFlavor: DocumentFlavor.TRADITIONAL,
-                    pageSize: { width: 400, height: 600 },
-                    marginLeft: 20,
-                    marginRight: 20,
-                    marginTop: 40,
-                    marginBottom: 40,
-                },
-            });
-            const unitId = unit.getUnitId();
-            injector.get(IUniverInstanceService).setCurrentUnitForType(unitId);
-            injector.get(IUniverInstanceService).focusUnit(unitId);
-
-            const render = injector.get(IRenderManagerService).createRender(unitId) as RenderUnit;
-            render.deactivate();
-            render.engine.resizeBySize(400, 600);
-            render.addRenderDependencies([[DocSkeletonManagerService]]);
-            const skeletonManager = render.with(DocSkeletonManagerService);
-            const documents = new Documents('doc-main', skeletonManager.getSkeleton(), { pageMarginTop: 20, pageMarginLeft: 0 });
-            documents.resize(400, 600);
-            render.mainComponent = documents;
-            render.scene.addObject(documents);
-            const viewport = new Viewport(VIEWPORT_KEY.VIEW_MAIN, render.scene, { left: 0, top: 0, width: 400, height: 600, active: true });
-            viewport.resetCanvasSizeAndUpdateScroll();
-            render.addRenderDependencies([[DocSelectionRenderService], [DocSelectionRenderController]]);
-            render.with(DocSelectionRenderController);
-            skeletonManager.recalculate();
-            expect(skeletonManager.getSkeleton().getSkeletonData()?.pages).toHaveLength(5);
-
-            const selections = injector.get(DocSelectionManagerService);
-            const selectionRender = render.with(DocSelectionRenderService);
-            const viewModel = skeletonManager.getViewModel();
-            const recalcSub = commands.onCommandExecuted((command) => {
-                if (command.id === RichTextEditingMutation.id) {
-                    skeletonManager.requestLayout();
-                }
-            });
+            expect(skeleton.getSkeletonData()?.pages).toHaveLength(5);
 
             // 1. Create header from page 5 (focusSegmentPage: 4) -> Undo to Body -> Redo lands back on page 5 (not page 1).
             selections.replaceDocRanges([{ startOffset: 2, endOffset: 2, segmentId: '' }]);
@@ -1948,21 +1856,18 @@ describe('DocSelectionRenderController', () => {
                 createType: HeaderFooterType.DEFAULT_HEADER,
                 createMode: 'pair',
             })).toBe(true);
-            skeletonManager.requestLayout();
-            await Promise.resolve();
+            await flush();
             expect(viewModel.getEditArea()).toBe(DocumentEditArea.HEADER);
             expect(selectionRender.getSegment()).toBe('default-h');
             expect(selectionRender.getSegmentPage()).toBe(4);
 
             expect(await commands.executeCommand(UndoCommand.id)).toBe(true);
-            skeletonManager.requestLayout();
-            await Promise.resolve();
+            await flush();
             expect(viewModel.getEditArea()).toBe(DocumentEditArea.BODY);
             expect(selectionRender.getSegment()).toBe('');
 
             expect(await commands.executeCommand(RedoCommand.id)).toBe(true);
-            skeletonManager.requestLayout();
-            await Promise.resolve();
+            await flush();
             expect(viewModel.getEditArea()).toBe(DocumentEditArea.HEADER);
             expect(selectionRender.getSegment()).toBe('default-h');
             expect(selectionRender.getSegmentPage()).toBe(4);
@@ -1974,19 +1879,16 @@ describe('DocSelectionRenderController', () => {
                 body: { dataStream: 'Five' },
                 debounce: false,
             })).toBe(true);
-            skeletonManager.requestLayout();
-            await Promise.resolve();
+            await flush();
             expect(selectionRender.getSegmentPage()).toBe(4);
 
             expect(await commands.executeCommand(UndoCommand.id)).toBe(true);
-            skeletonManager.requestLayout();
-            await Promise.resolve();
+            await flush();
             selections.replaceDocRanges([{ startOffset: 0, endOffset: 0, segmentId: '' }]);
             expect(viewModel.getEditArea()).toBe(DocumentEditArea.BODY);
 
             expect(await commands.executeCommand(RedoCommand.id)).toBe(true);
-            skeletonManager.requestLayout();
-            await Promise.resolve();
+            await flush();
             expect(viewModel.getEditArea()).toBe(DocumentEditArea.HEADER);
             expect(selectionRender.getSegment()).toBe('default-h');
             expect(selectionRender.getSegmentPage()).toBe(4);
@@ -2003,23 +1905,17 @@ describe('DocSelectionRenderController', () => {
                 body: { dataStream: 'Foot5' },
                 debounce: false,
             })).toBe(true);
-            skeletonManager.requestLayout();
-            await Promise.resolve();
+            await flush();
             expect(await commands.executeCommand(UndoCommand.id)).toBe(true);
-            skeletonManager.requestLayout();
-            await Promise.resolve();
+            await flush();
             selections.replaceDocRanges([{ startOffset: 0, endOffset: 0, segmentId: '' }]);
             expect(await commands.executeCommand(RedoCommand.id)).toBe(true);
-            skeletonManager.requestLayout();
-            await Promise.resolve();
+            await flush();
             expect(viewModel.getEditArea()).toBe(DocumentEditArea.FOOTER);
             expect(selectionRender.getSegment()).toBe(footerId);
             expect(selectionRender.getSegmentPage()).toBe(4);
-            recalcSub.dispose();
         } finally {
-            univer.dispose();
-            root.remove();
-            findFirstCursorOffsetMock.mockImplementation(() => 3);
+            env.dispose();
         }
     });
 });

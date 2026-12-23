@@ -14,23 +14,15 @@
  * limitations under the License.
  */
 
-import type { IFormulaEditorRef } from '@univerjs/sheets-formula-ui';
-import type { IFormulaInputProps } from './interface';
 import { borderClassName, clsx, FormLayout } from '@univerjs/design';
 import { FormulaEditor } from '@univerjs/sheets-formula-ui';
-import { useSidebarClick } from '@univerjs/ui';
-import { useRef, useState } from 'react';
+import type { IFormulaInputProps } from './interface';
+import { useDataValidationFormulaFocus } from './use-data-validation-formula-focus';
 
 export function CustomFormulaInput(props: IFormulaInputProps) {
     const { unitId, subUnitId, value, onChange, showError, validResult } = props;
     const formula1Res = showError ? validResult?.formula1 : undefined;
-    const formulaEditorRef = useRef<IFormulaEditorRef>(null);
-    const [isFocusFormulaEditor, setIsFocusFormulaEditor] = useState(false);
-
-    useSidebarClick((e: MouseEvent) => {
-        const isOutSide = formulaEditorRef.current?.isClickOutSide(e);
-        isOutSide && setIsFocusFormulaEditor(false);
-    });
+    const { formulaEditorRef, isFocusFormulaEditor, setIsFocusFormulaEditor } = useDataValidationFormulaFocus(subUnitId);
 
     return (
         <FormLayout error={formula1Res}>
@@ -44,11 +36,12 @@ export function CustomFormulaInput(props: IFormulaInputProps) {
                   [&>div:first-child]:univer-px-2.5
                   [&>div]:univer-h-5 [&>div]:univer-ring-transparent
                 `, borderClassName)}
-                initValue={value?.formula1 ?? '=' as any}
+                initValue={(value?.formula1 ?? '=') as `=${string}`}
                 unitId={unitId}
                 subUnitId={subUnitId}
                 isFocus={isFocusFormulaEditor}
                 isSupportAcrossSheet
+                disableSelectionOnClick
                 onChange={(newValue) => {
                     const newFormula = (newValue ?? '').trim();
                     if (newFormula === value?.formula1) {

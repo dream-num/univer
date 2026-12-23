@@ -503,6 +503,27 @@ describe('DataValidationDetail rule editing', () => {
         expect(commandListeners()).toBe(initialListenerCount);
     });
 
+    it('restores the latest value when a sheet switch remounts the same active rule', async () => {
+        const rule = {
+            ...createDateRule(),
+            type: DataValidationType.DECIMAL,
+            operator: DataValidationOperator.EQUAL,
+            formula1: '100',
+        };
+        currentTestBed = createDetailTestBed(rule);
+        container = document.createElement('div');
+        document.body.appendChild(container);
+        root = createRoot(container);
+
+        await renderDetail(root, currentTestBed);
+        const input = () => container!.querySelector<HTMLInputElement>('[data-u-comp="input"] input')!;
+        await changeInputValue(input(), '42');
+        act(() => root!.render(null));
+        await renderDetail(root, currentTestBed);
+
+        expect(input().value).toBe('42');
+    });
+
     it('persists the allow-blank checkbox into the active rule setting command', async () => {
         currentTestBed = createDetailTestBed(createDateRule('rule-date-allow-blank'));
         container = document.createElement('div');

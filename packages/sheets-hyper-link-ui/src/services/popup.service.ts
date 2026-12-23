@@ -16,7 +16,7 @@
 
 import type { ICustomRange, IDisposable, INeedCheckDisposable, ITextRange, Nullable, Workbook } from '@univerjs/core';
 import type { IBoundRectNoAngle } from '@univerjs/engine-render';
-import type { ISheetLocationBase } from '@univerjs/sheets';
+import type { ISetWorksheetActiveOperationParams, ISheetLocationBase } from '@univerjs/sheets';
 import type { ICanvasPopup } from '@univerjs/sheets-ui';
 import type { Observable } from 'rxjs';
 import {
@@ -136,7 +136,12 @@ export class SheetsHyperLinkPopupService extends Disposable implements ISheetsHy
         this.disposeWithMe(this._commandService.onCommandExecuted((commandInfo) => {
             if (commandInfo.id === SetWorksheetActiveOperation.id) {
                 this.hideCurrentPopup(undefined, true);
-                this.endEditing();
+                // The range selector can release keep-visible before the source sheet is reactivated.
+                const { unitId, subUnitId } = commandInfo.params as ISetWorksheetActiveOperationParams;
+                const editing = this.currentEditing;
+                if (editing && (editing.unitId !== unitId || editing.subUnitId !== subUnitId)) {
+                    this.endEditing();
+                }
             }
         }));
 

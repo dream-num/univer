@@ -273,6 +273,7 @@ export function getDrawingWrappingPosition(
     const projectionAnchorPage = getDocsPageRelativeProjectionAnchorPage({
         anchorPage,
         hostPage,
+        drawingLayoutType: drawingOrigin.layoutType,
         isLiveOverlay: skeletonLayoutType === PositionedObjectLayoutType.WRAP_NONE &&
             drawingOrigin.layoutType === PositionedObjectLayoutType.WRAP_NONE,
     });

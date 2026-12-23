@@ -430,8 +430,13 @@ export function getDocsPageRelativeProjectionAnchorPage<
 >(config: {
     anchorPage?: T;
     hostPage?: Pick<IDocumentSkeletonPage, 'pageWidth' | 'pageHeight'>;
+    drawingLayoutType?: PositionedObjectLayoutType;
     isLiveOverlay: boolean;
 }): T | undefined {
+    if (config.drawingLayoutType === PositionedObjectLayoutType.INLINE) {
+        return undefined;
+    }
+
     return config.anchorPage != null && (config.hostPage != null || config.isLiveOverlay)
         ? config.anchorPage
         : undefined;
@@ -1636,6 +1641,7 @@ export class DocDrawingTransformUpdateController extends Disposable implements I
         const projectionAnchorPage = getDocsPageRelativeProjectionAnchorPage({
             anchorPage,
             hostPage: context.hostPage,
+            drawingLayoutType: runtimeDrawing.layoutType,
             isLiveOverlay,
         });
         const pageRelativeLeft = projectionAnchorPage != null

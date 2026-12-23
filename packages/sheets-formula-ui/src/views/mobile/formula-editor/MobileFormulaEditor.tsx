@@ -61,7 +61,11 @@ import {
     resolveActiveFormulaEmbedRuntimeDomScope,
     resolveFormulaEmbedRuntimeDomScope,
 } from '../../formula-editor/formula-embed-integration.service';
-import { getFormulaEditorMouseUpActions, hasActiveFormulaEmbedInteraction, useFocus } from '../../formula-editor/hooks/use-focus';
+import {
+    getFormulaEditorMouseUpActions,
+    hasActiveFormulaEmbedInteraction,
+    useFocus,
+} from '../../formula-editor/hooks/use-focus';
 import { getSelectionAfterLaggingFormulaInput, useFormulaSelecting } from '../../formula-editor/hooks/use-formula-selection';
 import { useFormulaToken } from '../../formula-editor/hooks/use-formula-token';
 import { useDocHight, useSheetHighlight } from '../../formula-editor/hooks/use-highlight';

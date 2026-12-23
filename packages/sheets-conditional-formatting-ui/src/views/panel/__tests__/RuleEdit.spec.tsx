@@ -39,9 +39,9 @@ import { SheetSkeletonManagerService } from '@univerjs/sheets-ui';
 import { ISidebarService, RediProvider, UniverUIPlugin } from '@univerjs/ui';
 import { act } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import enUS from '../../locale/en-US';
-import { UniverSheetsConditionalFormattingUIPlugin } from '../../plugin';
-import { RuleEdit } from '../panel/RuleEdit';
+import enUS from '../../../locale/en-US';
+import { UniverSheetsConditionalFormattingUIPlugin } from '../../../plugin';
+import { RuleEdit } from '../RuleEdit';
 
 (globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 

@@ -15,8 +15,13 @@
  */
 
 import type { IRange, Worksheet } from '@univerjs/core';
-import { IUniverInstanceService } from '@univerjs/core';
+import { ICommandService, IUniverInstanceService, LocaleService } from '@univerjs/core';
 import { afterEach, describe, expect, it } from 'vitest';
+import { createCommandTestBed } from '../../../commands/commands/__tests__/create-command-test-bed';
+import { ClearSelectionAllCommand } from '../../../commands/commands/clear-selection-all.command';
+import { ClearSelectionContentCommand } from '../../../commands/commands/clear-selection-content.command';
+import { getMoveRangeCommandMutations } from '../../../commands/commands/move-range.command';
+import { SetRangeValuesMutation } from '../../../commands/mutations/set-range-values.mutation';
 import { ExclusiveRangeService, IExclusiveRangeService } from '../../exclusive-range/exclusive-range.service';
 import { createSheetTestBed } from '../../sheet-interceptor/__tests__/create-core-test-bed';
 import { SheetInterceptorService } from '../../sheet-interceptor/sheet-interceptor.service';
@@ -34,6 +39,43 @@ describe('runtime span batch publication', () => {
         cleanup.push(() => bed.univer.dispose());
         return { ...bed, worksheet: bed.sheet.getActiveSheet()!, service: bed.get(RuntimeSpanService) };
     }
+
+    it('requires a live owner for every covered source and rejects partial or destination-only edits', () => {
+        const bed = createCommandTestBed(undefined, [[RuntimeSpanService]]);
+        cleanup.push(() => bed.univer.dispose());
+        bed.get(LocaleService).setDirection('ltr');
+        const worksheet = bed.sheet.getActiveSheet()!;
+        const service = bed.get(RuntimeSpanService);
+        const commands = bed.get(ICommandService);
+        commands.registerCommand(ClearSelectionContentCommand);
+        commands.registerCommand(ClearSelectionAllCommand);
+        commands.registerCommand(SetRangeValuesMutation);
+        const foreign = { ...second, startColumn: 3, endColumn: 3 };
+        const complete = { ...first, endRow: second.endRow };
+        const outside = { ...complete, startColumn: 4, endColumn: 4 };
+        worksheet.getCellMatrix().setValue(first.startRow, first.startColumn, { v: 'protected' });
+        expect(service.applyBatch([
+            { type: 'add', key: { worksheet, sourceId: 'owner' }, ranges: [first, second] },
+            { type: 'add', key: { worksheet, sourceId: 'other' }, ranges: [foreign] },
+        ]).success).toBe(true);
+        const move = (fromRange: IRange, toRange: IRange) => bed.injector.invoke((accessor) =>
+            getMoveRangeCommandMutations(accessor, { fromRange, toRange }));
+        expect(move(complete, outside)).toBeNull();
+        expect(move(outside, complete)).toBeNull();
+        const registration = service.registerEditOwner(() => ['owner']);
+        expect(move(first, outside)).toBeNull();
+        expect(move(complete, foreign)).toBeNull();
+        expect(move(complete, outside)).not.toBeNull();
+        for (const command of [ClearSelectionAllCommand, ClearSelectionContentCommand]) {
+            expect(commands.syncExecuteCommand(command.id, { ranges: [first] })).toBe(false);
+            expect(commands.syncExecuteCommand(command.id, { ranges: [complete, foreign] })).toBe(false);
+        }
+        registration.dispose();
+        expect(move(complete, outside)).toBeNull();
+        expect(commands.syncExecuteCommand(ClearSelectionContentCommand.id, { ranges: [complete] })).toBe(false);
+        expect(worksheet.getCellRaw(first.startRow, first.startColumn)?.v).toBe('protected');
+        expect(worksheet.getMergedCell(first.startRow, first.startColumn)).toEqual(first);
+    });
 
     it('finishes notification-owned teardown before returning without accepting a reentrant write', () => {
         const { worksheet, service } = setup();

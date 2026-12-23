@@ -51,7 +51,6 @@ import {
     fromEventSubject,
     ICommandService,
     Inject,
-    IUniverInstanceService,
     LifecycleService,
     LifecycleStages,
     ObjectRelativeFromH,
@@ -638,7 +637,6 @@ export class DocDrawingTransformUpdateController extends Disposable implements I
         @IDrawingManagerService private readonly _drawingManagerService: IDrawingManagerService,
         @Inject(DocRefreshDrawingsService) private readonly _docRefreshDrawingsService: DocRefreshDrawingsService,
         @Inject(DocDrawingGestureService) private readonly _docDrawingGestureService: DocDrawingGestureService,
-        @IUniverInstanceService private _univerInstanceService: IUniverInstanceService,
         @Inject(LifecycleService) private _lifecycleService: LifecycleService
     ) {
         super();

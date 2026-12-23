@@ -190,7 +190,7 @@ export class DocDrawingGestureService extends Disposable {
             current.deferredUpdateIds.clear();
             current.deferredLayoutIds.clear();
             current.deferredForceRecreate = false;
-            for (const reconciler of [...current.reconcilers]) {
+            for (const reconciler of current.reconcilers) {
                 reconciler(flush);
             }
         });
@@ -211,7 +211,7 @@ export class DocDrawingGestureService extends Disposable {
     }
 
     override dispose(): void {
-        for (const unitId of [...this._units.keys()]) {
+        for (const unitId of this._units.keys()) {
             this.clearUnit(unitId);
         }
         super.dispose();

@@ -29,12 +29,12 @@ import type { IDocDrawing } from '@univerjs/docs-drawing';
 import type { DocumentSkeleton } from '@univerjs/engine-render';
 import {
     CommandType,
+    DataStreamTreeTokenType,
     getRichTextEditPath,
     ICommandService,
     IUniverInstanceService,
     JSONX,
     TextX,
-    TextXActionType,
     Tools,
     UniverInstanceType,
 } from '@univerjs/core';
@@ -88,7 +88,6 @@ function getDrawingMoveSource(
     }
 }
 
-// eslint-disable-next-line max-lines-per-function -- prepare both text streams and their selection in one move
 function prepareDrawingMove(
     params: IMoveInlineDrawingParams | ITransformNonInlineDrawingParams,
     documentDataModel: DocumentDataModel,
@@ -111,139 +110,42 @@ function prepareDrawingMove(
         return;
     }
     const { segmentId: oldSegmentId, startOffset: oldOffset, segmentPage: oldPage } = anchor;
-    const textX = new TextX();
-    const jsonX = JSONX.getInstance();
-    const rawActions: JSONXActions = [];
-
     const body = documentDataModel.getSelfOrHeaderFooterModel(segmentId)?.getBody();
-    if (body == null) {
+    if (!body) {
         return;
     }
 
-    // Can not put image after the last \r.
-    const offset = Math.min(body.dataStream.length - 2, requestedOffset);
-
-    if (segmentId === oldSegmentId) {
-        if (offset < oldOffset) {
-            // Insert first.
-            if (offset > 0) {
-                textX.push({
-                    t: TextXActionType.RETAIN,
-                    len: offset,
-                });
-            }
-
-            textX.push({
-                t: TextXActionType.INSERT,
-                body: {
-                    dataStream: '\b',
-                    customBlocks: [{
-                        startIndex: 0,
-                        blockId: drawingId,
-                    }],
-                },
-                len: 1,
-            });
-
-            textX.push({
-                t: TextXActionType.RETAIN,
-                len: oldOffset - offset,
-            });
-
-            textX.push({
-                t: TextXActionType.DELETE,
-                len: 1,
-            });
-        } else {
-            // Delete first.
-            if (oldOffset > 0) {
-                textX.push({
-                    t: TextXActionType.RETAIN,
-                    len: oldOffset,
-                });
-            }
-
-            textX.push({
-                t: TextXActionType.DELETE,
-                len: 1,
-            });
-
-            if (offset - oldOffset - 1 > 0) {
-                textX.push({
-                    t: TextXActionType.RETAIN,
-                    len: offset - oldOffset - 1,
-                });
-            }
-
-            textX.push({
-                t: TextXActionType.INSERT,
-                body: {
-                    dataStream: '\b',
-                    customBlocks: [{
-                        startIndex: 0,
-                        blockId: drawingId,
-                    }],
-                },
-                len: 1,
-            });
-        }
-
-        if (offset !== oldOffset) {
-            const path = getRichTextEditPath(documentDataModel, oldSegmentId);
-            const action = jsonX.editOp(textX.serialize(), path);
-            rawActions.push(action!);
-        }
-    } else {
-        if (oldOffset > 0) {
-            textX.push({
-                t: TextXActionType.RETAIN,
-                len: oldOffset,
-            });
-        }
-
-        textX.push({
-            t: TextXActionType.DELETE,
-            len: 1,
-        });
-
-        let path = getRichTextEditPath(documentDataModel, oldSegmentId);
-        let action = jsonX.editOp(textX.serialize(), path);
-        rawActions.push(action!);
-
-        textX.empty();
-
-        if (offset > 0) {
-            textX.push({
-                t: TextXActionType.RETAIN,
-                len: offset,
-            });
-        }
-
-        textX.push({
-            t: TextXActionType.INSERT,
-            body: {
-                dataStream: '\b',
-                customBlocks: [{
-                    startIndex: 0,
-                    blockId: drawingId,
-                }],
-            },
-            len: 1,
-        });
-
-        path = getRichTextEditPath(documentDataModel, segmentId);
-        action = jsonX.editOp(textX.serialize(), path);
-        rawActions.push(action!);
+    // Drop before the paragraph and section terminators. A forward drop still
+    // counts the original object character, which is removed before insertion.
+    const offset = Math.max(0, Math.min(body.dataStream.length - 2, requestedOffset));
+    const sameSegment = segmentId === oldSegmentId;
+    const startOffset = sameSegment && offset > oldOffset ? offset - 1 : offset;
+    const actions: NonNullable<JSONXActions>[] = [];
+    const block = {
+        dataStream: DataStreamTreeTokenType.CUSTOM_BLOCK,
+        customBlocks: [{ startIndex: 0, blockId: drawingId }],
+    };
+    const jsonX = JSONX.getInstance();
+    const path = getRichTextEditPath(documentDataModel, segmentId);
+    if (!sameSegment) {
+        const oldPath = getRichTextEditPath(documentDataModel, oldSegmentId);
+        actions.push(jsonX.editOp(new TextX().retain(oldOffset).delete(1).serialize(), oldPath)!);
+        actions.push(jsonX.editOp(new TextX().retain(startOffset).insert(1, block).serialize(), path)!);
+    } else if (startOffset !== oldOffset) {
+        const edit = startOffset < oldOffset
+            ? new TextX().retain(startOffset).insert(1, block).retain(oldOffset - startOffset).delete(1)
+            : new TextX().retain(oldOffset).delete(1).retain(startOffset - oldOffset).insert(1, block);
+        actions.push(jsonX.editOp(edit.serialize(), path)!);
     }
 
-    if (segmentId === oldSegmentId && (!segmentId || segmentPage === oldPage)) {
-        return { actions: rawActions, textRanges: null };
+    if (!actions.length && (!segmentId || segmentPage === oldPage)) {
+        return { actions, textRanges: null };
     }
 
-    // Anchor ranges preserve both physical page and drawing selection through undo and redo.
-    const startOffset = segmentId === oldSegmentId && offset > oldOffset ? offset - 1 : offset;
+    // Only same-stream edits have a single validation and history owner.
     return {
-        actions: rawActions,
+        actions,
+        ...(sameSegment ? { segmentId } : {}),
         prevTextRanges: [{ ...anchor, collapsed: false }],
         textRanges: [{
             ...anchor,
@@ -528,7 +430,7 @@ export const IMoveInlineDrawingCommand: ICommand = {
         >(RichTextEditingMutation.id, {
             ...move,
             unitId,
-            actions: move.actions.reduce((acc, cur) => JSONX.compose(acc, cur as JSONXActions), null as JSONXActions),
+            actions: move.actions.reduce<JSONXActions>(JSONX.compose, null),
         });
         const moved = didRichTextMutationApply(result);
         if (!moved) {
@@ -645,7 +547,7 @@ export const ITransformNonInlineDrawingCommand: ICommand = {
             ...move,
             unitId,
             debounce: !move.textRanges,
-            actions: move.actions.reduce((acc, cur) => JSONX.compose(acc, cur as JSONXActions), null as JSONXActions),
+            actions: move.actions.reduce<JSONXActions>(JSONX.compose, null),
         });
         const moved = didRichTextMutationApply(result);
 

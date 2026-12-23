@@ -220,6 +220,7 @@ export type {
 } from './commands/commands/set-row-visible.command';
 export {
     AFFECT_LAYOUT_STYLES,
+    isCellTextStyleEnabled,
     ResetBackgroundColorCommand,
     ResetTextColorCommand,
     SetBackgroundColorCommand,

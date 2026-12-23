@@ -453,9 +453,17 @@ export class DocDrawingUpdateRenderController extends Disposable implements IRen
                         });
                     }
                 } else {
+                    const unitParams = params.filter(
+                        (param) => param.unitId === this._context.unitId && (!param.subUnitId || param.subUnitId === this._context.unitId)
+                    );
+                    if (unitParams.length === 0) {
+                        this._updateDrawingsEditStatus();
+                        return;
+                    }
+
                     this._contextService.setContextValue(FOCUSING_COMMON_DRAWINGS, true);
-                    this._docDrawingService.focusDrawing(params);
-                    this._setDrawingSelections(params);
+                    this._docDrawingService.focusDrawing(unitParams);
+                    this._setDrawingSelections(unitParams);
 
                     if (transformer) {
                         transformer.resetProps({
@@ -715,8 +723,20 @@ export class DocDrawingUpdateRenderController extends Disposable implements IRen
     }
 
     private _setDrawingSelections(params: IDrawingParam[]) {
-        const { unit } = this._context;
-        const ranges = getDrawingTextRanges(unit.getSnapshot(), params.map(({ drawingId }) => drawingId));
-        this._docSelectionManagerService.replaceDocRanges(ranges, undefined, true, { clearTransformer: false });
+        const { unit, unitId } = this._context;
+        const snapshot = unit.getSnapshot();
+        const ranges = getDrawingTextRanges(snapshot, params.map(({ drawingId }) => drawingId));
+        if (ranges.length > 0) {
+            this._docSelectionManagerService.replaceDocRanges(ranges, { unitId, subUnitId: unitId }, true, { clearTransformer: false });
+            return;
+        }
+
+        // Only a persisted drawing without a text anchor needs a direct switch.
+        // A stale focus event for a deleted object carries no segment ownership.
+        const owner = findDocDrawing(snapshot, params[0].drawingId);
+        const { currentSegment } = this._docSelectionRenderService;
+        if (owner && owner.segmentId !== currentSegment.id) {
+            currentSegment.switchToSegment(owner.segmentId, undefined, { clearTransformer: false });
+        }
     }
 }

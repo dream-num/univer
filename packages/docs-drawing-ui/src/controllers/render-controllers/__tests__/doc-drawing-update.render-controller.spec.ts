@@ -14,16 +14,52 @@
  * limitations under the License.
  */
 
-import { BooleanNumber, DrawingTypeEnum, FOCUSING_COMMON_DRAWINGS, ICommandService, IContextService, IImageIoService, Injector, IPermissionService, LocaleService, ObjectRelativeFromH, ObjectRelativeFromV, PermissionService, PositionedObjectLayoutType } from '@univerjs/core';
-import { DocSelectionManagerService, RichTextEditingMutation, setDocumentPermissionValue } from '@univerjs/docs';
-import { IDocDrawingService, SetDocDrawingArrangeCommand, UpdateDrawingDocTransformCommand } from '@univerjs/docs-drawing';
+import type { DocumentDataModel, IDocumentData } from '@univerjs/core';
+import type { RenderUnit } from '@univerjs/engine-render';
+import {
+    BooleanNumber,
+    DataStreamTreeTokenType,
+    DocumentFlavor,
+    DrawingTypeEnum,
+    FOCUSING_COMMON_DRAWINGS,
+    ICommandService,
+    IContextService,
+    IImageIoService,
+    Injector,
+    IPermissionService,
+    IUniverInstanceService,
+    LocaleService,
+    ObjectRelativeFromH,
+    ObjectRelativeFromV,
+    PermissionService,
+    PositionedObjectLayoutType,
+    Univer,
+    UniverInstanceType,
+} from '@univerjs/core';
+import {
+    DocLayoutExecutorService,
+    DocSelectionManagerService,
+    DocSkeletonManagerService,
+    RichTextEditingMutation,
+    setDocumentPermissionValue,
+    SetTextSelectionsOperation,
+} from '@univerjs/docs';
+import { DocDrawingService, IDocDrawingService, SetDocDrawingArrangeCommand, UpdateDrawingDocTransformCommand } from '@univerjs/docs-drawing';
 import { DocSelectionRenderService } from '@univerjs/docs-ui';
-import { IDrawingManagerService } from '@univerjs/drawing';
-import { DocumentEditArea, IRenderManagerService } from '@univerjs/engine-render';
+import { DrawingManagerService, IDrawingManagerService } from '@univerjs/drawing';
+import {
+    CanvasColorService,
+    DocumentEditArea,
+    Documents,
+    ICanvasColorService,
+    IRenderManagerService,
+    Rect,
+    RenderManagerService,
+} from '@univerjs/engine-render';
 import { UnitAction } from '@univerjs/protocol';
-import { ILocalFileService, IMessageService } from '@univerjs/ui';
+import { DesktopLayoutService, ILayoutService, ILocalFileService, IMessageService } from '@univerjs/ui';
 import { Subject } from 'rxjs';
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { GroupDocDrawingCommand } from '../../../commands/commands/group-doc-drawing.command';
 import { UngroupDocDrawingCommand } from '../../../commands/commands/ungroup-doc-drawing.command';
 import { DocRefreshDrawingsService } from '../../../services/doc-refresh-drawings.service';
@@ -400,15 +436,31 @@ describe('DocDrawingUpdateRenderController', () => {
         focus$.next([{ unitId: 'doc-1', subUnitId: 'doc-1', drawingId: 'body-drawing' }]);
         expect(contextService.setContextValue).toHaveBeenCalledWith(FOCUSING_COMMON_DRAWINGS, true);
         expect(docDrawingService.focusDrawing).toHaveBeenLastCalledWith([{ unitId: 'doc-1', subUnitId: 'doc-1', drawingId: 'body-drawing' }]);
-        expect(docSelectionManagerService.replaceDocRanges).toHaveBeenCalledWith([{ startOffset: 4, endOffset: 5, segmentId: '' }]);
+        expect(docSelectionManagerService.replaceDocRanges).toHaveBeenCalledWith(
+            [{ startOffset: 4, endOffset: 5, segmentId: '' }],
+            { unitId: 'doc-1', subUnitId: 'doc-1' },
+            true,
+            { clearTransformer: false }
+        );
         expect(docSelectionRenderService.currentSegment.switchToSegment).not.toHaveBeenCalled();
         expect(transformer.resetProps).toHaveBeenLastCalledWith({ zeroTop: 18, zeroLeft: 12 });
 
+        // Anchored header drawings commit through replaceDocRanges with clearTransformer: false without bypassing preflight.
         focus$.next([{ unitId: 'doc-1', subUnitId: 'doc-1', drawingId: 'header-drawing' }]);
-        expect(docSelectionRenderService.currentSegment.switchToSegment).toHaveBeenCalledWith('header-1', undefined, {
+        expect(docSelectionRenderService.currentSegment.switchToSegment).not.toHaveBeenCalled();
+        expect(docSelectionManagerService.replaceDocRanges).toHaveBeenLastCalledWith(
+            [{ startOffset: 2, endOffset: 3, segmentId: 'header-1' }],
+            { unitId: 'doc-1', subUnitId: 'doc-1' },
+            true,
+            { clearTransformer: false }
+        );
+
+        // Anchorless drawings fall back to direct segment switch with clearTransformer: false.
+        docSelectionRenderService.currentSegment.id = 'header-1';
+        focus$.next([{ unitId: 'doc-1', subUnitId: 'doc-1', drawingId: 'anchorless-body-drawing' }]);
+        expect(docSelectionRenderService.currentSegment.switchToSegment).toHaveBeenCalledWith('', undefined, {
             clearTransformer: false,
         });
-        expect(docSelectionManagerService.replaceDocRanges).toHaveBeenLastCalledWith([{ startOffset: 2, endOffset: 3, segmentId: 'header-1' }]);
     });
 
     it('refreshes doc selection after transformer changes finish', async () => {
@@ -694,5 +746,273 @@ describe('DocDrawingUpdateRenderController', () => {
 
         expect(scene.attachTransformerTo).toHaveBeenCalledWith(getShape('body-drawing'));
         expect(getShape('body-drawing').setOpacity).toHaveBeenCalledWith(1);
+    });
+});
+
+describe('DocDrawingUpdateRenderController real selection and transformer integration', () => {
+    const cleanups: Array<() => void> = [];
+    afterEach(() => {
+        cleanups.splice(0).reverse().forEach((dispose) => dispose());
+        vi.restoreAllMocks();
+    });
+
+    function createDrawingDocSnapshot(unitId: string, drawingIds: { body: string; header: string }): IDocumentData {
+        const cb = DataStreamTreeTokenType.CUSTOM_BLOCK;
+        const makeDrawing = (drawingId: string, isHeader: boolean) => ({
+            unitId,
+            subUnitId: unitId,
+            drawingId,
+            drawingType: DrawingTypeEnum.DRAWING_IMAGE,
+            layoutType: PositionedObjectLayoutType.INLINE,
+            isMultiTransform: isHeader ? BooleanNumber.TRUE : BooleanNumber.FALSE,
+            transform: { left: 10, top: 10, width: 40, height: 30 },
+            docTransform: {
+                size: { width: 40, height: 30 },
+                positionH: { relativeFrom: ObjectRelativeFromH.PAGE, posOffset: 10 },
+                positionV: { relativeFrom: ObjectRelativeFromV.PAGE, posOffset: 10 },
+                angle: 0,
+            },
+        });
+        return {
+            id: unitId,
+            body: {
+                dataStream: `A${cb}B\r\n`,
+                paragraphs: [{ paragraphId: `${unitId}-bp`, startIndex: 3 }],
+                customBlocks: [{ blockId: drawingIds.body, startIndex: 1 }],
+            },
+            headers: {
+                [`${unitId}-header`]: {
+                    headerId: `${unitId}-header`,
+                    body: {
+                        dataStream: `H${cb}I\r\n`,
+                        paragraphs: [{ paragraphId: `${unitId}-hp`, startIndex: 3 }],
+                        customBlocks: [{ blockId: drawingIds.header, startIndex: 1 }],
+                    },
+                },
+            },
+            footers: {
+                [`${unitId}-footer`]: {
+                    footerId: `${unitId}-footer`,
+                    body: {
+                        dataStream: 'Footer\r\n',
+                        paragraphs: [{ paragraphId: `${unitId}-fp`, startIndex: 6 }],
+                    },
+                },
+            },
+            drawings: {
+                [drawingIds.body]: makeDrawing(drawingIds.body, false),
+                [drawingIds.header]: makeDrawing(drawingIds.header, true),
+            },
+            documentStyle: {
+                documentFlavor: DocumentFlavor.TRADITIONAL,
+                defaultHeaderId: `${unitId}-header`,
+                defaultFooterId: `${unitId}-footer`,
+                pageSize: { width: 400, height: 500 },
+                marginTop: 40,
+                marginBottom: 40,
+            },
+        };
+    }
+
+    function mountDocWithDrawingController(
+        univer: Univer,
+        unitId: string,
+        drawingIds: { body: string; header: string }
+    ) {
+        const injector = univer.__getInjector();
+        const snapshot = createDrawingDocSnapshot(unitId, drawingIds);
+        const model = univer.createUnit<IDocumentData, DocumentDataModel>(
+            UniverInstanceType.UNIVER_DOC,
+            snapshot
+        );
+        const drawingData = snapshot.drawings ?? {};
+        injector.get(IDrawingManagerService).registerDrawingData(unitId, {
+            [unitId]: {
+                order: Object.keys(drawingData),
+                data: drawingData,
+            },
+        });
+        const render = injector.get(IRenderManagerService).createRender(unitId) as RenderUnit;
+        render.deactivate();
+        render.addRenderDependencies([[DocSkeletonManagerService]]);
+        const skeletonManager = render.with(DocSkeletonManagerService);
+        const skeleton = skeletonManager.getSkeleton();
+        const documents = new Documents(unitId, skeleton);
+        render.mainComponent = documents;
+        render.scene.addObject(documents);
+        render.addRenderDependencies([
+            [DocSelectionRenderService],
+            [DocRefreshDrawingsService],
+            [DocDrawingUpdateRenderController],
+        ]);
+        skeleton.calculate();
+
+        const selectionManager = injector.get(DocSelectionManagerService);
+        const selectionRender = render.with(DocSelectionRenderService);
+        const refreshSub = selectionManager.refreshSelection$.subscribe((event) => {
+            if (event && event.unitId === unitId) {
+                selectionRender.replaceDocRanges(event.docRanges, event.isEditing, event.options);
+            }
+        });
+        const innerSub = selectionRender.textSelectionInner$.subscribe((params) => {
+            if (params != null) {
+                selectionManager.__replaceTextRangesWithNoRefresh(params, { unitId, subUnitId: unitId });
+            }
+        });
+        cleanups.push(() => {
+            refreshSub.unsubscribe();
+            innerSub.unsubscribe();
+        });
+
+        const headerShape = new Rect(`${unitId}#-#${unitId}#-#${drawingIds.header}`, {
+            left: 10,
+            top: 10,
+            width: 40,
+            height: 30,
+        });
+        render.scene.addObject(headerShape);
+
+        return { model, render, skeleton, skeletonManager, selectionRender, headerShape };
+    }
+
+    function createIntegrationEnv() {
+        const context = new Proxy({
+            font: '',
+            webkitBackingStorePixelRatio: 1,
+            measureText: (text: string) => ({
+                width: text.length * 8,
+                actualBoundingBoxAscent: 8,
+                actualBoundingBoxDescent: 2,
+                fontBoundingBoxAscent: 8,
+                fontBoundingBoxDescent: 2,
+            }),
+        }, { get: (target, key) => key in target ? Reflect.get(target, key) : () => {} });
+        vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(context as never);
+        const univer = new Univer();
+        cleanups.push(() => univer.dispose());
+        const injector = univer.__getInjector();
+        injector.add([IRenderManagerService, { useClass: RenderManagerService }]);
+        injector.add([ICanvasColorService, { useClass: CanvasColorService }]);
+        injector.add([ILayoutService, { useClass: DesktopLayoutService }]);
+        injector.add([DocLayoutExecutorService]);
+        injector.add([DocSelectionManagerService]);
+        injector.add([IDrawingManagerService, { useClass: DrawingManagerService }]);
+        injector.add([IDocDrawingService, { useClass: DocDrawingService }]);
+        injector.add([IImageIoService, { useValue: { addImageSourceCache: vi.fn(), saveImage: vi.fn() } as never }]);
+        injector.add([IMessageService, { useValue: { show: vi.fn(), remove: vi.fn(), removeAll: vi.fn() } }]);
+        injector.add([ILocalFileService, { useValue: { openFile: vi.fn(async () => []), downloadFile: vi.fn() } }]);
+        injector.get(ICommandService).registerCommand(SetTextSelectionsOperation);
+        return {
+            univer,
+            injector,
+            selectionManager: injector.get(DocSelectionManagerService),
+            drawingManager: injector.get(IDrawingManagerService),
+        };
+    }
+
+    it('preserves real transformer controls when focusing a header drawing from footer, while still clearing on normal text segment switches (F2)', () => {
+        const { univer, injector, selectionManager, drawingManager } = createIntegrationEnv();
+        const doc = mountDocWithDrawingController(univer, 'doc-a', { body: 'body-img', header: 'header-img' });
+        injector.get(IUniverInstanceService).focusUnit('doc-a');
+        const target = { unitId: 'doc-a', subUnitId: 'doc-a' };
+
+        // Start editing in footer.
+        selectionManager.replaceDocRanges([{ startOffset: 0, endOffset: 0, collapsed: true, segmentId: 'doc-a-footer', segmentPage: 0 }], target);
+        expect(doc.selectionRender.currentSegment.id).toBe('doc-a-footer');
+
+        // Select the header drawing in the real Transformer and emit focus$.
+        const transformer = doc.render.scene.getTransformerByCreate();
+        transformer.setSelectedControl(doc.headerShape);
+        expect(transformer.getSelectedObjectMap().size).toBe(1);
+
+        drawingManager.focusDrawing([{ unitId: 'doc-a', subUnitId: 'doc-a', drawingId: 'header-img' }]);
+        expect(doc.selectionRender.currentSegment.id).toBe('doc-a-header');
+        expect(doc.skeletonManager.getViewModel().getEditArea()).toBe(DocumentEditArea.HEADER);
+        expect(selectionManager.getSelectionInfo(target)?.textRanges[0]).toMatchObject({
+            startOffset: 1,
+            endOffset: 2,
+            segmentId: 'doc-a-header',
+        });
+        expect(transformer.getSelectedObjectMap().size).toBe(1);
+
+        // Subsequent plain text segment switch must still clear selected transformer controls.
+        selectionManager.replaceDocRanges([{ startOffset: 0, endOffset: 0, collapsed: true, segmentId: '' }], target);
+        expect(doc.selectionRender.currentSegment.isBody).toBe(true);
+        expect(transformer.getSelectedObjectMap().size).toBe(0);
+    });
+
+    it('defers canvas segment switch while anchored drawing geometry is unavailable and preserves transformer on retry or drops when superseded (F6)', () => {
+        const { univer, injector, selectionManager, drawingManager } = createIntegrationEnv();
+        const doc = mountDocWithDrawingController(univer, 'doc-a', { body: 'body-img', header: 'header-img' });
+        injector.get(IUniverInstanceService).focusUnit('doc-a');
+        const target = { unitId: 'doc-a', subUnitId: 'doc-a' };
+
+        selectionManager.replaceDocRanges([{ startOffset: 0, endOffset: 0, collapsed: true, segmentId: 'doc-a-footer', segmentPage: 0 }], target);
+        expect(doc.selectionRender.currentSegment.id).toBe('doc-a-footer');
+
+        const transformer = doc.render.scene.getTransformerByCreate();
+        transformer.setSelectedControl(doc.headerShape);
+        const posSpy = vi.spyOn(doc.skeleton, 'findNodePositionByCharIndex').mockReturnValue(null);
+
+        // Geometry unavailable -> canvas must NOT prematurely leave footer; request stays pending.
+        drawingManager.focusDrawing([{ unitId: 'doc-a', subUnitId: 'doc-a', drawingId: 'header-img' }]);
+        expect(doc.selectionRender.currentSegment.id).toBe('doc-a-footer');
+        expect(doc.selectionRender.hasPendingSelection).toBe(true);
+        expect(doc.selectionRender.getPendingSegmentId()).toBe('doc-a-header');
+        expect(transformer.getSelectedObjectMap().size).toBe(1);
+
+        // Once layout is ready and refreshed, segment commits atomically to header and keeps transformer selected.
+        posSpy.mockRestore();
+        selectionManager.refreshSelection(target);
+        expect(doc.selectionRender.hasPendingSelection).toBe(false);
+        expect(doc.selectionRender.currentSegment.id).toBe('doc-a-header');
+        expect(transformer.getSelectedObjectMap().size).toBe(1);
+
+        // If a newer selection supersedes a pending drawing focus before geometry resolves, refresh must not hijack back.
+        selectionManager.replaceDocRanges([{ startOffset: 0, endOffset: 0, collapsed: true, segmentId: 'doc-a-footer', segmentPage: 0 }], target);
+        const posSpy2 = vi.spyOn(doc.skeleton, 'findNodePositionByCharIndex').mockReturnValue(null);
+        drawingManager.focusDrawing([{ unitId: 'doc-a', subUnitId: 'doc-a', drawingId: 'header-img' }]);
+        expect(doc.selectionRender.getPendingSegmentId()).toBe('doc-a-header');
+        posSpy2.mockRestore();
+
+        selectionManager.replaceDocRanges([{ startOffset: 2, endOffset: 2, collapsed: true, segmentId: 'doc-a-footer', segmentPage: 0 }], target);
+        expect(doc.selectionRender.hasPendingSelection).toBe(false);
+        selectionManager.refreshSelection(target);
+        expect(doc.selectionRender.currentSegment.id).toBe('doc-a-footer');
+    });
+
+    it('isolates drawing focus across multiple mounted documents even when drawingIds collide (F5)', () => {
+        const { univer, injector, selectionManager, drawingManager } = createIntegrationEnv();
+        const docA = mountDocWithDrawingController(univer, 'doc-a', { body: 'shared-drawing', header: 'header-img-a' });
+        mountDocWithDrawingController(univer, 'doc-b', { body: 'shared-drawing', header: 'header-img-b' });
+        const instanceService = injector.get(IUniverInstanceService);
+        const targetA = { unitId: 'doc-a', subUnitId: 'doc-a' };
+        const targetB = { unitId: 'doc-b', subUnitId: 'doc-b' };
+
+        // Doc A enters its header at offset 0.
+        instanceService.focusUnit('doc-a');
+        selectionManager.replaceDocRanges([{ startOffset: 0, endOffset: 0, collapsed: true, segmentId: 'doc-a-header', segmentPage: 0 }], targetA);
+        expect(docA.selectionRender.currentSegment.id).toBe('doc-a-header');
+        const transformerA = docA.render.scene.getTransformerByCreate();
+        transformerA.setSelectedControl(docA.headerShape);
+
+        // Focus a body drawing in Doc B (sharing the same drawingId as Doc A's body drawing).
+        instanceService.focusUnit('doc-b');
+        drawingManager.focusDrawing([{ unitId: 'doc-b', subUnitId: 'doc-b', drawingId: 'shared-drawing' }]);
+
+        // Doc B selects its body drawing anchor; Doc A stays in its header with selection and transformer intact.
+        expect(selectionManager.getSelectionInfo(targetB)?.textRanges[0]).toMatchObject({
+            startOffset: 1,
+            endOffset: 2,
+            segmentId: '',
+        });
+        expect(docA.selectionRender.currentSegment.id).toBe('doc-a-header');
+        expect(docA.skeletonManager.getViewModel().getEditArea()).toBe(DocumentEditArea.HEADER);
+        expect(selectionManager.getSelectionInfo(targetA)?.textRanges[0]).toMatchObject({
+            startOffset: 0,
+            endOffset: 0,
+            segmentId: 'doc-a-header',
+        });
+        expect(transformerA.getSelectedObjectMap().size).toBe(1);
     });
 });

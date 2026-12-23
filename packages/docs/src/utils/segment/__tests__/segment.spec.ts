@@ -65,6 +65,18 @@ describe('doc segment helpers', () => {
 
         const bodyEdit = jsonX.editOp(insertText.serialize(), ['body']);
         const headerEdit = jsonX.editOp(insertText.serialize(), ['headers', 'header-1', 'body']);
+        const footerEdit = jsonX.editOp(insertText.serialize(), ['footers', 'footer-1', 'body']);
+        const noteEdit = jsonX.editOp(insertText.serialize(), ['notes', 'note-1', 'body']);
+        expect(collectEditedSegments(bodyEdit)).toEqual(['']);
+        expect(collectEditedSegments(footerEdit)).toEqual(['footer-1']);
+        expect(collectEditedSegments(noteEdit)).toEqual(['note-1']);
+
+        const headerWithDrawing = JSONX.compose(
+            headerEdit as JSONXActions,
+            jsonX.removeOp(['drawings', 'd1'], { drawingId: 'd1' }) as JSONXActions
+        );
+        expect(collectEditedSegments(headerWithDrawing)).toEqual(['header-1']);
+
         const combined = JSONX.compose(bodyEdit as JSONXActions, headerEdit as JSONXActions);
         expect(collectEditedSegments(combined)).toEqual(['', 'header-1']);
 

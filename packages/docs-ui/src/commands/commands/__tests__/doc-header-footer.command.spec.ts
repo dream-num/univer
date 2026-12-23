@@ -67,6 +67,40 @@ import {
 const cleanups: Array<() => void> = [];
 afterEach(() => cleanups.splice(0).reverse().forEach((dispose) => dispose()));
 
+function attachDocRender(
+    injector: ReturnType<Univer['__getInjector']>,
+    unitId: string,
+    onRefresh?: (ranges: ISuccinctDocRangeParam[]) => void
+) {
+    const render = injector.get(IRenderManagerService).createRender(unitId) as RenderUnit;
+    render.deactivate();
+    render.addRenderDependencies([[DocSkeletonManagerService]]);
+    const skeletonManager = render.with(DocSkeletonManagerService);
+    const documents = new Documents(unitId, skeletonManager.getSkeleton());
+    render.mainComponent = documents;
+    render.scene.addObject(documents);
+    render.addRenderDependencies([[DocSelectionRenderService]]);
+    skeletonManager.getSkeleton().calculate();
+    const selectionRenderService = render.with(DocSelectionRenderService);
+    const selectionManager = injector.get(DocSelectionManagerService);
+    const subscription = selectionManager.refreshSelection$.subscribe((event) => {
+        if (event && event.unitId === unitId) {
+            onRefresh?.(event.docRanges);
+            selectionRenderService.replaceDocRanges(event.docRanges, event.isEditing, event.options);
+        }
+    });
+    const innerSub = selectionRenderService.textSelectionInner$.subscribe((params) => {
+        if (params != null) {
+            selectionManager.__replaceTextRangesWithNoRefresh(params, { unitId, subUnitId: unitId });
+        }
+    });
+    cleanups.push(() => {
+        subscription.unsubscribe();
+        innerSub.unsubscribe();
+    });
+    return { render, skeletonManager, selectionRenderService };
+}
+
 function createTestBed(existingHeader = true, flavor = DocumentFlavor.TRADITIONAL) {
     const univer = new Univer();
     cleanups.push(() => univer.dispose());
@@ -107,27 +141,16 @@ function createTestBed(existingHeader = true, flavor = DocumentFlavor.TRADITIONA
         },
     });
     injector.get(IUniverInstanceService).focusUnit(model.getUnitId());
-    const render = injector.get(IRenderManagerService).createRender(model.getUnitId()) as RenderUnit;
-    render.deactivate();
-    render.addRenderDependencies([[DocSkeletonManagerService]]);
-    const skeletonManager = render.with(DocSkeletonManagerService);
-    const documents = new Documents(model.getUnitId(), skeletonManager.getSkeleton());
-    render.mainComponent = documents;
-    render.scene.addObject(documents);
-    render.addRenderDependencies([[DocSelectionRenderService]]);
-    skeletonManager.getSkeleton().calculate();
-    const selectionRenderService = render.with(DocSelectionRenderService);
+    const state = { ranges: [] as ISuccinctDocRangeParam[] };
+    const { render, skeletonManager, selectionRenderService } = attachDocRender(
+        injector,
+        model.getUnitId(),
+        (ranges) => { state.ranges = ranges; }
+    );
     const commands = injector.get(ICommandService);
     for (const command of [OpenHeaderFooterPanelCommand, CoreHeaderFooterCommand, CreateHeaderFooterCommand, RichTextEditingMutation, SetTextSelectionsOperation, CloseHeaderFooterCommand, DocHeaderFooterRibbonOperation]) {
         commands.registerCommand(command);
     }
-    const state = { ranges: [] as ISuccinctDocRangeParam[] };
-    const subscription = injector.get(DocSelectionManagerService).refreshSelection$.subscribe((event) => {
-        if (event && event.unitId === model.getUnitId()) {
-            state.ranges = event.docRanges;
-            selectionRenderService.replaceDocRanges(event.docRanges, event.isEditing, event.options);
-        }
-    });
     const commandSub = commands.onCommandExecuted((command) => {
         if (command.id === RichTextEditingMutation.id) {
             skeletonManager.getSkeleton().calculate();
@@ -136,19 +159,7 @@ function createTestBed(existingHeader = true, flavor = DocumentFlavor.TRADITIONA
             }
         }
     });
-    const innerSub = selectionRenderService.textSelectionInner$.subscribe((params) => {
-        if (params != null) {
-            injector.get(DocSelectionManagerService).__replaceTextRangesWithNoRefresh(params, {
-                unitId: model.getUnitId(),
-                subUnitId: model.getUnitId(),
-            });
-        }
-    });
-    cleanups.push(() => {
-        subscription.unsubscribe();
-        commandSub.dispose();
-        innerSub.unsubscribe();
-    });
+    cleanups.push(() => commandSub.dispose());
     return { model, commands, render, skeletonManager, selectionRenderService, injector, state };
 }
 
@@ -258,31 +269,8 @@ describe('header/footer editing commands', () => {
                 marginTop: 40,
             },
         });
-        const renderB = injector.get(IRenderManagerService).createRender(docB.getUnitId()) as RenderUnit;
-        renderB.deactivate();
-        renderB.addRenderDependencies([[DocSkeletonManagerService]]);
-        const skeletonB = renderB.with(DocSkeletonManagerService);
-        const docsB = new Documents(docB.getUnitId(), skeletonB.getSkeleton());
-        renderB.mainComponent = docsB;
-        renderB.scene.addObject(docsB);
-        renderB.addRenderDependencies([[DocSelectionRenderService]]);
-        skeletonB.getSkeleton().calculate();
-        const selectionB = renderB.with(DocSelectionRenderService);
+        const { selectionRenderService: selectionB } = attachDocRender(injector, docB.getUnitId());
         const selectionManager = injector.get(DocSelectionManagerService);
-        const subB = selectionManager.refreshSelection$.subscribe((event) => {
-            if (event && event.unitId === docB.getUnitId()) {
-                selectionB.replaceDocRanges(event.docRanges, event.isEditing, event.options);
-            }
-        });
-        const innerSubB = selectionB.textSelectionInner$.subscribe((params) => {
-            if (params != null) {
-                selectionManager.__replaceTextRangesWithNoRefresh(params, { unitId: docB.getUnitId(), subUnitId: docB.getUnitId() });
-            }
-        });
-        cleanups.push(() => {
-            subB.unsubscribe();
-            innerSubB.unsubscribe();
-        });
 
         // Enter header on Doc A, then switch focus to Doc B and enter header-b at offset 3.
         univer.setCurrentUnitForType(docA.getUnitId());

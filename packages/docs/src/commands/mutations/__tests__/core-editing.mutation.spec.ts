@@ -36,7 +36,6 @@ import { describe, expect, it, vi } from 'vitest';
 import type { IRichTextEditingMutationParams } from '../core-editing.mutation';
 import { createDocumentData, createTestBed } from '../../../facade/__tests__/create-test-bed';
 import { DocSelectionManagerService } from '../../../services/doc-selection-manager.service';
-import { collectEditedSegments } from '../../../utils/segment/segment';
 import { InsertTextCommand } from '../../commands/core-editing.command';
 import { RichTextEditingMutation, transformDocumentTextRanges } from '../core-editing.mutation';
 
@@ -115,63 +114,59 @@ describe('RichTextEditingMutation without a renderer', () => {
     });
 });
 
-describe('collectEditedSegments', () => {
-    it('collects unique edited content stream segments and returns empty for metadata-only or whole-segment ops', () => {
-        const jsonX = JSONX.getInstance();
-        const insertBody = new TextX().insert(0, { dataStream: 'X' }).serialize();
-
-        expect(collectEditedSegments(jsonX.editOp(insertBody, ['body']))).toEqual(['']);
-        expect(collectEditedSegments(jsonX.editOp(insertBody, ['headers', 'header-1', 'body']))).toEqual(['header-1']);
-        expect(collectEditedSegments(jsonX.editOp(insertBody, ['footers', 'footer-1', 'body']))).toEqual(['footer-1']);
-        expect(collectEditedSegments(jsonX.editOp(insertBody, ['notes', 'note-1', 'body']))).toEqual(['note-1']);
-
-        const headerWithDrawing = JSONX.compose(
-            jsonX.editOp(insertBody, ['headers', 'header-1', 'body']),
-            jsonX.removeOp(['drawings', 'd1'], { drawingId: 'd1' })
-        );
-        expect(collectEditedSegments(headerWithDrawing)).toEqual(['header-1']);
-
-        expect(collectEditedSegments(jsonX.replaceOp(['documentStyle', 'useFirstPageHeaderFooter'], BooleanNumber.FALSE, BooleanNumber.TRUE))).toEqual([]);
-        expect(collectEditedSegments(jsonX.insertOp(['body', 'sectionBreaks', 0, 'defaultHeaderId'], 'header-1'))).toEqual([]);
-        expect(collectEditedSegments(jsonX.insertOp(['headers', 'header-new'], { headerId: 'header-new' }))).toEqual([]);
-
-        const crossSegment = JSONX.compose(
-            jsonX.editOp(insertBody, ['body']),
-            jsonX.editOp(insertBody, ['headers', 'header-1', 'body'])
-        );
-        expect(collectEditedSegments(crossSegment)).toEqual(['', 'header-1']);
+function createHeaderDocSnapshot(
+    id: string,
+    bodyText: string,
+    headerText: string,
+    headerId = 'header',
+    extraHeaderBody?: Partial<IDocumentBody>
+) {
+    const bodyStream = `${bodyText}\r\n`;
+    const headerStream = `${headerText}\r\n`;
+    const snapshot = createDocumentData(id, {
+        dataStream: bodyStream,
+        paragraphs: [{ paragraphId: `${id}-p`, startIndex: bodyStream.length - 2 }],
+        sectionBreaks: [{ sectionId: `${id}-s`, startIndex: bodyStream.length - 1 }],
     });
-});
+    snapshot.headers = {
+        [headerId]: {
+            headerId,
+            body: {
+                dataStream: headerStream,
+                paragraphs: [{ paragraphId: `${id}-hp`, startIndex: headerStream.length - 2 }],
+                sectionBreaks: [{ sectionId: `${id}-hs`, startIndex: headerStream.length - 1 }],
+                ...extraHeaderBody,
+            },
+        },
+    };
+    return snapshot;
+}
+
+function setLogicalCaret(
+    selections: DocSelectionManagerService,
+    unitId: string,
+    segmentId: string,
+    startOffset: number,
+    segmentPage = segmentId ? 0 : -1
+) {
+    const target = { unitId, subUnitId: unitId };
+    selections.replaceSelectionInfoWithoutRefresh({
+        segmentId,
+        segmentPage,
+        isEditing: true,
+        style: NORMAL_TEXT_SELECTION_PLUGIN_STYLE,
+        textRanges: [{ segmentId, segmentPage, startOffset, endOffset: startOffset, collapsed: true, isActive: true }],
+        rectRanges: [],
+    }, target);
+    return target;
+}
 
 describe('RichTextEditingMutation selection scheduling', () => {
     it('infers a header segment when omitted and does not fabricate body segment for documentStyle-only mutations', async () => {
-        const snapshot = createDocumentData('segment-inference', {
-            dataStream: 'Body\r\n',
-            paragraphs: [{ paragraphId: 'p', startIndex: 4 }],
-            sectionBreaks: [{ sectionId: 's', startIndex: 5 }],
-        });
-        snapshot.headers = {
-            header: {
-                headerId: 'header',
-                body: {
-                    dataStream: 'Head\r\n',
-                    paragraphs: [{ paragraphId: 'hp', startIndex: 4 }],
-                    sectionBreaks: [{ sectionId: 'hs', startIndex: 5 }],
-                },
-            },
-        };
-        const bed = createTestBed(snapshot);
+        const bed = createTestBed(createHeaderDocSnapshot('segment-inference', 'Body', 'Head'));
         const selections = bed.get(DocSelectionManagerService);
         const unitId = bed.doc.getUnitId();
-        const target = { unitId, subUnitId: unitId };
-        selections.replaceSelectionInfoWithoutRefresh({
-            segmentId: 'header',
-            segmentPage: 0,
-            isEditing: true,
-            style: NORMAL_TEXT_SELECTION_PLUGIN_STYLE,
-            textRanges: [{ segmentId: 'header', startOffset: 1, endOffset: 1, collapsed: true, isActive: true }],
-            rectRanges: [],
-        }, target);
+        const target = setLogicalCaret(selections, unitId, 'header', 1, 0);
         const published: ISuccinctDocRangeParam[][] = [];
         const subscription = selections.refreshSelection$.subscribe((event) => {
             if (event?.unitId === unitId) {
@@ -229,35 +224,12 @@ describe('RichTextEditingMutation selection scheduling', () => {
     });
 
     it('preserves explicit isActive, filters mixed-segment ranges by pre-switch owner, and inherits same-segment segmentPage into redo', async () => {
-        const snapshot = createDocumentData('mixed-active-page', {
-            dataStream: 'BodyText\r\n',
-            paragraphs: [{ paragraphId: 'p', startIndex: 8 }],
-            sectionBreaks: [{ sectionId: 's', startIndex: 9 }],
-        });
-        snapshot.headers = {
-            header: {
-                headerId: 'header',
-                body: {
-                    dataStream: 'HeaderText\r\n',
-                    paragraphs: [{ paragraphId: 'hp', startIndex: 10 }],
-                    sectionBreaks: [{ sectionId: 'hs', startIndex: 11 }],
-                },
-            },
-        };
-        const bed = createTestBed(snapshot);
+        const bed = createTestBed(createHeaderDocSnapshot('mixed-active-page', 'BodyText', 'HeaderText'));
         const selections = bed.get(DocSelectionManagerService);
         const commands = bed.get(ICommandService);
         const unitId = bed.doc.getUnitId();
-        const target = { unitId, subUnitId: unitId };
+        const target = setLogicalCaret(selections, unitId, '', 5);
         selections.__TEST_ONLY_setCurrentSelection(target);
-        selections.replaceSelectionInfoWithoutRefresh({
-            segmentId: '',
-            segmentPage: -1,
-            isEditing: true,
-            style: NORMAL_TEXT_SELECTION_PLUGIN_STYLE,
-            textRanges: [{ segmentId: '', segmentPage: -1, startOffset: 5, endOffset: 5, collapsed: true, isActive: true }],
-            rectRanges: [],
-        }, target);
         try {
             // Mixed request while in Body: omitted range belongs to Body and must not leak into Header;
             // explicit isActive on index 1 must not be overwritten by the last range.
@@ -313,51 +285,13 @@ describe('RichTextEditingMutation selection scheduling', () => {
     });
 
     it('captures undo selection from the target unit rather than another focused document with a matching header id', () => {
-        const snapshotA = createDocumentData('doc-a', {
-            dataStream: 'Alpha\r\n',
-            paragraphs: [{ paragraphId: 'pa', startIndex: 5 }],
-            sectionBreaks: [{ sectionId: 'sa', startIndex: 6 }],
-        });
-        snapshotA.headers = {
-            'shared-header': {
-                headerId: 'shared-header',
-                body: { dataStream: 'HeadA\r\n', paragraphs: [{ paragraphId: 'hpa', startIndex: 5 }], sectionBreaks: [{ sectionId: 'hsa', startIndex: 6 }] },
-            },
-        };
-        const snapshotB = createDocumentData('doc-b', {
-            dataStream: 'Beta\r\n',
-            paragraphs: [{ paragraphId: 'pb', startIndex: 4 }],
-            sectionBreaks: [{ sectionId: 'sb', startIndex: 5 }],
-        });
-        snapshotB.headers = {
-            'shared-header': {
-                headerId: 'shared-header',
-                body: { dataStream: 'HeadB\r\n', paragraphs: [{ paragraphId: 'hpb', startIndex: 5 }], sectionBreaks: [{ sectionId: 'hsb', startIndex: 6 }] },
-            },
-        };
-        const bed = createTestBed(snapshotA);
-        bed.univer.createUnit(UniverInstanceType.UNIVER_DOC, snapshotB);
+        const bed = createTestBed(createHeaderDocSnapshot('doc-a', 'Alpha', 'HeadA', 'shared-header'));
+        bed.univer.createUnit(UniverInstanceType.UNIVER_DOC, createHeaderDocSnapshot('doc-b', 'Beta', 'HeadB', 'shared-header'));
         const selections = bed.get(DocSelectionManagerService);
         const commands = bed.get(ICommandService);
-        const targetA = { unitId: 'doc-a', subUnitId: 'doc-a' };
-        const targetB = { unitId: 'doc-b', subUnitId: 'doc-b' };
-        selections.replaceSelectionInfoWithoutRefresh({
-            segmentId: '',
-            segmentPage: -1,
-            isEditing: true,
-            style: NORMAL_TEXT_SELECTION_PLUGIN_STYLE,
-            textRanges: [{ segmentId: '', segmentPage: -1, startOffset: 2, endOffset: 2, collapsed: true, isActive: true }],
-            rectRanges: [],
-        }, targetA);
+        setLogicalCaret(selections, 'doc-a', '', 2);
+        const targetB = setLogicalCaret(selections, 'doc-b', 'shared-header', 4, 2);
         selections.__TEST_ONLY_setCurrentSelection(targetB);
-        selections.replaceSelectionInfoWithoutRefresh({
-            segmentId: 'shared-header',
-            segmentPage: 2,
-            isEditing: true,
-            style: NORMAL_TEXT_SELECTION_PLUGIN_STYLE,
-            textRanges: [{ segmentId: 'shared-header', segmentPage: 2, startOffset: 4, endOffset: 4, collapsed: true, isActive: true }],
-            rectRanges: [],
-        }, targetB);
         try {
             const undo = commands.syncExecuteCommand<IRichTextEditingMutationParams, IRichTextEditingMutationParams>(RichTextEditingMutation.id, {
                 unitId: 'doc-a',
@@ -374,29 +308,16 @@ describe('RichTextEditingMutation selection scheduling', () => {
     });
 
     it('rejects live collab locked-header cross-segment moves but faithfully reconstructs legacy fromChangeset history', () => {
-        const snapshot = createDocumentData('legacy-changeset', {
-            dataStream: 'Body\r\n',
-            paragraphs: [{ paragraphId: 'bp', startIndex: 4 }],
-            sectionBreaks: [{ sectionId: 'bs', startIndex: 5 }],
+        const snapshot = createHeaderDocSnapshot('legacy-changeset', 'Body', 'A\bB', 'header', {
+            customBlocks: [{ startIndex: 1, blockId: 'img' }],
+            customRanges: [{
+                startIndex: 0,
+                endIndex: 2,
+                rangeId: 'locked-header-sdt',
+                rangeType: CustomRangeType.SDT,
+                properties: { kind: 'text', placement: 'inline', lock: 'contentLocked' },
+            }],
         });
-        snapshot.headers = {
-            header: {
-                headerId: 'header',
-                body: {
-                    dataStream: 'A\bB\r\n',
-                    customBlocks: [{ startIndex: 1, blockId: 'img' }],
-                    customRanges: [{
-                        startIndex: 0,
-                        endIndex: 2,
-                        rangeId: 'locked-header-sdt',
-                        rangeType: CustomRangeType.SDT,
-                        properties: { kind: 'text', placement: 'inline', lock: 'contentLocked' },
-                    }],
-                    paragraphs: [{ paragraphId: 'hp', startIndex: 3 }],
-                    sectionBreaks: [{ sectionId: 'hs', startIndex: 4 }],
-                },
-            },
-        };
         const jsonX = JSONX.getInstance();
         const legacyCrossMove = JSONX.compose(
             jsonX.editOp(new TextX().retain(1).delete(1).serialize(), ['headers', 'header', 'body']),

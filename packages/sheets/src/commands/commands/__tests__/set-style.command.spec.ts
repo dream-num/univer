@@ -34,6 +34,8 @@ import {
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type { ISetStyleCommandParams } from '../set-style.command';
 import { SheetsSelectionsService } from '../../../services/selections/selection.service';
+import { INTERCEPTOR_POINT } from '../../../services/sheet-interceptor/interceptor-const';
+import { SheetInterceptorService } from '../../../services/sheet-interceptor/sheet-interceptor.service';
 import { InsertSheetMutation } from '../../mutations/insert-sheet.mutation';
 import { SetRangeValuesMutation } from '../../mutations/set-range-values.mutation';
 import { InsertSheetCommand } from '../insert-sheet.command';
@@ -88,6 +90,58 @@ describe("Test commands used for updating cells' styles", () => {
     });
 
     afterEach(() => univer.dispose());
+
+    it('turns off bold when every rich-text run is already bold without a cell-level style', () => {
+        const sheet = get(IUniverInstanceService).getUnit<Workbook>('test', UniverInstanceType.UNIVER_SHEET)!.getSheetBySheetId('sheet1')!;
+        const range = { startRow: 8, endRow: 8, startColumn: 0, endColumn: 0 };
+        const body = { dataStream: 'abc\r\n', textRuns: [{ st: 0, ed: 3, ts: { bl: 1 } }] };
+        expect(commandService.syncExecuteCommand(SetRangeValuesMutation.id, {
+            unitId: 'test',
+            subUnitId: 'sheet1',
+            cellValue: { 8: { 0: { p: { body } } } },
+        })).toBe(true);
+        get(SheetsSelectionsService).setSelections([{
+            range,
+            style: null,
+            primary: { ...range, actualRow: 8, actualColumn: 0, isMerged: false, isMergedMainCell: false },
+        }]);
+        expect(sheet.getRange(8, 0).getFontWeight()).toBe(FontWeight.BOLD);
+        expect(commandService.syncExecuteCommand(SetBoldCommand.id)).toBe(true);
+        expect(sheet.getRange(8, 0).getFontWeight()).toBe(FontWeight.NORMAL);
+        expect(commandService.syncExecuteCommand(UndoCommand.id)).toBe(true);
+        expect(sheet.getRange(8, 0).getFontWeight()).toBe(FontWeight.BOLD);
+    });
+
+    it('routes part of a style edit before writing and keeps the replacement in the same history item', () => {
+        const book = get(IUniverInstanceService).getUnit<Workbook>('test', UniverInstanceType.UNIVER_SHEET)!;
+        const sheet = book.getSheetBySheetId('sheet1')!;
+        const range = { startRow: 8, endRow: 8, startColumn: 0, endColumn: 1 };
+        const mutation = (v: number | null) => ({
+            id: SetRangeValuesMutation.id,
+            params: { unitId: 'test', subUnitId: 'sheet1', cellValue: { 8: { 2: { v } } } },
+        });
+        const read = () => [0, 1].map((col) => book.getStyles().get(sheet.getCellRaw(8, col)?.s)?.bl);
+        const before = read();
+        const hook = get(SheetInterceptorService).intercept(INTERCEPTOR_POINT.RANGE_STYLE, {
+            handler: (edit, _context, next) => {
+                if (!edit?.cellValue) return null;
+                const cellValue = { 8: { 0: edit.cellValue[8][0] } };
+                return next({ cellValue, redos: [mutation(12)], undos: [mutation(null)] });
+            },
+        });
+        const apply = () => commandService.syncExecuteCommand(SetStyleCommand.id, { range, style: { type: 'bl', value: 1 } });
+        expect(apply()).toBe(true);
+        expect(read()).toEqual([1, before[1]]);
+        expect(sheet.getCellRaw(8, 2)?.v).toBe(12);
+        expect(commandService.syncExecuteCommand(UndoCommand.id)).toBe(true);
+        expect(read()).toEqual(before);
+        expect(sheet.getCellRaw(8, 2)?.v ?? null).toBeNull();
+        expect(commandService.syncExecuteCommand(RedoCommand.id)).toBe(true);
+        expect(sheet.getCellRaw(8, 2)?.v).toBe(12);
+        hook.dispose();
+        expect(apply()).toBe(true);
+        expect(read()).toEqual([1, 1]);
+    });
 
     it.each<{
         name: string;

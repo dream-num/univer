@@ -38,6 +38,14 @@ export interface ISwitchDocSegmentOptions {
     clearTransformer?: boolean;
 }
 
+/**
+ * Public view of the currently committed active document segment on canvas
+ * (body, header, footer, or note) owned by `DocSelectionRenderService`.
+ *
+ * Exposes immutable state, derived segment-kind flags, and validated switch operations while
+ * intentionally omitting the internal `commitResolved` entry so external callers cannot bypass
+ * selection geometry preflight.
+ */
 export interface IDocSegment {
     readonly state: IDocSegmentState;
     readonly state$: Observable<IDocSegmentState>;
@@ -61,6 +69,22 @@ export interface IDocSegmentCompatAdapter {
     emitCompatContext(state: IDocSegmentState): void;
 }
 
+/**
+ * Owns the currently committed active canvas segment (`id`, `kind`, zero-based physical `page`,
+ * and `editArea`) for a document render unit.
+ *
+ * Responsibilities and invariants:
+ * - Acts as the single atomic writer that keeps `IDocSegmentState`, `DocumentViewModel.editArea`
+ *   (layout/canvas dimming projection), `scene` drawing transformer selection cleanup, and the
+ *   legacy `segmentContext$` channel in lockstep without intermediate torn frames.
+ * - Distinct from `DocSelectionManagerService` (logical text selection / input target) and
+ *   `DocSelectionRenderService`'s `pendingSelection` (deferred selection waiting for async layout):
+ *   operations with explicit text ranges should commit through `replaceDocRanges` after geometry
+ *   preflight rather than calling `switchTo*` directly; `switchTo*` is intended for pointer/drawing
+ *   interactions and explicit body exits.
+ * - Reads `context.unit.getSnapshot()` dynamically on each switch so reusable editors that swap
+ *   document models never observe stale snapshots.
+ */
 export class DocSegment extends Disposable implements IDocSegment {
     private _state: IDocSegmentState = DOC_BODY_SEGMENT_STATE;
     private readonly _state$ = new BehaviorSubject<IDocSegmentState>(DOC_BODY_SEGMENT_STATE);

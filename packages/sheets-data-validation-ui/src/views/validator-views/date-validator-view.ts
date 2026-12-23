@@ -16,13 +16,13 @@
 
 import { DataValidationType } from '@univerjs/core';
 import { DataValidatorDropdownType } from '@univerjs/data-validation';
-import { BASE_FORMULA_INPUT_NAME } from '@univerjs/sheets-data-validation';
 import { DateShowTimeOption } from '../components/DateShowTimeOption';
+import { DateFormulaInput } from '../components/formula-input/DateFormulaInput';
 import { BaseSheetDataValidatorView } from './sheet-validator-view';
 
 export class DateValidatorView extends BaseSheetDataValidatorView {
     override id = DataValidationType.DATE;
-    override formulaInput: string = BASE_FORMULA_INPUT_NAME;
+    override formulaInput = DateFormulaInput.componentKey;
     override optionsInput = DateShowTimeOption.componentKey;
     override dropdownType = DataValidatorDropdownType.DATE;
 }

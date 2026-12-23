@@ -891,7 +891,9 @@ export class EditingRenderController extends Disposable {
         });
 
         if (res) {
-            const isValid = await this._sheetInterceptorService.onValidateCell(workbook, worksheet, row, column);
+            const singleEdit = !wholeSelection && this._workbookSelections.getSelectionsOfWorksheet(sheetId).length <= 1;
+            const editId = singleEdit ? redoUndoId : undefined;
+            const isValid = await this._sheetInterceptorService.onValidateCell(workbook, worksheet, row, column, editId);
             if (isValid === false) {
                 this._undoRedoService.rollback(redoUndoId, unitId);
                 return false;

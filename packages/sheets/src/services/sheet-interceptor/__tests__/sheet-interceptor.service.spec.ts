@@ -331,6 +331,26 @@ describe('Test SheetInterceptorService', () => {
             await expect(interceptorService.onValidateCell(workbook, worksheet, 3, 4)).resolves.toBe(false);
         });
 
+        it('shares the final async rejection only with observers of single editor submissions', async () => {
+            const service = get(SheetInterceptorService);
+            const workbook = get(IUniverInstanceService).getCurrentUnitOfType<Workbook>(UniverInstanceType.UNIVER_SHEET)!;
+            const worksheet = workbook.getActiveSheet();
+            const results: Promise<boolean>[] = [];
+            const subscription = service.cellEditValidation$.subscribe(({ validation }) => results.push(validation));
+            service.writeCellInterceptor.intercept(VALIDATE_CELL, {
+                handler: async (value, _location, next) => {
+                    await value;
+                    return next(Promise.resolve(false))!;
+                },
+            });
+            await service.onValidateCell(workbook, worksheet, 3, 4);
+            const result = service.onValidateCell(workbook, worksheet, 3, 4, 'edit');
+            expect(results).toHaveLength(1);
+            expect(results[0]).toBe(result);
+            await expect(results[0]).resolves.toBe(false);
+            subscription.unsubscribe();
+        });
+
         it('should intercept BEFORE_CELL_EDIT and sum the values', () => {
             get(SheetInterceptorService).intercept(numberIntercept, {
                 priority: 0,

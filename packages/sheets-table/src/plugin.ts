@@ -14,7 +14,6 @@
  * limitations under the License.
  */
 
-import type { IUniverSheetsTableConfig } from './config/config';
 import {
     DependentOn,
     ICommandService,
@@ -28,10 +27,12 @@ import {
     UniverInstanceType,
 } from '@univerjs/core';
 import { UniverSheetsPlugin } from '@univerjs/sheets';
+import type { IUniverSheetsTableConfig } from './config/config';
 import pkg from '../package.json';
 import { AddSheetTableCommand } from './commands/commands/add-sheet-table.command';
 import { AddTableThemeCommand } from './commands/commands/add-table-theme.command';
 import { DeleteSheetTableCommand } from './commands/commands/delete-sheet-table.command';
+import { ExpandSheetTableCommand } from './commands/commands/expand-sheet-table.command';
 import { RemoveTableThemeCommand } from './commands/commands/remove-table-theme.command';
 import { SetSheetTableCommand } from './commands/commands/set-sheet-table.command';
 import { SetSheetTableFilterCommand } from './commands/commands/set-table-filter.command';
@@ -52,6 +53,7 @@ import { SetSheetTableMutation } from './commands/mutations/set-sheet-table.muta
 import { SetSheetTableFilterMutation } from './commands/mutations/set-table-filter.mutation';
 import { defaultPluginConfig, SHEETS_TABLE_PLUGIN_CONFIG_KEY } from './config/config';
 import { PLUGIN_NAME } from './const';
+import { SheetTableExpandController } from './controllers/sheet-table-expand.controller';
 import { SheetTableFormulaController } from './controllers/sheet-table-formula.controller';
 import { SheetTableMoveController } from './controllers/sheet-table-move.controller';
 import { SheetTableRangeController } from './controllers/sheet-table-range.controller';
@@ -97,12 +99,14 @@ export class UniverSheetsTablePlugin extends Plugin {
             [SheetTableRangeController],
             [SheetTableRefRangeController],
             [SheetTableMoveController],
+            [SheetTableExpandController],
             [SheetTableFormulaController],
         ]);
     }
 
     override onReady(): void {
         touchDependencies(this._injector, [
+            [SheetTableExpandController],
             [SheetTableFormulaController],
             [SheetTableRangeController],
             [SheetTableRefRangeController],
@@ -123,6 +127,7 @@ export class UniverSheetsTablePlugin extends Plugin {
             AddSheetTableCommand,
             AddSheetTableMutation,
             DeleteSheetTableCommand,
+            ExpandSheetTableCommand,
             DeleteSheetTableMutation,
             MoveSheetTableMutation,
             SetSheetTableFilterMutation,

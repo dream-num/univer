@@ -608,6 +608,14 @@ describe('EditingRenderController business methods', () => {
             range: { startRow: 2, startColumn: 3, endRow: 2, endColumn: 3 },
             value: { v: 'new value', f: null, si: null, p: null },
         }));
+        const editId = controller._undoRedoService.rollback.mock.calls[0][0];
+        expect(controller._sheetInterceptorService.onValidateCell).toHaveBeenCalledWith(
+            expect.any(Object),
+            expect.any(Object),
+            2,
+            3,
+            editId
+        );
         expect(controller._undoRedoService.rollback).toHaveBeenCalledWith(expect.any(String), 'unit-1');
     });
 
@@ -641,6 +649,13 @@ describe('EditingRenderController business methods', () => {
         expect(controller._commandService.syncExecuteCommand).toHaveBeenCalledWith(SetRangeValuesCommand.id, expect.objectContaining({
             range: { startRow: 1, startColumn: 1, endRow: 4, endColumn: 4 },
         }));
+        expect(controller._sheetInterceptorService.onValidateCell).toHaveBeenCalledWith(
+            expect.any(Object),
+            expect.any(Object),
+            2,
+            3,
+            undefined
+        );
         expect(controller._undoRedoService.rollback).not.toHaveBeenCalled();
     });
 

@@ -191,4 +191,146 @@ describe('resolveDocSegmentContext', () => {
         expect(spy).toHaveBeenCalledTimes(1);
         spy.mockRestore();
     });
+
+    it('takes the zero-scan fast path when preferredPage already mounts the requested header (F4)', () => {
+        const sectionCount = 128;
+        const dataStream = `${'\r\n'.repeat(sectionCount)}`;
+        let dataStreamReads = 0;
+        const body = {
+            paragraphs: Array.from({ length: sectionCount }, (_, i) => ({ startIndex: i * 2, paragraphId: `p-${i}` })),
+            sectionBreaks: Array.from({ length: sectionCount }, (_, i) => ({ startIndex: i * 2 + 1, sectionId: `sec-${i}` })),
+        } as NonNullable<IDocumentData['body']>;
+        Object.defineProperty(body, 'dataStream', {
+            get() {
+                dataStreamReads += 1;
+                return dataStream;
+            },
+            enumerable: true,
+            configurable: true,
+        });
+
+        let sectionIdReads = 0;
+        const pages = Array.from({ length: sectionCount }, (_, i) => {
+            const page: Record<string, unknown> = {
+                headerId: 'header-1',
+                pageNumber: i + 1,
+                pageNumberStart: 1,
+            };
+            Object.defineProperty(page, 'sectionId', {
+                get() {
+                    sectionIdReads += 1;
+                    return `sec-${i}`;
+                },
+                enumerable: true,
+                configurable: true,
+            });
+            return page;
+        });
+
+        const snapshot = createSnapshot({ body });
+        const skeleton = createSkeleton(pages);
+
+        const resolved = resolveDocSegmentContext(
+            snapshot,
+            skeleton,
+            { segmentId: '', segmentPage: -1 },
+            { segmentId: 'header-1', segmentPage: 64 }
+        );
+        expect(resolved).toEqual({
+            kind: DocSegmentKind.HEADER,
+            editArea: DocumentEditArea.HEADER,
+            segmentId: 'header-1',
+            segmentPage: 64,
+            didFallbackToBody: false,
+        });
+        expect(dataStreamReads).toBe(0);
+        expect(sectionIdReads).toBe(0);
+    });
+
+    it('resolves unmounted header pages in linear O(N + P) section lookups while preserving inheritance and first-match semantics (D1)', () => {
+        const measureFallback = (pageCount: number) => {
+            let sectionIdReads = 0;
+            const sectionBreaks = Array.from({ length: pageCount }, (_, i) => {
+                const section: Record<string, unknown> = {
+                    startIndex: i * 2 + 1,
+                    ...(i === pageCount - 1 ? { defaultHeaderId: 'header-2' } : {}),
+                };
+                Object.defineProperty(section, 'sectionId', {
+                    get() {
+                        sectionIdReads += 1;
+                        return `sec-${i}`;
+                    },
+                    enumerable: true,
+                    configurable: true,
+                });
+                return section;
+            });
+            const snapshot = createSnapshot({
+                body: {
+                    dataStream: '\r\n'.repeat(pageCount),
+                    paragraphs: Array.from({ length: pageCount }, (_, i) => ({ startIndex: i * 2, paragraphId: `p-${i}` })),
+                    sectionBreaks: sectionBreaks as never,
+                },
+            });
+            const pages = Array.from({ length: pageCount }, (_, i) => {
+                const page: Record<string, unknown> = {
+                    headerId: '',
+                    pageNumber: i + 1,
+                    pageNumberStart: 1,
+                };
+                Object.defineProperty(page, 'sectionId', {
+                    get() {
+                        sectionIdReads += 1;
+                        return `sec-${i}`;
+                    },
+                    enumerable: true,
+                    configurable: true,
+                });
+                return page;
+            });
+            const skeleton = createSkeleton(pages);
+            const resolved = resolveDocSegmentContext(
+                snapshot,
+                skeleton,
+                { segmentId: '', segmentPage: -1 },
+                { segmentId: 'header-2', segmentPage: 0 }
+            );
+            return { resolved, sectionIdReads };
+        };
+
+        const run64 = measureFallback(64);
+        const run128 = measureFallback(128);
+        expect(run64.resolved).toMatchObject({ segmentId: 'header-2', segmentPage: 63, didFallbackToBody: false });
+        expect(run128.resolved).toMatchObject({ segmentId: 'header-2', segmentPage: 127, didFallbackToBody: false });
+        // Linear growth (~2x when page/section count doubles) instead of quadratic O(P * S).
+        expect(run128.sectionIdReads).toBeLessThanOrEqual(run64.sectionIdReads * 2.2);
+        expect(run128.sectionIdReads).toBeLessThan(512);
+
+        // Duplicate sectionId keeps findIndex first-match semantics and section inheritance from section 0.
+        const dupSnapshot = createSnapshot({
+            body: {
+                dataStream: '\r\n\r\n',
+                paragraphs: [{ startIndex: 0, paragraphId: 'p0' }, { startIndex: 2, paragraphId: 'p1' }],
+                sectionBreaks: [
+                    { startIndex: 1, sectionId: 'dup-sec', defaultHeaderId: 'header-1' },
+                    { startIndex: 3, sectionId: 'dup-sec', defaultHeaderId: 'header-2' },
+                ],
+            },
+        });
+        const dupSkeleton = createSkeleton([
+            { headerId: '', sectionId: 'dup-sec', pageNumber: 1, pageNumberStart: 1 },
+        ]);
+        expect(resolveDocSegmentContext(
+            dupSnapshot,
+            dupSkeleton,
+            { segmentId: '', segmentPage: -1 },
+            { segmentId: 'header-1', segmentPage: 0 }
+        )).toMatchObject({ segmentId: 'header-1', segmentPage: 0, didFallbackToBody: false });
+        expect(resolveDocSegmentContext(
+            dupSnapshot,
+            dupSkeleton,
+            { segmentId: '', segmentPage: -1 },
+            { segmentId: 'header-2', segmentPage: 0 }
+        )).toMatchObject({ segmentId: '', segmentPage: -1, didFallbackToBody: true });
+    });
 });

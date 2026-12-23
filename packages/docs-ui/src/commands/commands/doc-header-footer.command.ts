@@ -17,10 +17,13 @@
 import type {
     DocumentDataModel,
     ICommand,
+    IDocumentData,
+    Nullable,
     SectionHeaderFooterKind,
     SectionHeaderFooterVariant,
 } from '@univerjs/core';
 import type { ICreateHeaderFooterCommandParams, IHeaderFooterProps } from '@univerjs/docs';
+import type { DocumentViewModel } from '@univerjs/engine-render';
 import {
     BooleanNumber,
     CommandType,
@@ -227,6 +230,35 @@ export const OpenHeaderFooterPanelCommand: ICommand<IOpenHeaderFooterPanelParams
     },
 };
 
+export function isHeaderFooterEditingOrPending(
+    snapshot: Nullable<IDocumentData>,
+    viewModel: Nullable<Pick<DocumentViewModel, 'getEditArea'>>,
+    selectionRenderService: Nullable<Pick<DocSelectionRenderService, 'currentSegment' | 'getPendingSegmentId'>>
+): boolean {
+    const area = viewModel?.getEditArea();
+    if (area === DocumentEditArea.HEADER || area === DocumentEditArea.FOOTER) {
+        return true;
+    }
+    if (selectionRenderService?.currentSegment?.isHeaderFooter) {
+        return true;
+    }
+    const pendingSegmentId = selectionRenderService?.getPendingSegmentId?.();
+    if (!pendingSegmentId || snapshot == null) {
+        return false;
+    }
+    return snapshot.headers?.[pendingSegmentId]?.body != null ||
+        snapshot.footers?.[pendingSegmentId]?.body != null;
+}
+
+function isBackgroundDocumentUnit(instanceService: IUniverInstanceService, unitId: string): boolean {
+    const currentDocUnit = instanceService.getCurrentUnitOfType<DocumentDataModel>(UniverInstanceType.UNIVER_DOC);
+    if (currentDocUnit != null && currentDocUnit.getUnitId() !== unitId) {
+        return true;
+    }
+    const focusedUnit = instanceService.getFocusedUnit();
+    return focusedUnit?.type === UniverInstanceType.UNIVER_DOC && focusedUnit.getUnitId() !== unitId;
+}
+
 interface ICloseHeaderFooterParams {
     unitId?: string;
 }
@@ -261,7 +293,9 @@ export const CloseHeaderFooterCommand: ICommand<ICloseHeaderFooterParams> = {
             return false;
         }
 
-        if (viewModel.getEditArea() === DocumentEditArea.BODY) {
+        const docDataModel = instanceService.getUnit<DocumentDataModel>(unitId, UniverInstanceType.UNIVER_DOC);
+        const docSelectionRenderService = renderObject.with(DocSelectionRenderService);
+        if (!isHeaderFooterEditingOrPending(docDataModel?.getSnapshot(), viewModel, docSelectionRenderService)) {
             return false;
         }
 
@@ -270,11 +304,22 @@ export const CloseHeaderFooterCommand: ICommand<ICloseHeaderFooterParams> = {
             return false;
         }
 
-        const docSelectionRenderService = renderObject.with(DocSelectionRenderService);
         const selectionTarget = { unitId, subUnitId: unitId };
 
-        docSelectionManagerService.replaceDocRanges([], selectionTarget); // Clear text selection on target unit only.
         docSelectionRenderService.currentSegment.switchToBody();
+        docSelectionManagerService.replaceDocRanges([], selectionTarget); // Clear text selection on target unit only.
+        const currentSelection = docSelectionManagerService.getSelectionInfo(selectionTarget);
+        if (currentSelection != null && currentSelection.segmentId !== '') {
+            // Headless fallback when no selection render controller subscribes to refreshSelection$.
+            docSelectionManagerService.replaceSelectionInfoWithoutRefresh({
+                ...currentSelection,
+                textRanges: [],
+                rectRanges: [],
+                segmentId: '',
+                segmentPage: -1,
+                isEditing: false,
+            }, selectionTarget);
+        }
         // Switching edit areas does not change document content. Reuse the
         // published body pages instead of synchronously paginating a large
         // document again. An uninitialized skeleton still needs its first
@@ -315,7 +360,9 @@ export const CloseHeaderFooterCommand: ICommand<ICloseHeaderFooterParams> = {
             ], selectionTarget);
         });
 
-        await commandService.executeCommand(SidebarDocHeaderFooterPanelOperation.id, { value: 'close' });
+        if (!isBackgroundDocumentUnit(instanceService, unitId)) {
+            await commandService.executeCommand(SidebarDocHeaderFooterPanelOperation.id, { value: 'close' });
+        }
 
         return true;
     },

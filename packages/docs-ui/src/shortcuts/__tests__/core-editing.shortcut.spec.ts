@@ -14,15 +14,40 @@
  * limitations under the License.
  */
 
-import { FOCUSING_DOC, FOCUSING_UNIVER_EDITOR, IContextService, LocaleService, LocaleType } from '@univerjs/core';
-import { DocSkeletonManagerService } from '@univerjs/docs';
-import { DocumentEditArea } from '@univerjs/engine-render';
+import type { DocumentDataModel, IDocumentData } from '@univerjs/core';
+import type { RenderUnit } from '@univerjs/engine-render';
+import {
+    DocumentFlavor,
+    FOCUSING_DOC,
+    FOCUSING_UNIVER_EDITOR,
+    IContextService,
+    IUniverInstanceService,
+    LocaleService,
+    LocaleType,
+    Univer,
+    UniverInstanceType,
+} from '@univerjs/core';
+import {
+    DocLayoutExecutorService,
+    DocSelectionManagerService,
+    DocSkeletonManagerService,
+} from '@univerjs/docs';
+import {
+    CanvasColorService,
+    DocumentEditArea,
+    Documents,
+    ICanvasColorService,
+    IRenderManagerService,
+    RenderManagerService,
+} from '@univerjs/engine-render';
 import {
     ComponentManager,
     ContextMenuHostService,
+    DesktopLayoutService,
     DesktopSidebarService,
     IconManager,
     IContextMenuHostService,
+    ILayoutService,
     IPlatformService,
     IShortcutService,
     ISidebarService,
@@ -38,10 +63,10 @@ import {
 import enUS from '@univerjs/ui/locale/en-US';
 import { act, createElement } from 'react';
 import { createRoot } from 'react-dom/client';
-import { describe, expect, it } from 'vitest';
-import { createCommandTestBed } from '../../commands/commands/__tests__/create-command-test-bed';
+import { describe, expect, it, vi } from 'vitest';
 import { BreakLineCommand } from '../../commands/commands/break-line.command';
 import { CloseHeaderFooterCommand } from '../../commands/commands/doc-header-footer.command';
+import { DocSelectionRenderService } from '../../services/selection/doc-selection-render.service';
 import { createCloseHeaderFooterShortcut, SoftBreakLineShortcut } from '../core-editing.shortcut';
 
 describe('docs core editing shortcuts', () => {
@@ -52,18 +77,58 @@ describe('docs core editing shortcuts', () => {
         });
     });
 
-    it('lets Escape dismiss a contextual sidebar from the body while reserving it for header and footer editing', () => {
-        const { univer, injector } = createCommandTestBed(undefined, [
-            [ComponentManager],
-            [IconManager],
-            [IPlatformService, { useClass: PlatformService }],
-            [IUIRuntimeScopeService, { useClass: UIRuntimeScopeService }],
-            [IShortcutService, { useClass: ShortcutService }],
-            [IContextMenuHostService, { useClass: ContextMenuHostService }],
-            [ISidebarService, { useClass: DesktopSidebarService }],
-        ]);
+    it('lets Escape dismiss a contextual sidebar from the body while reserving it for active or pending header/footer editing', () => {
+        const univer = new Univer();
+        const injector = univer.__getInjector();
+        injector.add([IRenderManagerService, { useClass: RenderManagerService }]);
+        injector.add([ICanvasColorService, { useClass: CanvasColorService }]);
+        injector.add([ILayoutService, { useClass: DesktopLayoutService }]);
+        injector.add([DocLayoutExecutorService]);
+        injector.add([DocSelectionManagerService]);
+        injector.add([ComponentManager]);
+        injector.add([IconManager]);
+        injector.add([IPlatformService, { useClass: PlatformService }]);
+        injector.add([IUIRuntimeScopeService, { useClass: UIRuntimeScopeService }]);
+        injector.add([IShortcutService, { useClass: ShortcutService }]);
+        injector.add([IContextMenuHostService, { useClass: ContextMenuHostService }]);
+        injector.add([ISidebarService, { useClass: DesktopSidebarService }]);
+
+        const model = univer.createUnit<IDocumentData, DocumentDataModel>(UniverInstanceType.UNIVER_DOC, {
+            id: 'shortcut-doc',
+            body: { dataStream: 'Body\r\n', paragraphs: [{ paragraphId: 'bp', startIndex: 4 }] },
+            headers: {
+                'header-1': { headerId: 'header-1', body: { dataStream: 'H\r\n', paragraphs: [{ paragraphId: 'hp', startIndex: 1 }] } },
+            },
+            footers: {
+                'footer-1': { footerId: 'footer-1', body: { dataStream: 'F\r\n', paragraphs: [{ paragraphId: 'fp', startIndex: 1 }] } },
+            },
+            notes: {
+                'note-1': { noteId: 'note-1', type: 'footnote', body: { dataStream: 'N\r\n', paragraphs: [{ paragraphId: 'np', startIndex: 1 }] } },
+            },
+            documentStyle: {
+                documentFlavor: DocumentFlavor.TRADITIONAL,
+                defaultHeaderId: 'header-1',
+                defaultFooterId: 'footer-1',
+                pageSize: { width: 300, height: 400 },
+                marginTop: 40,
+            },
+        });
+        injector.get(IUniverInstanceService).focusUnit(model.getUnitId());
+        const render = injector.get(IRenderManagerService).createRender(model.getUnitId()) as RenderUnit;
+        render.deactivate();
+        render.addRenderDependencies([[DocSkeletonManagerService]]);
+        const skeletonManager = render.with(DocSkeletonManagerService);
+        const skeleton = skeletonManager.getSkeleton();
+        const documents = new Documents(model.getUnitId(), skeleton);
+        render.mainComponent = documents;
+        render.scene.addObject(documents);
+        render.addRenderDependencies([[DocSelectionRenderService]]);
+        skeleton.calculate();
+        const selectionRenderService = render.with(DocSelectionRenderService);
+
         const container = document.createElement('div');
         document.body.appendChild(container);
+        const containerDisposable = injector.get(ILayoutService).registerContainerElement(container);
         const root = createRoot(container);
         try {
             const locale = injector.get(LocaleService);
@@ -76,16 +141,22 @@ describe('docs core editing shortcuts', () => {
             const shortcuts = injector.get(IShortcutService);
             shortcuts.registerShortcut(createCloseHeaderFooterShortcut(injector));
             const sidebar = injector.get(ISidebarService);
-            const viewModel = injector.get(DocSkeletonManagerService).getViewModel();
-            const escape = (isComposing = false) => injector.createInstance(KeyboardEvent, 'keydown', {
-                key: 'Escape',
-                keyCode: KeyCode.ESC,
-                bubbles: true,
-                cancelable: true,
-                isComposing,
-            });
+            const viewModel = skeletonManager.getViewModel();
+            const escape = (isComposing = false, target?: EventTarget) => {
+                const event = injector.createInstance(KeyboardEvent, 'keydown', {
+                    key: 'Escape',
+                    keyCode: KeyCode.ESC,
+                    bubbles: true,
+                    cancelable: true,
+                    isComposing,
+                });
+                if (target) {
+                    Object.defineProperty(event, 'target', { value: target });
+                }
+                return event;
+            };
 
-            const editorElement = createElement('div', { contentEditable: true });
+            const editorElement = createElement('div', { contentEditable: true, 'data-u-comp': 'editor' });
             act(() => {
                 root.render(createElement(RediContext.Provider, { value: { injector } }, editorElement, createElement(Sidebar)));
             });
@@ -108,10 +179,29 @@ describe('docs core editing shortcuts', () => {
 
             for (const area of [DocumentEditArea.HEADER, DocumentEditArea.FOOTER]) {
                 viewModel.setEditArea(area);
-                expect(shortcuts.dispatch(escape())?.id).toBe(CloseHeaderFooterCommand.id);
-                expect(shortcuts.dispatch(escape(true))).toBeUndefined();
+                expect(shortcuts.dispatch(escape(false, editor))?.id).toBe(CloseHeaderFooterCommand.id);
+                expect(shortcuts.dispatch(escape(true, editor))).toBeUndefined();
             }
+
+            // Pending header/footer during async layout reserves Escape for CloseHeaderFooterCommand even while viewModel is still BODY.
+            viewModel.setEditArea(DocumentEditArea.BODY);
+            const posSpy = vi.spyOn(skeleton, 'findNodePositionByCharIndex').mockReturnValue(null);
+            for (const pendingId of ['header-1', 'footer-1']) {
+                expect(selectionRenderService.replaceDocRanges([{ startOffset: 0, endOffset: 0, collapsed: true, segmentId: pendingId }])).toBe(false);
+                expect(selectionRenderService.getPendingSegmentId()).toBe(pendingId);
+                expect(shortcuts.dispatch(escape(false, editor))?.id).toBe(CloseHeaderFooterCommand.id);
+                expect(shortcuts.dispatch(escape(true, editor))).toBeUndefined();
+            }
+
+            // Pending body or footnote selection leaves Escape available to the sidebar.
+            for (const nonHeaderFooterId of ['', 'note-1']) {
+                expect(selectionRenderService.replaceDocRanges([{ startOffset: 0, endOffset: 0, collapsed: true, segmentId: nonHeaderFooterId }])).toBe(false);
+                expect(selectionRenderService.getPendingSegmentId()).toBe(nonHeaderFooterId);
+                expect(shortcuts.dispatch(escape(false, editor))).toBeUndefined();
+            }
+            posSpy.mockRestore();
         } finally {
+            containerDisposable.dispose();
             act(() => root.unmount());
             container.remove();
             univer.dispose();

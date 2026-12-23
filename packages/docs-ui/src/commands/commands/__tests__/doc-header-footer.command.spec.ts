@@ -32,6 +32,7 @@ import {
     DocSkeletonManagerService,
     DocStateChangeManagerService,
     DocStateEmitService,
+    InsertTextCommand,
     RichTextEditingMutation,
     SetTextSelectionsOperation,
 } from '@univerjs/docs';
@@ -133,6 +134,17 @@ function createTestBed(existingHeader = true, flavor = DocumentFlavor.TRADITIONA
                 paragraphs: [{ paragraphId: 'header-p', startIndex: 5 }],
             } } }
             : {},
+        notes: {
+            'note-1': {
+                noteId: 'note-1',
+                type: 'footnote',
+                body: {
+                    dataStream: 'Note\r\n',
+                    textRuns: [],
+                    paragraphs: [{ paragraphId: 'note-p', startIndex: 4 }],
+                },
+            },
+        },
         documentStyle: {
             documentFlavor: flavor,
             defaultHeaderId: existingHeader ? 'header' : undefined,
@@ -148,7 +160,7 @@ function createTestBed(existingHeader = true, flavor = DocumentFlavor.TRADITIONA
         (ranges) => { state.ranges = ranges; }
     );
     const commands = injector.get(ICommandService);
-    for (const command of [OpenHeaderFooterPanelCommand, CoreHeaderFooterCommand, CreateHeaderFooterCommand, RichTextEditingMutation, SetTextSelectionsOperation, CloseHeaderFooterCommand, DocHeaderFooterRibbonOperation]) {
+    for (const command of [OpenHeaderFooterPanelCommand, CoreHeaderFooterCommand, CreateHeaderFooterCommand, InsertTextCommand, RichTextEditingMutation, SetTextSelectionsOperation, CloseHeaderFooterCommand, DocHeaderFooterRibbonOperation]) {
         commands.registerCommand(command);
     }
     const commandSub = commands.onCommandExecuted((command) => {
@@ -272,13 +284,14 @@ describe('header/footer editing commands', () => {
         const { selectionRenderService: selectionB } = attachDocRender(injector, docB.getUnitId());
         const selectionManager = injector.get(DocSelectionManagerService);
 
-        // Enter header on Doc A, then switch focus to Doc B and enter header-b at offset 3.
+        // Enter header on Doc A, then switch focus to Doc B and open Doc B's header ribbon at offset 3.
         univer.setCurrentUnitForType(docA.getUnitId());
         univer.focusUnit(docA.getUnitId());
         expect(await commands.executeCommand(OpenHeaderFooterPanelCommand.id)).toBe(true);
         expect(selectionA.currentSegment.id).toBe('header');
         univer.setCurrentUnitForType(docB.getUnitId());
         univer.focusUnit(docB.getUnitId());
+        expect(await commands.executeCommand(OpenHeaderFooterPanelCommand.id)).toBe(true);
         selectionManager.replaceDocRanges([{
             startOffset: 3,
             endOffset: 3,
@@ -288,7 +301,7 @@ describe('header/footer editing commands', () => {
         }], { unitId: docB.getUnitId(), subUnitId: docB.getUnitId() });
         expect(selectionB.currentSegment.id).toBe('header-b');
 
-        // Closing background Doc A must leave Doc B's selection and segment completely untouched.
+        // Closing background Doc A must leave Doc B's selection, segment, and global ribbon completely untouched.
         expect(await commands.executeCommand(CloseHeaderFooterCommand.id, { unitId: docA.getUnitId() })).toBe(true);
         await Promise.resolve();
         expect(selectionA.currentSegment.isBody).toBe(true);
@@ -296,6 +309,8 @@ describe('header/footer editing commands', () => {
         expect(selectionB.currentSegment.id).toBe('header-b');
         expect(selectionManager.getSelectionInfo({ unitId: docB.getUnitId(), subUnitId: docB.getUnitId() })?.textRanges[0])
             .toMatchObject({ startOffset: 3, endOffset: 3, segmentId: 'header-b' });
+        expect((await firstValueFrom(injector.get(IRibbonService).ribbon$)).map((tab) => tab.key))
+            .toContain(DOC_HEADER_FOOTER_RIBBON_TAB);
 
         // Stale microtask guard: placing an explicit body selection before the microtask flushes must not be overwritten to offset 0.
         univer.setCurrentUnitForType(docA.getUnitId());
@@ -313,5 +328,101 @@ describe('header/footer editing commands', () => {
         await Promise.resolve();
         expect(selectionManager.getSelectionInfo({ unitId: docA.getUnitId(), subUnitId: docA.getUnitId() })?.textRanges[0])
             .toMatchObject({ startOffset: 2, endOffset: 2, segmentId: '' });
+    });
+
+    it('closes a newly created header still pending async layout so subsequent text writes to body, without cancelling body or note pending selections (F1)', async () => {
+        const { model, commands, skeletonManager, selectionRenderService, injector } = createTestBed(false);
+        const selectionManager = injector.get(DocSelectionManagerService);
+        const unitId = model.getUnitId();
+        const target = { unitId, subUnitId: unitId };
+        const skeleton = skeletonManager.getSkeleton();
+
+        const pauseAsyncLayout = () => {
+            const calculateSpy = vi.spyOn(skeleton, 'calculate').mockImplementation(() => undefined);
+            const progressSpy = vi.spyOn(skeleton, 'getLayoutProgress').mockReturnValue({
+                reason: 'edit',
+                mode: 'paginated',
+                pageCount: 1,
+                publishedPageCount: 1,
+                estimatedPageCount: 1,
+                processedBlockCount: 0,
+                totalBlockCount: 1,
+                anchorReady: false,
+                complete: false,
+                cancelled: false,
+            } as never);
+            return () => {
+                calculateSpy.mockRestore();
+                progressSpy.mockRestore();
+            };
+        };
+
+        // 1. Create header while async layout is paused -> canvas stays BODY, logical selection is pending on new header.
+        const resumeLayout = pauseAsyncLayout();
+        expect(await commands.executeCommand(OpenHeaderFooterPanelCommand.id, { editArea: DocumentEditArea.HEADER })).toBe(true);
+        const headerId = model.getSnapshot().documentStyle.defaultHeaderId!;
+        expect(headerId).toBeTruthy();
+        expect(skeletonManager.getViewModel().getEditArea()).toBe(DocumentEditArea.BODY);
+        expect(selectionRenderService.hasPendingSelection).toBe(true);
+        expect(selectionRenderService.getPendingSegmentId()).toBe(headerId);
+
+        // Close before layout completes -> cancels pending header switch and restores body caret.
+        expect(await commands.executeCommand(CloseHeaderFooterCommand.id)).toBe(true);
+        await Promise.resolve();
+        expect(selectionRenderService.hasPendingSelection).toBe(false);
+        expect(selectionRenderService.getPendingSegmentId()).toBeNull();
+        expect(selectionRenderService.currentSegment.isBody).toBe(true);
+
+        const bodyRange = selectionManager.getActiveTextRange();
+        expect(bodyRange).toMatchObject({ segmentId: '', startOffset: 0, endOffset: 0 });
+        expect(await commands.executeCommand(InsertTextCommand.id, {
+            unitId,
+            body: { dataStream: 'X' },
+            range: bodyRange!,
+            segmentId: bodyRange!.segmentId,
+        })).toBe(true);
+        expect(model.getSnapshot().body?.dataStream).toBe('XBody\r\n');
+        expect(model.getSnapshot().headers?.[headerId]?.body?.dataStream).toBe('\r\n');
+
+        // Resuming layout after close must stay on body and never snap back to the cancelled header.
+        resumeLayout();
+        skeleton.calculate();
+        selectionManager.refreshSelection(target);
+        expect(selectionRenderService.currentSegment.isBody).toBe(true);
+        expect(skeletonManager.getViewModel().getEditArea()).toBe(DocumentEditArea.BODY);
+
+        // 2. Contrast check: pending footer NOT closed still routes subsequent input to the footer once active.
+        const resumeFooterLayout = pauseAsyncLayout();
+        expect(await commands.executeCommand(OpenHeaderFooterPanelCommand.id, { editArea: DocumentEditArea.FOOTER })).toBe(true);
+        const footerId = model.getSnapshot().documentStyle.defaultFooterId!;
+        const pendingFooterRange = selectionManager.getActiveTextRange();
+        expect(pendingFooterRange).toMatchObject({ segmentId: footerId, startOffset: 0, endOffset: 0 });
+        expect(await commands.executeCommand(InsertTextCommand.id, {
+            unitId,
+            body: { dataStream: 'F' },
+            range: pendingFooterRange!,
+            segmentId: pendingFooterRange!.segmentId,
+        })).toBe(true);
+        expect(model.getSnapshot().footers?.[footerId]?.body?.dataStream).toBe('F\r\n');
+        resumeFooterLayout();
+        skeleton.calculate();
+        expect(await commands.executeCommand(CloseHeaderFooterCommand.id)).toBe(true);
+        await Promise.resolve();
+
+        // 3. Pending selection targeting body ('') or footnote ('note-1') must NOT trigger CloseHeaderFooterCommand.
+        const posSpy = vi.spyOn(skeleton, 'findNodePositionByCharIndex').mockReturnValue(null);
+        for (const nonHeaderFooterSegmentId of ['', 'note-1']) {
+            selectionManager.replaceDocRanges([{
+                startOffset: 0,
+                endOffset: 0,
+                collapsed: true,
+                segmentId: nonHeaderFooterSegmentId,
+            }], target);
+            expect(selectionRenderService.hasPendingSelection).toBe(true);
+            expect(selectionRenderService.getPendingSegmentId()).toBe(nonHeaderFooterSegmentId);
+            expect(await commands.executeCommand(CloseHeaderFooterCommand.id)).toBe(false);
+            expect(selectionRenderService.hasPendingSelection).toBe(true);
+        }
+        posSpy.mockRestore();
     });
 });

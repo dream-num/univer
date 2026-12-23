@@ -20,6 +20,7 @@ import type {
     ISectionBreak,
     Nullable,
     SectionHeaderFooterKind,
+    SectionHeaderFooterReferenceKey,
     SectionHeaderFooterVariant,
 } from '@univerjs/core';
 import type { IDocumentSkeletonPage } from '@univerjs/engine-render';
@@ -41,6 +42,55 @@ export interface IDocHeaderFooterTarget {
     variant: Nullable<SectionHeaderFooterVariant>;
     headerFooterId: Nullable<string>;
     sectionId?: string;
+}
+
+const HEADER_FOOTER_REFERENCE_KEYS: readonly SectionHeaderFooterReferenceKey[] = [
+    'defaultHeaderId',
+    'defaultFooterId',
+    'firstPageHeaderId',
+    'firstPageFooterId',
+    'evenPageHeaderId',
+    'evenPageFooterId',
+];
+
+/**
+ * Builds an O(S) lookup map from sectionId to effective header/footer config, matching
+ * `resolveSectionHeaderFooterReferences` inheritance and `sections.findIndex` first-match semantics.
+ */
+export function buildSectionHeaderFooterConfigMap(
+    snapshot: IDocumentData,
+    sections: readonly ISectionBreak[]
+): Map<string, IDocumentStyle & Partial<ISectionBreak>> {
+    const map = new Map<string, IDocumentStyle & Partial<ISectionBreak>>();
+    const documentStyle = snapshot.documentStyle ?? {};
+    const runningRefs: Partial<Record<SectionHeaderFooterReferenceKey, string>> = {};
+
+    for (const key of HEADER_FOOTER_REFERENCE_KEYS) {
+        const value = documentStyle[key];
+        if (typeof value === 'string' && value) {
+            runningRefs[key] = value;
+        }
+    }
+
+    for (const section of sections) {
+        for (const key of HEADER_FOOTER_REFERENCE_KEYS) {
+            const explicit = section[key];
+            if (typeof explicit === 'string' && explicit) {
+                runningRefs[key] = explicit;
+            }
+        }
+
+        const sectionId = section.sectionId;
+        if (sectionId != null && !map.has(sectionId)) {
+            map.set(sectionId, {
+                ...documentStyle,
+                ...section,
+                ...runningRefs,
+            });
+        }
+    }
+
+    return map;
 }
 
 export function getDocPageSectionContext(

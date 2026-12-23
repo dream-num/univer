@@ -2114,12 +2114,26 @@ describe('misc document commands', () => {
         commandService = get(ICommandService);
         commandService.registerCommand(CloseHeaderFooterCommand);
 
+        const render = get(IRenderManagerService).getRenderUnitById('test-doc')!;
+        const mutableRender = render as unknown as { with: (dependency: unknown) => unknown };
         const skeletonManager = get(DocSkeletonManagerService) as unknown as {
             getViewModel: () => { getEditArea: () => DocumentEditArea };
+        };
+        const currentSegment = new DocSegment(
+            render as unknown as { unit: DocumentDataModel; scene: never },
+            skeletonManager as never
+        );
+        const originalWith = mutableRender.with.bind(mutableRender);
+        mutableRender.with = (dependency: unknown) => {
+            if (dependency === DocSelectionRenderService) {
+                return { currentSegment, getPendingSegmentId: () => null };
+            }
+            return originalWith(dependency);
         };
 
         expect(skeletonManager.getViewModel().getEditArea()).toBe(DocumentEditArea.BODY);
         expect(await commandService.executeCommand(CloseHeaderFooterCommand.id)).toBe(false);
+        currentSegment.dispose();
     });
 
     it('opens and closes the legacy header footer sidebar through its operation', async () => {

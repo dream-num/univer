@@ -188,6 +188,10 @@ export class DocSelectionRenderService extends RxDisposable implements IRenderMo
         return this._getPendingSelection() != null;
     }
 
+    getPendingSegmentId(): Nullable<string> {
+        return this._getPendingSelection()?.segmentId ?? null;
+    }
+
     get isOnPointerEvent() {
         return this._onPointerEvent;
     }
@@ -265,6 +269,9 @@ export class DocSelectionRenderService extends RxDisposable implements IRenderMo
                     segmentPage: state.page,
                 });
             },
+            invalidatePendingSelection: () => {
+                this._pendingSelection = null;
+            },
         });
         this.disposeWithMe(this._currentSegment);
         this._initDOM();
@@ -330,6 +337,7 @@ export class DocSelectionRenderService extends RxDisposable implements IRenderMo
         this._selectionStyle = style;
     }
 
+    // eslint-disable-next-line complexity -- cohesive range preflight, segment commit, and pending selection registration
     replaceDocRanges(ranges: ISuccinctDocRangeParam[], isEditing = true, options?: { [key: string]: boolean }): boolean {
         // A drag owns its in-progress ranges until pointerup publishes them.
         if (this._onPointerEvent) {
@@ -398,8 +406,15 @@ export class DocSelectionRenderService extends RxDisposable implements IRenderMo
         }
 
         this._pendingSelection = null;
-        this._currentSegment.commitResolved(resolved);
-        return this._renderDocRanges(effectiveRanges, isEditing, options, true, activeIndex, false);
+        this._currentSegment.commitResolved(resolved, {
+            clearTransformer: options?.clearTransformer,
+        });
+        let renderOptions = options;
+        if (options?.clearTransformer !== undefined) {
+            renderOptions = { ...options };
+            delete renderOptions.clearTransformer;
+        }
+        return this._renderDocRanges(effectiveRanges, isEditing, renderOptions, true, activeIndex, false);
     }
 
     private _registerPendingSelection(

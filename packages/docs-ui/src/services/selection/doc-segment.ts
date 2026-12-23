@@ -67,6 +67,7 @@ export interface IDocSegmentCompatAdapter {
     getCompatContext(): IDocSegmentContext;
     syncCompatFields(state: IDocSegmentState): boolean;
     emitCompatContext(state: IDocSegmentState): void;
+    invalidatePendingSelection?(): void;
 }
 
 /**
@@ -90,6 +91,7 @@ export class DocSegment extends Disposable implements IDocSegment {
     private readonly _state$ = new BehaviorSubject<IDocSegmentState>(DOC_BODY_SEGMENT_STATE);
     readonly state$ = this._state$.asObservable();
     private _isDisposed = false;
+    private _commitVersion = 0;
 
     constructor(
         private readonly _context: Pick<IRenderContext<DocumentDataModel>, 'unit' | 'scene'>,
@@ -140,6 +142,9 @@ export class DocSegment extends Disposable implements IDocSegment {
     }
 
     switchToBody(options?: ISwitchDocSegmentOptions): IDocSegmentState {
+        if (!this._isDisposed) {
+            this._compatAdapter?.invalidatePendingSelection?.();
+        }
         return this._commit(DOC_BODY_SEGMENT_STATE, options);
     }
 
@@ -151,6 +156,9 @@ export class DocSegment extends Disposable implements IDocSegment {
         const snapshot = this._context.unit?.getSnapshot();
         if (snapshot == null) {
             return this._state;
+        }
+        if (!this._isDisposed) {
+            this._compatAdapter?.invalidatePendingSelection?.();
         }
         const skeleton = typeof this._skeletonProvider.getSkeleton === 'function'
             ? this._skeletonProvider.getSkeleton()
@@ -233,24 +241,35 @@ export class DocSegment extends Disposable implements IDocSegment {
         const segmentChanged = prev.id !== nextState.id || (compat != null && compat.segmentId !== nextState.id);
         const editAreaChanged = prev.editArea !== nextState.editArea || viewModelEditAreaChanged;
 
+        const version = ++this._commitVersion;
+
         // Update state and compat coordinates before side effects so every subscriber sees a consistent frame.
         this._state = nextState;
         const compatChanged = this._compatAdapter?.syncCompatFields(nextState) ?? false;
 
         if ((segmentChanged || editAreaChanged) && options?.clearTransformer !== false) {
             this._context.scene?.getTransformer?.()?.clearSelectedObjects?.();
+            if (this._isDisposed || this._commitVersion !== version) {
+                return this._state;
+            }
         }
         if (viewModelEditAreaChanged) {
             viewModel.setEditArea(nextState.editArea);
+            if (this._isDisposed || this._commitVersion !== version) {
+                return this._state;
+            }
         }
         if (compatChanged) {
             this._compatAdapter?.emitCompatContext(nextState);
+            if (this._isDisposed || this._commitVersion !== version) {
+                return this._state;
+            }
         }
         if (stateChanged) {
             this._state$.next(nextState);
         }
 
-        return nextState;
+        return this._state;
     }
 
     override dispose(): void {

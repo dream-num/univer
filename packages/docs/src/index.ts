@@ -169,7 +169,7 @@ export {
 } from './utils/segment/header-footer';
 export type { IDocHeaderFooterTarget, IDocPageSectionContext } from './utils/segment/header-footer';
 export { resolveDocSegmentContext } from './utils/segment/resolve-segment';
-export type { IDocSegmentContext, IDocSegmentTarget, IResolvedDocSegment } from './utils/segment/resolve-segment';
+export type { IDocSegmentContext, IResolvedDocSegment } from './utils/segment/resolve-segment';
 export {
     DOC_BODY_SEGMENT_STATE,
     DocSegmentKind,

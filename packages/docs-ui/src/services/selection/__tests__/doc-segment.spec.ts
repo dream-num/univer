@@ -20,6 +20,7 @@ import type { RenderUnit } from '@univerjs/engine-render';
 import {
     DataStreamTreeTokenType,
     DocumentFlavor,
+    ICommandService,
     IUniverInstanceService,
     Univer,
     UniverInstanceType,
@@ -30,10 +31,12 @@ import {
     DocSegmentKind,
     DocSelectionManagerService,
     DocSkeletonManagerService,
+    SetTextSelectionsOperation,
 } from '@univerjs/docs';
 import {
     CanvasColorService,
     DocumentEditArea,
+    Documents,
     ICanvasColorService,
     IRenderManagerService,
     RenderManagerService,
@@ -272,5 +275,146 @@ describe('DocSegment (via DocSelectionRenderService.currentSegment)', () => {
         selectionRenderService.currentSegment.switchToSegment('footer-1', 0);
         expect(selectionRenderService.currentSegment.isFooter).toBe(true);
         expect(skeletonManager.getViewModel().getEditArea()).toBe(DocumentEditArea.FOOTER);
+    });
+
+    it('keeps state, viewModel, segmentContext$, and state$ converged under synchronous re-entrancy (F3)', () => {
+        const { skeletonManager, selectionRenderService } = createRenderSetup({ includeFooter: true });
+        skeletonManager.getSkeleton().calculate();
+        const viewModel = skeletonManager.getViewModel();
+        const segment = selectionRenderService.currentSegment;
+
+        // 1. Re-enter switchToBody() synchronously from editAreaChange$.
+        const stateEvents: IDocSegmentState[] = [];
+        const compatEvents: Array<{ segmentId: string; segmentPage: number }> = [];
+        let triggeredAreaReentry = false;
+        const subs = [
+            viewModel.editAreaChange$.subscribe((area) => {
+                if (!triggeredAreaReentry && area === DocumentEditArea.HEADER) {
+                    triggeredAreaReentry = true;
+                    segment.switchToBody();
+                }
+            }),
+            segment.state$.subscribe((s) => stateEvents.push(s)),
+            selectionRenderService.segmentContext$.subscribe((c) => compatEvents.push(c)),
+        ];
+
+        const outerReturn = segment.switchToSegment('header-1', 0);
+        expect(outerReturn).toBe(DOC_BODY_SEGMENT_STATE);
+        expect(segment.state).toBe(DOC_BODY_SEGMENT_STATE);
+        expect(viewModel.getEditArea()).toBe(DocumentEditArea.BODY);
+        expect(stateEvents[stateEvents.length - 1]).toBe(DOC_BODY_SEGMENT_STATE);
+        expect(compatEvents[compatEvents.length - 1]).toEqual({ segmentId: '', segmentPage: -1 });
+
+        let lateState: IDocSegmentState | undefined;
+        let lateCompat: { segmentId: string; segmentPage: number } | undefined;
+        subs.push(segment.state$.subscribe((s) => {
+            lateState = s;
+        }));
+        subs.push(selectionRenderService.segmentContext$.subscribe((c) => {
+            lateCompat = c;
+        }));
+        expect(lateState).toBe(DOC_BODY_SEGMENT_STATE);
+        expect(lateCompat).toEqual({ segmentId: '', segmentPage: -1 });
+
+        // 2. Re-enter switchToSegment('footer-1') synchronously from segmentContext$.
+        let triggeredCompatReentry = false;
+        subs.push(selectionRenderService.segmentContext$.subscribe((ctx) => {
+            if (!triggeredCompatReentry && ctx.segmentId === 'header-1') {
+                triggeredCompatReentry = true;
+                segment.switchToSegment('footer-1', 0);
+            }
+        }));
+        const compatReturn = segment.switchToSegment('header-1', 0);
+        expect(compatReturn.id).toBe('footer-1');
+        expect(segment.id).toBe('footer-1');
+        expect(viewModel.getEditArea()).toBe(DocumentEditArea.FOOTER);
+        expect(stateEvents[stateEvents.length - 1]?.id).toBe('footer-1');
+        expect(compatEvents[compatEvents.length - 1]).toEqual({ segmentId: 'footer-1', segmentPage: 0 });
+
+        // 3. Re-enter switchToBody() synchronously from state$ -> outer return still reflects latest state.
+        let triggeredStateReentry = false;
+        subs.push(segment.state$.subscribe((s) => {
+            if (!triggeredStateReentry && s.id === 'header-1') {
+                triggeredStateReentry = true;
+                segment.switchToBody();
+            }
+        }));
+        const stateReturn = segment.switchToSegment('header-1', 0);
+        expect(stateReturn).toBe(DOC_BODY_SEGMENT_STATE);
+        expect(segment.state).toBe(DOC_BODY_SEGMENT_STATE);
+
+        subs.forEach((sub) => sub.unsubscribe());
+    });
+
+    it('propagates clearTransformer: false across immediate and pending replaceDocRanges and strips it after consumption (F2 + F1)', () => {
+        const { model, render, skeletonManager, selectionRenderService, injector, clearSelectedObjects } = createRenderSetup({ includeFooter: true });
+        const skeleton = skeletonManager.getSkeleton();
+        const documents = new Documents(model.getUnitId(), skeleton);
+        render.mainComponent = documents;
+        render.scene.addObject(documents);
+        skeleton.calculate();
+
+        const selectionManager = injector.get(DocSelectionManagerService);
+        injector.get(ICommandService).registerCommand(SetTextSelectionsOperation);
+        const unitId = model.getUnitId();
+        const target = { unitId, subUnitId: unitId };
+        const sub = selectionRenderService.textSelectionInner$.subscribe((params) => {
+            if (params != null) {
+                selectionManager.__replaceTextRangesWithNoRefresh(params, target);
+            }
+        });
+        cleanups.push(() => sub.unsubscribe());
+
+        // Immediate cross-segment replaceDocRanges with clearTransformer: false preserves selected objects and strips option.
+        expect(selectionRenderService.replaceDocRanges(
+            [{ startOffset: 0, endOffset: 0, collapsed: true, segmentId: 'header-1', segmentPage: 0 }],
+            true,
+            { clearTransformer: false }
+        )).toBe(true);
+        expect(selectionRenderService.currentSegment.id).toBe('header-1');
+        expect(clearSelectedObjects).not.toHaveBeenCalled();
+        expect(selectionManager.getSelectionInfo(target)?.options?.clearTransformer).toBeUndefined();
+
+        // Subsequent cross-segment replaceDocRanges without clearTransformer clears selected objects as usual.
+        expect(selectionRenderService.replaceDocRanges(
+            [{ startOffset: 0, endOffset: 0, collapsed: true, segmentId: '' }],
+            true
+        )).toBe(true);
+        expect(selectionRenderService.currentSegment.isBody).toBe(true);
+        expect(clearSelectedObjects).toHaveBeenCalledTimes(1);
+
+        // Pending selection with clearTransformer: false exposes pending segmentId and is invalidated by explicit switchToBody() even on BODY.
+        const pageSpy = vi.spyOn(skeleton, 'findNodePositionByCharIndex').mockReturnValue(null);
+        expect(selectionRenderService.replaceDocRanges(
+            [{ startOffset: 0, endOffset: 0, collapsed: true, segmentId: 'footer-1', segmentPage: 0 }],
+            true,
+            { clearTransformer: false }
+        )).toBe(false);
+        expect(selectionRenderService.hasPendingSelection).toBe(true);
+        expect(selectionRenderService.getPendingSegmentId()).toBe('footer-1');
+        expect(selectionRenderService.currentSegment.isBody).toBe(true);
+
+        selectionRenderService.currentSegment.switchToBody();
+        expect(selectionRenderService.hasPendingSelection).toBe(false);
+        expect(selectionRenderService.getPendingSegmentId()).toBeNull();
+
+        // Retry after geometry becomes available preserves clearTransformer: false once and strips it afterward.
+        expect(selectionRenderService.replaceDocRanges(
+            [{ startOffset: 0, endOffset: 0, collapsed: true, segmentId: 'footer-1', segmentPage: 0 }],
+            true,
+            { clearTransformer: false }
+        )).toBe(false);
+        expect(selectionRenderService.getPendingSegmentId()).toBe('footer-1');
+        pageSpy.mockRestore();
+
+        const pending = selectionManager.getSelectionInfo(target)!;
+        expect(selectionRenderService.replaceDocRanges(
+            [...pending.textRanges, ...pending.rectRanges],
+            false,
+            pending.options
+        )).toBe(true);
+        expect(selectionRenderService.currentSegment.id).toBe('footer-1');
+        expect(clearSelectedObjects).toHaveBeenCalledTimes(1);
+        expect(selectionManager.getSelectionInfo(target)?.options?.clearTransformer).toBeUndefined();
     });
 });

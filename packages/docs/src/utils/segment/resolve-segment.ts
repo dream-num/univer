@@ -14,12 +14,12 @@
  * limitations under the License.
  */
 
-import type { IDocumentData, ISectionBreak, Nullable } from '@univerjs/core';
+import type { IDocumentData, IDocumentStyle, ISectionBreak, Nullable } from '@univerjs/core';
 import type { DocumentSkeleton, IDocumentSkeletonPage } from '@univerjs/engine-render';
 import { DocumentFlavor } from '@univerjs/core';
 import { DocumentEditArea } from '@univerjs/engine-render';
 import { getTopLevelSectionBreaks } from '../sections';
-import { resolveHeaderFooterTarget } from './header-footer';
+import { buildSectionHeaderFooterConfigMap, resolveHeaderFooterTargetFromConfig } from './header-footer';
 import { DocSegmentKind } from './segment';
 
 export interface IDocSegmentContext {
@@ -40,13 +40,13 @@ export interface IResolvedDocSegment extends IDocSegmentContext {
     didFallbackToBody: boolean;
 }
 
-function doesPageMountHeaderFooter(
+function doesPageMatchHeaderFooter(
     snapshot: IDocumentData,
     page: IDocumentSkeletonPage | undefined,
     pageIndex: number,
     segmentId: string,
     editArea: DocumentEditArea.HEADER | DocumentEditArea.FOOTER,
-    precomputedSections: ISectionBreak[]
+    sectionConfigById: ReadonlyMap<string, IDocumentStyle & Partial<ISectionBreak>>
 ): boolean {
     if (page == null) {
         return false;
@@ -55,7 +55,20 @@ function doesPageMountHeaderFooter(
     if (mountedId === segmentId) {
         return true;
     }
-    return resolveHeaderFooterTarget(snapshot, editArea, pageIndex, page, precomputedSections).headerFooterId === segmentId;
+    const sectionId = page.sectionId;
+    const config = sectionId != null
+        ? (sectionConfigById.get(sectionId) ?? snapshot.documentStyle)
+        : snapshot.documentStyle;
+    return resolveHeaderFooterTargetFromConfig(config, editArea, pageIndex, page, sectionId).headerFooterId === segmentId;
+}
+
+function isSkeletonLayoutPending(
+    skeleton: Nullable<DocumentSkeleton>,
+    pages: readonly IDocumentSkeletonPage[]
+): boolean {
+    const progress = typeof skeleton?.getLayoutProgress === 'function' ? skeleton.getLayoutProgress() : null;
+    return (progress != null && !progress.complete && !progress.cancelled) ||
+        pages.some((page) => page.isLayoutPlaceholder || page.isMaterializationPlaceholder);
 }
 
 function resolveHeaderFooterPage(
@@ -70,28 +83,37 @@ function resolveHeaderFooterPage(
         return { segmentPage: preferredPage, mounted: true };
     }
 
-    // Compute top-level section breaks once across all pages to keep lookup O(N + P).
+    const hasPreferredPage = preferredPage >= 0 && preferredPage < pages.length;
+
+    // Fast path: preferred page already mounts the requested segment, so avoid scanning body dataStream or sections.
+    if (hasPreferredPage) {
+        const preferred = pages[preferredPage];
+        const mountedId = editArea === DocumentEditArea.HEADER ? preferred?.headerId : preferred?.footerId;
+        if (mountedId === segmentId) {
+            return { segmentPage: preferredPage, mounted: true };
+        }
+    }
+
+    // Fallback path: compute top-level section breaks and inherited section configs once to keep lookup O(N + P).
     const sections = snapshot.body ? getTopLevelSectionBreaks(snapshot.body) : [];
+    const sectionConfigById = buildSectionHeaderFooterConfigMap(snapshot, sections);
 
     if (
-        preferredPage >= 0 &&
-        preferredPage < pages.length &&
-        doesPageMountHeaderFooter(snapshot, pages[preferredPage], preferredPage, segmentId, editArea, sections)
+        hasPreferredPage &&
+        doesPageMatchHeaderFooter(snapshot, pages[preferredPage], preferredPage, segmentId, editArea, sectionConfigById)
     ) {
         return { segmentPage: preferredPage, mounted: true };
     }
 
     const mountedPageIndex = pages.findIndex((page, index) =>
-        doesPageMountHeaderFooter(snapshot, page, index, segmentId, editArea, sections)
+        index !== preferredPage &&
+        doesPageMatchHeaderFooter(snapshot, page, index, segmentId, editArea, sectionConfigById)
     );
     if (mountedPageIndex >= 0) {
         return { segmentPage: mountedPageIndex, mounted: true };
     }
 
-    const progress = typeof skeleton?.getLayoutProgress === 'function' ? skeleton.getLayoutProgress() : null;
-    const isLayoutPending = (progress != null && !progress.complete && !progress.cancelled) ||
-        pages.some((page) => page.isLayoutPlaceholder || page.isMaterializationPlaceholder);
-    return { segmentPage: preferredPage, mounted: isLayoutPending };
+    return { segmentPage: preferredPage, mounted: isSkeletonLayoutPending(skeleton, pages) };
 }
 
 /**

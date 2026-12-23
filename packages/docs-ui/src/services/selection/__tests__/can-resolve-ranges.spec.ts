@@ -213,4 +213,28 @@ describe('canResolveDocRanges', () => {
         )).toBe(false);
         expect(scene.getAllObjects().length).toBe(baselineObjects);
     });
+
+    it('leaves zero active caret-blink timers after repeated cross-table preflight fallbacks', () => {
+        vi.useFakeTimers();
+        try {
+            const { scene, documents, skeleton, cell0, tailStart } = createTableRenderBed();
+
+            for (let i = 0; i < 3; i++) {
+                vi.spyOn(skeleton, 'findNodePositionByCharIndex').mockReturnValueOnce(undefined);
+                expect(canResolveDocRanges(
+                    [{ startOffset: cell0, endOffset: tailStart + 2, rangeType: DOC_RANGE_TYPE.TEXT }],
+                    scene,
+                    documents,
+                    skeleton,
+                    '',
+                    -1,
+                    NORMAL_TEXT_SELECTION_PLUGIN_STYLE
+                )).toBe(true);
+            }
+
+            expect(vi.getTimerCount()).toBe(0);
+        } finally {
+            vi.useRealTimers();
+        }
+    });
 });

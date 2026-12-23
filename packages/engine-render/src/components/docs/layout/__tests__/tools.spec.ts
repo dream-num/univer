@@ -968,6 +968,94 @@ describe('docs layout tools extra', () => {
         expect(desktopSectionConfig.pageSize?.width).toBe(800);
         expect(desktopSectionConfig.marginLeft).toBe(30);
         expect(desktopSectionConfig.marginRight).toBe(40);
+        expect(desktopSectionConfig.declaredMargins).toBeUndefined();
+        expect(sectionConfig.declaredMargins).toBeUndefined();
+
+        const multiSectionModernCtx = createSectionLayoutContext({
+            documentFlavor: DocumentFlavor.MODERN,
+            pageSize: { width: 800, height: 1000 },
+        }, [{
+            sectionId: 'first',
+            marginLeft: 28.4,
+            marginRight: 32,
+            marginTop: 44,
+            marginBottom: 48,
+        }, {
+            sectionId: 'second',
+            marginLeft: 66.2,
+            marginRight: 72,
+            marginTop: 90,
+            marginBottom: 96,
+        }]);
+        const modernSection1Config = prepareSectionBreakConfig(multiSectionModernCtx as never, 1);
+        expect(modernSection1Config.marginLeft).toBe(28.4);
+        expect(modernSection1Config.marginRight).toBe(32);
+        expect(modernSection1Config.marginTop).toBe(90);
+        expect(modernSection1Config.marginBottom).toBe(96);
+        expect(modernSection1Config.declaredMargins).toEqual({
+            marginTop: 90,
+            marginBottom: 96,
+            marginLeft: 66.2,
+            marginRight: 72,
+        });
+
+        const zeroMarginModernCtx = {
+            ...createSectionLayoutContext({
+                documentFlavor: DocumentFlavor.MODERN,
+                pageSize: { width: 800, height: 1000 },
+            }, [{
+                sectionId: 'first',
+                marginLeft: 0,
+                marginRight: 0,
+            }, {
+                sectionId: 'second',
+                marginLeft: 40,
+                marginRight: 50,
+            }]),
+            modernHorizontalMargin: 0,
+        };
+        const zeroModernSection0 = prepareSectionBreakConfig(zeroMarginModernCtx as never, 0);
+        const zeroModernSection1 = prepareSectionBreakConfig(zeroMarginModernCtx as never, 1);
+        expect(zeroModernSection0.marginLeft).toBe(0);
+        expect(zeroModernSection0.marginRight).toBe(0);
+        expect(zeroModernSection0.declaredMargins).toBeUndefined();
+        expect(zeroModernSection1.marginLeft).toBe(0);
+        expect(zeroModernSection1.marginRight).toBe(0);
+        expect(zeroModernSection1.declaredMargins?.marginLeft).toBe(40);
+        expect(zeroModernSection1.declaredMargins?.marginRight).toBe(50);
+
+        const defaultFirstSectionModernCtx = createSectionLayoutContext({
+            documentFlavor: DocumentFlavor.MODERN,
+            pageSize: { width: 800, height: 1000 },
+        }, [{
+            sectionId: 'first',
+        }, {
+            sectionId: 'second',
+            marginLeft: 66.2,
+            marginRight: 72,
+        }]);
+        const modernSection0Default = prepareSectionBreakConfig(defaultFirstSectionModernCtx as never, 0);
+        const modernSection1Default = prepareSectionBreakConfig(defaultFirstSectionModernCtx as never, 1);
+        expect(modernSection1Default.marginLeft).toBe(modernSection0Default.marginLeft);
+        expect(modernSection1Default.marginRight).toBe(modernSection0Default.marginRight);
+        expect(modernSection1Default.declaredMargins?.marginLeft).toBe(66.2);
+
+        const multiSectionTraditionalCtx = createSectionLayoutContext({
+            documentFlavor: DocumentFlavor.TRADITIONAL,
+            pageSize: { width: 800, height: 1000 },
+        }, [{
+            sectionId: 'first',
+            marginLeft: 28.4,
+            marginRight: 32,
+        }, {
+            sectionId: 'second',
+            marginLeft: 66.2,
+            marginRight: 72,
+        }]);
+        const traditionalSection1 = prepareSectionBreakConfig(multiSectionTraditionalCtx as never, 1);
+        expect(traditionalSection1.marginLeft).toBe(66.2);
+        expect(traditionalSection1.marginRight).toBe(72);
+        expect(traditionalSection1.declaredMargins).toBeUndefined();
 
         const dirtyCtx = {
             isDirty: true,

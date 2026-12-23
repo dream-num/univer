@@ -36,11 +36,13 @@ import {
     getDocsPageRelativeDrawingAnchorPage,
     getDocsPageRelativeDrawingLeft,
     getDocsPageRelativeDrawingTop,
+    getDocsPageRelativeProjectionAnchorPage,
     getDocsTableCellDrawingOffset,
 } from '../controllers/render-controllers/doc-drawing-transform-update.controller';
 
 export interface IDrawingAnchorInPage {
     skeDrawing: IDocumentSkeletonDrawing;
+    skeletonLayoutType?: PositionedObjectLayoutType;
     page: IDocumentSkeletonPage | IDocumentSkeletonHeaderFooter;
     hostPage?: IDocumentSkeletonPage;
     pageMarginTop: number;
@@ -66,11 +68,18 @@ export function findDrawingAnchorLookup(
         hostPage?: IDocumentSkeletonPage
     ): IDrawingAnchorInPage | null {
         const cachedDrawing = page.skeDrawings.get(drawingId);
-        const skeDrawing = cachedDrawing && currentDrawing
-            ? { ...cachedDrawing, drawingOrigin: currentDrawing }
-            : cachedDrawing;
-        if (skeDrawing) {
-            return { skeDrawing, page, hostPage, pageMarginLeft, pageMarginTop };
+        if (cachedDrawing) {
+            const skeDrawing = currentDrawing
+                ? { ...cachedDrawing, drawingOrigin: currentDrawing }
+                : cachedDrawing;
+            return {
+                skeDrawing,
+                skeletonLayoutType: cachedDrawing.drawingOrigin.layoutType,
+                page,
+                hostPage,
+                pageMarginLeft,
+                pageMarginTop,
+            };
         }
         for (const table of page.skeTables?.values() ?? []) {
             for (const row of table.rows) {
@@ -260,6 +269,13 @@ export function getDrawingWrappingPosition(
     const anchorPage = getDocsPageRelativeDrawingAnchorPage({ page, clipPage, hostPage });
     const wasPageRelative = drawingOrigin.layoutType !== PositionedObjectLayoutType.INLINE && anchorPage != null;
     const isPageRelative = layoutType !== PositionedObjectLayoutType.INLINE && anchorPage != null;
+    const skeletonLayoutType = anchor.skeletonLayoutType ?? drawingOrigin.layoutType;
+    const projectionAnchorPage = getDocsPageRelativeProjectionAnchorPage({
+        anchorPage,
+        hostPage,
+        isLiveOverlay: skeletonLayoutType === PositionedObjectLayoutType.WRAP_NONE &&
+            drawingOrigin.layoutType === PositionedObjectLayoutType.WRAP_NONE,
+    });
     const wasInline = drawingOrigin.layoutType === PositionedObjectLayoutType.INLINE;
     const result = { ...drawingOrigin.docTransform };
     const columnOriginChanged = relativeFromH === ObjectRelativeFromH.COLUMN &&
@@ -267,7 +283,7 @@ export function getDrawingWrappingPosition(
 
     // Floating drawings keep their alignment, percentage and anchor offsets when the origin is unchanged.
     if (offset?.left || wasInline || columnOriginChanged || relativeFromH !== positionH.relativeFrom || (positionH.relativeFrom === ObjectRelativeFromH.PAGE && wasPageRelative !== isPageRelative)) {
-        const left = (wasPageRelative ? getDocsPageRelativeDrawingLeft({ hostPage: anchorPage!, positionH, width }) : undefined)
+        const left = (projectionAnchorPage != null ? getDocsPageRelativeDrawingLeft({ hostPage: projectionAnchorPage, positionH, width }) : undefined)
             ?? aLeft + pageMarginLeft;
         const origins: Partial<Record<ObjectRelativeFromH, number>> = {
             [ObjectRelativeFromH.PAGE]: isPageRelative ? 0 : pageMarginLeft - page.marginLeft,
@@ -281,7 +297,7 @@ export function getDrawingWrappingPosition(
     }
 
     if (offset?.top || wasInline || relativeFromV !== positionV.relativeFrom || (positionV.relativeFrom === ObjectRelativeFromV.PAGE && wasPageRelative !== isPageRelative)) {
-        const top = (wasPageRelative ? getDocsPageRelativeDrawingTop({ hostPage: anchorPage!, positionV, height }) : undefined)
+        const top = (projectionAnchorPage != null ? getDocsPageRelativeDrawingTop({ hostPage: projectionAnchorPage, positionV, height }) : undefined)
             ?? aTop + pageMarginTop;
         const origins: Partial<Record<ObjectRelativeFromV, number>> = {
             [ObjectRelativeFromV.PAGE]: isPageRelative ? 0 : pageMarginTop - page.marginTop,

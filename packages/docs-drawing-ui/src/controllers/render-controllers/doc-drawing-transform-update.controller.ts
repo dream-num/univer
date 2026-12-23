@@ -425,6 +425,18 @@ export function getDocsPageRelativeDrawingAnchorPage(config: {
     }
 }
 
+export function getDocsPageRelativeProjectionAnchorPage<
+    T extends Pick<IDocumentSkeletonPage | IDocumentSkeletonHeaderFooter, 'pageWidth' | 'pageHeight'>
+>(config: {
+    anchorPage?: T;
+    hostPage?: Pick<IDocumentSkeletonPage, 'pageWidth' | 'pageHeight'>;
+    isLiveOverlay: boolean;
+}): T | undefined {
+    return config.anchorPage != null && (config.hostPage != null || config.isLiveOverlay)
+        ? config.anchorPage
+        : undefined;
+}
+
 export function getDocsDrawingBehindText(config: {
     drawingOrigin: {
         layoutType?: PositionedObjectLayoutType;
@@ -1621,17 +1633,21 @@ export class DocDrawingTransformUpdateController extends Disposable implements I
         });
         // Body drawings that participate in layout use the published skeleton geometry directly.
         // Only header/footer host-page stories and live WRAP_NONE overlays project from the model.
-        const usePageRelativeProjection = anchorPage != null && (context.hostPage != null || isLiveOverlay);
-        const pageRelativeLeft = usePageRelativeProjection
+        const projectionAnchorPage = getDocsPageRelativeProjectionAnchorPage({
+            anchorPage,
+            hostPage: context.hostPage,
+            isLiveOverlay,
+        });
+        const pageRelativeLeft = projectionAnchorPage != null
             ? getDocsPageRelativeDrawingLeft({
-                hostPage: anchorPage,
+                hostPage: projectionAnchorPage,
                 positionH: runtimeDrawing.docTransform.positionH,
                 width,
             })
             : undefined;
-        const pageRelativeTop = usePageRelativeProjection
+        const pageRelativeTop = projectionAnchorPage != null
             ? getDocsPageRelativeDrawingTop({
-                hostPage: anchorPage,
+                hostPage: projectionAnchorPage,
                 positionV: runtimeDrawing.docTransform.positionV,
                 height,
             })

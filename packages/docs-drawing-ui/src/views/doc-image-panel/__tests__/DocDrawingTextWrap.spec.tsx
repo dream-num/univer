@@ -58,7 +58,10 @@ const UNIT_ID = 'doc-drawing-text-wrap-doc';
 const DRAWING_ID = 'image-1';
 
 class TestDocSkeletonManagerService {
+    constructor(private readonly _docData: IDocumentData) {}
+
     getSkeleton() {
+        const drawingOrigin = this._docData.drawings?.[DRAWING_ID];
         return {
             getSkeletonData: () => ({
                 pages: [{
@@ -69,16 +72,19 @@ class TestDocSkeletonManagerService {
                     pageHeight: 840,
                     headerId: '',
                     footerId: '',
-                    skeDrawings: new Map([
-                        [DRAWING_ID, {
-                            drawingId: DRAWING_ID,
-                            aLeft: 24,
-                            aTop: 42,
-                            columnLeft: 8,
-                            lineTop: 10,
-                            blockAnchorTop: 12,
-                        }],
-                    ]),
+                    skeDrawings: new Map(
+                        drawingOrigin
+                            ? [[DRAWING_ID, {
+                                drawingId: DRAWING_ID,
+                                aLeft: 24,
+                                aTop: 42,
+                                columnLeft: 8,
+                                lineTop: 10,
+                                blockAnchorTop: 12,
+                                drawingOrigin,
+                            }]]
+                            : []
+                    ),
                     skeTables: new Map(),
                 }],
                 skeHeaders: new Map(),
@@ -134,9 +140,13 @@ class TestScene {
 
 class TestRenderManagerService {
     private readonly _scene = new TestScene();
-    private readonly _skeletonManager = new TestDocSkeletonManagerService();
+    private readonly _skeletonManager: TestDocSkeletonManagerService;
     private readonly _selectionRenderService = new TestDocSelectionRenderService();
     private _render: unknown;
+
+    constructor(docData: IDocumentData) {
+        this._skeletonManager = new TestDocSkeletonManagerService(docData);
+    }
 
     addRender(_unitId: string, render: unknown) {
         this._render = render;
@@ -211,7 +221,7 @@ function createDocData(): IDocumentData {
 
 function createPanelTestBed(docData: IDocumentData = createDocData(), focusDrawingIds: string[] = [DRAWING_ID]) {
     const testBed = createDocUiTestBed(docData, [
-        [IRenderManagerService, { useClass: TestRenderManagerService as never }],
+        [IRenderManagerService, { useValue: new TestRenderManagerService(docData) as never }],
     ]);
     const { injector } = testBed;
 

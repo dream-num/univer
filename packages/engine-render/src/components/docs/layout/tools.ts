@@ -23,6 +23,7 @@ import type {
     IDocumentBody,
     IDocumentData,
     IDocumentStyle,
+    IMargin,
     INumberUnit,
     IObjectPositionH,
     IObjectPositionV,
@@ -2312,24 +2313,41 @@ export function prepareSectionBreakConfig(ctx: ILayoutContext, nodeIndex: number
 
     // If the configuration is in modern mode, use the style configuration of modern mode to overwrite the original configuration.
     // In modern mode, there are no pages, no sections, no columns. There are no headers and footers, and margins are all defaults.
+    let declaredMargins: IMargin | undefined;
     if (documentFlavor === DocumentFlavor.MODERN) {
         const modernPageWidth = ctx.modernPageWidth ?? documentStyle.pageSize?.width ?? DEFAULT_MODERN_DOCUMENT_STYLE.pageSize!.width;
         const modernPageSize = {
             ...DEFAULT_MODERN_DOCUMENT_STYLE.pageSize!,
             width: modernPageWidth,
         };
-        // Imported sections can retain their own paper size. It must not
-        // override the continuous page when the document switches to modern
-        // mode, otherwise layout still paginates and pointer bounds stop at
-        // the first sheet of paper while rendering merges the entire document.
+        const firstSectionBreak = sectionBreaks[0];
+        const effectiveMarginLeft = ctx.modernHorizontalMargin ??
+            firstSectionBreak?.marginLeft ??
+            DEFAULT_MODERN_DOCUMENT_STYLE.marginLeft!;
+        const effectiveMarginRight = ctx.modernHorizontalMargin ??
+            firstSectionBreak?.marginRight ??
+            DEFAULT_MODERN_DOCUMENT_STYLE.marginRight!;
+        const rawMarginLeft = sectionBreak.marginLeft ?? DEFAULT_MODERN_DOCUMENT_STYLE.marginLeft!;
+        const rawMarginRight = sectionBreak.marginRight ?? DEFAULT_MODERN_DOCUMENT_STYLE.marginRight!;
+        if (
+            nodeIndex > 0 &&
+            (rawMarginLeft !== effectiveMarginLeft || rawMarginRight !== effectiveMarginRight)
+        ) {
+            declaredMargins = {
+                marginTop: sectionBreak.marginTop ?? DEFAULT_MODERN_DOCUMENT_STYLE.marginTop!,
+                marginBottom: sectionBreak.marginBottom ?? DEFAULT_MODERN_DOCUMENT_STYLE.marginBottom!,
+                marginLeft: rawMarginLeft,
+                marginRight: rawMarginRight,
+            };
+        }
+        // Imported sections can retain their own paper size and margins. Continuous
+        // mode merges every section onto pages[0] rendered with section 0's horizontal
+        // margins, so all sections must share those effective horizontal margins from
+        // layout while preserving raw section margins on declaredMargins for cache checks.
         const modernLayout = {
             pageSize: modernPageSize,
-            ...(ctx.modernHorizontalMargin == null
-                ? {}
-                : {
-                    marginLeft: ctx.modernHorizontalMargin,
-                    marginRight: ctx.modernHorizontalMargin,
-                }),
+            marginLeft: effectiveMarginLeft,
+            marginRight: effectiveMarginRight,
         };
         sectionBreak = Object.assign({}, sectionBreak, DEFAULT_MODERN_SECTION_BREAK, modernLayout);
         documentStyle = Object.assign({}, documentStyle, DEFAULT_MODERN_DOCUMENT_STYLE, modernLayout);
@@ -2445,6 +2463,7 @@ export function prepareSectionBreakConfig(ctx: ILayoutContext, nodeIndex: number
         marginLeft,
         marginHeader,
         marginFooter,
+        ...(declaredMargins ? { declaredMargins } : {}),
 
         headerIds,
         footerIds,

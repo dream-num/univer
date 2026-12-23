@@ -21,6 +21,7 @@ import type {
     IDocumentData,
     IDocumentLayout,
     IDocumentStyle,
+    IMargin,
     IOffset,
     IParagraph,
     IParagraphStyle,
@@ -136,6 +137,8 @@ export interface ISectionBreakConfig extends IDocStyleBase, ISectionBreakBase, I
     footerIds?: IFooterIds;
     useFirstPageHeaderFooter?: BooleanNumber;
     evenAndOddHeaders?: BooleanNumber;
+    /** Authored section margins when Modern continuous layout overrides effective horizontal margins. */
+    declaredMargins?: IMargin;
 }
 
 export interface IParagraphTableCache {

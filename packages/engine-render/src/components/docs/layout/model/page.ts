@@ -268,6 +268,9 @@ export function createSkeletonPage(
         pageContentWidth,
         pageContentHeight - lastSectionBottom
     );
+    if (page.type === DocumentSkeletonPageType.BODY && sectionBreakConfig.declaredMargins != null) {
+        newSection.declaredMargins = { ...sectionBreakConfig.declaredMargins };
+    }
     newSection.parent = page;
     sections.push(newSection);
 

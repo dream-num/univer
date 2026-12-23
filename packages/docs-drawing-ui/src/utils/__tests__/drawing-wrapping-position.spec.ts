@@ -59,6 +59,7 @@ function anchor(layoutType = INLINE, marginLeft = 50, position?: Partial<IDocDra
 describe('getDrawingWrappingPosition', () => {
     it.each([false, true])('uses the indented column anchor, including traditional paragraph normalization: %s', (traditional) => {
         const source = anchor(WRAP_SQUARE);
+        source.skeDrawing.aLeft = 100;
         source.skeDrawing.columnLeft = 0;
         source.skeDrawing.blockAnchorLeft = 40;
         source.skeDrawing.normalizeTraditionalColumnAnchor = traditional;
@@ -317,6 +318,50 @@ describe('getDrawingWrappingPosition', () => {
         const found = findDrawingAnchor('doc', 'image', skeleton, DocumentEditArea.BODY)!;
         expect(found.pageMarginLeft).toBe(25);
         expect(found.pageMarginTop).toBe(518);
+    });
+
+    it('derives wrapped body reference changes from rendered skeleton geometry instead of model projection', () => {
+        const source = anchor(WRAP_SQUARE, 50, {
+            positionH: { relativeFrom: ObjectRelativeFromH.PAGE, align: AlignTypeH.RIGHT },
+            positionV: { relativeFrom: ObjectRelativeFromV.PAGE, align: AlignTypeV.BOTTOM },
+        });
+        source.skeDrawing.aLeft = 480;
+        source.skeDrawing.aTop = 700;
+        source.skeDrawing.columnLeft = 24;
+
+        const switchedH = getDrawingWrappingPosition(source, WRAP_SQUARE, ObjectRelativeFromH.COLUMN);
+        // Rendered left is aLeft + pageMarginLeft = 530; column origin is pageMarginLeft + columnLeft = 74.
+        expect(switchedH.positionH).toEqual({ relativeFrom: ObjectRelativeFromH.COLUMN, posOffset: 456 });
+
+        const nudged = getDrawingWrappingPosition(source, WRAP_SQUARE, undefined, undefined, { left: 2, top: -2 });
+        expect(nudged.positionH).toEqual({ relativeFrom: ObjectRelativeFromH.PAGE, posOffset: 532 });
+        expect(nudged.positionV).toEqual({ relativeFrom: ObjectRelativeFromV.PAGE, posOffset: 762 });
+
+        // Header/footer stories with a hostPage continue projecting against the host page geometry.
+        const headerSource = anchor(WRAP_SQUARE, 50, {
+            positionH: { relativeFrom: ObjectRelativeFromH.PAGE, align: AlignTypeH.RIGHT },
+            positionV: { relativeFrom: ObjectRelativeFromV.PAGE, align: AlignTypeV.BOTTOM },
+        });
+        headerSource.hostPage = { ...headerSource.page, pageWidth: 720, pageHeight: 960 } as IDrawingAnchorInPage['hostPage'];
+        headerSource.page.type = DocumentSkeletonPageType.HEADER;
+        headerSource.skeDrawing.aLeft = 10;
+        headerSource.skeDrawing.aTop = 10;
+        const headerNudged = getDrawingWrappingPosition(headerSource, WRAP_SQUARE, undefined, undefined, { left: -2, top: -2 });
+        expect(headerNudged.positionH).toEqual({ relativeFrom: ObjectRelativeFromH.PAGE, posOffset: 598 });
+        expect(headerNudged.positionV).toEqual({ relativeFrom: ObjectRelativeFromV.PAGE, posOffset: 898 });
+
+        // When the model switches WRAP_SQUARE -> WRAP_NONE before skeleton layout updates,
+        // findDrawingAnchor preserves the published skeleton layoutType so conversion reads rendered aLeft.
+        const pendingPage = { ...source.page, skeDrawings: new Map([['image', source.skeDrawing]]), skeTables: new Map() };
+        const pendingOverlay = {
+            ...source.skeDrawing.drawingOrigin,
+            layoutType: WRAP_NONE,
+        };
+        const pendingSkeleton = { pages: [pendingPage], skeHeaders: new Map(), skeFooters: new Map() } as Parameters<typeof findDrawingAnchor>[2];
+        const pendingFound = findDrawingAnchor('doc', 'image', pendingSkeleton, DocumentEditArea.BODY, pendingOverlay)!;
+        expect(pendingFound.skeletonLayoutType).toBe(WRAP_SQUARE);
+        const pendingSwitched = getDrawingWrappingPosition(pendingFound, WRAP_NONE, ObjectRelativeFromH.COLUMN);
+        expect(pendingSwitched.positionH).toEqual({ relativeFrom: ObjectRelativeFromH.COLUMN, posOffset: 456 });
     });
 
     it('finds drawings in nested cells using the same accumulated offsets as rendering', () => {

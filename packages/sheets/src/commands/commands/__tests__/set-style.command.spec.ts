@@ -34,7 +34,7 @@ import {
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type { ISetStyleCommandParams } from '../set-style.command';
 import { SheetsSelectionsService } from '../../../services/selections/selection.service';
-import { INTERCEPTOR_POINT } from '../../../services/sheet-interceptor/interceptor-const';
+import { ConditionalFormattingInterceptorId, INTERCEPTOR_POINT } from '../../../services/sheet-interceptor/interceptor-const';
 import { SheetInterceptorService } from '../../../services/sheet-interceptor/sheet-interceptor.service';
 import { InsertSheetMutation } from '../../mutations/insert-sheet.mutation';
 import { SetRangeValuesMutation } from '../../mutations/set-range-values.mutation';
@@ -90,6 +90,28 @@ describe("Test commands used for updating cells' styles", () => {
     });
 
     afterEach(() => univer.dispose());
+
+    it('toggles direct text formatting independently of an active conditional format', () => {
+        const sheet = get(IUniverInstanceService).getUnit<Workbook>('test', UniverInstanceType.UNIVER_SHEET)!.getSheetBySheetId('sheet1')!;
+        const range = { startRow: 8, endRow: 8, startColumn: 0, endColumn: 0 };
+        get(SheetsSelectionsService).setSelections([{
+            range,
+            style: null,
+            primary: { ...range, actualRow: 8, actualColumn: 0, isMerged: false, isMergedMainCell: false },
+        }]);
+        const rule = get(SheetInterceptorService).intercept(INTERCEPTOR_POINT.CELL_CONTENT, {
+            id: ConditionalFormattingInterceptorId,
+            handler: (cell, _context, next) => next({ ...cell, s: { bl: BooleanNumber.TRUE, ul: { s: BooleanNumber.TRUE } } }),
+        });
+        expect(sheet.getCellStyle(8, 0)?.bl).toBe(BooleanNumber.TRUE);
+        expect(commandService.syncExecuteCommand(SetBoldCommand.id)).toBe(true);
+        expect(commandService.syncExecuteCommand(SetUnderlineCommand.id)).toBe(true);
+        rule.dispose();
+        expect(sheet.getCellStyle(8, 0)?.bl).toBe(BooleanNumber.TRUE);
+        expect(sheet.getCellStyle(8, 0)?.ul?.s).toBe(BooleanNumber.TRUE);
+        expect(commandService.syncExecuteCommand(UndoCommand.id)).toBe(true);
+        expect(sheet.getCellStyle(8, 0)?.ul?.s).not.toBe(BooleanNumber.TRUE);
+    });
 
     it('turns off bold when every rich-text run is already bold without a cell-level style', () => {
         const sheet = get(IUniverInstanceService).getUnit<Workbook>('test', UniverInstanceType.UNIVER_SHEET)!.getSheetBySheetId('sheet1')!;

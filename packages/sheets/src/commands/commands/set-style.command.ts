@@ -47,7 +47,7 @@ import type { ISetRangeValuesMutationParams } from '../mutations/set-range-value
 import type { ISheetCommandSharedParams } from '../utils/interface';
 import type { IResult } from './utils/target-util';
 import { SheetsSelectionsService } from '../../services/selections/selection.service';
-import { INTERCEPTOR_POINT } from '../../services/sheet-interceptor/interceptor-const';
+import { INTERCEPTOR_POINT, RangeThemeInterceptorId } from '../../services/sheet-interceptor/interceptor-const';
 import { SheetInterceptorService } from '../../services/sheet-interceptor/sheet-interceptor.service';
 import { SheetSkeletonService } from '../../skeleton/skeleton.service';
 import { SetRangeValuesMutation, SetRangeValuesUndoMutationFactory } from '../mutations/set-range-values.mutation';
@@ -248,6 +248,26 @@ export const SetStyleCommand: ICommand<ISetStyleCommandParams<unknown>> = {
     },
 };
 
+/** Read editable text styles for both the command and its toolbar button. */
+export function isCellTextStyleEnabled(worksheet: Worksheet, row: number, column: number, key: 'bl' | 'it' | 'ul' | 'st' | 'ol'): boolean {
+    // Virtual cells supply their own direct style. Display overlays such as conditional formatting must not toggle it.
+    const cell = worksheet.getCellWithFilteredInterceptors(
+        row,
+        column,
+        'sheet.interceptor.text-style-toggle',
+        (interceptor) => interceptor.id === RangeThemeInterceptorId
+    );
+    if (key !== 'ol' && cell?.p?.body?.textRuns?.length) {
+        const range = worksheet.getRange(row, column);
+        if (key === 'bl') return range.getFontWeight() === FontWeight.BOLD;
+        if (key === 'it') return range.getFontStyle() === FontItalic.ITALIC;
+        if (key === 'ul') return range.getUnderline()?.s === BooleanNumber.TRUE;
+        return range.getStrikeThrough()?.s === BooleanNumber.TRUE;
+    }
+    const style = typeof cell?.s === 'string' ? worksheet.getStyleDataByHash(cell.s) : cell?.s;
+    return (key === 'bl' || key === 'it' ? style?.[key] : style?.[key]?.s) === BooleanNumber.TRUE;
+}
+
 /**
  * Set bold font style to currently selected ranges.
  * If the cell is already bold then it will cancel the bold style.
@@ -264,9 +284,7 @@ export const SetBoldCommand: ICommand = {
 
         const { worksheet } = target;
         const { actualRow, actualColumn } = selection.primary;
-        const currentlyBold = worksheet.getCellRaw(actualRow, actualColumn)?.p?.body?.textRuns?.length
-            ? worksheet.getRange(actualRow, actualColumn).getFontWeight() === FontWeight.BOLD
-            : worksheet.getCellStyle(actualRow, actualColumn)?.bl === BooleanNumber.TRUE;
+        const currentlyBold = isCellTextStyleEnabled(worksheet, actualRow, actualColumn, 'bl');
 
         const setStyleParams: ISetStyleCommandParams<BooleanNumber> = {
             style: {
@@ -299,9 +317,7 @@ export const SetItalicCommand: ICommand = {
         if (selection.primary) {
             const { startRow, startColumn } = selection.primary;
 
-            currentlyItalic = worksheet.getCellRaw(startRow, startColumn)?.p?.body?.textRuns?.length
-                ? worksheet.getRange(startRow, startColumn).getFontStyle() === FontItalic.ITALIC
-                : worksheet.getCellStyle(startRow, startColumn)?.it === BooleanNumber.TRUE;
+            currentlyItalic = isCellTextStyleEnabled(worksheet, startRow, startColumn, 'it');
         }
 
         const setStyleParams: ISetStyleCommandParams<BooleanNumber> = {
@@ -333,9 +349,7 @@ export const SetUnderlineCommand: ICommand = {
         let currentlyUnderline = true;
         if (selection.primary) {
             const { startRow, startColumn } = selection.primary;
-            currentlyUnderline = worksheet.getCellRaw(startRow, startColumn)?.p?.body?.textRuns?.length
-                ? worksheet.getRange(startRow, startColumn).getUnderline()?.s === BooleanNumber.TRUE
-                : worksheet.getCellStyle(startRow, startColumn)?.ul?.s === BooleanNumber.TRUE;
+            currentlyUnderline = isCellTextStyleEnabled(worksheet, startRow, startColumn, 'ul');
         }
 
         const setStyleParams: ISetStyleCommandParams<{ s: number }> = {
@@ -369,9 +383,7 @@ export const SetStrikeThroughCommand: ICommand = {
         let currentlyStrokeThrough = true;
         if (selection.primary) {
             const { actualRow, actualColumn } = selection.primary;
-            currentlyStrokeThrough = worksheet.getCellRaw(actualRow, actualColumn)?.p?.body?.textRuns?.length
-                ? worksheet.getRange(actualRow, actualColumn).getStrikeThrough()?.s === BooleanNumber.TRUE
-                : worksheet.getCellStyle(actualRow, actualColumn)?.st?.s === BooleanNumber.TRUE;
+            currentlyStrokeThrough = isCellTextStyleEnabled(worksheet, actualRow, actualColumn, 'st');
         }
 
         const setStyleParams: ISetStyleCommandParams<{ s: number }> = {
@@ -401,7 +413,7 @@ export const SetOverlineCommand: ICommand = {
         const { worksheet } = target;
         let currentlyOverline = true;
         if (selection.primary) {
-            currentlyOverline = worksheet.getCellStyle(selection.primary.startRow, selection.primary.startColumn)?.ol?.s === BooleanNumber.TRUE;
+            currentlyOverline = isCellTextStyleEnabled(worksheet, selection.primary.startRow, selection.primary.startColumn, 'ol');
         }
 
         const setStyleParams: ISetStyleCommandParams<{ s: number }> = {

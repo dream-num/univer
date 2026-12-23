@@ -14,7 +14,7 @@
  * limitations under the License.
  */
 
-import type { IAccessor, IColorStyle, IStyleData, Nullable, Workbook, Worksheet } from '@univerjs/core';
+import type { IAccessor, IColorStyle, IStyleData, Nullable, Workbook } from '@univerjs/core';
 import type { IMenuButtonItem, IMenuSelectorItem } from '@univerjs/ui';
 import {
     BooleanNumber,
@@ -24,8 +24,6 @@ import {
     FOCUSING_COMMON_DRAWINGS,
     FOCUSING_SHAPE_TEXT_EDITOR,
     FOCUSING_SHEET,
-    FontItalic,
-    FontWeight,
     HorizontalAlign,
     ICommandService,
     IContextService,
@@ -39,6 +37,7 @@ import {
 import { SetTextSelectionsOperation } from '@univerjs/docs';
 import { EditorColorPicker, SetInlineFormatCommand } from '@univerjs/docs-ui';
 import {
+    isCellTextStyleEnabled,
     RangeProtectionPermissionEditPoint,
     RangeProtectionPermissionViewPoint,
     ResetBackgroundColorCommand,
@@ -151,19 +150,6 @@ export function FormatPainterMenuItemFactory(accessor: IAccessor): IMenuButtonIt
     };
 }
 
-function getTextStyle(worksheet: Worksheet, row: number, column: number, key: 'bl' | 'it' | 'ul' | 'st'): boolean {
-    // Range reads raw cells. Preserve rich-text aggregation but include intercepted cell styles.
-    if (worksheet.getCellRaw(row, column)?.p?.body?.textRuns?.length) {
-        const range = worksheet.getRange(row, column);
-        if (key === 'bl') return range.getFontWeight() === FontWeight.BOLD;
-        if (key === 'it') return range.getFontStyle() === FontItalic.ITALIC;
-        if (key === 'ul') return range.getUnderline()?.s === BooleanNumber.TRUE;
-        return range.getStrikeThrough()?.s === BooleanNumber.TRUE;
-    }
-    const style = worksheet.getCellStyle(row, column);
-    return (key === 'ul' || key === 'st' ? style?.[key]?.s : style?.[key]) === BooleanNumber.TRUE;
-}
-
 export function BoldMenuItemFactory(accessor: IAccessor): IMenuButtonItem<LocaleKey> {
     const commandService = accessor.get(ICommandService);
     const univerInstanceService = accessor.get(IUniverInstanceService);
@@ -186,7 +172,7 @@ export function BoldMenuItemFactory(accessor: IAccessor): IMenuButtonItem<Locale
                 const id = c.id;
                 if (isStyleChange(accessor, c)) {
                     const primary = selectionManagerService.getCurrentLastSelection()?.primary;
-                    subscriber.next(!!primary && getTextStyle(worksheet, primary.startRow, primary.startColumn, 'bl'));
+                    subscriber.next(!!primary && isCellTextStyleEnabled(worksheet, primary.startRow, primary.startColumn, 'bl'));
                 }
 
                 if (
@@ -210,7 +196,7 @@ export function BoldMenuItemFactory(accessor: IAccessor): IMenuButtonItem<Locale
                 return;
             }
 
-            subscriber.next(!!primary && getTextStyle(worksheet, primary.startRow, primary.startColumn, 'bl'));
+            subscriber.next(!!primary && isCellTextStyleEnabled(worksheet, primary.startRow, primary.startColumn, 'bl'));
 
             return disposable.dispose;
         })),
@@ -245,7 +231,7 @@ export function ItalicMenuItemFactory(accessor: IAccessor): IMenuButtonItem<Loca
                 const id = c.id;
                 if (isStyleChange(accessor, c)) {
                     const primary = selectionManagerService.getCurrentLastSelection()?.primary;
-                    subscriber.next(!!primary && getTextStyle(worksheet, primary.startRow, primary.startColumn, 'it'));
+                    subscriber.next(!!primary && isCellTextStyleEnabled(worksheet, primary.startRow, primary.startColumn, 'it'));
                 }
 
                 if (
@@ -262,7 +248,7 @@ export function ItalicMenuItemFactory(accessor: IAccessor): IMenuButtonItem<Loca
             });
 
             const primary = selectionManagerService.getCurrentLastSelection()?.primary;
-            subscriber.next(!!primary && getTextStyle(worksheet, primary.startRow, primary.startColumn, 'it'));
+            subscriber.next(!!primary && isCellTextStyleEnabled(worksheet, primary.startRow, primary.startColumn, 'it'));
             return disposable.dispose;
         })),
         hidden$: getMenuHiddenObservable(accessor, UniverInstanceType.UNIVER_SHEET),
@@ -286,7 +272,7 @@ export function UnderlineMenuItemFactory(accessor: IAccessor): IMenuButtonItem<L
                 const id = c.id;
                 if (isStyleChange(accessor, c)) {
                     const primary = selectionManagerService.getCurrentLastSelection()?.primary;
-                    subscriber.next(!!primary && getTextStyle(worksheet, primary.startRow, primary.startColumn, 'ul'));
+                    subscriber.next(!!primary && isCellTextStyleEnabled(worksheet, primary.startRow, primary.startColumn, 'ul'));
                 }
 
                 if (
@@ -303,7 +289,7 @@ export function UnderlineMenuItemFactory(accessor: IAccessor): IMenuButtonItem<L
             });
 
             const primary = selectionManagerService.getCurrentLastSelection()?.primary;
-            subscriber.next(!!primary && getTextStyle(worksheet, primary.startRow, primary.startColumn, 'ul'));
+            subscriber.next(!!primary && isCellTextStyleEnabled(worksheet, primary.startRow, primary.startColumn, 'ul'));
             return disposable.dispose;
         })),
         disabled$: getCurrentRangeDisable$(accessor, {
@@ -337,7 +323,7 @@ export function StrikeThroughMenuItemFactory(accessor: IAccessor): IMenuButtonIt
                 const id = c.id;
                 if (isStyleChange(accessor, c)) {
                     const primary = selectionManagerService.getCurrentLastSelection()?.primary;
-                    subscriber.next(!!primary && getTextStyle(worksheet, primary.startRow, primary.startColumn, 'st'));
+                    subscriber.next(!!primary && isCellTextStyleEnabled(worksheet, primary.startRow, primary.startColumn, 'st'));
                 }
 
                 if (
@@ -358,7 +344,7 @@ export function StrikeThroughMenuItemFactory(accessor: IAccessor): IMenuButtonIt
             });
 
             const primary = selectionManagerService.getCurrentLastSelection()?.primary;
-            subscriber.next(!!primary && getTextStyle(worksheet, primary.startRow, primary.startColumn, 'st'));
+            subscriber.next(!!primary && isCellTextStyleEnabled(worksheet, primary.startRow, primary.startColumn, 'st'));
             return disposable.dispose;
         })),
         hidden$: getMenuHiddenObservable(accessor, UniverInstanceType.UNIVER_SHEET),

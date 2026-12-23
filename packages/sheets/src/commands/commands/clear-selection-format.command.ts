@@ -73,13 +73,9 @@ export const ClearSelectionFormatCommand: ICommand<IClearSelectionFormatCommandP
         });
 
         if (redoMutations.length + intercepted.redos.length === 0) return true;
-        if (!executeRangeStyleMutations(mutations, commandService)) return false;
+        if (!executeRangeStyleMutations(mutations, accessor)) return false;
         const result = sequenceExecute(intercepted.redos, commandService);
-        if (!result.result) {
-            if (result.index > 0) sequenceExecute(intercepted.undos, commandService);
-            sequenceExecute(undoMutations, commandService);
-            return false;
-        }
+        if (!result.result) return false;
         redoMutations.push(...intercepted.redos);
         undoMutations.unshift(...intercepted.undos);
 
@@ -94,11 +90,7 @@ export const ClearSelectionFormatCommand: ICommand<IClearSelectionFormatCommandP
         });
         const autoHeightExecuteResult = sequenceExecute(autoHeightRedos, commandService);
 
-        if (!autoHeightExecuteResult.result) {
-            if (autoHeightExecuteResult.index > 0) sequenceExecute(autoHeightUndos, commandService);
-            sequenceExecute(undoMutations, commandService);
-            return false;
-        }
+        if (!autoHeightExecuteResult.result) return false;
         redoMutations.push(...autoHeightRedos);
         undoMutations.push(...autoHeightUndos);
 

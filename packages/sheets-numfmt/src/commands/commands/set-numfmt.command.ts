@@ -189,6 +189,7 @@ export const SetNumfmtCommand: ICommand<ISetNumfmtCommandParams> = {
         const redoMutations = [...redos, ...edit.redos];
         const result = sequenceExecute(redoMutations, commandService);
         if (!result.result) {
+            if (!edit.redos.length) return false;
             // The native number-format factories can emit several inverses for one mutation.
             const applied = result.index - redos.length + (edit.hasChanged?.get(redoMutations[result.index])?.() ? 1 : 0);
             for (let i = edit.undos.length - applied; i < edit.undos.length; i++) {

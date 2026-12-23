@@ -423,6 +423,7 @@ export const QuickListCommand: ICommand<IQuickListCommandParams> = {
             id: RichTextEditingMutation.id,
             params: {
                 unitId: docDataModel.getUnitId(),
+                segmentId,
                 actions: [],
                 textRanges: [{
                     startOffset: paragraphStart,

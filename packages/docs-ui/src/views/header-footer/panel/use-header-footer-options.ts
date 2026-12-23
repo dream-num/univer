@@ -176,6 +176,8 @@ export function useHeaderFooterOptions(unitId: string) {
             await commandService.executeCommand(CoreHeaderFooterCommandId, {
                 unitId,
                 segmentId,
+                focusSegmentId: needChangeSegmentId ? segmentId : undefined,
+                focusSegmentPage: needChangeSegmentId ? segmentPage : undefined,
                 headerFooterProps: {
                     [type]: val ? BooleanNumber.TRUE : BooleanNumber.FALSE,
                 },
@@ -195,12 +197,15 @@ export function useHeaderFooterOptions(unitId: string) {
                 sectionContext?.page
             );
 
-            if (needFocusSegmentId && needFocusSegmentId !== prevSegmentId) {
+            const shouldSwitchSegment = Boolean(needFocusSegmentId && needFocusSegmentId !== prevSegmentId);
+            if (shouldSwitchSegment) {
                 docSelectionRenderService.setSegment(needFocusSegmentId);
             }
 
             await commandService.executeCommand(CoreHeaderFooterCommandId, {
                 unitId,
+                focusSegmentId: shouldSwitchSegment ? needFocusSegmentId : undefined,
+                focusSegmentPage: shouldSwitchSegment ? segmentPageIndex : undefined,
                 headerFooterProps: {
                     [type]: val ? BooleanNumber.TRUE : BooleanNumber.FALSE,
                 },

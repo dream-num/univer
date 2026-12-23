@@ -313,4 +313,57 @@ describe('validateDocStructureMutation', () => {
         const removeChild = JSONX.getInstance().removeOp(['body', 'customRanges', 1], before.body!.customRanges![1]);
         expect(isDocSdtMutationAllowed(model, '', removeChild)).toBe(false);
     });
+
+    it.each([
+        { bodyLocked: true, headerLocked: false, allowed: false },
+        { bodyLocked: false, headerLocked: true, allowed: false },
+        { bodyLocked: false, headerLocked: false, allowed: true },
+    ])('enforces SDT content locks across all modified segments in cross-segment edits (%j)', ({ bodyLocked, headerLocked, allowed }) => {
+        const model = new DocumentDataModel({
+            id: 'cross-segment-lock',
+            body: {
+                dataStream: 'A\bB\r\n',
+                customBlocks: [{ startIndex: 1, blockId: 'img' }],
+                customRanges: bodyLocked
+                    ? [{
+                        startIndex: 0,
+                        endIndex: 2,
+                        rangeId: 'body-sdt',
+                        rangeType: CustomRangeType.SDT,
+                        properties: { kind: 'text', placement: 'inline', lock: 'contentLocked' },
+                    }]
+                    : [],
+                paragraphs: [{ startIndex: 3, paragraphId: 'bp' }],
+                sectionBreaks: [{ startIndex: 4, sectionId: 'bs' }],
+            },
+            headers: {
+                header: {
+                    headerId: 'header',
+                    body: {
+                        dataStream: 'XY\r\n',
+                        customRanges: headerLocked
+                            ? [{
+                                startIndex: 0,
+                                endIndex: 1,
+                                rangeId: 'header-sdt',
+                                rangeType: CustomRangeType.SDT,
+                                properties: { kind: 'text', placement: 'inline', lock: 'contentLocked' },
+                            }]
+                            : [],
+                        paragraphs: [{ startIndex: 2, paragraphId: 'hp' }],
+                        sectionBreaks: [{ startIndex: 3, sectionId: 'hs' }],
+                    },
+                },
+            },
+        });
+        const jsonX = JSONX.getInstance();
+        const actions = JSONX.compose(
+            jsonX.editOp(new TextX().retain(1).delete(1).serialize(), ['body']),
+            jsonX.editOp(new TextX().retain(1).insert(1, {
+                dataStream: '\b',
+                customBlocks: [{ startIndex: 0, blockId: 'img' }],
+            }).serialize(), ['headers', 'header', 'body'])
+        );
+        expect(isDocSdtMutationAllowed(model, ['', 'header'], actions)).toBe(allowed);
+    });
 });

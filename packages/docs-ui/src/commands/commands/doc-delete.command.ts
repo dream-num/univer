@@ -118,6 +118,7 @@ export const DeleteCustomBlockCommand: ICommand<IDeleteCustomBlockParams> = {
             id: RichTextEditingMutation.id,
             params: {
                 unitId,
+                segmentId,
                 actions: [],
                 textRanges,
                 prevTextRanges: [range],
@@ -340,6 +341,7 @@ export const RemoveHorizontalLineCommand: ICommand = {
             id: RichTextEditingMutation.id,
             params: {
                 unitId,
+                segmentId,
                 historyAction: DocHistoryAction.DeleteDivider,
                 actions: [],
                 textRanges,

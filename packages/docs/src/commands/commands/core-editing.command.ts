@@ -16,7 +16,6 @@
 
 import type { DocumentDataModel, ICommand, IDocumentBody, IDocumentData, IMutationInfo, ITextRange, Nullable, UpdateDocsAttributeType } from '@univerjs/core';
 import type { ITextRangeWithStyle } from '@univerjs/engine-render';
-import type { IRichTextEditingMutationParams } from '../mutations/core-editing.mutation';
 import {
     BuildTextUtils,
     CommandType,
@@ -29,6 +28,7 @@ import {
     TextXActionType,
     UniverInstanceType,
 } from '@univerjs/core';
+import type { IRichTextEditingMutationParams } from '../mutations/core-editing.mutation';
 import { DocSelectionManagerService } from '../../services/doc-selection-manager.service';
 import { RichTextEditingMutation } from '../mutations/core-editing.mutation';
 
@@ -72,7 +72,8 @@ export const InsertTextCommand: ICommand<IInsertTextCommandParams> = {
             return false;
         }
 
-        const activeRange = docSelectionManagerService.getActiveTextRange();
+        const selectionInfo = docSelectionManagerService.getSelectionInfo({ unitId, subUnitId: unitId });
+        const activeRange = selectionInfo?.textRanges.find((item) => item.isActive) ?? selectionInfo?.textRanges[0];
         const rangeSegmentId = 'segmentId' in range && typeof range.segmentId === 'string' ? range.segmentId : undefined;
         const targetSegmentId = segmentId ?? rangeSegmentId ?? activeRange?.segmentId ?? '';
         const originBody = docDataModel.getSelfOrHeaderFooterModel(targetSegmentId)?.getBody();
@@ -266,6 +267,7 @@ export const UpdateTextCommand: ICommand<IUpdateTextCommandParams> = {
             id: RichTextEditingMutation.id,
             params: {
                 unitId,
+                segmentId,
                 actions: [],
                 textRanges,
             },

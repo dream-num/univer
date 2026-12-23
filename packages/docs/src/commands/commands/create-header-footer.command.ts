@@ -14,9 +14,17 @@
  * limitations under the License.
  */
 
-import type { BooleanNumber, DocumentDataModel, ICommand, IDocumentBody, IHeaderAndFooterBase, IMutationInfo, JSONXActions } from '@univerjs/core';
+import type {
+    BooleanNumber,
+    DocumentDataModel,
+    ICommand,
+    IDocumentBody,
+    IHeaderAndFooterBase,
+    IMutationInfo,
+    JSONXActions,
+    Nullable,
+} from '@univerjs/core';
 import type { ITextRangeWithStyle } from '@univerjs/engine-render';
-import type { IRichTextEditingMutationParams } from '../mutations/core-editing.mutation';
 import {
     CommandType,
     createParagraphId,
@@ -28,6 +36,8 @@ import {
     JSONX,
     UniverInstanceType,
 } from '@univerjs/core';
+import type { IRichTextEditingMutationParams } from '../mutations/core-editing.mutation';
+import { DocStateChangeManagerService } from '../../services/doc-state-change-manager.service';
 import { RichTextEditingMutation } from '../mutations/core-editing.mutation';
 
 export enum HeaderFooterType {
@@ -53,7 +63,16 @@ export type HeaderFooterCreateMode = 'single' | 'pair';
 export interface ICreateHeaderFooterCommandParams {
     unitId: string;
     createType?: HeaderFooterType;
+    /**
+     * Target header/footer id to create in the snapshot.
+     * Separate from `focusSegmentId` (selection activation) and intentionally omitted from top-level
+     * `RichTextEditingMutation.segmentId`, because the created segment does not exist before execution or after undo.
+     */
     segmentId?: string;
+    /** Optional segment to activate after the mutation; omit to keep the current selection untouched. */
+    focusSegmentId?: string;
+    /** Optional page index paired with `focusSegmentId` for multi-page repeated headers/footers. */
+    focusSegmentPage?: number;
     headerFooterProps?: IHeaderFooterProps;
     createMode?: HeaderFooterCreateMode;
     /** Optional stable section id. Omit to configure the document-level default. */
@@ -173,7 +192,16 @@ export const CreateHeaderFooterCommand: ICommand<ICreateHeaderFooterCommandParam
     handler: (accessor, params: ICreateHeaderFooterCommandParams) => {
         const commandService = accessor.get(ICommandService);
         const univerInstanceService = accessor.get(IUniverInstanceService);
-        const { unitId, segmentId, createType, headerFooterProps, createMode = 'single', sectionId } = params;
+        const {
+            unitId,
+            segmentId,
+            focusSegmentId,
+            focusSegmentPage,
+            createType,
+            headerFooterProps,
+            createMode = 'single',
+            sectionId,
+        } = params;
         const docDataModel = univerInstanceService.getUnit<DocumentDataModel>(unitId, UniverInstanceType.UNIVER_DOC);
 
         if (docDataModel == null) {
@@ -223,24 +251,30 @@ export const CreateHeaderFooterCommand: ICommand<ICreateHeaderFooterCommandParam
             return false;
         }
 
-        const textRanges: ITextRangeWithStyle[] = [{
-            startOffset: 0,
-            endOffset: 0,
-            collapsed: true,
-        }];
+        const isMarginUpdate = headerFooterProps?.marginFooter != null || headerFooterProps?.marginHeader != null;
+        if (!isMarginUpdate) {
+            accessor.get(DocStateChangeManagerService).flushPendingChanges(unitId);
+        }
+        const hasFocusTarget = !isMarginUpdate && focusSegmentId != null;
+        const textRanges: Nullable<ITextRangeWithStyle[]> = hasFocusTarget
+            ? [{
+                startOffset: 0,
+                endOffset: 0,
+                collapsed: true,
+                segmentId: focusSegmentId,
+                ...(focusSegmentPage != null ? { segmentPage: focusSegmentPage } : {}),
+            }]
+            : null;
         const doMutation: IMutationInfo<IRichTextEditingMutationParams> = {
             id: RichTextEditingMutation.id,
             params: {
                 unitId,
                 actions: rawActions.reduce((acc, cur) => JSONX.compose(acc, cur as JSONXActions), null as JSONXActions),
                 textRanges,
-                debounce: true,
+                debounce: isMarginUpdate,
+                ...(!hasFocusTarget ? { noNeedSetTextRange: true } : {}),
             },
         };
-
-        if (headerFooterProps?.marginFooter != null || headerFooterProps?.marginHeader != null) {
-            doMutation.params.noNeedSetTextRange = true;
-        }
 
         const result = commandService.syncExecuteCommand<
             IRichTextEditingMutationParams,

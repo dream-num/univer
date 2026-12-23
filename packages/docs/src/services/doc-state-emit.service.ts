@@ -25,6 +25,7 @@ interface IDocChangeState {
     textRanges: Nullable<ITextRangeWithStyle[]>;
     options?: { [key: string]: boolean };
     isEditing?: boolean;
+    noNeedSetTextRange?: boolean;
 }
 
 export interface IDocStateChangeParams {
@@ -33,6 +34,11 @@ export interface IDocStateChangeParams {
     trigger: Nullable<string>;
     redoState: IDocChangeState;
     undoState: IDocChangeState;
+    /**
+     * Tri-state segment ownership carried into history grouping and replay:
+     * `''` = main body, non-empty string = header/footer/note, `undefined` = document-level or multi-segment edit.
+     * Must stay `undefined` (never normalized to `''`) so undo/redo payloads and debounce boundaries stay accurate.
+     */
     segmentId?: string;
     noHistory?: boolean;
     skipHistory?: boolean;

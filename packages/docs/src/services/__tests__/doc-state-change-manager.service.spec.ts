@@ -271,4 +271,66 @@ describe('DocStateChangeManagerService', () => {
             collaboration: [state],
         });
     });
+
+    it('splits debounced body typing from document-level header creation and preserves noNeedSetTextRange symmetrically', () => {
+        vi.useFakeTimers();
+        const { emitter, undoRedoService, univerInstanceService } = createService();
+        univerInstanceService.__addUnit(new DocumentDataModel({ id: 'doc-1' }));
+        univerInstanceService.focusUnit('doc-1');
+
+        // Body typing (segmentId: '') followed within 300ms by header creation (segmentId: undefined) must not coalesce.
+        emitter.emitStateChangeInfo(createChange({ segmentId: '', trigger: 'doc.command.insert-text', debounce: true }));
+        emitter.emitStateChangeInfo(createChange({ segmentId: undefined, trigger: 'doc.command.create-header-footer', debounce: true }));
+        vi.advanceTimersByTime(300);
+
+        expect(undoRedoService.getUndoRedoStatus('doc-1')).toEqual({ undos: 2, redos: 0 });
+        const top = undoRedoService.pitchTopUndoElement()!;
+        expect(top.undoMutations[0].params).not.toHaveProperty('segmentId');
+        expect(top.redoMutations[0].params).not.toHaveProperty('segmentId');
+
+        // Consecutive margin edits (noNeedSetTextRange: true, same trigger) coalesce and preserve noNeedSetTextRange symmetrically.
+        emitter.emitStateChangeInfo(createChange({
+            segmentId: undefined,
+            trigger: 'doc.command.create-header-footer',
+            debounce: true,
+            redoState: { actions: null as never, textRanges: null, noNeedSetTextRange: true },
+            undoState: { actions: null as never, textRanges: [{ startOffset: 4, endOffset: 4, collapsed: true }], noNeedSetTextRange: true },
+        }));
+        emitter.emitStateChangeInfo(createChange({
+            segmentId: undefined,
+            trigger: 'doc.command.create-header-footer',
+            debounce: true,
+            redoState: { actions: null as never, textRanges: null, noNeedSetTextRange: true },
+            undoState: { actions: null as never, textRanges: [{ startOffset: 4, endOffset: 4, collapsed: true }], noNeedSetTextRange: true },
+        }));
+        vi.advanceTimersByTime(300);
+
+        expect(undoRedoService.getUndoRedoStatus('doc-1')).toEqual({ undos: 3, redos: 0 });
+        expect(undoRedoService.pitchTopUndoElement()).toMatchObject({
+            undoMutations: [{ params: { noNeedSetTextRange: true } }],
+            redoMutations: [{ params: { noNeedSetTextRange: true } }],
+        });
+
+        // A selection-updating edit arriving within 300ms after a selection-suppressing edit must split the group.
+        emitter.emitStateChangeInfo(createChange({
+            segmentId: undefined,
+            trigger: 'doc.command.create-header-footer',
+            debounce: true,
+            redoState: { actions: null as never, textRanges: null, noNeedSetTextRange: true },
+            undoState: { actions: null as never, textRanges: [{ startOffset: 4, endOffset: 4, collapsed: true }], noNeedSetTextRange: true },
+        }));
+        emitter.emitStateChangeInfo(createChange({
+            segmentId: undefined,
+            trigger: 'doc.command.create-header-footer',
+            debounce: true,
+            redoState: { actions: null as never, textRanges: [{ startOffset: 0, endOffset: 0, collapsed: true }] },
+            undoState: { actions: null as never, textRanges: [{ startOffset: 4, endOffset: 4, collapsed: true }] },
+        }));
+        vi.advanceTimersByTime(300);
+
+        expect(undoRedoService.getUndoRedoStatus('doc-1')).toEqual({ undos: 5, redos: 0 });
+        const latest = undoRedoService.pitchTopUndoElement()!;
+        expect(latest.undoMutations[0].params).not.toHaveProperty('noNeedSetTextRange');
+        expect(latest.redoMutations[0].params).not.toHaveProperty('noNeedSetTextRange');
+    });
 });

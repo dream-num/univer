@@ -208,6 +208,8 @@ export class DocHeaderFooterController extends Disposable implements IRenderModu
                         unitId,
                         createType,
                         segmentId,
+                        focusSegmentId: segmentId,
+                        focusSegmentPage: pageNumber,
                         sectionId,
                     });
                 } else if (headerFooterId != null) {

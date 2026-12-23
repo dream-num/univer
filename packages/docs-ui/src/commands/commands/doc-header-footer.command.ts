@@ -42,6 +42,8 @@ export interface ICoreHeaderFooterParams {
     unitId: string;
     createType?: HeaderFooterType;
     segmentId?: string;
+    focusSegmentId?: string;
+    focusSegmentPage?: number;
     sectionId?: string;
     headerFooterProps?: IHeaderFooterProps;
 }
@@ -59,7 +61,15 @@ export const CoreHeaderFooterCommand: ICommand<ICoreHeaderFooterParams> = {
         const commandService = accessor.get(ICommandService);
         const univerInstanceService = accessor.get(IUniverInstanceService);
         const renderManagerService = accessor.get(IRenderManagerService);
-        const { unitId, segmentId, createType, headerFooterProps, sectionId: requestedSectionId } = params;
+        const {
+            unitId,
+            segmentId,
+            focusSegmentId,
+            focusSegmentPage,
+            createType,
+            headerFooterProps,
+            sectionId: requestedSectionId,
+        } = params;
         const docSkeletonManagerService = renderManagerService.getRenderUnitById(unitId)?.with(DocSkeletonManagerService);
         const docDataModel = univerInstanceService.getUnit<DocumentDataModel>(unitId, UniverInstanceType.UNIVER_DOC);
         const docViewModel = docSkeletonManagerService?.getViewModel();
@@ -101,6 +111,8 @@ export const CoreHeaderFooterCommand: ICommand<ICoreHeaderFooterParams> = {
         const result = commandService.syncExecuteCommand<ICreateHeaderFooterCommandParams>(CreateHeaderFooterCommand.id, {
             unitId,
             segmentId,
+            focusSegmentId,
+            focusSegmentPage,
             createType: resolvedCreateType,
             headerFooterProps,
             createMode: sectionId == null ? 'pair' : 'single',
@@ -158,6 +170,8 @@ export const OpenHeaderFooterPanelCommand: ICommand<IOpenHeaderFooterPanelParams
                 unitId,
                 createType,
                 segmentId,
+                focusSegmentId: segmentId,
+                focusSegmentPage: pageNumber,
                 sectionId,
             });
             if (!created) {

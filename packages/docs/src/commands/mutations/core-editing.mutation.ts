@@ -26,7 +26,7 @@ import type {
     TextXAction,
     TPriority,
 } from '@univerjs/core';
-import type { DocumentViewModel, ITextRangeWithStyle } from '@univerjs/engine-render';
+import type { DocumentViewModel, IDocSelectionInnerParam, ITextRangeWithStyle } from '@univerjs/engine-render';
 import {
     CommandType,
     CustomRangeType,
@@ -68,6 +68,12 @@ export interface IRichTextEditingMutationParams extends IMutationCommonParams {
     historyActions?: string[];
     actions: JSONXActions;
     textRanges: Nullable<ITextRangeWithStyle[]>;
+    /**
+     * Tri-state target segment contract (preserve with `??`, never collapse with `||`):
+     * - `''`: explicitly targets the main body stream.
+     * - non-empty string: explicitly targets that header, footer, or note stream.
+     * - `undefined`: document-level, metadata-only, or multi-segment edit; inferred from `actions` when a single stream is modified, or kept `undefined` to avoid switching the active segment.
+     */
     segmentId?: string;
     prevTextRanges?: Nullable<ITextRangeWithStyle[]>;
     noNeedSetTextRange?: boolean;
@@ -197,7 +203,7 @@ function includeFootnoteCleanup(before: IDocumentData, actions: JSONXActions): J
 
 function applyValidatedDocumentActions(
     documentDataModel: DocumentDataModel,
-    segmentId: string,
+    validationSegments: readonly string[],
     actions: JSONXActions,
     isHistoryReplay = false
 ): { actions: JSONXActions; undoActions: JSONXActions; preservesStructure: boolean } {
@@ -209,7 +215,7 @@ function applyValidatedDocumentActions(
         return {
             actions: appliedActions,
             undoActions,
-            preservesStructure: validateDocStructureMutation(documentDataModel, segmentId, appliedActions, undoActions, isHistoryReplay),
+            preservesStructure: validateDocStructureMutation(documentDataModel, validationSegments, appliedActions, undoActions, isHistoryReplay),
         };
     } catch (error) {
         documentDataModel.apply(undoActions);
@@ -220,14 +226,15 @@ function applyValidatedDocumentActions(
 function resetDocumentViewModel(
     documentViewModel: DocumentViewModel | null | undefined,
     documentDataModel: DocumentDataModel,
-    segmentId: string,
+    validationSegments: readonly string[],
     actions: JSONXActions,
     preservesStructure: boolean
 ): void {
     if (documentViewModel == null) {
         return;
     }
-    const didResetIncrementally = segmentId === '' && preservesStructure && (
+    const isSingleBodySegment = validationSegments.length === 1 && validationSegments[0] === '';
+    const didResetIncrementally = isSingleBodySegment && preservesStructure && (
         documentViewModel.resetByValidatedTextMutation?.(documentDataModel, actions) ||
         documentViewModel.resetByValidatedMetadataMutation?.(documentDataModel, actions)
     );
@@ -236,29 +243,115 @@ function resetDocumentViewModel(
     }
 }
 
+export function collectEditedSegments(actions: JSONXActions): string[] {
+    if (JSONX.isNoop(actions)) {
+        return [];
+    }
+
+    const segments: string[] = [];
+    const seen = new Set<string>();
+    const cursor = JSON1.type.readCursor(actions);
+    cursor.traverse(null, () => {
+        const path = cursor.getPath();
+        let nextSegmentId: string | undefined;
+        if (path[0] === 'body' && (path.length === 1 || path[1] !== 'sectionBreaks')) {
+            nextSegmentId = '';
+        } else if (
+            (path[0] === 'headers' || path[0] === 'footers' || path[0] === 'notes') &&
+            typeof path[1] === 'string' &&
+            path[2] === 'body'
+        ) {
+            nextSegmentId = path[1];
+        }
+        if (nextSegmentId !== undefined && !seen.has(nextSegmentId)) {
+            seen.add(nextSegmentId);
+            segments.push(nextSegmentId);
+        }
+    });
+
+    return segments;
+}
+
+function findActiveRangeIndex(ranges: ReadonlyArray<{ isActive?: boolean }>): number {
+    for (let index = ranges.length - 1; index >= 0; index--) {
+        if (ranges[index].isActive === true) {
+            return index;
+        }
+    }
+    return ranges.length - 1;
+}
+
+function normalizeMutationTextRanges(
+    textRanges: Nullable<ITextRangeWithStyle[]>,
+    fallbackSegmentId: string | undefined,
+    selectionInfo: Nullable<IDocSelectionInnerParam>
+): ITextRangeWithStyle[] {
+    if (textRanges == null || textRanges.length === 0) {
+        return [];
+    }
+
+    const hasExplicitSegment = textRanges.some((range) => range.segmentId != null);
+    const activeIndex = findActiveRangeIndex(textRanges);
+    const owners = textRanges.map((range) => (
+        hasExplicitSegment
+            ? (range.segmentId ?? selectionInfo?.segmentId)
+            : fallbackSegmentId
+    ));
+    const primaryOwner = owners[activeIndex];
+
+    const keptEntries: Array<{ range: ITextRangeWithStyle; owner: string | undefined; originalIndex: number }> = [];
+    for (let index = 0; index < textRanges.length; index++) {
+        const owner = owners[index];
+        if (!hasExplicitSegment || owner === primaryOwner) {
+            keptEntries.push({ range: textRanges[index], owner, originalIndex: index });
+        }
+    }
+
+    let normalizedActiveIndex = keptEntries.findIndex((entry) => entry.originalIndex === activeIndex);
+    if (normalizedActiveIndex < 0) {
+        normalizedActiveIndex = keptEntries.length - 1;
+    }
+
+    return keptEntries.map(({ range, owner }, index) => {
+        const resolvedSegmentPage = range.segmentPage ?? (
+            owner && selectionInfo?.segmentId === owner && selectionInfo.segmentPage >= 0
+                ? selectionInfo.segmentPage
+                : undefined
+        );
+        return {
+            ...range,
+            ...(owner != null ? { segmentId: owner } : {}),
+            ...(resolvedSegmentPage != null ? { segmentPage: resolvedSegmentPage } : {}),
+            collapsed: range.startOffset === range.endOffset,
+            isActive: index === normalizedActiveIndex,
+        };
+    });
+}
+
 function scheduleDocumentSelectionUpdate(
     selectionManager: DocSelectionManagerService,
     params: IRichTextEditingMutationParams,
-    isSync: boolean
+    isSync: boolean,
+    logicalTextRanges: ITextRangeWithStyle[],
+    currentSelection: Nullable<IDocSelectionInnerParam>
 ): void {
-    const { unitId, textRanges, trigger, noNeedSetTextRange, isEditing = true } = params;
-    if (noNeedSetTextRange || textRanges == null || textRanges.length === 0 || trigger == null || isSync) {
+    const { unitId, trigger, noNeedSetTextRange, isEditing = true } = params;
+    if (noNeedSetTextRange || logicalTextRanges.length === 0 || trigger == null || isSync) {
         return;
     }
     const selectionTarget = { unitId, subUnitId: unitId };
-    const currentSelection = selectionManager.getSelectionInfo(selectionTarget);
-    const logicalTextRanges = textRanges.map((textRange, index) => ({
-        ...textRange,
-        segmentId: textRange.segmentId ?? params.segmentId ?? '',
-        collapsed: textRange.startOffset === textRange.endOffset,
-        isActive: index === textRanges.length - 1,
-    }));
     if (currentSelection != null) {
+        const activeRange = logicalTextRanges[findActiveRangeIndex(logicalTextRanges)];
+        const targetSegmentId = activeRange.segmentId ?? currentSelection.segmentId;
+        const targetSegmentPage = activeRange.segmentPage ?? (
+            targetSegmentId === currentSelection.segmentId ? currentSelection.segmentPage : -1
+        );
         // Advance logical intent with the mutation. Only its visual refresh is
         // deferred; a later input or pointer selection must supersede this one.
         selectionManager.replaceSelectionInfoWithoutRefresh({
             ...currentSelection,
-            segmentId: logicalTextRanges[logicalTextRanges.length - 1].segmentId,
+            segmentId: targetSegmentId,
+            segmentPage: targetSegmentPage,
             textRanges: logicalTextRanges,
             rectRanges: [],
             isEditing,
@@ -288,7 +381,6 @@ export const RichTextEditingMutation: IMutation<IRichTextEditingMutationParams, 
     handler: (accessor, params, options?: IExecutionOptions) => {
         const {
             unitId,
-            segmentId = '',
             actions,
             textRanges,
             prevTextRanges,
@@ -301,6 +393,11 @@ export const RichTextEditingMutation: IMutation<IRichTextEditingMutationParams, 
             isSync: paramsIsSync,
             syncer,
         } = params;
+        const editedSegments = collectEditedSegments(actions);
+        const inferredSegmentId = editedSegments.length === 1 ? editedSegments[0] : undefined;
+        // Preserve tri-state segmentId with `??`; `||` would swallow explicit main-body `''`.
+        const effectiveSegmentId = params.segmentId ?? inferredSegmentId;
+        const validationSegments = editedSegments.length > 0 ? editedSegments : [params.segmentId ?? ''];
         const isSync = Boolean(paramsIsSync || options?.fromCollab || options?.fromChangeset);
         const univerInstanceService = accessor.get(IUniverInstanceService);
         const renderManagerService = accessor.has(IRenderManagerService) ? accessor.get(IRenderManagerService) : undefined;
@@ -313,9 +410,10 @@ export const RichTextEditingMutation: IMutation<IRichTextEditingMutationParams, 
         }
 
         const docSelectionManagerService = accessor.get(DocSelectionManagerService);
-        const docRanges = docSelectionManagerService.getDocRanges() ?? [];
-        // Capture selection intent before applying actions so undo can restore structural selections.
-        const selectionInfo = docSelectionManagerService.getSelectionInfo();
+        const selectionTarget = { unitId, subUnitId: unitId };
+        const docRanges = docSelectionManagerService.getDocRanges(selectionTarget) ?? [];
+        // Capture selection intent for the target unit before applying actions so undo can restore structural selections.
+        const selectionInfo = docSelectionManagerService.getSelectionInfo(selectionTarget);
 
         // TODO: `disabled` is only used for read only demo, and will be removed in the future.
         const disabled = !!documentDataModel.getSnapshot().disabled;
@@ -331,7 +429,8 @@ export const RichTextEditingMutation: IMutation<IRichTextEditingMutationParams, 
         }
 
         const isHistoryReplay = trigger === UndoCommandId || trigger === RedoCommandId;
-        if (!isHistoryReplay && !isDocSdtMutationAllowed(documentDataModel, segmentId, actions)) {
+        const isHistoricalReconstruction = isHistoryReplay || Boolean(options?.fromChangeset);
+        if (!isHistoricalReconstruction && !isDocSdtMutationAllowed(documentDataModel, validationSegments, actions)) {
             params.actions = [];
             return { unitId, actions: [], textRanges: docRanges };
         }
@@ -341,7 +440,7 @@ export const RichTextEditingMutation: IMutation<IRichTextEditingMutationParams, 
 
         const { actions: appliedActions, undoActions, preservesStructure } = applyValidatedDocumentActions(
             documentDataModel,
-            segmentId,
+            validationSegments,
             actions,
             isHistoryReplay
         );
@@ -363,14 +462,16 @@ export const RichTextEditingMutation: IMutation<IRichTextEditingMutationParams, 
 
         // Publish reference deletion and note cleanup in the same deterministic mutation.
         params.actions = appliedActions;
-        resetDocumentViewModel(documentViewModel, documentDataModel, segmentId, appliedActions, preservesStructure);
-        scheduleDocumentSelectionUpdate(docSelectionManagerService, params, isSync);
+        const normalizedTextRanges = normalizeMutationTextRanges(textRanges, effectiveSegmentId, selectionInfo);
+        const suppressSelection = Boolean(params.noNeedSetTextRange);
+        resetDocumentViewModel(documentViewModel, documentDataModel, validationSegments, appliedActions, preservesStructure);
+        scheduleDocumentSelectionUpdate(docSelectionManagerService, params, isSync, normalizedTextRanges, selectionInfo);
 
         // Step 4: Emit state change event.
         const changeState: IDocStateChangeInfo = {
             commandId: RICH_TEXT_EDITING_MUTATION_ID,
             unitId,
-            segmentId,
+            ...(effectiveSegmentId !== undefined ? { segmentId: effectiveSegmentId } : {}),
             trigger,
             noHistory,
             skipHistory,
@@ -378,9 +479,10 @@ export const RichTextEditingMutation: IMutation<IRichTextEditingMutationParams, 
             redoState: {
                 ...(presentation ? { layoutState: params.layoutState } : {}),
                 actions: appliedActions,
-                textRanges,
+                textRanges: textRanges == null ? null : (normalizedTextRanges.length > 0 ? normalizedTextRanges : textRanges),
                 options: params.options,
                 isEditing,
+                ...(suppressSelection ? { noNeedSetTextRange: true } : {}),
             },
             undoState: {
                 ...(presentation ? { layoutState: previousLayoutState } : {}),
@@ -388,6 +490,7 @@ export const RichTextEditingMutation: IMutation<IRichTextEditingMutationParams, 
                 textRanges: prevTextRanges ?? docRanges,
                 options: selectionInfo?.options,
                 isEditing: selectionInfo?.isEditing,
+                ...(suppressSelection ? { noNeedSetTextRange: true } : {}),
             },
             isCompositionEnd,
             isSync,

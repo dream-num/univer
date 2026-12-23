@@ -173,8 +173,14 @@ export class DocStateChangeManagerService extends RxDisposable {
             : this._emitChangeState.bind(this);
 
         const pendingStates = stateCache.get(unitId);
-        // Switching segments ends the current debounce group so body, header, and footer edits keep separate history entries.
-        if (pendingStates?.length && pendingStates[pendingStates.length - 1].segmentId !== changeState.segmentId) {
+        const prevState = pendingStates?.[pendingStates.length - 1];
+        // Break debounce groups across segment or selection-suppression invariants so undo/redo metadata stays symmetric.
+        if (
+            prevState != null && (
+                prevState.segmentId !== changeState.segmentId ||
+                Boolean(prevState.redoState.noNeedSetTextRange) !== Boolean(changeState.redoState.noNeedSetTextRange)
+            )
+        ) {
             cb(unitId);
         }
 
@@ -230,9 +236,10 @@ export class DocStateChangeManagerService extends RxDisposable {
             ...(lastState.redoState.layoutState === undefined ? {} : { layoutState: lastState.redoState.layoutState }),
             actions: cacheStates.reduce((acc, cur) => JSONX.compose(acc, cur.redoState.actions), null as JSONXActions),
             textRanges: lastState.redoState.textRanges,
-            segmentId: lastState.segmentId,
+            ...(lastState.segmentId !== undefined ? { segmentId: lastState.segmentId } : {}),
             options: lastState.redoState.options,
             isEditing: lastState.redoState.isEditing,
+            ...(lastState.redoState.noNeedSetTextRange ? { noNeedSetTextRange: true } : {}),
         };
 
         const undoParams: IRichTextEditingMutationParams = {
@@ -242,9 +249,10 @@ export class DocStateChangeManagerService extends RxDisposable {
             // Always need to put undoParams after redoParams, because `reverse` will change the `cacheStates` order.
             actions: cacheStates.reverse().reduce((acc, cur) => JSONX.compose(acc, cur.undoState.actions), null as JSONXActions),
             textRanges: firstState.undoState.textRanges,
-            segmentId: firstState.segmentId,
+            ...(firstState.segmentId !== undefined ? { segmentId: firstState.segmentId } : {}),
             options: firstState.undoState.options,
             isEditing: firstState.undoState.isEditing,
+            ...(firstState.undoState.noNeedSetTextRange ? { noNeedSetTextRange: true } : {}),
         };
 
         undoRedoService.pushUndoRedo({
@@ -275,9 +283,10 @@ export class DocStateChangeManagerService extends RxDisposable {
             unitId,
             actions: cacheStates.reduce((acc, cur) => JSONX.compose(acc, cur.redoState.actions), null as JSONXActions),
             textRanges: lastState.redoState.textRanges,
-            segmentId: lastState.segmentId,
+            ...(lastState.segmentId !== undefined ? { segmentId: lastState.segmentId } : {}),
             options: lastState.redoState.options,
             isEditing: lastState.redoState.isEditing,
+            ...(lastState.redoState.noNeedSetTextRange ? { noNeedSetTextRange: true } : {}),
         };
 
         const undoState: IRichTextEditingMutationParams = {
@@ -285,9 +294,10 @@ export class DocStateChangeManagerService extends RxDisposable {
             // Always need to put undoParams after redoParams, because `reverse` will change the `cacheStates` order.
             actions: cacheStates.reverse().reduce((acc, cur) => JSONX.compose(acc, cur.undoState.actions), null as JSONXActions),
             textRanges: firstState.undoState.textRanges,
-            segmentId: firstState.segmentId,
+            ...(firstState.segmentId !== undefined ? { segmentId: firstState.segmentId } : {}),
             options: firstState.undoState.options,
             isEditing: firstState.undoState.isEditing,
+            ...(firstState.undoState.noNeedSetTextRange ? { noNeedSetTextRange: true } : {}),
         };
 
         const changeState: IDocStateChangeParams = {

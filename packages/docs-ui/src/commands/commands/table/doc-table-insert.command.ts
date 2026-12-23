@@ -172,6 +172,7 @@ export const DocTableInsertRowCommand: ICommand<IDocTableInsertRowCommandParams>
             id: RichTextEditingMutation.id,
             params: {
                 unitId,
+                segmentId,
                 actions: [],
                 textRanges,
             },
@@ -280,6 +281,7 @@ export const DocTableInsertColumnCommand: ICommand<IDocTableInsertColumnCommandP
             id: RichTextEditingMutation.id,
             params: {
                 unitId,
+                segmentId,
                 actions: [],
                 textRanges,
             },

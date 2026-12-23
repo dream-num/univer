@@ -296,50 +296,83 @@ function getRepeatingItemIds(body: IDocumentBody, section: ICustomRange): string
         .sort();
 }
 
-export function isDocSdtMutationAllowed(documentDataModel: DocumentDataModel, segmentId: string, actions: JSONXActions): boolean {
-    if (!containsTextXEdit(actions) && isStructurePreservingJSONXEdit(actions, getRichTextEditPath(documentDataModel, segmentId))) {
+function normalizeValidationSegments(segmentIdOrSegments: string | readonly string[]): string[] {
+    const raw = typeof segmentIdOrSegments === 'string' ? [segmentIdOrSegments] : segmentIdOrSegments;
+    if (raw.length === 0) {
+        return [''];
+    }
+    const seen = new Set<string>();
+    const result: string[] = [];
+    for (const seg of raw) {
+        if (!seen.has(seg)) {
+            seen.add(seg);
+            result.push(seg);
+        }
+    }
+    return result;
+}
+
+// eslint-disable-next-line complexity -- multi-segment SDT and repeating-section lock enforcement
+export function isDocSdtMutationAllowed(
+    documentDataModel: DocumentDataModel,
+    segmentIdOrSegments: string | readonly string[],
+    actions: JSONXActions
+): boolean {
+    const segments = normalizeValidationSegments(segmentIdOrSegments);
+    if (
+        !containsTextXEdit(actions) &&
+        segments.every((seg) => isStructurePreservingJSONXEdit(actions, getRichTextEditPath(documentDataModel, seg)))
+    ) {
         return true;
     }
     const snapshot = documentDataModel.getSnapshot();
-    const previousBody = getSnapshotBody(snapshot, segmentId);
-    const lockedRanges = previousBody?.customRanges?.filter((range) =>
-        range.rangeType === CustomRangeType.SDT && (
-            (range.properties?.lock && range.properties.lock !== 'unlocked') ||
-            (range.properties?.kind === 'repeatingSection' && range.properties.repeatingSection?.doNotAllowInsertDelete)
-        )
-    );
-    if (!previousBody || !lockedRanges?.length) {
+    const lockedEntries: Array<{ segmentId: string; previousBody: IDocumentBody; lockedRanges: ICustomRange[] }> = [];
+    for (const seg of segments) {
+        const previousBody = getSnapshotBody(snapshot, seg);
+        const lockedRanges = previousBody?.customRanges?.filter((range) =>
+            range.rangeType === CustomRangeType.SDT && (
+                (range.properties?.lock && range.properties.lock !== 'unlocked') ||
+                (range.properties?.kind === 'repeatingSection' && range.properties.repeatingSection?.doNotAllowInsertDelete)
+            )
+        );
+        if (previousBody && lockedRanges?.length) {
+            lockedEntries.push({ segmentId: seg, previousBody, lockedRanges });
+        }
+    }
+    if (lockedEntries.length === 0) {
         return true;
     }
     // Preview before applying: an inverse TextX edit can merge imported runs,
     // so rolling back a rejected keystroke is not an exact no-op.
     const candidate = JSONX.apply(Tools.deepClone(snapshot), actions) as unknown as IDocumentData;
-    const currentBody = getSnapshotBody(candidate, segmentId);
 
-    for (const previous of lockedRanges) {
-        const lock = previous.properties?.lock;
-        const current = currentBody?.customRanges?.find((range) => range.rangeId === previous.rangeId && range.rangeType === CustomRangeType.SDT);
-        const wrapperLocked = lock === 'sdtLocked' || lock === 'sdtContentLocked';
-        const contentLocked = lock === 'contentLocked' || lock === 'sdtContentLocked';
-        if (wrapperLocked && !current) {
-            return false;
-        }
-        if (previous.properties?.kind === 'repeatingSection' && previous.properties.repeatingSection?.doNotAllowInsertDelete &&
-            current && currentBody) {
-            const before = getRepeatingItemIds(previousBody, previous);
-            const after = getRepeatingItemIds(currentBody, current);
-            if (before.length !== after.length || before.some((id, index) => id !== after[index])) {
+    for (const { segmentId: seg, previousBody, lockedRanges } of lockedEntries) {
+        const currentBody = getSnapshotBody(candidate, seg);
+        for (const previous of lockedRanges) {
+            const lock = previous.properties?.lock;
+            const current = currentBody?.customRanges?.find((range) => range.rangeId === previous.rangeId && range.rangeType === CustomRangeType.SDT);
+            const wrapperLocked = lock === 'sdtLocked' || lock === 'sdtContentLocked';
+            const contentLocked = lock === 'contentLocked' || lock === 'sdtContentLocked';
+            if (wrapperLocked && !current) {
                 return false;
             }
-        }
-        // Word allows deleting a contentLocked control as a whole, but not changing its contents.
-        if (contentLocked && current && currentBody) {
-            const before = getLockedSdtContent(previousBody, previous);
-            const after = getLockedSdtContent(currentBody, current);
-            // Content locking protects the value, not the control's developer properties.
-            // Word still lets the author change or clear the lock from Content Control Properties.
-            if (before !== after && !isBoundSdtValueUpdate(snapshot, candidate, previous as ISdtCustomRange, current as ISdtCustomRange, currentBody)) {
-                return false;
+            if (previous.properties?.kind === 'repeatingSection' && previous.properties.repeatingSection?.doNotAllowInsertDelete &&
+                current && currentBody) {
+                const before = getRepeatingItemIds(previousBody, previous);
+                const after = getRepeatingItemIds(currentBody, current);
+                if (before.length !== after.length || before.some((id, index) => id !== after[index])) {
+                    return false;
+                }
+            }
+            // Word allows deleting a contentLocked control as a whole, but not changing its contents.
+            if (contentLocked && current && currentBody) {
+                const before = getLockedSdtContent(previousBody, previous);
+                const after = getLockedSdtContent(currentBody, current);
+                // Content locking protects the value, not the control's developer properties.
+                // Word still lets the author change or clear the lock from Content Control Properties.
+                if (before !== after && !isBoundSdtValueUpdate(snapshot, candidate, previous as ISdtCustomRange, current as ISdtCustomRange, currentBody)) {
+                    return false;
+                }
             }
         }
     }
@@ -382,15 +415,17 @@ function isBoundSdtValueUpdate(
 
 export function validateDocStructureMutation(
     documentDataModel: DocumentDataModel,
-    segmentId: string,
+    segmentIdOrSegments: string | readonly string[],
     actions: JSONXActions,
     undoActions: JSONXActions,
     isHistoryReplay = false
 ): boolean {
-    const editPath = getRichTextEditPath(documentDataModel, segmentId);
+    const segments = normalizeValidationSegments(segmentIdOrSegments);
+    const editPaths = segments.map((seg) => getRichTextEditPath(documentDataModel, seg));
     const preservesStructure =
-        isStructurePreservingJSONXEdit(actions, editPath) &&
-        isStructurePreservingJSONXEdit(undoActions, editPath);
+        editPaths.length === 1 &&
+        isStructurePreservingJSONXEdit(actions, editPaths[0]) &&
+        isStructurePreservingJSONXEdit(undoActions, editPaths[0]);
 
     let changesFootnoteStructure = false;
     const cursor = JSON1.type.readCursor(actions);
@@ -419,7 +454,9 @@ export function validateDocStructureMutation(
             throw new Error(`[DocStructure] ${issues.map((issue) => `${issue.code}@${issue.index ?? issue.segmentId ?? ''}`).join(', ')}`);
         }
     } else if (!preservesStructure && !isHistoryReplay) {
-        assertValidDocBodyStructure(documentDataModel, segmentId, undoActions);
+        for (const seg of segments) {
+            assertValidDocBodyStructure(documentDataModel, seg, undoActions);
+        }
     }
     return preservesStructure && !changesFootnoteStructure;
 }

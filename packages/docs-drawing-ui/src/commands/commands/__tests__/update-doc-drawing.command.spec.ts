@@ -79,6 +79,11 @@ function setupInlineDrawing(snapshotPatch?: Partial<IDocumentData>) {
     const drawing = { ...createDocDrawing(unitId, 'a'), layoutType: PositionedObjectLayoutType.INLINE };
     model.reset({
         ...model.getSnapshot(),
+        documentStyle: {
+            ...model.getSnapshot().documentStyle,
+            documentFlavor: DocumentFlavor.TRADITIONAL,
+            defaultHeaderId: 'header',
+        },
         body: makeBody('\bAB\r\n', 'body'),
         headers: { header: { headerId: 'header', body: makeBody('XY\r\n', 'header') } },
         drawings: { a: drawing },
@@ -180,8 +185,7 @@ describe('inline drawing selection', () => {
         })).toBe(true);
         expect(model.getBody()?.dataStream).toBe('测Z试AB\r\n');
 
-        selectionRender.setSegment('header');
-        selectionRender.setSegmentPage(0);
+        selectionRender.currentSegment.switchToSegment('header', 0);
         expect(await move(4, 'header', 0)).toBe(true);
         expect(model.getSelfOrHeaderFooterModel('header')?.getBody()?.dataStream).toBe('ABC\b\r\n');
         expect(selections.getActiveTextRange()).toMatchObject({ segmentId: 'header', startOffset: 3, endOffset: 4, collapsed: false });
@@ -214,8 +218,7 @@ describe('inline drawing selection', () => {
         });
         onTestFinished(() => univer.dispose());
 
-        selectionRender.setSegment('header');
-        selectionRender.setSegmentPage(0);
+        selectionRender.currentSegment.switchToSegment('header', 0);
         expect(await move(2, 'header', 0)).toBe(false);
         expect(model.getSelfOrHeaderFooterModel('header')?.getBody()?.dataStream).toBe('\bXY\r\n');
         expect(model.getSelfOrHeaderFooterModel('header')?.getBody()?.customBlocks).toEqual([{ startIndex: 0, blockId: 'a' }]);

@@ -340,6 +340,20 @@ function setupDrawingTestBed(docData: IDocumentData, dependencies: Dependency[] 
         with: <T>(token: DependencyIdentifier<T>) => {
             if (token === DocSelectionRenderService) {
                 return {
+                    currentSegment: {
+                        get id() {
+                            return currentSegment;
+                        },
+                        get page() {
+                            return currentSegmentPage;
+                        },
+                        switchToSegment: (segmentId: string, page?: number) => {
+                            currentSegment = segmentId;
+                            if (page != null) {
+                                currentSegmentPage = page;
+                            }
+                        },
+                    },
                     getSegment: () => currentSegment,
                     setSegment: (segmentId: string) => currentSegment = segmentId,
                     getSegmentPage: () => currentSegmentPage,

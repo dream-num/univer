@@ -184,6 +184,10 @@ function createController(options: {
         get isFocusing() {
             return isFocusing;
         },
+        currentSegment: {
+            id: '',
+            switchToSegment: vi.fn(),
+        },
         getActiveTextRange: vi.fn(() => null),
         getAllTextRanges: vi.fn(() => []),
         getSegment: vi.fn(() => ''),
@@ -397,11 +401,13 @@ describe('DocDrawingUpdateRenderController', () => {
         expect(contextService.setContextValue).toHaveBeenCalledWith(FOCUSING_COMMON_DRAWINGS, true);
         expect(docDrawingService.focusDrawing).toHaveBeenLastCalledWith([{ unitId: 'doc-1', subUnitId: 'doc-1', drawingId: 'body-drawing' }]);
         expect(docSelectionManagerService.replaceDocRanges).toHaveBeenCalledWith([{ startOffset: 4, endOffset: 5, segmentId: '' }]);
-        expect(docSelectionRenderService.setSegment).not.toHaveBeenCalled();
+        expect(docSelectionRenderService.currentSegment.switchToSegment).not.toHaveBeenCalled();
         expect(transformer.resetProps).toHaveBeenLastCalledWith({ zeroTop: 18, zeroLeft: 12 });
 
         focus$.next([{ unitId: 'doc-1', subUnitId: 'doc-1', drawingId: 'header-drawing' }]);
-        expect(docSelectionRenderService.setSegment).toHaveBeenCalledWith('header-1');
+        expect(docSelectionRenderService.currentSegment.switchToSegment).toHaveBeenCalledWith('header-1', undefined, {
+            clearTransformer: false,
+        });
         expect(docSelectionManagerService.replaceDocRanges).toHaveBeenLastCalledWith([{ startOffset: 2, endOffset: 3, segmentId: 'header-1' }]);
     });
 

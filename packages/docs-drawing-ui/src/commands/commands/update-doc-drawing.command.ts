@@ -623,8 +623,9 @@ export const ITransformNonInlineDrawingCommand: ICommand = {
 
         const updated = Boolean(result);
         if (didRichTextMutationApply(result) && newSegmentId !== oldSegmentId) {
-            docSelectionRenderService.setSegment(newSegmentId);
-            docSelectionRenderService.setSegmentPage(segmentPage);
+            docSelectionRenderService.currentSegment.switchToSegment(newSegmentId, segmentPage, {
+                clearTransformer: false,
+            });
         }
 
         const skeleton = renderObject.with(DocSkeletonManagerService).getSkeleton();

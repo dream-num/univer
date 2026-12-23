@@ -14,44 +14,36 @@
  * limitations under the License.
  */
 
-import type { Workbook } from '@univerjs/core';
 import type {
     IFormulaHighlightCell,
     IHighlightCell,
 } from '@univerjs/sheets-conditional-formatting';
-import type { IFormulaEditorRef } from '@univerjs/sheets-formula-ui';
-import type { LocaleKey } from '../../../locale/types';
-import type { IStyleEditorProps } from './type';
-import { IUniverInstanceService, LocaleService, UniverInstanceType } from '@univerjs/core';
-import { borderClassName, clsx } from '@univerjs/design';
+import { LocaleService } from '@univerjs/core';
 import { LexerTreeBuilder, operatorToken } from '@univerjs/engine-formula';
 import { CFRuleType, CFSubRuleType } from '@univerjs/sheets-conditional-formatting';
 import { FormulaEditor } from '@univerjs/sheets-formula-ui';
-import { useDependency, useSidebarClick } from '@univerjs/ui';
-import { useEffect, useRef, useState } from 'react';
+import { useDependency } from '@univerjs/ui';
+import { useEffect, useState } from 'react';
+import type { LocaleKey } from '../../../locale/types';
+import type { IStyleEditorProps } from './type';
 import { ConditionalFormattingRulePreview } from '../../ConditionalFormattingRulePreview';
 import { ConditionalStyleEditor } from '../../ConditionalStyleEditor';
+import { RuleFormulaInput } from './RuleFormulaInput';
 import { previewClassName } from './styles';
 
 export const FormulaStyleEditor = (props: IStyleEditorProps) => {
     const { onChange, interceptorManager, ColorPickerComponent, FormulaEditorComponent = FormulaEditor } = props;
     const localeService = useDependency(LocaleService);
     const lexerTreeBuilder = useDependency(LexerTreeBuilder);
-    const univerInstanceService = useDependency(IUniverInstanceService);
-    const workbook = univerInstanceService.getCurrentUnitOfType<Workbook>(UniverInstanceType.UNIVER_SHEET)!;
-    const worksheet = workbook.getActiveSheet();
 
     const rule = props.rule?.type === CFRuleType.highlightCell ? props.rule : undefined;
 
-    const divEleRef = useRef<HTMLDivElement>(null);
-    const [isFocusFormulaEditor, setIsFocusFormulaEditor] = useState(false);
-    const formulaEditorRef = useRef<IFormulaEditorRef>(null);
     const [style, setStyle] = useState<IHighlightCell['style']>({});
     const [formula, setFormula] = useState(() => {
         if (rule?.subType === CFSubRuleType.formula) {
             return rule.value;
         }
-        return '=';
+        return operatorToken.EQUALS;
     });
     const [formulaError, setFormulaError] = useState<string | undefined>(undefined);
 
@@ -106,13 +98,8 @@ export const FormulaStyleEditor = (props: IStyleEditorProps) => {
         onChange(getResult(config));
     };
 
-    useSidebarClick((e: MouseEvent) => {
-        const isOutSide = formulaEditorRef.current?.isClickOutSide(e);
-        isOutSide && setIsFocusFormulaEditor(false);
-    });
-
     return (
-        <div ref={divEleRef}>
+        <div>
             <div
                 className={`
                   univer-mt-4 univer-text-sm univer-text-gray-600
@@ -122,22 +109,10 @@ export const FormulaStyleEditor = (props: IStyleEditorProps) => {
                 {localeService.t<LocaleKey>('sheets-conditional-formatting-ui.panel.styleRule')}
             </div>
             <div className="univer-mt-3">
-                <FormulaEditorComponent
-                    ref={formulaEditorRef}
-                    className={clsx(`
-                      univer-box-border univer-h-8 univer-w-full univer-cursor-pointer univer-items-center
-                      univer-rounded-lg univer-bg-gray-0 univer-pt-2 univer-transition-colors
-                      hover:univer-border-primary-600
-                      dark:!univer-bg-gray-700 dark:!univer-text-gray-0
-                      [&>div:first-child]:univer-px-2.5
-                      [&>div]:univer-h-5 [&>div]:univer-ring-transparent
-                    `, borderClassName)}
+                <RuleFormulaInput
+                    FormulaEditorComponent={FormulaEditorComponent}
+                    value={formula}
                     errorText={formulaError}
-                    isFocus={isFocusFormulaEditor}
-                    initValue={formula as any}
-                    unitId={workbook.getUnitId()}
-                    subUnitId={worksheet?.getSheetId()}
-                    onFocus={() => { setIsFocusFormulaEditor(true); }}
                     onChange={(formula) => {
                         setFormula(formula);
                         _onChange({ style, formula });

@@ -98,7 +98,9 @@ function DataValidationDetailInner(props: { activeRuleInfo: { unitId: string; su
         []
     );
     const worksheet = useObservable(() => workbook?.activeSheet$ ?? of(null), undefined, undefined, []);
-    const [localRule, setLocalRule] = useState<ISheetDataValidationRule>(rule);
+    const [localRule, setLocalRule] = useState<ISheetDataValidationRule>(() =>
+        dataValidationModel.getRuleById(unitId, subUnitId, ruleId) ?? rule
+    );
     const validator = validatorService.getValidatorItem(localRule.type);
     const [showError, setShowError] = useState(false);
     const validators = validatorService.getValidatorsByScope(DataValidatorRegistryScope.SHEET);

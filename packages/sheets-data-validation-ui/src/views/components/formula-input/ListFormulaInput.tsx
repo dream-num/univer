@@ -15,7 +15,6 @@
  */
 
 import type { ListValidator } from '@univerjs/sheets-data-validation';
-import type { IFormulaEditorRef } from '@univerjs/sheets-formula-ui';
 import { DataValidationType, generateRandomId, isFormulaString, LocaleService, ThemeService } from '@univerjs/core';
 import { DataValidationModel, DataValidatorRegistryService } from '@univerjs/data-validation';
 import { borderClassName, clsx, DraggableList, Dropdown, FormLayout, Input, Radio, RadioGroup } from '@univerjs/design';
@@ -23,13 +22,13 @@ import { DeleteIcon, GripVerticalIcon, IncreaseIcon, MoreDownIcon } from '@unive
 import { deserializeListOptions } from '@univerjs/sheets';
 import { DataValidationFormulaController } from '@univerjs/sheets-data-validation';
 import { FormulaEditor } from '@univerjs/sheets-formula-ui';
-import { useDependency, useEvent, useObservable, useSidebarClick } from '@univerjs/ui';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useDependency, useEvent, useObservable } from '@univerjs/ui';
+import { useEffect, useMemo, useState } from 'react';
 import { debounceTime, noop } from 'rxjs';
 import type { LocaleKey } from '../../../locale/types';
 import type { IFormulaInputProps } from './interface';
 import { DROP_DOWN_DEFAULT_COLOR } from '../../../const';
-import { DataValidationPanelService } from '../../../services/data-validation-panel.service';
+import { useDataValidationFormulaFocus } from './use-data-validation-formula-focus';
 import { buildCustomListFormulaPayload } from './utils';
 
 const DEFAULT_COLOR_PRESET = [
@@ -180,7 +179,7 @@ export function ListFormulaInput(props: IFormulaInputProps) {
     const dataValidatorRegistryService = useDependency(DataValidatorRegistryService);
     const dataValidationModel = useDependency(DataValidationModel);
     const dataValidationFormulaController = useDependency(DataValidationFormulaController);
-    const dataValidationPanelService = useDependency(DataValidationPanelService);
+    const { formulaEditorRef, isFocusFormulaEditor, setIsFocusFormulaEditor } = useDataValidationFormulaFocus(subUnitId);
     const [refColors, setRefColors] = useState(() => formula2.split(','));
     const listValidator = dataValidatorRegistryService.getValidatorItem(DataValidationType.LIST) as ListValidator;
     const [refOptions, setRefOptions] = useState<string[]>([]);
@@ -310,22 +309,6 @@ export function ListFormulaInput(props: IFormulaInputProps) {
         }
     });
 
-    const formulaEditorRef = useRef<IFormulaEditorRef>(null);
-    const [isFocusFormulaEditor, setIsFocusFormulaEditor] = useState(false);
-
-    useSidebarClick((e: MouseEvent) => {
-        const isOutSide = formulaEditorRef.current?.isClickOutSide(e);
-        isOutSide && setIsFocusFormulaEditor(false);
-    });
-
-    useEffect(() => {
-        if (isFocusFormulaEditor) {
-            dataValidationPanelService.setFocusFormulaEditorActiveRuleSubUnitId(subUnitId);
-        } else {
-            dataValidationPanelService.setFocusFormulaEditorActiveRuleSubUnitId(null);
-        }
-    }, [isFocusFormulaEditor, subUnitId, dataValidationPanelService]);
-
     return (
         <>
             <FormLayout label={localeService.t<LocaleKey>('sheets-data-validation-ui.list.options')}>
@@ -333,6 +316,7 @@ export function ListFormulaInput(props: IFormulaInputProps) {
                     value={isFormulaStr}
                     onChange={(v) => {
                         setIsFormulaStr(v as string);
+                        setIsFocusFormulaEditor(v === '1');
                         setFormulaStr(formulaStrCopy);
                         if (v === '1') {
                             onChange({
@@ -359,11 +343,12 @@ export function ListFormulaInput(props: IFormulaInputProps) {
                               [&>div:first-child]:univer-px-2.5
                               [&>div]:univer-h-5 [&>div]:univer-ring-transparent
                             `, borderClassName)}
-                            initValue={formulaStr as any}
+                            initValue={formulaStr as `=${string}`}
                             unitId={unitId}
                             subUnitId={subUnitId}
                             isFocus={isFocusFormulaEditor}
                             isSupportAcrossSheet
+                            disableSelectionOnClick
                             onFocus={() => setIsFocusFormulaEditor(true)}
                             onChange={(v = '') => {
                                 const str = (v ?? '').trim();

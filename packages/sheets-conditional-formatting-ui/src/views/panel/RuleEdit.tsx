@@ -16,7 +16,7 @@
 
 import type { IRange, Workbook } from '@univerjs/core';
 import type { IDropdownProps, ISelectProps } from '@univerjs/design';
-import type { IRemoveSheetMutationParams } from '@univerjs/sheets';
+import type { IRemoveSheetMutationParams, ISetWorksheetActiveOperationParams } from '@univerjs/sheets';
 import type {
     IAddCfCommandParams,
     IConditionFormattingRule,
@@ -57,6 +57,7 @@ import { FormulaStyleEditor } from './rule-edit/Formula';
 import { HighlightCellStyleEditor } from './rule-edit/HighlightCell';
 import { IconSet } from './rule-edit/IconSet';
 import { RankStyleEditor } from './rule-edit/Rank';
+import { RuleFormulaContext } from './rule-edit/RuleFormulaInput';
 import { beforeSubmit, submit } from './rule-edit/type';
 
 export interface IRuleEditProps {
@@ -69,11 +70,9 @@ export interface IRuleEditProps {
     FormulaEditorComponent?: typeof FormulaEditor;
 }
 
-const getUnitId = (univerInstanceService: IUniverInstanceService) => univerInstanceService.getCurrentUnitOfType<Workbook>(UniverInstanceType.UNIVER_SHEET)!.getUnitId();
-const getSubUnitId = (univerInstanceService: IUniverInstanceService) => univerInstanceService.getCurrentUnitOfType<Workbook>(UniverInstanceType.UNIVER_SHEET)!.getActiveSheet()?.getSheetId();
-
 export const RuleEdit = (props: IRuleEditProps) => {
     const {
+        onCancel,
         SelectComponent = Select,
         DropdownComponent,
         ColorPickerComponent,
@@ -85,8 +84,19 @@ export const RuleEdit = (props: IRuleEditProps) => {
     const univerInstanceService = useDependency(IUniverInstanceService);
     const conditionalFormattingRuleModel = useDependency(ConditionalFormattingRuleModel);
     const selectionManagerService = useDependency(SheetsSelectionsService);
-    const unitId = getUnitId(univerInstanceService);
-    const subUnitId = getSubUnitId(univerInstanceService);
+    // The active sheet may be a reference target while the rule still belongs to the original sheet.
+    const [workbook] = useState(() => univerInstanceService.getCurrentUnitOfType<Workbook>(UniverInstanceType.UNIVER_SHEET)!);
+    const [worksheet] = useState(() => workbook.getActiveSheet());
+    const unitId = workbook.getUnitId();
+    const subUnitId = worksheet.getSheetId();
+    const pickingFormulaRef = useRef(false);
+    const restoringSheetRef = useRef(false);
+    const formulaContext = useMemo(() => ({
+        worksheet,
+        onFocusChange: (focused: boolean) => {
+            pickingFormulaRef.current = focused;
+        },
+    }), [worksheet]);
 
     const [errorText, setErrorText] = useState<string | undefined>(undefined);
     const [stopIfTrue, setStopIfTrue] = useState(!!props.rule?.stopIfTrue);
@@ -106,7 +116,7 @@ export const RuleEdit = (props: IRuleEditProps) => {
             const v = serializeRange(range);
             return v === 'NaN' ? '' : v;
         }).filter((r) => !!r).join(',');
-    }, [props.rule]);
+    }, [props.rule, selectionManagerService]);
 
     const options = [
         { label: localeService.t<LocaleKey>('sheets-conditional-formatting-ui.ruleType.highlightCell'), value: '1' },
@@ -192,20 +202,23 @@ export const RuleEdit = (props: IRuleEditProps) => {
         || StyleEditor === FormulaStyleEditor;
 
     useEffect(() => {
-        // If the child table which  the rule being edited is deleted, exit edit mode
         const disposable = commandService.onCommandExecuted((commandInfo) => {
             if (commandInfo.id === RemoveSheetMutation.id) {
                 const params = commandInfo.params as IRemoveSheetMutationParams;
                 if (params.subUnitId === subUnitId && params.unitId === unitId) {
-                    props.onCancel();
+                    onCancel();
                 }
             }
             if (commandInfo.id === SetWorksheetActiveOperation.id) {
-                props.onCancel();
+                const params = commandInfo.params as ISetWorksheetActiveOperationParams;
+                if (params.unitId === unitId && (pickingFormulaRef.current || restoringSheetRef.current)) {
+                    return;
+                }
+                onCancel();
             }
         });
         return () => disposable.dispose();
-    }, []);
+    }, [commandService, onCancel, subUnitId, unitId]);
 
     const onStyleChange = (config: unknown) => {
         result.current = config as Parameters<IStyleEditorProps['onChange']>;
@@ -221,17 +234,22 @@ export const RuleEdit = (props: IRuleEditProps) => {
         rangeResult.current = result;
     };
 
-    const handleSubmit = () => {
-        const getRanges = () => {
-            const worksheet = univerInstanceService.getCurrentUnitOfType<Workbook>(UniverInstanceType.UNIVER_SHEET)!.getActiveSheet();
-            if (!worksheet) {
-                throw new Error('No active sheet found');
+    const exitEditor = () => {
+        if (workbook.getActiveSheet() !== worksheet) {
+            restoringSheetRef.current = true;
+            try {
+                commandService.syncExecuteCommand(SetWorksheetActiveOperation.id, { unitId, subUnitId });
+            } finally {
+                restoringSheetRef.current = false;
             }
-            const ranges = rangeResult.current.map((range) => setEndForRange(range, worksheet.getRowCount(), worksheet.getColumnCount()));
-            const result = ranges.filter((range) => !(Number.isNaN(range.startRow) || Number.isNaN(range.startColumn)));
-            return result;
-        };
-        const ranges = getRanges();
+        }
+        onCancel();
+    };
+
+    const handleSubmit = () => {
+        const ranges = rangeResult.current
+            .map((range) => setEndForRange(range, worksheet.getRowCount(), worksheet.getColumnCount()))
+            .filter((range) => !(Number.isNaN(range.startRow) || Number.isNaN(range.startColumn)));
         if (ranges.length < 1) {
             setErrorText(localeService.t<LocaleKey>('sheets-conditional-formatting-ui.errorMessage.rangeError'));
             return;
@@ -240,29 +258,18 @@ export const RuleEdit = (props: IRuleEditProps) => {
         if (beforeSubmitResult) {
             const result = interceptorManager.fetchThroughInterceptors(interceptorManager.getInterceptPoints().submit)(null, null);
             if (result) {
-                // When you switch the child table, you need to fetch it again here, instead of using the
-                const unitId = getUnitId(univerInstanceService);
-                const subUnitId = getSubUnitId(univerInstanceService);
-                if (!unitId || !subUnitId) {
-                    throw new Error('No active sheet found');
-                }
                 let rule = {} as IConditionFormattingRule;
                 if (props.rule && props.rule.cfId) {
                     rule = { ...props.rule, ranges, rule: result, stopIfTrue: result.type === CFRuleType.highlightCell && stopIfTrue };
                     commandService.executeCommand(SetCfCommand.id, { unitId, subUnitId, rule } as ISetCfCommandParams);
-                    props.onCancel();
                 } else {
                     const cfId = conditionalFormattingRuleModel.createCfId(unitId, subUnitId);
                     rule = { cfId, ranges, rule: result, stopIfTrue: result.type === CFRuleType.highlightCell && stopIfTrue };
                     commandService.executeCommand(AddCfCommand.id, { unitId, subUnitId, rule } as IAddCfCommandParams);
-                    props.onCancel();
                 }
+                exitEditor();
             }
         }
-    };
-
-    const handleCancel = () => {
-        props.onCancel();
     };
 
     const handleVerify = (v: boolean, rangeText: string) => {
@@ -315,15 +322,17 @@ export const RuleEdit = (props: IRuleEditProps) => {
                 options={options}
                 onChange={(e) => setRuleType(e)}
             />
-            <StyleEditor
-                interceptorManager={interceptorManager}
-                rule={props.rule?.rule as any}
-                onChange={onStyleChange}
-                SelectComponent={SelectComponent}
-                DropdownComponent={DropdownComponent}
-                ColorPickerComponent={ColorPickerComponent}
-                FormulaEditorComponent={FormulaEditorComponent}
-            />
+            <RuleFormulaContext.Provider value={formulaContext}>
+                <StyleEditor
+                    interceptorManager={interceptorManager}
+                    rule={props.rule?.rule as any}
+                    onChange={onStyleChange}
+                    SelectComponent={SelectComponent}
+                    DropdownComponent={DropdownComponent}
+                    ColorPickerComponent={ColorPickerComponent}
+                    FormulaEditorComponent={FormulaEditorComponent}
+                />
+            </RuleFormulaContext.Provider>
             {supportsStopIfTrue && (
                 <div className="univer-mt-4">
                     <Checkbox checked={stopIfTrue} onChange={(checked) => setStopIfTrue(!!checked)}>
@@ -332,7 +341,7 @@ export const RuleEdit = (props: IRuleEditProps) => {
                 </div>
             )}
             <div className="univer-mt-4 univer-flex univer-justify-end univer-gap-2">
-                <Button onClick={handleCancel}>{localeService.t<LocaleKey>('sheets-conditional-formatting-ui.panel.cancel')}</Button>
+                <Button onClick={exitEditor}>{localeService.t<LocaleKey>('sheets-conditional-formatting-ui.panel.cancel')}</Button>
                 <Button variant="primary" onClick={handleSubmit}>
                     {localeService.t<LocaleKey>('sheets-conditional-formatting-ui.panel.submit')}
                 </Button>

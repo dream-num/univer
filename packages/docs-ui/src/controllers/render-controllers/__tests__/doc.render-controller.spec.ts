@@ -559,15 +559,10 @@ describe('DocRenderController bounded input publication', () => {
         }
     });
 
-    it('reports appliedPageCount for interrupted paginated Worker starts and resets it to 0 on full retry', async () => {
-        vi.useFakeTimers();
+    function createPaginatedWorkerEditor(paragraphCount: number) {
         let worker: { model: DocumentDataModel; session: DocumentLayoutSession } | undefined;
         let lastModelRevision = 0;
         let lastMetricsRevision = 0;
-        const locale = new LocaleService();
-        locale.load({ [LocaleType.EN_US]: {} });
-        locale.setLocale(LocaleType.EN_US);
-        locale.setDirection('ltr');
         const startLayout = vi.fn<IDocLayoutExecutor['startLayout']>(async (request) => {
             if (!worker) {
                 throw new Error('Expected the Worker session to be registered.');
@@ -644,15 +639,22 @@ describe('DocRenderController bounded input publication', () => {
                 ...structuredClone(result),
             };
         });
-        const editor = createEditor(80, false, true, DocumentFlavor.TRADITIONAL, false, false, undefined, {
+        const editor = createEditor(paragraphCount, false, true, DocumentFlavor.TRADITIONAL, false, false, undefined, {
             initialize: async () => {},
             createSession: async ({ snapshot }) => {
-                const model = new DocumentDataModel(structuredClone(snapshot));
-                worker = { model, session: new DocumentLayoutSession(model, locale) };
+                const injector = editor.render.getInjector();
+                const model = injector.createInstance(DocumentDataModel, structuredClone(snapshot));
+                worker = { model, session: injector.createInstance(DocumentLayoutSession, model, injector.get(LocaleService)) };
             },
             startLayout,
             stepLayout,
             publishBacklog,
+            getLayoutPage: async (request) => ({
+                ...request,
+                modelRevision: lastModelRevision,
+                metricsRevision: lastMetricsRevision,
+                page: structuredClone(worker!.session.getPage(request.pageIndex)),
+            }),
             cancelLayout: async ({ generation }) => {
                 if (generation != null) {
                     worker?.session.cancel(generation);
@@ -660,16 +662,81 @@ describe('DocRenderController bounded input publication', () => {
             },
             disposeLayoutMount: async () => {},
         });
+        return {
+            ...editor,
+            startLayout,
+            async finishLayout() {
+                for (let frame = 0; frame < 40 && editor.skeleton.getAppliedPaginatedLayoutVersion() == null; frame++) {
+                    await vi.advanceTimersByTimeAsync(40);
+                    editor.render.engine._beginFrame(frame * 40);
+                }
+                expect(editor.skeleton.getAppliedPaginatedLayoutVersion()).toBeDefined();
+            },
+            dispose() {
+                editor.dispose();
+                worker?.session.dispose();
+                worker?.model.dispose();
+            },
+        };
+    }
+
+    it('keeps the first page visible after changeset replay starts with a detached canvas', async () => {
+        const editor = createPaginatedWorkerEditor(320);
         try {
-            // Complete initial paginated Worker layout across frames.
-            for (let frame = 0; frame < 20 && editor.skeleton.getAppliedPaginatedLayoutVersion() == null; frame++) {
-                await vi.advanceTimersByTimeAsync(40);
-                editor.render.engine._beginFrame(frame * 40);
-            }
+            const { render, commands, unitId, skeleton } = editor;
+            render.engine.resizeBySize(1, 1);
+            render.with(DocPageLayoutService).calculatePagePosition();
+            commands.syncExecuteCommand(RichTextEditingMutation.id, {
+                unitId,
+                actions: ['body', { et: 'text-x', e: [{ t: 'i', len: 6, body: { dataStream: 'Remote' } }] }],
+                textRanges: null,
+            }, { fromChangeset: true });
+            await Promise.resolve();
+            render.engine.resizeBySize(800, 600);
+            await editor.finishLayout();
+
+            expect(editor.model.getBody()?.dataStream.startsWith('Remote')).toBe(true);
+            expect(skeleton.getAppliedPaginatedPageCount()).toBeGreaterThan(5);
+            expect(skeleton.getSkeletonData()!.pages[0].sections.length).toBeGreaterThan(0);
+        } finally {
+            editor.dispose();
+        }
+    });
+
+    it('keeps the scrolled page visible when the canvas is hidden and restored', async () => {
+        const editor = createPaginatedWorkerEditor(640);
+        try {
+            await editor.finishLayout();
+            const { render, skeleton } = editor;
+            const viewport = render.scene.getViewport(VIEWPORT_KEY.VIEW_MAIN)!;
+            const layout = render.with(DocPageLayoutService);
+            const pageHeight = skeleton.getSkeletonData()!.pages[0].pageHeight;
+            const scrollY = 6 * (pageHeight + (render.mainComponent as Documents).pageMarginTop);
+            viewport.scrollToViewportPos({ viewportScrollY: scrollY });
+            await vi.advanceTimersByTimeAsync(100);
+            expect(skeleton.getSkeletonData()!.pages[6].sections.length).toBeGreaterThan(0);
+
+            render.engine.resizeBySize(0, 0);
+            layout.calculatePagePosition();
+            await vi.advanceTimersByTimeAsync(100);
+            render.engine.resizeBySize(800, 600);
+            layout.calculatePagePosition();
+            await vi.advanceTimersByTimeAsync(100);
+
+            expect(viewport.viewportScrollY).toBe(scrollY);
+            expect(skeleton.getSkeletonData()!.pages[6].sections.length).toBeGreaterThan(0);
+        } finally {
+            editor.dispose();
+        }
+    });
+
+    it('reports appliedPageCount for interrupted paginated Worker starts and resets it to 0 on full retry', async () => {
+        const editor = createPaginatedWorkerEditor(80);
+        const { startLayout } = editor;
+        try {
+            await editor.finishLayout();
             const appliedCount = editor.skeleton.getAppliedPaginatedPageCount();
-            const acknowledged = editor.skeleton.getAppliedPaginatedLayoutVersion();
             expect(appliedCount).toBeGreaterThan(1);
-            expect(acknowledged).toBeDefined();
 
             // Force the first edit publication to request a full retry and verify appliedPageCount resets to 0.
             vi.spyOn(editor.skeleton, 'applyLayoutPublication')
@@ -695,10 +762,6 @@ describe('DocRenderController bounded input publication', () => {
             expect(edits[1].publicationLimits).toEqual(DocLayoutExecutorService.workerPublicationLimits);
         } finally {
             editor.dispose();
-            worker?.session.dispose();
-            worker?.model.dispose();
-            locale.dispose();
-            vi.useRealTimers();
         }
     });
 

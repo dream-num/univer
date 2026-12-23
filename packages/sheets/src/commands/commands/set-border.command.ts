@@ -454,7 +454,6 @@ export const SetBorderCommand: ICommand = {
     type: CommandType.COMMAND,
 
     handler: (accessor: IAccessor, params?: ISetBorderCommandParams) => {
-        const commandService = accessor.get(ICommandService);
         const undoRedoService = accessor.get(IUndoRedoService);
         const univerInstanceService = accessor.get(IUniverInstanceService);
         const selectionManagerService = accessor.get(SheetsSelectionsService);
@@ -481,7 +480,7 @@ export const SetBorderCommand: ICommand = {
         const mutations = getRangeStyleMutations(accessor, target, borderContext.mr.clone());
         if (!mutations) return false;
         if (!mutations.redos.length) return true;
-        if (executeRangeStyleMutations(mutations, commandService)) {
+        if (executeRangeStyleMutations(mutations, accessor)) {
             undoRedoService.pushUndoRedo({
                 unitID: target.unitId,
                 undoMutations: mutations.undos,

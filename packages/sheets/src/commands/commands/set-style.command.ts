@@ -34,6 +34,7 @@ import {
     FontItalic,
     FontWeight,
     ICommandService,
+    ILogService,
     IUndoRedoService,
     IUniverInstanceService,
     ObjectMatrix,
@@ -105,15 +106,19 @@ function createStyleCellValue<T>(worksheet: Worksheet, ranges: IRange[], style: 
 }
 
 /** Range-style interceptors prepend one inverse for each appended mutation. */
-export function executeRangeStyleMutations(mutations: IStyleMutations, commandService: ICommandService): boolean {
+export function executeRangeStyleMutations(mutations: IStyleMutations, accessor: IAccessor): boolean {
     const { redos, undos } = mutations;
     if (redos.length !== undos.length) return false;
+    const commandService = accessor.get(ICommandService);
     const result = sequenceExecute(redos, commandService);
     if (!result.result) {
         const applied = result.index + (mutations.hasChanged?.get(redos[result.index])?.() ? 1 : 0);
         // A failing listener may also reject its inverse. Always continue restoring the earlier cells.
         for (let i = undos.length - applied; i < undos.length; i++) {
-            sequenceExecute([undos[i]], commandService);
+            const rollback = sequenceExecute([undos[i]], commandService);
+            if (!rollback.result && mutations.hasChanged?.get(redos[undos.length - i - 1])?.() !== false) {
+                accessor.get(ILogService).error('[Sheets] Failed to restore range style', undos[i].id, rollback.error);
+            }
         }
     }
     return result.result;
@@ -146,9 +151,23 @@ export function getRangeStyleMutations(
     }
     const params: ISetRangeValuesMutationParams = { unitId, subUnitId, cellValue: edit.cellValue };
     const undo = SetRangeValuesUndoMutationFactory(accessor, params);
+    const redo = { id: SetRangeValuesMutation.id, params };
+    // Only a mixed edit with a virtual style provider needs to track the worksheet side.
+    edit.hasChanged?.set(redo, () => {
+        const current = SetRangeValuesUndoMutationFactory(accessor, params);
+        let changed = false;
+        new ObjectMatrix(undo.cellValue).forValue((row, col, cell) => {
+            const now = current.cellValue?.[row]?.[col];
+            if (!Tools.diffValue(cell?.s, now?.s) || !Tools.diffValue(cell?.p, now?.p)) {
+                changed = true;
+                return false;
+            }
+        });
+        return changed;
+    });
     return {
         hasChanged: edit.hasChanged,
-        redos: [{ id: SetRangeValuesMutation.id, params }, ...edit.redos],
+        redos: [redo, ...edit.redos],
         undos: [...edit.undos, { id: SetRangeValuesMutation.id, params: undo }],
     };
 }
@@ -192,7 +211,7 @@ export const SetStyleCommand: ICommand<ISetStyleCommandParams<unknown>> = {
             };
         }
 
-        if (!executeRangeStyleMutations(mutations, commandService)) return false;
+        if (!executeRangeStyleMutations(mutations, accessor)) return false;
 
         const interceptor = accessor.get(SheetInterceptorService);
         let autoHeightUndos: IMutationInfo<object>[] = [];
@@ -217,12 +236,7 @@ export const SetStyleCommand: ICommand<ISetStyleCommandParams<unknown>> = {
         });
 
         const result = sequenceExecute([...redos, ...autoHeightRedos], commandService);
-        if (!result.result) {
-            if (result.index > redos.length) sequenceExecute(autoHeightUndos, commandService);
-            if (result.index > 0) sequenceExecute(undos, commandService);
-            sequenceExecute(mutations.undos, commandService);
-            return false;
-        }
+        if (!result.result) return false;
 
         undoRedoService.pushUndoRedo({
             unitID: unitId,

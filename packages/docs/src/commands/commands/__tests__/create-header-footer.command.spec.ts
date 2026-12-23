@@ -209,4 +209,15 @@ describe('CreateHeaderFooterCommand', () => {
             vi.useRealTimers();
         }
     });
+
+    it('returns false when the document is disabled and rejects the mutation', () => {
+        testBed.doc.setDisabled(true);
+
+        expect(commandService.syncExecuteCommand(CreateHeaderFooterCommand.id, {
+            unitId: testBed.doc.getUnitId(),
+            segmentId: 'blocked-footer',
+            createType: HeaderFooterType.DEFAULT_FOOTER,
+        })).toBe(false);
+        expect(testBed.doc.getSnapshot().footers?.['blocked-footer']).toBeUndefined();
+    });
 });

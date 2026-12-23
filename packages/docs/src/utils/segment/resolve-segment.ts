@@ -14,45 +14,39 @@
  * limitations under the License.
  */
 
-import type { IDocumentData, Nullable } from '@univerjs/core';
-import type { DocumentSkeleton, DocumentViewModel, IDocumentSkeletonPage, ISuccinctDocRangeParam } from '@univerjs/engine-render';
+import type { IDocumentData, ISectionBreak, Nullable } from '@univerjs/core';
+import type { DocumentSkeleton, IDocumentSkeletonPage } from '@univerjs/engine-render';
 import { DocumentFlavor } from '@univerjs/core';
 import { DocumentEditArea } from '@univerjs/engine-render';
-import { findFirstCursorOffset } from '../../basics/selection';
-import { getHeaderFooterTarget } from '../../utils/section-header-footer';
+import { getTopLevelSectionBreaks } from '../sections';
+import { resolveHeaderFooterTarget } from './header-footer';
+import { DocSegmentKind } from './segment';
 
-export interface ISelectionSegmentContext {
+export interface IDocSegmentContext {
     segmentId: string;
     segmentPage: number;
 }
 
-export interface IResolvedSelectionSegment extends ISelectionSegmentContext {
+export interface IDocSegmentTarget {
+    segmentId?: Nullable<string>;
+    segmentPage?: Nullable<number>;
+    endOffset?: number;
+}
+
+export interface IResolvedDocSegment extends IDocSegmentContext {
+    kind: DocSegmentKind;
     editArea: DocumentEditArea;
     /** True when the target or active header/footer no longer exists or has no mounted page. */
     didFallbackToBody: boolean;
 }
 
-export interface IPlannedSelectionRanges {
-    resolved: IResolvedSelectionSegment;
-    effectiveRanges: ISuccinctDocRangeParam[];
-    activeIndex: number;
-}
-
-export function findActiveRangeIndex(ranges: ReadonlyArray<{ isActive?: boolean }>): number {
-    for (let index = ranges.length - 1; index >= 0; index--) {
-        if (ranges[index].isActive === true) {
-            return index;
-        }
-    }
-    return ranges.length - 1;
-}
-
 function doesPageMountHeaderFooter(
+    snapshot: IDocumentData,
     page: IDocumentSkeletonPage | undefined,
     pageIndex: number,
     segmentId: string,
     editArea: DocumentEditArea.HEADER | DocumentEditArea.FOOTER,
-    viewModel: Nullable<DocumentViewModel>
+    precomputedSections: ISectionBreak[]
 ): boolean {
     if (page == null) {
         return false;
@@ -61,15 +55,12 @@ function doesPageMountHeaderFooter(
     if (mountedId === segmentId) {
         return true;
     }
-    if (viewModel != null) {
-        return getHeaderFooterTarget(viewModel, editArea, pageIndex, page).headerFooterId === segmentId;
-    }
-    return false;
+    return resolveHeaderFooterTarget(snapshot, editArea, pageIndex, page, precomputedSections).headerFooterId === segmentId;
 }
 
 function resolveHeaderFooterPage(
+    snapshot: IDocumentData,
     skeleton: Nullable<DocumentSkeleton>,
-    viewModel: Nullable<DocumentViewModel>,
     segmentId: string,
     editArea: DocumentEditArea.HEADER | DocumentEditArea.FOOTER,
     preferredPage: number
@@ -79,16 +70,19 @@ function resolveHeaderFooterPage(
         return { segmentPage: preferredPage, mounted: true };
     }
 
+    // Compute top-level section breaks once across all pages to keep lookup O(N + P).
+    const sections = snapshot.body ? getTopLevelSectionBreaks(snapshot.body) : [];
+
     if (
         preferredPage >= 0 &&
         preferredPage < pages.length &&
-        doesPageMountHeaderFooter(pages[preferredPage], preferredPage, segmentId, editArea, viewModel)
+        doesPageMountHeaderFooter(snapshot, pages[preferredPage], preferredPage, segmentId, editArea, sections)
     ) {
         return { segmentPage: preferredPage, mounted: true };
     }
 
     const mountedPageIndex = pages.findIndex((page, index) =>
-        doesPageMountHeaderFooter(page, index, segmentId, editArea, viewModel)
+        doesPageMountHeaderFooter(snapshot, page, index, segmentId, editArea, sections)
     );
     if (mountedPageIndex >= 0) {
         return { segmentPage: mountedPageIndex, mounted: true };
@@ -101,24 +95,24 @@ function resolveHeaderFooterPage(
 }
 
 /**
- * Resolves the target edit area, segment, and mounted page for a selection range.
+ * Resolves the target edit area, segment kind, segment id, and mounted page.
  *
- * `targetRange.segmentId` tri-state contract (always coalesce with `??`, never `||`):
+ * `target.segmentId` tri-state contract (always coalesce with `??`, never `||`):
  * - `undefined` / `null`: keep `current.segmentId` (no cross-segment switch).
  * - `''`: explicitly target the main body (`DocumentEditArea.BODY`, `segmentPage: -1`).
  * - non-empty string: explicitly target that header, footer, or note segment (falling back to body if deleted, unmounted after layout completes, or in modern mode).
  */
 // eslint-disable-next-line complexity -- cohesive segment-to-edit-area resolution across body, notes, and header/footer
-export function resolveSelectionSegmentContext(
+export function resolveDocSegmentContext(
     snapshot: IDocumentData,
     skeleton: Nullable<DocumentSkeleton>,
-    viewModel: Nullable<DocumentViewModel>,
-    current: ISelectionSegmentContext,
-    targetRange?: ISuccinctDocRangeParam
-): IResolvedSelectionSegment {
-    const candidateSegmentId = targetRange?.segmentId ?? current.segmentId;
+    current: IDocSegmentContext,
+    target?: IDocSegmentTarget
+): IResolvedDocSegment {
+    const candidateSegmentId = target?.segmentId ?? current.segmentId;
     if (!candidateSegmentId) {
         return {
+            kind: DocSegmentKind.BODY,
             editArea: DocumentEditArea.BODY,
             segmentId: '',
             segmentPage: -1,
@@ -128,14 +122,15 @@ export function resolveSelectionSegmentContext(
 
     const isSwitchingSegment = candidateSegmentId !== current.segmentId;
     if (snapshot.notes?.[candidateSegmentId]?.body != null) {
-        let segmentPage = targetRange?.segmentPage ?? (isSwitchingSegment ? -1 : current.segmentPage);
-        if (targetRange != null && typeof skeleton?.findNodePositionByCharIndex === 'function') {
-            const position = skeleton.findNodePositionByCharIndex(targetRange.endOffset, true, candidateSegmentId);
+        let segmentPage = target?.segmentPage ?? (isSwitchingSegment ? -1 : current.segmentPage);
+        if (target?.endOffset != null && typeof skeleton?.findNodePositionByCharIndex === 'function') {
+            const position = skeleton.findNodePositionByCharIndex(target.endOffset, true, candidateSegmentId);
             if (position != null) {
                 segmentPage = position.page;
             }
         }
         return {
+            kind: DocSegmentKind.NOTE,
             editArea: DocumentEditArea.BODY,
             segmentId: candidateSegmentId,
             segmentPage,
@@ -147,6 +142,7 @@ export function resolveSelectionSegmentContext(
     const isFooter = !isHeader && snapshot.footers?.[candidateSegmentId]?.body != null;
     if ((!isHeader && !isFooter) || snapshot.documentStyle?.documentFlavor === DocumentFlavor.MODERN) {
         return {
+            kind: DocSegmentKind.BODY,
             editArea: DocumentEditArea.BODY,
             segmentId: '',
             segmentPage: -1,
@@ -155,10 +151,12 @@ export function resolveSelectionSegmentContext(
     }
 
     const editArea = isHeader ? DocumentEditArea.HEADER : DocumentEditArea.FOOTER;
-    const preferredPage = targetRange?.segmentPage ?? (isSwitchingSegment ? -1 : current.segmentPage);
-    const { segmentPage, mounted } = resolveHeaderFooterPage(skeleton, viewModel, candidateSegmentId, editArea, preferredPage);
+    const kind = isHeader ? DocSegmentKind.HEADER : DocSegmentKind.FOOTER;
+    const preferredPage = target?.segmentPage ?? (isSwitchingSegment ? -1 : current.segmentPage);
+    const { segmentPage, mounted } = resolveHeaderFooterPage(snapshot, skeleton, candidateSegmentId, editArea, preferredPage);
     if (!mounted) {
         return {
+            kind: DocSegmentKind.BODY,
             editArea: DocumentEditArea.BODY,
             segmentId: '',
             segmentPage: -1,
@@ -167,69 +165,10 @@ export function resolveSelectionSegmentContext(
     }
 
     return {
+        kind,
         editArea,
         segmentId: candidateSegmentId,
         segmentPage,
         didFallbackToBody: false,
-    };
-}
-
-export function planSelectionRanges(
-    snapshot: IDocumentData,
-    skeleton: Nullable<DocumentSkeleton>,
-    viewModel: Nullable<DocumentViewModel>,
-    current: ISelectionSegmentContext,
-    ranges: ISuccinctDocRangeParam[]
-): IPlannedSelectionRanges {
-    const primaryIndex = findActiveRangeIndex(ranges);
-    const primaryRange = ranges[primaryIndex];
-    const resolved = resolveSelectionSegmentContext(snapshot, skeleton, viewModel, current, primaryRange);
-
-    if (resolved.didFallbackToBody) {
-        const fallbackOffset = findFirstCursorOffset(snapshot);
-        return {
-            resolved,
-            effectiveRanges: [{
-                startOffset: fallbackOffset,
-                endOffset: fallbackOffset,
-                segmentId: '',
-                segmentPage: -1,
-                isActive: true,
-            }],
-            activeIndex: 0,
-        };
-    }
-
-    const hasExplicitSegment = ranges.some((range) => range.segmentId != null);
-    if (!hasExplicitSegment) {
-        return {
-            resolved,
-            effectiveRanges: ranges,
-            activeIndex: primaryIndex,
-        };
-    }
-
-    const effectiveRanges: ISuccinctDocRangeParam[] = [];
-    let activeIndex = -1;
-    for (let index = 0; index < ranges.length; index++) {
-        const range = ranges[index];
-        // Unlabeled ranges in a mixed request belong to the pre-switch context, never the new segment.
-        const ownerSegmentId = range.segmentId ?? current.segmentId;
-        if (ownerSegmentId === resolved.segmentId) {
-            if (index === primaryIndex) {
-                activeIndex = effectiveRanges.length;
-            }
-            effectiveRanges.push(range);
-        }
-    }
-
-    if (activeIndex < 0 && effectiveRanges.length > 0) {
-        activeIndex = effectiveRanges.length - 1;
-    }
-
-    return {
-        resolved,
-        effectiveRanges,
-        activeIndex,
     };
 }

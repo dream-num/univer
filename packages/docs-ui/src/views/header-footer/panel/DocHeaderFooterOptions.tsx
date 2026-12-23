@@ -31,13 +31,13 @@ export interface IDocHeaderFooterOptionsProps {
 export const DocHeaderFooterOptions = (props: IDocHeaderFooterOptionsProps) => {
     const renderManagerService = useDependency(IRenderManagerService);
     const docSelectionRenderService = renderManagerService.getRenderUnitById(props.unitId)!.with(DocSelectionRenderService)!;
-    const segmentContext = useObservable(docSelectionRenderService.segmentContext$, {
-        segmentId: docSelectionRenderService.getSegment(),
-        segmentPage: docSelectionRenderService.getSegmentPage(),
-    });
+    const segmentState = useObservable(
+        docSelectionRenderService.currentSegment.state$,
+        docSelectionRenderService.currentSegment.state
+    );
 
     const ContentComponent = props.ContentComponent ?? DocHeaderFooterOptionsContent;
-    return <ContentComponent key={`${segmentContext?.segmentId ?? ''}:${segmentContext?.segmentPage ?? -1}`} {...props} />;
+    return <ContentComponent key={`${segmentState?.id ?? ''}:${segmentState?.page ?? -1}`} {...props} />;
 };
 
 function DocHeaderFooterOptionsContent({ unitId }: { unitId: string }) {

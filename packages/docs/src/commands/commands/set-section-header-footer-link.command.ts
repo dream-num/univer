@@ -14,8 +14,8 @@
  * limitations under the License.
  */
 
-import type { DocumentDataModel, ICommand, IDocumentData, IMutationInfo, ISectionBreak, JSONXActions, SectionHeaderFooterKind, SectionHeaderFooterReferenceKey, SectionHeaderFooterVariant } from '@univerjs/core';
-import type { IRichTextEditingMutationParams } from '../mutations/core-editing.mutation';
+import type { DocumentDataModel, ICommand, IDocumentBody, IDocumentData, IMutationInfo, ISectionBreak, JSONXActions, Nullable, SectionHeaderFooterKind, SectionHeaderFooterReferenceKey, SectionHeaderFooterVariant } from '@univerjs/core';
+import type { ITextRangeWithStyle } from '@univerjs/engine-render';
 import {
     CommandType,
     DocumentFlavor,
@@ -28,6 +28,9 @@ import {
     Tools,
     UniverInstanceType,
 } from '@univerjs/core';
+import type { IRichTextEditingMutationParams } from '../mutations/core-editing.mutation';
+import { DocSelectionManagerService } from '../../services/doc-selection-manager.service';
+import { DocStateChangeManagerService } from '../../services/doc-state-change-manager.service';
 import { getTopLevelSectionBreaks } from '../../utils/sections';
 import { RichTextEditingMutation } from '../mutations/core-editing.mutation';
 import { getEmptyHeaderFooterBody } from './create-header-footer.command';
@@ -40,6 +43,10 @@ export interface ISetSectionHeaderFooterLinkCommandParams {
     linkedToPrevious: boolean;
     /** Stable id to use when unlinking. Generated automatically when omitted. */
     segmentId?: string;
+    /** Optional segment to migrate logical selection into after linking/unlinking; omit to preserve selection. */
+    focusSegmentId?: string;
+    /** Optional page index paired with `focusSegmentId`. */
+    focusSegmentPage?: number;
 }
 
 interface ISectionHeaderFooterLinkContext {
@@ -77,11 +84,43 @@ export const SetSectionHeaderFooterLinkCommand: ICommand<ISetSectionHeaderFooter
 
         const key = getSectionHeaderFooterReferenceKey(params.kind, params.variant);
         const context = { snapshot, sections, sectionIndex, storageIndex, key };
+        const unlinked = params.linkedToPrevious
+            ? null
+            : buildUnlinkActions(context, params.kind, params.segmentId);
         const rawActions = params.linkedToPrevious
             ? buildLinkActions(context, params.kind)
-            : buildUnlinkActions(context, params.kind, params.segmentId);
+            : unlinked?.actions ?? null;
         if (!rawActions) {
             return false;
+        }
+
+        const hasFocusTarget = params.focusSegmentId != null;
+        let textRanges: Nullable<ITextRangeWithStyle[]> = null;
+        if (hasFocusTarget) {
+            if (accessor.has(DocStateChangeManagerService)) {
+                accessor.get(DocStateChangeManagerService).flushPendingChanges(params.unitId);
+            }
+            const targetSegmentId = params.focusSegmentId!;
+            const resources = params.kind === 'header' ? snapshot.headers : snapshot.footers;
+            const targetBody: IDocumentBody | undefined = targetSegmentId === ''
+                ? snapshot.body
+                : params.linkedToPrevious
+                    ? resources?.[targetSegmentId]?.body
+                    : unlinked?.body;
+            const maxOffset = Math.max(0, (targetBody?.dataStream.length ?? 2) - 2);
+            const selectionInfo = accessor.has(DocSelectionManagerService)
+                ? accessor.get(DocSelectionManagerService).getSelectionInfo({ unitId: params.unitId, subUnitId: params.unitId })
+                : undefined;
+            const activeRange = selectionInfo?.textRanges.find((item) => item.isActive) ?? selectionInfo?.textRanges[0];
+            const currentOffset = activeRange?.startOffset ?? 0;
+            const targetOffset = Math.max(0, Math.min(maxOffset, currentOffset));
+            textRanges = [{
+                startOffset: targetOffset,
+                endOffset: targetOffset,
+                collapsed: true,
+                segmentId: targetSegmentId,
+                ...(targetSegmentId && params.focusSegmentPage != null ? { segmentPage: params.focusSegmentPage } : {}),
+            }];
         }
 
         const mutation: IMutationInfo<IRichTextEditingMutationParams> = {
@@ -89,14 +128,18 @@ export const SetSectionHeaderFooterLinkCommand: ICommand<ISetSectionHeaderFooter
             params: {
                 unitId: params.unitId,
                 actions: rawActions.reduce((actions, action) => JSONX.compose(actions, action as JSONXActions), null as JSONXActions),
-                textRanges: null,
-                noNeedSetTextRange: true,
-                debounce: true,
-                isEditing: false,
+                textRanges,
+                ...(!hasFocusTarget ? { noNeedSetTextRange: true } : {}),
+                debounce: !hasFocusTarget,
+                isEditing: hasFocusTarget,
                 trigger: SetSectionHeaderFooterLinkCommand.id,
             },
         };
-        return Boolean(commandService.syncExecuteCommand(mutation.id, mutation.params));
+        const result = commandService.syncExecuteCommand<
+            IRichTextEditingMutationParams,
+            IRichTextEditingMutationParams
+        >(mutation.id, mutation.params);
+        return Boolean(result && typeof result === 'object' && Array.isArray(result.actions) && result.actions.length > 0);
     },
 };
 
@@ -128,7 +171,7 @@ function buildUnlinkActions(
     context: ISectionHeaderFooterLinkContext,
     kind: SectionHeaderFooterKind,
     requestedSegmentId?: string
-): JSONXActions | null {
+): { actions: JSONXActions; body: IDocumentBody } | null {
     const { snapshot, sections, sectionIndex, storageIndex, key } = context;
     const explicitSegmentId = sections[sectionIndex][key];
     if (typeof explicitSegmentId === 'string' && explicitSegmentId) {
@@ -143,12 +186,16 @@ function buildUnlinkActions(
     }
     const source = sourceSegmentId ? resources?.[sourceSegmentId] : undefined;
     const idKey = kind === 'header' ? 'headerId' : 'footerId';
+    const body = source?.body ? Tools.deepClone(source.body) : getEmptyHeaderFooterBody();
     const resource = source
-        ? { ...Tools.deepClone(source), [idKey]: segmentId }
-        : { [idKey]: segmentId, body: getEmptyHeaderFooterBody() };
+        ? { ...Tools.deepClone(source), [idKey]: segmentId, body }
+        : { [idKey]: segmentId, body };
     const jsonX = JSONX.getInstance();
-    return [
-        jsonX.insertOp([kind === 'header' ? 'headers' : 'footers', segmentId], resource)!,
-        jsonX.insertOp(['body', 'sectionBreaks', storageIndex, key], segmentId)!,
-    ];
+    return {
+        body,
+        actions: [
+            jsonX.insertOp([kind === 'header' ? 'headers' : 'footers', segmentId], resource)!,
+            jsonX.insertOp(['body', 'sectionBreaks', storageIndex, key], segmentId)!,
+        ],
+    };
 }

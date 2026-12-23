@@ -67,6 +67,7 @@ import { DocParagraphSettingController } from '../../../controllers/doc-paragrap
 import { DocBackScrollRenderController } from '../../../controllers/render-controllers/back-scroll.render-controller';
 import { DocAutoFormatService } from '../../../services/doc-auto-format.service';
 import { DocIMEInputManagerService } from '../../../services/doc-ime-input-manager.service';
+import { DocSegment } from '../../../services/selection/doc-segment';
 import { DocSelectionRenderService } from '../../../services/selection/doc-selection-render.service';
 import { COMPONENT_DOC_HEADER_FOOTER_PANEL } from '../../../views/header-footer/panel/component-name';
 import { PAGE_SETTING_COMPONENT_ID } from '../../../views/PageSettings';
@@ -1977,11 +1978,11 @@ describe('misc document commands', () => {
         let clearedSelectedObjects = false;
         let markedDirty = false;
         const mutableRender = render as unknown as {
-            scene: { getTransformerByCreate?: () => { clearSelectedObjects: () => void } };
+            scene: { getTransformer?: () => { clearSelectedObjects: () => void } };
             mainComponent: unknown;
             with: (dependency: unknown) => unknown;
         };
-        mutableRender.scene.getTransformerByCreate = () => ({
+        mutableRender.scene.getTransformer = () => ({
             clearSelectedObjects: () => {
                 clearedSelectedObjects = true;
             },
@@ -2006,14 +2007,23 @@ describe('misc document commands', () => {
 
         let segment = 'header-1';
         let segmentPage = 2;
+        const currentSegment = new DocSegment(
+            render as unknown as { unit: DocumentDataModel; scene: never },
+            skeletonManager as never,
+            {
+                getCompatContext: () => ({ segmentId: segment, segmentPage }),
+                syncCompatFields: (next) => {
+                    const changed = segment !== next.id || segmentPage !== next.page;
+                    segment = next.id;
+                    segmentPage = next.page;
+                    return changed;
+                },
+                emitCompatContext: () => undefined,
+            }
+        );
         const selectionRenderService = {
-            setSegment: (nextSegment: string) => {
-                segment = nextSegment;
-            },
+            currentSegment,
             getSegment: () => segment,
-            setSegmentPage: (nextSegmentPage: number) => {
-                segmentPage = nextSegmentPage;
-            },
             getSegmentPage: () => segmentPage,
         };
         const originalWith = mutableRender.with.bind(mutableRender);
@@ -2042,9 +2052,10 @@ describe('misc document commands', () => {
         expect(selectionRenderService.getSegmentPage()).toBe(-1);
         expect(skeletonManager.getViewModel().getEditArea()).toBe(DocumentEditArea.BODY);
         expect(latestSelectionRefresh).toEqual(expect.objectContaining({
-            docRanges: [expect.objectContaining({ startOffset: 0, endOffset: 0 })],
+            docRanges: [expect.objectContaining({ startOffset: 0, endOffset: 0, segmentId: '' })],
         }));
         expect(sidebarService.visible).toBe(false);
+        currentSegment.dispose();
         subscription.unsubscribe();
     });
 
@@ -2058,11 +2069,11 @@ describe('misc document commands', () => {
 
         const render = get(IRenderManagerService).getRenderUnitById('test-doc')!;
         const mutableRender = render as unknown as {
-            scene: { getTransformerByCreate?: () => { clearSelectedObjects: () => void } };
+            scene: { getTransformer?: () => { clearSelectedObjects: () => void } };
             mainComponent: unknown;
             with: (dependency: unknown) => unknown;
         };
-        mutableRender.scene.getTransformerByCreate = () => ({
+        mutableRender.scene.getTransformer = () => ({
             clearSelectedObjects: () => undefined,
         });
         mutableRender.mainComponent = {
@@ -2078,22 +2089,24 @@ describe('misc document commands', () => {
         });
         skeletonManager.getViewModel().setEditArea(DocumentEditArea.FOOTER);
 
+        const currentSegment = new DocSegment(
+            render as unknown as { unit: DocumentDataModel; scene: never },
+            skeletonManager as never
+        );
         const originalWith = mutableRender.with.bind(mutableRender);
         mutableRender.with = (dependency: unknown) => {
             if (dependency === DocSkeletonManagerService) {
                 return skeletonManager;
             }
             if (dependency === DocSelectionRenderService) {
-                return {
-                    setSegment: () => undefined,
-                    setSegmentPage: () => undefined,
-                };
+                return { currentSegment };
             }
             return originalWith(dependency);
         };
 
         expect(await commandService.executeCommand(CloseHeaderFooterCommand.id)).toBe(true);
         expect(skeletonManager.getViewModel().getEditArea()).toBe(DocumentEditArea.BODY);
+        currentSegment.dispose();
     });
 
     it('does not close header footer editing while already editing the body', async () => {

@@ -14,9 +14,8 @@
  * limitations under the License.
  */
 
-import type { DocumentDataModel, IDocumentStyle } from '@univerjs/core';
+import type { DocumentDataModel } from '@univerjs/core';
 import type { IHeaderFooterProps, IRichTextEditingMutationParams } from '@univerjs/docs';
-import type { IDocumentSkeletonPage } from '@univerjs/engine-render';
 import {
     BooleanNumber,
     generateRandomId,
@@ -26,7 +25,15 @@ import {
     resolveSectionHeaderFooterReference,
     UniverInstanceType,
 } from '@univerjs/core';
-import { DocSkeletonManagerService, RichTextEditingMutation, SetSectionHeaderFooterLinkCommand } from '@univerjs/docs';
+import {
+    DocSegmentKind,
+    DocSkeletonManagerService,
+    getDocPageSectionContext,
+    resolveHeaderFooterTargetFromConfig,
+    resolveHeaderFooterVariant,
+    RichTextEditingMutation,
+    SetSectionHeaderFooterLinkCommand,
+} from '@univerjs/docs';
 import { DocumentEditArea, IRenderManagerService } from '@univerjs/engine-render';
 import { ILayoutService, useDependency } from '@univerjs/ui';
 import { useEffect, useReducer } from 'react';
@@ -35,44 +42,6 @@ import {
     CoreHeaderFooterCommandId,
 } from '../../../commands/commands/doc-header-footer.command';
 import { DocSelectionRenderService } from '../../../services/selection/doc-selection-render.service';
-import { getDocPageSectionContext } from '../../../utils/section-header-footer';
-
-function getSegmentId(documentStyle: IDocumentStyle, editArea: DocumentEditArea, pageIndex: number, page?: IDocumentSkeletonPage): string {
-    const {
-        useFirstPageHeaderFooter,
-        evenAndOddHeaders,
-        defaultHeaderId,
-        defaultFooterId,
-        firstPageHeaderId,
-        firstPageFooterId,
-        evenPageHeaderId,
-        evenPageFooterId,
-    } = documentStyle;
-    const isFirstPage = page ? page.pageNumber === page.pageNumberStart : pageIndex === 0;
-    const isEvenPage = page ? page.pageNumber % 2 === 0 : pageIndex % 2 === 1;
-
-    if (editArea === DocumentEditArea.HEADER) {
-        if (useFirstPageHeaderFooter === BooleanNumber.TRUE) {
-            if (isFirstPage) {
-                return firstPageHeaderId!;
-            } else {
-                return evenAndOddHeaders === BooleanNumber.TRUE && isEvenPage ? evenPageHeaderId! : defaultHeaderId!;
-            }
-        } else {
-            return evenAndOddHeaders === BooleanNumber.TRUE && isEvenPage ? evenPageHeaderId! : defaultHeaderId!;
-        }
-    } else {
-        if (useFirstPageHeaderFooter === BooleanNumber.TRUE) {
-            if (isFirstPage) {
-                return firstPageFooterId!;
-            } else {
-                return evenAndOddHeaders === BooleanNumber.TRUE && isEvenPage ? evenPageFooterId! : defaultFooterId!;
-            }
-        } else {
-            return evenAndOddHeaders === BooleanNumber.TRUE && isEvenPage ? evenPageFooterId! : defaultFooterId!;
-        }
-    }
-}
 
 export function useHeaderFooterOptions(unitId: string) {
     const univerInstanceService = useDependency(IUniverInstanceService);
@@ -87,7 +56,8 @@ export function useHeaderFooterOptions(unitId: string) {
     const getCurrentSectionContext = () => {
         const snapshot = docDataModel?.getSnapshot();
         const docSkeletonManagerService = renderManagerService.getRenderUnitById(unitId)?.with(DocSkeletonManagerService);
-        const page = docSkeletonManagerService?.getSkeleton?.()?.getSkeletonData()?.pages[docSelectionRenderService.getSegmentPage()];
+        const pageIndex = docSelectionRenderService.currentSegment.page;
+        const page = docSkeletonManagerService?.getSkeleton?.()?.getSkeletonData()?.pages[pageIndex];
         return snapshot == null ? undefined : { ...getDocPageSectionContext(snapshot, page), page };
     };
     const [, refresh] = useReducer((revision: number) => revision + 1, 0);
@@ -97,12 +67,13 @@ export function useHeaderFooterOptions(unitId: string) {
                 refresh();
             }
         });
-        const segmentListener = docSelectionRenderService.segmentContext$.subscribe(() => refresh());
+        const segmentListener = docSelectionRenderService.currentSegment.state$.subscribe(() => refresh());
         return () => {
             commandListener.dispose();
             segmentListener.unsubscribe();
         };
     }, [commandService, docSelectionRenderService, unitId]);
+    const segmentState = docSelectionRenderService.currentSegment.state;
     const sectionContext = getCurrentSectionContext();
     const config = sectionContext?.config;
     const options: IHeaderFooterProps = {
@@ -111,11 +82,11 @@ export function useHeaderFooterOptions(unitId: string) {
         useFirstPageHeaderFooter: config?.useFirstPageHeaderFooter ?? BooleanNumber.FALSE,
         evenAndOddHeaders: config?.evenAndOddHeaders ?? BooleanNumber.FALSE,
     };
-    const editArea = renderManagerService.getRenderUnitById(unitId)?.with(DocSkeletonManagerService)?.getViewModel()?.getEditArea();
-    const headerFooterKind = editArea === DocumentEditArea.FOOTER ? 'footer' : 'header';
-    const variant = getHeaderFooterVariant(
+    const editArea = segmentState.editArea;
+    const headerFooterKind = segmentState.kind === DocSegmentKind.FOOTER ? 'footer' : 'header';
+    const variant = resolveHeaderFooterVariant(
         sectionContext?.config ?? {},
-        docSelectionRenderService.getSegmentPage(),
+        segmentState.page,
         sectionContext?.page
     );
     const referenceKey = getSectionHeaderFooterReferenceKey(headerFooterKind, variant);
@@ -125,93 +96,51 @@ export function useHeaderFooterOptions(unitId: string) {
     const handleCheckboxChange = async (val: boolean, type: 'useFirstPageHeaderFooter' | 'evenAndOddHeaders') => {
         const sectionContext = getCurrentSectionContext();
         const documentStyle = sectionContext?.config;
-        const docSkeletonManagerService = renderManagerService.getRenderUnitById(unitId)?.with(DocSkeletonManagerService);
-        const viewModel = docSkeletonManagerService?.getViewModel();
+        const {
+            editArea: currentEditArea,
+            page: segmentPage,
+            id: prevSegmentId,
+        } = docSelectionRenderService.currentSegment;
 
-        if (documentStyle == null || viewModel == null) {
+        if (documentStyle == null || currentEditArea === DocumentEditArea.BODY) {
             return;
         }
 
-        const editArea = viewModel.getEditArea();
+        const nextValue = val ? BooleanNumber.TRUE : BooleanNumber.FALSE;
+        const nextConfig = {
+            ...documentStyle,
+            [type]: nextValue,
+        };
+        const createdVariant = type === 'useFirstPageHeaderFooter' ? 'first' : 'even';
+        const createdKey = getSectionHeaderFooterReferenceKey(
+            currentEditArea === DocumentEditArea.FOOTER ? 'footer' : 'header',
+            createdVariant
+        );
+        const needsCreate = val && !documentStyle[createdKey];
+        const nextTarget = resolveHeaderFooterTargetFromConfig(
+            nextConfig,
+            currentEditArea,
+            segmentPage,
+            sectionContext?.page,
+            sectionContext?.sectionId
+        );
+        const segmentId = needsCreate ? generateRandomId(6) : undefined;
+        const targetSegmentId = nextTarget.headerFooterId ?? (
+            needsCreate && nextTarget.variant === createdVariant ? segmentId : undefined
+        );
+        const shouldFocusTarget = Boolean(targetSegmentId && targetSegmentId !== prevSegmentId);
 
-        let needCreateHeaderFooter = false;
-        const segmentPage = docSelectionRenderService.getSegmentPage();
-        const isFirstSectionPage = sectionContext?.page
-            ? sectionContext.page.pageNumber === sectionContext.page.pageNumberStart
-            : segmentPage === 0;
-        const isEvenPage = sectionContext?.page ? sectionContext.page.pageNumber % 2 === 0 : segmentPage % 2 === 1;
-        let needChangeSegmentId = false;
-        if (type === 'useFirstPageHeaderFooter' && val === true) {
-            if (editArea === DocumentEditArea.HEADER && !documentStyle.firstPageHeaderId) {
-                needCreateHeaderFooter = true;
-            } else if (editArea === DocumentEditArea.FOOTER && !documentStyle.firstPageFooterId) {
-                needCreateHeaderFooter = true;
-            }
-
-            if (needCreateHeaderFooter && isFirstSectionPage) {
-                needChangeSegmentId = true;
-            }
-        }
-
-        if (type === 'evenAndOddHeaders' && val === true) {
-            if (editArea === DocumentEditArea.HEADER && !documentStyle.evenPageHeaderId) {
-                needCreateHeaderFooter = true;
-            } else if (editArea === DocumentEditArea.FOOTER && !documentStyle.evenPageFooterId) {
-                needCreateHeaderFooter = true;
-            }
-
-            if (needCreateHeaderFooter && isEvenPage) {
-                needChangeSegmentId = true;
-            }
-        }
-
-        if (needCreateHeaderFooter) {
-            const SEGMENT_ID_LEN = 6;
-            const segmentId = generateRandomId(SEGMENT_ID_LEN);
-            // Set segment id first, then exec command.
-            if (needChangeSegmentId) {
-                docSelectionRenderService.setSegment(segmentId);
-            }
-
-            await commandService.executeCommand(CoreHeaderFooterCommandId, {
-                unitId,
-                segmentId,
-                focusSegmentId: needChangeSegmentId ? segmentId : undefined,
-                focusSegmentPage: needChangeSegmentId ? segmentPage : undefined,
-                headerFooterProps: {
-                    [type]: val ? BooleanNumber.TRUE : BooleanNumber.FALSE,
-                },
-                sectionId: sectionContext?.sectionId,
-            });
-        } else {
-            const segmentPageIndex = docSelectionRenderService.getSegmentPage();
-            const prevSegmentId = docSelectionRenderService.getSegment();
-
-            const needFocusSegmentId = getSegmentId(
-                {
-                    ...documentStyle,
-                    [type]: val ? BooleanNumber.TRUE : BooleanNumber.FALSE,
-                },
-                editArea,
-                segmentPageIndex,
-                sectionContext?.page
-            );
-
-            const shouldSwitchSegment = Boolean(needFocusSegmentId && needFocusSegmentId !== prevSegmentId);
-            if (shouldSwitchSegment) {
-                docSelectionRenderService.setSegment(needFocusSegmentId);
-            }
-
-            await commandService.executeCommand(CoreHeaderFooterCommandId, {
-                unitId,
-                focusSegmentId: shouldSwitchSegment ? needFocusSegmentId : undefined,
-                focusSegmentPage: shouldSwitchSegment ? segmentPageIndex : undefined,
-                headerFooterProps: {
-                    [type]: val ? BooleanNumber.TRUE : BooleanNumber.FALSE,
-                },
-                sectionId: sectionContext?.sectionId,
-            });
-        }
+        await commandService.executeCommand(CoreHeaderFooterCommandId, {
+            unitId,
+            editArea: currentEditArea,
+            ...(segmentId ? { segmentId } : {}),
+            focusSegmentId: shouldFocusTarget ? targetSegmentId : undefined,
+            focusSegmentPage: shouldFocusTarget ? segmentPage : undefined,
+            headerFooterProps: {
+                [type]: nextValue,
+            },
+            sectionId: sectionContext?.sectionId,
+        });
 
         layoutService.focus();
     };
@@ -219,6 +148,7 @@ export function useHeaderFooterOptions(unitId: string) {
     const handleMarginChange = async (val: number, type: 'marginHeader' | 'marginFooter') => {
         await commandService.executeCommand(CoreHeaderFooterCommandId, {
             unitId,
+            editArea: docSelectionRenderService.currentSegment.editArea,
             headerFooterProps: {
                 [type]: val,
             },
@@ -240,9 +170,9 @@ export function useHeaderFooterOptions(unitId: string) {
         if (!context?.sectionId || context.sectionIndex <= 0 || !docDataModel) {
             return;
         }
-        const currentEditArea = renderManagerService.getRenderUnitById(unitId)?.with(DocSkeletonManagerService)?.getViewModel()?.getEditArea();
+        const { editArea: currentEditArea, page: segmentPage } = docSelectionRenderService.currentSegment;
         const kind = currentEditArea === DocumentEditArea.FOOTER ? 'footer' : 'header';
-        const currentVariant = getHeaderFooterVariant(context.config, docSelectionRenderService.getSegmentPage(), context.page);
+        const currentVariant = resolveHeaderFooterVariant(context.config, segmentPage, context.page);
         const key = getSectionHeaderFooterReferenceKey(kind, currentVariant);
         const segmentId = generateRandomId(6);
         const previousSegmentId = resolveSectionHeaderFooterReference(
@@ -251,6 +181,7 @@ export function useHeaderFooterOptions(unitId: string) {
             context.sectionIndex - 1,
             key
         ).segmentId;
+        const focusSegmentId = linked ? previousSegmentId ?? '' : segmentId;
         const success = await commandService.executeCommand(SetSectionHeaderFooterLinkCommand.id, {
             unitId,
             sectionId: context.sectionId,
@@ -258,25 +189,14 @@ export function useHeaderFooterOptions(unitId: string) {
             variant: currentVariant,
             linkedToPrevious: linked,
             ...(linked ? {} : { segmentId }),
+            focusSegmentId,
+            ...(focusSegmentId ? { focusSegmentPage: segmentPage } : {}),
         });
         if (!success) {
             return;
         }
-        docSelectionRenderService.setSegment(linked ? previousSegmentId ?? '' : segmentId);
         layoutService.focus();
     };
 
-    return { canLinkToPrevious, linkedToPrevious, options, handleLinkToPreviousChange, handleCheckboxChange, handleMarginChange, closeHeaderFooter };
-}
-
-function getHeaderFooterVariant(documentStyle: IDocumentStyle, pageIndex: number, page?: IDocumentSkeletonPage) {
-    const isFirstPage = page ? page.pageNumber === page.pageNumberStart : pageIndex === 0;
-    const isEvenPage = page ? page.pageNumber % 2 === 0 : pageIndex % 2 === 1;
-    if (documentStyle.useFirstPageHeaderFooter === BooleanNumber.TRUE && isFirstPage) {
-        return 'first' as const;
-    }
-    if (documentStyle.evenAndOddHeaders === BooleanNumber.TRUE && isEvenPage) {
-        return 'even' as const;
-    }
-    return 'default' as const;
+    return { editArea, canLinkToPrevious, linkedToPrevious, options, handleLinkToPreviousChange, handleCheckboxChange, handleMarginChange, closeHeaderFooter };
 }

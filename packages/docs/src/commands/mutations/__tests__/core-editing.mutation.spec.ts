@@ -36,8 +36,9 @@ import { describe, expect, it, vi } from 'vitest';
 import type { IRichTextEditingMutationParams } from '../core-editing.mutation';
 import { createDocumentData, createTestBed } from '../../../facade/__tests__/create-test-bed';
 import { DocSelectionManagerService } from '../../../services/doc-selection-manager.service';
+import { collectEditedSegments } from '../../../utils/segment/segment';
 import { InsertTextCommand } from '../../commands/core-editing.command';
-import { collectEditedSegments, RichTextEditingMutation, transformDocumentTextRanges } from '../core-editing.mutation';
+import { RichTextEditingMutation, transformDocumentTextRanges } from '../core-editing.mutation';
 
 describe('transformDocumentTextRanges', () => {
     it('moves an active body caret through an insertion with right priority', () => {

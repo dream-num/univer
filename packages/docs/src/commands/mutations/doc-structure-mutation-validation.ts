@@ -38,6 +38,7 @@ import {
     validateDocBodyStructure,
     validateDocumentStructure,
 } from '@univerjs/core';
+import { getDocSegmentKind } from '../../utils/segment/segment';
 
 const STRUCTURAL_BODY_FIELDS = [
     'paragraphs',
@@ -167,27 +168,6 @@ function isStructurePreservingJSONXEdit(actions: JSONXActions, expectedPath: JSO
     return hasComponent && isStructurePreserving;
 }
 
-function getSegmentType(documentDataModel: DocumentDataModel, segmentId: string): 'body' | 'header' | 'footer' | 'note' {
-    if (!segmentId) {
-        return 'body';
-    }
-
-    const { headers, footers } = documentDataModel.getSnapshot();
-    if (headers?.[segmentId]) {
-        return 'header';
-    }
-
-    if (footers?.[segmentId]) {
-        return 'footer';
-    }
-
-    if (documentDataModel.getSnapshot().notes?.[segmentId]) {
-        return 'note';
-    }
-
-    return 'body';
-}
-
 function getSnapshotBody(snapshot: IDocumentData, segmentId: string): IDocumentBody | undefined {
     if (!segmentId) {
         return snapshot.body;
@@ -224,7 +204,7 @@ function assertValidDocBodyStructure(documentDataModel: DocumentDataModel, segme
         return;
     }
 
-    const segmentType = getSegmentType(documentDataModel, segmentId);
+    const segmentType = getDocSegmentKind(documentDataModel.getSnapshot(), segmentId);
     const context = { segmentType, segmentId: segmentId || undefined };
     const note = documentDataModel.getSnapshot().notes?.[segmentId];
     const issues = note

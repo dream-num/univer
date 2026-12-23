@@ -181,14 +181,23 @@ function createController(options: { readonly?: boolean; hasEditor?: boolean; pr
     };
     neoGetDocObjectMock.mockReturnValue({ document, scene });
     const skeleton = {
-        findEditAreaByCoord: vi.fn(() => ({ editArea: DocumentEditArea.HEADER })),
+        findEditAreaByCoord: vi.fn(() => ({ editArea: DocumentEditArea.HEADER, pageNumber: 0 })),
     };
     const viewModel = {
         getEditArea: vi.fn(() => DocumentEditArea.FOOTER),
         setEditArea: vi.fn(),
     };
     let activeOffset = options.activeOffset ?? 3;
+    const currentSegment = {
+        get editArea() {
+            return viewModel.getEditArea();
+        },
+        switchToEditArea: vi.fn((editArea: DocumentEditArea) => {
+            viewModel.setEditArea(editArea);
+        }),
+    };
     const docSelectionRenderService = {
+        currentSegment,
         removeAllRanges: vi.fn(),
         addDocRanges: vi.fn(),
         replaceDocRanges: vi.fn(),

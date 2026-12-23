@@ -14,7 +14,12 @@
  * limitations under the License.
  */
 
-import type { DocumentDataModel, ICommand } from '@univerjs/core';
+import type {
+    DocumentDataModel,
+    ICommand,
+    SectionHeaderFooterKind,
+    SectionHeaderFooterVariant,
+} from '@univerjs/core';
 import type { ICreateHeaderFooterCommandParams, IHeaderFooterProps } from '@univerjs/docs';
 import {
     BooleanNumber,
@@ -31,15 +36,39 @@ import {
     DocSkeletonManagerService,
     getTopLevelSectionBreaks,
     HeaderFooterType,
+    resolveHeaderFooterTarget,
 } from '@univerjs/docs';
 import { DocumentEditArea, IRenderManagerService } from '@univerjs/engine-render';
 import { findFirstCursorOffset } from '../../basics/selection';
 import { DocSelectionRenderService } from '../../services/selection/doc-selection-render.service';
-import { getHeaderFooterTarget } from '../../utils/section-header-footer';
 import { SidebarDocHeaderFooterPanelOperation } from '../operations/doc-header-footer-panel.operation';
+
+export function getHeaderFooterCreateType(
+    kind: SectionHeaderFooterKind,
+    variant: SectionHeaderFooterVariant
+): HeaderFooterType {
+    if (kind === 'header') {
+        if (variant === 'first') {
+            return HeaderFooterType.FIRST_PAGE_HEADER;
+        }
+        if (variant === 'even') {
+            return HeaderFooterType.EVEN_PAGE_HEADER;
+        }
+        return HeaderFooterType.DEFAULT_HEADER;
+    }
+
+    if (variant === 'first') {
+        return HeaderFooterType.FIRST_PAGE_FOOTER;
+    }
+    if (variant === 'even') {
+        return HeaderFooterType.EVEN_PAGE_FOOTER;
+    }
+    return HeaderFooterType.DEFAULT_FOOTER;
+}
 
 export interface ICoreHeaderFooterParams {
     unitId: string;
+    editArea?: DocumentEditArea;
     createType?: HeaderFooterType;
     segmentId?: string;
     focusSegmentId?: string;
@@ -63,6 +92,7 @@ export const CoreHeaderFooterCommand: ICommand<ICoreHeaderFooterParams> = {
         const renderManagerService = accessor.get(IRenderManagerService);
         const {
             unitId,
+            editArea: requestedEditArea,
             segmentId,
             focusSegmentId,
             focusSegmentPage,
@@ -78,7 +108,7 @@ export const CoreHeaderFooterCommand: ICommand<ICoreHeaderFooterParams> = {
             return false;
         }
 
-        const editArea = docViewModel.getEditArea();
+        const editArea = requestedEditArea ?? docViewModel.getEditArea();
 
         const snapshot = docDataModel.getSnapshot();
         const sectionId = requestedSectionId;
@@ -142,11 +172,10 @@ export const OpenHeaderFooterPanelCommand: ICommand<IOpenHeaderFooterPanelParams
         const unitId = docDataModel.getUnitId();
         const renderObject = renderManagerService.getRenderUnitById(unitId);
         const skeletonManager = renderObject?.with(DocSkeletonManagerService);
-        const viewModel = skeletonManager?.getViewModel();
         const skeleton = skeletonManager?.getSkeleton();
         const selectionRenderService = renderObject?.with(DocSelectionRenderService);
         const pages = skeleton?.getSkeletonData()?.pages;
-        if (viewModel == null || selectionRenderService == null || !pages?.length) {
+        if (selectionRenderService == null || !pages?.length) {
             return false;
         }
 
@@ -154,49 +183,45 @@ export const OpenHeaderFooterPanelCommand: ICommand<IOpenHeaderFooterPanelParams
         const pageNumber = currentPage >= 0 && currentPage < pages.length ? currentPage : 0;
         const page = pages[pageNumber];
         const editArea = params?.editArea ?? DocumentEditArea.HEADER;
-        viewModel.setEditArea(editArea);
-        const { createType, headerFooterId, sectionId } = getHeaderFooterTarget(
-            viewModel,
+        const { kind, variant, headerFooterId, sectionId } = resolveHeaderFooterTarget(
+            docDataModel.getSnapshot(),
             editArea,
             pageNumber,
             page
         );
 
-        selectionRenderService.setSegmentPage(pageNumber);
-        if (createType != null) {
+        if (headerFooterId == null) {
+            if (kind == null || variant == null) {
+                return false;
+            }
             const segmentId = generateRandomId(6);
-            selectionRenderService.setSegment(segmentId);
             const created = await commandService.executeCommand(CoreHeaderFooterCommand.id, {
                 unitId,
-                createType,
+                editArea,
+                createType: getHeaderFooterCreateType(kind, variant),
                 segmentId,
                 focusSegmentId: segmentId,
                 focusSegmentPage: pageNumber,
                 sectionId,
             });
             if (!created) {
-                selectionRenderService.setSegment('');
-                selectionRenderService.setSegmentPage(-1);
-                viewModel.setEditArea(DocumentEditArea.BODY);
                 return false;
             }
-        } else if (headerFooterId != null) {
-            selectionRenderService.setSegment(headerFooterId);
+        } else {
+            const segmentSnapshot = docDataModel.getSelfOrHeaderFooterModel(headerFooterId)?.getSnapshot();
+            if (!segmentSnapshot) {
+                return false;
+            }
+            const offset = findFirstCursorOffset(segmentSnapshot);
+            accessor.get(DocSelectionManagerService).replaceDocRanges([{
+                startOffset: offset,
+                endOffset: offset,
+                collapsed: true,
+                segmentId: headerFooterId,
+                segmentPage: pageNumber,
+            }], { unitId, subUnitId: unitId });
         }
 
-        const segmentId = selectionRenderService.getSegment();
-        const segmentSnapshot = docDataModel.getSelfOrHeaderFooterModel(segmentId)?.getSnapshot();
-        if (!segmentSnapshot) {
-            return false;
-        }
-        const offset = findFirstCursorOffset(segmentSnapshot);
-        accessor.get(DocSelectionManagerService).replaceDocRanges([{
-            startOffset: offset,
-            endOffset: offset,
-            collapsed: true,
-            segmentId,
-            segmentPage: pageNumber,
-        }], { unitId, subUnitId: unitId });
         selectionRenderService.focus();
         return commandService.executeCommand(SidebarDocHeaderFooterPanelOperation.id, { value: 'open' });
     },
@@ -211,6 +236,7 @@ export const CloseHeaderFooterCommand: ICommand<ICloseHeaderFooterParams> = {
 
     type: CommandType.COMMAND,
 
+    // eslint-disable-next-line max-lines-per-function -- cohesive close header/footer flow with guarded body caret restoration
     handler: async (accessor, params: ICloseHeaderFooterParams) => {
         const commandService = accessor.get(ICommandService);
         const renderManagerService = accessor.get(IRenderManagerService);
@@ -244,16 +270,11 @@ export const CloseHeaderFooterCommand: ICommand<ICloseHeaderFooterParams> = {
             return false;
         }
 
-        const { scene } = renderObject;
-        const transformer = scene.getTransformerByCreate();
         const docSelectionRenderService = renderObject.with(DocSelectionRenderService);
+        const selectionTarget = { unitId, subUnitId: unitId };
 
-        // TODO: @JOCS, these codes bellow should be automatically executed?
-        docSelectionManagerService.replaceDocRanges([]); // Clear text selection.
-        transformer.clearSelectedObjects();
-        docSelectionRenderService.setSegment('');
-        docSelectionRenderService.setSegmentPage(-1);
-        viewModel.setEditArea(DocumentEditArea.BODY);
+        docSelectionManagerService.replaceDocRanges([], selectionTarget); // Clear text selection on target unit only.
+        docSelectionRenderService.currentSegment.switchToBody();
         // Switching edit areas does not change document content. Reuse the
         // published body pages instead of synchronously paginating a large
         // document again. An uninitialized skeleton still needs its first
@@ -266,10 +287,22 @@ export const CloseHeaderFooterCommand: ICommand<ICloseHeaderFooterParams> = {
         }
         renderObject.mainComponent?.makeDirty(true);
 
+        const clearedSelection = docSelectionManagerService.getSelectionInfo(selectionTarget);
         queueMicrotask(() => {
-            const docDataModel = instanceService.getUnit<DocumentDataModel>(unitId);
+            const docDataModel = instanceService.getUnit<DocumentDataModel>(unitId, UniverInstanceType.UNIVER_DOC);
             const snapshot = docDataModel?.getSnapshot();
             if (snapshot == null) {
+                return;
+            }
+            const activeRender = renderManagerService.getRenderUnitById(unitId);
+            if (activeRender !== renderObject) {
+                return;
+            }
+            const activeViewModel = activeRender.with(DocSkeletonManagerService)?.getViewModel();
+            if (activeViewModel != null && activeViewModel.getEditArea() !== DocumentEditArea.BODY) {
+                return;
+            }
+            if (docSelectionManagerService.getSelectionInfo(selectionTarget) !== clearedSelection) {
                 return;
             }
             const offset = findFirstCursorOffset(snapshot);
@@ -277,8 +310,9 @@ export const CloseHeaderFooterCommand: ICommand<ICloseHeaderFooterParams> = {
                 {
                     startOffset: offset,
                     endOffset: offset,
+                    segmentId: '',
                 },
-            ]);
+            ], selectionTarget);
         });
 
         await commandService.executeCommand(SidebarDocHeaderFooterPanelOperation.id, { value: 'close' });

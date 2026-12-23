@@ -45,6 +45,8 @@ import type { IDocStateChangeInfo } from '../../services/doc-state-emit.service'
 import { DocSelectionManagerService } from '../../services/doc-selection-manager.service';
 import { DocSkeletonManagerService } from '../../services/doc-skeleton-manager.service';
 import { DocStateEmitService } from '../../services/doc-state-emit.service';
+import { collectEditedSegments } from '../../utils/segment/segment';
+import { findActiveDocRangeIndex, normalizeMutationTextRanges } from '../../utils/selection/range-ownership';
 import { RICH_TEXT_EDITING_MUTATION_ID } from './core-editing.mutation-id';
 import { isDocSdtMutationAllowed, validateDocStructureMutation } from './doc-structure-mutation-validation';
 
@@ -243,91 +245,6 @@ function resetDocumentViewModel(
     }
 }
 
-export function collectEditedSegments(actions: JSONXActions): string[] {
-    if (JSONX.isNoop(actions)) {
-        return [];
-    }
-
-    const segments: string[] = [];
-    const seen = new Set<string>();
-    const cursor = JSON1.type.readCursor(actions);
-    cursor.traverse(null, () => {
-        const path = cursor.getPath();
-        let nextSegmentId: string | undefined;
-        if (path[0] === 'body' && (path.length === 1 || path[1] !== 'sectionBreaks')) {
-            nextSegmentId = '';
-        } else if (
-            (path[0] === 'headers' || path[0] === 'footers' || path[0] === 'notes') &&
-            typeof path[1] === 'string' &&
-            path[2] === 'body'
-        ) {
-            nextSegmentId = path[1];
-        }
-        if (nextSegmentId !== undefined && !seen.has(nextSegmentId)) {
-            seen.add(nextSegmentId);
-            segments.push(nextSegmentId);
-        }
-    });
-
-    return segments;
-}
-
-function findActiveRangeIndex(ranges: ReadonlyArray<{ isActive?: boolean }>): number {
-    for (let index = ranges.length - 1; index >= 0; index--) {
-        if (ranges[index].isActive === true) {
-            return index;
-        }
-    }
-    return ranges.length - 1;
-}
-
-function normalizeMutationTextRanges(
-    textRanges: Nullable<ITextRangeWithStyle[]>,
-    fallbackSegmentId: string | undefined,
-    selectionInfo: Nullable<IDocSelectionInnerParam>
-): ITextRangeWithStyle[] {
-    if (textRanges == null || textRanges.length === 0) {
-        return [];
-    }
-
-    const hasExplicitSegment = textRanges.some((range) => range.segmentId != null);
-    const activeIndex = findActiveRangeIndex(textRanges);
-    const owners = textRanges.map((range) => (
-        hasExplicitSegment
-            ? (range.segmentId ?? selectionInfo?.segmentId)
-            : fallbackSegmentId
-    ));
-    const primaryOwner = owners[activeIndex];
-
-    const keptEntries: Array<{ range: ITextRangeWithStyle; owner: string | undefined; originalIndex: number }> = [];
-    for (let index = 0; index < textRanges.length; index++) {
-        const owner = owners[index];
-        if (!hasExplicitSegment || owner === primaryOwner) {
-            keptEntries.push({ range: textRanges[index], owner, originalIndex: index });
-        }
-    }
-
-    let normalizedActiveIndex = keptEntries.findIndex((entry) => entry.originalIndex === activeIndex);
-    if (normalizedActiveIndex < 0) {
-        normalizedActiveIndex = keptEntries.length - 1;
-    }
-
-    return keptEntries.map(({ range, owner }, index) => {
-        const resolvedSegmentPage = range.segmentPage ?? (
-            owner && selectionInfo?.segmentId === owner && selectionInfo.segmentPage >= 0
-                ? selectionInfo.segmentPage
-                : undefined
-        );
-        return {
-            ...range,
-            ...(owner != null ? { segmentId: owner } : {}),
-            ...(resolvedSegmentPage != null ? { segmentPage: resolvedSegmentPage } : {}),
-            collapsed: range.startOffset === range.endOffset,
-            isActive: index === normalizedActiveIndex,
-        };
-    });
-}
-
 function scheduleDocumentSelectionUpdate(
     selectionManager: DocSelectionManagerService,
     params: IRichTextEditingMutationParams,
@@ -341,7 +258,7 @@ function scheduleDocumentSelectionUpdate(
     }
     const selectionTarget = { unitId, subUnitId: unitId };
     if (currentSelection != null) {
-        const activeRange = logicalTextRanges[findActiveRangeIndex(logicalTextRanges)];
+        const activeRange = logicalTextRanges[findActiveDocRangeIndex(logicalTextRanges)];
         const targetSegmentId = activeRange.segmentId ?? currentSelection.segmentId;
         const targetSegmentPage = activeRange.segmentPage ?? (
             targetSegmentId === currentSelection.segmentId ? currentSelection.segmentPage : -1

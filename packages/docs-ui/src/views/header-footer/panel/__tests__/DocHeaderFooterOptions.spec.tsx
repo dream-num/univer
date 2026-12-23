@@ -40,11 +40,13 @@ import {
     DocStateChangeManagerService,
     DocStateEmitService,
     RichTextEditingMutation,
+    SetSectionHeaderFooterLinkCommand,
     SetTextSelectionsOperation,
 } from '@univerjs/docs';
 import {
     CanvasColorService,
     DocumentEditArea,
+    Documents,
     ICanvasColorService,
     IRenderManagerService,
     RenderManagerService,
@@ -75,7 +77,14 @@ import { DocHeaderFooterOptions } from '../DocHeaderFooterOptions';
 const UNIT_ID = 'header-footer-options-doc';
 const cleanups: Array<() => void> = [];
 
-async function renderHeaderFooterOptions() {
+async function renderHeaderFooterOptions(options?: {
+    pageNumberStart?: number;
+    useFirstPageHeaderFooter?: BooleanNumber;
+    evenAndOddHeaders?: BooleanNumber;
+    firstPageHeaderId?: string;
+    evenPageHeaderId?: string;
+    initialSegmentId?: string;
+}) {
     const univer = new Univer();
     cleanups.push(() => univer.dispose());
     const injector = univer.__getInjector();
@@ -93,6 +102,25 @@ async function renderHeaderFooterOptions() {
     locale.setLocale(LocaleType.EN_US);
     locale.setDirection('ltr');
     const first = `A${DataStreamTreeTokenType.PAGE_BREAK}B${DataStreamTreeTokenType.PAGE_BREAK}C\r\n`;
+    const headers: NonNullable<IDocumentData['headers']> = {
+        'default-header': { headerId: 'default-header', body: {
+            dataStream: 'Header\r\n',
+            paragraphs: [{ paragraphId: 'header-p', startIndex: 6 }],
+            textRuns: [],
+        } },
+    };
+    if (options?.firstPageHeaderId) {
+        headers[options.firstPageHeaderId] = {
+            headerId: options.firstPageHeaderId,
+            body: { dataStream: 'First\r\n', paragraphs: [{ paragraphId: 'first-hp', startIndex: 5 }], textRuns: [] },
+        };
+    }
+    if (options?.evenPageHeaderId) {
+        headers[options.evenPageHeaderId] = {
+            headerId: options.evenPageHeaderId,
+            body: { dataStream: 'Even\r\n', paragraphs: [{ paragraphId: 'even-hp', startIndex: 4 }], textRuns: [] },
+        };
+    }
     const model = univer.createUnit<IDocumentData, DocumentDataModel>(UniverInstanceType.UNIVER_DOC, {
         id: UNIT_ID,
         documentStyle: {
@@ -104,11 +132,7 @@ async function renderHeaderFooterOptions() {
             marginHeader: 12,
             marginFooter: 18,
         },
-        headers: { 'default-header': { headerId: 'default-header', body: {
-            dataStream: 'Header\r\n',
-            paragraphs: [{ paragraphId: 'header-p', startIndex: 6 }],
-            textRuns: [],
-        } } },
+        headers,
         body: {
             dataStream: `${first}D\r\n`,
             paragraphs: [
@@ -121,7 +145,11 @@ async function renderHeaderFooterOptions() {
                     sectionId: 'section_options',
                     startIndex: first.length + 2,
                     sectionType: SectionType.NEXT_PAGE,
-                    pageNumberStart: 1,
+                    pageNumberStart: options?.pageNumberStart ?? 1,
+                    ...(options?.useFirstPageHeaderFooter != null ? { useFirstPageHeaderFooter: options.useFirstPageHeaderFooter } : {}),
+                    ...(options?.evenAndOddHeaders != null ? { evenAndOddHeaders: options.evenAndOddHeaders } : {}),
+                    ...(options?.firstPageHeaderId ? { firstPageHeaderId: options.firstPageHeaderId } : {}),
+                    ...(options?.evenPageHeaderId ? { evenPageHeaderId: options.evenPageHeaderId } : {}),
                 },
             ],
             textRuns: [],
@@ -130,24 +158,48 @@ async function renderHeaderFooterOptions() {
     injector.get(IUniverInstanceService).focusUnit(UNIT_ID);
     const render = injector.get(IRenderManagerService).createRender(UNIT_ID) as RenderUnit;
     render.deactivate();
-    render.addRenderDependencies([[DocSkeletonManagerService], [DocSelectionRenderService]]);
+    render.addRenderDependencies([[DocSkeletonManagerService]]);
     const skeletonManager = render.with(DocSkeletonManagerService);
+    const documents = new Documents(UNIT_ID, skeletonManager.getSkeleton());
+    render.mainComponent = documents;
+    render.scene.addObject(documents);
+    render.addRenderDependencies([[DocSelectionRenderService]]);
     skeletonManager.getSkeleton().calculate();
-    skeletonManager.getViewModel().setEditArea(DocumentEditArea.HEADER);
     const selection = render.with(DocSelectionRenderService);
-    selection.setSegmentPage(3);
-    selection.setSegment('default-header');
+    const initialSegmentId = options?.initialSegmentId ?? 'default-header';
+    selection.currentSegment.switchToSegment(initialSegmentId, 3);
     const commands = injector.get(ICommandService);
-    for (const command of [CoreHeaderFooterCommand, CreateHeaderFooterCommand, RichTextEditingMutation, SetTextSelectionsOperation, CloseHeaderFooterCommand, DocHeaderFooterRibbonOperation]) {
+    for (const command of [CoreHeaderFooterCommand, CreateHeaderFooterCommand, SetSectionHeaderFooterLinkCommand, RichTextEditingMutation, SetTextSelectionsOperation, CloseHeaderFooterCommand, DocHeaderFooterRibbonOperation]) {
         commands.registerCommand(command);
     }
     const state = { ranges: [] as ISuccinctDocRangeParam[] };
     const subscription = injector.get(DocSelectionManagerService).refreshSelection$.subscribe((event) => {
-        if (event) {
+        if (event && event.unitId === UNIT_ID) {
             state.ranges = event.docRanges;
+            selection.replaceDocRanges(event.docRanges, event.isEditing, event.options);
         }
     });
-    cleanups.push(() => subscription.unsubscribe());
+    const commandSub = commands.onCommandExecuted((command) => {
+        if (command.id === RichTextEditingMutation.id) {
+            skeletonManager.getSkeleton().calculate();
+            if (selection.hasPendingSelection) {
+                injector.get(DocSelectionManagerService).refreshSelection({ unitId: UNIT_ID, subUnitId: UNIT_ID });
+            }
+        }
+    });
+    const innerSub = selection.textSelectionInner$.subscribe((params) => {
+        if (params != null) {
+            injector.get(DocSelectionManagerService).__replaceTextRangesWithNoRefresh(params, {
+                unitId: UNIT_ID,
+                subUnitId: UNIT_ID,
+            });
+        }
+    });
+    cleanups.push(() => {
+        subscription.unsubscribe();
+        commandSub.dispose();
+        innerSub.unsubscribe();
+    });
     const container = document.createElement('div');
     cleanups.push(() => container.remove());
     document.body.appendChild(container);
@@ -211,5 +263,66 @@ describe('DocHeaderFooterOptions', () => {
         expect(rendered.selection.getSegment()).toBe('');
         expect(rendered.selection.getSegmentPage()).toBe(-1);
         expect(rendered.state.ranges).toEqual([expect.objectContaining({ startOffset: 0, endOffset: 0 })]);
+    });
+
+    it('migrates both logical selection and currentSegment when unlinking a section header from previous', async () => {
+        const rendered = await renderHeaderFooterOptions();
+        const selectionManager = rendered.injector.get(DocSelectionManagerService);
+        selectionManager.replaceDocRanges([{
+            startOffset: 2,
+            endOffset: 2,
+            collapsed: true,
+            segmentId: 'default-header',
+            segmentPage: 3,
+        }], { unitId: UNIT_ID, subUnitId: UNIT_ID });
+        const linkCheckbox = rendered.container.querySelectorAll<HTMLInputElement>('input[type="checkbox"]')[0];
+
+        await act(async () => linkCheckbox.click());
+        const newHeaderId = rendered.model.getSnapshot().body!.sectionBreaks![1].defaultHeaderId;
+        expect(newHeaderId).toBeTruthy();
+        expect(newHeaderId).not.toBe('default-header');
+        expect(rendered.selection.currentSegment.id).toBe(newHeaderId);
+        expect(selectionManager.getActiveTextRange()).toMatchObject({
+            segmentId: newHeaderId,
+            segmentPage: 3,
+            startOffset: 2,
+            endOffset: 2,
+        });
+    });
+
+    it('keeps focus on first-page header on an even-numbered section first page when enabling odd/even headers', async () => {
+        const rendered = await renderHeaderFooterOptions({
+            pageNumberStart: 2,
+            useFirstPageHeaderFooter: BooleanNumber.TRUE,
+            firstPageHeaderId: 'section-first-header',
+            initialSegmentId: 'section-first-header',
+        });
+        expect(rendered.skeletonManager.getSkeleton().getSkeletonData()?.pages[3]).toMatchObject({
+            pageNumber: 2,
+            pageNumberStart: 2,
+        });
+        const oddEvenCheckbox = rendered.container.querySelectorAll<HTMLInputElement>('input[type="checkbox"]')[2];
+
+        await act(async () => oddEvenCheckbox.click());
+        const section = rendered.model.getSnapshot().body!.sectionBreaks![1];
+        expect(section.evenAndOddHeaders).toBe(BooleanNumber.TRUE);
+        expect(section.evenPageHeaderId).toBeTruthy();
+        expect(rendered.selection.currentSegment.id).toBe('section-first-header');
+    });
+
+    it('switches focus from even-page header to first-page header on an even-numbered section first page', async () => {
+        const rendered = await renderHeaderFooterOptions({
+            pageNumberStart: 2,
+            evenAndOddHeaders: BooleanNumber.TRUE,
+            evenPageHeaderId: 'section-even-header',
+            initialSegmentId: 'section-even-header',
+        });
+        const firstPageCheckbox = rendered.container.querySelectorAll<HTMLInputElement>('input[type="checkbox"]')[1];
+
+        await act(async () => firstPageCheckbox.click());
+        const section = rendered.model.getSnapshot().body!.sectionBreaks![1];
+        expect(section.useFirstPageHeaderFooter).toBe(BooleanNumber.TRUE);
+        expect(section.firstPageHeaderId).toBeTruthy();
+        expect(rendered.selection.currentSegment.id).toBe(section.firstPageHeaderId);
     });
 });

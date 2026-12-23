@@ -281,6 +281,6 @@ export const CreateHeaderFooterCommand: ICommand<ICreateHeaderFooterCommandParam
             IRichTextEditingMutationParams
         >(doMutation.id, doMutation.params);
 
-        return Boolean(result);
+        return Boolean(result && typeof result === 'object' && Array.isArray(result.actions) && result.actions.length > 0);
     },
 };

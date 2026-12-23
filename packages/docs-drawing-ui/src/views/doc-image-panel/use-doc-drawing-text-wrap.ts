@@ -15,7 +15,6 @@
  */
 
 import type { DocumentDataModel, ICommandInfo, IDrawingParam, Nullable } from '@univerjs/core';
-import type { IDocDrawingTextWrapProps } from './DocDrawingTextWrap';
 import {
     BooleanNumber,
     ICommandService,
@@ -26,23 +25,60 @@ import {
     WrapTextType,
 } from '@univerjs/core';
 import { RichTextEditingMutation } from '@univerjs/docs';
-import { TextWrappingStyle, UpdateDocDrawingWrappingStyleCommand } from '@univerjs/docs-drawing';
+import { findDocDrawing, TextWrappingStyle, UpdateDocDrawingWrappingStyleCommand } from '@univerjs/docs-drawing';
 import { IDrawingManagerService } from '@univerjs/drawing';
 import { useDependency } from '@univerjs/ui';
 import { useEffect, useState } from 'react';
+import type { LocaleKey } from '../../locale/types';
+import type { DocDrawingWrapDistanceKey } from '../../utils/doc-drawing-text-wrap';
+import type { IDocDrawingTextWrapProps } from './DocDrawingTextWrap';
 import {
     UpdateDocDrawingDistanceCommand,
     UpdateDocDrawingWrapTextCommand,
 } from '../../commands/commands/update-doc-drawing.command';
+import { getDocDrawingTextWrapCapabilities } from '../../utils/doc-drawing-text-wrap';
 
 const MIN_MARGIN = 0;
 const MAX_MARGIN = 100;
 
-interface IDistToText {
-    distT: number;
-    distL: number;
-    distB: number;
-    distR: number;
+export type IDistToText = Record<DocDrawingWrapDistanceKey, number | null>;
+
+export type ReadonlyDocDrawingWrappingStyle = 'wrapTight' | 'wrapThrough';
+export type DocDrawingWrappingStyleValue = TextWrappingStyle | ReadonlyDocDrawingWrappingStyle;
+
+const READONLY_WRAPPING_STYLE_LABELS: Record<ReadonlyDocDrawingWrappingStyle, LocaleKey> = {
+    wrapTight: 'docs-drawing-ui.image-text-wrap.tight',
+    wrapThrough: 'docs-drawing-ui.image-text-wrap.through',
+};
+
+function getWrappingStyleValue(
+    layoutType: PositionedObjectLayoutType | undefined,
+    behindDoc: BooleanNumber | undefined
+): DocDrawingWrappingStyleValue | undefined {
+    switch (layoutType) {
+        case PositionedObjectLayoutType.INLINE:
+            return TextWrappingStyle.INLINE;
+        case PositionedObjectLayoutType.WRAP_NONE:
+            return behindDoc === BooleanNumber.TRUE
+                ? TextWrappingStyle.BEHIND_TEXT
+                : TextWrappingStyle.IN_FRONT_OF_TEXT;
+        case PositionedObjectLayoutType.WRAP_SQUARE:
+            return TextWrappingStyle.WRAP_SQUARE;
+        case PositionedObjectLayoutType.WRAP_TOP_AND_BOTTOM:
+            return TextWrappingStyle.WRAP_TOP_AND_BOTTOM;
+        case PositionedObjectLayoutType.WRAP_TIGHT:
+            return 'wrapTight';
+        case PositionedObjectLayoutType.WRAP_THROUGH:
+            return 'wrapThrough';
+        default:
+            return undefined;
+    }
+}
+
+export function isReadonlyDocDrawingWrappingStyle(
+    style: DocDrawingWrappingStyleValue | undefined
+): style is ReadonlyDocDrawingWrappingStyle {
+    return style === 'wrapTight' || style === 'wrapThrough';
 }
 
 export function useDocDrawingTextWrap(props: IDocDrawingTextWrapProps) {
@@ -57,13 +93,11 @@ export function useDocDrawingTextWrap(props: IDocDrawingTextWrapProps) {
 
     const { unitId } = drawingParam;
 
-    const documentDataModel = univerInstanceService.getUnit<DocumentDataModel>(unitId, UniverInstanceType.UNIVER_DOC);
-
     const [disableWrapText, setDisableWrapText] = useState(true);
     const [disableDistTB, setDisableDistTB] = useState(true);
     const [disableDistLR, setDisableDistLR] = useState(true);
-    const [wrappingStyle, setWrappingStyle] = useState(TextWrappingStyle.INLINE);
-    const [wrapText, setWrapText] = useState(WrapTextType.BOTH_SIDES);
+    const [wrappingStyle, setWrappingStyle] = useState<DocDrawingWrappingStyleValue | undefined>(undefined);
+    const [wrapText, setWrapText] = useState<WrapTextType | undefined>(WrapTextType.BOTH_SIDES);
     const [distToText, setDistToText] = useState<IDistToText>({
         distT: 0,
         distL: 0,
@@ -72,8 +106,25 @@ export function useDocDrawingTextWrap(props: IDocDrawingTextWrapProps) {
     });
     const [showPanel, setShowPanel] = useState(true);
 
+    const readonlyWrappingStyleLabelKey = isReadonlyDocDrawingWrappingStyle(wrappingStyle)
+        ? READONLY_WRAPPING_STYLE_LABELS[wrappingStyle]
+        : null;
+
+    function getTargetDrawingSources(targetParams: readonly IDrawingParam[]) {
+        return targetParams
+            .map((targetParam) => {
+                const targetModel = univerInstanceService.getUnit<DocumentDataModel>(
+                    targetParam.unitId,
+                    UniverInstanceType.UNIVER_DOC
+                );
+                const snapshot = targetModel?.getSnapshot();
+                return snapshot ? findDocDrawing(snapshot, targetParam.drawingId) : undefined;
+            })
+            .filter((source): source is NonNullable<typeof source> => source != null);
+    }
+
     function handleWrappingStyleChange(value: number | string | boolean) {
-        const style = Object.values(TextWrappingStyle).find((style) => style === value);
+        const style = Object.values(TextWrappingStyle).find((item) => item === value);
         if (style == null) {
             return;
         }
@@ -83,25 +134,38 @@ export function useDocDrawingTextWrap(props: IDocDrawingTextWrapProps) {
             return;
         }
 
-        const { unitId, subUnitId } = focusDrawings[0];
+        const targetSources = getTargetDrawingSources(focusDrawings);
+        if (
+            targetSources.length === focusDrawings.length &&
+            targetSources.every(({ drawing }) =>
+                getWrappingStyleValue(
+                    drawing.layoutType ?? PositionedObjectLayoutType.INLINE,
+                    drawing.behindDoc ?? BooleanNumber.FALSE
+                ) === style
+            )
+        ) {
+            return;
+        }
 
-        const drawings = focusDrawings.map(({ unitId, subUnitId, drawingId }) => ({
-            unitId,
-            subUnitId,
+        const { unitId: focusUnitId, subUnitId } = focusDrawings[0];
+
+        const targetDrawings = focusDrawings.map(({ unitId: itemUnitId, subUnitId: itemSubUnitId, drawingId }) => ({
+            unitId: itemUnitId,
+            subUnitId: itemSubUnitId,
             drawingId,
         }));
 
         commandService.executeCommand(UpdateDocDrawingWrappingStyleCommand.id, {
-            unitId,
+            unitId: focusUnitId,
             subUnitId,
-            drawings,
+            drawings: targetDrawings,
             wrappingStyle: style,
-        });
+        }).catch(() => undefined);
     }
 
     function handleWrapTextChange(value: number | string | boolean) {
-        const wrapText = [WrapTextType.BOTH_SIDES, WrapTextType.LEFT, WrapTextType.RIGHT].find((side) => String(side) === String(value));
-        if (wrapText == null) {
+        const nextWrapText = [WrapTextType.BOTH_SIDES, WrapTextType.LEFT, WrapTextType.RIGHT].find((side) => String(side) === String(value));
+        if (nextWrapText == null) {
             return;
         }
 
@@ -110,20 +174,18 @@ export function useDocDrawingTextWrap(props: IDocDrawingTextWrapProps) {
             return;
         }
 
-        const drawings = focusDrawings.map((drawing) => {
-            return {
-                unitId: drawing.unitId,
-                subUnitId: drawing.subUnitId,
-                drawingId: drawing.drawingId,
-            };
-        });
+        const targetDrawings = focusDrawings.map((drawing) => ({
+            unitId: drawing.unitId,
+            subUnitId: drawing.subUnitId,
+            drawingId: drawing.drawingId,
+        }));
 
         commandService.executeCommand(UpdateDocDrawingWrapTextCommand.id, {
             unitId: focusDrawings[0].unitId,
             subUnitId: focusDrawings[0].subUnitId,
-            drawings,
-            wrapText,
-        });
+            drawings: targetDrawings,
+            wrapText: nextWrapText,
+        }).catch(() => undefined);
     }
 
     function handleDistToTextChange(value: Nullable<number>, direction: keyof IDistToText) {
@@ -136,102 +198,82 @@ export function useDocDrawingTextWrap(props: IDocDrawingTextWrapProps) {
             return;
         }
 
-        const drawings = focusDrawings.map((drawing) => {
-            return {
-                unitId: drawing.unitId,
-                subUnitId: drawing.subUnitId,
-                drawingId: drawing.drawingId,
-            };
-        });
+        const targetDrawings = focusDrawings.map((drawing) => ({
+            unitId: drawing.unitId,
+            subUnitId: drawing.subUnitId,
+            drawingId: drawing.drawingId,
+        }));
 
         commandService.executeCommand(UpdateDocDrawingDistanceCommand.id, {
             unitId: focusDrawings[0].unitId,
             subUnitId: focusDrawings[0].subUnitId,
-            drawings,
+            drawings: targetDrawings,
             dist: {
                 [direction]: value,
             },
-        });
+        }).catch(() => undefined);
     }
 
     useEffect(() => {
+        function updateState(targetParams: readonly IDrawingParam[]) {
+            const sources = targetParams.map((targetParam) => {
+                const targetModel = univerInstanceService.getUnit<DocumentDataModel>(
+                    targetParam.unitId,
+                    UniverInstanceType.UNIVER_DOC
+                );
+                const snapshot = targetModel?.getSnapshot();
+                return snapshot ? findDocDrawing(snapshot, targetParam.drawingId) : undefined;
+            });
+            if (sources.length === 0 || sources.some((source) => source == null)) {
+                setWrappingStyle(undefined);
+                setWrapText(undefined);
+                setDisableWrapText(true);
+                setDisableDistTB(true);
+                setDisableDistLR(true);
+                return;
+            }
+
+            const targetSources = sources as Array<NonNullable<(typeof sources)[number]>>;
+            const styles = targetSources.map(({ drawing }) =>
+                getWrappingStyleValue(
+                    drawing.layoutType ?? PositionedObjectLayoutType.INLINE,
+                    drawing.behindDoc ?? BooleanNumber.FALSE
+                )
+            );
+            const unifiedStyle = styles.every((style) => style === styles[0]) ? styles[0] : undefined;
+
+            const wrapTexts = targetSources.map(({ drawing }) => drawing.wrapText ?? WrapTextType.BOTH_SIDES);
+            const unifiedWrapText = wrapTexts.every((value) => value === wrapTexts[0]) ? wrapTexts[0] : undefined;
+
+            const unifyDistance = (key: DocDrawingWrapDistanceKey): number | null => {
+                const values = targetSources.map(({ drawing }) => drawing[key] ?? 0);
+                return values.every((value) => value === values[0]) ? values[0] : null;
+            };
+
+            const capabilities = targetSources.map(({ drawing, segmentId }) =>
+                getDocDrawingTextWrapCapabilities(drawing, Boolean(segmentId))
+            );
+
+            setDistToText({
+                distT: unifyDistance('distT'),
+                distL: unifyDistance('distL'),
+                distB: unifyDistance('distB'),
+                distR: unifyDistance('distR'),
+            });
+            setWrapText(unifiedWrapText);
+            setDisableWrapText(!capabilities.every((item) => item.canEditWrapText));
+            setDisableDistTB(!capabilities.every((item) => item.canEditDistTB));
+            setDisableDistLR(!capabilities.every((item) => item.canEditDistLR));
+            setWrappingStyle(unifiedStyle);
+        }
+
         function updateFocusDrawingState() {
             const focusDrawings = drawingManagerService.getFocusDrawings();
             if (focusDrawings.length === 0) {
                 return;
             }
 
-            updateState(focusDrawings[0]);
-        }
-
-        function updateState(drawingParam: IDrawingParam) {
-            const drawing = documentDataModel?.getSnapshot()?.drawings?.[drawingParam.drawingId];
-            if (drawing == null) {
-                return;
-            }
-
-            const {
-                distT = 0,
-                distL = 0,
-                distB = 0,
-                distR = 0,
-                layoutType = PositionedObjectLayoutType.INLINE,
-                behindDoc = BooleanNumber.FALSE,
-                wrapText = WrapTextType.BOTH_SIDES,
-            } = drawing;
-            const distToText = {
-                distT,
-                distL,
-                distB,
-                distR,
-            };
-
-            setDistToText(distToText);
-
-            setWrapText(wrapText);
-
-            setDisableWrapText(layoutType !== PositionedObjectLayoutType.WRAP_SQUARE);
-
-            if (
-                layoutType === PositionedObjectLayoutType.WRAP_NONE ||
-            layoutType === PositionedObjectLayoutType.INLINE
-            ) {
-                setDisableDistTB(true);
-            } else {
-                setDisableDistTB(false);
-            }
-
-            if (
-                layoutType === PositionedObjectLayoutType.WRAP_NONE ||
-            layoutType === PositionedObjectLayoutType.INLINE ||
-            layoutType === PositionedObjectLayoutType.WRAP_TOP_AND_BOTTOM
-            ) {
-                setDisableDistLR(true);
-            } else {
-                setDisableDistLR(false);
-            }
-
-            if (layoutType === PositionedObjectLayoutType.WRAP_NONE) {
-                if (behindDoc === BooleanNumber.TRUE) {
-                    setWrappingStyle(TextWrappingStyle.BEHIND_TEXT);
-                } else {
-                    setWrappingStyle(TextWrappingStyle.IN_FRONT_OF_TEXT);
-                }
-            } else {
-                switch (layoutType) {
-                    case PositionedObjectLayoutType.INLINE:
-                        setWrappingStyle(TextWrappingStyle.INLINE);
-                        break;
-                    case PositionedObjectLayoutType.WRAP_SQUARE:
-                        setWrappingStyle(TextWrappingStyle.WRAP_SQUARE);
-                        break;
-                    case PositionedObjectLayoutType.WRAP_TOP_AND_BOTTOM:
-                        setWrappingStyle(TextWrappingStyle.WRAP_TOP_AND_BOTTOM);
-                        break;
-                    default:
-                        throw new Error(`Unsupported layout type: ${layoutType}`);
-                }
-            }
+            updateState(focusDrawings);
         }
 
         updateFocusDrawingState();
@@ -243,11 +285,11 @@ export function useDocDrawingTextWrap(props: IDocDrawingTextWrapProps) {
             }
 
             setShowPanel(true);
-            updateState(drawingParams[0]);
+            updateState(drawingParams);
         });
 
         // Need to update focus drawing position when focus drawing wrap style changed or other edit which will affect the position.
-        const mutationListener = commandService.onCommandExecuted(async (command: ICommandInfo) => {
+        const mutationListener = commandService.onCommandExecuted((command: ICommandInfo) => {
             if (command.id === RichTextEditingMutation.id) {
                 updateFocusDrawingState();
             }
@@ -257,12 +299,13 @@ export function useDocDrawingTextWrap(props: IDocDrawingTextWrapProps) {
             subscription.unsubscribe();
             mutationListener.dispose();
         };
-    }, [commandService, documentDataModel, drawingManagerService]);
+    }, [commandService, drawingManagerService, unitId, univerInstanceService]);
 
     return {
         localeService,
         showPanel,
         wrappingStyle,
+        readonlyWrappingStyleLabelKey,
         wrapText,
         distToText,
         disableWrapText,

@@ -20,7 +20,6 @@ import type {
     IDrawingDocTransform,
     IUpdateDrawingDocTransformCommandParams,
 } from '@univerjs/docs-drawing';
-import type { IDocumentSkeletonCached } from '@univerjs/engine-render';
 import {
     CommandType,
     Direction,
@@ -32,11 +31,13 @@ import {
 import { DocSkeletonManagerService } from '@univerjs/docs';
 import { IDocDrawingService, UpdateDrawingDocTransformCommand } from '@univerjs/docs-drawing';
 import { IRenderManagerService } from '@univerjs/engine-render';
-import { findDrawingAnchorInPage, resolveDrawingAnchorOffsets } from '../../utils/drawing-anchor-position';
+import { findDrawingAnchorLookup, getDrawingWrappingPosition } from '../../utils/drawing-wrapping-position';
 
 export interface IMoveDrawingsCommandParams {
     direction: Direction;
 }
+
+const KEYBOARD_MOVE_STEP = 2;
 
 export const MoveDocDrawingsCommand: ICommand = {
 
@@ -50,6 +51,15 @@ export const MoveDocDrawingsCommand: ICommand = {
         const renderManagerService = accessor.get(IRenderManagerService);
 
         const { direction } = params;
+        const isVertical = direction === Direction.UP || direction === Direction.DOWN;
+        const delta = direction === Direction.UP || direction === Direction.LEFT
+            ? -KEYBOARD_MOVE_STEP
+            : direction === Direction.DOWN || direction === Direction.RIGHT
+                ? KEYBOARD_MOVE_STEP
+                : 0;
+        if (delta === 0) {
+            return false;
+        }
 
         const drawings = docDrawingService.getFocusDrawings();
 
@@ -78,41 +88,62 @@ export const MoveDocDrawingsCommand: ICommand = {
                 return null;
             }
 
-            const { positionH, positionV } = drawingData.docTransform;
             const anchorLookup = skeletonData == null
                 ? { anchor: null, previewOnly: false }
-                : findDrawingAnchor(skeletonData, drawingId);
+                : findDrawingAnchorLookup(unitId, drawingId, skeletonData, undefined, drawingData);
             if (anchorLookup.previewOnly) {
                 return null;
             }
 
-            const { anchor } = anchorLookup;
-            const offsets = anchor == null
-                ? { horizontal: positionH.posOffset ?? 0, vertical: positionV.posOffset ?? 0 }
-                : resolveDrawingAnchorOffsets(anchor, positionH, positionV);
-            const newPositionH = {
-                ...(positionH.relativeFrom == null ? {} : { relativeFrom: positionH.relativeFrom }),
-                posOffset: offsets.horizontal,
-            } as IObjectPositionH;
-            const newPositionV = {
-                ...(positionV.relativeFrom == null ? {} : { relativeFrom: positionV.relativeFrom }),
-                posOffset: offsets.vertical,
-            } as IObjectPositionV;
+            const { positionH, positionV } = drawingData.docTransform;
+            if (isVertical) {
+                let nextPositionV: IObjectPositionV;
+                if (positionV.posOffset != null && positionV.align == null) {
+                    nextPositionV = {
+                        ...(positionV.relativeFrom == null ? {} : { relativeFrom: positionV.relativeFrom }),
+                        posOffset: positionV.posOffset + delta,
+                    } as IObjectPositionV;
+                } else if (anchorLookup.anchor != null) {
+                    nextPositionV = getDrawingWrappingPosition(
+                        anchorLookup.anchor,
+                        drawingData.layoutType,
+                        undefined,
+                        undefined,
+                        { left: 0, top: delta }
+                    ).positionV;
+                } else {
+                    return null;
+                }
 
-            if (direction === Direction.UP) {
-                newPositionV.posOffset = (newPositionV.posOffset ?? 0) - 2;
-            } else if (direction === Direction.DOWN) {
-                newPositionV.posOffset = (newPositionV.posOffset ?? 0) + 2;
-            } else if (direction === Direction.LEFT) {
-                newPositionH.posOffset = (newPositionH.posOffset ?? 0) - 2;
-            } else if (direction === Direction.RIGHT) {
-                newPositionH.posOffset = (newPositionH.posOffset ?? 0) + 2;
+                return {
+                    drawingId,
+                    key: 'positionV',
+                    value: nextPositionV,
+                };
+            }
+
+            let nextPositionH: IObjectPositionH;
+            if (positionH.posOffset != null && positionH.align == null) {
+                nextPositionH = {
+                    ...(positionH.relativeFrom == null ? {} : { relativeFrom: positionH.relativeFrom }),
+                    posOffset: positionH.posOffset + delta,
+                } as IObjectPositionH;
+            } else if (anchorLookup.anchor != null) {
+                nextPositionH = getDrawingWrappingPosition(
+                    anchorLookup.anchor,
+                    drawingData.layoutType,
+                    undefined,
+                    undefined,
+                    { left: delta, top: 0 }
+                ).positionH;
+            } else {
+                return null;
             }
 
             return {
                 drawingId,
-                key: direction === Direction.UP || direction === Direction.DOWN ? 'positionV' : 'positionH',
-                value: direction === Direction.UP || direction === Direction.DOWN ? newPositionV : newPositionH,
+                key: 'positionH',
+                value: nextPositionH,
             };
         }).filter((drawing) => drawing != null) as IDrawingDocTransform[];
 
@@ -131,39 +162,3 @@ export const MoveDocDrawingsCommand: ICommand = {
         return Boolean(result);
     },
 };
-
-function findDrawingAnchor(
-    skeletonData: IDocumentSkeletonCached,
-    drawingId: string
-) {
-    let foundInPreview = false;
-
-    for (const page of skeletonData.pages) {
-        const bodyAnchor = findDrawingAnchorInPage(page, drawingId, page.marginTop, page.marginLeft);
-        const header = page.headerId == null
-            ? undefined
-            : skeletonData.skeHeaders.get(page.headerId)?.get(page.headerLayoutKey ?? page.pageWidth);
-        const headerAnchor = header == null
-            ? null
-            : findDrawingAnchorInPage(header, drawingId, header.marginTop, page.marginLeft);
-        const footer = page.footerId == null
-            ? undefined
-            : skeletonData.skeFooters.get(page.footerId)?.get(page.footerLayoutKey ?? page.pageWidth);
-        const footerTop = footer == null ? 0 : page.pageHeight - page.marginBottom + footer.marginTop;
-        const footerAnchor = footer == null
-            ? null
-            : findDrawingAnchorInPage(footer, drawingId, footerTop, page.marginLeft);
-        const anchor = bodyAnchor ?? headerAnchor ?? footerAnchor;
-        if (anchor == null) {
-            continue;
-        }
-
-        if (!page.isLayoutPlaceholder && !page.isMaterializationPlaceholder) {
-            return { anchor, previewOnly: false };
-        }
-
-        foundInPreview = true;
-    }
-
-    return { anchor: null, previewOnly: foundInPreview };
-}

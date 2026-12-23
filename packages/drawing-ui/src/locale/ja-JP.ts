@@ -152,11 +152,14 @@ const locale: typeof enUS = {
             null: '選択されたオブジェクトがありません',
         },
         'image-text-wrap': {
+            title: '文字列の折り返し',
             square: '四角形',
             topAndBottom: '上下',
             inline: '行内',
             behindText: '文字列の背面',
             inFrontText: '文字列の前面',
+            tight: '狭く',
+            through: '内部',
         },
     },
 };

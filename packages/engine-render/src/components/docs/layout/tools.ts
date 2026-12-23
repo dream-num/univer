@@ -23,6 +23,7 @@ import type {
     IDocumentBody,
     IDocumentData,
     IDocumentStyle,
+    IMargin,
     INumberUnit,
     IObjectPositionH,
     IObjectPositionV,
@@ -1575,53 +1576,49 @@ export function getPositionHorizon(
     const { relativeFrom, align, posOffset, percent } = positionH;
 
     if (align != null) {
-        if (align === AlignTypeH.INSIDE || align === AlignTypeH.OUTSIDE) {
-            if (relativeFrom === ObjectRelativeFromH.MARGIN) {
-                // TODO
-            } else if (relativeFrom === ObjectRelativeFromH.PAGE) {
-                // TODO
+        if (relativeFrom === ObjectRelativeFromH.COLUMN) {
+            const { width, left } = column;
+            let absoluteLeft = left;
+            if (align === AlignTypeH.RIGHT) {
+                absoluteLeft = left + width - objectWidth;
+            } else if (align === AlignTypeH.CENTER) {
+                absoluteLeft = left + width / 2 - objectWidth / 2;
             }
-        } else {
-            if (relativeFrom === ObjectRelativeFromH.COLUMN) {
-                const { width, left } = column;
-                let absoluteLeft = 0;
-                if (align === AlignTypeH.LEFT) {
-                    absoluteLeft = left;
-                } else if (align === AlignTypeH.RIGHT) {
-                    absoluteLeft = left + width - objectWidth;
-                } else if (align === AlignTypeH.CENTER) {
-                    absoluteLeft = left + width / 2 - objectWidth / 2;
-                }
-                return absoluteLeft;
+            return absoluteLeft;
+        }
+        if (relativeFrom === ObjectRelativeFromH.LEFT_MARGIN) {
+            // TODO
+        } else if (relativeFrom === ObjectRelativeFromH.MARGIN) {
+            const { pageWidth, marginLeft, marginRight } = page;
+            if (!Number.isFinite(pageWidth)) {
+                return marginLeft;
             }
-            if (relativeFrom === ObjectRelativeFromH.LEFT_MARGIN) {
-                // TODO
-            } else if (relativeFrom === ObjectRelativeFromH.MARGIN) {
-                const { pageWidth, marginLeft, marginRight } = page;
-                const marginWidth = pageWidth - marginLeft - marginRight;
-                let absoluteLeft = marginLeft;
-                if (align === AlignTypeH.RIGHT) {
-                    absoluteLeft = marginLeft + marginWidth - objectWidth;
-                } else if (align === AlignTypeH.CENTER) {
-                    absoluteLeft = marginLeft + marginWidth / 2 - objectWidth / 2;
-                }
-                return absoluteLeft;
-            } else if (relativeFrom === ObjectRelativeFromH.RIGHT_MARGIN) {
-                // TODO
-            } else if (relativeFrom === ObjectRelativeFromH.INSIDE_MARGIN) {
-                // TODO
-            } else if (relativeFrom === ObjectRelativeFromH.OUTSIDE_MARGIN) {
-                // TODO
-            } else if (relativeFrom === ObjectRelativeFromH.PAGE) {
-                const { pageWidth } = page;
-                let absoluteLeft = 0;
-                if (align === AlignTypeH.RIGHT) {
-                    absoluteLeft = pageWidth - objectWidth;
-                } else if (align === AlignTypeH.CENTER) {
-                    absoluteLeft = pageWidth / 2 - objectWidth / 2;
-                }
-                return absoluteLeft;
+            const marginWidth = pageWidth - marginLeft - marginRight;
+            let absoluteLeft = marginLeft;
+            if (align === AlignTypeH.RIGHT) {
+                absoluteLeft = marginLeft + marginWidth - objectWidth;
+            } else if (align === AlignTypeH.CENTER) {
+                absoluteLeft = marginLeft + marginWidth / 2 - objectWidth / 2;
             }
+            return absoluteLeft;
+        } else if (relativeFrom === ObjectRelativeFromH.RIGHT_MARGIN) {
+            // TODO
+        } else if (relativeFrom === ObjectRelativeFromH.INSIDE_MARGIN) {
+            // TODO
+        } else if (relativeFrom === ObjectRelativeFromH.OUTSIDE_MARGIN) {
+            // TODO
+        } else if (relativeFrom === ObjectRelativeFromH.PAGE) {
+            const { pageWidth } = page;
+            if (!Number.isFinite(pageWidth)) {
+                return 0;
+            }
+            let absoluteLeft = 0;
+            if (align === AlignTypeH.RIGHT) {
+                absoluteLeft = pageWidth - objectWidth;
+            } else if (align === AlignTypeH.CENTER) {
+                absoluteLeft = pageWidth / 2 - objectWidth / 2;
+            }
+            return absoluteLeft;
         }
     } else if (posOffset != null) {
         let absoluteLeft = 0;
@@ -1643,12 +1640,15 @@ export function getPositionHorizon(
         }
 
         return absoluteLeft;
-    } else if (percent) {
+    } else if (percent != null) {
         const { pageWidth, marginLeft, marginRight } = page;
         if (relativeFrom === ObjectRelativeFromH.LEFT_MARGIN) {
             // TODO
         } else if (relativeFrom === ObjectRelativeFromH.MARGIN) {
-            // TODO
+            if (!Number.isFinite(pageWidth)) {
+                return marginLeft;
+            }
+            return marginLeft + percent * (pageWidth - marginLeft - marginRight);
         } else if (relativeFrom === ObjectRelativeFromH.RIGHT_MARGIN) {
             // TODO
         } else if (relativeFrom === ObjectRelativeFromH.INSIDE_MARGIN) {
@@ -1656,8 +1656,17 @@ export function getPositionHorizon(
         } else if (relativeFrom === ObjectRelativeFromH.OUTSIDE_MARGIN) {
             // TODO
         } else if (relativeFrom === ObjectRelativeFromH.PAGE) {
+            if (!Number.isFinite(pageWidth)) {
+                return 0;
+            }
             return percent * pageWidth;
         }
+    } else if (relativeFrom === ObjectRelativeFromH.COLUMN) {
+        return isPageBreak ? 0 : column?.left || 0;
+    } else if (relativeFrom === ObjectRelativeFromH.MARGIN) {
+        return page.marginLeft;
+    } else if (relativeFrom === ObjectRelativeFromH.PAGE) {
+        return 0;
     }
 }
 
@@ -1682,11 +1691,9 @@ export function getPositionVertical(
 
     if (align != null) {
         if (relativeFrom === ObjectRelativeFromV.LINE) {
-            let absoluteTop = 0;
+            let absoluteTop = lineTop;
             if (align === AlignTypeV.BOTTOM) {
                 absoluteTop = lineTop + lineHeight - objectHeight;
-            } else if (align === AlignTypeV.TOP) {
-                absoluteTop = lineTop;
             } else if (align === AlignTypeV.CENTER) {
                 absoluteTop = lineTop + lineHeight / 2 - objectHeight / 2;
             }
@@ -1750,11 +1757,15 @@ export function getPositionVertical(
         }
         return absoluteTop;
     } else if (percent != null) {
-        const { pageHeight, marginBottom, marginTop } = page;
         if (relativeFrom === ObjectRelativeFromV.TOP_MARGIN) {
             // TODO
         } else if (relativeFrom === ObjectRelativeFromV.MARGIN) {
-            // TODO
+            const { pageHeight, marginTop = 0, marginBottom = 0 } = storyPage ?? page;
+            const topAlignedTop = storyPage ? marginTop - storyPage.storyOriginTop : 0;
+            if (!Number.isFinite(pageHeight)) {
+                return topAlignedTop;
+            }
+            return topAlignedTop + percent * (pageHeight - marginTop - marginBottom);
         } else if (relativeFrom === ObjectRelativeFromV.BOTTOM_MARGIN) {
             // TODO
         } else if (relativeFrom === ObjectRelativeFromV.INSIDE_MARGIN) {
@@ -1762,6 +1773,10 @@ export function getPositionVertical(
         } else if (relativeFrom === ObjectRelativeFromV.OUTSIDE_MARGIN) {
             // TODO
         } else if (relativeFrom === ObjectRelativeFromV.PAGE) {
+            const { pageHeight } = page;
+            if (!Number.isFinite(pageHeight)) {
+                return 0;
+            }
             return percent * pageHeight;
         }
     }
@@ -2298,24 +2313,41 @@ export function prepareSectionBreakConfig(ctx: ILayoutContext, nodeIndex: number
 
     // If the configuration is in modern mode, use the style configuration of modern mode to overwrite the original configuration.
     // In modern mode, there are no pages, no sections, no columns. There are no headers and footers, and margins are all defaults.
+    let declaredMargins: IMargin | undefined;
     if (documentFlavor === DocumentFlavor.MODERN) {
         const modernPageWidth = ctx.modernPageWidth ?? documentStyle.pageSize?.width ?? DEFAULT_MODERN_DOCUMENT_STYLE.pageSize!.width;
         const modernPageSize = {
             ...DEFAULT_MODERN_DOCUMENT_STYLE.pageSize!,
             width: modernPageWidth,
         };
-        // Imported sections can retain their own paper size. It must not
-        // override the continuous page when the document switches to modern
-        // mode, otherwise layout still paginates and pointer bounds stop at
-        // the first sheet of paper while rendering merges the entire document.
+        const firstSectionBreak = sectionBreaks[0];
+        const effectiveMarginLeft = ctx.modernHorizontalMargin ??
+            firstSectionBreak?.marginLeft ??
+            DEFAULT_MODERN_DOCUMENT_STYLE.marginLeft!;
+        const effectiveMarginRight = ctx.modernHorizontalMargin ??
+            firstSectionBreak?.marginRight ??
+            DEFAULT_MODERN_DOCUMENT_STYLE.marginRight!;
+        const rawMarginLeft = sectionBreak.marginLeft ?? DEFAULT_MODERN_DOCUMENT_STYLE.marginLeft!;
+        const rawMarginRight = sectionBreak.marginRight ?? DEFAULT_MODERN_DOCUMENT_STYLE.marginRight!;
+        if (
+            nodeIndex > 0 &&
+            (rawMarginLeft !== effectiveMarginLeft || rawMarginRight !== effectiveMarginRight)
+        ) {
+            declaredMargins = {
+                marginTop: sectionBreak.marginTop ?? DEFAULT_MODERN_DOCUMENT_STYLE.marginTop!,
+                marginBottom: sectionBreak.marginBottom ?? DEFAULT_MODERN_DOCUMENT_STYLE.marginBottom!,
+                marginLeft: rawMarginLeft,
+                marginRight: rawMarginRight,
+            };
+        }
+        // Imported sections can retain their own paper size and margins. Continuous
+        // mode merges every section onto pages[0] rendered with section 0's horizontal
+        // margins, so all sections must share those effective horizontal margins from
+        // layout while preserving raw section margins on declaredMargins for cache checks.
         const modernLayout = {
             pageSize: modernPageSize,
-            ...(ctx.modernHorizontalMargin == null
-                ? {}
-                : {
-                    marginLeft: ctx.modernHorizontalMargin,
-                    marginRight: ctx.modernHorizontalMargin,
-                }),
+            marginLeft: effectiveMarginLeft,
+            marginRight: effectiveMarginRight,
         };
         sectionBreak = Object.assign({}, sectionBreak, DEFAULT_MODERN_SECTION_BREAK, modernLayout);
         documentStyle = Object.assign({}, documentStyle, DEFAULT_MODERN_DOCUMENT_STYLE, modernLayout);
@@ -2431,6 +2463,7 @@ export function prepareSectionBreakConfig(ctx: ILayoutContext, nodeIndex: number
         marginLeft,
         marginHeader,
         marginFooter,
+        ...(declaredMargins ? { declaredMargins } : {}),
 
         headerIds,
         footerIds,

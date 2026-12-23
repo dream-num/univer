@@ -54,6 +54,7 @@ import {
 } from '@univerjs/engine-render';
 import { vi } from 'vitest';
 import { DocDrawingAddRemoveController } from '../controllers/doc-drawing-notification.controller';
+import { DocDrawingGestureService } from '../services/doc-drawing-gesture.service';
 import { DocRefreshDrawingsService } from '../services/doc-refresh-drawings.service';
 
 export function createDocDrawing(unitId: string, drawingId: string): IDocDrawing {
@@ -98,6 +99,7 @@ export function createDocDrawingTestBed(unitId: string): { univer: Univer; model
     injector.add([DocSelectionManagerService]);
     injector.add([DocStateEmitService]);
     injector.add([DocStateChangeManagerService]);
+    injector.add([DocDrawingGestureService]);
     injector.add([DocRefreshDrawingsService]);
     injector.add([DocDrawingController]);
     injector.add([DocDrawingAddRemoveController]);

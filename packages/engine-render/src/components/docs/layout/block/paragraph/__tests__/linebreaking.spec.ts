@@ -3844,11 +3844,12 @@ describe('linebreaking', () => {
         expect(result).toHaveLength(1);
         expect(result[0].skeDrawings.get('cover-background')).toMatchObject({
             aLeft: -result[0].marginLeft,
-            aTop: 0,
+            aTop: -result[0].marginTop,
             width: 400,
             height: 600,
         });
         expect(result[0].marginLeft + result[0].skeDrawings.get('cover-background')!.aLeft).toBe(0);
+        expect(result[0].marginTop + result[0].skeDrawings.get('cover-background')!.aTop).toBe(0);
     });
 
     it('keeps DOCX manual line breaks in the same page instead of treating them as column breaks', () => {

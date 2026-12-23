@@ -309,6 +309,32 @@ describe('DocDrawingPopupMenuController', () => {
         }
     });
 
+    it.each([false, true])('re-attaches the popup when the selected scene object instance is replaced for the same drawingId (mobile: %s)', (mobile) => {
+        const { attachPopupToObject, controller, createControl$, injector, popupDisposable, selectedObjects } = createControllerHarness(DrawingTypeEnum.DRAWING_IMAGE, mobile);
+
+        try {
+            createControl$.next();
+            expect(attachPopupToObject).toHaveBeenCalledTimes(1);
+            expect(popupDisposable.dispose).not.toHaveBeenCalled();
+
+            // Same object instance keeps the existing popup without re-attaching.
+            createControl$.next();
+            expect(attachPopupToObject).toHaveBeenCalledTimes(1);
+
+            // Replacing the scene object instance for the same drawingId disposes and re-attaches.
+            const replacementObject = { oKey: 'drawing-1' };
+            selectedObjects.set('drawing-1', replacementObject);
+            createControl$.next();
+
+            expect(popupDisposable.dispose).toHaveBeenCalledOnce();
+            expect(attachPopupToObject).toHaveBeenCalledTimes(2);
+            expect(attachPopupToObject.mock.calls[1][0]).toBe(replacementObject);
+        } finally {
+            controller.dispose();
+            injector.dispose();
+        }
+    });
+
     it('uses the mobile drawing menu for images and charts', () => {
         const imageHarness = createControllerHarness(DrawingTypeEnum.DRAWING_IMAGE, true);
         const imageController = imageHarness.controller;

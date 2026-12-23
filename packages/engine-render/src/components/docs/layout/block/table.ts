@@ -1636,12 +1636,13 @@ function _verticalAlignInCell(
         const alignmentDelta = marginTop - cellPageSkeleton.marginTop;
         cellPageSkeleton.skeDrawings?.forEach((drawing) => {
             const { layoutType, docTransform: { positionV } } = drawing.drawingOrigin;
-            const { relativeFrom, align } = positionV;
+            const { relativeFrom, align, posOffset, percent } = positionV;
             if (layoutType === PositionedObjectLayoutType.INLINE ||
                 (relativeFrom !== ObjectRelativeFromV.PAGE && relativeFrom !== ObjectRelativeFromV.MARGIN)) {
                 return;
             }
-            if (align == null || !Number.isFinite(cellPageSkeleton.pageHeight)) {
+            const usesCellHeight = align != null || (posOffset == null && percent != null);
+            if (!usesCellHeight || !Number.isFinite(cellPageSkeleton.pageHeight)) {
                 drawing.aTop -= alignmentDelta;
                 return;
             }
@@ -1650,7 +1651,7 @@ function _verticalAlignInCell(
                 marginTop: originMarginTop,
                 marginBottom: originMarginBottom,
             }, 0, 0, drawing.height) ?? 0;
-            // PAGE alignment is relative to the cell edge, MARGIN to its content edge.
+            // PAGE alignment/percent is relative to the cell edge, MARGIN to its content edge.
             const physicalTop = relativeFrom === ObjectRelativeFromV.PAGE ? alignedTop : originMarginTop + alignedTop;
             drawing.aTop = physicalTop - marginTop;
         });

@@ -46,6 +46,8 @@ const locale: typeof enUS = {
             inline: 'في نفس السطر مع النص',
             behindText: 'خلف النص',
             inFrontText: 'أمام النص',
+            tight: 'مشدود',
+            through: 'عبر',
             wrapText: 'تفاف النص',
             bothSide: 'كلا الجانبين',
             leftOnly: 'يسار فقط',

@@ -268,6 +268,9 @@ export function createSkeletonPage(
         pageContentWidth,
         pageContentHeight - lastSectionBottom
     );
+    if (page.type === DocumentSkeletonPageType.BODY && sectionBreakConfig.declaredMargins != null) {
+        newSection.declaredMargins = { ...sectionBreakConfig.declaredMargins };
+    }
     newSection.parent = page;
     sections.push(newSection);
 
@@ -585,8 +588,9 @@ function _createSkeletonHeaderFooter(
         let needsWrapRelayout = false;
         for (const drawing of page.skeDrawings.values()) {
             const { layoutType, docTransform: { positionV } } = drawing.drawingOrigin;
-            if (layoutType !== PositionedObjectLayoutType.INLINE &&
-                positionV.relativeFrom === ObjectRelativeFromV.MARGIN && positionV.align != null) {
+            const usesStoryOrigin = positionV.relativeFrom === ObjectRelativeFromV.MARGIN &&
+                (positionV.align != null || (positionV.posOffset == null && positionV.percent != null));
+            if (layoutType !== PositionedObjectLayoutType.INLINE && usesStoryOrigin) {
                 const nextATop = getPositionVertical(positionV, page, 0, 0, drawing.height, undefined, false, storyPage) ?? drawing.aTop;
                 if (layoutType !== PositionedObjectLayoutType.WRAP_NONE && Math.abs(nextATop - drawing.aTop) > 0.01) {
                     needsWrapRelayout = true;

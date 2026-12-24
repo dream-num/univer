@@ -17,16 +17,20 @@
 import { BooleanNumber, DocumentFlavor, PositionedObjectLayoutType, TableTextWrapType, WrapTextType } from '@univerjs/core';
 import { describe, expect, it } from 'vitest';
 import type { IDocumentSkeletonPage } from '../../../../../basics/i-document-skeleton-cached';
+import type { IWrapSlice } from '../line';
 import { LineType } from '../../../../../basics/i-document-skeleton-cached';
 import { getDocumentCompatibilityPolicy } from '../../../document-compatibility';
+import { FloatObjectType } from '../../tools';
 import {
     calculateLineTopByDrawings,
     collisionDetection,
     createAndUpdateBlockAnchor,
+    createPageWrapObstacleSet,
     createSkeletonLine,
     getBoundingBox,
     setLineMarginBottom,
     updateDivideInfo,
+    visitWrapBandSlices,
 } from '../line';
 
 function createTopBottomDrawing(top: number, height: number, angle = 0) {
@@ -782,5 +786,97 @@ describe('line model', () => {
         expect(anchors.get(9)?.elements).toHaveLength(2);
 
         expect(() => createAndUpdateBlockAnchor(1, line, 10, undefined)).not.toThrow();
+    });
+
+    it('projects header/footer obstacles without mutating sources and preserves table base/slice identities', () => {
+        const headerDrawing = {
+            drawingId: 'h-img',
+            aLeft: 10,
+            aTop: 50,
+            width: 30,
+            height: 20,
+            angle: 0,
+            drawingOrigin: {
+                layoutType: PositionedObjectLayoutType.WRAP_SQUARE,
+                wrapText: WrapTextType.BOTH_SIDES,
+            },
+        };
+        const headerPage = {
+            segmentId: 'header-1',
+            marginTop: 10,
+            skeDrawings: new Map([['h-img', headerDrawing]]),
+        } as unknown as IDocumentSkeletonPage;
+        const bodyPage = {
+            segmentId: '',
+            marginTop: 40,
+            pageHeight: 400,
+            skeDrawings: new Map([['b-tb', {
+                drawingId: 'b-tb',
+                aLeft: 0,
+                aTop: 15,
+                width: 80,
+                height: 25,
+                angle: 0,
+                drawingOrigin: {
+                    layoutType: PositionedObjectLayoutType.WRAP_TOP_AND_BOTTOM,
+                    distT: 5,
+                    distB: 5,
+                },
+            }]]),
+            skeTables: new Map([['tbl#custom#-#0', {
+                tableId: 'tbl#custom#-#0',
+                left: 60,
+                top: 10,
+                width: 30,
+                height: 30,
+                tableSource: {
+                    tableId: 'tbl#custom',
+                    textWrap: TableTextWrapType.WRAP,
+                    dist: { distL: 0, distR: 0, distT: 0, distB: 0 },
+                },
+            }]]),
+        } as unknown as IDocumentSkeletonPage;
+
+        const obstacles = createPageWrapObstacleSet(bodyPage, headerPage, null);
+        const band = {
+            contentTop: 20,
+            height: 16,
+            columnLeft: 0,
+            columnWidth: 100,
+            paragraphAfterSpacing: 0,
+            paddingLeft: 0,
+            paddingRight: 0,
+            minimumTableWrapWidth: 0,
+            traditionalLayout: false,
+        };
+
+        const advanceSlices: IWrapSlice[] = [];
+        visitWrapBandSlices(obstacles, { kind: 'advance', band }, (slice) => advanceSlices.push(slice));
+        expect(advanceSlices).toEqual([
+            {
+                source: { segmentId: '', origin: 'local', baseId: 'b-tb', instanceId: 'b-tb' },
+                type: FloatObjectType.IMAGE,
+                kind: 'advance',
+                nextAdvanceTop: 45,
+            },
+        ]);
+
+        const divideSlices: IWrapSlice[] = [];
+        visitWrapBandSlices(obstacles, { kind: 'divide', band }, (slice) => divideSlices.push(slice));
+        expect(divideSlices).toEqual([
+            {
+                source: { segmentId: 'header-1', origin: 'header', baseId: 'h-img', instanceId: 'h-img' },
+                type: FloatObjectType.IMAGE,
+                kind: 'split',
+                blocked: [{ left: 10, width: 30 }],
+            },
+            {
+                source: { segmentId: '', origin: 'local', baseId: 'tbl#custom', instanceId: 'tbl#custom#-#0' },
+                type: FloatObjectType.TABLE,
+                kind: 'split',
+                blocked: [{ left: 60, width: 30 }],
+            },
+        ]);
+        expect(headerDrawing.aTop).toBe(50);
     });
 });

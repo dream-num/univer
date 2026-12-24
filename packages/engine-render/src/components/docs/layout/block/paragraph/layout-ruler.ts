@@ -19,7 +19,6 @@ import {
     BooleanNumber,
     characterSpacingControlType,
     DataStreamTreeTokenType,
-    DocumentFlavor,
     FollowNumberWithType,
     GridType,
     HorizontalAlign,
@@ -49,6 +48,7 @@ import type {
     IFloatObject,
     ILayoutContext,
 } from '../../tools';
+import type { IAnchorUse, IDrawingPlacement } from './float-placement';
 import { cjk } from '../../../../../basics/cjk-regexp';
 import {
     DocumentSkeletonPageType,
@@ -78,7 +78,6 @@ import {
 } from '../../model/glyph';
 import {
     calculateLineTopByDrawings,
-    collisionDetection,
     createAndUpdateBlockAnchor,
     createSkeletonLine,
     setLineMarginBottom,
@@ -104,7 +103,6 @@ import {
     getPositionVertical,
     isBlankColumn,
     isColumnFull,
-    lineIterator,
     reachesNextDocumentGridLine,
     resolveParagraphCharacterIndents,
 } from '../../tools';
@@ -115,9 +113,18 @@ import {
     isSameTableLayoutWidth,
     remeasureTableForColumn,
 } from '../table';
+import {
+    applyDrawingPlacement,
+    createAnchorContext,
+    createFloatObjectFromPlacement,
+    evaluateDrawingPlacement,
+    isColumnCrossPageParagraph,
+    shouldSkipAnchorPlacement,
+    usesVerticalPagePaperCoordinate,
+} from './float-placement';
+import { applyFloatReflowDecisions, evaluateFloatReflowDecisions } from './float-reflow';
 
 const LINE_LAYOUT_OVERFLOW_TOLERANCE = 2;
-const FLOAT_OBJECT_RELAYOUT_LIMIT = 5;
 const MIN_LINE_WIDTH_TOLERANCE = 1;
 const MAX_LINE_WIDTH_TOLERANCE = 3;
 const RELATIVE_LINE_WIDTH_TOLERANCE = 0.01;
@@ -1006,18 +1013,23 @@ function _appendFittingGlyphs(
         const anchorDrawings = __getZeroWidthNonFlowFloatingAnchorDrawings(glyphGroup, paragraphConfig.paragraphNonInlineSkeDrawings);
         if (anchorDrawings.length > 0) {
             const paragraphAnchorLeft = __getParagraphAnchorLeft(sectionBreakConfig, paragraphConfig, paragraphConfig.paragraphStyle?.indentStart, currentLine.parent.parent?.parent?.type);
-            const drawings = __getDrawingPosition(
+            const evaluated = __evaluateAndApplyDrawingPositions(
                 ctx,
                 currentLine.top,
                 currentLine.lineHeight,
                 currentLine.parent,
-                true,
+                paragraphConfig.paragraphIndex,
+                {
+                    owner: 'current',
+                    phase: 'append',
+                    isParagraphFirstShapedText: true,
+                    normalizeTraditionalColumnAnchor: false,
+                },
                 paragraphConfig.pDrawingAnchor?.get(paragraphConfig.paragraphIndex)?.top,
                 anchorDrawings,
-                paragraphAnchorLeft,
-                false
+                paragraphAnchorLeft
             );
-            __updateDrawingPosition(currentLine.parent, drawings);
+            __updateDrawingPosition(currentLine.parent, evaluated?.drawings);
             addGlyphToDivide(divide, glyphGroup, preOffsetLeft);
             updateDivideInfo(divide, { breakType: breakPointType });
             glyphGroup.length = 0;
@@ -2039,7 +2051,20 @@ function _positionLineDrawings(
                 .filter((drawing) => drawingsInLine.includes(drawing.drawingId));
 
             if (relativeLineDrawings.length > 0) {
-                __updateAndPositionDrawings(ctx, preLine.top, preLine.lineHeight, column, relativeLineDrawings, preLine.paragraphIndex, isParagraphFirstShapedText);
+                __updateAndPositionDrawings(
+                    ctx,
+                    preLine.top,
+                    preLine.lineHeight,
+                    column,
+                    relativeLineDrawings,
+                    preLine.paragraphIndex,
+                    {
+                        owner: 'previous',
+                        phase: 'previous-line',
+                        isParagraphFirstShapedText,
+                        normalizeTraditionalColumnAnchor: true,
+                    }
+                );
             }
         }
     }
@@ -2066,7 +2091,24 @@ function _positionLineDrawings(
             drawing.drawingOrigin.layoutType !== PositionedObjectLayoutType.WRAP_TOP_AND_BOTTOM
         );
 
-        __updateAndPositionDrawings(ctx, lineTop, lineHeight, column, targetDrawings, paragraphConfig.paragraphIndex, isParagraphFirstShapedText, pDrawingAnchor?.get(paragraphIndex)?.top, paragraphAnchorLeft, false, deferredTopBottomAnchorDrawings.length > 0);
+        __updateAndPositionDrawings(
+            ctx,
+            lineTop,
+            lineHeight,
+            column,
+            targetDrawings,
+            paragraphConfig.paragraphIndex,
+            {
+                owner: 'current',
+                phase: 'before-wrap',
+                isParagraphFirstShapedText,
+                normalizeTraditionalColumnAnchor: true,
+            },
+            pDrawingAnchor?.get(paragraphIndex)?.top,
+            paragraphAnchorLeft,
+            false,
+            deferredTopBottomAnchorDrawings.length > 0
+        );
     }
 
     return { deferredInlineGroupAnchorDrawings, deferredTopBottomAnchorDrawings };
@@ -2534,7 +2576,24 @@ function _lineOperator(
         }
     }
     if (deferredTopBottomAnchorDrawings.length > 0) {
-        __updateAndPositionDrawings(ctx, newLineTop, lineHeight, column, deferredTopBottomAnchorDrawings, paragraphConfig.paragraphIndex, isParagraphFirstShapedText, blockAnchorTop, paragraphAnchorLeft, false, true);
+        __updateAndPositionDrawings(
+            ctx,
+            newLineTop,
+            lineHeight,
+            column,
+            deferredTopBottomAnchorDrawings,
+            paragraphConfig.paragraphIndex,
+            {
+                owner: 'current',
+                phase: 'after-wrap',
+                isParagraphFirstShapedText,
+                normalizeTraditionalColumnAnchor: true,
+            },
+            blockAnchorTop,
+            paragraphAnchorLeft,
+            false,
+            true
+        );
         __updateTopBottomCustomBlockFlowBottom(paragraphConfig, deferredTopBottomAnchorDrawings, section.top);
     }
 
@@ -2551,7 +2610,23 @@ function _lineOperator(
     );
 
     if (deferredInlineGroupAnchorDrawings.length > 0) {
-        __updateAndPositionDrawings(ctx, lineTop, lineHeight, column, deferredInlineGroupAnchorDrawings, paragraphConfig.paragraphIndex, isParagraphFirstShapedText, pDrawingAnchor?.get(paragraphIndex)?.top, paragraphAnchorLeft, true);
+        __updateAndPositionDrawings(
+            ctx,
+            lineTop,
+            lineHeight,
+            column,
+            deferredInlineGroupAnchorDrawings,
+            paragraphConfig.paragraphIndex,
+            {
+                owner: 'current',
+                phase: 'after-wrap',
+                isParagraphFirstShapedText,
+                normalizeTraditionalColumnAnchor: true,
+            },
+            pDrawingAnchor?.get(paragraphIndex)?.top,
+            paragraphAnchorLeft,
+            true
+        );
     }
 }
 
@@ -2562,7 +2637,7 @@ function __updateAndPositionDrawings(
     column: IDocumentSkeletonColumn,
     targetDrawings: IDocumentSkeletonDrawing[],
     paragraphIndex: number,
-    isParagraphFirstShapedText: boolean,
+    anchorUse: IAnchorUse,
     drawingAnchorTop?: number,
     drawingAnchorLeft = 0,
     skipRelayoutCheck = false,
@@ -2572,54 +2647,37 @@ function __updateAndPositionDrawings(
         return;
     }
 
-    const drawings = __getDrawingPosition(
+    const evaluated = __evaluateAndApplyDrawingPositions(
         ctx,
         lineTop,
         lineHeight,
         column,
-        isParagraphFirstShapedText,
+        paragraphIndex,
+        anchorUse,
         drawingAnchorTop,
         targetDrawings,
         drawingAnchorLeft
     );
 
-    if (drawings == null || drawings.size === 0) {
+    if (evaluated == null || evaluated.drawings.size === 0) {
         return;
     }
 
+    const { drawings, placements, segmentId } = evaluated;
+
     for (const drawing of drawings.values()) {
         if (drawing.drawingOrigin.docTransform.positionV.relativeFrom === ObjectRelativeFromV.LINE) {
-            drawing.blockAnchorLeft = ctx.skeletonResourceReference?.drawingAnchor?.get(column.parent!.parent!.segmentId)?.get(paragraphIndex)?.left ?? drawing.blockAnchorLeft;
+            drawing.blockAnchorLeft = ctx.skeletonResourceReference?.drawingAnchor?.get(segmentId)?.get(paragraphIndex)?.left ?? drawing.blockAnchorLeft;
         }
     }
 
-    const floatObjects: IFloatObject[] = [...drawings.values()]
-        .filter((drawing) => {
-            const layoutType = drawing.drawingOrigin.layoutType;
-
-            return layoutType !== PositionedObjectLayoutType.INLINE && layoutType !== PositionedObjectLayoutType.WRAP_NONE;
-        })
-        .map((drawing) => {
-            const { drawingOrigin, drawingId: id, aTop: top, aLeft: left, width, height, angle } = drawing;
-            const positionV = drawingOrigin.docTransform.positionV;
-
-            return {
-                id,
-                top,
-                left,
-                width,
-                height,
-                angle,
-                behindDoc: drawingOrigin.behindDoc,
-                layoutType: drawingOrigin.layoutType,
-                effectExtent: drawingOrigin.layoutType === PositionedObjectLayoutType.WRAP_SQUARE ||
-                    drawingOrigin.layoutType === PositionedObjectLayoutType.WRAP_TOP_AND_BOTTOM
-                    ? drawingOrigin.effectExtent
-                    : undefined,
-                type: FloatObjectType.IMAGE,
-                positionV,
-            };
-        });
+    const floatObjects: IFloatObject[] = [];
+    for (const placement of placements.values()) {
+        const floatObject = createFloatObjectFromPlacement(placement);
+        if (floatObject != null) {
+            floatObjects.push(floatObject);
+        }
+    }
 
     if (!skipRelayoutCheck) {
         _reLayoutCheck(ctx, floatObjects, column, paragraphIndex);
@@ -2679,16 +2737,6 @@ function __getWrapTableLeft(
         : computedLeft;
 }
 
-function usesVerticalPagePaperCoordinate(positionV: {
-    relativeFrom?: ObjectRelativeFromV;
-    align?: unknown;
-    posOffset?: unknown;
-}): boolean {
-    // getPositionVertical prioritizes align over posOffset, and returns paper-edge y for PAGE align/percent/omitted.
-    return positionV.relativeFrom === ObjectRelativeFromV.PAGE &&
-        (positionV.align != null || positionV.posOffset == null);
-}
-
 function __getWrapTablePosition(
     table: IDocumentSkeletonTable,
     column: IDocumentSkeletonColumn,
@@ -2703,7 +2751,7 @@ function __getWrapTablePosition(
         return;
     }
 
-    const isPageBreak = __checkPageBreak(column);
+    const isPageBreak = isColumnCrossPageParagraph(column);
     const { positionV } = table.tableSource.position;
 
     const left = __getWrapTableLeft(table, column, page, isPageBreak);
@@ -3172,16 +3220,6 @@ function __hasFlowGlyph(glyphGroup: IDocumentSkeletonGlyph[]) {
     });
 }
 
-function _isTableTouchingLineWithoutOverlap(
-    floatObject: IFloatObject,
-    lineHeight: number,
-    lineTop: number
-): boolean {
-    return floatObject.type === FloatObjectType.TABLE &&
-        lineHeight > 0 &&
-        (floatObject.top >= lineTop + lineHeight || floatObject.top + floatObject.height <= lineTop);
-}
-
 function _reLayoutCheck(
     ctx: ILayoutContext,
     floatObjects: IFloatObject[],
@@ -3189,146 +3227,16 @@ function _reLayoutCheck(
     paragraphIndex: number
 ) {
     const page = column.parent?.parent;
-    const flowAffectingFloatObjects = floatObjects.filter((floatObject) =>
-        floatObject.behindDoc !== BooleanNumber.TRUE ||
-        (
-            floatObject.layoutType != null &&
-            floatObject.layoutType !== PositionedObjectLayoutType.WRAP_NONE
-        )
-    );
-
-    if (flowAffectingFloatObjects.length === 0 || page == null) {
+    if (page == null) {
         return;
     }
 
-    let needBreakLineIterator = false;
-
-    // Handle situations where an image anchor paragraph is squeezed to the next page.
-    for (const floatObject of flowAffectingFloatObjects) {
-        const floatObjectCache = ctx.floatObjectsCache.get(floatObject.id);
-        if (floatObjectCache == null || floatObjectCache.page.segmentId !== page.segmentId) {
-            continue;
-        }
-        if (floatObjectCache.count >= FLOAT_OBJECT_RELAYOUT_LIMIT) {
-            continue;
-        }
-        if (floatObjectCache.page.pageNumber !== page.pageNumber) {
-            floatObjectCache.page.skeDrawings.delete(floatObject.id);
-            if (floatObject.type === FloatObjectType.TABLE && floatObjectCache.page.skeTables != null) {
-                for (const tableId of floatObjectCache.page.skeTables.keys()) {
-                    if (tableId === floatObject.id || tableId.startsWith(`${floatObject.id}#`)) {
-                        floatObjectCache.page.skeTables.delete(tableId);
-                    }
-                }
-            }
-            ctx.floatObjectsCache.delete(floatObject.id);
-
-            lineIterator([floatObjectCache.page], (line) => {
-                const { lineHeight } = line;
-                const column = line.parent;
-
-                if (needBreakLineIterator || column == null) {
-                    return;
-                }
-
-                const { width: columnWidth, left: columnLeft } = column;
-                const top = (column.parent?.top ?? 0) + line.top;
-                if (_isTableTouchingLineWithoutOverlap(floatObjectCache.floatObject, lineHeight, top)) {
-                    return;
-                }
-                const collision = collisionDetection(floatObjectCache.floatObject, lineHeight, top, columnLeft, columnWidth);
-                if (collision) {
-                    // No need to loop next line.
-                    needBreakLineIterator = true;
-                    ctx.isDirty = true;
-                    ctx.layoutStartPointer[floatObjectCache.page.segmentId] = Math.min(line.paragraphIndex, ctx.layoutStartPointer[floatObjectCache.page.segmentId] ?? Number.POSITIVE_INFINITY);
-                    ctx.paragraphsOpenNewPage.add(paragraphIndex);
-                }
-            });
-        }
+    const decisions = evaluateFloatReflowDecisions(floatObjects, page, paragraphIndex, ctx.floatObjectsCache);
+    if (decisions.length === 0) {
+        return;
     }
 
-    needBreakLineIterator = false;
-
-    lineIterator([page], (line) => {
-        const { lineHeight } = line;
-        const lineColumn = line.parent;
-
-        if (needBreakLineIterator || lineColumn == null) {
-            return;
-        }
-
-        const { width: columnWidth, left: columnLeft } = lineColumn;
-        const top = (lineColumn.parent?.top ?? 0) + line.top;
-
-        for (const floatObject of flowAffectingFloatObjects.values()) {
-            let targetObject = floatObject;
-
-            if (ctx.floatObjectsCache.has(floatObject.id)) {
-                const drawingCache = ctx.floatObjectsCache.get(floatObject.id);
-                const needRePosition = checkRelativeDrawingNeedRePosition(ctx, floatObject);
-
-                if (drawingCache?.page.segmentId !== page.segmentId) {
-                    continue;
-                }
-
-                if (needRePosition) {
-                    targetObject = drawingCache?.floatObject ?? floatObject;
-                } else {
-                    continue;
-                }
-            }
-
-            if (_isTableTouchingLineWithoutOverlap(targetObject, lineHeight, top)) {
-                continue;
-            }
-
-            const collision = collisionDetection(targetObject, lineHeight, top, columnLeft, columnWidth);
-            if (collision) {
-                // No need to loop next line.
-                needBreakLineIterator = true;
-
-                ctx.isDirty = true;
-                ctx.layoutStartPointer[page.segmentId] = Math.min(line.paragraphIndex, ctx.layoutStartPointer[page.segmentId] ?? Number.POSITIVE_INFINITY);
-
-                let drawingCache = ctx.floatObjectsCache.get(floatObject.id);
-                if (drawingCache == null) {
-                    drawingCache = {
-                        count: 0,
-                        floatObject,
-                        page,
-                    };
-
-                    ctx.floatObjectsCache.set(floatObject.id, drawingCache);
-                }
-
-                drawingCache.count++;
-                drawingCache.floatObject = floatObject;
-                drawingCache.page = page;
-            }
-        }
-    });
-}
-
-// Detect the relative positioning of the image, whether the position needs to be repositioned.
-function checkRelativeDrawingNeedRePosition(ctx: ILayoutContext, floatObject: IFloatObject) {
-    const { relativeFrom } = floatObject.positionV;
-    const drawingCache = ctx.floatObjectsCache.get(floatObject.id);
-
-    if (drawingCache == null) {
-        return false;
-    }
-
-    if (relativeFrom === ObjectRelativeFromV.PARAGRAPH || relativeFrom === ObjectRelativeFromV.LINE) {
-        const { count, floatObject: prevObject } = drawingCache;
-        // Floating elements can be positioned no more than 5 times,
-        // and when the error is within 5 pixels, there is no need to re-layout
-        if (count < FLOAT_OBJECT_RELAYOUT_LIMIT && Math.abs(floatObject.top - prevObject.top) > 5) {
-            return true;
-        }
-    }
-
-    return false;
+    applyFloatReflowDecisions(ctx, page, decisions);
 }
 
 export const __testing = {
@@ -3337,7 +3245,7 @@ export const __testing = {
     avoidFlowAffectingDrawingsForTable: __avoidFlowAffectingDrawingsForTable,
     avoidNonOverlappingFloatingTables: __avoidNonOverlappingFloatingTables,
     isGlyphGroupBeyondDivideWidth,
-    checkPageBreak: __checkPageBreak,
+    checkPageBreak: isColumnCrossPageParagraph,
     updateAndPositionTable: _updateAndPositionTable,
     adjustExplicitTabStop: _adjustExplicitTabStop,
 };
@@ -3710,7 +3618,7 @@ export function updateInlineDrawingPosition(
         return;
     }
 
-    const isPageBreak = __checkPageBreak(column);
+    const isPageBreak = isColumnCrossPageParagraph(column);
 
     const drawings: Map<string, IDocumentSkeletonDrawing> = new Map();
     const { top, lineHeight, marginBottom = 0 } = line;
@@ -3825,135 +3733,74 @@ export function updateInlineDrawingPosition(
     page.skeDrawings = res;
 }
 
-function __getDrawingPosition(
+function __evaluateAndApplyDrawingPositions(
     ctx: ILayoutContext,
     lineTop: number,
     lineHeight: number,
     column: IDocumentSkeletonColumn,
-    isParagraphFirstShapedText: boolean,
+    paragraphIndex: number,
+    anchorUse: IAnchorUse,
     blockAnchorTop?: number,
     needPositionDrawings: IDocumentSkeletonDrawing[] = [],
-    blockAnchorLeft = 0,
-    normalizeTraditionalColumnAnchor = true
-) {
-    const page = column.parent?.parent;
-    if (
-        page == null ||
-        needPositionDrawings.length === 0
-    ) {
+    blockAnchorLeft = 0
+): {
+    drawings: Map<string, IDocumentSkeletonDrawing>;
+    placements: Map<string, IDrawingPlacement>;
+    segmentId: string;
+} | undefined {
+    if (needPositionDrawings.length === 0) {
+        return;
+    }
+
+    const anchorContext = createAnchorContext({
+        ctx,
+        column,
+        paragraphIndex,
+        lineTop,
+        lineHeight,
+        paragraphLeft: blockAnchorLeft,
+        blockAnchorTop,
+    });
+    if (anchorContext == null || shouldSkipAnchorPlacement(anchorContext, anchorUse)) {
         return;
     }
 
     const drawings: Map<string, IDocumentSkeletonDrawing> = new Map();
-    const isPageBreak = __checkPageBreak(column);
-    const sectionTop = column.parent?.top ?? 0;
-    const absoluteLineTop = sectionTop + lineTop;
-    const absoluteBlockAnchorTop = blockAnchorTop == null ? undefined : sectionTop + blockAnchorTop;
-
-    // TODO: @jocs In paragraph cross-page scenario (one paragraph across two pages), default to placing drawing on the previous page, and do not process drawing on the next page?
-    if (isPageBreak && !isParagraphFirstShapedText) {
-        return;
-    }
+    const placements: Map<string, IDrawingPlacement> = new Map();
 
     for (const drawing of needPositionDrawings) {
         const { drawingOrigin } = drawing;
-
         if (!drawingOrigin) {
             continue;
         }
 
-        const { docTransform } = drawingOrigin;
-        const { positionH, positionV, size, angle } = docTransform;
-        const { width, height } = size;
-        const fallbackWidth = width ?? 0;
-        const fallbackHeight = height ?? 0;
+        const { size } = drawingOrigin.docTransform;
         const viewport = drawingOrigin.layoutType === PositionedObjectLayoutType.WRAP_TOP_AND_BOTTOM
-            ? getDocsCustomBlockRenderViewport(ctx.dataModel.getUnitId?.() ?? '', drawing.drawingId, {
-                fallbackHeight,
-                fallbackWidth,
-                pageMarginLeft: page.marginLeft,
-                pageMarginRight: page.marginRight,
-                pageWidth: page.pageWidth,
+            ? getDocsCustomBlockRenderViewport(anchorContext.unitId, drawing.drawingId, {
+                fallbackHeight: size.height ?? 0,
+                fallbackWidth: size.width ?? 0,
+                pageMarginLeft: anchorContext.pageGeometry.marginLeft,
+                pageMarginRight: anchorContext.pageGeometry.marginRight,
+                pageWidth: anchorContext.pageGeometry.pageWidth,
             })
             : null;
-        const drawingWidth = viewport?.width ?? fallbackWidth;
-        const drawingHeight = viewport?.height ?? fallbackHeight;
+        const result = evaluateDrawingPlacement(
+            anchorContext,
+            anchorUse,
+            drawing.drawingId,
+            drawingOrigin,
+            viewport
+        );
+        if (result.kind === 'skip') {
+            return;
+        }
 
-        let aLeft = getPositionHorizon(positionH, column, page, drawingWidth, isPageBreak) ?? 0;
-        const deductPageMarginLeft = positionH.relativeFrom === ObjectRelativeFromH.PAGE ||
-            positionH.relativeFrom === ObjectRelativeFromH.MARGIN;
-        if (deductPageMarginLeft) {
-            // Floating drawings and text wrapping share the content origin, not the physical page edge.
-            aLeft -= page.marginLeft;
-        }
-        if (
-            positionH.relativeFrom === ObjectRelativeFromH.COLUMN &&
-            blockAnchorLeft > 0
-        ) {
-            const renderedColumnOrigin = isPageBreak ? 0 : (column.left || page.marginLeft);
-            aLeft += blockAnchorLeft - renderedColumnOrigin;
-            if (
-                normalizeTraditionalColumnAnchor &&
-                ctx.dataModel.documentStyle.documentFlavor === DocumentFlavor.TRADITIONAL &&
-                positionV.relativeFrom === ObjectRelativeFromV.PARAGRAPH
-            ) {
-                aLeft -= page.marginLeft;
-            }
-        }
-        drawing.aLeft = aLeft;
-        let aTop = getPositionVertical(
-            positionV,
-            page,
-            absoluteLineTop,
-            lineHeight,
-            drawingHeight,
-            absoluteBlockAnchorTop,
-            isPageBreak,
-            page.type === DocumentSkeletonPageType.HEADER || page.type === DocumentSkeletonPageType.FOOTER
-                ? ctx.storyPageVerticalGeometry
-                : undefined
-        ) ?? 0;
-        if (
-            usesVerticalPagePaperCoordinate(positionV) &&
-            Number.isFinite(page.pageHeight) &&
-            page.type !== DocumentSkeletonPageType.HEADER &&
-            page.type !== DocumentSkeletonPageType.FOOTER
-        ) {
-            // getPositionVertical returns physical page-edge y for PAGE align/percent/omitted,
-            // while numeric posOffset already translates to the container content origin.
-            aTop -= page.marginTop;
-        }
-        drawing.aTop = aTop;
-        drawing.width = drawingWidth;
-        drawing.height = drawingHeight;
-        drawing.angle = angle;
-        drawing.customBlockRenderViewport = viewport
-            ? {
-                bleedLeft: viewport.bleedLeft,
-                bleedWidth: viewport.bleedWidth,
-                contentHeight: viewport.contentHeight,
-                contentWidth: viewport.contentWidth,
-                height: viewport.height,
-                pageContentWidth: viewport.pageContentWidth,
-                viewScale: viewport.viewScale,
-                viewportHeight: viewport.viewportHeight,
-            }
-            : undefined;
-        drawing.initialState = true;
-        drawing.columnLeft = column.left;
-        drawing.blockAnchorLeft = blockAnchorLeft;
-        drawing.normalizeTraditionalColumnAnchor = normalizeTraditionalColumnAnchor &&
-            ctx.dataModel.documentStyle.documentFlavor === DocumentFlavor.TRADITIONAL;
-        drawing.pageAnchorLeft = deductPageMarginLeft ? page.marginLeft : 0;
-        drawing.lineTop = absoluteLineTop;
-        drawing.lineHeight = lineHeight;
-        drawing.isPageBreak = isPageBreak;
-        drawing.blockAnchorTop = absoluteBlockAnchorTop ?? absoluteLineTop;
-
+        applyDrawingPlacement(drawing, result.value);
         drawings.set(drawing.drawingId, drawing);
+        placements.set(drawing.drawingId, result.value);
     }
 
-    return drawings;
+    return { drawings, placements, segmentId: anchorContext.segmentId };
 }
 
 // Update the absolute position of paragraphNonInlineSkeDrawings, relative to the first line layout of the paragraph
@@ -3987,44 +3834,6 @@ function __updateDrawingPosition(
             page.skeDrawings.set(drawing.drawingId, drawing);
         }
     }
-}
-
-// Check whether there is a page-spreading scenario, if the line with paragraphStart === true cannot be searched upwards, it means a paragraph is spanning pages
-// Cross-page requires pageBreak at critical point
-function __checkPageBreak(column: IDocumentSkeletonColumn) {
-    const section = column.parent;
-    if (!section) {
-        return false;
-    }
-
-    const pageSections = section.parent?.sections;
-    if (pageSections && pageSections[0] !== section) {
-        return false;
-    }
-
-    const columns = section?.columns;
-
-    if (!columns) {
-        return false;
-    }
-
-    const columnLength = columns.length;
-    for (let c = columnLength - 1; c >= 0; c--) {
-        const curColumn = columns[c];
-        const lines = curColumn.lines;
-        const lineLength = lines.length;
-        if (lineLength <= 0) {
-            continue;
-        }
-        for (let i = lineLength - 1; i >= 0; i--) {
-            const line = lines[i];
-            if (line.paragraphStart) {
-                return false;
-            }
-        }
-    }
-
-    return true;
 }
 
 function __getGlyphGroupWidth(glyphGroup: IDocumentSkeletonGlyph[], includeParagraphMark = false) {

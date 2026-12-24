@@ -60,11 +60,15 @@ vi.mock('../../block/section', () => ({
     dealWithSection: (...args: unknown[]) => dealWithSectionMock(...args),
 }));
 
-vi.mock('../../tools', () => ({
-    resetContext: (...args: unknown[]) => resetContextMock(...args),
-    updateBlockIndex: (...args: unknown[]) => updateBlockIndexMock(...args),
-    updateInlineDrawingCoordsAndBorder: (...args: unknown[]) => updateInlineDrawingCoordsAndBorderMock(...args),
-}));
+vi.mock('../../tools', async (importOriginal) => {
+    const actual = await importOriginal<typeof import('../../tools')>();
+    return {
+        ...actual,
+        resetContext: (...args: unknown[]) => resetContextMock(...args),
+        updateBlockIndex: (...args: unknown[]) => updateBlockIndexMock(...args),
+        updateInlineDrawingCoordsAndBorder: (...args: unknown[]) => updateInlineDrawingCoordsAndBorderMock(...args),
+    };
+});
 
 function createSkeletonResourceReference() {
     return {

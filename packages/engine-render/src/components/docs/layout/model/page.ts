@@ -42,9 +42,11 @@ import { dealWithSection } from '../block/section';
 import { getHeaderFooterReferenceOffsetMap, remapHeaderFooterReferenceSkeleton } from '../header-footer-reference-projection';
 import { getCellBorderWidth, getTableCellSpacing, getTableCellSpacingInsets } from '../table-cell-spacing';
 import {
+    evaluateDirtyLayoutRetryStep,
     getGlyphGroupWidth,
     getLastLine,
     getPositionVertical,
+    MAX_DIRTY_LAYOUT_RETRIES,
     resetContext,
     updateBlockIndex,
     updateInlineDrawingCoordsAndBorder,
@@ -544,7 +546,7 @@ function _createSkeletonHeaderFooter(
         layoutAnchor
     ).pages[0];
 
-    if (ctx.isDirty && count < 10) {
+    if (evaluateDirtyLayoutRetryStep(ctx.isDirty, true, count) === 'retry') {
         count++;
         resetContext(ctx);
 
@@ -598,7 +600,7 @@ function _createSkeletonHeaderFooter(
                 drawing.aTop = nextATop;
             }
         }
-        if (needsWrapRelayout && count < 10) {
+        if (evaluateDirtyLayoutRetryStep(needsWrapRelayout, true, count) === 'retry') {
             resetContext(ctx);
             return _createSkeletonHeaderFooter(
                 ctx,
@@ -993,7 +995,7 @@ export function createSkeletonCellPages(
     let currentPage = areaPage;
     let pages: IDocumentSkeletonPage[] = [];
 
-    for (let count = 0; count <= 10; count++) {
+    for (let count = 0; count <= MAX_DIRTY_LAYOUT_RETRIES; count++) {
         const layoutAnchor = ctx.layoutStartPointer[segmentId];
         ctx.layoutStartPointer[segmentId] = null;
 
@@ -1007,7 +1009,7 @@ export function createSkeletonCellPages(
         );
         pages = [...retainedPages, ...result.pages];
 
-        if (!ctx.isDirty || ctx.layoutStartPointer[segmentId] == null || count === 10) {
+        if (evaluateDirtyLayoutRetryStep(ctx.isDirty, ctx.layoutStartPointer[segmentId] != null, count) === 'stop') {
             break;
         }
 

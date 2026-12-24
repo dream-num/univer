@@ -163,6 +163,7 @@ import { layoutPagelessDocumentNotes } from './pageless-note-layout';
 import { applyReferenceLayoutPatch, getInitialReferenceLayoutInvalidation, getReferenceLayoutInvalidation, projectDocumentReferenceLayout, referenceLayoutPasses } from './reference-layout-projection';
 import { FontCache } from './shaping-engine/font-cache';
 import {
+    evaluateDirtyLayoutRetryStep,
     getLastLineByColumn,
     getLastNotFullColumnInfo,
     getLastPage,
@@ -7954,7 +7955,12 @@ export class DocumentSkeleton extends Skeleton {
         // incremental scheduler. A wrapped floating object can invalidate lines that
         // precede its anchor; completing that retry synchronously would reintroduce the
         // exact long main-thread task that incremental pagination is meant to remove.
-        if (layoutAnchor == null || (state.dirtyRetries.get(layoutAnchor) ?? 0) >= 10) {
+        const retryStep = evaluateDirtyLayoutRetryStep(
+            true,
+            layoutAnchor != null,
+            layoutAnchor == null ? 0 : (state.dirtyRetries.get(layoutAnchor) ?? 0)
+        );
+        if (retryStep === 'stop' || layoutAnchor == null) {
             resetContext(ctx);
             this._finishIncrementalLayout(state);
             return;
@@ -8403,7 +8409,12 @@ export class DocumentSkeleton extends Skeleton {
         while (true) {
             this._createSkeletonPass(ctx);
             const anchor = ctx.layoutStartPointer[''];
-            if (!ctx.isDirty || anchor == null || (retries.get(anchor) ?? 0) >= 10) {
+            const retryStep = evaluateDirtyLayoutRetryStep(
+                ctx.isDirty,
+                anchor != null,
+                anchor == null ? 0 : (retries.get(anchor) ?? 0)
+            );
+            if (retryStep === 'stop' || anchor == null) {
                 break;
             }
             // Bound retries at the same paragraph, not across independent reflows

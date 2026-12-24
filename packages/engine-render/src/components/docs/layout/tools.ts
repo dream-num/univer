@@ -1566,10 +1566,13 @@ export function columnIterator(
     }
 }
 
+export type PositionHorizonColumnGeometry = Readonly<Pick<IDocumentSkeletonColumn, 'left' | 'width'>>;
+export type PositionHorizonPageGeometry = Readonly<Pick<IDocumentSkeletonPage, 'pageWidth' | 'marginLeft' | 'marginRight'>>;
+
 export function getPositionHorizon(
     positionH: IObjectPositionH,
-    column: IDocumentSkeletonColumn,
-    page: IDocumentSkeletonPage,
+    column: PositionHorizonColumnGeometry,
+    page: PositionHorizonPageGeometry,
     objectWidth: number,
     isPageBreak: boolean = false
 ) {
@@ -1679,13 +1682,13 @@ export interface IStoryPageVerticalGeometry {
 
 export function getPositionVertical(
     positionV: IObjectPositionV,
-    page: Pick<IDocumentSkeletonPage, 'pageHeight' | 'marginTop' | 'marginBottom'>,
+    page: Readonly<Pick<IDocumentSkeletonPage, 'pageHeight' | 'marginTop' | 'marginBottom'>>,
     lineTop: number,
     lineHeight: number,
     objectHeight: number,
     blockAnchorTop?: number,
     isPageBreak: boolean = false,
-    storyPage?: IStoryPageVerticalGeometry
+    storyPage?: Readonly<IStoryPageVerticalGeometry>
 ) {
     const { relativeFrom, align, posOffset, percent } = positionV;
 
@@ -2161,6 +2164,28 @@ export interface IHeaderFooterFieldPageNumber {
     pageNumberFormat?: string;
 }
 
+export interface IFloatObjectCacheEntry {
+    count: number;
+    page: IDocumentSkeletonPage;
+    floatObject: IFloatObject;
+}
+
+export const MAX_DIRTY_LAYOUT_RETRIES = 10;
+
+export type DirtyLayoutStep = 'retry' | 'stop';
+
+export function evaluateDirtyLayoutRetryStep(
+    isDirty: boolean,
+    hasAnchor: boolean,
+    retryCount: number,
+    limit = MAX_DIRTY_LAYOUT_RETRIES
+): DirtyLayoutStep {
+    if (!isDirty || !hasAnchor || retryCount >= limit) {
+        return 'stop';
+    }
+    return 'retry';
+}
+
 export interface ILayoutContext {
     /** Physical margins for floating drawings in the current header or footer story. */
     storyPageVerticalGeometry?: IStoryPageVerticalGeometry;
@@ -2212,11 +2237,7 @@ export interface ILayoutContext {
     // Used to store the resource of document and resource cache.
     skeletonResourceReference: ISkeletonResourceReference;
     // Positioned float objects cache.
-    floatObjectsCache: Map<string, {
-        count: number;
-        page: IDocumentSkeletonPage;
-        floatObject: IFloatObject;
-    }>;
+    floatObjectsCache: Map<string, IFloatObjectCacheEntry>;
     paragraphConfigCache: Map<string, Map<number, IParagraphConfig>>;
     paragraphConfigCheckpoint?: Map<string, Map<number, IParagraphConfig | undefined>>;
     glyphStylePool?: ISectionBreakConfig['glyphStylePool'];

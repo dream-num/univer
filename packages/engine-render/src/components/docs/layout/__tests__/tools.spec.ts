@@ -49,6 +49,7 @@ import {
     compareDocumentSkeletonNestedPagePathOrder,
     documentSkeletonLineIterator,
     documentSkeletonTableIterator,
+    evaluateDirtyLayoutRetryStep,
     getCharSpaceApply,
     getCharSpaceConfig,
     getColumnByDivide,
@@ -81,6 +82,7 @@ import {
     isBlankPage,
     isColumnFull,
     lineIterator,
+    MAX_DIRTY_LAYOUT_RETRIES,
     mergeByV,
     prepareSectionBreakConfig,
     resetContext,
@@ -2063,6 +2065,13 @@ describe('docs layout tools extra', () => {
             dataModel.dispose();
             clearFontCreateConfigCache();
         }
+    });
+
+    it('bounds dirty layout retries by dirty state, anchor presence, and retry limit', () => {
+        expect(evaluateDirtyLayoutRetryStep(false, true, 0)).toBe('stop');
+        expect(evaluateDirtyLayoutRetryStep(true, false, 0)).toBe('stop');
+        expect(evaluateDirtyLayoutRetryStep(true, true, MAX_DIRTY_LAYOUT_RETRIES - 1)).toBe('retry');
+        expect(evaluateDirtyLayoutRetryStep(true, true, MAX_DIRTY_LAYOUT_RETRIES)).toBe('stop');
     });
 });
 

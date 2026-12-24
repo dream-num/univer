@@ -50,7 +50,6 @@ import type {
     IDateGroupSelectionDraft,
 } from './date-group-selection';
 import { FilterConditionItems } from '../models/conditions';
-import { MONTH_KEYS } from '../models/date-group';
 import {
     generateDateGroupFilterCandidates,
     ISheetsGenerateFilterValuesService,
@@ -701,7 +700,8 @@ export class ByValuesModel extends Disposable implements IFilterByModel {
                         title = group.year.toLocaleString(localeTag, { useGrouping: false });
                         break;
                     case 'month':
-                        title = this._localeService.t<LocaleKey>(`sheets-filter-ui.date.${MONTH_KEYS[group.month! - 1]}`);
+                        // LocaleLeafKeys skips numeric keys such as the month numbers in date.
+                        title = this._localeService.t<LocaleKey>(`sheets-filter-ui.date.${group.month}` as LocaleKey);
                         break;
                     case 'day':
                         title = group.day!.toLocaleString(localeTag);

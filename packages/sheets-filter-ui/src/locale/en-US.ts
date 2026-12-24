@@ -14,23 +14,6 @@
  * limitations under the License.
  */
 
-import type { MONTH_KEYS } from '../models/date-group';
-
-const monthNames: Record<(typeof MONTH_KEYS)[number], string> = {
-    1: 'January',
-    2: 'February',
-    3: 'March',
-    4: 'April',
-    5: 'May',
-    6: 'June',
-    7: 'July',
-    8: 'August',
-    9: 'September',
-    10: 'October',
-    11: 'November',
-    12: 'December',
-};
-
 const locale = {
     'sheets-filter-ui': {
         toolbar: {
@@ -99,7 +82,20 @@ const locale = {
             'not-between': 'Not between',
             custom: 'Custom',
         },
-        date: monthNames,
+        date: {
+            1: 'January',
+            2: 'February',
+            3: 'March',
+            4: 'April',
+            5: 'May',
+            6: 'June',
+            7: 'July',
+            8: 'August',
+            9: 'September',
+            10: 'October',
+            11: 'November',
+            12: 'December',
+        },
         sync: {
             title: 'Filter is visible to everyone',
             statusTips: {

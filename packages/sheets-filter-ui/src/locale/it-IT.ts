@@ -16,21 +16,6 @@
 
 import type enUS from './en-US';
 
-const monthNames: typeof enUS['sheets-filter-ui']['date'] = {
-    1: 'Gennaio',
-    2: 'Febbraio',
-    3: 'Marzo',
-    4: 'Aprile',
-    5: 'Maggio',
-    6: 'Giugno',
-    7: 'Luglio',
-    8: 'Agosto',
-    9: 'Settembre',
-    10: 'Ottobre',
-    11: 'Novembre',
-    12: 'Dicembre',
-};
-
 const locale: typeof enUS = {
     'sheets-filter-ui': {
         toolbar: {
@@ -99,7 +84,20 @@ const locale: typeof enUS = {
             'not-between': 'Non tra',
             custom: 'Personalizzato',
         },
-        date: monthNames,
+        date: {
+            1: 'Gennaio',
+            2: 'Febbraio',
+            3: 'Marzo',
+            4: 'Aprile',
+            5: 'Maggio',
+            6: 'Giugno',
+            7: 'Luglio',
+            8: 'Agosto',
+            9: 'Settembre',
+            10: 'Ottobre',
+            11: 'Novembre',
+            12: 'Dicembre',
+        },
         sync: {
             title: 'Il filtro è visibile a tutti',
             statusTips: {

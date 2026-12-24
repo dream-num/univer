@@ -16,21 +16,6 @@
 
 import type enUS from './en-US';
 
-const monthNames: typeof enUS['sheets-filter-ui']['date'] = {
-    1: '1월',
-    2: '2월',
-    3: '3월',
-    4: '4월',
-    5: '5월',
-    6: '6월',
-    7: '7월',
-    8: '8월',
-    9: '9월',
-    10: '10월',
-    11: '11월',
-    12: '12월',
-};
-
 const locale: typeof enUS = {
     'sheets-filter-ui': {
         toolbar: {
@@ -99,7 +84,20 @@ const locale: typeof enUS = {
             'not-between': '범위 밖',
             custom: '사용자 지정',
         },
-        date: monthNames,
+        date: {
+            1: '1월',
+            2: '2월',
+            3: '3월',
+            4: '4월',
+            5: '5월',
+            6: '6월',
+            7: '7월',
+            8: '8월',
+            9: '9월',
+            10: '10월',
+            11: '11월',
+            12: '12월',
+        },
         sync: {
             title: '필터를 모든 사용자가 볼 수 있음',
             statusTips: {

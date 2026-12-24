@@ -16,21 +16,6 @@
 
 import type enUS from './en-US';
 
-const monthNames: typeof enUS['sheets-filter-ui']['date'] = {
-    1: 'Tháng 1',
-    2: 'Tháng 2',
-    3: 'Tháng 3',
-    4: 'Tháng 4',
-    5: 'Tháng 5',
-    6: 'Tháng 6',
-    7: 'Tháng 7',
-    8: 'Tháng 8',
-    9: 'Tháng 9',
-    10: 'Tháng 10',
-    11: 'Tháng 11',
-    12: 'Tháng 12',
-};
-
 const locale: typeof enUS = {
     'sheets-filter-ui': {
         toolbar: {
@@ -99,7 +84,20 @@ const locale: typeof enUS = {
             'not-between': 'Không giữa',
             custom: 'Tùy chỉnh',
         },
-        date: monthNames,
+        date: {
+            1: 'Tháng 1',
+            2: 'Tháng 2',
+            3: 'Tháng 3',
+            4: 'Tháng 4',
+            5: 'Tháng 5',
+            6: 'Tháng 6',
+            7: 'Tháng 7',
+            8: 'Tháng 8',
+            9: 'Tháng 9',
+            10: 'Tháng 10',
+            11: 'Tháng 11',
+            12: 'Tháng 12',
+        },
         sync: {
             title: 'Lọc cho tất cả mọi người đều thấy',
             statusTips: {

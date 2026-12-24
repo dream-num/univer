@@ -1801,6 +1801,82 @@ function remapDrawingAnchorsForClonedLines(
     }
 }
 
+function advanceBaselineInvalidation(
+    previous: IPendingBaselineInvalidation,
+    options: {
+        hasPublishedCheckpoint: boolean;
+        reason: DocumentLayoutReason;
+        completeBaseline: Nullable<IDocumentSkeletonCached>;
+        layoutAnchor: number | undefined;
+        invalidation: IDocumentLayoutInvalidation | undefined;
+        currentBodyLength: number;
+        baselineBodyLength: number | undefined;
+    }
+): IPendingBaselineInvalidation {
+    const {
+        hasPublishedCheckpoint,
+        reason,
+        completeBaseline,
+        layoutAnchor,
+        invalidation,
+        currentBodyLength,
+        baselineBodyLength,
+    } = options;
+    if (!hasPublishedCheckpoint) {
+        return { kind: 'clean' };
+    }
+    if (reason === 'initial') {
+        return { kind: 'unbounded', earliestAnchor: 0 };
+    }
+    const currentAnchor = layoutAnchor == null
+        ? null
+        : Math.min(layoutAnchor, invalidation?.oldStart ?? layoutAnchor);
+    if (completeBaseline == null) {
+        const previousAnchor = previous.kind === 'unbounded'
+            ? previous.earliestAnchor
+            : previous.kind === 'exact'
+                ? previous.span.oldStart
+                : null;
+        return {
+            kind: 'unbounded',
+            earliestAnchor: currentAnchor == null
+                ? 0
+                : previousAnchor == null
+                    ? currentAnchor
+                    : Math.min(previousAnchor, currentAnchor),
+        };
+    }
+    const isExactCandidate = invalidation != null &&
+        layoutAnchor != null &&
+        baselineBodyLength != null &&
+        (invalidation.newEnd - invalidation.oldEnd) === (currentBodyLength - baselineBodyLength);
+    if (previous.kind === 'clean') {
+        return isExactCandidate
+            ? { kind: 'exact', span: { ...invalidation }, baselineBodyLength }
+            : { kind: 'unbounded', earliestAnchor: currentAnchor ?? 0 };
+    }
+    if (previous.kind === 'exact') {
+        return isExactCandidate &&
+            invalidation.oldStart <= previous.span.oldStart &&
+            invalidation.oldEnd >= previous.span.oldEnd
+            ? { kind: 'exact', span: { ...invalidation }, baselineBodyLength }
+            : {
+                kind: 'unbounded',
+                earliestAnchor: currentAnchor == null
+                    ? 0
+                    : Math.min(currentAnchor, previous.span.oldStart),
+            };
+    }
+    // In unbounded state, an edit without an anchor cannot prove any
+    // prefix survived untouched and must restart from offset 0.
+    return {
+        kind: 'unbounded',
+        earliestAnchor: currentAnchor == null
+            ? 0
+            : Math.min(previous.earliestAnchor, currentAnchor),
+    };
+}
+
 function cloneHeaderFooterResourceMap(
     source: Map<string, Map<number | string, IDocumentSkeletonHeaderFooter>>
 ): Map<string, Map<number | string, IDocumentSkeletonHeaderFooter>> {
@@ -2926,88 +3002,27 @@ export class DocumentSkeleton extends Skeleton {
         const invalidation = layoutOptions?.invalidation;
         const layoutAnchor = layoutOptions?.anchor;
         const prevBaselineInvalidation = this._pendingBaselineInvalidation;
-        const currentBodyLength = dataModel.getBody()?.dataStream.length ?? 0;
-        const baselineBodyLength = completeBaseline == null
-            ? undefined
-            : this._layoutBodyText.get(completeBaseline)?.length;
-        const currentAnchor = layoutAnchor == null
-            ? null
-            : Math.min(layoutAnchor, invalidation?.oldStart ?? layoutAnchor);
-        let nextBaselineInvalidation: IPendingBaselineInvalidation;
-        if (!hasPublishedCheckpoint) {
-            nextBaselineInvalidation = { kind: 'clean' };
-        } else if (reason === 'initial') {
-            nextBaselineInvalidation = { kind: 'unbounded', earliestAnchor: 0 };
-        } else if (completeBaseline == null) {
-            const previousAnchor = prevBaselineInvalidation.kind === 'unbounded'
-                ? prevBaselineInvalidation.earliestAnchor
-                : prevBaselineInvalidation.kind === 'exact'
-                    ? prevBaselineInvalidation.span.oldStart
-                    : null;
-            nextBaselineInvalidation = {
-                kind: 'unbounded',
-                earliestAnchor: currentAnchor == null
-                    ? 0
-                    : previousAnchor == null
-                        ? currentAnchor
-                        : Math.min(previousAnchor, currentAnchor),
-            };
-        } else {
-            const isExactCandidate = invalidation != null &&
-                layoutAnchor != null &&
-                baselineBodyLength != null &&
-                (invalidation.newEnd - invalidation.oldEnd) === (currentBodyLength - baselineBodyLength);
-            if (prevBaselineInvalidation.kind === 'clean') {
-                nextBaselineInvalidation = isExactCandidate
-                    ? { kind: 'exact', span: { ...invalidation }, baselineBodyLength }
-                    : { kind: 'unbounded', earliestAnchor: currentAnchor ?? 0 };
-            } else if (prevBaselineInvalidation.kind === 'exact') {
-                nextBaselineInvalidation = isExactCandidate &&
-                    invalidation.oldStart <= prevBaselineInvalidation.span.oldStart &&
-                    invalidation.oldEnd >= prevBaselineInvalidation.span.oldEnd
-                    ? { kind: 'exact', span: { ...invalidation }, baselineBodyLength }
-                    : {
-                        kind: 'unbounded',
-                        earliestAnchor: currentAnchor == null
-                            ? 0
-                            : Math.min(currentAnchor, prevBaselineInvalidation.span.oldStart),
-                    };
-            } else {
-                // In unbounded state, an edit without an anchor cannot prove any
-                // prefix survived untouched and must restart from offset 0.
-                nextBaselineInvalidation = {
-                    kind: 'unbounded',
-                    earliestAnchor: currentAnchor == null
-                        ? 0
-                        : Math.min(prevBaselineInvalidation.earliestAnchor, currentAnchor),
-                };
-            }
-        }
-        const canonicalInvalidation = nextBaselineInvalidation.kind === 'exact'
-            ? nextBaselineInvalidation.span
-            : undefined;
-        const invalidationAnchor = nextBaselineInvalidation.kind === 'unbounded'
-            ? nextBaselineInvalidation.earliestAnchor
-            : nextBaselineInvalidation.kind === 'exact'
-                ? Math.min(layoutAnchor!, nextBaselineInvalidation.span.oldStart)
-                : layoutAnchor;
-        // Keep the baseline invalidation ledger rooted at the earliest edit, while
-        // allowing a single contiguous edit to project the local interaction island
-        // around layoutAnchor without synchronously re-laying out earlier pages.
-        const canProjectInteractionWindow =
-            layoutOptions?.preserveInteractionWindow === true &&
-            mode === 'paginated' &&
-            layoutAnchor != null &&
-            nextBaselineInvalidation.kind === 'exact';
-        const incrementalStartAnchor = canProjectInteractionWindow
-            ? layoutAnchor
-            : invalidationAnchor;
-        const incrementalStartInvalidation = canProjectInteractionWindow
-            ? canonicalInvalidation
-            : reuseInteractionPrefix
-                ? invalidation
-                : canonicalInvalidation;
-        const priorityInvalidation = isForegroundPreview ? invalidation : canonicalInvalidation;
+        const {
+            nextBaselineInvalidation,
+            invalidationAnchor,
+            incrementalStartAnchor,
+            incrementalStartInvalidation,
+            priorityInvalidation,
+            skipStalePriorityMapping,
+        } = this._computeIncrementalInvalidationPlan({
+            prevBaselineInvalidation,
+            hasPublishedCheckpoint,
+            reason,
+            mode,
+            completeBaseline,
+            layoutAnchor,
+            priorityAnchor,
+            invalidation,
+            currentBodyLength: dataModel.getBody()?.dataStream.length ?? 0,
+            preserveInteractionWindow: layoutOptions?.preserveInteractionWindow === true,
+            reuseInteractionPrefix,
+            isForegroundPreview,
+        });
         const mutationDelta = priorityInvalidation == null ? 0 : priorityInvalidation.newEnd - priorityInvalidation.oldEnd;
         const priorityPageAnchor = priorityAnchor == null
             ? invalidationAnchor
@@ -3017,10 +3032,6 @@ export class DocumentSkeleton extends Skeleton {
         const prioritySkeleton = isForegroundPreview && invalidation != null
             ? this._skeletonData ?? previousSkeleton
             : previousSkeleton;
-        const skipStalePriorityMapping = !isForegroundPreview &&
-            nextBaselineInvalidation.kind === 'unbounded' &&
-            priorityAnchor != null &&
-            priorityAnchor > nextBaselineInvalidation.earliestAnchor;
         let priorityPageIndex = skipStalePriorityMapping || priorityPageAnchor == null || prioritySkeleton == null
             ? -1
             : this._findBodyPageIndex(prioritySkeleton.pages, priorityPageAnchor);
@@ -3130,6 +3141,113 @@ export class DocumentSkeleton extends Skeleton {
         };
 
         return generation;
+    }
+
+    private _computeIncrementalInvalidationPlan(options: {
+        prevBaselineInvalidation: IPendingBaselineInvalidation;
+        hasPublishedCheckpoint: boolean;
+        reason: DocumentLayoutReason;
+        mode: DocumentLayoutMode;
+        completeBaseline: Nullable<IDocumentSkeletonCached>;
+        layoutAnchor: number | undefined;
+        priorityAnchor: number | undefined;
+        invalidation: IDocumentLayoutInvalidation | undefined;
+        currentBodyLength: number;
+        preserveInteractionWindow: boolean;
+        reuseInteractionPrefix: boolean;
+        isForegroundPreview: boolean;
+    }): {
+        nextBaselineInvalidation: IPendingBaselineInvalidation;
+        invalidationAnchor: number | undefined;
+        incrementalStartAnchor: number | undefined;
+        incrementalStartInvalidation: IDocumentLayoutInvalidation | undefined;
+        priorityInvalidation: IDocumentLayoutInvalidation | undefined;
+        skipStalePriorityMapping: boolean;
+    } {
+        const {
+            prevBaselineInvalidation,
+            hasPublishedCheckpoint,
+            reason,
+            mode,
+            completeBaseline,
+            layoutAnchor,
+            priorityAnchor,
+            invalidation,
+            currentBodyLength,
+            preserveInteractionWindow,
+            reuseInteractionPrefix,
+            isForegroundPreview,
+        } = options;
+        const baselineBodyLength = completeBaseline == null
+            ? undefined
+            : this._layoutBodyText.get(completeBaseline)?.length;
+        const nextBaselineInvalidation = advanceBaselineInvalidation(prevBaselineInvalidation, {
+            hasPublishedCheckpoint,
+            reason,
+            completeBaseline,
+            layoutAnchor,
+            invalidation,
+            currentBodyLength,
+            baselineBodyLength,
+        });
+        const canonicalInvalidation = nextBaselineInvalidation.kind === 'exact'
+            ? nextBaselineInvalidation.span
+            : undefined;
+        const invalidationAnchor = nextBaselineInvalidation.kind === 'unbounded'
+            ? nextBaselineInvalidation.earliestAnchor
+            : nextBaselineInvalidation.kind === 'exact'
+                ? Math.min(layoutAnchor!, nextBaselineInvalidation.span.oldStart)
+                : layoutAnchor;
+        // Keep the baseline invalidation ledger rooted at the earliest edit, while
+        // allowing a single contiguous edit to project the local interaction island
+        // around layoutAnchor without synchronously re-laying out earlier pages.
+        const canProjectInteractionWindow =
+            preserveInteractionWindow &&
+            mode === 'paginated' &&
+            layoutAnchor != null &&
+            nextBaselineInvalidation.kind === 'exact';
+        const incrementalStartAnchor = canProjectInteractionWindow
+            ? layoutAnchor
+            : invalidationAnchor;
+        const incrementalStartInvalidation = canProjectInteractionWindow
+            ? canonicalInvalidation
+            : reuseInteractionPrefix
+                ? invalidation
+                : canonicalInvalidation;
+        const priorityInvalidation = isForegroundPreview ? invalidation : canonicalInvalidation;
+        const skipStalePriorityMapping = !isForegroundPreview &&
+            nextBaselineInvalidation.kind === 'unbounded' &&
+            priorityAnchor != null &&
+            priorityAnchor > nextBaselineInvalidation.earliestAnchor;
+
+        return {
+            nextBaselineInvalidation,
+            invalidationAnchor,
+            incrementalStartAnchor,
+            incrementalStartInvalidation,
+            priorityInvalidation,
+            skipStalePriorityMapping,
+        };
+    }
+
+    private _canRetainIncrementalPrefix(
+        mode: DocumentLayoutMode,
+        pages: IDocumentSkeletonPage[],
+        startPageIndex: number,
+        anchorPageIndex: number,
+        canPreviewPages: (pages: IDocumentSkeletonPage[], first: number, last: number) => boolean
+    ): boolean {
+        if (!canPreviewPages(pages, startPageIndex, anchorPageIndex)) {
+            return false;
+        }
+        // Without a complete baseline, never retain layout previews/placeholders
+        // as a canonical prefix.
+        if (mode !== 'paginated' || this._lastCompleteSkeletonData != null) {
+            return true;
+        }
+        return !pages.slice(0, startPageIndex).some(
+            (page) => page.isLayoutPlaceholder || page.isMaterializationPlaceholder
+        );
     }
 
     private _prepareIncrementalLayoutStart(
@@ -3426,16 +3544,7 @@ export class DocumentSkeleton extends Skeleton {
 
         // A continued paragraph may start on the preceding page. Main can preview
         // that region when its entire checkpoint is materialized, plain body text.
-        if (!canPreviewPages(previousSkeleton.pages, startPageIndex, anchorPageIndex)) {
-            return initial;
-        }
-        // Without a complete baseline, never retain layout previews/placeholders
-        // as a canonical prefix.
-        if (
-            mode === 'paginated' &&
-            this._lastCompleteSkeletonData == null &&
-            previousSkeleton.pages.slice(0, startPageIndex).some((page) => page.isLayoutPlaceholder || page.isMaterializationPlaceholder)
-        ) {
+        if (!this._canRetainIncrementalPrefix(mode, previousSkeleton.pages, startPageIndex, anchorPageIndex, canPreviewPages)) {
             return initial;
         }
 
@@ -5397,24 +5506,7 @@ export class DocumentSkeleton extends Skeleton {
         progress: IDocumentLayoutProgress,
         materializedPageRange?: IDocumentLayoutPageRange
     ): IDocumentLayoutApplyResult {
-        if (publication.kind === 'page' && progress.didPublishAnchor) {
-            if (publication.anchorPageIndex != null) {
-                this._externalPinnedAnchorPages.add(publication.anchorPageIndex);
-            } else {
-                // Fallback for older Workers that omit anchorPageIndex: pin off-viewport
-                // materialized pages delivered explicitly with didPublishAnchor.
-                for (const { pageIndex, page } of publication.pages) {
-                    if (
-                        !page.isMaterializationPlaceholder &&
-                        (materializedPageRange == null ||
-                            pageIndex < materializedPageRange.startPageIndex ||
-                            pageIndex > materializedPageRange.endPageIndex)
-                    ) {
-                        this._externalPinnedAnchorPages.add(pageIndex);
-                    }
-                }
-            }
-        }
+        this._recordExternalPinnedAnchorPages(publication, progress, materializedPageRange);
         const pageUpdates = publication.kind === 'page' ? this._resolvePaginatedPages(publication, progress, materializedPageRange) : undefined;
         if (pageUpdates === null) return { didReplaceProtectedPages: false, requiresFullPublication: true };
         if (progress.complete) {
@@ -5514,23 +5606,12 @@ export class DocumentSkeleton extends Skeleton {
                 this._lastCompleteSkeletonData = null;
             }
         }
-        if (publication.kind === 'page' && skeletonData === this._lastCompleteSkeletonData) {
-            const baselineText = this._detachCompleteBaselineFrom(skeletonData);
-            if (
-                !progress.complete &&
-                this._pendingBaselineInvalidation.kind === 'clean' &&
-                (progress.reason === 'edit' || this._docViewModel.getBody()?.dataStream !== baselineText)
-            ) {
-                this._pendingBaselineInvalidation = { kind: 'unbounded', earliestAnchor: 0 };
-            }
-        } else if (
-            publication.kind === 'block' &&
-            !progress.complete &&
-            stagedWorkerLayout == null &&
-            this._lastCompleteSkeletonData === skeletonData
-        ) {
-            this._lastCompleteSkeletonData = null;
-        }
+        this._isolateCompleteBaselineForExternalPublication(
+            publication,
+            skeletonData,
+            progress,
+            stagedWorkerLayout != null
+        );
         const resources = publication.resources;
         const previous = this._externalLayoutProgress;
         const paginationChanged = !previous?.didPublish || previous.generation !== progress.generation ||
@@ -5583,6 +5664,55 @@ export class DocumentSkeleton extends Skeleton {
             firstChangedPageIndex,
             didAffectVisibleGeometry: requiresRedraw || didChangePageContent || didReplaceProtectedPages || requiresPageMaterialization,
         };
+    }
+
+    private _recordExternalPinnedAnchorPages(
+        publication: IDocumentLayoutGeometryPublication,
+        progress: IDocumentLayoutProgress,
+        materializedPageRange?: IDocumentLayoutPageRange
+    ): void {
+        if (publication.kind !== 'page' || !progress.didPublishAnchor) {
+            return;
+        }
+        if (publication.anchorPageIndex != null) {
+            this._externalPinnedAnchorPages.add(publication.anchorPageIndex);
+            return;
+        }
+        // Fallback for older Workers that omit anchorPageIndex: pin off-viewport
+        // materialized pages delivered explicitly with didPublishAnchor.
+        for (const { pageIndex, page } of publication.pages) {
+            if (
+                !page.isMaterializationPlaceholder &&
+                (materializedPageRange == null ||
+                    pageIndex < materializedPageRange.startPageIndex ||
+                    pageIndex > materializedPageRange.endPageIndex)
+            ) {
+                this._externalPinnedAnchorPages.add(pageIndex);
+            }
+        }
+    }
+
+    private _isolateCompleteBaselineForExternalPublication(
+        publication: IDocumentLayoutGeometryPublication,
+        skeletonData: IDocumentSkeletonCached,
+        progress: IDocumentLayoutProgress,
+        hasStagedWorkerLayout: boolean
+    ): void {
+        if (skeletonData !== this._lastCompleteSkeletonData) {
+            return;
+        }
+        if (publication.kind === 'page') {
+            const baselineText = this._detachCompleteBaselineFrom(skeletonData);
+            if (
+                !progress.complete &&
+                this._pendingBaselineInvalidation.kind === 'clean' &&
+                (progress.reason === 'edit' || this._docViewModel.getBody()?.dataStream !== baselineText)
+            ) {
+                this._pendingBaselineInvalidation = { kind: 'unbounded', earliestAnchor: 0 };
+            }
+        } else if (!progress.complete && !hasStagedWorkerLayout) {
+            this._lastCompleteSkeletonData = null;
+        }
     }
 
     private _recordOpeningGeometry(visible: IDocumentSkeletonCached, progress: IDocumentLayoutProgress): void {
@@ -5828,7 +5958,7 @@ export class DocumentSkeleton extends Skeleton {
         }
 
         if (!this._externalLayoutProgress && this._externalPinnedAnchorPages.size > 0) {
-            for (const pinnedPageIndex of [...this._externalPinnedAnchorPages]) {
+            for (const pinnedPageIndex of this._externalPinnedAnchorPages) {
                 if (
                     pinnedPageIndex < materializedPageRange.startPageIndex ||
                     pinnedPageIndex > materializedPageRange.endPageIndex
@@ -7420,7 +7550,7 @@ export class DocumentSkeleton extends Skeleton {
             if (anchors == null) {
                 return;
             }
-            for (const index of [...anchors.keys()]) {
+            for (const index of anchors.keys()) {
                 if (index > currentPage.ed) {
                     anchors.delete(index);
                 }

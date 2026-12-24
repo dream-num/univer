@@ -16,9 +16,9 @@
 
 import type { IMutation, IRange, Nullable } from '@univerjs/core';
 import type { ISheetCommandSharedParams } from '@univerjs/sheets';
+import { CommandType } from '@univerjs/core';
 import type { FilterModel } from '../../models/filter-model';
 import type { IFilterColumn } from '../../models/types';
-import { CommandType } from '@univerjs/core';
 import {
     ReCalcSheetsFilterMutationId,
     RemoveSheetsFilterMutationId,
@@ -79,6 +79,8 @@ export interface ISetSheetsFilterCriteriaMutationParams extends ISheetsFilterMut
     col: number;
     criteria: Nullable<IFilterColumn>;
     reCalc?: boolean;
+    /** Complete visibility cache when replaying retained, unsupported imported criteria. */
+    cachedFilteredOut?: readonly number[];
 }
 
 /**
@@ -94,7 +96,11 @@ export const SetSheetsFilterCriteriaMutation: IMutation<ISetSheetsFilterCriteria
         const filterModel = sheetsFilterService.getFilterModel(unitId, subUnitId);
         if (!filterModel) return false;
 
-        filterModel.setCriteria(col, criteria, reCalc);
+        if (params.cachedFilteredOut !== undefined && (!Array.isArray(params.cachedFilteredOut) ||
+            params.cachedFilteredOut.some((row) => !Number.isInteger(row) || row <= filterModel.getRange().startRow || row > filterModel.getRange().endRow))) {
+            return false;
+        }
+        filterModel.setCriteria(col, criteria, reCalc, params.cachedFilteredOut);
         setFilterMutationResult(params, filterModel);
         return true;
     },

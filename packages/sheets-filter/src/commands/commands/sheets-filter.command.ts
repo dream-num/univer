@@ -242,6 +242,9 @@ export const SetSheetsFilterCriteriaCommand: ICommand<ISetSheetsFilterCriteriaCo
 
         const filterColumn = filterModel.getFilterColumn(col);
         const undoMutation = destructFilterColumn(unitId, subUnitId, col, filterColumn);
+        if (filterModel.hasUnsupportedCriteria) {
+            undoMutation.params.cachedFilteredOut = Array.from(filterModel.filteredOutRows);
+        }
         const redoMutation: IMutationInfo<ISetSheetsFilterCriteriaMutationParams> = {
             id: SetSheetsFilterCriteriaMutation.id,
             params: {
@@ -392,6 +395,8 @@ export function destructFilterCriteria(
     autoFilter: IAutoFilter
 ): IMutationInfo<ISetSheetsFilterCriteriaMutationParams>[] {
     const mutations: IMutationInfo<ISetSheetsFilterCriteriaMutationParams>[] = [];
+    const restoresUnsupported = autoFilter.filterColumns?.some((column) => column.filters?.dateGroupItems?.length &&
+        column.filters.calendarType && column.filters.calendarType !== 'none' && column.filters.calendarType !== 'gregorian');
 
     autoFilter.filterColumns?.forEach((filterColumn) => {
         const setFilterCriteriaMutation: IMutationInfo<ISetSheetsFilterCriteriaMutationParams> = {
@@ -401,6 +406,7 @@ export function destructFilterCriteria(
                 subUnitId,
                 col: filterColumn.colId,
                 criteria: filterColumn,
+                ...(restoresUnsupported ? { cachedFilteredOut: autoFilter.cachedFilteredOut ?? [] } : {}),
             },
         };
         mutations.push(setFilterCriteriaMutation);

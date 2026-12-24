@@ -38,6 +38,7 @@ import {
     ZebraCrossingCacheController,
 } from '@univerjs/sheets';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import type { ITableFilterItem } from '../../types/type';
 import { DeleteSheetTableCommand } from '../../commands/commands/delete-sheet-table.command';
 import { SetSheetTableFilterCommand } from '../../commands/commands/set-table-filter.command';
 import { AddSheetTableMutation } from '../../commands/mutations/add-sheet-table.mutation';
@@ -100,7 +101,7 @@ describe('TableFilterController', () => {
 
     afterEach(() => univer.dispose());
 
-    it('releases filtered rows on deletion and restores filters on undo and redo', async () => {
+    it.each([false, true])('releases filtered rows on deletion and restores filters on undo and redo (imported calendar: %s)', async (unsupportedCalendar) => {
         const injector = univer.__getInjector();
         const manager = injector.get(TableManager);
         const unitId = workbook.getUnitId();
@@ -113,14 +114,33 @@ describe('TableFilterController', () => {
             startColumn: 0,
             endColumn: 0,
         });
-        const filter = { filterType: TableColumnFilterTypeEnum.manual, values: ['A'] };
+        const filter: ITableFilterItem = {
+            filterType: TableColumnFilterTypeEnum.manual,
+            values: ['A'],
+            ...(unsupportedCalendar
+                ? {
+                    dateGroupItems: [{ dateTimeGrouping: 'month' as const, year: 2024, month: 1 }],
+                    calendarType: 'japan',
+                }
+                : {}),
+        };
         expect(sheet.mayFilterRows()).toBe(false);
-        expect(await commands.executeCommand(SetSheetTableFilterCommand.id, {
-            unitId,
-            tableId,
-            column: 0,
-            tableFilter: filter,
-        })).toBe(true);
+        if (unsupportedCalendar) {
+            const snapshot = manager.getTable(unitId, tableId)!.toJSON();
+            manager.fromJSON(unitId, {
+                sheet1: {
+                    tables: [{ ...snapshot, filters: { tableColumnFilterList: [filter] } }],
+                    tableFilteredOutRows: [2, 3],
+                },
+            });
+        } else {
+            expect(await commands.executeCommand(SetSheetTableFilterCommand.id, {
+                unitId,
+                tableId,
+                column: 0,
+                tableFilter: filter,
+            })).toBe(true);
+        }
         expect(sheet.mayFilterRows()).toBe(true);
         expect(sheet.isRowFiltered(1)).toBe(false);
         expect(sheet.isRowFiltered(3)).toBe(true);
@@ -141,6 +161,7 @@ describe('TableFilterController', () => {
         expect(await commands.executeCommand(UndoCommand.id)).toBe(true);
         expect(sheet.mayFilterRows()).toBe(true);
         expect(manager.getTable(unitId, tableId)?.getTableFilterColumn(0)).toEqual(filter);
+        expect(manager.toJSON(unitId).sheet1.tableFilteredOutRows).toEqual([2, 3]);
         expect(sheet.isRowFiltered(3)).toBe(true);
         expect(formulaRows.getRowFiltered(unitId, 'sheet1', 3)).toBe(true);
         expect(await commands.executeCommand(RedoCommand.id)).toBe(true);

@@ -271,6 +271,46 @@ describe('test "SheetsFilterPanelService"', () => {
         expect(await model.apply()).toBe(false);
     });
 
+    it('opens supported and unsupported columns with cached visibility and permits clearing the imported calendar', async () => {
+        const data = withDateGroups();
+        data.sheets.sheet1.cellData![1][1] = { v: 'Visible' };
+        data.sheets.sheet1.cellData![2][1] = { v: 'Hidden', s: { bg: { rgb: '#ff0000' } } };
+        data.sheets.sheet1.cellData![3][1] = { v: 'Hidden' };
+        const unsupported = {
+            colId: 0,
+            filters: {
+                dateGroupItems: [{ dateTimeGrouping: 'month', year: 2024, month: 1 }],
+                calendarType: 'hijri',
+            },
+        };
+        data.resources = [{ name: SHEET_FILTER_SNAPSHOT_ID, data: JSON.stringify({ sheet1: {
+            ref: { startRow: 0, endRow: 3, startColumn: 0, endColumn: 1 },
+            filterColumns: [unsupported, { colId: 1, filters: { filters: ['Visible'] } }],
+            cachedFilteredOut: [2, 3],
+        } }) }];
+        prepare(data);
+        const filterModel = sheetsFilterService.activeFilterModel!;
+        sheetsFilterPanelService.setupCol(filterModel, 1);
+        await awaitTime(0);
+        const supported = sheetsFilterPanelService.filterByModel as ByValuesModel;
+        expect(supported.rawFilterItems.map((item) => item.title)).toEqual(['Visible']);
+        sheetsFilterPanelService.changeFilterBy(FilterBy.COLORS);
+        await awaitTime(0);
+        const colors = sheetsFilterPanelService.filterByModel as ByColorsModel;
+        expect(colors.cellFillColors).toEqual([{ color: null, checked: false }]);
+        expect(await colors.clear()).toBe(true);
+        expect(filterModel.getFilterColumn(0)!.getColumnData()).toEqual(unsupported);
+        expect([...filterModel.filteredOutRows]).toEqual([2, 3]);
+
+        sheetsFilterPanelService.setupCol(filterModel, 0);
+        await awaitTime(0);
+        const imported = sheetsFilterPanelService.filterByModel as ByValuesModel;
+        expect(imported.isDateGroupReadOnly).toBe(true);
+        expect(await imported.clear()).toBe(true);
+        expect(filterModel.getFilterColumn(0)).toBeNull();
+        expect([...filterModel.filteredOutRows]).toEqual([]);
+    });
+
     it('ignores candidate RPC results after switching the source or closing the panel', async () => {
         prepare(WithValuesFilterModelFactory());
         const requests: { params: IGenerateFilterValuesParams; resolve: (value: IGeneratedFilterValues) => void }[] = [];

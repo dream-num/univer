@@ -591,7 +591,10 @@ export class ByValuesModel extends Disposable implements IFilterByModel {
         const filterColumn = filterModel.getFilterColumn(col);
         const filters = filterColumn?.getColumnData().filters;
         const columnState = filterColumn ? { filterBy: filterColumn.filterBy, filteredOutRowCount: filterColumn.filteredOutRows?.size ?? 0 } : null;
-        const filteredOutRowsByOtherColumns = filterModel.getFilteredOutRowsExceptCol(col, cachedRows);
+        // Imported unsupported calendars cannot be recalculated. Keep their cached visibility while editing.
+        const filteredOutRowsByOtherColumns = filterModel.hasUnsupportedCriteria
+            ? filterModel.filteredOutRows
+            : filterModel.getFilteredOutRowsExceptCol(col, cachedRows);
         const iterateRange: IRange = { ...range, startRow: range.startRow + 1, startColumn: column, endColumn: column };
 
         let candidates: IDateGroupCandidate<string>[];
@@ -927,7 +930,10 @@ export class ByColorsModel extends Disposable implements IFilterByModel {
         const range = filterModel.getRange();
         const column = col;
         const colorFilters = filterModel.getFilterColumn(col)?.getColumnData().colorFilters;
-        const filteredOutRowsByOtherColumns = filterModel.getFilteredOutRowsExceptCol(col, cachedRows);
+        // Imported unsupported calendars cannot be recalculated. Keep their cached visibility while editing.
+        const filteredOutRowsByOtherColumns = filterModel.hasUnsupportedCriteria
+            ? filterModel.filteredOutRows
+            : filterModel.getFilteredOutRowsExceptCol(col, cachedRows);
         const iterateRange: IRange = { ...range, startRow: range.startRow + 1, startColumn: column, endColumn: column };
 
         const cellFillColors = new Map<string, IFilterByColorItem>();

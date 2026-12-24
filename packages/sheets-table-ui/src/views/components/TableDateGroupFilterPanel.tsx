@@ -47,6 +47,7 @@ export function TableDateGroupFilterPanel(props: ITableDateGroupFilterPanelProps
     const calendar = selection.value.calendarType;
     const readOnly = !!selection.value.dateGroupItems?.length && !!calendar && calendar !== 'none' && calendar !== 'gregorian';
     const checked: string[] = [];
+    const searchKeys: string[] = [];
     let selectedCount = 0;
     let totalCount = 0;
     for (const node of selection.index.values()) {
@@ -108,6 +109,9 @@ export function TableDateGroupFilterPanel(props: ITableDateGroupFilterPanelProps
             paths.set(node.key, nextPath);
             if (state === 'checked') {
                 checked.push(node.key);
+                if (matches) {
+                    searchKeys.push(node.key);
+                }
             }
             domains.set(node.key, matches ? [node.key] : childNodes.flatMap((child) => domains.get(child.key) ?? []));
             return [{ key: node.key, title, ...(childNodes.length ? { children: childNodes } : {}) }];
@@ -134,7 +138,7 @@ export function TableDateGroupFilterPanel(props: ITableDateGroupFilterPanelProps
         );
     }
     const data = project(selection.candidates);
-    const searchKeys = data.flatMap((node) => domains.get(node.key) ?? []).filter((key) => getDateGroupSelectionState(selection, key) !== 'unchecked');
+    const searchDomainKeys = data.flatMap((node) => domains.get(node.key) ?? []);
     return (
         <div className="univer-flex univer-h-full univer-flex-col univer-gap-1">
             <Input
@@ -144,11 +148,23 @@ export function TableDateGroupFilterPanel(props: ITableDateGroupFilterPanelProps
                 placeholder={localeService.t<LocaleKey>('sheets-table-ui.filter.search-placeholder')}
             />
             <div className="univer-flex univer-flex-wrap univer-gap-x-2">
-                <Button variant="text" size="small" onClick={() => dispatch({ kind: 'all' })}>
+                <Button
+                    variant="text"
+                    size="small"
+                    disabled={readOnly && !!search}
+                    onClick={() => dispatch(search ? { kind: 'set', keys: searchDomainKeys, checked: true } : { kind: 'all' })}
+                >
                     {localeService.t<LocaleKey>('sheets-table-ui.filter.select-all')}
                     <span dir="auto" className="univer-ms-1 univer-tabular-nums">{`(${selectedCount.toLocaleString(locale)}/${totalCount.toLocaleString(locale)})`}</span>
                 </Button>
-                <Button variant="text" size="small" disabled={readOnly} onClick={() => dispatch({ kind: 'clear' })}>{localeService.t<LocaleKey>('sheets-table-ui.filter.clear-selection')}</Button>
+                <Button
+                    variant="text"
+                    size="small"
+                    disabled={readOnly}
+                    onClick={() => dispatch(search ? { kind: 'set', keys: searchDomainKeys, checked: false } : { kind: 'clear' })}
+                >
+                    {localeService.t<LocaleKey>('sheets-table-ui.filter.clear-selection')}
+                </Button>
                 {search && (
                     <>
                         <Button variant="text" size="small" disabled={readOnly} onClick={() => dispatch({ kind: 'replaceSearch', keys: searchKeys })}>{localeService.t<LocaleKey>('sheets-table-ui.filter.replace-search-selection')}</Button>
@@ -171,7 +187,11 @@ export function TableDateGroupFilterPanel(props: ITableDateGroupFilterPanelProps
                             return;
                         }
                         dispatch(search
-                            ? { kind: 'set', keys: domains.get(node.key) ?? [], checked: getDateGroupSelectionState(selection, node.key) !== 'checked' }
+                            ? {
+                                kind: 'set',
+                                keys: domains.get(node.key) ?? [],
+                                checked: !(domains.get(node.key) ?? []).every((key) => getDateGroupSelectionState(selection, key) === 'checked'),
+                            }
                             : { kind: 'toggle', key: node.key });
                     }}
                 />

@@ -229,20 +229,36 @@ export class FilterModel extends Disposable {
     /**
      * Set or remove filter criteria on a specific row.
      */
-    setCriteria(col: number, criteria: Nullable<IFilterColumn>, reCalc = false): void {
+    setCriteria(col: number, criteria: Nullable<IFilterColumn>, reCalc = false, cachedFilteredOut?: readonly number[]): void {
         if (!this._range) {
             throw new Error('[FilterModel] could not set criteria before a range is set!');
         }
 
-        if (this._getAllFilterColumns(true).some(([index, column]) => index !== col && !column.isSupported)) {
+        if (cachedFilteredOut !== undefined) {
+            if (criteria) {
+                this._setCriteriaWithoutReCalc(col, criteria, true);
+            } else {
+                this._removeCriteria(col);
+            }
+            this._alreadyFilteredOutRows = new Set(cachedFilteredOut);
+            this._emit();
+            this._emitHasCriteria();
+            return;
+        }
+
+        if (criteria && this._getAllFilterColumns(true).some(([index, column]) => index !== col && !column.isSupported)) {
             throw new Error('[FilterModel]: unsupported date group calendar.');
         }
 
         if (!criteria) {
             this._removeCriteria(col);
-            this._rebuildAlreadyFilteredOutRowsWithCache();
-            if (reCalc) {
-                this._reCalcAllColumns();
+            // Imported calendars have only a combined visibility cache. Retain it until
+            // the last unsupported rule is removed, then evaluate the remaining rules.
+            if (!this.hasUnsupportedCriteria) {
+                this._rebuildAlreadyFilteredOutRowsWithCache();
+                if (reCalc) {
+                    this._reCalcAllColumns();
+                }
             }
             this._emit();
             this._emitHasCriteria();
@@ -274,6 +290,9 @@ export class FilterModel extends Disposable {
     }
 
     canSetCriteria(col: number, criteria: Nullable<IFilterColumn>): boolean {
+        if (!criteria) {
+            return true;
+        }
         if (this._getAllFilterColumns(true).some(([index, column]) => index !== col && !column.isSupported)) {
             return false;
         }

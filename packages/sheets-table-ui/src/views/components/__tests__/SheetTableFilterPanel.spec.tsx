@@ -1255,6 +1255,79 @@ describe('sheet table view components', () => {
         expect(componentController.closeCount).toBe(1);
     });
 
+    it.each([
+        ['Replace with selected results', [1], [2, 3], 'January'],
+        ['Append selected results', [1, 2], [2], 'January'],
+        ['Select all', [0, 2], [], 'January'],
+        ['Clear Selection', [2], [1, 2], 'January'],
+        ['Toggle searched year', [], [1, 2, 3], 'January'],
+        ['Replace with selected results', [0], [3], '2024'],
+        ['Append selected results', [0], [3], '2024'],
+    ] as const)('keeps date search selection scoped when applying %s with groups %j, hidden rows %j and search %s', async (action, expected, hiddenRows, search) => {
+        const data = createWorkbookData();
+        data.sheets.sheet1.cellData = {
+            0: { 0: { v: 'Date' } },
+            1: { 0: { v: 45292, s: { n: { pattern: 'yyyy-mm-dd' } } } },
+            2: { 0: { v: 45293, s: { n: { pattern: 'yyyy-mm-dd' } } } },
+            3: { 0: { v: 45323, s: { n: { pattern: 'yyyy-mm-dd' } } } },
+        };
+        testBed = createTestBed(data);
+        const table = testBed.injector.get(TableManager).getTable(testBed.workbook.getUnitId(), 'table-orders')!;
+        const groups = [
+            { dateTimeGrouping: 'month', year: 2024, month: 1 },
+            { dateTimeGrouping: 'day', year: 2024, month: 1, day: 1 },
+            { dateTimeGrouping: 'day', year: 2024, month: 2, day: 1 },
+        ] as const;
+        table.setTableFilterColumn(0, {
+            filterType: TableColumnFilterTypeEnum.manual,
+            values: [],
+            dateGroupItems: action === 'Toggle searched year' ? [{ ...groups[0] }] : [{ ...groups[1] }, { ...groups[2] }],
+        });
+        testBed.injector.get(SheetsTableComponentController).setCurrentTableFilterInfo({
+            unitId: testBed.workbook.getUnitId(),
+            subUnitId: 'sheet1',
+            tableId: 'table-orders',
+            row: 0,
+            column: 0,
+        });
+        const rendered = renderWithRediContext(testBed, <SheetTableFilterPanel />);
+        root = rendered.root;
+        container = rendered.container;
+
+        const searchInput = container.querySelector<HTMLInputElement>('input:not([type="checkbox"])')!;
+        if (search === '2024') {
+            clickButtonByText(container, 'Clear Selection');
+            changeInput(searchInput, 'January');
+            clickCheckboxByText(container, '2024');
+        }
+        changeInput(searchInput, search);
+        if (action === 'Toggle searched year') {
+            clickCheckboxByText(container, '2024');
+        } else {
+            const button = Array.from(container.querySelectorAll('button')).find((item) => item.textContent?.startsWith(action));
+            if (!button) {
+                throw new Error(`Search action "${action}" was not found.`);
+            }
+            clickElement(button);
+        }
+        clickButtonByText(container, 'Confirm');
+        await flushCommands();
+
+        expect(table.getTableFilterColumn(0)).toEqual({
+            filterType: TableColumnFilterTypeEnum.manual,
+            values: [],
+            ...(expected.length ? { dateGroupItems: expect.arrayContaining(expected.map((index) => groups[index])) } : {}),
+        });
+        const filter = table.getTableFilterColumn(0);
+        if (filter?.filterType !== TableColumnFilterTypeEnum.manual) {
+            throw new Error('Expected a manual date group filter.');
+        }
+        expect(filter.dateGroupItems ?? []).toHaveLength(expected.length);
+        const tableFilters = table.getTableFilters();
+        tableFilters.doFilter(testBed.workbook.getSheetBySheetId('sheet1')!, table.getTableFilterRange(), testBed.workbook.getDateSystem());
+        expect([...tableFilters.getFilterOutRows()]).toEqual(hiddenRows);
+    });
+
     it('shows the checked item count from an existing manual filter', () => {
         testBed = createTestBed();
         const componentController = testBed.injector.get(SheetsTableComponentController) as TestComponentController;

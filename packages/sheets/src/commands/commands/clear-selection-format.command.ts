@@ -15,7 +15,14 @@
  */
 
 import type { ICommand, IRange } from '@univerjs/core';
-import { CommandType, ICommandService, IUndoRedoService, IUniverInstanceService, sequenceExecute } from '@univerjs/core';
+import {
+    CommandType,
+    ICommandService,
+    ILogService,
+    IUndoRedoService,
+    IUniverInstanceService,
+    sequenceExecute,
+} from '@univerjs/core';
 import { generateNullCellStyle, getVisibleRanges } from '../../basics/utils';
 import { SheetsSelectionsService } from '../../services/selections/selection.service';
 import { SheetInterceptorService } from '../../services/sheet-interceptor/sheet-interceptor.service';
@@ -74,8 +81,22 @@ export const ClearSelectionFormatCommand: ICommand<IClearSelectionFormatCommandP
 
         if (redoMutations.length + intercepted.redos.length === 0) return true;
         if (!executeRangeStyleMutations(mutations, accessor)) return false;
+        // Only mixed/virtual writes opt in. At each phase boundary the inverse list contains
+        // exactly the completed groups. A partial interceptor has no per-step inverse contract.
+        const restoreCompletedGroups = () => {
+            if (!mutations.hasChanged?.size) return;
+            for (const inverse of undoMutations) {
+                const rollback = sequenceExecute([inverse], commandService);
+                if (!rollback.result) {
+                    accessor.get(ILogService).error('[Sheets] Failed to restore cleared format', inverse.id, rollback.error);
+                }
+            }
+        };
         const result = sequenceExecute(intercepted.redos, commandService);
-        if (!result.result) return false;
+        if (!result.result) {
+            restoreCompletedGroups();
+            return false;
+        }
         redoMutations.push(...intercepted.redos);
         undoMutations.unshift(...intercepted.undos);
 
@@ -90,7 +111,10 @@ export const ClearSelectionFormatCommand: ICommand<IClearSelectionFormatCommandP
         });
         const autoHeightExecuteResult = sequenceExecute(autoHeightRedos, commandService);
 
-        if (!autoHeightExecuteResult.result) return false;
+        if (!autoHeightExecuteResult.result) {
+            restoreCompletedGroups();
+            return false;
+        }
         redoMutations.push(...autoHeightRedos);
         undoMutations.push(...autoHeightUndos);
 

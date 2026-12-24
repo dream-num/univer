@@ -150,21 +150,21 @@ export function createPengaturan(opsi: IPengaturanOpsi): IPengaturan {
         if (state === undefined) {
             return;
         }
-        const keluar = button('Logout', 'sidik-tombol-garis sidik-kecil-tombol');
+        const keluar = button('Keluar', 'sidik-tombol-garis sidik-kecil-tombol');
         keluar.addEventListener('click', opsi.onKeluar);
         const badan = teksBaris([
             ['Nama', state.pengguna.nama],
             ['Email', state.pengguna.email ?? '-'],
             ['ID pegawai', state.pengguna.idPegawai ?? '-'],
         ]);
-        const ganti = button('Change password', 'sidik-tombol-garis sidik-kecil-tombol');
+        const ganti = button('Ganti sandi', 'sidik-tombol-garis sidik-kecil-tombol');
         ganti.dataset.aksi = 'ganti-sandi';
         ganti.addEventListener('click', () => void gantiSandi());
         const aksi = el('div', 'sidik-kartu-isi');
         aksi.style.display = 'flex';
         aksi.style.gap = '8px';
         aksi.append(ganti, keluar);
-        const baru = kartu('Signed in', IKON.orang, badan, aksi);
+        const baru = kartu('Sudah masuk', IKON.orang, badan, aksi);
         baru.querySelector('.sidik-kartu-kepala')?.append(el('span', 'sidik-kecil sidik-teks2', barisAkun({ idPegawai: state.pengguna.idPegawai })));
         kartuAkun.replaceChildren(baru, spanduk);
     }
@@ -176,13 +176,13 @@ export function createPengaturan(opsi: IPengaturanOpsi): IPengaturan {
 
     async function gantiSandi(): Promise<void> {
         const ok = await dialog.isian(akar, {
-            judul: 'Change password',
+            judul: 'Ganti sandi',
             pengantar: 'Minimal 10 karakter. Perangkat lain keluar otomatis.',
-            labelKirim: 'Change password',
+            labelKirim: 'Ganti sandi',
             fields: [
-                { nama: 'sandi_lama', label: 'Current password', jenis: 'sandi', wajib: true },
-                { nama: 'sandi', label: 'New password', jenis: 'sandi', wajib: true },
-                { nama: 'sandi_confirmation', label: 'Repeat new password', jenis: 'sandi', wajib: true },
+                { nama: 'sandi_lama', label: 'Sandi lama', jenis: 'sandi', wajib: true },
+                { nama: 'sandi', label: 'Sandi baru', jenis: 'sandi', wajib: true },
+                { nama: 'sandi_confirmation', label: 'Ulangi sandi baru', jenis: 'sandi', wajib: true },
             ],
             kirim: async (nilai) => {
                 const hasil = periksaFormGantiSandi(nilai);
@@ -217,7 +217,7 @@ export function createPengaturan(opsi: IPengaturanOpsi): IPengaturan {
             bagian.push(teksBaris(KUNCI_ORGANISASI.map((k) => [LABEL_ORGANISASI[k], nilai[k] === '' ? '-' : nilai[k]] as const)));
         } else {
             const kotak = el('div', 'sidik-kartu-isi');
-            kotak.append(el('p', 'sidik-kecil sidik-teks2', galatOrganisasi ?? 'Memuat profil organisasi...'));
+            kotak.append(...elemenTungguOrganisasi());
             bagian.push(kotak);
         }
         const baru = kartu('Profil organisasi', IKON.server, ...bagian);
@@ -233,14 +233,14 @@ export function createPengaturan(opsi: IPengaturanOpsi): IPengaturan {
             gambar.alt = 'Logo organisasi';
             isi.append(gambar);
         } else {
-            isi.append(el('p', 'sidik-kecil sidik-teks2', organisasi === undefined ? 'Memuat...' : 'Belum ada logo.'));
+            isi.append(...(organisasi === undefined ? elemenTungguOrganisasi(true) : [el('p', 'sidik-kecil sidik-teks2', 'Belum ada logo.')]));
         }
         const berkas = el('input');
         berkas.type = 'file';
         berkas.accept = 'image/png,image/jpeg';
         berkas.hidden = true;
         berkas.setAttribute('aria-label', 'Pilih berkas logo');
-        const unggah = button(organisasi?.logo_url ? 'Ganti logo' : 'Upload logo', 'sidik-tombol-garis sidik-kecil-tombol');
+        const unggah = button(organisasi?.logo_url ? 'Ganti logo' : 'Unggah logo', 'sidik-tombol-garis sidik-kecil-tombol');
         unggah.dataset.aksi = 'unggah-logo';
         unggah.disabled = organisasi === undefined;
         unggah.addEventListener('click', () => berkas.click());
@@ -271,7 +271,7 @@ export function createPengaturan(opsi: IPengaturanOpsi): IPengaturan {
             lapor(salah);
             return;
         }
-        lapor('Uploading logo...');
+        lapor('Mengunggah logo...');
         try {
             await opsi.client.unggahLogoOrganisasi(berkas, berkas.name);
             organisasi = await opsi.client.organisasi();
@@ -291,7 +291,7 @@ export function createPengaturan(opsi: IPengaturanOpsi): IPengaturan {
             judul: 'Hapus logo?',
             teks: 'Logo tidak lagi tampil di sertifikat berikutnya. Sertifikat yang sudah terbit tidak berubah.',
             labelYa: 'Hapus logo',
-            labelBatal: 'Cancel',
+            labelBatal: 'Batal',
             bahaya: true,
         });
         if (!ya || disposed) {
@@ -321,7 +321,9 @@ export function createPengaturan(opsi: IPengaturanOpsi): IPengaturan {
             const o = organisasi;
             bagian.push(teksBaris(SETTINGS_ORGANISASI.map((d) => [d.label, tampilSetting(d, o.settings[d.kunci])] as const)));
         } else {
-            bagian.push(el('p', 'sidik-kecil sidik-teks2 sidik-kartu-isi', galatOrganisasi ?? 'Memuat...'));
+            const isi = el('div', 'sidik-kartu-isi');
+            isi.append(...elemenTungguOrganisasi(true));
+            bagian.push(isi);
         }
         const baru = kartu('Pengaturan sertifikat', IKON.pengaturan, ...bagian);
         baru.querySelector('.sidik-kartu-kepala')?.append(ubah);
@@ -375,12 +377,35 @@ export function createPengaturan(opsi: IPengaturanOpsi): IPengaturan {
         }
     }
 
+    /** Shown while the organisation profile is not here yet: a wait text, or after a failure the reason and a retry. */
+    function elemenTungguOrganisasi(ringkas = false): HTMLElement[] {
+        if (galatOrganisasi === undefined) {
+            return [el('p', 'sidik-kecil sidik-teks2', 'Memuat...')];
+        }
+        const coba = button('Coba lagi', 'sidik-tombol-garis sidik-kecil-tombol');
+        coba.dataset.aksi = 'coba-profil-organisasi';
+        coba.addEventListener('click', () => {
+            galatOrganisasi = undefined;
+            gambarOrganisasi();
+            void muatOrganisasi();
+        });
+        // The full reason is shown once (profile card); the other cards only point at it.
+        return [el('p', 'sidik-kecil sidik-teks2', ringkas ? 'Profil organisasi belum terbaca.' : galatOrganisasi), coba];
+    }
+
     async function muatOrganisasi(): Promise<void> {
         if (state === undefined || state.izin.role !== 'super_admin') {
             return;
         }
+        // A server that never answers must not leave the cards on "Memuat..." forever.
+        const BATAS_MUAT_MS = 15000;
+        const BATAS_WAKTU = Symbol('batas-waktu-profil');
+        let pewaktu: ReturnType<typeof setTimeout> | undefined;
+        const batas = new Promise<never>((_, tolak) => {
+            pewaktu = setTimeout(() => tolak(BATAS_WAKTU), BATAS_MUAT_MS);
+        });
         try {
-            const hasil = await opsi.client.organisasi();
+            const hasil = await Promise.race([opsi.client.organisasi(), batas]);
             if (!disposed) {
                 organisasi = hasil;
                 galatOrganisasi = undefined;
@@ -389,7 +414,11 @@ export function createPengaturan(opsi: IPengaturanOpsi): IPengaturan {
             if (opsi.tanganiKedaluwarsa(error) || disposed) {
                 return;
             }
-            galatOrganisasi = `Profil organisasi gagal dimuat. ${pesanGalatAkun(error)}`;
+            galatOrganisasi = error === BATAS_WAKTU
+                ? 'Server belum merespons. Coba lagi.'
+                : `Profil organisasi gagal dimuat. ${pesanGalatAkun(error)}`;
+        } finally {
+            clearTimeout(pewaktu);
         }
         gambarOrganisasi();
     }

@@ -26,6 +26,13 @@ export interface ICanvasColorService {
     getRenderColor(color: string): string;
 }
 
+/**
+ * Dark-mode surface for white content. Matrix inversion maps white to pure black, which reads as a hard hole
+ * inside a dark app shell. Pure-black results are mapped to this color instead. Keep in sync with the app dark
+ * surface (`--permukaan` in examples/src/sidik/studio.css, #111827).
+ */
+export const DARK_MODE_SURFACE_RGB: RGBColorType = [17, 24, 39];
+
 export class DumbCanvasColorService implements ICanvasColorService {
     getRenderColor(color: string): string {
         return color;
@@ -51,6 +58,11 @@ export class CanvasColorService extends Disposable implements ICanvasColorServic
         }));
     }
 
+    private _invert(rgb: RGBColorType): RGBColorType {
+        const inverted = this._invertAlgo(rgb);
+        return inverted.every((c) => Math.round(c) === 0) ? DARK_MODE_SURFACE_RGB : inverted;
+    }
+
     getRenderColor(inputColor: string): string {
         const color = this._resolvedThemeColors.get(inputColor) ?? inputColor;
 
@@ -69,7 +81,7 @@ export class CanvasColorService extends Disposable implements ICanvasColorServic
 
         let cachedColor = '';
         if (color.startsWith('#')) {
-            const invertedColor = this._invertAlgo(hexToRgb(color));
+            const invertedColor = this._invert(hexToRgb(color));
             cachedColor = rgbToHex(invertedColor);
 
             // append alpha channel if the original has alpha channel , such as #cccf
@@ -83,16 +95,16 @@ export class CanvasColorService extends Disposable implements ICanvasColorServic
             }
         } else if (color.startsWith('rgba')) {
             const stripped = color.slice(5, -1).split(',');
-            const invertedColor = this._invertAlgo(stripped.slice(0, 3).map(Number) as RGBColorType);
+            const invertedColor = this._invert(stripped.slice(0, 3).map(Number) as RGBColorType);
             cachedColor = `rgba(${invertedColor[0]},${invertedColor[1]},${invertedColor[2]},${stripped[3]})`;
         } else if (color.startsWith('rgb')) {
             const stripped = color.slice(4, -1).split(',');
-            const invertedColor = this._invertAlgo(stripped.map(Number) as RGBColorType);
+            const invertedColor = this._invert(stripped.map(Number) as RGBColorType);
             cachedColor = `rgb(${invertedColor[0]},${invertedColor[1]},${invertedColor[2]})`;
         } else if (new ColorKit(color).isValid) {
             // Support X11 color names
             const { r, g, b, a } = new ColorKit(color).toRgb();
-            const invertedColor = this._invertAlgo([r, g, b] as RGBColorType);
+            const invertedColor = this._invert([r, g, b] as RGBColorType);
             cachedColor = `rgba(${invertedColor[0]},${invertedColor[1]},${invertedColor[2]}, ${a})`;
         } else {
             throw new Error(`[CanvasColorService]: illegal color "${color}"`);

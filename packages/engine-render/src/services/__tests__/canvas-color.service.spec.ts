@@ -135,6 +135,24 @@ describe('CanvasColorService', () => {
         expect(service.getRenderColor('#abc')).toBe(shortHex);
     });
 
+    it('maps white to the dark surface instead of pure black in dark mode', () => {
+        const injector = new Injector();
+        injector.add([ThemeService]);
+        injector.add([ICanvasColorService, { useClass: CanvasColorService }]);
+        const themeService = injector.get(ThemeService);
+        const service = injector.get(ICanvasColorService);
+
+        expect(service.getRenderColor('#ffffff')).toBe('#ffffff');
+
+        themeService.setDarkMode(true);
+
+        expect(service.getRenderColor('#ffffff')).toBe('#111827');
+        expect(service.getRenderColor('#fff')).toBe('#111827');
+        expect(service.getRenderColor('rgb(255, 255, 255)')).toBe('rgb(17,24,39)');
+        expect(service.getRenderColor('#ffffff80')).toBe('#11182780');
+        expect(service.getRenderColor('#000000')).toBe('#ffffff');
+    });
+
     it('converts colors used by renderers', () => {
         expect(hexToRgb('#abc')).toEqual([170, 187, 204]);
         expect(hexToRgb('#abcdef')).toEqual([171, 205, 239]);

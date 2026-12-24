@@ -65,7 +65,7 @@ function kerangka(lebar: string): HTMLElement {
 /** Beranda of the old Flutter Studio: a greeting and one card per module the account may see. */
 export function createBeranda(opsi: IBerandaOpsi): IBeranda {
     const akar = el('div', 'sidik-beranda');
-    const sapa = el('p', 'sidik-teks2');
+    const sapa = el('p', 'sidik-sapa');
     const kartuWorkbook = el('section', 'sidik-kartu');
     const kosong = el('div', 'sidik-kosong');
     kosong.append(
@@ -76,10 +76,13 @@ export function createBeranda(opsi: IBerandaOpsi): IBeranda {
     const kartuPerhatian = el('section', 'sidik-kartu');
     const kartuData = el('section', 'sidik-kartu');
     const kartuSertifikat = el('section', 'sidik-kartu');
+    const grid = el('div', 'sidik-beranda-grid');
+    grid.append(kartuPerhatian, kartuData);
     kartuPerhatian.hidden = true;
     kartuData.hidden = true;
     kartuSertifikat.hidden = true;
-    akar.append(sapa, kartuSertifikat, kartuPerhatian, kartuData, kartuWorkbook, kosong);
+    grid.hidden = true;
+    akar.append(sapa, kartuSertifikat, grid, kartuWorkbook, kosong);
 
     let state: StateMasuk | undefined;
     let ringkasan: IRingkasanBeranda | undefined;
@@ -136,6 +139,7 @@ export function createBeranda(opsi: IBerandaOpsi): IBeranda {
         kartuPerhatian.hidden = !izin;
         kartuData.hidden = !izin;
         kartuSertifikat.hidden = !izin;
+        grid.hidden = !izin;
         if (!izin) {
             return;
         }
@@ -160,7 +164,7 @@ export function createBeranda(opsi: IBerandaOpsi): IBeranda {
             })());
             return;
         }
-        gambarKartuSertifikat(kepalaKartu('Sertifikat', IKON.info));
+        gambarKartuSertifikat(kepalaKartu('Sertifikat', IKON.sah));
         kartuPerhatian.replaceChildren(kepalaPerhatian, ...barisPerhatian(ringkasan).map(barisTombol));
         kartuData.replaceChildren(kepalaKartu('Data lab', IKON.dataset), ...barisData(ringkasan).map(barisTombol));
     }
@@ -202,7 +206,7 @@ export function createBeranda(opsi: IBerandaOpsi): IBeranda {
             if (baru && perluMuat) {
                 void muat();
             }
-            sapa.textContent = berikut.pengguna.nama;
+            sapa.textContent = `Halo, ${berikut.pengguna.nama}`;
 
             const tampil = bolehBagian(bagianWorkbook, berikut.izin.boleh);
             kartuWorkbook.hidden = !tampil;

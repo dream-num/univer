@@ -392,7 +392,19 @@ export function createStandarAlat(opsi: IStandarAlatOpsi): IStandarAlat {
         const cari = inputCari.value.trim().toLowerCase();
         const tampil = daftar.filter((a) => cari === '' || a.nama.toLowerCase().includes(cari) || a.kode.toLowerCase().includes(cari));
         if (tampil.length === 0) {
-            isiDaftar.replaceChildren(el('p', 'sidik-kecil sidik-teks2', daftar.length === 0 ? (sudahDimuat ? 'Belum ada alat.' : 'Memuat...') : 'Tidak ada alat yang cocok.'));
+            if (daftar.length === 0 && sudahDimuat) {
+                // Dead end before: an empty list with no next step. Say where instruments come from and offer a reload.
+                const muatUlang = button('Muat ulang', 'sidik-tombol-garis sidik-kecil-tombol');
+                muatUlang.disabled = sibuk;
+                muatUlang.addEventListener('click', () => void muatDaftar());
+                isiDaftar.replaceChildren(
+                    el('p', 'sidik-judul-besar', 'Belum ada alat standar.'),
+                    el('p', 'sidik-kecil sidik-teks2', 'Alat muncul di sini setelah data alat dimasukkan lewat Import Excel master di Studio.'),
+                    muatUlang
+                );
+                return;
+            }
+            isiDaftar.replaceChildren(el('p', 'sidik-kecil sidik-teks2', daftar.length === 0 ? 'Memuat...' : 'Tidak ada alat yang cocok.'));
             return;
         }
         isiDaftar.replaceChildren(...tampil.map((a) => {

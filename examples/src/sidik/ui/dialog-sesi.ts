@@ -83,7 +83,7 @@ export function createDialogSesi(pengguna: IPenggunaStudio, opsi: IDialogSesiOps
     });
     pasangTombolMata(sandi);
 
-    const keluar = button('Logout & ganti akun', 'sidik-tombol-teks');
+    const keluar = button('Keluar & ganti akun', 'sidik-tombol-teks');
     const masuk = el('button', 'sidik-tombol');
     masuk.type = 'submit';
     masuk.textContent = 'Login';

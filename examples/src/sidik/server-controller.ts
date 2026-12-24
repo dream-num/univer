@@ -88,9 +88,11 @@ function klienKedaluwarsa(error: unknown): boolean {
 }
 
 export const PESAN_JARINGAN = 'Tidak bisa terhubung ke server. Coba lagi.';
+/** The server answered, but not in the shape Studio knows. The raw detail is for developers, not for the user. */
+export const PESAN_KONTRAK = 'Server mengirim data yang tidak dikenali. Muat ulang halaman, lalu coba lagi. Jika terus terjadi, hubungi admin.';
 
 /**
- * Text for the user. The server's own message is kept; 426 and a network failure get fixed texts.
+ * Text for the user. The server's own message is kept; 426, a network failure and a contract mismatch get fixed texts.
  * The address of the server is never part of the text.
  */
 export function pesanGalat(error: unknown): string {
@@ -100,6 +102,9 @@ export function pesanGalat(error: unknown): string {
         }
         if (error.kind === 'jaringan') {
             return PESAN_JARINGAN;
+        }
+        if (error.kind === 'kontrak') {
+            return PESAN_KONTRAK;
         }
         const perKolom = error.fieldMessages().map(([, pesan]) => pesan);
         return perKolom.length > 0 ? perKolom.join(' ') : error.message;

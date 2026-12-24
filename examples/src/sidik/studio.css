@@ -45,9 +45,12 @@
     font-family: var(--font);
     font-size: 13px;
     line-height: 1.35;
+    scrollbar-width: thin;
+    scrollbar-color: var(--garis-kuat) transparent;
 }
 
 .sidik-app[data-tema='gelap'] {
+    color-scheme: dark;
     --latar: #0a0f18;
     --permukaan: #111827;
     --permukaan-rendah: #172133;
@@ -518,7 +521,7 @@
     flex: none;
     align-items: center;
     gap: 12px;
-    padding: 16px 16px 12px;
+    padding: 18px 16px 14px;
     border-bottom: 1px solid var(--sisi-garis);
 }
 
@@ -594,9 +597,10 @@
 .sidik-item-label {
     min-width: 0;
     flex: 1;
+    /* Long menu names wrap to a second line instead of being cut off ("Standar & acuan per alat"). */
+    line-height: 1.2;
     overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
+    white-space: normal;
 }
 
 .sidik-lencana-tahap {
@@ -664,7 +668,7 @@
     display: grid;
     min-width: 0;
     min-height: 0;
-    grid-template-rows: 48px minmax(0, 1fr) 24px;
+    grid-template-rows: 52px minmax(0, 1fr) 26px;
 }
 
 .sidik-atas {
@@ -672,7 +676,7 @@
     min-width: 0;
     align-items: center;
     gap: 4px;
-    padding-left: 16px;
+    padding: 0 16px 0 20px;
     border-bottom: 1px solid var(--garis);
     background: var(--permukaan);
 }
@@ -681,23 +685,28 @@
     min-width: 0;
     flex: 1;
     overflow: hidden;
-    font-size: 13px;
+    font-size: 15px;
     font-weight: 600;
+    letter-spacing: -0.01em;
     text-overflow: ellipsis;
     white-space: nowrap;
 }
 
-.sidik-tombol-menu,
-.sidik-akun-tombol {
+.sidik-tombol-menu {
     display: none;
 }
 
 .sidik-akun-tombol {
+    display: inline-flex;
     width: auto;
+    height: 34px;
     gap: 8px;
     padding: 0 12px;
+    border: 1px solid var(--garis);
+    border-radius: 17px;
+    color: var(--teks);
     font: inherit;
-    font-size: 12px;
+    font-size: 12.5px;
     font-weight: 600;
 }
 
@@ -727,11 +736,11 @@
     display: flex;
     min-width: 0;
     align-items: center;
-    padding: 0 12px;
+    padding: 0 14px;
     border-top: 1px solid var(--garis);
     color: var(--teks2);
     background: var(--permukaan);
-    font-size: 11.5px;
+    font-size: 12px;
     white-space: nowrap;
 }
 
@@ -956,7 +965,8 @@
     .sidik-item-label {
         flex: 1;
         font-size: 13px;
-        white-space: nowrap;
+        line-height: 1.2;
+        white-space: normal;
     }
 
     .sidik-lencana-tahap {
@@ -1008,7 +1018,9 @@
     display: flex;
     align-items: center;
     gap: 8px;
+    min-height: 44px;
     padding: 8px 8px 8px 16px;
+    background: var(--permukaan-rendah);
     border-bottom: 1px solid var(--garis);
 }
 
@@ -1018,6 +1030,7 @@
 
 .sidik-kartu-kepala .sidik-judul-kecil {
     flex: 1;
+    font-size: 14px;
 }
 
 .sidik-kartu-isi {
@@ -1227,9 +1240,44 @@ button.sidik-baris:disabled {
 
 .sidik-beranda {
     display: flex;
-    max-width: 880px;
+    max-width: 960px;
     flex-direction: column;
-    gap: 16px;
+    gap: 20px;
+}
+
+.sidik-halaman > .sidik-beranda {
+    max-width: 960px;
+}
+
+.sidik-beranda-grid {
+    display: grid;
+    gap: 20px;
+    grid-template-columns: minmax(0, 1fr);
+}
+
+.sidik-beranda-grid > .sidik-kartu + .sidik-kartu {
+    margin-top: 0;
+}
+
+@media (min-width: 900px) {
+    .sidik-beranda-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+}
+
+.sidik-beranda .sidik-badge {
+    min-width: 36px;
+    justify-content: center;
+    font-variant-numeric: tabular-nums;
+}
+
+.sidik-sapa {
+    margin: 4px 0 4px;
+    color: var(--teks);
+    font-size: 20px;
+    font-weight: 600;
+    letter-spacing: -0.01em;
+    line-height: 1.3;
 }
 
 .sidik-pengantar {
@@ -1663,10 +1711,10 @@ button.sidik-baris:disabled {
     flex-wrap: wrap;
     align-items: center;
     gap: 8px 12px;
-    min-height: 48px;
-    padding: 8px 16px;
+    min-height: 52px;
+    padding: 8px 12px 8px 16px;
     border-bottom: 1px solid var(--garis);
-    background: var(--permukaan);
+    background: var(--permukaan-rendah);
 }
 
 .sidik-data-status {
@@ -1677,10 +1725,17 @@ button.sidik-baris:disabled {
     white-space: nowrap;
 }
 
-.sidik-data-pengantar {
+.sidik-data > .sidik-data-pengantar {
     flex: none;
-    max-width: 960px;
-    padding: 0 16px;
+    align-self: stretch;
+    max-width: none;
+    width: 100%;
+    margin: 0;
+    padding: 6px 16px 8px;
+    border-bottom: 1px solid var(--garis);
+    background: var(--permukaan-rendah);
+    color: var(--teks-redup);
+    font-size: 12.5px;
 }
 
 .sidik-data-spanduk {
@@ -1693,6 +1748,7 @@ button.sidik-baris:disabled {
     min-height: 0;
     flex: 1;
     border-top: 1px solid var(--garis);
+    background: var(--permukaan);
 }
 
 .sidik-data-lembar {
@@ -2894,24 +2950,32 @@ button.sidik-baris:disabled {
     margin-top: 12px;
     border-radius: 5px;
     overflow: hidden;
-    background: rgba(128, 128, 128, 0.2);
+    background: var(--garis);
 }
 .sidik-beranda-batang-selesai {
-    background: #34c759;
+    background: var(--lulus);
 }
 .sidik-beranda-batang-menunggu {
-    background: #ff9500;
+    background: var(--aksen);
 }
 
 /* ---------- Lembar kerja alat (worksheet as the lab app shows it, edited in place) ---------- */
 
 .sidik-sisi-kelompok {
     flex: none;
-    padding: 14px 12px 4px;
+    padding: 18px 12px 6px;
     color: var(--sisi-teks-redup);
-    font-size: 10.5px;
+    font-size: 11px;
     font-weight: 600;
-    letter-spacing: 0.08em;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+}
+
+.sidik-sisi-merek .sidik-merek-slogan {
+    color: var(--sisi-teks-redup);
+    font-size: 11.5px;
+    line-height: 1.35;
+    text-wrap: balance;
 }
 
 .sidik-lk {

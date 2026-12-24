@@ -83,6 +83,10 @@ import {
     WorkbookEditablePermission,
     WorksheetCopyPermission,
     WorksheetEditPermission,
+    WorksheetSetCellStylePermission,
+    WorksheetSetCellValuePermission,
+    WorksheetSetColumnStylePermission,
+    WorksheetSetRowStylePermission,
 } from '@univerjs/sheets';
 import {
     IClipboardInterfaceService,
@@ -98,6 +102,7 @@ import {
     SheetPermissionInterceptorClipboardController,
 } from '../../../controllers/permission/sheet-permission-interceptor-clipboard.controller';
 import enUS from '../../../locale/en-US';
+import { PasteBesidesBorderMenuItemFactory, PasteMenuItemFactory, PasteValueMenuItemFactory } from '../../../menu/menu';
 import { IMarkSelectionService, MarkSelectionService } from '../../mark-selection/mark-selection.service';
 import { SheetSkeletonManagerService } from '../../sheet-skeleton-manager.service';
 import {
@@ -1890,8 +1895,24 @@ describe('Multiline clipboard cells', () => {
         expect(workbook.getActiveSheet().getCellRaw(11, 0)).toBeFalsy();
     });
 
-    it('allows unrecognized floating-object paste hooks over read-only cells', async () => {
-        const registry = univer.__getInjector().get(IExclusiveRangeService);
+    it('keeps object paste available while blocking cell paste on read-only output until released', async () => {
+        const injector = univer.__getInjector();
+        const locale = injector.get(LocaleService);
+        locale.load({ [LocaleType.EN_US]: enUS });
+        locale.setLocale(LocaleType.EN_US);
+        locale.setDirection('ltr');
+        const permissions = injector.get(IPermissionService);
+        permissions.addPermissionPoint(new WorkbookEditablePermission('test'));
+        for (const Permission of [
+            WorksheetEditPermission,
+            WorksheetSetCellStylePermission,
+            WorksheetSetCellValuePermission,
+            WorksheetSetRowStylePermission,
+            WorksheetSetColumnStylePermission,
+        ]) {
+            permissions.addPermissionPoint(new Permission('test', 'sheet1'));
+        }
+        const registry = injector.get(IExclusiveRangeService);
         registry.addExclusiveRange('test', 'sheet1', 'third-party', [{
             groupId: 'report',
             readOnly: true,
@@ -1908,9 +1929,22 @@ describe('Multiline clipboard cells', () => {
         });
         onTestFinished(() => hook.dispose());
         await select({ startRow: 11, endRow: 11, startColumn: 0, endColumn: 0 });
+        const disabled: boolean[] = [];
+        [PasteMenuItemFactory, PasteValueMenuItemFactory, PasteBesidesBorderMenuItemFactory].forEach((factory, index) => {
+            const subscription = factory(injector).disabled$!.subscribe((value) => {
+                disabled[index] = value;
+            });
+            onTestFinished(() => subscription.unsubscribe());
+        });
+        expect(disabled).toEqual([false, true, true]);
         expect(await clipboard.legacyPaste()).toBe(true);
         expect(workbook.getActiveSheet().getName()).toBe('Object pasted');
         expect(workbook.getActiveSheet().getConfig().cellData).toEqual(beforeCells);
+
+        registry.clearExclusiveRanges('test', 'sheet1', 'third-party');
+        expect(disabled).toEqual([false, false, false]);
+        expect(await clipboard.legacyPaste(undefined, 'editable')).toBe(true);
+        expect(workbook.getActiveSheet().getCellRaw(11, 0)?.v).toBe('editable');
     });
 
     it('exports multiline cells as Excel-compatible HTML and quoted TSV', async () => {

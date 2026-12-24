@@ -15,7 +15,13 @@
  */
 
 import type { IAccessor, ICommand, IRange } from '@univerjs/core';
-import { CommandType, ICommandService, IUndoRedoService, IUniverInstanceService, sequenceExecute } from '@univerjs/core';
+import {
+    CommandType,
+    ICommandService,
+    IUndoRedoService,
+    IUniverInstanceService,
+    sequenceExecute,
+} from '@univerjs/core';
 import type { IReorderRangeMutationParams } from '../mutations/reorder-range.mutation';
 import type { ISheetCommandSharedParams } from '../utils/interface';
 import { SheetInterceptorService } from '../../services/sheet-interceptor/sheet-interceptor.service';

@@ -14,7 +14,13 @@
  * limitations under the License.
  */
 
-import { CustomCommandExecutionError, ICommandService, IUndoRedoService, RedoCommand, UndoCommand } from '@univerjs/core';
+import {
+    CustomCommandExecutionError,
+    ICommandService,
+    IUndoRedoService,
+    RedoCommand,
+    UndoCommand,
+} from '@univerjs/core';
 import { describe, expect, it } from 'vitest';
 import { RuntimeSpanService } from '../../../services/runtime-span/runtime-span.service';
 import { ReorderRangeMutation } from '../../mutations/reorder-range.mutation';

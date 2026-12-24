@@ -76,6 +76,7 @@ const UI_CHROME_LABELS = {
 
 interface IWorkbenchSettingsControlProps {
     settings: IWorkbenchSettings;
+    design: boolean;
     onDeviceChange: (device: WorkbenchDevice) => Promise<void>;
     onLocaleChange: (locale: WorkbenchLocale) => Promise<void>;
     onRegionChange: (region: WorkbenchRegion) => Promise<void>;
@@ -112,7 +113,7 @@ function WorkbenchSettingsControl(props: IWorkbenchSettingsControlProps) {
         );
     }
 
-    const items: IDropdownMenuProps['items'] = [
+    const deviceItems: IDropdownMenuProps['items'] = [
         {
             type: 'item',
             children: renderSettingLabel('Device', 'Restarts example'),
@@ -128,6 +129,8 @@ function WorkbenchSettingsControl(props: IWorkbenchSettingsControlProps) {
             onSelect: (value) => onDeviceChange(value as WorkbenchDevice),
         },
         { type: 'separator' },
+    ];
+    const languageItems: IDropdownMenuProps['items'] = [
         {
             type: 'subItem',
             children: renderSettingLabel('Language', LOCALE_META[settings.locale].name),
@@ -148,6 +151,8 @@ function WorkbenchSettingsControl(props: IWorkbenchSettingsControlProps) {
                 onSelect: (value) => onLocaleChange(value as WorkbenchLocale),
             }],
         },
+    ];
+    const regionItems: IDropdownMenuProps['items'] = [
         {
             type: 'subItem',
             children: renderSettingLabel('Region', REGION_LABELS[settings.region]),
@@ -161,6 +166,8 @@ function WorkbenchSettingsControl(props: IWorkbenchSettingsControlProps) {
                 onSelect: (value) => onRegionChange(value as WorkbenchRegion),
             }],
         },
+    ];
+    const appearanceItems: IDropdownMenuProps['items'] = [
         {
             type: 'subItem',
             children: renderSettingLabel('Direction', settings.direction.toUpperCase()),
@@ -194,6 +201,8 @@ function WorkbenchSettingsControl(props: IWorkbenchSettingsControlProps) {
                 onSelect: (value) => onDarkModeChange(value === 'dark'),
             }],
         },
+    ];
+    const editorItems: IDropdownMenuProps['items'] = [
         {
             type: 'subItem',
             children: renderSettingLabel('Ribbon', RIBBON_TYPE_LABELS[settings.ribbonType]),
@@ -233,6 +242,13 @@ function WorkbenchSettingsControl(props: IWorkbenchSettingsControlProps) {
                 },
             }],
         },
+    ];
+    const items: IDropdownMenuProps['items'] = [
+        ...(!props.design ? deviceItems : []),
+        ...languageItems,
+        ...(!props.design ? regionItems : []),
+        ...appearanceItems,
+        ...(!props.design ? editorItems : []),
         { type: 'separator' },
         {
             type: 'item',

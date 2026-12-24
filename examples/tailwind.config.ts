@@ -5,6 +5,7 @@ import { fileURLToPath } from 'node:url';
 import animate from 'tailwindcss-animate';
 
 const configs = {
+    design: ['../packages/design/tailwind.config.ts'],
     docs: [
         '../presets/packages/preset-docs-core/tailwind.config.ts',
         '../presets/packages/preset-docs-drawing/tailwind.config.ts',

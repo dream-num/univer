@@ -39,8 +39,6 @@
         "build:plugins": "turbo build --filter '!./common/*' --filter '!./presets/**'",
         "build:presets": "turbo build --filter './presets/**...' --filter '!./presets/**' && turbo build --filter './presets/**'",
         "lint": "eslint .",
-        "storybook:dev": "pnpm --filter @univerjs/storybook dev:storybook",
-        "storybook:build": "pnpm --filter @univerjs/storybook build:storybook",
         "release": "verso"
     },
     "devDependencies": {

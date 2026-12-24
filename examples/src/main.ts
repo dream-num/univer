@@ -22,6 +22,7 @@ import { renderWorkbenchSettingsControl, unmountWorkbenchSettingsControl } from 
 import './global.css';
 
 const loaders = {
+    design: () => import('./design/mount'),
     docs: () => import('./docs/mount'),
     sheets: () => import('./sheets/mount'),
 } satisfies Record<string, ExampleLoader>;
@@ -43,6 +44,7 @@ const links = [...document.querySelectorAll<HTMLAnchorElement>('[data-example]')
 const settingsContainer = getRequiredElement<HTMLElement>('#workbench-settings');
 const switcher = createExampleSwitcher(host, loaders);
 let navigation = 0;
+let activeExample: ExampleName | undefined;
 let settings = readWorkbenchSettings(localStorage);
 let appliedSettings = settings;
 let settingsUpdate = 0;
@@ -56,6 +58,7 @@ if (location.search) {
 }
 
 function getExampleName(): ExampleName {
+    if (location.hash.startsWith('#design/')) return 'design';
     const name = location.hash.slice(1);
     if (Object.prototype.hasOwnProperty.call(loaders, name)) {
         return name as ExampleName;
@@ -88,6 +91,7 @@ function renderWorkbenchSettings(currentSettings = settings) {
     document.documentElement.style.setProperty('--workbench-accent', theme.primary[600]);
     renderWorkbenchSettingsControl(settingsContainer, {
         settings: currentSettings,
+        design: activeExample === 'design',
         onDeviceChange,
         onLocaleChange,
         onRegionChange,
@@ -102,8 +106,12 @@ function renderWorkbenchSettings(currentSettings = settings) {
 }
 
 async function openCurrentExample() {
-    const request = ++navigation;
     const name = getExampleName();
+    // A design link can change the sample without tearing down its browser or theme.
+    if (name === 'design' && activeExample === name) return;
+
+    activeExample = name;
+    const request = ++navigation;
     renderWorkbenchSettings();
 
     for (const link of links) {
@@ -124,6 +132,7 @@ async function openCurrentExample() {
         await switcher.open(name, getMountOptions());
     } catch (error) {
         if (request === navigation) {
+            activeExample = undefined;
             host.removeAttribute('aria-busy');
             showError(error);
         }

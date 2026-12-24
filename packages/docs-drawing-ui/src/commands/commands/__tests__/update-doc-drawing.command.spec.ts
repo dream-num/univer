@@ -42,6 +42,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { IMoveInlineDrawingParams, ITransformNonInlineDrawingParams } from '../update-doc-drawing.command';
 import { createDocDrawing, createDocDrawingTestBed } from '../../../__tests__/create-doc-drawing-test-bed';
 import { DocRefreshDrawingsService } from '../../../services/doc-refresh-drawings.service';
+import { FLOATING_DRAWING_SELECTION_STYLE } from '../../../utils/drawing-text-anchor';
 import { IMoveInlineDrawingCommand, ITransformNonInlineDrawingCommand } from '../update-doc-drawing.command';
 
 function makeBody(dataStream: string, prefix: string, extra?: Partial<IDocumentBody>): IDocumentBody {
@@ -383,11 +384,31 @@ describe('inline drawing selection', () => {
         expect(unlocked.bed.model.getSelfOrHeaderFooterModel('header')?.getBody()?.customBlocks).toEqual([{ startIndex: 1, blockId: 'a' }]);
         expect(unlocked.bed.model.getSnapshot().drawings?.a.docTransform.positionH.posOffset).toBe(20);
 
-        // 3. Unlocked cross-segment move returns true, switches segment, and preserves transformer handles.
+        // 3. Unlocked cross-segment move returns true and publishes target floating selection with clearTransformer: false
+        // instead of mutating render segment prematurely before layout refresh.
+        const published: Array<{ docRanges: ISuccinctDocRangeParam[]; options?: Record<string, boolean> }> = [];
+        const refreshSub = unlocked.bed.selections.refreshSelection$.subscribe((event) => {
+            if (event?.unitId === unlocked.bed.unitId) {
+                published.push({ docRanges: event.docRanges, options: event.options });
+            }
+        });
+        onTestFinished(() => refreshSub.unsubscribe());
         const clearSpy = vi.spyOn(unlocked.bed.render.scene.getTransformerByCreate(), 'clearSelectedObjects');
         expect(await runTransform(unlocked.bed, unlocked.floating, 1, 140, '')).toBe(true);
-        expect(unlocked.bed.selectionRender.currentSegment.isBody).toBe(true);
+        await Promise.resolve();
+        expect(unlocked.bed.selectionRender.currentSegment.id).toBe('header');
         expect(clearSpy).not.toHaveBeenCalled();
+        expect(published[published.length - 1]).toMatchObject({
+            docRanges: [{
+                startOffset: 1,
+                endOffset: 2,
+                collapsed: false,
+                segmentId: '',
+                segmentPage: 0,
+                style: FLOATING_DRAWING_SELECTION_STYLE,
+            }],
+            options: { clearTransformer: false, preserveInputStyle: false },
+        });
     });
 
     it('enforces content-locked SDTs in the header segment and snaps drawings back on refusal', async ({ onTestFinished }) => {
@@ -617,6 +638,134 @@ describe('inline drawing selection', () => {
         expect(await commands.executeCommand(RedoCommand.id)).toBe(true);
         await Promise.resolve();
         expectArea(DocumentEditArea.HEADER, 'header', 1);
+        expect(clearSelectedObjects).toHaveBeenCalledTimes(1);
+        expect(transformer.getSelectedObjectMap().size).toBe(0);
+    });
+
+    it('keeps floating drawing selection, editArea, and transformer handles stable across cross-segment drag, delayed refreshSelection, and undo/redo', async ({ onTestFinished }) => {
+        const floating = { ...createDocDrawing('inline-selection', 'a'), layoutType: PositionedObjectLayoutType.WRAP_SQUARE };
+        const { unitId, univer, model, render, commands, selections, selectionRender } = setupInlineDrawing({
+            body: makeBody('0123456789\bAB\r\n', 'body'),
+            documentStyle: {
+                documentFlavor: DocumentFlavor.TRADITIONAL,
+                autoHyphenation: BooleanNumber.FALSE,
+                pageSize: { width: 300, height: 400 },
+                marginTop: 40,
+                marginBottom: 40,
+                marginLeft: 20,
+                marginRight: 20,
+                defaultHeaderId: 'header',
+            },
+            drawings: { a: floating },
+            drawingsOrder: ['a'],
+        });
+        onTestFinished(() => univer.dispose());
+
+        const skeletonManager = render.with(DocSkeletonManagerService);
+        const viewModel = skeletonManager.getViewModel();
+        viewModel.reset(model);
+        const documents = new Documents('doc-main', skeletonManager.getSkeleton(), { pageMarginTop: 20, pageMarginLeft: 0 });
+        documents.resize(300, 400);
+        render.mainComponent = documents;
+        render.scene.addObject(documents);
+        new Viewport('viewMain', render.scene, { left: 0, top: 0, width: 300, height: 400, active: true }).resetCanvasSizeAndUpdateScroll();
+        skeletonManager.recalculate();
+
+        const recalcSub = commands.onCommandExecuted((cmd) => {
+            if (cmd.id === RichTextEditingMutation.id) skeletonManager.recalculate();
+        });
+        const refreshSub = selections.refreshSelection$.subscribe((e) => {
+            if (e?.unitId === unitId) selectionRender.replaceDocRanges(e.docRanges, e.isEditing, e.options);
+        });
+        const innerSub = selectionRender.textSelectionInner$.subscribe((e) => {
+            if (e != null) selections.__replaceTextRangesWithNoRefresh(e, { unitId, subUnitId: unitId });
+        });
+        onTestFinished(() => {
+            recalcSub.dispose();
+            refreshSub.unsubscribe();
+            innerSub.unsubscribe();
+        });
+
+        const transformer = render.scene.getTransformerByCreate();
+        const floatingShape = new Rect('floating-drawing-shape', { left: 10, top: 10, width: 20, height: 20 });
+        render.scene.addObject(floatingShape);
+        const clearSelectedObjects = vi.spyOn(transformer, 'clearSelectedObjects');
+        const target = { unitId, subUnitId: unitId };
+        const transformFloating = (offset: number, segmentId: string, posOffsetH: number) =>
+            commands.executeCommand<ITransformNonInlineDrawingParams>(ITransformNonInlineDrawingCommand.id, {
+                unitId,
+                subUnitId: unitId,
+                drawing: floating,
+                offset,
+                segmentId,
+                segmentPage: 0,
+                docTransform: {
+                    ...floating.docTransform,
+                    positionH: { ...floating.docTransform.positionH, posOffset: posOffsetH },
+                },
+            });
+        const expectFloatingArea = (editArea: DocumentEditArea, segmentId: string, startOffset: number) => {
+            expect(viewModel.getEditArea()).toBe(editArea);
+            expect(selectionRender.currentSegment.id).toBe(segmentId);
+            expect(selections.getActiveTextRange()).toMatchObject({
+                segmentId,
+                startOffset,
+                endOffset: startOffset + 1,
+                style: FLOATING_DRAWING_SELECTION_STYLE,
+            });
+        };
+
+        // Focus floating drawing in body with transparent anchor range and active transformer control.
+        selections.replaceDocRanges([{
+            startOffset: 10,
+            endOffset: 11,
+            segmentId: '',
+            style: FLOATING_DRAWING_SELECTION_STYLE,
+        }], target, true, { clearTransformer: false });
+        transformer.setSelectedControl(floatingShape);
+        clearSelectedObjects.mockClear();
+
+        // 1. Body -> Header cross-segment drag must not jump back to body when delayed refreshSelection() fires.
+        expect(await transformFloating(2, 'header', 80)).toBe(true);
+        await Promise.resolve();
+        selections.refreshSelection(target);
+        expectFloatingArea(DocumentEditArea.HEADER, 'header', 2);
+        expect(clearSelectedObjects).not.toHaveBeenCalled();
+        expect(transformer.getSelectedObjectMap().has(floatingShape.oKey)).toBe(true);
+        expect(selections.getSelectionInfo(target)?.options?.clearTransformer).toBeUndefined();
+
+        // 2. Header -> Body cross-segment drag stays in body after delayed refreshSelection() and preserves handles.
+        expect(await transformFloating(3, '', 120)).toBe(true);
+        await Promise.resolve();
+        selections.refreshSelection(target);
+        expectFloatingArea(DocumentEditArea.BODY, '', 3);
+        expect(clearSelectedObjects).not.toHaveBeenCalled();
+        expect(transformer.getSelectedObjectMap().has(floatingShape.oKey)).toBe(true);
+
+        // 3. Same-segment anchor move updates logical offset (adjusted for forward move) while keeping transparent style.
+        expect(await transformFloating(8, '', 160)).toBe(true);
+        await Promise.resolve();
+        selections.refreshSelection(target);
+        expectFloatingArea(DocumentEditArea.BODY, '', 7);
+        expect(clearSelectedObjects).not.toHaveBeenCalled();
+
+        // 4. Undo back to body offset 3, then Undo across segments back to header offset 2 (clears unrelated handles).
+        expect(await commands.executeCommand(UndoCommand.id)).toBe(true);
+        await Promise.resolve();
+        expectFloatingArea(DocumentEditArea.BODY, '', 3);
+
+        expect(await commands.executeCommand(UndoCommand.id)).toBe(true);
+        await Promise.resolve();
+        expectFloatingArea(DocumentEditArea.HEADER, 'header', 2);
+        expect(clearSelectedObjects).toHaveBeenCalledTimes(1);
+        expect(transformer.getSelectedObjectMap().size).toBe(0);
+
+        // 5. Redo across segments back to body offset 3 also clears unrelated handles (no clearTransformer leak).
+        transformer.setSelectedControl(floatingShape);
+        clearSelectedObjects.mockClear();
+        expect(await commands.executeCommand(RedoCommand.id)).toBe(true);
+        await Promise.resolve();
+        expectFloatingArea(DocumentEditArea.BODY, '', 3);
         expect(clearSelectedObjects).toHaveBeenCalledTimes(1);
         expect(transformer.getSelectedObjectMap().size).toBe(0);
     });

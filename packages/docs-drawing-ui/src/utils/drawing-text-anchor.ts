@@ -15,9 +15,16 @@
  */
 
 import type { IDocumentData } from '@univerjs/core';
-import type { ISuccinctDocRangeParam } from '@univerjs/engine-render';
+import type { ISuccinctDocRangeParam, ITextSelectionStyle } from '@univerjs/engine-render';
 import { PositionedObjectLayoutType } from '@univerjs/core';
 import { findDocDrawing } from '@univerjs/docs-drawing';
+
+export const FLOATING_DRAWING_SELECTION_STYLE: ITextSelectionStyle = {
+    fill: 'transparent',
+    stroke: 'transparent',
+    strokeActive: 'transparent',
+    strokeWidth: 1,
+};
 
 /** Locate the persisted object character without consulting the active text selection. */
 export function findDrawingTextAnchor(snapshot: IDocumentData, drawingId: string): { offset: number; segmentId: string } | null {
@@ -49,7 +56,7 @@ export function getDrawingTextRanges(snapshot: IDocumentData, drawingIds: string
             startOffset: anchor.offset,
             endOffset: anchor.offset + 1,
             segmentId: anchor.segmentId,
-            ...(floating ? { style: { fill: 'transparent', stroke: 'transparent', strokeActive: 'transparent', strokeWidth: 1 } } : {}),
+            ...(floating ? { style: FLOATING_DRAWING_SELECTION_STYLE } : {}),
         }];
     });
 }

@@ -39,6 +39,7 @@ import {
     isDocDrawingWrapDistanceKey,
     isValidDocDrawingWrapTextType,
 } from '../../utils/doc-drawing-text-wrap';
+import { FLOATING_DRAWING_SELECTION_STYLE } from '../../utils/drawing-text-anchor';
 
 function didRichTextMutationApply(result: IRichTextEditingMutationParams | boolean | undefined): boolean {
     return Boolean(result && typeof result === 'object' && Array.isArray(result.actions) && result.actions.length > 0);
@@ -552,19 +553,21 @@ export const ITransformNonInlineDrawingCommand: ICommand = {
         const { drawingId } = drawing;
 
         const oldSegmentId = docSelectionRenderService.getSegment() ?? '';
+        const oldSegmentPage = docSelectionRenderService.getSegmentPage();
 
-        const actions = getDeleteAndInsertCustomBlockActions(
+        const move = getDeleteAndInsertCustomBlockActions(
             newSegmentId,
             oldSegmentId,
             offset,
             drawingId,
             documentDataModel
-        )?.actions;
+        );
 
-        if (actions == null) {
+        if (move == null) {
             return false;
         }
 
+        const { actions, insertedAt, oldOffset } = move;
         if (actions.length > 0) {
             rawActions.push(...actions);
         }
@@ -603,19 +606,39 @@ export const ITransformNonInlineDrawingCommand: ICommand = {
             rawActions.push(updateAction!);
         }
 
+        const anchorMoved = actions.length > 0;
         const doMutation: IMutationInfo<IRichTextEditingMutationParams> = {
             id: RichTextEditingMutation.id,
             params: {
                 unitId,
-                actions: [],
+                actions: rawActions.reduce((acc, cur) => JSONX.compose(acc, cur as JSONXActions), null as JSONXActions),
                 textRanges: null,
-                debounce: true,
+                debounce: !anchorMoved,
             },
         };
-
-        doMutation.params.actions = rawActions.reduce((acc, cur) => {
-            return JSONX.compose(acc, cur as JSONXActions);
-        }, null as JSONXActions);
+        if (anchorMoved) {
+            if (newSegmentId === oldSegmentId) {
+                doMutation.params.segmentId = newSegmentId;
+            } else {
+                doMutation.params.options = { clearTransformer: false };
+            }
+            doMutation.params.textRanges = [{
+                startOffset: insertedAt,
+                endOffset: insertedAt + 1,
+                collapsed: false,
+                segmentId: newSegmentId,
+                segmentPage,
+                style: FLOATING_DRAWING_SELECTION_STYLE,
+            }];
+            doMutation.params.prevTextRanges = [{
+                startOffset: oldOffset,
+                endOffset: oldOffset + 1,
+                collapsed: false,
+                segmentId: oldSegmentId,
+                segmentPage: oldSegmentPage,
+                style: FLOATING_DRAWING_SELECTION_STYLE,
+            }];
+        }
 
         const result = commandService.syncExecuteCommand<
             IRichTextEditingMutationParams,
@@ -623,11 +646,6 @@ export const ITransformNonInlineDrawingCommand: ICommand = {
         >(doMutation.id, doMutation.params);
 
         const updated = didRichTextMutationApply(result);
-        if (updated && newSegmentId !== oldSegmentId) {
-            docSelectionRenderService.currentSegment.switchToSegment(newSegmentId, segmentPage, {
-                clearTransformer: false,
-            });
-        }
 
         const skeleton = renderObject.with(DocSkeletonManagerService).getSkeleton();
         accessor.get(DocRefreshDrawingsService).refreshDrawings(skeleton);

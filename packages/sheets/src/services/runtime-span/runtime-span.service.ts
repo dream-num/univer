@@ -27,7 +27,15 @@ import {
     UniverInstanceType,
 } from '@univerjs/core';
 import { Subject } from 'rxjs';
-import type { IMoveRangeCommandParams } from '../../commands/commands/move-range.command';
+
+interface IRuntimeSpanMove {
+    fromUnitId: string;
+    fromSubUnitId: string;
+    fromRange: IRange;
+    toUnitId: string;
+    toSubUnitId: string;
+    toRange: IRange;
+}
 
 export interface IRuntimeSpanSourceKey {
     worksheet: Worksheet;
@@ -77,14 +85,14 @@ interface IPreparedSheet {
     changed: boolean;
 }
 
-type RuntimeSpanEditOwner = (worksheet: Worksheet, ranges: IRange[], move?: Required<IMoveRangeCommandParams>) => string[];
+type RuntimeSpanEditOwner = (worksheet: Worksheet, ranges: IRange[], move?: IRuntimeSpanMove) => string[];
 
 // Keep sheets without derived geometry independent of the optional owner registrations.
 export function canEditRuntimeSpans(
     accessor: IAccessor,
     worksheet: Worksheet,
     ranges: IRange[],
-    move?: Required<IMoveRangeCommandParams>
+    move?: IRuntimeSpanMove
 ): boolean {
     const source = worksheet.getSpanModel().getRuntimeSpanSource();
     if (!source?.hasRanges) return true;
@@ -128,7 +136,7 @@ export class RuntimeSpanService extends Disposable {
         return toDisposable(() => this._editOwners.delete(owner));
     }
 
-    canEditSources(worksheet: Worksheet, ids: Set<string>, ranges: IRange[], move?: Required<IMoveRangeCommandParams>): boolean {
+    canEditSources(worksheet: Worksheet, ids: Set<string>, ranges: IRange[], move?: IRuntimeSpanMove): boolean {
         if (this._disposed || this._updating || !this._editOwners.size || !this._isCurrent(worksheet)) return false;
         const sources = worksheet.getSpanModel().getRuntimeSpanSources();
         for (const id of ids) {

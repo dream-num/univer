@@ -18,7 +18,13 @@
 
 import type { IMutationInfo } from '@univerjs/core';
 import type { IRangeInheritanceContext } from '@univerjs/sheets';
-import { DataValidationStatus, DataValidationType, generateRandomId, IPermissionService, sequenceExecute } from '@univerjs/core';
+import {
+    DataValidationStatus,
+    DataValidationType,
+    generateRandomId,
+    IPermissionService,
+    sequenceExecute,
+} from '@univerjs/core';
 import {
     ClearSelectionAllCommand,
     INTERCEPTOR_POINT,

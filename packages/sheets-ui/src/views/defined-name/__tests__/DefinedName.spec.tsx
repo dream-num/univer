@@ -16,14 +16,28 @@
 
 import type { IWorkbookData, Workbook } from '@univerjs/core';
 import type { ReactNode } from 'react';
-import { ICommandService, IUniverInstanceService, LocaleType, SheetTypes, Univer, UniverInstanceType } from '@univerjs/core';
+import {
+    ICommandService,
+    IUniverInstanceService,
+    LocaleService,
+    LocaleType,
+    SheetTypes,
+    Univer,
+    UniverInstanceType,
+} from '@univerjs/core';
 import { IDefinedNamesService, UniverFormulaEnginePlugin } from '@univerjs/engine-formula';
-import { SheetPermissionCheckController, SheetsSelectionsService } from '@univerjs/sheets';
+import {
+    SCOPE_WORKBOOK_VALUE_DEFINED_NAME,
+    SheetPermissionCheckController,
+    SheetsSelectionsService,
+} from '@univerjs/sheets';
 import { ILayoutService, RediContext } from '@univerjs/ui';
 import { act, useLayoutEffect } from 'react';
 import { createRoot } from 'react-dom/client';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import sheetsUiEnUS from '../../../locale/en-US';
 import { DefinedName } from '../DefinedName';
+import { DefinedNameContainer } from '../DefinedNameContainer';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -97,7 +111,7 @@ function createTestBed(withWorkbook = true) {
         univer.dispose();
     });
 
-    return { univer, injector, workbook, createWorkbook, instanceService, definedNames, setRange, render, input, unmount, executeCommand, syncExecuteCommand };
+    return { univer, injector, workbook, createWorkbook, instanceService, definedNames, setRange, render, input, container, unmount, executeCommand, syncExecuteCommand };
 }
 
 function MountBoundary({ onMounted, children }: { onMounted: () => void; children: ReactNode }) {
@@ -140,6 +154,119 @@ describe('DefinedName initial UI state', () => {
         bed.setRange();
         bed.render();
         expect(bed.input().value).toBe('Sales');
+    });
+
+    it('only displays visible names for a selection and refreshes when visibility changes', () => {
+        const bed = createTestBed();
+        const sales = { id: 'sales', name: 'Sales', formulaOrRefString: 'Sheet1!$C$12' };
+        bed.definedNames.registerDefinedName(UNIT_ID, { ...sales, id: 'internal', name: 'Internal', hidden: true });
+        bed.setRange();
+        bed.render();
+        expect(bed.input().value).toBe('C12');
+
+        act(() => bed.definedNames.registerDefinedName(UNIT_ID, { ...sales, hidden: false }));
+        expect(bed.input().value).toBe('Sales');
+        act(() => bed.definedNames.registerDefinedName(UNIT_ID, { ...sales, hidden: true }));
+        expect(bed.input().value).toBe('C12');
+
+        const focus = vi.spyOn(bed.definedNames, 'focusRange');
+        typeValue(bed.input(), 'Sales');
+        act(() => bed.input().dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })));
+        expect(bed.input().value).toBe('C12');
+        expect(focus).not.toHaveBeenCalled();
+        expect(bed.syncExecuteCommand).not.toHaveBeenCalled();
+    });
+
+    describe('entering an unqualified name on Sheet2', () => {
+        const other = { id: 'other', name: 'Total', localSheetId: SHEET_ID, formulaOrRefString: 'Sheet1!$A$1' };
+        const local = { id: 'local', name: 'TOTAL', localSheetId: 'sheet2', formulaOrRefString: 'Sheet2!$B$2' };
+        const workbookName = {
+            id: 'global',
+            name: 'Total',
+            localSheetId: SCOPE_WORKBOOK_VALUE_DEFINED_NAME,
+            formulaOrRefString: 'Sheet1!$C$3',
+        };
+
+        it.each(['Total', 'total', 'TOTAL'])('resolves a retyped %s to the local name but leaves an untouched selection alone', (input) => {
+            const bed = createTestBed();
+            bed.workbook!.setActiveSheet(bed.workbook!.getSheetBySheetId(local.localSheetId)!);
+            bed.definedNames.registerDefinedName(UNIT_ID, { ...workbookName, formulaOrRefString: 'Sheet2!$C$3' });
+            bed.definedNames.registerDefinedName(UNIT_ID, local);
+            bed.setRange(2, 2, UNIT_ID, local.localSheetId);
+            bed.render();
+            const focus = vi.fn();
+            const subscription = bed.definedNames.focusRange$.subscribe(focus);
+            const enter = () => act(() => bed.input().dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })));
+
+            expect(bed.input().value).toBe(workbookName.name);
+            enter();
+            expect(focus).not.toHaveBeenCalled();
+
+            typeValue(bed.input(), '');
+            typeValue(bed.input(), input);
+            enter();
+            subscription.unsubscribe();
+            expect(focus).toHaveBeenCalledWith(expect.objectContaining(local));
+        });
+
+        it.each([
+            { scenario: 'another sheet registered first', entries: [other, local], expected: local },
+            { scenario: 'current sheet registered first', entries: [local, other], expected: local },
+            { scenario: 'visible workbook name', entries: [workbookName, local], expected: local },
+            { scenario: 'hidden workbook name', entries: [{ ...workbookName, hidden: true }, other, local], expected: local },
+            { scenario: 'hidden local name', entries: [other, { ...local, hidden: true }, workbookName], expected: workbookName },
+            { scenario: 'only another sheet matches', entries: [other], expected: null },
+            { scenario: 'only another sheet is visible', entries: [{ ...local, hidden: true }, other], expected: null },
+        ])('$scenario', ({ entries, expected }) => {
+            const bed = createTestBed();
+            bed.workbook!.setActiveSheet(bed.workbook!.getSheetBySheetId(local.localSheetId)!);
+            for (const item of entries) {
+                bed.definedNames.registerDefinedName(UNIT_ID, item);
+            }
+            bed.setRange(11, 2, UNIT_ID, local.localSheetId);
+            bed.render();
+            const focus = vi.fn();
+            const subscription = bed.definedNames.focusRange$.subscribe(focus);
+            typeValue(bed.input(), 'total');
+            act(() => bed.input().dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })));
+            subscription.unsubscribe();
+
+            if (expected) {
+                expect(focus).toHaveBeenCalledWith(expect.objectContaining(expected));
+            } else {
+                expect(focus).not.toHaveBeenCalled();
+                expect(bed.input().value).toBe('C12');
+                expect(bed.syncExecuteCommand).not.toHaveBeenCalled();
+            }
+        });
+    });
+
+    it('keeps the name box and manager in sync when a name becomes visible', () => {
+        const bed = createTestBed();
+        const locale = bed.injector.get(LocaleService);
+        locale.load({ [LocaleType.EN_US]: sheetsUiEnUS });
+        locale.setLocale(LocaleType.EN_US);
+        locale.setDirection('ltr');
+        const internal = { id: 'internal', name: 'Internal', formulaOrRefString: 'Sheet1!$C$12' };
+        bed.definedNames.registerDefinedName(UNIT_ID, { ...internal, hidden: true });
+        bed.definedNames.registerDefinedName(UNIT_ID, { id: 'sales', name: 'Sales', formulaOrRefString: 'Sheet1!$D$13' });
+        // Give the virtualized manager a viewport in jsdom.
+        vi.spyOn(Element.prototype, 'clientHeight', 'get').mockReturnValue(180);
+        vi.spyOn(Element.prototype, 'clientWidth', 'get').mockReturnValue(300);
+        bed.setRange();
+        bed.render(
+            <>
+                <DefinedName disable={false} />
+                <DefinedNameContainer />
+            </>
+        );
+        const list = bed.container.querySelector('[data-u-comp="defined-name-container"]')!;
+        expect(bed.input().value).toBe('C12');
+        expect(list.textContent).toContain('Sales');
+        expect(list.textContent).not.toContain('Internal');
+        act(() => bed.definedNames.registerDefinedName(UNIT_ID, { ...internal, hidden: false }));
+        expect(bed.input().value).toBe('Internal');
+        expect(list.textContent).toContain('Internal');
     });
 
     it('initializes a disabled name box without enabling editing', () => {
@@ -262,6 +389,7 @@ describe('DefinedName initial UI state', () => {
         act(() => bed.setRange());
         typeValue(bed.input(), 'Draft');
         expect(bed.input().value).toBe('Draft');
+        act(() => bed.definedNames.registerDefinedName(UNIT_ID, { id: 'costs', name: 'Costs', formulaOrRefString: 'Sheet1!$D$13' }));
         bed.render();
         expect(bed.input().value).toBe('Draft');
         act(() => bed.input().dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })));

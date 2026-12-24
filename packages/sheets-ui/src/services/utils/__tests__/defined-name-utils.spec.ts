@@ -26,10 +26,11 @@ import type { ISelectionWithStyle } from '@univerjs/sheets';
 import { AbsoluteRefType } from '@univerjs/core';
 import { validateDefinedName } from '@univerjs/sheets';
 import { describe, expect, it, vi } from 'vitest';
-import { getAbsoluteRefStringFromSelection, resolveDefinedNameBoxAction } from '../defined-name-utils';
+import { DefinedNameBoxActionType, getAbsoluteRefStringFromSelection, resolveDefinedNameBoxAction } from '../defined-name-utils';
 
 function createWorkbookMock(sheetNames = ['Sheet1']) {
     const sheets = new Map(sheetNames.map((name, index) => [`sheet-${index}`, {
+        getSheetId: () => `sheet-${index}`,
         getName: () => name,
         getRowCount: () => 1000,
         getColumnCount: () => 20,
@@ -129,6 +130,19 @@ describe('defined-name.utils', () => {
             type: 'focusDefinedName',
             definedName: existingDefinedName,
         });
+    });
+
+    it('keeps the selection when the displayed address is retyped', () => {
+        const deps = createValidationDeps();
+        const action = resolveDefinedNameBoxAction({
+            ...deps,
+            inputValue: 'A1',
+            rangeString: 'A1',
+            formulaOrRefString: 'Sheet1!$A$1',
+            worksheet: deps.workbook.getActiveSheet(),
+        });
+
+        expect(action.type).toBe(DefinedNameBoxActionType.Noop);
     });
 
     it('should resolve Enter on a typed reference to focus the selection', () => {

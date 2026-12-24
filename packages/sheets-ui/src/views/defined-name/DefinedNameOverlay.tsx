@@ -14,17 +14,16 @@
  * limitations under the License.
  */
 
-import type { Workbook } from '@univerjs/core';
 import type { IDefinedNamesServiceParam } from '@univerjs/engine-formula';
-import { ICommandService, IUniverInstanceService, LocaleService, UniverInstanceType } from '@univerjs/core';
+import { ICommandService, LocaleService } from '@univerjs/core';
 import { borderBottomClassName, clsx, scrollbarClassName } from '@univerjs/design';
 import { IDefinedNamesService } from '@univerjs/engine-formula';
 import { SetWorksheetShowCommand } from '@univerjs/sheets';
-import { useDependency, useObservable, useVirtualList } from '@univerjs/ui';
+import { useDependency, useVirtualList } from '@univerjs/ui';
 import { useMemo, useRef } from 'react';
-import { map, startWith } from 'rxjs';
 import type { LocaleKey } from '../../locale/types';
 import { SidebarDefinedNameOperation } from '../../commands/operations/sidebar-defined-name.operation';
+import { useActiveWorkbook, useVisibleDefinedNames } from '../hook';
 
 interface IDefinedNameOverlayProps {
     search: string;
@@ -36,26 +35,10 @@ export function DefinedNameOverlay({ search, isInputEvent, onClose }: IDefinedNa
     const commandService = useDependency(ICommandService);
     const localeService = useDependency(LocaleService);
     const definedNamesService = useDependency(IDefinedNamesService);
-    const univerInstanceService = useDependency(IUniverInstanceService);
     const direction = localeService.getDirection();
 
-    const workbook = univerInstanceService.getCurrentUnitOfType<Workbook>(UniverInstanceType.UNIVER_SHEET)!;
-    const unitId = workbook.getUnitId();
-
-    const getDefinedNameMap = () => {
-        const definedNameMap = definedNamesService.getDefinedNameMap(unitId);
-        if (definedNameMap) {
-            return Object.values(definedNameMap);
-        }
-        return [];
-    };
-
-    const definedNames = useObservable(
-        () => definedNamesService.update$.pipe(map(getDefinedNameMap), startWith(getDefinedNameMap())),
-        getDefinedNameMap(),
-        false,
-        [definedNamesService, unitId]
-    );
+    const unitId = useActiveWorkbook()?.getUnitId();
+    const definedNames = useVisibleDefinedNames(unitId);
 
     const filteredDefinedNames = useMemo(() => {
         return search && isInputEvent
@@ -76,6 +59,7 @@ export function DefinedNameOverlay({ search, isInputEvent, onClose }: IDefinedNa
     };
 
     const focusDefinedName = async (definedName: IDefinedNamesServiceParam) => {
+        if (!unitId) return;
         // The worksheet may be hidden, so we need to show it first
         const { formulaOrRefString, id } = definedName;
         const worksheet = definedNamesService.getWorksheetByRef(unitId, formulaOrRefString);

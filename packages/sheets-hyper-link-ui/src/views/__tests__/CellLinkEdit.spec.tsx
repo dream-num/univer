@@ -16,6 +16,7 @@
 
 import type { Root } from 'react-dom/client';
 import { CustomRangeType, LocaleService, LocaleType } from '@univerjs/core';
+import { IDefinedNamesService } from '@univerjs/engine-formula';
 import { IRenderManagerService } from '@univerjs/engine-render';
 import { SetSelectionsOperation, SheetsSelectionsService } from '@univerjs/sheets';
 import { SheetHyperLinkType } from '@univerjs/sheets-hyper-link';
@@ -202,6 +203,105 @@ describe('CellLinkEdit', () => {
         expect(linkRange?.properties?.url).toBe('http://docs.univer.ai');
         expect(linkRange?.properties?.tooltip).toBe('Documentation tip');
         expect(popupService.currentEditing).toBeNull();
+    });
+
+    describe.each([
+        { ui: 'desktop', LinkEdit: CellLinkEdit },
+        { ui: 'mobile', LinkEdit: MobileCellLinkEdit },
+    ])('$ui defined name links', ({ LinkEdit }) => {
+        const hidden = { id: 'private-id', name: 'PrivateRange', formulaOrRefString: 'A1', hidden: true };
+        const visible = { id: 'public-id', name: 'PublicRange', formulaOrRefString: 'A2' };
+        const url = `#${SheetHyperLinkType.DEFINE_NAME}=${hidden.id}&unitid=${UNIT_ID}`;
+        const selects = () => container!.querySelectorAll('[data-u-comp="select"], [data-u-comp="mobile-select"]');
+
+        function renderEditor(linkUrl?: string) {
+            currentTestBed = createPopupTestBed(linkUrl);
+            const { injector, workbook } = currentTestBed;
+            const names = injector.get(IDefinedNamesService);
+            const popup = injector.get(ISheetsHyperLinkPopupService);
+            const renderManager = injector.get(IRenderManagerService) as unknown as TestRenderManagerService;
+            renderManager.enableScrollRender = true;
+            names.registerDefinedName(UNIT_ID, hidden);
+            names.registerDefinedName(UNIT_ID, visible);
+            container = document.createElement('div');
+            document.body.appendChild(container);
+            root = createRoot(container);
+            act(() => {
+                popup.startAddEditing({ unitId: UNIT_ID, subUnitId: SUB_UNIT_ID, row: 0, col: 0, type: HyperLinkEditSourceType.VIEWING });
+                root!.render(
+                    <RediContext.Provider value={{ injector }}>
+                        <LinkEdit />
+                    </RediContext.Provider>
+                );
+            });
+
+            const getLink = () => workbook.getActiveSheet().getCellRaw(0, 0)?.p?.body?.customRanges?.[0].properties;
+            return { names, popup, getLink };
+        }
+
+        async function submit() {
+            await act(async () => {
+                Array.from(container!.querySelectorAll('button')).find((button) => button.textContent === 'OK')!.click();
+            });
+        }
+
+        it.each([
+            { scenario: 'an existing hidden destination', linkUrl: url },
+            { scenario: 'a new destination', linkUrl: undefined },
+        ])('only offers visible names when editing $scenario', async ({ linkUrl }) => {
+            renderEditor(linkUrl);
+            if (!linkUrl) {
+                await act(async () => selectOption(selects()[0], 'Defined name'));
+            }
+            const destination = selects()[1];
+            expect(destination.textContent).toBe(linkUrl ? hidden.name : '');
+            await act(async () => {
+                destination.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, button: 0 }));
+                destination.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+            });
+            const options = Array.from(document.querySelectorAll('button, [data-slot="dropdown-menu-radio-item"]'))
+                .filter((item) => item !== destination)
+                .map((item) => item.textContent);
+            expect(options).toContain(visible.name);
+            expect(options).not.toContain(hidden.name);
+        });
+
+        it('keeps the original link when editing its tooltip, even after a hidden name is renamed', async () => {
+            const { names, getLink } = renderEditor(url);
+            act(() => names.registerDefinedName(UNIT_ID, { ...hidden, name: 'RenamedRange' }));
+            expect(selects()[1].textContent).toBe('RenamedRange');
+            act(() => inputText(container!.querySelector('input')!, 'New tip'));
+            await submit();
+            expect(getLink()).toMatchObject({ url, tooltip: 'New tip' });
+        });
+
+        it('can replace a hidden destination with a visible name', async () => {
+            const { getLink } = renderEditor(url);
+            await act(async () => selectOption(selects()[1], visible.name));
+            await submit();
+            expect(getLink()?.url).toBe(`#${SheetHyperLinkType.DEFINE_NAME}=${visible.id}`);
+        });
+
+        it('rejects a new selection that becomes hidden before submission', async () => {
+            const { names, popup } = renderEditor();
+            await act(async () => selectOption(selects()[0], 'Defined name'));
+            await act(async () => selectOption(selects()[1], visible.name));
+            act(() => names.registerDefinedName(UNIT_ID, { ...visible, hidden: true }));
+            expect(container!.textContent).not.toContain(visible.id);
+            expect(container!.textContent).not.toContain(visible.name);
+            await submit();
+            expect(popup.currentEditing).not.toBeNull();
+            expect(container!.textContent).toContain('Select a target');
+        });
+
+        it('does not display or save a deleted destination ID', async () => {
+            const { names, popup } = renderEditor(url);
+            act(() => names.removeDefinedName(UNIT_ID, hidden.id));
+            expect(selects()[1].textContent).not.toContain(hidden.id);
+            await submit();
+            expect(popup.currentEditing).not.toBeNull();
+            expect(container!.textContent).toContain('Select a target');
+        });
     });
 
     it('switches from URL to worksheet link and saves the selected sheet target', async () => {

@@ -34,7 +34,10 @@ import {
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type { ISetStyleCommandParams } from '../set-style.command';
 import { SheetsSelectionsService } from '../../../services/selections/selection.service';
-import { ConditionalFormattingInterceptorId, INTERCEPTOR_POINT } from '../../../services/sheet-interceptor/interceptor-const';
+import {
+    ConditionalFormattingInterceptorId,
+    INTERCEPTOR_POINT,
+} from '../../../services/sheet-interceptor/interceptor-const';
 import { SheetInterceptorService } from '../../../services/sheet-interceptor/sheet-interceptor.service';
 import { InsertSheetMutation } from '../../mutations/insert-sheet.mutation';
 import { SetRangeValuesMutation } from '../../mutations/set-range-values.mutation';

@@ -14,7 +14,13 @@
  * limitations under the License.
  */
 
-import type { ICellDataForSheetInterceptor, IObjectMatrixPrimitiveType, IWorkbookData, Workbook, Worksheet } from '@univerjs/core';
+import type {
+    ICellDataForSheetInterceptor,
+    IObjectMatrixPrimitiveType,
+    IWorkbookData,
+    Workbook,
+    Worksheet,
+} from '@univerjs/core';
 import { BooleanNumber, ObjectMatrix, Univer, UniverInstanceType } from '@univerjs/core';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Marker } from '../marker';

@@ -16,7 +16,14 @@
 
 import type { IRange, Workbook } from '@univerjs/core';
 import type { Observable } from 'rxjs';
-import { createIdentifier, Disposable, IUniverInstanceService, Optional, Rectangle, UniverInstanceType } from '@univerjs/core';
+import {
+    createIdentifier,
+    Disposable,
+    IUniverInstanceService,
+    Optional,
+    Rectangle,
+    UniverInstanceType,
+} from '@univerjs/core';
 import { Subject } from 'rxjs';
 import type { ISelectionWithStyle } from '../../basics/selection';
 

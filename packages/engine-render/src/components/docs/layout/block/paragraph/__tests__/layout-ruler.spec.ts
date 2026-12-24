@@ -7729,4 +7729,261 @@ describe('layout-ruler', () => {
             expandedBed.injector.dispose();
         }
     });
+
+    it('applies run text position ts.pos to inline pictures in traditional documents without clipping', () => {
+        const content = `${DataStreamTreeTokenType.CUSTOM_BLOCK}${DataStreamTreeTokenType.CUSTOM_BLOCK}`;
+        const bed = createParagraphLayoutTestBed(content, {
+            documentStyle: {
+                documentFlavor: DocumentFlavor.TRADITIONAL,
+                pageSize: { width: 600, height: 800 },
+                marginLeft: 0,
+                marginRight: 0,
+                marginTop: 0,
+                marginBottom: 0,
+            },
+            body: {
+                paragraphs: [{ startIndex: content.length, paragraphId: 'p0' }],
+                customBlocks: [
+                    { startIndex: 0, blockId: 'raised' },
+                    { startIndex: 1, blockId: 'tall' },
+                ],
+                textRuns: [
+                    { st: 0, ed: 1, ts: { fs: 11, pos: 44 } },
+                    { st: 1, ed: 2, ts: { fs: 11 } },
+                ],
+            },
+            drawings: {
+                raised: {
+                    drawingId: 'raised',
+                    layoutType: PositionedObjectLayoutType.INLINE,
+                    docTransform: {
+                        size: { width: 100, height: 78.75 },
+                        positionH: { relativeFrom: ObjectRelativeFromH.COLUMN, posOffset: 0 },
+                        positionV: { relativeFrom: ObjectRelativeFromV.PARAGRAPH, posOffset: 0 },
+                        angle: 0,
+                    },
+                },
+                tall: {
+                    drawingId: 'tall',
+                    layoutType: PositionedObjectLayoutType.INLINE,
+                    docTransform: {
+                        size: { width: 100, height: 142.56 },
+                        positionH: { relativeFrom: ObjectRelativeFromH.COLUMN, posOffset: 0 },
+                        positionV: { relativeFrom: ObjectRelativeFromV.PARAGRAPH, posOffset: 0 },
+                        angle: 0,
+                    },
+                },
+            },
+        });
+        const skeleton = bed.injector.get(DocumentSkeleton);
+        try {
+            skeleton.calculate();
+            const page = skeleton.getSkeletonData()!.pages[0];
+            const raised = page.skeDrawings.get('raised')!;
+            const tall = page.skeDrawings.get('tall')!;
+            // 44 pt = 58.6667 px raise reduces the 63.81 px top gap to 5.1433 px.
+            expect(raised.aTop - tall.aTop).toBeCloseTo(142.56 - (78.75 + 44 * 4 / 3), 2);
+            expect(raised.aTop).toBeGreaterThanOrEqual(0);
+            expect(tall.aTop).toBeGreaterThanOrEqual(0);
+        } finally {
+            bed.injector.dispose();
+        }
+    });
+
+    it('expands line ascent/descent for standalone raised and lowered inline pictures in traditional documents', () => {
+        for (const pos of [44, -15, 0]) {
+            const content = `${DataStreamTreeTokenType.CUSTOM_BLOCK}`;
+            const bed = createParagraphLayoutTestBed(content, {
+                documentStyle: {
+                    documentFlavor: DocumentFlavor.TRADITIONAL,
+                    pageSize: { width: 400, height: 800 },
+                    marginLeft: 0,
+                    marginRight: 0,
+                    marginTop: 0,
+                    marginBottom: 0,
+                },
+                body: {
+                    paragraphs: [{ startIndex: content.length, paragraphId: 'p0' }],
+                    customBlocks: [{ startIndex: 0, blockId: 'pic' }],
+                    textRuns: [{ st: 0, ed: 1, ts: { fs: 11, pos } }],
+                },
+                drawings: {
+                    pic: {
+                        drawingId: 'pic',
+                        layoutType: PositionedObjectLayoutType.INLINE,
+                        docTransform: {
+                            size: { width: 80, height: 60 },
+                            positionH: { relativeFrom: ObjectRelativeFromH.COLUMN, posOffset: 0 },
+                            positionV: { relativeFrom: ObjectRelativeFromV.PARAGRAPH, posOffset: 0 },
+                            angle: 0,
+                        },
+                    },
+                },
+            });
+            const skeleton = bed.injector.get(DocumentSkeleton);
+            try {
+                skeleton.calculate();
+                const page = skeleton.getSkeletonData()!.pages[0];
+                const line = page.sections[0].columns[0].lines[0];
+                const pic = page.skeDrawings.get('pic')!;
+                expect(pic.aTop).toBeGreaterThanOrEqual(-1e-6);
+                expect(pic.aTop + pic.height).toBeLessThanOrEqual(line.top + line.lineHeight + 0.01);
+            } finally {
+                bed.injector.dispose();
+            }
+        }
+    });
+
+    it('keeps inline pictures unshifted in modern documents even when renderConfig.applyTextPosition is enabled', () => {
+        const measureModernPicture = (pos: number) => {
+            const content = `${DataStreamTreeTokenType.CUSTOM_BLOCK}`;
+            const bed = createParagraphLayoutTestBed(content, {
+                documentStyle: {
+                    documentFlavor: DocumentFlavor.MODERN,
+                    pageSize: { width: 400, height: 800 },
+                    marginLeft: 0,
+                    marginRight: 0,
+                    marginTop: 0,
+                    marginBottom: 0,
+                    renderConfig: {
+                        applyTextPosition: BooleanNumber.TRUE,
+                    } as never,
+                },
+                body: {
+                    paragraphs: [{ startIndex: content.length, paragraphId: 'p0' }],
+                    customBlocks: [{ startIndex: 0, blockId: 'pic' }],
+                    textRuns: [{ st: 0, ed: 1, ts: { fs: 11, pos } }],
+                },
+                drawings: {
+                    pic: {
+                        drawingId: 'pic',
+                        layoutType: PositionedObjectLayoutType.INLINE,
+                        docTransform: {
+                            size: { width: 80, height: 60 },
+                            positionH: { relativeFrom: ObjectRelativeFromH.COLUMN, posOffset: 0 },
+                            positionV: { relativeFrom: ObjectRelativeFromV.PARAGRAPH, posOffset: 0 },
+                            angle: 0,
+                        },
+                    },
+                },
+            });
+            const skeleton = bed.injector.get(DocumentSkeleton);
+            try {
+                skeleton.calculate();
+                const page = skeleton.getSkeletonData()!.pages[0];
+                const line = page.sections[0].columns[0].lines[0];
+                const pic = page.skeDrawings.get('pic')!;
+                return { aTop: pic.aTop, lineHeight: line.lineHeight };
+            } finally {
+                bed.injector.dispose();
+            }
+        };
+
+        const baseline = measureModernPicture(0);
+        const raised = measureModernPicture(44);
+        expect(raised.aTop).toBeCloseTo(baseline.aTop, 4);
+        expect(raised.lineHeight).toBeCloseTo(baseline.lineHeight, 4);
+    });
+
+    it('strips normalized Symbol/Wingdings fonts on real DocumentSkeleton list glyphs while preserving unremapped symbol bullets', () => {
+        const p1 = 'First item';
+        const p2 = 'Second item';
+        const p3 = 'Third item';
+        const content = `${p1}\r${p2}\r${p3}`;
+        const p1End = p1.length;
+        const p2End = p1End + 1 + p2.length;
+        const p3End = content.length;
+        const bed = createParagraphLayoutTestBed(content, {
+            documentStyle: {
+                documentFlavor: DocumentFlavor.TRADITIONAL,
+                pageSize: { width: 400, height: 600 },
+                marginLeft: 20,
+                marginRight: 20,
+                marginTop: 20,
+                marginBottom: 20,
+            },
+            body: {
+                paragraphs: [
+                    {
+                        startIndex: p1End,
+                        paragraphId: 'p1',
+                        bullet: { listId: 'l-symbol', listType: 'list-symbol', nestingLevel: 0 },
+                    },
+                    {
+                        startIndex: p2End,
+                        paragraphId: 'p2',
+                        bullet: { listId: 'l-wingdings', listType: 'list-wingdings', nestingLevel: 0 },
+                    },
+                    {
+                        startIndex: p3End,
+                        paragraphId: 'p3',
+                        bullet: { listId: 'l-unremapped', listType: 'list-unremapped', nestingLevel: 0 },
+                    },
+                ],
+                textRuns: [
+                    { st: 0, ed: p1End + 1, ts: { ff: 'Calibri', fs: 11 } },
+                    { st: p1End + 1, ed: p2End + 1, ts: { fs: 11 } },
+                    { st: p2End + 1, ed: p3End + 1, ts: { ff: 'Calibri', fs: 11 } },
+                ],
+            },
+            lists: {
+                'list-symbol': {
+                    listType: 'list-symbol',
+                    nestingLevel: [{
+                        bulletAlignment: 0,
+                        glyphFormat: '%1',
+                        glyphSymbol: '\uF0B7',
+                        startNumber: 1,
+                        textStyle: { ff: 'Symbol', fs: 11 },
+                    }],
+                },
+                'list-wingdings': {
+                    listType: 'list-wingdings',
+                    nestingLevel: [{
+                        bulletAlignment: 0,
+                        glyphFormat: '%1',
+                        glyphSymbol: '\u00D8',
+                        startNumber: 1,
+                        textStyle: { ff: 'Wingdings', fs: 11 },
+                    }],
+                },
+                'list-unremapped': {
+                    listType: 'list-unremapped',
+                    nestingLevel: [{
+                        bulletAlignment: 0,
+                        glyphFormat: '%1',
+                        glyphSymbol: 'p',
+                        startNumber: 1,
+                        textStyle: { ff: 'Wingdings', fs: 11 },
+                    }],
+                },
+            },
+        });
+        const skeleton = bed.injector.get(DocumentSkeleton);
+        try {
+            skeleton.calculate();
+            const columnLines = skeleton.getSkeletonData()!.pages[0].sections[0].columns[0].lines;
+            const listGlyphs = columnLines
+                .flatMap((line) => line.divides.flatMap((divide) => divide.glyphGroup))
+                .filter((glyph) => glyph.glyphType === GlyphType.LIST);
+            expect(listGlyphs).toHaveLength(3);
+
+            expect(listGlyphs[0].content).toBe('\u2022');
+            expect(listGlyphs[0].ts?.ff).toBe('Symbol');
+            expect(listGlyphs[0].fontStyle?.fontFamily).toContain('Calibri');
+            expect(listGlyphs[0].fontStyle?.fontString.toLowerCase()).not.toContain('symbol');
+
+            expect(listGlyphs[1].content).toBe('\u27A2');
+            expect(listGlyphs[1].ts?.ff).toBe('Wingdings');
+            expect(listGlyphs[1].fontStyle?.fontFamily.toLowerCase()).not.toContain('wingdings');
+            expect(listGlyphs[1].fontStyle?.fontString.toLowerCase()).not.toContain('wingdings');
+
+            expect(listGlyphs[2].content).toBe('p');
+            expect(listGlyphs[2].ts?.ff).toBe('Wingdings');
+            expect(listGlyphs[2].fontStyle?.fontFamily).toContain('Wingdings');
+            expect(listGlyphs[2].fontStyle?.fontString).toContain('Wingdings');
+        } finally {
+            bed.injector.dispose();
+        }
+    });
 });

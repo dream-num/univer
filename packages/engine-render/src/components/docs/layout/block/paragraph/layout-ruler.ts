@@ -80,6 +80,7 @@ import {
     getGlyphGroupShrinkability,
     getGlyphGroupStretchability,
     getGlyphPairKerningAdjustment,
+    getInlineDrawingTextPositionOffsetPx,
     getTextHorizontalScale,
     preserveLineStartPunctuationSpace,
 } from '../../model/glyph';
@@ -4367,12 +4368,13 @@ export function updateInlineDrawingPosition(
                         }
                     }
                 }
+                const textPositionOffsetY = getInlineDrawingTextPositionOffsetPx(documentCompatibilityPolicy, glyph);
                 drawing.width = drawingWidth;
                 drawing.height = drawingHeight;
                 // Inline pictures sit on the text baseline, not below its descenders or leading.
-                drawing.aTop = baseline == null
+                drawing.aTop = (baseline == null
                     ? lineTop + lineHeight - 0.5 * glyphHeight - 0.5 * drawingHeight - marginBottom + effectOffsetY
-                    : baseline - glyph.bBox.ba + 0.5 * (glyphHeight - drawingHeight) + effectOffsetY;
+                    : baseline - glyph.bBox.ba + 0.5 * (glyphHeight - drawingHeight) + effectOffsetY) - textPositionOffsetY;
                 drawing.angle = angle;
                 drawing.customBlockRenderViewport = viewport
                     ? {

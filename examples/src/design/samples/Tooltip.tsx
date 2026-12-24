@@ -16,12 +16,6 @@ export function TooltipDemo({ placement, title, showIfEllipsis }: ITooltipDemoPr
               univer-grid univer-w-64 univer-max-w-full univer-grid-cols-[auto_minmax(0,1fr)] univer-items-center
               univer-justify-items-start univer-gap-x-4 univer-gap-y-2 univer-text-xs univer-text-gray-500
               dark:!univer-text-gray-300
-              [&>button:hover]:univer-bg-gray-100
-              dark:[&>button:hover]:!univer-bg-gray-700
-              [&>button]:univer-w-fit [&>button]:univer-max-w-full [&>button]:univer-truncate
-              [&>button]:univer-rounded-md [&>button]:univer-border-none [&>button]:univer-bg-transparent
-              [&>button]:univer-px-2 [&>button]:univer-py-1.5 [&>button]:univer-text-sm [&>button]:univer-text-gray-900
-              dark:[&>button]:!univer-text-gray-0
             "
         >
             <span>Default</span>
@@ -32,7 +26,6 @@ export function TooltipDemo({ placement, title, showIfEllipsis }: ITooltipDemoPr
             <Tooltip title="Sheet 1" {...tooltipProps} showIfEllipsis={showIfEllipsis} asChild={false}>
                 Sheet 1
             </Tooltip>
-            {/* Truncate the trigger itself so Tooltip can measure its overflow. */}
             <span>Truncated</span>
             <Tooltip title={filename} {...tooltipProps} showIfEllipsis={showIfEllipsis} asChild={false}>
                 {filename}

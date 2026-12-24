@@ -1572,7 +1572,7 @@ export function getPositionHorizon(
     column: IDocumentSkeletonColumn,
     page: IDocumentSkeletonPage,
     objectWidth: number,
-    _isPageBreak: boolean = false
+    isPageBreak: boolean = false
 ) {
     const { relativeFrom, align, posOffset, percent } = positionH;
 
@@ -1625,7 +1625,7 @@ export function getPositionHorizon(
         let absoluteLeft = 0;
         const { marginLeft } = page;
         if (relativeFrom === ObjectRelativeFromH.COLUMN) {
-            absoluteLeft = (column?.left || 0) + posOffset;
+            absoluteLeft = (isPageBreak ? 0 : column?.left || 0) + posOffset;
         } else if (relativeFrom === ObjectRelativeFromH.LEFT_MARGIN) {
             // TODO
         } else if (relativeFrom === ObjectRelativeFromH.MARGIN) {
@@ -1663,7 +1663,7 @@ export function getPositionHorizon(
             return percent * pageWidth;
         }
     } else if (relativeFrom === ObjectRelativeFromH.COLUMN) {
-        return column?.left || 0;
+        return isPageBreak ? 0 : column?.left || 0;
     } else if (relativeFrom === ObjectRelativeFromH.MARGIN) {
         return page.marginLeft;
     } else if (relativeFrom === ObjectRelativeFromH.PAGE) {

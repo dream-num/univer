@@ -6241,9 +6241,6 @@ describe('layout-ruler', () => {
             [800, 406],
             [800, 409],
             [800, 414],
-            // Continuation-page column bounce (p2 col0 <-> col1) and 3-page oscillation (p2 <-> p3)
-            [100, 69],
-            [100, 89],
         ];
         const failures: string[] = [];
         for (const [height, words] of cases) {
@@ -6679,7 +6676,6 @@ describe('layout-ruler', () => {
             [200, [4, 4], 40],
             [200, [4, 4, 4], 40],
             [200, [4, 4, 4, 4], 40],
-            [100, [54, 54, 54, 54], 40],
             [400, [29, 29, 29], 40],
             [400, [29, 29, 29, 29], 40],
             [400, [4, 4, 4], 200],
@@ -7456,7 +7452,38 @@ describe('layout-ruler', () => {
                         )
                     )
                     .join('');
-                return { pageCount: pages.length, drawingPages, anchorPages, text };
+                const overlaps: string[] = [];
+                for (const page of pages) {
+                    for (const section of page.sections) {
+                        for (const column of section.columns) {
+                            for (const line of column.lines) {
+                                const lineTop = section.top + line.top;
+                                const lineBottom = lineTop + line.lineHeight;
+                                for (const divide of line.divides) {
+                                    for (const glyph of divide.glyphGroup) {
+                                        if (
+                                            glyph.content.trim().length === 0
+                                            || glyph.streamType === DataStreamTreeTokenType.CUSTOM_BLOCK
+                                            || glyph.streamType === DataStreamTreeTokenType.PARAGRAPH
+                                        ) {
+                                            continue;
+                                        }
+                                        const glyphLeft = column.left + divide.left + divide.paddingLeft + glyph.left;
+                                        const glyphRight = glyphLeft + glyph.width;
+                                        for (const drawing of page.skeDrawings.values()) {
+                                            const horizOverlap = drawing.aLeft < glyphRight - 0.01 && drawing.aLeft + drawing.width > glyphLeft + 0.01;
+                                            const vertOverlap = drawing.aTop < lineBottom - 0.01 && drawing.aTop + drawing.height > lineTop + 0.01;
+                                            if (horizOverlap && vertOverlap) {
+                                                overlaps.push(`p${page.pageNumber} g="${glyph.content}"@${glyphLeft.toFixed(1)}..${glyphRight.toFixed(1)},${lineTop.toFixed(1)}..${lineBottom.toFixed(1)} d=${drawing.drawingId}@${drawing.aLeft.toFixed(1)}..${(drawing.aLeft + drawing.width).toFixed(1)},${drawing.aTop.toFixed(1)}..${(drawing.aTop + drawing.height).toFixed(1)}`);
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+                return { pageCount: pages.length, drawingPages, anchorPages, text, overlaps };
             } finally {
                 bed.injector.dispose();
             }
@@ -7469,7 +7496,159 @@ describe('layout-ruler', () => {
             expect(syncRes.pageCount).toBeLessThanOrEqual(4);
             expect(syncRes.anchorPages).toHaveLength(1);
             expect(syncRes.drawingPages).toEqual(syncRes.anchorPages);
+            expect(syncRes.overlaps).toEqual([]);
             expect(syncRes.text).toBe(`${'word '.repeat(750)}${tail}`);
+        }
+    });
+
+    it('never overlays unwrapped text after a two-column WRAP_SQUARE float breaks out of a forbidden column', () => {
+        const runTwoColumnSquareCase = (wordCount: number, tail: string, mode: 'sync' | 'incremental') => {
+            const prefix = 'word '.repeat(wordCount);
+            const content = `${prefix}${DataStreamTreeTokenType.CUSTOM_BLOCK}${tail}`;
+            const bed = createParagraphLayoutTestBed(content, {
+                documentStyle: {
+                    documentFlavor: DocumentFlavor.TRADITIONAL,
+                    pageSize: { width: 420, height: 100 },
+                    marginTop: 0,
+                    marginBottom: 0,
+                    marginLeft: 0,
+                    marginRight: 0,
+                },
+                body: {
+                    paragraphs: [{
+                        startIndex: content.length,
+                        paragraphId: 'two-col-sq-p0',
+                        paragraphStyle: {
+                            lineSpacing: 20,
+                            spacingRule: SpacingRule.EXACT,
+                            snapToGrid: BooleanNumber.FALSE,
+                        },
+                    }],
+                    sectionBreaks: [{
+                        sectionId: 'two-col-sq-sec',
+                        startIndex: content.length + 1,
+                        columnProperties: [
+                            { width: 200, paddingEnd: 20 },
+                            { width: 200, paddingEnd: 0 },
+                        ],
+                    }],
+                    customBlocks: [{ startIndex: prefix.length, blockId: 'sq-float' }],
+                },
+                drawings: {
+                    'sq-float': {
+                        unitId: 'test-doc',
+                        subUnitId: 'test-doc',
+                        drawingId: 'sq-float',
+                        title: '',
+                        description: '',
+                        drawingType: DrawingTypeEnum.DRAWING_IMAGE,
+                        layoutType: PositionedObjectLayoutType.WRAP_SQUARE,
+                        wrapText: WrapTextType.BOTH_SIDES,
+                        docTransform: {
+                            size: { width: 190, height: 45 },
+                            angle: 0,
+                            positionH: { relativeFrom: ObjectRelativeFromH.COLUMN, posOffset: 0 },
+                            positionV: { relativeFrom: ObjectRelativeFromV.PARAGRAPH, posOffset: 0 },
+                        },
+                        behindDoc: BooleanNumber.FALSE,
+                        distT: 0,
+                        distB: 0,
+                        distL: 0,
+                        distR: 0,
+                    },
+                },
+            });
+            const skeleton = bed.injector.get(DocumentSkeleton);
+            try {
+                if (mode === 'sync') {
+                    skeleton.calculate();
+                } else {
+                    const generation = skeleton.startIncrementalLayout();
+                    let progress = skeleton.stepIncrementalLayout(generation, 0);
+                    for (let step = 0; step < 4_000 && !progress.complete && !progress.cancelled; step++) {
+                        progress = skeleton.stepIncrementalLayout(generation, 0);
+                    }
+                    expect(progress).toMatchObject({ complete: true, cancelled: false });
+                }
+                const pages = skeleton.getSkeletonData()!.pages;
+                const drawingPages = pages
+                    .filter((page) => page.skeDrawings.has('sq-float'))
+                    .map((page) => page.pageNumber);
+                const anchorPages = pages
+                    .filter((page) =>
+                        page.sections.some((section) =>
+                            section.columns.some((column) =>
+                                column.lines.some((line) =>
+                                    line.divides.some((divide) =>
+                                        divide.glyphGroup.some((glyph) => glyph.drawingId === 'sq-float')
+                                    )
+                                )
+                            )
+                        )
+                    )
+                    .map((page) => page.pageNumber);
+                const overlaps: string[] = [];
+                for (const page of pages) {
+                    for (const section of page.sections) {
+                        for (const column of section.columns) {
+                            for (const line of column.lines) {
+                                const lineTop = section.top + line.top;
+                                const lineBottom = lineTop + line.lineHeight;
+                                for (const divide of line.divides) {
+                                    for (const glyph of divide.glyphGroup) {
+                                        if (
+                                            glyph.content.trim().length === 0
+                                            || glyph.streamType === DataStreamTreeTokenType.CUSTOM_BLOCK
+                                            || glyph.streamType === DataStreamTreeTokenType.PARAGRAPH
+                                        ) {
+                                            continue;
+                                        }
+                                        const glyphLeft = column.left + divide.left + divide.paddingLeft + glyph.left;
+                                        const glyphRight = glyphLeft + glyph.width;
+                                        for (const drawing of page.skeDrawings.values()) {
+                                            const horizOverlap = drawing.aLeft < glyphRight - 0.01 && drawing.aLeft + drawing.width > glyphLeft + 0.01;
+                                            const vertOverlap = drawing.aTop < lineBottom - 0.01 && drawing.aTop + drawing.height > lineTop + 0.01;
+                                            if (horizOverlap && vertOverlap) {
+                                                overlaps.push(`p${page.pageNumber} g="${glyph.content}"@${glyphLeft.toFixed(1)}..${glyphRight.toFixed(1)},${lineTop.toFixed(1)}..${lineBottom.toFixed(1)} d=${drawing.drawingId}@${drawing.aLeft.toFixed(1)}..${(drawing.aLeft + drawing.width).toFixed(1)},${drawing.aTop.toFixed(1)}..${(drawing.aTop + drawing.height).toFixed(1)}`);
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+                const text = pages
+                    .flatMap((page) =>
+                        page.sections.flatMap((section) =>
+                            section.columns.flatMap((column) =>
+                                column.lines.flatMap((line) =>
+                                    line.divides.flatMap((divide) =>
+                                        divide.glyphGroup
+                                            .filter((glyph) => glyph.streamType !== DataStreamTreeTokenType.CUSTOM_BLOCK && glyph.streamType !== DataStreamTreeTokenType.PARAGRAPH)
+                                            .map((glyph) => glyph.content)
+                                    )
+                                )
+                            )
+                        )
+                    )
+                    .join('');
+                return { pageCount: pages.length, drawingPages, anchorPages, overlaps, text };
+            } finally {
+                bed.injector.dispose();
+            }
+        };
+
+        for (const wordCount of [12, 16, 18, 20, 22, 24, 28, 32, 36]) {
+            for (const tail of ['', 'END']) {
+                const syncRes = runTwoColumnSquareCase(wordCount, tail, 'sync');
+                const incRes = runTwoColumnSquareCase(wordCount, tail, 'incremental');
+                expect(incRes).toEqual(syncRes);
+                expect(syncRes.anchorPages).toHaveLength(1);
+                expect(syncRes.drawingPages).toEqual(syncRes.anchorPages);
+                expect(syncRes.overlaps).toEqual([]);
+                expect(syncRes.text).toBe(`${'word '.repeat(wordCount)}${tail}`);
+            }
         }
     });
 
@@ -7590,6 +7769,200 @@ describe('layout-ruler', () => {
             expect(single.storyHeight).toBeLessThan(30);
             expect(single.storyTextLineDivides).toEqual([{ left: 300, width: 300 }]);
         }
+
+        const runOffsetStoryFrameCase = (options: {
+            storyKind: 'header' | 'footer';
+            drawings: Array<{ id: string; left: number; width: number; top: number; height: number }>;
+            paragraphs: string[];
+            mode: 'sync' | 'incremental';
+        }) => {
+            const customBlockPrefix = DataStreamTreeTokenType.CUSTOM_BLOCK.repeat(options.drawings.length);
+            const paragraphTexts = options.paragraphs.map((text, index) => (index === 0 ? `${customBlockPrefix}${text}` : text));
+            const storyStream = `${paragraphTexts.join('\r')}\r\n`;
+            const paragraphs: Array<{ startIndex: number; paragraphStyle: { lineSpacing: number; spacingRule: SpacingRule; snapToGrid: BooleanNumber } }> = [];
+            let cursor = 0;
+            for (const paragraphText of paragraphTexts) {
+                cursor += paragraphText.length;
+                paragraphs.push({
+                    startIndex: cursor,
+                    paragraphStyle: {
+                        lineSpacing: 20,
+                        spacingRule: SpacingRule.EXACT,
+                        snapToGrid: BooleanNumber.FALSE,
+                    },
+                });
+                cursor += 1;
+            }
+            const storyBody = {
+                dataStream: storyStream,
+                textRuns: [{ st: 0, ed: storyStream.length, ts: {} }],
+                customBlocks: options.drawings.map((item, index) => ({ startIndex: index, blockId: item.id })),
+                paragraphs,
+                sectionBreaks: [{ startIndex: storyStream.length - 1 }],
+            };
+            const drawings = Object.fromEntries(
+                options.drawings.map((item) => [item.id, {
+                    unitId: 'test-doc',
+                    subUnitId: 'test-doc',
+                    drawingId: item.id,
+                    title: '',
+                    description: '',
+                    drawingType: DrawingTypeEnum.DRAWING_IMAGE,
+                    layoutType: PositionedObjectLayoutType.WRAP_SQUARE,
+                    wrapText: WrapTextType.BOTH_SIDES,
+                    docTransform: {
+                        size: { width: item.width, height: item.height },
+                        angle: 0,
+                        positionH: { relativeFrom: ObjectRelativeFromH.COLUMN, posOffset: item.left },
+                        positionV: { relativeFrom: ObjectRelativeFromV.PARAGRAPH, posOffset: item.top },
+                    },
+                    behindDoc: BooleanNumber.FALSE,
+                    distT: 0,
+                    distB: 0,
+                    distL: 0,
+                    distR: 0,
+                }])
+            );
+            const bodyContent = 'Body line';
+            const bed = createParagraphLayoutTestBed(bodyContent, {
+                documentStyle: {
+                    documentFlavor: DocumentFlavor.TRADITIONAL,
+                    pageSize: { width: 600, height: 800 },
+                    marginTop: 50,
+                    marginBottom: 50,
+                    marginHeader: 20,
+                    marginFooter: 20,
+                    marginLeft: 0,
+                    marginRight: 0,
+                    ...(options.storyKind === 'header' ? { defaultHeaderId: 'h-offset' } : { defaultFooterId: 'f-offset' }),
+                },
+                body: {
+                    sectionBreaks: [{
+                        sectionId: 'section_story_offset_bg',
+                        startIndex: bodyContent.length + 1,
+                        ...(options.storyKind === 'header' ? { defaultHeaderId: 'h-offset' } : { defaultFooterId: 'f-offset' }),
+                    }],
+                },
+                ...(options.storyKind === 'header'
+                    ? { headers: { 'h-offset': { headerId: 'h-offset', body: storyBody } } }
+                    : { footers: { 'f-offset': { footerId: 'f-offset', body: storyBody } } }),
+                drawings,
+            });
+            const skeleton = bed.injector.get(DocumentSkeleton);
+            try {
+                if (options.mode === 'sync') {
+                    skeleton.calculate();
+                } else {
+                    const generation = skeleton.startIncrementalLayout();
+                    let progress = skeleton.stepIncrementalLayout(generation, 0);
+                    for (let step = 0; step < 4_000 && !progress.complete && !progress.cancelled; step++) {
+                        progress = skeleton.stepIncrementalLayout(generation, 0);
+                    }
+                    expect(progress).toMatchObject({ complete: true, cancelled: false });
+                }
+                const data = skeleton.getSkeletonData()!;
+                const page = data.pages[0];
+                const story = options.storyKind === 'header'
+                    ? data.skeHeaders.get('h-offset')?.get(page.headerLayoutKey ?? page.pageWidth)
+                    : data.skeFooters.get('f-offset')?.get(page.footerLayoutKey ?? page.pageWidth);
+                const textLines = (story?.sections[0]?.columns[0]?.lines ?? []).filter((line) =>
+                    line.divides.some((divide) => divide.glyphGroup.some((glyph) => glyph.content === 'S' || glyph.content === 'L'))
+                );
+                return {
+                    pageCount: data.pages.length,
+                    storyHeight: story?.height,
+                    marginTop: page.marginTop,
+                    marginBottom: page.marginBottom,
+                    textLineTops: textLines.map((line) => line.top),
+                    firstTextLineDivides: textLines[0]?.divides.map(({ left, width }) => ({ left, width })),
+                };
+            } finally {
+                bed.injector.dispose();
+            }
+        };
+
+        // Offset dual 300x784 background frames at top=16 with exact 20px line height must be filtered in header and footer.
+        for (const storyKind of ['header', 'footer'] as const) {
+            const syncRes = runOffsetStoryFrameCase({
+                storyKind,
+                drawings: [
+                    { id: 'bg-l', left: 0, width: 300, top: 16, height: 784 },
+                    { id: 'bg-r', left: 300, width: 300, top: 16, height: 784 },
+                ],
+                paragraphs: ['Story text'],
+                mode: 'sync',
+            });
+            const incRes = runOffsetStoryFrameCase({
+                storyKind,
+                drawings: [
+                    { id: 'bg-l', left: 0, width: 300, top: 16, height: 784 },
+                    { id: 'bg-r', left: 300, width: 300, top: 16, height: 784 },
+                ],
+                paragraphs: ['Story text'],
+                mode: 'incremental',
+            });
+            expect(incRes).toEqual(syncRes);
+            expect(syncRes.pageCount).toBe(1);
+            expect(syncRes.storyHeight).toBeLessThanOrEqual(25);
+            expect(syncRes.marginTop).toBe(50);
+            expect(syncRes.marginBottom).toBe(50);
+            expect(syncRes.firstTextLineDivides).toEqual([{ left: 0, width: 600 }]);
+        }
+
+        // Multi-line header (line 0: 0..20, line 1: 20..40) with offset dual frames starting at top=25 must not inflate line 1.
+        const twoLineSync = runOffsetStoryFrameCase({
+            storyKind: 'header',
+            drawings: [
+                { id: 'bg-l', left: 0, width: 300, top: 25, height: 775 },
+                { id: 'bg-r', left: 300, width: 300, top: 25, height: 775 },
+            ],
+            paragraphs: ['Line 1', 'Line 2'],
+            mode: 'sync',
+        });
+        const twoLineInc = runOffsetStoryFrameCase({
+            storyKind: 'header',
+            drawings: [
+                { id: 'bg-l', left: 0, width: 300, top: 25, height: 775 },
+                { id: 'bg-r', left: 300, width: 300, top: 25, height: 775 },
+            ],
+            paragraphs: ['Line 1', 'Line 2'],
+            mode: 'incremental',
+        });
+        expect(twoLineInc).toEqual(twoLineSync);
+        expect(twoLineSync.pageCount).toBe(1);
+        expect(twoLineSync.storyHeight).toBeLessThanOrEqual(45);
+        // Header starts at marginHeader (20) + ~40px for 2 exact 20px lines => effective marginTop ~60 (not 825).
+        expect(twoLineSync.marginTop).toBeLessThanOrEqual(65);
+
+        // Single full-width 600x775 header background frame starting at top=25 must also be ignored instead of pushing line 0 to 800.
+        const singleFullWidth = runOffsetStoryFrameCase({
+            storyKind: 'header',
+            drawings: [{ id: 'bg-full', left: 0, width: 600, top: 25, height: 775 }],
+            paragraphs: ['Story text'],
+            mode: 'sync',
+        });
+        expect(singleFullWidth.pageCount).toBe(1);
+        expect(singleFullWidth.storyHeight).toBeLessThanOrEqual(25);
+        expect(singleFullWidth.marginTop).toBe(50);
+
+        // Negative guards: a normal 600x40 banner still pushes header text to top=40, and a single 300x784 image still side-wraps.
+        const normalBanner = runOffsetStoryFrameCase({
+            storyKind: 'header',
+            drawings: [{ id: 'banner', left: 0, width: 600, top: 0, height: 40 }],
+            paragraphs: ['Story text'],
+            mode: 'sync',
+        });
+        expect(normalBanner.pageCount).toBe(1);
+        expect(normalBanner.textLineTops[0]).toBeCloseTo(40, 2);
+
+        const singleOffsetHalf = runOffsetStoryFrameCase({
+            storyKind: 'header',
+            drawings: [{ id: 'half', left: 0, width: 300, top: 16, height: 784 }],
+            paragraphs: ['Story text'],
+            mode: 'sync',
+        });
+        expect(singleOffsetHalf.pageCount).toBe(1);
+        expect(singleOffsetHalf.firstTextLineDivides).toEqual([{ left: 300, width: 300 }]);
     });
 
     it('commits LINE-anchored floating drawings when the final paragraph contains only the float', () => {

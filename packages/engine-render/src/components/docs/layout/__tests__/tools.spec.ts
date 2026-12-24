@@ -642,11 +642,11 @@ describe('docs layout tools extra', () => {
             posOffset: 0,
         } as any, column as any, page as any, 20)).toBe(10);
 
-        // Multi-column continuation pages keep their column offset instead of collapsing to column 0.
+        // Continuation pages keep the v1.7.0 persisted COLUMN posOffset origin (0) for cross-version snapshot compatibility.
         expect(getPositionHorizon({
             relativeFrom: ObjectRelativeFromH.COLUMN,
             posOffset: 0,
-        } as any, { ...column, left: 220 } as any, page as any, 20, true)).toBe(220);
+        } as any, { ...column, left: 220 } as any, page as any, 20, true)).toBe(0);
 
         expect(getPositionHorizon({
             relativeFrom: ObjectRelativeFromH.MARGIN,
@@ -692,7 +692,7 @@ describe('docs layout tools extra', () => {
 
         expect(getPositionHorizon({
             relativeFrom: ObjectRelativeFromH.COLUMN,
-        } as any, { ...column, left: 220 } as any, page as any, 20, true)).toBe(220);
+        } as any, { ...column, left: 220 } as any, page as any, 20, true)).toBe(0);
 
         expect(getPositionHorizon({
             relativeFrom: ObjectRelativeFromH.MARGIN,

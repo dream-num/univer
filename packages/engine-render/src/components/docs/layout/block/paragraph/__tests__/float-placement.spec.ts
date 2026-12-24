@@ -432,4 +432,88 @@ describe('float-placement', () => {
         expect(paragraphConfig.topBottomCustomBlockFlowBottom).toBe(15);
         expect(page.skeDrawings.get('d-1')).toBe(newerDrawing);
     });
+
+    it('skips paragraph-indent column origin adjustment for LINE-anchored floats while preserving PARAGRAPH-anchored floats', () => {
+        const ctx = createMinimalLayoutContext();
+        const col0 = createColumnFixture({ columnLeft: 0, sectionTop: 0, hasParagraphStart: true });
+        const section = col0.parent!;
+        const rightColumn = {
+            left: 220,
+            width: 200,
+            parent: section,
+            lines: [],
+        } as unknown as IDocumentSkeletonColumn;
+        section.columns.push(rightColumn);
+
+        const samePageContext = createAnchorContext({
+            ctx,
+            column: rightColumn,
+            lineTop: 0,
+            lineHeight: 20,
+            paragraphLeft: 10,
+            blockAnchorTop: 0,
+        })!;
+        expect(samePageContext.isPageBreak).toBe(false);
+
+        const linePlacement = evaluateDrawingPlacement(
+            samePageContext,
+            { isParagraphFirstShapedText: true, normalizeTraditionalColumnAnchor: true },
+            'd-line',
+            createDrawingOrigin({
+                layoutType: PositionedObjectLayoutType.WRAP_NONE,
+                docTransform: {
+                    size: { width: 40, height: 20 },
+                    angle: 0,
+                    positionH: { relativeFrom: ObjectRelativeFromH.COLUMN, posOffset: 130 },
+                    positionV: { relativeFrom: ObjectRelativeFromV.LINE, posOffset: 0 },
+                },
+            })
+        );
+        // Right column (220) + posOffset (130) = 350; LINE vertical anchors must not subtract (220 - 10).
+        expect(linePlacement?.aLeft).toBe(350);
+
+        const paragraphPlacement = evaluateDrawingPlacement(
+            samePageContext,
+            { isParagraphFirstShapedText: true, normalizeTraditionalColumnAnchor: true },
+            'd-para',
+            createDrawingOrigin({
+                layoutType: PositionedObjectLayoutType.WRAP_NONE,
+                docTransform: {
+                    size: { width: 40, height: 20 },
+                    angle: 0,
+                    positionH: { relativeFrom: ObjectRelativeFromH.COLUMN, posOffset: 130 },
+                    positionV: { relativeFrom: ObjectRelativeFromV.PARAGRAPH, posOffset: 0 },
+                },
+            })
+        );
+        // PARAGRAPH anchors retain the indent adjustment relative to column origin and traditional page margin.
+        expect(paragraphPlacement?.aLeft).toBe(220 + 130 + (10 - 220) - samePageContext.page.marginLeft);
+
+        // Continuation page (isPageBreak = true) also skips the indent shift for LINE-anchored floats.
+        const contColumn = createColumnFixture({ columnLeft: 220, sectionTop: 0, hasParagraphStart: false });
+        const contContext = createAnchorContext({
+            ctx,
+            column: contColumn,
+            lineTop: 0,
+            lineHeight: 20,
+            paragraphLeft: 10,
+            blockAnchorTop: 0,
+        })!;
+        expect(contContext.isPageBreak).toBe(true);
+        const contLinePlacement = evaluateDrawingPlacement(
+            contContext,
+            { isParagraphFirstShapedText: true, normalizeTraditionalColumnAnchor: true },
+            'd-cont-line',
+            createDrawingOrigin({
+                layoutType: PositionedObjectLayoutType.WRAP_NONE,
+                docTransform: {
+                    size: { width: 40, height: 20 },
+                    angle: 0,
+                    positionH: { relativeFrom: ObjectRelativeFromH.COLUMN, posOffset: 350 },
+                    positionV: { relativeFrom: ObjectRelativeFromV.LINE, posOffset: 0 },
+                },
+            })
+        );
+        expect(contLinePlacement?.aLeft).toBe(350);
+    });
 });

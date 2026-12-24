@@ -1117,58 +1117,82 @@ function _appendFittingGlyphs(
         currentLine != null
         && currentColumn != null
         && currentColumnTrack != null
-        && _hasColumnContentForFloatBreak(lastPage, currentColumn, currentLine)
         && _hasNotAllowedFloatInGlyphs(ctx, lastPage, currentColumnTrack, glyphGroup, paragraphConfig)
     ) {
-        _popCommittedLine(ctx, currentColumn, paragraphConfig);
-        setColumnFullState(currentColumn, true);
-        const replayChunks = _splitGlyphsIntoReplayChunks(lineGlyphs);
-        if (replayChunks.length === 0) {
+        if (_hasColumnContentForFloatBreak(lastPage, currentColumn, currentLine)) {
+            _popCommittedLine(ctx, currentColumn, paragraphConfig);
+            setColumnFullState(currentColumn, true);
+            const replayChunks = _splitGlyphsIntoReplayChunks(lineGlyphs);
+            if (replayChunks.length === 0) {
+                _columnOperator(
+                    ctx,
+                    glyphGroup,
+                    pages,
+                    sectionBreakConfig,
+                    paragraphConfig,
+                    currentLine.paragraphStart,
+                    breakPointType,
+                    defaultSpanMetrics
+                );
+                return;
+            }
+            _columnOperator(
+                ctx,
+                replayChunks[0],
+                pages,
+                sectionBreakConfig,
+                paragraphConfig,
+                currentLine.paragraphStart,
+                BreakPointType.Normal,
+                defaultSpanMetrics
+            );
+            for (let i = 1; i < replayChunks.length; i++) {
+                _divideOperator(
+                    ctx,
+                    replayChunks[i],
+                    pages,
+                    sectionBreakConfig,
+                    paragraphConfig,
+                    false,
+                    BreakPointType.Normal,
+                    defaultSpanMetrics
+                );
+            }
+            _divideOperator(
+                ctx,
+                glyphGroup,
+                pages,
+                sectionBreakConfig,
+                paragraphConfig,
+                false,
+                breakPointType,
+                defaultSpanMetrics
+            );
+            return;
+        }
+
+        if (__hasFlowGlyph(lineGlyphs)) {
+            // Line 0 already committed visible flow text in this column while the float is
+            // forbidden here: keep Line 0 in place and move only the float's glyph group to
+            // the next column so the float never overlays unwrapped text on this line.
+            for (const lineDivide of currentLine.divides) {
+                updateDivideInfo(lineDivide, {
+                    isFull: true,
+                });
+            }
+            setColumnFullState(currentColumn, true);
             _columnOperator(
                 ctx,
                 glyphGroup,
                 pages,
                 sectionBreakConfig,
                 paragraphConfig,
-                currentLine.paragraphStart,
+                false,
                 breakPointType,
                 defaultSpanMetrics
             );
             return;
         }
-        _columnOperator(
-            ctx,
-            replayChunks[0],
-            pages,
-            sectionBreakConfig,
-            paragraphConfig,
-            currentLine.paragraphStart,
-            BreakPointType.Normal,
-            defaultSpanMetrics
-        );
-        for (let i = 1; i < replayChunks.length; i++) {
-            _divideOperator(
-                ctx,
-                replayChunks[i],
-                pages,
-                sectionBreakConfig,
-                paragraphConfig,
-                false,
-                BreakPointType.Normal,
-                defaultSpanMetrics
-            );
-        }
-        _divideOperator(
-            ctx,
-            glyphGroup,
-            pages,
-            sectionBreakConfig,
-            paragraphConfig,
-            false,
-            breakPointType,
-            defaultSpanMetrics
-        );
-        return;
     }
     if (currentLine?.parent &&
         isTraditionalDocumentCompatibility(paragraphConfig.documentCompatibilityPolicy) &&
@@ -2469,7 +2493,9 @@ function _positionLineDrawings(
 
         // Evaluate non-top-bottom float candidates into a read-only trial overlay so line-top, table,
         // and divide placement can see them without mutating page.skeDrawings before commit.
-        // Never add floats forbidden in this column track into trial overlays.
+        // Skip floats forbidden in this column track unless the column is still empty and must host
+        // the owned float without breaking to avoid blank-column loops or text overlap.
+        const allowForbiddenOwnedInEmptyColumn = !_hasColumnContentForFloatBreak(lastPage, column);
         if (ownedTargetDrawings.length > 0) {
             ownedEvaluated = __evaluateDrawingCandidates(
                 ctx,
@@ -2485,7 +2511,7 @@ function _positionLineDrawings(
                 paragraphAnchorLeft
             );
             ownedEvaluated?.placements.forEach((placement, id) => {
-                if (!isFloatNotAllowedInColumn(ctx, segmentId, currentTrack, id)) {
+                if (allowForbiddenOwnedInEmptyColumn || !isFloatNotAllowedInColumn(ctx, segmentId, currentTrack, id)) {
                     trialPlacements.set(id, placement);
                     ownedTrialPlacements.set(id, placement);
                 }

@@ -308,8 +308,12 @@ export function evaluateDrawingPlacement(
         // Floating drawings and text wrapping share the content origin, not the physical page edge.
         aLeft -= page.marginLeft;
     }
-    if (positionH.relativeFrom === ObjectRelativeFromH.COLUMN && paragraphLeft > 0) {
-        const renderedColumnOrigin = isPageBreak ? column.left : (column.left || page.marginLeft);
+    if (
+        positionH.relativeFrom === ObjectRelativeFromH.COLUMN
+        && paragraphLeft > 0
+        && positionV.relativeFrom !== ObjectRelativeFromV.LINE
+    ) {
+        const renderedColumnOrigin = isPageBreak ? 0 : (column.left || page.marginLeft);
         aLeft += paragraphLeft - renderedColumnOrigin;
         if (
             options.normalizeTraditionalColumnAnchor &&

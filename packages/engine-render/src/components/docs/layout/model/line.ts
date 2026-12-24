@@ -223,19 +223,24 @@ function _getPageAvailableHeight(page: IDocumentSkeletonPage): number {
 }
 
 // Repeating header/footer side wraps that leave no space for even one standard line from
-// the top of the container act as full-page background frames rather than flow-blocking banners.
+// the probed line position act as full-page background frames rather than flow-blocking banners.
 function _filterFullPageBackgroundSideWraps(
     sideWrapObstacles: readonly IWrapDrawingOverlayEntry[],
     lineHeight: number,
     columnLeft: number,
     columnWidth: number,
-    availableHeight: number
+    availableHeight: number,
+    probeTop = 0,
+    includeDirectFullColumnFallback = false
 ): IWrapDrawingOverlayEntry[] {
     const defaultLineHeight = ptToPixel(DEFAULT_STYLES.fs);
-    const fullPageFrameProbeHeight = lineHeight > 0 ? Math.min(lineHeight, defaultLineHeight) : defaultLineHeight;
+    const advanceProbeHeight = lineHeight > 0 ? lineHeight : defaultLineHeight;
+    const minRemainingHeight = lineHeight > 0 ? Math.min(lineHeight, defaultLineHeight) : defaultLineHeight;
+    const normalizedProbeTop = Math.max(0, probeTop);
     if (
         columnWidth <= 0
-        || fullPageFrameProbeHeight <= 0
+        || advanceProbeHeight <= 0
+        || minRemainingHeight <= 0
         || sideWrapObstacles.length === 0
         || !Number.isFinite(availableHeight)
         || availableHeight <= 0
@@ -244,14 +249,28 @@ function _filterFullPageBackgroundSideWraps(
     }
 
     const isFullPageFrame = (obstacles: readonly IWrapDrawingOverlayEntry[]): boolean => {
-        const freshPageClearedTop = _advanceLineTopPastFullColumnWraps(
+        let clearedTop = _advanceLineTopPastFullColumnWraps(
             obstacles,
-            fullPageFrameProbeHeight,
-            0,
+            advanceProbeHeight,
+            normalizedProbeTop,
             columnLeft,
             columnWidth
         );
-        return freshPageClearedTop > 0 && freshPageClearedTop + fullPageFrameProbeHeight > availableHeight;
+        if (includeDirectFullColumnFallback) {
+            for (const obstacle of obstacles) {
+                const directBlockingTop = _getLineTopWithFullColumnWrap(
+                    obstacle,
+                    advanceProbeHeight,
+                    normalizedProbeTop,
+                    columnLeft,
+                    columnWidth
+                );
+                if (directBlockingTop !== undefined && directBlockingTop > clearedTop) {
+                    clearedTop = directBlockingTop;
+                }
+            }
+        }
+        return clearedTop > normalizedProbeTop && clearedTop + minRemainingHeight > availableHeight;
     };
 
     let usableSideWraps = sideWrapObstacles.filter((obstacle) => !isFullPageFrame([obstacle]));
@@ -343,6 +362,7 @@ function _collectLocalPageDrawings(
 function _getEffectiveLocalDrawingObstacles(
     page: IDocumentSkeletonPage,
     lineHeight: number,
+    absoluteLineTop: number,
     columnLeft: number,
     columnWidth: number,
     trialOverlay?: IWrapDrawingOverlay,
@@ -368,7 +388,9 @@ function _getEffectiveLocalDrawingObstacles(
             lineHeight,
             columnLeft,
             columnWidth,
-            _getPageAvailableHeight(page)
+            _getPageAvailableHeight(page),
+            absoluteLineTop,
+            true
         )
         : sideWrapObstacles;
 
@@ -423,6 +445,7 @@ export function calculateLineTopByDrawings(
     } = _getEffectiveLocalDrawingObstacles(
         page,
         lineHeight,
+        absoluteLineTop,
         columnLeft,
         columnWidth,
         trialOverlay,
@@ -926,6 +949,7 @@ function _calculateDividesByDrawings(
     const { usableSideWraps: usableLocalSideWraps } = _getEffectiveLocalDrawingObstacles(
         page,
         lineHeight,
+        lineTop,
         columnLeft,
         columnWidth,
         trialOverlay

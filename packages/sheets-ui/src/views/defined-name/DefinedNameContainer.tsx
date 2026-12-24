@@ -14,9 +14,9 @@
  * limitations under the License.
  */
 
-import type { Nullable, Workbook } from '@univerjs/core';
+import type { Nullable } from '@univerjs/core';
 import type { IDefinedNamesServiceParam, ISetDefinedNameMutationParam } from '@univerjs/engine-formula';
-import { generateRandomId, ICommandService, IPermissionService, IUniverInstanceService, LocaleService, UniverInstanceType } from '@univerjs/core';
+import { generateRandomId, ICommandService, IPermissionService, LocaleService } from '@univerjs/core';
 import { Button, clsx, Confirm, scrollbarClassName, Tooltip } from '@univerjs/design';
 import { IDefinedNamesService, serializeRangeWithSheet } from '@univerjs/engine-formula';
 import { DeleteIcon, IncreaseIcon, PenIcon } from '@univerjs/icons';
@@ -35,6 +35,7 @@ import { useDependency, useObservable, useVirtualList } from '@univerjs/ui';
 import { useRef, useState } from 'react';
 import { map, startWith } from 'rxjs';
 import type { LocaleKey } from '../../locale/types';
+import { useActiveWorkbook, useVisibleDefinedNames } from '../hook';
 import { DefinedNameInput } from './DefinedNameInput';
 
 export interface IDefinedNameContainerProps {
@@ -47,33 +48,17 @@ export const DefinedNameContainer = ({
     DefinedNameInputComponent = DefinedNameInput,
 }: IDefinedNameContainerProps = {}) => {
     const commandService = useDependency(ICommandService);
-    const univerInstanceService = useDependency(IUniverInstanceService);
     const localeService = useDependency(LocaleService);
     const definedNamesService = useDependency(IDefinedNamesService);
     const selectionManagerService = useDependency(SheetsSelectionsService);
     const permissionService = useDependency(IPermissionService);
     const sheetPermissionCheckController = useDependency(SheetPermissionCheckController);
 
-    const workbook = univerInstanceService.getCurrentUnitOfType<Workbook>(UniverInstanceType.UNIVER_SHEET);
+    const workbook = useActiveWorkbook();
     const unitId = workbook?.getUnitId();
-    const getDefinedNameMap = () => {
-        if (!unitId) {
-            return [];
-        }
-        const definedNameMap = definedNamesService.getDefinedNameMap(unitId);
-        if (definedNameMap) {
-            return Object.values(definedNameMap);
-        }
-        return [];
-    };
+    const definedNames = useVisibleDefinedNames(unitId);
 
     const [editState, setEditState] = useState(false);
-    const definedNames = useObservable(
-        () => definedNamesService.update$.pipe(map(getDefinedNameMap), startWith(getDefinedNameMap())),
-        getDefinedNameMap(),
-        false,
-        [definedNamesService, unitId]
-    );
     const [editorKey, setEditorKey] = useState<Nullable<string>>(null);
     const [deleteConformKey, setDeleteConformKey] = useState<Nullable<string>>();
 

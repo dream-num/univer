@@ -14,87 +14,98 @@
  * limitations under the License.
  */
 
+import type { Workbook } from '@univerjs/core';
 import type { Editor } from '@univerjs/docs-ui';
-import type { FunctionType, ISearchItemWithType } from '@univerjs/engine-formula';
-import type { INode } from './use-formula-token';
+import type { ISearchItemWithType } from '@univerjs/engine-formula';
+import { IUniverInstanceService, UniverInstanceType } from '@univerjs/core';
 import {
-    getFormulaReplaceResult as getSharedFormulaReplaceResult,
+    FunctionType,
+    getFormulaReplaceResult,
+    IDefinedNamesService,
     IDescriptionService,
     searchFormulaFunctions,
     sequenceNodeType,
 } from '@univerjs/engine-formula';
-import { useDependency } from '@univerjs/ui';
+import { useDependency, useEvent } from '@univerjs/ui';
 import { useEffect, useRef, useState } from 'react';
-import { debounceTime } from 'rxjs';
+import { asapScheduler, auditTime, debounceTime, filter } from 'rxjs';
+import type { INode } from './use-formula-token';
 import { findIndexFromSequenceNodes } from '../../range-selector/utils/find-index-from-sequence-nodes';
 import { useStateRef } from './use-state-ref';
 
-function getFormulaReplaceResult(nodes: INode[], index: number, formulaName: string, functionType: FunctionType) {
-    return getSharedFormulaReplaceResult(nodes, index, formulaName, functionType);
-}
-
 export const useFormulaSearch = (isNeed: boolean, nodes: INode[] = [], editor?: Editor) => {
     const descriptionService = useDependency(IDescriptionService);
+    const namesService = useDependency(IDefinedNamesService);
+    const instanceService = useDependency(IUniverInstanceService);
 
+    const [active, setActive] = useState(0);
     const [searchList, setSearchList] = useState<ISearchItemWithType[]>([]);
     const [searchText, setSearchText] = useState<string>('');
     const indexRef = useRef(-1);
     const stateRef = useStateRef({ nodes });
 
-    const reset = () => {
-        setSearchList([]);
-        setSearchText('');
+    const reset = useEvent(() => {
         indexRef.current = -1;
-    };
+        setActive(0);
+        setSearchText('');
+        setSearchList((previous) => previous.length ? [] : previous);
+    });
+
+    const refreshNames = useEvent(() => {
+        if (indexRef.current === -1 || !searchText) return;
+        const next = searchFormulaFunctions(descriptionService, searchText);
+        const selected = searchList[active];
+        const nextIndex = next.findIndex((item) => item.name === selected?.name && item.functionType === selected?.functionType);
+        setActive(Math.max(0, nextIndex));
+        setSearchList(next);
+    });
 
     useEffect(() => {
-        if (editor && isNeed) {
-            const d = editor.input$.pipe(debounceTime(300)).subscribe(() => {
-                const selections = editor.getSelectionRanges();
-                if (selections.length === 1) {
-                    const nodes = stateRef.current.nodes;
-                    const range = selections[0];
-                    if (range.collapsed) {
-                        // Why minus 1: because nodes do not include the initial ‘=’ character, but selection does
-                        const currentNodeIndex = findIndexFromSequenceNodes(nodes, range.startOffset - 1, false);
-                        indexRef.current = currentNodeIndex;
-                        const currentNode = nodes[currentNodeIndex];
-                        if (currentNode && typeof currentNode !== 'string' && currentNode.nodeType === sequenceNodeType.FUNCTION) {
-                            indexRef.current = currentNodeIndex;
-                            const token = currentNode.token;
-                            const list = searchFormulaFunctions(descriptionService, token);
-                            // Here we limit the maximum number of search results to 10 to prevent performance issues caused by rendering too many items in the dropdown.
-                            setSearchList(list);
-                            setSearchText(token);
-                            return;
-                        }
-                    }
-                }
-                indexRef.current = -1;
-                setSearchText('');
-                setSearchList((pre) => {
-                    if (!pre?.length) {
-                        return pre;
-                    }
-                    return [];
-                });
-            });
-            return () => {
-                d.unsubscribe();
-            };
-        };
-    }, [editor, isNeed]);
+        if (!editor || !isNeed) return;
+
+        const subscription = editor.input$.pipe(debounceTime(300)).subscribe(() => {
+            const selections = editor.getSelectionRanges();
+            if (selections.length !== 1 || !selections[0].collapsed) {
+                reset();
+                return;
+            }
+            // The initial '=' counts towards the caret offset but is absent from the tokens.
+            const { nodes } = stateRef.current;
+            const index = findIndexFromSequenceNodes(nodes, selections[0].startOffset - 1, false);
+            const node = nodes[index];
+            if (!node || typeof node === 'string' || node.nodeType !== sequenceNodeType.FUNCTION) {
+                reset();
+                return;
+            }
+            indexRef.current = index;
+            setActive(0);
+            setSearchText(node.token);
+            setSearchList(searchFormulaFunctions(descriptionService, node.token));
+        });
+
+        subscription.add(namesService.update$.pipe(
+            filter(({ unitId }) => indexRef.current !== -1
+                && unitId === instanceService.getCurrentUnitOfType<Workbook>(UniverInstanceType.UNIVER_SHEET)?.getUnitId()),
+            // Let the description registry finish a synchronous remove/add pair before searching.
+            auditTime(0, asapScheduler)
+        ).subscribe(refreshNames));
+        return () => subscription.unsubscribe();
+    }, [descriptionService, editor, instanceService, isNeed, namesService, refreshNames, reset, stateRef]);
 
     useEffect(() => {
-        if (!isNeed) {
-            reset();
-        }
-    }, [isNeed]);
+        if (!isNeed) reset();
+    }, [isNeed, reset]);
 
     const handlerFormulaReplace = (formulaName: string, functionType: FunctionType) => {
+        // A keyboard or pointer selection can arrive before the refreshed list is rendered.
+        if (functionType === FunctionType.DefinedName && !descriptionService.hasDefinedNameDescription(formulaName)) {
+            return;
+        }
         return getFormulaReplaceResult(stateRef.current.nodes, indexRef.current, formulaName, functionType);
     };
     return {
+        active,
+        setActive,
         searchList,
         searchText,
         handlerFormulaReplace,

@@ -15,7 +15,7 @@
  */
 
 import type { ICommandInfo, IExecutionOptions, Workbook } from '@univerjs/core';
-import type { IDefinedNamesUpdateEvent, IFunctionInfo, ISetDefinedNameMutationParam } from '@univerjs/engine-formula';
+import type { IDefinedNamesServiceParam, IFunctionInfo } from '@univerjs/engine-formula';
 import type { ISetWorksheetActiveOperationParams } from '@univerjs/sheets';
 import {
     Disposable,
@@ -24,229 +24,96 @@ import {
     toDisposable,
     UniverInstanceType,
 } from '@univerjs/core';
-import {
-    FunctionType,
-    IDefinedNamesService,
-    IDescriptionService,
-    RemoveDefinedNameMutation,
-    SetDefinedNameMutation,
-} from '@univerjs/engine-formula';
-import {
-    getSheetCommandTarget,
-    SCOPE_WORKBOOK_VALUE_DEFINED_NAME,
-    SetWorksheetActiveOperation,
-} from '@univerjs/sheets';
+import { FunctionType, IDefinedNamesService, IDescriptionService } from '@univerjs/engine-formula';
+import { isDefinedNameVisible, SCOPE_WORKBOOK_VALUE_DEFINED_NAME, SetWorksheetActiveOperation } from '@univerjs/sheets';
 
-/**
- * header highlight
- * column menu: show, hover and mousedown event
- */
 export class DefinedNameController extends Disposable {
-    private _preUnitId: string | null = null;
+    private readonly _registered = new Map<string, IDefinedNamesServiceParam>();
 
     constructor(
         @IDescriptionService private readonly _descriptionService: IDescriptionService,
         @IDefinedNamesService private readonly _definedNamesService: IDefinedNamesService,
         @IUniverInstanceService private readonly _univerInstanceService: IUniverInstanceService,
         @ICommandService private readonly _commandService: ICommandService
-
     ) {
         super();
 
-        this._initialize();
-    }
-
-    private _initialize() {
-        this._descriptionListener();
-        this._changeUnitListener();
-        this._changeSheetListener();
-    }
-
-    private _descriptionListener() {
-        this.disposeWithMe(
-            toDisposable(
-                this._definedNamesService.update$.subscribe((event) => {
-                    this._updateDescriptions(event);
-                })
-            )
-        );
-    }
-
-    private _changeUnitListener() {
-        this.disposeWithMe(
-            toDisposable(
-                this._univerInstanceService.getCurrentTypeOfUnit$<Workbook>(UniverInstanceType.UNIVER_SHEET).subscribe((workbook) => {
-                    this._unRegisterDescriptions();
-                    if (workbook) {
-                        this._initRegisterDescriptions(workbook.getUnitId());
-                    }
-                })
-            )
-        );
-    }
-
-    private _changeSheetListener() {
+        this.disposeWithMe(toDisposable(
+            this._univerInstanceService.getCurrentTypeOfUnit$<Workbook>(UniverInstanceType.UNIVER_SHEET).subscribe(() => {
+                this._syncDescriptions();
+            })
+        ));
+        this.disposeWithMe(toDisposable(
+            this._definedNamesService.update$.subscribe(({ unitId }) => {
+                this._syncDescriptions(unitId);
+            })
+        ));
         this.disposeWithMe(
             this._commandService.onCommandExecuted((command: ICommandInfo, options?: IExecutionOptions) => {
-                if (options?.fromCollab) {
+                if (options?.fromCollab || command.id !== SetWorksheetActiveOperation.id) {
                     return;
                 }
-
-                if (command.id === SetWorksheetActiveOperation.id) {
-                    const params = command.params as ISetWorksheetActiveOperationParams;
-                    this._unregisterDescriptionsForNotInSheetId(params.unitId, params.subUnitId);
-                    this._initRegisterDescriptions(params.unitId, params.subUnitId);
-                } else if (command.id === SetDefinedNameMutation.id) {
-                    // Since command interception will supplement mutation, it is necessary to monitor mutation changes here
-                    // SetDefinedNameMutation and RemoveDefinedNameMutation already cover all possible Defined Name updates
-                    const params = command.params as ISetDefinedNameMutationParam;
-                    this._registerDescription(params);
-                } else if (command.id === RemoveDefinedNameMutation.id) {
-                    const params = command.params as ISetDefinedNameMutationParam;
-                    this._unregisterDescription(params);
-                }
+                const { unitId } = command.params as ISetWorksheetActiveOperationParams;
+                this._syncDescriptions(unitId);
             })
         );
     }
 
-    private _updateDescriptions(event: IDefinedNamesUpdateEvent) {
-        const target = getSheetCommandTarget(this._univerInstanceService);
-        if (!target) return;
-
-        const { unitId, subUnitId } = target;
-        const { type, unitId: updateUnitId, definedNames } = event;
-
-        if (updateUnitId !== unitId) {
+    private _syncDescriptions(changedUnitId?: string) {
+        const workbook = this._univerInstanceService.getCurrentUnitOfType<Workbook>(UniverInstanceType.UNIVER_SHEET);
+        const unitId = workbook?.getUnitId();
+        if (changedUnitId !== undefined && changedUnitId !== unitId) {
             return;
         }
 
-        if (type === 'update') {
-            const functionList: IFunctionInfo[] = [];
-
-            definedNames.forEach((definedName) => {
-                const { name, comment, formulaOrRefString, localSheetId } = definedName;
-                if (localSheetId == null || localSheetId === SCOPE_WORKBOOK_VALUE_DEFINED_NAME || localSheetId === subUnitId) {
-                    functionList.push({
-                        functionName: name,
-                        description: formulaOrRefString + (comment || ''),
-                        abstract: formulaOrRefString,
-                        functionType: FunctionType.DefinedName,
-                        functionParameter: [],
-                    });
+        const subUnitId = workbook?.getActiveSheet(true)?.getSheetId();
+        // A hidden local name still shadows the workbook name during calculation.
+        const resolved = new Map<string, IDefinedNamesServiceParam>();
+        if (unitId && subUnitId) {
+            const names = this._definedNamesService.getDefinedNameMap(unitId);
+            for (const item of Object.values(names ?? {})) {
+                const { localSheetId, name } = item;
+                const key = name.toUpperCase();
+                const workbookScope = localSheetId == null || localSheetId === SCOPE_WORKBOOK_VALUE_DEFINED_NAME;
+                if (localSheetId === subUnitId || (workbookScope && !resolved.has(key))) {
+                    resolved.set(key, item);
                 }
-            });
-
-            this._descriptionService.registerDescriptions(functionList);
-        } else if (type === 'remove') {
-            const functionList: string[] = [];
-
-            definedNames.forEach((definedName) => {
-                functionList.push(definedName.name);
-            });
-
-            this._descriptionService.unregisterDescriptions(functionList);
+            }
         }
+
+        const removed: string[] = [];
+        for (const [key, item] of this._registered) {
+            if (resolved.get(key) !== item || !isDefinedNameVisible(item)) {
+                this._registered.delete(key);
+                if (this._descriptionService.hasDefinedNameDescription(item.name)) {
+                    removed.push(item.name);
+                }
+            }
+        }
+        if (removed.length) {
+            this._descriptionService.unregisterDescriptions(removed);
+        }
+        this._registerDescriptions(resolved.values());
     }
 
-    private _registerDescription(params: ISetDefinedNameMutationParam) {
-        const target = getSheetCommandTarget(this._univerInstanceService, params);
-        if (!target) return;
-
-        const { subUnitId } = target;
-        const { name, comment, formulaOrRefString, localSheetId } = params;
-
-        if (this._descriptionService.hasDescription(name)) {
-            return;
-        }
-
-        if (localSheetId == null || localSheetId === SCOPE_WORKBOOK_VALUE_DEFINED_NAME || localSheetId === subUnitId) {
-            this._descriptionService.registerDescriptions([{
+    private _registerDescriptions(items: Iterable<IDefinedNamesServiceParam>) {
+        const descriptions: IFunctionInfo[] = [];
+        for (const item of items) {
+            const { name, comment, formulaOrRefString } = item;
+            if (!isDefinedNameVisible(item) || this._descriptionService.hasDescription(name)) {
+                continue;
+            }
+            this._registered.set(name.toUpperCase(), item);
+            descriptions.push({
                 functionName: name,
                 description: formulaOrRefString + (comment || ''),
                 abstract: formulaOrRefString,
                 functionType: FunctionType.DefinedName,
                 functionParameter: [],
-            }]);
+            });
         }
-    }
-
-    private _unregisterDescription(param: ISetDefinedNameMutationParam) {
-        const { name } = param;
-        this._descriptionService.unregisterDescriptions([name]);
-    }
-
-    private _unRegisterDescriptions() {
-        if (this._preUnitId === null) {
-            return;
+        if (descriptions.length) {
+            this._descriptionService.registerDescriptions(descriptions);
         }
-
-        const definedNames = this._definedNamesService.getDefinedNameMap(this._preUnitId);
-        if (!definedNames) {
-            return;
-        }
-
-        const functionList: string[] = [];
-        Object.values(definedNames).forEach((value) => {
-            const { name } = value;
-            functionList.push(name);
-        });
-
-        this._descriptionService.unregisterDescriptions(functionList);
-
-        this._preUnitId = null;
-    }
-
-    private _initRegisterDescriptions(unitId: string, subUnitId?: string) {
-        const target = getSheetCommandTarget(this._univerInstanceService, { unitId, subUnitId });
-        if (!target) return;
-
-        const { unitId: _unitId, subUnitId: _subUnitId } = target;
-
-        const definedNames = this._definedNamesService.getDefinedNameMap(_unitId);
-        if (!definedNames) {
-            return;
-        }
-
-        const functionList: IFunctionInfo[] = [];
-
-        this._preUnitId = _unitId;
-
-        Object.values(definedNames).forEach((value) => {
-            const { name, comment, formulaOrRefString, localSheetId } = value;
-
-            if (this._descriptionService.hasDescription(name)) {
-                return;
-            }
-
-            if (localSheetId == null || localSheetId === SCOPE_WORKBOOK_VALUE_DEFINED_NAME || localSheetId === _subUnitId) {
-                functionList.push({
-                    functionName: name,
-                    description: formulaOrRefString + (comment || ''),
-                    abstract: formulaOrRefString,
-                    functionType: FunctionType.DefinedName,
-                    functionParameter: [],
-                });
-            }
-        });
-
-        this._descriptionService.registerDescriptions(functionList);
-    }
-
-    private _unregisterDescriptionsForNotInSheetId(unitId: string, subUnitId: string) {
-        const definedNames = this._definedNamesService.getDefinedNameMap(unitId);
-        if (!definedNames) {
-            return;
-        }
-
-        const functionList: string[] = [];
-
-        Object.values(definedNames).forEach((value) => {
-            const { name, localSheetId } = value;
-            if (localSheetId !== SCOPE_WORKBOOK_VALUE_DEFINED_NAME && localSheetId !== subUnitId) {
-                functionList.push(name);
-            }
-        });
-
-        this._descriptionService.unregisterDescriptions(functionList);
     }
 }

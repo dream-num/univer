@@ -29,6 +29,7 @@ import {
     applyFloatReflowDecisions,
     evaluateFloatReflowDecisions,
     FLOAT_OBJECT_RELAYOUT_LIMIT,
+    FloatReflowKind,
     shouldRepositionCachedRelativeFloat,
 } from '../float-reflow';
 
@@ -89,13 +90,14 @@ describe('float-reflow', () => {
 
         const decisions = evaluateFloatReflowDecisions([movedFloat], newPage, 9, cache);
         expect(decisions).toHaveLength(1);
-        expect(decisions[0].old).toEqual({ kind: 'remove', page: oldPage, pageNumber: 1 });
+        expect(decisions[0].oldPage).toBe(oldPage);
         expect(decisions[0].oldPageCollision).toEqual({
             segmentId: '',
             fromParagraph: 3,
             openNewPageParagraphIndex: 9,
         });
-        expect(decisions[0].current).toEqual({ write: 'apply', reflow: 'collision', fromParagraph: 9 });
+        expect(decisions[0].reflow).toBe(FloatReflowKind.COLLISION);
+        expect(decisions[0].collisionParagraph).toBe(9);
 
         // Evaluation itself must stay side-effect free.
         expect(oldPage.skeDrawings.has('d-move')).toBe(true);

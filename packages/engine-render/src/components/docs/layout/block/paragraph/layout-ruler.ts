@@ -48,7 +48,7 @@ import type {
     IFloatObject,
     ILayoutContext,
 } from '../../tools';
-import type { IAnchorUse, IDrawingPlacement } from './float-placement';
+import type { IDrawingPlacement, IDrawingPlacementOptions } from './float-placement';
 import { cjk } from '../../../../../basics/cjk-regexp';
 import {
     DocumentSkeletonPageType,
@@ -1018,10 +1018,7 @@ function _appendFittingGlyphs(
                 currentLine.top,
                 currentLine.lineHeight,
                 currentLine.parent,
-                paragraphConfig.paragraphIndex,
                 {
-                    owner: 'current',
-                    phase: 'append',
                     isParagraphFirstShapedText: true,
                     normalizeTraditionalColumnAnchor: false,
                 },
@@ -2059,8 +2056,6 @@ function _positionLineDrawings(
                     relativeLineDrawings,
                     preLine.paragraphIndex,
                     {
-                        owner: 'previous',
-                        phase: 'previous-line',
                         isParagraphFirstShapedText,
                         normalizeTraditionalColumnAnchor: true,
                     }
@@ -2099,8 +2094,6 @@ function _positionLineDrawings(
             targetDrawings,
             paragraphConfig.paragraphIndex,
             {
-                owner: 'current',
-                phase: 'before-wrap',
                 isParagraphFirstShapedText,
                 normalizeTraditionalColumnAnchor: true,
             },
@@ -2584,8 +2577,6 @@ function _lineOperator(
             deferredTopBottomAnchorDrawings,
             paragraphConfig.paragraphIndex,
             {
-                owner: 'current',
-                phase: 'after-wrap',
                 isParagraphFirstShapedText,
                 normalizeTraditionalColumnAnchor: true,
             },
@@ -2618,8 +2609,6 @@ function _lineOperator(
             deferredInlineGroupAnchorDrawings,
             paragraphConfig.paragraphIndex,
             {
-                owner: 'current',
-                phase: 'after-wrap',
                 isParagraphFirstShapedText,
                 normalizeTraditionalColumnAnchor: true,
             },
@@ -2637,7 +2626,7 @@ function __updateAndPositionDrawings(
     column: IDocumentSkeletonColumn,
     targetDrawings: IDocumentSkeletonDrawing[],
     paragraphIndex: number,
-    anchorUse: IAnchorUse,
+    placementOptions: IDrawingPlacementOptions,
     drawingAnchorTop?: number,
     drawingAnchorLeft = 0,
     skipRelayoutCheck = false,
@@ -2652,8 +2641,7 @@ function __updateAndPositionDrawings(
         lineTop,
         lineHeight,
         column,
-        paragraphIndex,
-        anchorUse,
+        placementOptions,
         drawingAnchorTop,
         targetDrawings,
         drawingAnchorLeft
@@ -3738,8 +3726,7 @@ function __evaluateAndApplyDrawingPositions(
     lineTop: number,
     lineHeight: number,
     column: IDocumentSkeletonColumn,
-    paragraphIndex: number,
-    anchorUse: IAnchorUse,
+    placementOptions: IDrawingPlacementOptions,
     blockAnchorTop?: number,
     needPositionDrawings: IDocumentSkeletonDrawing[] = [],
     blockAnchorLeft = 0
@@ -3755,16 +3742,17 @@ function __evaluateAndApplyDrawingPositions(
     const anchorContext = createAnchorContext({
         ctx,
         column,
-        paragraphIndex,
         lineTop,
         lineHeight,
         paragraphLeft: blockAnchorLeft,
         blockAnchorTop,
     });
-    if (anchorContext == null || shouldSkipAnchorPlacement(anchorContext, anchorUse)) {
+    if (anchorContext == null || shouldSkipAnchorPlacement(anchorContext, placementOptions.isParagraphFirstShapedText)) {
         return;
     }
 
+    const unitId = ctx.dataModel.getUnitId();
+    const { page } = anchorContext;
     const drawings: Map<string, IDocumentSkeletonDrawing> = new Map();
     const placements: Map<string, IDrawingPlacement> = new Map();
 
@@ -3776,31 +3764,31 @@ function __evaluateAndApplyDrawingPositions(
 
         const { size } = drawingOrigin.docTransform;
         const viewport = drawingOrigin.layoutType === PositionedObjectLayoutType.WRAP_TOP_AND_BOTTOM
-            ? getDocsCustomBlockRenderViewport(anchorContext.unitId, drawing.drawingId, {
+            ? getDocsCustomBlockRenderViewport(unitId, drawing.drawingId, {
                 fallbackHeight: size.height ?? 0,
                 fallbackWidth: size.width ?? 0,
-                pageMarginLeft: anchorContext.pageGeometry.marginLeft,
-                pageMarginRight: anchorContext.pageGeometry.marginRight,
-                pageWidth: anchorContext.pageGeometry.pageWidth,
+                pageMarginLeft: page.marginLeft,
+                pageMarginRight: page.marginRight,
+                pageWidth: page.pageWidth,
             })
             : null;
-        const result = evaluateDrawingPlacement(
+        const placement = evaluateDrawingPlacement(
             anchorContext,
-            anchorUse,
+            placementOptions,
             drawing.drawingId,
             drawingOrigin,
             viewport
         );
-        if (result.kind === 'skip') {
+        if (placement == null) {
             return;
         }
 
-        applyDrawingPlacement(drawing, result.value);
+        applyDrawingPlacement(drawing, placement);
         drawings.set(drawing.drawingId, drawing);
-        placements.set(drawing.drawingId, result.value);
+        placements.set(drawing.drawingId, placement);
     }
 
-    return { drawings, placements, segmentId: anchorContext.segmentId };
+    return { drawings, placements, segmentId: page.segmentId };
 }
 
 // Update the absolute position of paragraphNonInlineSkeDrawings, relative to the first line layout of the paragraph

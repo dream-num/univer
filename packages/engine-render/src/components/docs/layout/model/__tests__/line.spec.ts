@@ -17,20 +17,17 @@
 import { BooleanNumber, DocumentFlavor, PositionedObjectLayoutType, TableTextWrapType, WrapTextType } from '@univerjs/core';
 import { describe, expect, it } from 'vitest';
 import type { IDocumentSkeletonPage } from '../../../../../basics/i-document-skeleton-cached';
-import type { IWrapSlice } from '../line';
+import type { IParagraphConfig } from '../../../../../basics/interfaces';
 import { LineType } from '../../../../../basics/i-document-skeleton-cached';
 import { getDocumentCompatibilityPolicy } from '../../../document-compatibility';
-import { FloatObjectType } from '../../tools';
 import {
     calculateLineTopByDrawings,
     collisionDetection,
     createAndUpdateBlockAnchor,
-    createPageWrapObstacleSet,
     createSkeletonLine,
     getBoundingBox,
     setLineMarginBottom,
     updateDivideInfo,
-    visitWrapBandSlices,
 } from '../line';
 
 function createTopBottomDrawing(top: number, height: number, angle = 0) {
@@ -788,7 +785,7 @@ describe('line model', () => {
         expect(() => createAndUpdateBlockAnchor(1, line, 10, undefined)).not.toThrow();
     });
 
-    it('projects header/footer obstacles without mutating sources and preserves table base/slice identities', () => {
+    it('projects header obstacles for line-top and divide splits without mutating source drawings', () => {
         const headerDrawing = {
             drawingId: 'h-img',
             aLeft: 10,
@@ -837,45 +834,26 @@ describe('line model', () => {
             }]]),
         } as unknown as IDocumentSkeletonPage;
 
-        const obstacles = createPageWrapObstacleSet(bodyPage, headerPage, null);
-        const band = {
-            contentTop: 20,
-            height: 16,
-            columnLeft: 0,
-            columnWidth: 100,
-            paragraphAfterSpacing: 0,
-            paddingLeft: 0,
-            paddingRight: 0,
-            minimumTableWrapWidth: 0,
-            traditionalLayout: false,
-        };
+        expect(calculateLineTopByDrawings(16, 20, bodyPage, headerPage, null, 0, 100)).toBe(45);
 
-        const advanceSlices: IWrapSlice[] = [];
-        visitWrapBandSlices(obstacles, { kind: 'advance', band }, (slice) => advanceSlices.push(slice));
-        expect(advanceSlices).toEqual([
-            {
-                source: { segmentId: '', origin: 'local', baseId: 'b-tb', instanceId: 'b-tb' },
-                type: FloatObjectType.IMAGE,
-                kind: 'advance',
-                nextAdvanceTop: 45,
-            },
-        ]);
-
-        const divideSlices: IWrapSlice[] = [];
-        visitWrapBandSlices(obstacles, { kind: 'divide', band }, (slice) => divideSlices.push(slice));
-        expect(divideSlices).toEqual([
-            {
-                source: { segmentId: 'header-1', origin: 'header', baseId: 'h-img', instanceId: 'h-img' },
-                type: FloatObjectType.IMAGE,
-                kind: 'split',
-                blocked: [{ left: 10, width: 30 }],
-            },
-            {
-                source: { segmentId: '', origin: 'local', baseId: 'tbl#custom', instanceId: 'tbl#custom#-#0' },
-                type: FloatObjectType.TABLE,
-                kind: 'split',
-                blocked: [{ left: 60, width: 30 }],
-            },
+        const line = createSkeletonLine(
+            0,
+            LineType.PARAGRAPH,
+            { lineHeight: 16, contentHeight: 16, lineTop: 20 },
+            100,
+            0,
+            true,
+            { skeHeaders: new Map(), skeFooters: new Map() } as unknown as IParagraphConfig,
+            bodyPage,
+            headerPage,
+            null,
+            0,
+            0
+        );
+        expect(line.divides.map(({ left, width }) => ({ left, width }))).toEqual([
+            { left: 0, width: 10 },
+            { left: 40, width: 20 },
+            { left: 90, width: 10 },
         ]);
         expect(headerDrawing.aTop).toBe(50);
     });

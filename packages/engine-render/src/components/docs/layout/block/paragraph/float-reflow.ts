@@ -23,32 +23,25 @@ import { FloatObjectType, lineIterator } from '../../tools';
 export const FLOAT_OBJECT_RELAYOUT_LIMIT = 5;
 export const FLOAT_OBJECT_REPOSITION_TOLERANCE = 5;
 
-export type OldFloatLocation =
-    | { readonly kind: 'unchanged' }
-    | {
-        readonly kind: 'remove';
-        readonly page: IDocumentSkeletonPage;
-        readonly pageNumber: number;
-    };
-
-export interface IOldPageFloatCollision {
-    readonly segmentId: string;
-    readonly fromParagraph: number;
-    readonly openNewPageParagraphIndex: number;
+export enum FloatReflowKind {
+    NONE = 'none',
+    COLLISION = 'collision',
 }
 
-export type CurrentFloatReflow =
-    | { readonly write: 'apply'; readonly reflow: 'none' }
-    | { readonly write: 'apply'; readonly reflow: 'collision'; readonly fromParagraph: number };
+export interface IOldPageFloatCollision {
+    segmentId: string;
+    fromParagraph: number;
+    openNewPageParagraphIndex: number;
+}
 
 export interface IFloatReflowDecision {
-    readonly type: FloatObjectType;
-    readonly segmentId: string;
-    readonly id: string;
-    readonly floatObject: IFloatObject;
-    readonly old: OldFloatLocation;
-    readonly oldPageCollision?: IOldPageFloatCollision;
-    readonly current: CurrentFloatReflow;
+    type: FloatObjectType;
+    id: string;
+    floatObject: IFloatObject;
+    oldPage?: IDocumentSkeletonPage;
+    oldPageCollision?: IOldPageFloatCollision;
+    reflow: FloatReflowKind;
+    collisionParagraph?: number;
 }
 
 function _isTableTouchingLineWithoutOverlap(
@@ -61,7 +54,7 @@ function _isTableTouchingLineWithoutOverlap(
         (floatObject.top >= lineTop + lineHeight || floatObject.top + floatObject.height <= lineTop);
 }
 
-export function filterFlowAffectingFloatObjects(floatObjects: readonly IFloatObject[]): IFloatObject[] {
+export function filterFlowAffectingFloatObjects(floatObjects: IFloatObject[]): IFloatObject[] {
     return floatObjects.filter((floatObject) =>
         floatObject.behindDoc !== BooleanNumber.TRUE ||
         (
@@ -73,7 +66,7 @@ export function filterFlowAffectingFloatObjects(floatObjects: readonly IFloatObj
 
 // Detect whether a paragraph/line-anchored float moved far enough within the retry budget to require re-layout.
 export function shouldRepositionCachedRelativeFloat(
-    cached: Readonly<IFloatObjectCacheEntry> | undefined,
+    cached: IFloatObjectCacheEntry | undefined,
     floatObject: IFloatObject
 ): boolean {
     if (cached == null) {
@@ -121,17 +114,17 @@ function _findFirstCollidingParagraphOnPage(
 }
 
 export function evaluateFloatReflowDecisions(
-    floatObjects: readonly IFloatObject[],
+    floatObjects: IFloatObject[],
     page: IDocumentSkeletonPage,
     paragraphIndex: number,
-    floatObjectsCache: ReadonlyMap<string, Readonly<IFloatObjectCacheEntry>>
+    floatObjectsCache: Map<string, IFloatObjectCacheEntry>
 ): IFloatReflowDecision[] {
     const flowAffectingFloatObjects = filterFlowAffectingFloatObjects(floatObjects);
     if (flowAffectingFloatObjects.length === 0) {
         return [];
     }
 
-    const oldLocations = new Map<number, OldFloatLocation>();
+    const oldPages = new Map<number, IDocumentSkeletonPage>();
     const oldPageCollisions = new Map<number, IOldPageFloatCollision>();
     const removedIds = new Set<string>();
     let foundOldPageCollision = false;
@@ -145,15 +138,10 @@ export function evaluateFloatReflowDecisions(
             floatObjectCache.count >= FLOAT_OBJECT_RELAYOUT_LIMIT ||
             floatObjectCache.page.pageNumber === page.pageNumber
         ) {
-            oldLocations.set(i, { kind: 'unchanged' });
             continue;
         }
 
-        oldLocations.set(i, {
-            kind: 'remove',
-            page: floatObjectCache.page,
-            pageNumber: floatObjectCache.page.pageNumber,
-        });
+        oldPages.set(i, floatObjectCache.page);
         removedIds.add(floatObject.id);
 
         if (!foundOldPageCollision) {
@@ -219,19 +207,15 @@ export function evaluateFloatReflowDecisions(
     }
 
     return flowAffectingFloatObjects.map((floatObject, i) => {
-        const collidingParagraph = currentCollisions.get(i);
-        const current: CurrentFloatReflow = collidingParagraph == null
-            ? { write: 'apply', reflow: 'none' }
-            : { write: 'apply', reflow: 'collision', fromParagraph: collidingParagraph };
-
+        const collisionParagraph = currentCollisions.get(i);
         return {
             type: floatObject.type,
-            segmentId: page.segmentId,
             id: floatObject.id,
             floatObject,
-            old: oldLocations.get(i) ?? { kind: 'unchanged' },
+            oldPage: oldPages.get(i),
             oldPageCollision: oldPageCollisions.get(i),
-            current,
+            reflow: collisionParagraph == null ? FloatReflowKind.NONE : FloatReflowKind.COLLISION,
+            collisionParagraph,
         };
     });
 }
@@ -239,11 +223,11 @@ export function evaluateFloatReflowDecisions(
 export function applyFloatReflowDecisions(
     ctx: ILayoutContext,
     page: IDocumentSkeletonPage,
-    decisions: readonly IFloatReflowDecision[]
+    decisions: IFloatReflowDecision[]
 ): void {
     for (const decision of decisions) {
-        if (decision.old.kind === 'remove') {
-            const oldPage = decision.old.page;
+        if (decision.oldPage != null) {
+            const oldPage = decision.oldPage;
             oldPage.skeDrawings.delete(decision.id);
             if (decision.type === FloatObjectType.TABLE && oldPage.skeTables != null) {
                 for (const tableId of oldPage.skeTables.keys()) {
@@ -267,12 +251,12 @@ export function applyFloatReflowDecisions(
     }
 
     for (const decision of decisions) {
-        if (decision.current.reflow !== 'collision') {
+        if (decision.reflow !== FloatReflowKind.COLLISION || decision.collisionParagraph == null) {
             continue;
         }
         ctx.isDirty = true;
         ctx.layoutStartPointer[page.segmentId] = Math.min(
-            decision.current.fromParagraph,
+            decision.collisionParagraph,
             ctx.layoutStartPointer[page.segmentId] ?? Number.POSITIVE_INFINITY
         );
 

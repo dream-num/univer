@@ -42,7 +42,8 @@ import { dealWithSection } from '../block/section';
 import { getHeaderFooterReferenceOffsetMap, remapHeaderFooterReferenceSkeleton } from '../header-footer-reference-projection';
 import { getCellBorderWidth, getTableCellSpacing, getTableCellSpacingInsets } from '../table-cell-spacing';
 import {
-    evaluateDirtyLayoutRetryStep,
+    DirtyLayoutStep,
+    getDirtyLayoutRetryStep,
     getGlyphGroupWidth,
     getLastLine,
     getPositionVertical,
@@ -546,7 +547,7 @@ function _createSkeletonHeaderFooter(
         layoutAnchor
     ).pages[0];
 
-    if (evaluateDirtyLayoutRetryStep(ctx.isDirty, true, count) === 'retry') {
+    if (ctx.isDirty && getDirtyLayoutRetryStep(count) === DirtyLayoutStep.RETRY) {
         count++;
         resetContext(ctx);
 
@@ -600,7 +601,7 @@ function _createSkeletonHeaderFooter(
                 drawing.aTop = nextATop;
             }
         }
-        if (evaluateDirtyLayoutRetryStep(needsWrapRelayout, true, count) === 'retry') {
+        if (needsWrapRelayout && count < MAX_DIRTY_LAYOUT_RETRIES) {
             resetContext(ctx);
             return _createSkeletonHeaderFooter(
                 ctx,
@@ -1009,7 +1010,11 @@ export function createSkeletonCellPages(
         );
         pages = [...retainedPages, ...result.pages];
 
-        if (evaluateDirtyLayoutRetryStep(ctx.isDirty, ctx.layoutStartPointer[segmentId] != null, count) === 'stop') {
+        if (
+            !ctx.isDirty ||
+            ctx.layoutStartPointer[segmentId] == null ||
+            getDirtyLayoutRetryStep(count) !== DirtyLayoutStep.RETRY
+        ) {
             break;
         }
 

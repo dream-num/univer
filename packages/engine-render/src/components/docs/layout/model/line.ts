@@ -32,78 +32,15 @@ import { Path2 } from '../../../../basics/path2';
 import { Transform } from '../../../../basics/transform';
 import { Vector2 } from '../../../../basics/vector2';
 import { isTraditionalDocumentCompatibility } from '../../document-compatibility';
-import { FloatObjectType } from '../tools';
 
 // Word reserves at least 18pt for text beside a floating table. Narrower gaps
 // move the line below the table, including empty paragraphs.
 export const TRADITIONAL_TABLE_WRAP_MIN_WIDTH = 24;
 
-export interface IDrawingsSplit {
+interface IDrawingsSplit {
     left: number;
     width: number;
 }
-
-export interface IObstacleSource {
-    readonly segmentId: string;
-    readonly origin: 'local' | 'header' | 'footer';
-    readonly baseId: string;
-    readonly instanceId: string;
-}
-
-export type WrapDrawingGeometry = Readonly<Pick<
-    IDocumentSkeletonDrawing,
-    'aLeft' | 'aTop' | 'width' | 'height' | 'angle'
->>;
-
-export type WrapDrawingSpec = Readonly<Pick<
-    IDocDrawingBase,
-    'layoutType' | 'wrapText' | 'behindDoc' | 'distT' | 'distB' | 'distL' | 'distR' | 'effectExtent' | 'start' | 'lineTo'
->>;
-
-export type IWrapObstacle =
-    | {
-        readonly type: FloatObjectType.IMAGE;
-        readonly source: IObstacleSource;
-        readonly geometry: WrapDrawingGeometry;
-        readonly wrap: WrapDrawingSpec;
-    }
-    | {
-        readonly type: FloatObjectType.TABLE;
-        readonly source: IObstacleSource;
-        readonly box: Readonly<Pick<IDocumentSkeletonTable, 'left' | 'top' | 'width' | 'height'>>;
-        readonly textWrap: IDocumentSkeletonTable['tableSource']['textWrap'];
-        readonly bounds: Readonly<ReturnType<typeof getTableWrapBounds>>;
-    };
-
-export interface IWrapObstacleSet {
-    forEach(visit: (obstacle: IWrapObstacle) => void): void;
-}
-
-export interface ILineBandBase {
-    readonly contentTop: number;
-    readonly height: number;
-    readonly columnLeft: number;
-    readonly columnWidth: number;
-}
-
-export interface IFlowLineBand extends ILineBandBase {
-    readonly paragraphAfterSpacing: number;
-    readonly paddingLeft: number;
-    readonly paddingRight: number;
-    readonly minimumTableWrapWidth: number;
-    readonly traditionalLayout: boolean;
-}
-
-export type WrapQueryInput =
-    | { readonly kind: 'advance' | 'divide'; readonly band: IFlowLineBand };
-
-export type IWrapSlice = Readonly<{
-    source: IObstacleSource;
-    type: FloatObjectType;
-} & (
-    | { kind: 'advance'; nextAdvanceTop: number }
-    | { kind: 'split'; blocked: readonly Readonly<IDrawingsSplit>[] }
-)>;
 
 enum WrapTextRuler {
     BOTH,
@@ -178,18 +115,17 @@ export function createSkeletonLine(
     lineSke.divides = lineHeight <= 0.01
         ? [__getDivideSKe(0, columnWidth)]
         : _calculateDividesByDrawings(
-            createPageWrapObstacleSet(page, headerPage, footerPage),
-            {
-                contentTop: sectionTop + lineTop,
-                height: lineHeight,
-                columnLeft,
-                columnWidth,
-                paragraphAfterSpacing: 0,
-                paddingLeft,
-                paddingRight,
-                minimumTableWrapWidth: traditionalLayout ? TRADITIONAL_TABLE_WRAP_MIN_WIDTH : 0,
-                traditionalLayout,
-            }
+            page,
+            headerPage,
+            footerPage,
+            lineHeight,
+            sectionTop + lineTop,
+            columnLeft,
+            columnWidth,
+            paddingLeft,
+            paddingRight,
+            traditionalLayout ? TRADITIONAL_TABLE_WRAP_MIN_WIDTH : 0,
+            traditionalLayout
         );
 
     for (const divide of lineSke.divides) {
@@ -199,136 +135,29 @@ export function createSkeletonLine(
     return lineSke;
 }
 
-export function createPageWrapObstacleSet(
+function _forEachPageWrapDrawing(
     page: IDocumentSkeletonPage,
-    headerPage?: Nullable<IDocumentSkeletonPage>,
-    footerPage?: Nullable<IDocumentSkeletonPage>
-): IWrapObstacleSet {
-    return {
-        forEach(visit) {
-            if (headerPage && headerPage.skeDrawings) {
-                headerPage.skeDrawings.forEach((drawing, key) => {
-                    visit(_createDrawingWrapObstacle(
-                        drawing,
-                        {
-                            segmentId: headerPage.segmentId,
-                            origin: 'header',
-                            baseId: drawing.drawingId,
-                            instanceId: key,
-                        },
-                        translateHeaderFooterDrawingTop(drawing.aTop, headerPage, page, true)
-                    ));
-                });
-            }
-
-            if (footerPage && footerPage.skeDrawings) {
-                footerPage.skeDrawings.forEach((drawing, key) => {
-                    visit(_createDrawingWrapObstacle(
-                        drawing,
-                        {
-                            segmentId: footerPage.segmentId,
-                            origin: 'footer',
-                            baseId: drawing.drawingId,
-                            instanceId: key,
-                        },
-                        translateHeaderFooterDrawingTop(drawing.aTop, footerPage, page, false)
-                    ));
-                });
-            }
-
-            if (page.skeDrawings) {
-                page.skeDrawings.forEach((drawing, key) => {
-                    visit(_createDrawingWrapObstacle(
-                        drawing,
-                        {
-                            segmentId: page.segmentId,
-                            origin: 'local',
-                            baseId: drawing.drawingId,
-                            instanceId: key,
-                        },
-                        drawing.aTop
-                    ));
-                });
-            }
-
-            if (page.skeTables) {
-                page.skeTables.forEach((table, tableId) => {
-                    visit({
-                        type: FloatObjectType.TABLE,
-                        source: {
-                            segmentId: page.segmentId,
-                            origin: 'local',
-                            baseId: table.tableSource?.tableId ?? table.tableId,
-                            instanceId: tableId,
-                        },
-                        box: {
-                            left: table.left,
-                            top: table.top,
-                            width: table.width,
-                            height: table.height,
-                        },
-                        textWrap: table.tableSource.textWrap,
-                        bounds: getTableWrapBounds(table),
-                    });
-                });
-            }
-        },
-    };
-}
-
-function _createDrawingWrapObstacle(
-    drawing: IDocumentSkeletonDrawing,
-    source: IObstacleSource,
-    aTop: number
-): IWrapObstacle {
-    const { drawingOrigin } = drawing;
-    return {
-        type: FloatObjectType.IMAGE,
-        source,
-        geometry: {
-            aLeft: drawing.aLeft,
-            aTop,
-            width: drawing.width,
-            height: drawing.height,
-            angle: drawing.angle,
-        },
-        wrap: drawingOrigin,
-    };
-}
-
-export function visitWrapBandSlices(
-    obstacles: IWrapObstacleSet,
-    query: WrapQueryInput,
-    visit: (slice: IWrapSlice) => void
+    headerPage: Nullable<IDocumentSkeletonPage>,
+    footerPage: Nullable<IDocumentSkeletonPage>,
+    visit: (drawing: IDocumentSkeletonDrawing, aTop: number, isLocal: boolean) => void
 ): void {
-    const { band } = query;
-
-    if (query.kind === 'advance') {
-        obstacles.forEach((obstacle) => {
-            const nextAdvanceTop = _queryObstacleAdvanceTop(obstacle, band);
-            if (nextAdvanceTop != null) {
-                visit({
-                    source: obstacle.source,
-                    type: obstacle.type,
-                    kind: 'advance',
-                    nextAdvanceTop,
-                });
-            }
+    if (headerPage?.skeDrawings) {
+        headerPage.skeDrawings.forEach((drawing) => {
+            visit(drawing, translateHeaderFooterDrawingTop(drawing.aTop, headerPage, page, true), false);
         });
-        return;
     }
 
-    obstacles.forEach((obstacle) => {
-        const split = _queryObstacleSplit(obstacle, band);
-        if (split != null) {
-            visit({
-                source: obstacle.source,
-                type: obstacle.type,
-                kind: 'split',
-                blocked: [split],
-            });
-        }
-    });
+    if (footerPage?.skeDrawings) {
+        footerPage.skeDrawings.forEach((drawing) => {
+            visit(drawing, translateHeaderFooterDrawingTop(drawing.aTop, footerPage, page, false), false);
+        });
+    }
+
+    if (page.skeDrawings) {
+        page.skeDrawings.forEach((drawing) => {
+            visit(drawing, drawing.aTop, true);
+        });
+    }
 }
 
 export function calculateLineTopByDrawings(
@@ -345,33 +174,57 @@ export function calculateLineTopByDrawings(
 ) {
     const absoluteLineTop = sectionTop + lineTop;
     let maxTop = absoluteLineTop;
-    const obstacles = createPageWrapObstacleSet(page, headerPage, footerPage);
-    const band: IFlowLineBand = {
-        contentTop: absoluteLineTop,
-        height: lineHeight,
-        columnLeft,
-        columnWidth,
-        paragraphAfterSpacing,
-        paddingLeft: 0,
-        paddingRight: 0,
-        minimumTableWrapWidth,
-        traditionalLayout: false,
-    };
 
-    visitWrapBandSlices(obstacles, { kind: 'advance', band }, (slice) => {
-        if (slice.kind === 'advance' && slice.nextAdvanceTop) {
-            maxTop = Math.max(maxTop, slice.nextAdvanceTop);
+    _forEachPageWrapDrawing(page, headerPage, footerPage, (drawing, aTop, isLocal) => {
+        const nextTop = _getLineTopWidthWrapTopBottom(
+            drawing,
+            aTop,
+            lineHeight + paragraphAfterSpacing,
+            absoluteLineTop,
+            columnLeft,
+            columnWidth
+        );
+        if (nextTop) {
+            maxTop = Math.max(maxTop, nextTop);
+        }
+        if (isLocal) {
+            const blockingWrapTop = _getLineTopWithFullColumnWrap(
+                drawing,
+                aTop,
+                lineHeight,
+                absoluteLineTop,
+                columnLeft,
+                columnWidth
+            );
+            if (blockingWrapTop) {
+                maxTop = Math.max(maxTop, blockingWrapTop);
+            }
         }
     });
 
-    // A later table can occupy the line reached after clearing an earlier one.
-    if (columnWidth > 0 && page.skeTables && page.skeTables.size > 0) {
+    if (page.skeTables && page.skeTables.size > 0) {
         const wrapTables: Array<ReturnType<typeof getTableWrapBounds>> = [];
         page.skeTables.forEach((table) => {
-            if (table.tableSource.textWrap === TableTextWrapType.WRAP) {
-                wrapTables.push(getTableWrapBounds(table));
+            const bounds = getTableWrapBounds(table);
+            const isFlowBlockingTable = table.tableSource.textWrap === TableTextWrapType.NONE ||
+                (
+                    table.tableSource.textWrap === TableTextWrapType.WRAP &&
+                    columnWidth > 0 &&
+                    bounds.left <= columnLeft &&
+                    bounds.right >= columnLeft + columnWidth
+                );
+            if (isFlowBlockingTable) {
+                const nextTop = _getLineTopWidthWrapNone(table, lineHeight, absoluteLineTop, columnLeft, columnWidth);
+                if (nextTop) {
+                    maxTop = Math.max(maxTop, nextTop);
+                }
+            }
+            if (columnWidth > 0 && table.tableSource.textWrap === TableTextWrapType.WRAP) {
+                wrapTables.push(bounds);
             }
         });
+
+        // A later table can occupy the line reached after clearing an earlier one.
         if (wrapTables.length > 0) {
             for (let pass = 0; pass < page.skeTables.size; pass++) {
                 const previousTop = maxTop;
@@ -398,74 +251,6 @@ export function calculateLineTopByDrawings(
     return maxTop - sectionTop;
 }
 
-function _queryObstacleAdvanceTop(obstacle: IWrapObstacle, band: IFlowLineBand): number | undefined {
-    const { contentTop, height, columnLeft, columnWidth, paragraphAfterSpacing } = band;
-    if (obstacle.type === FloatObjectType.IMAGE) {
-        let nextTop = _getLineTopWidthWrapTopBottom(
-            obstacle.geometry,
-            obstacle.wrap,
-            height + paragraphAfterSpacing,
-            contentTop,
-            columnLeft,
-            columnWidth
-        );
-        if (obstacle.source.origin === 'local') {
-            const blockingWrapTop = _getLineTopWithFullColumnWrap(
-                obstacle.geometry,
-                obstacle.wrap,
-                height,
-                contentTop,
-                columnLeft,
-                columnWidth
-            );
-            if (blockingWrapTop) {
-                nextTop = nextTop == null ? blockingWrapTop : Math.max(nextTop, blockingWrapTop);
-            }
-        }
-        return nextTop;
-    }
-
-    const isFlowBlockingTable = obstacle.textWrap === TableTextWrapType.NONE ||
-        (
-            obstacle.textWrap === TableTextWrapType.WRAP &&
-            columnWidth > 0 &&
-            obstacle.bounds.left <= columnLeft &&
-            obstacle.bounds.right >= columnLeft + columnWidth
-        );
-    if (!isFlowBlockingTable) {
-        return undefined;
-    }
-    return _getLineTopWidthWrapNone(obstacle.box, height, contentTop, columnLeft, columnWidth);
-}
-
-function _queryObstacleSplit(obstacle: IWrapObstacle, band: IFlowLineBand): Nullable<IDrawingsSplit> {
-    const { contentTop, height, columnLeft, columnWidth, minimumTableWrapWidth } = band;
-    if (obstacle.type === FloatObjectType.IMAGE) {
-        if (
-            obstacle.source.origin === 'local' &&
-            (
-                obstacle.wrap.layoutType === PositionedObjectLayoutType.INLINE ||
-                obstacle.wrap.layoutType === PositionedObjectLayoutType.WRAP_NONE
-            )
-        ) {
-            return undefined;
-        }
-        return _calculateSplit(obstacle.geometry, obstacle.wrap, height, contentTop, columnLeft, columnWidth);
-    }
-
-    if (obstacle.textWrap !== TableTextWrapType.WRAP) {
-        return undefined;
-    }
-    return _getTableWrapSplitFromBounds(
-        obstacle.bounds,
-        contentTop,
-        height,
-        columnLeft,
-        columnWidth,
-        minimumTableWrapWidth
-    );
-}
-
 export function getTableWrapBounds(table: IDocumentSkeletonTable) {
     const { left, top, width, height, tableSource } = table;
     const { distL = 0, distR = 0, distT = 0, distB = 0 } = tableSource.dist ?? {};
@@ -478,7 +263,7 @@ export function getTableWrapBounds(table: IDocumentSkeletonTable) {
 }
 
 function _getTableWrapSplitFromBounds(
-    bounds: Readonly<ReturnType<typeof getTableWrapBounds>>,
+    bounds: ReturnType<typeof getTableWrapBounds>,
     lineTop: number,
     lineHeight: number,
     columnLeft: number,
@@ -533,14 +318,14 @@ function _getRotatedEffectBounds(
     };
 }
 
-function _getDrawingWrapBounds(geometry: WrapDrawingGeometry, wrap: WrapDrawingSpec) {
-    const { angle = 0, aLeft, width, aTop, height } = geometry;
-    return _getRotatedEffectBounds(angle, aLeft, width, aTop, height, wrap.effectExtent);
+function _getDrawingWrapBounds(drawing: IDocumentSkeletonDrawing, aTop: number) {
+    const { angle = 0, aLeft, width, height, drawingOrigin } = drawing;
+    return _getRotatedEffectBounds(angle, aLeft, width, aTop, height, drawingOrigin.effectExtent);
 }
 
 function _getLineTopWithFullColumnWrap(
-    geometry: WrapDrawingGeometry,
-    wrap: WrapDrawingSpec,
+    drawing: IDocumentSkeletonDrawing,
+    aTop: number,
     lineHeight: number,
     lineTop: number,
     columnLeft: number,
@@ -550,8 +335,8 @@ function _getLineTopWithFullColumnWrap(
         return;
     }
 
-    const { aTop, height, aLeft, width, angle = 0 } = geometry;
-    const { layoutType, distL = 0, distT = 0, distB = 0, distR = 0, wrapText } = wrap;
+    const { height, aLeft, width, angle = 0, drawingOrigin } = drawing;
+    const { layoutType, distL = 0, distT = 0, distB = 0, distR = 0, wrapText } = drawingOrigin;
 
     if (
         layoutType === PositionedObjectLayoutType.INLINE ||
@@ -575,7 +360,7 @@ function _getLineTopWithFullColumnWrap(
     }
 
     if (layoutType === PositionedObjectLayoutType.WRAP_SQUARE) {
-        const bounds = _getDrawingWrapBounds(geometry, wrap);
+        const bounds = _getDrawingWrapBounds(drawing, aTop);
         top = bounds.top;
         left = bounds.left - columnLeft;
         drawingWidth = bounds.width;
@@ -615,7 +400,7 @@ function _getLineTopWithFullColumnWrap(
 }
 
 function _getLineTopWidthWrapNone(
-    table: Readonly<Pick<IDocumentSkeletonTable, 'left' | 'top' | 'width' | 'height'>>,
+    table: IDocumentSkeletonTable,
     lineHeight: number,
     lineTop: number,
     columnLeft: number,
@@ -636,20 +421,20 @@ function _getLineTopWidthWrapNone(
 }
 
 function _getLineTopWidthWrapTopBottom(
-    geometry: WrapDrawingGeometry,
-    wrap: WrapDrawingSpec,
+    drawing: IDocumentSkeletonDrawing,
+    aTop: number,
     lineHeight: number,
     lineTop: number,
     columnLeft: number,
     columnWidth: number
 ) {
-    const { layoutType, distT = 0, distB = 0 } = wrap;
+    const { layoutType, distT = 0, distB = 0 } = drawing.drawingOrigin;
 
     if (layoutType !== PositionedObjectLayoutType.WRAP_TOP_AND_BOTTOM) {
         return;
     }
 
-    const bounds = _getDrawingWrapBounds(geometry, wrap);
+    const bounds = _getDrawingWrapBounds(drawing, aTop);
     if (columnWidth > 0) {
         const drawingLeft = bounds.left;
         const drawingRight = drawingLeft + bounds.width;
@@ -667,10 +452,18 @@ function _getLineTopWidthWrapTopBottom(
 }
 
 function _calculateDividesByDrawings(
-    obstacles: IWrapObstacleSet,
-    band: IFlowLineBand
+    page: IDocumentSkeletonPage,
+    headerPage: Nullable<IDocumentSkeletonPage>,
+    footerPage: Nullable<IDocumentSkeletonPage>,
+    lineHeight: number,
+    lineTop: number,
+    columnLeft: number,
+    columnWidth: number,
+    paddingLeft: number,
+    paddingRight: number,
+    minimumTableWrapWidth: number,
+    traditionalLayout: boolean
 ): IDocumentSkeletonDivide[] {
-    const { columnWidth, paddingLeft, paddingRight, traditionalLayout } = band;
     const drawingsMix: IDrawingsSplit[] = []; // Mixed text and graphics case
     // Insert indent placeholder
     drawingsMix.push(
@@ -684,13 +477,40 @@ function _calculateDividesByDrawings(
         }
     );
 
-    visitWrapBandSlices(obstacles, { kind: 'divide', band }, (slice) => {
-        if (slice.kind === 'split') {
-            for (const split of slice.blocked) {
-                drawingsMix.push({ left: split.left, width: split.width });
-            }
+    _forEachPageWrapDrawing(page, headerPage, footerPage, (drawing, aTop, isLocal) => {
+        if (
+            isLocal &&
+            (
+                drawing.drawingOrigin.layoutType === PositionedObjectLayoutType.INLINE ||
+                drawing.drawingOrigin.layoutType === PositionedObjectLayoutType.WRAP_NONE
+            )
+        ) {
+            return;
+        }
+        const split = _calculateSplit(drawing, aTop, lineHeight, lineTop, columnLeft, columnWidth);
+        if (split != null) {
+            drawingsMix.push(split);
         }
     });
+
+    if (page.skeTables) {
+        page.skeTables.forEach((table) => {
+            if (table.tableSource.textWrap !== TableTextWrapType.WRAP) {
+                return;
+            }
+            const split = _getTableWrapSplitFromBounds(
+                getTableWrapBounds(table),
+                lineTop,
+                lineHeight,
+                columnLeft,
+                columnWidth,
+                minimumTableWrapWidth
+            );
+            if (split != null) {
+                drawingsMix.push(split);
+            }
+        });
+    }
 
     // Negative Word indents expand the usable text interval beyond the column.
     // Translate that interval before subtracting obstacles; a negative-width
@@ -736,39 +556,28 @@ export function collisionDetection(
     return true;
 }
 
-function _getWrapPolygonPoints(
-    angle: number | undefined,
-    start: readonly number[] | undefined,
-    lineTo: readonly (readonly number[])[] | undefined,
-    columnLeft: number
-): Vector2[] | undefined {
+export function getDrawingWrapPolygonPoints(drawing: IDocumentSkeletonDrawing, columnLeft: number): Vector2[] | undefined {
+    const { angle = 0, drawingOrigin: { start = [0, 0], lineTo } } = drawing;
     if (lineTo == null) {
         return;
     }
-    const effectiveAngle = angle ?? 0;
-    const startPoint = start ?? [0, 0];
-    const rotation = effectiveAngle === 0 ? undefined : new Transform().rotate(effectiveAngle);
-    return [startPoint, ...lineTo].map(([x, y]) => {
+    const rotation = angle === 0 ? undefined : new Transform().rotate(angle);
+    return [start, ...lineTo].map(([x, y]) => {
         const point = new Vector2(x - columnLeft, y);
         return rotation?.applyPoint(point) ?? point;
     });
 }
 
-export function getDrawingWrapPolygonPoints(drawing: IDocumentSkeletonDrawing, columnLeft: number): Vector2[] | undefined {
-    const { angle = 0, drawingOrigin: { start = [0, 0], lineTo } } = drawing;
-    return _getWrapPolygonPoints(angle, start, lineTo, columnLeft);
-}
-
 function _calculateSplit(
-    geometry: WrapDrawingGeometry,
-    wrap: WrapDrawingSpec,
+    drawing: IDocumentSkeletonDrawing,
+    aTop: number,
     lineHeight: number,
     lineTop: number,
     columnLeft: number,
     columnWidth: number
 ): Nullable<IDrawingsSplit> {
-    const { aTop, height, aLeft, width, angle = 0 } = geometry;
-    const { layoutType } = wrap;
+    const { height, aLeft, width, angle = 0, drawingOrigin } = drawing;
+    const { layoutType } = drawingOrigin;
 
     if (
         layoutType === PositionedObjectLayoutType.WRAP_NONE ||
@@ -778,15 +587,15 @@ function _calculateSplit(
     }
 
     if (layoutType === PositionedObjectLayoutType.WRAP_POLYGON) {
-        const points = _getWrapPolygonPoints(angle, wrap.start, wrap.lineTo, columnLeft);
+        const points = getDrawingWrapPolygonPoints(drawing, columnLeft);
         return points == null ? undefined : __getCrossPoint(points, lineTop, lineHeight, columnWidth);
     }
 
-    const { distL = 0, distT = 0, distB = 0, distR = 0, wrapText } = wrap;
+    const { distL = 0, distT = 0, distB = 0, distR = 0, wrapText } = drawingOrigin;
     const dist = { distL, distT, distB, distR };
 
     if (layoutType === PositionedObjectLayoutType.WRAP_SQUARE) {
-        const bounds = _getDrawingWrapBounds(geometry, wrap);
+        const bounds = _getDrawingWrapBounds(drawing, aTop);
         return __getSplitWidthNoAngle(bounds.top, bounds.height, bounds.left - columnLeft, bounds.width, lineTop, lineHeight, columnWidth, dist, layoutType, wrapText);
     }
 

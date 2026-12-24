@@ -112,9 +112,7 @@ describe('float-placement', () => {
     it('normalizes section top once for paragraph and line vertical anchors', () => {
         const ctx = createMinimalLayoutContext();
         const column = createColumnFixture({ sectionTop: 30, hasParagraphStart: true });
-        const use = {
-            owner: 'current' as const,
-            phase: 'before-wrap' as const,
+        const options = {
             isParagraphFirstShapedText: true,
             normalizeTraditionalColumnAnchor: true,
         };
@@ -139,38 +137,34 @@ describe('float-placement', () => {
         const baseContext = createAnchorContext({
             ctx,
             column,
-            paragraphIndex: 5,
             lineTop: 120,
             lineHeight: 20,
             paragraphLeft: 0,
             blockAnchorTop: 40,
         })!;
-        const paragraphBase = evaluateDrawingPlacement(baseContext, use, 'd-p', paragraphOrigin);
-        const lineBase = evaluateDrawingPlacement(baseContext, use, 'd-l', lineOrigin);
-        expect(paragraphBase.kind === 'placed' && paragraphBase.value.geometry.aTop).toBe(80);
-        expect(lineBase.kind === 'placed' && lineBase.value.geometry.aTop).toBe(160);
+        const paragraphBase = evaluateDrawingPlacement(baseContext, options, 'd-p', paragraphOrigin);
+        const lineBase = evaluateDrawingPlacement(baseContext, options, 'd-l', lineOrigin);
+        expect(paragraphBase?.aTop).toBe(80);
+        expect(lineBase?.aTop).toBe(160);
 
         const movedLineContext = createAnchorContext({
             ctx,
             column,
-            paragraphIndex: 5,
             lineTop: 180,
             lineHeight: 20,
             paragraphLeft: 0,
             blockAnchorTop: 40,
         })!;
-        const paragraphMoved = evaluateDrawingPlacement(movedLineContext, use, 'd-p', paragraphOrigin);
-        const lineMoved = evaluateDrawingPlacement(movedLineContext, use, 'd-l', lineOrigin);
-        expect(paragraphMoved.kind === 'placed' && paragraphMoved.value.geometry.aTop).toBe(80);
-        expect(lineMoved.kind === 'placed' && lineMoved.value.geometry.aTop).toBe(220);
+        const paragraphMoved = evaluateDrawingPlacement(movedLineContext, options, 'd-p', paragraphOrigin);
+        const lineMoved = evaluateDrawingPlacement(movedLineContext, options, 'd-l', lineOrigin);
+        expect(paragraphMoved?.aTop).toBe(80);
+        expect(lineMoved?.aTop).toBe(220);
     });
 
     it('distinguishes explicit zero blockAnchorTop from missing blockAnchorTop', () => {
         const ctx = createMinimalLayoutContext();
         const column = createColumnFixture({ sectionTop: 30, hasParagraphStart: true });
-        const use = {
-            owner: 'current' as const,
-            phase: 'before-wrap' as const,
+        const options = {
             isParagraphFirstShapedText: true,
             normalizeTraditionalColumnAnchor: true,
         };
@@ -186,7 +180,6 @@ describe('float-placement', () => {
         const zeroAnchorContext = createAnchorContext({
             ctx,
             column,
-            paragraphIndex: 5,
             lineTop: 120,
             lineHeight: 20,
             paragraphLeft: 0,
@@ -195,19 +188,18 @@ describe('float-placement', () => {
         const missingAnchorContext = createAnchorContext({
             ctx,
             column,
-            paragraphIndex: 5,
             lineTop: 120,
             lineHeight: 20,
             paragraphLeft: 0,
             blockAnchorTop: undefined,
         })!;
 
-        const zeroPlaced = evaluateDrawingPlacement(zeroAnchorContext, use, 'd-0', origin);
-        const missingPlaced = evaluateDrawingPlacement(missingAnchorContext, use, 'd-m', origin);
+        const zeroPlaced = evaluateDrawingPlacement(zeroAnchorContext, options, 'd-0', origin);
+        const missingPlaced = evaluateDrawingPlacement(missingAnchorContext, options, 'd-m', origin);
         expect(zeroAnchorContext.paragraphContentTop).toBe(30);
         expect(missingAnchorContext.paragraphContentTop).toBeUndefined();
-        expect(zeroPlaced.kind === 'placed' && zeroPlaced.value.geometry.aTop).toBe(40);
-        expect(missingPlaced.kind === 'placed' && missingPlaced.value.geometry.aTop).toBe(160);
+        expect(zeroPlaced?.aTop).toBe(40);
+        expect(missingPlaced?.aTop).toBe(160);
     });
 
     it('skips cross-page continuation placements for non-first shaped text and copies viewport snapshots without mutating inputs', () => {
@@ -216,7 +208,6 @@ describe('float-placement', () => {
         const context = createAnchorContext({
             ctx,
             column: crossPageColumn,
-            paragraphIndex: 8,
             lineTop: 10,
             lineHeight: 16,
             paragraphLeft: 0,
@@ -227,12 +218,10 @@ describe('float-placement', () => {
             layoutType: PositionedObjectLayoutType.WRAP_TOP_AND_BOTTOM,
         });
         const skipped = evaluateDrawingPlacement(context, {
-            owner: 'current',
-            phase: 'before-wrap',
             isParagraphFirstShapedText: false,
             normalizeTraditionalColumnAnchor: true,
         }, 'd-skip', origin);
-        expect(skipped).toEqual({ kind: 'skip' });
+        expect(skipped).toBeUndefined();
 
         const viewport = {
             bleedLeft: 2,
@@ -246,38 +235,34 @@ describe('float-placement', () => {
             width: 100,
         };
         const placed = evaluateDrawingPlacement(context, {
-            owner: 'current',
-            phase: 'before-wrap',
             isParagraphFirstShapedText: true,
             normalizeTraditionalColumnAnchor: true,
         }, 'd-vp', origin, viewport);
-        expect(placed.kind).toBe('placed');
-        if (placed.kind !== 'placed') {
+        expect(placed).toBeDefined();
+        if (placed == null) {
             return;
         }
 
         // Mutating the caller viewport must not alter the evaluated placement snapshot.
         viewport.height = 999;
-        expect(placed.value.geometry.height).toBe(55);
-        expect(placed.value.geometry.customBlockRenderViewport?.height).toBe(55);
+        expect(placed.height).toBe(55);
+        expect(placed.customBlockRenderViewport?.height).toBe(55);
 
         const skeletonDrawing = {
             drawingId: 'd-vp',
             drawingOrigin: origin,
         } as IDocumentSkeletonDrawing;
-        applyDrawingPlacement(skeletonDrawing, placed.value);
+        applyDrawingPlacement(skeletonDrawing, placed);
         expect(skeletonDrawing.initialState).toBe(true);
         expect(skeletonDrawing.width).toBe(100);
         expect(skeletonDrawing.height).toBe(55);
-        expect(skeletonDrawing.customBlockRenderViewport).not.toBe(placed.value.geometry.customBlockRenderViewport);
-        expect(createFloatObjectFromPlacement(placed.value)?.id).toBe('d-vp');
+        expect(skeletonDrawing.customBlockRenderViewport).not.toBe(placed.customBlockRenderViewport);
+        expect(createFloatObjectFromPlacement(placed)?.id).toBe('d-vp');
 
         const wrapNonePlacement = evaluateDrawingPlacement(context, {
-            owner: 'current',
-            phase: 'append',
             isParagraphFirstShapedText: true,
             normalizeTraditionalColumnAnchor: false,
         }, 'd-none', createDrawingOrigin({ layoutType: PositionedObjectLayoutType.WRAP_NONE }));
-        expect(wrapNonePlacement.kind === 'placed' && createFloatObjectFromPlacement(wrapNonePlacement.value)).toBeUndefined();
+        expect(wrapNonePlacement != null && createFloatObjectFromPlacement(wrapNonePlacement)).toBeUndefined();
     });
 });

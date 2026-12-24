@@ -1566,13 +1566,10 @@ export function columnIterator(
     }
 }
 
-export type PositionHorizonColumnGeometry = Readonly<Pick<IDocumentSkeletonColumn, 'left' | 'width'>>;
-export type PositionHorizonPageGeometry = Readonly<Pick<IDocumentSkeletonPage, 'pageWidth' | 'marginLeft' | 'marginRight'>>;
-
 export function getPositionHorizon(
     positionH: IObjectPositionH,
-    column: PositionHorizonColumnGeometry,
-    page: PositionHorizonPageGeometry,
+    column: IDocumentSkeletonColumn,
+    page: IDocumentSkeletonPage,
     objectWidth: number,
     isPageBreak: boolean = false
 ) {
@@ -1682,13 +1679,13 @@ export interface IStoryPageVerticalGeometry {
 
 export function getPositionVertical(
     positionV: IObjectPositionV,
-    page: Readonly<Pick<IDocumentSkeletonPage, 'pageHeight' | 'marginTop' | 'marginBottom'>>,
+    page: Pick<IDocumentSkeletonPage, 'pageHeight' | 'marginTop' | 'marginBottom'>,
     lineTop: number,
     lineHeight: number,
     objectHeight: number,
     blockAnchorTop?: number,
     isPageBreak: boolean = false,
-    storyPage?: Readonly<IStoryPageVerticalGeometry>
+    storyPage?: IStoryPageVerticalGeometry
 ) {
     const { relativeFrom, align, posOffset, percent } = positionV;
 
@@ -2172,18 +2169,20 @@ export interface IFloatObjectCacheEntry {
 
 export const MAX_DIRTY_LAYOUT_RETRIES = 10;
 
-export type DirtyLayoutStep = 'retry' | 'stop';
+export enum DirtyLayoutStep {
+    RETRY = 'retry',
+    FINAL_PASS = 'final-pass',
+    STOP = 'stop',
+}
 
-export function evaluateDirtyLayoutRetryStep(
-    isDirty: boolean,
-    hasAnchor: boolean,
+export function getDirtyLayoutRetryStep(
     retryCount: number,
-    limit = MAX_DIRTY_LAYOUT_RETRIES
+    isExhausted = false
 ): DirtyLayoutStep {
-    if (!isDirty || !hasAnchor || retryCount >= limit) {
-        return 'stop';
+    if (retryCount < MAX_DIRTY_LAYOUT_RETRIES) {
+        return DirtyLayoutStep.RETRY;
     }
-    return 'retry';
+    return isExhausted ? DirtyLayoutStep.STOP : DirtyLayoutStep.FINAL_PASS;
 }
 
 export interface ILayoutContext {

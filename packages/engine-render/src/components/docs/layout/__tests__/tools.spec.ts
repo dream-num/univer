@@ -47,12 +47,13 @@ import {
     clearFontCreateConfigCache,
     columnIterator,
     compareDocumentSkeletonNestedPagePathOrder,
+    DirtyLayoutStep,
     documentSkeletonLineIterator,
     documentSkeletonTableIterator,
-    evaluateDirtyLayoutRetryStep,
     getCharSpaceApply,
     getCharSpaceConfig,
     getColumnByDivide,
+    getDirtyLayoutRetryStep,
     getDocumentSkeletonColumnPagePathInfo,
     getDocumentSkeletonNestedPageOffset,
     getFontConfigFromLastGlyph,
@@ -2067,11 +2068,11 @@ describe('docs layout tools extra', () => {
         }
     });
 
-    it('bounds dirty layout retries by dirty state, anchor presence, and retry limit', () => {
-        expect(evaluateDirtyLayoutRetryStep(false, true, 0)).toBe('stop');
-        expect(evaluateDirtyLayoutRetryStep(true, false, 0)).toBe('stop');
-        expect(evaluateDirtyLayoutRetryStep(true, true, MAX_DIRTY_LAYOUT_RETRIES - 1)).toBe('retry');
-        expect(evaluateDirtyLayoutRetryStep(true, true, MAX_DIRTY_LAYOUT_RETRIES)).toBe('stop');
+    it('maps dirty layout retry counts to retry, final-pass, and exhausted stop steps', () => {
+        expect(getDirtyLayoutRetryStep(0)).toBe(DirtyLayoutStep.RETRY);
+        expect(getDirtyLayoutRetryStep(MAX_DIRTY_LAYOUT_RETRIES - 1)).toBe(DirtyLayoutStep.RETRY);
+        expect(getDirtyLayoutRetryStep(MAX_DIRTY_LAYOUT_RETRIES, false)).toBe(DirtyLayoutStep.FINAL_PASS);
+        expect(getDirtyLayoutRetryStep(MAX_DIRTY_LAYOUT_RETRIES, true)).toBe(DirtyLayoutStep.STOP);
     });
 });
 

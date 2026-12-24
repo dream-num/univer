@@ -39,10 +39,10 @@ import { DocSelectionRenderService } from '@univerjs/docs-ui';
 import { DocumentEditArea, Documents, Viewport } from '@univerjs/engine-render';
 import { DesktopLayoutService, ILayoutService } from '@univerjs/ui';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import type { IMoveInlineDrawingParams } from '../update-doc-drawing.command';
+import type { IMoveInlineDrawingParams, ITransformNonInlineDrawingParams } from '../update-doc-drawing.command';
 import { createDocDrawing, createDocDrawingTestBed } from '../../../__tests__/create-doc-drawing-test-bed';
 import { DocRefreshDrawingsService } from '../../../services/doc-refresh-drawings.service';
-import { IMoveInlineDrawingCommand } from '../update-doc-drawing.command';
+import { IMoveInlineDrawingCommand, ITransformNonInlineDrawingCommand } from '../update-doc-drawing.command';
 
 function makeBody(dataStream: string, prefix: string, extra?: Partial<IDocumentBody>): IDocumentBody {
     const end = dataStream.length - 2;
@@ -74,6 +74,7 @@ function setupInlineDrawing(snapshotPatch?: Partial<IDocumentData>) {
     render.addRenderDependencies([[DocSelectionRenderService]]);
     const commands = injector.get(ICommandService);
     commands.registerCommand(IMoveInlineDrawingCommand);
+    commands.registerCommand(ITransformNonInlineDrawingCommand);
     commands.registerCommand(InsertTextCommand);
     commands.registerCommand(SetTextSelectionsOperation);
     const drawing = { ...createDocDrawing(unitId, 'a'), layoutType: PositionedObjectLayoutType.INLINE };
@@ -204,6 +205,189 @@ describe('inline drawing selection', () => {
 
         expect(await commands.executeCommand(RedoCommand.id)).toBe(true);
         expect(model.getSelfOrHeaderFooterModel('header')?.getBody()?.dataStream).toBe('ABC\b\r\n');
+    });
+
+    it('keeps a same-header inline drag separate from immediately preceding debounced typing and ignores in-place drops', async ({ onTestFinished }) => {
+        const { unitId, univer, model, commands, selections, selectionRender, undoRedo, move } = setupInlineDrawing({
+            body: makeBody('Body\r\n', 'body'),
+            headers: { header: { headerId: 'header', body: makeBody('\bAB\r\n', 'header') } },
+        });
+        onTestFinished(() => univer.dispose());
+
+        selectionRender.currentSegment.switchToSegment('header', 0);
+        selections.replaceDocRanges([{ startOffset: 2, endOffset: 2, collapsed: true, segmentId: 'header', segmentPage: 0 }], { unitId, subUnitId: unitId });
+
+        // Type 'Z' between A and B in header (debounced) then immediately (<300ms) drag the inline drawing to the end.
+        expect(commands.syncExecuteCommand(InsertTextCommand.id, {
+            unitId,
+            segmentId: 'header',
+            range: { startOffset: 2, endOffset: 2, collapsed: true },
+            body: { dataStream: 'Z' },
+        })).toBe(true);
+        expect(model.getSelfOrHeaderFooterModel('header')?.getBody()?.dataStream).toBe('\bAZB\r\n');
+
+        expect(await move(4, 'header', 0)).toBe(true);
+        expect(model.getSelfOrHeaderFooterModel('header')?.getBody()?.dataStream).toBe('AZB\b\r\n');
+        expect(undoRedo.getUndoRedoStatus(unitId)).toEqual({ undos: 2, redos: 0 });
+
+        // In-place drop at the current anchor offset is a no-op and creates no extra history.
+        expect(await move(3, 'header', 0)).toBe(false);
+        expect(undoRedo.getUndoRedoStatus(unitId)).toEqual({ undos: 2, redos: 0 });
+
+        // First undo reverts only the drawing move, keeping 'Z' and restoring drawing selection [0, 1).
+        expect(await commands.executeCommand(UndoCommand.id)).toBe(true);
+        expect(model.getSelfOrHeaderFooterModel('header')?.getBody()?.dataStream).toBe('\bAZB\r\n');
+        expect(selections.getActiveTextRange()).toMatchObject({ segmentId: 'header', startOffset: 0, endOffset: 1, collapsed: false });
+
+        // Second undo removes 'Z'.
+        expect(await commands.executeCommand(UndoCommand.id)).toBe(true);
+        expect(model.getSelfOrHeaderFooterModel('header')?.getBody()?.dataStream).toBe('\bAB\r\n');
+
+        // Two redos replay typing and then the drawing move independently.
+        expect(await commands.executeCommand(RedoCommand.id)).toBe(true);
+        expect(model.getSelfOrHeaderFooterModel('header')?.getBody()?.dataStream).toBe('\bAZB\r\n');
+        expect(await commands.executeCommand(RedoCommand.id)).toBe(true);
+        expect(model.getSelfOrHeaderFooterModel('header')?.getBody()?.dataStream).toBe('AZB\b\r\n');
+    });
+
+    it('blocks swapping adjacent inline drawings inside a locked header SDT and allows swapping after unlock', async ({ onTestFinished }) => {
+        const drawingB = { ...createDocDrawing('inline-selection', 'b'), layoutType: PositionedObjectLayoutType.INLINE };
+        const makeTwoDrawingHeader = (lock: 'contentLocked' | 'unlocked') => ({
+            headerId: 'header',
+            body: makeBody('X\b\bY\r\n', 'header', {
+                customBlocks: [
+                    { startIndex: 1, blockId: 'a' },
+                    { startIndex: 2, blockId: 'b' },
+                ],
+                customRanges: [{
+                    rangeId: 'adjacent-lock',
+                    rangeType: CustomRangeType.SDT,
+                    startIndex: 0,
+                    endIndex: 3,
+                    properties: { kind: 'richText', placement: 'inline', lock },
+                }],
+            }),
+        });
+
+        const locked = setupInlineDrawing({
+            body: makeBody('Body\r\n', 'body'),
+            headers: { header: makeTwoDrawingHeader('contentLocked') },
+            drawings: {
+                a: { ...createDocDrawing('inline-selection', 'a'), layoutType: PositionedObjectLayoutType.INLINE },
+                b: drawingB,
+            },
+            drawingsOrder: ['a', 'b'],
+        });
+        onTestFinished(() => locked.univer.dispose());
+
+        locked.selectionRender.currentSegment.switchToSegment('header', 0);
+        expect(await locked.move(3, 'header', 0)).toBe(false);
+        expect(locked.model.getSelfOrHeaderFooterModel('header')?.getBody()?.customBlocks).toEqual([
+            { startIndex: 1, blockId: 'a' },
+            { startIndex: 2, blockId: 'b' },
+        ]);
+        expect(locked.undoRedo.pitchTopUndoElement()).toBeNull();
+
+        const unlocked = setupInlineDrawing({
+            body: makeBody('Body\r\n', 'body'),
+            headers: { header: makeTwoDrawingHeader('unlocked') },
+            drawings: {
+                a: { ...createDocDrawing('inline-selection', 'a'), layoutType: PositionedObjectLayoutType.INLINE },
+                b: drawingB,
+            },
+            drawingsOrder: ['a', 'b'],
+        });
+        onTestFinished(() => unlocked.univer.dispose());
+
+        unlocked.selectionRender.currentSegment.switchToSegment('header', 0);
+        expect(await unlocked.move(3, 'header', 0)).toBe(true);
+        expect(unlocked.model.getSelfOrHeaderFooterModel('header')?.getBody()?.customBlocks).toEqual([
+            { startIndex: 1, blockId: 'b' },
+            { startIndex: 2, blockId: 'a' },
+        ]);
+        expect(await unlocked.commands.executeCommand(UndoCommand.id)).toBe(true);
+        expect(unlocked.model.getSelfOrHeaderFooterModel('header')?.getBody()?.customBlocks).toEqual([
+            { startIndex: 1, blockId: 'a' },
+            { startIndex: 2, blockId: 'b' },
+        ]);
+    });
+
+    it('returns false when ITransformNonInlineDrawingCommand is rejected by a locked SDT and succeeds with undo when unlocked', async ({ onTestFinished }) => {
+        const makeFloatingSetup = (lock: 'contentLocked' | 'unlocked') => {
+            const floating = { ...createDocDrawing('inline-selection', 'a'), layoutType: PositionedObjectLayoutType.WRAP_SQUARE };
+            return {
+                floating,
+                bed: setupInlineDrawing({
+                    body: makeBody('Body\r\n', 'body'),
+                    headers: {
+                        header: {
+                            headerId: 'header',
+                            body: makeBody('X\bYZ\r\n', 'header', {
+                                customBlocks: [{ startIndex: 1, blockId: 'a' }],
+                                customRanges: [{
+                                    rangeId: 'float-lock',
+                                    rangeType: CustomRangeType.SDT,
+                                    startIndex: 0,
+                                    endIndex: 3,
+                                    properties: { kind: 'richText', placement: 'inline', lock },
+                                }],
+                            }),
+                        },
+                    },
+                    drawings: { a: floating },
+                    drawingsOrder: ['a'],
+                }),
+            };
+        };
+
+        const runTransform = (
+            bed: ReturnType<typeof setupInlineDrawing>,
+            floating: ReturnType<typeof createDocDrawing>,
+            offset: number,
+            posOffsetH: number,
+            segmentId = 'header'
+        ) => bed.commands.executeCommand<ITransformNonInlineDrawingParams>(ITransformNonInlineDrawingCommand.id, {
+            unitId: bed.unitId,
+            subUnitId: bed.unitId,
+            drawing: floating,
+            offset,
+            segmentId,
+            segmentPage: 0,
+            docTransform: {
+                ...floating.docTransform,
+                positionH: { ...floating.docTransform.positionH, posOffset: posOffsetH },
+            },
+        });
+
+        // 1. Locked header SDT refuses floating anchor + transform move and returns false with no history.
+        const locked = makeFloatingSetup('contentLocked');
+        onTestFinished(() => locked.bed.univer.dispose());
+        locked.bed.selectionRender.currentSegment.switchToSegment('header', 0);
+        expect(await runTransform(locked.bed, locked.floating, 3, 100)).toBe(false);
+        locked.bed.univer.__getInjector().get(DocStateChangeManagerService).flushPendingChanges(locked.bed.unitId);
+        expect(locked.bed.model.getSelfOrHeaderFooterModel('header')?.getBody()?.customBlocks).toEqual([{ startIndex: 1, blockId: 'a' }]);
+        expect(locked.bed.model.getSnapshot().drawings?.a.docTransform.positionH.posOffset).toBe(20);
+        expect(locked.bed.undoRedo.getUndoRedoStatus(locked.bed.unitId)).toEqual({ undos: 0, redos: 0 });
+
+        // 2. Unlocked header SDT allows the move, returns true, and undoes cleanly.
+        const unlocked = makeFloatingSetup('unlocked');
+        onTestFinished(() => unlocked.bed.univer.dispose());
+        unlocked.bed.selectionRender.currentSegment.switchToSegment('header', 0);
+        expect(await runTransform(unlocked.bed, unlocked.floating, 3, 100)).toBe(true);
+        unlocked.bed.univer.__getInjector().get(DocStateChangeManagerService).flushPendingChanges(unlocked.bed.unitId);
+        expect(unlocked.bed.model.getSelfOrHeaderFooterModel('header')?.getBody()?.customBlocks).toEqual([{ startIndex: 2, blockId: 'a' }]);
+        expect(unlocked.bed.model.getSnapshot().drawings?.a.docTransform.positionH.posOffset).toBe(100);
+        expect(unlocked.bed.undoRedo.getUndoRedoStatus(unlocked.bed.unitId)).toEqual({ undos: 1, redos: 0 });
+
+        expect(await unlocked.bed.commands.executeCommand(UndoCommand.id)).toBe(true);
+        expect(unlocked.bed.model.getSelfOrHeaderFooterModel('header')?.getBody()?.customBlocks).toEqual([{ startIndex: 1, blockId: 'a' }]);
+        expect(unlocked.bed.model.getSnapshot().drawings?.a.docTransform.positionH.posOffset).toBe(20);
+
+        // 3. Unlocked cross-segment move returns true, switches segment, and preserves transformer handles.
+        const clearSpy = vi.spyOn(unlocked.bed.render.scene.getTransformerByCreate(), 'clearSelectedObjects');
+        expect(await runTransform(unlocked.bed, unlocked.floating, 1, 140, '')).toBe(true);
+        expect(unlocked.bed.selectionRender.currentSegment.isBody).toBe(true);
+        expect(clearSpy).not.toHaveBeenCalled();
     });
 
     it('enforces content-locked SDTs in the header segment and snaps drawings back on refusal', async ({ onTestFinished }) => {

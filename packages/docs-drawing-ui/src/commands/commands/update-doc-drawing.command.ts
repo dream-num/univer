@@ -621,8 +621,8 @@ export const ITransformNonInlineDrawingCommand: ICommand = {
             IRichTextEditingMutationParams
         >(doMutation.id, doMutation.params);
 
-        const updated = Boolean(result);
-        if (didRichTextMutationApply(result) && newSegmentId !== oldSegmentId) {
+        const updated = didRichTextMutationApply(result);
+        if (updated && newSegmentId !== oldSegmentId) {
             docSelectionRenderService.currentSegment.switchToSegment(newSegmentId, segmentPage, {
                 clearTransformer: false,
             });

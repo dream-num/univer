@@ -1,4 +1,3 @@
-import type { LocaleService } from '@univerjs/core';
 import { Button, clsx, DropdownMenu, Input, KBD, scrollbarClassName, Select, Switch, Tooltip } from '@univerjs/design';
 import {
     CheckMarkIcon,
@@ -15,16 +14,12 @@ import {
 } from '@univerjs/icons';
 import { useEffect, useRef, useState } from 'react';
 import type { ISample } from './catalog';
-import type { LocaleKey, Values } from './playground-state';
+import type { Values } from './playground-state';
 import { groups, samples } from './catalog';
 import { readSampleState, sampleHash, sampleSource } from './playground-state';
 import { CopyButton, Source } from './Source';
 
-interface IPlaygroundProps {
-    localeService: LocaleService;
-}
-
-export function Playground({ localeService }: IPlaygroundProps) {
+export function Playground() {
     const [hash, setHash] = useState(location.hash);
     const [filter, setFilter] = useState('');
     const [showIndex, setShowIndex] = useState(false);
@@ -86,8 +81,6 @@ export function Playground({ localeService }: IPlaygroundProps) {
         if (showIndex) toggleRef.current?.focus();
     }
 
-    const searchLabel = localeService.t<LocaleKey>('playground.search');
-    const title = localeService.t<LocaleKey>('playground.components');
     return (
         <div className="design-playground" data-index={showIndex}>
             <Button
@@ -99,7 +92,7 @@ export function Playground({ localeService }: IPlaygroundProps) {
                 onClick={() => setShowIndex((visible) => !visible)}
             >
                 {showIndex ? <CloseIcon /> : <MenuIcon />}
-                {title}
+                Components
             </Button>
             <aside
                 id="design-index"
@@ -118,9 +111,9 @@ export function Playground({ localeService }: IPlaygroundProps) {
                 <div className="design-search">
                     <Input
                         ref={searchRef}
-                        aria-label={searchLabel}
+                        aria-label="Find a component"
                         aria-keyshortcuts="/"
-                        placeholder={searchLabel}
+                        placeholder="Find a component"
                         value={filter}
                         onChange={setFilter}
                         onKeyDown={(event) => {
@@ -137,12 +130,12 @@ export function Playground({ localeService }: IPlaygroundProps) {
                     />
                     <SearchIcon aria-hidden="true" />
                 </div>
-                <nav aria-label={title} className={scrollbarClassName}>
+                <nav aria-label="Components" className={scrollbarClassName}>
                     {visibleGroups.map((group) => (
                         <section key={group.title}>
                             <h2>
                                 <group.Icon aria-hidden="true" />
-                                {localeService.t<LocaleKey>(group.title)}
+                                {group.title}
                             </h2>
                             {group.samples.map(({ name }) => (
                                 <a
@@ -159,7 +152,7 @@ export function Playground({ localeService }: IPlaygroundProps) {
                     ))}
                     {!visibleGroups.length && (
                         <div className="design-empty" role="status">
-                            {localeService.t<LocaleKey>('playground.empty')}
+                            No matching components
                             <Button
                                 variant="link"
                                 onClick={() => {
@@ -167,7 +160,7 @@ export function Playground({ localeService }: IPlaygroundProps) {
                                     searchRef.current?.focus();
                                 }}
                             >
-                                {localeService.t<LocaleKey>('playground.clear')}
+                                Clear search
                             </Button>
                         </div>
                     )}
@@ -178,7 +171,6 @@ export function Playground({ localeService }: IPlaygroundProps) {
                     key={current.name}
                     sample={current}
                     query={hash === '#design' ? 'compare=variant' : query}
-                    localeService={localeService}
                     onUpdate={(hash) => {
                         history.replaceState(null, '', hash);
                         setHash(hash);
@@ -189,21 +181,18 @@ export function Playground({ localeService }: IPlaygroundProps) {
     );
 }
 
-interface ISampleViewProps extends IPlaygroundProps {
+interface ISampleViewProps {
     sample: ISample;
     query: string;
     onUpdate: (hash: string) => void;
 }
 
-function SampleView({ localeService, sample, query, onUpdate }: ISampleViewProps) {
+function SampleView({ sample, query, onUpdate }: ISampleViewProps) {
     const [grid, setGrid] = useState(true);
     const [revision, setRevision] = useState(0);
     const { controls, name } = sample;
     const { axes, compare, examples, values } = readSampleState(controls, query);
     const source = sampleSource(name, sample.source, examples.map(({ props }) => props));
-    const preview = localeService.t<LocaleKey>('playground.preview');
-    const gridLabel = localeService.t<LocaleKey>('playground.grid');
-    const compareLabel = localeService.t<LocaleKey>('playground.compare');
 
     function update(next: Values, axis = compare) {
         onUpdate(sampleHash(name, controls, next, axis));
@@ -213,14 +202,14 @@ function SampleView({ localeService, sample, query, onUpdate }: ISampleViewProps
         <div className="design-page">
             <header className="design-heading">
                 <h1><bdi>{name}</bdi></h1>
-                <CopyButton localeService={localeService} kind="link" text={location.href} />
+                <CopyButton kind="link" text={location.href} />
             </header>
             <div className="design-lab">
                 <section className="design-preview">
                     <header className="design-tools">
                         <h2>
                             <EyeIcon aria-hidden="true" />
-                            {preview}
+                            Preview
                         </h2>
                         <div className="design-actions">
                             {axes.length > 0 && (
@@ -229,25 +218,25 @@ function SampleView({ localeService, sample, query, onUpdate }: ISampleViewProps
                                     items={[{
                                         type: 'radio',
                                         options: [
-                                            { label: preview, value: '' },
+                                            { label: 'Preview', value: '' },
                                             ...axes.map((value) => ({ label: value, value })),
                                         ],
                                         value: compare,
                                         onSelect: (value) => update(values, value),
                                     }]}
                                 >
-                                    <Button variant="text" aria-label={compare ? `${compareLabel} · ${compare}` : compareLabel}>
+                                    <Button variant="text" aria-label={compare ? `Compare ${compare}` : 'Compare'}>
                                         <ColumnIcon aria-hidden="true" />
-                                        {compare || compareLabel}
+                                        {compare || 'Compare'}
                                         <MoreDownIcon aria-hidden="true" />
                                     </Button>
                                 </DropdownMenu>
                             )}
-                            <Tooltip title={gridLabel}>
+                            <Tooltip title="Dot grid">
                                 <Button
                                     size="icon"
                                     variant="text"
-                                    aria-label={gridLabel}
+                                    aria-label="Dot grid"
                                     aria-pressed={grid}
                                     onClick={() => setGrid((value) => !value)}
                                 >
@@ -264,7 +253,7 @@ function SampleView({ localeService, sample, query, onUpdate }: ISampleViewProps
                         data-sample={name}
                     >
                         {examples.map(({ label, props }) => (
-                            <div className="design-specimen" key={label} lang="en">
+                            <div className="design-specimen" key={label}>
                                 {label && <code>{label}</code>}
                                 <div className="design-demo">{sample.render(props)}</div>
                             </div>
@@ -275,7 +264,7 @@ function SampleView({ localeService, sample, query, onUpdate }: ISampleViewProps
                     <header className="design-tools">
                         <h2>
                             <ViewSettingsIcon aria-hidden="true" />
-                            {localeService.t<LocaleKey>('playground.controls')}
+                            Controls
                         </h2>
                         <Button
                             variant="text"
@@ -285,7 +274,7 @@ function SampleView({ localeService, sample, query, onUpdate }: ISampleViewProps
                             }}
                         >
                             <RestoreIcon aria-hidden="true" />
-                            {localeService.t<LocaleKey>('playground.reset')}
+                            Reset
                         </Button>
                     </header>
                     <div className="design-fields">
@@ -309,7 +298,7 @@ function SampleView({ localeService, sample, query, onUpdate }: ISampleViewProps
                                             id={id}
                                             aria-label={key}
                                             value={key === compare ? '' : String(value)}
-                                            placeholder={compareLabel}
+                                            placeholder="Compare"
                                             options={control.map((item) => ({ label: item, value: item }))}
                                             onChange={onChange}
                                         />
@@ -324,9 +313,9 @@ function SampleView({ localeService, sample, query, onUpdate }: ISampleViewProps
                 <header className="design-tools">
                     <h2>
                         <CodeIcon aria-hidden="true" />
-                        {localeService.t<LocaleKey>('playground.source')}
+                        Source
                     </h2>
-                    <CopyButton localeService={localeService} kind="copy" text={source} />
+                    <CopyButton kind="copy" text={source} />
                 </header>
                 <Source text={source} />
             </section>

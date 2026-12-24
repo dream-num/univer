@@ -84,14 +84,15 @@ function getMountOptions(currentSettings = settings) {
 function renderWorkbenchSettings(currentSettings = settings) {
     const theme = getWorkbenchTheme(currentSettings.theme);
 
-    document.documentElement.lang = LOCALE_META[currentSettings.locale].tag;
+    const design = activeExample === 'design';
+    document.documentElement.lang = design ? 'en' : LOCALE_META[currentSettings.locale].tag;
     document.documentElement.dir = currentSettings.direction;
     document.documentElement.dataset.theme = currentSettings.theme;
     document.documentElement.classList.toggle('univer-dark', currentSettings.darkMode);
     document.documentElement.style.setProperty('--workbench-accent', theme.primary[600]);
     renderWorkbenchSettingsControl(settingsContainer, {
         settings: currentSettings,
-        design: activeExample === 'design',
+        design,
         onDeviceChange,
         onLocaleChange,
         onRegionChange,

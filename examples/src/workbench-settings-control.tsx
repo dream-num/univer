@@ -113,7 +113,7 @@ function WorkbenchSettingsControl(props: IWorkbenchSettingsControlProps) {
         );
     }
 
-    const deviceItems: IDropdownMenuProps['items'] = [
+    const documentItems: IDropdownMenuProps['items'] = [
         {
             type: 'item',
             children: renderSettingLabel('Device', 'Restarts example'),
@@ -129,8 +129,6 @@ function WorkbenchSettingsControl(props: IWorkbenchSettingsControlProps) {
             onSelect: (value) => onDeviceChange(value as WorkbenchDevice),
         },
         { type: 'separator' },
-    ];
-    const languageItems: IDropdownMenuProps['items'] = [
         {
             type: 'subItem',
             children: renderSettingLabel('Language', LOCALE_META[settings.locale].name),
@@ -151,8 +149,6 @@ function WorkbenchSettingsControl(props: IWorkbenchSettingsControlProps) {
                 onSelect: (value) => onLocaleChange(value as WorkbenchLocale),
             }],
         },
-    ];
-    const regionItems: IDropdownMenuProps['items'] = [
         {
             type: 'subItem',
             children: renderSettingLabel('Region', REGION_LABELS[settings.region]),
@@ -202,7 +198,7 @@ function WorkbenchSettingsControl(props: IWorkbenchSettingsControlProps) {
             }],
         },
     ];
-    const editorItems: IDropdownMenuProps['items'] = [
+    const viewItems: IDropdownMenuProps['items'] = [
         {
             type: 'subItem',
             children: renderSettingLabel('Ribbon', RIBBON_TYPE_LABELS[settings.ribbonType]),
@@ -244,11 +240,9 @@ function WorkbenchSettingsControl(props: IWorkbenchSettingsControlProps) {
         },
     ];
     const items: IDropdownMenuProps['items'] = [
-        ...(!props.design ? deviceItems : []),
-        ...languageItems,
-        ...(!props.design ? regionItems : []),
+        ...(props.design ? [] : documentItems),
         ...appearanceItems,
-        ...(!props.design ? editorItems : []),
+        ...(props.design ? [] : viewItems),
         { type: 'separator' },
         {
             type: 'item',

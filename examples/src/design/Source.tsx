@@ -1,18 +1,17 @@
-import type { LocaleService } from '@univerjs/core';
 import { Button, scrollbarClassName } from '@univerjs/design';
 import { CheckMarkIcon, CopyIcon, LinkIcon } from '@univerjs/icons';
 import { useEffect, useState } from 'react';
-import type { LocaleKey } from './playground-state';
 
 interface ICopyButtonProps {
-    localeService: LocaleService;
     text: string;
     kind: 'link' | 'copy';
 }
 
-export function CopyButton({ localeService, text, kind }: ICopyButtonProps) {
+export function CopyButton({ text, kind }: ICopyButtonProps) {
     const [feedback, setFeedback] = useState<'copied' | 'failed'>();
     const Icon = kind === 'link' ? LinkIcon : CopyIcon;
+    const label = kind === 'link' ? 'Copy link' : 'Copy code';
+
     useEffect(() => {
         if (!feedback) return;
         const timer = setTimeout(() => setFeedback(undefined), 2500);
@@ -32,11 +31,9 @@ export function CopyButton({ localeService, text, kind }: ICopyButtonProps) {
         <div className="design-copy">
             <Button onClick={copy} variant={kind === 'copy' ? 'text' : 'default'}>
                 {feedback === 'copied' ? <CheckMarkIcon aria-hidden="true" /> : <Icon aria-hidden="true" />}
-                <span aria-live="polite">
-                    {localeService.t<LocaleKey>(feedback === 'copied' ? 'playground.copied' : `playground.${kind}`)}
-                </span>
+                <span aria-live="polite">{feedback === 'copied' ? 'Copied' : label}</span>
             </Button>
-            {feedback === 'failed' && <span role="alert">{localeService.t<LocaleKey>('playground.failed')}</span>}
+            {feedback === 'failed' && <span role="alert">Copy failed. Select and copy manually.</span>}
         </div>
     );
 }

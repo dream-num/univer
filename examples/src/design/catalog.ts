@@ -76,7 +76,7 @@ const placement = ['bottom', 'top', 'right', 'left'] as const;
 
 export const groups = [
     {
-        title: 'playground.actions',
+        title: 'Actions',
         Icon: CursorsIcon,
         samples: [
             sample('Button', ButtonDemo, {
@@ -93,7 +93,7 @@ export const groups = [
         ],
     },
     {
-        title: 'playground.inputs',
+        title: 'Form controls',
         Icon: DropdownListIcon,
         samples: [
             sample('Input', InputDemo, {
@@ -128,7 +128,7 @@ export const groups = [
         ],
     },
     {
-        title: 'playground.pickers',
+        title: 'Pickers',
         Icon: CalendarIcon,
         samples: [
             sample('ColorPicker', ColorPickerDemo, { mode: ['hex', 'rgba', 'panel', 'select'] }),
@@ -149,7 +149,7 @@ export const groups = [
         ],
     },
     {
-        title: 'playground.display',
+        title: 'Data display',
         Icon: TableIcon,
         samples: [
             sample('Avatar', AvatarDemo, {
@@ -168,7 +168,7 @@ export const groups = [
         ],
     },
     {
-        title: 'playground.overlays',
+        title: 'Overlays',
         Icon: ObjectLayersIcon,
         samples: [
             sample('Confirm', ConfirmDemo, { title: 'Clear filters?', customText: false }),
@@ -181,7 +181,7 @@ export const groups = [
         ],
     },
     {
-        title: 'playground.layout',
+        title: 'Layout & context',
         Icon: GridOutlineIcon,
         samples: [
             sample('Accordion', AccordionDemo, { expanded: true }),

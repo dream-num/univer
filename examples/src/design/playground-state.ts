@@ -1,6 +1,3 @@
-import type enUS from './locale/en-US';
-
-export type LocaleKey = `playground.${keyof typeof enUS.playground}`;
 type Control = boolean | string | readonly string[];
 export type Controls = Record<string, Control>;
 export type Values = Record<string, string | boolean>;

@@ -168,7 +168,7 @@ Also, with the help of vscode and its rich ecosystem, you could directly debug u
 
 ### Browser workbench
 
-`pnpm dev` starts one Vite workbench with lazy-loaded Sheets, Docs and Design routes. Use the navigation bar or `#sheets`, `#docs` and `#design` URLs to switch between examples. Only one example stays mounted. Settings provides language, direction, theme and appearance controls. Sheets and Docs also expose their own region, ribbon, UI chrome and zoom options. Preferences are stored in localStorage and applied to the active instance through runtime APIs without remounting it. Development locale data is loaded on demand so unused product and language graphs do not remain in Vite's memory. End-to-end suites should consume built packages outside this repository instead of coupling tests to source examples.
+`pnpm dev` starts one Vite workbench with lazy-loaded Sheets, Docs and Design routes. Use the navigation bar or `#sheets`, `#docs` and `#design` URLs to switch between examples. Only one example stays mounted. All three support direction, theme and appearance settings. Design uses English. Sheets and Docs also offer language, region, device, ribbon, UI chrome and zoom settings. Preferences are stored in localStorage and applied to the active instance through runtime APIs without remounting it. Development locale data is loaded on demand so unused product and language graphs do not remain in Vite's memory. End-to-end suites should consume built packages outside this repository instead of coupling tests to source examples.
 
 ### Build Preview
 

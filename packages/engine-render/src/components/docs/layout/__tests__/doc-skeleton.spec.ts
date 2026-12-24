@@ -31,6 +31,7 @@ import {
     DrawingTypeEnum,
     GridType,
     HorizontalAlign,
+    JSONX,
     LocaleService,
     LocaleType,
     NamedStyleType,
@@ -11824,6 +11825,729 @@ describe('modern multi-section floating layout', () => {
             modernIncModel.dispose();
             tradModel.dispose();
             univer.dispose();
+        }
+    });
+});
+
+describe('paginated baseline invalidation and tail reuse', () => {
+    it('keeps an earlier local edit when typing on a later page interrupts pagination', () => {
+        const measure = mockCanvasTextMetrics();
+        const text = 'First\rSecond\rThird\rFourth\rFifth\rSixth';
+        const { injector, dataModel, viewModel } = createParagraphLayoutTestBed(text, {
+            body: {
+                paragraphs: [...`${text}\r`.matchAll(/\r/g)].map((match, i) => ({
+                    startIndex: match.index!,
+                    paragraphId: `p${i}`,
+                    paragraphStyle: { pageBreakBefore: i ? BooleanNumber.TRUE : BooleanNumber.FALSE },
+                })),
+            },
+            documentStyle: { documentFlavor: DocumentFlavor.TRADITIONAL },
+        });
+        const localeService = injector.get(LocaleService);
+        localeService.load({ [LocaleType.EN_US]: {} });
+        localeService.setLocale(LocaleType.EN_US);
+        localeService.setDirection('ltr');
+        const skeleton = injector.get(DocumentSkeleton);
+        const cold = DocumentSkeleton.create(new DocumentViewModel(new DocumentDataModel(structuredClone(dataModel.getSnapshot()))), localeService);
+        try {
+            skeleton.calculate();
+
+            const replace = new TextX().delete(1).insert(1, { dataStream: 'f' });
+            dataModel.apply(JSONX.getInstance().editOp(replace.serialize(), ['body']));
+            viewModel.reset(dataModel);
+            const first = skeleton.startIncrementalLayout({
+                reason: 'edit',
+                anchor: 0,
+                priorityAnchor: 1,
+                invalidation: { oldStart: 0, oldEnd: 1, newEnd: 1 },
+            });
+            expect(skeleton.stepIncrementalLayout(first, 0, 1).complete).toBe(false);
+            skeleton.cancelIncrementalLayout(first);
+
+            const offset = text.indexOf('Third');
+            const insert = new TextX().retain(offset).insert(1, { dataStream: 'X' });
+            dataModel.apply(JSONX.getInstance().editOp(insert.serialize(), ['body']));
+            viewModel.reset(dataModel);
+            cold.getViewModel().reset(new DocumentDataModel(structuredClone(dataModel.getSnapshot())));
+            cold.calculate();
+
+            const second = skeleton.startIncrementalLayout({
+                reason: 'edit',
+                anchor: offset,
+                priorityAnchor: offset + 1,
+                invalidation: { oldStart: offset, oldEnd: offset, newEnd: offset + 1 },
+            });
+            let progress = skeleton.stepIncrementalLayout(second, 0, 1);
+            for (let i = 0; i < 40 && !progress.complete; i++) {
+                progress = skeleton.stepIncrementalLayout(second, 0, 1);
+            }
+            expect(progress.complete).toBe(true);
+            expect(skeleton.findNodeByCharIndex(0)?.content).toBe('f');
+            expect(skeleton.findNodeByCharIndex(offset)?.content).toBe('X');
+            expect(normalizeSkeleton(skeleton.getSkeletonData()?.pages)).toEqual(
+                normalizeSkeleton(cold.getSkeletonData()?.pages)
+            );
+        } finally {
+            cold.dispose();
+            skeleton.dispose();
+            measure.mockRestore();
+        }
+    });
+
+    it.each([
+        { label: 'equal-length', replacement: 'p', deleteLen: 1 },
+        { label: 'length-changing', replacement: 'ABCD', deleteLen: 0 },
+    ])('preserves a cancelled later-page $label edit when a subsequent deletion edits page 0', ({ replacement, deleteLen }) => {
+        const measure = mockCanvasTextMetrics();
+        const text = Array.from({ length: 5 }, (_, i) => `Page ${i}`).join('\r');
+        const { injector, dataModel, viewModel } = createParagraphLayoutTestBed(text, {
+            body: {
+                paragraphs: [...`${text}\r`.matchAll(/\r/g)].map((match, i) => ({
+                    startIndex: match.index!,
+                    paragraphId: `p${i}`,
+                    paragraphStyle: { pageBreakBefore: i ? BooleanNumber.TRUE : BooleanNumber.FALSE },
+                })),
+            },
+            documentStyle: { documentFlavor: DocumentFlavor.TRADITIONAL },
+        });
+        const localeService = injector.get(LocaleService);
+        localeService.load({ [LocaleType.EN_US]: {} });
+        localeService.setLocale(LocaleType.EN_US);
+        localeService.setDirection('ltr');
+        const skeleton = injector.get(DocumentSkeleton);
+        const cold = DocumentSkeleton.create(new DocumentViewModel(new DocumentDataModel(structuredClone(dataModel.getSnapshot()))), localeService);
+        try {
+            skeleton.calculate();
+
+            const page3Offset = text.indexOf('Page 3');
+            const edit1 = new TextX().retain(page3Offset);
+            if (deleteLen > 0) edit1.delete(deleteLen);
+            edit1.insert(replacement.length, { dataStream: replacement });
+            dataModel.apply(JSONX.getInstance().editOp(edit1.serialize(), ['body']));
+            viewModel.reset(dataModel);
+
+            const first = skeleton.startIncrementalLayout({
+                reason: 'edit',
+                anchor: page3Offset,
+                priorityAnchor: page3Offset + replacement.length,
+                invalidation: {
+                    oldStart: page3Offset,
+                    oldEnd: page3Offset + deleteLen,
+                    newEnd: page3Offset + replacement.length,
+                },
+            });
+            expect(skeleton.stepIncrementalLayout(first, 0, 1).complete).toBe(false);
+            skeleton.cancelIncrementalLayout(first);
+
+            const delFirst = new TextX().delete(1);
+            dataModel.apply(JSONX.getInstance().editOp(delFirst.serialize(), ['body']));
+            viewModel.reset(dataModel);
+            cold.getViewModel().reset(new DocumentDataModel(structuredClone(dataModel.getSnapshot())));
+            cold.calculate();
+
+            const second = skeleton.startIncrementalLayout({
+                reason: 'edit',
+                anchor: 0,
+                priorityAnchor: text.indexOf('Page 2') - 1,
+                invalidation: { oldStart: 0, oldEnd: 1, newEnd: 0 },
+            });
+            let progress = skeleton.stepIncrementalLayout(second, 0, 1);
+            for (let i = 0; i < 40 && !progress.complete; i++) {
+                progress = skeleton.stepIncrementalLayout(second, 0, 1);
+            }
+            expect(progress.complete).toBe(true);
+            expect(skeleton.findNodeByCharIndex(page3Offset - 1)?.content).toBe(replacement[0]);
+            expect(normalizeSkeleton(skeleton.getSkeletonData()?.pages)).toEqual(
+                normalizeSkeleton(cold.getSkeletonData()?.pages)
+            );
+        } finally {
+            cold.dispose();
+            skeleton.dispose();
+            measure.mockRestore();
+        }
+    });
+
+    it('restarts from offset 0 when an edit without an anchor follows an unbounded invalidation', () => {
+        const measure = mockCanvasTextMetrics();
+        const text = Array.from({ length: 5 }, (_, i) => `Page ${i}`).join('\r');
+        const { injector, dataModel, viewModel } = createParagraphLayoutTestBed(text, {
+            body: {
+                paragraphs: [...`${text}\r`.matchAll(/\r/g)].map((match, i) => ({
+                    startIndex: match.index!,
+                    paragraphId: `p${i}`,
+                    paragraphStyle: { pageBreakBefore: i ? BooleanNumber.TRUE : BooleanNumber.FALSE },
+                })),
+            },
+            documentStyle: { documentFlavor: DocumentFlavor.TRADITIONAL },
+        });
+        const localeService = injector.get(LocaleService);
+        localeService.load({ [LocaleType.EN_US]: {} });
+        localeService.setLocale(LocaleType.EN_US);
+        localeService.setDirection('ltr');
+        const skeleton = injector.get(DocumentSkeleton);
+        try {
+            skeleton.calculate();
+
+            // Enter unbounded invalidation anchored at Page 3.
+            const page3Offset = text.indexOf('Page 3');
+            const editPage3 = new TextX().retain(page3Offset).insert(1, { dataStream: 'Z' });
+            dataModel.apply(JSONX.getInstance().editOp(editPage3.serialize(), ['body']));
+            viewModel.reset(dataModel);
+            const first = skeleton.startIncrementalLayout({
+                reason: 'edit',
+                anchor: page3Offset,
+            });
+            expect(skeleton.stepIncrementalLayout(first, 0, 1).complete).toBe(false);
+            skeleton.cancelIncrementalLayout(first);
+
+            // Mutate offset 0 ('P' -> 'p') and start an edit without an anchor.
+            const editStart = new TextX().delete(1).insert(1, { dataStream: 'p' });
+            dataModel.apply(JSONX.getInstance().editOp(editStart.serialize(), ['body']));
+            viewModel.reset(dataModel);
+
+            const second = skeleton.startIncrementalLayout({ reason: 'edit' });
+            let progress = skeleton.stepIncrementalLayout(second, 0, 1);
+            for (let i = 0; i < 40 && !progress.complete; i++) {
+                progress = skeleton.stepIncrementalLayout(second, 0, 1);
+            }
+            expect(progress.complete).toBe(true);
+            expect(skeleton.findNodeByCharIndex(0)?.content).toBe('p');
+            expect(skeleton.findNodeByCharIndex(page3Offset)?.content).toBe('Z');
+        } finally {
+            skeleton.dispose();
+            measure.mockRestore();
+        }
+    });
+
+    it('isolates baseline footnotes and pages when cloning reused tails on length-changing edits', () => {
+        const measure = mockCanvasTextMetrics(11, 5);
+        const univer = new Univer();
+        const localeService = univer.__getInjector().get(LocaleService);
+        localeService.load({ [LocaleType.EN_US]: {} });
+        localeService.setLocale(LocaleType.EN_US);
+        localeService.setDirection('ltr');
+        const dataStream = 'Page 0\rPage 1\rPage 2\rPage 3 with note\uFFFC end\rPage 4\r\n';
+        const noteStream = 'Footnote body text.\r\n';
+        const referenceIndex = dataStream.indexOf('\uFFFC');
+        const snapshot: IDocumentData = {
+            id: 'tail-footnote-isolation',
+            body: {
+                dataStream,
+                paragraphs: [...dataStream.matchAll(/\r/g)].map((match, i) => ({
+                    startIndex: match.index!,
+                    paragraphId: `p-${i}`,
+                    paragraphStyle: { pageBreakBefore: i ? BooleanNumber.TRUE : BooleanNumber.FALSE },
+                })),
+                sectionBreaks: [{ startIndex: dataStream.length - 1, sectionId: 'main' }],
+                customRanges: [{
+                    rangeType: CustomRangeType.FOOTNOTE,
+                    rangeId: 'fn-ref',
+                    wholeEntity: true,
+                    startIndex: referenceIndex,
+                    endIndex: referenceIndex,
+                    properties: { noteId: 'note-1' },
+                }],
+            },
+            notes: {
+                'note-1': {
+                    type: 'footnote' as const,
+                    noteId: 'note-1',
+                    body: {
+                        dataStream: noteStream,
+                        paragraphs: [{ startIndex: noteStream.indexOf('\r'), paragraphId: 'n-0' }],
+                        sectionBreaks: [{ startIndex: noteStream.length - 1, sectionId: 'note-1' }],
+                    },
+                },
+            },
+            documentStyle: {
+                documentFlavor: DocumentFlavor.TRADITIONAL,
+                pageSize: { width: 320, height: 220 },
+                marginTop: 20,
+                marginBottom: 20,
+                marginLeft: 20,
+                marginRight: 20,
+            },
+        };
+        const model = new DocumentDataModel(structuredClone(snapshot));
+        const viewModel = new DocumentViewModel(model);
+        const skeleton = DocumentSkeleton.create(viewModel, localeService);
+        const cold = DocumentSkeleton.create(new DocumentViewModel(new DocumentDataModel(structuredClone(snapshot))), localeService);
+        try {
+            skeleton.calculate();
+            const baselineData = skeleton.getSkeletonData()!;
+            const baselineNotePage = baselineData.pages[3];
+            expect(baselineNotePage.notes?.[0].referenceIndex).toBe(referenceIndex);
+
+            const insert = new TextX().insert(1, { dataStream: 'X' });
+            model.apply(JSONX.getInstance().editOp(insert.serialize(), ['body']));
+            viewModel.reset(model);
+            cold.getViewModel().reset(new DocumentDataModel(structuredClone(model.getSnapshot())));
+            cold.calculate();
+
+            const generation = skeleton.startIncrementalLayout({
+                reason: 'edit',
+                anchor: 0,
+                priorityAnchor: 1,
+                invalidation: { oldStart: 0, oldEnd: 0, newEnd: 1 },
+            });
+            let progress = skeleton.stepIncrementalLayout(generation, 0, 1);
+            let publications = 0;
+            for (let i = 0; i < 40 && !progress.complete; i++) {
+                if (progress.didPublish) publications++;
+                progress = skeleton.stepIncrementalLayout(generation, 0, 1);
+            }
+            if (progress.didPublish) publications++;
+
+            expect(progress.complete).toBe(true);
+            expect(publications).toBe(1);
+            // The original baseline page and its footnote must remain untouched.
+            expect(baselineNotePage.notes?.[0].referenceIndex).toBe(referenceIndex);
+            const updatedNotePage = skeleton.getSkeletonData()!.pages[3];
+            expect(updatedNotePage).not.toBe(baselineNotePage);
+            expect(updatedNotePage.notes?.[0]).not.toBe(baselineNotePage.notes?.[0]);
+            expect(updatedNotePage.notes?.[0].referenceIndex).toBe(referenceIndex + 1);
+            expect(updatedNotePage.notes?.[0].parent).toBe(updatedNotePage);
+            expect(updatedNotePage.notes?.[0].page.parent).toBe(updatedNotePage.notes?.[0]);
+            expect(normalizeSkeleton(skeleton.getSkeletonData()?.pages)).toEqual(
+                normalizeSkeleton(cold.getSkeletonData()?.pages)
+            );
+        } finally {
+            cold.dispose();
+            skeleton.dispose();
+            univer.dispose();
+            measure.mockRestore();
+        }
+    });
+
+    it('isolates the complete baseline from partial external publications and keeps makeDirty(true) tail reuse working', () => {
+        const measure = mockCanvasTextMetrics();
+        const text = Array.from({ length: 6 }, (_, i) => `Page ${i}`).join('\r');
+        const { injector, dataModel, viewModel } = createParagraphLayoutTestBed(text, {
+            body: {
+                paragraphs: [...`${text}\r`.matchAll(/\r/g)].map((match, i) => ({
+                    startIndex: match.index!,
+                    paragraphId: `p${i}`,
+                    paragraphStyle: { pageBreakBefore: i ? BooleanNumber.TRUE : BooleanNumber.FALSE },
+                })),
+            },
+            documentStyle: { documentFlavor: DocumentFlavor.TRADITIONAL },
+        });
+        const localeService = injector.get(LocaleService);
+        localeService.load({ [LocaleType.EN_US]: {} });
+        localeService.setLocale(LocaleType.EN_US);
+        localeService.setDirection('ltr');
+        const skeleton = injector.get(DocumentSkeleton);
+        try {
+            const initialProgress = completeIncrementalLayout(skeleton);
+
+            // Part 1: partial external publication must not mutate the complete baseline in place.
+            const editedModel = new DocumentDataModel(structuredClone(dataModel.getSnapshot()));
+            editedModel.apply(JSONX.getInstance().editOp(new TextX().insert(1, { dataStream: 'Z' }).serialize(), ['body']));
+            const tempSkeleton = DocumentSkeleton.create(new DocumentViewModel(editedModel), localeService);
+            tempSkeleton.calculate();
+            const editedPage0 = serializeDocumentSkeletonPage(tempSkeleton.getSkeletonData()!.pages[0]);
+            tempSkeleton.dispose();
+
+            // Simulate an interrupted external layout publishing a divergent page 0 and placeholders
+            // while the underlying document model is still at v1.
+            skeleton.beginExternalLayout({ reason: 'initial' });
+            skeleton.applyLayoutPublication({
+                kind: 'page',
+                left: 0,
+                top: 0,
+                st: 0,
+                resources: { reset: false, skeHeaders: [], skeFooters: [], skeListLevel: null, drawingAnchor: null },
+                pages: [{ pageIndex: 0, page: editedPage0 }],
+            }, {
+                ...initialProgress,
+                generation: initialProgress.generation + 1,
+                publicationRevision: 1,
+                reason: 'initial',
+                didPublish: true,
+                didPublishAnchor: true,
+                anchorReady: true,
+                publishedPageCount: 1,
+                complete: false,
+            });
+            skeleton.cancelExternalLayout();
+
+            // Verify observably: editing Page 3 after cancelling the partial external publication
+            // reuses the intact v1 baseline prefix (page 0 still starts with 'P', not 'Z') and non-placeholder tail.
+            expect(skeleton.hasCompleteLayout()).toBe(true);
+            const page3Offset = text.indexOf('Page 3');
+            const v1Page3Model = new DocumentDataModel(structuredClone(dataModel.getSnapshot()));
+            v1Page3Model.apply(JSONX.getInstance().editOp(new TextX().retain(page3Offset).insert(1, { dataStream: 'Q' }).serialize(), ['body']));
+            viewModel.reset(v1Page3Model);
+            const page3Gen = skeleton.startIncrementalLayout({
+                reason: 'edit',
+                anchor: page3Offset,
+                priorityAnchor: page3Offset + 1,
+                invalidation: { oldStart: page3Offset, oldEnd: page3Offset, newEnd: page3Offset + 1 },
+            });
+            let page3Progress = skeleton.stepIncrementalLayout(page3Gen, 0, 1);
+            for (let i = 0; i < 40 && !page3Progress.complete; i++) {
+                page3Progress = skeleton.stepIncrementalLayout(page3Gen, 0, 1);
+            }
+            expect(page3Progress.complete).toBe(true);
+            expect(skeleton.findNodeByCharIndex(0)?.content).toBe('P');
+            expect(skeleton.findNodeByCharIndex(page3Offset)?.content).toBe('Q');
+            expect(skeleton.getSkeletonData()!.pages.every((page) => !page.isLayoutPlaceholder && !page.isMaterializationPlaceholder)).toBe(true);
+
+            // An interrupted external edit must also mark the baseline ledger unbounded so a later
+            // local edit at offset 10 does not miss the earlier offset-0 change ('Z').
+            viewModel.reset(editedModel);
+            skeleton.beginExternalLayout({ reason: 'edit' });
+            skeleton.applyLayoutPublication({
+                kind: 'page',
+                left: 0,
+                top: 0,
+                st: 0,
+                resources: { reset: false, skeHeaders: [], skeFooters: [], skeListLevel: null, drawingAnchor: null },
+                pages: [{ pageIndex: 0, page: editedPage0 }],
+            }, {
+                ...initialProgress,
+                generation: initialProgress.generation + 2,
+                publicationRevision: 1,
+                reason: 'edit',
+                didPublish: true,
+                didPublishAnchor: true,
+                anchorReady: true,
+                publishedPageCount: 1,
+                complete: false,
+            });
+            skeleton.cancelExternalLayout();
+
+            const recoveryGen = skeleton.startIncrementalLayout({
+                reason: 'edit',
+                anchor: 10,
+                priorityAnchor: 11,
+                invalidation: { oldStart: 10, oldEnd: 10, newEnd: 10 },
+            });
+            let recovery = skeleton.stepIncrementalLayout(recoveryGen, 0, 1);
+            for (let i = 0; i < 40 && !recovery.complete; i++) {
+                recovery = skeleton.stepIncrementalLayout(recoveryGen, 0, 1);
+            }
+            expect(recovery.complete).toBe(true);
+            expect(skeleton.findNodeByCharIndex(0)?.content).toBe('Z');
+
+            // Part 2: normal edit following makeDirty(true) must keep the complete baseline and hit tail reuse.
+            const editedModel2 = new DocumentDataModel(structuredClone(editedModel.getSnapshot()));
+            editedModel2.apply(JSONX.getInstance().editOp(new TextX().insert(1, { dataStream: 'Y' }).serialize(), ['body']));
+            viewModel.reset(editedModel2);
+            skeleton.makeDirty(true);
+            expect(skeleton.hasCompleteLayout()).toBe(true);
+
+            const gen2 = skeleton.startIncrementalLayout({
+                reason: 'edit',
+                anchor: 0,
+                priorityAnchor: 1,
+                invalidation: { oldStart: 0, oldEnd: 0, newEnd: 1 },
+            });
+            let publications = 0;
+            let progress2 = skeleton.stepIncrementalLayout(gen2, 0, 1);
+            for (let i = 0; i < 40 && !progress2.complete; i++) {
+                if (progress2.didPublish) publications++;
+                progress2 = skeleton.stepIncrementalLayout(gen2, 0, 1);
+            }
+            if (progress2.didPublish) publications++;
+            expect(progress2.complete).toBe(true);
+            expect(publications).toBe(1);
+            expect(skeleton.findNodeByCharIndex(0)?.content).toBe('Y');
+        } finally {
+            skeleton.dispose();
+            measure.mockRestore();
+        }
+    });
+
+    it('keeps plain-text tail reuse on length-changing edits and shifts tail drawingAnchor and skeListLevel accurately', () => {
+        const measure = mockCanvasTextMetrics();
+        const univer = new Univer();
+        const localeService = univer.__getInjector().get(LocaleService);
+        localeService.load({ [LocaleType.EN_US]: {} });
+        localeService.setLocale(LocaleType.EN_US);
+        localeService.setDirection('ltr');
+
+        // Subcase A: 10-page plain-text doc (creates 10 drawingAnchor entries) still hits tail reuse on delta = +1.
+        const plainText = `${Array.from({ length: 10 }, (_, i) => `Plain page ${i}`).join('\r')}\r\n`;
+        const plainSnapshot: IDocumentData = {
+            id: 'plain-tail-reuse',
+            body: {
+                dataStream: plainText,
+                paragraphs: [...plainText.matchAll(/\r/g)].map((match, i) => ({
+                    startIndex: match.index!,
+                    paragraphId: `p-${i}`,
+                    paragraphStyle: { pageBreakBefore: i ? BooleanNumber.TRUE : BooleanNumber.FALSE },
+                })),
+                sectionBreaks: [{ startIndex: plainText.length - 1, sectionId: 's0' }],
+            },
+            documentStyle: {
+                documentFlavor: DocumentFlavor.TRADITIONAL,
+                pageSize: { width: 320, height: 220 },
+                marginTop: 20,
+                marginBottom: 20,
+                marginLeft: 20,
+                marginRight: 20,
+            },
+        };
+        const plainModel = new DocumentDataModel(structuredClone(plainSnapshot));
+        const plainView = new DocumentViewModel(plainModel);
+        const plainSkeleton = DocumentSkeleton.create(plainView, localeService);
+        const plainCold = DocumentSkeleton.create(new DocumentViewModel(new DocumentDataModel(structuredClone(plainSnapshot))), localeService);
+
+        // Subcase B: multi-page doc with tail ordered list + tail inline drawing + tail table.
+        const T = DataStreamTreeTokenType;
+        const cellStream = `Cell text${T.PARAGRAPH}${T.SECTION_BREAK}`;
+        const tableStream = `${T.TABLE_START}${T.TABLE_ROW_START}${T.TABLE_CELL_START}${cellStream}${T.TABLE_CELL_END}${T.TABLE_ROW_END}${T.TABLE_END}`;
+        const richBody = `Intro page${T.PARAGRAPH}List one${T.PARAGRAPH}List two${T.PARAGRAPH}Tail image ${T.CUSTOM_BLOCK}${T.PARAGRAPH}${tableStream}${T.PARAGRAPH}${T.SECTION_BREAK}`;
+        const tableStart = richBody.indexOf(T.TABLE_START);
+        const tableEnd = richBody.indexOf(T.TABLE_END) + 1;
+        const drawingOffset = richBody.indexOf(T.CUSTOM_BLOCK);
+        const richParagraphs = [...richBody.matchAll(/\r/g)].map((match, i) => ({
+            startIndex: match.index!,
+            paragraphId: `rp-${i}`,
+            ...(i === 1 || i === 2
+                ? { bullet: { listId: 'tail-list', listType: PresetListType.ORDER_LIST, nestingLevel: 0 } }
+                : {}),
+            paragraphStyle: {
+                pageBreakBefore: match.index! < tableStart && i > 0 ? BooleanNumber.TRUE : BooleanNumber.FALSE,
+            },
+        }));
+        const richSnapshot: IDocumentData = {
+            id: 'rich-tail-reuse',
+            body: {
+                dataStream: richBody,
+                paragraphs: richParagraphs,
+                sectionBreaks: [{ startIndex: richBody.length - 1, sectionId: 's-rich' }],
+                customBlocks: [{ blockId: 'tail-img', startIndex: drawingOffset }],
+                tables: [{ tableId: 'tail-table', startIndex: tableStart, endIndex: tableEnd }],
+            },
+            drawings: {
+                'tail-img': createSkeletonDrawing('tail-img', 'rich-tail-reuse').drawingOrigin,
+            },
+            tableSource: {
+                'tail-table': {
+                    tableId: 'tail-table',
+                    size: { type: TableSizeType.SPECIFIED, width: { v: 120 } },
+                    tableRows: [{
+                        tableCells: [{
+                            rowSpan: 1,
+                            columnSpan: 1,
+                            margin: { start: { v: 2 }, end: { v: 2 }, top: { v: 2 }, bottom: { v: 2 } },
+                        }],
+                        trHeight: { val: { v: 20 }, hRule: TableRowHeightRule.AUTO },
+                        cantSplit: BooleanNumber.FALSE,
+                        isFirstRow: BooleanNumber.TRUE,
+                        repeatHeaderRow: BooleanNumber.FALSE,
+                    }],
+                    tableColumns: [{ size: { type: TableSizeType.SPECIFIED, width: { v: 120 } } }],
+                    align: TableAlignmentType.START,
+                    indent: { v: 0 },
+                    textWrap: TableTextWrapType.NONE,
+                    position: { positionH: { relativeFrom: ObjectRelativeFromH.COLUMN, posOffset: 0 }, positionV: { relativeFrom: ObjectRelativeFromV.PARAGRAPH, posOffset: 0 } },
+                    dist: { distB: 0, distL: 0, distR: 0, distT: 0 },
+                    cellMargin: { start: { v: 2 }, end: { v: 2 }, top: { v: 2 }, bottom: { v: 2 } },
+                },
+            },
+            documentStyle: {
+                documentFlavor: DocumentFlavor.TRADITIONAL,
+                pageSize: { width: 320, height: 220 },
+                marginTop: 20,
+                marginBottom: 20,
+                marginLeft: 20,
+                marginRight: 20,
+            },
+        };
+        const richModel = new DocumentDataModel(structuredClone(richSnapshot));
+        const richView = new DocumentViewModel(richModel);
+        const richSkeleton = DocumentSkeleton.create(richView, localeService);
+        const richCold = DocumentSkeleton.create(new DocumentViewModel(new DocumentDataModel(structuredClone(richSnapshot))), localeService);
+
+        try {
+            // Verify Subcase A: 10 plain-text pages have 10 drawingAnchors yet still converge in 1 publication.
+            plainSkeleton.calculate();
+            expect(plainSkeleton.getSkeletonData()!.drawingAnchor!.get('')!.size).toBe(10);
+
+            plainModel.apply(JSONX.getInstance().editOp(new TextX().insert(1, { dataStream: 'X' }).serialize(), ['body']));
+            plainView.reset(plainModel);
+            plainCold.getViewModel().reset(new DocumentDataModel(structuredClone(plainModel.getSnapshot())));
+            plainCold.calculate();
+
+            const plainGen = plainSkeleton.startIncrementalLayout({
+                reason: 'edit',
+                anchor: 0,
+                priorityAnchor: 1,
+                invalidation: { oldStart: 0, oldEnd: 0, newEnd: 1 },
+            });
+            let plainPubs = 0;
+            let plainProgress = plainSkeleton.stepIncrementalLayout(plainGen, 0, 1);
+            for (let i = 0; i < 40 && !plainProgress.complete; i++) {
+                if (plainProgress.didPublish) plainPubs++;
+                plainProgress = plainSkeleton.stepIncrementalLayout(plainGen, 0, 1);
+            }
+            if (plainProgress.didPublish) plainPubs++;
+
+            expect(plainProgress.complete).toBe(true);
+            expect(plainPubs).toBe(1);
+            expect([...plainSkeleton.getSkeletonData()!.drawingAnchor!.get('')!.keys()].sort((a, b) => a - b)).toEqual(
+                [...plainCold.getSkeletonData()!.drawingAnchor!.get('')!.keys()].sort((a, b) => a - b)
+            );
+            expect(normalizeSkeleton(plainSkeleton.getSkeletonData()?.pages)).toEqual(
+                normalizeSkeleton(plainCold.getSkeletonData()?.pages)
+            );
+
+            // Verify Subcase B: tail drawingAnchor (body + table) and skeListLevel shift paragraph.startIndex only.
+            richSkeleton.calculate();
+            richModel.apply(JSONX.getInstance().editOp(new TextX().insert(1, { dataStream: 'X' }).serialize(), ['body']));
+            richView.reset(richModel);
+            richCold.getViewModel().reset(new DocumentDataModel(structuredClone(richModel.getSnapshot())));
+            richCold.calculate();
+
+            const richGen = richSkeleton.startIncrementalLayout({
+                reason: 'edit',
+                anchor: 0,
+                priorityAnchor: 1,
+                invalidation: { oldStart: 0, oldEnd: 0, newEnd: 1 },
+            });
+            let richPubs = 0;
+            let richProgress = richSkeleton.stepIncrementalLayout(richGen, 0, 1);
+            for (let i = 0; i < 40 && !richProgress.complete; i++) {
+                if (richProgress.didPublish) richPubs++;
+                richProgress = richSkeleton.stepIncrementalLayout(richGen, 0, 1);
+            }
+            if (richProgress.didPublish) richPubs++;
+
+            expect(richProgress.complete).toBe(true);
+            expect(richPubs).toBe(1);
+            expect([...richSkeleton.getSkeletonData()!.drawingAnchor!.get('')!.keys()].sort((a, b) => a - b)).toEqual(
+                [...richCold.getSkeletonData()!.drawingAnchor!.get('')!.keys()].sort((a, b) => a - b)
+            );
+            expect([...richSkeleton.getSkeletonData()!.drawingAnchor!.get('tail-table')!.keys()].sort((a, b) => a - b)).toEqual(
+                [...richCold.getSkeletonData()!.drawingAnchor!.get('tail-table')!.keys()].sort((a, b) => a - b)
+            );
+            const actualList = richSkeleton.getSkeletonData()!.skeListLevel!.get('tail-list')!;
+            const expectedList = richCold.getSkeletonData()!.skeListLevel!.get('tail-list')!;
+            expect(actualList.map((lvl) => lvl.map((entry) => ({
+                startIndex: entry.paragraph.startIndex,
+                startIndexItem: entry.bullet.startIndexItem,
+            })))).toEqual(expectedList.map((lvl) => lvl.map((entry) => ({
+                startIndex: entry.paragraph.startIndex,
+                startIndexItem: entry.bullet.startIndexItem,
+            }))));
+
+            // Subcase C: inserting a list item on page 0 changes the prefix list counter,
+            // so the list-prefix guard must decline tail reuse and re-number the tail list.
+            const insertedListItem = 'Extra item\r';
+            richModel.apply(JSONX.getInstance().editOp(
+                new TextX().insert(insertedListItem.length, {
+                    dataStream: insertedListItem,
+                    paragraphs: [{
+                        startIndex: insertedListItem.length - 1,
+                        paragraphId: 'extra-list-item',
+                        bullet: { listType: PresetListType.ORDER_LIST, listId: 'tail-list', nestingLevel: 0 },
+                    }],
+                }).serialize(),
+                ['body']
+            ));
+            richView.reset(richModel);
+            richCold.getViewModel().reset(new DocumentDataModel(structuredClone(richModel.getSnapshot())));
+            richCold.calculate();
+
+            const listChangedGen = richSkeleton.startIncrementalLayout({
+                reason: 'edit',
+                anchor: 0,
+                priorityAnchor: insertedListItem.length,
+                invalidation: { oldStart: 0, oldEnd: 0, newEnd: insertedListItem.length },
+            });
+            let listChangedProgress = richSkeleton.stepIncrementalLayout(listChangedGen, 0, 1);
+            for (let i = 0; i < 60 && !listChangedProgress.complete; i++) {
+                listChangedProgress = richSkeleton.stepIncrementalLayout(listChangedGen, 0, 1);
+            }
+            expect(listChangedProgress.complete).toBe(true);
+            const updatedList = richSkeleton.getSkeletonData()!.skeListLevel!.get('tail-list')!;
+            const expectedUpdatedList = richCold.getSkeletonData()!.skeListLevel!.get('tail-list')!;
+            expect(updatedList.map((lvl) => lvl.map((entry) => ({
+                startIndex: entry.paragraph.startIndex,
+                startIndexItem: entry.bullet.startIndexItem,
+            })))).toEqual(expectedUpdatedList.map((lvl) => lvl.map((entry) => ({
+                startIndex: entry.paragraph.startIndex,
+                startIndexItem: entry.bullet.startIndexItem,
+            }))));
+            expect(normalizeSkeleton(richSkeleton.getSkeletonData()?.pages)).toEqual(
+                normalizeSkeleton(richCold.getSkeletonData()?.pages)
+            );
+        } finally {
+            plainCold.dispose();
+            plainSkeleton.dispose();
+            richCold.dispose();
+            richSkeleton.dispose();
+            univer.dispose();
+            measure.mockRestore();
+        }
+    });
+
+    it('keeps exact tail reuse for a cumulative invalidation that covers a cancelled earlier edit', () => {
+        const measure = mockCanvasTextMetrics();
+        const text = Array.from({ length: 6 }, (_, i) => `Page ${i}`).join('\r');
+        const { injector, dataModel, viewModel } = createParagraphLayoutTestBed(text, {
+            body: {
+                paragraphs: [...`${text}\r`.matchAll(/\r/g)].map((match, i) => ({
+                    startIndex: match.index!,
+                    paragraphId: `p${i}`,
+                    paragraphStyle: { pageBreakBefore: i ? BooleanNumber.TRUE : BooleanNumber.FALSE },
+                })),
+            },
+            documentStyle: { documentFlavor: DocumentFlavor.TRADITIONAL },
+        });
+        const localeService = injector.get(LocaleService);
+        localeService.load({ [LocaleType.EN_US]: {} });
+        localeService.setLocale(LocaleType.EN_US);
+        localeService.setDirection('ltr');
+        const skeleton = injector.get(DocumentSkeleton);
+        const cold = DocumentSkeleton.create(new DocumentViewModel(new DocumentDataModel(structuredClone(dataModel.getSnapshot()))), localeService);
+        try {
+            skeleton.calculate();
+
+            // Keystroke 1 at offset 4, cancelled before completion.
+            dataModel.apply(JSONX.getInstance().editOp(new TextX().retain(4).insert(1, { dataStream: 'a' }).serialize(), ['body']));
+            viewModel.reset(dataModel);
+            const first = skeleton.startIncrementalLayout({
+                reason: 'edit',
+                anchor: 4,
+                priorityAnchor: 5,
+                invalidation: { oldStart: 4, oldEnd: 4, newEnd: 5 },
+            });
+            expect(skeleton.stepIncrementalLayout(first, 0, 1).complete).toBe(false);
+            skeleton.cancelIncrementalLayout(first);
+
+            // Keystroke 2 at offset 5 with cumulative invalidation [4, 4) -> [4, 6) matching _pendingWorkerEditBatch.
+            dataModel.apply(JSONX.getInstance().editOp(new TextX().retain(5).insert(1, { dataStream: 'b' }).serialize(), ['body']));
+            viewModel.reset(dataModel);
+            cold.getViewModel().reset(new DocumentDataModel(structuredClone(dataModel.getSnapshot())));
+            cold.calculate();
+
+            const second = skeleton.startIncrementalLayout({
+                reason: 'edit',
+                anchor: 4,
+                priorityAnchor: 6,
+                invalidation: { oldStart: 4, oldEnd: 4, newEnd: 6 },
+            });
+            let publications = 0;
+            let progress = skeleton.stepIncrementalLayout(second, 0, 1);
+            for (let i = 0; i < 40 && !progress.complete; i++) {
+                if (progress.didPublish) publications++;
+                progress = skeleton.stepIncrementalLayout(second, 0, 1);
+            }
+            if (progress.didPublish) publications++;
+
+            expect(progress.complete).toBe(true);
+            expect(publications).toBe(1);
+            expect(normalizeSkeleton(skeleton.getSkeletonData()?.pages)).toEqual(
+                normalizeSkeleton(cold.getSkeletonData()?.pages)
+            );
+        } finally {
+            cold.dispose();
+            skeleton.dispose();
+            measure.mockRestore();
         }
     });
 });

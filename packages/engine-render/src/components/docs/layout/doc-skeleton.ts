@@ -58,11 +58,14 @@ import type {
     IDocumentSkeletonDrawing,
     IDocumentSkeletonDrawingAnchor,
     IDocumentSkeletonGlyph,
+    IDocumentSkeletonHeaderFooter,
     IDocumentSkeletonLine,
+    IDocumentSkeletonNote,
     IDocumentSkeletonPage,
     IDocumentSkeletonRow,
     IDocumentSkeletonSection,
     IDocumentSkeletonTable,
+    IParagraphList,
     ISkeletonResourceReference,
 } from '../../../basics/i-document-skeleton-cached';
 import type {
@@ -1362,7 +1365,20 @@ type PageFieldInputs = Pick<ILayoutContext, 'fieldPageCount' | 'headerFooterFiel
     references?: { resources: Omit<IDocumentData, 'body'>; bodies: Map<string, IDocumentBody> };
 };
 
+type IPendingBaselineInvalidation =
+    | { kind: 'clean' }
+    | {
+        kind: 'exact';
+        span: Readonly<IDocumentLayoutInvalidation>;
+        baselineBodyLength: number;
+    }
+    | {
+        kind: 'unbounded';
+        earliestAnchor: number;
+    };
+
 interface IIncrementalLayoutState {
+    baselineInvalidation: IPendingBaselineInvalidation;
     continuousTextBase?: { skeleton: IDocumentSkeletonCached; wrapTables: ReturnType<typeof getTableWrapBounds>[] };
     continuousPublicationCache?: IContinuousPublicationCache;
     referencePagination?: Generator<void, void, void>;
@@ -1633,9 +1649,13 @@ function clonePageFlow(
                     parent: table,
                 };
                 row.cells = sourceRow.cells.map((sourceCell) => {
-                    const cell = {
+                    const cell: IDocumentSkeletonPage = {
                         ...sourceCell,
                         sections: [],
+                        skeDrawings: new Map([...sourceCell.skeDrawings].map(([drawingId, drawing]) => [
+                            drawingId,
+                            { ...drawing },
+                        ])),
                         parent: row,
                     };
                     cloneFlowNodes(sourceCell, cell);
@@ -1657,6 +1677,10 @@ function clonePageFlow(
                 const columnPage: IDocumentSkeletonPage = {
                     ...sourceColumn.page,
                     sections: [],
+                    skeDrawings: new Map([...sourceColumn.page.skeDrawings].map(([drawingId, drawing]) => [
+                        drawingId,
+                        { ...drawing },
+                    ])),
                 };
                 const column: IDocumentSkeletonColumnGroupColumn = {
                     ...sourceColumn,
@@ -1674,7 +1698,117 @@ function clonePageFlow(
 
     cloneEmbeddedStructures(source, page);
 
+    if (source.notes != null) {
+        page.notes = source.notes.map((sourceNote) => {
+            const notePage = clonePageFlow(sourceNote.page);
+            const note: IDocumentSkeletonNote = {
+                ...sourceNote,
+                page: notePage,
+                parent: page,
+            };
+            notePage.parent = note;
+            return note;
+        });
+    }
+    if (source.noteDecorations != null) {
+        page.noteDecorations = source.noteDecorations.map((decoration) => ({
+            ...decoration,
+            page: clonePageFlow(decoration.page),
+        }));
+    }
+
     return page;
+}
+
+function cloneHeaderFooterResourceMap(
+    source: Map<string, Map<number | string, IDocumentSkeletonHeaderFooter>>
+): Map<string, Map<number | string, IDocumentSkeletonHeaderFooter>> {
+    return new Map([...source].map(([segmentId, pagesByWidth]) => [segmentId, new Map(pagesByWidth)]));
+}
+
+function collectPageTableIds(page: IDocumentSkeletonPage, target: Set<string>): void {
+    for (const [tableId, table] of page.skeTables) {
+        target.add(tableId);
+        for (const row of table.rows) {
+            for (const cell of row.cells) {
+                collectPageTableIds(cell, target);
+            }
+        }
+    }
+    for (const group of page.skeColumnGroups.values()) {
+        for (const column of group.columns) {
+            collectPageTableIds(column.page, target);
+        }
+    }
+}
+
+function shiftParagraphListEntry(
+    entry: IParagraphList,
+    minOffsetExclusive: number,
+    delta: number
+): IParagraphList {
+    const startIndex = entry.paragraph.startIndex > minOffsetExclusive
+        ? entry.paragraph.startIndex + delta
+        : entry.paragraph.startIndex;
+    const shifted: IParagraphList = {
+        ...entry,
+        bullet: { ...entry.bullet },
+        paragraph: {
+            ...entry.paragraph,
+            startIndex,
+        },
+    };
+    if (entry.closedLevels != null) {
+        shifted.closedLevels = entry.closedLevels.map((level) =>
+            (level ?? []).map((item) => shiftParagraphListEntry(item, minOffsetExclusive, delta))
+        );
+    }
+    return shifted;
+}
+
+function snapshotSkeletonListLevels(
+    skeListLevel: Map<string, IParagraphList[][]> | undefined
+): Map<string, IParagraphList[][]> | undefined {
+    if (skeListLevel == null || skeListLevel.size === 0) {
+        return skeListLevel;
+    }
+    return new Map(
+        [...skeListLevel].map(([listId, levels]) => [
+            listId,
+            levels.map((level) =>
+                (level ?? []).map((entry) => shiftParagraphListEntry(entry, Number.POSITIVE_INFINITY, 0))
+            ),
+        ])
+    );
+}
+
+function hasCompatibleListLevelsPrefix(
+    currentLevels: IParagraphList[][] | undefined,
+    currentBoundaryEnd: number,
+    previousLevels: IParagraphList[][],
+    previousBoundaryEnd: number
+): boolean {
+    const actualPrefix = currentLevels ? getListLevelsBefore(currentLevels, currentBoundaryEnd + 1) : [];
+    const expectedPrefix = getListLevelsBefore(previousLevels, previousBoundaryEnd + 1);
+    const maxLevels = Math.max(actualPrefix.length, expectedPrefix.length);
+    for (let level = 0; level < maxLevels; level++) {
+        const current = actualPrefix[level] ?? [];
+        const expected = expectedPrefix[level] ?? [];
+        if (current.length !== expected.length) {
+            return false;
+        }
+        if (current.length > 0) {
+            const currentLast = current[current.length - 1];
+            const expectedLast = expected[expected.length - 1];
+            if (
+                currentLast.bullet.startIndexItem !== expectedLast.bullet.startIndexItem ||
+                currentLast.bullet.startNumber !== expectedLast.bullet.startNumber
+            ) {
+                return false;
+            }
+        }
+    }
+    return true;
 }
 
 function copyPageBoundaryMetadata(
@@ -2296,7 +2430,11 @@ export class DocumentSkeleton extends Skeleton {
     private _completedHeadingCollapseSignature = '[]';
     private _publishedHeadingCollapseSignature = '[]';
 
-    private _pendingInvalidationAnchor: Nullable<number> = null;
+    private _pendingBaselineInvalidation: IPendingBaselineInvalidation = { kind: 'clean' };
+
+    private readonly _pageGeometryTokens = new WeakMap<IDocumentSkeletonPage, number>();
+    private _nextPageGeometryToken = 1;
+    private readonly _externalPinnedAnchorPages = new Set<number>();
 
     private _layoutGeneration = 0;
 
@@ -2397,7 +2535,8 @@ export class DocumentSkeleton extends Skeleton {
         this._appliedPaginatedLayout = undefined;
         this._paginatedDraft = undefined;
         this._completedPageCount = undefined;
-        this._pendingInvalidationAnchor = null;
+        this._pendingBaselineInvalidation = { kind: 'clean' };
+        this._externalPinnedAnchorPages.clear();
         this._externalLayoutProgress = null;
         this._externalProtectedPages = null;
         this._externalProtectedContinuousLayout = null;
@@ -2424,6 +2563,7 @@ export class DocumentSkeleton extends Skeleton {
         }
 
         this.cancelIncrementalLayout();
+        this._externalPinnedAnchorPages.clear();
         this._externalLayoutProgress = null;
         this._externalProtectedPages = null;
         this._externalProtectedContinuousLayout = null;
@@ -2440,12 +2580,15 @@ export class DocumentSkeleton extends Skeleton {
         if (this._skeletonData) {
             this._skeletonData = this._projectReferenceLayout(this._skeletonData);
         }
+        if (this._skeletonData) {
+            this._skeletonData.skeListLevel = snapshotSkeletonListLevels(this._skeletonData.skeListLevel);
+            this._layoutBodyText.set(this._skeletonData, dataModel.getBody()?.dataStream ?? '');
+        }
         this._lastCompleteSkeletonData = this._skeletonData;
-        if (this._skeletonData) this._layoutBodyText.set(this._skeletonData, dataModel.getBody()?.dataStream ?? '');
         this._completedHeadingCollapseSignature = this._getHeadingCollapseSignature();
         this._publishedHeadingCollapseSignature = this._completedHeadingCollapseSignature;
         this._completedPageCount = this._skeletonData?.pages.length;
-        this._pendingInvalidationAnchor = null;
+        this._pendingBaselineInvalidation = { kind: 'clean' };
         this._paginationMetrics = ctx.paginationMetrics ?? null;
         this._calculatedDataModel = dataModel;
         this._calculatedMutationRevision = mutationRevision;
@@ -2566,6 +2709,7 @@ export class DocumentSkeleton extends Skeleton {
                     // coordinates rewritten during publication before resuming its flow.
                     for (let i = checkpoint.undo.length - 1; i >= 0; i--) checkpoint.undo[i]();
                     projected.skeleton._lastCompleteSkeletonData = checkpoint.skeleton;
+                    projected.skeleton._layoutBodyText.set(checkpoint.skeleton, checkpoint.document.body?.dataStream ?? '');
                 }
                 if (firstProjection && state.reason === 'initial' && state.retainReferenceCheckpoint &&
                     !state.ctx.footnoteLayout && !state.ctx.headerFooterReferenceResolver) {
@@ -2582,7 +2726,9 @@ export class DocumentSkeleton extends Skeleton {
                                 yield;
                             }
                         }
-                        projected.skeleton._lastCompleteSkeletonData = { ...state.ctx.skeleton, pages };
+                        const baseline = { ...state.ctx.skeleton, pages };
+                        projected.skeleton._lastCompleteSkeletonData = baseline;
+                        projected.skeleton._layoutBodyText.set(baseline, source.body?.dataStream ?? '');
                     }
                 }
                 firstProjection = false;
@@ -2662,6 +2808,7 @@ export class DocumentSkeleton extends Skeleton {
             // checkpoint measured before field substitution, in its own coordinates.
             this._lastCompleteSkeletonData = canResumeSource ? this._referenceSourceCheckpoint! : null;
             this._skeletonData = this._lastCompleteSkeletonData;
+            this._pendingBaselineInvalidation = { kind: 'clean' };
             this._referenceLayoutSnapshot = undefined;
         }
         if (!canResumeSource) {
@@ -2672,6 +2819,7 @@ export class DocumentSkeleton extends Skeleton {
         this._modernPageWidth = layoutOptions?.modernPageWidth;
         this._modernHorizontalMargin = layoutOptions?.modernHorizontalMargin;
         this.cancelIncrementalLayout();
+        this._externalPinnedAnchorPages.clear();
         this._externalLayoutProgress = null;
         this._externalProtectedPages = null;
         this._externalProtectedContinuousLayout = null;
@@ -2686,27 +2834,98 @@ export class DocumentSkeleton extends Skeleton {
             ? 'continuous'
             : 'paginated';
         const priorityAnchor = layoutOptions?.priorityAnchor ?? layoutOptions?.anchor;
-        const hasPublishedCheckpoint = this._skeletonData != null || this._lastCompleteSkeletonData != null;
-        const previousSkeleton = this._lastCompleteSkeletonData ?? this._skeletonData;
+        const completeBaseline = this._lastCompleteSkeletonData;
+        const hasPublishedCheckpoint = this._skeletonData != null || completeBaseline != null;
+        const reuseInteractionPrefix = layoutOptions?.reuseUnaffectedTail === false;
+        const isForegroundPreview = mode === 'paginated' && reuseInteractionPrefix;
+        const previousSkeleton = completeBaseline ?? this._skeletonData;
         const invalidation = layoutOptions?.invalidation;
         const layoutAnchor = layoutOptions?.anchor;
-        const invalidationAnchor = layoutAnchor == null
-            ? this._pendingInvalidationAnchor ?? undefined
-            : Math.min(layoutAnchor, this._pendingInvalidationAnchor ?? layoutAnchor);
-        const mutationDelta = invalidation == null ? 0 : invalidation.newEnd - invalidation.oldEnd;
+        const prevBaselineInvalidation = this._pendingBaselineInvalidation;
+        const currentBodyLength = dataModel.getBody()?.dataStream.length ?? 0;
+        const baselineBodyLength = completeBaseline == null
+            ? undefined
+            : this._layoutBodyText.get(completeBaseline)?.length;
+        const currentAnchor = layoutAnchor == null
+            ? null
+            : Math.min(layoutAnchor, invalidation?.oldStart ?? layoutAnchor);
+        let nextBaselineInvalidation: IPendingBaselineInvalidation;
+        if (!hasPublishedCheckpoint) {
+            nextBaselineInvalidation = { kind: 'clean' };
+        } else if (reason === 'initial') {
+            nextBaselineInvalidation = { kind: 'unbounded', earliestAnchor: 0 };
+        } else if (completeBaseline == null) {
+            const previousAnchor = prevBaselineInvalidation.kind === 'unbounded'
+                ? prevBaselineInvalidation.earliestAnchor
+                : prevBaselineInvalidation.kind === 'exact'
+                    ? prevBaselineInvalidation.span.oldStart
+                    : null;
+            nextBaselineInvalidation = {
+                kind: 'unbounded',
+                earliestAnchor: currentAnchor == null
+                    ? 0
+                    : previousAnchor == null
+                        ? currentAnchor
+                        : Math.min(previousAnchor, currentAnchor),
+            };
+        } else {
+            const isExactCandidate = invalidation != null &&
+                layoutAnchor != null &&
+                baselineBodyLength != null &&
+                (invalidation.newEnd - invalidation.oldEnd) === (currentBodyLength - baselineBodyLength);
+            if (prevBaselineInvalidation.kind === 'clean') {
+                nextBaselineInvalidation = isExactCandidate
+                    ? { kind: 'exact', span: { ...invalidation }, baselineBodyLength }
+                    : { kind: 'unbounded', earliestAnchor: currentAnchor ?? 0 };
+            } else if (prevBaselineInvalidation.kind === 'exact') {
+                nextBaselineInvalidation = isExactCandidate &&
+                    invalidation.oldStart <= prevBaselineInvalidation.span.oldStart &&
+                    invalidation.oldEnd >= prevBaselineInvalidation.span.oldEnd
+                    ? { kind: 'exact', span: { ...invalidation }, baselineBodyLength }
+                    : {
+                        kind: 'unbounded',
+                        earliestAnchor: currentAnchor == null
+                            ? 0
+                            : Math.min(currentAnchor, prevBaselineInvalidation.span.oldStart),
+                    };
+            } else {
+                // In unbounded state, an edit without an anchor cannot prove any
+                // prefix survived untouched and must restart from offset 0.
+                nextBaselineInvalidation = {
+                    kind: 'unbounded',
+                    earliestAnchor: currentAnchor == null
+                        ? 0
+                        : Math.min(prevBaselineInvalidation.earliestAnchor, currentAnchor),
+                };
+            }
+        }
+        const canonicalInvalidation = nextBaselineInvalidation.kind === 'exact'
+            ? nextBaselineInvalidation.span
+            : undefined;
+        const invalidationAnchor = nextBaselineInvalidation.kind === 'unbounded'
+            ? nextBaselineInvalidation.earliestAnchor
+            : nextBaselineInvalidation.kind === 'exact'
+                ? Math.min(layoutAnchor!, nextBaselineInvalidation.span.oldStart)
+                : layoutAnchor;
+        const priorityInvalidation = isForegroundPreview ? invalidation : canonicalInvalidation;
+        const mutationDelta = priorityInvalidation == null ? 0 : priorityInvalidation.newEnd - priorityInvalidation.oldEnd;
         const priorityPageAnchor = priorityAnchor == null
             ? invalidationAnchor
-            : mapCurrentOffsetToPrevious(priorityAnchor, invalidation);
+            : mapCurrentOffsetToPrevious(priorityAnchor, priorityInvalidation);
         // A foreground edit is relative to the most recently displayed page. Repeated
         // typing can extend that page beyond its boundary in the last complete layout.
-        const prioritySkeleton = mode === 'paginated' && invalidation != null && layoutOptions?.reuseUnaffectedTail === false
+        const prioritySkeleton = isForegroundPreview && invalidation != null
             ? this._skeletonData ?? previousSkeleton
             : previousSkeleton;
-        let priorityPageIndex = priorityPageAnchor == null || prioritySkeleton == null
+        const skipStalePriorityMapping = !isForegroundPreview &&
+            nextBaselineInvalidation.kind === 'unbounded' &&
+            priorityAnchor != null &&
+            priorityAnchor > nextBaselineInvalidation.earliestAnchor;
+        let priorityPageIndex = skipStalePriorityMapping || priorityPageAnchor == null || prioritySkeleton == null
             ? -1
             : this._findBodyPageIndex(prioritySkeleton.pages, priorityPageAnchor);
         let previousPriorityPage = prioritySkeleton?.pages[priorityPageIndex];
-        if (priorityPageIndex < 0 && priorityPageAnchor != null && previousSkeleton && previousSkeleton !== prioritySkeleton) {
+        if (!skipStalePriorityMapping && priorityPageIndex < 0 && priorityPageAnchor != null && previousSkeleton && previousSkeleton !== prioritySkeleton) {
             // The foreground window can still contain placeholders outside the current page.
             priorityPageIndex = this._findBodyPageIndex(previousSkeleton.pages, priorityPageAnchor);
             previousPriorityPage = previousSkeleton.pages[priorityPageIndex];
@@ -2717,16 +2936,16 @@ export class DocumentSkeleton extends Skeleton {
         const priorityPageEnd = previousPriorityPageEnd == null
             ? null
             : previousPriorityPageEnd + (
-                invalidation != null && invalidation.oldStart <= previousPriorityPageEnd
+                priorityInvalidation != null && priorityInvalidation.oldStart <= previousPriorityPageEnd
                     ? mutationDelta
                     : 0
             );
         const incrementalStart = this._prepareIncrementalLayoutStart(
             invalidationAnchor,
             mode,
-            invalidation,
+            reuseInteractionPrefix ? invalidation : canonicalInvalidation,
             layoutOptions?.preserveInteractionWindow === true,
-            layoutOptions?.reuseUnaffectedTail === false,
+            reuseInteractionPrefix,
             previewProjectedEdit,
             layoutOptions?.foregroundEndOffset
         );
@@ -2735,7 +2954,7 @@ export class DocumentSkeleton extends Skeleton {
         // after a publishable checkpoint already exists.
         const previousPage = previousSkeleton?.pages[0];
         const continuousTextBase = this._batchContinuousPublications && mode === 'continuous' && reason === 'edit' &&
-            this._pendingInvalidationAnchor == null && previousSkeleton === this._lastCompleteSkeletonData &&
+            prevBaselineInvalidation.kind === 'clean' && previousSkeleton === completeBaseline &&
             previousSkeleton && previousPage && previousSkeleton.pages.length === 1 && !incrementalStart.ctx.noteReferences?.size &&
             isLocalTextReplacement(this._layoutBodyText.get(previousSkeleton), dataModel.getBody()?.dataStream, invalidation) &&
             !previousPage.skeColumnGroups.size && hasCompatiblePageGeometry(previousPage, prepareSectionBreakConfig(incrementalStart.ctx, 0)) &&
@@ -2748,9 +2967,10 @@ export class DocumentSkeleton extends Skeleton {
         if (!incrementalStart.continuousInteraction) {
             this._continuousPreview = undefined;
         }
-        this._pendingInvalidationAnchor = hasPublishedCheckpoint ? invalidationAnchor ?? null : null;
+        this._pendingBaselineInvalidation = nextBaselineInvalidation;
 
         this._activeLayout = {
+            baselineInvalidation: nextBaselineInvalidation,
             generation,
             reason,
             mode,
@@ -3107,6 +3327,15 @@ export class DocumentSkeleton extends Skeleton {
         // A continued paragraph may start on the preceding page. Main can preview
         // that region when its entire checkpoint is materialized, plain body text.
         if (!canPreviewPages(previousSkeleton.pages, startPageIndex, anchorPageIndex)) {
+            return initial;
+        }
+        // Without a complete baseline, never retain layout previews/placeholders
+        // as a canonical prefix.
+        if (
+            mode === 'paginated' &&
+            this._lastCompleteSkeletonData == null &&
+            previousSkeleton.pages.slice(0, startPageIndex).some((page) => page.isLayoutPlaceholder || page.isMaterializationPlaceholder)
+        ) {
             return initial;
         }
 
@@ -4282,6 +4511,32 @@ export class DocumentSkeleton extends Skeleton {
     }
 
     /** @internal */
+    getPageGeometryToken(page: IDocumentSkeletonPage): number | undefined {
+        return this._pageGeometryTokens.get(page);
+    }
+
+    /** @internal */
+    getOrCreatePageGeometryToken(page: IDocumentSkeletonPage): number {
+        let token = this._pageGeometryTokens.get(page);
+        if (token == null) {
+            token = this._nextPageGeometryToken++;
+            this._pageGeometryTokens.set(page, token);
+        }
+        return token;
+    }
+
+    private _getEarliestPendingInvalidationAnchor(): number | null {
+        switch (this._pendingBaselineInvalidation.kind) {
+            case 'clean':
+                return null;
+            case 'exact':
+                return this._pendingBaselineInvalidation.span.oldStart;
+            case 'unbounded':
+                return this._pendingBaselineInvalidation.earliestAnchor;
+        }
+    }
+
+    /** @internal */
     getPaginatedBatchEnd(generation: number): number {
         const state = this._activeLayout;
         if (state == null || state.generation !== generation || state.mode !== 'paginated' || state.cancelled) {
@@ -4419,10 +4674,12 @@ export class DocumentSkeleton extends Skeleton {
             }
             const isFinalPublication = state.complete && publishedPageCount >= pageCount;
             if (isFinalPublication) {
+                state.ctx.skeleton.skeListLevel = snapshotSkeletonListLevels(state.ctx.skeleton.skeListLevel);
                 this._lastCompleteSkeletonData = state.ctx.skeleton;
+                this._layoutBodyText.set(state.ctx.skeleton, state.ctx.viewModel.getBody()?.dataStream ?? '');
                 this._completedHeadingCollapseSignature = this._getHeadingCollapseSignature();
                 this._completedPageCount = state.ctx.skeleton?.pages.length;
-                this._pendingInvalidationAnchor = null;
+                this._pendingBaselineInvalidation = { kind: 'clean' };
             }
             this._skeletonData = isFinalPublication
                 ? state.ctx.skeleton
@@ -4528,7 +4785,7 @@ export class DocumentSkeleton extends Skeleton {
             // complete tail without making the caret page jump in the meantime.
             const retainedBridgePages = previous.pages
                 .slice(state.stablePageCount, state.priorityPageIndex)
-                .map(clonePageFlowForPublish);
+                .map((page) => clonePageLayoutPreviewForPublish(page, 0));
             const priorityPage = clonePageFlowForPublish(flowPages[currentPriorityPageIndex]);
             const priorityPageStartIndex = getLastPage(retainedBridgePages)?.ed ?? getLastPage(stablePages)?.ed ?? -1;
 
@@ -4547,6 +4804,7 @@ export class DocumentSkeleton extends Skeleton {
         const mutationDelta = state.invalidation == null ? 0 : state.invalidation.newEnd - state.invalidation.oldEnd;
         const canRetainInteractionPages =
             preservesPreviousPagination &&
+            state.baselineInvalidation.kind === 'exact' &&
             state.reason === 'edit' &&
             state.reuseUnaffectedTail === false &&
             state.invalidation != null &&
@@ -4621,31 +4879,15 @@ export class DocumentSkeleton extends Skeleton {
     ): IDocumentSkeletonCached {
         const source = state.ctx.skeleton;
         const previous = state.publicationBaseSkeleton;
-        let publishedPages = source.pages.slice(0, publishedPageCount);
+        // Worker delivery advances past every published page, so even an
+        // intermediate batch must contain the current layout through the caret.
+        const publishedPages = source.pages.slice(0, publishedPageCount);
         if (
             state.priorityAnchor == null ||
             state.priorityPageIndex < 0 ||
             previous == null
         ) {
             return { ...source, pages: publishedPages };
-        }
-        const currentPriorityPageIndex = this._findBodyPageIndex(
-            source.pages,
-            state.priorityAnchor
-        );
-        if (
-            currentPriorityPageIndex >= 0 &&
-            publishedPageCount <= state.priorityPageIndex + 1
-        ) {
-            const priorityPage = source.pages[currentPriorityPageIndex];
-            const previousPriorityPage = previous.pages[state.priorityPageIndex];
-            publishedPages = [
-                ...source.pages.slice(0, state.stablePageCount),
-                ...previous.pages.slice(state.stablePageCount, state.priorityPageIndex),
-                previousPriorityPage == null
-                    ? priorityPage
-                    : { ...priorityPage, pageNumber: previousPriorityPage.pageNumber },
-            ];
         }
         publishedPages.push(...previous.pages
             .slice(Math.max(state.priorityPageIndex + 1, publishedPageCount))
@@ -4738,6 +4980,14 @@ export class DocumentSkeleton extends Skeleton {
         this._continuousViewportState = undefined;
         this.cancelIncrementalLayout();
         this._paginatedDraft = undefined;
+        this._externalPinnedAnchorPages.clear();
+        if (
+            this._pendingBaselineInvalidation.kind === 'clean' &&
+            this._lastCompleteSkeletonData != null &&
+            (options.reason === 'edit' || this._docViewModel.getBody()?.dataStream !== this._layoutBodyText.get(this._lastCompleteSkeletonData))
+        ) {
+            this._pendingBaselineInvalidation = { kind: 'unbounded', earliestAnchor: 0 };
+        }
         const pages = this._skeletonData?.pages ?? [];
         const protectedRange = options.protectedRange;
         const protectedPageRange: IDocumentLayoutProtectedPageRange | undefined = protectedRange?.mode === 'paginated'
@@ -4815,6 +5065,7 @@ export class DocumentSkeleton extends Skeleton {
 
     cancelExternalLayout(): void {
         this._paginatedDraft = undefined;
+        this._externalPinnedAnchorPages.clear();
         this._externalLayoutProgress = null;
         this._externalProtectedPages = null;
         this._externalProtectedContinuousLayout = null;
@@ -4907,6 +5158,8 @@ export class DocumentSkeleton extends Skeleton {
         for (const fontStyle of new Set(fontStyles)) {
             FontCache.clearFontMeasureCache(fontStyle);
         }
+        this._lastCompleteSkeletonData = null;
+        this._pendingBaselineInvalidation = { kind: 'clean' };
         this.makeDirty(true);
     }
 
@@ -5012,6 +5265,24 @@ export class DocumentSkeleton extends Skeleton {
         progress: IDocumentLayoutProgress,
         materializedPageRange?: IDocumentLayoutPageRange
     ): IDocumentLayoutApplyResult {
+        if (publication.kind === 'page' && progress.didPublishAnchor) {
+            if (publication.anchorPageIndex != null) {
+                this._externalPinnedAnchorPages.add(publication.anchorPageIndex);
+            } else {
+                // Fallback for older Workers that omit anchorPageIndex: pin off-viewport
+                // materialized pages delivered explicitly with didPublishAnchor.
+                for (const { pageIndex, page } of publication.pages) {
+                    if (
+                        !page.isMaterializationPlaceholder &&
+                        (materializedPageRange == null ||
+                            pageIndex < materializedPageRange.startPageIndex ||
+                            pageIndex > materializedPageRange.endPageIndex)
+                    ) {
+                        this._externalPinnedAnchorPages.add(pageIndex);
+                    }
+                }
+            }
+        }
         const pageUpdates = publication.kind === 'page' ? this._resolvePaginatedPages(publication, progress, materializedPageRange) : undefined;
         if (pageUpdates === null) return { didReplaceProtectedPages: false, requiresFullPublication: true };
         if (progress.complete) {
@@ -5110,6 +5381,23 @@ export class DocumentSkeleton extends Skeleton {
             if (!progress.complete && this._lastCompleteSkeletonData === skeletonData) {
                 this._lastCompleteSkeletonData = null;
             }
+        }
+        if (publication.kind === 'page' && skeletonData === this._lastCompleteSkeletonData) {
+            const baselineText = this._detachCompleteBaselineFrom(skeletonData);
+            if (
+                !progress.complete &&
+                this._pendingBaselineInvalidation.kind === 'clean' &&
+                (progress.reason === 'edit' || this._docViewModel.getBody()?.dataStream !== baselineText)
+            ) {
+                this._pendingBaselineInvalidation = { kind: 'unbounded', earliestAnchor: 0 };
+            }
+        } else if (
+            publication.kind === 'block' &&
+            !progress.complete &&
+            stagedWorkerLayout == null &&
+            this._lastCompleteSkeletonData === skeletonData
+        ) {
+            this._lastCompleteSkeletonData = null;
         }
         const resources = publication.resources;
         const previous = this._externalLayoutProgress;
@@ -5227,7 +5515,8 @@ export class DocumentSkeleton extends Skeleton {
                 }
             } else if (
                 materializedPageRange == null ||
-                (pageIndex >= materializedPageRange.startPageIndex && pageIndex <= materializedPageRange.endPageIndex)
+                (pageIndex >= materializedPageRange.startPageIndex && pageIndex <= materializedPageRange.endPageIndex) ||
+                (this._externalPinnedAnchorPages.has(pageIndex) && !page.isMaterializationPlaceholder)
             ) {
                 skeletonData.pages[pageIndex] = hydrateDocumentSkeletonPage(
                     page,
@@ -5354,7 +5643,7 @@ export class DocumentSkeleton extends Skeleton {
         this._lastCompleteSkeletonData = skeletonData;
         this._completedHeadingCollapseSignature = this._getHeadingCollapseSignature();
         this._completedPageCount = skeletonData.pages.length;
-        this._pendingInvalidationAnchor = null;
+        this._pendingBaselineInvalidation = { kind: 'clean' };
         this._externalProtectedPages = null;
         this._externalProtectedContinuousLayout = null;
         this._externalContinuousTablePatches = undefined;
@@ -5372,7 +5661,10 @@ export class DocumentSkeleton extends Skeleton {
         }
         const draft = this._paginatedDraft;
         const updates = publication.pages.slice();
-        const keep = (index: number) => !visible || (index >= visible.startPageIndex && index <= visible.endPageIndex);
+        const keep = (index: number) =>
+            !visible ||
+            this._externalPinnedAnchorPages.has(index) ||
+            (index >= visible.startPageIndex && index <= visible.endPageIndex);
         for (const range of publication.reusedPages ?? []) {
             for (let index = range.start; index < range.end; index++) {
                 const revision = range.publicationRevision;
@@ -5403,6 +5695,19 @@ export class DocumentSkeleton extends Skeleton {
             return false;
         }
 
+        if (!this._externalLayoutProgress && this._externalPinnedAnchorPages.size > 0) {
+            for (const pinnedPageIndex of [...this._externalPinnedAnchorPages]) {
+                if (
+                    pinnedPageIndex < materializedPageRange.startPageIndex ||
+                    pinnedPageIndex > materializedPageRange.endPageIndex
+                ) {
+                    this._externalPinnedAnchorPages.delete(pinnedPageIndex);
+                }
+            }
+        }
+        if (skeletonData === this._lastCompleteSkeletonData) {
+            this._detachCompleteBaselineFrom(skeletonData);
+        }
         skeletonData.pages[publication.pageIndex] = hydrateDocumentSkeletonPage(
             publication.page,
             skeletonData,
@@ -5423,6 +5728,25 @@ export class DocumentSkeleton extends Skeleton {
         return true;
     }
 
+    private _detachCompleteBaselineFrom(skeletonData: IDocumentSkeletonCached): string | undefined {
+        // Detach the stored complete baseline into its own container shell before
+        // mutating the displayed skeletonData in place, so callers holding
+        // getSkeletonData() still see live updates while an interrupted external
+        // layout or compaction cannot pollute _lastCompleteSkeletonData.
+        const detachedBaseline: IDocumentSkeletonCached = {
+            ...skeletonData,
+            pages: skeletonData.pages.slice(),
+            skeHeaders: cloneHeaderFooterResourceMap(skeletonData.skeHeaders),
+            skeFooters: cloneHeaderFooterResourceMap(skeletonData.skeFooters),
+        };
+        const baselineText = this._layoutBodyText.get(skeletonData);
+        if (baselineText != null) {
+            this._layoutBodyText.set(detachedBaseline, baselineText);
+        }
+        this._lastCompleteSkeletonData = detachedBaseline;
+        return baselineText;
+    }
+
     private _compactMaterializedPages(
         skeletonData: IDocumentSkeletonCached,
         materializedPageRange: IDocumentLayoutPageRange
@@ -5431,8 +5755,9 @@ export class DocumentSkeleton extends Skeleton {
         const placeholders: IDocumentSkeletonPage[] = [];
         for (let pageIndex = 0; pageIndex < skeletonData.pages.length; pageIndex++) {
             if (
-                pageIndex >= materializedPageRange.startPageIndex &&
-                pageIndex <= materializedPageRange.endPageIndex
+                (pageIndex >= materializedPageRange.startPageIndex &&
+                    pageIndex <= materializedPageRange.endPageIndex) ||
+                this._externalPinnedAnchorPages.has(pageIndex)
             ) {
                 continue;
             }
@@ -5972,7 +6297,7 @@ export class DocumentSkeleton extends Skeleton {
         if (!hit || layout?.reason !== 'edit' || layout.complete || layout.anchorPublished) return hit;
         if (layout.mode === 'paginated' && reliable) return hit;
         const dirtyStart = layout.invalidation?.oldStart ?? layout.priorityAnchor ?? 0;
-        const firstEdit = Math.min(this._pendingInvalidationAnchor ?? dirtyStart, dirtyStart);
+        const firstEdit = Math.min(this._getEarliestPendingInvalidationAnchor() ?? dirtyStart, dirtyStart);
         const paragraphEnd = hit.node.parent?.parent?.paragraphIndex;
         if (paragraphEnd == null) return null;
         if (paragraphEnd < firstEdit && (layout.mode === 'continuous' || (restrictions?.resolveRetainedCaret && hit.isInsideGlyph && !hit.segmentId))) return hit;
@@ -6010,7 +6335,7 @@ export class DocumentSkeleton extends Skeleton {
 
         // A table can rewind the checkpoint across intact pages. Later keys may supersede
         // the generation, so a new pointer can only use geometry before the earliest edit.
-        const firstEdit = Math.min(this._pendingInvalidationAnchor ?? 0, layout.invalidation?.oldStart ?? 0);
+        const firstEdit = Math.min(this._getEarliestPendingInvalidationAnchor() ?? 0, layout.invalidation?.oldStart ?? 0);
         return page.ed < firstEdit;
     }
 
@@ -6853,7 +7178,10 @@ export class DocumentSkeleton extends Skeleton {
     }
 
     private _tryConvergeUnaffectedTail(state: IIncrementalLayoutState): boolean {
-        const invalidation = state.invalidation;
+        if (state.baselineInvalidation.kind !== 'exact') {
+            return false;
+        }
+        const invalidation = state.baselineInvalidation.span;
         const previous = this._lastCompleteSkeletonData;
         if (
             !state.reuseUnaffectedTail ||
@@ -6861,7 +7189,6 @@ export class DocumentSkeleton extends Skeleton {
             state.referencePagination != null ||
             state.mode !== 'paginated' ||
             state.reason !== 'edit' ||
-            invalidation == null ||
             previous == null ||
             state.priorityAnchor == null ||
             state.priorityPageIndex < 0 ||
@@ -6879,19 +7206,18 @@ export class DocumentSkeleton extends Skeleton {
             Math.max(0, state.ctx.skeleton.pages.length - 1)
         );
 
-        const foreground = state.anchorPublished
-            ? null
-            : this._createPublishablePartialSkeleton(state, state.priorityPageIndex + 1);
-        const currentPageIndex = foreground == null
+        // The interaction preview can retain pages from before the edit to keep
+        // the caret steady. Only finalized layout can seed a reusable prefix.
+        const currentPageIndex = state.anchorPublished
             ? state.ctx.skeleton.pages.length - 2
             : state.priorityPageIndex;
-        const currentPage = foreground?.pages[currentPageIndex] ?? state.ctx.skeleton.pages[currentPageIndex];
-        if (currentPageIndex < state.priorityPageIndex || currentPage == null) {
+        const currentPage = state.ctx.skeleton.pages[currentPageIndex];
+        if (currentPageIndex < state.priorityPageIndex || currentPageIndex >= state.finalizedPageCount || currentPage == null) {
             return false;
         }
         const currentPageEnd = currentPage.ed;
         const previousPageEnd = mapCurrentOffsetToPrevious(currentPageEnd, invalidation);
-        const previousPageIndex = foreground == null
+        const previousPageIndex = state.anchorPublished
             ? previous.pages.findIndex((page, pageIndex) =>
                 pageIndex >= state.priorityPageIndex &&
                 page.ed === previousPageEnd
@@ -6911,13 +7237,37 @@ export class DocumentSkeleton extends Skeleton {
             return false;
         }
 
-        const prefix = (foreground?.pages ?? state.ctx.skeleton.pages).slice(0, currentPageIndex + 1);
-        const tail = previous.pages
-            .slice(previousPageIndex + 1)
-            .map((page) => {
-                shiftPageCharacterOffsets(page, mutationDelta);
-                return page;
-            });
+        const tailSources = previous.pages.slice(previousPageIndex + 1);
+        if (tailSources.some((page) => page.isLayoutPlaceholder)) {
+            return false;
+        }
+        for (const [listId, levels] of previous.skeListLevel ?? []) {
+            const hasTailEntries = levels.some((level) =>
+                (level ?? []).some(({ paragraph }) => paragraph.startIndex > previousPage.ed)
+            );
+            if (
+                hasTailEntries &&
+                !hasCompatibleListLevelsPrefix(state.ctx.skeleton.skeListLevel?.get(listId), currentPage.ed, levels, previousPage.ed)
+            ) {
+                return false;
+            }
+        }
+
+        const prefix = state.ctx.skeleton.pages.slice(0, currentPageIndex + 1);
+        const lineCopies = new WeakMap<IDocumentSkeletonLine, IDocumentSkeletonLine>();
+        const tailTableIds = new Set<string>();
+        const tail = tailSources.map((sourcePage) => {
+            const clonedPage = clonePageFlow(sourcePage, undefined, -1, lineCopies);
+            const geometryToken = this._pageGeometryTokens.get(sourcePage);
+            if (geometryToken != null) {
+                this._pageGeometryTokens.set(clonedPage, geometryToken);
+            }
+            if (mutationDelta !== 0) {
+                shiftPageCharacterOffsets(clonedPage, mutationDelta);
+            }
+            collectPageTableIds(clonedPage, tailTableIds);
+            return clonedPage;
+        });
 
         state.ctx.skeleton.pages = [...prefix, ...tail];
         for (const [segmentId, pagesByWidth] of previous.skeHeaders) {
@@ -6926,36 +7276,69 @@ export class DocumentSkeleton extends Skeleton {
         for (const [segmentId, pagesByWidth] of previous.skeFooters) {
             state.ctx.skeleton.skeFooters.set(segmentId, pagesByWidth);
         }
-        if (mutationDelta === 0) {
-            // Reused pages retain their drawing anchors and list history as well
-            // as their pixels. Later drawing moves and list edits consult these
-            // resources even when the unchanged tail was never laid out again.
-            for (const [segmentId, anchors] of previous.drawingAnchor ?? []) {
-                let target = state.ctx.skeleton.drawingAnchor?.get(segmentId);
-                if (target == null) {
-                    target = new Map();
-                    state.ctx.skeleton.drawingAnchor?.set(segmentId, target);
-                }
-                for (const [index, anchor] of anchors) {
-                    if (!target.has(index) && (segmentId !== '' || index > previousPage.ed)) {
-                        target.set(index, { ...anchor, elements: [...anchor.elements] });
-                    }
+        // Discard active-layout resource entries created on the open page after
+        // currentPage.ed before stitching the cloned tail resources.
+        const trimAnchorsAfterBoundary = (anchors: Map<number, IDocumentSkeletonDrawingAnchor> | undefined) => {
+            if (anchors == null) {
+                return;
+            }
+            for (const index of [...anchors.keys()]) {
+                if (index > currentPage.ed) {
+                    anchors.delete(index);
                 }
             }
-            for (const [listId, levels] of previous.skeListLevel ?? []) {
-                let target = state.ctx.skeleton.skeListLevel?.get(listId);
-                if (target == null) {
-                    target = [];
-                    state.ctx.skeleton.skeListLevel?.set(listId, target);
+        };
+        trimAnchorsAfterBoundary(state.ctx.skeleton.drawingAnchor?.get(''));
+        for (const tableId of tailTableIds) {
+            trimAnchorsAfterBoundary(state.ctx.skeleton.drawingAnchor?.get(tableId));
+        }
+        if (state.ctx.skeleton.skeListLevel != null) {
+            for (const [listId, existingLevels] of state.ctx.skeleton.skeListLevel) {
+                state.ctx.skeleton.skeListLevel.set(listId, getListLevelsBefore(existingLevels, currentPage.ed + 1));
+            }
+        }
+        // Reused pages retain their drawing anchors and list history as well
+        // as their pixels. Later drawing moves and list edits consult these
+        // resources even when the unchanged tail was never laid out again.
+        for (const [segmentId, anchors] of previous.drawingAnchor ?? []) {
+            let target = state.ctx.skeleton.drawingAnchor?.get(segmentId);
+            if (target == null) {
+                target = new Map();
+                state.ctx.skeleton.drawingAnchor?.set(segmentId, target);
+            }
+            const shiftsWithBody = segmentId === '' || tailTableIds.has(segmentId);
+            for (const [index, anchor] of anchors) {
+                if (shiftsWithBody && index <= previousPage.ed) {
+                    continue;
                 }
-                levels.forEach((level, index) => {
-                    const current = target[index] ?? [];
-                    const existing = new Set(current.map(({ paragraph }) => paragraph.startIndex));
-                    target[index] = [...current, ...(level ?? []).filter(({ paragraph }) =>
-                        paragraph.startIndex > previousPage.ed && !existing.has(paragraph.startIndex)
-                    )];
+                const nextIndex = shiftsWithBody ? index + mutationDelta : index;
+                if (target.has(nextIndex)) {
+                    continue;
+                }
+                const elements = shiftsWithBody
+                    ? anchor.elements
+                        .map((line) => lineCopies.get(line))
+                        .filter((line): line is IDocumentSkeletonLine => line != null)
+                    : [...anchor.elements];
+                target.set(nextIndex, {
+                    ...anchor,
+                    paragraphIndex: nextIndex,
+                    elements,
                 });
             }
+        }
+        for (const [listId, levels] of previous.skeListLevel ?? []) {
+            const target = state.ctx.skeleton.skeListLevel?.get(listId) ?? [];
+            state.ctx.skeleton.skeListLevel?.set(listId, target);
+            levels.forEach((level, index) => {
+                const current = target[index] ?? [];
+                const existing = new Set(current.map(({ paragraph }) => paragraph.startIndex));
+                const shiftedTail = (level ?? [])
+                    .filter(({ paragraph }) => paragraph.startIndex > previousPage.ed)
+                    .map((entry) => shiftParagraphListEntry(entry, previousPage.ed, mutationDelta))
+                    .filter(({ paragraph }) => !existing.has(paragraph.startIndex));
+                target[index] = [...current, ...shiftedTail];
+            });
         }
         state.reusedTail = { startPageIndex: prefix.length };
         this._finishIncrementalLayout(state);

@@ -103,6 +103,7 @@ interface IEditCompletionLimits {
 interface IPaginatedPageDigest {
     start: number;
     digest: string;
+    geometryToken?: number;
 }
 
 interface IPaginatedBaseline {
@@ -1088,7 +1089,7 @@ export class DocumentLayoutSession extends Disposable {
     private _evaluatePaginatedPage(
         index: number,
         page: IDocumentSkeletonPage,
-        protectedPage: boolean,
+        skipReuse: boolean,
         inReusedTail: boolean
     ): {
         digest?: IPaginatedPageDigest;
@@ -1101,14 +1102,21 @@ export class DocumentLayoutSession extends Disposable {
         const start = page.st;
         const retainDigest = canRetainPageDigest(page);
         const previous = this._paginatedEditBase?.pages[index];
-        // The exact entry ties the object to the same page index in Main's
-        // acknowledged baseline, even if another generation was dropped.
-        const unchanged = inReusedTail && !protectedPage && retainDigest &&
-            previous != null && this._stablePageDigests.get(page) === previous;
+        const pageToken = retainDigest ? this._skeleton.getPageGeometryToken(page) : undefined;
+        // The exact entry or its primitive geometry token ties the page to the
+        // same page index in Main's acknowledged baseline without retaining old page objects.
+        const hasStableDigest = previous != null && (
+            this._stablePageDigests.get(page) === previous ||
+            (previous.geometryToken != null && previous.geometryToken === pageToken)
+        );
+        const unchanged = inReusedTail && !skipReuse && retainDigest && hasStableDigest;
         const digest = unchanged ? previous.digest : hashDocumentSkeletonPageGeometry(page);
-        const reuse = protectedPage ? undefined : this._evaluatePaginatedPageReuse(index, start, digest);
+        const geometryToken = retainDigest
+            ? (unchanged ? previous.geometryToken : this._skeleton.getOrCreatePageGeometryToken(page))
+            : undefined;
+        const reuse = skipReuse ? undefined : this._evaluatePaginatedPageReuse(index, start, digest);
         return {
-            digest: { start, digest },
+            digest: geometryToken == null ? { start, digest } : { start, digest, geometryToken },
             retainDigest,
             reuse,
         };
@@ -1137,8 +1145,8 @@ export class DocumentLayoutSession extends Disposable {
             (index >= range.startPageIndex && index <= range.endPageIndex);
     }
 
-    private _canCheckPaginatedReuse(protectedPage: boolean): boolean {
-        return !protectedPage && this._paginatedEditBase != null && this._paginatedResult != null;
+    private _canCheckPaginatedReuse(skipReuse: boolean): boolean {
+        return !skipReuse && this._paginatedEditBase != null && this._paginatedResult != null;
     }
 
     private _isPageQuotaReached(
@@ -1193,16 +1201,17 @@ export class DocumentLayoutSession extends Disposable {
                 break;
             }
             const index = endPageIndex;
-            const protectedPage = this._isProtectedPage(index);
-            const materialize = this._shouldMaterializePage(index, materializedPageRange) || index === anchorPageIndex;
+            const isAnchorPage = index === anchorPageIndex;
+            const skipReuse = isAnchorPage || this._isProtectedPage(index);
+            const materialize = isAnchorPage || this._shouldMaterializePage(index, materializedPageRange);
             const quotaReached = this._isPageQuotaReached(pages.length, materializedCount, materialize, totalLimit, materializedLimit);
-            if (quotaReached && !this._canCheckPaginatedReuse(protectedPage)) {
+            if (quotaReached && !this._canCheckPaginatedReuse(skipReuse)) {
                 break;
             }
 
             const page = skeletonData.pages[index];
-            const inReusedTail = index >= completion.reusedTailStart && index !== anchorPageIndex;
-            const evaluation = this._evaluatePaginatedPage(index, page, protectedPage, inReusedTail);
+            const inReusedTail = index >= completion.reusedTailStart;
+            const evaluation = this._evaluatePaginatedPage(index, page, skipReuse, inReusedTail);
             // Keep the digest of the last delivered page until this page can be included.
             if (quotaReached && evaluation.reuse == null) {
                 break;
@@ -1383,7 +1392,8 @@ export class DocumentLayoutSession extends Disposable {
                 resources,
                 referenceLayout,
                 pageReferences,
-                complete
+                complete,
+                didPublishAnchor ? anchorPageIndex : null
             ),
         };
     }
@@ -1395,7 +1405,8 @@ export class DocumentLayoutSession extends Disposable {
         resources: IDocumentLayoutResourcePublication,
         referenceLayout: ReturnType<typeof diffReferenceLayout> | null | undefined,
         pageReferences: IDocumentPageReferenceResult[],
-        complete: boolean
+        complete: boolean,
+        anchorPageIndex: number | null
     ): IDocumentLayoutGeometryPublication {
         const publication: IDocumentLayoutGeometryPublication = {
             kind: 'page',
@@ -1406,6 +1417,9 @@ export class DocumentLayoutSession extends Disposable {
             pages,
             resources,
         };
+        if (anchorPageIndex != null) {
+            publication.anchorPageIndex = anchorPageIndex;
+        }
         if (reusedPages.length > 0) {
             publication.baseLayoutVersion = this._paginatedEditBase!.version;
             publication.reusedPages = reusedPages;

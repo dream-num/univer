@@ -36,7 +36,7 @@ import {
     SetTextSelectionsOperation,
 } from '@univerjs/docs';
 import { DocSelectionRenderService } from '@univerjs/docs-ui';
-import { DocumentEditArea, Documents, Viewport } from '@univerjs/engine-render';
+import { DocumentEditArea, Documents, Rect, Viewport } from '@univerjs/engine-render';
 import { DesktopLayoutService, ILayoutService } from '@univerjs/ui';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { IMoveInlineDrawingParams, ITransformNonInlineDrawingParams } from '../update-doc-drawing.command';
@@ -577,5 +577,47 @@ describe('inline drawing selection', () => {
         expect(await commands.executeCommand(RedoCommand.id)).toBe(true);
         await Promise.resolve();
         expectArea(DocumentEditArea.HEADER, 'header', 2);
+
+        // Cross-segment inline drags preserve active transformer handles across microtask + delayed refresh,
+        // while cross-segment Undo and Redo still clear unrelated selected controls.
+        const transformer = render.scene.getTransformerByCreate();
+        const movedShape = new Rect('moved-inline-shape', { left: 10, top: 10, width: 20, height: 20 });
+        render.scene.addObject(movedShape);
+        const clearSelectedObjects = vi.spyOn(transformer, 'clearSelectedObjects');
+
+        // Header -> Body drag preserves handles.
+        transformer.setSelectedControl(movedShape);
+        clearSelectedObjects.mockClear();
+        expect(await move(2, '', 0)).toBe(true);
+        await Promise.resolve();
+        selections.refreshSelection({ unitId, subUnitId: unitId });
+        expectArea(DocumentEditArea.BODY, '', 2);
+        expect(clearSelectedObjects).not.toHaveBeenCalled();
+        expect(transformer.getSelectedObjectMap().has(movedShape.oKey)).toBe(true);
+        expect(selections.getSelectionInfo({ unitId, subUnitId: unitId })?.options?.clearTransformer).toBeUndefined();
+
+        // Body -> Header drag preserves handles.
+        expect(await move(1, 'header', 0)).toBe(true);
+        await Promise.resolve();
+        selections.refreshSelection({ unitId, subUnitId: unitId });
+        expectArea(DocumentEditArea.HEADER, 'header', 1);
+        expect(clearSelectedObjects).not.toHaveBeenCalled();
+        expect(transformer.getSelectedObjectMap().has(movedShape.oKey)).toBe(true);
+
+        // Undo across segments (Header -> Body) clears transformer selection.
+        expect(await commands.executeCommand(UndoCommand.id)).toBe(true);
+        await Promise.resolve();
+        expectArea(DocumentEditArea.BODY, '', 2);
+        expect(clearSelectedObjects).toHaveBeenCalledTimes(1);
+        expect(transformer.getSelectedObjectMap().size).toBe(0);
+
+        // Redo across segments (Body -> Header) also clears unrelated transformer selection (clearTransformer did not leak to history).
+        transformer.setSelectedControl(movedShape);
+        clearSelectedObjects.mockClear();
+        expect(await commands.executeCommand(RedoCommand.id)).toBe(true);
+        await Promise.resolve();
+        expectArea(DocumentEditArea.HEADER, 'header', 1);
+        expect(clearSelectedObjects).toHaveBeenCalledTimes(1);
+        expect(transformer.getSelectedObjectMap().size).toBe(0);
     });
 });

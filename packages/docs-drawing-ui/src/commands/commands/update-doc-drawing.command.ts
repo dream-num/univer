@@ -465,8 +465,9 @@ export const IMoveInlineDrawingCommand: ICommand = {
             id: RichTextEditingMutation.id,
             params: {
                 unitId,
-                // Omit top-level segmentId for cross-segment moves so local and collab validate both streams identically.
-                ...(isSameSegment ? { segmentId: newSegmentId } : {}),
+                // Omit top-level segmentId for cross-segment moves so local and collab validate both streams identically,
+                // and keep transformer controls selected on the moved inline drawing across the segment switch.
+                ...(isSameSegment ? { segmentId: newSegmentId } : { options: { clearTransformer: false } }),
                 actions: actions.reduce<JSONXActions>(JSONX.compose, null),
                 textRanges: [{
                     startOffset: insertedAt,

@@ -256,6 +256,10 @@ export class MobileImageUpdateController extends Disposable {
 
     private _addDialogForImage(image: Image, param: IDrawingSearch): void {
         const preview = () => {
+            const drawing = this._drawingManagerService.getDrawingByParam(param) ?? this._drawingManagerService.getDrawingOKey(image.oKey);
+            if (drawing && this._drawingRenderService.interceptImageDoubleClick(drawing)) {
+                return;
+            }
             const native = image.getNative();
             if (native) {
                 this._drawingRenderService.previewImage(

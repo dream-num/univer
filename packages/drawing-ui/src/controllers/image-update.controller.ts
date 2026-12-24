@@ -213,7 +213,7 @@ export class ImageUpdateController extends Disposable {
 
             for (const image of images) {
                 this._addHoverForImage(image);
-                this._addDialogForImage(image);
+                this._addDialogForImage(image, param);
             }
         });
     }
@@ -293,11 +293,16 @@ export class ImageUpdateController extends Disposable {
         );
     }
 
-    private _addDialogForImage(o: Image) {
-        if (this._drawingManagerService.getDrawingOKey(o.oKey)?.drawingType === DrawingTypeEnum.DRAWING_OLE) {
+    private _addDialogForImage(o: Image, param: IDrawingSearch) {
+        const initialDrawing = this._drawingManagerService.getDrawingByParam(param) ?? this._drawingManagerService.getDrawingOKey(o.oKey);
+        if (initialDrawing?.drawingType === DrawingTypeEnum.DRAWING_OLE) {
             return;
         }
         const preview = () => {
+            const drawing = this._drawingManagerService.getDrawingByParam(param) ?? this._drawingManagerService.getDrawingOKey(o.oKey);
+            if (drawing && this._drawingRenderService.interceptImageDoubleClick(drawing)) {
+                return;
+            }
             const native = o.getNative();
             if (native) {
                 this._drawingRenderService.previewImage(`${o.oKey}-viewer-dialog`, native.src, o.getNativeSize().width, o.getNativeSize().height);

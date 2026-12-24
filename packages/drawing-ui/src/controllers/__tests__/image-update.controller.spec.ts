@@ -311,4 +311,77 @@ describe('ImageUpdateController', () => {
         expect(scene.removeObject).toHaveBeenCalledWith(imageShape);
         expect(scene.addObject).toHaveBeenCalledWith(imageShape, DOC_DRAWING_BEHIND_TEXT_LAYER_INDEX);
     });
+
+    it('suppresses gallery preview when an image double-click interceptor handles the drawing and opens gallery otherwise', async () => {
+        vi.useFakeTimers();
+        const add$ = new Subject<Array<{ unitId: string; subUnitId: string; drawingId: string }>>();
+        const update$ = new Subject();
+        let dblClickHandler: (() => void) | undefined;
+        const renderedImage = {
+            oKey: 'book-1#-#sheet-1#-#img-1',
+            cursor: '',
+            onPointerEnter$: { subscribeEvent: vi.fn(() => ({ dispose: vi.fn(), unsubscribe: vi.fn() })) },
+            onPointerLeave$: { subscribeEvent: vi.fn(() => ({ dispose: vi.fn(), unsubscribe: vi.fn() })) },
+            onDblclick$: {
+                subscribeEvent: vi.fn((cb: () => void) => {
+                    dblClickHandler = cb;
+                    return { dispose: vi.fn(), unsubscribe: vi.fn() };
+                }),
+            },
+            getNative: vi.fn(() => ({ src: 'data:image/png;base64,AAA' })),
+            getNativeSize: vi.fn(() => ({ width: 360, height: 180 })),
+        };
+        const imageParam = {
+            unitId: 'book-1',
+            subUnitId: 'sheet-1',
+            drawingId: 'img-1',
+            drawingType: DrawingTypeEnum.DRAWING_IMAGE,
+            transform: { width: 180, height: 90, angle: 0 },
+        };
+        let intercepted = true;
+        const interceptImageDoubleClick = vi.fn(() => intercepted);
+        const previewImage = vi.fn();
+
+        const controller = createController(
+            { onCommandExecuted: vi.fn(() => ({ dispose: vi.fn() })), syncExecuteCommand: vi.fn() } as never,
+            {
+                getRenderUnitById: vi.fn(() => ({
+                    scene: { getTransformerByCreate: vi.fn(), getObject: vi.fn() },
+                })),
+            } as never,
+            {
+                add$,
+                update$,
+                getDrawingByParam: vi.fn(() => imageParam),
+                getDrawingOKey: vi.fn(() => imageParam),
+                refreshTransform: vi.fn(),
+            } as never,
+            {} as never,
+            {} as never,
+            { getUnit: vi.fn(() => createSheetUnit()), getFocusedUnit: vi.fn(() => createSheetUnit()) } as never,
+            {
+                renderImages: vi.fn(async () => [renderedImage]),
+                interceptImageDoubleClick,
+                previewImage,
+            } as never
+        );
+
+        add$.next([{ unitId: 'book-1', subUnitId: 'sheet-1', drawingId: 'img-1' }]);
+        await vi.advanceTimersByTimeAsync(40);
+        await Promise.resolve();
+
+        expect(dblClickHandler).toBeDefined();
+
+        // Intercepted drawing does not open gallery preview.
+        dblClickHandler!();
+        expect(interceptImageDoubleClick).toHaveBeenCalledWith(imageParam);
+        expect(previewImage).not.toHaveBeenCalled();
+
+        // Non-intercepted drawing opens gallery preview as normal.
+        intercepted = false;
+        dblClickHandler!();
+        expect(previewImage).toHaveBeenCalledWith('book-1#-#sheet-1#-#img-1-viewer-dialog', 'data:image/png;base64,AAA', 360, 180);
+
+        controller.dispose();
+    });
 });

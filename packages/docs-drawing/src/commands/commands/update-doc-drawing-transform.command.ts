@@ -84,13 +84,14 @@ export const UpdateDrawingDocTransformCommand: ICommand = {
                 return false;
             }
             const oldDrawing = source.drawing;
-            if (oldDrawing.drawingType === DrawingTypeEnum.DRAWING_VECTOR_TEXT) {
+            const isOleMetadataKey = key === 'oleOnlineUnit' || key === 'oleFileName';
+            if (isOleMetadataKey && oldDrawing.drawingType !== DrawingTypeEnum.DRAWING_OLE) {
                 return false;
             }
-            if ((key === 'oleOnlineUnit' || key === 'oleFileName') && oldDrawing.drawingType !== DrawingTypeEnum.DRAWING_OLE) {
+            if (!isOleMetadataKey && (oldDrawing.allowTransform === false || oldDrawing.drawingType === DrawingTypeEnum.DRAWING_VECTOR_TEXT)) {
                 return false;
             }
-            const isDrawingProperty = key === 'srcRect' || key === 'prstGeom' || key === 'adjustValues' || key === 'oleOnlineUnit' || key === 'oleFileName';
+            const isDrawingProperty = key === 'srcRect' || key === 'prstGeom' || key === 'adjustValues' || isOleMetadataKey;
             const oldValue = isDrawingProperty
                 ? (key in oldDrawing ? Reflect.get(oldDrawing, key) : undefined)
                 : oldDrawing?.docTransform?.[key];

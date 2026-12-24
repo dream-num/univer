@@ -1495,7 +1495,8 @@ export class DocDrawingTransformUpdateController extends Disposable implements I
                 skeFooters,
                 docsLeft,
                 docsTop,
-                updateDrawingMap
+                updateDrawingMap,
+                pages.length
             );
             this._liquid.translatePage(page, pageLayoutType, pageMarginLeft, pageMarginTop);
         }
@@ -1625,16 +1626,20 @@ export class DocDrawingTransformUpdateController extends Disposable implements I
         skeFooters: IDocumentSkeletonCached['skeFooters'],
         docsLeft: number,
         docsTop: number,
-        updateDrawingMap: Record<string, IDrawingParamsWithBehindText>
+        updateDrawingMap: Record<string, IDrawingParamsWithBehindText>,
+        pageCount?: number
     ): void {
         const snapshot = this._context.unit?.getSnapshot?.() ?? ({} as IDocumentData);
-        const pageCount = this._printPage?.count ?? this._docSkeletonManagerService.getSkeleton()?.getSkeletonData()?.pages.length ?? 1;
+        const resolvedPageCount = pageCount
+            ?? this._printPage?.count
+            ?? this._docSkeletonManagerService?.getSkeleton()?.getSkeletonData()?.pages.length
+            ?? 1;
         collectPublishedPageDrawingPositionsPure(
             {
                 unitId,
                 snapshot,
                 liquid: this._liquid,
-                pageCount,
+                pageCount: resolvedPageCount,
                 printPage: this._printPage?.page,
             },
             page,

@@ -120,7 +120,17 @@ function groupDrawings(
     anchors: IDrawingAnchors,
     { changes, replacements }: IGroupChanges
 ): boolean {
-    if (children.length < 2 || drawings[parent.drawingId] || children.some((child) => drawings[child.drawingId].groupId || !child.transform)) {
+    if (
+        children.length < 2 ||
+        drawings[parent.drawingId] ||
+        children.some((child) => {
+            const existing = drawings[child.drawingId];
+            return existing.groupId ||
+                !child.transform ||
+                existing.allowTransform === false ||
+                existing.drawingType === DrawingTypeEnum.DRAWING_VECTOR_TEXT;
+        })
+    ) {
         return false;
     }
     const firstIndex = Math.min(...anchors.map((item) => item!.index));

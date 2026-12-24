@@ -14,11 +14,12 @@
  * limitations under the License.
  */
 
-import type { IDrawingParam, IDrawingSearch, Workbook } from '@univerjs/core';
+import type { IDisposable, IDrawingParam, IDrawingSearch, Workbook } from '@univerjs/core';
 import type { IDocFloatDomData, IImageData } from '@univerjs/drawing';
 import type { BaseObject, IImageProps, IRectProps, Scene } from '@univerjs/engine-render';
 import {
     BooleanNumber,
+    Disposable,
     DrawingTypeEnum,
     IImageIoService,
     ImageSourceType,
@@ -26,6 +27,7 @@ import {
     IUniverInstanceService,
     IURLImageService,
     PositionedObjectLayoutType,
+    toDisposable,
     UniverInstanceType,
 } from '@univerjs/core';
 import {
@@ -82,6 +84,8 @@ export type DrawingImageEffectProcessor = (
     source: HTMLImageElement
 ) => Promise<HTMLImageElement | null | undefined> | HTMLImageElement | null | undefined;
 
+export type DrawingImageDoubleClickInterceptor = (drawing: IDrawingParam) => boolean;
+
 interface IRenderingImageIdentity {
     identity: string;
     generation: number;
@@ -106,8 +110,9 @@ function loadHtmlImage(url: string): Promise<HTMLImageElement | null> {
     });
 }
 
-export class DrawingRenderService {
+export class DrawingRenderService extends Disposable {
     private readonly _imageEffectProcessors = new Set<DrawingImageEffectProcessor>();
+    private readonly _imageDoubleClickInterceptors = new Set<DrawingImageDoubleClickInterceptor>();
     private readonly _renderedImageIdentities = new WeakMap<Image, IRenderingImageIdentity>();
 
     constructor(
@@ -118,13 +123,46 @@ export class DrawingRenderService {
         @IUniverInstanceService private readonly _univerInstanceService: IUniverInstanceService,
         @Inject(DrawingImageClipService) private readonly _drawingImageClipService: DrawingImageClipService,
         @Inject(OleUIService) private readonly _oleUI: OleUIService
-    ) { }
+    ) {
+        super();
+    }
+
+    override dispose(): void {
+        this._imageEffectProcessors.clear();
+        this._imageDoubleClickInterceptors.clear();
+        super.dispose();
+    }
 
     registerImageEffectProcessor(processor: DrawingImageEffectProcessor): () => void {
         this._imageEffectProcessors.add(processor);
         return () => {
             this._imageEffectProcessors.delete(processor);
         };
+    }
+
+    /**
+     * Registers an opt-in interceptor for image double-click preview handling.
+     * Handlers run in registration order; the first handler returning `true` short-circuits
+     * and suppresses the default image gallery preview.
+     */
+    registerImageDoubleClickInterceptor(handler: DrawingImageDoubleClickInterceptor): IDisposable {
+        this._imageDoubleClickInterceptors.add(handler);
+        return toDisposable(() => {
+            this._imageDoubleClickInterceptors.delete(handler);
+        });
+    }
+
+    /**
+     * Runs registered image double-click interceptors in registration order.
+     * Returns `true` if any interceptor handled the event and suppressed the default gallery.
+     */
+    interceptImageDoubleClick(drawing: IDrawingParam): boolean {
+        for (const handler of this._imageDoubleClickInterceptors) {
+            if (handler(drawing) === true) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private async _resolveImageUrl(source: string, imageSourceType: ImageSourceType): Promise<{ url?: string; shouldCache: boolean }> {

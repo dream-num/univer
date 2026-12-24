@@ -19,6 +19,7 @@ import type { IRichTextEditingMutationParams } from '@univerjs/docs';
 import type { IDocDrawing } from '@univerjs/docs-drawing';
 import {
     CommandType,
+    DrawingTypeEnum,
     getRichTextEditPath,
     ICommandService,
     IUniverInstanceService,
@@ -189,6 +190,10 @@ function getDeleteAndInsertCustomBlockActions(
     return rawActions;
 }
 
+function isDocDrawingTransformLocked(drawing: IDocDrawingBase | undefined): boolean {
+    return drawing == null || drawing.allowTransform === false || drawing.drawingType === DrawingTypeEnum.DRAWING_VECTOR_TEXT;
+}
+
 type IDist = Partial<Record<DocDrawingWrapDistanceKey, number>>;
 
 interface IUpdateDocDrawingDistanceParams {
@@ -248,7 +253,7 @@ export const UpdateDocDrawingDistanceCommand: ICommand = {
         const uniqueTargets = new Map<string, NonNullable<ReturnType<typeof findDocDrawing>>>();
         for (const { drawingId } of drawings) {
             const source = findDocDrawing(snapshot, drawingId);
-            if (source == null || source.segmentId !== '') {
+            if (source == null || source.segmentId !== '' || isDocDrawingTransformLocked(source.drawing)) {
                 return false;
             }
             const capabilities = getDocDrawingTextWrapCapabilities(source.drawing, false);
@@ -338,7 +343,7 @@ export const UpdateDocDrawingWrapTextCommand: ICommand = {
         const uniqueTargets = new Map<string, NonNullable<ReturnType<typeof findDocDrawing>>>();
         for (const { drawingId } of drawings) {
             const source = findDocDrawing(snapshot, drawingId);
-            if (source == null || source.segmentId !== '') {
+            if (source == null || source.segmentId !== '' || isDocDrawingTransformLocked(source.drawing)) {
                 return false;
             }
             if (!getDocDrawingTextWrapCapabilities(source.drawing, false).canEditWrapText) {
@@ -433,6 +438,12 @@ export const IMoveInlineDrawingCommand: ICommand = {
             return false;
         }
 
+        const { drawingId } = drawing;
+        const oldDrawing = findDocDrawing(documentDataModel.getSnapshot(), drawingId)?.drawing;
+        if (isDocDrawingTransformLocked(oldDrawing)) {
+            return false;
+        }
+
         // Need to refresh drawings if not find the anchor position.
         if (needRefreshDrawings) {
             docRefreshDrawingsService.refreshDrawings(skeleton);
@@ -441,8 +452,6 @@ export const IMoveInlineDrawingCommand: ICommand = {
         }
 
         const rawActions: JSONXActions = [];
-
-        const { drawingId } = drawing;
         const segmentId = docSelectionRenderService.getSegment() ?? '';
 
         const actions = getDeleteAndInsertCustomBlockActions(
@@ -535,6 +544,11 @@ export const ITransformNonInlineDrawingCommand: ICommand = {
         const rawActions: JSONXActions = [];
 
         const { drawingId } = drawing;
+        const { drawings: oldDrawings = {} } = documentDataModel.getSnapshot();
+        const oldDrawing = oldDrawings[drawingId];
+        if (isDocDrawingTransformLocked(oldDrawing)) {
+            return false;
+        }
 
         const segmentId = docSelectionRenderService.getSegment() ?? '';
 
@@ -558,11 +572,6 @@ export const ITransformNonInlineDrawingCommand: ICommand = {
 
         const jsonX = JSONX.getInstance();
 
-        const { drawings: oldDrawings = {} } = documentDataModel.getSnapshot();
-        const oldDrawing = oldDrawings[drawingId];
-        if (!oldDrawing) {
-            return false;
-        }
         const oldDocTransform = oldDrawing.docTransform;
         const { positionH: oldPositionH, positionV: oldPositionV, size: oldSize, angle: oldAngle } = oldDocTransform;
 

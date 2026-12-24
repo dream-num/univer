@@ -783,4 +783,46 @@ describe('DrawingRenderService', () => {
             canvasSpy.mockRestore();
         }
     });
+
+    it('invokes image double-click interceptors in registration order, short-circuits on true, and cleans up on dispose', () => {
+        const harness = createHarness();
+        const drawing = {
+            unitId: 'doc-1',
+            subUnitId: 'doc-1',
+            drawingId: 'img-1',
+            drawingType: DrawingTypeEnum.DRAWING_IMAGE,
+        };
+        const calls: string[] = [];
+
+        expect(harness.service.interceptImageDoubleClick(drawing)).toBe(false);
+
+        const first = harness.service.registerImageDoubleClickInterceptor(() => {
+            calls.push('first');
+            return false;
+        });
+        const second = harness.service.registerImageDoubleClickInterceptor(() => {
+            calls.push('second');
+            return true;
+        });
+        harness.service.registerImageDoubleClickInterceptor(() => {
+            calls.push('third');
+            return true;
+        });
+
+        expect(harness.service.interceptImageDoubleClick(drawing)).toBe(true);
+        expect(calls).toEqual(['first', 'second']);
+
+        // Idempotent disposal removes only the disposed handler.
+        second.dispose();
+        second.dispose();
+        calls.length = 0;
+        expect(harness.service.interceptImageDoubleClick(drawing)).toBe(true);
+        expect(calls).toEqual(['first', 'third']);
+
+        first.dispose();
+        harness.service.dispose();
+        calls.length = 0;
+        expect(harness.service.interceptImageDoubleClick(drawing)).toBe(false);
+        expect(calls).toEqual([]);
+    });
 });

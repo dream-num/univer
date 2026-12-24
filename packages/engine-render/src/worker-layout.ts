@@ -796,7 +796,7 @@ export class DocumentLayoutSession extends Disposable {
         task.nextPageIndex = Math.min(task.nextPageIndex, clamped);
         task.queryablePageCount = Math.min(task.queryablePageCount, clamped);
         this._deliveredPaginatedPageCount = Math.min(this._deliveredPaginatedPageCount, clamped);
-        for (const pageIndex of [...this._deliveredPageRevisions.keys()]) {
+        for (const pageIndex of this._deliveredPageRevisions.keys()) {
             if (pageIndex >= clamped) {
                 this._deliveredPageRevisions.delete(pageIndex);
             }

@@ -217,7 +217,7 @@ export function createPengaturan(opsi: IPengaturanOpsi): IPengaturan {
             bagian.push(teksBaris(KUNCI_ORGANISASI.map((k) => [LABEL_ORGANISASI[k], nilai[k] === '' ? '-' : nilai[k]] as const)));
         } else {
             const kotak = el('div', 'sidik-kartu-isi');
-            kotak.append(...elemenTungguOrganisasi());
+            kotak.append(...elemenStatusOrganisasi());
             bagian.push(kotak);
         }
         const baru = kartu('Profil organisasi', IKON.server, ...bagian);
@@ -233,7 +233,7 @@ export function createPengaturan(opsi: IPengaturanOpsi): IPengaturan {
             gambar.alt = 'Logo organisasi';
             isi.append(gambar);
         } else {
-            isi.append(...(organisasi === undefined ? elemenTungguOrganisasi(true) : [el('p', 'sidik-kecil sidik-teks2', 'Belum ada logo.')]));
+            isi.append(...(organisasi === undefined ? elemenStatusOrganisasi(true) : [el('p', 'sidik-kecil sidik-teks2', 'Belum ada logo.')]));
         }
         const berkas = el('input');
         berkas.type = 'file';
@@ -322,7 +322,7 @@ export function createPengaturan(opsi: IPengaturanOpsi): IPengaturan {
             bagian.push(teksBaris(SETTINGS_ORGANISASI.map((d) => [d.label, tampilSetting(d, o.settings[d.kunci])] as const)));
         } else {
             const isi = el('div', 'sidik-kartu-isi');
-            isi.append(...elemenTungguOrganisasi(true));
+            isi.append(...elemenStatusOrganisasi(true));
             bagian.push(isi);
         }
         const baru = kartu('Pengaturan sertifikat', IKON.pengaturan, ...bagian);
@@ -377,8 +377,8 @@ export function createPengaturan(opsi: IPengaturanOpsi): IPengaturan {
         }
     }
 
-    /** Shown while the organisation profile is not here yet: a wait text, or after a failure the reason and a retry. */
-    function elemenTungguOrganisasi(ringkas = false): HTMLElement[] {
+    /** Status for the organisation profile while it is not here yet: a wait text, or after a failure the reason and a retry. */
+    function elemenStatusOrganisasi(ringkas = false): HTMLElement[] {
         if (galatOrganisasi === undefined) {
             return [el('p', 'sidik-kecil sidik-teks2', 'Memuat...')];
         }

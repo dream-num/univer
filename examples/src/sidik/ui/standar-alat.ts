@@ -393,7 +393,7 @@ export function createStandarAlat(opsi: IStandarAlatOpsi): IStandarAlat {
         const tampil = daftar.filter((a) => cari === '' || a.nama.toLowerCase().includes(cari) || a.kode.toLowerCase().includes(cari));
         if (tampil.length === 0) {
             if (daftar.length === 0 && sudahDimuat) {
-                // Dead end before: an empty list with no next step. Say where instruments come from and offer a reload.
+                // Empty list after a successful load: say where instruments come from and offer a reload.
                 const muatUlang = button('Muat ulang', 'sidik-tombol-garis sidik-kecil-tombol');
                 muatUlang.disabled = sibuk;
                 muatUlang.addEventListener('click', () => void muatDaftar());

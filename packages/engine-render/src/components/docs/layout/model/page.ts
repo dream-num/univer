@@ -32,7 +32,7 @@ import type {
 } from '../../../../basics/i-document-skeleton-cached';
 import type { ISectionBreakConfig } from '../../../../basics/interfaces';
 import type { DataStreamTreeNode } from '../../view-model/data-stream-tree-node';
-import type { ILayoutContext } from '../tools';
+import type { ILayoutContext, IStoryPageVerticalGeometry } from '../tools';
 import { BreakType, DocumentSkeletonPageType } from '../../../../basics/i-document-skeleton-cached';
 import { ptToPixel } from '../../../../basics/tools';
 import { getDocumentCompatibilityPolicy, isTraditionalDocumentCompatibility } from '../../document-compatibility';
@@ -599,19 +599,7 @@ function _createSkeletonHeaderFooter(
         // The footer's physical origin depends on its measured height and trailing spacing.
         const nextStoryOriginTop = pageHeight - page.height - page.marginBottom;
         storyPage.storyOriginTop = nextStoryOriginTop;
-        let needsWrapRelayout = false;
-        for (const drawing of page.skeDrawings.values()) {
-            const { layoutType, docTransform: { positionV } } = drawing.drawingOrigin;
-            const usesStoryOrigin = positionV.relativeFrom === ObjectRelativeFromV.MARGIN &&
-                (positionV.align != null || (positionV.posOffset == null && positionV.percent != null));
-            if (layoutType !== PositionedObjectLayoutType.INLINE && usesStoryOrigin) {
-                const nextATop = getPositionVertical(positionV, page, 0, 0, drawing.height, undefined, false, storyPage) ?? drawing.aTop;
-                if (layoutType !== PositionedObjectLayoutType.WRAP_NONE && Math.abs(nextATop - drawing.aTop) > 0.01) {
-                    needsWrapRelayout = true;
-                }
-                drawing.aTop = nextATop;
-            }
-        }
+        const needsWrapRelayout = _repositionFooterMarginDrawings(page, storyPage);
         if (needsWrapRelayout && count < MAX_DIRTY_LAYOUT_RETRIES) {
             resetContext(ctx);
             return _createSkeletonHeaderFooter(
@@ -631,6 +619,26 @@ function _createSkeletonHeaderFooter(
     // Story resources can be published before the remaining body pages finish layout.
     updateInlineDrawingCoordsAndBorder(ctx, [page]);
     return page;
+}
+
+function _repositionFooterMarginDrawings(
+    page: IDocumentSkeletonHeaderFooter,
+    storyPage: IStoryPageVerticalGeometry
+): boolean {
+    let needsWrapRelayout = false;
+    for (const drawing of page.skeDrawings.values()) {
+        const { layoutType, docTransform: { positionV } } = drawing.drawingOrigin;
+        const usesStoryOrigin = positionV.relativeFrom === ObjectRelativeFromV.MARGIN &&
+            (positionV.align != null || (positionV.posOffset == null && positionV.percent != null));
+        if (layoutType !== PositionedObjectLayoutType.INLINE && usesStoryOrigin) {
+            const nextATop = getPositionVertical(positionV, page, 0, 0, drawing.height, undefined, false, storyPage) ?? drawing.aTop;
+            if (layoutType !== PositionedObjectLayoutType.WRAP_NONE && Math.abs(nextATop - drawing.aTop) > 0.01) {
+                needsWrapRelayout = true;
+            }
+            drawing.aTop = nextATop;
+        }
+    }
+    return needsWrapRelayout;
 }
 
 function positionUnwrappedStoryFrames(page: IDocumentSkeletonHeaderFooter, viewModel: DocumentViewModel, marginLeft: number) {

@@ -238,6 +238,80 @@ export function shouldRepositionCachedRelativeFloat(
     return false;
 }
 
+function _collectCurrentPageFloatCollisions(
+    ctx: Pick<ILayoutContext, 'floatObjectsCache' | 'notAllowedFloatObstacles' | 'exhaustedDirtyAnchors'>,
+    page: IDocumentSkeletonPage,
+    currentTrack: Readonly<IFloatColumnTrack>,
+    flowAffectingFloatObjects: readonly IFloatObject[],
+    retainedIndices: ReadonlySet<number>,
+    removedIds: ReadonlySet<string>,
+    excludeLine?: IDocumentSkeletonLine
+): Map<number, number> {
+    const currentCollisions = new Map<number, number>();
+    const eligibleTargets: Array<{ index: number; floatObject: IFloatObject; targetObject: IFloatObject }> = [];
+    for (let i = 0; i < flowAffectingFloatObjects.length; i++) {
+        if (retainedIndices.has(i)) {
+            continue;
+        }
+        const floatObject = flowAffectingFloatObjects[i];
+        if (isFloatNotAllowedInColumn(ctx, page.segmentId, currentTrack, floatObject.id)) {
+            continue;
+        }
+
+        let targetObject = floatObject;
+        if (!removedIds.has(floatObject.id) && ctx.floatObjectsCache.has(floatObject.id)) {
+            const drawingCache = ctx.floatObjectsCache.get(floatObject.id);
+            if (drawingCache?.page.segmentId !== page.segmentId) {
+                continue;
+            }
+            if (drawingCache.detached !== true) {
+                if (shouldRepositionCachedRelativeFloat(drawingCache, floatObject)) {
+                    targetObject = drawingCache.floatObject ?? floatObject;
+                } else {
+                    continue;
+                }
+            }
+        }
+
+        eligibleTargets.push({ index: i, floatObject, targetObject });
+    }
+
+    if (eligibleTargets.length === 0) {
+        return currentCollisions;
+    }
+
+    let foundCurrentCollision = false;
+    lineIterator([page], (line) => {
+        if (foundCurrentCollision || line === excludeLine) {
+            return;
+        }
+        const lineColumn = line.parent;
+        if (lineColumn == null || _isZeroHeightAnchorOnlyLine(line)) {
+            return;
+        }
+        const { width: columnWidth, left: columnLeft } = lineColumn;
+        const top = (lineColumn.parent?.top ?? 0) + line.top;
+
+        for (const { index, floatObject, targetObject } of eligibleTargets) {
+            if (
+                _isFloatTouchingLineWithoutOverlap(targetObject, line.lineHeight, top)
+                && (targetObject === floatObject || _isFloatTouchingLineWithoutOverlap(floatObject, line.lineHeight, top))
+            ) {
+                continue;
+            }
+
+            const collision = collisionDetection(targetObject, line.lineHeight, top, columnLeft, columnWidth)
+                || (targetObject !== floatObject && collisionDetection(floatObject, line.lineHeight, top, columnLeft, columnWidth));
+            if (collision && !isDirtyAnchorExhausted(ctx, page.segmentId, line.paragraphIndex)) {
+                foundCurrentCollision = true;
+                currentCollisions.set(index, line.paragraphIndex);
+            }
+        }
+    });
+
+    return currentCollisions;
+}
+
 export function evaluateFloatReflowDecisions(
     ctx: Pick<ILayoutContext, 'floatObjectsCache' | 'notAllowedFloatObstacles' | 'exhaustedDirtyAnchors'>,
     floatObjects: readonly IFloatObject[],
@@ -299,70 +373,17 @@ export function evaluateFloatReflowDecisions(
     }
 
     // Do not cache collisions against a stale continuation column/page that is about to roll back.
-    const currentCollisions = new Map<number, number>();
-    if (revokedFromParagraph.size === 0) {
-        const eligibleTargets: Array<{ index: number; floatObject: IFloatObject; targetObject: IFloatObject }> = [];
-        for (let i = 0; i < flowAffectingFloatObjects.length; i++) {
-            if (retainedIndices.has(i)) {
-                continue;
-            }
-            const floatObject = flowAffectingFloatObjects[i];
-            if (isFloatNotAllowedInColumn(ctx, page.segmentId, currentTrack, floatObject.id)) {
-                continue;
-            }
-
-            let targetObject = floatObject;
-            if (!removedIds.has(floatObject.id) && ctx.floatObjectsCache.has(floatObject.id)) {
-                const drawingCache = ctx.floatObjectsCache.get(floatObject.id);
-                if (drawingCache?.page.segmentId !== page.segmentId) {
-                    continue;
-                }
-                if (drawingCache.detached !== true) {
-                    if (shouldRepositionCachedRelativeFloat(drawingCache, floatObject)) {
-                        targetObject = drawingCache.floatObject ?? floatObject;
-                    } else {
-                        continue;
-                    }
-                }
-            }
-
-            eligibleTargets.push({ index: i, floatObject, targetObject });
-        }
-
-        if (eligibleTargets.length > 0) {
-            let foundCurrentCollision = false;
-            lineIterator([page], (line) => {
-                if (foundCurrentCollision || line === excludeLine) {
-                    return;
-                }
-                const lineColumn = line.parent;
-                if (lineColumn == null || _isZeroHeightAnchorOnlyLine(line)) {
-                    return;
-                }
-                const { width: columnWidth, left: columnLeft } = lineColumn;
-                const top = (lineColumn.parent?.top ?? 0) + line.top;
-
-                for (const { index, floatObject, targetObject } of eligibleTargets) {
-                    if (
-                        _isFloatTouchingLineWithoutOverlap(targetObject, line.lineHeight, top)
-                        && (targetObject === floatObject || _isFloatTouchingLineWithoutOverlap(floatObject, line.lineHeight, top))
-                    ) {
-                        continue;
-                    }
-
-                    const collision = collisionDetection(targetObject, line.lineHeight, top, columnLeft, columnWidth)
-                        || (targetObject !== floatObject && collisionDetection(floatObject, line.lineHeight, top, columnLeft, columnWidth));
-                    if (collision) {
-                        if (isDirtyAnchorExhausted(ctx, page.segmentId, line.paragraphIndex)) {
-                            continue;
-                        }
-                        foundCurrentCollision = true;
-                        currentCollisions.set(index, line.paragraphIndex);
-                    }
-                }
-            });
-        }
-    }
+    const currentCollisions = revokedFromParagraph.size === 0
+        ? _collectCurrentPageFloatCollisions(
+            ctx,
+            page,
+            currentTrack,
+            flowAffectingFloatObjects,
+            retainedIndices,
+            removedIds,
+            excludeLine
+        )
+        : new Map<number, number>();
 
     return flowAffectingFloatObjects.map((floatObject, i) => {
         const removal = oldRemovals.get(i);

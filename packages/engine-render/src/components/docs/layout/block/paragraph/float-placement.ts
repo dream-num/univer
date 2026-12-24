@@ -273,33 +273,14 @@ export function shouldSkipAnchorPlacement(context: IAnchorContext, isParagraphFi
     return context.isPageBreak && !isParagraphFirstShapedText;
 }
 
-export function evaluateDrawingPlacement(
+function _computePlacementHorizontalLeft(
     context: IAnchorContext,
     options: IDrawingPlacementOptions,
-    drawingId: string,
     drawingOrigin: IDocDrawingBase,
-    viewport?: IDocsCustomBlockRenderViewport | null,
-    wrapPolygonTopOffset?: number
-): IDrawingPlacement | undefined {
-    if (shouldSkipAnchorPlacement(context, options.isParagraphFirstShapedText)) {
-        return undefined;
-    }
-
-    const { docTransform } = drawingOrigin;
-    const { positionH, positionV, size, angle } = docTransform;
-    const drawingWidth = viewport?.width ?? size.width ?? 0;
-    const drawingHeight = viewport?.height ?? size.height ?? 0;
-
-    const {
-        page,
-        column,
-        isPageBreak,
-        paragraphLeft,
-        paragraphContentTop,
-        fragmentContentTop,
-        lineContentTop,
-        lineHeight,
-    } = context;
+    drawingWidth: number
+): { aLeft: number; deductPageMarginLeft: boolean } {
+    const { positionH, positionV } = drawingOrigin.docTransform;
+    const { page, column, isPageBreak, paragraphLeft } = context;
 
     let aLeft = getPositionHorizon(positionH, column, page, drawingWidth, isPageBreak) ?? 0;
     const deductPageMarginLeft = positionH.relativeFrom === ObjectRelativeFromH.PAGE ||
@@ -323,6 +304,17 @@ export function evaluateDrawingPlacement(
             aLeft -= page.marginLeft;
         }
     }
+
+    return { aLeft, deductPageMarginLeft };
+}
+
+function _computePlacementVerticalTop(
+    context: IAnchorContext,
+    drawingOrigin: IDocDrawingBase,
+    drawingHeight: number
+): { aTop: number; effectiveParagraphContentTop: number | undefined } {
+    const { positionV } = drawingOrigin.docTransform;
+    const { page, isPageBreak, paragraphContentTop, fragmentContentTop, lineContentTop, lineHeight } = context;
 
     const usesFragmentOrigin = positionV.relativeFrom === ObjectRelativeFromV.PARAGRAPH &&
         drawingOrigin.layoutType === PositionedObjectLayoutType.WRAP_TOP_AND_BOTTOM &&
@@ -349,6 +341,30 @@ export function evaluateDrawingPlacement(
         // while numeric posOffset already translates to the container content origin.
         aTop -= page.marginTop;
     }
+
+    return { aTop, effectiveParagraphContentTop };
+}
+
+export function evaluateDrawingPlacement(
+    context: IAnchorContext,
+    options: IDrawingPlacementOptions,
+    drawingId: string,
+    drawingOrigin: IDocDrawingBase,
+    viewport?: IDocsCustomBlockRenderViewport | null,
+    wrapPolygonTopOffset?: number
+): IDrawingPlacement | undefined {
+    if (shouldSkipAnchorPlacement(context, options.isParagraphFirstShapedText)) {
+        return undefined;
+    }
+
+    const { docTransform } = drawingOrigin;
+    const { positionV, size, angle } = docTransform;
+    const drawingWidth = viewport?.width ?? size.width ?? 0;
+    const drawingHeight = viewport?.height ?? size.height ?? 0;
+
+    const { page, column, isPageBreak, paragraphLeft, lineContentTop, lineHeight } = context;
+    const { aLeft, deductPageMarginLeft } = _computePlacementHorizontalLeft(context, options, drawingOrigin, drawingWidth);
+    const { aTop, effectiveParagraphContentTop } = _computePlacementVerticalTop(context, drawingOrigin, drawingHeight);
 
     const customBlockRenderViewport = viewport
         ? {
@@ -585,6 +601,61 @@ export function recordTopBottomFlowBottomWriteForUndo(
     }
 }
 
+function _restoreUndoneLineDrawings(
+    ctx: ILayoutContext,
+    page: IDocumentSkeletonPage | undefined,
+    column: IDocumentSkeletonColumn,
+    record: ICommittedLineUndoRecord
+): void {
+    const columnTrack = page != null ? getFloatColumnTrack(page, column) : undefined;
+    const entries = [...record.drawingWrites.values()].reverse();
+    for (const entry of entries) {
+        const cached = ctx.floatObjectsCache.get(entry.drawingId);
+        const cachedTrack = cached?.columnTrack ?? (cached ? getFloatColumnTrack(cached.page) : undefined);
+        const retainedInColumnCache = page != null &&
+            columnTrack != null &&
+            cached?.page === page &&
+            cachedTrack != null &&
+            compareFloatColumnTracks(cachedTrack, columnTrack) === 0;
+        if (retainedInColumnCache) {
+            continue;
+        }
+        const currentOnPage = record.page.skeDrawings.get(entry.drawingId);
+        if (currentOnPage != null && currentOnPage !== entry.writtenDrawing && currentOnPage !== entry.previousPageDrawing) {
+            continue;
+        }
+        Object.assign(entry.writtenDrawing, entry.snapshot);
+        if (entry.wasOnPage && entry.previousPageDrawing != null) {
+            record.page.skeDrawings.set(entry.drawingId, entry.previousPageDrawing);
+        } else {
+            record.page.skeDrawings.delete(entry.drawingId);
+        }
+    }
+}
+
+function _restoreUndoneBlockAnchor(
+    blockAnchor: NonNullable<ICommittedLineUndoRecord['blockAnchor']>,
+    line: IDocumentSkeletonLine
+): void {
+    const { map, paragraphIndex, created, previousLeft, previousTop } = blockAnchor;
+    const anchor = map.get(paragraphIndex);
+    if (anchor == null) {
+        return;
+    }
+    const linePos = anchor.elements.lastIndexOf(line);
+    if (linePos >= 0) {
+        anchor.elements.splice(linePos, 1);
+    }
+    if (created || anchor.elements.length === 0) {
+        map.delete(paragraphIndex);
+    } else {
+        anchor.left = previousLeft;
+        if (previousTop !== undefined) {
+            anchor.top = previousTop;
+        }
+    }
+}
+
 export function undoCommittedLine(
     ctx: ILayoutContext,
     column: IDocumentSkeletonColumn,
@@ -592,7 +663,6 @@ export function undoCommittedLine(
     paragraphConfig: IParagraphConfig
 ): void {
     const page = column.parent?.parent;
-    const columnTrack = page != null ? getFloatColumnTrack(page, column) : undefined;
     const window = committedLineUndoWindows.get(ctx);
     let record: ICommittedLineUndoRecord | undefined;
     if (window != null) {
@@ -603,49 +673,10 @@ export function undoCommittedLine(
     }
 
     if (record != null) {
-        const entries = [...record.drawingWrites.values()].reverse();
-        for (const entry of entries) {
-            const cached = ctx.floatObjectsCache.get(entry.drawingId);
-            const cachedTrack = cached?.columnTrack ?? (cached ? getFloatColumnTrack(cached.page) : undefined);
-            const retainedInColumnCache = page != null &&
-                columnTrack != null &&
-                cached?.page === page &&
-                cachedTrack != null &&
-                compareFloatColumnTracks(cachedTrack, columnTrack) === 0;
-            if (retainedInColumnCache) {
-                continue;
-            }
-            const currentOnPage = record.page.skeDrawings.get(entry.drawingId);
-            if (currentOnPage != null && currentOnPage !== entry.writtenDrawing && currentOnPage !== entry.previousPageDrawing) {
-                continue;
-            }
-            Object.assign(entry.writtenDrawing, entry.snapshot);
-            if (entry.wasOnPage && entry.previousPageDrawing != null) {
-                record.page.skeDrawings.set(entry.drawingId, entry.previousPageDrawing);
-            } else {
-                record.page.skeDrawings.delete(entry.drawingId);
-            }
-        }
-
+        _restoreUndoneLineDrawings(ctx, page, column, record);
         if (record.blockAnchor != null) {
-            const { map, paragraphIndex, created, previousLeft, previousTop } = record.blockAnchor;
-            const anchor = map.get(paragraphIndex);
-            if (anchor != null) {
-                const linePos = anchor.elements.lastIndexOf(line);
-                if (linePos >= 0) {
-                    anchor.elements.splice(linePos, 1);
-                }
-                if (created || anchor.elements.length === 0) {
-                    map.delete(paragraphIndex);
-                } else {
-                    anchor.left = previousLeft;
-                    if (previousTop !== undefined) {
-                        anchor.top = previousTop;
-                    }
-                }
-            }
+            _restoreUndoneBlockAnchor(record.blockAnchor, line);
         }
-
         if (record.previousTopBottomFlowBottom != null) {
             record.previousTopBottomFlowBottom.config.topBottomCustomBlockFlowBottom =
                 record.previousTopBottomFlowBottom.value;

@@ -376,6 +376,28 @@ describe('DocStateChangeManagerService', () => {
             { trigger: 'doc.command.insert-text' },
             { trigger: 'doc.command.move-inline-drawing' },
         ]);
+        expect(vi.getTimerCount()).toBe(0);
+
+        // Flushing another unit must not cancel a still-pending debounce timer belonging to doc-2.
+        univerInstanceService.__addUnit(new DocumentDataModel({ id: 'doc-2' }));
+        emitter.emitStateChangeInfo(createChange({
+            unitId: 'doc-2',
+            segmentId: '',
+            trigger: 'doc.command.insert-text',
+            debounce: true,
+        }));
+        emitter.emitStateChangeInfo(createChange({
+            unitId: 'doc-1',
+            segmentId: '',
+            trigger: 'doc.command.move-inline-drawing',
+            debounce: false,
+        }));
+        expect(undoRedoService.getUndoRedoStatus('doc-2')).toEqual({ undos: 0, redos: 0 });
+        expect(vi.getTimerCount()).toBeGreaterThan(0);
+
+        vi.advanceTimersByTime(300);
+        expect(undoRedoService.getUndoRedoStatus('doc-2')).toEqual({ undos: 1, redos: 0 });
+        expect(vi.getTimerCount()).toBe(0);
         sub.unsubscribe();
     });
 });

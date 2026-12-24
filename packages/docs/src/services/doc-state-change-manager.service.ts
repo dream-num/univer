@@ -102,6 +102,7 @@ export class DocStateChangeManagerService extends RxDisposable {
 
     clearHistory(unitId: string): void {
         this._historyStateCache.delete(unitId);
+        this._clearTimerIfCacheEmpty('history');
     }
 
     flushPendingChanges(unitId: string): void {
@@ -201,6 +202,7 @@ export class DocStateChangeManagerService extends RxDisposable {
                 }
 
                 this._historyTimer = setTimeout(() => {
+                    this._historyTimer = null;
                     cb(unitId);
                 }, DEBOUNCE_DELAY);
             } else {
@@ -209,11 +211,30 @@ export class DocStateChangeManagerService extends RxDisposable {
                 }
 
                 this._changeStateCacheTimer = setTimeout(() => {
+                    this._changeStateCacheTimer = null;
                     cb(unitId);
                 }, DEBOUNCE_DELAY);
             }
         } else {
             cb(unitId);
+        }
+    }
+
+    private _clearTimerIfCacheEmpty(type: ChangeStateCacheType): void {
+        const stateCache = type === 'history' ? this._historyStateCache : this._changeStateCache;
+        for (const entries of stateCache.values()) {
+            if (entries.length > 0) {
+                return;
+            }
+        }
+        if (type === 'history') {
+            if (this._historyTimer != null) {
+                clearTimeout(this._historyTimer);
+                this._historyTimer = null;
+            }
+        } else if (this._changeStateCacheTimer != null) {
+            clearTimeout(this._changeStateCacheTimer);
+            this._changeStateCacheTimer = null;
         }
     }
 
@@ -265,6 +286,7 @@ export class DocStateChangeManagerService extends RxDisposable {
 
         // Empty the cacheState.
         cacheStates.length = 0;
+        this._clearTimerIfCacheEmpty('history');
     }
 
     private _emitChangeState(unitId: string) {
@@ -315,6 +337,7 @@ export class DocStateChangeManagerService extends RxDisposable {
 
         // Empty the cacheState.
         cacheStates.length = 0;
+        this._clearTimerIfCacheEmpty('collaboration');
 
         this._docStateChange$.next(changeState);
     }

@@ -233,7 +233,16 @@ describe('test "SheetsFilterPanelService"', () => {
         const locale = get(LocaleService);
         locale.load({ [LocaleType.FR_FR]: frFR });
         locale.setLocale(LocaleType.FR_FR);
-        expect(model.rawFilterItems[0].children![0].title).toBe('Jan');
+        locale.setDirection('ltr');
+        const month = model.rawFilterItems[0].children![0];
+        const hour = month.children![0].children![0];
+        const minute = hour.children![0];
+        expect([month.title, hour.title, minute.title, minute.children![0].title]).toEqual([
+            'Jan',
+            'Heure 0',
+            'Minute 0',
+            'Seconde 0',
+        ]);
         expect(await model.apply()).toBe(true);
         expect(filterModel.getFilterColumn(0)!.getColumnData().filters).toEqual({
             dateGroupItems: [{ dateTimeGrouping: 'month', year: 2024, month: 1 }],

@@ -1043,6 +1043,30 @@ describe('sheet table view components', () => {
         expect(componentController.closeCount).toBe(1);
     });
 
+    it('edits an existing color filter in the desktop table filter panel', () => {
+        testBed = createTestBed();
+        const table = testBed.injector.get(TableManager).getTable(testBed.workbook.getUnitId(), 'table-orders')!;
+        table.setTableFilterColumn(1, {
+            filterType: TableColumnFilterTypeEnum.color,
+            cellFillColors: ['rgb(255,0,0)'],
+        });
+        const componentController = testBed.injector.get(SheetsTableComponentController) as TestComponentController;
+        componentController.setCurrentTableFilterInfo({
+            unitId: testBed.workbook.getUnitId(),
+            subUnitId: 'sheet1',
+            tableId: 'table-orders',
+            row: 0,
+            column: 1,
+        });
+        const rendered = renderWithRediContext(testBed, <SheetTableFilterPanel />);
+        root = rendered.root;
+        container = rendered.container;
+
+        expect(container.textContent).toContain('Filter by colors');
+        expect(container.textContent).toContain('Cell fill color');
+        expect(container.querySelector('[aria-label="rgb(255,0,0)"]')?.getAttribute('aria-pressed')).toBe('true');
+    });
+
     it('applies a table color filter from the mobile detail drawer', async () => {
         testBed = createTestBed();
         const componentController = testBed.injector.get(SheetsTableMobileComponentController) as TestMobileComponentController;
@@ -1229,6 +1253,31 @@ describe('sheet table view components', () => {
             values: ['book'],
         });
         expect(componentController.closeCount).toBe(1);
+    });
+
+    it('shows the checked item count from an existing manual filter', () => {
+        testBed = createTestBed();
+        const componentController = testBed.injector.get(SheetsTableComponentController) as TestComponentController;
+        const table = testBed.injector.get(TableManager).getTable(testBed.workbook.getUnitId(), 'table-orders')!;
+        table.setTableFilterColumn(0, {
+            filterType: TableColumnFilterTypeEnum.manual,
+            values: ['book'],
+        });
+        componentController.setCurrentTableFilterInfo({
+            unitId: testBed.workbook.getUnitId(),
+            subUnitId: 'sheet1',
+            tableId: 'table-orders',
+            row: 0,
+            column: 0,
+        });
+        const rendered = renderWithRediContext(testBed, <SheetTableFilterPanel />);
+        root = rendered.root;
+        container = rendered.container;
+
+        const selectAllButton = Array.from(container.querySelectorAll('button'))
+            .find((item) => item.textContent?.includes('Select all'));
+
+        expect(selectAllButton?.textContent).toContain('(1/3)');
     });
 
     it('closes without changing the filter when confirmed value selections are unchanged', async () => {

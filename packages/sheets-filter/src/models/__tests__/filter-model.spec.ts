@@ -20,6 +20,7 @@ import {
     CellValueType,
     DateSystem,
     ILogService,
+    InterceptorEffectEnum,
     IUniverInstanceService,
     LocaleService,
     LocaleType,
@@ -27,6 +28,7 @@ import {
     Univer,
     UniverInstanceType,
 } from '@univerjs/core';
+import { INTERCEPTOR_POINT, SheetInterceptorService, UniverSheetsPlugin } from '@univerjs/sheets';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { IFilterColumn } from '../types';
 import { FilterColumn, FilterModel, generateFilterFn } from '../filter-model';
@@ -328,6 +330,65 @@ describe('native AutoFilter date groups', () => {
         colId: 0,
         filters: { dateGroupItems: [{ year: 2026, month: 1, dateTimeGrouping: 'month' }] },
     };
+
+    it('reads current numeric results while excluding display formatting and stale formula caches', () => {
+        const univer = new Univer();
+        univer.registerPlugin(UniverSheetsPlugin);
+        const style = { n: { pattern: 'yyyy-mm-dd' } };
+        const workbook = univer.createUnit<IWorkbookData, Workbook>(UniverInstanceType.UNIVER_SHEET, {
+            id: 'test',
+            appVersion: '1.0.0',
+            name: 'Dates',
+            locale: LocaleType.EN_US,
+            sheetOrder: ['sheet1'],
+            styles: {},
+            sheets: {
+                sheet1: {
+                    id: 'sheet1',
+                    name: 'Sheet1',
+                    cellData: {
+                        0: { 0: { v: 'Date' } },
+                        1: { 0: { f: '=DATE(2026,1,1)', v: 46023, t: CellValueType.NUMBER, s: style } },
+                        2: { 0: { f: '=DATE(2026,2,1)', v: 46054, t: CellValueType.NUMBER, s: style } },
+                    },
+                },
+            },
+        });
+        const worksheet = workbook.getActiveSheet()!;
+        const interceptors = univer.__getInjector().get(SheetInterceptorService);
+        const model = FilterModel.deserialize('test', 'sheet1', worksheet, {
+            ref: { startRow: 0, endRow: 2, startColumn: 0, endColumn: 0 },
+        }, { dateSystem: workbook.getDateSystem() });
+        const values = interceptors.intercept(INTERCEPTOR_POINT.CELL_CONTENT, {
+            effect: InterceptorEffectEnum.Value,
+            priority: 100,
+            handler: (cell, location, next) => {
+                if (location.subUnitId === 'sheet1' && location.col === 0 && location.row > 0) {
+                    return next({ ...cell, v: location.row === 1 ? 46054 : 46024, t: CellValueType.NUMBER, isInArrayFormulaRange: location.row === 2 });
+                }
+                return next(cell);
+            },
+        });
+        const display = interceptors.intercept(INTERCEPTOR_POINT.CELL_CONTENT, {
+            effect: InterceptorEffectEnum.Value,
+            displayOnly: true,
+            priority: 0,
+            handler: (cell, location, next) => location.subUnitId === 'sheet1'
+                ? next({ ...cell, v: 'formatted-date', t: CellValueType.NUMBER })
+                : next(cell),
+        });
+        try {
+            expect(worksheet.getCell(2, 0)?.v).toBe('formatted-date');
+            model.setCriteria(0, january, true);
+            expect([...model.filteredOutRows]).toEqual([1]);
+            expect(worksheet.getCellRaw(2, 0)?.v).toBe(46054);
+        } finally {
+            display.dispose();
+            values.dispose();
+            model.dispose();
+            univer.dispose();
+        }
+    });
 
     it('combines groups, literals and blanks with OR and other columns with AND', () => {
         const { univer, sheet } = createDateGroupModelTestBed();

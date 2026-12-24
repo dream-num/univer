@@ -41,6 +41,7 @@ import { COLOR_BLACK_RGB } from '@univerjs/engine-render';
 import { RefRangeService } from '@univerjs/sheets';
 import { FilterBy, SetSheetsFilterCriteriaCommand } from '@univerjs/sheets-filter';
 import { BehaviorSubject, combineLatest, map, of, ReplaySubject, shareReplay, throttleTime } from 'rxjs';
+import type { DateFilterMonth, LocaleKey } from '../locale/types';
 import type { FilterOperator, IFilterConditionFormParams, IFilterConditionItem } from '../models/conditions';
 import type {
     IDateGroupCandidate,
@@ -692,26 +693,26 @@ export class ByValuesModel extends Disposable implements IFilterByModel {
             const nextPath = [...path, candidate.key];
             this._treeMapCache.set(candidate.key, nextPath);
             const group = candidate.group;
-            let title = candidate.literal || this._localeService.t('sheets-filter-ui.panel.empty');
+            let title = candidate.literal || this._localeService.t<LocaleKey>('sheets-filter-ui.panel.empty');
             if (group) {
                 switch (group.dateTimeGrouping) {
                     case 'year':
                         title = group.year.toLocaleString(localeTag, { useGrouping: false });
                         break;
                     case 'month':
-                        title = this._localeService.t(`sheets-filter-ui.date.${group.month}`);
+                        title = this._localeService.t<LocaleKey>(`sheets-filter-ui.date.${group.month as DateFilterMonth}`);
                         break;
                     case 'day':
                         title = group.day!.toLocaleString(localeTag);
                         break;
                     case 'hour':
-                        title = this._localeService.t('sheets-filter-ui.panel.date-hour', group.hour!.toLocaleString(localeTag));
+                        title = this._localeService.t<LocaleKey>('sheets-filter-ui.panel.date-hour', group.hour!.toLocaleString(localeTag));
                         break;
                     case 'minute':
-                        title = this._localeService.t('sheets-filter-ui.panel.date-minute', group.minute!.toLocaleString(localeTag));
+                        title = this._localeService.t<LocaleKey>('sheets-filter-ui.panel.date-minute', group.minute!.toLocaleString(localeTag));
                         break;
                     case 'second':
-                        title = this._localeService.t('sheets-filter-ui.panel.date-second', group.second!.toLocaleString(localeTag));
+                        title = this._localeService.t<LocaleKey>('sheets-filter-ui.panel.date-second', group.second!.toLocaleString(localeTag));
                         break;
                 }
             }

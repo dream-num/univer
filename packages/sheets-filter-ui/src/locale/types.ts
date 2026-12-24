@@ -17,6 +17,4 @@
 import type { LocaleLeafKeys } from '@univerjs/core';
 import type enUS from './en-US';
 
-// LocaleLeafKeys only visits string keys. The month names are indexed by calendar number.
-export type DateFilterMonth = keyof typeof enUS['sheets-filter-ui']['date'];
-export type LocaleKey = LocaleLeafKeys<typeof enUS> | `sheets-filter-ui.date.${DateFilterMonth}`;
+export type LocaleKey = LocaleLeafKeys<typeof enUS>;

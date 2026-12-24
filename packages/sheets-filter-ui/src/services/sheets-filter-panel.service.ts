@@ -41,7 +41,7 @@ import { COLOR_BLACK_RGB } from '@univerjs/engine-render';
 import { RefRangeService } from '@univerjs/sheets';
 import { FilterBy, SetSheetsFilterCriteriaCommand } from '@univerjs/sheets-filter';
 import { BehaviorSubject, combineLatest, map, of, ReplaySubject, shareReplay, throttleTime } from 'rxjs';
-import type { DateFilterMonth, LocaleKey } from '../locale/types';
+import type { LocaleKey } from '../locale/types';
 import type { FilterOperator, IFilterConditionFormParams, IFilterConditionItem } from '../models/conditions';
 import type {
     IDateGroupCandidate,
@@ -50,6 +50,7 @@ import type {
     IDateGroupSelectionDraft,
 } from './date-group-selection';
 import { FilterConditionItems } from '../models/conditions';
+import { MONTH_KEYS } from '../models/date-group';
 import {
     generateDateGroupFilterCandidates,
     ISheetsGenerateFilterValuesService,
@@ -700,7 +701,7 @@ export class ByValuesModel extends Disposable implements IFilterByModel {
                         title = group.year.toLocaleString(localeTag, { useGrouping: false });
                         break;
                     case 'month':
-                        title = this._localeService.t<LocaleKey>(`sheets-filter-ui.date.${group.month as DateFilterMonth}`);
+                        title = this._localeService.t<LocaleKey>(`sheets-filter-ui.date.${MONTH_KEYS[group.month! - 1]}`);
                         break;
                     case 'day':
                         title = group.day!.toLocaleString(localeTag);

@@ -48,6 +48,7 @@ import {
     UniverInstanceType,
 } from '@univerjs/core';
 import {
+    DocSegmentKind,
     DocSelectionManagerService,
     DocSkeletonManagerService,
     findActiveDocRangeIndex,
@@ -56,6 +57,7 @@ import {
 } from '@univerjs/docs';
 import {
     CURSOR_TYPE,
+    DocumentEditArea,
     getSystemHighlightColor,
     GlyphType,
     NORMAL_TEXT_SELECTION_PLUGIN_STYLE,
@@ -179,6 +181,7 @@ export class DocSelectionRenderService extends RxDisposable implements IRenderMo
     // When the user switches editors, whether to clear the doc ranges.
     private _reserveRanges = false;
     private _pendingSelection: Nullable<IDocSelectionInnerParam> = null;
+    private _selectionRenderVersion = 0;
 
     get currentSegment(): IDocSegment {
         return this._currentSegment;
@@ -228,6 +231,7 @@ export class DocSelectionRenderService extends RxDisposable implements IRenderMo
             return;
         }
 
+        this._selectionRenderVersion++;
         this._scenePointerMoveSubs.forEach((subscription) => subscription.unsubscribe());
         this._scenePointerUpSubs.forEach((subscription) => subscription.unsubscribe());
         this._scenePointerMoveSubs = [];
@@ -270,6 +274,7 @@ export class DocSelectionRenderService extends RxDisposable implements IRenderMo
                 });
             },
             invalidatePendingSelection: () => {
+                this._selectionRenderVersion++;
                 this._pendingSelection = null;
             },
         });
@@ -304,6 +309,7 @@ export class DocSelectionRenderService extends RxDisposable implements IRenderMo
         if (this._currentSegmentId === id) {
             return;
         }
+        this._selectionRenderVersion++;
         this._currentSegmentId = id;
         this._segmentContext$.next({ segmentId: id, segmentPage: this._currentSegmentPage });
     }
@@ -316,6 +322,7 @@ export class DocSelectionRenderService extends RxDisposable implements IRenderMo
         if (this._currentSegmentPage === pageIndex) {
             return;
         }
+        this._selectionRenderVersion++;
         this._currentSegmentPage = pageIndex;
         this._segmentContext$.next({ segmentId: this._currentSegmentId, segmentPage: pageIndex });
     }
@@ -337,8 +344,9 @@ export class DocSelectionRenderService extends RxDisposable implements IRenderMo
         this._selectionStyle = style;
     }
 
-    // eslint-disable-next-line complexity -- cohesive range preflight, segment commit, and pending selection registration
+    // eslint-disable-next-line max-lines-per-function, complexity -- cohesive range preflight, segment commit, and pending selection registration
     replaceDocRanges(ranges: ISuccinctDocRangeParam[], isEditing = true, options?: { [key: string]: boolean }): boolean {
+        const renderVersion = ++this._selectionRenderVersion;
         // A drag owns its in-progress ranges until pointerup publishes them.
         if (this._onPointerEvent) {
             this._pendingSelection = null;
@@ -370,7 +378,16 @@ export class DocSelectionRenderService extends RxDisposable implements IRenderMo
         if (ranges.length === 0) {
             this._pendingSelection = null;
             if (this._currentSegmentId && !hasDocSegment(snapshot, this._currentSegmentId)) {
-                this._currentSegment.switchToBody();
+                const resetToBody = this._currentSegment.commitResolved({
+                    segmentId: '',
+                    segmentPage: -1,
+                    kind: DocSegmentKind.BODY,
+                    editArea: DocumentEditArea.BODY,
+                    didFallbackToBody: true,
+                });
+                if (!resetToBody || !this._isSelectionCommitCurrent(renderVersion, '', -1)) {
+                    return false;
+                }
             }
             return this._renderDocRanges(ranges, isEditing, options, true, -1, false);
         }
@@ -406,15 +423,26 @@ export class DocSelectionRenderService extends RxDisposable implements IRenderMo
         }
 
         this._pendingSelection = null;
-        this._currentSegment.commitResolved(resolved, {
+        const segmentCommitted = this._currentSegment.commitResolved(resolved, {
             clearTransformer: options?.clearTransformer,
         });
+        if (!segmentCommitted || !this._isSelectionCommitCurrent(renderVersion, resolved.segmentId, resolved.segmentPage)) {
+            return false;
+        }
         let renderOptions = options;
         if (options?.clearTransformer !== undefined) {
             renderOptions = { ...options };
             delete renderOptions.clearTransformer;
         }
         return this._renderDocRanges(effectiveRanges, isEditing, renderOptions, true, activeIndex, false);
+    }
+
+    private _isSelectionCommitCurrent(renderVersion: number, segmentId: string, segmentPage: number): boolean {
+        return !this._disposed &&
+            !this._onPointerEvent &&
+            this._selectionRenderVersion === renderVersion &&
+            this._currentSegmentId === segmentId &&
+            this._currentSegmentPage === segmentPage;
     }
 
     private _registerPendingSelection(
@@ -476,6 +504,7 @@ export class DocSelectionRenderService extends RxDisposable implements IRenderMo
         options?: { [key: string]: boolean },
         replace = false
     ): boolean {
+        this._selectionRenderVersion++;
         return this._renderDocRanges(
             ranges,
             isEditing,
@@ -655,6 +684,7 @@ export class DocSelectionRenderService extends RxDisposable implements IRenderMo
 
         this._hideCollapsedCaretsForVisibleSelection();
 
+        const publishVersion = ++this._selectionRenderVersion;
         this._textSelectionInner$.next({
             textRanges: this._getAllTextRanges(),
             rectRanges: this._getAllRectRanges(),
@@ -664,6 +694,9 @@ export class DocSelectionRenderService extends RxDisposable implements IRenderMo
             isEditing,
             options,
         });
+        if (this._disposed || this._selectionRenderVersion !== publishVersion) {
+            return false;
+        }
 
         if (!ranges.length || options?.shouldFocus === false) {
             return true;
@@ -679,6 +712,7 @@ export class DocSelectionRenderService extends RxDisposable implements IRenderMo
         shouldFocusInput = false,
         options?: { strict?: boolean }
     ) {
+        this._selectionRenderVersion++;
         const startNode = this._findNodeByCoord(evtOffsetX, evtOffsetY, {
             strict: options?.strict ?? true,
             segmentId: this._currentSegmentId,
@@ -865,6 +899,7 @@ export class DocSelectionRenderService extends RxDisposable implements IRenderMo
             }
         }
 
+        this._selectionRenderVersion++;
         this._pendingSelection = null;
         const { segmentId, segmentPage } = startNode;
 
@@ -1017,6 +1052,7 @@ export class DocSelectionRenderService extends RxDisposable implements IRenderMo
     }
 
     removeAllRanges() {
+        this._selectionRenderVersion++;
         this._pendingSelection = null;
         this._removeAllRanges();
         this.deactivate();
@@ -1107,6 +1143,7 @@ export class DocSelectionRenderService extends RxDisposable implements IRenderMo
     }
 
     override dispose() {
+        this._selectionRenderVersion++;
         this._pendingSelection = null;
         super.dispose();
         this._detachEvent();

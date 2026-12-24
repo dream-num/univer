@@ -246,6 +246,16 @@ function resetDocumentViewModel(
     }
 }
 
+function stripTransientSelectionOptions(
+    options: { [key: string]: boolean } | undefined
+): { [key: string]: boolean } | undefined {
+    if (options == null || options.clearTransformer === undefined) {
+        return options;
+    }
+    const { clearTransformer: _clearTransformer, ...persisted } = options;
+    return Object.keys(persisted).length > 0 ? persisted : undefined;
+}
+
 function scheduleDocumentSelectionUpdate(
     selectionManager: DocSelectionManagerService,
     params: IRichTextEditingMutationParams,
@@ -401,7 +411,7 @@ export const RichTextEditingMutation: IMutation<IRichTextEditingMutationParams, 
                 ...(presentation ? { layoutState: params.layoutState } : {}),
                 actions: appliedActions,
                 textRanges: textRanges == null ? null : (normalizedTextRanges.length > 0 ? normalizedTextRanges : textRanges),
-                options: params.options,
+                options: stripTransientSelectionOptions(params.options),
                 isEditing,
                 ...(suppressSelection ? { noNeedSetTextRange: true } : {}),
             },
@@ -409,7 +419,7 @@ export const RichTextEditingMutation: IMutation<IRichTextEditingMutationParams, 
                 ...(presentation ? { layoutState: previousLayoutState } : {}),
                 actions: undoActions,
                 textRanges: prevTextRanges ?? docRanges,
-                options: selectionInfo?.options,
+                options: stripTransientSelectionOptions(selectionInfo?.options),
                 isEditing: selectionInfo?.isEditing,
                 ...(suppressSelection ? { noNeedSetTextRange: true } : {}),
             },

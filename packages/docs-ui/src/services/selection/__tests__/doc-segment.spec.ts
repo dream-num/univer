@@ -417,4 +417,137 @@ describe('DocSegment (via DocSelectionRenderService.currentSegment)', () => {
         expect(clearSelectedObjects).toHaveBeenCalledTimes(1);
         expect(selectionManager.getSelectionInfo(target)?.options?.clearTransformer).toBeUndefined();
     });
+
+    it('prevents stale outer replaceDocRanges from overwriting newer selections triggered synchronously during segment commit or publish', () => {
+        const { model, render, skeletonManager, selectionRenderService, injector, clearSelectedObjects } = createRenderSetup({ includeFooter: true });
+        const skeleton = skeletonManager.getSkeleton();
+        const viewModel = skeletonManager.getViewModel();
+        const documents = new Documents(model.getUnitId(), skeleton);
+        render.mainComponent = documents;
+        render.scene.addObject(documents);
+        skeleton.calculate();
+
+        const selectionManager = injector.get(DocSelectionManagerService);
+        injector.get(ICommandService).registerCommand(SetTextSelectionsOperation);
+        const unitId = model.getUnitId();
+        const target = { unitId, subUnitId: unitId };
+        const subs = [
+            selectionManager.refreshSelection$.subscribe((event) => {
+                if (event?.unitId === unitId) {
+                    selectionRenderService.replaceDocRanges(event.docRanges, event.isEditing, event.options);
+                }
+            }),
+            selectionRenderService.textSelectionInner$.subscribe((params) => {
+                if (params != null) {
+                    selectionManager.__replaceTextRangesWithNoRefresh(params, target);
+                }
+            }),
+        ];
+        cleanups.push(() => subs.forEach((sub) => sub.unsubscribe()));
+
+        // 1. Re-entering replaceDocRanges to another segment during editAreaChange$ must not be overwritten by the outer request.
+        let triggeredCrossSegment = false;
+        const editAreaSub = viewModel.editAreaChange$.subscribe((area) => {
+            if (!triggeredCrossSegment && area === DocumentEditArea.HEADER) {
+                triggeredCrossSegment = true;
+                selectionManager.replaceDocRanges([{ startOffset: 3, endOffset: 3, collapsed: true, segmentId: '' }], target);
+            }
+        });
+        expect(selectionRenderService.replaceDocRanges(
+            [{ startOffset: 1, endOffset: 1, collapsed: true, segmentId: 'header-1', segmentPage: 0 }]
+        )).toBe(false);
+        editAreaSub.unsubscribe();
+        expect(selectionRenderService.currentSegment.isBody).toBe(true);
+        expect(selectionManager.getActiveTextRange()).toMatchObject({ segmentId: '', startOffset: 3, endOffset: 3 });
+        expect(selectionRenderService.getActiveTextRange()).toMatchObject({ segmentId: '', startOffset: 3, endOffset: 3 });
+
+        // 2. Re-entering replaceDocRanges in the SAME segment during currentSegment.state$ must keep the newer offset.
+        let triggeredSameSegment = false;
+        const stateSub = selectionRenderService.currentSegment.state$.subscribe((state) => {
+            if (!triggeredSameSegment && state.id === 'header-1') {
+                triggeredSameSegment = true;
+                selectionManager.replaceDocRanges([{ startOffset: 4, endOffset: 4, collapsed: true, segmentId: 'header-1', segmentPage: 0 }], target);
+            }
+        });
+        expect(selectionRenderService.replaceDocRanges(
+            [{ startOffset: 1, endOffset: 1, collapsed: true, segmentId: 'header-1', segmentPage: 0 }]
+        )).toBe(false);
+        stateSub.unsubscribe();
+        expect(selectionRenderService.currentSegment.id).toBe('header-1');
+        expect(selectionManager.getActiveTextRange()).toMatchObject({ segmentId: 'header-1', startOffset: 4, endOffset: 4 });
+        expect(selectionRenderService.getActiveTextRange()).toMatchObject({ segmentId: 'header-1', startOffset: 4, endOffset: 4 });
+
+        // 3. Re-entering an unresolved selection (pendingSelection) during clearSelectedObjects must not be clobbered by the outer request.
+        const pageSpy = vi.spyOn(skeleton, 'findNodePositionByCharIndex');
+        clearSelectedObjects.mockImplementationOnce(() => {
+            pageSpy.mockReturnValueOnce(null);
+            selectionRenderService.replaceDocRanges(
+                [{ startOffset: 2, endOffset: 2, collapsed: true, segmentId: 'footer-1', segmentPage: 0 }]
+            );
+        });
+        expect(selectionRenderService.replaceDocRanges(
+            [{ startOffset: 0, endOffset: 0, collapsed: true, segmentId: '' }]
+        )).toBe(false);
+        pageSpy.mockRestore();
+        expect(selectionRenderService.hasPendingSelection).toBe(true);
+        expect(selectionRenderService.getPendingSegmentId()).toBe('footer-1');
+        expect(selectionManager.getSelectionInfo(target)?.segmentId).toBe('footer-1');
+
+        // 4. Re-entering switchToBody() during segmentContext$ without replaceDocRanges must not paint stale header offsets onto body.
+        selectionRenderService.replaceDocRanges([{ startOffset: 2, endOffset: 2, collapsed: true, segmentId: '' }]);
+        let triggeredSwitchBody = false;
+        const compatSub = selectionRenderService.segmentContext$.subscribe((ctx) => {
+            if (!triggeredSwitchBody && ctx.segmentId === 'header-1') {
+                triggeredSwitchBody = true;
+                selectionRenderService.currentSegment.switchToBody();
+            }
+        });
+        expect(selectionRenderService.replaceDocRanges(
+            [{ startOffset: 5, endOffset: 5, collapsed: true, segmentId: 'header-1', segmentPage: 0 }]
+        )).toBe(false);
+        compatSub.unsubscribe();
+        expect(selectionRenderService.currentSegment.isBody).toBe(true);
+        expect(selectionManager.getActiveTextRange()).toMatchObject({ segmentId: '', startOffset: 2, endOffset: 2 });
+
+        // 5. Re-entering replaceDocRanges during empty-range fallback commit (deleted segment) must not wipe the newer selection.
+        expect(selectionRenderService.replaceDocRanges(
+            [{ startOffset: 1, endOffset: 1, collapsed: true, segmentId: 'footer-1', segmentPage: 0 }]
+        )).toBe(true);
+        delete model.getSnapshot().footers!['footer-1'];
+        let triggeredEmptyReset = false;
+        const emptyResetSub = viewModel.editAreaChange$.subscribe((area) => {
+            if (!triggeredEmptyReset && area === DocumentEditArea.BODY) {
+                triggeredEmptyReset = true;
+                selectionManager.replaceDocRanges([{ startOffset: 4, endOffset: 4, collapsed: true, segmentId: '' }], target);
+            }
+        });
+        expect(selectionRenderService.replaceDocRanges([])).toBe(false);
+        emptyResetSub.unsubscribe();
+        expect(selectionRenderService.currentSegment.isBody).toBe(true);
+        expect(selectionManager.getActiveTextRange()).toMatchObject({ segmentId: '', startOffset: 4, endOffset: 4 });
+        expect(selectionRenderService.getActiveTextRange()).toMatchObject({ segmentId: '', startOffset: 4, endOffset: 4 });
+
+        // 6. Re-entering replaceDocRanges during textSelectionInner$ must keep the newer selection and skip stale outer focus.
+        const focusSpy = vi.spyOn(selectionRenderService, 'focus');
+        let triggeredInnerReentry = false;
+        const innerReentrySub = selectionRenderService.textSelectionInner$.subscribe((params) => {
+            if (!triggeredInnerReentry && params?.textRanges[0]?.startOffset === 1) {
+                triggeredInnerReentry = true;
+                selectionRenderService.replaceDocRanges(
+                    [{ startOffset: 2, endOffset: 2, collapsed: true, segmentId: '' }],
+                    true,
+                    { shouldFocus: false }
+                );
+            }
+        });
+        expect(selectionRenderService.replaceDocRanges(
+            [{ startOffset: 1, endOffset: 1, collapsed: true, segmentId: '' }],
+            true,
+            { forceFocus: true }
+        )).toBe(false);
+        innerReentrySub.unsubscribe();
+        expect(focusSpy).not.toHaveBeenCalled();
+        expect(selectionManager.getActiveTextRange()).toMatchObject({ segmentId: '', startOffset: 2, endOffset: 2 });
+        expect(selectionRenderService.getActiveTextRange()).toMatchObject({ segmentId: '', startOffset: 2, endOffset: 2 });
+    });
 });

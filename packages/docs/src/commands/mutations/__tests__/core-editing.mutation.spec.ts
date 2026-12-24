@@ -38,6 +38,7 @@ import type { IRichTextEditingMutationParams } from '../core-editing.mutation';
 import { createDocumentData, createTestBed } from '../../../facade/__tests__/create-test-bed';
 import { DocSelectionManagerService } from '../../../services/doc-selection-manager.service';
 import { DocStateChangeManagerService } from '../../../services/doc-state-change-manager.service';
+import { DocStateEmitService } from '../../../services/doc-state-emit.service';
 import { InsertTextCommand } from '../../commands/core-editing.command';
 import { RichTextEditingMutation, transformDocumentTextRanges } from '../core-editing.mutation';
 
@@ -836,6 +837,72 @@ describe('host layout state at the mutation boundary', () => {
             expect(layoutState).toBe(1);
         } finally {
             runtime.dispose();
+            bed.univer.dispose();
+        }
+    });
+
+    it('forwards clearTransformer: false to live selection updates while stripping it from history and collaboration payloads', async () => {
+        const bed = createTestBed(createDocumentData('strip-clear-transformer', { dataStream: 'AB\r\n' }));
+        const selectionManager = bed.get(DocSelectionManagerService);
+        const unitId = bed.doc.getUnitId();
+        const target = { unitId, subUnitId: unitId };
+        const refreshedOptions: Array<Record<string, boolean> | undefined> = [];
+        const emittedStates: Array<{ redoOptions?: Record<string, boolean>; undoOptions?: Record<string, boolean> }> = [];
+        const refreshSub = selectionManager.refreshSelection$.subscribe((event) => {
+            if (event?.unitId === unitId) {
+                refreshedOptions.push(event.options);
+            }
+        });
+        const emitSub = bed.get(DocStateEmitService).docStateChangeParams$.subscribe((info) => {
+            if (info?.unitId === unitId) {
+                emittedStates.push({
+                    redoOptions: info.redoState.options,
+                    undoOptions: info.undoState.options,
+                });
+            }
+        });
+
+        try {
+            bed.get(IUniverInstanceService).focusUnit(unitId);
+            selectionManager.replaceSelectionInfoWithoutRefresh({
+                textRanges: [{ startOffset: 0, endOffset: 0, collapsed: true, isActive: true }],
+                rectRanges: [],
+                segmentId: '',
+                segmentPage: -1,
+                isEditing: true,
+                style: NORMAL_TEXT_SELECTION_PLUGIN_STYLE,
+                options: { clearTransformer: false, keepVisible: true },
+            }, target);
+
+            bed.get(ICommandService).syncExecuteCommand(RichTextEditingMutation.id, {
+                unitId,
+                actions: JSONX.getInstance().editOp(new TextX().insert(1, { dataStream: 'X' }).serialize(), ['body']),
+                textRanges: [{ startOffset: 1, endOffset: 1, collapsed: true, segmentId: '' }],
+                options: { clearTransformer: false },
+                trigger: 'test.move-drawing',
+            });
+            await Promise.resolve();
+
+            bed.get(ICommandService).syncExecuteCommand(RichTextEditingMutation.id, {
+                unitId,
+                actions: JSONX.getInstance().editOp(new TextX().retain(1).insert(1, { dataStream: 'Y' }).serialize(), ['body']),
+                textRanges: [{ startOffset: 2, endOffset: 2, collapsed: true, segmentId: '' }],
+                options: { clearTransformer: false, forceFocus: true },
+                trigger: 'test.move-drawing-focus',
+            });
+            await Promise.resolve();
+
+            expect(refreshedOptions).toEqual([
+                { clearTransformer: false, preserveInputStyle: false },
+                { clearTransformer: false, forceFocus: true, preserveInputStyle: false },
+            ]);
+            expect(emittedStates).toEqual([
+                { redoOptions: undefined, undoOptions: { keepVisible: true } },
+                { redoOptions: { forceFocus: true }, undoOptions: { preserveInputStyle: false } },
+            ]);
+        } finally {
+            refreshSub.unsubscribe();
+            emitSub.unsubscribe();
             bed.univer.dispose();
         }
     });

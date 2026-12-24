@@ -145,7 +145,7 @@ export class DocSegment extends Disposable implements IDocSegment {
         if (!this._isDisposed) {
             this._compatAdapter?.invalidatePendingSelection?.();
         }
-        return this._commit(DOC_BODY_SEGMENT_STATE, options);
+        return this._commit(DOC_BODY_SEGMENT_STATE, options).state;
     }
 
     switchToSegment(segmentId: string, pageIndex?: number, options?: ISwitchDocSegmentOptions): IDocSegmentState {
@@ -171,7 +171,7 @@ export class DocSegment extends Disposable implements IDocSegment {
             segmentId,
             segmentPage: pageIndex,
         });
-        return this.commitResolved(resolved, options);
+        return this._commitResolved(resolved, options).state;
     }
 
     switchToEditArea(editArea: DocumentEditArea, pageIndex: number, options?: ISwitchDocSegmentOptions): IDocSegmentState {
@@ -199,8 +199,16 @@ export class DocSegment extends Disposable implements IDocSegment {
     /**
      * Internal commit entry used exclusively by `DocSelectionRenderService.replaceDocRanges`
      * after geometry preflight succeeds. Intentionally omitted from the public `IDocSegment` interface.
+     * Returns `false` when disposed or superseded by a synchronous re-entrant segment transition.
      */
-    commitResolved(resolved: IResolvedDocSegment, options?: ISwitchDocSegmentOptions): IDocSegmentState {
+    commitResolved(resolved: IResolvedDocSegment, options?: ISwitchDocSegmentOptions): boolean {
+        return this._commitResolved(resolved, options).committed;
+    }
+
+    private _commitResolved(
+        resolved: IResolvedDocSegment,
+        options?: ISwitchDocSegmentOptions
+    ): { state: IDocSegmentState; committed: boolean } {
         if (!resolved.segmentId) {
             return this._commit(DOC_BODY_SEGMENT_STATE, options);
         }
@@ -214,9 +222,12 @@ export class DocSegment extends Disposable implements IDocSegment {
     }
 
     // eslint-disable-next-line complexity -- cohesive atomic segment commit across state, viewModel, transformer, and compat observables
-    private _commit(next: IDocSegmentState, options?: ISwitchDocSegmentOptions): IDocSegmentState {
+    private _commit(
+        next: IDocSegmentState,
+        options?: ISwitchDocSegmentOptions
+    ): { state: IDocSegmentState; committed: boolean } {
         if (this._isDisposed) {
-            return this._state;
+            return { state: this._state, committed: false };
         }
 
         const prev = this._state;
@@ -232,7 +243,7 @@ export class DocSegment extends Disposable implements IDocSegment {
         const compatDiverged = compat != null && (compat.segmentId !== next.id || compat.segmentPage !== next.page);
 
         if (!stateChanged && !viewModelEditAreaChanged && !compatDiverged) {
-            return prev;
+            return { state: prev, committed: true };
         }
 
         const nextState = stateChanged
@@ -250,26 +261,29 @@ export class DocSegment extends Disposable implements IDocSegment {
         if ((segmentChanged || editAreaChanged) && options?.clearTransformer !== false) {
             this._context.scene?.getTransformer?.()?.clearSelectedObjects?.();
             if (this._isDisposed || this._commitVersion !== version) {
-                return this._state;
+                return { state: this._state, committed: false };
             }
         }
         if (viewModelEditAreaChanged) {
             viewModel.setEditArea(nextState.editArea);
             if (this._isDisposed || this._commitVersion !== version) {
-                return this._state;
+                return { state: this._state, committed: false };
             }
         }
         if (compatChanged) {
             this._compatAdapter?.emitCompatContext(nextState);
             if (this._isDisposed || this._commitVersion !== version) {
-                return this._state;
+                return { state: this._state, committed: false };
             }
         }
         if (stateChanged) {
             this._state$.next(nextState);
+            if (this._isDisposed || this._commitVersion !== version) {
+                return { state: this._state, committed: false };
+            }
         }
 
-        return this._state;
+        return { state: this._state, committed: true };
     }
 
     override dispose(): void {

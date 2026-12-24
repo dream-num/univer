@@ -16,6 +16,7 @@
 
 // @vitest-environment node
 
+import { UniverInstanceType } from '@univerjs/core';
 import { Buffer } from 'node:buffer';
 import { createHash } from 'node:crypto';
 import { describe, expect, it, vi } from 'vitest';
@@ -139,6 +140,55 @@ describe('durable OLE attachments', () => {
             return bytes;
         };
         await expect(readOleFile(online.files[sha256], io, controller.signal)).rejects.toThrow('aborted');
+    });
+
+    it('forwards optional unit context for readOleFile, prepareOleResource, and prepareOleSnapshot', async () => {
+        const io = adapter();
+        const online = await prepareOleResource(resource(), 'unit', 'target-unit', io, {
+            targetUnitType: UniverInstanceType.UNIVER_DOC,
+        });
+        expect(io.upload).toHaveBeenCalledWith(expect.any(File), 'target-unit', {
+            unitId: 'target-unit',
+            unitType: UniverInstanceType.UNIVER_DOC,
+        });
+
+        await readOleFile(online.files[sha256], io, undefined, {
+            unitId: 'source-unit',
+            unitType: UniverInstanceType.UNIVER_SHEET,
+        });
+        expect(io.read).toHaveBeenLastCalledWith(online.files[sha256].attachment, undefined, {
+            unitId: 'source-unit',
+            unitType: UniverInstanceType.UNIVER_SHEET,
+        });
+
+        await prepareOleResource(online, 'json', undefined, io, {
+            sourceUnitId: 'source-unit',
+            sourceUnitType: UniverInstanceType.UNIVER_SHEET,
+        });
+        expect(io.read).toHaveBeenLastCalledWith(online.files[sha256].attachment, undefined, {
+            unitId: 'source-unit',
+            unitType: UniverInstanceType.UNIVER_SHEET,
+        });
+
+        const snapshotIo = adapter();
+        const envelope = {
+            snapshot: {
+                workbook: {
+                    id: 'wb-source',
+                    resources: [{ name: 'UNIVER_OLE_ATTACHMENT_PLUGIN', data: JSON.stringify(resource()) }],
+                },
+            },
+        };
+        const prepared = await prepareOleSnapshot(envelope, 'unit', 'wb-target', snapshotIo);
+        expect(snapshotIo.upload).toHaveBeenCalledWith(expect.any(File), 'wb-target', {
+            unitId: 'wb-target',
+            unitType: UniverInstanceType.UNIVER_SHEET,
+        });
+        await prepareOleSnapshot(prepared, 'json', undefined, snapshotIo);
+        expect(snapshotIo.read).toHaveBeenCalledWith(expect.anything(), undefined, {
+            unitId: 'wb-source',
+            unitType: UniverInstanceType.UNIVER_SHEET,
+        });
     });
 });
 

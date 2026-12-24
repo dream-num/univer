@@ -95,10 +95,21 @@ export interface IOleResource {
     objects: Record<string, IOleObject>;
 }
 
+export interface IOleAttachmentContext {
+    unitId?: string;
+    unitType?: UniverInstanceType;
+}
+
+export interface IOlePrepareContext {
+    sourceUnitId?: string;
+    sourceUnitType?: UniverInstanceType;
+    targetUnitType?: UniverInstanceType;
+}
+
 /** The online adapter follows the application's existing attachment upload/read contract. */
 export interface IOleAttachmentIo {
-    upload: (file: File, targetUnitId: string) => Promise<IBaseAttachment>;
-    read: (attachment: IBaseAttachment, signal?: AbortSignal) => Promise<Uint8Array>;
+    upload: (file: File, targetUnitId: string, context?: IOleAttachmentContext) => Promise<IBaseAttachment>;
+    read: (attachment: IBaseAttachment, signal?: AbortSignal, context?: IOleAttachmentContext) => Promise<Uint8Array>;
 }
 
 export interface IOlePreviewRequest {
@@ -169,7 +180,12 @@ export function parseOleResource(json: string): IOleResource {
     };
 }
 
-export async function readOleFile(file: IOleFile, io?: IOleAttachmentIo, signal?: AbortSignal): Promise<Uint8Array> {
+export async function readOleFile(
+    file: IOleFile,
+    io?: IOleAttachmentIo,
+    signal?: AbortSignal,
+    context?: IOleAttachmentContext
+): Promise<Uint8Array> {
     if (signal?.aborted) {
         throw new Error('OLE request aborted');
     }
@@ -178,7 +194,7 @@ export async function readOleFile(file: IOleFile, io?: IOleAttachmentIo, signal?
         const binary = atob(file.data);
         bytes = Uint8Array.from(binary, (character) => character.charCodeAt(0));
     } else if (file.attachment && io) {
-        bytes = await io.read(file.attachment, signal);
+        bytes = context ? await io.read(file.attachment, signal, context) : await io.read(file.attachment, signal);
     } else {
         throw new Error('OLE attachment reader is unavailable');
     }
@@ -200,16 +216,33 @@ export async function readOleFile(file: IOleFile, io?: IOleAttachmentIo, signal?
 }
 
 /** Atomic model conversion: failures leave the caller's resource unchanged. */
-export async function prepareOleResource(resource: IOleResource, mode: 'json' | 'unit', targetUnitId?: string, io?: IOleAttachmentIo): Promise<IOleResource> {
+export async function prepareOleResource(
+    resource: IOleResource,
+    mode: 'json' | 'unit',
+    targetUnitId?: string,
+    io?: IOleAttachmentIo,
+    context?: IOlePrepareContext
+): Promise<IOleResource> {
     const candidate = parseOleResource(JSON.stringify(resource));
     if (mode === 'unit' && (!targetUnitId || !io)) {
         throw new Error('OLE online import requires a target Unit and attachment IO');
     }
+    const readContext: IOleAttachmentContext | undefined =
+        context?.sourceUnitId !== undefined || context?.sourceUnitType !== undefined
+            ? { unitId: context.sourceUnitId, unitType: context.sourceUnitType }
+            : undefined;
+    const uploadContext: IOleAttachmentContext | undefined =
+        context?.targetUnitType !== undefined
+            ? { unitId: targetUnitId, unitType: context.targetUnitType }
+            : undefined;
     // Upload sequentially to bound memory and follow the existing endpoint's rate limits.
     for (const file of Object.values(candidate.files)) {
-        const bytes = await readOleFile(file, io);
+        const bytes = await readOleFile(file, io, undefined, readContext);
         if (mode === 'unit') {
-            const attachment = await io!.upload(new File([bytes as Uint8Array<ArrayBuffer>], file.name, { type: file.mimeType }), targetUnitId!);
+            const uploadFile = new File([bytes as Uint8Array<ArrayBuffer>], file.name, { type: file.mimeType });
+            const attachment = uploadContext
+                ? await io!.upload(uploadFile, targetUnitId!, uploadContext)
+                : await io!.upload(uploadFile, targetUnitId!);
             if (!attachment.source || attachment.sourceType !== 'UUID' || attachment.size !== file.size) {
                 throw new Error('Invalid persisted OLE attachment response');
             }
@@ -229,8 +262,14 @@ export async function prepareOleResource(resource: IOleResource, mode: 'json' | 
 }
 
 /** Prepare a UnitData model or a native exchange JSON envelope without changing the caller's model. */
-export async function prepareOleSnapshot<T extends object>(snapshot: T, mode: 'json' | 'unit', targetUnitId?: string, io?: IOleAttachmentIo): Promise<T> {
-    interface IResourceHost { resources?: Array<{ name: string; data: string | Uint8Array }>; originalMeta?: string | Uint8Array }
+export async function prepareOleSnapshot<T extends object>(
+    snapshot: T,
+    mode: 'json' | 'unit',
+    targetUnitId?: string,
+    io?: IOleAttachmentIo,
+    context?: IOlePrepareContext
+): Promise<T> {
+    interface IResourceHost { id?: string; resources?: Array<{ name: string; data: string | Uint8Array }>; originalMeta?: string | Uint8Array }
     interface IEnvelope extends IResourceHost { snapshot?: IEnvelope; workbook?: IResourceHost; doc?: IResourceHost; slide?: IResourceHost }
     const clone = (value: unknown): unknown => {
         if (value instanceof Uint8Array) return Uint8Array.from(value);
@@ -241,6 +280,25 @@ export async function prepareOleSnapshot<T extends object>(snapshot: T, mode: 'j
     const candidate = clone(snapshot) as T & IEnvelope;
     const envelope = candidate.snapshot ?? candidate;
     const host = envelope.workbook ?? envelope.doc ?? envelope.slide ?? envelope;
+    const inferredUnitType = envelope.workbook
+        ? UniverInstanceType.UNIVER_SHEET
+        : envelope.doc
+            ? UniverInstanceType.UNIVER_DOC
+            : envelope.slide
+                ? UniverInstanceType.UNIVER_SLIDE
+                : undefined;
+    const inferredSourceUnitId = typeof host.id === 'string' && host.id.trim() ? host.id : undefined;
+    const effectiveContext: IOlePrepareContext | undefined = (
+        context
+        || inferredUnitType !== undefined
+        || inferredSourceUnitId !== undefined
+    )
+        ? {
+            sourceUnitId: context?.sourceUnitId ?? inferredSourceUnitId,
+            sourceUnitType: context?.sourceUnitType ?? inferredUnitType,
+            targetUnitType: context?.targetUnitType ?? inferredUnitType,
+        }
+        : undefined;
     let model = host;
     let encoded = false;
     if (envelope.slide && host.originalMeta != null) {
@@ -253,7 +311,7 @@ export async function prepareOleSnapshot<T extends object>(snapshot: T, mode: 'j
     for (const entry of model.resources ?? []) {
         if (entry.name === OLE_RESOURCE_NAME) {
             const text = typeof entry.data === 'string' ? entry.data : new TextDecoder().decode(entry.data);
-            const prepared = JSON.stringify(await prepareOleResource(parseOleResource(text), mode, targetUnitId, io));
+            const prepared = JSON.stringify(await prepareOleResource(parseOleResource(text), mode, targetUnitId, io, effectiveContext));
             entry.data = typeof entry.data === 'string' ? prepared : new TextEncoder().encode(prepared);
         }
     }

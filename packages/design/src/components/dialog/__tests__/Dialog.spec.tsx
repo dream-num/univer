@@ -14,7 +14,7 @@
  * limitations under the License.
  */
 
-import { cleanup, fireEvent, render, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import enUS from '../../../locale/en-US';
 import zhCN from '../../../locale/zh-CN';
@@ -117,15 +117,19 @@ describe('Dialog', () => {
         { mask: true, maskClosable: true, shouldClose: true },
         { mask: true, maskClosable: false, shouldClose: false },
         { mask: false, maskClosable: true, shouldClose: true },
+        { mask: false, maskClosable: false, shouldClose: false },
     ])('honors outside dismissal with mask=$mask and maskClosable=$maskClosable', async ({ mask, maskClosable, shouldClose }) => {
         const onClose = vi.fn();
         const onOpenChange = vi.fn();
         render(<Dialog open title="Title" mask={mask} maskClosable={maskClosable} onClose={onClose} onOpenChange={onOpenChange}>Content</Dialog>);
         await new Promise((resolve) => setTimeout(resolve, 0));
 
-        fireEvent.pointerDown(document.body, { pointerType: 'mouse', button: 0 });
-        fireEvent.pointerUp(document.body, { pointerType: 'mouse', button: 0 });
-        fireEvent.click(document.body);
+        // Radix defers dismissal for synthetic clicks until event propagation finishes.
+        await act(async () => {
+            fireEvent.pointerDown(document.body, { pointerType: 'mouse', button: 0 });
+            fireEvent.pointerUp(document.body, { pointerType: 'mouse', button: 0 });
+            fireEvent.click(document.body);
+        });
 
         if (shouldClose) {
             expect(onClose).toHaveBeenCalledOnce();

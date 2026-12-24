@@ -642,6 +642,12 @@ describe('docs layout tools extra', () => {
             posOffset: 0,
         } as any, column as any, page as any, 20)).toBe(10);
 
+        // Multi-column continuation pages keep their column offset instead of collapsing to column 0.
+        expect(getPositionHorizon({
+            relativeFrom: ObjectRelativeFromH.COLUMN,
+            posOffset: 0,
+        } as any, { ...column, left: 220 } as any, page as any, 20, true)).toBe(220);
+
         expect(getPositionHorizon({
             relativeFrom: ObjectRelativeFromH.MARGIN,
             posOffset: 50,
@@ -683,6 +689,10 @@ describe('docs layout tools extra', () => {
         expect(getPositionHorizon({
             relativeFrom: ObjectRelativeFromH.COLUMN,
         } as any, column as any, page as any, 20)).toBe(10);
+
+        expect(getPositionHorizon({
+            relativeFrom: ObjectRelativeFromH.COLUMN,
+        } as any, { ...column, left: 220 } as any, page as any, 20, true)).toBe(220);
 
         expect(getPositionHorizon({
             relativeFrom: ObjectRelativeFromH.MARGIN,

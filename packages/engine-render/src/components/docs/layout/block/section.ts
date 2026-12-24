@@ -22,9 +22,10 @@ import type { DataStreamTreeNode } from '../../view-model/data-stream-tree-node'
 import type { DocumentViewModel } from '../../view-model/document-view-model';
 import type { ILayoutContext } from '../tools';
 import { createSkeletonPage, getNextSkeletonPageNumber } from '../model/page';
-import { FloatObjectType } from '../tools';
+import { FloatObjectType, isDirtyAnchorExhausted, markDetachedFloatObjects } from '../tools';
 import { dealWithBlockError } from './block-error';
 import { appendColumnGroupBlockLine, createColumnGroupSkeleton } from './column';
+import { clearCommittedLineUndoWindow } from './paragraph/float-placement';
 import { dealWidthParagraph } from './paragraph/paragraph-layout';
 
 export interface IDealWithSectionOptions {
@@ -128,7 +129,13 @@ export function dealWithSection(
         _pushPage(allCurrentSkeletonPages, skeletonPages);
 
         if (ctx.isDirty) {
-            break;
+            const dirtyAnchor = ctx.layoutStartPointer[curPage.segmentId];
+            if (dirtyAnchor != null && isDirtyAnchorExhausted(ctx, curPage.segmentId, dirtyAnchor)) {
+                ctx.isDirty = false;
+                ctx.layoutStartPointer[curPage.segmentId] = null;
+            } else {
+                break;
+            }
         }
     }
 
@@ -136,11 +143,13 @@ export function dealWithSection(
 
     if (ctx.isDirty && ctx.layoutStartPointer[segmentId] != null) {
         // Rollback the skeleton to the layout start point.
-        rollbackSectionPages(
+        clearCommittedLineUndoWindow(ctx);
+        const removedPages = rollbackSectionPages(
             ctx.layoutStartPointer[segmentId] as number,
             allCurrentSkeletonPages,
             getRetainedFloatTableIds(ctx, segmentId)
         );
+        markDetachedFloatObjects(ctx, removedPages);
     }
 
     return {
@@ -166,8 +175,9 @@ export function rollbackSectionPages(
     paragraphIndex: number,
     allCurrentSkeletonPages: IDocumentSkeletonPage[],
     retainedTableIds?: ReadonlySet<string>
-): void {
+): IDocumentSkeletonPage[] {
     let findFirstDirtyLine = false;
+    let removedPages: IDocumentSkeletonPage[] = [];
     for (let pageIndex = 0; pageIndex < allCurrentSkeletonPages.length; pageIndex++) {
         const page = allCurrentSkeletonPages[pageIndex];
 
@@ -220,10 +230,12 @@ export function rollbackSectionPages(
             // Even if all the rows are removed, leave an empty page with an empty section and column.
             // This is because this keeps the image cache(skeDrawings) on the page.
             const pageSplitIndex = pageIndex + 1;
-            allCurrentSkeletonPages.splice(Math.max(pageSplitIndex, 1));
+            removedPages = allCurrentSkeletonPages.splice(Math.max(pageSplitIndex, 1));
             break;
         }
     }
+
+    return removedPages;
 }
 
 function _pushPage(allCurrentSkeletonPages: IDocumentSkeletonPage[], blockSkeletonPages: IDocumentSkeletonPage[]) {

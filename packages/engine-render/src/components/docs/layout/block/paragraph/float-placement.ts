@@ -14,7 +14,7 @@
  * limitations under the License.
  */
 
-import type { BooleanNumber, IDocDrawingBase, IObjectPositionV } from '@univerjs/core';
+import type { BooleanNumber, IDocDrawingBase, IObjectPositionV, WrapTextType } from '@univerjs/core';
 import {
     DocumentFlavor,
     ObjectRelativeFromH,
@@ -24,12 +24,21 @@ import {
 import type {
     IDocumentSkeletonColumn,
     IDocumentSkeletonDrawing,
+    IDocumentSkeletonDrawingAnchor,
+    IDocumentSkeletonLine,
     IDocumentSkeletonPage,
 } from '../../../../../basics/i-document-skeleton-cached';
+import type { IColumnParagraphFragmentAnchor, IParagraphConfig } from '../../../../../basics/interfaces';
 import type { IDocsCustomBlockRenderViewport } from '../../../custom-block-render-viewport';
 import type { IFloatObject, ILayoutContext, IStoryPageVerticalGeometry } from '../../tools';
 import { DocumentSkeletonPageType } from '../../../../../basics/i-document-skeleton-cached';
-import { FloatObjectType, getPositionHorizon, getPositionVertical } from '../../tools';
+import {
+    compareFloatColumnTracks,
+    FloatObjectType,
+    getFloatColumnTrack,
+    getPositionHorizon,
+    getPositionVertical,
+} from '../../tools';
 
 export interface IAnchorContext {
     page: IDocumentSkeletonPage;
@@ -39,6 +48,7 @@ export interface IAnchorContext {
     isPageBreak: boolean;
     paragraphLeft: number;
     paragraphContentTop?: number;
+    fragmentContentTop?: number;
     lineContentTop: number;
     lineHeight: number;
 }
@@ -55,6 +65,7 @@ export interface IDrawingPlacement {
     width: number;
     height: number;
     angle: number;
+    wrapPolygonTopOffset?: number;
     customBlockRenderViewport?: IDocumentSkeletonDrawing['customBlockRenderViewport'];
     columnLeft: number;
     blockAnchorLeft: number;
@@ -65,9 +76,21 @@ export interface IDrawingPlacement {
     lineHeight: number;
     blockAnchorTop: number;
     layoutType: PositionedObjectLayoutType;
+    wrapText?: WrapTextType;
     behindDoc?: BooleanNumber;
+    distT?: number;
+    distB?: number;
+    distL?: number;
+    distR?: number;
     positionV: IObjectPositionV;
     effectExtent?: IDocDrawingBase['effectExtent'];
+    start?: number[];
+    lineTo?: number[][];
+}
+
+export interface ITrialFloatOverlay {
+    get(drawingId: string): IDrawingPlacement | undefined;
+    forEach(visit: (value: IDrawingPlacement) => void): void;
 }
 
 export interface ICreateAnchorContextInput {
@@ -77,7 +100,61 @@ export interface ICreateAnchorContextInput {
     lineHeight: number;
     paragraphLeft: number;
     blockAnchorTop?: number;
+    fragmentAnchorTop?: number;
 }
+
+type DrawingEditableSnapshot = Pick<
+    IDocumentSkeletonDrawing,
+    | 'aLeft'
+    | 'aTop'
+    | 'width'
+    | 'height'
+    | 'angle'
+    | 'customBlockRenderViewport'
+    | 'initialState'
+    | 'columnLeft'
+    | 'blockAnchorLeft'
+    | 'normalizeTraditionalColumnAnchor'
+    | 'pageAnchorLeft'
+    | 'lineTop'
+    | 'lineHeight'
+    | 'isPageBreak'
+    | 'blockAnchorTop'
+>;
+
+interface ICommittedDrawingUndoEntry {
+    readonly drawingId: string;
+    readonly wasOnPage: boolean;
+    readonly previousPageDrawing?: IDocumentSkeletonDrawing;
+    readonly writtenDrawing: IDocumentSkeletonDrawing;
+    readonly snapshot: DrawingEditableSnapshot;
+}
+
+interface ICommittedBlockAnchorUndoEntry {
+    readonly map: Map<number, IDocumentSkeletonDrawingAnchor>;
+    readonly paragraphIndex: number;
+    readonly created: boolean;
+    readonly previousLeft?: number;
+    readonly previousTop?: number;
+}
+
+export interface ICommittedLineUndoRecord {
+    line?: IDocumentSkeletonLine;
+    readonly column: IDocumentSkeletonColumn;
+    readonly page: IDocumentSkeletonPage;
+    readonly paragraphIndex: number;
+    readonly drawingWrites: Map<string, ICommittedDrawingUndoEntry>;
+    blockAnchor?: ICommittedBlockAnchorUndoEntry;
+    previousTopBottomFlowBottom?: {
+        readonly config: IParagraphConfig;
+        readonly value: number | undefined;
+    };
+}
+
+// Keep at most 2 active tail-line undo slots per layout context (current open line
+// plus a just-completed whitespace line awaiting deferred measurement).
+const MAX_ACTIVE_LINE_UNDO_SLOTS = 2;
+const committedLineUndoWindows = new WeakMap<ILayoutContext, ICommittedLineUndoRecord[]>();
 
 export function usesVerticalPagePaperCoordinate(positionV: {
     relativeFrom?: ObjectRelativeFromV;
@@ -123,8 +200,49 @@ export function isColumnCrossPageParagraph(column: IDocumentSkeletonColumn): boo
     return true;
 }
 
+export function getValidColumnFragmentAnchorTop(
+    paragraphConfig: Pick<IParagraphConfig, 'traditionalParagraphColumnAnchorTops'>,
+    column: IDocumentSkeletonColumn,
+    ctx: ILayoutContext
+): number | undefined {
+    const entry = paragraphConfig.traditionalParagraphColumnAnchorTops?.get(column);
+    if (entry == null) {
+        return undefined;
+    }
+    if (entry.layoutContext !== ctx || !column.lines.includes(entry.creatorLine)) {
+        paragraphConfig.traditionalParagraphColumnAnchorTops?.delete(column);
+        return undefined;
+    }
+    return entry.top;
+}
+
+export function setColumnFragmentAnchorTop(
+    paragraphConfig: IParagraphConfig,
+    column: IDocumentSkeletonColumn,
+    top: number,
+    creatorLine: IDocumentSkeletonLine,
+    ctx: ILayoutContext
+): boolean {
+    const existing = paragraphConfig.traditionalParagraphColumnAnchorTops?.get(column);
+    if (existing != null && existing.layoutContext === ctx && column.lines.includes(existing.creatorLine)) {
+        return false;
+    }
+    const anchor: IColumnParagraphFragmentAnchor = {
+        top,
+        creatorLine,
+        layoutContext: ctx,
+    };
+    let map = paragraphConfig.traditionalParagraphColumnAnchorTops;
+    if (!map) {
+        map = new WeakMap();
+        paragraphConfig.traditionalParagraphColumnAnchorTops = map;
+    }
+    map.set(column, anchor);
+    return true;
+}
+
 export function createAnchorContext(input: ICreateAnchorContextInput): IAnchorContext | undefined {
-    const { ctx, column, lineTop, lineHeight, paragraphLeft, blockAnchorTop } = input;
+    const { ctx, column, lineTop, lineHeight, paragraphLeft, blockAnchorTop, fragmentAnchorTop } = input;
     const section = column.parent;
     const page = section?.parent;
     if (page == null) {
@@ -144,6 +262,7 @@ export function createAnchorContext(input: ICreateAnchorContextInput): IAnchorCo
         isPageBreak: isColumnCrossPageParagraph(column),
         paragraphLeft,
         paragraphContentTop: blockAnchorTop == null ? undefined : sectionTop + blockAnchorTop,
+        fragmentContentTop: fragmentAnchorTop == null ? undefined : sectionTop + fragmentAnchorTop,
         lineContentTop: sectionTop + lineTop,
         lineHeight,
     };
@@ -159,7 +278,8 @@ export function evaluateDrawingPlacement(
     options: IDrawingPlacementOptions,
     drawingId: string,
     drawingOrigin: IDocDrawingBase,
-    viewport?: IDocsCustomBlockRenderViewport | null
+    viewport?: IDocsCustomBlockRenderViewport | null,
+    wrapPolygonTopOffset?: number
 ): IDrawingPlacement | undefined {
     if (shouldSkipAnchorPlacement(context, options.isParagraphFirstShapedText)) {
         return undefined;
@@ -170,7 +290,16 @@ export function evaluateDrawingPlacement(
     const drawingWidth = viewport?.width ?? size.width ?? 0;
     const drawingHeight = viewport?.height ?? size.height ?? 0;
 
-    const { page, column, isPageBreak, paragraphLeft, paragraphContentTop, lineContentTop, lineHeight } = context;
+    const {
+        page,
+        column,
+        isPageBreak,
+        paragraphLeft,
+        paragraphContentTop,
+        fragmentContentTop,
+        lineContentTop,
+        lineHeight,
+    } = context;
 
     let aLeft = getPositionHorizon(positionH, column, page, drawingWidth, isPageBreak) ?? 0;
     const deductPageMarginLeft = positionH.relativeFrom === ObjectRelativeFromH.PAGE ||
@@ -180,7 +309,7 @@ export function evaluateDrawingPlacement(
         aLeft -= page.marginLeft;
     }
     if (positionH.relativeFrom === ObjectRelativeFromH.COLUMN && paragraphLeft > 0) {
-        const renderedColumnOrigin = isPageBreak ? 0 : (column.left || page.marginLeft);
+        const renderedColumnOrigin = isPageBreak ? column.left : (column.left || page.marginLeft);
         aLeft += paragraphLeft - renderedColumnOrigin;
         if (
             options.normalizeTraditionalColumnAnchor &&
@@ -191,13 +320,18 @@ export function evaluateDrawingPlacement(
         }
     }
 
+    const usesFragmentOrigin = positionV.relativeFrom === ObjectRelativeFromV.PARAGRAPH &&
+        drawingOrigin.layoutType === PositionedObjectLayoutType.WRAP_TOP_AND_BOTTOM &&
+        fragmentContentTop !== undefined;
+    const effectiveParagraphContentTop = usesFragmentOrigin ? fragmentContentTop : paragraphContentTop;
+
     let aTop = getPositionVertical(
         positionV,
         page,
         lineContentTop,
         lineHeight,
         drawingHeight,
-        paragraphContentTop,
+        effectiveParagraphContentTop,
         isPageBreak,
         context.story
     ) ?? 0;
@@ -232,6 +366,7 @@ export function evaluateDrawingPlacement(
         width: drawingWidth,
         height: drawingHeight,
         angle,
+        ...(wrapPolygonTopOffset !== undefined ? { wrapPolygonTopOffset } : {}),
         customBlockRenderViewport,
         columnLeft: column.left,
         blockAnchorLeft: paragraphLeft,
@@ -241,11 +376,34 @@ export function evaluateDrawingPlacement(
         isPageBreak,
         lineTop: lineContentTop,
         lineHeight,
-        blockAnchorTop: paragraphContentTop ?? lineContentTop,
+        blockAnchorTop: effectiveParagraphContentTop ?? lineContentTop,
         layoutType: drawingOrigin.layoutType,
+        wrapText: drawingOrigin.wrapText,
         behindDoc: drawingOrigin.behindDoc,
+        distT: drawingOrigin.distT,
+        distB: drawingOrigin.distB,
+        distL: drawingOrigin.distL,
+        distR: drawingOrigin.distR,
         positionV,
         effectExtent: drawingOrigin.effectExtent,
+        start: drawingOrigin.start,
+        lineTo: drawingOrigin.lineTo,
+    };
+}
+
+export function createTrialFloatOverlay(
+    placements: ReadonlyMap<string, IDrawingPlacement>
+): ITrialFloatOverlay | undefined {
+    if (placements.size === 0) {
+        return undefined;
+    }
+    return {
+        get(drawingId: string) {
+            return placements.get(drawingId);
+        },
+        forEach(visit) {
+            placements.forEach((placement) => visit(placement));
+        },
     };
 }
 
@@ -273,7 +431,7 @@ export function applyDrawingPlacement(
 }
 
 export function createFloatObjectFromPlacement(placement: IDrawingPlacement): IFloatObject | undefined {
-    const { layoutType, behindDoc, effectExtent, positionV } = placement;
+    const { layoutType, behindDoc, effectExtent, distT, distB, distL, distR, positionV } = placement;
     if (
         layoutType === PositionedObjectLayoutType.INLINE ||
         layoutType === PositionedObjectLayoutType.WRAP_NONE
@@ -281,6 +439,8 @@ export function createFloatObjectFromPlacement(placement: IDrawingPlacement): IF
         return undefined;
     }
 
+    const isWrapSquare = layoutType === PositionedObjectLayoutType.WRAP_SQUARE;
+    const isWrapTopBottom = layoutType === PositionedObjectLayoutType.WRAP_TOP_AND_BOTTOM;
     return {
         id: placement.drawingId,
         top: placement.aTop,
@@ -290,11 +450,207 @@ export function createFloatObjectFromPlacement(placement: IDrawingPlacement): IF
         angle: placement.angle,
         behindDoc,
         layoutType,
-        effectExtent: layoutType === PositionedObjectLayoutType.WRAP_SQUARE ||
-            layoutType === PositionedObjectLayoutType.WRAP_TOP_AND_BOTTOM
-            ? effectExtent
-            : undefined,
+        effectExtent: isWrapSquare || isWrapTopBottom ? effectExtent : undefined,
+        distT: isWrapSquare || isWrapTopBottom ? distT : undefined,
+        distB: isWrapSquare || isWrapTopBottom ? distB : undefined,
+        distL: isWrapSquare ? distL : undefined,
+        distR: isWrapSquare ? distR : undefined,
         type: FloatObjectType.IMAGE,
         positionV,
     };
+}
+
+function _captureDrawingEditableSnapshot(drawing: IDocumentSkeletonDrawing): DrawingEditableSnapshot {
+    return {
+        aLeft: drawing.aLeft,
+        aTop: drawing.aTop,
+        width: drawing.width,
+        height: drawing.height,
+        angle: drawing.angle,
+        customBlockRenderViewport: drawing.customBlockRenderViewport
+            ? { ...drawing.customBlockRenderViewport }
+            : undefined,
+        initialState: drawing.initialState,
+        columnLeft: drawing.columnLeft,
+        blockAnchorLeft: drawing.blockAnchorLeft,
+        normalizeTraditionalColumnAnchor: drawing.normalizeTraditionalColumnAnchor,
+        pageAnchorLeft: drawing.pageAnchorLeft,
+        lineTop: drawing.lineTop,
+        lineHeight: drawing.lineHeight,
+        isPageBreak: drawing.isPageBreak,
+        blockAnchorTop: drawing.blockAnchorTop,
+    };
+}
+
+export function createCommittedLineUndoRecord(
+    page: IDocumentSkeletonPage,
+    column: IDocumentSkeletonColumn,
+    paragraphIndex: number
+): ICommittedLineUndoRecord {
+    return {
+        column,
+        page,
+        paragraphIndex,
+        drawingWrites: new Map(),
+    };
+}
+
+export function attachCommittedLineUndo(
+    ctx: ILayoutContext,
+    record: ICommittedLineUndoRecord,
+    line: IDocumentSkeletonLine
+): ICommittedLineUndoRecord {
+    record.line = line;
+    let window = committedLineUndoWindows.get(ctx);
+    if (window == null) {
+        window = [];
+        committedLineUndoWindows.set(ctx, window);
+    }
+    window.push(record);
+    if (window.length > MAX_ACTIVE_LINE_UNDO_SLOTS) {
+        window.shift();
+    }
+    return record;
+}
+
+export function getCommittedLineUndoRecord(
+    ctx: ILayoutContext,
+    line: IDocumentSkeletonLine
+): ICommittedLineUndoRecord | undefined {
+    const window = committedLineUndoWindows.get(ctx);
+    if (window == null) {
+        return undefined;
+    }
+    for (let i = window.length - 1; i >= 0; i--) {
+        if (window[i].line === line) {
+            return window[i];
+        }
+    }
+    return undefined;
+}
+
+export function clearCommittedLineUndoWindow(ctx: ILayoutContext): void {
+    committedLineUndoWindows.delete(ctx);
+}
+
+export function recordDrawingWriteForUndo(
+    record: ICommittedLineUndoRecord | undefined,
+    page: IDocumentSkeletonPage,
+    drawing: IDocumentSkeletonDrawing
+): void {
+    if (record == null || record.drawingWrites.has(drawing.drawingId)) {
+        return;
+    }
+    const existingOnPage = page.skeDrawings.get(drawing.drawingId);
+    record.drawingWrites.set(drawing.drawingId, {
+        drawingId: drawing.drawingId,
+        wasOnPage: existingOnPage != null,
+        previousPageDrawing: existingOnPage,
+        writtenDrawing: drawing,
+        snapshot: _captureDrawingEditableSnapshot(drawing),
+    });
+}
+
+export function recordBlockAnchorWriteForUndo(
+    record: ICommittedLineUndoRecord | undefined,
+    pDrawingAnchor: Map<number, IDocumentSkeletonDrawingAnchor> | undefined,
+    paragraphIndex: number
+): void {
+    if (record == null || pDrawingAnchor == null || record.blockAnchor != null) {
+        return;
+    }
+    const existing = pDrawingAnchor.get(paragraphIndex);
+    record.blockAnchor = {
+        map: pDrawingAnchor,
+        paragraphIndex,
+        created: existing == null,
+        previousLeft: existing?.left,
+        previousTop: existing?.top,
+    };
+}
+
+export function recordTopBottomFlowBottomWriteForUndo(
+    record: ICommittedLineUndoRecord | undefined,
+    paragraphConfig: IParagraphConfig
+): void {
+    if (record != null && record.previousTopBottomFlowBottom == null) {
+        record.previousTopBottomFlowBottom = {
+            config: paragraphConfig,
+            value: paragraphConfig.topBottomCustomBlockFlowBottom,
+        };
+    }
+}
+
+export function undoCommittedLine(
+    ctx: ILayoutContext,
+    column: IDocumentSkeletonColumn,
+    line: IDocumentSkeletonLine,
+    paragraphConfig: IParagraphConfig
+): void {
+    const page = column.parent?.parent;
+    const columnTrack = page != null ? getFloatColumnTrack(page, column) : undefined;
+    const window = committedLineUndoWindows.get(ctx);
+    let record: ICommittedLineUndoRecord | undefined;
+    if (window != null) {
+        const index = window.findIndex((item) => item.line === line);
+        if (index >= 0) {
+            record = window.splice(index, 1)[0];
+        }
+    }
+
+    if (record != null) {
+        const entries = [...record.drawingWrites.values()].reverse();
+        for (const entry of entries) {
+            const cached = ctx.floatObjectsCache.get(entry.drawingId);
+            const cachedTrack = cached?.columnTrack ?? (cached ? getFloatColumnTrack(cached.page) : undefined);
+            const retainedInColumnCache = page != null &&
+                columnTrack != null &&
+                cached?.page === page &&
+                cachedTrack != null &&
+                compareFloatColumnTracks(cachedTrack, columnTrack) === 0;
+            if (retainedInColumnCache) {
+                continue;
+            }
+            const currentOnPage = record.page.skeDrawings.get(entry.drawingId);
+            if (currentOnPage != null && currentOnPage !== entry.writtenDrawing && currentOnPage !== entry.previousPageDrawing) {
+                continue;
+            }
+            Object.assign(entry.writtenDrawing, entry.snapshot);
+            if (entry.wasOnPage && entry.previousPageDrawing != null) {
+                record.page.skeDrawings.set(entry.drawingId, entry.previousPageDrawing);
+            } else {
+                record.page.skeDrawings.delete(entry.drawingId);
+            }
+        }
+
+        if (record.blockAnchor != null) {
+            const { map, paragraphIndex, created, previousLeft, previousTop } = record.blockAnchor;
+            const anchor = map.get(paragraphIndex);
+            if (anchor != null) {
+                const linePos = anchor.elements.lastIndexOf(line);
+                if (linePos >= 0) {
+                    anchor.elements.splice(linePos, 1);
+                }
+                if (created || anchor.elements.length === 0) {
+                    map.delete(paragraphIndex);
+                } else {
+                    anchor.left = previousLeft;
+                    if (previousTop !== undefined) {
+                        anchor.top = previousTop;
+                    }
+                }
+            }
+        }
+
+        if (record.previousTopBottomFlowBottom != null) {
+            record.previousTopBottomFlowBottom.config.topBottomCustomBlockFlowBottom =
+                record.previousTopBottomFlowBottom.value;
+        }
+    }
+
+    // Invalidate the column fragment anchor only when the popped line created it.
+    const fragmentAnchor = paragraphConfig.traditionalParagraphColumnAnchorTops?.get(column);
+    if (fragmentAnchor != null && fragmentAnchor.creatorLine === line) {
+        paragraphConfig.traditionalParagraphColumnAnchorTops?.delete(column);
+    }
 }

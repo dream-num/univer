@@ -14,16 +14,30 @@
  * limitations under the License.
  */
 
-import type { IDocDrawingPosition } from '@univerjs/core';
+import type { IDocDrawingPosition, IDocumentData } from '@univerjs/core';
 import {
     AlignTypeH,
     AlignTypeV,
+    BooleanNumber,
+    ColumnSeparatorType,
+    DocumentDataModel,
+    DocumentFlavor,
+    DrawingTypeEnum,
+    LocaleService,
     ObjectRelativeFromH,
     ObjectRelativeFromV,
     PositionedObjectLayoutType,
+    Tools,
 } from '@univerjs/core';
-import { DocumentEditArea, DocumentSkeletonPageType, setDocsTableRenderViewportProvider } from '@univerjs/engine-render';
-import { describe, expect, it } from 'vitest';
+import {
+    DocumentEditArea,
+    DocumentSkeleton,
+    DocumentSkeletonPageType,
+    DocumentViewModel,
+    FontCache,
+    setDocsTableRenderViewportProvider,
+} from '@univerjs/engine-render';
+import { describe, expect, it, onTestFinished, vi } from 'vitest';
 import type { IDrawingAnchorInPage } from '../drawing-wrapping-position';
 import { findDrawingAnchor, findDrawingAnchorLookup, getDrawingWrappingPosition } from '../drawing-wrapping-position';
 
@@ -247,12 +261,176 @@ describe('getDrawingWrappingPosition', () => {
         expect(result.positionV.posOffset).toBe(264);
     });
 
-    it('uses the continuation page origin for column and paragraph anchors across a page break', () => {
+    it('uses the destination column origin and continuation vertical origin across a page break', () => {
         const source = anchor(INLINE);
         Object.assign(source.skeDrawing, { isPageBreak: true, aLeft: -12, aTop: 27 });
         const result = getDrawingWrappingPosition(source, WRAP_SQUARE, ObjectRelativeFromH.COLUMN, ObjectRelativeFromV.PARAGRAPH);
-        expect(result.positionH.posOffset).toBe(-12);
+        // Rendered columnLeft is 24, so aLeft (-12) relative to column origin (24) yields posOffset -36.
+        expect(result.positionH.posOffset).toBe(-36);
         expect(result.positionV.posOffset).toBe(27);
+    });
+
+    it('preserves rendered x across INLINE -> WRAP_NONE, drags, and reference switches in a continuation right column', () => {
+        const measureSpy = vi.spyOn(FontCache, 'getMeasureText').mockImplementation((text: string, font: string) => {
+            const pxMatch = /(\d+(?:\.\d+)?)px/.exec(font);
+            const ptMatch = /(\d+(?:\.\d+)?)pt/.exec(font);
+            const px = pxMatch ? Number(pxMatch[1]) : ptMatch ? Number(ptMatch[1]) * (4 / 3) : 16;
+            return {
+                width: text.length * px * 0.5,
+                fontBoundingBoxAscent: px * 0.75,
+                fontBoundingBoxDescent: px * 0.25,
+                actualBoundingBoxAscent: px * 0.7,
+                actualBoundingBoxDescent: px * 0.2,
+            } as unknown as ReturnType<typeof FontCache.getMeasureText>;
+        });
+        onTestFinished(() => {
+            measureSpy.mockRestore();
+        });
+
+        // Build a two-column document (pageWidth 420, marginLeft/Right 10 -> two 190px columns with 20px gap, right column left = 210)
+        // where a single long paragraph crosses onto page 2's right column and carries an inline image at the end.
+        const drawingId = 'cont-col-img';
+        const prefix = `${'word '.repeat(138)}end `;
+        const customBlockIndex = prefix.length;
+        const dataStream = `${prefix}\b\r\n`;
+        const snapshot: IDocumentData = {
+            id: 'cont-col-doc',
+            body: {
+                dataStream,
+                textRuns: [{ st: 0, ed: dataStream.length, ts: {} }],
+                customBlocks: [{ startIndex: customBlockIndex, blockId: drawingId }],
+                paragraphs: [{ paragraphId: 'cont-col-p0', startIndex: dataStream.length - 2 }],
+                sectionBreaks: [{
+                    sectionId: 'cont-col-sec0',
+                    startIndex: dataStream.length - 1,
+                    columnProperties: [{ width: 190, paddingEnd: 20 }, { width: 190, paddingEnd: 0 }],
+                    columnSeparatorType: ColumnSeparatorType.NONE,
+                }],
+            },
+            documentStyle: {
+                documentFlavor: DocumentFlavor.TRADITIONAL,
+                pageSize: { width: 420, height: 180 },
+                marginTop: 20,
+                marginBottom: 20,
+                marginLeft: 10,
+                marginRight: 10,
+                renderConfig: { zeroWidthParagraphBreak: BooleanNumber.TRUE },
+            },
+            drawings: {
+                [drawingId]: {
+                    unitId: 'cont-col-doc',
+                    subUnitId: 'cont-col-doc',
+                    drawingId,
+                    title: '',
+                    description: '',
+                    drawingType: DrawingTypeEnum.DRAWING_IMAGE,
+                    layoutType: INLINE,
+                    docTransform: {
+                        size: { width: 40, height: 20 },
+                        angle: 0,
+                        positionH: { relativeFrom: ObjectRelativeFromH.COLUMN, posOffset: 0 },
+                        positionV: { relativeFrom: ObjectRelativeFromV.PARAGRAPH, posOffset: 0 },
+                    },
+                    behindDoc: BooleanNumber.FALSE,
+                    distT: 0,
+                    distB: 0,
+                    distL: 0,
+                    distR: 0,
+                },
+            },
+            drawingsOrder: [drawingId],
+        };
+
+        const localeService = new LocaleService();
+        const layoutDrawing = (
+            layoutType: PositionedObjectLayoutType,
+            docTransform?: IDocDrawingPosition
+        ) => {
+            snapshot.drawings![drawingId].layoutType = layoutType;
+            if (docTransform != null) {
+                snapshot.drawings![drawingId].docTransform = docTransform;
+            }
+            const model = new DocumentDataModel(Tools.deepClone(snapshot));
+            const viewModel = new DocumentViewModel(model);
+            const skeleton = DocumentSkeleton.create(viewModel, localeService);
+            try {
+                skeleton.calculate();
+                const found = findDrawingAnchor(snapshot.id, drawingId, skeleton.getSkeletonData()!, DocumentEditArea.BODY);
+                return found;
+            } finally {
+                skeleton.dispose();
+                viewModel.dispose();
+                model.dispose();
+            }
+        };
+
+        // Step 1: Inline image lands in a continuation page's second column (isPageBreak = true, columnLeft > 0).
+        const inlineAnchor = layoutDrawing(INLINE);
+        expect(inlineAnchor).not.toBeNull();
+        expect({
+            page: inlineAnchor!.page.pageNumber,
+            columnLeft: inlineAnchor!.skeDrawing.columnLeft,
+            isPageBreak: inlineAnchor!.skeDrawing.isPageBreak,
+        }).toEqual({
+            page: 2,
+            columnLeft: 210,
+            isPageBreak: true,
+        });
+        const initialRenderedLeft = inlineAnchor!.skeDrawing.aLeft;
+
+        // Step 2: Switch INLINE -> WRAP_NONE (relativeFromH = COLUMN) and re-layout; rendered x must not drift.
+        const switchedToWrapNone = getDrawingWrappingPosition(
+            inlineAnchor!,
+            WRAP_NONE,
+            ObjectRelativeFromH.COLUMN,
+            ObjectRelativeFromV.PARAGRAPH
+        );
+        const wrapNoneAnchor = layoutDrawing(WRAP_NONE, switchedToWrapNone);
+        expect(wrapNoneAnchor).not.toBeNull();
+        expect(wrapNoneAnchor!.skeDrawing.columnLeft).toBe(210);
+        expect(wrapNoneAnchor!.skeDrawing.aLeft).toBeCloseTo(initialRenderedLeft, 4);
+
+        // Step 3: Horizontal drag +5px and 0px must shift by exactly +5px and 0px.
+        const draggedFive = getDrawingWrappingPosition(wrapNoneAnchor!, WRAP_NONE, undefined, undefined, { left: 5, top: 0 });
+        const draggedFiveAnchor = layoutDrawing(WRAP_NONE, draggedFive);
+        expect(draggedFiveAnchor!.skeDrawing.aLeft).toBeCloseTo(initialRenderedLeft + 5, 4);
+
+        const draggedZero = getDrawingWrappingPosition(draggedFiveAnchor!, WRAP_NONE, undefined, undefined, { left: 0, top: 0 });
+        const draggedZeroAnchor = layoutDrawing(WRAP_NONE, draggedZero);
+        expect(draggedZeroAnchor!.skeDrawing.aLeft).toBeCloseTo(initialRenderedLeft + 5, 4);
+
+        // Step 4: Reference switch COLUMN -> PAGE -> COLUMN preserves rendered x.
+        const switchedToPage = getDrawingWrappingPosition(draggedZeroAnchor!, WRAP_NONE, ObjectRelativeFromH.PAGE);
+        const pageAnchor = layoutDrawing(WRAP_NONE, switchedToPage);
+        expect(pageAnchor!.skeDrawing.aLeft).toBeCloseTo(initialRenderedLeft + 5, 4);
+
+        const switchedBackToColumn = getDrawingWrappingPosition(pageAnchor!, WRAP_NONE, ObjectRelativeFromH.COLUMN);
+        const backToColumnAnchor = layoutDrawing(WRAP_NONE, switchedBackToColumn);
+        expect(backToColumnAnchor!.skeDrawing.aLeft).toBeCloseTo(initialRenderedLeft + 5, 4);
+
+        // Step 5: Indented continuation column (blockAnchorLeft > 0) with PARAGRAPH vs LINE also round-trips without drift.
+        for (const [blockAnchorLeft, relativeFromV, normalizeTraditionalColumnAnchor] of [
+            [40, ObjectRelativeFromV.PARAGRAPH, false],
+            [40, ObjectRelativeFromV.PARAGRAPH, true],
+            [40, ObjectRelativeFromV.LINE, true],
+        ] as const) {
+            const synthetic = anchor(WRAP_NONE, 10, {
+                positionH: { relativeFrom: ObjectRelativeFromH.COLUMN, posOffset: 0 },
+                positionV: { relativeFrom: relativeFromV, posOffset: 0 },
+            });
+            Object.assign(synthetic.skeDrawing, {
+                isPageBreak: true,
+                columnLeft: 210,
+                blockAnchorLeft,
+                normalizeTraditionalColumnAnchor,
+                aLeft: 260,
+            });
+            const dragged = getDrawingWrappingPosition(synthetic, WRAP_NONE, ObjectRelativeFromH.COLUMN, relativeFromV, { left: 5, top: 0 });
+            const expectedOrigin = relativeFromV === ObjectRelativeFromV.LINE
+                ? 210
+                : blockAnchorLeft - (normalizeTraditionalColumnAnchor ? 10 : 0);
+            expect(dragged.positionH.posOffset! + expectedOrigin).toBeCloseTo(265, 4);
+        }
     });
 
     it.each([undefined, 'footer-section-layout'])('finds footer drawings relative to the physical host page with cache key %s', (layoutKey) => {

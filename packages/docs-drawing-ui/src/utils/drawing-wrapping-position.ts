@@ -169,9 +169,10 @@ export function findDrawingAnchor(
 
 function getColumnOrigin(anchor: IDrawingAnchorInPage, relativeFromV: ObjectRelativeFromV): number {
     const { skeDrawing, page } = anchor;
-    let origin = skeDrawing.isPageBreak ? 0 : skeDrawing.columnLeft;
+    let origin = skeDrawing.columnLeft;
     if ((skeDrawing.blockAnchorLeft ?? 0) > 0 && relativeFromV !== ObjectRelativeFromV.LINE) {
-        origin += skeDrawing.blockAnchorLeft! - (skeDrawing.isPageBreak ? 0 : (skeDrawing.columnLeft || page.marginLeft));
+        const renderedColumnOrigin = skeDrawing.isPageBreak ? skeDrawing.columnLeft : (skeDrawing.columnLeft || page.marginLeft);
+        origin += skeDrawing.blockAnchorLeft! - renderedColumnOrigin;
         if (skeDrawing.normalizeTraditionalColumnAnchor && relativeFromV === ObjectRelativeFromV.PARAGRAPH) {
             origin -= page.marginLeft;
         }

@@ -27,16 +27,28 @@ import { describe, expect, it } from 'vitest';
 import type {
     IDocumentSkeletonColumn,
     IDocumentSkeletonDrawing,
+    IDocumentSkeletonDrawingAnchor,
+    IDocumentSkeletonLine,
     IDocumentSkeletonPage,
     IDocumentSkeletonSection,
 } from '../../../../../../basics/i-document-skeleton-cached';
+import type { IParagraphConfig } from '../../../../../../basics/interfaces';
 import type { ILayoutContext } from '../../../tools';
 import { DocumentSkeletonPageType } from '../../../../../../basics/i-document-skeleton-cached';
 import {
     applyDrawingPlacement,
+    attachCommittedLineUndo,
     createAnchorContext,
+    createCommittedLineUndoRecord,
     createFloatObjectFromPlacement,
+    createTrialFloatOverlay,
     evaluateDrawingPlacement,
+    getValidColumnFragmentAnchorTop,
+    recordBlockAnchorWriteForUndo,
+    recordDrawingWriteForUndo,
+    recordTopBottomFlowBottomWriteForUndo,
+    setColumnFragmentAnchorTop,
+    undoCommittedLine,
 } from '../float-placement';
 
 function createColumnFixture(options: {
@@ -264,5 +276,160 @@ describe('float-placement', () => {
             normalizeTraditionalColumnAnchor: false,
         }, 'd-none', createDrawingOrigin({ layoutType: PositionedObjectLayoutType.WRAP_NONE }));
         expect(wrapNonePlacement != null && createFloatObjectFromPlacement(wrapNonePlacement)).toBeUndefined();
+    });
+
+    it('selects fragmentContentTop for PARAGRAPH top-bottom wraps while preserving paragraphContentTop for side wraps in the same dual-column context', () => {
+        const ctx = createMinimalLayoutContext();
+        // Same-page two-column section: col0 carries paragraphStart so col1 has isPageBreak === false.
+        const col0 = createColumnFixture({ columnLeft: 0, sectionTop: 0, hasParagraphStart: true });
+        const section = col0.parent!;
+        const column = {
+            left: 220,
+            width: 200,
+            parent: section,
+            lines: [],
+        } as unknown as IDocumentSkeletonColumn;
+        section.columns.push(column);
+
+        const context = createAnchorContext({
+            ctx,
+            column,
+            lineTop: 40,
+            lineHeight: 20,
+            paragraphLeft: 0,
+            blockAnchorTop: 500,
+            fragmentAnchorTop: 0,
+        })!;
+
+        expect(context.isPageBreak).toBe(false);
+        expect(context.paragraphContentTop).toBe(500);
+        expect(context.fragmentContentTop).toBe(0);
+
+        const options = {
+            isParagraphFirstShapedText: true,
+            normalizeTraditionalColumnAnchor: true,
+        };
+        const sideWrap = evaluateDrawingPlacement(
+            context,
+            options,
+            'd-side',
+            createDrawingOrigin({
+                layoutType: PositionedObjectLayoutType.WRAP_SQUARE,
+                distT: 4,
+                distB: 6,
+                distL: 8,
+                distR: 10,
+                docTransform: {
+                    size: { width: 80, height: 40 },
+                    angle: 0,
+                    positionH: { relativeFrom: ObjectRelativeFromH.COLUMN, posOffset: 0 },
+                    positionV: { relativeFrom: ObjectRelativeFromV.PARAGRAPH, posOffset: 10 },
+                },
+            })
+        );
+        const topBottomWrap = evaluateDrawingPlacement(
+            context,
+            options,
+            'd-tb',
+            createDrawingOrigin({
+                layoutType: PositionedObjectLayoutType.WRAP_TOP_AND_BOTTOM,
+                distT: 15,
+                distB: 12,
+                docTransform: {
+                    size: { width: 80, height: 40 },
+                    angle: 0,
+                    positionH: { relativeFrom: ObjectRelativeFromH.COLUMN, posOffset: 0 },
+                    positionV: { relativeFrom: ObjectRelativeFromV.PARAGRAPH, posOffset: 10 },
+                },
+            })
+        );
+
+        expect(sideWrap?.aTop).toBe(510);
+        expect(topBottomWrap?.aTop).toBe(10);
+        expect(topBottomWrap?.aLeft).toBe(220);
+
+        if (sideWrap != null && topBottomWrap != null) {
+            const sideFloat = createFloatObjectFromPlacement(sideWrap)!;
+            expect({ distT: sideFloat.distT, distB: sideFloat.distB, distL: sideFloat.distL, distR: sideFloat.distR }).toEqual({
+                distT: 4,
+                distB: 6,
+                distL: 8,
+                distR: 10,
+            });
+            const tbFloat = createFloatObjectFromPlacement(topBottomWrap)!;
+            expect({ distT: tbFloat.distT, distB: tbFloat.distB, distL: tbFloat.distL, distR: tbFloat.distR }).toEqual({
+                distT: 15,
+                distB: 12,
+                distL: undefined,
+                distR: undefined,
+            });
+
+            const overlay = createTrialFloatOverlay(new Map([
+                ['d-side', sideWrap],
+                ['d-tb', topBottomWrap],
+            ]));
+            expect(overlay?.get('d-tb')?.aTop).toBe(10);
+            const visited: string[] = [];
+            overlay?.forEach((placement) => visited.push(placement.drawingId));
+            expect(visited).toEqual(['d-side', 'd-tb']);
+        }
+    });
+
+    it('tracks fragment anchor lifetime by creator line and undoes committed line writes without clobbering newer drawings', () => {
+        const ctx = {
+            ...createMinimalLayoutContext(),
+            floatObjectsCache: new Map(),
+        } as unknown as ILayoutContext;
+        const column = createColumnFixture({ hasParagraphStart: true });
+        const page = column.parent!.parent!;
+        page.skeDrawings = new Map();
+
+        const line1 = { paragraphIndex: 10, top: 0, lineHeight: 20 } as unknown as IDocumentSkeletonLine;
+        const line2 = { paragraphIndex: 10, top: 20, lineHeight: 20 } as unknown as IDocumentSkeletonLine;
+        column.lines = [line1, line2];
+
+        const paragraphConfig = { paragraphIndex: 10, topBottomCustomBlockFlowBottom: 15 } as unknown as IParagraphConfig;
+        expect(setColumnFragmentAnchorTop(paragraphConfig, column, 0, line1, ctx)).toBe(true);
+        // Subsequent lines in the same valid fragment do not overwrite the creator line's origin.
+        expect(setColumnFragmentAnchorTop(paragraphConfig, column, 20, line2, ctx)).toBe(false);
+        expect(getValidColumnFragmentAnchorTop(paragraphConfig, column, ctx)).toBe(0);
+
+        const anchors = new Map<number, IDocumentSkeletonDrawingAnchor>();
+        const undoLine1 = attachCommittedLineUndo(ctx, createCommittedLineUndoRecord(page, column, 10), line1);
+        recordBlockAnchorWriteForUndo(undoLine1, anchors, 10);
+        anchors.set(10, { elements: [line1], paragraphIndex: 10, top: 0, left: 0 });
+        recordTopBottomFlowBottomWriteForUndo(undoLine1, paragraphConfig);
+        paragraphConfig.topBottomCustomBlockFlowBottom = 60;
+
+        const drawing1 = { drawingId: 'd-1', aLeft: 0, aTop: 0, width: 40, height: 20, angle: 0, initialState: false } as unknown as IDocumentSkeletonDrawing;
+        recordDrawingWriteForUndo(undoLine1, page, drawing1);
+        drawing1.aTop = 42;
+        drawing1.initialState = true;
+        page.skeDrawings.set('d-1', drawing1);
+
+        const undoLine2 = attachCommittedLineUndo(ctx, createCommittedLineUndoRecord(page, column, 10), line2);
+        const drawing2 = { drawingId: 'd-2', aLeft: 0, aTop: 0, width: 40, height: 20, angle: 0, initialState: false } as unknown as IDocumentSkeletonDrawing;
+        recordDrawingWriteForUndo(undoLine2, page, drawing2);
+        drawing2.aTop = 80;
+        page.skeDrawings.set('d-2', drawing2);
+
+        // Undoing non-creator line2 restores d-2 while preserving line1's fragment anchor.
+        column.lines.pop();
+        undoCommittedLine(ctx, column, line2, paragraphConfig);
+        expect(page.skeDrawings.has('d-2')).toBe(false);
+        expect(drawing2.aTop).toBe(0);
+        expect(getValidColumnFragmentAnchorTop(paragraphConfig, column, ctx)).toBe(0);
+
+        // If a newer drawing instance replaced d-1 on the page, undoing line1 must not delete that newer instance.
+        const newerDrawing = { drawingId: 'd-1', aLeft: 10, aTop: 99, width: 40, height: 20, angle: 0, initialState: true } as unknown as IDocumentSkeletonDrawing;
+        page.skeDrawings.set('d-1', newerDrawing);
+
+        // Undoing creator line1 invalidates the fragment anchor and restores paragraph state, while sparing newerDrawing.
+        column.lines.pop();
+        undoCommittedLine(ctx, column, line1, paragraphConfig);
+        expect(getValidColumnFragmentAnchorTop(paragraphConfig, column, ctx)).toBeUndefined();
+        expect(anchors.has(10)).toBe(false);
+        expect(paragraphConfig.topBottomCustomBlockFlowBottom).toBe(15);
+        expect(page.skeDrawings.get('d-1')).toBe(newerDrawing);
     });
 });

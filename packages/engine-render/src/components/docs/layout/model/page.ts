@@ -47,8 +47,11 @@ import {
     getGlyphGroupWidth,
     getLastLine,
     getPositionVertical,
+    isDirtyAnchorExhausted,
+    markDirtyAnchorExhausted,
     MAX_DIRTY_LAYOUT_RETRIES,
     resetContext,
+    restoreDetachedFloatDrawings,
     updateBlockIndex,
     updateInlineDrawingCoordsAndBorder,
 } from '../tools';
@@ -276,6 +279,7 @@ export function createSkeletonPage(
     }
     newSection.parent = page;
     sections.push(newSection);
+    restoreDetachedFloatDrawings(ctx, page);
 
     return page;
 }
@@ -547,8 +551,15 @@ function _createSkeletonHeaderFooter(
         layoutAnchor
     ).pages[0];
 
-    if (ctx.isDirty && getDirtyLayoutRetryStep(count) === DirtyLayoutStep.RETRY) {
-        count++;
+    const dirtyAnchor = ctx.layoutStartPointer[segmentId];
+    const retryStep = !ctx.isDirty || dirtyAnchor == null
+        ? DirtyLayoutStep.STOP
+        : getDirtyLayoutRetryStep(count, isDirtyAnchorExhausted(ctx, segmentId, dirtyAnchor));
+    if (retryStep !== DirtyLayoutStep.STOP && dirtyAnchor != null) {
+        const nextCount = retryStep === DirtyLayoutStep.RETRY ? count + 1 : count;
+        if (retryStep === DirtyLayoutStep.FINAL_PASS) {
+            markDirtyAnchorExhausted(ctx, segmentId, dirtyAnchor);
+        }
         resetContext(ctx);
 
         return _createSkeletonHeaderFooter(
@@ -559,7 +570,7 @@ function _createSkeletonHeaderFooter(
             segmentId,
             isHeader,
             areaPage,
-            count,
+            nextCount,
             storyOriginTopOverride
         );
     }
@@ -996,7 +1007,7 @@ export function createSkeletonCellPages(
     let currentPage = areaPage;
     let pages: IDocumentSkeletonPage[] = [];
 
-    for (let count = 0; count <= MAX_DIRTY_LAYOUT_RETRIES; count++) {
+    for (let count = 0; ; count++) {
         const layoutAnchor = ctx.layoutStartPointer[segmentId];
         ctx.layoutStartPointer[segmentId] = null;
 
@@ -1010,12 +1021,15 @@ export function createSkeletonCellPages(
         );
         pages = [...retainedPages, ...result.pages];
 
-        if (
-            !ctx.isDirty ||
-            ctx.layoutStartPointer[segmentId] == null ||
-            getDirtyLayoutRetryStep(count) !== DirtyLayoutStep.RETRY
-        ) {
+        const dirtyAnchor = ctx.layoutStartPointer[segmentId];
+        const retryStep = !ctx.isDirty || dirtyAnchor == null
+            ? DirtyLayoutStep.STOP
+            : getDirtyLayoutRetryStep(count, isDirtyAnchorExhausted(ctx, segmentId, dirtyAnchor));
+        if (retryStep === DirtyLayoutStep.STOP || dirtyAnchor == null) {
             break;
+        }
+        if (retryStep === DirtyLayoutStep.FINAL_PASS) {
+            markDirtyAnchorExhausted(ctx, segmentId, dirtyAnchor);
         }
 
         const retryPage = pages[pages.length - 1];

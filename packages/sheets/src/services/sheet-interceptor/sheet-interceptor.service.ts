@@ -54,9 +54,22 @@ export interface IBeforeCommandInterceptor {
     performCheck(info: ICommandInfo): Promise<boolean>;
 }
 
+/** Local preparation data for extending a range without moving existing cells. */
+export interface IRangeInheritanceContext {
+    unitId: string;
+    subUnitId: string;
+    sourceRange: IRange;
+    targetRange: IRange;
+}
+
+interface ISheetCommandInfo extends ICommandInfo {
+    /** Supplied by the owning command only, outside caller-provided params. */
+    rangeInheritance?: IRangeInheritanceContext;
+}
+
 export interface ICommandInterceptor {
     priority?: number;
-    getMutations(command: ICommandInfo): IUndoRedoCommandInfosByInterceptor;
+    getMutations(command: ISheetCommandInfo): IUndoRedoCommandInfosByInterceptor;
 }
 
 export interface IRangesInfo {
@@ -232,7 +245,7 @@ export class SheetInterceptorService extends Disposable {
      * @param command
      * @returns
      */
-    onCommandExecute(info: ICommandInfo): IUndoRedoCommandInfosByInterceptor {
+    onCommandExecute(info: ISheetCommandInfo): IUndoRedoCommandInfosByInterceptor {
         const infos = this._commandInterceptors.map((i) => i.getMutations(info));
 
         return {

@@ -63,6 +63,7 @@ interface IDocumentPermissionSegmentIndex {
 
 interface IDocumentPermissionResolverIndex {
     drawingSegmentIds: Map<string, string>;
+    drawingAllSegmentIds: Map<string, string[]>;
     footnoteReferenceRanges: Map<string, IDocumentPermissionRange>;
     mutationRevision: number;
     segments: Map<string, IDocumentPermissionSegmentIndex>;
@@ -87,10 +88,19 @@ function getDocumentPermissionResolverIndex(documentDataModel: DocumentDataModel
     const snapshot = documentDataModel.getSnapshot();
     const topLevelSections = snapshot.body ? getTopLevelSectionBreaks(snapshot.body) : [];
     const drawingSegmentIds = new Map<string, string>();
+    const drawingAllSegmentIds = new Map<string, string[]>();
     const addDrawingSegments = (body: IDocumentBody | undefined, segmentId: string): void => {
         for (const block of body?.customBlocks ?? []) {
             if (!drawingSegmentIds.has(block.blockId)) {
                 drawingSegmentIds.set(block.blockId, segmentId);
+            }
+            const list = drawingAllSegmentIds.get(block.blockId);
+            if (list) {
+                if (!list.includes(segmentId)) {
+                    list.push(segmentId);
+                }
+            } else {
+                drawingAllSegmentIds.set(block.blockId, [segmentId]);
             }
         }
     };
@@ -110,6 +120,7 @@ function getDocumentPermissionResolverIndex(documentDataModel: DocumentDataModel
 
     const index: IDocumentPermissionResolverIndex = {
         drawingSegmentIds,
+        drawingAllSegmentIds,
         footnoteReferenceRanges,
         mutationRevision,
         segments: new Map(),
@@ -191,6 +202,47 @@ export function getDocumentEditTargetObjectIds(
     ];
 }
 
+function addHeaderFooterReferenceChangeSectionTargets(
+    documentDataModel: DocumentDataModel,
+    sections: readonly ISectionBreak[],
+    startSectionIndex: number,
+    key: SectionHeaderFooterReferenceKey,
+    result: Set<string>,
+    assignedSegmentId?: string,
+    pendingHeaderFooterOwnerSections?: Map<string, Set<string>>
+): void {
+    const startSection = sections[startSectionIndex];
+    if (!startSection) {
+        return;
+    }
+    const addSection = (sectionId: string) => {
+        result.add(getDocumentSectionPermissionObjectId('', sectionId));
+        if (assignedSegmentId && pendingHeaderFooterOwnerSections) {
+            const owners = pendingHeaderFooterOwnerSections.get(assignedSegmentId) ?? new Set<string>();
+            owners.add(sectionId);
+            pendingHeaderFooterOwnerSections.set(assignedSegmentId, owners);
+        }
+    };
+    addSection(startSection.sectionId);
+    // Downstream sections without an explicit reference inherit this variant.
+    for (let index = startSectionIndex + 1; index < sections.length; index++) {
+        const candidate = sections[index];
+        if (typeof candidate[key] === 'string' && candidate[key]) {
+            break;
+        }
+        addSection(candidate.sectionId);
+    }
+}
+
+function collectCustomBlockIdsFromBodyLike(value: unknown): string[] {
+    if (!isRecord(value) || !Array.isArray(value.customBlocks)) {
+        return [];
+    }
+    return value.customBlocks
+        .filter((block): block is { blockId: string } => isRecord(block) && typeof block.blockId === 'string')
+        .map((block) => block.blockId);
+}
+
 export function getDocumentEditTargetObjectIdsFromActions(
     documentDataModel: DocumentDataModel,
     segmentId: string,
@@ -200,6 +252,28 @@ export function getDocumentEditTargetObjectIdsFromActions(
     if (actions == null) {
         return [];
     }
+    const resolverIndex = getDocumentPermissionResolverIndex(documentDataModel);
+    const snapshot = documentDataModel.getSnapshot();
+    const { topLevelSections } = resolverIndex;
+    const actionDrawingSegments = new Map<string, Set<string>>();
+    const pendingHeaderFooterOwnerSections = new Map<string, Set<string>>();
+    const touchedHeaderFooterSegments = new Set<string>();
+    const addActionDrawingSegment = (drawingId: string, ownerSegmentId: string) => {
+        const owners = actionDrawingSegments.get(drawingId) ?? new Set<string>();
+        owners.add(ownerSegmentId);
+        actionDrawingSegments.set(drawingId, owners);
+    };
+    const addWholeSegmentPermissions = (targetSegmentId: string) => {
+        const body = documentDataModel.getSelfOrHeaderFooterModel(targetSegmentId)?.getBody();
+        if (!body) {
+            return;
+        }
+        getDocumentEditTargetObjectIds(documentDataModel, targetSegmentId, {
+            startOffset: 0,
+            endOffset: Math.max(0, body.dataStream.length),
+        }).forEach((objectId) => result.add(objectId));
+    };
+
     const cursor = JSON1.type.readCursor(actions);
     cursor.traverse(null, () => {
         const path = cursor.getPath();
@@ -208,18 +282,90 @@ export function getDocumentEditTargetObjectIdsFromActions(
             ? path[1]
             : segmentId;
         if (path[0] === 'notes' && typeof path[1] === 'string') {
-            getSectionPermissionObjectIds(documentDataModel, path[1], { startOffset: 0, endOffset: 0 })
+            getSectionPermissionObjectIds(documentDataModel, path[1], { startOffset: 0, endOffset: 0 }, resolverIndex)
                 .forEach((objectId) => result.add(objectId));
         }
+        if (path[0] === 'headers' || path[0] === 'footers') {
+            if (typeof path[1] === 'string') {
+                touchedHeaderFooterSegments.add(path[1]);
+                getSectionPermissionObjectIds(documentDataModel, path[1], { startOffset: 0, endOffset: 0 }, resolverIndex)
+                    .forEach((objectId) => result.add(objectId));
+                if (path.length === 2 && (edit?.i !== undefined || edit?.r !== undefined)) {
+                    addWholeSegmentPermissions(path[1]);
+                    if (isRecord(edit?.i)) {
+                        collectCustomBlockIdsFromBodyLike(edit.i.body).forEach((drawingId) => addActionDrawingSegment(drawingId, path[1] as string));
+                    }
+                    if (isRecord(edit?.r)) {
+                        collectCustomBlockIdsFromBodyLike(edit.r.body).forEach((drawingId) => addActionDrawingSegment(drawingId, path[1] as string));
+                    }
+                }
+            } else if (path.length === 1) {
+                topLevelSections.forEach((section) => {
+                    result.add(getDocumentSectionPermissionObjectId('', section.sectionId));
+                });
+                const existingBucket = path[0] === 'headers' ? snapshot.headers : snapshot.footers;
+                Object.keys(existingBucket ?? {}).forEach((id) => addWholeSegmentPermissions(id));
+                for (const candidateMap of [edit?.i, edit?.r]) {
+                    if (isRecord(candidateMap)) {
+                        Object.entries(candidateMap).forEach(([id, entry]) => {
+                            touchedHeaderFooterSegments.add(id);
+                            if (isRecord(entry)) {
+                                collectCustomBlockIdsFromBodyLike(entry.body).forEach((drawingId) => addActionDrawingSegment(drawingId, id));
+                            }
+                        });
+                    }
+                }
+            }
+        }
+        if (path[0] === 'documentStyle' && typeof path[1] === 'string') {
+            if (HEADER_FOOTER_REFERENCE_KEYS.includes(path[1] as SectionHeaderFooterReferenceKey)) {
+                const assignedSegmentId = typeof edit?.i === 'string' && edit.i ? edit.i : undefined;
+                addHeaderFooterReferenceChangeSectionTargets(
+                    documentDataModel,
+                    topLevelSections,
+                    0,
+                    path[1] as SectionHeaderFooterReferenceKey,
+                    result,
+                    assignedSegmentId,
+                    pendingHeaderFooterOwnerSections
+                );
+            } else if (path[1] === 'useFirstPageHeaderFooter' || path[1] === 'evenAndOddHeaders') {
+                topLevelSections.forEach((section) => {
+                    result.add(getDocumentSectionPermissionObjectId('', section.sectionId));
+                });
+            }
+        }
         if (path[0] === 'noteSettings') {
-            getDocumentPermissionResolverIndex(documentDataModel).topLevelSections.forEach((section) => {
+            topLevelSections.forEach((section) => {
                 result.add(getDocumentSectionPermissionObjectId('', section.sectionId));
             });
         }
-        if (path[0] === 'body' && path[1] === 'sectionBreaks' && typeof path[2] === 'number' && (path[3] === 'noteProperties' || path[3] === 'suppressEndnotes')) {
-            const sectionId = documentDataModel.getBody()?.sectionBreaks?.[path[2]]?.sectionId;
-            if (sectionId) {
+        if (path[0] === 'body' && path[1] === 'sectionBreaks' && typeof path[2] === 'number') {
+            const targetSection = documentDataModel.getBody()?.sectionBreaks?.[path[2]];
+            const sectionId = targetSection?.sectionId;
+            if (sectionId && (path[3] === 'noteProperties' || path[3] === 'suppressEndnotes')) {
                 result.add(getDocumentSectionPermissionObjectId('', sectionId));
+            }
+            if (sectionId && typeof path[3] === 'string') {
+                if (HEADER_FOOTER_REFERENCE_KEYS.includes(path[3] as SectionHeaderFooterReferenceKey)) {
+                    const topLevelIndex = topLevelSections.findIndex((section) => section.sectionId === sectionId);
+                    const assignedSegmentId = typeof edit?.i === 'string' && edit.i ? edit.i : undefined;
+                    if (topLevelIndex >= 0) {
+                        addHeaderFooterReferenceChangeSectionTargets(
+                            documentDataModel,
+                            topLevelSections,
+                            topLevelIndex,
+                            path[3] as SectionHeaderFooterReferenceKey,
+                            result,
+                            assignedSegmentId,
+                            pendingHeaderFooterOwnerSections
+                        );
+                    } else {
+                        result.add(getDocumentSectionPermissionObjectId('', sectionId));
+                    }
+                } else if (path[3] === 'useFirstPageHeaderFooter' || path[3] === 'evenAndOddHeaders') {
+                    result.add(getDocumentSectionPermissionObjectId('', sectionId));
+                }
             }
         }
         if (path[path.length - 1] !== 'body' || edit?.et !== TextX.id || !Array.isArray(edit.e) || !edit.e.every(isTextXAction)) {
@@ -234,6 +380,7 @@ export function getDocumentEditTargetObjectIdsFromActions(
 
         textActions.forEach((action) => {
             if (action.t === TextXActionType.INSERT) {
+                collectCustomBlockIdsFromBodyLike(action.body).forEach((drawingId) => addActionDrawingSegment(drawingId, scopedSegment));
                 addRange(offset, offset);
                 return;
             }
@@ -250,16 +397,39 @@ export function getDocumentEditTargetObjectIdsFromActions(
         addCustomRangeUpdateTargets(documentDataModel, scopedSegment, textActions, result, addRange);
     });
 
+    for (const targetSegmentId of touchedHeaderFooterSegments) {
+        pendingHeaderFooterOwnerSections.get(targetSegmentId)?.forEach((sectionId) => {
+            result.add(getDocumentSectionPermissionObjectId('', sectionId));
+        });
+    }
+
     getDrawingIdsFromActions(actions).forEach((drawingId) => {
-        result.add(getDocumentEntityPermissionObjectId(segmentId, 'drawing', drawingId));
-        const body = documentDataModel.getSelfOrHeaderFooterModel(segmentId)?.getBody();
-        const block = body?.customBlocks?.find((item) => item.blockId === drawingId);
-        if (block) {
-            getSectionPermissionObjectIds(documentDataModel, segmentId, {
-                startOffset: block.startIndex,
-                endOffset: block.startIndex + 1,
-            }).forEach((objectId) => result.add(objectId));
+        const ownerSegments = new Set<string>([
+            ...(resolverIndex.drawingAllSegmentIds.get(drawingId) ?? []),
+            ...(actionDrawingSegments.get(drawingId) ?? []),
+        ]);
+        if (ownerSegments.size === 0) {
+            ownerSegments.add(segmentId);
         }
+        ownerSegments.forEach((ownerSegmentId) => {
+            result.add(getDocumentEntityPermissionObjectId(ownerSegmentId, 'drawing', drawingId));
+            const body = documentDataModel.getSelfOrHeaderFooterModel(ownerSegmentId)?.getBody();
+            const block = body?.customBlocks?.find((item) => item.blockId === drawingId);
+            if (block) {
+                getSectionPermissionObjectIds(documentDataModel, ownerSegmentId, {
+                    startOffset: block.startIndex,
+                    endOffset: block.startIndex + 1,
+                }, resolverIndex).forEach((objectId) => result.add(objectId));
+            } else if (ownerSegmentId) {
+                getSectionPermissionObjectIds(documentDataModel, ownerSegmentId, {
+                    startOffset: 0,
+                    endOffset: 0,
+                }, resolverIndex).forEach((objectId) => result.add(objectId));
+                pendingHeaderFooterOwnerSections.get(ownerSegmentId)?.forEach((sectionId) => {
+                    result.add(getDocumentSectionPermissionObjectId('', sectionId));
+                });
+            }
+        });
     });
 
     return [...result];
@@ -339,22 +509,24 @@ function getSourceTextOffset(actions: TextXAction[], index: number, afterCharact
 
 function getDrawingIdsFromActions(actions: JSONXActions): string[] {
     const result = new Set<string>();
-    const visit = (value: unknown): void => {
-        if (Array.isArray(value)) {
-            value.forEach((item, index) => {
-                if (item === 'drawings' && typeof value[index + 1] === 'string') {
-                    result.add(value[index + 1]);
+    const cursor = JSON1.type.readCursor(actions);
+    cursor.traverse(null, (component) => {
+        const path = cursor.getPath();
+        if (path[0] !== 'drawings') {
+            return;
+        }
+        if (typeof path[1] === 'string') {
+            result.add(path[1]);
+            return;
+        }
+        if (path.length === 1) {
+            for (const map of [component?.i, component?.r]) {
+                if (isRecord(map)) {
+                    Object.keys(map).forEach((id) => result.add(id));
                 }
-                visit(item);
-            });
-            return;
+            }
         }
-        if (!isRecord(value)) {
-            return;
-        }
-        Object.values(value).forEach(visit);
-    };
-    visit(actions);
+    });
     return [...result];
 }
 

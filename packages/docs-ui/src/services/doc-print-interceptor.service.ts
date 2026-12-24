@@ -26,6 +26,16 @@ import type {
 } from '@univerjs/engine-render';
 import { createInterceptorKey, Disposable, InterceptorManager } from '@univerjs/core';
 
+export interface IDocPrintSession {
+    /** Stable identifier for isolating per-session print/preview caches. */
+    readonly sessionId: string;
+    readonly unitId: string;
+    readonly snapshot: Readonly<IDocumentData>;
+    readonly skeleton: DocumentSkeleton;
+    readonly dpr?: number;
+    readonly isPreview?: boolean;
+}
+
 export interface IDocPrintContext {
     unitId: string;
     pageIndex?: number;
@@ -35,6 +45,8 @@ export interface IDocPrintContext {
     skeleton: DocumentSkeleton;
     /** Physical origin of the projected page in the isolated print scene. */
     pageOrigin?: { left: number; top: number };
+    /** Isolated print or preview session; when set, consumers must read from this session instead of online editor state. */
+    session?: IDocPrintSession;
 }
 
 export interface IDocPrintDomtContext extends IDocPrintContext {
@@ -49,6 +61,7 @@ export interface IDocPrintComponentContext extends IDocPrintContext {
 export interface IDocPrintPreparationContext {
     unitId: string;
     dpr: number;
+    session?: IDocPrintSession;
 }
 
 const PRINTING_COMPONENT_COLLECT = createInterceptorKey<undefined, IDocPrintComponentContext>('PRINTING_COMPONENT_COLLECT');
@@ -98,6 +111,7 @@ export class DocPrintInterceptorService extends Disposable {
 
     private _printComponentMap: Map<string, string> = new Map();
     private readonly _printPreparationHandlers = new Set<(context: IDocPrintPreparationContext) => Promise<void>>();
+    private readonly _printSessionCleanupHandlers = new Set<(sessionId: string) => void>();
 
     readonly interceptor = new InterceptorManager({
         PRINTING_COMPONENT_COLLECT,
@@ -162,9 +176,23 @@ export class DocPrintInterceptorService extends Disposable {
         await Promise.all([...this._printPreparationHandlers].map((handler) => handler(context)));
     }
 
+    registerPrintSessionCleanup(handler: (sessionId: string) => void): () => void {
+        this._printSessionCleanupHandlers.add(handler);
+        return () => {
+            this._printSessionCleanupHandlers.delete(handler);
+        };
+    }
+
+    releasePrintSession(sessionId: string): void {
+        for (const handler of [...this._printSessionCleanupHandlers]) {
+            handler(sessionId);
+        }
+    }
+
     override dispose(): void {
         this._pageDrawingResolver = undefined;
         this._printPreparationHandlers.clear();
+        this._printSessionCleanupHandlers.clear();
         super.dispose();
     }
 }

@@ -235,6 +235,12 @@ export class Image extends Shape<IImageProps> {
         this._native.src = url;
     }
 
+    setNative(image: HTMLImageElement) {
+        this._native = image;
+        this._releaseRenderCache();
+        this.makeDirty(true);
+    }
+
     resetSize() {
         if (this._native == null) {
             return;

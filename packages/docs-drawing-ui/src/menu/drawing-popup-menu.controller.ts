@@ -373,6 +373,11 @@ export class DocDrawingPopupMenuController extends RxDisposable {
                     this._clearPopups(unitId, true);
                     return;
                 }
+                const menuItems = this._getDrawingPopupMenuItems(drawingUnitId, subUnitId, drawingId, drawingType);
+                if (!menuItems) {
+                    this._clearPopups(unitId, true);
+                    return;
+                }
                 const disposePopups = this._disposePopupsByUnit.get(unitId);
                 const previousPopupTarget = this._popupTargetsByUnit.get(unitId);
                 const popupTarget = { unitId: drawingUnitId, subUnitId, drawingId };
@@ -392,7 +397,7 @@ export class DocDrawingPopupMenuController extends RxDisposable {
                         direction: isImage || isChart ? 'top-center' : 'horizontal',
                         offset: isImage || isChart ? [0, 8] : [2, 0],
                         extraProps: {
-                            menuItems: this._getDrawingPopupMenuItems(drawingUnitId, subUnitId, drawingId, drawingType),
+                            menuItems,
                             variant: isImage ? 'doc-floating-toolbar' : isChart ? 'doc-chart-floating-toolbar' : undefined,
                             unitId: drawingUnitId,
                             subUnitId,
@@ -438,13 +443,36 @@ export class DocDrawingPopupMenuController extends RxDisposable {
             ? this._drawingAdapterService.getEditDrawingCommandInfo({ unitId, subUnitId, drawing })
             : null;
 
+        const isDefaultPopupSupported =
+            drawingType === DrawingTypeEnum.DRAWING_IMAGE ||
+            drawingType === DrawingTypeEnum.DRAWING_CHART ||
+            drawingType === DrawingTypeEnum.DRAWING_TABLE ||
+            drawingType === DrawingTypeEnum.DRAWING_GROUP;
+        if (!isDefaultPopupSupported) {
+            if (floatingToolbarMenuItems && floatingToolbarMenuItems.length > 0) {
+                return floatingToolbarMenuItems;
+            }
+            if (editCommandInfo) {
+                return [{
+                    label: editCommandInfo.label ?? 'docs-drawing-ui.image-popup.edit',
+                    index: 0,
+                    commandId: editCommandInfo.commandId,
+                    commandParams: editCommandInfo.commandParams,
+                    disable: editCommandInfo.disable ?? false,
+                    hideOnClick: true,
+                    icon: 'DrawingEditIcon',
+                }];
+            }
+            return null;
+        }
+
         const defaultItems = [
             {
                 label: editCommandInfo?.label ?? 'docs-drawing-ui.image-popup.edit',
                 index: 0,
                 commandId: editCommandInfo?.commandId ?? EditDocDrawingOperation.id,
                 commandParams: editCommandInfo?.commandParams ?? { unitId, subUnitId, drawingId },
-                disable: editCommandInfo?.disable ?? drawingType === DrawingTypeEnum.DRAWING_DOM,
+                disable: editCommandInfo?.disable ?? false,
                 hideOnClick: true,
                 icon: 'DrawingEditIcon',
             },
@@ -453,7 +481,7 @@ export class DocDrawingPopupMenuController extends RxDisposable {
                 index: 1,
                 commandId: OpenImageCropOperation.id,
                 commandParams: { unitId, subUnitId, drawingId },
-                disable: drawingType === DrawingTypeEnum.DRAWING_DOM,
+                disable: drawingType !== DrawingTypeEnum.DRAWING_IMAGE,
                 icon: 'DrawingCropIcon',
             },
             {

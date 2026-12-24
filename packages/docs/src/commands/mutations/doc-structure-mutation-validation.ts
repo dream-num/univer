@@ -217,38 +217,73 @@ function subtractBaselineIssues(issues: IDocStructureIssue[], baseline: IDocStru
     });
 }
 
-function assertValidDocBodyStructure(documentDataModel: DocumentDataModel, segmentId: string, undoActions: JSONXActions): void {
-    const segmentModel = documentDataModel.getSelfOrHeaderFooterModel(segmentId);
-    const body = segmentModel?.getBody();
-    if (!body) {
-        return;
+function collectTouchedSegmentIds(
+    snapshot: IDocumentData,
+    segmentId: string,
+    actions: JSONXActions,
+    additionalSnapshot?: IDocumentData
+): string[] {
+    const segments = new Set<string>();
+    const cursor = JSON1.type.readCursor(actions);
+    cursor.traverse(null, () => {
+        const path = cursor.getPath();
+        if (path[0] === 'body') {
+            segments.add('');
+            return;
+        }
+        if (path[0] === 'headers' || path[0] === 'footers' || path[0] === 'notes') {
+            if (typeof path[1] === 'string') {
+                segments.add(path[1]);
+                return;
+            }
+            const bucket = path[0];
+            Object.keys(snapshot[bucket] ?? {}).forEach((id) => segments.add(id));
+            Object.keys(additionalSnapshot?.[bucket] ?? {}).forEach((id) => segments.add(id));
+        }
+    });
+    if (segments.size === 0 || segmentId) {
+        segments.add(segmentId);
     }
+    return [...segments];
+}
 
-    const segmentType = getSegmentType(documentDataModel, segmentId);
-    const context = { segmentType, segmentId: segmentId || undefined };
-    const note = documentDataModel.getSnapshot().notes?.[segmentId];
-    const issues = note
-        ? validateDocumentStructure({ notes: { [segmentId]: note } })
-        : validateDocBodyStructure(body, { segmentType, segmentId: segmentId || undefined });
-    if (!issues.length) {
-        return;
+function assertValidDocBodyStructures(documentDataModel: DocumentDataModel, segmentIds: readonly string[], undoActions: JSONXActions): void {
+    let restoredSnapshot: IDocumentData | undefined;
+    for (const segmentId of segmentIds) {
+        const segmentModel = documentDataModel.getSelfOrHeaderFooterModel(segmentId);
+        const body = segmentModel?.getBody();
+        if (!body) {
+            continue;
+        }
+
+        const segmentType = getSegmentType(documentDataModel, segmentId);
+        const context = { segmentType, segmentId: segmentId || undefined };
+        const note = documentDataModel.getSnapshot().notes?.[segmentId];
+        const issues = note
+            ? validateDocumentStructure({ notes: { [segmentId]: note } })
+            : validateDocBodyStructure(body, context);
+        if (!issues.length) {
+            continue;
+        }
+
+        if (restoredSnapshot == null) {
+            const snapshot = Tools.deepClone(documentDataModel.getSnapshot());
+            restoredSnapshot = JSONX.apply(snapshot, undoActions) as unknown as IDocumentData;
+        }
+        const baselineBody = getSnapshotBody(restoredSnapshot, segmentId);
+        // ponytail: issue counts preserve editability for legacy imports; add offset-aware mapping if two
+        // defects of the same kind can be exchanged by one mutation in production.
+        const newIssues = baselineBody
+            ? subtractBaselineIssues(issues, validateDocBodyStructure(baselineBody, context))
+            : issues;
+        if (!newIssues.length) {
+            continue;
+        }
+
+        const detail = newIssues.map((issue) => `${issue.code}${issue.index == null ? '' : `@${issue.index}`}`).join(', ');
+        const segmentLabel = segmentId ? `${segmentType} ${segmentId}` : segmentType;
+        throw new Error(`[DocStructure] ${segmentLabel}: ${detail}`);
     }
-
-    const snapshot = Tools.deepClone(documentDataModel.getSnapshot());
-    const restoredSnapshot = JSONX.apply(snapshot, undoActions) as unknown as IDocumentData;
-    const baselineBody = getSnapshotBody(restoredSnapshot, segmentId);
-    // ponytail: issue counts preserve editability for legacy imports; add offset-aware mapping if two
-    // defects of the same kind can be exchanged by one mutation in production.
-    const newIssues = baselineBody
-        ? subtractBaselineIssues(issues, validateDocBodyStructure(baselineBody, context))
-        : issues;
-    if (!newIssues.length) {
-        return;
-    }
-
-    const detail = newIssues.map((issue) => `${issue.code}${issue.index == null ? '' : `@${issue.index}`}`).join(', ');
-    const segmentLabel = segmentId ? `${segmentType} ${segmentId}` : segmentType;
-    throw new Error(`[DocStructure] ${segmentLabel}: ${detail}`);
 }
 
 function getLockedSdtContent(body: IDocumentBody, range: ICustomRange): string {
@@ -301,45 +336,54 @@ export function isDocSdtMutationAllowed(documentDataModel: DocumentDataModel, se
         return true;
     }
     const snapshot = documentDataModel.getSnapshot();
-    const previousBody = getSnapshotBody(snapshot, segmentId);
-    const lockedRanges = previousBody?.customRanges?.filter((range) =>
-        range.rangeType === CustomRangeType.SDT && (
-            (range.properties?.lock && range.properties.lock !== 'unlocked') ||
-            (range.properties?.kind === 'repeatingSection' && range.properties.repeatingSection?.doNotAllowInsertDelete)
-        )
-    );
-    if (!previousBody || !lockedRanges?.length) {
+    const touchedSegments = collectTouchedSegmentIds(snapshot, segmentId, actions);
+    const lockedBySegment: Array<{ segmentId: string; previousBody: IDocumentBody; lockedRanges: ICustomRange[] }> = [];
+    for (const targetSegmentId of touchedSegments) {
+        const previousBody = getSnapshotBody(snapshot, targetSegmentId);
+        const lockedRanges = previousBody?.customRanges?.filter((range) =>
+            range.rangeType === CustomRangeType.SDT && (
+                (range.properties?.lock && range.properties.lock !== 'unlocked') ||
+                (range.properties?.kind === 'repeatingSection' && range.properties.repeatingSection?.doNotAllowInsertDelete)
+            )
+        );
+        if (previousBody && lockedRanges?.length) {
+            lockedBySegment.push({ segmentId: targetSegmentId, previousBody, lockedRanges });
+        }
+    }
+    if (lockedBySegment.length === 0) {
         return true;
     }
     // Preview before applying: an inverse TextX edit can merge imported runs,
     // so rolling back a rejected keystroke is not an exact no-op.
     const candidate = JSONX.apply(Tools.deepClone(snapshot), actions) as unknown as IDocumentData;
-    const currentBody = getSnapshotBody(candidate, segmentId);
 
-    for (const previous of lockedRanges) {
-        const lock = previous.properties?.lock;
-        const current = currentBody?.customRanges?.find((range) => range.rangeId === previous.rangeId && range.rangeType === CustomRangeType.SDT);
-        const wrapperLocked = lock === 'sdtLocked' || lock === 'sdtContentLocked';
-        const contentLocked = lock === 'contentLocked' || lock === 'sdtContentLocked';
-        if (wrapperLocked && !current) {
-            return false;
-        }
-        if (previous.properties?.kind === 'repeatingSection' && previous.properties.repeatingSection?.doNotAllowInsertDelete &&
-            current && currentBody) {
-            const before = getRepeatingItemIds(previousBody, previous);
-            const after = getRepeatingItemIds(currentBody, current);
-            if (before.length !== after.length || before.some((id, index) => id !== after[index])) {
+    for (const { segmentId: targetSegmentId, previousBody, lockedRanges } of lockedBySegment) {
+        const currentBody = getSnapshotBody(candidate, targetSegmentId);
+        for (const previous of lockedRanges) {
+            const lock = previous.properties?.lock;
+            const current = currentBody?.customRanges?.find((range) => range.rangeId === previous.rangeId && range.rangeType === CustomRangeType.SDT);
+            const wrapperLocked = lock === 'sdtLocked' || lock === 'sdtContentLocked';
+            const contentLocked = lock === 'contentLocked' || lock === 'sdtContentLocked';
+            if (wrapperLocked && !current) {
                 return false;
             }
-        }
-        // Word allows deleting a contentLocked control as a whole, but not changing its contents.
-        if (contentLocked && current && currentBody) {
-            const before = getLockedSdtContent(previousBody, previous);
-            const after = getLockedSdtContent(currentBody, current);
-            // Content locking protects the value, not the control's developer properties.
-            // Word still lets the author change or clear the lock from Content Control Properties.
-            if (before !== after && !isBoundSdtValueUpdate(snapshot, candidate, previous as ISdtCustomRange, current as ISdtCustomRange, currentBody)) {
-                return false;
+            if (previous.properties?.kind === 'repeatingSection' && previous.properties.repeatingSection?.doNotAllowInsertDelete &&
+                current && currentBody) {
+                const before = getRepeatingItemIds(previousBody, previous);
+                const after = getRepeatingItemIds(currentBody, current);
+                if (before.length !== after.length || before.some((id, index) => id !== after[index])) {
+                    return false;
+                }
+            }
+            // Word allows deleting a contentLocked control as a whole, but not changing its contents.
+            if (contentLocked && current && currentBody) {
+                const before = getLockedSdtContent(previousBody, previous);
+                const after = getLockedSdtContent(currentBody, current);
+                // Content locking protects the value, not the control's developer properties.
+                // Word still lets the author change or clear the lock from Content Control Properties.
+                if (before !== after && !isBoundSdtValueUpdate(snapshot, candidate, previous as ISdtCustomRange, current as ISdtCustomRange, currentBody)) {
+                    return false;
+                }
             }
         }
     }
@@ -419,7 +463,8 @@ export function validateDocStructureMutation(
             throw new Error(`[DocStructure] ${issues.map((issue) => `${issue.code}@${issue.index ?? issue.segmentId ?? ''}`).join(', ')}`);
         }
     } else if (!preservesStructure && !isHistoryReplay) {
-        assertValidDocBodyStructure(documentDataModel, segmentId, undoActions);
+        const touchedSegments = collectTouchedSegmentIds(documentDataModel.getSnapshot(), segmentId, actions);
+        assertValidDocBodyStructures(documentDataModel, touchedSegments, undoActions);
     }
     return preservesStructure && !changesFootnoteStructure;
 }

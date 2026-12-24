@@ -26,7 +26,10 @@ import { DrawingRenderService } from '@univerjs/drawing-ui';
 import { IRenderManagerService } from '@univerjs/engine-render';
 import { ComponentManager } from '@univerjs/ui';
 import { mountDocPrintingFloatDom } from '../views/DocPrintingFloatDom';
-import { DocDrawingTransformUpdateController } from './render-controllers/doc-drawing-transform-update.controller';
+import {
+    computePrintPageDrawingPositions,
+    DocDrawingTransformUpdateController,
+} from './render-controllers/doc-drawing-transform-update.controller';
 
 export class DocDrawingPrintingController extends Disposable {
     private readonly _projectedDrawings = new WeakMap<NonNullable<IDocPrintContext['pageOrigin']>, readonly IDrawingParam[]>();
@@ -46,7 +49,7 @@ export class DocDrawingPrintingController extends Disposable {
         this._initPrintingDom();
     }
 
-    private _projectDrawings({ unitId, skeleton, pageIndex, pageOrigin }: IDocPrintContext): readonly IDrawingParam[] | undefined {
+    private _projectDrawings({ unitId, skeleton, pageIndex, pageOrigin, session }: IDocPrintContext): readonly IDrawingParam[] | undefined {
         if (pageIndex == null || !pageOrigin) {
             return undefined;
         }
@@ -54,14 +57,32 @@ export class DocDrawingPrintingController extends Disposable {
         if (cached) {
             return cached;
         }
+        if (session) {
+            const snapshot = session.snapshot;
+            const positions = computePrintPageDrawingPositions({
+                unitId,
+                skeleton,
+                pageIndex,
+                origin: pageOrigin,
+                snapshot,
+            });
+            const { drawings, drawingsOrder } = collectDocDrawings(snapshot);
+            const result = drawingsOrder.filter((id) => positions[id] != null).map((id) => {
+                const drawing = { ...drawings[id], ...positions[id], unitId, subUnitId: unitId };
+                return this._docPrintInterceptorService.getDrawingForPrint(skeleton, drawing);
+            });
+            this._projectedDrawings.set(pageOrigin, result);
+            return result;
+        }
         const render = this._renderManagerService.getRenderUnitById(unitId);
         const controller = render?.with(DocDrawingTransformUpdateController);
         if (!controller) {
             return undefined;
         }
 
+        const snapshot = skeleton.getViewModel().getSnapshot();
         const positions = controller.getPrintPageDrawingPositions(unitId, skeleton, pageIndex, pageOrigin);
-        const { drawings, drawingsOrder } = collectDocDrawings(skeleton.getViewModel().getSnapshot());
+        const { drawings, drawingsOrder } = collectDocDrawings(snapshot);
         const runtime = this._drawingManagerService.getDrawingDataForUnit(unitId)?.[unitId]?.data;
         const result = drawingsOrder.filter((id) => positions[id] != null).map((id) => {
             const drawing = { ...drawings[id], ...runtime?.[id], ...positions[id] };
@@ -76,9 +97,29 @@ export class DocDrawingPrintingController extends Disposable {
         if (projected) {
             return projected;
         }
-        const { skeleton, unitId, pageIndex } = context;
-        const data = this._drawingManagerService.getDrawingDataForUnit(unitId)?.[unitId];
+        const { skeleton, unitId, pageIndex, session } = context;
         const visible = this._docPrintInterceptorService.getPageDrawingIds(skeleton, pageIndex);
+        if (session) {
+            const { drawings, drawingsOrder } = collectDocDrawings(session.snapshot);
+            const positions = pageIndex != null
+                ? computePrintPageDrawingPositions({
+                    unitId,
+                    skeleton,
+                    pageIndex,
+                    origin: { left: 0, top: 0 },
+                    snapshot: session.snapshot,
+                })
+                : {};
+            return drawingsOrder
+                .filter((id) => (!visible || visible.has(id)) && drawings[id] != null)
+                .map((id) => this._docPrintInterceptorService.getDrawingForPrint(skeleton, {
+                    ...drawings[id],
+                    ...positions[id],
+                    unitId,
+                    subUnitId: unitId,
+                }));
+        }
+        const data = this._drawingManagerService.getDrawingDataForUnit(unitId)?.[unitId];
         return data?.order.filter((id) => !visible || visible.has(id))
             .map((id) => this._docPrintInterceptorService.getDrawingForPrint(skeleton, data.data[id])) ?? [];
     }

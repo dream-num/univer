@@ -56,6 +56,7 @@ import {
     resolveDocumentParagraphBullet,
     resolveDocumentParagraphStyle,
     resolveDocumentTextStyle,
+    resolveSectionHeaderFooterFlags,
     resolveSectionHeaderFooterReferences,
     SectionType,
     SpacingRule,
@@ -2332,8 +2333,6 @@ export function prepareSectionBreakConfig(ctx: ILayoutContext, nodeIndex: number
         evenPageFooterId: global_evenPageFooterId,
         firstPageHeaderId: global_firstPageHeaderId,
         firstPageFooterId: global_firstPageFooterId,
-        useFirstPageHeaderFooter: global_useFirstPageHeaderFooter,
-        evenAndOddHeaders: global_evenAndOddHeaders,
 
         marginTop: global_marginTop = 0,
         marginBottom: global_marginBottom = 0,
@@ -2382,10 +2381,6 @@ export function prepareSectionBreakConfig(ctx: ILayoutContext, nodeIndex: number
         evenPageFooterId = global_evenPageFooterId,
         firstPageHeaderId = global_firstPageHeaderId,
         firstPageFooterId = global_firstPageFooterId,
-        useFirstPageHeaderFooter = documentFlavor === DocumentFlavor.TRADITIONAL && explicitSectionBreak
-            ? BooleanNumber.FALSE
-            : global_useFirstPageHeaderFooter,
-        evenAndOddHeaders = global_evenAndOddHeaders,
 
         columnProperties = [],
         columnSeparatorType = ColumnSeparatorType.NONE,
@@ -2395,6 +2390,11 @@ export function prepareSectionBreakConfig(ctx: ILayoutContext, nodeIndex: number
         renderConfig = global_renderConfig,
     } = sectionBreak;
 
+    const { useFirstPageHeaderFooter, evenAndOddHeaders } = resolveSectionHeaderFooterFlags(
+        documentStyle,
+        documentFlavor === DocumentFlavor.MODERN ? sectionBreak : explicitSectionBreak,
+        documentFlavor
+    );
     const sectionNodeNext = viewModel.getChildren()[nodeIndex + 1];
     const sectionTypeNext = viewModel.getSectionBreak(sectionNodeNext?.endIndex)?.sectionType;
 

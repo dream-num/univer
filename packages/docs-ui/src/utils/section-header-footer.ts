@@ -16,7 +16,11 @@
 
 import type { IDocumentData, IDocumentStyle, ISectionBreak, Nullable } from '@univerjs/core';
 import type { DocumentViewModel, IDocumentSkeletonPage } from '@univerjs/engine-render';
-import { BooleanNumber, resolveSectionHeaderFooterReferences } from '@univerjs/core';
+import {
+    resolvePageHeaderFooterVariant,
+    resolveSectionHeaderFooterFlags,
+    resolveSectionHeaderFooterReferences,
+} from '@univerjs/core';
 import { getTopLevelSectionBreaks, HeaderFooterType } from '@univerjs/docs';
 import { DocumentEditArea } from '@univerjs/engine-render';
 
@@ -45,17 +49,31 @@ export function getDocPageSectionContext(
     const references = section == null
         ? {}
         : resolveSectionHeaderFooterReferences(snapshot.documentStyle, sections, sectionIndex);
+    const config: IDocumentStyle & Partial<ISectionBreak> = {
+        ...snapshot.documentStyle,
+        ...section,
+        ...references,
+    };
+    if (section != null) {
+        const flags = resolveSectionHeaderFooterFlags(
+            snapshot.documentStyle,
+            section,
+            snapshot.documentStyle.documentFlavor
+        );
+        if (section.useFirstPageHeaderFooter !== undefined || snapshot.documentStyle.useFirstPageHeaderFooter !== undefined) {
+            config.useFirstPageHeaderFooter = flags.useFirstPageHeaderFooter;
+        }
+        if (section.evenAndOddHeaders !== undefined || snapshot.documentStyle.evenAndOddHeaders !== undefined) {
+            config.evenAndOddHeaders = flags.evenAndOddHeaders;
+        }
+    }
 
     return {
         sectionId: section?.sectionId,
         sectionIndex,
         sections,
         section,
-        config: {
-            ...snapshot.documentStyle,
-            ...section,
-            ...references,
-        },
+        config,
     };
 }
 
@@ -77,8 +95,8 @@ export function getHeaderFooterTarget(
         evenAndOddHeaders,
         useFirstPageHeaderFooter,
     } = config;
-    const isFirstPage = page ? page.pageNumber === page.pageNumberStart : segmentPage === 0;
-    const isEvenPage = page ? page.pageNumber % 2 === 0 : segmentPage % 2 === 1;
+    const pageNumberStart = page?.pageNumberStart ?? config.pageNumberStart ?? 1;
+    const pageNumber = page ? page.pageNumber : pageNumberStart + segmentPage;
 
     if (editArea === DocumentEditArea.BODY) {
         return { createType: null, headerFooterId: null, sectionId };
@@ -99,11 +117,12 @@ export function getHeaderFooterTarget(
             even: [evenPageFooterId, HeaderFooterType.EVEN_PAGE_FOOTER] as const,
             default: [defaultFooterId, HeaderFooterType.DEFAULT_FOOTER] as const,
         };
-    const [headerFooterId, createType] = useFirstPageHeaderFooter === BooleanNumber.TRUE && isFirstPage
-        ? variants.first
-        : evenAndOddHeaders === BooleanNumber.TRUE && isEvenPage
-            ? variants.even
-            : variants.default;
+    const variant = resolvePageHeaderFooterVariant(
+        { useFirstPageHeaderFooter, evenAndOddHeaders },
+        pageNumber,
+        pageNumberStart
+    );
+    const [headerFooterId, createType] = variants[variant];
 
     return {
         createType: headerFooterId ? null : createType,

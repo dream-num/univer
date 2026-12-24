@@ -14,7 +14,7 @@
  * limitations under the License.
  */
 
-import { BooleanNumber } from '@univerjs/core';
+import { BooleanNumber, DocumentFlavor } from '@univerjs/core';
 import { HeaderFooterType } from '@univerjs/docs';
 import { DocumentEditArea } from '@univerjs/engine-render';
 import { describe, expect, it } from 'vitest';
@@ -143,5 +143,38 @@ describe('section header/footer context', () => {
             sectionId: undefined,
         });
         expect(() => getHeaderFooterTarget(viewModel as never, 'invalid' as never, 0)).toThrow('Invalid editArea');
+    });
+
+    it('matches layout default by treating omitted traditional section useFirstPageHeaderFooter as false (U2)', () => {
+        const snapshot = {
+            id: 'u2-doc',
+            documentStyle: {
+                documentFlavor: DocumentFlavor.TRADITIONAL,
+                useFirstPageHeaderFooter: BooleanNumber.TRUE,
+                evenAndOddHeaders: BooleanNumber.TRUE,
+                defaultHeaderId: 'A',
+                firstPageHeaderId: 'F',
+                evenPageHeaderId: 'E',
+            },
+            body: {
+                dataStream: 'One\r\nTwo\r\n',
+                sectionBreaks: [
+                    { sectionId: 's1', startIndex: 4, useFirstPageHeaderFooter: BooleanNumber.TRUE },
+                    { sectionId: 's2', startIndex: 9 },
+                ],
+            },
+        };
+        const viewModel = {
+            getDataModel: () => ({ getSnapshot: () => snapshot }),
+        };
+        expect(getHeaderFooterTarget(viewModel as never, DocumentEditArea.HEADER, 3, {
+            sectionId: 's2',
+            pageNumber: 4,
+            pageNumberStart: 4,
+        } as never)).toEqual({
+            createType: null,
+            headerFooterId: 'E',
+            sectionId: 's2',
+        });
     });
 });

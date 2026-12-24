@@ -27,7 +27,6 @@ import type {
 } from '@univerjs/core';
 import type { IRichTextEditingMutationParams } from '@univerjs/docs';
 import type { IOleOnlineUnit } from '@univerjs/drawing';
-import type { IDocImage } from '../../services/doc-drawing.service';
 import {
     CommandType,
     DrawingTypeEnum,
@@ -38,6 +37,7 @@ import {
     UniverInstanceType,
 } from '@univerjs/core';
 import { DocHistoryAction, RichTextEditingMutation } from '@univerjs/docs';
+import type { IDocImage } from '../../services/doc-drawing.service';
 import { findDocDrawing } from '../../services/doc-drawing-source';
 
 export interface IDrawingDocTransform {
@@ -84,6 +84,9 @@ export const UpdateDrawingDocTransformCommand: ICommand = {
                 return false;
             }
             const oldDrawing = source.drawing;
+            if (oldDrawing.drawingType === DrawingTypeEnum.DRAWING_VECTOR_TEXT) {
+                return false;
+            }
             if ((key === 'oleOnlineUnit' || key === 'oleFileName') && oldDrawing.drawingType !== DrawingTypeEnum.DRAWING_OLE) {
                 return false;
             }

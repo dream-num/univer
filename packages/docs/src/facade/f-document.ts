@@ -16,9 +16,7 @@
 
 import type { DocumentDataModel, IDocumentBody, IDocumentData, IParagraphBorder, ISectionBreak, SectionHeaderFooterKind, SectionType } from '@univerjs/core';
 import type { IHeaderFooterProps } from '@univerjs/docs';
-import type { IFDocumentTextRange } from './utils';
 import {
-    BooleanNumber,
     createSectionId,
     DashStyleType,
     DataStreamTreeTokenType,
@@ -32,10 +30,14 @@ import {
     IResourceLoaderService,
     IUniverInstanceService,
     RedoCommand,
+    resolveEffectiveSectionHeaderFooter,
+    resolvePageHeaderFooterVariant,
     UndoCommand,
 } from '@univerjs/core';
 import { FBaseInitialable } from '@univerjs/core/facade';
-import { CreateHeaderFooterCommand, generateParagraphs, getDocumentEntityParentPermissionObjectIds, getDocumentEntityPermissionObjectId, getTopLevelSectionBreaks, HeaderFooterType, InsertDocumentColumnBreakCommand, InsertDocumentSectionBreakCommand, SetDocumentNameCommand } from '@univerjs/docs';
+import { CreateHeaderFooterCommand, DocSkeletonManagerService, generateParagraphs, getDocumentEntityParentPermissionObjectIds, getDocumentEntityPermissionObjectId, getTopLevelSectionBreaks, HeaderFooterType, InsertDocumentColumnBreakCommand, InsertDocumentSectionBreakCommand, SetDocumentNameCommand } from '@univerjs/docs';
+import { IRenderManagerService } from '@univerjs/engine-render';
+import type { IFDocumentTextRange } from './utils';
 import { FDocumentParagraph } from './f-document-paragraph';
 import { FDocumentObjectPermission, FDocumentPermission } from './f-document-permission';
 import { DocsSectionUnsupportedDocumentFlavorError, FDocumentSection } from './f-document-section';
@@ -941,7 +943,7 @@ export class FDocument extends FBaseInitialable {
             throw new Error('The document is a modern document, header/footer is not supported.');
         }
 
-        const { createType, segmentId: existingSegmentId } = this._getHeaderFooterCreateInfo(kind, pageIndex);
+        const { createType, segmentId: existingSegmentId, sectionId } = this._getHeaderFooterCreateInfo(kind, pageIndex);
         if (existingSegmentId) {
             return existingSegmentId;
         }
@@ -951,6 +953,7 @@ export class FDocument extends FBaseInitialable {
             unitId: this.getId(),
             segmentId,
             createType,
+            ...(sectionId ? { sectionId } : {}),
         });
 
         if (!result) {
@@ -963,43 +966,84 @@ export class FDocument extends FBaseInitialable {
     private _getHeaderFooterCreateInfo(kind: SectionHeaderFooterKind, pageIndex: number): {
         createType: HeaderFooterType;
         segmentId: string;
+        sectionId?: string;
     } {
-        const { documentStyle } = this._documentDataModel.getSnapshot();
-        const isFirstPage = pageIndex === 0;
-        const isEvenPage = (pageIndex + 1) % 2 === 0;
+        const snapshot = this._documentDataModel.getSnapshot();
+        const { documentStyle } = snapshot;
+        const sections = snapshot.body ? getTopLevelSectionBreaks(snapshot.body) : [];
+        const renderManagerService = this._injector.has(IRenderManagerService)
+            ? this._injector.get(IRenderManagerService)
+            : undefined;
+        const renderUnit = renderManagerService?.getRenderUnitById(this.getId());
+        const skeletonManager = renderUnit?.with?.(DocSkeletonManagerService) as Partial<DocSkeletonManagerService> | undefined;
+        const renderedPage = typeof skeletonManager?.getSkeleton === 'function'
+            ? skeletonManager.getSkeleton()?.getSkeletonData?.()?.pages?.[pageIndex]
+            : undefined;
 
-        if (isFirstPage && documentStyle.useFirstPageHeaderFooter === BooleanNumber.TRUE) {
-            return kind === 'header'
-                ? {
-                    createType: HeaderFooterType.FIRST_PAGE_HEADER,
-                    segmentId: documentStyle.firstPageHeaderId ?? '',
-                }
-                : {
-                    createType: HeaderFooterType.FIRST_PAGE_FOOTER,
-                    segmentId: documentStyle.firstPageFooterId ?? '',
-                };
-        }
-
-        if (isEvenPage && documentStyle.evenAndOddHeaders === BooleanNumber.TRUE) {
-            return kind === 'header'
-                ? {
-                    createType: HeaderFooterType.EVEN_PAGE_HEADER,
-                    segmentId: documentStyle.evenPageHeaderId ?? '',
-                }
-                : {
-                    createType: HeaderFooterType.EVEN_PAGE_FOOTER,
-                    segmentId: documentStyle.evenPageFooterId ?? '',
-                };
-        }
-
-        return kind === 'header'
-            ? {
-                createType: HeaderFooterType.DEFAULT_HEADER,
-                segmentId: documentStyle.defaultHeaderId ?? '',
+        const toCreateType = (variant: 'first' | 'even' | 'default'): HeaderFooterType => {
+            if (variant === 'first') {
+                return kind === 'header' ? HeaderFooterType.FIRST_PAGE_HEADER : HeaderFooterType.FIRST_PAGE_FOOTER;
             }
-            : {
-                createType: HeaderFooterType.DEFAULT_FOOTER,
-                segmentId: documentStyle.defaultFooterId ?? '',
+            if (variant === 'even') {
+                return kind === 'header' ? HeaderFooterType.EVEN_PAGE_HEADER : HeaderFooterType.EVEN_PAGE_FOOTER;
+            }
+            return kind === 'header' ? HeaderFooterType.DEFAULT_HEADER : HeaderFooterType.DEFAULT_FOOTER;
+        };
+
+        if (renderedPage && sections.length > 0) {
+            const sectionIndex = renderedPage.sectionId != null
+                ? sections.findIndex((section) => section.sectionId === renderedPage.sectionId)
+                : 0;
+            if (sectionIndex >= 0) {
+                const resolved = resolveEffectiveSectionHeaderFooter(
+                    documentStyle,
+                    sections,
+                    sectionIndex,
+                    kind,
+                    {
+                        pageNumber: renderedPage.pageNumber,
+                        pageNumberStart: renderedPage.pageNumberStart,
+                        documentFlavor: documentStyle.documentFlavor,
+                    }
+                );
+                const pageSegmentId = kind === 'header' ? renderedPage.headerId : renderedPage.footerId;
+                return {
+                    createType: toCreateType(resolved.variant),
+                    segmentId: pageSegmentId || resolved.segmentId || '',
+                    ...(sectionIndex > 0 ? { sectionId: sections[sectionIndex].sectionId } : {}),
+                };
+            }
+        }
+
+        if (sections.length > 0) {
+            const pageNumberStart = sections[0].pageNumberStart ?? documentStyle.pageNumberStart ?? 1;
+            const resolved = resolveEffectiveSectionHeaderFooter(
+                documentStyle,
+                sections,
+                0,
+                kind,
+                {
+                    pageNumber: pageNumberStart + pageIndex,
+                    pageNumberStart,
+                    documentFlavor: documentStyle.documentFlavor,
+                }
+            );
+            return {
+                createType: toCreateType(resolved.variant),
+                segmentId: resolved.segmentId ?? '',
             };
+        }
+
+        const pageNumberStart = documentStyle.pageNumberStart ?? 1;
+        const variant = resolvePageHeaderFooterVariant(documentStyle, pageNumberStart + pageIndex, pageNumberStart);
+        const segmentId = variant === 'first'
+            ? (kind === 'header' ? documentStyle.firstPageHeaderId : documentStyle.firstPageFooterId)
+            : variant === 'even'
+                ? (kind === 'header' ? documentStyle.evenPageHeaderId : documentStyle.evenPageFooterId)
+                : (kind === 'header' ? documentStyle.defaultHeaderId : documentStyle.defaultFooterId);
+        return {
+            createType: toCreateType(variant),
+            segmentId: segmentId ?? '',
+        };
     }
 }

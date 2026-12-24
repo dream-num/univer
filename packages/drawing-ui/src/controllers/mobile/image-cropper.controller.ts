@@ -17,12 +17,11 @@
 import type { ICommandInfo, IDrawingSearch, ISrcRect, ITransformState, Nullable, Workbook } from '@univerjs/core';
 import type { IImageData } from '@univerjs/drawing';
 import type { Scene } from '@univerjs/engine-render';
-import type { ICloseImageCropOperationParams, IOpenImageCropOperationBySrcRectParams } from '../../commands/operations/image-crop.operation';
-import type { LocaleKey } from '../../locale/types';
 import {
     checkIfMove,
     Disposable,
     DisposableCollection,
+    DrawingTypeEnum,
     ICommandService,
     Inject,
     IUniverInstanceService,
@@ -38,6 +37,8 @@ import {
 import { CURSOR_TYPE, Image, IRenderManagerService, precisionTo } from '@univerjs/engine-render';
 import { ILayoutService, IMessageService, IShortcutService, KeyCode } from '@univerjs/ui';
 import { BehaviorSubject, of, switchMap } from 'rxjs';
+import type { ICloseImageCropOperationParams, IOpenImageCropOperationBySrcRectParams } from '../../commands/operations/image-crop.operation';
+import type { LocaleKey } from '../../locale/types';
 import {
     AutoImageCropOperation,
     CloseImageCropOperation,
@@ -109,16 +110,17 @@ export class MobileImageCropperController extends Disposable {
                     return;
                 }
 
+                const drawingParam = drawingParams[0];
+                if (drawingParam.drawingType != null && drawingParam.drawingType !== DrawingTypeEnum.DRAWING_IMAGE) {
+                    return;
+                }
+
                 const { cropType } = params;
-                const { unitId, subUnitId, drawingId } = drawingParams[0];
+                const { unitId, subUnitId, drawingId } = drawingParam;
                 const scene = this._renderManagerService.getRenderUnitById(unitId)?.scene;
 
                 if (scene == null) {
                     return true;
-                }
-
-                if (this._searchCropObject(scene) != null) {
-                    this._commandService.syncExecuteCommand(CloseImageCropOperation.id, { isAuto: true });
                 }
 
                 const imageShapeKey = getDrawingShapeKeyByDrawingSearch({ unitId, subUnitId, drawingId });
@@ -130,6 +132,10 @@ export class MobileImageCropperController extends Disposable {
                         content: this._localeService.t<LocaleKey>('drawing-ui.image-cropper.error'),
                     });
                     return;
+                }
+
+                if (this._searchCropObject(scene) != null) {
+                    this._commandService.syncExecuteCommand(CloseImageCropOperation.id, { isAuto: true });
                 }
 
                 this._pendingCropSnapshot = this._captureCropSnapshot(imageShape);
@@ -230,10 +236,6 @@ export class MobileImageCropperController extends Disposable {
                     return;
                 }
 
-                if (this._activeCropSession != null) {
-                    this._commandService.syncExecuteCommand(CloseImageCropOperation.id, { isAuto: true });
-                }
-
                 const { unitId, subUnitId, drawingId } = params;
                 const scene = this._renderManagerService.getRenderUnitById(unitId)?.scene;
 
@@ -241,13 +243,8 @@ export class MobileImageCropperController extends Disposable {
                     return true;
                 }
 
-                if (!this._sceneListenerOnImageMap.has(scene)) {
-                    this._addListenerOnImage(scene);
-                    this._sceneListenerOnImageMap.add(scene);
-                }
-
                 const imageData = this._drawingManagerService.getDrawingByParam({ unitId, subUnitId, drawingId });
-                if (imageData == null) {
+                if (imageData == null || (imageData.drawingType != null && imageData.drawingType !== DrawingTypeEnum.DRAWING_IMAGE)) {
                     return;
                 }
 
@@ -259,6 +256,15 @@ export class MobileImageCropperController extends Disposable {
                         content: this._localeService.t<LocaleKey>('drawing-ui.image-cropper.error'),
                     });
                     return;
+                }
+
+                if (this._activeCropSession != null) {
+                    this._commandService.syncExecuteCommand(CloseImageCropOperation.id, { isAuto: true });
+                }
+
+                if (!this._sceneListenerOnImageMap.has(scene)) {
+                    this._addListenerOnImage(scene);
+                    this._sceneListenerOnImageMap.add(scene);
                 }
 
                 const transformer = scene.getTransformer();

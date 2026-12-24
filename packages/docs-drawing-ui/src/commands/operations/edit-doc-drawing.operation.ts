@@ -14,14 +14,31 @@
  * limitations under the License.
  */
 
-import type { IAccessor, IDrawingSearch, IOperation } from '@univerjs/core';
+import type { DocumentDataModel, IAccessor, IDrawingSearch, IOperation } from '@univerjs/core';
 import {
     CommandType,
+    DrawingTypeEnum,
     ICommandService,
-
+    IPermissionService,
+    IUniverInstanceService,
+    UniverInstanceType,
 } from '@univerjs/core';
+import {
+    canEditDocumentTargets,
+    getDocumentDrawingSegmentId,
+    getDocumentEntityParentPermissionObjectIds,
+    getDocumentEntityPermissionObjectId,
+} from '@univerjs/docs';
+import { IDocDrawingService } from '@univerjs/docs-drawing';
 import { IDrawingManagerService } from '@univerjs/drawing';
 import { SidebarDocDrawingOperation } from './open-drawing-panel.operation';
+
+const EDIT_DOC_DRAWING_PANEL_TYPES = new Set<number>([
+    DrawingTypeEnum.DRAWING_IMAGE,
+    DrawingTypeEnum.DRAWING_CHART,
+    DrawingTypeEnum.DRAWING_TABLE,
+    DrawingTypeEnum.DRAWING_GROUP,
+]);
 
 // Use to open drawing edit panel.
 export const EditDocDrawingOperation: IOperation<IDrawingSearch> = {
@@ -33,6 +50,26 @@ export const EditDocDrawingOperation: IOperation<IDrawingSearch> = {
 
         if (params == null) {
             return false;
+        }
+        const docDrawingService = accessor.has?.(IDocDrawingService) ? accessor.get(IDocDrawingService) : undefined;
+        const drawing = docDrawingService?.getDrawingByParam(params) ?? drawingManagerService.getDrawingByParam?.(params);
+        if (drawing != null && !EDIT_DOC_DRAWING_PANEL_TYPES.has(drawing.drawingType)) {
+            return false;
+        }
+        if (accessor.has?.(IUniverInstanceService) && accessor.has?.(IPermissionService)) {
+            const documentDataModel = accessor
+                .get(IUniverInstanceService)
+                .getUnit<DocumentDataModel>(params.unitId, UniverInstanceType.UNIVER_DOC);
+            if (documentDataModel) {
+                const segmentId = getDocumentDrawingSegmentId(documentDataModel, params.drawingId);
+                const allowed = canEditDocumentTargets(accessor.get(IPermissionService), params.unitId, [
+                    ...getDocumentEntityParentPermissionObjectIds(documentDataModel, segmentId, 'drawing', params.drawingId),
+                    getDocumentEntityPermissionObjectId(segmentId, 'drawing', params.drawingId),
+                ]);
+                if (!allowed) {
+                    return false;
+                }
+            }
         }
         drawingManagerService.focusDrawing([params]);
         commandService.executeCommand(SidebarDocDrawingOperation.id, { value: 'open' });

@@ -275,6 +275,17 @@ describe('DocDrawingPopupMenuController', () => {
             injector.dispose();
         }
     });
+
+    it.each([false, true])('does not show the default image popup menu for vector text drawings without an adapter (mobile: %s)', (mobile) => {
+        const { attachPopupToObject, controller, createControl$, injector } = createControllerHarness(DrawingTypeEnum.DRAWING_VECTOR_TEXT, mobile);
+        try {
+            createControl$.next();
+            expect(attachPopupToObject).not.toHaveBeenCalled();
+        } finally {
+            controller.dispose();
+            injector.dispose();
+        }
+    });
     it.each([false, true])('keeps an active popup during refresh and removes it after the selected drawing is deleted (mobile: %s)', (mobile) => {
         const { controller, clearControl$, createControl$, injector, popupDisposable, selectedObjects } = createControllerHarness(DrawingTypeEnum.DRAWING_IMAGE, mobile);
 

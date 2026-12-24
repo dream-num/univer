@@ -14,7 +14,16 @@
  * limitations under the License.
  */
 
-import { DocumentFlavor, ICommandService } from '@univerjs/core';
+import {
+    BooleanNumber,
+    DataStreamTreeTokenType,
+    DocumentFlavor,
+    DrawingTypeEnum,
+    ICommandService,
+    ObjectRelativeFromH,
+    ObjectRelativeFromV,
+    PositionedObjectLayoutType,
+} from '@univerjs/core';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { createDocumentData, createTestBed } from '../../../facade/__tests__/create-test-bed';
 import { SetSectionHeaderFooterLinkCommand } from '../set-section-header-footer-link.command';
@@ -141,5 +150,83 @@ describe('SetSectionHeaderFooterLinkCommand', () => {
             segmentId: 'header-modern',
         })).toBe(false);
         expect(testBed.doc.getSnapshot().headers?.['header-modern']).toBeUndefined();
+    });
+
+    it('clones header drawings and group children with fresh ids on unlink and cleans unreferenced drawings on relink (U3)', () => {
+        const snapshot = testBed.doc.getSnapshot();
+        snapshot.headers!['header-a'].body = {
+            dataStream: `${DataStreamTreeTokenType.CUSTOM_BLOCK}Shared\r\n`,
+            customBlocks: [{ startIndex: 0, blockId: 'grp-1' }],
+            paragraphs: [{ startIndex: 7, paragraphId: 'header_para' }],
+            sectionBreaks: [{ startIndex: 8, sectionId: 'header_section' }],
+        };
+        snapshot.drawings = {
+            'grp-1': {
+                unitId: 'section-header-link-doc',
+                subUnitId: 'section-header-link-doc',
+                drawingId: 'grp-1',
+                drawingType: DrawingTypeEnum.DRAWING_GROUP,
+                layoutType: PositionedObjectLayoutType.WRAP_NONE,
+                behindDoc: BooleanNumber.TRUE,
+                docTransform: {
+                    size: { width: 160, height: 90 },
+                    positionH: { relativeFrom: ObjectRelativeFromH.MARGIN, posOffset: 0 },
+                    positionV: { relativeFrom: ObjectRelativeFromV.MARGIN, posOffset: 0 },
+                    angle: 0,
+                },
+            },
+            'img-child': {
+                unitId: 'section-header-link-doc',
+                subUnitId: 'section-header-link-doc',
+                drawingId: 'img-child',
+                groupId: 'grp-1',
+                drawingType: DrawingTypeEnum.DRAWING_IMAGE,
+                layoutType: PositionedObjectLayoutType.WRAP_NONE,
+                behindDoc: BooleanNumber.TRUE,
+                docTransform: {
+                    size: { width: 160, height: 90 },
+                    positionH: { relativeFrom: ObjectRelativeFromH.MARGIN, posOffset: 0 },
+                    positionV: { relativeFrom: ObjectRelativeFromV.MARGIN, posOffset: 0 },
+                    angle: 0,
+                },
+            },
+        };
+        snapshot.drawingsOrder = ['grp-1', 'img-child'];
+
+        expect(commandService.syncExecuteCommand(SetSectionHeaderFooterLinkCommand.id, {
+            unitId: 'section-header-link-doc',
+            sectionId: 'section_two',
+            kind: 'header',
+            variant: 'default',
+            linkedToPrevious: false,
+            segmentId: 'header-b',
+        })).toBe(true);
+
+        const afterUnlink = testBed.doc.getSnapshot();
+        const blockA = afterUnlink.headers?.['header-a'].body.customBlocks?.[0].blockId;
+        const blockB = afterUnlink.headers?.['header-b'].body.customBlocks?.[0].blockId;
+        expect(blockA).toBe('grp-1');
+        expect(blockB).toBeTruthy();
+        expect(blockB).not.toBe('grp-1');
+        const clonedChild = Object.values(afterUnlink.drawings ?? {}).find((drawing) => drawing.groupId === blockB);
+        expect(clonedChild).toBeDefined();
+        expect(clonedChild?.drawingId).not.toBe('img-child');
+        expect(afterUnlink.drawingsOrder).toEqual(['grp-1', 'img-child', blockB, clonedChild!.drawingId]);
+
+        expect(commandService.syncExecuteCommand(SetSectionHeaderFooterLinkCommand.id, {
+            unitId: 'section-header-link-doc',
+            sectionId: 'section_two',
+            kind: 'header',
+            variant: 'default',
+            linkedToPrevious: true,
+        })).toBe(true);
+
+        const afterRelink = testBed.doc.getSnapshot();
+        expect(afterRelink.headers?.['header-b']).toBeUndefined();
+        expect(afterRelink.drawings?.[blockB!]).toBeUndefined();
+        expect(afterRelink.drawings?.[clonedChild!.drawingId]).toBeUndefined();
+        expect(afterRelink.drawings?.['grp-1']).toBeDefined();
+        expect(afterRelink.drawings?.['img-child']).toBeDefined();
+        expect(afterRelink.drawingsOrder).toEqual(['grp-1', 'img-child']);
     });
 });

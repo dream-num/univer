@@ -313,4 +313,38 @@ describe('validateDocStructureMutation', () => {
         const removeChild = JSONX.getInstance().removeOp(['body', 'customRanges', 1], before.body!.customRanges![1]);
         expect(isDocSdtMutationAllowed(model, '', removeChild)).toBe(false);
     });
+
+    it('checks locked SDT ranges and body structure across header segments even when segmentId is empty (U10)', () => {
+        const model = new DocumentDataModel({
+            id: 'header-sdt-lock',
+            body: { dataStream: 'Body\r\n', paragraphs: [{ startIndex: 4, paragraphId: 'p_body' }], sectionBreaks: [{ startIndex: 5, sectionId: 's_body' }] },
+            headers: {
+                h1: {
+                    headerId: 'h1',
+                    body: {
+                        dataStream: 'Locked\r\n',
+                        paragraphs: [{ startIndex: 6, paragraphId: 'p_h1' }],
+                        sectionBreaks: [{ startIndex: 7, sectionId: 's_h1' }],
+                        customRanges: [{
+                            startIndex: 0,
+                            endIndex: 5,
+                            rangeId: 'hdr-sdt',
+                            rangeType: CustomRangeType.SDT,
+                            properties: { kind: 'richText', placement: 'inline', lock: 'contentLocked' },
+                        }],
+                    },
+                },
+            },
+        });
+        const editHeaderInsideLock = JSONX.getInstance().editOp(
+            new TextX().retain(2).insert(1, { dataStream: 'X' }).serialize(),
+            ['headers', 'h1', 'body']
+        );
+        expect(isDocSdtMutationAllowed(model, '', editHeaderInsideLock)).toBe(false);
+
+        const removeHeaderWithSdtLock = JSONX.getInstance().removeOp(['headers', 'h1'], model.getSnapshot().headers!.h1);
+        expect(isDocSdtMutationAllowed(model, '', removeHeaderWithSdtLock)).toBe(true);
+        model.getSnapshot().headers!.h1.body.customRanges![0].properties!.lock = 'sdtLocked';
+        expect(isDocSdtMutationAllowed(model, '', removeHeaderWithSdtLock)).toBe(false);
+    });
 });

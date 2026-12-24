@@ -77,7 +77,39 @@ function isRenderableImageCache(image: HTMLImageElement | null | undefined | voi
     return image?.complete === true && image.naturalWidth > 0 && image.naturalHeight > 0;
 }
 
+export type DrawingImageEffectProcessor = (
+    imageParam: IImageData,
+    source: HTMLImageElement
+) => Promise<HTMLImageElement | null | undefined> | HTMLImageElement | null | undefined;
+
+interface IRenderingImageIdentity {
+    identity: string;
+    generation: number;
+}
+
+function getImageRenderIdentity(imageParam: IImageData): string {
+    const lum = imageParam.luminance;
+    return `${imageParam.imageSourceType}\u001F${imageParam.source}\u001F${lum?.bright ?? ''}\u001F${lum?.contrast ?? ''}`;
+}
+
+function loadHtmlImage(url: string): Promise<HTMLImageElement | null> {
+    return new Promise((resolve) => {
+        if (typeof document === 'undefined') {
+            resolve(null);
+            return;
+        }
+        const img = document.createElement('img');
+        img.crossOrigin = 'anonymous';
+        img.onload = () => resolve(img);
+        img.onerror = () => resolve(null);
+        img.src = url;
+    });
+}
+
 export class DrawingRenderService {
+    private readonly _imageEffectProcessors = new Set<DrawingImageEffectProcessor>();
+    private readonly _renderedImageIdentities = new WeakMap<Image, IRenderingImageIdentity>();
+
     constructor(
         @IDrawingManagerService private readonly _drawingManagerService: IDrawingManagerService,
         @IImageIoService private readonly _imageIoService: IImageIoService,
@@ -87,6 +119,66 @@ export class DrawingRenderService {
         @Inject(DrawingImageClipService) private readonly _drawingImageClipService: DrawingImageClipService,
         @Inject(OleUIService) private readonly _oleUI: OleUIService
     ) { }
+
+    registerImageEffectProcessor(processor: DrawingImageEffectProcessor): () => void {
+        this._imageEffectProcessors.add(processor);
+        return () => {
+            this._imageEffectProcessors.delete(processor);
+        };
+    }
+
+    private async _resolveImageUrl(source: string, imageSourceType: ImageSourceType): Promise<{ url?: string; shouldCache: boolean }> {
+        if (imageSourceType === ImageSourceType.UUID) {
+            try {
+                return { url: await this._imageIoService.getImage(source), shouldCache: false };
+            } catch (error) {
+                console.error(error);
+                return { shouldCache: false };
+            }
+        }
+        if (imageSourceType === ImageSourceType.URL) {
+            try {
+                return { url: await this._urlImageService.getImage(source), shouldCache: true };
+            } catch (error) {
+                console.error(error);
+                return { url: source, shouldCache: true };
+            }
+        }
+        return { url: source, shouldCache: true };
+    }
+
+    private async _applyImageEffects(imageParam: IImageData, original: HTMLImageElement): Promise<HTMLImageElement> {
+        let current = original;
+        for (const processor of this._imageEffectProcessors) {
+            const processed = await processor(imageParam, current);
+            if (processed) {
+                current = processed;
+            }
+        }
+        return current;
+    }
+
+    private async _loadImageForEffect(imageParam: IImageData): Promise<HTMLImageElement | null> {
+        const { source, imageSourceType } = imageParam;
+        let original: HTMLImageElement | null = null;
+        const cached = this._imageIoService.getImageSourceCache(source, imageSourceType);
+        if (isRenderableImageCache(cached)) {
+            original = cached;
+        } else {
+            const { url, shouldCache } = await this._resolveImageUrl(source, imageSourceType);
+            if (!url) {
+                return null;
+            }
+            original = await loadHtmlImage(url);
+            if (original && shouldCache) {
+                this._imageIoService.addImageSourceCache(source, imageSourceType, original);
+            }
+        }
+        if (!original) {
+            return null;
+        }
+        return this._applyImageEffects(imageParam, original);
+    }
 
     // eslint-disable-next-line max-lines-per-function, complexity
     async renderImages(imageParam: IImageData, scene: Scene, options?: { allowInactiveSheet?: boolean; interactive?: boolean }) {
@@ -138,6 +230,7 @@ export class DrawingRenderService {
             const imageShapeKey = getDrawingShapeKeyByDrawingSearch({ unitId, subUnitId, drawingId }, isMultiTransform ? index : undefined);
 
             const imageShape = scene.getObject(imageShapeKey);
+            const renderIdentity = getImageRenderIdentity(imageParam);
             if (imageShape != null) {
                 imageShape.transformByState({ left, top, width, height, angle, flipX, flipY, skewX, skewY });
                 syncDrawingKeepRatio(imageShape, imageParam);
@@ -152,6 +245,18 @@ export class DrawingRenderService {
                     hidden ? imageShape.hide() : imageShape.show();
                 }
                 ensureDrawingRenderLayer(scene, imageShape, imageParam as IDrawingParamWithBehindText);
+                if (drawingType === DrawingTypeEnum.DRAWING_IMAGE && imageShape instanceof Image) {
+                    const tracked = this._renderedImageIdentities.get(imageShape);
+                    if (tracked && tracked.identity !== renderIdentity) {
+                        const generation = tracked.generation + 1;
+                        this._renderedImageIdentities.set(imageShape, { identity: renderIdentity, generation });
+                        const nextNative = await this._loadImageForEffect(imageParam);
+                        const latest = this._renderedImageIdentities.get(imageShape);
+                        if (nextNative && latest?.generation === generation && scene.getObject(imageShapeKey) === imageShape) {
+                            imageShape.setNative(nextNative);
+                        }
+                    }
+                }
                 continue;
             }
 
@@ -164,29 +269,30 @@ export class DrawingRenderService {
             };
             let shouldBeCache = false;
             if (drawingType !== DrawingTypeEnum.DRAWING_OLE) {
-                const imageNativeCache = this._imageIoService.getImageSourceCache(source, imageSourceType);
-
-                if (isRenderableImageCache(imageNativeCache)) {
-                    imageConfig.image = imageNativeCache;
-                } else {
-                    if (imageSourceType === ImageSourceType.UUID) {
-                        try {
-                            imageConfig.url = await this._imageIoService.getImage(source);
-                        } catch (error) {
-                            console.error(error);
+                if (this._imageEffectProcessors.size > 0 && imageParam.luminance != null) {
+                    const processed = await this._loadImageForEffect(imageParam);
+                    if (processed) {
+                        imageConfig.image = processed;
+                    } else {
+                        const resolved = await this._resolveImageUrl(source, imageSourceType);
+                        if (!resolved.url) {
                             continue;
                         }
-                    } else if (imageSourceType === ImageSourceType.URL) {
-                        try {
-                            imageConfig.url = await this._urlImageService.getImage(source);
-                        } catch (error) {
-                            console.error(error);
-                            imageConfig.url = source;
-                        }
-                        shouldBeCache = true;
+                        imageConfig.url = resolved.url;
+                        shouldBeCache = resolved.shouldCache;
+                    }
+                } else {
+                    const imageNativeCache = this._imageIoService.getImageSourceCache(source, imageSourceType);
+
+                    if (isRenderableImageCache(imageNativeCache)) {
+                        imageConfig.image = imageNativeCache;
                     } else {
-                        imageConfig.url = source;
-                        shouldBeCache = true;
+                        const resolved = await this._resolveImageUrl(source, imageSourceType);
+                        if (!resolved.url) {
+                            continue;
+                        }
+                        imageConfig.url = resolved.url;
+                        shouldBeCache = resolved.shouldCache;
                     }
                 }
             }
@@ -206,6 +312,9 @@ export class DrawingRenderService {
             const image = drawingType === DrawingTypeEnum.DRAWING_OLE
                 ? new OleObject(imageShapeKey, imageConfig)
                 : new Image(imageShapeKey, imageConfig);
+            if (drawingType === DrawingTypeEnum.DRAWING_IMAGE) {
+                this._renderedImageIdentities.set(image, { identity: renderIdentity, generation: 1 });
+            }
             syncDrawingKeepRatio(image, imageParam);
             image.setClipService(this._drawingImageClipService);
             if (shouldBeCache) {

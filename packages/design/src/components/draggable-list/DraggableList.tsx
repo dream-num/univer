@@ -257,8 +257,8 @@ export function DraggableList<T = any>(props: IDraggableListProps<T>) {
                                 'univer-relative univer-transition-all univer-duration-150',
                                 isDraggingItem && 'univer-opacity-0',
                                 isDragOverItem && `
-                                  univer-rounded univer-border univer-border-primary-200 univer-bg-primary-50
-                                  dark:!univer-border-primary-700 dark:!univer-bg-primary-900
+                                  univer-rounded univer-bg-primary-50 univer-ring-1 univer-ring-primary-200
+                                  dark:!univer-bg-primary-900 dark:!univer-ring-primary-700
                                 `
                             )}
                             onPointerDownCapture={(e: PointerEvent<HTMLDivElement>) => {
@@ -320,9 +320,9 @@ export function DraggableList<T = any>(props: IDraggableListProps<T>) {
                 <div
                     dir={direction}
                     className={clsx(`
-                      univer-pointer-events-none univer-fixed univer-rounded-md univer-border univer-border-gray-200
-                      univer-bg-gray-0 univer-shadow-lg
-                      dark:!univer-border-gray-700 dark:!univer-bg-gray-800
+                      univer-pointer-events-none univer-fixed univer-rounded-md univer-bg-gray-0 univer-shadow-lg
+                      univer-ring-1 univer-ring-gray-200
+                      dark:!univer-bg-gray-800 dark:!univer-ring-gray-700
                     `)}
                     style={{
                         zIndex: 2147483647,

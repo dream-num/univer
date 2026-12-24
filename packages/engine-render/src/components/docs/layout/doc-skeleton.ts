@@ -1334,6 +1334,7 @@ interface IDocumentSkeletonOptions {
     isolateIncrementalPublications?: boolean;
     batchContinuousPublications?: boolean;
     onContinuousLayoutInvalidated?: (offset: number) => void;
+    onPaginatedLayoutInvalidated?: (fromPageIndex: number, didResetAnchor: boolean) => void;
     lineGap?: number;
 }
 
@@ -2311,6 +2312,7 @@ export class DocumentSkeleton extends Skeleton {
             checkpoint: string;
         }>;
         divergenceStartPageIndex: number | null;
+        didReplacePage: boolean;
         pendingPages: Map<number, IDocumentSkeletonPage>;
         publishedPageIndexes: Set<number>;
     }> = null;
@@ -2354,6 +2356,8 @@ export class DocumentSkeleton extends Skeleton {
 
     private readonly _onContinuousLayoutInvalidated?: (offset: number) => void;
 
+    private readonly _onPaginatedLayoutInvalidated?: (fromPageIndex: number, didResetAnchor: boolean) => void;
+
     private _modernPageWidth: number | undefined;
 
     private _modernHorizontalMargin: number | undefined;
@@ -2369,6 +2373,7 @@ export class DocumentSkeleton extends Skeleton {
         this._isolateIncrementalPublications = options.isolateIncrementalPublications !== false;
         this._batchContinuousPublications = options.batchContinuousPublications === true;
         this._onContinuousLayoutInvalidated = options.onContinuousLayoutInvalidated;
+        this._onPaginatedLayoutInvalidated = options.onPaginatedLayoutInvalidated;
         this._lineGap = options.lineGap ?? 0;
     }
 
@@ -4768,6 +4773,7 @@ export class DocumentSkeleton extends Skeleton {
                 range: protectedPageRange,
                 pages: protectedPages,
                 divergenceStartPageIndex: null,
+                didReplacePage: false,
                 pendingPages: new Map(),
                 publishedPageIndexes: new Set(),
             };
@@ -5140,6 +5146,7 @@ export class DocumentSkeleton extends Skeleton {
         }
         const protectedPages = this._externalProtectedPages;
         const didReplaceProtectedPages = progress.complete && (
+            protectedPages?.didReplacePage === true ||
             protectedPages?.divergenceStartPageIndex != null ||
             stagedWorkerLayout != null
         );
@@ -5183,12 +5190,29 @@ export class DocumentSkeleton extends Skeleton {
         let firstChangedPageIndex: number | undefined;
         let didChangePageContent = false;
         const protectedPages = this._externalProtectedPages;
+        const releasedProtectedPageIndexes = new Set<number>();
+        const recomputeDivergenceStart = () => {
+            if (protectedPages == null) {
+                return;
+            }
+            protectedPages.divergenceStartPageIndex = protectedPages.pendingPages.size === 0
+                ? null
+                : Math.min(...protectedPages.pendingPages.keys());
+        };
         if (protectedPages?.range.releaseOnReferenceProjection && (progress.complete || (progress.paginationRevision ?? 0) > 0)) {
             // A source pass may carry the imported field text. Once a projected page
             // arrives it is authoritative for this untouched page, including its caret.
+            let removedPending = false;
             for (const { pageIndex } of pageUpdates) {
-                protectedPages.pages.delete(pageIndex);
-                protectedPages.pendingPages.delete(pageIndex);
+                if (protectedPages.pages.delete(pageIndex)) {
+                    releasedProtectedPageIndexes.add(pageIndex);
+                }
+                if (protectedPages.pendingPages.delete(pageIndex)) {
+                    removedPending = true;
+                }
+            }
+            if (removedPending) {
+                recomputeDivergenceStart();
             }
         }
         for (const { pageIndex, page } of pageUpdates) {
@@ -5219,26 +5243,32 @@ export class DocumentSkeleton extends Skeleton {
                         skeletonData,
                         this.getLayoutSnapshot()
                     );
-                    protectedPages.divergenceStartPageIndex = Math.min(
-                        protectedPages.divergenceStartPageIndex ?? pageIndex,
-                        pageIndex
-                    );
                     protectedPages.pendingPages.set(pageIndex, hydratedPage);
+                    recomputeDivergenceStart();
+                } else if (protectedPages.pendingPages.delete(pageIndex)) {
+                    // A rollback re-delivery that matches the protected checkpoint
+                    // supersedes any earlier divergent page stored in pendingPages.
+                    recomputeDivergenceStart();
                 }
-            } else if (
-                materializedPageRange == null ||
-                (pageIndex >= materializedPageRange.startPageIndex && pageIndex <= materializedPageRange.endPageIndex)
-            ) {
-                skeletonData.pages[pageIndex] = hydrateDocumentSkeletonPage(
-                    page,
-                    skeletonData,
-                    this.getLayoutSnapshot()
-                );
             } else {
-                skeletonData.pages[pageIndex] = hydrateDocumentSkeletonPageMaterializationPlaceholder(
-                    page,
-                    skeletonData
-                );
+                if (
+                    materializedPageRange == null ||
+                    (pageIndex >= materializedPageRange.startPageIndex && pageIndex <= materializedPageRange.endPageIndex)
+                ) {
+                    skeletonData.pages[pageIndex] = hydrateDocumentSkeletonPage(
+                        page,
+                        skeletonData,
+                        this.getLayoutSnapshot()
+                    );
+                } else {
+                    skeletonData.pages[pageIndex] = hydrateDocumentSkeletonPageMaterializationPlaceholder(
+                        page,
+                        skeletonData
+                    );
+                }
+                if (protectedPages != null && releasedProtectedPageIndexes.has(pageIndex)) {
+                    protectedPages.didReplacePage = true;
+                }
             }
 
             // Reuse ranges follow explicit pages. Compare what Main actually installed,
@@ -7460,7 +7490,7 @@ export class DocumentSkeleton extends Skeleton {
         if (this._finishContinuousInteraction(state, curSkeletonPage, result.complete, sectionCount)) return;
 
         if (ctx.isDirty) {
-            this._restartDirtyIncrementalLayout(state);
+            this._restartDirtyIncrementalLayout(state, result.rolledBackPage);
             return;
         }
         if (result.complete) {
@@ -7943,7 +7973,10 @@ export class DocumentSkeleton extends Skeleton {
         }
     }
 
-    private _restartDirtyIncrementalLayout(state: IIncrementalLayoutState): void {
+    private _restartDirtyIncrementalLayout(
+        state: IIncrementalLayoutState,
+        rolledBackPage?: IDocumentSkeletonPage
+    ): void {
         const { ctx } = state;
         clearAllPrecomputedTableSkeletons(ctx);
         this._continuousBreaks.delete(ctx.skeleton);
@@ -7987,7 +8020,11 @@ export class DocumentSkeleton extends Skeleton {
 
         // A float can invalidate a paragraph on an earlier page, outside the
         // single block passed to dealWithSection in this scheduler slice.
-        rollbackSectionPages(layoutAnchor, ctx.skeleton.pages, getRetainedFloatTableIds(ctx, ''));
+        const rolledBackPageIndex = rollbackSectionPages(
+            layoutAnchor,
+            ctx.skeleton.pages,
+            getRetainedFloatTableIds(ctx, '')
+        );
         state.sectionIndex = sectionIndex;
         state.paragraphIndex = paragraphIndex;
         state.sectionInitialized = false;
@@ -8008,15 +8045,37 @@ export class DocumentSkeleton extends Skeleton {
         state.interactionWindowComplete = false;
         state.interactionWindowResume = null;
 
-        const dirtyPageIndex = this._findBodyPageIndex(ctx.skeleton.pages, layoutAnchor);
+        const localRolledBackPageIndex = rolledBackPage == null
+            ? -1
+            : ctx.skeleton.pages.indexOf(rolledBackPage);
+        let dirtyPageIndex = rolledBackPageIndex;
+        if (dirtyPageIndex < 0) {
+            dirtyPageIndex = localRolledBackPageIndex >= 0
+                ? localRolledBackPageIndex
+                : this._findBodyPageIndex(ctx.skeleton.pages, layoutAnchor);
+        }
         const stablePrefixCount = Math.max(0, dirtyPageIndex);
+        const previousPublishedPageCount = state.lastPublishedPageCount;
+        const previousFinalizedPageCount = state.finalizedPageCount;
         state.stablePageCount = Math.min(state.stablePageCount, stablePrefixCount);
         state.finalizedPageCount = Math.min(state.finalizedPageCount, stablePrefixCount);
         state.lastPublishedPageCount = Math.min(state.lastPublishedPageCount, stablePrefixCount);
         state.lastPublishedBlockCount = Math.min(state.lastPublishedBlockCount, state.processedBlockCount);
         state.continuousPublicationScheduler?.reset();
-        if (state.priorityPageIndex >= stablePrefixCount) {
+        const previousAnchorPublished = state.anchorPublished;
+        const anchorSurvivesInStablePrefix = stablePrefixCount > 0 &&
+            state.priorityAnchor != null &&
+            state.priorityAnchor < layoutAnchor &&
+            this._findBodyPageIndex(ctx.skeleton.pages.slice(0, stablePrefixCount), state.priorityAnchor) >= 0;
+        const didResetAnchor = previousAnchorPublished && !anchorSurvivesInStablePrefix;
+        if (!anchorSurvivesInStablePrefix) {
             state.anchorPublished = false;
+        }
+        if (
+            state.mode === 'paginated' &&
+            (stablePrefixCount < Math.max(previousPublishedPageCount, previousFinalizedPageCount) || didResetAnchor)
+        ) {
+            this._onPaginatedLayoutInvalidated?.(stablePrefixCount, didResetAnchor);
         }
     }
 

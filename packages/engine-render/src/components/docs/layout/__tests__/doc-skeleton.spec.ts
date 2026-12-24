@@ -11827,3 +11827,251 @@ describe('modern multi-section floating layout', () => {
         }
     });
 });
+
+describe('paginated rollback cursor and protected page replacement', () => {
+    function createSqueezedFloatRollbackSnapshot(): IDocumentData {
+        const marker = DataStreamTreeTokenType.CUSTOM_BLOCK;
+        const paragraphs = Array.from({ length: 12 }, (_, index) => {
+            const base = `Short line ${String(index).padStart(2, '0')} text`;
+            return `${base}${index === 7 ? marker : ''}\r`;
+        });
+        const body = paragraphs.join('');
+        const model = createDocumentModelWithStyle(body, {});
+        model.updateDocumentStyle({ documentFlavor: DocumentFlavor.TRADITIONAL });
+        model.updateDocumentDataPageSize(260, 140);
+        const snapshot = model.getSnapshot();
+        snapshot.documentStyle.marginTop = 20;
+        snapshot.documentStyle.marginBottom = 20;
+        snapshot.documentStyle.marginLeft = 20;
+        snapshot.documentStyle.marginRight = 20;
+        const drawingId = 'squeezed-page-float';
+        snapshot.body!.customBlocks = [{ startIndex: body.indexOf(marker), blockId: drawingId }];
+        snapshot.drawings = {
+            [drawingId]: {
+                drawingId,
+                drawingType: DrawingTypeEnum.DRAWING_BLOCK,
+                unitId: snapshot.id,
+                subUnitId: snapshot.id,
+                layoutType: PositionedObjectLayoutType.WRAP_SQUARE,
+                docTransform: {
+                    angle: 0,
+                    positionH: { relativeFrom: ObjectRelativeFromH.PAGE, posOffset: 20 },
+                    positionV: { relativeFrom: ObjectRelativeFromV.PAGE, posOffset: 22 },
+                    size: { width: 130, height: 80 },
+                },
+            },
+        };
+        model.dispose();
+        return snapshot;
+    }
+
+    it('clears stale pendingPages when a rollback re-delivery matches the protected checkpoint', () => {
+        const measure = mockCanvasTextMetrics();
+        const { injector } = createParagraphLayoutTestBed('Protected page content stays steady.', {
+            documentStyle: { documentFlavor: DocumentFlavor.TRADITIONAL },
+        });
+        const localeService = injector.get(LocaleService);
+        localeService.load({ [LocaleType.EN_US]: {} });
+        localeService.setLocale(LocaleType.EN_US);
+        localeService.setDirection('ltr');
+
+        const skeleton = injector.get(DocumentSkeleton);
+        try {
+            const completeProgress = completeIncrementalLayout(skeleton);
+            const data = skeleton.getSkeletonData()!;
+            const original = data.pages[0];
+            const originalEnd = original.ed;
+            const serializedCorrect = serializeDocumentSkeletonPage(original);
+            const serializedWrong = {
+                ...serializedCorrect,
+                ed: Math.max(0, originalEnd - 5),
+                skeDrawings: [
+                    ['stale-float', {
+                        drawingId: 'stale-float',
+                        aLeft: 20,
+                        aTop: 25,
+                        width: 110,
+                        height: 90,
+                        angle: 0,
+                        initialState: true,
+                        drawingOrigin: {
+                            drawingId: 'stale-float',
+                            drawingType: DrawingTypeEnum.DRAWING_BLOCK,
+                            unitId: 'test',
+                            subUnitId: 'test',
+                            layoutType: PositionedObjectLayoutType.WRAP_SQUARE,
+                            docTransform: {
+                                angle: 0,
+                                positionH: { relativeFrom: ObjectRelativeFromH.PAGE, posOffset: 20 },
+                                positionV: { relativeFrom: ObjectRelativeFromV.PAGE, posOffset: 25 },
+                                size: { width: 110, height: 90 },
+                            },
+                        },
+                    }],
+                ] as typeof serializedCorrect.skeDrawings,
+            };
+            const basePublication: IDocumentLayoutPageGeometryPublication = {
+                kind: 'page',
+                left: data.left,
+                top: data.top,
+                st: data.st,
+                resources: { reset: false, skeHeaders: [], skeFooters: [], skeListLevel: null, drawingAnchor: null },
+                pages: [],
+            };
+
+            skeleton.beginExternalLayout({
+                reason: 'edit',
+                protectedRange: { mode: 'paginated', startPageIndex: 0, endPageIndex: 0 },
+            });
+
+            // Batch 1: pre-rollback wrong page 0 enters pendingPages behind the barrier.
+            const partial1 = { ...completeProgress, complete: false, paginationRevision: 0, publicationRevision: 1 };
+            skeleton.applyLayoutPublication({
+                ...basePublication,
+                pages: [{ pageIndex: 0, page: serializedWrong }],
+            }, partial1);
+            expect(skeleton.getSkeletonData()!.pages[0]).toBe(original);
+
+            // Batch 2: post-rollback re-delivery matches protected checkpoint and clears pendingPages.
+            const partial2 = { ...completeProgress, complete: false, paginationRevision: 0, publicationRevision: 2 };
+            skeleton.applyLayoutPublication({
+                ...basePublication,
+                pages: [{ pageIndex: 0, page: serializedCorrect }],
+            }, partial2);
+
+            // Batch 3: completion must not overwrite page 0 with stale Batch 1 geometry.
+            const finalResult = skeleton.applyLayoutPublication(
+                basePublication,
+                { ...completeProgress, complete: true, paginationRevision: 0, publicationRevision: 3 }
+            );
+            expect(finalResult.didReplaceProtectedPages).toBe(false);
+            expect(skeleton.getSkeletonData()!.pages[0].ed).toBe(originalEnd);
+            expect(skeleton.getSkeletonData()!.pages[0].skeDrawings.size).toBe(0);
+        } finally {
+            skeleton.dispose();
+            measure.mockRestore();
+        }
+    });
+
+    it.each([false, true])('reports didReplaceProtectedPages when releaseOnReferenceProjection installs a replacement (single batch: %s)', (singleBatch) => {
+        const measure = mockCanvasTextMetrics();
+        const { injector } = createParagraphLayoutTestBed('Reference field page', {
+            documentStyle: { documentFlavor: DocumentFlavor.TRADITIONAL },
+        });
+        const localeService = injector.get(LocaleService);
+        localeService.load({ [LocaleType.EN_US]: {} });
+        localeService.setLocale(LocaleType.EN_US);
+        localeService.setDirection('ltr');
+
+        const skeleton = injector.get(DocumentSkeleton);
+        try {
+            const completeProgress = completeIncrementalLayout(skeleton);
+            const data = skeleton.getSkeletonData()!;
+            const original = data.pages[0];
+            const serializedOriginal = serializeDocumentSkeletonPage(original);
+            const basePublication: IDocumentLayoutPageGeometryPublication = {
+                kind: 'page',
+                left: data.left,
+                top: data.top,
+                st: data.st,
+                resources: { reset: false, skeHeaders: [], skeFooters: [], skeListLevel: null, drawingAnchor: null },
+                pages: [],
+            };
+
+            skeleton.beginExternalLayout({
+                reason: 'edit',
+                protectedRange: {
+                    mode: 'paginated',
+                    startPageIndex: 0,
+                    endPageIndex: 0,
+                    releaseOnReferenceProjection: true,
+                },
+            });
+
+            if (singleBatch) {
+                const finalResult = skeleton.applyLayoutPublication({
+                    ...basePublication,
+                    pages: [{ pageIndex: 0, page: { ...serializedOriginal, pageWidth: 331 } }],
+                }, { ...completeProgress, complete: true, paginationRevision: 1, publicationRevision: 1 });
+                expect(finalResult.didReplaceProtectedPages).toBe(true);
+                expect(skeleton.getSkeletonData()!.pages[0].pageWidth).toBe(331);
+            } else {
+                // Batch 1 (source pass): protected page 0 enters pendingPages.
+                skeleton.applyLayoutPublication({
+                    ...basePublication,
+                    pages: [{ pageIndex: 0, page: { ...serializedOriginal, pageWidth: 329 } }],
+                }, { ...completeProgress, complete: false, paginationRevision: 0, publicationRevision: 1 });
+                expect(skeleton.getSkeletonData()!.pages[0]).toBe(original);
+
+                // Batch 2 (projected pass, non-final): protection is released and pendingPages empties.
+                skeleton.applyLayoutPublication({
+                    ...basePublication,
+                    pages: [{ pageIndex: 0, page: { ...serializedOriginal, pageWidth: 331 } }],
+                }, { ...completeProgress, complete: false, paginationRevision: 1, publicationRevision: 2 });
+                expect(skeleton.getSkeletonData()!.pages[0].pageWidth).toBe(331);
+
+                // Batch 3 (completion): didReplaceProtectedPages stays true so selection refreshes.
+                const finalResult = skeleton.applyLayoutPublication(
+                    basePublication,
+                    { ...completeProgress, complete: true, paginationRevision: 1, publicationRevision: 3 }
+                );
+                expect(finalResult.didReplaceProtectedPages).toBe(true);
+                expect(skeleton.getSkeletonData()!.pages[0].pageWidth).toBe(331);
+            }
+        } finally {
+            skeleton.dispose();
+            measure.mockRestore();
+        }
+    });
+
+    it('invokes onPaginatedLayoutInvalidated and resets anchorPublished on rollback even when priorityPageIndex is -1', () => {
+        const measure = mockCanvasTextMetrics();
+        const univer = new Univer();
+        const localeService = univer.__getInjector().get(LocaleService);
+        localeService.load({ [LocaleType.EN_US]: {} });
+        localeService.setLocale(LocaleType.EN_US);
+        localeService.setDirection('ltr');
+
+        const snapshot = createSqueezedFloatRollbackSnapshot();
+        const model = new DocumentDataModel(structuredClone(snapshot));
+        const expectedModel = new DocumentDataModel(structuredClone(snapshot));
+        const invalidatedPages: number[] = [];
+        const skeleton = DocumentSkeleton.create(new DocumentViewModel(model), localeService, {
+            onPaginatedLayoutInvalidated: (fromPageIndex) => {
+                invalidatedPages.push(fromPageIndex);
+            },
+        });
+        const expected = DocumentSkeleton.create(new DocumentViewModel(expectedModel), localeService);
+        try {
+            expected.calculate();
+            const generation = skeleton.startIncrementalLayout({
+                reason: 'initial',
+                priorityAnchor: 5,
+            });
+            let anchorPublishes = 0;
+            let progress = skeleton.stepIncrementalLayout(generation, 0, 1);
+            for (let step = 0; step < 200; step++) {
+                if (progress.didPublishAnchor) {
+                    anchorPublishes++;
+                }
+                if (progress.complete) {
+                    break;
+                }
+                progress = skeleton.stepIncrementalLayout(generation, 0, 1);
+            }
+            expect(progress.complete).toBe(true);
+            expect(invalidatedPages).toContain(0);
+            expect(anchorPublishes).toBeGreaterThanOrEqual(2);
+            expect(normalizeSkeleton(skeleton.getSkeletonData()?.pages)).toEqual(
+                normalizeSkeleton(expected.getSkeletonData()?.pages)
+            );
+        } finally {
+            expected.dispose();
+            skeleton.dispose();
+            expectedModel.dispose();
+            model.dispose();
+            univer.dispose();
+            measure.mockRestore();
+        }
+    });
+});

@@ -11,7 +11,10 @@ export function GradientColorPickerDemo(props: { compact: boolean; size: 'small'
     return (
         <div className="univer-w-full">
             <GradientColorPicker
-                className="univer-box-border"
+                className="
+                  univer-box-border
+                  [&_[data-u-comp=segmented]>button]:univer-px-0.5
+                "
                 compact={props.compact}
                 size={props.size}
                 value={value}

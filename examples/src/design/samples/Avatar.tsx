@@ -13,7 +13,7 @@ export function AvatarDemo({ shape, size, initials }: {
 }) {
     return (
         <div className="univer-flex univer-items-center univer-gap-4">
-            <Avatar shape={shape} size={size}>{initials}</Avatar>
+            <Avatar shape={shape} size={size}>{Array.from(initials).slice(0, 2).join('')}</Avatar>
             <Avatar shape={shape} size={size} src={`data:image/svg+xml,${encodeURIComponent(portrait)}`} alt="Alex" />
         </div>
     );

@@ -1,21 +1,36 @@
 import { Button, Popup } from '@univerjs/design';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 
 export function PopupDemo({ above }: { above: boolean }) {
     const [offset, setOffset] = useState<[number, number]>();
+
+    useEffect(() => {
+        if (!offset) return;
+
+        const dismiss = () => setOffset(undefined);
+        window.addEventListener('scroll', dismiss, true);
+        window.addEventListener('resize', dismiss);
+        return () => {
+            window.removeEventListener('scroll', dismiss, true);
+            window.removeEventListener('resize', dismiss);
+        };
+    }, [offset]);
+
     return (
-        <Button
-            aria-expanded={!!offset}
-            onClick={(event) => {
-                const rect = event.currentTarget.getBoundingClientRect();
-                setOffset(offset ? undefined : [rect.left, above ? rect.top - 8 : rect.bottom + 8]);
-            }}
-            onBlur={() => setOffset(undefined)}
-            onKeyDown={(event) => {
-                if (event.key === 'Escape') setOffset(undefined);
-            }}
-        >
-            Cell details
+        <>
+            <Button
+                aria-expanded={!!offset}
+                onClick={(event) => {
+                    const rect = event.currentTarget.getBoundingClientRect();
+                    setOffset(offset ? undefined : [rect.left, above ? rect.top - 8 : rect.bottom + 8]);
+                }}
+                onBlur={() => setOffset(undefined)}
+                onKeyDown={(event) => {
+                    if (event.key === 'Escape') setOffset(undefined);
+                }}
+            >
+                Cell details
+            </Button>
             {offset && (
                 <Popup visible offset={offset} placementY={above ? 'above' : 'below'}>
                     <div
@@ -28,6 +43,6 @@ export function PopupDemo({ above }: { above: boolean }) {
                     </div>
                 </Popup>
             )}
-        </Button>
+        </>
     );
 }

@@ -10,7 +10,7 @@ interface IInputDemoProps {
 }
 
 export function InputDemo({ pager, ...props }: IInputDemoProps) {
-    const [value, setValue] = useState('Quarterly revenue by product and region');
+    const [value, setValue] = useState('Net revenue');
     const [page, setPage] = useState(1);
     return (
         <Input
@@ -18,7 +18,7 @@ export function InputDemo({ pager, ...props }: IInputDemoProps) {
             aria-label="Find in sheet"
             value={value}
             onChange={setValue}
-            slot={pager && <Pager value={page} total={10} onChange={setPage} loop />}
+            slot={pager && !props.disabled && <Pager value={page} total={10} onChange={setPage} loop />}
         />
     );
 }

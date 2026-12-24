@@ -177,7 +177,7 @@ export const groups = [
             sample('HoverCard', HoverCardDemo, { instant: true }),
             sample('Message', MessageDemo, { persistent: false, longText: false }),
             sample('Popup', PopupDemo, { above: false }),
-            sample('Tooltip', TooltipDemo, { title: 'Download as a spreadsheet', placement }),
+            sample('Tooltip', TooltipDemo, { title: 'Export as XLSX', placement, showIfEllipsis: true }),
         ],
     },
     {

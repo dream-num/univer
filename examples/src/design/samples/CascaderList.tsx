@@ -9,7 +9,7 @@ const options = [
         children: ['USD', 'EUR', 'CNY'].map((code) => ({
             label: code,
             value: code,
-            children: ['−1,234.00', '(1,234.00)'].map((label) => ({ label, value: label })),
+            children: ['−12', '(12)'].map((label) => ({ label, value: label })),
         })),
     },
     {
@@ -21,12 +21,17 @@ const options = [
 ];
 
 export function CascaderListDemo({ empty }: { empty: boolean }) {
-    const [value, setValue] = useState(['currency', 'USD', '(1,234.00)']);
+    return <FormatList key={String(empty)} empty={empty} />;
+}
+
+function FormatList({ empty }: { empty: boolean }) {
+    const [value, setValue] = useState(empty ? [] : ['currency', 'USD', '(12)']);
     return (
         <CascaderList
             wrapperClassName="univer-h-44"
-            options={empty ? [] : options}
-            value={empty ? [] : value}
+            contentClassName="univer-px-0.5 [&_button]:univer-text-xs"
+            options={options}
+            value={value}
             onChange={setValue}
         />
     );

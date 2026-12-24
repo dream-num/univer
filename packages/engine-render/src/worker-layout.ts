@@ -266,6 +266,7 @@ export class DocumentLayoutSession extends Disposable {
         this._viewModel = new DocumentViewModel(dataModel);
         this._skeleton = DocumentSkeleton.create(this._viewModel, localeService, {
             isolateIncrementalPublications: false,
+            cloneReusedTailGlyphs: false,
             batchContinuousPublications: true,
             onContinuousLayoutInvalidated: (offset) => {
                 this._continuousInvalidatedOffset = Math.min(this._continuousInvalidatedOffset ?? offset, offset);

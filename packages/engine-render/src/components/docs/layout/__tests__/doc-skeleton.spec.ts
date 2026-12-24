@@ -12550,4 +12550,315 @@ describe('paginated baseline invalidation and tail reuse', () => {
             measure.mockRestore();
         }
     });
+
+    it('keeps local caret on its target page at first didPublishAnchor after a remote deletion at document start', () => {
+        const measure = mockCanvasTextMetrics();
+        const text = Array.from({ length: 10 }, (_, i) => `Page ${i}`).join('\r');
+        const { injector, dataModel, viewModel } = createParagraphLayoutTestBed(text, {
+            body: {
+                paragraphs: [...`${text}\r`.matchAll(/\r/g)].map((match, i) => ({
+                    startIndex: match.index!,
+                    paragraphId: `p${i}`,
+                    paragraphStyle: { pageBreakBefore: i ? BooleanNumber.TRUE : BooleanNumber.FALSE },
+                })),
+            },
+            documentStyle: { documentFlavor: DocumentFlavor.TRADITIONAL },
+        });
+        const localeService = injector.get(LocaleService);
+        localeService.load({ [LocaleType.EN_US]: {} });
+        localeService.setLocale(LocaleType.EN_US);
+        localeService.setDirection('ltr');
+        const skeleton = injector.get(DocumentSkeleton);
+        const cold = DocumentSkeleton.create(
+            new DocumentViewModel(new DocumentDataModel(structuredClone(dataModel.getSnapshot()))),
+            localeService
+        );
+        try {
+            skeleton.calculate();
+            const initialCaret = dataModel.getBody()!.dataStream.indexOf('Page 5');
+            expect(initialCaret).toBe(35);
+            expect(skeleton.findNodePositionByCharIndex(initialCaret, false)?.page).toBe(5);
+
+            // Remote deletion of char 0 ('P' -> 'age 0'); local caret shifts 35 -> 34.
+            dataModel.apply(JSONX.getInstance().editOp(new TextX().delete(1).serialize(), ['body']));
+            viewModel.reset(dataModel);
+            const nextCaret = initialCaret - 1;
+            expect(nextCaret).toBe(34);
+
+            const generation = skeleton.startIncrementalLayout({
+                reason: 'edit',
+                anchor: nextCaret,
+                priorityAnchor: nextCaret,
+                invalidation: { oldStart: 0, oldEnd: 1, newEnd: 0 },
+                preserveInteractionWindow: true,
+                reuseUnaffectedTail: false,
+            });
+            let progress = skeleton.stepIncrementalLayout(generation, 0, 1);
+            for (let i = 0; i < 40 && !progress.didPublishAnchor; i++) {
+                progress = skeleton.stepIncrementalLayout(generation, 0, 1);
+            }
+
+            expect(progress.didPublishAnchor).toBe(true);
+            expect(progress.anchorReady).toBe(true);
+            expect(skeleton.getSkeletonData()!.pages[0].isLayoutPlaceholder).toBe(true);
+            expect(skeleton.getSkeletonData()!.pages[4].ed).toBe(nextCaret - 1);
+            expect(skeleton.findNodePositionByCharIndex(nextCaret, false)?.page).toBe(5);
+            expect(skeleton.findNodeByCharIndex(nextCaret)?.content).toBe('P');
+
+            // Cancelling the foreground preview must retain the offset-0 invalidation in the baseline ledger.
+            skeleton.cancelIncrementalLayout(generation);
+            const page2Offset = dataModel.getBody()!.dataStream.indexOf('Page 2');
+            dataModel.apply(JSONX.getInstance().editOp(
+                new TextX().retain(page2Offset).insert(1, { dataStream: 'Z' }).serialize(),
+                ['body']
+            ));
+            viewModel.reset(dataModel);
+            cold.getViewModel().reset(new DocumentDataModel(structuredClone(dataModel.getSnapshot())));
+            cold.calculate();
+
+            const canonical = skeleton.startIncrementalLayout({
+                reason: 'edit',
+                anchor: page2Offset,
+                priorityAnchor: page2Offset + 1,
+                invalidation: { oldStart: page2Offset, oldEnd: page2Offset, newEnd: page2Offset + 1 },
+            });
+            let canonicalProgress = skeleton.stepIncrementalLayout(canonical, 0, 1);
+            for (let i = 0; i < 80 && !canonicalProgress.complete; i++) {
+                canonicalProgress = skeleton.stepIncrementalLayout(canonical, 0, 1);
+            }
+            expect(canonicalProgress.complete).toBe(true);
+            expect(skeleton.findNodeByCharIndex(0)?.content).toBe('a');
+            expect(normalizeSkeleton(skeleton.getSkeletonData()?.pages)).toEqual(
+                normalizeSkeleton(cold.getSkeletonData()?.pages)
+            );
+        } finally {
+            cold.dispose();
+            skeleton.dispose();
+            measure.mockRestore();
+        }
+    });
+
+    it('preserves priorityPage offsets in retainedBridgePages on unbounded remote edits and never promotes placeholder layouts', () => {
+        const measure = mockCanvasTextMetrics();
+        const text = Array.from({ length: 10 }, (_, i) => `Page ${i}`).join('\r');
+        const { injector, dataModel, viewModel } = createParagraphLayoutTestBed(text, {
+            body: {
+                paragraphs: [...`${text}\r`.matchAll(/\r/g)].map((match, i) => ({
+                    startIndex: match.index!,
+                    paragraphId: `p${i}`,
+                    paragraphStyle: { pageBreakBefore: i ? BooleanNumber.TRUE : BooleanNumber.FALSE },
+                })),
+            },
+            documentStyle: { documentFlavor: DocumentFlavor.TRADITIONAL },
+        });
+        const localeService = injector.get(LocaleService);
+        localeService.load({ [LocaleType.EN_US]: {} });
+        localeService.setLocale(LocaleType.EN_US);
+        localeService.setDirection('ltr');
+        const skeleton = injector.get(DocumentSkeleton);
+        const cold = DocumentSkeleton.create(
+            new DocumentViewModel(new DocumentDataModel(structuredClone(dataModel.getSnapshot()))),
+            localeService
+        );
+        try {
+            skeleton.calculate();
+            const initialCaret = dataModel.getBody()!.dataStream.indexOf('Page 5');
+
+            // Subcase A: preserveInteractionWindow stepped all the way to complete still has
+            // placeholder page 0 and must neither overwrite _lastCompleteSkeletonData nor clear
+            // the pending baseline invalidation ledger.
+            dataModel.apply(JSONX.getInstance().editOp(new TextX().delete(1).serialize(), ['body']));
+            viewModel.reset(dataModel);
+            const firstCaret = initialCaret - 1;
+            const previewGen = skeleton.startIncrementalLayout({
+                reason: 'edit',
+                anchor: firstCaret,
+                priorityAnchor: firstCaret,
+                invalidation: { oldStart: 0, oldEnd: 1, newEnd: 0 },
+                preserveInteractionWindow: true,
+            });
+            let previewProgress = skeleton.stepIncrementalLayout(previewGen, 0, 1);
+            for (let i = 0; i < 80 && !previewProgress.complete; i++) {
+                previewProgress = skeleton.stepIncrementalLayout(previewGen, 0, 1);
+            }
+            expect(previewProgress.complete).toBe(true);
+            expect(skeleton.getSkeletonData()!.pages[0].isLayoutPlaceholder).toBe(true);
+
+            // Subcase B: a second disjoint remote edit enters unbounded state and falls back
+            // to retainedBridgePages; priorityPage must keep its exact post-edit offset (33).
+            dataModel.apply(JSONX.getInstance().editOp(new TextX().retain(1).delete(1).serialize(), ['body']));
+            viewModel.reset(dataModel);
+            const secondCaret = initialCaret - 2;
+            const unboundedGen = skeleton.startIncrementalLayout({
+                reason: 'edit',
+                anchor: secondCaret,
+                priorityAnchor: secondCaret,
+                invalidation: { oldStart: 1, oldEnd: 2, newEnd: 1 },
+                preserveInteractionWindow: true,
+                reuseUnaffectedTail: false,
+            });
+            let unboundedProgress = skeleton.stepIncrementalLayout(unboundedGen, 0, 1);
+            for (let i = 0; i < 80 && !unboundedProgress.didPublishAnchor; i++) {
+                unboundedProgress = skeleton.stepIncrementalLayout(unboundedGen, 0, 1);
+            }
+
+            expect(unboundedProgress.didPublishAnchor).toBe(true);
+            expect(unboundedProgress.anchorReady).toBe(true);
+            expect(skeleton.findNodePositionByCharIndex(secondCaret, false)?.page).toBe(5);
+            expect(skeleton.findNodeByCharIndex(secondCaret)?.content).toBe('P');
+
+            // Final canonical layout from a later anchor must still repair page 0 from offset 0.
+            skeleton.cancelIncrementalLayout(unboundedGen);
+            cold.getViewModel().reset(new DocumentDataModel(structuredClone(dataModel.getSnapshot())));
+            cold.calculate();
+            const page3Offset = dataModel.getBody()!.dataStream.indexOf('Page 3');
+            const canonicalGen = skeleton.startIncrementalLayout({
+                reason: 'edit',
+                anchor: page3Offset,
+                priorityAnchor: page3Offset,
+                invalidation: { oldStart: page3Offset, oldEnd: page3Offset, newEnd: page3Offset },
+            });
+            let canonicalProgress = skeleton.stepIncrementalLayout(canonicalGen, 0, 1);
+            for (let i = 0; i < 80 && !canonicalProgress.complete; i++) {
+                canonicalProgress = skeleton.stepIncrementalLayout(canonicalGen, 0, 1);
+            }
+            expect(canonicalProgress.complete).toBe(true);
+            expect(skeleton.findNodeByCharIndex(0)?.content).toBe('a');
+            expect(skeleton.findNodeByCharIndex(1)?.content).toBe('e');
+            expect(normalizeSkeleton(skeleton.getSkeletonData()?.pages)).toEqual(
+                normalizeSkeleton(cold.getSkeletonData()?.pages)
+            );
+        } finally {
+            cold.dispose();
+            skeleton.dispose();
+            measure.mockRestore();
+        }
+    });
+
+    it('shares glyph arrays on reused tail clones when cloneReusedTailGlyphs is false while isolating containers and footnotes', () => {
+        const measure = mockCanvasTextMetrics();
+        const univer = new Univer();
+        const localeService = univer.__getInjector().get(LocaleService);
+        localeService.load({ [LocaleType.EN_US]: {} });
+        localeService.setLocale(LocaleType.EN_US);
+        localeService.setDirection('ltr');
+
+        const page0 = 'First page text';
+        const page1 = 'Second page text';
+        const page2Prefix = 'Third page note ';
+        const page2 = `${page2Prefix}\uFFFC end`;
+        const dataStream = `${page0}\r${page1}\r${page2}\r\n`;
+        const p0End = page0.length;
+        const p1End = p0End + 1 + page1.length;
+        const p2End = p1End + 1 + page2.length;
+        const noteRefOffset = p1End + 1 + page2Prefix.length;
+        const snapshot: IDocumentData = {
+            id: 'shallow-tail-footnote',
+            body: {
+                dataStream,
+                paragraphs: [
+                    { startIndex: p0End, paragraphId: 'p0', paragraphStyle: { pageBreakBefore: BooleanNumber.FALSE } },
+                    { startIndex: p1End, paragraphId: 'p1', paragraphStyle: { pageBreakBefore: BooleanNumber.TRUE } },
+                    { startIndex: p2End, paragraphId: 'p2', paragraphStyle: { pageBreakBefore: BooleanNumber.TRUE } },
+                ],
+                sectionBreaks: [{ startIndex: dataStream.length - 1, sectionId: 's0' }],
+                customRanges: [{
+                    rangeId: 'fn-ref-1',
+                    rangeType: CustomRangeType.FOOTNOTE,
+                    startIndex: noteRefOffset,
+                    endIndex: noteRefOffset,
+                    wholeEntity: true,
+                    properties: { noteId: 'fn-1' },
+                }],
+            },
+            notes: {
+                'fn-1': {
+                    noteId: 'fn-1',
+                    type: 'footnote',
+                    body: {
+                        dataStream: 'Footnote body\r\n',
+                        paragraphs: [{ startIndex: 13, paragraphId: 'fn-p0' }],
+                        sectionBreaks: [{ startIndex: 14, sectionId: 'fn-s0' }],
+                    },
+                },
+            },
+            documentStyle: {
+                documentFlavor: DocumentFlavor.TRADITIONAL,
+                pageSize: { width: 320, height: 220 },
+                marginTop: 20,
+                marginBottom: 20,
+                marginLeft: 20,
+                marginRight: 20,
+            },
+        };
+
+        const workerModel = new DocumentDataModel(structuredClone(snapshot));
+        const workerView = new DocumentViewModel(workerModel);
+        const workerSkeleton = DocumentSkeleton.create(workerView, localeService, {
+            isolateIncrementalPublications: false,
+            cloneReusedTailGlyphs: false,
+        });
+        const mainModel = new DocumentDataModel(structuredClone(snapshot));
+        const mainView = new DocumentViewModel(mainModel);
+        const mainSkeleton = DocumentSkeleton.create(mainView, localeService);
+
+        try {
+            workerSkeleton.calculate();
+            mainSkeleton.calculate();
+
+            const workerBaselinePage1 = workerSkeleton.getSkeletonData()!.pages[1];
+            const workerBaselineDivide1 = workerBaselinePage1.sections[0].columns[0].lines[0].divides[0];
+            const workerBaselinePage2 = workerSkeleton.getSkeletonData()!.pages[2];
+            const originalRefIndex = workerBaselinePage2.notes![0].referenceIndex;
+
+            const mainBaselinePage1 = mainSkeleton.getSkeletonData()!.pages[1];
+            const mainBaselineDivide1 = mainBaselinePage1.sections[0].columns[0].lines[0].divides[0];
+
+            const edit = JSONX.getInstance().editOp(new TextX().insert(1, { dataStream: 'X' }).serialize(), ['body']);
+            workerModel.apply(edit);
+            workerView.reset(workerModel);
+            mainModel.apply(edit);
+            mainView.reset(mainModel);
+
+            const runToComplete = (target: DocumentSkeleton) => {
+                const gen = target.startIncrementalLayout({
+                    reason: 'edit',
+                    anchor: 0,
+                    priorityAnchor: 1,
+                    invalidation: { oldStart: 0, oldEnd: 0, newEnd: 1 },
+                });
+                let progress = target.stepIncrementalLayout(gen, 0, 1);
+                for (let i = 0; i < 40 && !progress.complete; i++) {
+                    progress = target.stepIncrementalLayout(gen, 0, 1);
+                }
+                return progress;
+            };
+
+            expect(runToComplete(workerSkeleton).complete).toBe(true);
+            expect(runToComplete(mainSkeleton).complete).toBe(true);
+
+            const workerNextPage1 = workerSkeleton.getSkeletonData()!.pages[1];
+            const workerNextDivide1 = workerNextPage1.sections[0].columns[0].lines[0].divides[0];
+            const workerNextPage2 = workerSkeleton.getSkeletonData()!.pages[2];
+
+            // Worker shallow tail clone isolates pages, divides, and footnotes while sharing glyph arrays.
+            expect(workerNextPage1).not.toBe(workerBaselinePage1);
+            expect(workerNextDivide1).not.toBe(workerBaselineDivide1);
+            expect(workerNextDivide1.glyphGroup).toBe(workerBaselineDivide1.glyphGroup);
+            expect(workerNextPage1.st).toBe(workerBaselinePage1.st + 1);
+            expect(workerBaselinePage2.notes![0].referenceIndex).toBe(originalRefIndex);
+            expect(workerNextPage2.notes![0].referenceIndex).toBe(originalRefIndex + 1);
+
+            // Main interactive skeleton still clones glyphs so hit-tested glyph.parent points to the new divide.
+            const mainNextPage1 = mainSkeleton.getSkeletonData()!.pages[1];
+            const mainNextDivide1 = mainNextPage1.sections[0].columns[0].lines[0].divides[0];
+            expect(mainNextDivide1.glyphGroup).not.toBe(mainBaselineDivide1.glyphGroup);
+            expect(mainNextDivide1.glyphGroup[0].parent).toBe(mainNextDivide1);
+        } finally {
+            workerSkeleton.dispose();
+            mainSkeleton.dispose();
+            univer.dispose();
+            measure.mockRestore();
+        }
+    });
 });

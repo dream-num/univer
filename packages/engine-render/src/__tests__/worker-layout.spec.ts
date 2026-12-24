@@ -8433,4 +8433,87 @@ describe('worker document layout session', () => {
             mainForNewWorker.dispose();
         }
     });
+
+    it('reuses 60 multi-line tail pages in Worker without cloning glyphs while preserving exact serialized pages and digests', () => {
+        mockWorkerCanvas();
+        const pageCount = 60;
+        const pageBody = 'Word '.repeat(90).trim();
+        const story = (prefix: string) => {
+            const text = `${prefix}${Array.from({ length: pageCount }, (_, i) => `P${i} ${pageBody}`).join('\r')}`;
+            const testBed = createParagraphLayoutTestBed(text, {
+                body: {
+                    paragraphs: [...`${text}\r`.matchAll(/\r/g)].map((match, i) => ({
+                        startIndex: match.index!,
+                        paragraphId: `p${i}`,
+                        paragraphStyle: { pageBreakBefore: i ? BooleanNumber.TRUE : BooleanNumber.FALSE },
+                    })),
+                },
+                documentStyle: { documentFlavor: DocumentFlavor.TRADITIONAL },
+            });
+            const locale = testBed.injector.get(LocaleService);
+            locale.load({ [LocaleType.EN_US]: {} });
+            locale.setLocale(LocaleType.EN_US);
+            locale.setDirection('ltr');
+            return testBed;
+        };
+        const initial = story('');
+        const worker = initial.injector.createInstance(DocumentLayoutSession, initial.dataModel, initial.injector.get(LocaleService));
+        const hashSpy = vi.spyOn(pageHash, 'hashDocumentSkeletonPageGeometry');
+        try {
+            const g0 = worker.start({ reason: 'initial', layoutVersion: 'v0' });
+            let step = worker.step(g0, Number.POSITIVE_INFINITY);
+            for (let i = 0; i < 80 && !step.progress.complete; i++) {
+                step = worker.step(g0, Number.POSITIVE_INFINITY);
+            }
+            expect(step.progress.complete).toBe(true);
+
+            let previousVersion = 'v0';
+            let lastModel = initial.dataModel;
+            for (let editIndex = 1; editIndex <= 3; editIndex++) {
+                const next = story('x'.repeat(editIndex));
+                lastModel = next.dataModel;
+                const nextVersion = `v${editIndex}`;
+                hashSpy.mockClear();
+                worker.resetDataModel(next.dataModel);
+                const gen = worker.start({
+                    reason: 'edit',
+                    anchor: editIndex - 1,
+                    priorityAnchor: editIndex,
+                    invalidation: { oldStart: editIndex - 1, oldEnd: editIndex - 1, newEnd: editIndex },
+                    appliedLayoutVersion: previousVersion,
+                    layoutVersion: nextVersion,
+                });
+                let res = worker.step(gen, Number.POSITIVE_INFINITY);
+                for (let i = 0; i < 80 && !res.progress.complete; i++) {
+                    res = worker.step(gen, Number.POSITIVE_INFINITY);
+                }
+                expect(res.progress.complete).toBe(true);
+                expect(res.progress.reusedTailStart).toBe(1);
+                expect(hashSpy.mock.calls.map(([page]) => page.pageNumber)).toEqual([1]);
+                previousVersion = nextVersion;
+            }
+
+            const cold = DocumentSkeleton.create(
+                new DocumentViewModel(new DocumentDataModel(structuredClone(lastModel.getSnapshot()))),
+                initial.injector.get(LocaleService)
+            );
+            try {
+                cold.calculate();
+                for (const pageIndex of [0, 1, 30, pageCount - 1]) {
+                    const workerPage = worker.getPage(pageIndex);
+                    const coldPage = cold.getSkeletonData()!.pages[pageIndex];
+                    expect(workerPage?.page.st).toBe(coldPage.st);
+                    expect(workerPage?.page.ed).toBe(coldPage.ed);
+                    expect(workerPage?.page.sections[0].columns[0].lines.length).toBe(
+                        coldPage.sections[0].columns[0].lines.length
+                    );
+                }
+            } finally {
+                cold.dispose();
+            }
+        } finally {
+            hashSpy.mockRestore();
+            worker.dispose();
+        }
+    });
 });

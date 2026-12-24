@@ -1335,6 +1335,7 @@ export interface IDocumentCustomBlockPresentationRefreshResult {
 
 interface IDocumentSkeletonOptions {
     isolateIncrementalPublications?: boolean;
+    cloneReusedTailGlyphs?: boolean;
     batchContinuousPublications?: boolean;
     onContinuousLayoutInvalidated?: (offset: number) => void;
     lineGap?: number;
@@ -1534,7 +1535,8 @@ function mapPreviousOffsetToCurrent(
 function cloneLineFlowForPublish(
     source: IDocumentSkeletonLine,
     parent?: IDocumentSkeletonColumn,
-    stableDivides?: WeakMap<IDocumentSkeletonDivide, IDocumentSkeletonDivide>
+    stableDivides?: WeakMap<IDocumentSkeletonDivide, IDocumentSkeletonDivide>,
+    cloneGlyphs = true
 ): IDocumentSkeletonLine {
     const line: IDocumentSkeletonLine = {
         ...source,
@@ -1544,8 +1546,10 @@ function cloneLineFlowForPublish(
     if (source.bullet != null) {
         line.bullet = { ...source.bullet };
     }
-    // A retained or published line must own its full parent graph. Sharing
-    // divides leaves hit-tested glyphs pointing at a page in the old skeleton.
+    // A retained or published line must own its full parent graph on interactive
+    // skeletons. Sharing divides leaves hit-tested glyphs pointing at a page in
+    // the old skeleton; Worker-only tail clones never read glyph.parent and can
+    // share immutable glyph arrays while still isolating every shifted container.
     line.divides = source.divides.map((sourceDivide): IDocumentSkeletonDivide => {
         const retained = stableDivides?.get(sourceDivide);
         if (retained != null) {
@@ -1553,13 +1557,15 @@ function cloneLineFlowForPublish(
         }
         const divide: IDocumentSkeletonDivide = {
             ...sourceDivide,
-            glyphGroup: [],
+            glyphGroup: cloneGlyphs ? [] : sourceDivide.glyphGroup,
             parent: line,
         };
-        divide.glyphGroup = sourceDivide.glyphGroup.map((glyph) => ({
-            ...glyph,
-            parent: divide,
-        }));
+        if (cloneGlyphs) {
+            divide.glyphGroup = sourceDivide.glyphGroup.map((glyph) => ({
+                ...glyph,
+                parent: divide,
+            }));
+        }
         stableDivides?.set(sourceDivide, divide);
         return divide;
     });
@@ -1574,7 +1580,8 @@ function clonePageFlow(
     source: IDocumentSkeletonPage,
     cache?: IContinuousPublicationCache,
     stableThrough = -1,
-    lineCopies?: WeakMap<IDocumentSkeletonLine, IDocumentSkeletonLine>
+    lineCopies?: WeakMap<IDocumentSkeletonLine, IDocumentSkeletonLine>,
+    cloneGlyphs = true
 ): IDocumentSkeletonPage {
     const page: IDocumentSkeletonPage = {
         ...source,
@@ -1582,18 +1589,14 @@ function clonePageFlow(
         // Continuous-page merging translates drawing coordinates. Keep partial
         // publications isolated from the active layout graph so publishing the
         // same page fragment again cannot accumulate that translation.
-        skeDrawings: new Map([...source.skeDrawings].map(([drawingId, drawing]) => [
-            drawingId,
-            { ...drawing },
-        ])),
-        skeTables: new Map([...source.skeTables].map(([tableId, table]) => [
-            tableId,
-            { ...table },
-        ])),
-        skeColumnGroups: new Map([...source.skeColumnGroups].map(([groupId, group]) => [
-            groupId,
-            { ...group },
-        ])),
+        skeDrawings: source.skeDrawings.size === 0
+            ? new Map()
+            : new Map([...source.skeDrawings].map(([drawingId, drawing]) => [
+                drawingId,
+                { ...drawing },
+            ])),
+        skeTables: new Map(),
+        skeColumnGroups: new Map(),
         parent: undefined,
     };
 
@@ -1612,7 +1615,12 @@ function clonePageFlow(
                 };
                 column.lines = sourceColumn.lines.map((line) => {
                     const stable = sourcePage === source && line.paragraphIndex >= 0 && line.paragraphIndex <= stableThrough;
-                    const copy = cloneLineFlowForPublish(line, column, stable ? cache?.divides : undefined);
+                    const copy = cloneLineFlowForPublish(
+                        line,
+                        column,
+                        stable ? cache?.divides : undefined,
+                        cloneGlyphs
+                    );
                     lineCopies?.set(line, copy);
                     return copy;
                 });
@@ -1625,82 +1633,94 @@ function clonePageFlow(
     cloneFlowNodes(source, page);
 
     const cloneEmbeddedStructures = (sourcePage: IDocumentSkeletonPage, targetPage: IDocumentSkeletonPage) => {
-        targetPage.skeTables = new Map([...sourcePage.skeTables].map(([tableId, sourceTable]) => {
-            const table: IDocumentSkeletonTable = {
-                ...sourceTable,
-                rows: [],
-                parent: targetPage,
-            };
-            const stableRows = sourcePage === source && sourceTable.st >= 0 && sourceTable.ed <= stableThrough
-                ? cache?.tableRows
-                : undefined;
-            const retained = stableRows?.get(sourceTable.rows);
-            if (retained != null && retained.length === sourceTable.rows.length) {
-                table.rows = retained;
-                for (const row of retained) {
-                    row.parent = table;
+        targetPage.skeTables = sourcePage.skeTables.size === 0
+            ? new Map()
+            : new Map([...sourcePage.skeTables].map(([tableId, sourceTable]) => {
+                const table: IDocumentSkeletonTable = {
+                    ...sourceTable,
+                    rows: [],
+                    parent: targetPage,
+                };
+                const stableRows = sourcePage === source && sourceTable.st >= 0 && sourceTable.ed <= stableThrough
+                    ? cache?.tableRows
+                    : undefined;
+                const retained = stableRows?.get(sourceTable.rows);
+                if (retained != null && retained.length === sourceTable.rows.length) {
+                    table.rows = retained;
+                    for (const row of retained) {
+                        row.parent = table;
+                    }
+                    return [tableId, table];
                 }
-                return [tableId, table];
-            }
-            table.rows = sourceTable.rows.map((sourceRow) => {
-                const row: IDocumentSkeletonRow = {
-                    ...sourceRow,
-                    cells: [],
-                    parent: table,
-                };
-                row.cells = sourceRow.cells.map((sourceCell) => {
-                    const cell: IDocumentSkeletonPage = {
-                        ...sourceCell,
-                        sections: [],
-                        skeDrawings: new Map([...sourceCell.skeDrawings].map(([drawingId, drawing]) => [
-                            drawingId,
-                            { ...drawing },
-                        ])),
-                        parent: row,
+                table.rows = sourceTable.rows.map((sourceRow) => {
+                    const row: IDocumentSkeletonRow = {
+                        ...sourceRow,
+                        cells: [],
+                        parent: table,
                     };
-                    cloneFlowNodes(sourceCell, cell);
-                    cloneEmbeddedStructures(sourceCell, cell);
-                    return cell;
+                    row.cells = sourceRow.cells.map((sourceCell) => {
+                        const cell: IDocumentSkeletonPage = {
+                            ...sourceCell,
+                            sections: [],
+                            skeDrawings: sourceCell.skeDrawings.size === 0
+                                ? new Map()
+                                : new Map([...sourceCell.skeDrawings].map(([drawingId, drawing]) => [
+                                    drawingId,
+                                    { ...drawing },
+                                ])),
+                            skeTables: new Map(),
+                            skeColumnGroups: new Map(),
+                            parent: row,
+                        };
+                        cloneFlowNodes(sourceCell, cell);
+                        cloneEmbeddedStructures(sourceCell, cell);
+                        return cell;
+                    });
+                    return row;
                 });
-                return row;
-            });
-            stableRows?.set(sourceTable.rows, table.rows);
-            return [tableId, table];
-        }));
-        targetPage.skeColumnGroups = new Map([...sourcePage.skeColumnGroups].map(([groupId, sourceGroup]) => {
-            const group: IDocumentSkeletonColumnGroup = {
-                ...sourceGroup,
-                columns: [],
-                parent: targetPage,
-            };
-            group.columns = sourceGroup.columns.map((sourceColumn) => {
-                const columnPage: IDocumentSkeletonPage = {
-                    ...sourceColumn.page,
-                    sections: [],
-                    skeDrawings: new Map([...sourceColumn.page.skeDrawings].map(([drawingId, drawing]) => [
-                        drawingId,
-                        { ...drawing },
-                    ])),
+                stableRows?.set(sourceTable.rows, table.rows);
+                return [tableId, table];
+            }));
+        targetPage.skeColumnGroups = sourcePage.skeColumnGroups.size === 0
+            ? new Map()
+            : new Map([...sourcePage.skeColumnGroups].map(([groupId, sourceGroup]) => {
+                const group: IDocumentSkeletonColumnGroup = {
+                    ...sourceGroup,
+                    columns: [],
+                    parent: targetPage,
                 };
-                const column: IDocumentSkeletonColumnGroupColumn = {
-                    ...sourceColumn,
-                    parent: group,
-                    page: columnPage,
-                };
-                columnPage.parent = column;
-                cloneFlowNodes(sourceColumn.page, column.page);
-                cloneEmbeddedStructures(sourceColumn.page, column.page);
-                return column;
-            });
-            return [groupId, group];
-        }));
+                group.columns = sourceGroup.columns.map((sourceColumn) => {
+                    const columnPage: IDocumentSkeletonPage = {
+                        ...sourceColumn.page,
+                        sections: [],
+                        skeDrawings: sourceColumn.page.skeDrawings.size === 0
+                            ? new Map()
+                            : new Map([...sourceColumn.page.skeDrawings].map(([drawingId, drawing]) => [
+                                drawingId,
+                                { ...drawing },
+                            ])),
+                        skeTables: new Map(),
+                        skeColumnGroups: new Map(),
+                    };
+                    const column: IDocumentSkeletonColumnGroupColumn = {
+                        ...sourceColumn,
+                        parent: group,
+                        page: columnPage,
+                    };
+                    columnPage.parent = column;
+                    cloneFlowNodes(sourceColumn.page, column.page);
+                    cloneEmbeddedStructures(sourceColumn.page, column.page);
+                    return column;
+                });
+                return [groupId, group];
+            }));
     };
 
     cloneEmbeddedStructures(source, page);
 
     if (source.notes != null) {
         page.notes = source.notes.map((sourceNote) => {
-            const notePage = clonePageFlow(sourceNote.page);
+            const notePage = clonePageFlow(sourceNote.page, undefined, -1, undefined, cloneGlyphs);
             const note: IDocumentSkeletonNote = {
                 ...sourceNote,
                 page: notePage,
@@ -1713,7 +1733,7 @@ function clonePageFlow(
     if (source.noteDecorations != null) {
         page.noteDecorations = source.noteDecorations.map((decoration) => ({
             ...decoration,
-            page: clonePageFlow(decoration.page),
+            page: clonePageFlow(decoration.page, undefined, -1, undefined, cloneGlyphs),
         }));
     }
 
@@ -2470,6 +2490,8 @@ export class DocumentSkeleton extends Skeleton {
 
     private readonly _isolateIncrementalPublications: boolean;
 
+    private readonly _cloneReusedTailGlyphs: boolean;
+
     private readonly _batchContinuousPublications: boolean;
 
     private readonly _continuousBreaks = new WeakMap<IDocumentSkeletonCached, IContinuousBreakCheckpoint[]>();
@@ -2505,6 +2527,7 @@ export class DocumentSkeleton extends Skeleton {
     ) {
         super(localeService);
         this._isolateIncrementalPublications = options.isolateIncrementalPublications !== false;
+        this._cloneReusedTailGlyphs = options.cloneReusedTailGlyphs !== false;
         this._batchContinuousPublications = options.batchContinuousPublications === true;
         this._onContinuousLayoutInvalidated = options.onContinuousLayoutInvalidated;
         this._lineGap = options.lineGap ?? 0;
@@ -2907,6 +2930,22 @@ export class DocumentSkeleton extends Skeleton {
             : nextBaselineInvalidation.kind === 'exact'
                 ? Math.min(layoutAnchor!, nextBaselineInvalidation.span.oldStart)
                 : layoutAnchor;
+        // Keep the baseline invalidation ledger rooted at the earliest edit, while
+        // allowing a single contiguous edit to project the local interaction island
+        // around layoutAnchor without synchronously re-laying out earlier pages.
+        const canProjectInteractionWindow =
+            layoutOptions?.preserveInteractionWindow === true &&
+            mode === 'paginated' &&
+            layoutAnchor != null &&
+            nextBaselineInvalidation.kind === 'exact';
+        const incrementalStartAnchor = canProjectInteractionWindow
+            ? layoutAnchor
+            : invalidationAnchor;
+        const incrementalStartInvalidation = canProjectInteractionWindow
+            ? canonicalInvalidation
+            : reuseInteractionPrefix
+                ? invalidation
+                : canonicalInvalidation;
         const priorityInvalidation = isForegroundPreview ? invalidation : canonicalInvalidation;
         const mutationDelta = priorityInvalidation == null ? 0 : priorityInvalidation.newEnd - priorityInvalidation.oldEnd;
         const priorityPageAnchor = priorityAnchor == null
@@ -2941,9 +2980,9 @@ export class DocumentSkeleton extends Skeleton {
                     : 0
             );
         const incrementalStart = this._prepareIncrementalLayoutStart(
-            invalidationAnchor,
+            incrementalStartAnchor,
             mode,
-            reuseInteractionPrefix ? invalidation : canonicalInvalidation,
+            incrementalStartInvalidation,
             layoutOptions?.preserveInteractionWindow === true,
             reuseInteractionPrefix,
             previewProjectedEdit,
@@ -4673,7 +4712,10 @@ export class DocumentSkeleton extends Skeleton {
                 this._finalizePaginatedPagesForPublication(state, publishedPageCount);
             }
             const isFinalPublication = state.complete && publishedPageCount >= pageCount;
-            if (isFinalPublication) {
+            const hasCompletePages = !state.ctx.skeleton.pages.some(
+                (page) => page.isLayoutPlaceholder || page.isMaterializationPlaceholder
+            );
+            if (isFinalPublication && hasCompletePages) {
                 state.ctx.skeleton.skeListLevel = snapshotSkeletonListLevels(state.ctx.skeleton.skeListLevel);
                 this._lastCompleteSkeletonData = state.ctx.skeleton;
                 this._layoutBodyText.set(state.ctx.skeleton, state.ctx.viewModel.getBody()?.dataStream ?? '');
@@ -4769,6 +4811,7 @@ export class DocumentSkeleton extends Skeleton {
             ? -1
             : this._findBodyPageIndex(flowPages, state.priorityAnchor);
         const previousPriorityPage = previous?.pages[state.priorityPageIndex];
+        const mutationDelta = state.invalidation == null ? 0 : state.invalidation.newEnd - state.invalidation.oldEnd;
         let publishedFlowPages = flowPages;
         if (
             preservesPreviousPagination &&
@@ -4781,19 +4824,35 @@ export class DocumentSkeleton extends Skeleton {
             // those fragments changes the physical page beneath the viewport even
             // though every fragment is before the edited page. Keep the previously
             // completed bridge pages and atomically replace only the physical page
-            // that contains the anchor. Background layout can then reconcile the
-            // complete tail without making the caret page jump in the meantime.
+            // that contains the anchor, preserving the priority page's post-edit
+            // offsets without letting stale bridge pages claim the caret offset.
+            const priorityPage = clonePageFlowForPublish(flowPages[currentPriorityPageIndex]);
+            const bridgeBaselineInvalidation = state.baselineInvalidation;
+            const bridgeInvalidation = bridgeBaselineInvalidation.kind === 'exact'
+                ? bridgeBaselineInvalidation.span
+                : null;
+            const bridgeDelta = bridgeInvalidation == null
+                ? 0
+                : bridgeInvalidation.newEnd - bridgeInvalidation.oldEnd;
+            const earliestInvalidation = bridgeBaselineInvalidation.kind === 'unbounded'
+                ? bridgeBaselineInvalidation.earliestAnchor
+                : bridgeInvalidation?.oldStart ?? Number.POSITIVE_INFINITY;
             const retainedBridgePages = previous.pages
                 .slice(state.stablePageCount, state.priorityPageIndex)
-                .map((page) => clonePageLayoutPreviewForPublish(page, 0));
-            const priorityPage = clonePageFlowForPublish(flowPages[currentPriorityPageIndex]);
-            const priorityPageStartIndex = getLastPage(retainedBridgePages)?.ed ?? getLastPage(stablePages)?.ed ?? -1;
-
-            updateBlockIndex(
-                [priorityPage],
-                priorityPageStartIndex,
-                state.ctx.docsConfig.documentCompatibilityPolicy
-            );
+                .map((page) => {
+                    if (page.ed < earliestInvalidation && page.ed < priorityPage.st) {
+                        return clonePageLayoutPreviewForPublish(page, 0);
+                    }
+                    if (
+                        bridgeInvalidation != null &&
+                        page.st > bridgeInvalidation.oldStart &&
+                        page.st >= bridgeInvalidation.oldEnd &&
+                        page.ed + bridgeDelta < priorityPage.st
+                    ) {
+                        return clonePageLayoutPreviewForPublish(page, bridgeDelta);
+                    }
+                    return clonePageLayoutPlaceholderForPublish(page);
+                });
             if (previousPriorityPage != null) {
                 priorityPage.pageNumber = previousPriorityPage.pageNumber;
             }
@@ -4801,7 +4860,6 @@ export class DocumentSkeleton extends Skeleton {
         }
         const unpublishedPageStart = Math.max(state.priorityPageIndex + 1, publishedPageCount);
         const currentPriorityPage = publishedFlowPages[state.priorityPageIndex];
-        const mutationDelta = state.invalidation == null ? 0 : state.invalidation.newEnd - state.invalidation.oldEnd;
         const canRetainInteractionPages =
             preservesPreviousPagination &&
             state.baselineInvalidation.kind === 'exact' &&
@@ -7257,7 +7315,13 @@ export class DocumentSkeleton extends Skeleton {
         const lineCopies = new WeakMap<IDocumentSkeletonLine, IDocumentSkeletonLine>();
         const tailTableIds = new Set<string>();
         const tail = tailSources.map((sourcePage) => {
-            const clonedPage = clonePageFlow(sourcePage, undefined, -1, lineCopies);
+            const clonedPage = clonePageFlow(
+                sourcePage,
+                undefined,
+                -1,
+                lineCopies,
+                this._cloneReusedTailGlyphs
+            );
             const geometryToken = this._pageGeometryTokens.get(sourcePage);
             if (geometryToken != null) {
                 this._pageGeometryTokens.set(clonedPage, geometryToken);

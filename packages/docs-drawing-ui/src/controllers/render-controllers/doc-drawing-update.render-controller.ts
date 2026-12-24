@@ -39,7 +39,6 @@ import type {
     IRenderModule,
     ITransformerConfig,
 } from '@univerjs/engine-render';
-import type { LocaleKey } from '../../locale/types';
 import {
     BooleanNumber,
     Disposable,
@@ -90,6 +89,7 @@ import {
 import { DocumentEditArea, IRenderManagerService } from '@univerjs/engine-render';
 import { ILocalFileService, IMessageService } from '@univerjs/ui';
 import { debounceTime } from 'rxjs';
+import type { LocaleKey } from '../../locale/types';
 import { GroupDocDrawingCommand } from '../../commands/commands/group-doc-drawing.command';
 import { UngroupDocDrawingCommand } from '../../commands/commands/ungroup-doc-drawing.command';
 import { DocRefreshDrawingsService } from '../../services/doc-refresh-drawings.service';
@@ -453,15 +453,27 @@ export class DocDrawingUpdateRenderController extends Disposable implements IRen
                         });
                     }
                 } else {
-                    this._contextService.setContextValue(FOCUSING_COMMON_DRAWINGS, true);
-                    this._docDrawingService.focusDrawing(params);
-                    this._setDrawingSelections(params);
-                    const prevSegmentId = this._docSelectionRenderService.getSegment();
-                    const segmentId = getDocumentDrawingSegmentId(this._context.unit, params[0].drawingId);
+                    const unitParams = params.filter(
+                        (param) => param.unitId === this._context.unitId && (!param.subUnitId || param.subUnitId === this._context.unitId)
+                    );
+                    if (unitParams.length === 0) {
+                        this._updateDrawingsEditStatus();
+                        return;
+                    }
 
-                    // Change segmentId when click drawing in different segment.
-                    if (prevSegmentId !== segmentId) {
-                        this._docSelectionRenderService.setSegment(segmentId);
+                    this._contextService.setContextValue(FOCUSING_COMMON_DRAWINGS, true);
+                    this._docDrawingService.focusDrawing(unitParams);
+                    const hasAnchorSelection = this._setDrawingSelections(unitParams);
+                    if (!hasAnchorSelection) {
+                        const prevSegmentId = this._docSelectionRenderService.currentSegment.id;
+                        const segmentId = getDocumentDrawingSegmentId(this._context.unit, unitParams[0].drawingId);
+
+                        // Anchorless drawings cannot commit through replaceDocRanges, so switch segment directly without clearing transformer.
+                        if (prevSegmentId !== segmentId) {
+                            this._docSelectionRenderService.currentSegment.switchToSegment(segmentId, undefined, {
+                                clearTransformer: false,
+                            });
+                        }
                     }
 
                     if (transformer) {
@@ -721,9 +733,18 @@ export class DocDrawingUpdateRenderController extends Disposable implements IRen
         );
     }
 
-    private _setDrawingSelections(params: IDrawingParam[]) {
-        const { unit } = this._context;
+    private _setDrawingSelections(params: IDrawingParam[]): boolean {
+        const { unit, unitId } = this._context;
         const ranges = getDrawingTextRanges(unit.getSnapshot(), params.map(({ drawingId }) => drawingId));
-        this._docSelectionManagerService.replaceDocRanges(ranges);
+        if (ranges.length === 0) {
+            return false;
+        }
+        this._docSelectionManagerService.replaceDocRanges(
+            ranges,
+            { unitId, subUnitId: unitId },
+            true,
+            { clearTransformer: false }
+        );
+        return true;
     }
 }

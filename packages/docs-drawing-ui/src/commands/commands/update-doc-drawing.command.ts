@@ -39,20 +39,23 @@ import {
     isDocDrawingWrapDistanceKey,
     isValidDocDrawingWrapTextType,
 } from '../../utils/doc-drawing-text-wrap';
+import { FLOATING_DRAWING_SELECTION_STYLE } from '../../utils/drawing-text-anchor';
+
+function didRichTextMutationApply(result: IRichTextEditingMutationParams | boolean | undefined): boolean {
+    return Boolean(result && typeof result === 'object' && Array.isArray(result.actions) && result.actions.length > 0);
+}
 
 // eslint-disable-next-line max-lines-per-function
 function getDeleteAndInsertCustomBlockActions(
     segmentId: string,
     oldSegmentId: string,
-    segmentPage: number,
-    offset: number,
+    dropOffset: number,
     drawingId: string,
-    documentDataModel: DocumentDataModel,
-    docSelectionRenderManager: DocSelectionRenderService
+    documentDataModel: DocumentDataModel
 ) {
     const textX = new TextX();
     const jsonX = JSONX.getInstance();
-    const rawActions: JSONXActions = [];
+    const rawActions: NonNullable<JSONXActions>[] = [];
 
     const oldBody = documentDataModel.getSelfOrHeaderFooterModel(oldSegmentId)?.getBody();
     const body = documentDataModel.getSelfOrHeaderFooterModel(segmentId)?.getBody();
@@ -67,16 +70,19 @@ function getDeleteAndInsertCustomBlockActions(
         return;
     }
 
-    // Can not put image after the last \r.
-    offset = Math.min(body.dataStream.length - 2, offset);
+    // Keep the drop before the final paragraph and section delimiters.
+    const offset = Math.max(0, Math.min(body.dataStream.length - 2, dropOffset));
+    const sameSegment = segmentId === oldSegmentId;
+    // The drop offset still counts the original object character when moving forward.
+    const insertedAt = sameSegment && offset > oldOffset ? offset - 1 : offset;
 
-    if (segmentId === oldSegmentId) {
-        if (offset < oldOffset) {
+    if (sameSegment) {
+        if (insertedAt < oldOffset) {
             // Insert first.
-            if (offset > 0) {
+            if (insertedAt > 0) {
                 textX.push({
                     t: TextXActionType.RETAIN,
-                    len: offset,
+                    len: insertedAt,
                 });
             }
 
@@ -94,14 +100,14 @@ function getDeleteAndInsertCustomBlockActions(
 
             textX.push({
                 t: TextXActionType.RETAIN,
-                len: oldOffset - offset,
+                len: oldOffset - insertedAt,
             });
 
             textX.push({
                 t: TextXActionType.DELETE,
                 len: 1,
             });
-        } else {
+        } else if (insertedAt > oldOffset) {
             // Delete first.
             if (oldOffset > 0) {
                 textX.push({
@@ -115,12 +121,10 @@ function getDeleteAndInsertCustomBlockActions(
                 len: 1,
             });
 
-            if (offset - oldOffset - 1 > 0) {
-                textX.push({
-                    t: TextXActionType.RETAIN,
-                    len: offset - oldOffset - 1,
-                });
-            }
+            textX.push({
+                t: TextXActionType.RETAIN,
+                len: insertedAt - oldOffset,
+            });
 
             textX.push({
                 t: TextXActionType.INSERT,
@@ -135,7 +139,7 @@ function getDeleteAndInsertCustomBlockActions(
             });
         }
 
-        if (offset !== oldOffset) {
+        if (insertedAt !== oldOffset) {
             const path = getRichTextEditPath(documentDataModel, oldSegmentId);
             const action = jsonX.editOp(textX.serialize(), path);
             rawActions.push(action!);
@@ -181,12 +185,9 @@ function getDeleteAndInsertCustomBlockActions(
         path = getRichTextEditPath(documentDataModel, segmentId);
         action = jsonX.editOp(textX.serialize(), path);
         rawActions.push(action!);
-
-        docSelectionRenderManager.setSegment(segmentId);
-        docSelectionRenderManager.setSegmentPage(segmentPage);
     }
 
-    return rawActions;
+    return { actions: rawActions, insertedAt, oldOffset };
 }
 
 type IDist = Partial<Record<DocDrawingWrapDistanceKey, number>>;
@@ -405,6 +406,7 @@ export const IMoveInlineDrawingCommand: ICommand = {
 
     type: CommandType.COMMAND,
 
+    // eslint-disable-next-line max-lines-per-function -- cohesive inline drawing move handler
     handler: (accessor: IAccessor, params: IMoveInlineDrawingParams) => {
         if (params == null) {
             return false;
@@ -440,50 +442,64 @@ export const IMoveInlineDrawingCommand: ICommand = {
             return true;
         }
 
-        const rawActions: JSONXActions = [];
-
         const { drawingId } = drawing;
-        const segmentId = docSelectionRenderService.getSegment() ?? '';
+        const oldSegmentId = docSelectionRenderService.getSegment() ?? '';
+        const oldSegmentPage = docSelectionRenderService.getSegmentPage();
 
-        const actions = getDeleteAndInsertCustomBlockActions(
+        const move = getDeleteAndInsertCustomBlockActions(
             newSegmentId,
-            segmentId,
-            segmentPage,
+            oldSegmentId,
             offset,
             drawingId,
-            documentDataModel,
-            docSelectionRenderService
+            documentDataModel
         );
 
-        if (actions == null || actions.length === 0) {
+        if (move == null || move.actions.length === 0) {
             docRefreshDrawingsService.refreshDrawings(skeleton);
             transformer.refreshControls();
             return false;
         }
 
-        rawActions.push(...actions);
-
+        const { actions, insertedAt, oldOffset } = move;
+        const isSameSegment = newSegmentId === oldSegmentId;
         const doMutation: IMutationInfo<IRichTextEditingMutationParams> = {
             id: RichTextEditingMutation.id,
             params: {
                 unitId,
-                actions: [],
-                textRanges: null,
+                // Omit top-level segmentId for cross-segment moves so local and collab validate both streams identically,
+                // and keep transformer controls selected on the moved inline drawing across the segment switch.
+                ...(isSameSegment ? { segmentId: newSegmentId } : { options: { clearTransformer: false } }),
+                actions: actions.reduce<JSONXActions>(JSONX.compose, null),
+                textRanges: [{
+                    startOffset: insertedAt,
+                    endOffset: insertedAt + 1,
+                    collapsed: false,
+                    segmentId: newSegmentId,
+                    segmentPage,
+                }],
+                prevTextRanges: [{
+                    startOffset: oldOffset,
+                    endOffset: oldOffset + 1,
+                    collapsed: false,
+                    segmentId: oldSegmentId,
+                    segmentPage: oldSegmentPage,
+                }],
             },
         };
-
-        doMutation.params.actions = rawActions.reduce((acc, cur) => {
-            return JSONX.compose(acc, cur as JSONXActions);
-        }, null as JSONXActions);
 
         const result = commandService.syncExecuteCommand<
             IRichTextEditingMutationParams,
             IRichTextEditingMutationParams
         >(doMutation.id, doMutation.params);
 
+        const moved = didRichTextMutationApply(result);
+        if (!moved) {
+            docRefreshDrawingsService.refreshDrawings(skeleton);
+        }
+
         transformer.refreshControls();
 
-        return Boolean(result);
+        return moved;
     },
 };
 
@@ -536,22 +552,22 @@ export const ITransformNonInlineDrawingCommand: ICommand = {
 
         const { drawingId } = drawing;
 
-        const segmentId = docSelectionRenderService.getSegment() ?? '';
+        const oldSegmentId = docSelectionRenderService.getSegment() ?? '';
+        const oldSegmentPage = docSelectionRenderService.getSegmentPage();
 
-        const actions = getDeleteAndInsertCustomBlockActions(
+        const move = getDeleteAndInsertCustomBlockActions(
             newSegmentId,
-            segmentId,
-            segmentPage,
+            oldSegmentId,
             offset,
             drawingId,
-            documentDataModel,
-            docSelectionRenderService
+            documentDataModel
         );
 
-        if (actions == null) {
+        if (move == null) {
             return false;
         }
 
+        const { actions, insertedAt, oldOffset } = move;
         if (actions.length > 0) {
             rawActions.push(...actions);
         }
@@ -590,29 +606,51 @@ export const ITransformNonInlineDrawingCommand: ICommand = {
             rawActions.push(updateAction!);
         }
 
+        const anchorMoved = actions.length > 0;
         const doMutation: IMutationInfo<IRichTextEditingMutationParams> = {
             id: RichTextEditingMutation.id,
             params: {
                 unitId,
-                actions: [],
+                actions: rawActions.reduce((acc, cur) => JSONX.compose(acc, cur as JSONXActions), null as JSONXActions),
                 textRanges: null,
-                debounce: true,
+                debounce: !anchorMoved,
             },
         };
-
-        doMutation.params.actions = rawActions.reduce((acc, cur) => {
-            return JSONX.compose(acc, cur as JSONXActions);
-        }, null as JSONXActions);
+        if (anchorMoved) {
+            if (newSegmentId === oldSegmentId) {
+                doMutation.params.segmentId = newSegmentId;
+            } else {
+                doMutation.params.options = { clearTransformer: false };
+            }
+            doMutation.params.textRanges = [{
+                startOffset: insertedAt,
+                endOffset: insertedAt + 1,
+                collapsed: false,
+                segmentId: newSegmentId,
+                segmentPage,
+                style: FLOATING_DRAWING_SELECTION_STYLE,
+            }];
+            doMutation.params.prevTextRanges = [{
+                startOffset: oldOffset,
+                endOffset: oldOffset + 1,
+                collapsed: false,
+                segmentId: oldSegmentId,
+                segmentPage: oldSegmentPage,
+                style: FLOATING_DRAWING_SELECTION_STYLE,
+            }];
+        }
 
         const result = commandService.syncExecuteCommand<
             IRichTextEditingMutationParams,
             IRichTextEditingMutationParams
         >(doMutation.id, doMutation.params);
 
+        const updated = didRichTextMutationApply(result);
+
         const skeleton = renderObject.with(DocSkeletonManagerService).getSkeleton();
         accessor.get(DocRefreshDrawingsService).refreshDrawings(skeleton);
         transformer.refreshControls();
 
-        return Boolean(result);
+        return updated;
     },
 };

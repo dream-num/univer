@@ -16,6 +16,21 @@
 
 import type enUS from './en-US';
 
+const monthNames: typeof enUS['sheets-filter-ui']['date'] = {
+    1: 'ژانویه',
+    2: 'فوریه',
+    3: 'مارس',
+    4: 'آوریل',
+    5: 'مه',
+    6: 'ژوئن',
+    7: 'جولای',
+    8: 'آگوست',
+    9: 'سپتامبر',
+    10: 'اکتبر',
+    11: 'نوامبر',
+    12: 'دسامبر',
+};
+
 const locale: typeof enUS = {
     'sheets-filter-ui': {
         toolbar: {
@@ -84,20 +99,7 @@ const locale: typeof enUS = {
             'not-between': 'بین نیست',
             custom: 'سفارشی',
         },
-        date: {
-            1: 'ژانویه',
-            2: 'فوریه',
-            3: 'مارس',
-            4: 'آوریل',
-            5: 'مه',
-            6: 'ژوئن',
-            7: 'جولای',
-            8: 'آگوست',
-            9: 'سپتامبر',
-            10: 'اکتبر',
-            11: 'نوامبر',
-            12: 'دسامبر',
-        },
+        date: monthNames,
         sync: {
             title: 'فیلتر برای همه قابل مشاهده است',
             statusTips: {

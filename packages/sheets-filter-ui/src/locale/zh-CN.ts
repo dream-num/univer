@@ -16,6 +16,21 @@
 
 import type enUS from './en-US';
 
+const monthNames: typeof enUS['sheets-filter-ui']['date'] = {
+    1: '1月',
+    2: '2月',
+    3: '3月',
+    4: '4月',
+    5: '5月',
+    6: '6月',
+    7: '7月',
+    8: '8月',
+    9: '9月',
+    10: '10月',
+    11: '11月',
+    12: '12月',
+};
+
 const locale: typeof enUS = {
     'sheets-filter-ui': {
         toolbar: {
@@ -84,20 +99,7 @@ const locale: typeof enUS = {
             'not-between': '不介于',
             custom: '自定义',
         },
-        date: {
-            1: '1月',
-            2: '2月',
-            3: '3月',
-            4: '4月',
-            5: '5月',
-            6: '6月',
-            7: '7月',
-            8: '8月',
-            9: '9月',
-            10: '10月',
-            11: '11月',
-            12: '12月',
-        },
+        date: monthNames,
         sync: {
             title: '筛选对所有人可见',
             statusTips: {

@@ -30,13 +30,17 @@ import {
     UniverInstanceType,
 } from '@univerjs/core';
 import {
+    AddRangeProtectionMutation,
+    EditStateEnum,
     MoveRangeCommand,
     MoveRangeMutation,
+    RangeProtectionPermissionEditPoint,
     SetRangeValuesMutation,
     SetWorksheetColumnCountMutation,
     SetWorksheetRowCountMutation,
     SheetInterceptorService,
     SheetsSelectionsService,
+    ViewStateEnum,
     WorksheetEditPermission,
 } from '@univerjs/sheets';
 import { describe, expect, it, onTestFinished } from 'vitest';
@@ -171,6 +175,123 @@ describe('table insertion', () => {
         expect([size(), end()]).toEqual([10, 9]);
         expect(run(RedoCommand.id)).toBe(true);
         expect([size(), end()]).toEqual([11, 10]);
+    });
+
+    it.each([true, false])('moves the entire edge merge including its empty tail (rows=%s)', (row) => {
+        const merge = row
+            ? { startRow: 8, endRow: 9, startColumn: 2, endColumn: 2 }
+            : { startRow: 2, endRow: 2, startColumn: 8, endColumn: 9 };
+        const { worksheet, table, seed, cell, run } = setup(original, [merge]);
+        seed(merge.startRow, merge.startColumn, { v: 'edge' });
+        const moved = row ? { ...merge, startRow: 9, endRow: 10 } : { ...merge, startColumn: 9, endColumn: 10 };
+        const check = (expected: IRange, size: number) => {
+            expect(row ? worksheet.getRowCount() : worksheet.getColumnCount()).toBe(size);
+            expect(worksheet.getMergeData()).toEqual([expected]);
+            expect(cell(expected.startRow, expected.startColumn)?.v).toBe('edge');
+        };
+        const command = row ? SheetTableInsertRowAtCommand : SheetTableInsertColumnAtCommand;
+        expect(run(command.id, { ...target, index: row ? 2 : 1 })).toBe(true);
+        check(moved, 11);
+        expect(table.getRange()).toEqual(row ? { ...original, endRow: 4 } : { ...original, endColumn: 4 });
+        expect(run(UndoCommand.id)).toBe(true);
+        check(merge, 10);
+        expect(table.getRange()).toEqual(original);
+        expect(run(RedoCommand.id)).toBe(true);
+        check(moved, 11);
+    });
+
+    it('preserves an empty merge that would otherwise be overwritten by the move', () => {
+        const merge = { startRow: 9, endRow: 9, startColumn: 2, endColumn: 3 };
+        const { worksheet, select, run, seed, cell } = setup(original, [merge]);
+        seed(8, 2, { v: 'edge' });
+        select({ ...original, startRow: 3 });
+        expect(run(SheetTableInsertRowCommand.id)).toBe(true);
+        expect(worksheet.getRowCount()).toBe(11);
+        expect(worksheet.getMergeData()).toEqual([{ ...merge, startRow: 10, endRow: 10 }]);
+        expect(cell(9, 2)?.v).toBe('edge');
+    });
+
+    it.each([true, false])('moves a second table with an empty tail as a whole (rows=%s)', (row) => {
+        const { worksheet, injector, table, select, run, seed, cell } = setup();
+        const range = row
+            ? { ...original, startRow: 6, endRow: 9 }
+            : { ...original, startColumn: 6, endColumn: 9 };
+        const moved = row ? { ...range, startRow: 7, endRow: 10 } : { ...range, startColumn: 7, endColumn: 10 };
+        const header = row ? ['A', 'B', 'C'] : ['A', 'B', 'C', 'D'];
+        seed(range.startRow, range.startColumn, { v: 'A' });
+        seed(row ? 8 : 2, row ? 2 : 8, { v: 'last' });
+        expect(run(AddSheetTableMutation.id, { ...sheet, tableId: 'peer', name: 'Peer', range, header })).toBe(true);
+        const peer = injector.get(TableManager).getTableById(sheet.unitId, 'peer')!;
+        const check = (expected: IRange, size: number) => {
+            expect(row ? worksheet.getRowCount() : worksheet.getColumnCount()).toBe(size);
+            expect(peer.getRange()).toEqual(expected);
+            expect(cell(expected.startRow, expected.startColumn)?.v).toBe('A');
+            expect(cell(expected.endRow - 1, expected.endColumn - 1)?.v).toBe('last');
+        };
+        select({ ...original, startRow: 3, endColumn: 1 });
+        expect(run(row ? SheetTableInsertRowCommand.id : SheetTableInsertColCommand.id)).toBe(true);
+        check(moved, 11);
+        expect(table.getRange()).toEqual(row ? { ...original, endRow: 4 } : { ...original, endColumn: 4 });
+        expect(run(UndoCommand.id)).toBe(true);
+        check(range, 10);
+        expect(run(RedoCommand.id)).toBe(true);
+        check(moved, 11);
+    });
+
+    it.each([
+        { row: true, merge: false },
+        { row: false, merge: false },
+        { row: true, merge: true },
+        { row: false, merge: true },
+    ])('refuses to split a table or merge before resizing (rows=$row, merge=$merge)', ({ row, merge }) => {
+        const range = row
+            ? { startRow: 4, endRow: 5, startColumn: 3, endColumn: 5 }
+            : { startRow: 3, endRow: 5, startColumn: 4, endColumn: 6 };
+        const { worksheet, table, run, seed, cell, history, commands } = setup(original, merge ? [range] : []);
+        if (!merge) {
+            expect(run(AddSheetTableMutation.id, { ...sheet, tableId: 'peer', name: 'Peer', range, header: ['A', 'B', 'C'] })).toBe(true);
+        }
+        seed(row ? 9 : 2, row ? 2 : 9, { v: 'edge' });
+        const writes: string[] = [];
+        commands.onMutationExecutedForCollab(({ id }) => writes.push(id));
+        const command = row ? SheetTableInsertRowAtCommand : SheetTableInsertColumnAtCommand;
+        // The destination starts beyond the partial overlap, so a destination-only check cannot catch it.
+        expect(run(command.id, { ...target, index: 2, count: 5 })).toBe(false);
+        expect(writes).toEqual([]);
+        expect(history.pitchTopUndoElement()).toBeFalsy();
+        expect(table.getRange()).toEqual(original);
+        expect(row ? worksheet.getRowCount() : worksheet.getColumnCount()).toBe(10);
+        expect(cell(row ? 9 : 2, row ? 2 : 9)?.v).toBe('edge');
+    });
+
+    it.each([true, false])('checks permissions from the insertion point through the destination (rows=%s)', (row) => {
+        const { injector, run, history, select, cell } = setup();
+        const lock = (permissionId: string, range: IRange) => {
+            const point = new RangeProtectionPermissionEditPoint(sheet.unitId, sheet.subUnitId, permissionId);
+            expect(run(AddRangeProtectionMutation.id, {
+                ...sheet,
+                rules: [{
+                    ...sheet,
+                    id: permissionId,
+                    permissionId,
+                    ranges: [range],
+                    unitType: point.type,
+                    viewState: ViewStateEnum.OthersCanView,
+                    editState: EditStateEnum.OnlyMe,
+                }],
+            })).toBe(true);
+            injector.get(IPermissionService).updatePermissionPoint(point.id, false);
+        };
+        lock('prefix', row ? { ...original, endRow: 1 } : { ...original, endColumn: 1 });
+        select({ startRow: 3, endRow: 3, startColumn: 3, endColumn: 3 });
+        expect(run(row ? SheetTableInsertRowCommand.id : SheetTableInsertColCommand.id)).toBe(true);
+        expect(cell(row ? 4 : 3, row ? 3 : 4)?.v).toBe(8);
+        expect(run(UndoCommand.id)).toBe(true);
+        const command = row ? SheetTableInsertRowAtCommand : SheetTableInsertColumnAtCommand;
+        lock('destination', row ? { ...original, startRow: 4, endRow: 4 } : { ...original, startColumn: 4, endColumn: 4 });
+        expect(run(command.id, { ...target, index: 3 })).toBe(false);
+        expect(history.pitchTopUndoElement()).toBeFalsy();
+        expect(cell(3, 3)?.v).toBe(8);
     });
 
     it('inserts after the last table row and moves a formula beyond a gap on the targeted sheet', () => {

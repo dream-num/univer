@@ -17,7 +17,7 @@
 /* eslint-disable max-lines-per-function */
 
 import type { IAccessor, ICommand, IMutationInfo, IRange, Worksheet } from '@univerjs/core';
-import type { ISetRangeValuesMutationParams } from '@univerjs/sheets';
+import type { IAddWorksheetMergeMutationParams, ISetRangeValuesMutationParams } from '@univerjs/sheets';
 import {
     CommandType,
     ICommandService,
@@ -26,14 +26,17 @@ import {
     IUniverInstanceService,
     MAX_COLUMN_COUNT,
     MAX_ROW_COUNT,
+    Rectangle,
     sequenceExecute,
 } from '@univerjs/core';
 import { LexerTreeBuilder } from '@univerjs/engine-formula';
 import {
+    AddWorksheetMergeMutation,
     checkRangesEditablePermission,
     getMoveRangeCommandMutations,
     getMoveRangeUndoRedoMutations,
     getSheetCommandTarget,
+    RemoveWorksheetMergeMutation,
     SetRangeValuesMutation,
     SetRangeValuesUndoMutationFactory,
     SetWorksheetColumnCountMutation,
@@ -42,9 +45,11 @@ import {
     SheetsSelectionsService,
 } from '@univerjs/sheets';
 import type { ITableColumnJson, ITableSetConfig } from '../../types/type';
+import type { IMoveSheetTableMutationParams } from '../mutations/move-sheet-table.mutation';
 import { SheetsTableController } from '../../controllers/sheets-table.controller';
 import { TableManager } from '../../models/table-manager';
 import { IRangeOperationTypeEnum, IRowColTypeEnum } from '../../types/type';
+import { MoveSheetTableMutation } from '../mutations/move-sheet-table.mutation';
 import { SetSheetTableMutation } from '../mutations/set-sheet-table.mutation';
 import { getCalculatedColumnFillMutation } from '../utils/calculated-column';
 
@@ -84,15 +89,15 @@ function executeTableMutationSequence(
 }
 
 // Only cells in the table's columns (rows for a column insertion) move, including cells beyond a gap.
-function getLastCellToMove(worksheet: Worksheet, range: IRange, isRow: boolean, index: number) {
+function getLastCellToMove(worksheet: Worksheet, strip: IRange, isRow: boolean) {
     let last = -1;
     worksheet.getCellMatrix().forEach((row, cells) => {
-        if (isRow ? row < index : row < range.startRow || row > range.endRow) {
+        if (row < strip.startRow || row > strip.endRow) {
             return;
         }
         for (const key in cells) {
             const column = Number(key);
-            if (isRow ? column < range.startColumn || column > range.endColumn : column < index || column <= last) {
+            if (column < strip.startColumn || column > strip.endColumn || (!isRow && column <= last)) {
                 continue;
             }
 
@@ -122,10 +127,24 @@ function resolveInsertion(accessor: IAccessor, axis: IRowColTypeEnum, params: IS
         return false;
     }
 
-    const last = getLastCellToMove(worksheet, range, isRow, index);
+    // A merge or another table moves as a whole, even when its trailing cells are empty.
+    const strip = isRow
+        ? { ...range, startRow: index, endRow: MAX_ROW_COUNT - 1 }
+        : { ...range, startColumn: index, endColumn: MAX_COLUMN_COUNT - 1 };
+    let last = getLastCellToMove(worksheet, strip, isRow);
+    const includeRange = (other: IRange) => {
+        if (!Rectangle.intersects(strip, other)) return true;
+        if (!Rectangle.contains(strip, other)) return false;
+        last = Math.max(last, isRow ? other.endRow : other.endColumn);
+        return true;
+    };
+    if (!worksheet.getMergeData().every(includeRange)) return false;
+    const tables = manager.getTablesBySubunitId(unitId, subUnitId);
+    if (!tables.every((other) => other === table || includeRange(other.getRange()))) return false;
+
     // A blank table tail still needs space, even when there are no cells to move.
     const required = Math.max(end, last) + count + 1;
-    const affected = isRow ? { ...range, endRow: required - 1 } : { ...range, endColumn: required - 1 };
+    const affected = isRow ? { ...strip, endRow: required - 1 } : { ...strip, endColumn: required - 1 };
     if (required > (isRow ? MAX_ROW_COUNT : MAX_COLUMN_COUNT)
         || !checkRangesEditablePermission(accessor, unitId, subUnitId, [affected])) {
         return false;
@@ -133,6 +152,26 @@ function resolveInsertion(accessor: IAccessor, axis: IRowColTypeEnum, params: IS
 
     const size = isRow ? worksheet.getRowCount() : worksheet.getColumnCount();
     return { table, range, end, last, size, required, isRow };
+}
+
+function getInsertionMoves(mutations: IMutationInfo[], target: ISheetTableRowColOperationCommandParams, mergeId: string) {
+    const seen = new Set<IRange>();
+    return mutations.filter(({ id, params }) => {
+        // Moving from the first column can cover the whole table. Its anchor must stay in place.
+        if (id === MoveSheetTableMutation.id) {
+            const move = params as IMoveSheetTableMutationParams;
+            return move.unitId !== target.unitId || move.tableId !== target.tableId;
+        }
+        if (id !== mergeId) return true;
+
+        // The move interceptor reports source and destination merges separately. All destination
+        // merges here already belong to the source, so remove and restore each snapshot only once.
+        const { unitId, subUnitId, ranges } = params as IAddWorksheetMergeMutationParams;
+        if (unitId !== target.unitId || subUnitId !== target.subUnitId) return true;
+        if (ranges.every((range) => seen.has(range))) return false;
+        ranges.forEach((range) => seen.add(range));
+        return true;
+    });
 }
 
 function insertTableCells(accessor: IAccessor, axis: IRowColTypeEnum, params?: ISheetTableInsertAtCommandParams) {
@@ -178,20 +217,14 @@ function insertTableCells(accessor: IAccessor, axis: IRowColTypeEnum, params?: I
         const toRange = isRow
             ? { ...range, startRow: index + count, endRow: last + count }
             : { ...range, startColumn: index + count, endColumn: last + count };
-        const move = isRow
-            ? getMoveRangeCommandMutations(
-                accessor,
-                { fromUnitId: unitId, fromSubUnitId: subUnitId, toSubUnitId: subUnitId, fromRange, toRange },
-                { includeSelection: false, includeAutoHeight: false }
-            )
-            : getMoveRangeUndoRedoMutations(
-                accessor,
-                { unitId, subUnitId, range: fromRange },
-                { unitId, subUnitId, range: toRange }
-            );
+        const move = getMoveRangeCommandMutations(
+            accessor,
+            { fromUnitId: unitId, fromSubUnitId: subUnitId, toSubUnitId: subUnitId, fromRange, toRange },
+            { includeSelection: false, includeAutoHeight: false }
+        );
         if (!move) return false;
-        redos.push(...move.redos);
-        undos.unshift(...move.undos);
+        redos.push(...getInsertionMoves(move.redos, params, RemoveWorksheetMergeMutation.id));
+        undos.unshift(...getInsertionMoves(move.undos, params, AddWorksheetMergeMutation.id));
     }
 
     if (isRow) {

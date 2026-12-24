@@ -14,7 +14,7 @@
  * limitations under the License.
  */
 
-import type { IDocumentBody } from '@univerjs/core';
+import type { IDocumentBody, JSONXActions } from '@univerjs/core';
 import type { ISuccinctDocRangeParam } from '@univerjs/engine-render';
 import {
     BooleanNumber,
@@ -23,6 +23,7 @@ import {
     DocumentFlavor,
     getRichTextEditPath,
     ICommandService,
+    IUndoRedoService,
     IUniverInstanceService,
     JSONX,
     RedoCommand,
@@ -36,6 +37,7 @@ import { describe, expect, it, vi } from 'vitest';
 import type { IRichTextEditingMutationParams } from '../core-editing.mutation';
 import { createDocumentData, createTestBed } from '../../../facade/__tests__/create-test-bed';
 import { DocSelectionManagerService } from '../../../services/doc-selection-manager.service';
+import { DocStateChangeManagerService } from '../../../services/doc-state-change-manager.service';
 import { InsertTextCommand } from '../../commands/core-editing.command';
 import { RichTextEditingMutation, transformDocumentTextRanges } from '../core-editing.mutation';
 
@@ -364,6 +366,122 @@ describe('RichTextEditingMutation selection scheduling', () => {
         } finally {
             collabBed.univer.dispose();
             changesetBed.univer.dispose();
+        }
+    });
+
+    it('blocks undo after a peer locks a header SDT without diverging peers or destroying retryable history, and succeeds once unlocked or only renamed', async () => {
+        const makeHeaderSdtDoc = (unitId: string) => createHeaderDocSnapshot(unitId, 'Body', 'X\bYZ', 'header', {
+            customBlocks: [{ startIndex: 1, blockId: 'img-1' }],
+            customRanges: [{
+                startIndex: 0,
+                endIndex: 3,
+                rangeId: 'header-sdt',
+                rangeType: CustomRangeType.SDT,
+                properties: { kind: 'richText', placement: 'inline', lock: 'unlocked', title: 'Initial' },
+            }],
+        });
+
+        const clientA = createTestBed(makeHeaderSdtDoc('collab-lock-doc'));
+        const clientB = createTestBed(makeHeaderSdtDoc('collab-lock-doc'));
+        const server = createTestBed(makeHeaderSdtDoc('collab-lock-doc'));
+        const emittedByA: JSONXActions[] = [];
+        const subA = clientA.get(DocStateChangeManagerService).docStateChange$.subscribe((change) => {
+            if (change?.redoState.actions) {
+                emittedByA.push(Tools.deepClone(change.redoState.actions));
+            }
+        });
+
+        const getImgOffset = (bed: ReturnType<typeof createTestBed>) =>
+            bed.doc.getSelfOrHeaderFooterModel('header')?.getBody()?.customBlocks?.find((b) => b.blockId === 'img-1')?.startIndex;
+        const getLock = (bed: ReturnType<typeof createTestBed>) =>
+            bed.doc.getSelfOrHeaderFooterModel('header')?.getBody()?.customRanges?.[0]?.properties?.lock;
+
+        const applyWireEdit = (bed: ReturnType<typeof createTestBed>, actions: JSONXActions, fromCollab: boolean) => {
+            bed.get(ICommandService).syncExecuteCommand(
+                RichTextEditingMutation.id,
+                { unitId: 'collab-lock-doc', actions: Tools.deepClone(actions), textRanges: null },
+                fromCollab ? { fromCollab: true } : undefined
+            );
+        };
+
+        try {
+            const jsonX = JSONX.getInstance();
+            // 1. Client A moves image inside unlocked header SDT from offset 1 -> 2 (X\bYZ -> XY\bZ).
+            const moveEdit = new TextX()
+                .retain(1)
+                .delete(1)
+                .retain(1)
+                .insert(1, { dataStream: '\b', customBlocks: [{ startIndex: 0, blockId: 'img-1' }] })
+                .serialize();
+            const moveActions = jsonX.editOp(moveEdit, ['headers', 'header', 'body']);
+            clientA.get(ICommandService).syncExecuteCommand(RichTextEditingMutation.id, {
+                unitId: 'collab-lock-doc',
+                segmentId: 'header',
+                actions: moveActions,
+                textRanges: [{ startOffset: 2, endOffset: 3, collapsed: false, segmentId: 'header' }],
+                trigger: 'test.move-header-img',
+            });
+            clientA.get(DocStateChangeManagerService).flushPendingChanges('collab-lock-doc');
+            expect(emittedByA).toHaveLength(1);
+            applyWireEdit(clientB, emittedByA[0], true);
+            applyWireEdit(server, emittedByA[0], false);
+            expect([getImgOffset(clientA), getImgOffset(clientB), getImgOffset(server)]).toEqual([2, 2, 2]);
+
+            // 2. Peer B locks the header SDT to contentLocked and syncs to Server and Client A.
+            const makeSdtPropUpdate = (
+                bed: ReturnType<typeof createTestBed>,
+                patch: Partial<{ lock: 'unlocked' | 'contentLocked'; title: string }>
+            ) => {
+                const body = bed.doc.getSelfOrHeaderFooterModel('header')!.getBody()!;
+                const range = body.customRanges![0];
+                return jsonX.editOp(
+                    new TextX().retain(range.endIndex + 1, {
+                        dataStream: '',
+                        customRanges: [{ ...range, properties: { ...range.properties, ...patch } }],
+                    }).serialize(),
+                    ['headers', 'header', 'body']
+                );
+            };
+            const lockActions = makeSdtPropUpdate(clientB, { lock: 'contentLocked' });
+            applyWireEdit(clientB, lockActions, false);
+            applyWireEdit(server, lockActions, false);
+            applyWireEdit(clientA, lockActions, true);
+            expect([getLock(clientA), getLock(clientB), getLock(server)]).toEqual(['contentLocked', 'contentLocked', 'contentLocked']);
+
+            // 3. Client A attempts Undo: must fail explicitly, keep undo stack intact, emit nothing, and keep all replicas at offset 2.
+            const undoRedoA = clientA.get(IUndoRedoService);
+            const undoBefore = undoRedoA.pitchTopUndoElement()!;
+            expect(undoBefore).not.toBeNull();
+            const emittedCountBeforeUndo = emittedByA.length;
+
+            expect(await clientA.get(ICommandService).executeCommand(UndoCommand.id)).toBe(false);
+            clientA.get(DocStateChangeManagerService).flushPendingChanges('collab-lock-doc');
+            expect(emittedByA).toHaveLength(emittedCountBeforeUndo);
+            expect([getImgOffset(clientA), getImgOffset(clientB), getImgOffset(server)]).toEqual([2, 2, 2]);
+            expect([getLock(clientA), getLock(clientB), getLock(server)]).toEqual(['contentLocked', 'contentLocked', 'contentLocked']);
+            expect(undoRedoA.getUndoRedoStatus('collab-lock-doc')).toEqual({ undos: 1, redos: 0 });
+            expect((undoRedoA.pitchTopUndoElement()?.undoMutations[0].params as IRichTextEditingMutationParams).actions?.length)
+                .toBeGreaterThan(0);
+
+            // 4. Peer B unlocks the SDT and renames its title -> retrying A's preserved Undo converges all replicas to offset 1.
+            const unlockAndRename = makeSdtPropUpdate(clientB, { lock: 'unlocked', title: 'Renamed' });
+            applyWireEdit(clientB, unlockAndRename, false);
+            applyWireEdit(server, unlockAndRename, false);
+            applyWireEdit(clientA, unlockAndRename, true);
+
+            expect(await clientA.get(ICommandService).executeCommand(UndoCommand.id)).toBe(true);
+            clientA.get(DocStateChangeManagerService).flushPendingChanges('collab-lock-doc');
+            expect(emittedByA).toHaveLength(emittedCountBeforeUndo + 1);
+            const wireUndo = emittedByA[emittedByA.length - 1];
+            applyWireEdit(clientB, wireUndo, true);
+            applyWireEdit(server, wireUndo, false);
+            expect([getImgOffset(clientA), getImgOffset(clientB), getImgOffset(server)]).toEqual([1, 1, 1]);
+            expect(undoRedoA.getUndoRedoStatus('collab-lock-doc')).toEqual({ undos: 0, redos: 1 });
+        } finally {
+            subA.unsubscribe();
+            clientA.univer.dispose();
+            clientB.univer.dispose();
+            server.univer.dispose();
         }
     });
     it.each(['before', 'after'])('keeps an inactive comment draft without restoring its caret when updated %s switching editors', async (timing) => {

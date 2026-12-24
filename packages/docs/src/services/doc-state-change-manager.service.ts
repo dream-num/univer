@@ -174,9 +174,11 @@ export class DocStateChangeManagerService extends RxDisposable {
 
         const pendingStates = stateCache.get(unitId);
         const prevState = pendingStates?.[pendingStates.length - 1];
-        // Break debounce groups across segment or selection-suppression invariants so undo/redo metadata stays symmetric.
+        // Break debounce groups across discrete non-debounced edits, segment boundaries,
+        // or selection-suppression changes so undo/redo metadata stays symmetric.
         if (
             prevState != null && (
+                !debounce ||
                 prevState.segmentId !== changeState.segmentId ||
                 Boolean(prevState.redoState.noNeedSetTextRange) !== Boolean(changeState.redoState.noNeedSetTextRange)
             )

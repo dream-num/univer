@@ -333,4 +333,49 @@ describe('DocStateChangeManagerService', () => {
         expect(latest.undoMutations[0].params).not.toHaveProperty('noNeedSetTextRange');
         expect(latest.redoMutations[0].params).not.toHaveProperty('noNeedSetTextRange');
     });
+
+    it('flushes pending debounced edits before a discrete non-debounced edit in the same segment so undo selections stay separate', () => {
+        vi.useFakeTimers();
+        const { service, emitter, undoRedoService, univerInstanceService } = createService();
+        univerInstanceService.__addUnit(new DocumentDataModel({ id: 'doc-1' }));
+        univerInstanceService.focusUnit('doc-1');
+        const collabEvents: Array<{ trigger?: string }> = [];
+        const sub = service.docStateChange$.subscribe((value) => {
+            if (value) {
+                collabEvents.push({ trigger: value.trigger ?? undefined });
+            }
+        });
+
+        // Debounced typing in header-1 followed immediately (<300ms) by a discrete inline drawing move in header-1.
+        emitter.emitStateChangeInfo(createChange({
+            segmentId: 'header-1',
+            trigger: 'doc.command.insert-text',
+            debounce: true,
+            undoState: { actions: null as never, textRanges: [{ startOffset: 2, endOffset: 2, collapsed: true, segmentId: 'header-1' }] },
+            redoState: { actions: null as never, textRanges: [{ startOffset: 3, endOffset: 3, collapsed: true, segmentId: 'header-1' }] },
+        }));
+        emitter.emitStateChangeInfo(createChange({
+            segmentId: 'header-1',
+            trigger: 'doc.command.move-inline-drawing',
+            debounce: false,
+            undoState: { actions: null as never, textRanges: [{ startOffset: 0, endOffset: 1, collapsed: false, segmentId: 'header-1' }] },
+            redoState: { actions: null as never, textRanges: [{ startOffset: 4, endOffset: 5, collapsed: false, segmentId: 'header-1' }] },
+        }));
+
+        expect(undoRedoService.getUndoRedoStatus('doc-1')).toEqual({ undos: 2, redos: 0 });
+        expect(undoRedoService.pitchTopUndoElement()).toMatchObject({
+            undoMutations: [{ params: { segmentId: 'header-1', textRanges: [{ startOffset: 0, endOffset: 1, collapsed: false, segmentId: 'header-1' }] } }],
+            redoMutations: [{ params: { segmentId: 'header-1', textRanges: [{ startOffset: 4, endOffset: 5, collapsed: false, segmentId: 'header-1' }] } }],
+        });
+        undoRedoService.popUndoToRedo();
+        expect(undoRedoService.pitchTopUndoElement()).toMatchObject({
+            undoMutations: [{ params: { segmentId: 'header-1', textRanges: [{ startOffset: 2, endOffset: 2, collapsed: true, segmentId: 'header-1' }] } }],
+            redoMutations: [{ params: { segmentId: 'header-1', textRanges: [{ startOffset: 3, endOffset: 3, collapsed: true, segmentId: 'header-1' }] } }],
+        });
+        expect(collabEvents).toEqual([
+            { trigger: 'doc.command.insert-text' },
+            { trigger: 'doc.command.move-inline-drawing' },
+        ]);
+        sub.unsubscribe();
+    });
 });

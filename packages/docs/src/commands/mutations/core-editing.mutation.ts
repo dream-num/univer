@@ -29,6 +29,7 @@ import type {
 import type { DocumentViewModel, IDocSelectionInnerParam, ITextRangeWithStyle } from '@univerjs/engine-render';
 import {
     CommandType,
+    CustomCommandExecutionError,
     CustomRangeType,
     IUniverInstanceService,
     JSON1,
@@ -346,8 +347,11 @@ export const RichTextEditingMutation: IMutation<IRichTextEditingMutationParams, 
         }
 
         const isHistoryReplay = trigger === UndoCommandId || trigger === RedoCommandId;
-        const isHistoricalReconstruction = isHistoryReplay || Boolean(options?.fromChangeset);
-        if (!isHistoricalReconstruction && !isDocSdtMutationAllowed(documentDataModel, validationSegments, actions)) {
+        if (!options?.fromChangeset && !isDocSdtMutationAllowed(documentDataModel, validationSegments, actions)) {
+            if (isHistoryReplay) {
+                // Reject locked undo/redo without clearing params.actions so the history item stays retryable after unlock.
+                throw new CustomCommandExecutionError('Cannot undo or redo an edit inside a locked content control.');
+            }
             params.actions = [];
             return { unitId, actions: [], textRanges: docRanges };
         }

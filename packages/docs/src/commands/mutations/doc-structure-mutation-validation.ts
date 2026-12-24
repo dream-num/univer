@@ -231,12 +231,25 @@ function assertValidDocBodyStructure(documentDataModel: DocumentDataModel, segme
     throw new Error(`[DocStructure] ${segmentLabel}: ${detail}`);
 }
 
+function getProtectedSliceToken(
+    body: IDocumentBody,
+    startIndex: number,
+    endIndex: number
+): [string, Array<[number, string]>] {
+    const text = body.dataStream.slice(startIndex, endIndex);
+    const blocks: Array<[number, string]> = (body.customBlocks ?? [])
+        .filter((block) => block.startIndex >= startIndex && block.startIndex < endIndex)
+        .map((block): [number, string] => [block.startIndex - startIndex, block.blockId])
+        .sort((left, right) => left[0] - right[0] || (left[1] < right[1] ? -1 : left[1] > right[1] ? 1 : 0));
+    return [text, blocks];
+}
+
 function getLockedSdtContent(body: IDocumentBody, range: ICustomRange): string {
     if (range.properties?.kind !== 'group') {
-        return body.dataStream.slice(range.startIndex, range.endIndex + 1);
+        return JSON.stringify(getProtectedSliceToken(body, range.startIndex, range.endIndex + 1));
     }
-    // A Word group protects text outside its child controls. Each child retains
-    // its own lock policy; keep its identity here so deleting it is not an edit.
+    // A Word group protects text and embedded block identities outside its child controls.
+    // Each child retains its own lock policy; keep its identity here so deleting it is not an edit.
     const children = (body.customRanges ?? []).filter((child) =>
         child.rangeType === CustomRangeType.SDT && child.rangeId !== range.rangeId &&
         child.startIndex >= range.startIndex && child.endIndex <= range.endIndex
@@ -247,16 +260,16 @@ function getLockedSdtContent(body: IDocumentBody, range: ICustomRange): string {
         }
         return left.rangeId < right.rangeId ? -1 : 1;
     });
-    const protectedContent: string[] = [];
+    const protectedContent: Array<string | [string, Array<[number, string]>]> = [];
     let offset = range.startIndex;
     for (const child of children) {
         if (child.startIndex < offset) {
             continue;
         }
-        protectedContent.push(body.dataStream.slice(offset, child.startIndex), child.rangeId);
+        protectedContent.push(getProtectedSliceToken(body, offset, child.startIndex), child.rangeId);
         offset = child.endIndex + 1;
     }
-    protectedContent.push(body.dataStream.slice(offset, range.endIndex + 1));
+    protectedContent.push(getProtectedSliceToken(body, offset, range.endIndex + 1));
     return JSON.stringify(protectedContent);
 }
 

@@ -14,11 +14,41 @@
  * limitations under the License.
  */
 
-import { ICommandService, IUndoRedoService, IUniverInstanceService, ObjectMatrix, Univer } from '@univerjs/core';
-import { MoveRangeMutation, SheetInterceptorService, SheetsSelectionsService } from '@univerjs/sheets';
-import { afterEach, describe, expect, it, vi } from 'vitest';
-import { SheetsTableController } from '../../../controllers/sheets-table.controller';
+import type { ICellData, IRange, IWorkbookData, Workbook } from '@univerjs/core';
+import {
+    CanceledError,
+    ICommandService,
+    IPermissionService,
+    IUndoRedoService,
+    IUniverInstanceService,
+    LocaleType,
+    MAX_COLUMN_COUNT,
+    MAX_ROW_COUNT,
+    RedoCommand,
+    UndoCommand,
+    Univer,
+    UniverInstanceType,
+} from '@univerjs/core';
+import {
+    AddRangeProtectionMutation,
+    EditStateEnum,
+    MoveRangeCommand,
+    MoveRangeMutation,
+    RangeProtectionPermissionEditPoint,
+    SetRangeValuesMutation,
+    SetWorksheetColumnCountMutation,
+    SetWorksheetRowCountMutation,
+    SheetInterceptorService,
+    SheetsSelectionsService,
+    ViewStateEnum,
+    WorksheetEditPermission,
+} from '@univerjs/sheets';
+import { describe, expect, it, onTestFinished } from 'vitest';
+import enUS from '../../../locale/en-US';
 import { TableManager } from '../../../models/table-manager';
+import { UniverSheetsTablePlugin } from '../../../plugin';
+import { AddSheetTableMutation } from '../../mutations/add-sheet-table.mutation';
+import { SetSheetTableMutation } from '../../mutations/set-sheet-table.mutation';
 import {
     SheetTableInsertColCommand,
     SheetTableInsertColumnAtCommand,
@@ -29,639 +59,387 @@ import {
     SheetTableRemoveRowCommand,
 } from '../sheet-table-row-col.command';
 
-const testUnivers: Univer[] = [];
-afterEach(() => {
-    testUnivers.splice(0).forEach((univer) => univer.dispose());
+const sheet = { unitId: 'book', subUnitId: 'sheet' };
+const target = { ...sheet, tableId: 'orders' };
+const original = { startRow: 1, endRow: 3, startColumn: 1, endColumn: 3 };
+
+function setup(range = original, mergeData: IRange[] = []) {
+    const univer = new Univer({ locale: LocaleType.EN_US, locales: { [LocaleType.EN_US]: enUS } });
+    onTestFinished(() => univer.dispose());
+    univer.registerPlugin(UniverSheetsTablePlugin);
+    const book = univer.createUnit<IWorkbookData, Workbook>(UniverInstanceType.UNIVER_SHEET, {
+        id: sheet.unitId,
+        sheetOrder: ['sheet', 'other'],
+        sheets: {
+            sheet: {
+                id: 'sheet',
+                name: 'Sheet',
+                rowCount: 10,
+                columnCount: 10,
+                mergeData,
+                cellData: {
+                    1: { 1: { v: 'Product' }, 2: { v: 'Cost' }, 3: { v: 'Qty' } },
+                    2: { 1: { v: 'Pen' }, 2: { v: 35 }, 3: { v: 5 } },
+                    3: { 1: { v: 'Paper' }, 2: { v: 50 }, 3: { v: 8 } },
+                    8: { 9: { v: 'J9' } },
+                    9: { 0: { v: 'A10' } },
+                },
+            },
+            other: { id: 'other', name: 'Other', rowCount: 10, columnCount: 10 },
+        },
+    });
+    const injector = univer.__getInjector();
+    injector.get(IUniverInstanceService).focusUnit(sheet.unitId);
+    const commands = injector.get(ICommandService);
+    const history = injector.get(IUndoRedoService);
+    const worksheet = book.getActiveSheet();
+    const run = (id: string, params?: object) => commands.syncExecuteCommand(id, params);
+    expect(run(AddSheetTableMutation.id, { ...target, name: 'Orders', range, header: ['Product', 'Cost', 'Qty'] })).toBe(true);
+    const table = injector.get(TableManager).getTableById(sheet.unitId, target.tableId)!;
+    const select = (...ranges: IRange[]) => injector.get(SheetsSelectionsService).setSelections(
+        sheet.unitId,
+        sheet.subUnitId,
+        ranges.map((range) => ({ range, primary: null, style: null }))
+    );
+    const seed = (row: number, col: number, cell: ICellData) => {
+        expect(run(SetRangeValuesMutation.id, { ...sheet, cellValue: { [row]: { [col]: cell } } })).toBe(true);
+    };
+    const cell = (row: number, col: number) => worksheet.getCellRaw(row, col);
+    return { book, injector, commands, history, worksheet, table, select, seed, cell, run };
+}
+
+describe('table insertion', () => {
+    it.each([
+        { command: SheetTableInsertRowCommand, row: true },
+        { command: SheetTableInsertRowAtCommand, row: true },
+        { command: SheetTableInsertColCommand, row: false },
+        { command: SheetTableInsertColumnAtCommand, row: false },
+    ])('moves only the affected strip and grows by the shortfall for $command.id', ({ command, row }) => {
+        const { table, select, seed, cell, worksheet, run, history } = setup();
+        select({ startRow: 2, endRow: 3, startColumn: 2, endColumn: 3 });
+        const tail = (index: number) => row ? cell(index, 2) : cell(2, index);
+        seed(row ? 8 : 2, row ? 2 : 8, { v: 0 });
+        const size = () => [worksheet.getRowCount(), worksheet.getColumnCount()];
+        const checkInserted = () => {
+            expect(size()).toEqual(row ? [11, 10] : [10, 11]);
+            expect(table.getRange()).toEqual(row ? { ...original, endRow: 5 } : { ...original, endColumn: 5 });
+            expect(tail(2)?.v).toBeUndefined();
+            expect(tail(4)?.v).toBe(35);
+            expect(tail(8)?.v).toBeUndefined();
+            expect(tail(10)?.v).toBe(0);
+            expect(cell(9, 0)?.v).toBe('A10');
+            expect(cell(8, 9)?.v).toBe('J9');
+        };
+        expect(run(command.id, { ...target, index: 2, count: 2 })).toBe(true);
+        checkInserted();
+        const countId = row ? SetWorksheetRowCountMutation.id : SetWorksheetColumnCountMutation.id;
+        const item = history.pitchTopUndoElement()!;
+        expect(item.redoMutations.map(({ id }) => id)).toEqual([countId, SetSheetTableMutation.id, MoveRangeMutation.id]);
+        expect(item.undoMutations[item.undoMutations.length - 1].id).toBe(countId);
+
+        expect(run(UndoCommand.id)).toBe(true);
+        expect(size()).toEqual([10, 10]);
+        expect(table.getRange()).toEqual(original);
+        expect(tail(2)?.v).toBe(35);
+        expect(tail(8)?.v).toBe(0);
+        expect(tail(10)?.v).toBeUndefined();
+        expect(history.pitchTopUndoElement()).toBeFalsy();
+        expect(run(RedoCommand.id)).toBe(true);
+        checkInserted();
+    });
+
+    it.each([true, false])('ignores unrelated edge cells when the last moved cell fits (rows=%s)', (row) => {
+        const { worksheet, seed, cell, select, run, history } = setup();
+        select({ startRow: 3, endRow: 3, startColumn: 2, endColumn: 2 });
+        seed(row ? 8 : 1, row ? 2 : 8, { f: '=""' });
+        expect(run(row ? SheetTableInsertRowCommand.id : SheetTableInsertColCommand.id)).toBe(true);
+        expect(worksheet.getRowCount()).toBe(10);
+        expect(worksheet.getColumnCount()).toBe(10);
+        expect(cell(row ? 9 : 1, row ? 2 : 9)?.f).toBe('=""');
+        expect(cell(9, 0)?.v).toBe('A10');
+        expect(cell(8, 9)?.v).toBe('J9');
+        expect(history.pitchTopUndoElement()!.redoMutations.map(({ id }) => id))
+            .toEqual([SetSheetTableMutation.id, MoveRangeMutation.id]);
+    });
+
+    it.each([true, false])('makes room for a blank table tail at the worksheet boundary (rows=%s)', (row) => {
+        const range = row ? { ...original, endRow: 9 } : { ...original, endColumn: 9 };
+        const { worksheet, table, run, history } = setup(range);
+        const size = () => row ? worksheet.getRowCount() : worksheet.getColumnCount();
+        const end = () => row ? table.getRange().endRow : table.getRange().endColumn;
+        const command = row ? SheetTableInsertRowAtCommand : SheetTableInsertColumnAtCommand;
+        expect(run(command.id, { ...target, index: 10 })).toBe(true);
+        expect([size(), end()]).toEqual([11, 10]);
+        expect(history.pitchTopUndoElement()!.redoMutations.some(({ id }) => id === MoveRangeMutation.id)).toBe(false);
+        expect(run(UndoCommand.id)).toBe(true);
+        expect([size(), end()]).toEqual([10, 9]);
+        expect(run(RedoCommand.id)).toBe(true);
+        expect([size(), end()]).toEqual([11, 10]);
+    });
+
+    it.each([true, false])('moves the entire edge merge including its empty tail (rows=%s)', (row) => {
+        const merge = row
+            ? { startRow: 8, endRow: 9, startColumn: 2, endColumn: 2 }
+            : { startRow: 2, endRow: 2, startColumn: 8, endColumn: 9 };
+        const { worksheet, table, seed, cell, run } = setup(original, [merge]);
+        seed(merge.startRow, merge.startColumn, { v: 'edge' });
+        const moved = row ? { ...merge, startRow: 9, endRow: 10 } : { ...merge, startColumn: 9, endColumn: 10 };
+        const check = (expected: IRange, size: number) => {
+            expect(row ? worksheet.getRowCount() : worksheet.getColumnCount()).toBe(size);
+            expect(worksheet.getMergeData()).toEqual([expected]);
+            expect(cell(expected.startRow, expected.startColumn)?.v).toBe('edge');
+        };
+        const command = row ? SheetTableInsertRowAtCommand : SheetTableInsertColumnAtCommand;
+        expect(run(command.id, { ...target, index: row ? 2 : 1 })).toBe(true);
+        check(moved, 11);
+        expect(table.getRange()).toEqual(row ? { ...original, endRow: 4 } : { ...original, endColumn: 4 });
+        expect(run(UndoCommand.id)).toBe(true);
+        check(merge, 10);
+        expect(table.getRange()).toEqual(original);
+        expect(run(RedoCommand.id)).toBe(true);
+        check(moved, 11);
+    });
+
+    it('preserves an empty merge that would otherwise be overwritten by the move', () => {
+        const merge = { startRow: 9, endRow: 9, startColumn: 2, endColumn: 3 };
+        const { worksheet, select, run, seed, cell } = setup(original, [merge]);
+        seed(8, 2, { v: 'edge' });
+        select({ ...original, startRow: 3 });
+        expect(run(SheetTableInsertRowCommand.id)).toBe(true);
+        expect(worksheet.getRowCount()).toBe(11);
+        expect(worksheet.getMergeData()).toEqual([{ ...merge, startRow: 10, endRow: 10 }]);
+        expect(cell(9, 2)?.v).toBe('edge');
+    });
+
+    it.each([true, false])('moves a second table with an empty tail as a whole (rows=%s)', (row) => {
+        const { worksheet, injector, table, select, run, seed, cell } = setup();
+        const range = row
+            ? { ...original, startRow: 6, endRow: 9 }
+            : { ...original, startColumn: 6, endColumn: 9 };
+        const moved = row ? { ...range, startRow: 7, endRow: 10 } : { ...range, startColumn: 7, endColumn: 10 };
+        const header = row ? ['A', 'B', 'C'] : ['A', 'B', 'C', 'D'];
+        seed(range.startRow, range.startColumn, { v: 'A' });
+        seed(row ? 8 : 2, row ? 2 : 8, { v: 'last' });
+        expect(run(AddSheetTableMutation.id, { ...sheet, tableId: 'peer', name: 'Peer', range, header })).toBe(true);
+        const peer = injector.get(TableManager).getTableById(sheet.unitId, 'peer')!;
+        const check = (expected: IRange, size: number) => {
+            expect(row ? worksheet.getRowCount() : worksheet.getColumnCount()).toBe(size);
+            expect(peer.getRange()).toEqual(expected);
+            expect(cell(expected.startRow, expected.startColumn)?.v).toBe('A');
+            expect(cell(expected.endRow - 1, expected.endColumn - 1)?.v).toBe('last');
+        };
+        select({ ...original, startRow: 3, endColumn: 1 });
+        expect(run(row ? SheetTableInsertRowCommand.id : SheetTableInsertColCommand.id)).toBe(true);
+        check(moved, 11);
+        expect(table.getRange()).toEqual(row ? { ...original, endRow: 4 } : { ...original, endColumn: 4 });
+        expect(run(UndoCommand.id)).toBe(true);
+        check(range, 10);
+        expect(run(RedoCommand.id)).toBe(true);
+        check(moved, 11);
+    });
+
+    it.each([
+        { row: true, merge: false },
+        { row: false, merge: false },
+        { row: true, merge: true },
+        { row: false, merge: true },
+    ])('refuses to split a table or merge before resizing (rows=$row, merge=$merge)', ({ row, merge }) => {
+        const range = row
+            ? { startRow: 4, endRow: 5, startColumn: 3, endColumn: 5 }
+            : { startRow: 3, endRow: 5, startColumn: 4, endColumn: 6 };
+        const { worksheet, table, run, seed, cell, history, commands } = setup(original, merge ? [range] : []);
+        if (!merge) {
+            expect(run(AddSheetTableMutation.id, { ...sheet, tableId: 'peer', name: 'Peer', range, header: ['A', 'B', 'C'] })).toBe(true);
+        }
+        seed(row ? 9 : 2, row ? 2 : 9, { v: 'edge' });
+        const writes: string[] = [];
+        commands.onMutationExecutedForCollab(({ id }) => writes.push(id));
+        const command = row ? SheetTableInsertRowAtCommand : SheetTableInsertColumnAtCommand;
+        // The destination starts beyond the partial overlap, so a destination-only check cannot catch it.
+        expect(run(command.id, { ...target, index: 2, count: 5 })).toBe(false);
+        expect(writes).toEqual([]);
+        expect(history.pitchTopUndoElement()).toBeFalsy();
+        expect(table.getRange()).toEqual(original);
+        expect(row ? worksheet.getRowCount() : worksheet.getColumnCount()).toBe(10);
+        expect(cell(row ? 9 : 2, row ? 2 : 9)?.v).toBe('edge');
+    });
+
+    it.each([true, false])('checks permissions from the insertion point through the destination (rows=%s)', (row) => {
+        const { injector, run, history, select, cell } = setup();
+        const lock = (permissionId: string, range: IRange) => {
+            const point = new RangeProtectionPermissionEditPoint(sheet.unitId, sheet.subUnitId, permissionId);
+            expect(run(AddRangeProtectionMutation.id, {
+                ...sheet,
+                rules: [{
+                    ...sheet,
+                    id: permissionId,
+                    permissionId,
+                    ranges: [range],
+                    unitType: point.type,
+                    viewState: ViewStateEnum.OthersCanView,
+                    editState: EditStateEnum.OnlyMe,
+                }],
+            })).toBe(true);
+            injector.get(IPermissionService).updatePermissionPoint(point.id, false);
+        };
+        lock('prefix', row ? { ...original, endRow: 1 } : { ...original, endColumn: 1 });
+        select({ startRow: 3, endRow: 3, startColumn: 3, endColumn: 3 });
+        expect(run(row ? SheetTableInsertRowCommand.id : SheetTableInsertColCommand.id)).toBe(true);
+        expect(cell(row ? 4 : 3, row ? 3 : 4)?.v).toBe(8);
+        expect(run(UndoCommand.id)).toBe(true);
+        const command = row ? SheetTableInsertRowAtCommand : SheetTableInsertColumnAtCommand;
+        lock('destination', row ? { ...original, startRow: 4, endRow: 4 } : { ...original, startColumn: 4, endColumn: 4 });
+        expect(run(command.id, { ...target, index: 3 })).toBe(false);
+        expect(history.pitchTopUndoElement()).toBeFalsy();
+        expect(cell(3, 3)?.v).toBe(8);
+    });
+
+    it('inserts after the last table row and moves a formula beyond a gap on the targeted sheet', () => {
+        const { book, worksheet, run, seed, cell } = setup();
+        seed(9, 3, { f: '=""' });
+        book.setActiveSheet(book.getSheetBySheetId('other')!);
+        expect(run(SheetTableInsertRowAtCommand.id, { ...target, index: 4, count: 3 })).toBe(true);
+        expect(book.getActiveSheet().getRowCount()).toBe(10);
+        expect(worksheet.getRowCount()).toBe(13);
+        expect(cell(12, 3)?.f).toBe('=""');
+        expect(cell(9, 3)?.f).toBeUndefined();
+        expect(run(UndoCommand.id)).toBe(true);
+        expect(cell(9, 3)?.f).toBe('=""');
+        expect(worksheet.getRowCount()).toBe(10);
+    });
+
+    it.each([1, 4])('shifts a styled header-row cell for insertion at column %i', (index) => {
+        const { worksheet, run, seed, cell, table } = setup();
+        seed(1, 9, { s: { bl: 1 } });
+        const columns = table.toJSON().columns;
+        expect(run(SheetTableInsertColumnAtCommand.id, { ...target, index })).toBe(true);
+        expect(worksheet.getColumnCount()).toBe(11);
+        expect(worksheet.getComposedCellStyle(1, 10).bl).toBe(1);
+        expect(cell(1, index === 1 ? 2 : 1)?.v).toBe('Product');
+        expect(run(UndoCommand.id)).toBe(true);
+        expect(worksheet.getColumnCount()).toBe(10);
+        expect(worksheet.getComposedCellStyle(1, 9).bl).toBe(1);
+        expect(table.toJSON().columns).toEqual(columns);
+    });
+
+    it('rejects missing targets, invalid selections and out-of-range insertions without writes', () => {
+        const { run, select, history, table } = setup();
+        select(original, original);
+        expect(run(SheetTableInsertRowCommand.id)).toBe(false);
+        select({ startRow: 5, endRow: 5, startColumn: 1, endColumn: 2 });
+        expect(run(SheetTableInsertColCommand.id)).toBe(false);
+        for (const command of [SheetTableInsertRowAtCommand, SheetTableInsertColumnAtCommand]) {
+            expect(run(command.id)).toBe(false);
+            for (const params of [
+                { tableId: 'missing' },
+                { subUnitId: 'other' },
+                { unitId: 'missing' },
+                { index: 5 },
+                { index: 1.5 },
+                { count: 0 },
+                { count: -1 },
+                { count: 1.5 },
+            ]) {
+                expect(run(command.id, { ...target, index: 2, ...params })).toBe(false);
+            }
+        }
+        expect(run(SheetTableInsertRowAtCommand.id, { ...target, index: 1 })).toBe(false);
+        expect(run(SheetTableInsertRowAtCommand.id, { ...target, index: 2, count: MAX_ROW_COUNT })).toBe(false);
+        expect(run(SheetTableInsertColumnAtCommand.id, { ...target, index: 2, count: MAX_COLUMN_COUNT })).toBe(false);
+        expect(history.pitchTopUndoElement()).toBeFalsy();
+        expect(table.getRange()).toEqual(original);
+    });
+
+    it('checks permissions and the move destination before growing the sheet', () => {
+        const { run, seed, injector, worksheet, table, history, cell } = setup(original, [
+            { startRow: 8, endRow: 8, startColumn: 3, endColumn: 4 },
+        ]);
+        seed(9, 2, { v: 25 });
+        const permissions = injector.get(IPermissionService);
+        const point = new WorksheetEditPermission(sheet.unitId, sheet.subUnitId);
+        permissions.updatePermissionPoint(point.id, false);
+        expect(run(SheetTableInsertColumnAtCommand.id, { ...target, index: 2 })).toBe(false);
+        permissions.updatePermissionPoint(point.id, true);
+        expect(run(SheetTableInsertRowAtCommand.id, { ...target, index: 2 })).toBe(false);
+        expect(table.getRange()).toEqual(original);
+        expect(worksheet.getRowCount()).toBe(10);
+        expect(cell(9, 2)?.v).toBe(25);
+        expect(history.pitchTopUndoElement()).toBeFalsy();
+    });
+
+    it('preflights move extensions before growing and allows retry after a rejected resize', () => {
+        const { injector, commands, worksheet, table, history, run, seed, cell } = setup();
+        seed(9, 2, { v: 25 });
+        const extension = injector.get(SheetInterceptorService).interceptCommand({
+            getMutations: ({ id }) => ({
+                redos: id === MoveRangeCommand.id ? [{ id: 'test.unregistered', params: {} }] : [],
+                undos: [],
+            }),
+        });
+        const insert = () => run(SheetTableInsertRowAtCommand.id, { ...target, index: 2 });
+        expect(insert()).toBe(false);
+        extension.dispose();
+        const listener = commands.beforeCommandExecuted(({ id }) => {
+            if (id === SetWorksheetRowCountMutation.id) throw new CanceledError();
+        });
+        expect(insert()).toBe(false);
+        listener.dispose();
+        expect(worksheet.getRowCount()).toBe(10);
+        expect(table.getRange()).toEqual(original);
+        expect(cell(9, 2)?.v).toBe(25);
+        expect(history.pitchTopUndoElement()).toBeFalsy();
+        expect(insert()).toBe(true);
+        expect(cell(10, 2)?.v).toBe(25);
+    });
 });
 
-function createAccessor(pairs: Array<[unknown, unknown]>) {
-    const map = new Map<unknown, unknown>(pairs);
-    if (!map.has(SheetInterceptorService)) {
-        const univer = new Univer();
-        testUnivers.push(univer);
-        const injector = univer.__getInjector();
-        injector.add([SheetInterceptorService]);
-        map.set(SheetInterceptorService, injector.get(SheetInterceptorService));
-    }
-    return {
-        get(token: unknown) {
-            if (!map.has(token)) {
-                throw new Error(`Unknown token: ${String(token)}`);
-            }
-            return map.get(token);
-        },
-    } as any;
-}
-
-interface ICreateSheetContextOptions {
-    unitId?: string;
-    subUnitId?: string;
-    rowCount?: number;
-    columnCount?: number;
-    dataRange?: { endRow: number; endColumn: number };
-    cells?: Array<[number, number, unknown]>;
-}
-
-class TestCellMatrix {
-    private readonly _matrix = new ObjectMatrix<unknown>();
-
-    constructor(private readonly _dataRange: { endRow: number; endColumn: number }) {}
-
-    getDataRange() {
-        return this._dataRange;
-    }
-
-    getValue(row: number, column: number) {
-        return this._matrix.getValue(row, column);
-    }
-
-    setValue(row: number, column: number, value: unknown) {
-        this._matrix.setValue(row, column, value);
-    }
-}
-
-class TestWorksheet {
-    private readonly _cellMatrix: TestCellMatrix;
-
-    constructor(
-        private readonly _sheetId: string,
-        private readonly _rowCount: number,
-        private readonly _columnCount: number,
-        dataRange: { endRow: number; endColumn: number },
-        cells: Array<[number, number, unknown]>
-    ) {
-        this._cellMatrix = new TestCellMatrix(dataRange);
-        cells.forEach(([row, column, value]) => this._cellMatrix.setValue(row, column, value));
-    }
-
-    getSheetId() {
-        return this._sheetId;
-    }
-
-    getRowCount() {
-        return this._rowCount;
-    }
-
-    getColumnCount() {
-        return this._columnCount;
-    }
-
-    getCellMatrix() {
-        return this._cellMatrix;
-    }
-
-    getMatrixWithMergedCells() {
-        return new ObjectMatrix<{ rowSpan?: number; colSpan?: number }>();
-    }
-
-    getMergedCell() {
-        return null;
-    }
-}
-
-class TestWorkbook {
-    constructor(
-        private readonly _unitId: string,
-        private readonly _worksheet: TestWorksheet
-    ) {}
-
-    getUnitId() {
-        return this._unitId;
-    }
-
-    getActiveSheet() {
-        return this._worksheet;
-    }
-
-    getSheetBySheetId(sheetId: string) {
-        return sheetId === this._worksheet.getSheetId() ? this._worksheet : null;
-    }
-
-    getStyles() {
-        return {
-            get: (styleId: string) => styleId,
-        };
-    }
-}
-
-class TestUniverInstanceService {
-    constructor(private readonly _workbook: TestWorkbook | null = null) {}
-
-    getUnit(unitId: string) {
-        return this._workbook?.getUnitId() === unitId ? this._workbook : null;
-    }
-
-    getCurrentUnitOfType() {
-        return this._workbook;
-    }
-}
-
-function createSheetContext(options: ICreateSheetContextOptions = {}) {
-    const {
-        unitId = 'u1',
-        subUnitId = 's1',
-        rowCount = 100,
-        columnCount = 100,
-        dataRange = { endRow: 10, endColumn: 10 },
-        cells = [],
-    } = options;
-    const worksheet = new TestWorksheet(subUnitId, rowCount, columnCount, dataRange, cells);
-    const workbook = new TestWorkbook(unitId, worksheet);
-
-    return {
-        workbook,
-        worksheet,
-        univerInstanceService: new TestUniverInstanceService(workbook),
-    };
-}
-
-describe('sheet-table-row-col commands', () => {
-    it('insert commands should return false when there is no sheet target', () => {
-        const accessor = createAccessor([
-            [IUniverInstanceService, new TestUniverInstanceService()],
-        ]);
-
-        expect(SheetTableInsertRowCommand.handler(accessor)).toBe(false);
-        expect(SheetTableInsertColCommand.handler(accessor)).toBe(false);
+describe('table removal', () => {
+    it('requires parameters and a valid selection', () => {
+        const { run, select, history } = setup();
+        select({ startRow: 6, endRow: 6, startColumn: 1, endColumn: 1 });
+        for (const command of [SheetTableRemoveRowCommand, SheetTableRemoveColCommand]) {
+            expect(run(command.id)).toBe(false);
+            expect(run(command.id, target)).toBe(false);
+        }
+        expect(history.pitchTopUndoElement()).toBeFalsy();
     });
 
-    it('remove commands should return false for invalid params', () => {
-        const accessor = createAccessor([
-            [IUniverInstanceService, new TestUniverInstanceService()],
-        ]);
-
-        expect(SheetTableRemoveRowCommand.handler(accessor, undefined as any)).toBe(false);
-        expect(SheetTableRemoveColCommand.handler(accessor, undefined as any)).toBe(false);
+    it('shrinks the table and moves the trailing rows', () => {
+        const { select, cell, run, table, seed } = setup();
+        seed(6, 2, { v: 42 });
+        select({ ...original, startRow: 2, endRow: 2 });
+        expect(run(SheetTableRemoveRowCommand.id, target)).toBe(true);
+        expect(table.getRange()).toEqual({ ...original, endRow: 2 });
+        expect(cell(2, 2)?.v).toBe(50);
+        expect(cell(5, 2)?.v).toBe(42);
+        expect(run(UndoCommand.id)).toBe(true);
+        expect(table.getRange()).toEqual(original);
+        expect(cell(6, 2)?.v).toBe(42);
     });
 
-    it('commands should stop when current selection is invalid or table is missing', () => {
-        const { univerInstanceService } = createSheetContext();
-
-        const accessor = createAccessor([
-            [IUniverInstanceService, univerInstanceService],
-            [SheetsSelectionsService, { getCurrentSelections: () => [] }],
-            [SheetsTableController, { getContainerTableWithRange: () => null }],
-            [TableManager, {}],
-            [ICommandService, { syncExecuteCommand: vi.fn(() => true) }],
-            [IUndoRedoService, { pushUndoRedo: vi.fn() }],
-        ]);
-
-        expect(SheetTableInsertRowCommand.handler(accessor)).toBe(false);
-        expect(SheetTableInsertColCommand.handler(accessor)).toBe(false);
-
-        expect(SheetTableRemoveRowCommand.handler(accessor, { unitId: 'u1', subUnitId: 's1', tableId: 't1' } as any)).toBe(false);
-        expect(SheetTableRemoveColCommand.handler(accessor, { unitId: 'u1', subUnitId: 's1', tableId: 't1' } as any)).toBe(false);
-    });
-
-    it('toolbar insert row should insert worksheet rows when there is not enough trailing space', () => {
-        const range = { startRow: 4, endRow: 5, startColumn: 1, endColumn: 3 };
-        const { univerInstanceService } = createSheetContext({
-            rowCount: 10,
-            columnCount: 20,
-            dataRange: { endRow: 9, endColumn: 8 },
-        });
-
-        const syncExecuteCommand = vi.fn(() => true);
-        const pushUndoRedo = vi.fn();
-        const table = {
-            getId: () => 't1',
-            getRange: () => ({ startRow: 0, endRow: 5, startColumn: 1, endColumn: 3 }),
-        };
-        const accessor = createAccessor([
-            [IUniverInstanceService, univerInstanceService],
-            [SheetsSelectionsService, { getCurrentSelections: () => [{ range }] }],
-            [SheetsTableController, { getContainerTableWithRange: () => table }],
-            [TableManager, {}],
-            [ICommandService, { syncExecuteCommand }],
-            [IUndoRedoService, { pushUndoRedo }],
-        ]);
-
-        expect(SheetTableInsertRowCommand.handler(accessor)).toBe(true);
-        expect((syncExecuteCommand.mock.calls as unknown as Array<[string]>).map(([id]) => id)).toEqual([
-            'sheet.mutation.insert-row',
-            'sheet.mutation.set-sheet-table',
-        ]);
-        expect(pushUndoRedo).toHaveBeenCalledWith(expect.objectContaining({
-            unitID: 'u1',
-            undoMutations: expect.arrayContaining([expect.objectContaining({ id: 'sheet.mutation.remove-rows' })]),
-        }));
-    });
-
-    it('toolbar insert column should insert worksheet columns when there is not enough trailing space', () => {
-        const range = { startRow: 1, endRow: 4, startColumn: 4, endColumn: 5 };
-        const { univerInstanceService } = createSheetContext({
-            rowCount: 20,
-            columnCount: 10,
-            dataRange: { endRow: 8, endColumn: 9 },
-        });
-
-        const syncExecuteCommand = vi.fn(() => true);
-        const pushUndoRedo = vi.fn();
-        const table = {
-            getId: () => 't1',
-            getRange: () => ({ startRow: 1, endRow: 4, startColumn: 1, endColumn: 5 }),
-        };
-        const columnsJson = [{ id: 'new-a', displayName: 'A' }, { id: 'new-b', displayName: 'B' }];
-        const accessor = createAccessor([
-            [IUniverInstanceService, univerInstanceService],
-            [TableManager, { createInsertedColumns: () => columnsJson }],
-            [SheetsSelectionsService, { getCurrentSelections: () => [{ range }] }],
-            [SheetsTableController, { getContainerTableWithRange: () => table }],
-            [ICommandService, { syncExecuteCommand }],
-            [IUndoRedoService, { pushUndoRedo }],
-        ]);
-
-        expect(SheetTableInsertColCommand.handler(accessor)).toBe(true);
-        expect((syncExecuteCommand.mock.calls as unknown as Array<[string]>).map(([id]) => id)).toEqual([
-            'sheet.mutation.insert-col',
-            'sheet.mutation.set-sheet-table',
-        ]);
-        expect(syncExecuteCommand).toHaveBeenCalledWith('sheet.mutation.set-sheet-table', expect.objectContaining({
-            config: expect.objectContaining({ rowColOperation: expect.objectContaining({ columnsJson }) }),
-        }), undefined);
-        expect(pushUndoRedo).toHaveBeenCalledWith(expect.objectContaining({
-            unitID: 'u1',
-            undoMutations: expect.arrayContaining([expect.objectContaining({ id: 'sheet.mutation.remove-col' })]),
-        }));
-    });
-
-    it('direct insert commands should reject invalid count, table and index inputs', () => {
-        const { univerInstanceService } = createSheetContext();
-        const table = {
-            getSubunitId: () => 's1',
-            getRange: () => ({ startRow: 1, endRow: 4, startColumn: 1, endColumn: 4 }),
-        };
-        const accessor = createAccessor([
-            [IUniverInstanceService, univerInstanceService],
-            [TableManager, { getTableById: (_unitId: string, tableId: string) => (tableId === 't1' ? table : null) }],
-            [ICommandService, { syncExecuteCommand: vi.fn(() => true) }],
-            [IUndoRedoService, { pushUndoRedo: vi.fn() }],
-        ]);
-
-        expect(SheetTableInsertRowAtCommand.handler(accessor, { unitId: 'u1', subUnitId: 's1', tableId: 't1', index: 2, count: 0 })).toBe(false);
-        expect(SheetTableInsertColumnAtCommand.handler(accessor, { unitId: 'u1', subUnitId: 's1', tableId: 'missing', index: 2, count: 1 })).toBe(false);
-        expect(SheetTableInsertRowAtCommand.handler(accessor, { unitId: 'u1', subUnitId: 's1', tableId: 't1', index: 1, count: 1 })).toBe(false);
-        expect(SheetTableInsertColumnAtCommand.handler(accessor, { unitId: 'u1', subUnitId: 's1', tableId: 't1', index: 6, count: 1 })).toBe(false);
-    });
-
-    it('direct row insert should not push undo records when command sequence fails', () => {
-        const { univerInstanceService } = createSheetContext();
-        const syncExecuteCommand = vi.fn(() => false);
-        const pushUndoRedo = vi.fn();
-        const table = {
-            getId: () => 't1',
-            getSubunitId: () => 's1',
-            getRange: () => ({ startRow: 0, endRow: 4, startColumn: 1, endColumn: 3 }),
-        };
-        const accessor = createAccessor([
-            [IUniverInstanceService, univerInstanceService],
-            [TableManager, { getTableById: () => table }],
-            [ICommandService, { syncExecuteCommand }],
-            [IUndoRedoService, { pushUndoRedo }],
-        ]);
-
-        expect(SheetTableInsertRowAtCommand.handler(accessor, {
-            unitId: 'u1',
-            subUnitId: 's1',
-            tableId: 't1',
-            index: 2,
-            count: 1,
-        })).toBe(false);
-        expect(pushUndoRedo).not.toHaveBeenCalled();
-        expect((syncExecuteCommand.mock.calls as unknown as Array<[string]>).map(([id]) => id)).toEqual([
-            'sheet.mutation.set-sheet-table',
-        ]);
-    });
-
-    it('direct row insert should update table range and move trailing table rows', () => {
-        const { univerInstanceService } = createSheetContext({
-            cells: [
-                [2, 1, { v: 'body-1' }],
-                [10, 3, { v: 'tail' }],
-            ],
-        });
-
-        const syncExecuteCommand = vi.fn(() => true);
-        const pushUndoRedo = vi.fn();
-        const table = {
-            getId: () => 't1',
-            getSubunitId: () => 's1',
-            getRange: () => ({ startRow: 0, endRow: 4, startColumn: 1, endColumn: 3 }),
-        };
-        const accessor = createAccessor([
-            [IUniverInstanceService, univerInstanceService],
-            [TableManager, { getTableById: () => table }],
-            [ICommandService, { syncExecuteCommand }],
-            [IUndoRedoService, { pushUndoRedo }],
-        ]);
-
-        expect(SheetTableInsertRowAtCommand.handler(accessor, {
-            unitId: 'u1',
-            subUnitId: 's1',
-            tableId: 't1',
-            index: 2,
-            count: 1,
-        })).toBe(true);
-        const calls = syncExecuteCommand.mock.calls as unknown as Array<[string, any]>;
-        expect(calls.map(([id]) => id)).toEqual([
-            'sheet.mutation.set-sheet-table',
-            MoveRangeMutation.id,
-        ]);
-        expect(calls[0][1].config.updateRange.newRange).toEqual({ startRow: 0, endRow: 5, startColumn: 1, endColumn: 3 });
-        expect(calls[1][1]).toEqual(expect.objectContaining({
-            fromRange: { startRow: 2, endRow: 10, startColumn: 1, endColumn: 3 },
-            toRange: { startRow: 3, endRow: 11, startColumn: 1, endColumn: 3 },
-        }));
-        expect(pushUndoRedo).toHaveBeenCalledWith(expect.objectContaining({
-            unitID: 'u1',
-            undoMutations: expect.arrayContaining([
-                expect.objectContaining({
-                    id: 'sheet.mutation.set-sheet-table',
-                    params: expect.objectContaining({
-                        config: expect.objectContaining({
-                            updateRange: expect.objectContaining({
-                                newRange: { startRow: 0, endRow: 4, startColumn: 1, endColumn: 3 },
-                            }),
-                        }),
-                    }),
-                }),
-                expect.objectContaining({
-                    id: MoveRangeMutation.id,
-                    params: expect.objectContaining({
-                        fromRange: { startRow: 3, endRow: 11, startColumn: 1, endColumn: 3 },
-                        toRange: { startRow: 2, endRow: 10, startColumn: 1, endColumn: 3 },
-                    }),
-                }),
-            ]),
-        }));
-    });
-
-    it('direct column insert should update table columns and move trailing table columns', () => {
-        const { univerInstanceService } = createSheetContext({
-            cells: [
-                [0, 2, { v: 'middle-col' }],
-                [4, 10, { v: 'tail-col' }],
-            ],
-        });
-
-        const syncExecuteCommand = vi.fn(() => true);
-        const pushUndoRedo = vi.fn();
-        const table = {
-            getId: () => 't1',
-            getSubunitId: () => 's1',
-            getRange: () => ({ startRow: 0, endRow: 4, startColumn: 1, endColumn: 3 }),
-        };
-        const columnsJson = [{ id: 'new-a', displayName: 'A' }];
-        const accessor = createAccessor([
-            [IUniverInstanceService, univerInstanceService],
-            [TableManager, { getTableById: () => table, createInsertedColumns: () => columnsJson }],
-            [ICommandService, { syncExecuteCommand }],
-            [IUndoRedoService, { pushUndoRedo }],
-        ]);
-
-        expect(SheetTableInsertColumnAtCommand.handler(accessor, {
-            unitId: 'u1',
-            subUnitId: 's1',
-            tableId: 't1',
-            index: 2,
-            count: 1,
-        })).toBe(true);
-        const calls = syncExecuteCommand.mock.calls as unknown as Array<[string, any]>;
-        expect(calls.map(([id]) => id)).toEqual([
-            'sheet.mutation.set-sheet-table',
-            MoveRangeMutation.id,
-        ]);
-        expect(calls[0][1].config.rowColOperation).toEqual({
-            operationType: 'insert',
-            rowColType: 'column',
-            index: 2,
-            count: 1,
-            columnsJson,
-        });
-        expect(calls[1][1]).toEqual(expect.objectContaining({
-            fromRange: { startRow: 0, endRow: 4, startColumn: 2, endColumn: 10 },
-            toRange: { startRow: 0, endRow: 4, startColumn: 3, endColumn: 11 },
-        }));
-        expect(pushUndoRedo).toHaveBeenCalledWith(expect.objectContaining({
-            unitID: 'u1',
-            redoMutations: expect.arrayContaining([
-                expect.objectContaining({
-                    id: MoveRangeMutation.id,
-                    params: expect.objectContaining({
-                        toRange: { startRow: 0, endRow: 4, startColumn: 3, endColumn: 11 },
-                    }),
-                }),
-            ]),
-        }));
-    });
-
-    it('direct column remove should update table columns and move trailing table columns', () => {
-        const { univerInstanceService } = createSheetContext({
-            cells: [
-                [0, 3, { v: 'right-col' }],
-                [4, 10, { v: 'tail-col' }],
-            ],
-        });
-
-        const syncExecuteCommand = vi.fn(() => true);
-        const pushUndoRedo = vi.fn();
-        const onCommandExecute = vi.fn(() => ({
-            preRedos: [{ id: 'formula.redo.before', params: { phase: 'pre' } }],
-            redos: [{ id: 'formula.redo.after', params: { phase: 'post' } }],
-            preUndos: [{ id: 'formula.undo.before', params: { phase: 'pre' } }],
-            undos: [{ id: 'formula.undo.after', params: { phase: 'post' } }],
-        }));
-        const table = {
-            getId: () => 't1',
-            getSubunitId: () => 's1',
-            getRange: () => ({ startRow: 0, endRow: 4, startColumn: 1, endColumn: 3 }),
-            getTableInfo: () => ({
-                name: 'Table',
-                columns: [
-                    { id: 'c1', displayName: '1' },
-                    { id: 'c2', displayName: '2' },
-                    { id: 'c3', displayName: '3' },
-                ],
-            }),
-        };
-        const accessor = createAccessor([
-            [IUniverInstanceService, univerInstanceService],
-            [TableManager, { getTableById: () => table }],
-            [ICommandService, { syncExecuteCommand }],
-            [IUndoRedoService, { pushUndoRedo }],
-            [SheetInterceptorService, { onCommandExecute }],
-        ]);
-
-        expect(SheetTableRemoveColumnAtCommand.handler(accessor, {
-            unitId: 'u1',
-            subUnitId: 's1',
-            tableId: 't1',
-            index: 2,
-            count: 1,
-        })).toBe(true);
-        expect(onCommandExecute).toHaveBeenCalledWith({
-            id: SheetTableRemoveColumnAtCommand.id,
-            params: expect.objectContaining({
-                unitId: 'u1',
-                subUnitId: 's1',
-                tableId: 't1',
-                tableName: 'Table',
-                removedColumnNames: ['2'],
-            }),
-        });
-        expect((syncExecuteCommand.mock.calls as unknown as Array<[string, unknown, unknown?]>).map(([id]) => id)).toEqual([
-            'formula.redo.before',
-            'sheet.mutation.set-sheet-table',
-            'formula.redo.after',
-            MoveRangeMutation.id,
-        ]);
-        expect((syncExecuteCommand.mock.calls as unknown as Array<[string, any]>)[3][1]).toEqual(expect.objectContaining({
-            fromRange: { startRow: 0, endRow: 4, startColumn: 3, endColumn: 10 },
-            toRange: { startRow: 0, endRow: 4, startColumn: 2, endColumn: 9 },
-        }));
-        expect(pushUndoRedo).toHaveBeenCalledWith(expect.objectContaining({
-            unitID: 'u1',
-            undoMutations: expect.arrayContaining([
-                expect.objectContaining({ id: 'formula.undo.before' }),
-                expect.objectContaining({ id: 'formula.undo.after' }),
-                expect.objectContaining({
-                    id: MoveRangeMutation.id,
-                    params: expect.objectContaining({
-                        fromRange: { startRow: 0, endRow: 4, startColumn: 2, endColumn: 9 },
-                        toRange: { startRow: 0, endRow: 4, startColumn: 3, endColumn: 10 },
-                    }),
-                }),
-            ]),
-            redoMutations: expect.arrayContaining([
-                expect.objectContaining({ id: 'formula.redo.before' }),
-                expect.objectContaining({ id: 'formula.redo.after' }),
-            ]),
-        }));
-    });
-
-    it('toolbar remove row should shrink the table and move trailing rows', () => {
-        const range = { startRow: 2, endRow: 3, startColumn: 1, endColumn: 3 };
-        const { univerInstanceService } = createSheetContext({
-            cells: [
-                [4, 1, { v: 'after-removed-row' }],
-                [10, 3, { v: 'tail-row' }],
-            ],
-        });
-
-        const syncExecuteCommand = vi.fn(() => true);
-        const pushUndoRedo = vi.fn();
-        const table = {
-            getId: () => 't1',
-            getRange: () => ({ startRow: 0, endRow: 5, startColumn: 1, endColumn: 3 }),
-        };
-        const accessor = createAccessor([
-            [IUniverInstanceService, univerInstanceService],
-            [SheetsSelectionsService, { getCurrentSelections: () => [{ range }] }],
-            [SheetsTableController, { getContainerTableWithRange: () => table }],
-            [ICommandService, { syncExecuteCommand }],
-            [IUndoRedoService, { pushUndoRedo }],
-        ]);
-
-        expect(SheetTableRemoveRowCommand.handler(accessor, { unitId: 'u1', subUnitId: 's1', tableId: 't1' })).toBe(true);
-        expect((syncExecuteCommand.mock.calls as unknown as Array<[string]>).map(([id]) => id)).toEqual([
-            'sheet.mutation.set-sheet-table',
-            MoveRangeMutation.id,
-        ]);
-        expect((syncExecuteCommand.mock.calls as unknown as Array<[string, any]>)[0][1].config.updateRange.newRange).toEqual({
-            startRow: 0,
-            endRow: 3,
-            startColumn: 1,
-            endColumn: 3,
-        });
-        expect((syncExecuteCommand.mock.calls as unknown as Array<[string, any]>)[1][1]).toEqual(expect.objectContaining({
-            fromRange: { startRow: 4, endRow: 10, startColumn: 1, endColumn: 3 },
-            toRange: { startRow: 2, endRow: 8, startColumn: 1, endColumn: 3 },
-        }));
-        expect(pushUndoRedo).toHaveBeenCalledWith(expect.objectContaining({
-            unitID: 'u1',
-            redoMutations: expect.arrayContaining([expect.objectContaining({ id: MoveRangeMutation.id })]),
-        }));
-    });
-
-    it('toolbar remove column should notify interceptors, restore removed column metadata, and move trailing columns', () => {
-        const range = { startRow: 0, endRow: 4, startColumn: 2, endColumn: 2 };
-        const { univerInstanceService } = createSheetContext({
-            dataRange: { endRow: 10, endColumn: 8 },
-            cells: [
-                [0, 3, { v: 'after-removed-col' }],
-                [4, 8, { v: 'tail-col' }],
-            ],
-        });
-
-        const syncExecuteCommand = vi.fn(() => true);
-        const pushUndoRedo = vi.fn();
-        const onCommandExecute = vi.fn(() => ({
-            preRedos: [{ id: 'pre-redo', params: {} }],
-            redos: [{ id: 'post-redo', params: {} }],
-            preUndos: [{ id: 'pre-undo', params: {} }],
-            undos: [{ id: 'post-undo', params: {} }],
-        }));
-        const table = {
-            getId: () => 't1',
-            getRange: () => ({ startRow: 0, endRow: 4, startColumn: 1, endColumn: 4 }),
-            getTableInfo: () => ({
-                name: 'Table',
-                columns: [
-                    { id: 'c1', displayName: 'A' },
-                    { id: 'c2', displayName: 'B' },
-                    { id: 'c3', displayName: 'C' },
-                ],
-            }),
-        };
-        const accessor = createAccessor([
-            [IUniverInstanceService, univerInstanceService],
-            [TableManager, {}],
-            [SheetsSelectionsService, { getCurrentSelections: () => [{ range }] }],
-            [SheetsTableController, { getContainerTableWithRange: () => table }],
-            [ICommandService, { syncExecuteCommand }],
-            [IUndoRedoService, { pushUndoRedo }],
-            [SheetInterceptorService, { onCommandExecute }],
-        ]);
-
-        expect(SheetTableRemoveColCommand.handler(accessor, { unitId: 'u1', subUnitId: 's1', tableId: 't1' })).toBe(true);
-        expect(onCommandExecute).toHaveBeenCalledWith({
-            id: SheetTableRemoveColCommand.id,
-            params: expect.objectContaining({
-                tableName: 'Table',
-                removedColumnNames: ['B'],
-            }),
-        });
-        expect((syncExecuteCommand.mock.calls as unknown as Array<[string]>).map(([id]) => id)).toEqual([
-            'pre-redo',
-            'sheet.mutation.set-sheet-table',
-            'post-redo',
-            MoveRangeMutation.id,
-        ]);
-        expect((syncExecuteCommand.mock.calls as unknown as Array<[string, any]>)[3][1]).toEqual(expect.objectContaining({
-            fromRange: { startRow: 0, endRow: 4, startColumn: 3, endColumn: 8 },
-            toRange: { startRow: 0, endRow: 4, startColumn: 2, endColumn: 7 },
-        }));
-        expect(pushUndoRedo).toHaveBeenCalledWith(expect.objectContaining({
-            undoMutations: expect.arrayContaining([
-                expect.objectContaining({ id: 'pre-undo' }),
-                expect.objectContaining({
-                    id: 'sheet.mutation.set-sheet-table',
-                    params: expect.objectContaining({
-                        config: expect.objectContaining({
-                            rowColOperation: expect.objectContaining({
-                                columnsJson: [{ id: 'c2', displayName: 'B' }],
-                            }),
-                        }),
-                    }),
-                }),
-                expect.objectContaining({
-                    id: MoveRangeMutation.id,
-                    params: expect.objectContaining({
-                        fromRange: { startRow: 0, endRow: 4, startColumn: 2, endColumn: 7 },
-                        toRange: { startRow: 0, endRow: 4, startColumn: 3, endColumn: 8 },
-                    }),
-                }),
-            ]),
-        }));
-    });
+    it.each([SheetTableRemoveColCommand, SheetTableRemoveColumnAtCommand])(
+        'notifies interceptors, shifts trailing cells and restores field metadata for $id',
+        ({ id }) => {
+            const { injector, table, select, run, seed, cell } = setup();
+            const columns = table.toJSON().columns;
+            seed(2, 8, { v: 42 });
+            select({ ...original, startColumn: 2, endColumn: 2 });
+            const seen: unknown[] = [];
+            injector.get(SheetInterceptorService).interceptCommand({
+                getMutations(command) {
+                    if (command.id === id) seen.push(command.params);
+                    return { redos: [], undos: [] };
+                },
+            });
+            expect(run(id, { ...target, index: 2, count: 1 })).toBe(true);
+            expect(seen).toEqual([expect.objectContaining({ tableName: 'Orders', removedColumnNames: ['Cost'] })]);
+            expect(table.getRange()).toEqual({ ...original, endColumn: 2 });
+            expect(cell(2, 2)?.v).toBe(5);
+            expect(cell(2, 7)?.v).toBe(42);
+            expect(run(UndoCommand.id)).toBe(true);
+            expect(table.toJSON().columns).toEqual(columns);
+            expect(cell(2, 2)?.v).toBe(35);
+            expect(cell(2, 8)?.v).toBe(42);
+        }
+    );
 });

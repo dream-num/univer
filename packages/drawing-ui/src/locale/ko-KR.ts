@@ -152,11 +152,14 @@ const locale: typeof enUS = {
             null: '선택된 객체가 없습니다',
         },
         'image-text-wrap': {
+            title: '텍스트 감싸기',
             square: '사각형',
             topAndBottom: '위아래',
             inline: '텍스트와 같은 줄',
             behindText: '텍스트 뒤',
             inFrontText: '텍스트 앞',
+            tight: '빽빽하게',
+            through: '통과',
         },
     },
 };

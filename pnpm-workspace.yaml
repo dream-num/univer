@@ -5,8 +5,6 @@ packages:
     - presets/packages/*
     - packages/*
     - tests/*
-publicHoistPattern:
-    - '@storybook/react'
 allowBuilds:
     '@parcel/watcher': false
     '@swc/core': false

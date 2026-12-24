@@ -24,12 +24,21 @@ import type {
     IDocumentSkeletonSection,
     RenderUnit,
 } from '@univerjs/engine-render';
-import { BooleanNumber, ObjectRelativeFromH, ObjectRelativeFromV, PositionedObjectLayoutType } from '@univerjs/core';
+import {
+    AlignTypeH,
+    CustomCommandExecutionError,
+    ICommandService,
+    ObjectRelativeFromH,
+    ObjectRelativeFromV,
+    PositionedObjectLayoutType,
+    RedoCommand,
+    UndoCommand,
+} from '@univerjs/core';
 import { DocSkeletonManagerService } from '@univerjs/docs';
 import { UpdateDrawingDocTransformCommand } from '@univerjs/docs-drawing';
 import { NodePositionConvertToCursor } from '@univerjs/docs-ui';
 import { getDrawingShapeKeyByDrawingSearch, IDrawingManagerService } from '@univerjs/drawing';
-import { DocumentSkeletonPageType, IRenderManagerService, Rect } from '@univerjs/engine-render';
+import { DocumentSkeletonPageType, IRenderManagerService, Rect, Transform } from '@univerjs/engine-render';
 import { Subject } from 'rxjs';
 import { describe, expect, it, vi } from 'vitest';
 import { createDocDrawing, createDocDrawingTestBed } from '../../__tests__/create-doc-drawing-test-bed';
@@ -40,7 +49,6 @@ import {
 import {
     DocDrawingTransformerController,
     getDocsTableCellAnchorContext,
-    shouldUseDocsDrawingOuterPageOrigin,
 } from '../doc-drawing-transformer-update.controller';
 import { getDocsOverlayRuntimeDrawing } from '../render-controllers/doc-drawing-transform-update.controller';
 
@@ -65,6 +73,20 @@ function createController() {
     };
     controller._renderManagerService = {
         getRenderUnitById: vi.fn(() => null),
+    };
+    controller._univerInstanceService = {
+        getUnit: vi.fn(() => ({
+            getSnapshot: () => ({
+                drawings: {
+                    'drawing-1': drawing('drawing-1'),
+                    'drawing-2': drawing('drawing-2'),
+                    'drawing-inline': {
+                        ...drawing('drawing-inline'),
+                        layoutType: PositionedObjectLayoutType.INLINE,
+                    },
+                },
+            }),
+        })),
     };
     return controller;
 }
@@ -242,17 +264,21 @@ describe('DocDrawingTransformerController business methods', () => {
         }]]));
     });
 
-    it('uses the outer page origin only for WRAP_NONE page-relative positions', () => {
+    it('uses unified outer page and margin origins for all floating drawing layouts', () => {
         const controller = createController();
         const previousPage = {
             type: DocumentSkeletonPageType.BODY,
             marginLeft: 30,
             marginTop: 40,
+            pageWidth: 720,
+            pageHeight: 960,
         };
         const anchorPage = {
             type: DocumentSkeletonPageType.BODY,
             marginLeft: 48,
             marginTop: 64,
+            pageWidth: 720,
+            pageHeight: 960,
         };
         const glyph = {} as IDocumentSkeletonGlyph;
         const divide = { glyphGroup: [glyph] } as IDocumentSkeletonDivide;
@@ -290,6 +316,7 @@ describe('DocDrawingTransformerController business methods', () => {
             getOffsetConfig: vi.fn(() => ({
                 docsLeft: 5,
                 docsTop: 7,
+                documentTransform: new Transform(),
                 pageLayoutType: 0,
                 pageMarginLeft: 0,
                 pageMarginTop: 20,
@@ -306,7 +333,6 @@ describe('DocDrawingTransformerController business methods', () => {
             with: vi.fn(() => renderDependency),
         });
         controller._getPageContentSize = vi.fn(() => ({ width: 1000, height: 1000 }));
-        controller._getTransformCoordForDocumentOffset = vi.fn(() => ({}));
         controller._liquid = {
             x: 0,
             y: 0,
@@ -318,6 +344,10 @@ describe('DocDrawingTransformerController business methods', () => {
             restorePagePadding: vi.fn((page: { marginLeft: number; marginTop: number }) => {
                 controller._liquid.x -= page.marginLeft;
                 controller._liquid.y -= page.marginTop;
+            }),
+            translate: vi.fn((x: number, y: number) => {
+                controller._liquid.x += x;
+                controller._liquid.y += y;
             }),
             translatePage: vi.fn(() => {
                 controller._liquid.x += 300;
@@ -333,10 +363,6 @@ describe('DocDrawingTransformerController business methods', () => {
             contentBoxPointGroup: [],
             cursorList: [{ collapsed: true, endOffset: 0, startOffset: 0 }],
         } as ReturnType<NodePositionConvertToCursor['getRangePointData']>);
-        const overlayDrawing = {
-            ...drawing(),
-            layoutType: PositionedObjectLayoutType.WRAP_NONE,
-        };
         const object = {
             angle: 0,
             height: 60,
@@ -345,75 +371,444 @@ describe('DocDrawingTransformerController business methods', () => {
             width: 80,
         };
 
-        const anchor = controller._getDrawingAnchor(overlayDrawing, object);
+        for (const layoutType of [
+            PositionedObjectLayoutType.WRAP_NONE,
+            PositionedObjectLayoutType.WRAP_SQUARE,
+            PositionedObjectLayoutType.WRAP_TIGHT,
+            PositionedObjectLayoutType.WRAP_THROUGH,
+            PositionedObjectLayoutType.WRAP_POLYGON,
+            PositionedObjectLayoutType.WRAP_TOP_AND_BOTTOM,
+        ]) {
+            const pageAnchor = controller._getDrawingAnchor({
+                ...drawing(),
+                layoutType,
+            }, object);
+            expect(pageAnchor?.docTransform.positionH).toEqual({
+                relativeFrom: ObjectRelativeFromH.PAGE,
+                posOffset: 90,
+            });
+            expect(pageAnchor?.docTransform.positionV).toEqual({
+                relativeFrom: ObjectRelativeFromV.PAGE,
+                posOffset: 120,
+            });
 
-        expect(anchor?.docTransform.positionH).toEqual({
-            relativeFrom: ObjectRelativeFromH.PAGE,
-            posOffset: 90,
-        });
-        expect(anchor?.docTransform.positionV).toEqual({
-            relativeFrom: ObjectRelativeFromV.PAGE,
-            posOffset: 120,
-        });
-
-        const wrappedAnchor = controller._getDrawingAnchor(drawing(), object);
-        expect(wrappedAnchor?.docTransform.positionH.posOffset).toBe(42);
-        expect(wrappedAnchor?.docTransform.positionV.posOffset).toBe(120);
-
-        const topAndBottomAnchor = controller._getDrawingAnchor({
-            ...drawing(),
-            layoutType: PositionedObjectLayoutType.WRAP_TOP_AND_BOTTOM,
-        }, object);
-        expect(topAndBottomAnchor?.docTransform.positionH.posOffset).toBe(42);
-        expect(topAndBottomAnchor?.docTransform.positionV.posOffset).toBe(120);
+            // MARGIN uses content origin (pageOffsetLeft + marginLeft = 348), without subtracting marginLeft twice.
+            const marginAnchor = controller._getDrawingAnchor({
+                ...drawing(),
+                layoutType,
+                docTransform: {
+                    ...drawing().docTransform,
+                    positionH: { relativeFrom: ObjectRelativeFromH.MARGIN, posOffset: 0 },
+                },
+            }, object);
+            expect(marginAnchor?.docTransform.positionH).toEqual({
+                relativeFrom: ObjectRelativeFromH.MARGIN,
+                posOffset: 42,
+            });
+        }
         rangeSpy.mockRestore();
     });
 
-    it('matches the render-side page origin for body and header/footer drawings', () => {
+    it('hit-tests floating drawings directly from scene coordinates regardless of viewport zoom or scroll (R1)', () => {
+        const controller = createController();
+        const anchorPage = {
+            type: DocumentSkeletonPageType.BODY,
+            marginLeft: 120,
+            marginTop: 96,
+            pageWidth: 794,
+            pageHeight: 1123,
+        };
+        const glyph = {} as IDocumentSkeletonGlyph;
+        const divide = { glyphGroup: [glyph] } as IDocumentSkeletonDivide;
+        const line = {
+            divides: [divide],
+            paragraphIndex: 0,
+            paragraphStart: true,
+            top: 0,
+        } as IDocumentSkeletonLine;
+        const section = { parent: anchorPage, top: 0 } as unknown as IDocumentSkeletonSection;
+        const column = { left: 0, lines: [line], parent: section } as IDocumentSkeletonColumn;
+        Object.assign(glyph, { parent: divide });
+        Object.assign(divide, { parent: line });
+        Object.assign(line, { parent: column });
+
+        const findNodeByCoord = vi.fn(() => ({
+            node: glyph,
+            segmentId: '',
+            segmentPage: 0,
+        }));
+        const skeleton = {
+            findNodeByCoord,
+            findPositionByGlyph: vi.fn(() => ({})),
+            getSkeletonData: vi.fn(() => ({
+                pages: [anchorPage],
+                skeFooters: new Map(),
+                skeHeaders: new Map(),
+            })),
+        };
+        const renderDependency = {
+            getSegment: vi.fn(() => ''),
+            getSegmentPage: vi.fn(() => 0),
+            getSkeleton: vi.fn(() => skeleton),
+        };
+        const rangeSpy = vi.spyOn(NodePositionConvertToCursor.prototype, 'getRangePointData').mockReturnValue({
+            borderBoxPointGroup: [],
+            contentBoxPointGroup: [],
+            cursorList: [{ collapsed: true, endOffset: 0, startOffset: 0 }],
+        } as ReturnType<NodePositionConvertToCursor['getRangePointData']>);
+
+        for (const scale of [0.5, 1, 1.5]) {
+            const transformVector2SceneCoord = vi.fn(() => {
+                throw new Error(`floating drawing hit-test should not re-scale through viewport at scale ${scale}`);
+            });
+            controller._renderManagerService.getRenderUnitById.mockReturnValue({
+                components: new Map(),
+                engine: {},
+                mainComponent: {
+                    getOffsetConfig: vi.fn(() => ({
+                        docsLeft: 424.63,
+                        docsTop: 20,
+                        documentTransform: new Transform([1, 0, 0, 1, 424.63, 20]),
+                        pageLayoutType: 0,
+                        pageMarginLeft: 0,
+                        pageMarginTop: 20,
+                    })),
+                },
+                scene: {
+                    scaleX: scale,
+                    scaleY: scale,
+                    getViewports: vi.fn(() => [{ transformVector2SceneCoord }]),
+                    getViewportScrollXY: vi.fn(() => ({ x: 100, y: 20 })),
+                },
+                with: vi.fn(() => renderDependency),
+            });
+            controller._getPageContentSize = vi.fn(() => ({ width: 1000, height: 1000 }));
+            controller._liquid = {
+                x: 0,
+                y: 0,
+                alignPage: vi.fn(),
+                reset: vi.fn(() => {
+                    controller._liquid.x = 0;
+                    controller._liquid.y = 0;
+                }),
+                restorePagePadding: vi.fn(),
+                translate: vi.fn(),
+                translatePage: vi.fn(),
+                translatePagePadding: vi.fn((page: { marginLeft: number; marginTop: number }) => {
+                    controller._liquid.x += page.marginLeft;
+                    controller._liquid.y += page.marginTop;
+                }),
+            };
+
+            findNodeByCoord.mockClear();
+            // Original repro: docsLeft=424.63, marginLeft=120, H=158.1333 + dx=200 => scene left=782.7633.
+            const anchor = controller._getDrawingAnchor({
+                ...drawing(),
+                layoutType: PositionedObjectLayoutType.WRAP_TIGHT,
+                docTransform: {
+                    size: { width: 54, height: 56.6667 },
+                    angle: 0,
+                    positionH: { relativeFrom: ObjectRelativeFromH.PAGE, posOffset: 158.1333 },
+                    positionV: { relativeFrom: ObjectRelativeFromV.PARAGRAPH, posOffset: 21.0667 },
+                },
+            }, {
+                angle: 0,
+                height: 56.6667,
+                left: 424.63 + 358.1333,
+                top: 20 + 96 + 41.0667,
+                width: 54,
+            });
+
+            expect(findNodeByCoord).toHaveBeenCalledWith(
+                expect.objectContaining({ x: expect.closeTo(358.1333, 4), y: expect.closeTo(137.0667, 4) }),
+                expect.anything(),
+                expect.anything()
+            );
+            expect(anchor?.docTransform.positionH.posOffset).toBeCloseTo(358.1333, 4);
+            expect(anchor?.docTransform.positionV.posOffset).toBeCloseTo(41.0667, 4);
+        }
+        rangeSpy.mockRestore();
+    });
+
+    it('inverts cell-local MARGIN and PAGE positions and footer origins without double margins (R3)', () => {
+        const controller = createController();
         const bodyPage = {
             type: DocumentSkeletonPageType.BODY,
-            pageWidth: 816,
-            pageHeight: 1056,
-        } as IDocumentSkeletonPage;
-        const headerPage = {
-            type: DocumentSkeletonPageType.HEADER,
-            pageWidth: 816,
-            pageHeight: 120,
-        } as IDocumentSkeletonPage;
-        const overlayDrawing = {
-            layoutType: PositionedObjectLayoutType.WRAP_NONE,
-            behindDoc: BooleanNumber.FALSE,
+            marginLeft: 50,
+            marginTop: 64,
+            marginBottom: 90,
+            pageWidth: 720,
+            pageHeight: 960,
+            footerId: 'footer-1',
+            headerId: '',
         };
+        const cell = {
+            type: DocumentSkeletonPageType.CELL,
+            left: 30,
+            marginLeft: 8,
+            marginTop: 6,
+            pageWidth: 200,
+            pageHeight: 120,
+        } as unknown as IDocumentSkeletonPage;
+        const row = { top: 10, cells: [cell] };
+        const table = { tableId: 't-1#-#0', left: 20, top: 15, rows: [row], parent: bodyPage };
+        Object.assign(row, { parent: table });
+        Object.assign(cell, { parent: row });
 
-        expect(shouldUseDocsDrawingOuterPageOrigin({
-            drawing: overlayDrawing,
-            height: 60,
-            page: bodyPage,
-            width: 80,
-        })).toBe(true);
-        expect(shouldUseDocsDrawingOuterPageOrigin({
-            drawing: overlayDrawing,
-            height: 60,
-            hostPage: bodyPage,
-            page: headerPage,
-            width: 80,
-        })).toBe(true);
-        expect(shouldUseDocsDrawingOuterPageOrigin({
-            drawing: overlayDrawing,
-            height: 1055,
-            hostPage: bodyPage,
-            page: headerPage,
-            width: 815,
-        })).toBe(true);
-        expect(shouldUseDocsDrawingOuterPageOrigin({
-            drawing: {
-                ...overlayDrawing,
-                layoutType: PositionedObjectLayoutType.WRAP_SQUARE,
+        const glyph = {} as IDocumentSkeletonGlyph;
+        const divide = { glyphGroup: [glyph] } as IDocumentSkeletonDivide;
+        const line = { divides: [divide], paragraphIndex: 0, paragraphStart: true, top: 0 } as IDocumentSkeletonLine;
+        const section = { parent: cell, top: 0 } as unknown as IDocumentSkeletonSection;
+        const column = { left: 0, lines: [line], parent: section } as IDocumentSkeletonColumn;
+        Object.assign(glyph, { parent: divide });
+        Object.assign(divide, { parent: line });
+        Object.assign(line, { parent: column });
+
+        const footerPage = {
+            type: DocumentSkeletonPageType.FOOTER,
+            marginLeft: 0,
+            marginTop: 12,
+            marginBottom: 16,
+            height: 20,
+            pageWidth: 620,
+            pageHeight: 100,
+        } as unknown as IDocumentSkeletonPage;
+        const footerGlyph = {} as IDocumentSkeletonGlyph;
+        const footerDivide = { glyphGroup: [footerGlyph] } as IDocumentSkeletonDivide;
+        const footerLine = { divides: [footerDivide], paragraphIndex: 0, paragraphStart: true, top: 0 } as IDocumentSkeletonLine;
+        const footerSection = { parent: footerPage, top: 0 } as unknown as IDocumentSkeletonSection;
+        const footerColumn = { left: 0, lines: [footerLine], parent: footerSection } as IDocumentSkeletonColumn;
+        Object.assign(footerGlyph, { parent: footerDivide });
+        Object.assign(footerDivide, { parent: footerLine });
+        Object.assign(footerLine, { parent: footerColumn });
+
+        const skeleton = {
+            findNodeByCoord: vi.fn(),
+            findPositionByGlyph: vi.fn(() => ({})),
+            getSkeletonData: vi.fn(() => ({
+                pages: [bodyPage],
+                skeHeaders: new Map(),
+                skeFooters: new Map([['footer-1', new Map([[720, footerPage]])]]),
+            })),
+        };
+        const renderDependency = {
+            getSegment: vi.fn(() => ''),
+            getSegmentPage: vi.fn(() => -1),
+            getSkeleton: vi.fn(() => skeleton),
+        };
+        controller._renderManagerService.getRenderUnitById.mockReturnValue({
+            components: new Map(),
+            engine: {},
+            mainComponent: {
+                getOffsetConfig: vi.fn(() => ({
+                    docsLeft: 0,
+                    docsTop: 0,
+                    documentTransform: new Transform(),
+                    pageLayoutType: 0,
+                    pageMarginLeft: 0,
+                    pageMarginTop: 0,
+                })),
             },
-            height: 60,
-            page: bodyPage,
+            scene: { getViewports: vi.fn(() => [{}]), getViewportScrollXY: vi.fn(() => ({ x: 0, y: 0 })) },
+            with: vi.fn(() => renderDependency),
+        });
+        controller._getPageContentSize = vi.fn(() => ({ width: 1000, height: 1000 }));
+        controller._liquid = {
+            x: 0,
+            y: 0,
+            alignPage: vi.fn(),
+            reset: vi.fn(() => {
+                controller._liquid.x = 0;
+                controller._liquid.y = 0;
+            }),
+            restorePagePadding: vi.fn(),
+            translate: vi.fn((x: number, y: number) => {
+                controller._liquid.x += x;
+                controller._liquid.y += y;
+            }),
+            translatePage: vi.fn(),
+            translatePagePadding: vi.fn((page: { marginLeft: number; marginTop: number }) => {
+                controller._liquid.x += page.marginLeft;
+                controller._liquid.y += page.marginTop;
+            }),
+        };
+        const rangeSpy = vi.spyOn(NodePositionConvertToCursor.prototype, 'getRangePointData').mockReturnValue({
+            borderBoxPointGroup: [],
+            contentBoxPointGroup: [],
+            cursorList: [{ collapsed: true, endOffset: 0, startOffset: 0 }],
+        } as ReturnType<NodePositionConvertToCursor['getRangePointData']>);
+
+        // Cell physical left = 50 + 20 + 30 = 100; cell content left = 108.
+        skeleton.findNodeByCoord.mockReturnValue({ node: glyph, segmentId: '', segmentPage: -1 });
+        const cellMarginDrawing = {
+            ...drawing(),
+            docTransform: {
+                ...drawing().docTransform,
+                positionH: { relativeFrom: ObjectRelativeFromH.MARGIN, posOffset: 20 },
+                positionV: { relativeFrom: ObjectRelativeFromV.PARAGRAPH, posOffset: 0 },
+            },
+        };
+        // Vertical-only drag keeps MARGIN=20 (scene left 128); +30 right moves to 50 (scene left 158, 58px from cell edge).
+        expect(controller._getDrawingAnchor(cellMarginDrawing, { left: 128, top: 105, width: 40, height: 30, angle: 0 })?.docTransform.positionH.posOffset).toBe(20);
+        expect(controller._getDrawingAnchor(cellMarginDrawing, { left: 158, top: 105, width: 40, height: 30, angle: 0 })?.docTransform.positionH.posOffset).toBe(50);
+
+        const cellPageDrawing = {
+            ...drawing(),
+            docTransform: {
+                ...drawing().docTransform,
+                positionH: { relativeFrom: ObjectRelativeFromH.PAGE, posOffset: 28 },
+                positionV: { relativeFrom: ObjectRelativeFromV.PAGE, posOffset: 16 },
+            },
+        };
+        // Cell-local PAGE is relative to cell physical edge (100, 89), not document paper edge (0, 0).
+        const cellPageAnchor = controller._getDrawingAnchor(cellPageDrawing, { left: 158, top: 105, width: 40, height: 30, angle: 0 });
+        expect(cellPageAnchor?.docTransform.positionH.posOffset).toBe(58);
+        expect(cellPageAnchor?.docTransform.positionV.posOffset).toBe(16);
+
+        // Footer origin is pageHeight - footer.height - footer.marginBottom = 960 - 20 - 16 = 924 (not 882).
+        skeleton.findNodeByCoord.mockReturnValue({ node: footerGlyph, segmentId: 'footer-1', segmentPage: 0 });
+        const footerAnchor = controller._getDrawingAnchor({
+            ...drawing(),
+            docTransform: {
+                ...drawing().docTransform,
+                positionH: { relativeFrom: ObjectRelativeFromH.MARGIN, posOffset: 10 },
+                positionV: { relativeFrom: ObjectRelativeFromV.PARAGRAPH, posOffset: 5 },
+            },
+        }, { left: 60, top: 929, width: 40, height: 20, angle: 0 });
+        expect(footerAnchor?.docTransform.positionH.posOffset).toBe(10);
+        expect(footerAnchor?.docTransform.positionV.posOffset).toBe(5);
+
+        rangeSpy.mockRestore();
+    });
+
+    it('preserves untouched alignment axis on single-axis drag and aborts drops onto placeholder pages', () => {
+        const controller = createController();
+        const drawingData = {
+            ...drawing(),
+            layoutType: PositionedObjectLayoutType.WRAP_TIGHT,
+            docTransform: {
+                size: { width: 80, height: 60 },
+                angle: 0,
+                positionH: { relativeFrom: ObjectRelativeFromH.PAGE, align: AlignTypeH.CENTER },
+                positionV: { relativeFrom: ObjectRelativeFromV.PARAGRAPH, posOffset: 10 },
+            },
+        };
+        const bodyPage = {
+            type: DocumentSkeletonPageType.BODY,
+            marginLeft: 50,
+            marginTop: 64,
+            pageWidth: 720,
+            pageHeight: 960,
+            skeDrawings: new Map([['drawing-1', {
+                drawingId: 'drawing-1',
+                aLeft: 270,
+                aTop: 10,
+                width: 80,
+                height: 60,
+                columnLeft: 0,
+                lineTop: 0,
+                blockAnchorTop: 0,
+                isPageBreak: false,
+                drawingOrigin: drawingData,
+            }]]),
+            skeTables: new Map(),
+        };
+        const placeholderPage = {
+            ...bodyPage,
+            isLayoutPlaceholder: true,
+        };
+        const glyph = {} as IDocumentSkeletonGlyph;
+        const divide = { glyphGroup: [glyph] } as IDocumentSkeletonDivide;
+        const line = { divides: [divide], paragraphIndex: 0, paragraphStart: true, top: 0 } as IDocumentSkeletonLine;
+        const section = { parent: bodyPage, top: 0 } as unknown as IDocumentSkeletonSection;
+        const column = { left: 0, lines: [line], parent: section } as IDocumentSkeletonColumn;
+        Object.assign(glyph, { parent: divide });
+        Object.assign(divide, { parent: line });
+        Object.assign(line, { parent: column });
+
+        const skeleton = {
+            findNodeByCoord: vi.fn(() => ({ node: glyph, segmentId: '', segmentPage: 0 })),
+            findPositionByGlyph: vi.fn(() => ({})),
+            getSkeletonData: vi.fn(() => ({
+                pages: [bodyPage],
+                skeHeaders: new Map(),
+                skeFooters: new Map(),
+            })),
+        };
+        controller._renderManagerService.getRenderUnitById.mockReturnValue({
+            components: new Map(),
+            engine: {},
+            mainComponent: {
+                getOffsetConfig: vi.fn(() => ({
+                    docsLeft: 0,
+                    docsTop: 0,
+                    documentTransform: new Transform(),
+                    pageLayoutType: 0,
+                    pageMarginLeft: 0,
+                    pageMarginTop: 0,
+                })),
+            },
+            scene: { getViewports: vi.fn(() => [{}]), getViewportScrollXY: vi.fn(() => ({ x: 0, y: 0 })) },
+            with: vi.fn(() => ({
+                getSegment: vi.fn(() => ''),
+                getSegmentPage: vi.fn(() => 0),
+                getSkeleton: vi.fn(() => skeleton),
+            })),
+        });
+        controller._getPageContentSize = vi.fn(() => ({ width: 1000, height: 1000 }));
+        controller._liquid = {
+            x: 0,
+            y: 0,
+            alignPage: vi.fn(),
+            reset: vi.fn(() => {
+                controller._liquid.x = 0;
+                controller._liquid.y = 0;
+            }),
+            restorePagePadding: vi.fn(),
+            translate: vi.fn(),
+            translatePage: vi.fn(),
+            translatePagePadding: vi.fn((page: { marginLeft: number; marginTop: number }) => {
+                controller._liquid.x += page.marginLeft;
+                controller._liquid.y += page.marginTop;
+            }),
+        };
+        const rangeSpy = vi.spyOn(NodePositionConvertToCursor.prototype, 'getRangePointData').mockReturnValue({
+            borderBoxPointGroup: [],
+            contentBoxPointGroup: [],
+            cursorList: [{ collapsed: true, endOffset: 0, startOffset: 0 }],
+        } as ReturnType<NodePositionConvertToCursor['getRangePointData']>);
+
+        controller._transformerCache.set('drawing-1', {
+            drawing: drawingData,
+            left: 320,
+            top: 74,
             width: 80,
-        })).toBe(false);
+            height: 60,
+            angle: 0,
+        });
+        const verticalDragAnchor = controller._getDrawingAnchor(drawingData, { left: 320, top: 114, width: 80, height: 60, angle: 0 });
+        expect(verticalDragAnchor?.docTransform.positionH).toEqual({
+            relativeFrom: ObjectRelativeFromH.PAGE,
+            align: AlignTypeH.CENTER,
+        });
+        expect(verticalDragAnchor?.docTransform.positionV).toEqual({
+            relativeFrom: ObjectRelativeFromV.PARAGRAPH,
+            posOffset: 50,
+        });
+
+        // Drop onto a layout placeholder page must abort instead of falling back to guessed coordinates.
+        (section as unknown as { parent: unknown }).parent = placeholderPage;
+        skeleton.getSkeletonData.mockReturnValue({
+            pages: [placeholderPage],
+            skeHeaders: new Map(),
+            skeFooters: new Map(),
+        });
+        controller._updateMultipleDrawingDocTransform = vi.fn();
+        controller._nonInlineDrawingTransform(drawingData, { left: 320, top: 114, width: 80, height: 60, angle: 0 });
+        expect(controller._updateMultipleDrawingDocTransform).not.toHaveBeenCalled();
+        expect(controller._commandService.executeCommand).not.toHaveBeenCalled();
+
+        rangeSpy.mockRestore();
     });
 
     it('limits a drawing away from the gap between document pages while preserving drawings already on one page', () => {
@@ -770,6 +1165,168 @@ describe('DocDrawingTransformerController gesture lifetime', () => {
         } finally {
             univer.dispose();
             objects.forEach((object) => object.dispose());
+            vi.useRealTimers();
+            vi.restoreAllMocks();
+        }
+    });
+
+    it('rejects transform commits through real DI when the drawing is deleted or non-selectable', async () => {
+        const unitId = 'drawing-live-editable-guard';
+        const { univer, model, render } = createDocDrawingTestBed(unitId);
+        const injector = univer.__getInjector();
+        injector.add([DocDrawingTransformerController]);
+        injector.get(DocDrawingTransformerController);
+        const manager = injector.get(IDrawingManagerService);
+        const keyA = getDrawingShapeKeyByDrawingSearch(createDocDrawing(unitId, 'a'));
+        const keyB = getDrawingShapeKeyByDrawingSearch(createDocDrawing(unitId, 'b'));
+        const rectA = new Rect(keyA, { left: 20, top: 30, width: 40, height: 30 });
+        const rectB = new Rect(keyB, { left: 80, top: 30, width: 40, height: 30 });
+        render.scene.addObject(rectA);
+        render.scene.addObject(rectB);
+        const transformer = render.scene.getTransformerByCreate() as unknown as {
+            _changeStart$: Subject<IChangeObserverConfig>;
+            _changeEnd$: Subject<IChangeObserverConfig>;
+        };
+        try {
+            manager.addNotification([createDocDrawing(unitId, 'a'), createDocDrawing(unitId, 'b')]);
+
+            // Mark 'a' non-selectable and delete 'b' from snapshot before gesture end.
+            const runtimeA = manager.getDrawingByParam({ unitId, subUnitId: unitId, drawingId: 'a' }) as { selectable?: boolean };
+            runtimeA.selectable = false;
+            delete model.getSnapshot().drawings!.b;
+
+            const objects = new Map([[keyA, rectA], [keyB, rectB]]);
+            transformer._changeStart$.next({ objects, type: 0 });
+            rectA.transformByState({ left: 120 });
+            rectB.transformByState({ left: 180 });
+            transformer._changeEnd$.next({ objects, type: 2 });
+            await Promise.resolve();
+
+            expect(model.getDrawings()!.a.docTransform.positionH.posOffset).toBe(20);
+            expect(model.getDrawings()!.b).toBeUndefined();
+        } finally {
+            univer.dispose();
+            rectA.dispose();
+            rectB.dispose();
+            vi.restoreAllMocks();
+        }
+    });
+
+    it('commits exact multi-select displacement across throttled ticks, drag-back-to-origin, undo/redo, and rejected mid-drag writes', async () => {
+        vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval', 'Date'] });
+        const unitId = 'multi-drag-exact-delta';
+        const { univer, model, render } = createDocDrawingTestBed(unitId);
+        const injector = univer.__getInjector();
+        injector.add([DocDrawingTransformerController]);
+        injector.get(DocDrawingTransformerController);
+        const commandService = injector.get(ICommandService);
+        const manager = injector.get(IDrawingManagerService);
+
+        const snapshot = model.getSnapshot();
+        snapshot.drawings!.a.layoutType = PositionedObjectLayoutType.WRAP_SQUARE;
+        snapshot.drawings!.a.docTransform.positionH = { relativeFrom: ObjectRelativeFromH.PAGE, posOffset: 158 };
+        snapshot.drawings!.a.docTransform.positionV = { relativeFrom: ObjectRelativeFromV.PARAGRAPH, posOffset: 21 };
+        snapshot.drawings!.b.layoutType = PositionedObjectLayoutType.WRAP_SQUARE;
+        snapshot.drawings!.b.docTransform.positionH = { relativeFrom: ObjectRelativeFromH.PAGE, posOffset: 334 };
+        snapshot.drawings!.b.docTransform.positionV = { relativeFrom: ObjectRelativeFromV.PARAGRAPH, posOffset: 84 };
+        model.reset(snapshot);
+
+        const keyA = getDrawingShapeKeyByDrawingSearch(createDocDrawing(unitId, 'a'));
+        const keyB = getDrawingShapeKeyByDrawingSearch(createDocDrawing(unitId, 'b'));
+        const rectA = new Rect(keyA, { left: 401, top: 137, width: 54, height: 56 });
+        const rectB = new Rect(keyB, { left: 577, top: 200, width: 54, height: 56 });
+        render.scene.addObject(rectA);
+        render.scene.addObject(rectB);
+        const objects = new Map([[keyA, rectA], [keyB, rectB]]);
+        const gesture = render.scene.getTransformerByCreate() as unknown as {
+            _changeStart$: Subject<IChangeObserverConfig>;
+            _changing$: Subject<IChangeObserverConfig>;
+            _changeEnd$: Subject<IChangeObserverConfig>;
+        };
+
+        try {
+            manager.addNotification([createDocDrawing(unitId, 'a'), createDocDrawing(unitId, 'b')]);
+
+            // 1. Drag +160 x +40 across leading + trailing 50ms throttle commits, then release.
+            gesture._changeStart$.next({ objects, type: 0 });
+            rectA.transformByState({ left: 481, top: 157 });
+            rectB.transformByState({ left: 657, top: 220 });
+            gesture._changing$.next({ objects, type: 1, moveX: 80, moveY: 20, offsetX: 508, offsetY: 262 });
+            expect(model.getDrawings()!.a.docTransform.positionH.posOffset).toBe(238);
+            expect(model.getDrawings()!.a.docTransform.positionV.posOffset).toBe(41);
+            expect(model.getDrawings()!.b.docTransform.positionH.posOffset).toBe(414);
+
+            vi.advanceTimersByTime(60);
+            rectA.transformByState({ left: 561, top: 177 });
+            rectB.transformByState({ left: 737, top: 240 });
+            gesture._changing$.next({ objects, type: 1, moveX: 80, moveY: 20, offsetX: 588, offsetY: 282 });
+            expect(model.getDrawings()!.a.docTransform.positionH.posOffset).toBe(318);
+            expect(model.getDrawings()!.a.docTransform.positionV.posOffset).toBe(61);
+            expect(model.getDrawings()!.b.docTransform.positionH.posOffset).toBe(494);
+            expect(model.getDrawings()!.b.docTransform.positionV.posOffset).toBe(124);
+
+            // Release at same coordinates must NOT double-add +160/+40.
+            gesture._changeEnd$.next({ objects, type: 2, offsetX: 588, offsetY: 282 });
+            await vi.advanceTimersByTimeAsync(60);
+            expect(rectA.left).toBe(561);
+            expect(rectA.top).toBe(177);
+            expect(model.getDrawings()!.a.docTransform.positionH.posOffset).toBe(318);
+            expect(model.getDrawings()!.a.docTransform.positionV.posOffset).toBe(61);
+            expect(model.getDrawings()!.b.docTransform.positionH.posOffset).toBe(494);
+            expect(model.getDrawings()!.b.docTransform.positionV.posOffset).toBe(124);
+
+            // Undo restores initial positions and Redo restores exact (+160, +40) positions.
+            expect(await commandService.executeCommand(UndoCommand.id)).toBe(true);
+            expect(model.getDrawings()!.a.docTransform.positionH.posOffset).toBe(158);
+            expect(model.getDrawings()!.a.docTransform.positionV.posOffset).toBe(21);
+            expect(model.getDrawings()!.b.docTransform.positionH.posOffset).toBe(334);
+            expect(await commandService.executeCommand(RedoCommand.id)).toBe(true);
+            expect(model.getDrawings()!.a.docTransform.positionH.posOffset).toBe(318);
+            expect(model.getDrawings()!.a.docTransform.positionV.posOffset).toBe(61);
+            expect(model.getDrawings()!.b.docTransform.positionH.posOffset).toBe(494);
+
+            // 2. Drag out (+50, +10) with mid-drag commit, then drag back to exact start -> cancels intermediate write.
+            gesture._changeStart$.next({ objects, type: 0 });
+            rectA.transformByState({ left: 611, top: 187 });
+            rectB.transformByState({ left: 787, top: 250 });
+            gesture._changing$.next({ objects, type: 1, moveX: 50, moveY: 10, offsetX: 638, offsetY: 292 });
+            expect(model.getDrawings()!.a.docTransform.positionH.posOffset).toBe(368);
+            vi.advanceTimersByTime(60);
+            rectA.transformByState({ left: 561, top: 177 });
+            rectB.transformByState({ left: 737, top: 240 });
+            gesture._changeEnd$.next({ objects, type: 2, offsetX: 588, offsetY: 282 });
+            await vi.advanceTimersByTimeAsync(60);
+            expect(model.getDrawings()!.a.docTransform.positionH.posOffset).toBe(318);
+            expect(model.getDrawings()!.a.docTransform.positionV.posOffset).toBe(61);
+            expect(model.getDrawings()!.b.docTransform.positionH.posOffset).toBe(494);
+
+            // 3. Mid-drag command rejection must NOT advance baseline; release still writes the full delta.
+            let rejectWrites = true;
+            const blocker = commandService.beforeCommandExecuted((info) => {
+                if (rejectWrites && info.id === UpdateDrawingDocTransformCommand.id) {
+                    throw new CustomCommandExecutionError('blocked mid-drag');
+                }
+            });
+            gesture._changeStart$.next({ objects, type: 0 });
+            rectA.transformByState({ left: 601, top: 197 });
+            rectB.transformByState({ left: 777, top: 260 });
+            gesture._changing$.next({ objects, type: 1, moveX: 40, moveY: 20, offsetX: 628, offsetY: 302 });
+            await vi.advanceTimersByTimeAsync(60);
+            expect(model.getDrawings()!.a.docTransform.positionH.posOffset).toBe(318);
+
+            rejectWrites = false;
+            blocker.dispose();
+            rectA.transformByState({ left: 641, top: 207 });
+            rectB.transformByState({ left: 817, top: 270 });
+            gesture._changeEnd$.next({ objects, type: 2, offsetX: 668, offsetY: 312 });
+            await vi.advanceTimersByTimeAsync(60);
+            expect(model.getDrawings()!.a.docTransform.positionH.posOffset).toBe(398);
+            expect(model.getDrawings()!.a.docTransform.positionV.posOffset).toBe(91);
+            expect(model.getDrawings()!.b.docTransform.positionH.posOffset).toBe(574);
+        } finally {
+            univer.dispose();
+            rectA.dispose();
+            rectB.dispose();
             vi.useRealTimers();
             vi.restoreAllMocks();
         }

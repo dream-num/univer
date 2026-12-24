@@ -24,7 +24,7 @@ import {
     Univer,
     UniverInstanceType,
 } from '@univerjs/core';
-import { IRenderManagerService, RENDER_CLASS_TYPE, RenderManagerService } from '@univerjs/engine-render';
+import { Image, IRenderManagerService, RENDER_CLASS_TYPE, RenderManagerService } from '@univerjs/engine-render';
 import {
     IRefSelectionsService,
     RefRangeService,
@@ -438,6 +438,26 @@ describe('SheetCanvasPopManagerService', () => {
         disposable.dispose();
         expect(popupService.removedIds).toEqual(['popup-1']);
         expect(popupService.popups.size).toBe(0);
+    });
+
+    it('projects the supplied drawing bounds through canvas scaling and scrolling', () => {
+        const { injector, popupService, viewport, viewMainScrollAfter$ } = createSheetHarness();
+        const service = injector.get(SheetCanvasPopManagerService);
+        const image = new Image('image', { left: 30, top: 20, width: 40, height: 20, angle: 90 });
+        service.attachPopupToObject(image, {
+            componentKey: 'drawing-toolbar',
+            objectBounds: { left: 32, top: 2, width: 36, height: 56 },
+        });
+
+        const positions: unknown[] = [];
+        const subscription = popupService.lastPopup().anchorRect$.subscribe((position) => positions.push(position));
+        viewport.viewportScrollX = 5;
+        viewMainScrollAfter$.emit({});
+        expect(positions).toEqual([
+            { left: 74, right: 146, top: 24, bottom: 136 },
+            { left: 64, right: 136, top: 24, bottom: 136 },
+        ]);
+        subscription.unsubscribe();
     });
 
     it('keeps a chart sheet popup at the latest bounds when layout changes around its first subscription', () => {

@@ -152,11 +152,14 @@ const locale: typeof enUS = {
             null: 'Nie je vybraný žiadny objekt',
         },
         'image-text-wrap': {
+            title: 'Obtekanie textu',
             square: 'Obdĺžnikové',
             topAndBottom: 'Hore a dole',
             inline: 'V riadku s textom',
             behindText: 'Za textom',
             inFrontText: 'Pred textom',
+            tight: 'Tesné',
+            through: 'Skrz',
         },
     },
 };

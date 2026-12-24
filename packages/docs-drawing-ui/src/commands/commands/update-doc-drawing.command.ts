@@ -29,9 +29,16 @@ import {
     UniverInstanceType,
 } from '@univerjs/core';
 import { DocSkeletonManagerService, RichTextEditingMutation } from '@univerjs/docs';
+import { findDocDrawing } from '@univerjs/docs-drawing';
 import { DocSelectionRenderService } from '@univerjs/docs-ui';
 import { IRenderManagerService } from '@univerjs/engine-render';
+import type { DocDrawingWrapDistanceKey } from '../../utils/doc-drawing-text-wrap';
 import { DocRefreshDrawingsService } from '../../services/doc-refresh-drawings.service';
+import {
+    getDocDrawingTextWrapCapabilities,
+    isDocDrawingWrapDistanceKey,
+    isValidDocDrawingWrapTextType,
+} from '../../utils/doc-drawing-text-wrap';
 
 // eslint-disable-next-line max-lines-per-function
 function getDeleteAndInsertCustomBlockActions(
@@ -182,12 +189,7 @@ function getDeleteAndInsertCustomBlockActions(
     return rawActions;
 }
 
-interface IDist {
-    distT: number;
-    distB: number;
-    distL: number;
-    distR: number;
-}
+type IDist = Partial<Record<DocDrawingWrapDistanceKey, number>>;
 
 interface IUpdateDocDrawingDistanceParams {
     unitId: string;
@@ -197,7 +199,7 @@ interface IUpdateDocDrawingDistanceParams {
 }
 
 /**
- * The command to update drawing wrap text.
+ * The command to update drawing wrap distance.
  */
 export const UpdateDocDrawingDistanceCommand: ICommand = {
     id: 'doc.command.update-doc-drawing-distance',
@@ -205,7 +207,7 @@ export const UpdateDocDrawingDistanceCommand: ICommand = {
     type: CommandType.COMMAND,
 
     handler: (accessor: IAccessor, params?: IUpdateDocDrawingDistanceParams) => {
-        if (params == null) {
+        if (params == null || params.dist == null) {
             return false;
         }
 
@@ -218,23 +220,63 @@ export const UpdateDocDrawingDistanceCommand: ICommand = {
             return false;
         }
 
+        if (drawings.length === 0) {
+            return false;
+        }
+
+        const submittedEntries: Array<[DocDrawingWrapDistanceKey, number]> = [];
+        for (const [key, value] of Object.entries(dist)) {
+            if (!isDocDrawingWrapDistanceKey(key)) {
+                return false;
+            }
+            if (value === undefined) {
+                continue;
+            }
+            if (typeof value !== 'number' || !Number.isFinite(value) || value < 0) {
+                return false;
+            }
+            submittedEntries.push([key, value]);
+        }
+        if (submittedEntries.length === 0) {
+            return false;
+        }
+
+        const requiresTB = submittedEntries.some(([key]) => key === 'distT' || key === 'distB');
+        const requiresLR = submittedEntries.some(([key]) => key === 'distL' || key === 'distR');
+
+        const snapshot = documentDataModel.getSnapshot();
+        const uniqueTargets = new Map<string, NonNullable<ReturnType<typeof findDocDrawing>>>();
+        for (const { drawingId } of drawings) {
+            const source = findDocDrawing(snapshot, drawingId);
+            if (source == null || source.segmentId !== '') {
+                return false;
+            }
+            const capabilities = getDocDrawingTextWrapCapabilities(source.drawing, false);
+            if ((requiresTB && !capabilities.canEditDistTB) || (requiresLR && !capabilities.canEditDistLR)) {
+                return false;
+            }
+            uniqueTargets.set(drawingId, source);
+        }
+
         const jsonX = JSONX.getInstance();
         const rawActions: JSONXActions = [];
 
-        const { drawings: oldDrawings = {} } = documentDataModel.getSnapshot();
+        for (const source of uniqueTargets.values()) {
+            const oldDrawing = source.drawing;
 
-        for (const drawing of drawings) {
-            const { drawingId } = drawing;
-
-            for (const [key, value] of Object.entries(dist)) {
-                const oldValue = oldDrawings[drawingId][key as keyof IDist];
+            for (const [key, value] of submittedEntries) {
+                const oldValue = oldDrawing[key];
 
                 if (oldValue !== value) {
-                    const action = jsonX.replaceOp(['drawings', drawingId, key], oldValue, value);
+                    const action = jsonX.replaceOp([...source.path, key], oldValue, value);
 
                     rawActions.push(action!);
                 }
             }
+        }
+
+        if (rawActions.length === 0) {
+            return true;
         }
 
         const doMutation: IMutationInfo<IRichTextEditingMutationParams> = {
@@ -288,22 +330,39 @@ export const UpdateDocDrawingWrapTextCommand: ICommand = {
             return false;
         }
 
+        if (drawings.length === 0 || !isValidDocDrawingWrapTextType(wrapText)) {
+            return false;
+        }
+
+        const snapshot = documentDataModel.getSnapshot();
+        const uniqueTargets = new Map<string, NonNullable<ReturnType<typeof findDocDrawing>>>();
+        for (const { drawingId } of drawings) {
+            const source = findDocDrawing(snapshot, drawingId);
+            if (source == null || source.segmentId !== '') {
+                return false;
+            }
+            if (!getDocDrawingTextWrapCapabilities(source.drawing, false).canEditWrapText) {
+                return false;
+            }
+            uniqueTargets.set(drawingId, source);
+        }
+
         const jsonX = JSONX.getInstance();
         const rawActions: JSONXActions = [];
 
-        const { drawings: oldDrawings = {} } = documentDataModel.getSnapshot();
-
-        // Update drawing layoutType.
-        for (const drawing of drawings) {
-            const { drawingId } = drawing;
-
-            const oldWrapText = oldDrawings[drawingId].wrapText;
+        // Update drawing wrap text.
+        for (const source of uniqueTargets.values()) {
+            const oldWrapText = source.drawing.wrapText;
 
             if (oldWrapText !== wrapText) {
-                const action = jsonX.replaceOp(['drawings', drawingId, 'wrapText'], oldWrapText, wrapText);
+                const action = jsonX.replaceOp([...source.path, 'wrapText'], oldWrapText, wrapText);
 
                 rawActions.push(action!);
             }
+        }
+
+        if (rawActions.length === 0) {
+            return true;
         }
 
         const doMutation: IMutationInfo<IRichTextEditingMutationParams> = {
@@ -500,7 +559,11 @@ export const ITransformNonInlineDrawingCommand: ICommand = {
         const jsonX = JSONX.getInstance();
 
         const { drawings: oldDrawings = {} } = documentDataModel.getSnapshot();
-        const oldDocTransform = oldDrawings[drawingId].docTransform;
+        const oldDrawing = oldDrawings[drawingId];
+        if (!oldDrawing) {
+            return false;
+        }
+        const oldDocTransform = oldDrawing.docTransform;
         const { positionH: oldPositionH, positionV: oldPositionV, size: oldSize, angle: oldAngle } = oldDocTransform;
 
         if (!Tools.diffValue(oldPositionH, docTransform.positionH)) {

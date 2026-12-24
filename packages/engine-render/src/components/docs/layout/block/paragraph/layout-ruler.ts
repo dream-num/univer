@@ -2679,6 +2679,16 @@ function __getWrapTableLeft(
         : computedLeft;
 }
 
+function usesVerticalPagePaperCoordinate(positionV: {
+    relativeFrom?: ObjectRelativeFromV;
+    align?: unknown;
+    posOffset?: unknown;
+}): boolean {
+    // getPositionVertical prioritizes align over posOffset, and returns paper-edge y for PAGE align/percent/omitted.
+    return positionV.relativeFrom === ObjectRelativeFromV.PAGE &&
+        (positionV.align != null || positionV.posOffset == null);
+}
+
 function __getWrapTablePosition(
     table: IDocumentSkeletonTable,
     column: IDocumentSkeletonColumn,
@@ -2708,8 +2718,8 @@ function __getWrapTablePosition(
     ) ?? 0;
     if (positionV.relativeFrom === ObjectRelativeFromV.PAGE && page.type === DocumentSkeletonPageType.BODY &&
         isTraditionalDocumentCompatibility(compatibility) && Number.isFinite(page.pageHeight)) {
-        // Alignments are paper-relative; numeric offsets already include the body-origin translation.
-        if (positionV.posOffset == null) {
+        // Alignments and percentages are paper-relative; numeric offsets already include the body-origin translation.
+        if (usesVerticalPagePaperCoordinate(positionV)) {
             computedTop -= page.marginTop;
         }
         if (table.height <= page.pageHeight) {
@@ -3870,10 +3880,9 @@ function __getDrawingPosition(
         const drawingHeight = viewport?.height ?? fallbackHeight;
 
         let aLeft = getPositionHorizon(positionH, column, page, drawingWidth, isPageBreak) ?? 0;
-        if (
-            ctx.dataModel.documentStyle.documentFlavor === DocumentFlavor.TRADITIONAL &&
-            (positionH.relativeFrom === ObjectRelativeFromH.PAGE || positionH.relativeFrom === ObjectRelativeFromH.MARGIN)
-        ) {
+        const deductPageMarginLeft = positionH.relativeFrom === ObjectRelativeFromH.PAGE ||
+            positionH.relativeFrom === ObjectRelativeFromH.MARGIN;
+        if (deductPageMarginLeft) {
             // Floating drawings and text wrapping share the content origin, not the physical page edge.
             aLeft -= page.marginLeft;
         }
@@ -3892,7 +3901,7 @@ function __getDrawingPosition(
             }
         }
         drawing.aLeft = aLeft;
-        drawing.aTop = getPositionVertical(
+        let aTop = getPositionVertical(
             positionV,
             page,
             absoluteLineTop,
@@ -3904,6 +3913,17 @@ function __getDrawingPosition(
                 ? ctx.storyPageVerticalGeometry
                 : undefined
         ) ?? 0;
+        if (
+            usesVerticalPagePaperCoordinate(positionV) &&
+            Number.isFinite(page.pageHeight) &&
+            page.type !== DocumentSkeletonPageType.HEADER &&
+            page.type !== DocumentSkeletonPageType.FOOTER
+        ) {
+            // getPositionVertical returns physical page-edge y for PAGE align/percent/omitted,
+            // while numeric posOffset already translates to the container content origin.
+            aTop -= page.marginTop;
+        }
+        drawing.aTop = aTop;
         drawing.width = drawingWidth;
         drawing.height = drawingHeight;
         drawing.angle = angle;
@@ -3924,7 +3944,7 @@ function __getDrawingPosition(
         drawing.blockAnchorLeft = blockAnchorLeft;
         drawing.normalizeTraditionalColumnAnchor = normalizeTraditionalColumnAnchor &&
             ctx.dataModel.documentStyle.documentFlavor === DocumentFlavor.TRADITIONAL;
-        drawing.pageAnchorLeft = ctx.dataModel.documentStyle.documentFlavor === DocumentFlavor.TRADITIONAL ? page.marginLeft : 0;
+        drawing.pageAnchorLeft = deductPageMarginLeft ? page.marginLeft : 0;
         drawing.lineTop = absoluteLineTop;
         drawing.lineHeight = lineHeight;
         drawing.isPageBreak = isPageBreak;

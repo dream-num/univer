@@ -35,15 +35,19 @@ import { DefinedNamesService, FormulaDataModel, IDefinedNamesService, LexerTreeB
 import { CanvasColorService, ICanvasColorService, IRenderManagerService } from '@univerjs/engine-render';
 import {
     AddRangeThemeMutation,
+    MoveRangeMutation,
+    RangeProtectionRuleModel,
     RemoveRangeThemeMutation,
     ReorderRangeCommand,
     ReorderRangeMutation,
     SetRangeThemeMutation,
+    SetWorksheetColumnCountMutation,
     SheetInterceptorService,
     SheetRangeThemeModel,
     SheetSkeletonService,
     SheetsSelectionsService,
     WorkbookEditablePermission,
+    WorksheetEditPermission,
 } from '@univerjs/sheets';
 import { SheetsSortController, SheetsSortService } from '@univerjs/sheets-sort';
 import {
@@ -465,7 +469,7 @@ function createWorkbookData(): IWorkbookData {
     };
 }
 
-function createTestBed(): ITestBed {
+function createTestBed(data = createWorkbookData()): ITestBed {
     const univer = new Univer();
     const injector = univer.__getInjector();
 
@@ -489,6 +493,7 @@ function createTestBed(): ITestBed {
                 [SheetsSortService, { useClass: SheetsSortService }],
                 [SheetsSortController, { useClass: SheetsSortController }],
                 [FormulaDataModel, { useClass: FormulaDataModel }],
+                [RangeProtectionRuleModel],
                 [SheetRangeThemeModel],
                 [SheetTableThemeUIController],
                 [SheetInterceptorService],
@@ -590,6 +595,8 @@ function createTestBed(): ITestBed {
         SetSheetTableFilterCommand,
         SetSheetTableFilterMutation,
         SetSheetTableSortStateCommand,
+        SetWorksheetColumnCountMutation,
+        MoveRangeMutation,
         ReorderRangeCommand,
         ReorderRangeMutation,
         AddRangeThemeMutation,
@@ -603,9 +610,10 @@ function createTestBed(): ITestBed {
         commandService.registerCommand(command);
     });
 
-    const workbook = univer.createUnit<IWorkbookData, Workbook>(UniverInstanceType.UNIVER_SHEET, createWorkbookData());
+    const workbook = univer.createUnit<IWorkbookData, Workbook>(UniverInstanceType.UNIVER_SHEET, data);
     const permissionService = injector.get(IPermissionService);
     permissionService.addPermissionPoint(new WorkbookEditablePermission(workbook.getUnitId()));
+    permissionService.addPermissionPoint(new WorksheetEditPermission(workbook.getUnitId(), 'sheet1'));
     const sheetTableService = injector.get(SheetTableService);
     sheetTableService.addTable(
         workbook.getUnitId(),
@@ -1375,8 +1383,10 @@ describe('sheet table view components', () => {
         expect(componentController.closeCount).toBe(0);
     });
 
-    it('inserts a table column to the right from the filter panel column menu', async () => {
-        testBed = createTestBed();
+    it('checks edit permission and moves the edge cell when inserting to the right from the column menu', async () => {
+        const data = createWorkbookData();
+        data.sheets.sheet1!.cellData![1][19] = { v: 'edge' };
+        testBed = createTestBed(data);
         const unitId = testBed.workbook.getUnitId();
         const componentController = testBed.injector.get(SheetsTableComponentController) as TestComponentController;
         componentController.setCurrentTableFilterInfo({
@@ -1390,8 +1400,22 @@ describe('sheet table view components', () => {
         root = rendered.root;
         container = rendered.container;
 
+        const worksheet = testBed.workbook.getActiveSheet();
+        const permissions = testBed.injector.get(IPermissionService);
+        const point = new WorksheetEditPermission(unitId, 'sheet1');
+        permissions.updatePermissionPoint(point.id, false);
         clickButtonByText(container, 'Insert 1 table column right');
         await flushCommands();
+        expect(componentController.closeCount).toBe(0);
+        expect(worksheet.getColumnCount()).toBe(20);
+        expect(worksheet.getCellRaw(1, 19)?.v).toBe('edge');
+
+        permissions.updatePermissionPoint(point.id, true);
+        clickButtonByText(container, 'Insert 1 table column right');
+        await flushCommands();
+        expect(worksheet.getColumnCount()).toBe(21);
+        expect(worksheet.getCellRaw(1, 19)?.v).toBeUndefined();
+        expect(worksheet.getCellRaw(1, 20)?.v).toBe('edge');
 
         const table = testBed.injector.get(TableManager).getTable(unitId, 'table-orders')!;
         expect(table.getRange()).toEqual({

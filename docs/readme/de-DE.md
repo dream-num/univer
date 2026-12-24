@@ -785,7 +785,7 @@ Vielen Dank an alle [Mitwirkenden](https://github.com/dream-num/univer/graphs/co
 .
 ├── packages/      Core packages, engines, document types, UI plugins, and feature plugins
 ├── examples/      All-in-one Vite workbench used for local browser development
-├── common/        Shared internal tooling, storybook, and utilities
+├── common/        Shared internal tooling and utilities
 ├── tests/         Additional integration test projects
 └── docs/          Architecture notes, images, and repository-local documentation
 ```
@@ -820,7 +820,7 @@ Nützliche Befehle:
 <tbody>
 <tr>
 <td><code class="notranslate">pnpm dev</code></td>
-<td>Die Entwicklungsumgebung für Sheets und Docs starten.</td>
+<td>Die Entwicklungsumgebung für Sheets, Docs und Design starten.</td>
 </tr>
 <tr>
 <td><code class="notranslate">pnpm build</code></td>
@@ -837,10 +837,6 @@ Nützliche Befehle:
 <tr>
 <td><code class="notranslate">pnpm lint</code></td>
 <td>ESLint ausführen.</td>
-</tr>
-<tr>
-<td><code class="notranslate">pnpm storybook:dev</code></td>
-<td>Storybook für die Entwicklung von UI-Komponenten starten.</td>
 </tr>
 </tbody>
 </table>

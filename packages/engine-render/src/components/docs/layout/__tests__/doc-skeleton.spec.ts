@@ -14,8 +14,9 @@
  * limitations under the License.
  */
 
-import type { IDocumentData, IParagraph } from '@univerjs/core';
+import type { IDocumentData, IObjectPositionV, IParagraph } from '@univerjs/core';
 import {
+    AlignTypeH,
     AlignTypeV,
     BooleanNumber,
     ColumnLayoutType,
@@ -8879,6 +8880,163 @@ describe('doc skeleton', () => {
     });
 
     it.each([
+        { layoutType: PositionedObjectLayoutType.WRAP_NONE, percent: 0, spaceBelow: 12 },
+        { layoutType: PositionedObjectLayoutType.WRAP_TIGHT, percent: 0, spaceBelow: 12 },
+        { layoutType: PositionedObjectLayoutType.WRAP_SQUARE, percent: 0.5, spaceBelow: 12 },
+        { layoutType: PositionedObjectLayoutType.WRAP_SQUARE, percent: 0.5, spaceBelow: 0 },
+    ])('recomputes footer MARGIN percent=$percent using measured footer height and trailing space ($layoutType, spaceBelow=$spaceBelow)', ({ layoutType, percent, spaceBelow }) => {
+        const measureSpy = mockCanvasTextMetrics();
+        const storyBody = (drawingId: string) => ({
+            dataStream: '\bFooter line\r\n',
+            paragraphs: [{
+                startIndex: 12,
+                paragraphId: `p-${drawingId}`,
+                paragraphStyle: {
+                    spacingRule: SpacingRule.EXACT,
+                    lineSpacing: 25.06,
+                    spaceAbove: { v: 0 },
+                    spaceBelow: { v: spaceBelow },
+                },
+            }],
+            customBlocks: [{ startIndex: 0, blockId: drawingId }],
+        });
+        const pageHeight = 1122.53;
+        const marginTop = 96;
+        const marginBottom = 96;
+        const expectedPhysicalTop = marginTop + percent * (pageHeight - marginTop - marginBottom);
+
+        const buildDrawing = (drawingId: string, positionV: IObjectPositionV) => ({
+            unitId: 'footer-percent',
+            subUnitId: drawingId,
+            drawingId,
+            drawingType: DrawingTypeEnum.DRAWING_IMAGE,
+            layoutType,
+            distL: 0,
+            distR: 0,
+            distT: 0,
+            distB: 0,
+            docTransform: {
+                size: { width: 80, height: 40 },
+                positionH: { relativeFrom: ObjectRelativeFromH.COLUMN, posOffset: 0 },
+                positionV,
+                angle: 0,
+            },
+        });
+
+        const { injector } = createDocumentLayoutTestBed({
+            id: 'footer-percent',
+            body: { dataStream: 'Body\r\n', paragraphs: [{ startIndex: 4, paragraphId: 'body' }] },
+            documentStyle: {
+                documentFlavor: DocumentFlavor.TRADITIONAL,
+                pageSize: { width: 794, height: pageHeight },
+                marginLeft: 96,
+                marginRight: 96,
+                marginTop,
+                marginBottom,
+                marginHeader: 40,
+                marginFooter: 66.13,
+                defaultHeaderId: 'header',
+                defaultFooterId: 'footer',
+            },
+            headers: { header: { headerId: 'header', body: storyBody('header-pct') } },
+            footers: { footer: { footerId: 'footer', body: storyBody('footer-pct') } },
+            drawings: {
+                'header-pct': buildDrawing('header-pct', { relativeFrom: ObjectRelativeFromV.MARGIN, percent }),
+                'footer-pct': buildDrawing('footer-pct', { relativeFrom: ObjectRelativeFromV.MARGIN, percent }),
+            },
+        });
+        const skeleton = injector.get(DocumentSkeleton);
+        try {
+            skeleton.calculate();
+            const data = skeleton.getSkeletonData()!;
+            const page = data.pages[0];
+            const header = data.skeHeaders.get('header')!.get(page.headerLayoutKey ?? page.pageWidth)!;
+            const footer = data.skeFooters.get('footer')!.get(page.footerLayoutKey ?? page.pageWidth)!;
+            const footerOrigin = page.pageHeight - footer.height - footer.marginBottom;
+
+            expect(header.marginTop + header.skeDrawings.get('header-pct')!.aTop).toBeCloseTo(expectedPhysicalTop, 2);
+            expect(footerOrigin + footer.skeDrawings.get('footer-pct')!.aTop).toBeCloseTo(expectedPhysicalTop, 2);
+        } finally {
+            measureSpy.mockRestore();
+        }
+    });
+
+    it('re-flows footer text around a bottom-overlapping MARGIN percent wrapped drawing after second measurement', () => {
+        const measureSpy = mockCanvasTextMetrics();
+        const footerStream = '\bLine1\rLine2\rLine3\rLine4\r\n';
+        const { injector } = createDocumentLayoutTestBed({
+            id: 'footer-wrap-margin-percent',
+            body: { dataStream: 'Body\r\n', paragraphs: [{ startIndex: 4, paragraphId: 'body' }] },
+            documentStyle: {
+                documentFlavor: DocumentFlavor.TRADITIONAL,
+                pageSize: { width: 400, height: 300 },
+                marginLeft: 40,
+                marginRight: 40,
+                marginTop: 50,
+                marginBottom: 50,
+                marginHeader: 20,
+                marginFooter: 20,
+                defaultFooterId: 'footer',
+            },
+            footers: {
+                footer: {
+                    footerId: 'footer',
+                    body: {
+                        dataStream: footerStream,
+                        paragraphs: [...footerStream.matchAll(/\r/g)].map((match) => ({
+                            startIndex: match.index!,
+                            paragraphId: `fp-${match.index}`,
+                            paragraphStyle: {
+                                spacingRule: SpacingRule.EXACT,
+                                lineSpacing: 16,
+                                spaceAbove: { v: 0 },
+                                spaceBelow: { v: 0 },
+                            },
+                        })),
+                        customBlocks: [{ startIndex: 0, blockId: 'footer-pct-wrap' }],
+                    },
+                },
+            },
+            drawings: {
+                'footer-pct-wrap': {
+                    unitId: 'footer-wrap-margin-percent',
+                    subUnitId: 'footer-pct-wrap',
+                    drawingId: 'footer-pct-wrap',
+                    drawingType: DrawingTypeEnum.DRAWING_SHAPE,
+                    layoutType: PositionedObjectLayoutType.WRAP_SQUARE,
+                    distL: 0,
+                    distR: 0,
+                    distT: 0,
+                    distB: 0,
+                    docTransform: {
+                        size: { width: 100, height: 40 },
+                        positionH: { relativeFrom: ObjectRelativeFromH.COLUMN, posOffset: 0 },
+                        // 0.85 * (300 - 50 - 50) + 50 = 220, overlapping footer lines at footerOrigin = 300 - 64 - 20 = 216.
+                        positionV: { relativeFrom: ObjectRelativeFromV.MARGIN, percent: 0.85 },
+                        angle: 0,
+                    },
+                },
+            },
+        });
+        const skeleton = injector.get(DocumentSkeleton);
+        try {
+            skeleton.calculate();
+            const data = skeleton.getSkeletonData()!;
+            const page = data.pages[0];
+            const footer = data.skeFooters.get('footer')!.get(page.footerLayoutKey ?? page.pageWidth)!;
+            const drawing = footer.skeDrawings.get('footer-pct-wrap')!;
+            const footerOrigin = page.pageHeight - footer.height - footer.marginBottom;
+            expect(footerOrigin + drawing.aTop).toBeCloseTo(220, 2);
+
+            const firstLine = footer.sections[0].columns[0].lines[0];
+            const textDivide = firstLine.divides.find((divide) => divide.glyphGroup.some((glyph) => glyph.content === 'L'))!;
+            expect(textDivide.left).toBeGreaterThanOrEqual(100);
+        } finally {
+            measureSpy.mockRestore();
+        }
+    });
+
+    it.each([
         { story: 'header', height: 0 },
         { story: 'footer', height: 0 },
         { story: 'header', height: 12 },
@@ -11395,6 +11553,276 @@ describe('layout style sharing and incremental rollback', () => {
             incView.dispose();
             syncModel.dispose();
             incModel.dispose();
+            univer.dispose();
+        }
+    });
+});
+
+describe('modern multi-section floating layout', () => {
+    it.each([
+        { label: 'narrow-to-wide margins', section0MarginLeft: 28.4, section0MarginRight: 30, section1MarginLeft: 66.2, section1MarginRight: 48, section1Orient: PageOrientType.PORTRAIT },
+        { label: 'wide-to-narrow margins', section0MarginLeft: 142, section0MarginRight: 120, section1MarginLeft: 32, section1MarginRight: 120, section1Orient: PageOrientType.LANDSCAPE },
+    ])('keeps multi-section Modern PAGE and MARGIN floating drawings, text wrap, and wrapped tables aligned with the merged root page ($label)', ({ section0MarginLeft, section0MarginRight, section1MarginLeft, section1MarginRight, section1Orient }) => {
+        const canvasSpy = mockCanvasTextMetrics();
+        const T = DataStreamTreeTokenType;
+        const pageWidth = 794;
+        const pageTableStream = `${T.TABLE_START}${T.TABLE_ROW_START}${T.TABLE_CELL_START}PageCell\r\n${T.TABLE_CELL_END}${T.TABLE_ROW_END}${T.TABLE_END}`;
+        const marginTableStream = `${T.TABLE_START}${T.TABLE_ROW_START}${T.TABLE_CELL_START}MarginCell\r\n${T.TABLE_CELL_END}${T.TABLE_ROW_END}${T.TABLE_END}`;
+        const section0Text = 'Section zero paragraph text.\r\n';
+        const leftWrappedLine = `${T.CUSTOM_BLOCK}${T.CUSTOM_BLOCK}Wrapped section one line text.\r`;
+        const rightWrappedLine = `${T.CUSTOM_BLOCK}${'word '.repeat(24)}\r`;
+        const section1Text = `${leftWrappedLine}${rightWrappedLine}${pageTableStream}\r${marginTableStream}\r\n`;
+        const dataStream = `${section0Text}${section1Text}`;
+        const drawingStart = section0Text.length;
+        const rightDrawingStart = section0Text.length + leftWrappedLine.length;
+        const pageTableStart = rightDrawingStart + rightWrappedLine.length;
+        const marginTableStart = pageTableStart + pageTableStream.length + 1;
+
+        const createSnapshot = (documentFlavor: DocumentFlavor): IDocumentData => ({
+            id: `modern-multisection-float-${documentFlavor}`,
+            body: {
+                dataStream,
+                paragraphs: [...dataStream.matchAll(/\r/g)].map((match, index) => ({
+                    startIndex: match.index,
+                    paragraphId: `p-${index}`,
+                })),
+                sectionBreaks: [
+                    {
+                        sectionId: 'section-0',
+                        startIndex: section0Text.length - 1,
+                        marginLeft: section0MarginLeft,
+                        marginRight: section0MarginRight,
+                        pageOrient: PageOrientType.PORTRAIT,
+                    },
+                    {
+                        sectionId: 'page-table-cell-section',
+                        startIndex: pageTableStart + pageTableStream.indexOf(T.SECTION_BREAK),
+                    },
+                    {
+                        sectionId: 'margin-table-cell-section',
+                        startIndex: marginTableStart + marginTableStream.indexOf(T.SECTION_BREAK),
+                    },
+                    {
+                        sectionId: 'section-1',
+                        startIndex: dataStream.length - 1,
+                        sectionType: SectionType.NEXT_PAGE,
+                        marginLeft: section1MarginLeft,
+                        marginRight: section1MarginRight,
+                        pageOrient: section1Orient,
+                    },
+                ],
+                customBlocks: [
+                    { startIndex: drawingStart, blockId: 'page-left-square' },
+                    { startIndex: drawingStart + 1, blockId: 'page-offset-none' },
+                    { startIndex: rightDrawingStart, blockId: 'margin-right-square' },
+                ],
+                tables: [
+                    {
+                        tableId: 'wrap-page-table',
+                        startIndex: pageTableStart,
+                        endIndex: pageTableStart + pageTableStream.length,
+                    },
+                    {
+                        tableId: 'wrap-margin-table',
+                        startIndex: marginTableStart,
+                        endIndex: marginTableStart + marginTableStream.length,
+                    },
+                ],
+            },
+            tableSource: {
+                'wrap-page-table': {
+                    tableId: 'wrap-page-table',
+                    align: TableAlignmentType.START,
+                    indent: { v: 0 },
+                    textWrap: TableTextWrapType.WRAP,
+                    position: {
+                        positionH: { relativeFrom: ObjectRelativeFromH.PAGE, posOffset: 240 },
+                        positionV: { relativeFrom: ObjectRelativeFromV.PARAGRAPH, posOffset: 0 },
+                    },
+                    dist: { distT: 0, distB: 0, distL: 0, distR: 0 },
+                    size: { type: TableSizeType.SPECIFIED, width: { v: 120 } },
+                    tableColumns: [{ size: { type: TableSizeType.SPECIFIED, width: { v: 120 } } }],
+                    tableRows: [{
+                        trHeight: { hRule: TableRowHeightRule.AT_LEAST, val: { v: 20 } },
+                        tableCells: [{}],
+                    }],
+                },
+                'wrap-margin-table': {
+                    tableId: 'wrap-margin-table',
+                    align: TableAlignmentType.START,
+                    indent: { v: 0 },
+                    textWrap: TableTextWrapType.WRAP,
+                    position: {
+                        positionH: { relativeFrom: ObjectRelativeFromH.MARGIN, align: AlignTypeH.RIGHT },
+                        positionV: { relativeFrom: ObjectRelativeFromV.PARAGRAPH, posOffset: 0 },
+                    },
+                    dist: { distT: 0, distB: 0, distL: 0, distR: 0 },
+                    size: { type: TableSizeType.SPECIFIED, width: { v: 160 } },
+                    tableColumns: [{ size: { type: TableSizeType.SPECIFIED, width: { v: 160 } } }],
+                    tableRows: [{
+                        trHeight: { hRule: TableRowHeightRule.AT_LEAST, val: { v: 20 } },
+                        tableCells: [{}],
+                    }],
+                },
+            },
+            drawings: {
+                'page-left-square': {
+                    drawingId: 'page-left-square',
+                    unitId: `modern-multisection-float-${documentFlavor}`,
+                    subUnitId: `modern-multisection-float-${documentFlavor}`,
+                    drawingType: DrawingTypeEnum.DRAWING_IMAGE,
+                    layoutType: PositionedObjectLayoutType.WRAP_SQUARE,
+                    wrapText: WrapTextType.BOTH_SIDES,
+                    distL: 0,
+                    distR: 0,
+                    distT: 0,
+                    distB: 0,
+                    docTransform: {
+                        size: { width: 100, height: 24 },
+                        angle: 0,
+                        positionH: { relativeFrom: ObjectRelativeFromH.PAGE, align: AlignTypeH.LEFT },
+                        positionV: { relativeFrom: ObjectRelativeFromV.PARAGRAPH, posOffset: 0 },
+                    },
+                },
+                'page-offset-none': {
+                    drawingId: 'page-offset-none',
+                    unitId: `modern-multisection-float-${documentFlavor}`,
+                    subUnitId: `modern-multisection-float-${documentFlavor}`,
+                    drawingType: DrawingTypeEnum.DRAWING_IMAGE,
+                    layoutType: PositionedObjectLayoutType.WRAP_NONE,
+                    docTransform: {
+                        size: { width: 60, height: 24 },
+                        angle: 0,
+                        positionH: { relativeFrom: ObjectRelativeFromH.PAGE, posOffset: 200 },
+                        positionV: { relativeFrom: ObjectRelativeFromV.PAGE, posOffset: 40 },
+                    },
+                },
+                'margin-right-square': {
+                    drawingId: 'margin-right-square',
+                    unitId: `modern-multisection-float-${documentFlavor}`,
+                    subUnitId: `modern-multisection-float-${documentFlavor}`,
+                    drawingType: DrawingTypeEnum.DRAWING_IMAGE,
+                    layoutType: PositionedObjectLayoutType.WRAP_SQUARE,
+                    wrapText: WrapTextType.BOTH_SIDES,
+                    distL: 0,
+                    distR: 0,
+                    distT: 0,
+                    distB: 0,
+                    docTransform: {
+                        size: { width: 54, height: 48 },
+                        angle: 0,
+                        positionH: { relativeFrom: ObjectRelativeFromH.MARGIN, align: AlignTypeH.RIGHT },
+                        positionV: { relativeFrom: ObjectRelativeFromV.PARAGRAPH, posOffset: 0 },
+                    },
+                },
+            },
+            documentStyle: {
+                documentFlavor,
+                pageSize: { width: pageWidth, height: 800 },
+                marginTop: 40,
+                marginBottom: 40,
+                marginLeft: section0MarginLeft,
+                marginRight: section0MarginRight,
+            },
+        });
+
+        const univer = new Univer();
+        const locale = univer.__getInjector().get(LocaleService);
+        const modernSyncModel = new DocumentDataModel(createSnapshot(DocumentFlavor.MODERN));
+        const modernSyncView = new DocumentViewModel(modernSyncModel);
+        const modernSyncSkeleton = DocumentSkeleton.create(modernSyncView, locale);
+        const modernIncModel = new DocumentDataModel(createSnapshot(DocumentFlavor.MODERN));
+        const modernIncView = new DocumentViewModel(modernIncModel);
+        const modernIncSkeleton = DocumentSkeleton.create(modernIncView, locale);
+        const tradModel = new DocumentDataModel(createSnapshot(DocumentFlavor.TRADITIONAL));
+        const tradView = new DocumentViewModel(tradModel);
+        const tradSkeleton = DocumentSkeleton.create(tradView, locale);
+        try {
+            modernSyncSkeleton.calculate();
+            const gen = modernIncSkeleton.startIncrementalLayout({ reason: 'initial' });
+            let step = modernIncSkeleton.stepIncrementalLayout(gen, 0, 1);
+            for (let i = 0; i < 100 && !step.complete; i++) {
+                step = modernIncSkeleton.stepIncrementalLayout(gen, 0, 1);
+            }
+            expect(step.complete).toBe(true);
+
+            const expectedContentWidth = pageWidth - section0MarginLeft - section0MarginRight;
+            const expectedMarginRightDrawingLeft = pageWidth - section0MarginRight - 54;
+            const expectedMarginRightTableLeft = pageWidth - section0MarginRight - 160;
+
+            for (const skeleton of [modernSyncSkeleton, modernIncSkeleton]) {
+                const pages = skeleton.getSkeletonData()!.pages;
+                expect(pages).toHaveLength(1);
+                const mergedPage = pages[0];
+                expect(mergedPage.marginLeft).toBe(section0MarginLeft);
+                expect(mergedPage.marginRight).toBe(section0MarginRight);
+
+                const section1 = mergedPage.sections[1];
+                expect(section1.columns[0].width).toBeCloseTo(expectedContentWidth, 6);
+                expect(section1.declaredMargins?.marginLeft).toBe(section1MarginLeft);
+
+                const pageLeftSquare = mergedPage.skeDrawings.get('page-left-square')!;
+                const pageOffsetNone = mergedPage.skeDrawings.get('page-offset-none')!;
+                const marginRightSquare = mergedPage.skeDrawings.get('margin-right-square')!;
+                const wrapPageTable = mergedPage.skeTables.get('wrap-page-table')!;
+                const wrapMarginTable = mergedPage.skeTables.get('wrap-margin-table')!;
+
+                // Rendered physical left = mergedPage.marginLeft + aLeft.
+                expect(mergedPage.marginLeft + pageLeftSquare.aLeft).toBeCloseTo(0, 6);
+                expect(pageLeftSquare.pageAnchorLeft).toBe(section0MarginLeft);
+                expect(mergedPage.marginLeft + pageOffsetNone.aLeft).toBeCloseTo(200, 6);
+                expect(mergedPage.marginLeft + marginRightSquare.aLeft).toBeCloseTo(expectedMarginRightDrawingLeft, 6);
+                expect(mergedPage.marginLeft + wrapPageTable.left).toBeCloseTo(240, 6);
+                expect(mergedPage.marginLeft + wrapMarginTable.left).toBeCloseTo(expectedMarginRightTableLeft, 6);
+
+                // Left-wrapped text split aligns with the rendered drawing edge (no overlap or phantom gap).
+                const wrappedLine = section1.columns[0].lines.find((line) =>
+                    line.divides.some((divide) => divide.glyphGroup.some((glyph) => glyph.content.startsWith('W')))
+                )!;
+                const firstVisibleDivide = wrappedLine.divides.find((divide) => divide.glyphGroup.some((glyph) => glyph.content.startsWith('W')))!;
+                expect(mergedPage.marginLeft + firstVisibleDivide.left).toBeCloseTo(Math.max(section0MarginLeft, 100), 6);
+
+                // Right-aligned MARGIN drawing leaves zero text column to its right.
+                const rightParagraphEnd = rightDrawingStart + rightWrappedLine.length - 1;
+                const rightParagraphLines = section1.columns[0].lines.filter((line) => line.paragraphIndex === rightParagraphEnd);
+                expect(rightParagraphLines.length).toBeGreaterThan(1);
+                for (const line of rightParagraphLines) {
+                    for (const divide of line.divides) {
+                        if (divide.glyphGroup.some((glyph) => /\w/.test(glyph.content))) {
+                            expect(mergedPage.marginLeft + divide.left).toBeLessThan(expectedMarginRightDrawingLeft);
+                        }
+                    }
+                }
+            }
+
+            // Sync Modern keeps section 1's PAGE-vertical drawing translated by section 1's top offset.
+            const syncMerged = modernSyncSkeleton.getSkeletonData()!.pages[0];
+            expect(syncMerged.skeDrawings.get('page-offset-none')!.aTop).toBeCloseTo(
+                syncMerged.sections[1].top + 40 - syncMerged.marginTop,
+                6
+            );
+
+            // Traditional mode still preserves section 1's distinct physical page marginLeft and column width.
+            tradSkeleton.calculate();
+            const tradPages = tradSkeleton.getSkeletonData()!.pages;
+            expect(tradPages).toHaveLength(2);
+            expect(tradPages[0].marginLeft).toBe(section0MarginLeft);
+            expect(tradPages[1].marginLeft).toBe(section1MarginLeft);
+            expect(tradPages[1].sections[0].columns[0].width).toBeCloseTo(pageWidth - section1MarginLeft - section1MarginRight, 6);
+            const tradDrawing = tradPages[1].skeDrawings.get('page-left-square')!;
+            expect(tradPages[1].marginLeft + tradDrawing.aLeft).toBeCloseTo(0, 6);
+            expect(tradDrawing.pageAnchorLeft).toBe(section1MarginLeft);
+        } finally {
+            canvasSpy.mockRestore();
+            modernSyncSkeleton.dispose();
+            modernIncSkeleton.dispose();
+            tradSkeleton.dispose();
+            modernSyncView.dispose();
+            modernIncView.dispose();
+            tradView.dispose();
+            modernSyncModel.dispose();
+            modernIncModel.dispose();
+            tradModel.dispose();
             univer.dispose();
         }
     });

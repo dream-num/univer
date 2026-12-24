@@ -58,6 +58,7 @@ import {
     WrapTextType,
 } from '@univerjs/core';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import type { IDocumentSkeletonPage } from '../../../../basics/i-document-skeleton-cached';
 import type { IDocumentLayoutSnapshot } from '../../document-layout-presentation';
 import type { IDocumentLayoutPageGeometryPublication } from '../document-layout-publication';
 import { DocumentSkeletonPageType, GlyphType, PageLayoutType } from '../../../../basics/i-document-skeleton-cached';
@@ -12858,6 +12859,117 @@ describe('paginated baseline invalidation and tail reuse', () => {
             workerSkeleton.dispose();
             mainSkeleton.dispose();
             univer.dispose();
+            measure.mockRestore();
+        }
+    });
+
+    it('drops cross-generation glyph.parent and boundary drawingAnchor references across alternating adjacent-page edits', async () => {
+        const measure = mockCanvasTextMetrics();
+        const text = Array.from({ length: 10 }, (_, i) => `Page ${i}`).join('\r');
+        const { injector, dataModel, viewModel } = createParagraphLayoutTestBed(text, {
+            body: {
+                paragraphs: [...`${text}\r`.matchAll(/\r/g)].map((match, i) => ({
+                    startIndex: match.index!,
+                    paragraphId: `p${i}`,
+                    paragraphStyle: { pageBreakBefore: i ? BooleanNumber.TRUE : BooleanNumber.FALSE },
+                })),
+            },
+            documentStyle: { documentFlavor: DocumentFlavor.TRADITIONAL },
+        });
+        const localeService = injector.get(LocaleService);
+        localeService.load({ [LocaleType.EN_US]: {} });
+        localeService.setLocale(LocaleType.EN_US);
+        localeService.setDirection('ltr');
+
+        const workerSkeleton = DocumentSkeleton.create(viewModel, localeService, {
+            isolateIncrementalPublications: false,
+            cloneReusedTailGlyphs: false,
+        });
+        const page0Offset = 0;
+        const page1Offset = dataModel.getBody()!.dataStream.indexOf('Page 1');
+        const seenPages = new Set<WeakRef<IDocumentSkeletonPage>>();
+        const trackedPages = new WeakSet<IDocumentSkeletonPage>();
+
+        const recordPages = (pages: IDocumentSkeletonPage[]) => {
+            for (const page of pages) {
+                if (!trackedPages.has(page)) {
+                    trackedPages.add(page);
+                    seenPages.add(new WeakRef(page));
+                }
+            }
+        };
+
+        try {
+            const initGen = workerSkeleton.startIncrementalLayout({ reason: 'initial', anchor: 0 });
+            let initProgress = workerSkeleton.stepIncrementalLayout(initGen, Number.POSITIVE_INFINITY);
+            while (!initProgress.complete) {
+                initProgress = workerSkeleton.stepIncrementalLayout(initGen, Number.POSITIVE_INFINITY);
+            }
+            recordPages(workerSkeleton.getSkeletonData()!.pages);
+
+            for (let edit = 0; edit < 20; edit++) {
+                const offset = edit % 2 === 0 ? page0Offset : page1Offset;
+                const ch = String.fromCharCode(65 + (edit % 26));
+                const tx = new TextX();
+                if (offset > 0) tx.retain(offset);
+                tx.delete(1).insert(1, { dataStream: ch });
+                dataModel.apply(JSONX.getInstance().editOp(tx.serialize(), ['body']));
+                viewModel.reset(dataModel);
+
+                const gen = workerSkeleton.startIncrementalLayout({
+                    reason: 'edit',
+                    anchor: offset,
+                    priorityAnchor: offset + 1,
+                    invalidation: { oldStart: offset, oldEnd: offset + 1, newEnd: offset + 1 },
+                    reuseUnaffectedTail: true,
+                });
+                let progress = workerSkeleton.stepIncrementalLayout(gen, Number.POSITIVE_INFINITY);
+                for (let step = 0; step < 40 && !progress.complete; step++) {
+                    progress = workerSkeleton.stepIncrementalLayout(gen, Number.POSITIVE_INFINITY);
+                }
+                expect(progress.complete).toBe(true);
+
+                const current = workerSkeleton.getSkeletonData()!;
+                recordPages(current.pages);
+                const livePageSet = new Set(current.pages);
+
+                // Every glyph on a Worker skeleton must have its parent detached so shared
+                // glyphGroup arrays never retain evicted divides/pages/skeletons.
+                for (const page of current.pages) {
+                    expect(page.parent).toBe(current);
+                    for (const section of page.sections) {
+                        for (const column of section.columns) {
+                            for (const line of column.lines) {
+                                for (const divide of line.divides) {
+                                    for (const glyph of divide.glyphGroup) {
+                                        expect(glyph.parent).toBeUndefined();
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                // Every drawingAnchor line must belong to a currently live page (boundary
+                // page clones must remap drawingAnchor instead of retaining the old page).
+                for (const anchor of current.drawingAnchor?.get('')?.values() ?? []) {
+                    for (const line of anchor.elements) {
+                        const ownerPage = line.parent?.parent?.parent;
+                        expect(ownerPage != null && livePageSet.has(ownerPage)).toBe(true);
+                    }
+                }
+            }
+
+            if (typeof globalThis.gc === 'function') {
+                await new Promise((resolve) => setTimeout(resolve, 0));
+                globalThis.gc();
+                await new Promise((resolve) => setTimeout(resolve, 0));
+                globalThis.gc();
+                const surviving = [...seenPages].filter((ref) => ref.deref() != null).length;
+                expect(surviving).toBe(10);
+            }
+        } finally {
+            workerSkeleton.dispose();
             measure.mockRestore();
         }
     });

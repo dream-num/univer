@@ -1565,6 +1565,10 @@ function cloneLineFlowForPublish(
                 ...glyph,
                 parent: divide,
             }));
+        } else if (sourceDivide.glyphGroup.length > 0 && sourceDivide.glyphGroup[0].parent != null) {
+            for (const glyph of sourceDivide.glyphGroup) {
+                glyph.parent = undefined;
+            }
         }
         stableDivides?.set(sourceDivide, divide);
         return divide;
@@ -1738,6 +1742,63 @@ function clonePageFlow(
     }
 
     return page;
+}
+
+function detachPageGlyphParents(page: IDocumentSkeletonPage): void {
+    for (const section of page.sections) {
+        for (const column of section.columns) {
+            for (const line of column.lines) {
+                for (const divide of line.divides) {
+                    for (const glyph of divide.glyphGroup) {
+                        glyph.parent = undefined;
+                    }
+                }
+            }
+        }
+    }
+    for (const table of page.skeTables.values()) {
+        for (const row of table.rows) {
+            for (const cell of row.cells) {
+                detachPageGlyphParents(cell);
+            }
+        }
+    }
+    for (const group of page.skeColumnGroups.values()) {
+        for (const column of group.columns) {
+            detachPageGlyphParents(column.page);
+        }
+    }
+    for (const note of page.notes ?? []) {
+        detachPageGlyphParents(note.page);
+    }
+    for (const decoration of page.noteDecorations ?? []) {
+        detachPageGlyphParents(decoration.page);
+    }
+}
+
+function remapDrawingAnchorsForClonedLines(
+    drawingAnchor: IDocumentSkeletonCached['drawingAnchor'],
+    lineCopies: WeakMap<IDocumentSkeletonLine, IDocumentSkeletonLine>
+): void {
+    if (drawingAnchor == null) {
+        return;
+    }
+    for (const anchors of drawingAnchor.values()) {
+        for (const [index, anchor] of anchors) {
+            let changed = false;
+            const elements = anchor.elements.map((line) => {
+                const copy = lineCopies.get(line);
+                if (copy != null) {
+                    changed = true;
+                    return copy;
+                }
+                return line;
+            });
+            if (changed) {
+                anchors.set(index, { ...anchor, elements });
+            }
+        }
+    }
 }
 
 function cloneHeaderFooterResourceMap(
@@ -4996,11 +5057,24 @@ export class DocumentSkeleton extends Skeleton {
             const startIndex = ctx.skeleton.pages[state.finalizedPageCount - 1]?.ed ?? -1;
             updateBlockIndex(pages, startIndex, ctx.docsConfig.documentCompatibilityPolicy);
             updateInlineDrawingCoordsAndBorder(ctx, pages);
+            if (!this._cloneReusedTailGlyphs) {
+                for (const page of pages) {
+                    detachPageGlyphParents(page);
+                }
+            }
             const previousPageIndex = state.finalizedPageCount - 1;
             if (previousPageIndex >= 0 && previousPageIndex < state.stablePageCount) {
-                const previousPage = clonePageFlowForPublish(ctx.skeleton.pages[previousPageIndex]);
+                const lineCopies = new WeakMap<IDocumentSkeletonLine, IDocumentSkeletonLine>();
+                const previousPage = clonePageFlow(
+                    ctx.skeleton.pages[previousPageIndex],
+                    undefined,
+                    -1,
+                    lineCopies,
+                    this._cloneReusedTailGlyphs
+                );
                 previousPage.parent = ctx.skeleton;
                 ctx.skeleton.pages[previousPageIndex] = previousPage;
+                remapDrawingAnchorsForClonedLines(ctx.skeleton.drawingAnchor, lineCopies);
             }
             updateParagraphBorders(
                 ctx,
@@ -7365,12 +7439,16 @@ export class DocumentSkeleton extends Skeleton {
         // as their pixels. Later drawing moves and list edits consult these
         // resources even when the unchanged tail was never laid out again.
         for (const [segmentId, anchors] of previous.drawingAnchor ?? []) {
+            const shiftsWithBody = segmentId === '' || tailTableIds.has(segmentId);
+            const isHeaderOrFooter = previous.skeHeaders.has(segmentId) || previous.skeFooters.has(segmentId);
+            if (!shiftsWithBody && !isHeaderOrFooter) {
+                continue;
+            }
             let target = state.ctx.skeleton.drawingAnchor?.get(segmentId);
             if (target == null) {
                 target = new Map();
                 state.ctx.skeleton.drawingAnchor?.set(segmentId, target);
             }
-            const shiftsWithBody = segmentId === '' || tailTableIds.has(segmentId);
             for (const [index, anchor] of anchors) {
                 if (shiftsWithBody && index <= previousPage.ed) {
                     continue;
@@ -8888,6 +8966,11 @@ export class DocumentSkeleton extends Skeleton {
             }
         }
         setPageParent(skeleton.pages, skeleton);
+        if (!this._cloneReusedTailGlyphs) {
+            for (const page of skeleton.pages) {
+                detachPageGlyphParents(page);
+            }
+        }
 
         return skeleton;
     }

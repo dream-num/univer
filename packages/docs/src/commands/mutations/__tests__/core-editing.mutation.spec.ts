@@ -460,8 +460,8 @@ describe('RichTextEditingMutation selection scheduling', () => {
             expect([getImgOffset(clientA), getImgOffset(clientB), getImgOffset(server)]).toEqual([2, 2, 2]);
             expect([getLock(clientA), getLock(clientB), getLock(server)]).toEqual(['contentLocked', 'contentLocked', 'contentLocked']);
             expect(undoRedoA.getUndoRedoStatus('collab-lock-doc')).toEqual({ undos: 1, redos: 0 });
-            expect((undoRedoA.pitchTopUndoElement()?.undoMutations[0].params as IRichTextEditingMutationParams).actions?.length)
-                .toBeGreaterThan(0);
+            const undoParams = undoRedoA.pitchTopUndoElement()?.undoMutations[0]?.params as IRichTextEditingMutationParams | undefined;
+            expect(undoParams?.actions?.length).toBeGreaterThan(0);
 
             // 4. Peer B unlocks the SDT and renames its title -> retrying A's preserved Undo converges all replicas to offset 1.
             const unlockAndRename = makeSdtPropUpdate(clientB, { lock: 'unlocked', title: 'Renamed' });

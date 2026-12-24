@@ -1314,6 +1314,30 @@ function balanceFinalContinuousColumnSection(page: IDocumentSkeletonPage): void 
     section.height = Math.max(...section.columns.map((column) => column.height ?? 0));
 }
 
+function finishBodySectionLayout(
+    ctx: ILayoutContext,
+    sectionIndex: number,
+    sectionCount: number,
+    config: ISectionBreakConfig,
+    lastBodyPage: IDocumentSkeletonPage | undefined
+): void {
+    const nextColumnProperties = sectionIndex + 1 < sectionCount
+        ? prepareSectionBreakConfig(ctx, sectionIndex + 1).columnProperties ?? []
+        : [];
+    const { columnProperties, sectionTypeNext } = config;
+    if (
+        lastBodyPage != null &&
+        sectionTypeNext === SectionType.CONTINUOUS &&
+        columnProperties?.length &&
+        !hasSameColumnGeometry(columnProperties, nextColumnProperties)
+    ) {
+        balanceFinalContinuousColumnSection(lastBodyPage);
+    }
+
+    // Endnotes start at the final column bottom and may append continuation pages.
+    ctx.endnoteLayout?.finishSection(ctx.skeleton.pages, sectionIndex, config);
+}
+
 function isTargetPageParity(pageNumber: number, sectionType: SectionType): boolean {
     return sectionType === SectionType.EVEN_PAGE ? pageNumber % 2 === 0 : pageNumber % 2 === 1;
 }
@@ -7643,20 +7667,7 @@ export class DocumentSkeleton extends Skeleton {
 
     private _finishIncrementalSection(state: IIncrementalLayoutState, sectionBreakConfig: ISectionBreakConfig, sectionCount: number): void {
         const { ctx } = state;
-        ctx.endnoteLayout?.finishSection(ctx.skeleton.pages, state.sectionIndex, sectionBreakConfig);
-        const nextColumnProperties = state.sectionIndex + 1 < sectionCount
-            ? prepareSectionBreakConfig(ctx, state.sectionIndex + 1).columnProperties ?? []
-            : [];
-        if (
-            sectionBreakConfig.sectionTypeNext === SectionType.CONTINUOUS &&
-            (sectionBreakConfig.columnProperties?.length ?? 0) > 0 &&
-            !hasSameColumnGeometry(sectionBreakConfig.columnProperties!, nextColumnProperties)
-        ) {
-            const completedPage = getLastPage(ctx.skeleton.pages);
-            if (completedPage != null) {
-                balanceFinalContinuousColumnSection(completedPage);
-            }
-        }
+        finishBodySectionLayout(ctx, state.sectionIndex, sectionCount, sectionBreakConfig, getLastPage(ctx.skeleton.pages));
         state.sectionIndex++;
         state.paragraphIndex = 0;
         state.sectionInitialized = false;
@@ -8473,7 +8484,7 @@ export class DocumentSkeleton extends Skeleton {
             const sectionNode = viewModel.getChildren()[i];
             const sectionLayoutAnchor = i === startSectionIndex ? layoutAnchor : null;
             const sectionBreakConfig = prepareSectionBreakConfig(ctx, i);
-            const { sectionType, columnProperties, columnSeparatorType, sectionTypeNext, pageNumberStart = 1, evenAndOddHeaders } = sectionBreakConfig;
+            const { sectionType, columnProperties, columnSeparatorType, pageNumberStart = 1, evenAndOddHeaders } = sectionBreakConfig;
             const explicitPageNumberStart = viewModel.getSectionBreak(sectionNode.endIndex)?.pageNumberStart;
             const effectiveSectionType = getEffectiveSectionType(sectionType);
 
@@ -8589,17 +8600,7 @@ export class DocumentSkeleton extends Skeleton {
                 sectionLayoutAnchor
             );
 
-            const nextColumnProperties = i + 1 < len
-                ? prepareSectionBreakConfig(ctx, i + 1).columnProperties ?? []
-                : [];
-            if (
-                sectionTypeNext === SectionType.CONTINUOUS &&
-                columnProperties!.length > 0 &&
-                !hasSameColumnGeometry(columnProperties!, nextColumnProperties)
-            ) {
-                balanceFinalContinuousColumnSection(getLastPage(pages) ?? curSkeletonPage);
-            }
-
+            const lastBodyPage = getLastPage(pages) ?? curSkeletonPage;
             if (reuseCurrentPage) {
                 const reusedFirstPage = pages.shift();
                 if (reusedFirstPage && allSkeletonPages.length > 0) {
@@ -8608,7 +8609,7 @@ export class DocumentSkeleton extends Skeleton {
             }
 
             allSkeletonPages.push(...pages);
-            ctx.endnoteLayout?.finishSection(allSkeletonPages, i, sectionBreakConfig);
+            finishBodySectionLayout(ctx, i, len, sectionBreakConfig, lastBodyPage);
 
             // The page needs to be reflowed due to floating objects.
             if (ctx.isDirty) {

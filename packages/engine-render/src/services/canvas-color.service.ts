@@ -28,8 +28,8 @@ export interface ICanvasColorService {
 
 /**
  * Dark-mode surface for white content. Matrix inversion maps white to pure black, which reads as a hard hole
- * inside a dark app shell. Pure-black results are mapped to this color instead. Keep in sync with the app dark
- * surface (`--permukaan` in examples/src/sidik/studio.css, #111827).
+ * inside a dark app shell. Pure-black results are mapped to this color instead. Must equal the dark `--permukaan`
+ * in examples/src/sidik/studio.css (#111827). Enforced by examples/src/__tests__/sidik-token-gelap.spec.ts.
  */
 export const DARK_MODE_SURFACE_RGB: RGBColorType = [17, 24, 39];
 

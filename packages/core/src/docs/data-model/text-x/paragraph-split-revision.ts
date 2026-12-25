@@ -62,6 +62,48 @@ export function getParagraphMarkIds(body: IDocumentBody, insert: IDocumentBody, 
     return identity;
 }
 
+// A concurrent break can turn an interior split into a boundary insert. Split
+// the original paragraph (or its current remainder) in document order. Marks
+// added at a boundary own their IDs and must not absorb the split.
+export function getTrackedSplitTarget(
+    body: IDocumentBody,
+    mark: IParagraph,
+    offset: number,
+    changes: IDocumentRevisionUpdate[]
+): IParagraph | undefined {
+    const paragraphs = body.paragraphs;
+    if (!paragraphs || !body.revisions) return;
+    const split = changes.find(({ revision }) => revision?.kind === 'insertParagraphMark' &&
+        revision.createdParagraphId === mark.paragraphId &&
+        revision.spans[0]?.start === offset + mark.startIndex)?.revision;
+    if (split?.kind !== 'insertParagraphMark' || !split.splitParagraphId) return;
+
+    let origins: Map<string, string | undefined> | undefined;
+    let start = offset;
+    for (const paragraph of paragraphs) {
+        if (paragraph.startIndex < offset) continue;
+        const id = paragraph.paragraphId;
+        if (!id || hasParagraphContainerBoundary(body.dataStream, start, paragraph.startIndex)) return;
+        if (id === split.splitParagraphId) return paragraph;
+
+        origins ??= getParagraphOrigins(body.revisions);
+        if (!origins.has(id)) return;
+        const source = origins.get(id);
+        if (source) return source === split.splitParagraphId ? paragraph : undefined;
+        start = paragraph.startIndex;
+    }
+}
+
+function getParagraphOrigins(revisions: NonNullable<IDocumentBody['revisions']>) {
+    const origins = new Map<string, string | undefined>();
+    for (const peer of Object.values(revisions)) {
+        if (peer.kind === 'insertParagraphMark' && peer.createdParagraphId) {
+            origins.set(peer.createdParagraphId, peer.splitParagraphId);
+        }
+    }
+    return origins;
+}
+
 function splitOrigin(body: IDocumentBody, id: string, split: IDocumentInsertRevision) {
     const start = split.spans[0]?.start;
     if (start !== undefined) {

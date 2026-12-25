@@ -26,6 +26,7 @@ import { RANGE_TYPE } from './typedef';
 
 export class SpanModel extends Disposable {
     private readonly _runtimeSpansChanged$ = new Subject<void>();
+    /** Signals when consumers should read the updated runtime spans. */
     readonly runtimeSpansChanged$ = this._runtimeSpansChanged$.asObservable();
     private _runtimeSource: IRuntimeSpanSource | undefined;
     private _onRuntimeInvalidated: ((sourceIds: string[], previous: readonly IRange[]) => void) | undefined;
@@ -286,23 +287,28 @@ export class SpanModel extends Disposable {
         return this._mergeData;
     }
 
+    /** Whether the worksheet has persisted merges or runtime spans. */
     hasMergedCells(): boolean {
         return this._mergeData.length > 0 || !!this._runtimeSource?.hasRanges;
     }
 
+    /** Return copies of both persisted and derived ranges for display and hit testing. */
     getEffectiveMergeData(): IRange[] {
         return [...this._mergeData, ...this._runtimeSource?.getRanges() ?? []].map((range) => ({ ...range }));
     }
 
+    /** Return the native merge index, runtime identity, or undefined for an unmerged cell. */
     getMergeIdentity(row: number, column: number): string | number | undefined {
         const index = this._getMergeDataIndex(row, column);
         return index === -1 ? this._runtimeSource?.find(row, column)?.identity : index;
     }
 
+    /** Return the derived ranges grouped by owner on this worksheet. */
     getRuntimeSpanSources(): ReadonlyMap<string, readonly IRange[]> {
         return this._runtimeSource?.getSources() ?? new Map();
     }
 
+    /** Return the active runtime projection, if one is attached. */
     getRuntimeSpanSource(): IRuntimeSpanSource | undefined {
         return this._runtimeSource;
     }
@@ -312,6 +318,7 @@ export class SpanModel extends Disposable {
         this._runtimeSpansChanged$.next();
     }
 
+    /** Build a projection without publishing it. Overlaps with persisted merges throw a RangeError. */
     prepareRuntimeSpans(sources: ReadonlyMap<string, readonly IRange[]>): IRuntimeSpanSource {
         const prepared = createRuntimeSpanSource(sources);
         for (const range of prepared.getRanges()) {
@@ -322,6 +329,7 @@ export class SpanModel extends Disposable {
         return prepared;
     }
 
+    /** Attach or clear a projection and its callback for owners invalidated by worksheet edits. */
     setRuntimeSpanSource(source: IRuntimeSpanSource | undefined, onInvalidated?: (sourceIds: string[], previous: readonly IRange[]) => void): void {
         this._runtimeSource = source;
         this._onRuntimeInvalidated = onInvalidated;
@@ -330,6 +338,7 @@ export class SpanModel extends Disposable {
         }
     }
 
+    /** Return only persisted merges intersecting the inclusive rectangle. */
     getNativeMergedCellRange(startRow: number, startColumn: number, endRow: number, endColumn: number): IRange[] {
         if (!this._mergeData.length) {
             return [];
@@ -367,6 +376,7 @@ export class SpanModel extends Disposable {
         this._withdrawRuntimeSources(new Set(matches.map((match) => match.sourceId)));
     }
 
+    /** Whether any derived span intersects the specified cell, row, column or sheet range. */
     hasRuntimeSpansInRange(range: IRange): boolean {
         const allRows = range.rangeType === RANGE_TYPE.COLUMN || range.rangeType === RANGE_TYPE.ALL;
         const allColumns = range.rangeType === RANGE_TYPE.ROW || range.rangeType === RANGE_TYPE.ALL;

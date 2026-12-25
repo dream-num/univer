@@ -153,6 +153,26 @@ describe('Cached formulas and their dependents', () => {
         return { univer, get, unitId, sheetId, initialize, edit };
     }
 
+    it.each([false, true])('checks the OFFSET executor before inheriting a range (replaced: %s)', async (replaced) => {
+        class ReplacementOffset extends Offset {}
+        const formula = '=SUM(OFFSET(B1:B3,0,0))';
+        const { univer, get, initialize, edit, sheetId } = createBed(getWorkbookData(), formula, 0);
+        const parse = vi.spyOn(get(Lexer), 'treeBuilder');
+        try {
+            const injector = univer.__getInjector();
+            get(IFunctionService).registerExecutors(
+                injector.createInstance(replaced ? ReplacementOffset : Offset, 'OFFSET'),
+                injector.createInstance(Sum, 'SUM')
+            );
+            await initialize(false);
+            expect(parse.mock.calls.some(([text]) => text === formula)).toBe(replaced);
+            expect(await edit(sheetId, 2, 7)).toEqual([7, 14]);
+        } finally {
+            parse.mockRestore();
+            univer.dispose();
+        }
+    });
+
     it.each([false, true])('tracks every sheet of a 3D whole-column sum (force: %s)', async (forceCalculate) => {
         const data = getWorkbookData();
         for (const [i, name] of ['Jan', 'Middle', 'Dec2025'].entries()) {

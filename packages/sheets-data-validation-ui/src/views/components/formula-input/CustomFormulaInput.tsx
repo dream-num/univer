@@ -22,7 +22,7 @@ import { useDataValidationFormulaFocus } from './use-data-validation-formula-foc
 export function CustomFormulaInput(props: IFormulaInputProps) {
     const { unitId, subUnitId, value, onChange, showError, validResult } = props;
     const formula1Res = showError ? validResult?.formula1 : undefined;
-    const { formulaEditorRef, isFocusFormulaEditor, setIsFocusFormulaEditor } = useDataValidationFormulaFocus(subUnitId);
+    const { formulaEditorRef, isFocusFormulaEditor, setIsFocusFormulaEditor, onFormulaSelectingChange } = useDataValidationFormulaFocus(subUnitId);
 
     return (
         <FormLayout error={formula1Res}>
@@ -42,6 +42,7 @@ export function CustomFormulaInput(props: IFormulaInputProps) {
                 isFocus={isFocusFormulaEditor}
                 isSupportAcrossSheet
                 disableSelectionOnClick
+                onFormulaSelectingChange={onFormulaSelectingChange}
                 onChange={(newValue) => {
                     const newFormula = (newValue ?? '').trim();
                     if (newFormula === value?.formula1) {

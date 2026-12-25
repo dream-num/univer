@@ -16,7 +16,7 @@
 
 import type { IRange, Workbook } from '@univerjs/core';
 import type { IDropdownProps, ISelectProps } from '@univerjs/design';
-import type { IRemoveSheetMutationParams, ISetWorksheetActiveOperationParams } from '@univerjs/sheets';
+import type { ISetWorksheetActiveOperationParams } from '@univerjs/sheets';
 import type {
     IAddCfCommandParams,
     IConditionFormattingRule,
@@ -29,6 +29,7 @@ import {
     IUniverInstanceService,
     LocaleService,
     UniverInstanceType,
+    WorksheetHiddenState,
 } from '@univerjs/core';
 import { Button, Checkbox, Select } from '@univerjs/design';
 import { deserializeRangeWithSheet, serializeRange } from '@univerjs/engine-formula';
@@ -36,6 +37,7 @@ import {
     RemoveSheetMutation,
     setEndForRange,
     SetWorksheetActiveOperation,
+    SetWorksheetHideMutation,
     SheetsSelectionsService,
 } from '@univerjs/sheets';
 import {
@@ -46,7 +48,7 @@ import {
     SetCfCommand,
 } from '@univerjs/sheets-conditional-formatting';
 import { FormulaEditor, RangeSelector } from '@univerjs/sheets-formula-ui';
-import { useDependency } from '@univerjs/ui';
+import { useDependency, useEvent } from '@univerjs/ui';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { LocaleKey } from '../../locale/types';
 import type { IConditionalColorPickerProps } from '../ColorPicker';
@@ -89,14 +91,22 @@ export const RuleEdit = (props: IRuleEditProps) => {
     const [worksheet] = useState(() => workbook.getActiveSheet());
     const unitId = workbook.getUnitId();
     const subUnitId = worksheet.getSheetId();
+    const isSourceSheetVisible = useEvent(
+        () => workbook.getSheetBySheetId(subUnitId)?.getHiddenState() === WorksheetHiddenState.VISIBLE
+    );
     const pickingFormulaRef = useRef(false);
-    const restoringSheetRef = useRef(false);
+    const restoreSourceSheet = useEvent(() => {
+        if (!isSourceSheetVisible()) return false;
+        if (workbook.getActiveSheet() === worksheet) return true;
+        return commandService.syncExecuteCommand(SetWorksheetActiveOperation.id, { unitId, subUnitId });
+    });
     const formulaContext = useMemo(() => ({
         worksheet,
-        onFocusChange: (focused: boolean) => {
-            pickingFormulaRef.current = focused;
+        restoreSourceSheet,
+        onPickingChange: (picking: boolean) => {
+            pickingFormulaRef.current = picking;
         },
-    }), [worksheet]);
+    }), [restoreSourceSheet, worksheet]);
 
     const [errorText, setErrorText] = useState<string | undefined>(undefined);
     const [stopIfTrue, setStopIfTrue] = useState(!!props.rule?.stopIfTrue);
@@ -203,22 +213,21 @@ export const RuleEdit = (props: IRuleEditProps) => {
 
     useEffect(() => {
         const disposable = commandService.onCommandExecuted((commandInfo) => {
-            if (commandInfo.id === RemoveSheetMutation.id) {
-                const params = commandInfo.params as IRemoveSheetMutationParams;
-                if (params.subUnitId === subUnitId && params.unitId === unitId) {
+            if (commandInfo.id === RemoveSheetMutation.id || commandInfo.id === SetWorksheetHideMutation.id) {
+                if (!isSourceSheetVisible()) {
                     onCancel();
                 }
             }
             if (commandInfo.id === SetWorksheetActiveOperation.id) {
                 const params = commandInfo.params as ISetWorksheetActiveOperationParams;
-                if (params.unitId === unitId && (pickingFormulaRef.current || restoringSheetRef.current)) {
+                if (params.unitId === unitId && (params.subUnitId === subUnitId || pickingFormulaRef.current)) {
                     return;
                 }
                 onCancel();
             }
         });
         return () => disposable.dispose();
-    }, [commandService, onCancel, subUnitId, unitId]);
+    }, [commandService, isSourceSheetVisible, onCancel, subUnitId, unitId]);
 
     const onStyleChange = (config: unknown) => {
         result.current = config as Parameters<IStyleEditorProps['onChange']>;
@@ -235,18 +244,13 @@ export const RuleEdit = (props: IRuleEditProps) => {
     };
 
     const exitEditor = () => {
-        if (workbook.getActiveSheet() !== worksheet) {
-            restoringSheetRef.current = true;
-            try {
-                commandService.syncExecuteCommand(SetWorksheetActiveOperation.id, { unitId, subUnitId });
-            } finally {
-                restoringSheetRef.current = false;
-            }
+        if (restoreSourceSheet()) {
+            onCancel();
         }
-        onCancel();
     };
 
     const handleSubmit = () => {
+        if (!isSourceSheetVisible()) return;
         const ranges = rangeResult.current
             .map((range) => setEndForRange(range, worksheet.getRowCount(), worksheet.getColumnCount()))
             .filter((range) => !(Number.isNaN(range.startRow) || Number.isNaN(range.startColumn)));

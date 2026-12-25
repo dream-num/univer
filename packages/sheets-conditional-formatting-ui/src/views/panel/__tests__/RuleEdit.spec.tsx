@@ -21,7 +21,7 @@ import { ICommandService, IUniverInstanceService, LocaleType, Univer, UniverInst
 import { render, unmount } from '@univerjs/design';
 import { DocSelectionManagerService } from '@univerjs/docs';
 import { IRenderManagerService } from '@univerjs/engine-render';
-import { SetWorksheetActiveOperation } from '@univerjs/sheets';
+import { SetWorksheetActiveOperation, SetWorksheetHideCommand } from '@univerjs/sheets';
 import {
     CFNumberOperator,
     CFRuleType,
@@ -35,6 +35,7 @@ import {
     IIconSetType,
 } from '@univerjs/sheets-conditional-formatting';
 import { UniverSheetsFormulaUIPlugin } from '@univerjs/sheets-formula-ui';
+import formulaEnUS from '@univerjs/sheets-formula-ui/locale/en-US';
 import { SheetSkeletonManagerService } from '@univerjs/sheets-ui';
 import { ISidebarService, RediProvider, UniverUIPlugin } from '@univerjs/ui';
 import { act } from 'react';
@@ -116,7 +117,7 @@ describe('conditional formatting formula references', () => {
         });
         container = document.createElement('div');
         document.body.appendChild(container);
-        univer = new Univer({ locale: LocaleType.EN_US, locales: { [LocaleType.EN_US]: enUS } });
+        univer = new Univer({ locale: LocaleType.EN_US, locales: { [LocaleType.EN_US]: { ...formulaEnUS, ...enUS } } });
         const injector = univer.__getInjector();
         let workbook!: Workbook;
         await act(async () => {
@@ -179,9 +180,10 @@ describe('conditional formatting formula references', () => {
                 );
             });
         };
+        const commands = injector.get(ICommandService);
         const switchSheet = async () => {
             await act(async () => {
-                injector.get(ICommandService).syncExecuteCommand(SetWorksheetActiveOperation.id, { unitId, subUnitId: targetId });
+                commands.syncExecuteCommand(SetWorksheetActiveOperation.id, { unitId, subUnitId: targetId });
             });
             await flushSelection();
             expect(workbook.getActiveSheet().getSheetId()).toBe(targetId);
@@ -202,24 +204,26 @@ describe('conditional formatting formula references', () => {
             });
             await flushSelection();
         };
+        const getButton = (label: string) => Array.from(container.querySelectorAll('button'))
+            .find((item) => item.textContent === label)!;
         const finish = async (label: string) => {
-            const button = Array.from(container.querySelectorAll('button')).find((item) => item.textContent === label);
-            await act(async () => button!.click());
+            await act(async () => getButton(label).click());
             expect(onCancel).toHaveBeenCalledTimes(1);
             expect(workbook.getActiveSheet().getSheetId()).toBe(subUnitId);
             expect(model.getSubunitRules(unitId, targetId) ?? []).toEqual([]);
             return model.getSubunitRules(unitId, subUnitId) ?? [];
         };
-        return { readFormulas, focus, switchSheet, pick, finish };
+        return { readFormulas, focus, switchSheet, pick, finish, getButton, workbook, model, onCancel, commands };
     }
 
     it.each(cases)('routes cross-sheet picks to the focused $rule.type editor', async ({ rule, expected }) => {
-        const { readFormulas, focus, switchSheet, pick, finish } = await openRule(rule);
+        const { readFormulas, focus, switchSheet, pick, finish, workbook } = await openRule(rule);
         const values = readFormulas();
         expect(values).toHaveLength(expected.length);
         for (const [index, formula] of expected.entries()) {
             await focus(index);
-            if (index === 0) await switchSheet();
+            expect(workbook.getActiveSheet().getSheetId()).toBe(subUnitId);
+            await switchSheet();
             await pick(index + 1);
             values[index] = formula;
             expect(readFormulas()).toEqual(values);
@@ -227,6 +231,8 @@ describe('conditional formatting formula references', () => {
 
         if (expected.length > 1) {
             await focus(0);
+            expect(workbook.getActiveSheet().getSheetId()).toBe(subUnitId);
+            await switchSheet();
             await pick(4);
             values[0] = '=Other!B5';
             expect(readFormulas()).toEqual(values);
@@ -237,11 +243,70 @@ describe('conditional formatting formula references', () => {
         expect(getRuleFormulas(rules[0])).toEqual(values);
     });
 
+    it('exits on an ordinary sheet switch when the caret follows a complete formula', async () => {
+        const { focus, commands, onCancel, workbook, model } = await openRule({ ...customFormula, value: '=AND(A1>0)' });
+        await focus(0);
+        await act(async () => {
+            commands.syncExecuteCommand(SetWorksheetActiveOperation.id, { unitId, subUnitId: targetId });
+        });
+        expect(onCancel).toHaveBeenCalledTimes(1);
+        expect(workbook.getActiveSheet().getSheetId()).toBe(targetId);
+        expect(model.getSubunitRules(unitId, subUnitId) ?? []).toEqual([]);
+    });
+
+    it.each(['style', 'range'])('returns to the source before editing the %s after a cross-sheet pick', async (action) => {
+        const { focus, switchSheet, pick, finish, workbook, onCancel } = await openRule(customFormula);
+        await focus(0);
+        await switchSheet();
+        await pick(1);
+
+        const control = container.querySelector(action === 'style' ? 'input[type="checkbox"]' : '.univerjs-icon-select-range-icon')!;
+        await act(async () => {
+            control.dispatchEvent(new MouseEvent('mousedown', { bubbles: true }));
+        });
+        expect(workbook.getActiveSheet().getSheetId()).toBe(subUnitId);
+        expect(onCancel).not.toHaveBeenCalled();
+        await act(async () => {
+            control.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+        });
+        if (action === 'range') {
+            await pick(8);
+            const confirm = Array.from(document.body.querySelectorAll('button'))
+                .find((button) => button.textContent === formulaEnUS['sheets-formula-ui'].rangeSelector.confirm)!;
+            await act(async () => confirm.click());
+        }
+
+        const rules = await finish('Submit');
+        expect(rules).toMatchObject([{
+            ranges: action === 'range' ? [{ startRow: 8, endRow: 8, startColumn: 1, endColumn: 1 }] : ranges,
+            stopIfTrue: action === 'style',
+        }]);
+        expect(getRuleFormulas(rules[0])).toEqual(['=A1>Other!B2']);
+    });
+
     it('returns to the source without saving when a cross-sheet pick is cancelled', async () => {
         const { focus, switchSheet, pick, finish } = await openRule(customFormula);
         await focus(0);
         await switchSheet();
         await pick(1);
         expect(await finish('Cancel')).toEqual([]);
+    });
+
+    it.each(['Cancel', 'Submit'])('closes on source hide and ignores a pending %s click', async (label) => {
+        const { focus, switchSheet, pick, getButton, commands, onCancel, workbook, model } = await openRule(customFormula);
+        await focus(0);
+        await switchSheet();
+        await pick(1);
+        const button = getButton(label);
+
+        await act(async () => {
+            expect(commands.syncExecuteCommand(SetWorksheetHideCommand.id, { unitId, subUnitId })).toBe(true);
+            expect(onCancel).toHaveBeenCalledTimes(1);
+            // A click can still reach the editor before the parent unmounts it.
+            button.click();
+        });
+        expect(workbook.getActiveSheet().getSheetId()).toBe(targetId);
+        expect(model.getSubunitRules(unitId, subUnitId) ?? []).toEqual([]);
+        expect(model.getSubunitRules(unitId, targetId) ?? []).toEqual([]);
     });
 });

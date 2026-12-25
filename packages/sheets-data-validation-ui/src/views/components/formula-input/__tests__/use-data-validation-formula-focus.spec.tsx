@@ -16,66 +16,137 @@
 
 // @vitest-environment jsdom
 
-import { Univer } from '@univerjs/core';
-import {
-    ContextMenuHostService,
-    DesktopSidebarService,
-    IContextMenuHostService,
-    ISidebarService,
-    RediContext,
-} from '@univerjs/ui';
-import { act, useImperativeHandle, useRef } from 'react';
-import { createRoot } from 'react-dom/client';
-import { expect, it } from 'vitest';
+import type { IWorkbookData, Workbook } from '@univerjs/core';
+import { cellToRange, DataValidationType, ICommandService, LocaleType, Univer, UniverInstanceType } from '@univerjs/core';
+import { AddDataValidationMutation, DataValidationModel } from '@univerjs/data-validation';
+import { render, unmount } from '@univerjs/design';
+import { DocSelectionManagerService } from '@univerjs/docs';
+import { IRenderManagerService } from '@univerjs/engine-render';
+import { SetWorksheetActiveOperation, SetWorksheetHideCommand } from '@univerjs/sheets';
+import validationEnUS from '@univerjs/sheets-data-validation/locale/en-US';
+import { UniverSheetsFormulaUIPlugin } from '@univerjs/sheets-formula-ui';
+import { ISidebarService, RediProvider, UniverUIPlugin } from '@univerjs/ui';
+import { act } from 'react';
+import { expect, it, vi } from 'vitest';
+import { SheetsDataValidationUIController } from '../../../../controllers/ui.controller';
+import enUS from '../../../../locale/en-US';
+import { UniverSheetsDataValidationUIPlugin } from '../../../../plugin';
 import { DataValidationPanelService } from '../../../../services/data-validation-panel.service';
-import { useDataValidationFormulaFocus } from '../use-data-validation-formula-focus';
+import { DataValidationPanel } from '../../DataValidationPanel';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
-function FormulaField() {
-    const { formulaEditorRef, setIsFocusFormulaEditor } = useDataValidationFormulaFocus('source');
-    const input = useRef<HTMLInputElement>(null);
-    useImperativeHandle(formulaEditorRef, () => ({
-        isClickOutSide: (event: MouseEvent) => event.target !== input.current,
-    }));
-
-    return <input ref={input} onFocus={() => setIsFocusFormulaEditor(true)} />;
-}
-
-it('retains the source during sheet interaction and releases it on sidebar clicks and unmount', () => {
-    const univer = new Univer();
+it.each([
+    { type: DataValidationType.CUSTOM, formula1: '=AND(A1>0)', picking: '=AND(A1', ordinary: '=AND(A1>0)' },
+    { type: DataValidationType.LIST, formula1: '=A1:A3', picking: '=A1:A3', ordinary: '=A' },
+])('keeps the $type rule only while picking from a visible source sheet', async ({ type, formula1, picking, ordinary }) => {
+    // jsdom lacks a canvas backend. Use the real formula editor and selection services.
+    const canvas = vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockImplementation(function (this: HTMLCanvasElement) {
+        return new Proxy({
+            canvas: this,
+            measureText: (text: string) => ({ width: text.length * 7, actualBoundingBoxAscent: 10, actualBoundingBoxDescent: 3 }),
+            getTransform: () => ({ a: 1, b: 0, c: 0, d: 1, e: 0, f: 0 }),
+        }, { get: (target, key) => Reflect.get(target, key) ?? (() => {}) }) as unknown as CanvasRenderingContext2D;
+    });
+    const univer = new Univer({ locale: LocaleType.EN_US, locales: { [LocaleType.EN_US]: { ...validationEnUS, ...enUS } } });
     const injector = univer.__getInjector();
-    injector.add([IContextMenuHostService, { useClass: ContextMenuHostService }]);
-    injector.add([ISidebarService, { useClass: DesktopSidebarService }]);
-    injector.add([DataValidationPanelService]);
-    const panel = injector.get(DataValidationPanelService);
     const sidebar = document.createElement('div');
     document.body.appendChild(sidebar);
-    injector.get(ISidebarService).setContainer(sidebar);
-    const root = createRoot(sidebar);
 
     try {
-        act(() => root.render(<RediContext.Provider value={{ injector }}><FormulaField /></RediContext.Provider>));
-        const input = sidebar.querySelector('input')!;
-        act(() => input.focus());
-        act(() => {
-            document.body.dispatchEvent(new MouseEvent('mousedown', { bubbles: true }));
-            input.blur();
+        const unitId = 'validation';
+        const subUnitId = 'source';
+        const rule = { uid: 'rule', type, formula1, ranges: [cellToRange(1, 1)] };
+        let workbook!: Workbook;
+        await act(async () => {
+            univer.registerPlugin(UniverUIPlugin, { container: document.createElement('div') });
+            univer.registerPlugin(UniverSheetsFormulaUIPlugin);
+            univer.registerPlugin(UniverSheetsDataValidationUIPlugin);
+            workbook = univer.createUnit<IWorkbookData, Workbook>(UniverInstanceType.UNIVER_SHEET, {
+                id: unitId,
+                sheetOrder: [subUnitId, 'target'],
+                sheets: { source: { id: subUnitId, name: 'Source' }, target: { id: 'target', name: 'Target' } },
+            });
         });
-        expect(panel.getFocusFormulaEditorActiveRuleSubUnitId()).toBe('source');
+        injector.get(SheetsDataValidationUIController);
+        const commands = injector.get(ICommandService);
+        const panel = injector.get(DataValidationPanelService);
+        const manager = injector.get(IRenderManagerService);
+        manager.getRenderUnitById(unitId)!.engine.resizeBySize(800, 600);
+        injector.get(ISidebarService).setContainer(sidebar);
+        commands.syncExecuteCommand(AddDataValidationMutation.id, { unitId, subUnitId, rule });
+        panel.setActiveRule({ unitId, subUnitId, rule });
+        await act(async () => {
+            render(<RediProvider value={{ injector }}><DataValidationPanel /></RediProvider>, sidebar);
+        });
 
-        act(() => {
-            sidebar.dispatchEvent(new MouseEvent('mousedown', { bubbles: true }));
+        const focusAt = async (prefix: string) => {
+            const editor = sidebar.querySelector<HTMLElement>('[data-u-comp="formula-editor"]')!;
+            const renderer = manager.getAllRenderersOfType(UniverInstanceType.UNIVER_DOC)
+                .find((item) => editor.contains(item.engine.getCanvasElement()))!;
+            await act(async () => {
+                editor.dispatchEvent(new MouseEvent('mouseup', { bubbles: true }));
+            });
+            // jsdom cannot hit-test text on a canvas. Place the caret after the given prefix.
+            await act(async () => {
+                injector.get(DocSelectionManagerService).replaceDocRanges(
+                    [{ startOffset: prefix.length, endOffset: prefix.length }],
+                    { unitId: renderer.unitId, subUnitId: renderer.unitId },
+                    false,
+                    { shouldFocus: false }
+                );
+            });
+            return editor;
+        };
+        const switchSheet = (id: string) => act(async () => {
+            commands.syncExecuteCommand(SetWorksheetActiveOperation.id, { unitId, subUnitId: id });
         });
+
+        const pickingEditor = await focusAt(picking);
+        expect(panel.getFocusFormulaEditorActiveRuleSubUnitId()).toBe(subUnitId);
+        await switchSheet('target');
+        expect(workbook.getActiveSheet().getSheetId()).toBe('target');
+        if (type === DataValidationType.CUSTOM) {
+            // Completing the expression on the target sheet ends picking before the sidebar click.
+            await focusAt(ordinary);
+            expect(panel.getFocusFormulaEditorActiveRuleSubUnitId()).toBeNull();
+        }
+        await act(async () => {
+            sidebar.querySelector('.univerjs-icon-select-range-icon')!.dispatchEvent(new MouseEvent('mousedown', { bubbles: true }));
+        });
+        expect(workbook.getActiveSheet().getSheetId()).toBe(subUnitId);
+        expect(sidebar.contains(pickingEditor)).toBe(true);
         expect(panel.getFocusFormulaEditorActiveRuleSubUnitId()).toBeNull();
 
-        act(() => input.focus());
-        expect(panel.getFocusFormulaEditorActiveRuleSubUnitId()).toBe('source');
-        act(() => root.render(null));
+        await focusAt(picking);
+        await focusAt(ordinary);
+        await switchSheet('target');
+        expect(sidebar.textContent).toContain(enUS['sheets-data-validation-ui'].panel.add);
+        expect(sidebar.textContent).not.toContain(enUS['sheets-data-validation-ui'].panel.removeRule);
+        expect(injector.get(DataValidationModel).getRuleById(unitId, subUnitId, rule.uid)?.formula1).toBe(formula1);
+
+        await switchSheet(subUnitId);
+        const editor = await focusAt(picking);
+        await switchSheet('target');
+        expect(sidebar.contains(editor)).toBe(true);
+        const done = Array.from(sidebar.querySelectorAll('button'))
+            .find((button) => button.textContent === enUS['sheets-data-validation-ui'].panel.done)!;
+        await act(async () => {
+            expect(commands.syncExecuteCommand(SetWorksheetHideCommand.id, { unitId, subUnitId })).toBe(true);
+            expect(panel.activeRule).toBeNull();
+            // Confirm in the same turn, before React unmounts the detail view.
+            done.click();
+        });
+        expect(workbook.getActiveSheet().getSheetId()).toBe('target');
+        expect(sidebar.contains(editor)).toBe(false);
+        expect(sidebar.textContent).toContain(enUS['sheets-data-validation-ui'].panel.add);
         expect(panel.getFocusFormulaEditorActiveRuleSubUnitId()).toBeNull();
     } finally {
-        act(() => root.unmount());
+        await act(async () => {
+            unmount(sidebar);
+            univer.dispose();
+        });
         sidebar.remove();
-        univer.dispose();
+        canvas.mockRestore();
     }
 });

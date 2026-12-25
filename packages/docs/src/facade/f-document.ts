@@ -93,6 +93,12 @@ export type FDocumentTrackedChange = IDocumentRevision & {
     reject(): boolean;
 };
 
+/**
+ * Outcome for one revision in a batch returned by `acceptAll()` or `rejectAll()`.
+ * Match entries by `revisionId`. A failed decision can include an `error`.
+ * A successful `invalidated` result means an earlier decision in the batch
+ * already resolved this dependent revision.
+ */
 export type IFDocumentReviewResult = IDocumentReviewDecisionResult;
 
 /**
@@ -377,10 +383,12 @@ export class FDocument extends FBaseInitialable {
         return this;
     }
 
+    /** Returns the local editing mode, `direct` or `suggest`, for this document. */
     getWriteMode(): DocumentWriteMode {
         return this._injector.get(DocReviewService).getWriteMode(this._documentDataModel);
     }
 
+    /** Returns the review view used to display this document to the current viewer. */
     getReviewView(): DocumentReviewView {
         return this._injector.get(DocReviewService).getView(this._documentDataModel);
     }
@@ -397,6 +405,7 @@ export class FDocument extends FBaseInitialable {
         return this;
     }
 
+    /** Returns the local author and change-type filters for markup, review cards and navigation. */
     getReviewFilter(): Readonly<IDocumentReviewFilter> {
         return this._injector.get(DocReviewService).getFilter(this._documentDataModel);
     }

@@ -261,6 +261,92 @@ export async function prepareOleResource(
     return parseOleResource(JSON.stringify(candidate));
 }
 
+function pickNonEmptyString(...values: Array<string | undefined>): string | undefined {
+    for (const value of values) {
+        if (typeof value === 'string' && value.trim()) {
+            return value;
+        }
+    }
+    return undefined;
+}
+
+interface IOleSnapshotHost {
+    id?: string;
+    unitID?: string;
+    resources?: Array<{ name: string; data: string | Uint8Array }>;
+    originalMeta?: string | Uint8Array;
+}
+
+interface IOleSnapshotEnvelope extends IOleSnapshotHost {
+    type?: UniverInstanceType;
+    snapshot?: IOleSnapshotEnvelope;
+    workbook?: IOleSnapshotHost;
+    doc?: IOleSnapshotHost;
+    slide?: IOleSnapshotHost;
+}
+
+function isPopulatedHost(host: IOleSnapshotHost | undefined): host is IOleSnapshotHost {
+    return Boolean(host && Object.keys(host).length > 0);
+}
+
+function selectOleSnapshotHost(envelope: IOleSnapshotEnvelope): {
+    host: IOleSnapshotHost;
+    unitType?: UniverInstanceType;
+    isSlide: boolean;
+} {
+    const hasWorkbook = isPopulatedHost(envelope.workbook);
+    const hasDoc = isPopulatedHost(envelope.doc);
+    const hasSlide = isPopulatedHost(envelope.slide);
+
+    if (envelope.type === UniverInstanceType.UNIVER_SHEET && hasWorkbook) {
+        return { host: envelope.workbook!, unitType: UniverInstanceType.UNIVER_SHEET, isSlide: false };
+    }
+    if (envelope.type === UniverInstanceType.UNIVER_DOC && hasDoc) {
+        return { host: envelope.doc!, unitType: UniverInstanceType.UNIVER_DOC, isSlide: false };
+    }
+    if (envelope.type === UniverInstanceType.UNIVER_SLIDE && hasSlide) {
+        return { host: envelope.slide!, unitType: UniverInstanceType.UNIVER_SLIDE, isSlide: true };
+    }
+    if (hasWorkbook) {
+        return { host: envelope.workbook!, unitType: UniverInstanceType.UNIVER_SHEET, isSlide: false };
+    }
+    if (hasDoc) {
+        return { host: envelope.doc!, unitType: UniverInstanceType.UNIVER_DOC, isSlide: false };
+    }
+    if (hasSlide) {
+        return { host: envelope.slide!, unitType: UniverInstanceType.UNIVER_SLIDE, isSlide: true };
+    }
+    const fallbackType = typeof envelope.type === 'number' && envelope.type !== UniverInstanceType.UNRECOGNIZED
+        ? envelope.type
+        : undefined;
+    return { host: envelope, unitType: fallbackType, isSlide: false };
+}
+
+function inferOlePrepareContext(
+    envelope: IOleSnapshotEnvelope,
+    host: IOleSnapshotHost,
+    model: IOleSnapshotHost,
+    inferredUnitType: UniverInstanceType | undefined,
+    context?: IOlePrepareContext
+): IOlePrepareContext | undefined {
+    const inferredSourceUnitId = pickNonEmptyString(
+        host.unitID,
+        host.id,
+        model.unitID,
+        model.id,
+        envelope.unitID,
+        envelope.id
+    );
+    if (!context && inferredUnitType === undefined && inferredSourceUnitId === undefined) {
+        return undefined;
+    }
+    return {
+        sourceUnitId: context?.sourceUnitId ?? inferredSourceUnitId,
+        sourceUnitType: context?.sourceUnitType ?? inferredUnitType,
+        targetUnitType: context?.targetUnitType ?? inferredUnitType,
+    };
+}
+
 /** Prepare a UnitData model or a native exchange JSON envelope without changing the caller's model. */
 export async function prepareOleSnapshot<T extends object>(
     snapshot: T,
@@ -269,45 +355,25 @@ export async function prepareOleSnapshot<T extends object>(
     io?: IOleAttachmentIo,
     context?: IOlePrepareContext
 ): Promise<T> {
-    interface IResourceHost { id?: string; resources?: Array<{ name: string; data: string | Uint8Array }>; originalMeta?: string | Uint8Array }
-    interface IEnvelope extends IResourceHost { snapshot?: IEnvelope; workbook?: IResourceHost; doc?: IResourceHost; slide?: IResourceHost }
     const clone = (value: unknown): unknown => {
         if (value instanceof Uint8Array) return Uint8Array.from(value);
         if (Array.isArray(value)) return value.map(clone);
         if (value && typeof value === 'object') return Object.fromEntries(Object.entries(value).map(([key, item]) => [key, clone(item)]));
         return value;
     };
-    const candidate = clone(snapshot) as T & IEnvelope;
+    const candidate = clone(snapshot) as T & IOleSnapshotEnvelope;
     const envelope = candidate.snapshot ?? candidate;
-    const host = envelope.workbook ?? envelope.doc ?? envelope.slide ?? envelope;
-    const inferredUnitType = envelope.workbook
-        ? UniverInstanceType.UNIVER_SHEET
-        : envelope.doc
-            ? UniverInstanceType.UNIVER_DOC
-            : envelope.slide
-                ? UniverInstanceType.UNIVER_SLIDE
-                : undefined;
-    const inferredSourceUnitId = typeof host.id === 'string' && host.id.trim() ? host.id : undefined;
-    const effectiveContext: IOlePrepareContext | undefined = (
-        context
-        || inferredUnitType !== undefined
-        || inferredSourceUnitId !== undefined
-    )
-        ? {
-            sourceUnitId: context?.sourceUnitId ?? inferredSourceUnitId,
-            sourceUnitType: context?.sourceUnitType ?? inferredUnitType,
-            targetUnitType: context?.targetUnitType ?? inferredUnitType,
-        }
-        : undefined;
+    const { host, unitType: inferredUnitType, isSlide } = selectOleSnapshotHost(envelope);
     let model = host;
     let encoded = false;
-    if (envelope.slide && host.originalMeta != null) {
+    if (isSlide && host.originalMeta != null) {
         const bytes = typeof host.originalMeta === 'string'
             ? Uint8Array.from(atob(host.originalMeta), (character) => character.charCodeAt(0))
             : host.originalMeta;
-        model = JSON.parse(new TextDecoder().decode(bytes)) as IResourceHost;
+        model = JSON.parse(new TextDecoder().decode(bytes)) as IOleSnapshotHost;
         encoded = true;
     }
+    const effectiveContext = inferOlePrepareContext(envelope, host, model, inferredUnitType, context);
     for (const entry of model.resources ?? []) {
         if (entry.name === OLE_RESOURCE_NAME) {
             const text = typeof entry.data === 'string' ? entry.data : new TextDecoder().decode(entry.data);

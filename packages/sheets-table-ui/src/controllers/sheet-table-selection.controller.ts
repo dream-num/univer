@@ -15,19 +15,77 @@
  */
 
 import type { IRange } from '@univerjs/core';
-import { Disposable, Inject, IUniverInstanceService, Rectangle } from '@univerjs/core';
+import { cellToRange, Direction, Disposable, Inject, IUniverInstanceService, Rectangle } from '@univerjs/core';
 import { getPrimaryForRange, getSheetCommandTarget, SetSelectionsOperation, SheetInterceptorService } from '@univerjs/sheets';
-import { TableManager } from '@univerjs/sheets-table';
-import { SelectAllCommand } from '@univerjs/sheets-ui';
+import { SheetsTableController, SheetTableInsertRowAtCommand } from '@univerjs/sheets-table';
+import { SelectAllCommand, TAB_NAVIGATION } from '@univerjs/sheets-ui';
+
+function findVisible(start: number, end: number, step: number, visible: (index: number) => boolean) {
+    for (let index = start; step > 0 ? index <= end : index >= end; index += step) {
+        if (visible(index)) return index;
+    }
+}
 
 export class SheetTableSelectionController extends Disposable {
     constructor(
         @Inject(SheetInterceptorService) private readonly _sheetInterceptorService: SheetInterceptorService,
         @Inject(IUniverInstanceService) private readonly _univerInstanceService: IUniverInstanceService,
-        @Inject(TableManager) private readonly _tableManager: TableManager
+        @Inject(SheetsTableController) private readonly _tables: SheetsTableController
     ) {
         super();
         this._initSelectionChange();
+        this._initTabNavigation();
+    }
+
+    private _initTabNavigation() {
+        this.disposeWithMe(this._sheetInterceptorService.intercept(TAB_NAVIGATION, {
+            handler: (value, context, next) => {
+                const { unitId, subUnitId, origin, direction, defaultTarget, visibility } = context;
+                const findTable = (cell: IRange) => {
+                    const table = this._tables.getContainerTableWithRange(unitId, subUnitId, cell);
+                    return table && cell.startRow <= table.getTableFilterRange().endRow ? table : undefined;
+                };
+                const table = findTable(origin);
+                if (!table) {
+                    if (direction !== Direction.RIGHT || !defaultTarget || !findTable(defaultTarget)) return next(value);
+                    return { target: defaultTarget, enterColumn: defaultTarget.startColumn };
+                }
+
+                if (direction == null) return { target: origin };
+                const data = table.getTableFilterRange();
+                if (data.startRow > data.endRow) return next(value);
+                // The sheet already resolved the next visible column. Only wrap at the table edge.
+                if (defaultTarget && !Rectangle.equals(defaultTarget, origin) && Rectangle.contains(table.getRange(), defaultTarget)) {
+                    return { target: defaultTarget };
+                }
+
+                const sheet = getSheetCommandTarget(this._univerInstanceService, context)?.worksheet;
+                if (!sheet) return next(value);
+                const forward = direction === Direction.RIGHT;
+                const step = forward ? 1 : -1;
+                const first = forward ? data.startColumn : data.endColumn;
+                const last = forward ? data.endColumn : data.startColumn;
+                const col = findVisible(first, last, step, (c) => sheet.getColVisible(c));
+                if (col == null) return { target: origin };
+
+                const visible = (r: number) => (visibility ?? sheet).getRowVisible(r);
+                const end = forward ? data.endRow : data.startRow;
+                const row = findVisible(origin.startRow + step, end, step, visible);
+                if (row != null) return { target: cellToRange(row, col) };
+
+                // Append after the physical data body, even when its last rows are filtered out.
+                const index = data.endRow + 1;
+                if (forward && (index >= sheet.getRowCount() || visible(index))) {
+                    const command = {
+                        id: SheetTableInsertRowAtCommand.id,
+                        params: { unitId, subUnitId, tableId: table.getId(), index, fromTab: true },
+                    };
+                    return { target: cellToRange(index, col), command };
+                }
+                const wrap = findVisible(forward ? data.startRow : data.endRow, end, step, visible);
+                return { target: wrap == null ? origin : cellToRange(wrap, col) };
+            },
+        }));
     }
 
     private _initSelectionChange() {
@@ -42,11 +100,7 @@ export class SheetTableSelectionController extends Disposable {
                         const params = command.params as { range: IRange };
                         const { range } = params;
                         const { unitId, subUnitId, worksheet } = target;
-                        const subTables = this._tableManager.getTablesBySubunitId(unitId, subUnitId);
-                        const overlapTable = subTables.find((table) => {
-                            const tableRange = table.getRange();
-                            return Rectangle.contains(tableRange, range);
-                        });
+                        const overlapTable = this._tables.getContainerTableWithRange(unitId, subUnitId, range);
 
                         if (overlapTable) {
                             const tableRange = overlapTable.getRange();

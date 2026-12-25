@@ -70,6 +70,9 @@ export function invalidateDocumentFontMetrics(matches: (fontStyle: string) => bo
 export class FontCache {
     private static _normalLineHeightCache = new Map<string, number>();
 
+    // Fonts whose DOM probe returned no height. Forgotten at the next task so a transient unrendered state is probed again.
+    private static _normalLineHeightUnmeasured = new Set<string>();
+
     private static _getTextHeightCache: { [key: string]: { width: number; height: number } } = {};
 
     private static _context: CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D | null;
@@ -95,6 +98,7 @@ export class FontCache {
             ...this._globalFontMeasureCache.keys(),
             ...Object.keys(this._getTextHeightCache),
             ...this._normalLineHeightCache.keys(),
+            ...this._normalLineHeightUnmeasured,
         ]);
         for (const key of keys) {
             if (matches(key)) {
@@ -102,6 +106,8 @@ export class FontCache {
                 delete this._getTextHeightCache[key];
                 this._normalLineHeightCache.delete(key);
                 this._normalLineHeightCache.delete(getNormalFontKey(key));
+                this._normalLineHeightUnmeasured.delete(key);
+                this._normalLineHeightUnmeasured.delete(getNormalFontKey(key));
                 changed = true;
             }
         }
@@ -233,7 +239,7 @@ export class FontCache {
     static getNormalLineHeight(fontStyle: IDocumentSkeletonFontStyle): number | undefined {
         const key = getNormalFontKey(fontStyle.fontString);
         let ratio = this._normalLineHeightCache.get(key);
-        if (ratio == null && typeof document !== 'undefined' && document.body != null) {
+        if (ratio == null && !this._normalLineHeightUnmeasured.has(key) && typeof document !== 'undefined' && document.body != null) {
             const element = document.createElement('div');
             element.style.cssText = 'position:fixed;visibility:hidden;pointer-events:none;white-space:pre;margin:0;padding:0;border:0;';
             element.style.font = key;
@@ -249,12 +255,25 @@ export class FontCache {
                         this._normalLineHeightCache.clear();
                     }
                     this._normalLineHeightCache.set(key, ratio);
+                } else {
+                    this._rememberUnmeasuredNormalLineHeight(key);
                 }
             } finally {
                 element.remove();
             }
         }
         return ratio == null ? undefined : ratio * fontStyle.originFontSize;
+    }
+
+    /**
+     * Without a height, every glyph of a font would repeat the DOM probe (jsdom always reports zero).
+     * Remembering the miss until the current task ends keeps one probe per font per task.
+     */
+    private static _rememberUnmeasuredNormalLineHeight(key: string) {
+        if (this._normalLineHeightUnmeasured.size === 0) {
+            queueMicrotask(() => this._normalLineHeightUnmeasured.clear());
+        }
+        this._normalLineHeightUnmeasured.add(key);
     }
 
     /** Transfers browser-only normal spacing measurements to the document layout Worker. */

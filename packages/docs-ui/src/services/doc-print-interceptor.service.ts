@@ -26,6 +26,7 @@ import type {
 } from '@univerjs/engine-render';
 import { createInterceptorKey, Disposable, InterceptorManager } from '@univerjs/core';
 
+/** Isolated document and layout shared by contributors to one print or preview request. */
 export interface IDocPrintSession {
     /** Stable identifier for isolating per-session print/preview caches. */
     readonly sessionId: string;
@@ -176,6 +177,10 @@ export class DocPrintInterceptorService extends Disposable {
         await Promise.all([...this._printPreparationHandlers].map((handler) => handler(context)));
     }
 
+    /**
+     * Registers a cleanup handler for session-scoped print and preview resources.
+     * @returns A function that unregisters the handler.
+     */
     registerPrintSessionCleanup(handler: (sessionId: string) => void): () => void {
         this._printSessionCleanupHandlers.add(handler);
         return () => {
@@ -183,6 +188,7 @@ export class DocPrintInterceptorService extends Disposable {
         };
     }
 
+    /** Notifies all cleanup handlers to release resources for the specified session only. */
     releasePrintSession(sessionId: string): void {
         for (const handler of [...this._printSessionCleanupHandlers]) {
             handler(sessionId);

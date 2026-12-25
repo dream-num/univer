@@ -235,6 +235,7 @@ export class Image extends Shape<IImageProps> {
         this._native.src = url;
     }
 
+    /** Replaces the decoded bitmap and invalidates cached rendering without changing the image geometry. */
     setNative(image: HTMLImageElement) {
         this._native = image;
         this._releaseRenderCache();

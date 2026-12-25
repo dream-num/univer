@@ -79,6 +79,7 @@ function isRenderableImageCache(image: HTMLImageElement | null | undefined | voi
     return image?.complete === true && image.naturalWidth > 0 && image.naturalHeight > 0;
 }
 
+/** Produces an image for rendering or returns a nullish value to leave the image unchanged. */
 export type DrawingImageEffectProcessor = (
     imageParam: IImageData,
     source: HTMLImageElement
@@ -138,6 +139,10 @@ export class DrawingRenderService extends Disposable {
         super.dispose();
     }
 
+    /**
+     * Registers a display effect without changing the stored image source.
+     * @returns A function that removes this processor from subsequent renders.
+     */
     registerImageEffectProcessor(processor: DrawingImageEffectProcessor): () => void {
         this._imageEffectProcessors.add(processor);
         return () => {

@@ -14,7 +14,19 @@
  * limitations under the License.
  */
 
-import type { DocumentDataModel, ICommand, IDocDrawingBase, IDocumentBody, IDocumentData, IMutationInfo, ISectionBreak, JSONXActions, SectionHeaderFooterKind, SectionHeaderFooterReferenceKey, SectionHeaderFooterVariant } from '@univerjs/core';
+import type {
+    DocumentDataModel,
+    ICommand,
+    IDocDrawingBase,
+    IDocumentBody,
+    IDocumentData,
+    IMutationInfo,
+    ISectionBreak,
+    JSONXActions,
+    SectionHeaderFooterKind,
+    SectionHeaderFooterReferenceKey,
+    SectionHeaderFooterVariant,
+} from '@univerjs/core';
 import {
     CommandType,
     DocumentFlavor,

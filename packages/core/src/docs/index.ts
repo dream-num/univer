@@ -30,17 +30,11 @@ export {
 } from './section-break-id';
 export {
     getSectionHeaderFooterReferenceKey,
-    resolveEffectiveSectionHeaderFooter,
-    resolvePageHeaderFooterVariant,
-    resolveSectionHeaderFooterFlags,
     resolveSectionHeaderFooterReference,
     resolveSectionHeaderFooterReferences,
 } from './section-header-footer';
 export type {
-    IResolvedEffectiveSectionHeaderFooter,
-    IResolvedSectionHeaderFooterFlags,
     IResolvedSectionHeaderFooterReference,
-    IResolveEffectiveSectionHeaderFooterOptions,
     SectionHeaderFooterKind,
     SectionHeaderFooterReferenceKey,
     SectionHeaderFooterVariant,

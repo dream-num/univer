@@ -14,7 +14,15 @@
  * limitations under the License.
  */
 
-import type { DocumentDataModel, IDocumentBody, IDocumentData, IParagraphBorder, ISectionBreak, SectionHeaderFooterKind, SectionType } from '@univerjs/core';
+import type {
+    DocumentDataModel,
+    IDocumentBody,
+    IDocumentData,
+    IParagraphBorder,
+    ISectionBreak,
+    SectionHeaderFooterKind,
+    SectionType,
+} from '@univerjs/core';
 import type { IHeaderFooterProps } from '@univerjs/docs';
 import {
     createSectionId,
@@ -35,7 +43,18 @@ import {
     UndoCommand,
 } from '@univerjs/core';
 import { FBaseInitialable } from '@univerjs/core/facade';
-import { CreateHeaderFooterCommand, DocSkeletonManagerService, generateParagraphs, getDocumentEntityParentPermissionObjectIds, getDocumentEntityPermissionObjectId, getTopLevelSectionBreaks, HeaderFooterType, InsertDocumentColumnBreakCommand, InsertDocumentSectionBreakCommand, SetDocumentNameCommand } from '@univerjs/docs';
+import {
+    CreateHeaderFooterCommand,
+    DocSkeletonManagerService,
+    generateParagraphs,
+    getDocumentEntityParentPermissionObjectIds,
+    getDocumentEntityPermissionObjectId,
+    getTopLevelSectionBreaks,
+    HeaderFooterType,
+    InsertDocumentColumnBreakCommand,
+    InsertDocumentSectionBreakCommand,
+    SetDocumentNameCommand,
+} from '@univerjs/docs';
 import { IRenderManagerService } from '@univerjs/engine-render';
 import type { IFDocumentTextRange } from './utils';
 import { FDocumentParagraph } from './f-document-paragraph';

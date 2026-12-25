@@ -76,6 +76,7 @@ const UI_CHROME_LABELS = {
 
 interface IWorkbenchSettingsControlProps {
     settings: IWorkbenchSettings;
+    design: boolean;
     onDeviceChange: (device: WorkbenchDevice) => Promise<void>;
     onLocaleChange: (locale: WorkbenchLocale) => Promise<void>;
     onRegionChange: (region: WorkbenchRegion) => Promise<void>;
@@ -112,7 +113,7 @@ function WorkbenchSettingsControl(props: IWorkbenchSettingsControlProps) {
         );
     }
 
-    const items: IDropdownMenuProps['items'] = [
+    const documentItems: IDropdownMenuProps['items'] = [
         {
             type: 'item',
             children: renderSettingLabel('Device', 'Restarts example'),
@@ -161,6 +162,8 @@ function WorkbenchSettingsControl(props: IWorkbenchSettingsControlProps) {
                 onSelect: (value) => onRegionChange(value as WorkbenchRegion),
             }],
         },
+    ];
+    const appearanceItems: IDropdownMenuProps['items'] = [
         {
             type: 'subItem',
             children: renderSettingLabel('Direction', settings.direction.toUpperCase()),
@@ -194,6 +197,8 @@ function WorkbenchSettingsControl(props: IWorkbenchSettingsControlProps) {
                 onSelect: (value) => onDarkModeChange(value === 'dark'),
             }],
         },
+    ];
+    const viewItems: IDropdownMenuProps['items'] = [
         {
             type: 'subItem',
             children: renderSettingLabel('Ribbon', RIBBON_TYPE_LABELS[settings.ribbonType]),
@@ -233,6 +238,11 @@ function WorkbenchSettingsControl(props: IWorkbenchSettingsControlProps) {
                 },
             }],
         },
+    ];
+    const items: IDropdownMenuProps['items'] = [
+        ...(props.design ? [] : documentItems),
+        ...appearanceItems,
+        ...(props.design ? [] : viewItems),
         { type: 'separator' },
         {
             type: 'item',

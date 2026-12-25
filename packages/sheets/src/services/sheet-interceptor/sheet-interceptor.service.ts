@@ -44,6 +44,7 @@ import {
     Tools,
     UniverInstanceType,
 } from '@univerjs/core';
+import { Subject } from 'rxjs';
 import type { ICellContentLocation } from './interceptor-const';
 import type { ISheetLocation, ISheetRowLocation } from './utils/interceptor';
 import { InterceptCellContentPriority, INTERCEPTOR_POINT } from './interceptor-const';
@@ -53,9 +54,22 @@ export interface IBeforeCommandInterceptor {
     performCheck(info: ICommandInfo): Promise<boolean>;
 }
 
+/** Local preparation data for extending a range without moving existing cells. */
+export interface IRangeInheritanceContext {
+    unitId: string;
+    subUnitId: string;
+    sourceRange: IRange;
+    targetRange: IRange;
+}
+
+interface ISheetCommandInfo extends ICommandInfo {
+    /** Supplied by the owning command only, outside caller-provided params. */
+    rangeInheritance?: IRangeInheritanceContext;
+}
+
 export interface ICommandInterceptor {
     priority?: number;
-    getMutations(command: ICommandInfo): IUndoRedoCommandInfosByInterceptor;
+    getMutations(command: ISheetCommandInfo): IUndoRedoCommandInfosByInterceptor;
 }
 
 export interface IRangesInfo {
@@ -129,6 +143,13 @@ export class SheetInterceptorService extends Disposable {
     private _composedInterceptorVersion = 0;
     private _rowFilteredVersion = 0;
 
+    private readonly _cellEditValidation$ = new Subject<ISheetLocation & { redoUndoId: string; validation: Promise<boolean> }>();
+    /**
+     * Single-cell editor submissions only. Observe the same result the editor awaits.
+     * @internal
+     */
+    readonly cellEditValidation$ = this._cellEditValidation$.asObservable();
+
     readonly writeCellInterceptor = new InterceptorManager({
         BEFORE_CELL_EDIT,
         AFTER_CELL_EDIT,
@@ -186,6 +207,7 @@ export class SheetInterceptorService extends Disposable {
     }
 
     override dispose(): void {
+        this._cellEditValidation$.complete();
         super.dispose();
 
         this._workbookDisposables.forEach((disposable) => disposable.dispose());
@@ -223,7 +245,7 @@ export class SheetInterceptorService extends Disposable {
      * @param command
      * @returns
      */
-    onCommandExecute(info: ICommandInfo): IUndoRedoCommandInfosByInterceptor {
+    onCommandExecute(info: ISheetCommandInfo): IUndoRedoCommandInfosByInterceptor {
         const infos = this._commandInterceptors.map((i) => i.getMutations(info));
 
         return {
@@ -357,7 +379,7 @@ export class SheetInterceptorService extends Disposable {
 
     // #endregion
 
-    onValidateCell(workbook: Workbook, worksheet: Worksheet, row: number, col: number) {
+    onValidateCell(workbook: Workbook, worksheet: Worksheet, row: number, col: number, redoUndoId?: string) {
         const context: ISheetLocation = {
             subUnitId: worksheet.getSheetId(),
             unitId: workbook.getUnitId(),
@@ -367,7 +389,11 @@ export class SheetInterceptorService extends Disposable {
             col,
         };
 
-        return this.writeCellInterceptor.fetchThroughInterceptors(VALIDATE_CELL)(Promise.resolve(true), context);
+        const validation = this.writeCellInterceptor.fetchThroughInterceptors(VALIDATE_CELL)(Promise.resolve(true), context);
+        if (redoUndoId && validation && this._cellEditValidation$.observed) {
+            this._cellEditValidation$.next({ ...context, redoUndoId, validation });
+        }
+        return validation;
     }
 
     /**

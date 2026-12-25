@@ -152,11 +152,14 @@ const locale: typeof enUS = {
             null: 'Không có đối tượng nào được chọn',
         },
         'image-text-wrap': {
+            title: 'Bọc văn bản',
             square: 'Vuông',
             topAndBottom: 'Trên và dưới',
             inline: 'Cùng dòng với văn bản',
             behindText: 'Phía sau văn bản',
             inFrontText: 'Phía trước văn bản',
+            tight: 'Chặt',
+            through: 'Xuyên qua',
         },
     },
 };

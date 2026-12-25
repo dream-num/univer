@@ -152,11 +152,14 @@ const locale: typeof enUS = {
             null: 'هیچ شیئی انتخاب نشده است',
         },
         'image-text-wrap': {
+            title: 'پیچش متن',
             square: 'مربع',
             topAndBottom: 'بالا و پایین',
             inline: 'در یک خط با متن',
             behindText: 'پشت متن',
             inFrontText: 'جلوی متن',
+            tight: 'فشرده',
+            through: 'عبوری',
         },
     },
 };

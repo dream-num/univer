@@ -152,11 +152,14 @@ const locale: typeof enUS = {
             null: 'لا يوجد تحديد للكائن',
         },
         'image-text-wrap': {
+            title: 'التفاف النص',
             square: 'مربع',
             topAndBottom: 'أعلى وأسفل',
             inline: 'في نفس السطر مع النص',
             behindText: 'خلف النص',
             inFrontText: 'أمام النص',
+            tight: 'مشدود',
+            through: 'عبر',
         },
     },
 };

@@ -46,6 +46,8 @@ const locale: typeof enUS = {
             inline: 'Sejajar dengan teks',
             behindText: 'Di belakang teks',
             inFrontText: 'Di depan teks',
+            tight: 'Rapat',
+            through: 'Menembus',
             wrapText: 'Bungkus teks',
             bothSide: 'Kedua sisi',
             leftOnly: 'Kiri saja',

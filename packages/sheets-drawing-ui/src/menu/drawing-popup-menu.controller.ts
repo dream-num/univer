@@ -44,7 +44,7 @@ import {
     OpenImageCropOperation,
     registerOlePreviewRenderer,
 } from '@univerjs/drawing-ui';
-import { IRenderManagerService } from '@univerjs/engine-render';
+import { getTransformBoundingBox, IRenderManagerService } from '@univerjs/engine-render';
 import { UniverSheetsPlugin, WorkbookEditablePermission, WorkbookRenameSheetPermission } from '@univerjs/sheets';
 import { RemoveSheetDrawingCommand, SetSheetDrawingCommand, UniverSheetsDrawingPlugin } from '@univerjs/sheets-drawing';
 import { SheetCanvasPopManagerService, UniverSheetsUIPlugin } from '@univerjs/sheets-ui';
@@ -228,6 +228,9 @@ export class DrawingPopupMenuController extends RxDisposable {
 
         return this.disposeWithMe(this._canvasPopManagerService.attachPopupToObject(object, {
             componentKey: COMPONENT_IMAGE_POPUP_MENU,
+            objectBounds: drawingType === DrawingTypeEnum.DRAWING_IMAGE
+                ? this._getImageMenuBounds(object, transformer)
+                : undefined,
             constrainToCanvas: true,
             direction: this._localeService.getDirection() === 'rtl' ? 'left' : 'horizontal',
             offset: [2, 0],
@@ -236,6 +239,24 @@ export class DrawingPopupMenuController extends RxDisposable {
                 icon: this._canvasPopManagerService.getFeatureMenuIcon(drawingType),
             },
         }, renderedPosition$));
+    }
+
+    private _getImageMenuBounds(object: BaseObject, transformer: ReturnType<Scene['getTransformerByCreate']>) {
+        const config = object.transformerConfig;
+        const state = config?.controlStateResolver?.(object) ?? object.getState();
+        const { left = 0, top = 0, width = 0, height = 0 } = state;
+        // The outline and handles rotate with the image, so include them before projecting the frame.
+        const padding = (config?.borderSpacing ?? transformer.borderSpacing)
+            + (config?.borderStrokeWidth ?? transformer.borderStrokeWidth)
+            + (config?.anchorSize ?? transformer.anchorSize) / 2
+            + (config?.anchorStrokeWidth ?? transformer.anchorStrokeWidth);
+        return getTransformBoundingBox({
+            ...state,
+            left: left - padding,
+            top: top - padding,
+            width: width + padding * 2,
+            height: height + padding * 2,
+        });
     }
 
     private _getImageMenuItems(unitId: string, subUnitId: string, drawingId: string, drawingType: number) {

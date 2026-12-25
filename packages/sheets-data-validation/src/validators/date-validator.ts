@@ -106,7 +106,7 @@ export class DateValidator extends BaseSheetValidator {
         return !Tools.isBlank(formula) && (isFormulaString(formula) || !Number.isNaN(+formula!) || Boolean(formula && numfmt.parseDate(formula, options)));
     }
 
-    override validatorFormula(rule: IDataValidationRule, unitId: string, subUnitId: string): IFormulaValidResult {
+    override validatorFormula(rule: IDataValidationRule, unitId: string, _subUnitId: string): IFormulaValidResult {
         const operator = rule.operator;
         if (!operator) {
             return {
@@ -136,7 +136,7 @@ export class DateValidator extends BaseSheetValidator {
     override normalizeFormula(rule: IDataValidationRule, unitId: string, _subUnitId: string): { formula1: string | undefined; formula2: string | undefined } {
         const { formula1, formula2, bizInfo } = rule;
         const options = this._getParseOptions(unitId);
-        const normlizeSingleFormula = (formula: string | undefined) => {
+        const normalizeSingleFormula = (formula: string | undefined) => {
             if (!formula) {
                 return formula;
             }
@@ -148,12 +148,16 @@ export class DateValidator extends BaseSheetValidator {
             if (!date) return '';
 
             const dateText = `${String(date.year).padStart(4, '0')}-${pad(date.month)}-${pad(date.day)}`;
-            return bizInfo?.showTime ? `${dateText} ${pad(date.hours)}:${pad(date.minutes)}:${pad(date.seconds)}` : dateText;
+            if (!bizInfo?.showTime) return dateText;
+
+            // A whole second can fall just below its boundary in a fractional Excel serial.
+            const [, , , hours, minutes, seconds] = numfmt.dateFromSerial(serial);
+            return `${dateText} ${pad(hours)}:${pad(minutes)}:${pad(seconds)}`;
         };
 
         return {
-            formula1: isFormulaString(formula1) ? formula1 : normlizeSingleFormula(`${formula1}`),
-            formula2: isFormulaString(formula2) ? formula2 : normlizeSingleFormula(`${formula2}`),
+            formula1: isFormulaString(formula1) ? formula1 : normalizeSingleFormula(`${formula1}`),
+            formula2: isFormulaString(formula2) ? formula2 : normalizeSingleFormula(`${formula2}`),
         };
     }
 

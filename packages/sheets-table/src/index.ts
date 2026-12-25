@@ -19,6 +19,7 @@ export type { IAddSheetTableCommandParams } from './commands/commands/add-sheet-
 export type { IAddTableThemeCommandParams } from './commands/commands/add-table-theme.command';
 export { AddTableThemeCommand } from './commands/commands/add-table-theme.command';
 export { DeleteSheetTableCommand } from './commands/commands/delete-sheet-table.command';
+export type { ITableHeaderValueParams } from './commands/commands/expand-sheet-table.command';
 export { RemoveTableThemeCommand } from './commands/commands/remove-table-theme.command';
 export { SetSheetTableCommand } from './commands/commands/set-sheet-table.command';
 export type { ISetSheetTableCommandParams } from './commands/commands/set-sheet-table.command';
@@ -41,6 +42,7 @@ export { SetSheetTableMutation } from './commands/mutations/set-sheet-table.muta
 export type { ISetSheetTableMutationParams } from './commands/mutations/set-sheet-table.mutation';
 export { SetSheetTableFilterMutation } from './commands/mutations/set-table-filter.mutation';
 export type { ISetSheetTableParams } from './commands/mutations/set-table-filter.mutation';
+export type { ITableRowInheritance } from './commands/utils/table-row-inheritance';
 export type { IUniverSheetsTableConfig } from './config/config';
 export { SHEET_TABLE_CUSTOM_THEME_PREFIX, TABLE_FILTER_EMPTY_VALUE } from './const';
 export { SheetsTableThemeController } from './controllers/sheet-table-theme.controller';
@@ -79,6 +81,7 @@ export type {
     TableRelationTupleType,
 } from './types/type';
 export type { ITableJson, ITableSetConfig } from './types/type';
+export { IRangeOperationTypeEnum, IRowColTypeEnum } from './types/type';
 export {
     getExistingNamesSet,
     isColorTableFilter,

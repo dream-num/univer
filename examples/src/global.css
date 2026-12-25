@@ -225,3 +225,13 @@ html.univer-dark .workbench-brand {
         padding-inline: 8px;
     }
 }
+
+@media (max-width: 420px) {
+    .workbench-brand {
+        display: none;
+    }
+
+    .workbench-header a {
+        padding-inline: 6px;
+    }
+}

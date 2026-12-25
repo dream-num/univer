@@ -16,6 +16,7 @@
 
 import {
     AlignTypeH,
+    AlignTypeV,
     BooleanNumber,
     characterSpacingControlType,
     DataStreamTreeTokenType,
@@ -3623,47 +3624,179 @@ describe('layout-ruler', () => {
         { relativeFrom: ObjectRelativeFromH.MARGIN, align: AlignTypeH.CENTER },
         { relativeFrom: ObjectRelativeFromH.MARGIN, align: AlignTypeH.RIGHT },
         { relativeFrom: ObjectRelativeFromH.MARGIN, posOffset: 30 },
+        { relativeFrom: ObjectRelativeFromH.MARGIN, percent: 0 },
+        { relativeFrom: ObjectRelativeFromH.MARGIN, percent: 0.25 },
+        { relativeFrom: ObjectRelativeFromH.MARGIN },
         { relativeFrom: ObjectRelativeFromH.PAGE, posOffset: 30 },
         { relativeFrom: ObjectRelativeFromH.PAGE, align: AlignTypeH.RIGHT },
+        { relativeFrom: ObjectRelativeFromH.PAGE, percent: 0.25 },
+        { relativeFrom: ObjectRelativeFromH.PAGE },
         { relativeFrom: ObjectRelativeFromH.COLUMN, posOffset: 30 },
-    ])('positions floating drawings in the same content coordinates as text: %j', (positionH) => {
+    ])('positions floating drawings in unified content coordinates across flavors: %j', (positionH) => {
         for (const documentFlavor of [DocumentFlavor.TRADITIONAL, DocumentFlavor.MODERN]) {
-            const content = `${DataStreamTreeTokenType.CUSTOM_BLOCK}Hello`;
-            const { dataModel, viewModel, ctx, paragraphNode, sectionBreakConfig, curPage } = createParagraphLayoutTestBed(content, {
-                body: { customBlocks: [{ startIndex: 0, blockId: 'image' }] },
-                drawings: {
-                    image: {
-                        drawingId: 'image',
-                        layoutType: PositionedObjectLayoutType.WRAP_NONE,
-                        docTransform: {
-                            size: { width: 80, height: 40 },
-                            positionH,
-                            positionV: { relativeFrom: ObjectRelativeFromV.PARAGRAPH, posOffset: 0 },
+            for (const layoutType of [
+                PositionedObjectLayoutType.WRAP_NONE,
+                PositionedObjectLayoutType.WRAP_SQUARE,
+                PositionedObjectLayoutType.WRAP_TIGHT,
+            ]) {
+                const content = `${DataStreamTreeTokenType.CUSTOM_BLOCK}Hello`;
+                const { dataModel, viewModel, ctx, paragraphNode, sectionBreakConfig, curPage } = createParagraphLayoutTestBed(content, {
+                    body: { customBlocks: [{ startIndex: 0, blockId: 'image' }] },
+                    drawings: {
+                        image: {
+                            drawingId: 'image',
+                            layoutType,
+                            docTransform: {
+                                size: { width: 80, height: 40 },
+                                positionH,
+                                positionV: { relativeFrom: ObjectRelativeFromV.PARAGRAPH, posOffset: 0 },
+                            },
                         },
                     },
-                },
-                documentStyle: { documentFlavor, marginLeft: 45, marginRight: 60 },
-            });
-            const sourceBefore = JSON.stringify(dataModel.getSnapshot());
-            const shaped = shaping(ctx, paragraphNode.content!, viewModel, paragraphNode, sectionBreakConfig);
-            lineBreaking(ctx, viewModel, shaped, curPage, paragraphNode, sectionBreakConfig, null);
-            const { marginLeft, marginRight, pageWidth } = curPage;
-            const isMargin = positionH.relativeFrom === ObjectRelativeFromH.MARGIN;
-            const anchorWidth = isMargin ? pageWidth - marginLeft - marginRight : pageWidth;
-            let expectedLeft = positionH.posOffset ?? 0;
-            if (positionH.align === AlignTypeH.RIGHT) {
-                expectedLeft = anchorWidth - 80;
-            } else if (positionH.align === AlignTypeH.CENTER) {
-                expectedLeft = (anchorWidth - 80) / 2;
+                    documentStyle: { documentFlavor, marginLeft: 45, marginRight: 60 },
+                });
+                const sourceBefore = JSON.stringify(dataModel.getSnapshot());
+                const shaped = shaping(ctx, paragraphNode.content!, viewModel, paragraphNode, sectionBreakConfig);
+                lineBreaking(ctx, viewModel, shaped, curPage, paragraphNode, sectionBreakConfig, null);
+                const { marginLeft, marginRight, pageWidth } = curPage;
+                const isMargin = positionH.relativeFrom === ObjectRelativeFromH.MARGIN;
+                const isPage = positionH.relativeFrom === ObjectRelativeFromH.PAGE;
+                const anchorWidth = isMargin ? pageWidth - marginLeft - marginRight : pageWidth;
+                let expectedLeft = positionH.posOffset ?? 0;
+                if (positionH.align === AlignTypeH.RIGHT) {
+                    expectedLeft = anchorWidth - 80;
+                } else if (positionH.align === AlignTypeH.CENTER) {
+                    expectedLeft = (anchorWidth - 80) / 2;
+                } else if (positionH.align == null && positionH.posOffset == null && positionH.percent != null) {
+                    expectedLeft = positionH.percent * anchorWidth;
+                }
+                if (isPage) {
+                    expectedLeft -= marginLeft;
+                }
+                const skeDrawing = curPage.skeDrawings.get('image');
+                expect(skeDrawing?.aLeft).toBeCloseTo(expectedLeft);
+                expect(skeDrawing?.pageAnchorLeft).toBe(isPage || isMargin ? marginLeft : 0);
+                expect(JSON.stringify(dataModel.getSnapshot())).toBe(sourceBefore);
             }
-            if (isMargin && documentFlavor === DocumentFlavor.MODERN) {
-                expectedLeft += marginLeft;
-            } else if (positionH.relativeFrom === ObjectRelativeFromH.PAGE && documentFlavor === DocumentFlavor.TRADITIONAL) {
-                expectedLeft -= marginLeft;
-            }
-            expect(curPage.skeDrawings.get('image')?.aLeft).toBeCloseTo(expectedLeft);
-            expect(JSON.stringify(dataModel.getSnapshot())).toBe(sourceBefore);
         }
+    });
+
+    it('aligns Modern tight-wrapped text exclusion with the page-relative image bounds', () => {
+        const content = `${DataStreamTreeTokenType.CUSTOM_BLOCK}${'word '.repeat(40)}`;
+        const { dataModel, viewModel, ctx, paragraphNode, sectionBreakConfig, curPage } = createParagraphLayoutTestBed(content, {
+            body: {
+                customBlocks: [{ startIndex: 0, blockId: 'tight-image' }],
+                sectionBreaks: [{
+                    sectionId: 'section_fixture_1026',
+                    startIndex: content.length + 1,
+                    marginLeft: 120,
+                    marginRight: 120,
+                    marginTop: 96,
+                    marginBottom: 96,
+                }],
+            },
+            drawings: {
+                'tight-image': {
+                    drawingId: 'tight-image',
+                    layoutType: PositionedObjectLayoutType.WRAP_TIGHT,
+                    distL: 12,
+                    distR: 12,
+                    distT: 0,
+                    distB: 0,
+                    docTransform: {
+                        angle: 0,
+                        size: { width: 54, height: 56.6667 },
+                        positionH: { relativeFrom: ObjectRelativeFromH.PAGE, posOffset: 158.1333 },
+                        positionV: { relativeFrom: ObjectRelativeFromV.PARAGRAPH, posOffset: 21.0667 },
+                    },
+                },
+            },
+            documentStyle: {
+                documentFlavor: DocumentFlavor.MODERN,
+                pageSize: { width: 793.7, height: 1122.5 },
+                marginLeft: 120,
+                marginRight: 120,
+                marginTop: 96,
+                marginBottom: 96,
+            },
+        });
+        const shaped = shaping(ctx, paragraphNode.content!, viewModel, paragraphNode, sectionBreakConfig);
+        lineBreaking(ctx, viewModel, shaped, curPage, paragraphNode, sectionBreakConfig, null);
+        const skeDrawing = curPage.skeDrawings.get('tight-image')!;
+        expect(skeDrawing.aLeft).toBeCloseTo(38.1333, 4);
+        expect(skeDrawing.aLeft + curPage.marginLeft).toBeCloseTo(158.1333, 4);
+        const wrappedLines = curPage.sections[0].columns[0].lines.filter((line) => line.divides.length > 1);
+        expect(wrappedLines.length).toBeGreaterThan(0);
+        for (const line of wrappedLines) {
+            expect(line.divides[0].left).toBeCloseTo(0, 4);
+            expect(line.divides[0].width).toBeCloseTo(26.1333, 4);
+            expect(line.divides[1].left).toBeCloseTo(104.1333, 4);
+        }
+        expect(dataModel.getSnapshot().drawings?.['tight-image'].docTransform.positionH.posOffset).toBeCloseTo(158.1333, 4);
+    });
+
+    it.each([
+        { positionV: { relativeFrom: ObjectRelativeFromV.PAGE, posOffset: 264 }, expectedPageY: 264 },
+        { positionV: { relativeFrom: ObjectRelativeFromV.PAGE, align: AlignTypeV.CENTER }, expectedPageY: 450 },
+        { positionV: { relativeFrom: ObjectRelativeFromV.PAGE, align: AlignTypeV.CENTER, posOffset: 0 }, expectedPageY: 450 },
+        { positionV: { relativeFrom: ObjectRelativeFromV.PAGE, align: AlignTypeV.BOTTOM }, expectedPageY: 900 },
+        { positionV: { relativeFrom: ObjectRelativeFromV.PAGE, percent: 0.5 }, expectedPageY: 480 },
+        { positionV: { relativeFrom: ObjectRelativeFromV.PAGE }, expectedPageY: 0 },
+    ])('normalizes vertical PAGE alignments, percentages, and offsets to body content coordinates: %j', ({ positionV, expectedPageY }) => {
+        const content = `${DataStreamTreeTokenType.CUSTOM_BLOCK}Hello`;
+        const { viewModel, ctx, paragraphNode, sectionBreakConfig, curPage } = createParagraphLayoutTestBed(content, {
+            body: { customBlocks: [{ startIndex: 0, blockId: 'image' }] },
+            drawings: {
+                image: {
+                    drawingId: 'image',
+                    layoutType: PositionedObjectLayoutType.WRAP_SQUARE,
+                    docTransform: {
+                        size: { width: 120, height: 60 },
+                        positionH: { relativeFrom: ObjectRelativeFromH.PAGE, posOffset: 150 },
+                        positionV,
+                    },
+                },
+            },
+            documentStyle: {
+                documentFlavor: DocumentFlavor.TRADITIONAL,
+                pageSize: { width: 720, height: 960 },
+                marginLeft: 50,
+                marginRight: 70,
+                marginTop: 64,
+                marginBottom: 64,
+            },
+        });
+        curPage.pageHeight = 960;
+        curPage.marginTop = 64;
+        const shaped = shaping(ctx, paragraphNode.content!, viewModel, paragraphNode, sectionBreakConfig);
+        lineBreaking(ctx, viewModel, shaped, curPage, paragraphNode, sectionBreakConfig, null);
+        const skeDrawing = curPage.skeDrawings.get('image')!;
+        expect(skeDrawing.aTop + curPage.marginTop).toBeCloseTo(expectedPageY);
+    });
+
+    it('keeps continuous unbounded vertical PAGE percent finite without subtracting marginTop', () => {
+        const content = `${DataStreamTreeTokenType.CUSTOM_BLOCK}Hello`;
+        const { viewModel, ctx, paragraphNode, sectionBreakConfig, curPage } = createParagraphLayoutTestBed(content, {
+            body: { customBlocks: [{ startIndex: 0, blockId: 'image' }] },
+            drawings: {
+                image: {
+                    drawingId: 'image',
+                    layoutType: PositionedObjectLayoutType.WRAP_SQUARE,
+                    docTransform: {
+                        size: { width: 120, height: 60 },
+                        positionH: { relativeFrom: ObjectRelativeFromH.PAGE, posOffset: 150 },
+                        positionV: { relativeFrom: ObjectRelativeFromV.PAGE, percent: 0.5 },
+                    },
+                },
+            },
+            documentStyle: { documentFlavor: DocumentFlavor.MODERN, marginLeft: 50, marginTop: 64 },
+        });
+        curPage.pageHeight = Number.POSITIVE_INFINITY;
+        const shaped = shaping(ctx, paragraphNode.content!, viewModel, paragraphNode, sectionBreakConfig);
+        lineBreaking(ctx, viewModel, shaped, curPage, paragraphNode, sectionBreakConfig, null);
+        const skeDrawing = curPage.skeDrawings.get('image')!;
+        expect(Number.isFinite(skeDrawing.aTop)).toBe(true);
+        expect(skeDrawing.aTop).toBe(0);
     });
 
     it.each([false, true])('suppresses automatic spacing only at Word cell boundaries (incremental: %s)', (incremental) => {
@@ -5446,5 +5579,77 @@ describe('layout-ruler', () => {
         expect(line.divides.flatMap((divide) => divide.glyphGroup)).toEqual(glyphs);
         pages = layoutParagraph(ctx, [text], pages, sectionBreakConfig, paragraphConfig, true);
         expect(pages[0].sections[0].columns[0].lines[1].top).toBeCloseTo(expected);
+    });
+
+    it.each([
+        { flavor: DocumentFlavor.MODERN, align: AlignTypeH.INSIDE },
+        { flavor: DocumentFlavor.MODERN, align: AlignTypeH.OUTSIDE },
+        { flavor: DocumentFlavor.MODERN, align: AlignTypeH.LEFT },
+        { flavor: DocumentFlavor.TRADITIONAL, align: AlignTypeH.INSIDE },
+        { flavor: DocumentFlavor.TRADITIONAL, align: AlignTypeH.OUTSIDE },
+        { flavor: DocumentFlavor.TRADITIONAL, align: AlignTypeH.LEFT },
+    ])('places MARGIN $align tight-wrapped drawings at content x=0 with text wrap clearance ($flavor)', ({ flavor, align }) => {
+        const content = `${DataStreamTreeTokenType.CUSTOM_BLOCK}Hello wrapped text`;
+        const bed = createParagraphLayoutTestBed(content, {
+            documentStyle: {
+                documentFlavor: flavor,
+                pageSize: { width: 794, height: 1123 },
+                marginLeft: 120,
+                marginRight: 60,
+                marginTop: 96,
+                marginBottom: 96,
+            },
+            body: {
+                sectionBreaks: [{
+                    startIndex: content.length + 1,
+                    marginLeft: 120,
+                    marginRight: 60,
+                    marginTop: 96,
+                    marginBottom: 96,
+                }],
+                customBlocks: [{ startIndex: 0, blockId: 'pic' }],
+            },
+            drawings: {
+                pic: {
+                    drawingId: 'pic',
+                    layoutType: PositionedObjectLayoutType.WRAP_TIGHT,
+                    wrapText: WrapTextType.BOTH_SIDES,
+                    distL: 12,
+                    distR: 12,
+                    distT: 0,
+                    distB: 0,
+                    docTransform: {
+                        size: { width: 54, height: 56 },
+                        positionH: { relativeFrom: ObjectRelativeFromH.MARGIN, align },
+                        positionV: { relativeFrom: ObjectRelativeFromV.PARAGRAPH, posOffset: 0 },
+                        angle: 0,
+                    },
+                },
+            },
+        });
+        try {
+            const pages = lineBreaking(
+                bed.ctx,
+                bed.viewModel,
+                shaping(bed.ctx, bed.paragraphNode.content!, bed.viewModel, bed.paragraphNode, bed.sectionBreakConfig),
+                bed.curPage,
+                bed.paragraphNode,
+                bed.sectionBreakConfig,
+                null
+            );
+            const drawing = pages[0].skeDrawings.get('pic')!;
+            expect(drawing.aLeft).toBeCloseTo(0);
+            expect(pages[0].marginLeft + drawing.aLeft).toBeCloseTo(120);
+            const firstTextLine = pages[0].sections[0].columns[0].lines.find((line) =>
+                line.divides.some((divide) => divide.glyphGroup.some((glyph) => glyph.content === 'H'))
+            )!;
+            const textDivide = firstTextLine.divides.find((divide) =>
+                divide.glyphGroup.some((glyph) => glyph.content === 'H')
+            )!;
+            expect(textDivide.left).toBeCloseTo(66);
+        } finally {
+            bed.viewModel.dispose();
+            bed.dataModel.dispose();
+        }
     });
 });

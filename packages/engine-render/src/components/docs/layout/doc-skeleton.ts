@@ -708,11 +708,14 @@ function hasCompatiblePageGeometry(
     config: ReturnType<typeof prepareSectionBreakConfig>,
     declaredMargins?: IDocumentSkeletonSection['declaredMargins']
 ): boolean {
+    const expectedMargins = config.declaredMargins ?? config;
     return hasCompatiblePhysicalPage(page, config) &&
-        (declaredMargins?.marginTop ?? page.originMarginTop) === config.marginTop &&
-        (declaredMargins?.marginBottom ?? page.originMarginBottom) === config.marginBottom &&
-        (declaredMargins?.marginLeft ?? page.marginLeft) === config.marginLeft &&
-        (declaredMargins?.marginRight ?? page.marginRight) === config.marginRight;
+        page.marginLeft === config.marginLeft &&
+        page.marginRight === config.marginRight &&
+        (declaredMargins?.marginTop ?? page.originMarginTop) === expectedMargins.marginTop &&
+        (declaredMargins?.marginBottom ?? page.originMarginBottom) === expectedMargins.marginBottom &&
+        (declaredMargins?.marginLeft ?? page.marginLeft) === expectedMargins.marginLeft &&
+        (declaredMargins?.marginRight ?? page.marginRight) === expectedMargins.marginRight;
 }
 
 function refitTableAfterWrappedParagraph(
@@ -3406,7 +3409,7 @@ export class DocumentSkeleton extends Skeleton {
         const next = section?.children[nextParagraph];
         if (!next || section.children[nextParagraph - 1]?.endIndex !== end) return null;
         const resumedSection = prepareSectionBreakConfig(ctx, sectionIndex);
-        if (!hasCompatiblePageGeometry(continuation, resumedSection) ||
+        if (!hasCompatiblePageGeometry(continuation, resumedSection, continuation.sections[0]?.declaredMargins) ||
             !hasCompatiblePageGeometry(page, prepareSectionBreakConfig(ctx, 0))) {
             return null;
         }
@@ -3726,9 +3729,13 @@ export class DocumentSkeleton extends Skeleton {
             }
             last.lineHeight = oldLast.lineHeight;
             last.marginBottom = oldLast.marginBottom;
+            let previousOriginal = oldLast;
+            let previousRetained = last;
             for (const original of previous.lines.slice(cut + 1, index + 1)) {
                 const retained = cloneLineFlowForPublish(original, column);
-                retained.top += topShift;
+                retained.top = original.top === previousOriginal.top + previousOriginal.lineHeight
+                    ? previousRetained.top + previousRetained.lineHeight
+                    : original.top + topShift;
                 retained.lineIndex += lineShift;
                 retained.paragraphIndex += delta;
                 retained.st += delta;
@@ -3740,6 +3747,8 @@ export class DocumentSkeleton extends Skeleton {
                     }
                 }
                 column.lines.push(retained);
+                previousOriginal = original;
+                previousRetained = retained;
             }
             state.processedBlockCount += paragraph - state.paragraphIndex;
             state.paragraphIndex = paragraph;
@@ -8635,7 +8644,7 @@ export class DocumentSkeleton extends Skeleton {
             pageContentHeight - lastSectionBottom
         );
         if (this._docViewModel.getDataModel().documentStyle.documentFlavor === DocumentFlavor.MODERN && !hasCompatiblePageGeometry(curSkeletonPage, config)) {
-            const { marginTop, marginBottom, marginLeft, marginRight } = config;
+            const { marginTop, marginBottom, marginLeft, marginRight } = config.declaredMargins ?? config;
             newSection.declaredMargins = { marginTop, marginBottom, marginLeft, marginRight };
         }
         newSection.parent = curSkeletonPage;

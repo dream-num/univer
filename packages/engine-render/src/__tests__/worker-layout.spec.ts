@@ -2355,6 +2355,7 @@ describe('worker document layout session', () => {
         { name: 'multiple lines', insert: '宽'.repeat(70) },
         { name: 'different margins in the edited section', insert: '宽'.repeat(70), sectionMargin: 40 },
         { name: 'edited section margins changed since layout', insert: 'x', sectionMargin: 40, editedMargin: 60, fallback: true },
+        { name: 'edited section margins matched to first section since layout', insert: 'x', sectionMargin: 40, editedMargin: 16, fallback: true },
         { name: 'later square wrap', insert: '宽'.repeat(70), picture: 26 },
         { name: 'edited paragraph growing into the old wrap bounds', insert: '宽'.repeat(1_200), picture: 26, crossesWrap: true },
         { name: 'scroll into the anchor paragraph', insert: 'x', picture: 26, scrollToAnchor: true },

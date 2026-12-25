@@ -46,6 +46,8 @@ const locale: typeof enUS = {
             inline: '與文字排列',
             behindText: '文字在前',
             inFrontText: '文字在後',
+            tight: '緊密',
+            through: '穿透',
             wrapText: '自動換行',
             bothSide: '兩側',
             leftOnly: '僅左側',

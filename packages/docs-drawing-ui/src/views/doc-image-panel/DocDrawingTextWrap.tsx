@@ -15,7 +15,6 @@
  */
 
 import type { IDrawingParam } from '@univerjs/core';
-import type { LocaleKey } from '../../locale/types';
 import {
     WrapTextType,
 } from '@univerjs/core';
@@ -23,7 +22,7 @@ import { clsx, InputNumber, Radio, RadioGroup } from '@univerjs/design';
 import { TextWrappingStyle } from '@univerjs/docs-drawing';
 import { IRenderManagerService } from '@univerjs/engine-render';
 import { useDependency } from '@univerjs/ui';
-
+import type { LocaleKey } from '../../locale/types';
 import { useDocDrawingTextWrap } from './use-doc-drawing-text-wrap';
 
 export interface IDocDrawingTextWrapProps {
@@ -39,7 +38,22 @@ export const DocDrawingTextWrap = (props: IDocDrawingTextWrapProps) => {
 };
 
 function DocDrawingTextWrapContent(props: IDocDrawingTextWrapProps) {
-    const { localeService, showPanel, wrappingStyle, wrapText, distToText, disableWrapText, disableDistTB, disableDistLR, handleWrappingStyleChange, handleWrapTextChange, handleDistToTextChange, MIN_MARGIN, MAX_MARGIN } = useDocDrawingTextWrap(props);
+    const {
+        localeService,
+        showPanel,
+        wrappingStyle,
+        readonlyWrappingStyleLabelKey,
+        wrapText,
+        distToText,
+        disableWrapText,
+        disableDistTB,
+        disableDistLR,
+        handleWrappingStyleChange,
+        handleWrapTextChange,
+        handleDistToTextChange,
+        MIN_MARGIN,
+        MAX_MARGIN,
+    } = useDocDrawingTextWrap(props);
 
     return (
         <div
@@ -66,12 +80,15 @@ function DocDrawingTextWrapContent(props: IDocDrawingTextWrapProps) {
             </div>
 
             <div>
-                <RadioGroup value={wrappingStyle} onChange={handleWrappingStyleChange} direction="vertical">
+                <RadioGroup value={wrappingStyle ?? ''} onChange={handleWrappingStyleChange} direction="vertical">
                     <Radio value={TextWrappingStyle.INLINE}>{localeService.t<LocaleKey>('docs-drawing-ui.image-text-wrap.inline')}</Radio>
                     <Radio value={TextWrappingStyle.WRAP_SQUARE}>{localeService.t<LocaleKey>('docs-drawing-ui.image-text-wrap.square')}</Radio>
                     <Radio value={TextWrappingStyle.WRAP_TOP_AND_BOTTOM}>{localeService.t<LocaleKey>('docs-drawing-ui.image-text-wrap.topAndBottom')}</Radio>
                     <Radio value={TextWrappingStyle.BEHIND_TEXT}>{localeService.t<LocaleKey>('docs-drawing-ui.image-text-wrap.behindText')}</Radio>
                     <Radio value={TextWrappingStyle.IN_FRONT_OF_TEXT}>{localeService.t<LocaleKey>('docs-drawing-ui.image-text-wrap.inFrontText')}</Radio>
+                    {readonlyWrappingStyleLabelKey && wrappingStyle && (
+                        <Radio value={wrappingStyle} disabled>{localeService.t<LocaleKey>(readonlyWrappingStyleLabelKey)}</Radio>
+                    )}
                 </RadioGroup>
             </div>
 
@@ -85,7 +102,7 @@ function DocDrawingTextWrapContent(props: IDocDrawingTextWrapProps) {
             </div>
 
             <div>
-                <RadioGroup disabled={disableWrapText} value={String(wrapText)} onChange={handleWrapTextChange} direction="horizontal">
+                <RadioGroup disabled={disableWrapText} value={wrapText == null ? '' : String(wrapText)} onChange={handleWrapTextChange} direction="horizontal">
                     <Radio value={String(WrapTextType.BOTH_SIDES)}>{localeService.t<LocaleKey>('docs-drawing-ui.image-text-wrap.bothSide')}</Radio>
                     <Radio value={String(WrapTextType.LEFT)}>{localeService.t<LocaleKey>('docs-drawing-ui.image-text-wrap.leftOnly')}</Radio>
                     <Radio value={String(WrapTextType.RIGHT)}>{localeService.t<LocaleKey>('docs-drawing-ui.image-text-wrap.rightOnly')}</Radio>

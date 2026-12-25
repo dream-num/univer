@@ -26,6 +26,7 @@ import {
     ObjectRelativeFromH,
     ObjectRelativeFromV,
     PositionedObjectLayoutType,
+    UndoCommand,
     UniverInstanceType,
     WrapTextType,
 } from '@univerjs/core';
@@ -46,6 +47,7 @@ import {
 } from '../../../commands/commands/update-doc-drawing.command';
 import { DocDrawingAddRemoveController } from '../../../controllers/doc-drawing-notification.controller';
 import locale from '../../../locale/en-US';
+import { DocDrawingGestureService } from '../../../services/doc-drawing-gesture.service';
 import { DocRefreshDrawingsService } from '../../../services/doc-refresh-drawings.service';
 import { DocDrawingTextWrap } from '../DocDrawingTextWrap';
 import { MobileDocDrawingTextWrap } from '../MobileDocDrawingTextWrap';
@@ -56,7 +58,10 @@ const UNIT_ID = 'doc-drawing-text-wrap-doc';
 const DRAWING_ID = 'image-1';
 
 class TestDocSkeletonManagerService {
+    constructor(private readonly _docData: IDocumentData) {}
+
     getSkeleton() {
+        const drawingOrigin = this._docData.drawings?.[DRAWING_ID];
         return {
             getSkeletonData: () => ({
                 pages: [{
@@ -67,16 +72,19 @@ class TestDocSkeletonManagerService {
                     pageHeight: 840,
                     headerId: '',
                     footerId: '',
-                    skeDrawings: new Map([
-                        [DRAWING_ID, {
-                            drawingId: DRAWING_ID,
-                            aLeft: 24,
-                            aTop: 42,
-                            columnLeft: 8,
-                            lineTop: 10,
-                            blockAnchorTop: 12,
-                        }],
-                    ]),
+                    skeDrawings: new Map(
+                        drawingOrigin
+                            ? [[DRAWING_ID, {
+                                drawingId: DRAWING_ID,
+                                aLeft: 24,
+                                aTop: 42,
+                                columnLeft: 8,
+                                lineTop: 10,
+                                blockAnchorTop: 12,
+                                drawingOrigin,
+                            }]]
+                            : []
+                    ),
                     skeTables: new Map(),
                 }],
                 skeHeaders: new Map(),
@@ -132,9 +140,13 @@ class TestScene {
 
 class TestRenderManagerService {
     private readonly _scene = new TestScene();
-    private readonly _skeletonManager = new TestDocSkeletonManagerService();
+    private readonly _skeletonManager: TestDocSkeletonManagerService;
     private readonly _selectionRenderService = new TestDocSelectionRenderService();
     private _render: unknown;
+
+    constructor(docData: IDocumentData) {
+        this._skeletonManager = new TestDocSkeletonManagerService(docData);
+    }
 
     addRender(_unitId: string, render: unknown) {
         this._render = render;
@@ -207,15 +219,16 @@ function createDocData(): IDocumentData {
     };
 }
 
-function createPanelTestBed() {
-    const testBed = createDocUiTestBed(createDocData(), [
-        [IRenderManagerService, { useClass: TestRenderManagerService as never }],
+function createPanelTestBed(docData: IDocumentData = createDocData(), focusDrawingIds: string[] = [DRAWING_ID]) {
+    const testBed = createDocUiTestBed(docData, [
+        [IRenderManagerService, { useValue: new TestRenderManagerService(docData) as never }],
     ]);
     const { injector } = testBed;
 
     injector.add([DocDrawingService]);
     injector.add([IDocDrawingService, { useClass: DocDrawingService }]);
     injector.add([IDrawingManagerService, { useClass: DrawingManagerService }]);
+    injector.add([DocDrawingGestureService]);
     injector.add([DocRefreshDrawingsService]);
     injector.add([DocDrawingController]);
     injector.add([DocDrawingAddRemoveController]);
@@ -234,18 +247,25 @@ function createPanelTestBed() {
 
     injector.get(DocDrawingController).loadDrawingDataForUnit(UNIT_ID);
     injector.get(DocDrawingAddRemoveController);
-    injector.get(IDrawingManagerService).focusDrawing([{
+    injector.get(IDrawingManagerService).focusDrawing(focusDrawingIds.map((drawingId) => ({
         unitId: UNIT_ID,
         subUnitId: UNIT_ID,
-        drawingId: DRAWING_ID,
-    }]);
+        drawingId,
+    })));
 
     return testBed;
 }
 
-function renderPanel(root: Root, testBed: ReturnType<typeof createPanelTestBed>, mobile = false) {
+function renderPanel(
+    root: Root,
+    testBed: ReturnType<typeof createPanelTestBed>,
+    mobile = false,
+    drawingId = DRAWING_ID
+) {
     const Panel = mobile ? MobileDocDrawingTextWrap : DocDrawingTextWrap;
-    const drawing = testBed.doc.getSnapshot().drawings![DRAWING_ID];
+    const snapshot = testBed.doc.getSnapshot();
+    const drawing = snapshot.drawings?.[drawingId] ??
+        Object.values(snapshot.notes ?? {}).map((note) => note.drawings?.[drawingId]).find(Boolean);
 
     act(() => {
         root.render(
@@ -484,5 +504,354 @@ describe('DocDrawingTextWrap', () => {
         });
 
         expect(container.firstElementChild?.classList.contains('univer-hidden')).toBe(true);
+    });
+
+    it.each([
+        { layoutType: PositionedObjectLayoutType.WRAP_TIGHT, label: 'Tight', mobile: false },
+        { layoutType: PositionedObjectLayoutType.WRAP_THROUGH, label: 'Through', mobile: false },
+        { layoutType: PositionedObjectLayoutType.WRAP_TIGHT, label: 'Tight', mobile: true },
+        { layoutType: PositionedObjectLayoutType.WRAP_THROUGH, label: 'Through', mobile: true },
+    ])('renders imported $label wrapping without throwing and switches cleanly to Square (mobile: $mobile)', async ({ layoutType, label, mobile }) => {
+        const data = createDocData();
+        data.drawings![DRAWING_ID].layoutType = layoutType;
+        currentTestBed = createPanelTestBed(data);
+        container = document.createElement('div');
+        document.body.appendChild(container);
+        root = createRoot(container);
+        renderPanel(root, currentTestBed, mobile);
+        const view = within(container);
+
+        if (mobile) {
+            const readonlyRow = view.getByRole('button', { name: label }) as HTMLButtonElement;
+            expect(readonlyRow.disabled).toBe(true);
+            expect(readonlyRow.getAttribute('aria-pressed')).toBe('true');
+            for (const writableLabel of ['In line with text', 'Square', 'Top and bottom', 'Behind text', 'In front of text']) {
+                expect(view.getByRole('button', { name: writableLabel }).getAttribute('aria-pressed')).toBe('false');
+            }
+
+            await act(async () => {
+                view.getByRole('button', { name: 'Square' }).click();
+                await Promise.resolve();
+            });
+            expect(currentDrawing(currentTestBed).layoutType).toBe(PositionedObjectLayoutType.WRAP_SQUARE);
+            expect(view.queryByRole('button', { name: label })).toBeNull();
+            expect(view.getByRole('button', { name: 'Square' }).getAttribute('aria-pressed')).toBe('true');
+        } else {
+            const readonlyRadio = getRadioInput(container, 5);
+            expect(readonlyRadio.checked).toBe(true);
+            expect(readonlyRadio.disabled).toBe(true);
+            expect(container.textContent).toContain(label);
+            for (let i = 0; i < 5; i += 1) {
+                expect(getRadioInput(container, i).checked).toBe(false);
+            }
+
+            await act(async () => {
+                getRadioInput(container!, 1).click();
+                await Promise.resolve();
+            });
+            expect(currentDrawing(currentTestBed).layoutType).toBe(PositionedObjectLayoutType.WRAP_SQUARE);
+            expect(container.querySelectorAll('[data-u-comp="radio"] input')).toHaveLength(8);
+            expect(getRadioInput(container, 1).checked).toBe(true);
+        }
+    });
+
+    it('enables wrapText and left/right distances for unrotated tight/through while disabling top/bottom and all controls for rotated or polygon wrap', async () => {
+        const data = createDocData();
+        data.drawings![DRAWING_ID].layoutType = PositionedObjectLayoutType.WRAP_TIGHT;
+        data.drawings![DRAWING_ID].distT = 5;
+        data.drawings![DRAWING_ID].distL = 6;
+        data.drawings![DRAWING_ID].distB = 7;
+        data.drawings![DRAWING_ID].distR = 8;
+        data.drawings![DRAWING_ID].wrapText = WrapTextType.LEFT;
+        data.drawings![DRAWING_ID].docTransform.angle = 0;
+
+        currentTestBed = createPanelTestBed(data);
+        container = document.createElement('div');
+        document.body.appendChild(container);
+        root = createRoot(container);
+        renderPanel(root, currentTestBed);
+
+        // Indices: 0..4 writable styles, 5 readonly Tight, 6..8 wrapText sides
+        expect(getRadioInput(container, 6).disabled).toBe(false);
+        expect(getRadioInput(container, 7).checked).toBe(true);
+        expect(getNumberInput(container, 0).disabled).toBe(true);
+        expect(getNumberInput(container, 0).value).toBe('5.0');
+        expect(getNumberInput(container, 1).disabled).toBe(false);
+        expect(getNumberInput(container, 1).value).toBe('6.0');
+        expect(getNumberInput(container, 2).disabled).toBe(true);
+        expect(getNumberInput(container, 2).value).toBe('7.0');
+        expect(getNumberInput(container, 3).disabled).toBe(false);
+        expect(getNumberInput(container, 3).value).toBe('8.0');
+
+        await act(async () => {
+            setInputValue(getNumberInput(container!, 1), '14');
+            await Promise.resolve();
+        });
+        expect(currentDrawing(currentTestBed)).toMatchObject({
+            distT: 5,
+            distL: 14,
+            distB: 7,
+            distR: 8,
+        });
+
+        // Clean up and verify rotated WRAP_TIGHT and WRAP_POLYGON disable wrapText and all distance inputs while preserving stored values.
+        for (const variant of [
+            { layoutType: PositionedObjectLayoutType.WRAP_TIGHT, angle: 25, firstWrapTextRadioIndex: 6 },
+            { layoutType: PositionedObjectLayoutType.WRAP_POLYGON, angle: 0, firstWrapTextRadioIndex: 5 },
+        ]) {
+            act(() => root!.unmount());
+            currentTestBed.univer.dispose();
+
+            const variantData = createDocData();
+            variantData.drawings![DRAWING_ID].layoutType = variant.layoutType;
+            variantData.drawings![DRAWING_ID].distT = 5;
+            variantData.drawings![DRAWING_ID].distL = 6;
+            variantData.drawings![DRAWING_ID].distB = 7;
+            variantData.drawings![DRAWING_ID].distR = 8;
+            variantData.drawings![DRAWING_ID].docTransform.angle = variant.angle;
+
+            currentTestBed = createPanelTestBed(variantData);
+            root = createRoot(container);
+            renderPanel(root, currentTestBed);
+
+            if (variant.layoutType === PositionedObjectLayoutType.WRAP_POLYGON) {
+                // Internal WRAP_POLYGON must not expose a "Polygon" option or mislabel as any writable style.
+                expect(container.querySelectorAll('[data-u-comp="radio"] input')).toHaveLength(8);
+                for (let i = 0; i < 5; i += 1) {
+                    expect(getRadioInput(container, i).checked).toBe(false);
+                }
+            }
+            expect(getRadioInput(container, variant.firstWrapTextRadioIndex).disabled).toBe(true);
+            expect(getNumberInput(container, 0).disabled).toBe(true);
+            expect(getNumberInput(container, 1).disabled).toBe(true);
+            expect(getNumberInput(container, 2).disabled).toBe(true);
+            expect(getNumberInput(container, 3).disabled).toBe(true);
+            expect(getNumberInput(container, 1).value).toBe('6.0');
+        }
+    });
+
+    it('resolves note drawings through findDocDrawing and disables floating wrap controls', () => {
+        const data = createDocData();
+        data.notes = {
+            'note-1': {
+                body: {
+                    dataStream: '\b\r\n',
+                    customBlocks: [{ startIndex: 0, blockId: 'note-img' }],
+                },
+                drawings: {
+                    'note-img': {
+                        drawingId: 'note-img',
+                        unitId: UNIT_ID,
+                        subUnitId: UNIT_ID,
+                        drawingType: 'image',
+                        layoutType: PositionedObjectLayoutType.INLINE,
+                        wrapText: WrapTextType.BOTH_SIDES,
+                        distT: 1,
+                        distL: 2,
+                        distB: 3,
+                        distR: 4,
+                        docTransform: {
+                            positionH: { relativeFrom: ObjectRelativeFromH.PAGE, posOffset: 0 },
+                            positionV: { relativeFrom: ObjectRelativeFromV.PAGE, posOffset: 0 },
+                        },
+                    } as never,
+                },
+                drawingsOrder: ['note-img'],
+            } as never,
+        };
+        currentTestBed = createPanelTestBed(data, ['note-img']);
+        container = document.createElement('div');
+        document.body.appendChild(container);
+        root = createRoot(container);
+        renderPanel(root, currentTestBed, false, 'note-img');
+
+        expect(getRadioInput(container, 0).checked).toBe(true);
+        expect(getRadioInput(container, 5).disabled).toBe(true);
+        expect(getNumberInput(container, 0).disabled).toBe(true);
+        expect(getNumberInput(container, 1).disabled).toBe(true);
+    });
+
+    it.each([
+        { order: ['image-1', 'image-2'], mobile: false },
+        { order: ['image-2', 'image-1'], mobile: false },
+        { order: ['image-1', 'image-2'], mobile: true },
+        { order: ['image-2', 'image-1'], mobile: true },
+    ])('unifies multi-selected drawings to the first drawing style and skips repeat no-op clicks ($order, mobile: $mobile)', async ({ order, mobile }) => {
+        const data = createDocData();
+        data.body!.dataStream = '\b\b\r\n';
+        data.body!.customBlocks = [
+            { startIndex: 0, blockId: 'image-1' },
+            { startIndex: 1, blockId: 'image-2' },
+        ];
+        data.drawings!['image-2'] = {
+            ...structuredClone(data.drawings!['image-1']),
+            drawingId: 'image-2',
+            layoutType: PositionedObjectLayoutType.WRAP_NONE,
+            behindDoc: BooleanNumber.FALSE,
+        };
+        data.drawingsOrder = ['image-1', 'image-2'];
+
+        currentTestBed = createPanelTestBed(data, order);
+        container = document.createElement('div');
+        document.body.appendChild(container);
+        root = createRoot(container);
+        renderPanel(root, currentTestBed, mobile, order[0]);
+        const view = within(container);
+
+        // Mixed selection must show un-unified state (nothing selected).
+        if (mobile) {
+            expect(view.getByRole('button', { name: 'Square' }).getAttribute('aria-pressed')).toBe('false');
+            expect(view.getByRole('button', { name: 'In front of text' }).getAttribute('aria-pressed')).toBe('false');
+            await act(async () => {
+                view.getByRole('button', { name: 'Square' }).click();
+                await Promise.resolve();
+            });
+        } else {
+            expect(getRadioInput(container, 1).checked).toBe(false);
+            expect(getRadioInput(container, 4).checked).toBe(false);
+            await act(async () => {
+                getRadioInput(container!, 1).click();
+                await Promise.resolve();
+            });
+        }
+
+        const drawings = currentTestBed.doc.getSnapshot().drawings!;
+        expect(drawings['image-1'].layoutType).toBe(PositionedObjectLayoutType.WRAP_SQUARE);
+        expect(drawings['image-2'].layoutType).toBe(PositionedObjectLayoutType.WRAP_SQUARE);
+
+        // Clicking Square again once all drawings match must not dispatch another command.
+        const executed: string[] = [];
+        const disp = currentTestBed.get(ICommandService).onCommandExecuted((cmd) => executed.push(cmd.id));
+        if (mobile) {
+            expect(view.getByRole('button', { name: 'Square' }).getAttribute('aria-pressed')).toBe('true');
+            await act(async () => {
+                view.getByRole('button', { name: 'Square' }).click();
+                await Promise.resolve();
+            });
+        } else {
+            expect(getRadioInput(container, 1).checked).toBe(true);
+            await act(async () => {
+                getRadioInput(container!, 1).click();
+                await Promise.resolve();
+            });
+        }
+        disp.dispose();
+        expect(executed).toEqual([]);
+
+        // Undo restores the original mixed styles and resets the panel back to the un-unified state.
+        await act(async () => {
+            expect(await currentTestBed!.get(ICommandService).executeCommand(UndoCommand.id)).toBe(true);
+            await Promise.resolve();
+        });
+        const undoneDrawings = currentTestBed.doc.getSnapshot().drawings!;
+        expect(undoneDrawings['image-1'].layoutType).toBe(PositionedObjectLayoutType.WRAP_SQUARE);
+        expect(undoneDrawings['image-2'].layoutType).toBe(PositionedObjectLayoutType.WRAP_NONE);
+        if (mobile) {
+            expect(view.getByRole('button', { name: 'Square' }).getAttribute('aria-pressed')).toBe('false');
+            expect(view.getByRole('button', { name: 'In front of text' }).getAttribute('aria-pressed')).toBe('false');
+        } else {
+            expect(getRadioInput(container, 1).checked).toBe(false);
+            expect(getRadioInput(container, 4).checked).toBe(false);
+        }
+    });
+
+    it('distinguishes behindDoc across multi-selected WRAP_NONE drawings and blanks mixed distance inputs so unifying to the first value works', async () => {
+        const data = createDocData();
+        data.body!.dataStream = '\b\b\r\n';
+        data.body!.customBlocks = [
+            { startIndex: 0, blockId: 'image-1' },
+            { startIndex: 1, blockId: 'image-2' },
+        ];
+        data.drawings!['image-1'].distL = 2;
+        data.drawings!['image-2'] = {
+            ...structuredClone(data.drawings!['image-1']),
+            drawingId: 'image-2',
+            distL: 10,
+        };
+        data.drawingsOrder = ['image-1', 'image-2'];
+
+        currentTestBed = createPanelTestBed(data, ['image-1', 'image-2']);
+        container = document.createElement('div');
+        document.body.appendChild(container);
+        root = createRoot(container);
+        renderPanel(root, currentTestBed);
+
+        // Mixed distL (2 vs 10) renders empty so typing 2 unifies both drawings to 2.
+        const leftInput = getNumberInput(container, 1);
+        expect(leftInput.value).toBe('');
+        await act(async () => {
+            setInputValue(leftInput, '2');
+            await Promise.resolve();
+        });
+        expect(currentTestBed.doc.getSnapshot().drawings!['image-1'].distL).toBe(2);
+        expect(currentTestBed.doc.getSnapshot().drawings!['image-2'].distL).toBe(2);
+
+        // Switch to mixed behindDoc WRAP_NONE and unify to Behind text.
+        act(() => root!.unmount());
+        currentTestBed.univer.dispose();
+
+        const noneData = createDocData();
+        noneData.body!.dataStream = '\b\b\r\n';
+        noneData.body!.customBlocks = [
+            { startIndex: 0, blockId: 'image-1' },
+            { startIndex: 1, blockId: 'image-2' },
+        ];
+        noneData.drawings!['image-1'].layoutType = PositionedObjectLayoutType.WRAP_NONE;
+        noneData.drawings!['image-1'].behindDoc = BooleanNumber.TRUE;
+        noneData.drawings!['image-2'] = {
+            ...structuredClone(noneData.drawings!['image-1']),
+            drawingId: 'image-2',
+            behindDoc: BooleanNumber.FALSE,
+        };
+        noneData.drawingsOrder = ['image-1', 'image-2'];
+
+        currentTestBed = createPanelTestBed(noneData, ['image-1', 'image-2']);
+        root = createRoot(container);
+        renderPanel(root, currentTestBed);
+
+        expect(getRadioInput(container, 3).checked).toBe(false);
+        expect(getRadioInput(container, 4).checked).toBe(false);
+        await act(async () => {
+            getRadioInput(container!, 3).click();
+            await Promise.resolve();
+        });
+        expect(currentTestBed.doc.getSnapshot().drawings!['image-1'].behindDoc).toBe(BooleanNumber.TRUE);
+        expect(currentTestBed.doc.getSnapshot().drawings!['image-2'].behindDoc).toBe(BooleanNumber.TRUE);
+    });
+
+    it.each([false, true])('disables wrap parameters by intersection when multi-selecting Tight and Polygon (mobile: %s)', (mobile) => {
+        const data = createDocData();
+        data.body!.dataStream = '\b\b\r\n';
+        data.body!.customBlocks = [
+            { startIndex: 0, blockId: 'image-1' },
+            { startIndex: 1, blockId: 'image-2' },
+        ];
+        data.drawings!['image-1'].layoutType = PositionedObjectLayoutType.WRAP_TIGHT;
+        data.drawings!['image-1'].docTransform.angle = 0;
+        data.drawings!['image-2'] = {
+            ...structuredClone(data.drawings!['image-1']),
+            drawingId: 'image-2',
+            layoutType: PositionedObjectLayoutType.WRAP_POLYGON,
+        };
+        data.drawingsOrder = ['image-1', 'image-2'];
+
+        currentTestBed = createPanelTestBed(data, ['image-1', 'image-2']);
+        container = document.createElement('div');
+        document.body.appendChild(container);
+        root = createRoot(container);
+        renderPanel(root, currentTestBed, mobile);
+        const view = within(container);
+
+        if (mobile) {
+            expect(view.queryByRole('button', { name: 'Left only' })).toBeNull();
+            expect(view.queryByLabelText('Left(px)')).toBeNull();
+            expect(view.queryByLabelText('Top(px)')).toBeNull();
+        } else {
+            expect(getRadioInput(container, 5).disabled).toBe(true);
+            expect(getNumberInput(container, 0).disabled).toBe(true);
+            expect(getNumberInput(container, 1).disabled).toBe(true);
+            expect(getNumberInput(container, 2).disabled).toBe(true);
+            expect(getNumberInput(container, 3).disabled).toBe(true);
+        }
     });
 });

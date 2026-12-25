@@ -150,11 +150,14 @@ const locale = {
             null: 'No Object Selection',
         },
         'image-text-wrap': {
+            title: 'Text wrapping',
             square: 'Square',
             topAndBottom: 'Top and bottom',
             inline: 'In line with text',
             behindText: 'Behind text',
             inFrontText: 'In front of text',
+            tight: 'Tight',
+            through: 'Through',
         },
     },
 };

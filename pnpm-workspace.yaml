@@ -5,15 +5,13 @@ packages:
     - presets/packages/*
     - packages/*
     - tests/*
-publicHoistPattern:
-    - '@storybook/react'
 allowBuilds:
     '@parcel/watcher': false
     '@swc/core': false
     esbuild: false
     protobufjs: false
 overrides:
-    '@types/react': 19.3.0
+    '@types/react': 19.3.4
     '@types/react-dom': 19.3.0
     react: 19.3.1
     react-dom: 19.3.1

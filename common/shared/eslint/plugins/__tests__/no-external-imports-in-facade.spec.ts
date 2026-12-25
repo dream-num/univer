@@ -16,7 +16,7 @@
 
 import { RuleTester } from 'eslint';
 import { describe, it } from 'vitest';
-import noExternalImportsInFacade from './no-external-imports-in-facade';
+import noExternalImportsInFacade from '../no-external-imports-in-facade';
 
 const ruleTester = new RuleTester({
     languageOptions: {

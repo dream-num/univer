@@ -37,39 +37,49 @@ interface IRuntimeSpanMove {
     toRange: IRange;
 }
 
+/** Identifies an owner within one worksheet instance, even when sheet IDs are reused. */
 export interface IRuntimeSpanSourceKey {
     worksheet: Worksheet;
     sourceId: string;
 }
 
+/** Add or replace all spans for a source, or remove that source from the worksheet. */
 export type RuntimeSpanChange =
     | { type: 'add' | 'replace'; key: IRuntimeSpanSourceKey; ranges: readonly IRange[] }
     | { type: 'remove'; key: IRuntimeSpanSourceKey };
 
+/** Reason a runtime span batch could not be prepared or published. */
 export type RuntimeSpanFailureReason =
     | 'disposed' | 'reentrant-update' | 'target-missing' | 'duplicate-key'
     | 'source-exists' | 'source-missing' | 'invalid-range' | 'overlap'
     | 'stale-preparation' | 'publication-failed';
 
+/** A rejected update and the affected source when it can be identified. */
 export interface IRuntimeSpanFailure {
     success: false;
     reason: RuntimeSpanFailureReason;
     key?: IRuntimeSpanSourceKey;
 }
 
+/** Reports a rejection or whether a successful batch changed any worksheet geometry. */
 export type RuntimeSpanUpdateResult = { success: true; changed: boolean } | IRuntimeSpanFailure;
 
 /** Both callbacks must be synchronous and must not notify observers. */
 export interface IRuntimeSpanPublication {
+    /** Publish the owner’s companion state after the new spans have been attached. */
     publish(): void;
+    /** Restore the owner’s previous state if publication throws. */
     rollback(): void;
 }
 
+/** A validation failure or a prepared batch bound to the worksheet projections it validated. */
 export type RuntimeSpanPreparation = IRuntimeSpanFailure | {
     success: true;
+    /** Publish the prepared batch once. A stale projection requires a new preparation. */
     commit(publication?: IRuntimeSpanPublication): RuntimeSpanUpdateResult;
 };
 
+/** Affected sources and the full worksheet span ranges before and after publication. */
 export interface IRuntimeSpanSheetChange {
     worksheet: Worksheet;
     sourceIds: readonly string[];
@@ -88,6 +98,7 @@ interface IPreparedSheet {
 type RuntimeSpanEditOwner = (worksheet: Worksheet, ranges: IRange[], move?: IRuntimeSpanMove) => string[];
 
 // Keep sheets without derived geometry independent of the optional owner registrations.
+/** Allow unaffected edits or edits that registered owners confirm cover every intersected source. */
 export function canEditRuntimeSpans(
     accessor: IAccessor,
     worksheet: Worksheet,
@@ -114,8 +125,10 @@ export class RuntimeSpanService extends Disposable {
     private readonly _worksheets = new Set<Worksheet>();
     private readonly _workbooks = new Map<Workbook, IDisposable>();
     private readonly _changed$ = new Subject<readonly IRuntimeSpanSheetChange[]>();
+    /** Emits the affected worksheets together after a change to runtime spans. */
     readonly changed$ = this._changed$.asObservable();
     private readonly _invalidated$ = new Subject<{ worksheet: Worksheet; sourceIds: readonly string[] }>();
+    /** Emits the owners whose spans the worksheet withdrew after a conflicting edit. */
     readonly invalidated$ = this._invalidated$.asObservable();
     private _updating = false;
     private readonly _afterUpdates: Array<() => void> = [];
@@ -136,6 +149,7 @@ export class RuntimeSpanService extends Disposable {
         return toDisposable(() => this._editOwners.delete(owner));
     }
 
+    /** Check that the edit covers every span and an owner confirms each affected source. */
     canEditSources(worksheet: Worksheet, ids: Set<string>, ranges: IRange[], move?: IRuntimeSpanMove): boolean {
         if (this._disposed || this._updating || !this._editOwners.size || !this._isCurrent(worksheet)) return false;
         const sources = worksheet.getSpanModel().getRuntimeSpanSources();
@@ -154,6 +168,7 @@ export class RuntimeSpanService extends Disposable {
         return [...ids].every((id) => confirmed.has(id));
     }
 
+    /** Validate and immediately commit the complete set of changes across worksheets. */
     applyBatch(changes: readonly RuntimeSpanChange[]): RuntimeSpanUpdateResult {
         const prepared = this.prepareBatch(changes);
         return prepared.success ? prepared.commit() : prepared;
@@ -191,6 +206,7 @@ export class RuntimeSpanService extends Disposable {
         }
     }
 
+    /** Validate all changes without publishing them so an owner can commit companion state alongside the spans. */
     prepareBatch(changes: readonly RuntimeSpanChange[]): RuntimeSpanPreparation {
         if (this._disposed) {
             return { success: false, reason: 'disposed' };
@@ -385,10 +401,12 @@ export class RuntimeSpanService extends Disposable {
         return true;
     }
 
+    /** Remove all runtime span sources from the specified worksheet. */
     clearSheet(unitId: string, subUnitId: string): RuntimeSpanUpdateResult {
         return this._clearSources([...this._worksheets].filter((worksheet) => worksheet.getUnitId() === unitId && worksheet.getSheetId() === subUnitId));
     }
 
+    /** Remove all runtime span sources from the specified workbook. */
     clearUnit(unitId: string): RuntimeSpanUpdateResult {
         return this._clearSources([...this._worksheets].filter((worksheet) => worksheet.getUnitId() === unitId));
     }

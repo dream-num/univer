@@ -19,20 +19,30 @@ import { Disposable, Inject, Rectangle, toDisposable } from '@univerjs/core';
 import { IExclusiveRangeService } from '@univerjs/sheets';
 import { Subject } from 'rxjs';
 
+/** The formula being edited and the selection that may supply its next reference. */
 export interface IFormulaReferenceExpressionContext {
+    /** Workbook containing the formula editor’s source cell. */
     readonly sourceUnitId: string;
+    /** Sheet containing the formula being edited. */
     readonly sourceSheetId: string;
+    /** Workbook containing the selected range. */
     readonly unitId: string;
+    /** Sheet containing the selected range. */
     readonly sheetId: string;
+    /** Selection in zero-based sheet coordinates. */
     readonly range: Readonly<IRange>;
+    /** Enclosing function, when the selection supplies a function argument. */
     readonly functionName?: string;
+    /** Zero-based index of the argument being edited, when known. */
     readonly argumentIndex?: number;
 }
 
+/** A single-line expression without a leading equals sign, or an explicit refusal to generate one. */
 export type FormulaReferenceExpressionResult =
     | { readonly status: 'generated'; readonly expression: string }
     | { readonly status: 'unavailable' };
 
+/** Resolve a feature group synchronously or asynchronously. Return undefined to use the ordinary reference. */
 export type FormulaReferenceExpressionProvider = (
     context: IFormulaReferenceExpressionContext,
     groupId: string
@@ -42,16 +52,19 @@ export type FormulaReferenceExpressionProvider = (
 export class FormulaReferenceExpressionService extends Disposable {
     private readonly _providers = new Map<string, { provide: FormulaReferenceExpressionProvider }>();
     private readonly _invalidated$ = new Subject<void>();
+    /** Signals that pending expressions must be discarded after a provider or the service is disposed. */
     readonly invalidated$ = this._invalidated$.asObservable();
 
     constructor(@Inject(IExclusiveRangeService) private readonly _ranges: IExclusiveRangeService) {
         super();
     }
 
+    /** Whether any feature has registered a reference provider. */
     get hasProviders(): boolean {
         return this._providers.size > 0;
     }
 
+    /** Register one provider per feature. Dispose the registration to remove it and invalidate pending results. */
     register(feature: string, provider: FormulaReferenceExpressionProvider): IDisposable {
         this.ensureNotDisposed();
         if (this._providers.has(feature)) {
@@ -67,6 +80,7 @@ export class FormulaReferenceExpressionService extends Disposable {
         });
     }
 
+    /** Ask the first matching feature about a single cell. Ambiguous groups and provider failures yield unavailable. */
     resolve(context: IFormulaReferenceExpressionContext): ReturnType<FormulaReferenceExpressionProvider> {
         if (context.range.startRow !== context.range.endRow || context.range.startColumn !== context.range.endColumn) return;
         for (const [feature, registration] of this._providers) {

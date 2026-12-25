@@ -480,6 +480,7 @@ export class Worksheet {
         return this._spanModel.getEffectiveMergeData();
     }
 
+    /** Whether this sheet contains persisted merges or runtime spans. */
     hasMergedCells(): boolean {
         return this._spanModel.hasMergedCells();
     }

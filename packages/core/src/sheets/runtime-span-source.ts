@@ -19,6 +19,7 @@ import type { IRange } from './typedef';
 import { RBush } from '../shared/rbush';
 import { RANGE_TYPE } from './typedef';
 
+/** An indexed span with its source ID and an identity derived from the source and coordinates. */
 export interface IRuntimeSpanMatch {
     readonly sourceId: string;
     readonly identity: string;
@@ -29,11 +30,17 @@ interface IRuntimeSpanEntry extends IRuntimeSpanMatch, IBoundingBox {}
 
 /** A prepared, immutable worksheet projection; it is never part of a sheet snapshot. */
 export interface IRuntimeSpanSource {
+    /** Whether at least one source contributes a span. */
     readonly hasRanges: boolean;
+    /** Look up the span covering a zero-based cell coordinate. */
     find(row: number, column: number): IRuntimeSpanMatch | undefined;
+    /** Return all spans intersecting the inclusive rectangle. */
     intersect(startRow: number, startColumn: number, endRow: number, endColumn: number): readonly IRuntimeSpanMatch[];
+    /** Return a copy of the source map with immutable range lists. */
     getSources(): ReadonlyMap<string, readonly IRange[]>;
+    /** List all spans in source and coordinate order. */
     getRanges(): readonly IRange[];
+    /** Create a projection with the selected owners retained but their ranges cleared. */
     withoutSources(sourceIds: ReadonlySet<string>): IRuntimeSpanSource;
 }
 
@@ -103,6 +110,7 @@ class RuntimeSpanSource implements IRuntimeSpanSource {
     }
 }
 
+/** Index non-overlapping spans. Invalid or intersecting ranges throw a RangeError. */
 export function createRuntimeSpanSource(sources: ReadonlyMap<string, readonly IRange[]>): IRuntimeSpanSource {
     return new RuntimeSpanSource(sources);
 }

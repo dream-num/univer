@@ -213,6 +213,16 @@ interface ITabNavigation {
     command?: ICommandInfo;
 }
 
+/**
+ * Lets a region handle Tab and Shift+Tab for a single cell.
+ *
+ * Before submitting an edit, the editor omits `direction` to check membership. Return
+ * `{ target: origin }` if the cell already belongs to the region. This probe must have no side effects.
+ *
+ * During navigation, use `direction` and the sheet's `defaultTarget` to resolve the destination.
+ * Keyboard shortcuts can enter this phase directly. Return a target and, if needed, a synchronous
+ * command that also selects it. Call `next(value)` in either phase to defer to the next handler.
+ */
 export const TAB_NAVIGATION = createInterceptorKey<ITabNavigation, ITabContext>('tabNavigation');
 
 /**

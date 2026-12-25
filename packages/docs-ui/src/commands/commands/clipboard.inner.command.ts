@@ -506,20 +506,18 @@ function getCutActionsFromTextRanges(
         return 0;
     });
 
-    if (sortedRemovedCustomBlockIds.length > 0) {
-        for (const blockId of sortedRemovedCustomBlockIds) {
-            const drawing = drawings[blockId];
-            const drawingIndex = drawingOrder.indexOf(blockId);
-            if (drawing == null || drawingIndex < 0) {
-                continue;
-            }
-
-            const removeDrawingAction = jsonX.removeOp(['drawings', blockId], drawing);
-            const removeDrawingOrderAction = jsonX.removeOp(['drawingsOrder', drawingIndex], blockId);
-
-            rawActions.push(removeDrawingAction!);
-            rawActions.push(removeDrawingOrderAction!);
+    for (const blockId of sortedRemovedCustomBlockIds) {
+        const drawing = drawings[blockId];
+        const drawingIndex = drawingOrder.indexOf(blockId);
+        if (drawing == null || drawingIndex < 0) {
+            continue;
         }
+
+        const removeDrawingAction = jsonX.removeOp(['drawings', blockId], drawing);
+        const removeDrawingOrderAction = jsonX.removeOp(['drawingsOrder', drawingIndex], blockId);
+
+        rawActions.push(removeDrawingAction!);
+        rawActions.push(removeDrawingOrderAction!);
     }
 
     return rawActions.reduce((acc, cur) => {

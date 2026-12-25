@@ -204,6 +204,7 @@ describe('TriggerCalculationController', () => {
     }
 
     it.each([
+        { input: 'A3', source: 'B1', dependent: 'B3', formula: '=A1+SUM(OFFSET($B$1,0,0))' },
         { input: 'A3', source: 'B1', dependent: 'B3', formula: '=A1+SUM(OFFSET($B$1,0,0,,1))' },
         { input: 'A3', source: 'B1', dependent: 'B3', formula: '=A1+SUM(OFFSET($B$1:B1,0,0,1,))' },
         { input: 'A3', source: 'B1', dependent: 'B3', formula: '=A1+SUM(OFFSET(D1,0,0,,1),OFFSET(B$1,0,0,1,1))' },
@@ -243,11 +244,11 @@ describe('TriggerCalculationController', () => {
         expect(cycles.at(-1)).toBe(0);
     });
 
-    it('preserves a locked OFFSET on a numeric sheet after AutoFill', async () => {
+    it.each(['2025', "'2025'"])('preserves a locked OFFSET on sheet %s after AutoFill', async (qualifier) => {
         const { api, get } = createSharedFormulaTestBed();
         const data = createWorkbookData();
         data.sheets.sheet1.cellData = {
-            0: { 0: { v: 1 }, 2: { f: '=A1+SUM(OFFSET(2025!$B$1,0,0))' } },
+            0: { 0: { v: 1 }, 2: { f: `=A1+SUM(OFFSET(${qualifier}!$B$1,0,0))` } },
             1: { 0: { v: 2 } },
             2: { 0: { v: 3 } },
         };

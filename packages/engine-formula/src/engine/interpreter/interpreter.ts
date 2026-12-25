@@ -261,7 +261,7 @@ export class Interpreter extends Disposable {
         if (token !== 'IFNA' && token !== 'CHOOSE' && token !== 'IFS' && token !== 'SWITCH') {
             return false;
         }
-        if (!(node instanceof FunctionNode) || !this._runtimeService.getCalculationCache?.()?.probingScalarBranches) {
+        if (!(node instanceof FunctionNode) || !this._runtimeService.getCalculationCache?.()?.probingArrayReads) {
             return false;
         }
         if (token === 'IFNA' && node.usesExecutor(Ifna)) {
@@ -269,6 +269,9 @@ export class Interpreter extends Disposable {
         }
         if (token === 'CHOOSE' && node.usesExecutor(Choose)) {
             return this._executeCycleChoose(node, dateSystem, refOffsetX, refOffsetY);
+        }
+        if (!this._runtimeService.getCalculationCache?.()?.probingScalarBranches) {
+            return false;
         }
         if ((token === 'IFS' && node.usesExecutor(Ifs)) || (token === 'SWITCH' && node.usesExecutor(Switch))) {
             return this._executeCycleSelection(node, dateSystem, refOffsetX, refOffsetY);
@@ -440,7 +443,7 @@ export class Interpreter extends Disposable {
         if (value.isArray()) {
             // A synchronous cycle probe needs the selected branch even when a
             // scalar predicate such as ISNUMBER returns a one-cell array.
-            if (!this._runtimeService.getCalculationCache?.()?.probingScalarBranches) {
+            if (!this._runtimeService.getCalculationCache?.()?.probingArrayReads) {
                 return;
             }
             const scalar = this._unwrapCycleScalar(condition);
@@ -505,7 +508,7 @@ export class Interpreter extends Disposable {
         this._execute(children[0], dateSystem, refOffsetX, refOffsetY);
         const rawValue = children[0].getValue();
         let value = this._toLazyIfErrorValue(rawValue);
-        if (value?.isArray() && this._runtimeService.getCalculationCache?.()?.probingScalarBranches) {
+        if (value?.isArray() && this._runtimeService.getCalculationCache?.()?.probingArrayReads) {
             value = this._unwrapCycleScalar(value);
         }
         if (value == null || value.isArray()) {

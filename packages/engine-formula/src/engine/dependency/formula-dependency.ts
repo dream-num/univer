@@ -173,7 +173,9 @@ function uppercaseForFunctionScan(formula: string): string {
 
 // These calls can now bypass AST evaluation, including in shared formulas.
 function needsStaticOffsetChecks(args: string[]): boolean {
-    return args[3] === '' || args[4] === '' || DIGIT_LEADING_SHEET_REFERENCE.test(args[0]);
+    return args[3] === '' || args[4] === '' ||
+        (args[0]?.includes(':') && args.length < 5) ||
+        DIGIT_LEADING_SHEET_REFERENCE.test(args[0]);
 }
 
 function hasNonAsciiToken(value: string): boolean {
@@ -554,9 +556,14 @@ export class FormulaDependencyGenerator extends Disposable implements IFormulaDe
                 rangeList.push(...value.toUnitRanges());
             } else if (node.nodeType === NodeType.PREFIX) {
                 const intersectionRanges = (node as PrefixNode).getReferenceRanges();
-                // Preserve the selected cell for reference operands; scalar expressions
-                // instead depend on the references inside their expression.
-                rangeList.push(...intersectionRanges ?? await this._getRangeListByNode({ node, refOffsetX, refOffsetY }));
+                // A projected cell alone cannot describe a dynamic address. Its
+                // runtime target is tracked separately, but its selectors must
+                // still invalidate the formula when their inputs change.
+                if (intersectionRanges && this._getAddressFunctionNodeList(node).length === 0) {
+                    rangeList.push(...intersectionRanges);
+                } else {
+                    rangeList.push(...await this._getRangeListByNode({ node, refOffsetX, refOffsetY }));
+                }
             } else if (node.nodeType === NodeType.SUFFIX && node.getToken() === suffixToken.POUND) {
                 // A missing spill anchor can become a formula on a later edit.
                 rangeList.push(...await this._getRangeListByNode({ node, refOffsetX, refOffsetY }));
@@ -872,6 +879,15 @@ export class FormulaDependencyGenerator extends Disposable implements IFormulaDe
         }));
 
         const dependencyTree = this._calculationTreeCache;
+        if (calculationOrderResult.hasCycle && !this._shouldCacheCellFormulaNodes()) {
+            for (const forest of calculationOrderResult.calculationForest) {
+                for (const item of forest.plan) {
+                    if (item.type === 'cycle') {
+                        this._completeCachedCycle(item.nodeIndices, formulaData, unitData);
+                    }
+                }
+            }
+        }
 
         if (isCalculateTreeModel) {
             this._runtimeService.setDependencyTreeModelData(this._getAllDependencyJsonPro(dependencyTree));
@@ -881,6 +897,38 @@ export class FormulaDependencyGenerator extends Disposable implements IFormulaDe
             calculationOrderResult,
             dependencyTree,
         };
+    }
+
+    // A warm open may only retain the volatile member. Recover the other
+    // members of that cycle without materializing the rest of the workbook.
+    private _completeCachedCycle(indices: readonly number[], formulas: IFormulaData, unitData: IUnitData) {
+        if (!indices.some((index) => this._forcedRecalculationNodeIndices.has(index))) {
+            return;
+        }
+        for (const index of indices) {
+            if (this._calculationTreeCache.has(index)) {
+                continue;
+            }
+            const cell = this._dependencyManagerService.getFormulaCellByIndex(index);
+            if (!cell) {
+                continue;
+            }
+            const { unitId, sheetId, row, col } = cell;
+            const sheet = formulas[unitId]?.[sheetId];
+            const entry = sheet?.[row]?.[col];
+            if (!entry) {
+                continue;
+            }
+            const { x = 0, y = 0 } = entry;
+            const anchor = entry.si == null ? entry : sheet?.[row - y]?.[col - x];
+            if (!anchor?.f || anchor.si !== entry.si) {
+                continue;
+            }
+            const tree = this._createFDtree(unitId, sheetId, row, col, unitData, anchor);
+            tree.refOffsetX = x;
+            tree.refOffsetY = y;
+            this._cacheCalculationTree(index, tree, false, this._dependencyManagerService.hasDynamicDepsByIndex(index));
+        }
     }
 
     /**
@@ -2745,13 +2793,12 @@ export class FormulaDependencyGenerator extends Disposable implements IFormulaDe
     ): IUnitRange[] | undefined {
         const ranges: IUnitRange[] = [];
         const calls = this._extractFunctionCalls(formula, FUNCTION_NAMES_LOOKUP.OFFSET);
-        // A single newly inferred call can make the whole formula static. Shared
-        // followers must respect the locks on every OFFSET target in the formula.
-        const requireMovableTarget = calls.some(needsStaticOffsetChecks) &&
-            this._currentConfigService.getFormulaData()[tree.unitId]?.[tree.subUnitId]?.[tree.row]?.[tree.column]?.si != null;
+        // Every shared target must retain the base reference locks, regardless
+        // of the sheet qualifier or which dimensions were supplied.
+        const requireMovableTarget = this._currentConfigService.getFormulaData()[tree.unitId]?.[tree.subUnitId]?.[tree.row]?.[tree.column]?.si != null;
         for (const args of calls) {
             // Only built-in executors guarantee the inferred position and size.
-            const checkExecutors = needsStaticOffsetChecks(args);
+            const checkExecutors = requireMovableTarget || needsStaticOffsetChecks(args);
             if (checkExecutors && this._functionService.getExecutor(FUNCTION_NAMES_LOOKUP.OFFSET)?.constructor !== Offset) {
                 return;
             }

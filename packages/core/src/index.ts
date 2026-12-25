@@ -63,6 +63,7 @@ export { isSafeUrl, normalizeUrl, resolveWithBasePath } from './common/url';
 export * from './docs';
 export {
     getDocumentParagraphStyleForUpdate,
+    resolveDocumentNamedStyleId,
     resolveDocumentParagraphBullet,
     resolveDocumentParagraphStyle,
     resolveDocumentParagraphWordWrap,

@@ -236,6 +236,37 @@ describe('tracked document text', () => {
         ];
     }
 
+    it.each([
+        [2, 'left'],
+        [2, 'right'],
+        [4, 'left'],
+        [4, 'right'],
+    ] as const)('preserves paragraph identities after concurrent breaks at 2 and %i with %s priority', (at, priority) => {
+        const body: IDocumentBody = {
+            dataStream: 'ABCD\r\n',
+            paragraphs: [{ startIndex: 4, paragraphId: 'para_root' }],
+        };
+        const alice = track(body, split(2, 'para_alice'), 'alice');
+        const bob = track(body, split(at, 'para_bob'), 'bob');
+        const merged = converge(body, alice, bob, priority);
+        // The server prepares the transformed edit for undo before saving it.
+        const peer = TextX.apply(structuredClone(body), bob);
+        const transformed = TextX.transform(alice, bob, priority);
+        TextX.apply(peer, TextX.makeInvertible(transformed, peer));
+        expect(peer).toEqual(merged);
+        for (const [first, last] of [['alice1', 'bob1'], ['bob1', 'alice1']]) {
+            const reopened = JSON.parse(JSON.stringify(merged)) as IDocumentBody;
+            TextX.apply(reopened, buildDocumentRevisionDecision(reopened, first, 'reject'));
+            const remaining = TextX.apply(structuredClone(body), last === 'alice1' ? alice : bob);
+            expect(reopened.paragraphs).toEqual(remaining.paragraphs);
+            expect(reopened.dataStream).toBe(remaining.dataStream);
+            TextX.apply(reopened, buildDocumentRevisionDecision(reopened, last, 'reject'));
+            expect(reopened.paragraphs).toEqual(body.paragraphs);
+            expect(reopened.dataStream).toBe(body.dataStream);
+            expect(reopened.revisions).toBeUndefined();
+        }
+    });
+
     it.each([true, false])('restores the source when a peer hides a split (split left first: %s)', (leftFirst) => {
         const body: IDocumentBody = {
             dataStream: 'ABC\r\n',

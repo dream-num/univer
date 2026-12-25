@@ -181,7 +181,8 @@ export function insertParagraphs(
     textLength: number,
     currentIndex: number,
     isUpdate = false,
-    originalDataStream = body.dataStream
+    originalDataStream = body.dataStream,
+    trackedSplit?: IParagraph
 ) {
     if (!body.paragraphs && !insertBody.paragraphs?.length) {
         return;
@@ -198,8 +199,10 @@ export function insertParagraphs(
         normalizeInsertedParagraphIdsForDocument(paragraphs, insertParagraphs, currentIndex, {
             freshenSplitParagraph: true,
             preserveExplicitSplitParagraphIds: Boolean((insertBody as unknown as Record<string, unknown>)[RESTORE_INSERTED_PARAGRAPH_IDS]),
-            preserveExplicitParagraphIds: Boolean((insertBody as unknown as Record<string, unknown>)[PRESERVE_INSERTED_PARAGRAPH_IDS]),
+            // Invertible preparation may see a boundary after OT moved an interior split.
+            preserveExplicitParagraphIds: !trackedSplit && Boolean(Reflect.get(insertBody, PRESERVE_INSERTED_PARAGRAPH_IDS)),
             dataStream: originalDataStream,
+            trackedSplit,
         });
     }
 
@@ -246,6 +249,7 @@ export function normalizeInsertedParagraphIdsForDocument(
     currentIndex: number,
     options: {
         freshenSplitParagraph: boolean;
+        trackedSplit?: IParagraph;
         preserveExplicitSplitParagraphIds?: boolean;
         preserveExplicitParagraphIds?: boolean;
         preserveMissingParagraphIds?: boolean;
@@ -257,7 +261,7 @@ export function normalizeInsertedParagraphIdsForDocument(
         return false;
     }
 
-    const splitParagraph = getParagraphSplitByInsert(paragraphs, currentIndex, options.dataStream);
+    const splitParagraph = options.trackedSplit ?? getParagraphSplitByInsert(paragraphs, currentIndex, options.dataStream);
     const firstSplitInsertIndex = splitParagraph ? getFirstInsertedParagraphIndex(insertParagraphs) : -1;
     const splitParagraphId = splitParagraph?.paragraphId;
     const firstInsertedParagraphId = firstSplitInsertIndex === -1 ? undefined : insertParagraphs[firstSplitInsertIndex].paragraphId;

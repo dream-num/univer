@@ -61,6 +61,11 @@ export interface IExclusiveRangeService {
      */
     clearExclusiveRangesByGroupId(unitId: string, sheetId: string, feature: string, groupId: string): void;
     /**
+     * Check whether any registered exclusive range on the sheet intersects `range`
+     * (or if `range` is omitted, whether the sheet has any non-empty exclusive range).
+     */
+    hasExclusiveRange(unitId: string, sheetId: string, range?: IRange): boolean;
+    /**
      * Check the interest group id of the giving selection
      * @param {ISelectionWithStyle[]} selections The selections to check
      */
@@ -126,6 +131,21 @@ export class ExclusiveRangeService extends Disposable implements IExclusiveRange
             const newFeatureMap = featureMap.filter((item) => item.groupId !== groupId);
             this._exclusiveRanges.get(unitId)!.get(sheetId)!.set(feature, newFeatureMap);
         }
+    }
+
+    public hasExclusiveRange(unitId: string, sheetId: string, range?: IRange): boolean {
+        const featureMap = this._exclusiveRanges.get(unitId)?.get(sheetId);
+        if (!featureMap || featureMap.size === 0) return false;
+        for (const featureRanges of featureMap.values()) {
+            if (!featureRanges.length) continue;
+            if (!range) return true;
+            for (const item of featureRanges) {
+                if (Rectangle.intersects(range, item.range)) {
+                    return true;
+                }
+            }
+        }
+        return false;
     }
 
     public getInterestGroupId(selections: ISelectionWithStyle[]): string[] {

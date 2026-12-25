@@ -81,7 +81,7 @@ export function createRiwayat(opsi: IRiwayatOpsi): IRiwayat {
     const kembali = tombolIkon(IKON.kembali, 'Back');
     kembali.addEventListener('click', opsi.onKembali);
     const judul = el('div', 'sidik-judul-kecil');
-    const muatUlang = tombolIkon(IKON.muatUlang, 'Refresh');
+    const muatUlang = tombolIkon(IKON.muatUlang, 'Muat ulang');
     bar.append(kembali, judul, muatUlang);
 
     const badan = el('div', 'sidik-riwayat');
@@ -166,7 +166,7 @@ export function createRiwayat(opsi: IRiwayatOpsi): IRiwayat {
             }
             const aksi = tahap.hilang
                 ? button('Kembali ke daftar', 'sidik-tombol-garis')
-                : button('Retry', 'sidik-tombol-garis');
+                : button('Coba lagi', 'sidik-tombol-garis');
             aksi.addEventListener('click', () => {
                 if (tahap.tahap === 'gagal' && tahap.hilang) {
                     opsi.onKembali();

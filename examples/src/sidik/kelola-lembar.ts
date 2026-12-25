@@ -38,6 +38,8 @@ export const GAYA = {
     ok: 'ok',
     galat: 'galat',
     tunda: 'tunda',
+    /** Background only, for the rows past the styled block. No number format, so typed numbers keep their type. */
+    kosong: 'kosong',
 } as const;
 
 const TEKS_GELAP = '#1F2937';
@@ -63,6 +65,7 @@ export const STYLES: Record<string, IStyleData> = {
     [GAYA.ok]: { bg: { rgb: '#C9F0D2' }, cl: { rgb: '#14532D' } },
     [GAYA.galat]: { bg: { rgb: '#FAD4D4' }, cl: { rgb: '#7F1D1D' } },
     [GAYA.tunda]: { bg: { rgb: '#FFF1C2' }, cl: { rgb: '#6B4E00' } },
+    [GAYA.kosong]: { bg: { rgb: '#FFFFFF' } },
 };
 
 export const TINGGI_JUDUL = 30;
@@ -150,6 +153,17 @@ function bangunLembar(isi: IIsiTab): IWorksheetData {
                 r[c] = { s: gayaKolom(k) };
             });
             cellData[BARIS_DATA_PERTAMA + baris.length + i] = r;
+        }
+    }
+    // Editable tabs: rows past the styled block had no style, so the engine drew its default background there (black on
+    // the dark theme) while the styled rows went through the dark colour mapping. Read-only tabs keep no spare rows.
+    if (bisaBarisBaru(isi)) {
+        for (let r = BARIS_DATA_PERTAMA + baris.length + BARIS_KOSONG_BAWAH; r < jumlahBarisSheet(isi); r += 1) {
+            const cadangan: Record<number, ICellData> = {};
+            for (let c = 0; c <= spek.kolom.length; c += 1) {
+                cadangan[c] = { s: GAYA.kosong };
+            }
+            cellData[r] = cadangan;
         }
     }
 

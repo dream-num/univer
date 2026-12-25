@@ -253,7 +253,7 @@ describe('sidik the sentence of an error', () => {
         expect(p.jenis).toBe('draf_berubah');
         expect(p.muatUlang).toBe(true);
         expect(p.hanyaSatuSel).toBe(false);
-        expect(p.pesan).toContain('Refresh');
+        expect(p.pesan).toContain('Muat ulang');
     });
 
     it('knows a version that is no longer a draft, and a second draft', () => {

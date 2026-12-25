@@ -128,7 +128,7 @@ export function createPengguna(opsi: IPenggunaOpsi): IDaftarKelola<IPengguna> {
             teks: teksKonfirmasiNonaktif(p.nama),
             daftar: [p.email === null ? p.nama : `${p.nama} (${p.email})`],
             labelYa: 'Nonaktifkan',
-            labelBatal: 'Cancel',
+            labelBatal: 'Batal',
             bahaya: true,
         });
         if (ya) {
@@ -161,7 +161,7 @@ export function createPengguna(opsi: IPenggunaOpsi): IDaftarKelola<IPengguna> {
             teks: teksKonfirmasiTolakPengguna(p.nama),
             daftar: [p.email === null ? p.nama : `${p.nama} (${p.email})`],
             labelYa: 'Tolak',
-            labelBatal: 'Cancel',
+            labelBatal: 'Batal',
             bahaya: true,
         });
         if (ya) {

@@ -22,7 +22,7 @@ export const JEDA_CEK_VERSI_MS = 5 * 60 * 1000;
 /** Value of `__SIDIK_VERSI__` outside a production build. A page with it never asks for an update. */
 export const VERSI_PENGEMBANGAN = 'dev';
 export const TEKS_VERSI_BARU = 'Versi baru tersedia';
-export const TEKS_MUAT_ULANG = 'Refresh';
+export const TEKS_MUAT_ULANG = 'Muat ulang';
 
 export type PutusanPembaruan = 'abaikan' | 'tampilkan-bar' | 'muat-ulang';
 

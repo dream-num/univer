@@ -73,7 +73,7 @@ export interface IOpsiDaftarKelola<T> {
     teksGagal: string;
     /** 401 and 426 move the whole Studio to the sign in or the update screen. Returns true when it did. */
     tanganiKedaluwarsa: (error: unknown) => boolean;
-    /** The user pressed "Refresh" (a screen may read a count that sits outside the list). */
+    /** The user pressed "Muat ulang" (a screen may read a count that sits outside the list). */
     onMuatUlang?: () => void;
 }
 
@@ -133,7 +133,7 @@ export function createDaftarKelola<T>(opsi: IOpsiDaftarKelola<T>): IDaftarKelola
     }
     const status = el('span', 'sidik-data-status sidik-kecil sidik-teks2');
     status.setAttribute('role', 'status');
-    const muatUlang = button('Refresh', 'sidik-tombol-garis sidik-kecil-tombol');
+    const muatUlang = button('Muat ulang', 'sidik-tombol-garis sidik-kecil-tombol');
     muatUlang.prepend(icon(IKON.muatUlang, 16));
     const utama = opsi.tombolUtama === undefined ? undefined : button(opsi.tombolUtama.label, 'sidik-tombol sidik-kecil-tombol');
     kepala.append(judul, wadahPenyaring, wadahCari, status, muatUlang);
@@ -267,7 +267,7 @@ export function createDaftarKelola<T>(opsi: IOpsiDaftarKelola<T>): IDaftarKelola
             badan.replaceChildren(kotakKosong(IKON.kunci, TEKS_AKUN_TERTUTUP, false));
         } else if (tahap === 'gagal') {
             const kotak = kotakKosong(IKON.awanMati, opsi.teksGagal, true);
-            const ulang = button('Retry', 'sidik-tombol-garis');
+            const ulang = button('Coba lagi', 'sidik-tombol-garis');
             ulang.addEventListener('click', () => void muat());
             kotak.append(ulang);
             badan.replaceChildren(kotak);

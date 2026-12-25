@@ -43,7 +43,7 @@ export interface IFitur extends IHalaman {
     aktif: () => void;
 }
 
-export const JUDUL_LAYAR_FITUR = 'Features';
+export const JUDUL_LAYAR_FITUR = 'Fitur';
 export const PENGANTAR_LAYAR_FITUR = 'Matikan fitur opsional lab tanpa deploy.';
 export const CATATAN_SAKLAR_FITUR = 'Nyala berarti lab tidak mematikannya.';
 const TEKS_MEMUAT = 'Memuat dari server...';
@@ -59,9 +59,9 @@ export function createFitur(opsi: IFiturOpsi): IFitur {
     const kepala = el('div', 'sidik-kelola-kepala');
     const status = el('span', 'sidik-data-status sidik-kecil sidik-teks2');
     status.setAttribute('role', 'status');
-    const muatUlang = button('Refresh', 'sidik-tombol-garis sidik-kecil-tombol');
+    const muatUlang = button('Muat ulang', 'sidik-tombol-garis sidik-kecil-tombol');
     muatUlang.prepend(icon(IKON.muatUlang, 16));
-    const simpan = button('Save', 'sidik-tombol sidik-kecil-tombol');
+    const simpan = button('Simpan', 'sidik-tombol sidik-kecil-tombol');
     kepala.append(el('div', 'sidik-judul-kecil', JUDUL_LAYAR_FITUR), status, muatUlang, simpan);
 
     const pengantar = el('p', 'sidik-pengantar', PENGANTAR_LAYAR_FITUR);
@@ -189,7 +189,7 @@ export function createFitur(opsi: IFiturOpsi): IFitur {
             badan.replaceChildren(kotakKosong(IKON.kunci, TEKS_AKUN_TERTUTUP, false));
         } else if (tahap === 'gagal') {
             const kotak = kotakKosong(IKON.awanMati, 'Features gagal dimuat.', true);
-            const ulang = button('Retry', 'sidik-tombol-garis');
+            const ulang = button('Coba lagi', 'sidik-tombol-garis');
             ulang.addEventListener('click', () => void muat());
             kotak.append(ulang);
             badan.replaceChildren(kotak);
@@ -275,7 +275,7 @@ export function createFitur(opsi: IFiturOpsi): IFitur {
                 teks: 'Berlaku langsung untuk semua pengguna lab.',
                 daftar: data.fitur.filter((f) => rencana.selisih.dimatikan.includes(f.kode)).map((f) => f.label),
                 labelYa: 'Matikan fitur',
-                labelBatal: 'Cancel',
+                labelBatal: 'Batal',
                 bahaya: true,
             });
             if (!ya || disposed) {

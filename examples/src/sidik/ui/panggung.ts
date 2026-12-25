@@ -255,7 +255,7 @@ export function createPanggung(opsi: IPanggungOpsi): IPanggung {
     bacaSaja.hidden = true;
     const tombolRingkasan = button('Ringkasan', 'sidik-tombol-teks sidik-kecil-tombol');
     tombolRingkasan.setAttribute('aria-pressed', 'false');
-    const tombolUnduh = button('Download .xlsx', 'sidik-tombol-teks sidik-kecil-tombol');
+    const tombolUnduh = button('Unduh .xlsx', 'sidik-tombol-teks sidik-kecil-tombol');
     tombolUnduh.addEventListener('click', () => opsi.onUnduh?.());
     tombolUnduh.hidden = opsi.onUnduh === undefined;
     const tombolSimpan = button('Simpan versi', 'sidik-tombol sidik-kecil-tombol');

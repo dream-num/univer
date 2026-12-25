@@ -49,7 +49,7 @@ export async function mintaSandiBerkas<T>(
         pengantar: namaBerkas,
         fields: [{ nama: 'sandi', label: 'Password', jenis: 'sandi', wajib: true }],
         labelKirim: 'Open',
-        labelBatal: 'Cancel',
+        labelBatal: 'Batal',
         kirim: async (nilai) => {
             const sandi = nilai.sandi ?? '';
             if (sandi === '') {

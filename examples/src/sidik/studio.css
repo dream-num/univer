@@ -31,6 +31,11 @@
     --awas-tipis: #fff0d4;
     --info: #1d4ed8;
     --info-tipis: #e1eaff;
+    --di-atas-aksen: #2a1a00;
+    --di-atas-gagal: #fff;
+    --sorot-ubah: #fff4d6;
+    --sorot-ubah-garis: #d99a00;
+    --garis-isian: #d0d5dd;
     --font: Inter, ui-sans-serif, system-ui, -apple-system, blinkmacsystemfont, 'Segoe UI', sans-serif;
     --mono: 'IBM Plex Mono', ui-monospace, 'Cascadia Mono', consolas, monospace;
 
@@ -78,6 +83,11 @@
     --awas-tipis: #3a2c0b;
     --info: #93b4ff;
     --info-tipis: #15254a;
+    --di-atas-aksen: #2a1a00;
+    --di-atas-gagal: #2a0b08;
+    --sorot-ubah: #3a2c0b;
+    --sorot-ubah-garis: #fbbf24;
+    --garis-isian: #344158;
 }
 
 .sidik-app *,
@@ -620,7 +630,7 @@
     min-width: 20px;
     padding: 1px 6px;
     border-radius: 10px;
-    color: #2a1a00;
+    color: var(--di-atas-aksen);
     background: var(--aksen);
     font-size: 11px;
     font-weight: 700;
@@ -1731,9 +1741,8 @@ button.sidik-baris:disabled {
     max-width: none;
     width: 100%;
     margin: 0;
-    padding: 6px 16px 8px;
-    border-bottom: 1px solid var(--garis);
-    background: var(--permukaan-rendah);
+    padding: 2px 16px 0;
+    background: transparent;
     color: var(--teks-redup);
     font-size: 12.5px;
 }
@@ -1845,7 +1854,7 @@ button.sidik-baris:disabled {
 .sidik-tombol-bahaya {
     border-color: var(--gagal);
     background: var(--gagal);
-    color: #fff;
+    color: var(--di-atas-gagal);
 }
 
 .sidik-tombol-bahaya:hover:not(:disabled) {
@@ -2869,7 +2878,7 @@ button.sidik-baris:disabled {
     max-height: 80px;
     border: 1px solid var(--garis);
     border-radius: 4px;
-    background: #fff;
+    background: var(--permukaan);
     object-fit: contain;
 }
 
@@ -2878,7 +2887,7 @@ button.sidik-baris:disabled {
     margin: 0 0 12px;
     padding: 6px 10px 6px 24px;
     overflow: auto;
-    border: 1px solid var(--sidik-garis, #d0d5dd);
+    border: 1px solid var(--garis-isian);
     border-radius: 6px;
     font-size: 12px;
     font-family: ui-monospace, monospace;
@@ -2933,8 +2942,8 @@ button.sidik-baris:disabled {
 }
 .sidik-payload input.sidik-sel-berubah,
 .sidik-payload select.sidik-sel-berubah {
-    background: #fff4d6;
-    border-color: #d99a00;
+    background: var(--sorot-ubah);
+    border-color: var(--sorot-ubah-garis);
 }
 .sidik-payload table input {
     min-width: 84px;
@@ -3510,7 +3519,7 @@ button.sidik-baris:disabled {
 }
 
 .sidik-tombol-bahaya {
-    color: #fff;
+    color: var(--di-atas-gagal);
     background: var(--gagal);
 }
 
@@ -3549,6 +3558,14 @@ button.sidik-baris:disabled {
     width: 100%;
     max-width: var(--lebar-isi);
     margin-inline: auto;
+}
+
+/* The Kelola Data grid fills the page area like the header: no 1280px cap, no side gutter. */
+.sidik-halaman > .sidik-data {
+    width: auto;
+    max-width: none;
+    margin: calc(-1 * var(--ruang-5)) calc(-1 * clamp(16px, 3vw, 32px));
+    height: calc(100% + 2 * var(--ruang-5));
 }
 
 .sidik-kelola {

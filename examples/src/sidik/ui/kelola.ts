@@ -102,7 +102,7 @@ export function createKelola(opsi: IKelolaOpsi): IKelola {
     const pulihkan = button('Pulihkan sel merah', 'sidik-tombol-garis sidik-kecil-tombol');
     pulihkan.title = 'Mengembalikan sel yang ditolak server ke nilai terakhir yang tersimpan.';
     pulihkan.hidden = true;
-    const muatUlang = button('Refresh', 'sidik-tombol-garis sidik-kecil-tombol');
+    const muatUlang = button('Muat ulang', 'sidik-tombol-garis sidik-kecil-tombol');
     muatUlang.prepend(icon(IKON.muatUlang, 16));
     const unduh = buatTombolUnduh({
         ambil: () => (bukuAda ? univer?.api.getActiveWorkbook()?.save() : undefined),
@@ -356,7 +356,7 @@ export function createKelola(opsi: IKelolaOpsi): IKelola {
         if (tahap === 'gagal') {
             const kotak = el('div', 'sidik-kosong sidik-kosong-galat');
             kotak.append(icon(IKON.awanMati, 36), el('p', 'sidik-judul-besar', TEKS_KELOLA_GAGAL));
-            const aksi = button('Retry', 'sidik-tombol-garis');
+            const aksi = button('Coba lagi', 'sidik-tombol-garis');
             aksi.addEventListener('click', () => void muat());
             kotak.append(aksi);
             lapis.replaceChildren(kotak);
@@ -585,7 +585,7 @@ export function createKelola(opsi: IKelolaOpsi): IKelola {
             judul: 'Lanjutkan perubahan?',
             teks,
             labelYa: 'Lanjutkan',
-            labelBatal: 'Cancel',
+            labelBatal: 'Batal',
             bahaya: true,
         });
         dialogAktif.add(dialog);
@@ -826,7 +826,7 @@ export function createKelola(opsi: IKelolaOpsi): IKelola {
                 : `Baris dihapus dari server dan hilang dari aplikasi. ${spek.kunci === 'pelanggan' ? 'Server menolak bila pelanggan masih punya alat.' : 'Data yang dihapus-lunak masih tersimpan di server.'}`,
             daftar: terpilih.slice(0, 12).map((t) => nama(t.baris)),
             labelYa: 'Hapus',
-            labelBatal: 'Cancel',
+            labelBatal: 'Batal',
             bahaya: true,
         });
         dialogAktif.add(dialog);

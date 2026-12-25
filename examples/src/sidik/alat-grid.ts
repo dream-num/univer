@@ -136,9 +136,9 @@ export function selBisaDieditAlat(baris: number, kolom: number, jumlahBaris: num
     return kolom !== KOLOM_ALAT.hapus || baris - BARIS_DATA_PERTAMA_ALAT >= jumlahBaru;
 }
 
-export const TEKS_SUSUNAN_ALAT_BERUBAH = 'Susunan tabel berubah (judul, baris, atau kolom abu-abu). Refresh data, lalu isi lagi.';
+export const TEKS_SUSUNAN_ALAT_BERUBAH = 'Susunan tabel berubah (judul, baris, atau kolom abu-abu). Muat ulang data, lalu isi lagi.';
 export const TEKS_TIDAK_ADA_ISIAN = 'Tidak ada perubahan untuk dikirim.';
-export const TEKS_BELUM_PASTI_ALAT = 'Belum pasti tersimpan. Refresh daftar dan periksa baris ini sebelum mengirim lagi.';
+export const TEKS_BELUM_PASTI_ALAT = 'Belum pasti tersimpan. Muat ulang daftar dan periksa baris ini sebelum mengirim lagi.';
 export const TEKS_HAPUS_BARU = 'Baris baru belum ada di server, jadi tidak bisa dihapus. Kosongkan kolom Hapus.';
 export const TEKS_HAPUS_KATA = `Kolom Hapus hanya boleh berisi kata "${KATA_HAPUS}". Kosongkan kolom itu atau ketik ${KATA_HAPUS}.`;
 export const TEKS_HAPUS_ATAU_UBAH = 'Pilih satu: hapus alat ini atau ubah kolomnya, jangan keduanya.';
@@ -501,7 +501,7 @@ export function jelaskanGalat(error: unknown): IPenjelasanGalat {
             }
             return { pesan: 'Akses ditolak.', kolom: [] };
         case 404:
-            return { pesan: 'Alat tidak ditemukan atau sudah dihapus. Refresh daftar.', kolom: [] };
+            return { pesan: 'Alat tidak ditemukan atau sudah dihapus. Muat ulang daftar.', kolom: [] };
         case 429: {
             const tunggu = error.retryAfterDetik === null ? 'sebentar' : `${error.retryAfterDetik} detik`;
             return { pesan: `Terlalu banyak permintaan. Tunggu ${tunggu}, lalu kirim lagi.`, kolom: [] };

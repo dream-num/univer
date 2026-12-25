@@ -82,7 +82,7 @@ export function createStandarAlat(opsi: IStandarAlatOpsi): IStandarAlat {
     const judul = el('div', 'sidik-judul-kecil', JUDUL_STANDAR_ALAT);
     const status = el('span', 'sidik-data-status sidik-kecil sidik-teks2');
     status.setAttribute('role', 'status');
-    const muatUlang = button('Refresh', 'sidik-tombol-garis sidik-kecil-tombol');
+    const muatUlang = button('Muat ulang', 'sidik-tombol-garis sidik-kecil-tombol');
     muatUlang.prepend(icon(IKON.muatUlang, 16));
     kepala.append(judul, status, muatUlang);
     const catatan = el('p', 'sidik-acuan-catatan sidik-kecil', CATATAN_STANDAR);
@@ -138,7 +138,7 @@ export function createStandarAlat(opsi: IStandarAlatOpsi): IStandarAlat {
     inputAlasan.maxLength = 500;
     inputAlasan.autocomplete = 'off';
     const galatAlasan = el('span', 'sidik-kecil sidik-acuan-galat');
-    const tombolSimpan = button('Save', 'sidik-tombol sidik-kecil-tombol');
+    const tombolSimpan = button('Simpan', 'sidik-tombol sidik-kecil-tombol');
     const tombolBuang = button('Buang perubahan', 'sidik-tombol-garis sidik-kecil-tombol');
     barSimpan.append(teksUbah, inputAlasan, galatAlasan, tombolSimpan, tombolBuang);
     isiStandar.append(alat, infoLembar, lembarHost, kosongStandar, infoTakTerdaftar, barSimpan);
@@ -618,7 +618,7 @@ export function createStandarAlat(opsi: IStandarAlatOpsi): IStandarAlat {
             judul: 'Hapus standar dari alat ini?',
             teks: `${nama} tidak lagi muncul di lembar kerja alat ini setelah Simpan. Standarnya sendiri tidak dihapus.`,
             labelYa: 'Hapus',
-            labelBatal: 'Cancel',
+            labelBatal: 'Batal',
             bahaya: true,
         });
         if (!ya || disposed) {

@@ -74,7 +74,7 @@ export function createPengesahan(opsi: IPengesahanOpsi): IPengesahan {
     const kepala = el('div', 'sidik-kelola-kepala');
     const status = el('span', 'sidik-data-status sidik-kecil sidik-teks2');
     status.setAttribute('role', 'status');
-    const muatUlang = button('Refresh', 'sidik-tombol-garis sidik-kecil-tombol');
+    const muatUlang = button('Muat ulang', 'sidik-tombol-garis sidik-kecil-tombol');
     muatUlang.prepend(icon(IKON.muatUlang, 16));
     kepala.append(el('div', 'sidik-judul-kecil', JUDUL_LAYAR_PENGESAHAN), status, muatUlang);
 
@@ -431,7 +431,7 @@ export function createPengesahan(opsi: IPengesahanOpsi): IPengesahan {
                 if (opsi.tanganiKedaluwarsa(error)) {
                     return;
                 }
-                galatPenetapan.textContent = `Penetapan gagal dimuat. ${pesanGalatAkun(error)} Tekan Refresh untuk mencoba lagi.`;
+                galatPenetapan.textContent = `Penetapan gagal dimuat. ${pesanGalatAkun(error)} Tekan Muat ulang untuk mencoba lagi.`;
                 galatPenetapan.hidden = false;
             }
         };
@@ -445,14 +445,14 @@ export function createPengesahan(opsi: IPengesahanOpsi): IPengesahan {
                 alur = hasil.alur;
                 laporan.clear();
                 if (hasil.gagal > 0) {
-                    galatAcuan.textContent = `${hasil.habisWaktu ? 'Server lambat: ' : ''}Alur ${hasil.gagal} paket Data Acuan gagal dimuat; antrean di bawah mungkin belum lengkap. Tekan Refresh untuk mencoba lagi.`;
+                    galatAcuan.textContent = `${hasil.habisWaktu ? 'Server lambat: ' : ''}Alur ${hasil.gagal} paket Data Acuan gagal dimuat; antrean di bawah mungkin belum lengkap. Tekan Muat ulang untuk mencoba lagi.`;
                     galatAcuan.hidden = false;
                 }
             } catch (error) {
                 if (opsi.tanganiKedaluwarsa(error)) {
                     return;
                 }
-                galatAcuan.textContent = `Antrean Data Acuan gagal dimuat. ${pesanGalatAkun(error)} Tekan Refresh untuk mencoba lagi.`;
+                galatAcuan.textContent = `Antrean Data Acuan gagal dimuat. ${pesanGalatAkun(error)} Tekan Muat ulang untuk mencoba lagi.`;
                 galatAcuan.hidden = false;
             }
         };

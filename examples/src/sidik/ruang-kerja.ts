@@ -639,7 +639,7 @@ export function createRuangKerja(opsi: IRuangKerjaOpsi): IRuangKerja {
             pengantar: ringkasPerubahan(perubahan),
             daftar: teksDaftarPerubahan(perubahan).split('\n'),
             fields: [{ nama: 'alasan', label: 'Alasan', jenis: 'teks', wajib: true }],
-            labelKirim: 'Save',
+            labelKirim: 'Simpan',
             kirim: async (nilai) => {
                 const alasan = nilai.alasan ?? '';
                 const salah = galatAlasan(alasan);
@@ -693,7 +693,7 @@ export function createRuangKerja(opsi: IRuangKerjaOpsi): IRuangKerja {
                 ...(xlsm ? [{ nama: 'sandi', label: 'Password (jika ada)', jenis: 'sandi' as const }] : []),
                 { nama: 'alasan', label: 'Alasan', jenis: 'teks', wajib: true },
             ],
-            labelKirim: 'Save',
+            labelKirim: 'Simpan',
             kirim: async (nilai) => {
                 const kunci = nilai.kunci ?? '';
                 const sandi = nilai.sandi ?? '';

@@ -136,8 +136,8 @@ describe('penetapan: galat server', () => {
         });
     });
     it('tells to reload on 404 and 409, and passes a network error through', () => {
-        expect(jelaskanGalatPenetapan(apiError(404, 'x')).pesan).toContain('Refresh');
-        expect(jelaskanGalatPenetapan(apiError(409, 'Penetapan lain baru dicatat.')).pesan).toContain('Refresh');
+        expect(jelaskanGalatPenetapan(apiError(404, 'x')).pesan).toContain('Muat ulang');
+        expect(jelaskanGalatPenetapan(apiError(409, 'Penetapan lain baru dicatat.')).pesan).toContain('Muat ulang');
         expect(jelaskanGalatPenetapan(new Error('boom')).pesan).toBe('boom');
     });
 });

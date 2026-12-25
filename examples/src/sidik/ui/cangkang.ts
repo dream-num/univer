@@ -65,7 +65,7 @@ export interface ICangkang {
 type StatusServer = { tahap: 'memeriksa' } | { tahap: 'gagal' } | { tahap: 'ada'; kesehatan: IKesehatanServer };
 
 function labelTema(mode: ModeTema): string {
-    return mode === 'gelap' ? 'Light mode' : 'Dark mode';
+    return mode === 'gelap' ? 'Mode terang' : 'Mode gelap';
 }
 
 function butir(ikon: string | null, teks: string, kelas?: string): HTMLElement {

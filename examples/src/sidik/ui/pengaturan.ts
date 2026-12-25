@@ -63,7 +63,7 @@ export interface IPengaturan extends IHalaman {
 
 type StatusKesehatan = { tahap: 'memuat' } | { tahap: 'gagal' } | { tahap: 'ada'; data: IKesehatanLengkap };
 
-export const JUDUL_PENGATURAN = 'Settings';
+export const JUDUL_PENGATURAN = 'Pengaturan';
 
 function tabelBaris(baris: readonly IBarisPengaturan[]): HTMLElement {
     const bungkus = el('div', 'sidik-tabel-bungkus');
@@ -339,7 +339,7 @@ export function createPengaturan(opsi: IPengaturanOpsi): IPengaturan {
         const ok = await dialog.isian(akar, {
             judul: 'Ubah pengaturan sertifikat',
             pengantar: 'Kosongkan isian untuk memakai bawaan server.',
-            labelKirim: 'Save',
+            labelKirim: 'Simpan',
             fields: SETTINGS_ORGANISASI.map((d) => ({
                 nama: d.kunci,
                 label: d.label,
@@ -432,7 +432,7 @@ export function createPengaturan(opsi: IPengaturanOpsi): IPengaturan {
         const ok = await dialog.isian(akar, {
             judul: 'Ubah profil organisasi',
             pengantar: 'Hanya isian yang berubah yang dikirim. Perubahan tercatat di audit server.',
-            labelKirim: 'Save',
+            labelKirim: 'Simpan',
             fields: KUNCI_ORGANISASI.map((k) => ({
                 nama: k,
                 label: LABEL_ORGANISASI[k],

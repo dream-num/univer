@@ -82,9 +82,9 @@ export const BAGIAN_STUDIO: readonly IBagian[] = [
     { kunci: 'rumus', label: 'Rumus', kelompok: 'LAINNYA', siap: true, peran: 'super_admin', sembunyi: true },
     { kunci: 'pengesahan', label: 'Pengesahan', kelompok: 'LAINNYA', siap: true },
     { kunci: 'impor', label: 'Import Excel', kelompok: 'LAINNYA', siap: true, izin: 'workbook.impor' },
-    { kunci: 'saklarFitur', label: 'Features', kelompok: 'LAINNYA', siap: true, peran: 'super_admin' },
+    { kunci: 'saklarFitur', label: 'Fitur', kelompok: 'LAINNYA', siap: true, peran: 'super_admin' },
     { kunci: 'ujiAlur', label: 'Uji alur', kelompok: 'LAINNYA', siap: true, peran: 'super_admin' },
-    { kunci: 'pengaturan', label: 'Settings', kelompok: 'LAINNYA', siap: true },
+    { kunci: 'pengaturan', label: 'Pengaturan', kelompok: 'LAINNYA', siap: true },
 ];
 
 export const LABEL_BELUM_DIBANGUN = 'Belum dibangun';

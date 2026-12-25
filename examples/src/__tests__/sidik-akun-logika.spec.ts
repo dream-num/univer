@@ -90,7 +90,7 @@ describe('the sentence of an error', () => {
     });
 
     it('says what a 404 and a 401 mean', () => {
-        expect(jelaskanGalatAkun(http(404, {})).pesan).toContain('Refresh daftar');
+        expect(jelaskanGalatAkun(http(404, {})).pesan).toContain('Muat ulang daftar');
         expect(jelaskanGalatAkun(http(401, {})).pesan).toContain('Sesi berakhir');
     });
 

@@ -137,7 +137,7 @@ export function createAcuan(opsi: IAcuanOpsi): IAcuan {
     pilihVersiEl.setAttribute('aria-label', 'Versi paket');
     const status = el('span', 'sidik-data-status sidik-kecil sidik-teks2');
     status.setAttribute('role', 'status');
-    const muatUlang = button('Refresh', 'sidik-tombol-garis sidik-kecil-tombol');
+    const muatUlang = button('Muat ulang', 'sidik-tombol-garis sidik-kecil-tombol');
     muatUlang.prepend(icon(IKON.muatUlang, 16));
     const tertanam = opsi.tertanam === true;
     const tombolDraf = button(tertanam ? 'Mulai ubah' : 'Create draft', 'sidik-tombol sidik-kecil-tombol');
@@ -188,7 +188,7 @@ export function createAcuan(opsi: IAcuanOpsi): IAcuan {
     inputAlasan.maxLength = 500;
     inputAlasan.autocomplete = 'off';
     const galatAlasan = el('span', 'sidik-kecil sidik-acuan-galat');
-    const tombolSimpan = button(tertanam ? 'Save' : 'Simpan perubahan', 'sidik-tombol sidik-kecil-tombol');
+    const tombolSimpan = button(tertanam ? 'Simpan' : 'Simpan perubahan', 'sidik-tombol sidik-kecil-tombol');
     const tombolBatalUbah = button('Buang perubahan', 'sidik-tombol-garis sidik-kecil-tombol');
     barSimpan.append(teksUbah, inputAlasan, galatAlasan, tombolSimpan, tombolBatalUbah);
 
@@ -934,7 +934,7 @@ export function createAcuan(opsi: IAcuanOpsi): IAcuan {
         teksUbah.textContent = teksUbahDraf(edits.size);
         const sudahDraf = tertanam && versi !== undefined && versi.status === 'draf';
         tombolSimpan.disabled = sibuk || (edits.size === 0 && !sudahDraf);
-        tombolSimpan.textContent = edits.size === 0 ? (tertanam ? 'Save' : 'Simpan perubahan') : `Simpan ${edits.size} perubahan`;
+        tombolSimpan.textContent = edits.size === 0 ? (tertanam ? 'Simpan' : 'Simpan perubahan') : `Simpan ${edits.size} perubahan`;
         tombolBatalUbah.disabled = sibuk || edits.size === 0;
         inputAlasan.disabled = sibuk;
     }
@@ -1012,7 +1012,7 @@ export function createAcuan(opsi: IAcuanOpsi): IAcuan {
             tabLembar.hidden = true;
             sembunyikanLembar(true);
             const kotak = kotakKosong(IKON.awanMati, teksGagal, true);
-            const ulang = button('Retry', 'sidik-tombol-garis');
+            const ulang = button('Coba lagi', 'sidik-tombol-garis');
             ulang.addEventListener('click', () => void (kodeDiminta === undefined ? muatDaftar() : muatPaket(kodeDiminta)));
             kotak.append(ulang);
             badan.replaceChildren(kotak);
@@ -1337,7 +1337,7 @@ export function createAcuan(opsi: IAcuanOpsi): IAcuan {
             teks: `Draft v${versi.nomor} dibuang dan tidak bisa dibuka lagi di sini. Baris dan suntingannya tetap ada di catatan audit. Versi yang berlaku tidak berubah.`,
             daftar: [teksVersi(versi)],
             labelYa: 'Lanjut',
-            labelBatal: 'Cancel',
+            labelBatal: 'Batal',
             bahaya: true,
         });
         if (!ya) {
@@ -1410,7 +1410,7 @@ export function createAcuan(opsi: IAcuanOpsi): IAcuan {
             return;
         }
         if (hash === undefined) {
-            setSpanduk('Hash draft belum terbaca. Refresh, lalu coba lagi.', 'galat', { label: 'Refresh', jalankan: () => void segarkan() });
+            setSpanduk('Hash draft belum terbaca. Muat ulang, lalu coba lagi.', 'galat', { label: 'Muat ulang', jalankan: () => void segarkan() });
             return;
         }
         const perluKonfirmasi = rencana.langkah.filter((l) => l.konfirmasiKolom);
@@ -1420,7 +1420,7 @@ export function createAcuan(opsi: IAcuanOpsi): IAcuan {
                 teks: 'Kolom di bawah ini ditandai perlu konfirmasi. Lanjutkan hanya bila kamu yakin nilainya benar.',
                 daftar: perluKonfirmasi.map((l) => l.label),
                 labelYa: 'Saya yakin, simpan',
-                labelBatal: 'Cancel',
+                labelBatal: 'Batal',
                 bahaya: true,
             });
             if (!lanjut || disposed || sibuk || versi === undefined || !bisaDisunting(versi)) {
@@ -1466,7 +1466,7 @@ export function createAcuan(opsi: IAcuanOpsi): IAcuan {
         const salah = hasil.berhenti !== undefined || hasil.ditolak.length > 0;
         if (hasil.berhenti?.penjelasan.muatUlang === true) {
             // The draft is not what the screen shows. Reload only when the user asks, so typed values are not replaced unseen.
-            setSpanduk(ringkas, 'galat', { label: 'Refresh', jalankan: () => void segarkan() });
+            setSpanduk(ringkas, 'galat', { label: 'Muat ulang', jalankan: () => void segarkan() });
             gambar();
             return;
         }

@@ -80,7 +80,7 @@ export const TEKS_BELUM_ADA_PENETAPAN = 'Belum ada';
 export const TEKS_MASUKAN_TIDAK_LENGKAP = 'Isi Penetapan baru dan Berlaku mulai, lalu kirim lagi.';
 export const TEKS_TIDAK_DIKIRIM = 'Belum dikirim: pengiriman dihentikan.';
 export const TEKS_TERCATAT_TANPA_PESAN = 'Tercatat, menunggu keputusan TM. Belum memengaruhi angka.';
-export const TEKS_BELUM_PASTI = 'Belum pasti tersimpan. Refresh data sebelum mengirim lagi supaya tidak tercatat dua kali.';
+export const TEKS_BELUM_PASTI = 'Belum pasti tersimpan. Muat ulang data sebelum mengirim lagi supaya tidak tercatat dua kali.';
 
 /** The accounts of Studio that may change data. The server is the real gate (`STUDIO_AKUN`); this only hides the way in. */
 const PERAN_UBAH_DATA: readonly string[] = ['super_admin', 'studio'];
@@ -216,7 +216,7 @@ export function ambilMasukan(kunciBaris: readonly string[], selGrid: readonly (r
 }
 
 export const TEKS_SUSUNAN_BERUBAH
-    = 'Isi tabel dari server atau susunan baris dan kolom berubah (tertimpa, bergeser, terhapus, atau tertukar). Tidak ada yang dikirim. Refresh data, lalu isi lagi.';
+    = 'Isi tabel dari server atau susunan baris dan kolom berubah (tertimpa, bergeser, terhapus, atau tertukar). Tidak ada yang dikirim. Muat ulang data, lalu isi lagi.';
 
 /** Columns that come from the server: everything but the three input columns and the result column. */
 const KOLOM_SERVER: readonly number[] = [KOLOM.kunci, KOLOM.alat, KOLOM.nama, KOLOM.cakupan, KOLOM.pilihan, KOLOM.aktif, KOLOM.terakhir];

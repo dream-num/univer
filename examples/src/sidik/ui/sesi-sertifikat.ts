@@ -177,7 +177,7 @@ export function createSesiSertifikat(opsi: ISesiSertifikatOpsi): ISesiSertifikat
     const saringPelanggan = buatCariPilih('Pelanggan', 'Cari nama pelanggan', async (q) => (await opsi.client.pelanggan({ search: q, per_page: 10 })).data.map((p) => ({ id: p.id, teks: p.nama })));
     const teksStatus = el('span', 'sidik-data-status sidik-kecil sidik-teks2');
     teksStatus.setAttribute('role', 'status');
-    const muatUlang = button('Refresh', 'sidik-tombol-garis');
+    const muatUlang = button('Muat ulang', 'sidik-tombol-garis');
     muatUlang.prepend(icon(IKON.muatUlang, 16));
     kepala.append(wadahCari, saringStatus.label, saringAlat.label, saringPelanggan.label, muatUlang);
 
@@ -641,7 +641,7 @@ export function createSesiSertifikat(opsi: ISesiSertifikatOpsi): ISesiSertifikat
                 const ok = await dialog.isian(detailEl, {
                     judul: 'Edit sertifikat',
                     pengantar: 'Simpan membuat PDF baru (nomor -R); yang lama tetap tersimpan.',
-                    labelKirim: 'Save',
+                    labelKirim: 'Simpan',
                     fields: bidang.map(([nama, label, nilai]): IField => ({ nama, label, jenis: 'teks', nilai })),
                     kirim: async (nilai) => {
                         const isian: IsianEditSertifikat = {};

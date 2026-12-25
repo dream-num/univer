@@ -344,7 +344,7 @@ describe('kirimRencana: kirim lewat endpoint nyata', () => {
     it('goes on after a 409 conflict of the number and a 404 of the key', async () => {
         const { client, calls } = setup((call) => {
             if (call.url.includes('/a.satu/')) {
-                return json({ message: 'Nomor penetapan bentrok. Refresh lalu ulangi.', kode: 'konflik_nomor' }, 409);
+                return json({ message: 'Nomor penetapan bentrok. Muat ulang lalu ulangi.', kode: 'konflik_nomor' }, 409);
             }
             if (call.url.includes('/b.dua/')) {
                 return json({ message: 'Not found' }, 404);

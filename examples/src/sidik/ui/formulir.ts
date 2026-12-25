@@ -98,7 +98,7 @@ export function createFormulir(opsi: IFormulirOpsi): IFormulir {
     const kepala = el('div', 'sidik-kelola-kepala');
     const status = el('span', 'sidik-data-status sidik-kecil sidik-teks2');
     status.setAttribute('role', 'status');
-    const muatUlang = button('Refresh', 'sidik-tombol-garis sidik-kecil-tombol');
+    const muatUlang = button('Muat ulang', 'sidik-tombol-garis sidik-kecil-tombol');
     muatUlang.prepend(icon(IKON.muatUlang, 16));
     kepala.append(el('div', 'sidik-judul-kecil', JUDUL_LAYAR_FORMULIR), status, muatUlang);
 
@@ -307,7 +307,7 @@ export function createFormulir(opsi: IFormulirOpsi): IFormulir {
             return;
         }
         if (aksi === 'hapus') {
-            const ya = await dialog.tanya(akar, { judul: 'Hapus baris?', teks: `Baris ${indeks + 1} dihapus dari draft.`, labelYa: 'Hapus', labelBatal: 'Cancel', bahaya: true });
+            const ya = await dialog.tanya(akar, { judul: 'Hapus baris?', teks: `Baris ${indeks + 1} dihapus dari draft.`, labelYa: 'Hapus', labelBatal: 'Batal', bahaya: true });
             if (!ya || disposed) {
                 return;
             }
@@ -579,7 +579,7 @@ export function createFormulir(opsi: IFormulirOpsi): IFormulir {
             badan.replaceChildren(kotakKosong(IKON.kunci, TEKS_FORMULIR_TERTUTUP, false));
         } else if (tahap === 'gagal') {
             const kotak = kotakKosong(IKON.awanMati, 'Daftar formulir gagal dimuat.', true);
-            const ulang = button('Retry', 'sidik-tombol-garis');
+            const ulang = button('Coba lagi', 'sidik-tombol-garis');
             ulang.addEventListener('click', () => void muat());
             kotak.append(ulang);
             badan.replaceChildren(kotak);

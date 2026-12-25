@@ -33,7 +33,7 @@ import { bacaTema, terapkanTema } from './ui/tema';
 import '../sheets/global.css';
 import './studio.css';
 
-export const PESAN_STUDIO_BELUM_SIAP = 'Studio belum siap membuka master. Refresh halaman.';
+export const PESAN_STUDIO_BELUM_SIAP = 'Studio belum siap membuka master. Muat ulang halaman.';
 
 type JenisLayar = 'memeriksa' | 'keluar' | 'kedaluwarsa' | 'masuk';
 

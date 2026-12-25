@@ -86,7 +86,7 @@ export function createLembarKerjaAlat(opsi: ILembarKerjaAlatOpsi): ILembarKerjaA
     const tombolRiwayat = button('History', 'sidik-tombol-garis');
     tombolRiwayat.prepend(icon(IKON.riwayat, 16));
     const tombolBatal = button('Batalkan', 'sidik-tombol-garis');
-    const tombolSimpan = button('Save', 'sidik-tombol');
+    const tombolSimpan = button('Simpan', 'sidik-tombol');
     bar.append(barJudul, lencanaUbah, tombolRiwayat, tombolBatal, tombolSimpan);
 
     const spanduk = el('div', 'sidik-spanduk-galat sidik-lk-spanduk');
@@ -452,7 +452,7 @@ export function createLembarKerjaAlat(opsi: ILembarKerjaAlatOpsi): ILembarKerjaA
             return;
         }
         if (tahapDaftar === 'gagal') {
-            const ulang = button('Retry', 'sidik-tombol-garis sidik-kecil-tombol');
+            const ulang = button('Coba lagi', 'sidik-tombol-garis sidik-kecil-tombol');
             ulang.addEventListener('click', () => void muatDaftar());
             daftarEl.replaceChildren(el('p', 'sidik-kecil sidik-lk-info', 'Daftar alat gagal dimuat.'), ulang);
             return;
@@ -492,13 +492,13 @@ export function createLembarKerjaAlat(opsi: ILembarKerjaAlatOpsi): ILembarKerjaA
         tombolRiwayat.disabled = !ada || sibuk;
         tombolBatal.disabled = !ada || sibuk || ubah === 0;
         tombolSimpan.disabled = !ada || sibuk || ubah === 0;
-        tombolSimpan.textContent = sibuk ? 'Menyimpan...' : 'Save';
+        tombolSimpan.textContent = sibuk ? 'Menyimpan...' : 'Simpan';
 
         if (tahapDetail === 'memuat' && detail === undefined) {
             badan.replaceChildren(el('p', 'sidik-kecil sidik-teks2 sidik-lk-info', TEKS_MEMUAT));
         } else if (tahapDetail === 'gagal') {
             const kotak = kotakInfo(IKON.awanMati, 'Lembar kerja gagal dimuat.', true);
-            const ulang = button('Retry', 'sidik-tombol-garis');
+            const ulang = button('Coba lagi', 'sidik-tombol-garis');
             ulang.addEventListener('click', () => {
                 if (terpilih !== undefined) {
                     void muatDetail(terpilih);
@@ -705,7 +705,7 @@ export function createLembarKerjaAlat(opsi: ILembarKerjaAlatOpsi): ILembarKerjaA
                 judul: versi === null ? 'Kembali ke lembar asli?' : `Kembalikan ke versi ${versi}?`,
                 teks: `Berlaku untuk sesi baru. Versi sekarang tetap ada di history.${jumlahUbah() > 0 ? ' Perubahan belum disimpan dibuang.' : ''}`,
                 labelYa: 'Kembalikan',
-                labelBatal: 'Cancel',
+                labelBatal: 'Batal',
             });
             if (!ya || disposed) {
                 return;

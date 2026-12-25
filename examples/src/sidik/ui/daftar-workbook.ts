@@ -203,7 +203,7 @@ export function createDaftarWorkbook(opsi: IDaftarWorkbookOpsi): IHalaman {
 
         if (gagal) {
             const kotak = kosongPesan(IKON.awanMati, TEKS_DAFTAR_GAGAL, sekarang.galat, true);
-            const ulang = button('Retry', 'sidik-tombol-garis');
+            const ulang = button('Coba lagi', 'sidik-tombol-garis');
             ulang.addEventListener('click', opsi.onCobaLagi);
             kotak.append(ulang);
             badan.replaceChildren(kotak);

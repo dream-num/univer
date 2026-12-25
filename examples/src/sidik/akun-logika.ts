@@ -80,7 +80,7 @@ export function jelaskanGalatAkun(error: unknown): IPenjelasanAkun {
             }
             return { pesan: TEKS_AKUN_TERTUTUP, perField: {} };
         case 404:
-            return { pesan: 'Data tidak ditemukan, sudah berubah, atau bukan milik organisasi ini. Refresh daftar.', perField: {} };
+            return { pesan: 'Data tidak ditemukan, sudah berubah, atau bukan milik organisasi ini. Muat ulang daftar.', perField: {} };
         case 429: {
             const tunggu = error.retryAfterDetik === null ? 'sebentar' : `${error.retryAfterDetik} detik`;
             return { pesan: `Terlalu banyak permintaan. Tunggu ${tunggu}, lalu coba lagi.`, perField: {} };

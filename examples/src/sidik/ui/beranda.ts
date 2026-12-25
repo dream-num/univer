@@ -149,7 +149,7 @@ export function createBeranda(opsi: IBerandaOpsi): IBeranda {
             return k;
         };
         const kepalaPerhatian = kepalaKartu('Perlu keputusan', IKON.info);
-        const muatUlang = button('Refresh', 'sidik-tombol-teks');
+        const muatUlang = button('Muat ulang', 'sidik-tombol-teks');
         muatUlang.disabled = memuatRingkasan;
         muatUlang.addEventListener('click', () => void muat());
         kepalaPerhatian.append(muatUlang);
@@ -224,7 +224,7 @@ export function createBeranda(opsi: IBerandaOpsi): IBeranda {
             const gagal = berikut.galat !== undefined && !berikut.memuat && berikut.daftar.length === 0;
             if (gagal) {
                 isi.append(el('p', 'sidik-teks2', 'Ringkasan gagal dimuat.'));
-                const ulang = button('Retry', 'sidik-tombol-garis sidik-kecil-tombol');
+                const ulang = button('Coba lagi', 'sidik-tombol-garis sidik-kecil-tombol');
                 ulang.addEventListener('click', opsi.onCobaLagi);
                 isi.append(ulang);
             } else if (berikut.memuat && berikut.daftar.length === 0) {

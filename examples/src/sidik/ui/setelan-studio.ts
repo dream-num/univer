@@ -123,7 +123,7 @@ export function createSetelanStudio(opsi: ISetelanStudioOpsi): ISetelanStudioLay
     function kartuGemini(d: ISetelanStudio): HTMLElement {
         const maks = d.gemini.batas_bulanan_maks;
         const alasan = kotakAlasan();
-        const tombol = button('Save', 'sidik-tombol sidik-kecil-tombol');
+        const tombol = button('Simpan', 'sidik-tombol sidik-kecil-tombol');
         const angka: Record<string, HTMLInputElement> = {};
         const pilih: Record<string, HTMLSelectElement> = {};
         const isi: HTMLElement[] = [

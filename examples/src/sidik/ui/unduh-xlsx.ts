@@ -18,7 +18,7 @@ import type { IWorkbookData } from '@univerjs/core';
 import { button } from '../dom';
 import { bangunXlsx, namaBerkasAman, TIPE_XLSM, TIPE_XLSX } from '../ekspor-xlsx';
 
-export const LABEL_UNDUH = 'Download .xlsx';
+export const LABEL_UNDUH = 'Unduh .xlsx';
 export { TIPE_XLSX };
 
 /** The DOM part of the export: hands the bytes to the browser as a download. The file name is cleaned first. */

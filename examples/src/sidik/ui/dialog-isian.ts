@@ -202,7 +202,7 @@ export function bukaDialogIsian(induk: HTMLElement, opsi: IOpsiDialogIsian): { d
         badan.append(kotak);
     }
 
-    const batal = button(opsi.labelBatal ?? 'Cancel', 'sidik-tombol-teks');
+    const batal = button(opsi.labelBatal ?? 'Batal', 'sidik-tombol-teks');
     const kirim = el('button', opsi.bahaya === true ? 'sidik-tombol sidik-tombol-bahaya' : 'sidik-tombol');
     kirim.type = 'submit';
     kirim.textContent = opsi.labelKirim;

@@ -359,7 +359,10 @@ function selectOleSnapshotHost(envelope: IOleSnapshotEnvelope): {
     if (hasSlide) {
         return { host: envelope.slide!, unitType: UniverInstanceType.UNIVER_SLIDE, isSlide: true };
     }
-    const explicitType = typeof envelope.type === 'number' && envelope.type !== UniverInstanceType.UNRECOGNIZED
+    const explicitType = typeof envelope.type === 'number'
+        && Number.isInteger(envelope.type)
+        && envelope.type !== UniverInstanceType.UNRECOGNIZED
+        && envelope.type !== UniverInstanceType.UNIVER_UNKNOWN
         ? envelope.type
         : undefined;
     return { host: envelope, unitType: explicitType ?? inferUnitDataType(envelope), isSlide: false };
@@ -375,9 +378,9 @@ function inferOlePrepareContext(
     const inferredSourceUnitId = pickNonEmptyString(
         host.unitID,
         host.id,
+        envelope.unitID,
         model.unitID,
         model.id,
-        envelope.unitID,
         envelope.id
     );
     if (!context && inferredUnitType === undefined && inferredSourceUnitId === undefined) {

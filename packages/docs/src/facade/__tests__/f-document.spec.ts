@@ -117,6 +117,64 @@ describe('FDocument', () => {
         createDocumentFacade();
     });
 
+    it('preserves the original deletion order when replacing text across a pending deletion', async () => {
+        univer.dispose();
+        createDocumentFacade(createDocumentData('replace-over-deletion', {
+            dataStream: 'ABCDE\r\n',
+            paragraphs: [{ startIndex: 5, paragraphId: 'para_source' }],
+        }), false);
+        await document.getPermission().setPoint(UnitAction.SuggestChanges, true);
+        document.setWriteMode('suggest');
+        expect(document.getTextRange(2, 3).setText('')).toBe(true);
+        expect(document.getTextRange(1, 3).setText('X')).toBe(true);
+        expect(document.getReviewedText('current')).toBe('AXE\r\n');
+        expect(document.getReviewedText('original')).toBe('ABCDE\r\n');
+    });
+
+    it('keeps the original paragraph addressable after undo, redo and rejection of a split', async () => {
+        univer.dispose();
+        createDocumentFacade(createDocumentData('redo-split', {
+            dataStream: 'ABC\r\n',
+            paragraphs: [{ startIndex: 3, paragraphId: 'para_source' }],
+        }), false);
+        await document.getPermission().setPoint(UnitAction.SuggestChanges, true);
+        await document.getPermission().setPoint(UnitAction.ReviewChanges, true);
+        expect(document.insertText(1, '\n', '', 'suggest')).toBe(true);
+        const split = document.save().body?.paragraphs;
+        expect(document.undo()).toBe(true);
+        expect(document.getParagraph('para_source')?.getId()).toBe('para_source');
+        expect(document.redo()).toBe(true);
+        expect(document.getBody().paragraphs).toEqual(split);
+        expect(document.getTrackedChanges()[0].reject()).toBe(true);
+        expect(document.getBody().dataStream).toBe('ABC\r\n');
+        expect(document.getParagraph('para_source')?.getId()).toBe('para_source');
+    });
+
+    it('restores the visible format baseline while a deletion holds the rest of the range', async () => {
+        univer.dispose();
+        createDocumentFacade(createDocumentData('format-over-deletion', {
+            dataStream: 'ABC\r\n',
+            paragraphs: [{ startIndex: 3, paragraphId: 'para_source' }],
+            textRuns: [{ st: 0, ed: 3, ts: { fs: 12 } }],
+        }), false);
+        await document.getPermission().setPoint(UnitAction.SuggestChanges, true);
+        await document.getPermission().setPoint(UnitAction.ReviewChanges, true);
+        document.setWriteMode('suggest');
+        expect(document.getTextRange(0, 3).setTextStyle({ fs: 14 })).toBe(true);
+        expect(document.getTextRange(2, 3).setText('')).toBe(true);
+        expect(document.getTextRange(1, 2).setTextStyle({ fs: 16 })).toBe(true);
+        const changes = document.getTrackedChanges();
+        expect(changes).toHaveLength(3);
+        for (const { revisionId } of changes) {
+            const current = document.getTrackedChanges().find((item) => item.revisionId === revisionId);
+            expect(current?.reject()).toBe(true);
+        }
+        expect(document.getBody().dataStream).toBe('ABC\r\n');
+        for (let index = 0; index < 3; index++) {
+            expect(document.getBody().textRuns?.find((run) => run.st <= index && index < run.ed)?.ts?.fs).toBe(12);
+        }
+    });
+
     it('keeps a legacy shape paragraph addressable after replaying a suggested split and acceptance', async () => {
         const data = createSimpleDocument('shape-split');
         const segment = 'textBox/box';

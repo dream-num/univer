@@ -41,6 +41,7 @@ import {
     transformRangeUpdate,
     withoutRangeUpdates,
 } from './custom-range-update';
+import { replayParagraphSplits } from './paragraph-split-revision';
 import {
     competingDeletionSplits,
     DocumentRevisionConflictError,
@@ -355,7 +356,7 @@ export class TextX {
 
     static apply(doc: IDocumentBody, actions: TextXAction[]): IDocumentBody {
         expireRevisionDeleteBodies(doc);
-        return textXApply(doc, actions);
+        return textXApply(doc, doc.paragraphs && hasRevisionUpdates(actions) ? replayParagraphSplits(doc, actions) : actions);
     }
 
     // eslint-disable-next-line complexity

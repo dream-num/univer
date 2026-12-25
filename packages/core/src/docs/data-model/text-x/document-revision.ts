@@ -205,7 +205,19 @@ function getDeletionAnchorOrders(body: IDocumentBody) {
     return { entries, heldStarts, offsets: anchors.map(({ at }) => at) };
 }
 
-function getDeletionSlices(body: IDocumentBody, anchors: ReturnType<typeof getDeletionAnchorOrders> | undefined, start: number, end: number, reordered: Map<string, number>) {
+interface IDeletionPlacement {
+    order: number;
+    offset?: number;
+}
+
+function getDeletionSlices(
+    body: IDocumentBody,
+    anchors: ReturnType<typeof getDeletionAnchorOrders> | undefined,
+    start: number,
+    end: number,
+    reordered: Map<string, IDeletionPlacement>,
+    replacement?: { offset: number; end: number }
+) {
     if (!anchors?.entries.length) return [{ start, end, order: start }];
     const first = start > anchors.offsets[anchors.offsets.length - 1] ? anchors.offsets.length : binSearchFirstGreaterThanTarget(anchors.offsets, start - 1);
     const slices = [];
@@ -219,7 +231,13 @@ function getDeletionSlices(body: IDocumentBody, anchors: ReturnType<typeof getDe
             slices.push({ start: from, end: at, order });
             from = at;
         }
-        if (at > start && next !== previous) reordered.set(id, next);
+        // A replacement inserts before deleting. Keep interior deletions with
+        // the surrounding fragments, on the same side of the inserted text.
+        if (at > start && replacement && at < replacement.end) {
+            reordered.set(id, { order: next, offset: replacement.offset });
+        } else if (at > start && next !== previous) {
+            reordered.set(id, { order: next });
+        }
         if (at <= from) order = from + shift;
     }
     slices.push({ start: from, end, order });
@@ -458,7 +476,7 @@ function rebaseTrackedDeletions(
     body: IDocumentBody,
     actions: TextXAction[],
     updates: Map<string, IDocumentRevisionUpdate>,
-    reordered: Map<string, number>
+    reordered: Map<string, IDeletionPlacement>
 ): void {
     if (!body.revisions || !actions.some((action) => action.t === TextXActionType.DELETE)) return;
     const move = revisionPositionMap(actions);
@@ -469,10 +487,13 @@ function rebaseTrackedDeletions(
         }
     }
     for (const [id, revision] of Object.entries(body.revisions)) {
-        const order = reordered.get(id);
-        if (order !== undefined) {
+        const placement = reordered.get(id);
+        if (placement) {
             const moved = move(revision);
-            if ('at' in moved) updates.set(id, { revisionId: id, revision: { ...moved, order } });
+            if ('at' in moved) {
+                const at = placement.offset === undefined ? moved.at : { ...moved.at, offset: placement.offset };
+                updates.set(id, { revisionId: id, revision: { ...moved, at, order: placement.order } });
+            }
         } else if ('spans' in revision && !dependencies.has(id)) {
             const moved = move(revision);
             if ('spans' in moved && !moved.spans.length) updates.set(id, { revisionId: id, revision: null });
@@ -499,7 +520,7 @@ export function trackDocumentTextActions(
 ): TextXAction[] {
     const updates = new Map<string, IDocumentRevisionUpdate>();
     const expandedFields = new Map<string, IDocumentRevisionSpan[]>();
-    const reordered = new Map<string, number>();
+    const reordered = new Map<string, IDeletionPlacement>();
     const anchors = body.revisions && actions.some((action) => action.t === TextXActionType.DELETE) ? getDeletionAnchorOrders(body) : undefined;
     function add(revision: IDocumentRevision, captured?: IDocumentRevisionUpdate['captured']): void {
         const id = createId();
@@ -564,7 +585,9 @@ export function trackDocumentTextActions(
                     add({ kind, author, date, spans: [span], ...identity });
                 }
             } else {
-                for (const slice of getDeletionSlices(body, anchors, source + offset, source + offset + part.length, reordered)) {
+                const replacement = precedingInsert ? { offset: result - precedingInsert, end: source + action.len } : undefined;
+                const start = source + offset;
+                for (const slice of getDeletionSlices(body, anchors, start, start + part.length, reordered, replacement)) {
                     const deletion = buildDeletion(body, slice, result - precedingInsert, author, date, anchors?.heldStarts);
                     if (!deletion) continue;
                     captureDeletedFieldCache(body, action, slice, deletion.revision);

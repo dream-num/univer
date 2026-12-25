@@ -206,9 +206,11 @@ export function continueFormatRevision(body: IDocumentBody, next: IDocumentForma
             owners.push([id, revision]);
         }
     }
-    const covering = owners.filter(([id, r]) => !held.has(id) && next.spans.every((span) =>
+    // A deletion can hold part of a previous change. Its visible spans still
+    // provide the baseline, but editing them must not change the hidden text.
+    const covering = owners.filter(([, r]) => next.spans.every((span) =>
         r.spans.some((part) => part.start <= span.start && span.end <= part.end)));
-    const exact = covering.filter(([, r]) => Tools.diffValue(r.spans, next.spans));
+    const exact = covering.filter(([id, r]) => !held.has(id) && Tools.diffValue(r.spans, next.spans));
     if (owners.length === 1 && exact.length === 1 && next.author.id) {
         const [revisionId, previous] = exact[0];
         if (!previous.source && previous.author.id === next.author.id) {

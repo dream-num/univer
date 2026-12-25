@@ -29,7 +29,7 @@ import {
     hasParagraphContainerBoundary,
     RESTORE_INSERTED_PARAGRAPH_IDS,
 } from './apply-utils/common';
-import { revisionPositionMap } from './revision-update';
+import { getRevisionUpdates, revisionPositionMap } from './revision-update';
 import { TextX } from './text-x';
 
 interface ISplitOrigin {
@@ -171,4 +171,37 @@ export function rejoinParagraphSplits(body: IDocumentBody, edits: TextXAction[],
         if (id && restoredIds.has(id)) Reflect.set(action.body, RESTORE_INSERTED_PARAGRAPH_IDS, true);
     }
     return actions;
+}
+
+/**
+ * Undo of an inserted mark joins its two paragraphs just like withdrawing it.
+ * Redo must split the left paragraph again, not restore a deleted mark verbatim.
+ */
+export function replayParagraphSplits(body: IDocumentBody, actions: TextXAction[]): TextXAction[] {
+    const previous = getRevisionUpdates(actions, true);
+    if (!previous.length) return actions;
+
+    const changes = getRevisionUpdates(actions);
+    const undone = changes.filter(({ revisionId, revision, decision }) =>
+        !revision && !decision && body.revisions?.[revisionId]?.kind === 'insertParagraphMark');
+    if (undone.length && actions.some((action) => action.t === TextXActionType.DELETE)) {
+        return rejoinParagraphSplits(body, actions, undone);
+    }
+
+    const created = new Set<string>();
+    for (const { revision } of changes) {
+        if (revision?.kind === 'insertParagraphMark' && revision.splitParagraphId && revision.createdParagraphId) {
+            created.add(revision.createdParagraphId);
+        }
+    }
+    if (!created.size) return actions;
+    return actions.map((action) => {
+        if (action.t !== TextXActionType.INSERT || !Reflect.get(action.body, RESTORE_INSERTED_PARAGRAPH_IDS)) return action;
+        const id = action.body.paragraphs?.[0]?.paragraphId;
+        if (!id || !created.has(id)) return action;
+        const insert = { ...action.body };
+        Reflect.deleteProperty(insert, RESTORE_INSERTED_PARAGRAPH_IDS);
+        Reflect.deleteProperty(insert, PRESERVE_INSERTED_PARAGRAPH_IDS);
+        return { ...action, body: insert };
+    });
 }

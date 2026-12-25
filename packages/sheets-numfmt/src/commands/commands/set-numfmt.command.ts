@@ -26,6 +26,7 @@ import {
     CellValueType,
     CommandType,
     ICommandService,
+    ILogService,
     Injector,
     isTextFormat,
     IUndoRedoService,
@@ -186,23 +187,43 @@ export const SetNumfmtCommand: ICommand<ISetNumfmtCommandParams> = {
             undos.push(restoreTypes, ...undo);
         }
 
-        const redoMutations = [...redos, ...edit.redos];
+        // A virtual provider owns cells removed from edit.values. Let it reject the
+        // edit before touching native formats, whose inverses may themselves be vetoed.
+        const providerFirst = !!edit.hasChanged?.size;
+        const redoMutations = providerFirst ? [...edit.redos, ...redos] : [...redos, ...edit.redos];
         const result = sequenceExecute(redoMutations, commandService);
         if (!result.result) {
             if (!edit.redos.length) return false;
-            // The native number-format factories can emit several inverses for one mutation.
-            const applied = result.index - redos.length + (edit.hasChanged?.get(redoMutations[result.index])?.() ? 1 : 0);
-            for (let i = edit.undos.length - applied; i < edit.undos.length; i++) {
-                sequenceExecute([edit.undos[i]], commandService);
+            const inverses = edit.undos.map((undo) => [undo]).reverse();
+            const groups = providerFirst ? [...inverses, ...rollback] : [...rollback, ...inverses];
+            const applied = result.index + (edit.hasChanged?.get(redoMutations[result.index])?.() ? 1 : 0);
+            const pendingUndos: IMutationInfo[] = [];
+            const pendingRedos: IMutationInfo[] = [];
+            for (let i = applied - 1; i >= 0; i--) {
+                const redo = redoMutations[i];
+                // A native set may split into restoring old formats and clearing new ones.
+                for (const inverse of groups[i]) {
+                    const restored = sequenceExecute([inverse], commandService);
+                    if (restored.result || edit.hasChanged?.get(redo)?.() === false) continue;
+                    accessor.get(ILogService).error('[Sheets] Failed to restore number format', inverse.id, restored.error);
+                    pendingUndos.push(inverse);
+                    if (groups[i].length === 1) {
+                        pendingRedos.unshift(redo);
+                    } else if (inverse.id === RemoveNumfmtMutation.id) {
+                        pendingRedos.unshift(...factoryRemoveNumfmtUndoMutation(accessor, inverse.params as IRemoveNumfmtMutationParams));
+                    } else {
+                        pendingRedos.unshift(...factorySetNumfmtUndoMutation(accessor, inverse.params as ISetNumfmtMutationParams));
+                    }
+                }
             }
-            for (let i = Math.min(result.index, rollback.length) - 1; i >= 0; i--) {
-                sequenceExecute(rollback[i], commandService);
+            if (pendingUndos.length) {
+                undoRedoService.pushUndoRedo({ unitID: unitId, undoMutations: pendingUndos, redoMutations: pendingRedos });
             }
             return false;
         }
         undoRedoService.pushUndoRedo({
             unitID: unitId,
-            undoMutations: [...edit.undos, ...undos],
+            undoMutations: providerFirst ? [...undos, ...edit.undos] : [...edit.undos, ...undos],
             redoMutations,
         });
         return true;

@@ -275,6 +275,12 @@ interface IOleSnapshotHost {
     unitID?: string;
     resources?: Array<{ name: string; data: string | Uint8Array }>;
     originalMeta?: string | Uint8Array;
+    sheets?: unknown;
+    sheetOrder?: unknown;
+    body?: unknown;
+    documentStyle?: unknown;
+    pages?: unknown;
+    pageOrder?: unknown;
 }
 
 interface IOleSnapshotEnvelope extends IOleSnapshotHost {
@@ -287,6 +293,43 @@ interface IOleSnapshotEnvelope extends IOleSnapshotHost {
 
 function isPopulatedHost(host: IOleSnapshotHost | undefined): host is IOleSnapshotHost {
     return Boolean(host && Object.keys(host).length > 0);
+}
+
+function inferUnitDataType(host: IOleSnapshotHost): UniverInstanceType | undefined {
+    const isPlainRecord = (value: unknown): boolean => typeof value === 'object' && value !== null && !Array.isArray(value);
+    if (isPlainRecord(host.sheets) || Array.isArray(host.sheetOrder)) {
+        return UniverInstanceType.UNIVER_SHEET;
+    }
+    if (isPlainRecord(host.body) || isPlainRecord(host.documentStyle)) {
+        return UniverInstanceType.UNIVER_DOC;
+    }
+    if (isPlainRecord(host.pages) || Array.isArray(host.pageOrder)) {
+        return UniverInstanceType.UNIVER_SLIDE;
+    }
+    return undefined;
+}
+
+function inferUnitTypeFromOleResource(resource: IOleResource): UniverInstanceType | undefined {
+    let detected: UniverInstanceType | undefined;
+    for (const object of Object.values(resource.objects)) {
+        const part = typeof object.hostPart === 'string' ? object.hostPart.toLowerCase() : '';
+        let current: UniverInstanceType | undefined;
+        if (part.startsWith('xl/')) {
+            current = UniverInstanceType.UNIVER_SHEET;
+        } else if (part.startsWith('word/')) {
+            current = UniverInstanceType.UNIVER_DOC;
+        } else if (part.startsWith('ppt/')) {
+            current = UniverInstanceType.UNIVER_SLIDE;
+        }
+        if (current === undefined) {
+            continue;
+        }
+        if (detected !== undefined && detected !== current) {
+            return undefined;
+        }
+        detected = current;
+    }
+    return detected;
 }
 
 function selectOleSnapshotHost(envelope: IOleSnapshotEnvelope): {
@@ -316,10 +359,10 @@ function selectOleSnapshotHost(envelope: IOleSnapshotEnvelope): {
     if (hasSlide) {
         return { host: envelope.slide!, unitType: UniverInstanceType.UNIVER_SLIDE, isSlide: true };
     }
-    const fallbackType = typeof envelope.type === 'number' && envelope.type !== UniverInstanceType.UNRECOGNIZED
+    const explicitType = typeof envelope.type === 'number' && envelope.type !== UniverInstanceType.UNRECOGNIZED
         ? envelope.type
         : undefined;
-    return { host: envelope, unitType: fallbackType, isSlide: false };
+    return { host: envelope, unitType: explicitType ?? inferUnitDataType(envelope), isSlide: false };
 }
 
 function inferOlePrepareContext(
@@ -373,11 +416,16 @@ export async function prepareOleSnapshot<T extends object>(
         model = JSON.parse(new TextDecoder().decode(bytes)) as IOleSnapshotHost;
         encoded = true;
     }
-    const effectiveContext = inferOlePrepareContext(envelope, host, model, inferredUnitType, context);
+    const baseContext = inferOlePrepareContext(envelope, host, model, inferredUnitType, context);
     for (const entry of model.resources ?? []) {
         if (entry.name === OLE_RESOURCE_NAME) {
             const text = typeof entry.data === 'string' ? entry.data : new TextDecoder().decode(entry.data);
-            const prepared = JSON.stringify(await prepareOleResource(parseOleResource(text), mode, targetUnitId, io, effectiveContext));
+            const parsedResource = parseOleResource(text);
+            const resourceUnitType = inferredUnitType ?? inferUnitTypeFromOleResource(parsedResource);
+            const effectiveContext = resourceUnitType !== inferredUnitType
+                ? inferOlePrepareContext(envelope, host, model, resourceUnitType, context)
+                : baseContext;
+            const prepared = JSON.stringify(await prepareOleResource(parsedResource, mode, targetUnitId, io, effectiveContext));
             entry.data = typeof entry.data === 'string' ? prepared : new TextEncoder().encode(prepared);
         }
     }

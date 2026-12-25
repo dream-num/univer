@@ -257,6 +257,84 @@ describe('durable OLE attachments', () => {
             unitType: UniverInstanceType.UNIVER_DOC,
         });
     });
+
+    it('infers unitType for plain UnitData snapshots and minimal resource-only snapshots', async () => {
+        const sheetIo = adapter();
+        const plainWorkbook = {
+            id: 'plain-wb',
+            sheetOrder: ['s1'],
+            sheets: { s1: { id: 's1', name: 'Sheet1' } },
+            resources: [{ name: 'UNIVER_OLE_ATTACHMENT_PLUGIN', data: JSON.stringify(resource()) }],
+        };
+        const onlineSheet = await prepareOleSnapshot(plainWorkbook, 'unit', 'target-wb', sheetIo);
+        expect(sheetIo.upload).toHaveBeenLastCalledWith(expect.any(File), 'target-wb', {
+            unitId: 'target-wb',
+            unitType: UniverInstanceType.UNIVER_SHEET,
+        });
+        await prepareOleSnapshot(onlineSheet, 'json', undefined, sheetIo);
+        expect(sheetIo.read).toHaveBeenLastCalledWith(expect.anything(), undefined, {
+            unitId: 'plain-wb',
+            unitType: UniverInstanceType.UNIVER_SHEET,
+        });
+
+        const docIo = adapter();
+        const plainDoc = {
+            id: 'plain-doc',
+            body: { dataStream: '\r\n' },
+            documentStyle: {},
+            resources: [{ name: 'UNIVER_OLE_ATTACHMENT_PLUGIN', data: JSON.stringify(resource()) }],
+        };
+        const onlineDoc = await prepareOleSnapshot(plainDoc, 'unit', 'target-doc', docIo);
+        expect(docIo.upload).toHaveBeenLastCalledWith(expect.any(File), 'target-doc', {
+            unitId: 'target-doc',
+            unitType: UniverInstanceType.UNIVER_DOC,
+        });
+        await prepareOleSnapshot(onlineDoc, 'json', undefined, docIo);
+        expect(docIo.read).toHaveBeenLastCalledWith(expect.anything(), undefined, {
+            unitId: 'plain-doc',
+            unitType: UniverInstanceType.UNIVER_DOC,
+        });
+
+        const slideIo = adapter();
+        const plainSlide = {
+            id: 'plain-slide',
+            pageOrder: ['p1'],
+            pages: { p1: { id: 'p1' } },
+            resources: [{ name: 'UNIVER_OLE_ATTACHMENT_PLUGIN', data: JSON.stringify(resource()) }],
+        };
+        const onlineSlide = await prepareOleSnapshot(plainSlide, 'unit', 'target-slide', slideIo);
+        expect(slideIo.upload).toHaveBeenLastCalledWith(expect.any(File), 'target-slide', {
+            unitId: 'target-slide',
+            unitType: UniverInstanceType.UNIVER_SLIDE,
+        });
+        await prepareOleSnapshot(onlineSlide, 'json', undefined, slideIo);
+        expect(slideIo.read).toHaveBeenLastCalledWith(expect.anything(), undefined, {
+            unitId: 'plain-slide',
+            unitType: UniverInstanceType.UNIVER_SLIDE,
+        });
+
+        const hostPartIo = adapter();
+        const minimalWordSnapshot = {
+            id: 'minimal-doc',
+            resources: [{
+                name: 'UNIVER_OLE_ATTACHMENT_PLUGIN',
+                data: JSON.stringify({
+                    ...resource(),
+                    objects: {
+                        'ole-1': {
+                            ...resource().objects['ole-1'],
+                            hostPart: 'word/document.xml',
+                        },
+                    },
+                }),
+            }],
+        };
+        await prepareOleSnapshot(minimalWordSnapshot, 'unit', 'target-word', hostPartIo);
+        expect(hostPartIo.upload).toHaveBeenLastCalledWith(expect.any(File), 'target-word', {
+            unitId: 'target-word',
+            unitType: UniverInstanceType.UNIVER_DOC,
+        });
+    });
 });
 
 describe.each(['workbook', 'doc', 'slide'])('OLE snapshot transport: %s', (host) => {

@@ -192,3 +192,12 @@ export const NEW_EXCEL_FUNCTIONS = new Set<IFunctionNames>([
     FUNCTION_NAMES_LOGICAL.REDUCE,
     FUNCTION_NAMES_LOGICAL.SCAN,
 ]);
+
+/**
+ * Worksheet-only functions are stored with the stacked `_xlfn._xlws.` prefix in xlsx files,
+ * while other future functions use `_xlfn.` only. See [MS-XLSX] 2.2.3 Functions.
+ */
+export const WORKSHEET_ONLY_EXCEL_FUNCTIONS = new Set<IFunctionNames>([
+    FUNCTION_NAMES_LOOKUP.FILTER,
+    FUNCTION_NAMES_LOOKUP.SORT,
+]);

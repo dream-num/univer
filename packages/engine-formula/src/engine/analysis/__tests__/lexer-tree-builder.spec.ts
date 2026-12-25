@@ -858,6 +858,11 @@ describe('lexer nodeMaker test', () => {
                     FUNCTION_NAMES_STATISTICAL.CHISQ_DIST,
                     FUNCTION_NAMES_STATISTICAL.CHISQ_DIST_RT,
                     FUNCTION_NAMES_LOOKUP.XLOOKUP,
+                    FUNCTION_NAMES_LOOKUP.FILTER,
+                    FUNCTION_NAMES_LOOKUP.SORT,
+                    FUNCTION_NAMES_LOOKUP.SORTBY,
+                    FUNCTION_NAMES_LOOKUP.UNIQUE,
+                    FUNCTION_NAMES_MATH.SEQUENCE,
                     FUNCTION_NAMES_STATISTICAL.MAXIFS,
                     FUNCTION_NAMES_MATH.ACOT,
                     FUNCTION_NAMES_LOGICAL.LET,
@@ -887,6 +892,16 @@ describe('lexer nodeMaker test', () => {
             it('normal prefix', () => {
                 const newFunctionString = lexerTreeBuilder.getNewFormulaWithPrefix('=MAXIFS(D18:D27,E18:E27,ACOT(XLOOKUP(A18:A27, B18:B27, C18:C27)))', hasFunction);
                 expect(newFunctionString).toStrictEqual('=_xlfn.MAXIFS(D18:D27,E18:E27,_xlfn.ACOT(_xlfn.XLOOKUP(A18:A27,B18:B27,C18:C27)))');
+            });
+
+            it('worksheet-only prefix', () => {
+                const newFunctionString = lexerTreeBuilder.getNewFormulaWithPrefix('=SORT(FILTER(A1:B3,C1:C3>0))', hasFunction);
+                expect(newFunctionString).toStrictEqual('=_xlfn._xlws.SORT(_xlfn._xlws.FILTER(A1:B3,C1:C3>0))');
+            });
+
+            it('single prefix for other dynamic array functions', () => {
+                const newFunctionString = lexerTreeBuilder.getNewFormulaWithPrefix('=UNIQUE(SORTBY(A1:A3,B1:B3))&SEQUENCE(2,2)', hasFunction);
+                expect(newFunctionString).toStrictEqual('=_xlfn.UNIQUE(_xlfn.SORTBY(A1:A3,B1:B3))&_xlfn.SEQUENCE(2,2)');
             });
 
             it('let prefix simple1', () => {

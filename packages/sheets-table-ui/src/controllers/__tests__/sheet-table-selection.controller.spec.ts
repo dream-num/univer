@@ -16,6 +16,8 @@
 
 import type { IWorkbookData, Workbook } from '@univerjs/core';
 import {
+    cellToRange,
+    Direction,
     ICommandService,
     IUniverInstanceService,
     LocaleService,
@@ -27,11 +29,23 @@ import {
     Univer,
     UniverInstanceType,
 } from '@univerjs/core';
-import { CalculateFormulaService, FormulaCurrentConfigService, FormulaResultService, FormulaRuntimeService, ICalculateFormulaService, IFormulaCurrentConfigService, IFormulaRuntimeService, RemoveSuperTableMutation, SetSuperTableMutation, UniverFormulaEnginePlugin } from '@univerjs/engine-formula';
+import {
+    CalculateFormulaService,
+    FormulaCurrentConfigService,
+    FormulaResultService,
+    FormulaRuntimeService,
+    ICalculateFormulaService,
+    IFormulaCurrentConfigService,
+    IFormulaRuntimeService,
+    RemoveSuperTableMutation,
+    SetSuperTableMutation,
+    UniverFormulaEnginePlugin,
+} from '@univerjs/engine-formula';
 import { IRenderManagerService, RenderManagerService } from '@univerjs/engine-render';
 import {
     AddWorksheetMergeMutation,
     ExclusiveRangeService,
+    getPrimaryForRange,
     IExclusiveRangeService,
     MoveRangeMutation,
     RangeProtectionRuleModel,
@@ -63,6 +77,7 @@ import {
     SelectAllCommand,
     SheetClipboardController,
     SheetClipboardService,
+    TAB_NAVIGATION,
 } from '@univerjs/sheets-ui';
 import {
     IClipboardInterfaceService,
@@ -71,81 +86,8 @@ import {
     IPlatformService,
     PlatformService,
 } from '@univerjs/ui';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { SheetTableSelectionController } from '../sheet-table-selection.controller';
-
-describe('SheetTableSelectionController', () => {
-    it('should toggle select-all behavior between table body and table with header', () => {
-        let interceptCommandConfig: any;
-
-        const tableRange = { startRow: 2, endRow: 5, startColumn: 1, endColumn: 3 };
-        const table = {
-            getRange: () => tableRange,
-        };
-
-        const worksheet = {
-            getSheetId: () => 's1',
-            getMergedCell: () => null,
-        };
-
-        const workbook = {
-            getUnitId: () => 'u1',
-            getActiveSheet: () => worksheet,
-        };
-
-        const controller = new SheetTableSelectionController(
-            {
-                interceptCommand: vi.fn((config: any) => {
-                    interceptCommandConfig = config;
-                    return { dispose: vi.fn() };
-                }),
-            } as any,
-            {
-                getCurrentUnitOfType: () => workbook,
-            } as any,
-            {
-                getTablesBySubunitId: () => [table],
-            } as any
-        );
-
-        const selectWholeTable = interceptCommandConfig.getMutations({
-            id: SelectAllCommand.id,
-            params: { range: tableRange },
-        });
-        expect(selectWholeTable).toEqual({ redos: [], undos: [] });
-
-        const tableBodyRange = { ...tableRange, startRow: tableRange.startRow + 1 };
-        const selectBodyThenExpandToHeader = interceptCommandConfig.getMutations({
-            id: SelectAllCommand.id,
-            params: { range: tableBodyRange },
-        });
-
-        expect(selectBodyThenExpandToHeader.redos).toHaveLength(1);
-        expect(selectBodyThenExpandToHeader.redos[0]).toEqual({
-            id: SetSelectionsOperation.id,
-            params: expect.objectContaining({
-                unitId: 'u1',
-                subUnitId: 's1',
-                selections: [expect.objectContaining({ range: tableRange })],
-            }),
-        });
-
-        const randomRange = { startRow: 3, endRow: 3, startColumn: 1, endColumn: 2 };
-        const selectRandomThenBody = interceptCommandConfig.getMutations({
-            id: SelectAllCommand.id,
-            params: { range: randomRange },
-        });
-        expect(selectRandomThenBody.redos).toHaveLength(1);
-        expect(selectRandomThenBody.redos[0]).toEqual({
-            id: SetSelectionsOperation.id,
-            params: expect.objectContaining({
-                selections: [expect.objectContaining({ range: tableBodyRange })],
-            }),
-        });
-
-        controller.dispose();
-    });
-});
 
 const TABLE_RANGE = { startRow: 2, endRow: 5, startColumn: 1, endColumn: 3 };
 
@@ -279,6 +221,68 @@ describe('Table selection and clipboard interaction', () => {
         expect(selections.getCurrentLastSelection()!.range).toEqual({ ...TABLE_RANGE, startRow: 3 });
         expandTableSelection(bed);
         expect(selections.getCurrentLastSelection()!.range).toEqual(TABLE_RANGE);
+        const next = bed.get(SheetInterceptorService).onCommandExecute({ id: SelectAllCommand.id, params: { range: TABLE_RANGE } });
+        expect(next.redos).toEqual([]);
+    });
+
+    it.each([
+        [3, 1, Direction.RIGHT, 3, 2],
+        [2, 3, Direction.RIGHT, 3, 1],
+        [3, 3, Direction.RIGHT, 4, 1],
+        [4, 1, Direction.LEFT, 3, 3],
+        [3, 1, Direction.LEFT, 5, 3],
+        [2, 1, Direction.LEFT, 5, 3],
+    ])('navigates from (%i, %i) in direction %i without inserting', (row, col, direction, nextRow, nextCol) => {
+        const resolve = bed.get(SheetInterceptorService).fetchThroughInterceptors(TAB_NAVIGATION);
+        const step = resolve(null, {
+            unitId: 'test',
+            subUnitId: 'sheet1',
+            origin: cellToRange(row, col),
+            direction,
+            defaultTarget: cellToRange(row, col + (direction === Direction.RIGHT ? 1 : -1)),
+        });
+        expect(step?.target).toEqual(cellToRange(nextRow, nextCol));
+        expect(step?.command).toBeUndefined();
+    });
+
+    it('uses the last visible cell for navigation and the physical end for insertion', () => {
+        const resolve = bed.get(SheetInterceptorService).fetchThroughInterceptors(TAB_NAVIGATION);
+        const context = { unitId: 'test', subUnitId: 'sheet1', origin: cellToRange(4, 3), direction: Direction.RIGHT };
+        const step = resolve(null, { ...context, visibility: { getRowVisible: (row) => row !== 5 } });
+        expect(step?.target).toEqual(cellToRange(6, 1));
+        expect(step?.command?.params).toMatchObject({ index: 6 });
+        const blocked = resolve(null, { ...context, visibility: { getRowVisible: (row) => row < 5 } });
+        expect(blocked?.target).toEqual(cellToRange(3, 1));
+        expect(blocked?.command).toBeUndefined();
+    });
+
+    it.each([5, 4])('appends and restores the last visible row %i in a single undo step', (lastVisibleRow) => {
+        const resolve = bed.get(SheetInterceptorService).fetchThroughInterceptors(TAB_NAVIGATION);
+        const context = { unitId: 'test', subUnitId: 'sheet1', direction: Direction.RIGHT };
+        const origin = cellToRange(lastVisibleRow, 3);
+        const commands = bed.get(ICommandService);
+        const table = bed.get(TableManager).getTableById('test', 'orders')!;
+        const selections = bed.get(SheetsSelectionsService);
+        selections.setSelections('test', 'sheet1', [{
+            range: origin,
+            primary: getPrimaryForRange(origin, bed.sheet.getActiveSheet()),
+        }]);
+        const step = resolve(null, {
+            ...context,
+            origin,
+            defaultTarget: cellToRange(lastVisibleRow, 4),
+            visibility: { getRowVisible: (row) => row <= lastVisibleRow || row > TABLE_RANGE.endRow },
+        });
+        expect(step?.target).toEqual(cellToRange(6, 1));
+        expect(commands.syncExecuteCommand(step!.command!.id, step!.command!.params)).toBe(true);
+        expect(table.getRange().endRow).toBe(6);
+        expect(selections.getCurrentLastSelection()!.range).toMatchObject(cellToRange(6, 1));
+        expect(commands.syncExecuteCommand(UndoCommand.id)).toBe(true);
+        expect(table.getRange()).toEqual(TABLE_RANGE);
+        expect(selections.getCurrentLastSelection()!.range).toMatchObject(origin);
+        expect(commands.syncExecuteCommand(RedoCommand.id)).toBe(true);
+        expect(table.getRange().endRow).toBe(6);
+        expect(selections.getCurrentLastSelection()!.range).toMatchObject(cellToRange(6, 1));
     });
 
     it.each(['sheet1', 'sheet2'])('cuts a fully selected table to %s with one undo step', async (sheetId) => {

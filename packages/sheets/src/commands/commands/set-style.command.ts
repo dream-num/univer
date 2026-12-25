@@ -25,6 +25,7 @@ import type {
     IRange,
     IStyleData,
     ITextRotation,
+    IUndoRedoCommandInfos,
     VerticalAlign,
     Worksheet,
 } from '@univerjs/core';
@@ -236,7 +237,35 @@ export const SetStyleCommand: ICommand<ISetStyleCommandParams<unknown>> = {
         });
 
         const result = sequenceExecute([...redos, ...autoHeightRedos], commandService);
-        if (!result.result) return false;
+        if (!result.result) {
+            // Only completed phases have an inverse contract. A partial extension may
+            // contribute a different number of undo steps than redo steps.
+            if (mutations.hasChanged?.size) {
+                if (result.index >= redos.length) {
+                    for (const inverse of undos) {
+                        const restored = sequenceExecute([inverse], commandService);
+                        if (!restored.result) {
+                            accessor.get(ILogService).error('[Sheets] Failed to restore style extension', inverse.id, restored.error);
+                        }
+                    }
+                }
+                const remaining: IUndoRedoCommandInfos = { redos: [], undos: [] };
+                for (const [index, inverse] of mutations.undos.entries()) {
+                    const restored = sequenceExecute([inverse], commandService);
+                    if (restored.result) continue;
+                    const redo = mutations.redos[mutations.redos.length - index - 1];
+                    if (mutations.hasChanged.get(redo)?.()) {
+                        remaining.undos.push(inverse);
+                        remaining.redos.unshift(redo);
+                    }
+                    accessor.get(ILogService).error('[Sheets] Failed to restore range style', inverse.id, restored.error);
+                }
+                if (remaining.undos.length) {
+                    undoRedoService.pushUndoRedo({ unitID: unitId, undoMutations: remaining.undos, redoMutations: remaining.redos });
+                }
+            }
+            return false;
+        }
 
         undoRedoService.pushUndoRedo({
             unitID: unitId,

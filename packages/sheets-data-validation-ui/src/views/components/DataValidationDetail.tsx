@@ -24,6 +24,7 @@ import type {
     Workbook,
 } from '@univerjs/core';
 import type { IFormulaValue } from '@univerjs/data-validation';
+import type { ISetWorksheetHideMutationParams } from '@univerjs/sheets';
 import type { IUpdateSheetDataValidationRangeCommandParams } from '@univerjs/sheets-data-validation';
 import type { IRangeSelectorInstance } from '@univerjs/sheets-formula-ui';
 import {
@@ -36,6 +37,7 @@ import {
     shallowEqual,
     UndoCommand,
     UniverInstanceType,
+    WorksheetHiddenState,
 } from '@univerjs/core';
 import {
     DataValidationModel,
@@ -47,7 +49,7 @@ import {
 } from '@univerjs/data-validation';
 import { ActionRow, Button, Checkbox, FormLayout, Select } from '@univerjs/design';
 import { deserializeRangeWithSheet, serializeRange } from '@univerjs/engine-formula';
-import { SetWorksheetActiveOperation, SheetsSelectionsService } from '@univerjs/sheets';
+import { SetWorksheetHideMutation, SheetsSelectionsService } from '@univerjs/sheets';
 import {
     RemoveSheetDataValidationCommand,
     UpdateSheetDataValidationOptionsCommand,
@@ -57,10 +59,10 @@ import {
 import { RangeSelector } from '@univerjs/sheets-formula-ui';
 import { ComponentManager, useDependency, useEvent, useObservable } from '@univerjs/ui';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { of } from 'rxjs';
 import type { LocaleKey } from '../../locale/types';
 import { DataValidationPanelService } from '../../services/data-validation-panel.service';
 import { DataValidationOptions } from './DataValidationOptions';
+import { useRestoreRuleSheet } from './formula-input/use-data-validation-formula-focus';
 
 function getSheetIdByName(univerInstanceService: IUniverInstanceService, unitId: string, name: string) {
     if (unitId) {
@@ -91,13 +93,6 @@ function DataValidationDetailInner(props: { activeRuleInfo: { unitId: string; su
     const commandService = useDependency(ICommandService);
     const dataValidationModel = useDependency(DataValidationModel);
     const localeService = useDependency(LocaleService);
-    const workbook = useObservable(
-        () => univerInstanceService.getCurrentTypeOfUnit$<Workbook>(UniverInstanceType.UNIVER_SHEET),
-        undefined,
-        undefined,
-        []
-    );
-    const worksheet = useObservable(() => workbook?.activeSheet$ ?? of(null), undefined, undefined, []);
     const [localRule, setLocalRule] = useState<ISheetDataValidationRule>(() =>
         dataValidationModel.getRuleById(unitId, subUnitId, ruleId) ?? rule
     );
@@ -114,6 +109,7 @@ function DataValidationDetailInner(props: { activeRuleInfo: { unitId: string; su
     const [isFocusRangeSelector, setIsFocusRangeSelector] = useState(false);
     const rangeSelectorRef = useRef<IRangeSelectorInstance>(null);
     const sheetSelectionService = useDependency(SheetsSelectionsService);
+    const restoreRuleSheet = useRestoreRuleSheet();
 
     useEffect(() => {
         return () => {
@@ -127,6 +123,12 @@ function DataValidationDetailInner(props: { activeRuleInfo: { unitId: string; su
     useEffect(() => {
         let timer: ReturnType<typeof setTimeout> | undefined;
         const disposable = commandService.onCommandExecuted((commandInfo) => {
+            if (commandInfo.id === SetWorksheetHideMutation.id) {
+                const params = commandInfo.params as ISetWorksheetHideMutationParams;
+                if (params.unitId === unitId && params.subUnitId === subUnitId && params.hidden !== WorksheetHiddenState.VISIBLE) {
+                    dataValidationPanelService.setActiveRule(null);
+                }
+            }
             if (commandInfo.id === UndoCommand.id || commandInfo.id === RedoCommand.id) {
                 executeUpdate.cancel();
                 pendingCommandRef.current = undefined;
@@ -151,7 +153,7 @@ function DataValidationDetailInner(props: { activeRuleInfo: { unitId: string; su
                 clearTimeout(timer);
             }
         };
-    }, [commandService, dataValidationModel, executeUpdate, ruleId, subUnitId, unitId]);
+    }, [commandService, dataValidationModel, dataValidationPanelService, executeUpdate, ruleId, subUnitId, unitId]);
 
     function scheduleUpdate(id: string, params: object) {
         // Only coalesce edits of the same kind. Date normalization reads the saved show-time option.
@@ -207,15 +209,6 @@ function DataValidationDetailInner(props: { activeRuleInfo: { unitId: string; su
     const operatorNames = validator.operatorNames;
     const isTwoFormula = localRule.operator ? TWO_FORMULA_OPERATOR_COUNT.includes(localRule.operator) : false;
 
-    const goBackActiveRuleSheet = () => {
-        if (worksheet?.getSheetId() !== subUnitId) {
-            commandService.syncExecuteCommand(SetWorksheetActiveOperation.id, {
-                unitId,
-                subUnitId,
-            });
-        }
-    };
-
     const handleOk = () => {
         if (rangeSelectorRef.current?.editor?.isFocus()) {
             handleUpdateRuleRanges(rangeSelectorRef.current?.getValue());
@@ -231,7 +224,7 @@ function DataValidationDetailInner(props: { activeRuleInfo: { unitId: string; su
             dataValidationPanelService.setActiveRule(null);
         }
 
-        goBackActiveRuleSheet();
+        restoreRuleSheet(props.activeRuleInfo);
     };
 
     const handleUpdateRuleSetting = (setting: IDataValidationRuleBase) => {
@@ -263,7 +256,7 @@ function DataValidationDetailInner(props: { activeRuleInfo: { unitId: string; su
         });
         if (!removed) return;
         dataValidationPanelService.setActiveRule(null);
-        goBackActiveRuleSheet();
+        restoreRuleSheet(props.activeRuleInfo);
     };
 
     const baseRule = {

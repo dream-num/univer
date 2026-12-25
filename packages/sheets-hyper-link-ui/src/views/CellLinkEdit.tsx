@@ -15,17 +15,19 @@
  */
 
 import type { DocumentDataModel, Nullable, Workbook } from '@univerjs/core';
-import type { ISelectionWithStyle } from '@univerjs/sheets';
 import {
     BuildTextUtils,
+    cellToRange,
     ColorKit,
     CustomRangeType,
     DataStreamTreeTokenType,
+    delayAnimationFrame,
     DisposableCollection,
     generateRandomId,
     ICommandService,
     IUniverInstanceService,
     LocaleService,
+    RANGE_TYPE,
     ThemeService,
     Tools,
     UniverInstanceType,
@@ -39,7 +41,7 @@ import {
     serializeRangeWithSheet,
 } from '@univerjs/engine-formula';
 import { IRenderManagerService } from '@univerjs/engine-render';
-import { SheetsSelectionsService } from '@univerjs/sheets';
+import { SelectRangeCommand } from '@univerjs/sheets';
 import { RangeSelector } from '@univerjs/sheets-formula-ui';
 import {
     AddHyperLinkCommand,
@@ -49,7 +51,7 @@ import {
     UpdateHyperLinkCommand,
     UpdateRichHyperLinkCommand,
 } from '@univerjs/sheets-hyper-link';
-import { IEditorBridgeService, IMarkSelectionService } from '@univerjs/sheets-ui';
+import { IEditorBridgeService, IMarkSelectionService, ScrollToRangeOperation } from '@univerjs/sheets-ui';
 import { KeyCode, useDependency, useEvent, useObservable } from '@univerjs/ui';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { LocaleKey } from '../locale/types';
@@ -85,8 +87,6 @@ export const CellLinkEdit = () => {
     const textSelectionService = useDependency(DocSelectionManagerService);
     const themeService = useDependency(ThemeService);
     const [selectorDialogVisible, setSelectorDialogVisible] = useState(false);
-    const sheetsSelectionService = useDependency(SheetsSelectionsService);
-    const selections = useMemo(() => sheetsSelectionService.getCurrentSelections(), []);
 
     const customHyperLinkSidePanel = useMemo(() => {
         if (sidePanelService.isBuiltInLinkType(type)) {
@@ -427,6 +427,23 @@ export const CellLinkEdit = () => {
         return null;
     }
 
+    const restoreEditingCell = async () => {
+        const { unitId, subUnitId, row, col } = editing;
+        const switchingSheets = workbook.getActiveSheet().getSheetId() !== subUnitId;
+        const sheet = await resolverService.navigateToSheetById(unitId, subUnitId);
+        if (!sheet) return;
+
+        // The popup takes the first anchor per frame. Sheet activation already emitted one for the old viewport.
+        if (switchingSheets) {
+            await delayAnimationFrame();
+            if (popupService.currentEditing !== editing || workbook.getActiveSheet() !== sheet) return;
+        }
+
+        const range = { ...(sheet.getMergedCell(row, col) ?? cellToRange(row, col)), rangeType: RANGE_TYPE.NORMAL };
+        await commandService.executeCommand(ScrollToRangeOperation.id, { unitId, range, forceTop: true });
+        await commandService.executeCommand(SelectRangeCommand.id, { unitId, subUnit: subUnitId, range });
+    };
+
     return (
         <div
             className={clsx(
@@ -507,7 +524,6 @@ export const CellLinkEdit = () => {
                         maxRangeCount={1}
                         supportAcrossSheet
                         initialValue={payload}
-                        resetRange={selections as ISelectionWithStyle[]}
                         onChange={(_, text) => handleRangeChange(text)}
                         onRangeSelectorDialogVisibleChange={async (visible) => {
                             setSelectorDialogVisible(visible);
@@ -516,7 +532,7 @@ export const CellLinkEdit = () => {
                                     editorBridgeService.enableForceKeepVisible();
                                 }
                             } else {
-                                await resolverService.navigateToRange(editing.unitId, editing.subUnitId, { startRow: editing.row, endRow: editing.row, startColumn: editing.col, endColumn: editing.col }, true);
+                                await restoreEditingCell();
                                 editorBridgeService.disableForceKeepVisible();
                             }
                         }}

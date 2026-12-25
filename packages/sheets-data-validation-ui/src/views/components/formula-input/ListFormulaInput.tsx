@@ -179,7 +179,7 @@ export function ListFormulaInput(props: IFormulaInputProps) {
     const dataValidatorRegistryService = useDependency(DataValidatorRegistryService);
     const dataValidationModel = useDependency(DataValidationModel);
     const dataValidationFormulaController = useDependency(DataValidationFormulaController);
-    const { formulaEditorRef, isFocusFormulaEditor, setIsFocusFormulaEditor } = useDataValidationFormulaFocus(subUnitId);
+    const { formulaEditorRef, isFocusFormulaEditor, setIsFocusFormulaEditor, onFormulaSelectingChange } = useDataValidationFormulaFocus(subUnitId);
     const [refColors, setRefColors] = useState(() => formula2.split(','));
     const listValidator = dataValidatorRegistryService.getValidatorItem(DataValidationType.LIST) as ListValidator;
     const [refOptions, setRefOptions] = useState<string[]>([]);
@@ -349,6 +349,7 @@ export function ListFormulaInput(props: IFormulaInputProps) {
                             isFocus={isFocusFormulaEditor}
                             isSupportAcrossSheet
                             disableSelectionOnClick
+                            onFormulaSelectingChange={onFormulaSelectingChange}
                             onFocus={() => setIsFocusFormulaEditor(true)}
                             onChange={(v = '') => {
                                 const str = (v ?? '').trim();

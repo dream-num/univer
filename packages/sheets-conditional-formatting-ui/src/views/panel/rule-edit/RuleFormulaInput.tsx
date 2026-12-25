@@ -20,12 +20,14 @@ import type { ComponentProps } from 'react';
 import { isFormulaString, IUniverInstanceService, UniverInstanceType } from '@univerjs/core';
 import { borderClassName, clsx } from '@univerjs/design';
 import { operatorToken } from '@univerjs/engine-formula';
+import { FormulaSelectingType } from '@univerjs/sheets-formula-ui';
 import { useDependency, useSidebarClick } from '@univerjs/ui';
 import { createContext, useContext, useLayoutEffect, useRef, useState } from 'react';
 
 export const RuleFormulaContext = createContext<{
     worksheet: Worksheet;
-    onFocusChange: (focused: boolean) => void;
+    restoreSourceSheet: () => void;
+    onPickingChange: (picking: boolean) => void;
 } | null>(null);
 
 interface IRuleFormulaInputProps extends Pick<ComponentProps<typeof FormulaEditor>, 'onChange' | 'onVerify' | 'errorText'> {
@@ -40,20 +42,21 @@ export function RuleFormulaInput(props: IRuleFormulaInputProps) {
     const worksheet = context?.worksheet ?? univerInstanceService.getCurrentUnitOfType<Workbook>(UniverInstanceType.UNIVER_SHEET)!.getActiveSheet();
     const editorRef = useRef<IFormulaEditorRef>(null);
     const [isFocus, setIsFocus] = useState(false);
+    const [isSelectingReference, setIsSelectingReference] = useState(false);
 
     useSidebarClick((event) => {
-        if (editorRef.current?.isClickOutSide(event)) {
-            setIsFocus(false);
-        }
+        if (!isFocus || !editorRef.current?.isClickOutSide(event)) return;
+        setIsFocus(false);
+        context?.restoreSourceSheet();
     });
 
     // An inactive threshold must not clear another input's reference selection.
     useLayoutEffect(() => {
-        if (!context || !isFocus) return;
+        if (!context || !isFocus || !isSelectingReference) return;
 
-        context.onFocusChange(true);
-        return () => context.onFocusChange(false);
-    }, [context, isFocus]);
+        context.onPickingChange(true);
+        return () => context.onPickingChange(false);
+    }, [context, isFocus, isSelectingReference]);
 
     return (
         <FormulaEditorComponent
@@ -73,6 +76,7 @@ export function RuleFormulaInput(props: IRuleFormulaInputProps) {
             isFocus={isFocus}
             isSupportAcrossSheet
             disableSelectionOnClick
+            onFormulaSelectingChange={(mode) => setIsSelectingReference(mode !== FormulaSelectingType.NOT_SELECT)}
             onFocus={() => setIsFocus(true)}
         />
     );

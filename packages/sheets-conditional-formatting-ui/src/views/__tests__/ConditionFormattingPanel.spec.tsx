@@ -14,10 +14,10 @@
  * limitations under the License.
  */
 
-import type { IRange } from '@univerjs/core';
+import type { IRange, Workbook } from '@univerjs/core';
 import type { IConditionFormattingRule } from '@univerjs/sheets-conditional-formatting';
 import type { Root } from 'react-dom/client';
-import { BooleanNumber, createIdentifier, LocaleService, LocaleType, RedoCommand, UndoCommand } from '@univerjs/core';
+import { BooleanNumber, createIdentifier, IUniverInstanceService, LocaleService, LocaleType, RedoCommand, UndoCommand } from '@univerjs/core';
 import { LexerTreeBuilder } from '@univerjs/engine-formula';
 import { IRenderManagerService } from '@univerjs/engine-render';
 import { SetWorksheetActiveOperation } from '@univerjs/sheets';
@@ -532,8 +532,11 @@ describe('ConditionFormattingPanel and RuleEdit', () => {
         ]);
     });
 
-    it('cancels rule editing on worksheet activation without saving in-progress changes', async () => {
+    it('cancels rule editing when switching to another worksheet without saving in-progress changes', async () => {
         currentTestBed = createPanelTestBed();
+        const workbook = currentTestBed.get(IUniverInstanceService).getUnit<Workbook>(currentTestBed.unitId)!;
+        const targetId = 'sheet2';
+        workbook.addWorksheet(targetId, 1, { id: targetId, name: 'Sheet2' });
         const originalRule = createNumberHighlightRule('cf-active', 10);
         await currentTestBed.commandService.executeCommand(AddCfCommand.id, {
             unitId: currentTestBed.unitId,
@@ -573,11 +576,12 @@ describe('ConditionFormattingPanel and RuleEdit', () => {
         await act(async () => {
             await currentTestBed!.commandService.executeCommand(SetWorksheetActiveOperation.id, {
                 unitId: currentTestBed!.unitId,
-                subUnitId: currentTestBed!.subUnitId,
+                subUnitId: targetId,
             });
             await Promise.resolve();
         });
 
+        expect(workbook.getActiveSheet().getSheetId()).toBe(targetId);
         expect(editorExitRequests).toBe(1);
         expect(container.textContent).toContain('Show');
         expect(currentTestBed.ruleModel.getSubunitRules(currentTestBed.unitId, currentTestBed.subUnitId)).toEqual([

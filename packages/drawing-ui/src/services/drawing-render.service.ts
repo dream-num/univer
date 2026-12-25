@@ -96,6 +96,10 @@ function getImageRenderIdentity(imageParam: IImageData): string {
     return `${imageParam.imageSourceType}\u001F${imageParam.source}\u001F${lum?.bright ?? ''}\u001F${lum?.contrast ?? ''}`;
 }
 
+function isSceneDisposed(scene: Scene): boolean {
+    return scene.onTransformChange$?.isStopped === true;
+}
+
 function loadHtmlImage(url: string): Promise<HTMLImageElement | null> {
     return new Promise((resolve) => {
         if (typeof document === 'undefined') {
@@ -114,6 +118,7 @@ export class DrawingRenderService extends Disposable {
     private readonly _imageEffectProcessors = new Set<DrawingImageEffectProcessor>();
     private readonly _imageDoubleClickInterceptors = new Set<DrawingImageDoubleClickInterceptor>();
     private readonly _renderedImageIdentities = new WeakMap<Image, IRenderingImageIdentity>();
+    private readonly _pendingCreateGenerations = new WeakMap<Scene, Map<string, number>>();
 
     constructor(
         @IDrawingManagerService private readonly _drawingManagerService: IDrawingManagerService,
@@ -218,6 +223,51 @@ export class DrawingRenderService extends Disposable {
         return this._applyImageEffects(imageParam, original);
     }
 
+    private _beginPendingCreate(scene: Scene, imageShapeKey: string): number {
+        let sceneGenerations = this._pendingCreateGenerations.get(scene);
+        if (!sceneGenerations) {
+            sceneGenerations = new Map();
+            this._pendingCreateGenerations.set(scene, sceneGenerations);
+        }
+        const generation = (sceneGenerations.get(imageShapeKey) ?? 0) + 1;
+        sceneGenerations.set(imageShapeKey, generation);
+        return generation;
+    }
+
+    private _isLatestPendingCreate(scene: Scene, imageShapeKey: string, generation: number): boolean {
+        return this._pendingCreateGenerations.get(scene)?.get(imageShapeKey) === generation;
+    }
+
+    private _finishPendingCreate(scene: Scene, imageShapeKey: string, generation: number): void {
+        const sceneGenerations = this._pendingCreateGenerations.get(scene);
+        if (sceneGenerations?.get(imageShapeKey) === generation) {
+            sceneGenerations.delete(imageShapeKey);
+        }
+    }
+
+    private _isInteractiveDrawingStillCurrent(
+        imageParam: IImageData,
+        renderIdentity: string,
+        index: number,
+        options?: { allowInactiveSheet?: boolean; interactive?: boolean }
+    ): boolean {
+        if (options?.interactive === false) {
+            return true;
+        }
+        if (!this._drawingManagerService.getDrawingVisible()) {
+            return false;
+        }
+        const { unitId, subUnitId, drawingId, drawingType, isMultiTransform } = imageParam;
+        const current = this._drawingManagerService.getDrawingByParam({ unitId, subUnitId, drawingId }) as IImageData | undefined;
+        if (!current || current.drawingType !== drawingType || getImageRenderIdentity(current) !== renderIdentity) {
+            return false;
+        }
+        if (isMultiTransform && current.isMultiTransform && current.transforms && index >= current.transforms.length) {
+            return false;
+        }
+        return true;
+    }
+
     // eslint-disable-next-line max-lines-per-function, complexity
     async renderImages(imageParam: IImageData, scene: Scene, options?: { allowInactiveSheet?: boolean; interactive?: boolean }) {
         const {
@@ -290,11 +340,26 @@ export class DrawingRenderService extends Disposable {
                         this._renderedImageIdentities.set(imageShape, { identity: renderIdentity, generation });
                         const nextNative = await this._loadImageForEffect(imageParam);
                         const latest = this._renderedImageIdentities.get(imageShape);
-                        if (nextNative && latest?.generation === generation && scene.getObject(imageShapeKey) === imageShape) {
+                        if (
+                            nextNative &&
+                            !this._disposed &&
+                            !isSceneDisposed(scene) &&
+                            latest?.generation === generation &&
+                            scene.getObject(imageShapeKey) === imageShape &&
+                            this._isInteractiveDrawingStillCurrent(imageParam, renderIdentity, index, options)
+                        ) {
                             imageShape.setNative(nextNative);
                         }
                     }
                 }
+                continue;
+            }
+
+            if (
+                this._disposed ||
+                isSceneDisposed(scene) ||
+                !this._isInteractiveDrawingStillCurrent(imageParam, renderIdentity, index, options)
+            ) {
                 continue;
             }
 
@@ -306,78 +371,92 @@ export class DrawingRenderService extends Disposable {
                 zIndex: zIndex === -1 ? (orders.length - 1) : zIndex,
             };
             let shouldBeCache = false;
-            if (drawingType !== DrawingTypeEnum.DRAWING_OLE) {
-                if (this._imageEffectProcessors.size > 0 && imageParam.luminance != null) {
-                    const processed = await this._loadImageForEffect(imageParam);
-                    if (processed) {
-                        imageConfig.image = processed;
-                    } else {
-                        const resolved = await this._resolveImageUrl(source, imageSourceType);
-                        if (!resolved.url) {
-                            continue;
+            const createGeneration = this._beginPendingCreate(scene, imageShapeKey);
+            try {
+                if (drawingType !== DrawingTypeEnum.DRAWING_OLE) {
+                    if (this._imageEffectProcessors.size > 0 && imageParam.luminance != null) {
+                        const processed = await this._loadImageForEffect(imageParam);
+                        if (processed) {
+                            imageConfig.image = processed;
+                        } else {
+                            const resolved = await this._resolveImageUrl(source, imageSourceType);
+                            if (!resolved.url) {
+                                continue;
+                            }
+                            imageConfig.url = resolved.url;
+                            shouldBeCache = resolved.shouldCache;
                         }
-                        imageConfig.url = resolved.url;
-                        shouldBeCache = resolved.shouldCache;
-                    }
-                } else {
-                    const imageNativeCache = this._imageIoService.getImageSourceCache(source, imageSourceType);
+                    } else {
+                        const imageNativeCache = this._imageIoService.getImageSourceCache(source, imageSourceType);
 
-                    if (isRenderableImageCache(imageNativeCache)) {
-                        imageConfig.image = imageNativeCache;
-                    } else {
-                        const resolved = await this._resolveImageUrl(source, imageSourceType);
-                        if (!resolved.url) {
-                            continue;
+                        if (isRenderableImageCache(imageNativeCache)) {
+                            imageConfig.image = imageNativeCache;
+                        } else {
+                            const resolved = await this._resolveImageUrl(source, imageSourceType);
+                            if (!resolved.url) {
+                                continue;
+                            }
+                            imageConfig.url = resolved.url;
+                            shouldBeCache = resolved.shouldCache;
                         }
-                        imageConfig.url = resolved.url;
-                        shouldBeCache = resolved.shouldCache;
                     }
                 }
-            }
 
-            const shouldWaitForInlineTransform =
-                options?.interactive !== false && docxHeaderFooterDrawing === true && layoutType === PositionedObjectLayoutType.INLINE;
-            if (hidden || shouldWaitForInlineTransform) {
-                imageConfig.visible = false;
-            }
+                if (
+                    this._disposed ||
+                    isSceneDisposed(scene) ||
+                    !this._isLatestPendingCreate(scene, imageShapeKey, createGeneration) ||
+                    !this._isInteractiveDrawingStillCurrent(imageParam, renderIdentity, index, options)
+                ) {
+                    continue;
+                }
 
-            if (scene.getObject(imageShapeKey)) {
-                // The image maybe already added  in the time we are getting  the source of the image
-                continue;
-            }
+                const shouldWaitForInlineTransform =
+                    options?.interactive !== false && docxHeaderFooterDrawing === true && layoutType === PositionedObjectLayoutType.INLINE;
+                if (hidden || shouldWaitForInlineTransform) {
+                    imageConfig.visible = false;
+                }
 
-            imageConfig.printable = true;
-            const image = drawingType === DrawingTypeEnum.DRAWING_OLE
-                ? new OleObject(imageShapeKey, imageConfig)
-                : new Image(imageShapeKey, imageConfig);
-            if (drawingType === DrawingTypeEnum.DRAWING_IMAGE) {
-                this._renderedImageIdentities.set(image, { identity: renderIdentity, generation: 1 });
-            }
-            syncDrawingKeepRatio(image, imageParam);
-            image.setClipService(this._drawingImageClipService);
-            if (shouldBeCache) {
-                this._imageIoService.addImageSourceCache(source, imageSourceType, image.getNative());
-            }
+                if (scene.getObject(imageShapeKey)) {
+                    // The image maybe already added  in the time we are getting  the source of the image
+                    continue;
+                }
 
-            scene.addObject(image, getDrawingRenderLayerIndex(imageParam as IDrawingParamWithBehindText));
-            this._oleUI.bindObject(image, imageParam, options?.interactive !== false);
-            if (this._drawingManagerService.getDrawingEditable()) {
-                scene.attachTransformerTo(image);
-            }
+                imageConfig.printable = true;
+                const image = drawingType === DrawingTypeEnum.DRAWING_OLE
+                    ? new OleObject(imageShapeKey, imageConfig)
+                    : new Image(imageShapeKey, imageConfig);
+                if (drawingType === DrawingTypeEnum.DRAWING_IMAGE) {
+                    this._renderedImageIdentities.set(image, { identity: renderIdentity, generation: 1 });
+                }
+                syncDrawingKeepRatio(image, imageParam);
+                image.setClipService(this._drawingImageClipService);
+                if (shouldBeCache) {
+                    this._imageIoService.addImageSourceCache(source, imageSourceType, image.getNative());
+                }
 
-            groupId && insertGroupObject({ drawingId: groupId, unitId, subUnitId }, image, scene, this._drawingManagerService, isMultiTransform ? index : undefined);
+                scene.addObject(image, getDrawingRenderLayerIndex(imageParam as IDrawingParamWithBehindText));
+                this._oleUI.bindObject(image, imageParam, options?.interactive !== false);
+                if (this._drawingManagerService.getDrawingEditable()) {
+                    scene.attachTransformerTo(image);
+                }
 
-            if (prstGeom != null) {
-                image.setPrstGeom(prstGeom);
-            }
-            if (adjustValues != null) {
-                image.setPrstGeomAdjValues(adjustValues);
-            }
-            if (srcRect != null) {
-                image.setSrcRect(srcRect);
-            }
+                groupId && insertGroupObject({ drawingId: groupId, unitId, subUnitId }, image, scene, this._drawingManagerService, isMultiTransform ? index : undefined);
 
-            images.push(image);
+                if (prstGeom != null) {
+                    image.setPrstGeom(prstGeom);
+                }
+                if (adjustValues != null) {
+                    image.setPrstGeomAdjValues(adjustValues);
+                }
+                if (srcRect != null) {
+                    image.setSrcRect(srcRect);
+                }
+
+                images.push(image);
+            } finally {
+                this._finishPendingCreate(scene, imageShapeKey, createGeneration);
+            }
         }
 
         return images;

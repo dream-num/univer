@@ -80,19 +80,34 @@ const TABLE_MULTIPLE_COLUMN_REGEX = `${TABLE_CONTENT_REGEX}${RANGE_SYMBOL}${TABL
 // Univer display names are not Excel file names: characters such as `|` are valid,
 // and `]` is escaped as `]]` by the Formula reference builder.
 const TABLE_BRACKETED_UNIT_QUALIFIER_REGEX = '\\[(?:[^\\]]|\\]\\])+\\]';
-const TABLE_UNIT_QUALIFIER_REGEX = `(?:(?:${TABLE_BRACKETED_UNIT_QUALIFIER_REGEX}|'(?:[^']|'')+'|[^\\s!\\[\\]]+)!)?(?:${TABLE_BRACKETED_UNIT_QUALIFIER_REGEX})?`;
+const TABLE_BOOK_REGEX = '[^\\s!\\[\\]]+';
+const TABLE_QUOTED_BOOK_REGEX = "'(?:[^']|'')+'";
+const TABLE_OPTIONAL_UNIT_ID_REGEX = `(?:${TABLE_BRACKETED_UNIT_QUALIFIER_REGEX})?`;
+const TABLE_UNIT_QUALIFIER_REGEX = `(?:(?:${TABLE_BRACKETED_UNIT_QUALIFIER_REGEX}|${TABLE_QUOTED_BOOK_REGEX}|${TABLE_BOOK_REGEX})!)?${TABLE_OPTIONAL_UNIT_ID_REGEX}`;
 
 export const REFERENCE_TABLE_ALL_COLUMN_REGEX = `^${TABLE_UNIT_QUALIFIER_REGEX}${TABLE_NAME_REGEX}$`;
 
-export const REFERENCE_TABLE_SINGLE_COLUMN_REGEX = `^${TABLE_UNIT_QUALIFIER_REGEX}${TABLE_NAME_REGEX}(${TABLE_CONTENT_REGEX}|\\[${TABLE_TITLE_REGEX}${TABLE_CONTENT_REGEX}\\])+$`; // =Table1[Column1] | =Table1[[#Title],[Column1]]
+// Keep ASCII identifiers fast even for Unicode column labels. Both alternatives stop at the first '['.
+const TABLE_COLUMN_PREFIX = `(?:\\w+|${TABLE_NAME_REGEX})\\[`;
+const BRACKETED_TABLE_UNIT = `${TABLE_BRACKETED_UNIT_QUALIFIER_REGEX}(?:!${TABLE_OPTIONAL_UNIT_ID_REGEX})?`;
+const LOCAL_TABLE_PREFIX_REGEX = new RegExp(`^(?:${BRACKETED_TABLE_UNIT})?${TABLE_COLUMN_PREFIX}`, 'y');
+const QUALIFIED_TABLE_PREFIX_REGEX = new RegExp(`^${TABLE_BOOK_REGEX}!${TABLE_OPTIONAL_UNIT_ID_REGEX}${TABLE_COLUMN_PREFIX}`, 'y');
+const QUOTED_TABLE_PREFIX_REGEX = new RegExp(`^${TABLE_QUOTED_BOOK_REGEX}!${TABLE_OPTIONAL_UNIT_ID_REGEX}${TABLE_COLUMN_PREFIX}`, 'y');
+
+// Section labels cannot span lines. The separator before the column can.
+const TABLE_SECTION_REGEX = '\\[#[^\\]\\r\\n\\u2028\\u2029]+\\]';
+const TITLED_COLUMN_REGEX = new RegExp(
+    `\\[(?:${TABLE_SECTION_REGEX}[ \\t]*,[ \\t]*)?${TABLE_SECTION_REGEX}\\s*,\\s*${TABLE_CONTENT_REGEX}\\]$`,
+    'y'
+);
+const TABLE_TITLE_SEPARATOR_REGEX = /\s*,\s*/y;
+const LINE_BREAK_REGEX = /[\n\r\u2028\u2029]/;
 
 export const REFERENCE_TABLE_MULTIPLE_COLUMN_REGEX = `^${TABLE_UNIT_QUALIFIER_REGEX}${TABLE_NAME_REGEX}(\\[${TABLE_MULTIPLE_COLUMN_REGEX}\\])?$|^${TABLE_UNIT_QUALIFIER_REGEX}${TABLE_NAME_REGEX}(\\[${TABLE_TITLE_REGEX}${TABLE_MULTIPLE_COLUMN_REGEX}\\])?$`; // =Table1[[#Title],[Column1]:[Column2]] | =Table1[[Column1]:[Column2]]
 
 export const REFERENCE_TABLE_TITLE_ONLY_ANY_HASH_REGEX = `^${TABLE_UNIT_QUALIFIER_REGEX}${TABLE_NAME_REGEX}\\[\\s*#([^\\]]+)\\s*\\]$`; // =Table1[#All] | =Table1[#Data] | =Table1[#Headers] | =Table1[#Totals] | =Table1[#This Row]
 
 export const REFERENCE_TABLE_ALL_COLUMN_REGEX_PRECOMPILING = new RegExp(REFERENCE_TABLE_ALL_COLUMN_REGEX);
-
-export const REFERENCE_TABLE_SINGLE_COLUMN_REGEX_PRECOMPILING = new RegExp(REFERENCE_TABLE_SINGLE_COLUMN_REGEX);
 
 export const REFERENCE_TABLE_MULTIPLE_COLUMN_REGEX_PRECOMPILING = new RegExp(REFERENCE_TABLE_MULTIPLE_COLUMN_REGEX);
 
@@ -137,16 +152,116 @@ export function regexTestSingleColumn(token: string): boolean {
 }
 
 export function regexTestReferenceTableAllColumn(token: string): boolean {
+    // Table names cannot end with a bracket, including when qualified by a workbook.
+    if (token.endsWith(']')) {
+        return false;
+    }
+
     REFERENCE_TABLE_ALL_COLUMN_REGEX_PRECOMPILING.lastIndex = 0;
     return REFERENCE_TABLE_ALL_COLUMN_REGEX_PRECOMPILING.test(token);
 }
 
+function matchesTableColumnsWithHash(token: string, start: number): boolean {
+    // Scan backwards so each closing bracket is considered once, even when column names contain brackets.
+    // nextBlock is the nearest valid suffix, including the empty suffix after the last column.
+    let nextBlock = token.length;
+    let columnEnd = -1;
+    let titledColumnEnd = -1;
+    let titledColumnStart = -1;
+    let titleEnd = -1;
+
+    for (let i = token.length - 1; i >= start; i--) {
+        const char = token[i];
+        if (char === ']') {
+            if (i + 1 === nextBlock) {
+                columnEnd = i;
+            }
+            if (token[i + 1] === ']' && i + 2 === nextBlock) {
+                titledColumnEnd = i;
+            }
+
+            // Keep the furthest title end on this line. A title needs at least one character after '#'.
+            if (titleEnd === -1 && titledColumnStart !== -1) {
+                TABLE_TITLE_SEPARATOR_REGEX.lastIndex = i + 1;
+                if (TABLE_TITLE_SEPARATOR_REGEX.test(token) && TABLE_TITLE_SEPARATOR_REGEX.lastIndex === titledColumnStart) {
+                    titleEnd = i;
+                }
+            }
+        } else if (char === '#') {
+            // A hash in a column name is only valid immediately before its closing bracket.
+            if (columnEnd !== i + 1) {
+                columnEnd = -1;
+            }
+            if (titledColumnEnd !== i + 1) {
+                titledColumnEnd = -1;
+            }
+        } else if (char === '[') {
+            if (titledColumnEnd !== -1) {
+                titledColumnStart = i;
+            }
+            if (columnEnd !== -1 || (titleEnd > i + 3 && token.startsWith('[[#', i))) {
+                nextBlock = i;
+            }
+        } else if (titleEnd !== -1 && LINE_BREAK_REGEX.test(char)) {
+            titleEnd = -1;
+        }
+    }
+
+    return nextBlock === start;
+}
+
+function matchesTableColumnReference(token: string, prefix: RegExp): boolean {
+    prefix.lastIndex = 0;
+    if (!prefix.test(token)) {
+        return false;
+    }
+
+    // Brackets are valid column text. Only an interior hash can require more than one column part.
+    const start = prefix.lastIndex - 1;
+    const hash = token.indexOf('#', start + 1);
+    if (hash === -1 || hash === token.length - 2) {
+        return true;
+    }
+
+    // A section without a column (e.g. Table[#Data]) is handled by the title-only matcher.
+    if (hash === start + 1 && token[hash + 1] !== ']') {
+        return false;
+    }
+
+    if (hash === start + 2) {
+        TITLED_COLUMN_REGEX.lastIndex = start;
+        if (TITLED_COLUMN_REGEX.test(token)) {
+            return true;
+        }
+    }
+
+    return matchesTableColumnsWithHash(token, start);
+}
+
 export function regexTestReferenceTableSingleColumn(token: string): boolean {
-    REFERENCE_TABLE_SINGLE_COLUMN_REGEX_PRECOMPILING.lastIndex = 0;
-    return REFERENCE_TABLE_SINGLE_COLUMN_REGEX_PRECOMPILING.test(token);
+    if (!token.endsWith(']')) {
+        return false;
+    }
+
+    if (matchesTableColumnReference(token, LOCAL_TABLE_PREFIX_REGEX)) {
+        return true;
+    }
+
+    if (!token.includes('!')) {
+        return false;
+    }
+
+    // A leading apostrophe may belong to a table name or to a quoted workbook qualifier.
+    return matchesTableColumnReference(token, QUALIFIED_TABLE_PREFIX_REGEX) ||
+        (token.startsWith("'") && matchesTableColumnReference(token, QUOTED_TABLE_PREFIX_REGEX));
 }
 
 export function regexTestReferenceTableMultipleColumn(token: string): boolean {
+    // A bare table may match here, but a bracketed multi-column range always has a colon.
+    if (token.endsWith(']') && !token.includes(':')) {
+        return false;
+    }
+
     REFERENCE_TABLE_MULTIPLE_COLUMN_REGEX_PRECOMPILING.lastIndex = 0;
     return REFERENCE_TABLE_MULTIPLE_COLUMN_REGEX_PRECOMPILING.test(token);
 }

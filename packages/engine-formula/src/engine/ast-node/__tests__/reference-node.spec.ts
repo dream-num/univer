@@ -16,6 +16,7 @@
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { IFormulaUnitReferenceResolver } from '../../../services/unit-reference-resolver.service';
+import type { TableReferenceObject } from '../../reference-object/table-reference-object';
 import { ErrorType } from '../../../basics/error-type';
 import { createFunctionTestBed } from '../../../functions/__tests__/create-function-test-bed';
 import { IFormulaCurrentConfigService } from '../../../services/current-data.service';
@@ -84,6 +85,29 @@ describe('ReferenceNode external range loading', () => {
         expect(load).toHaveBeenCalledWith(expect.objectContaining({
             token: "'[Sales]Data'!A1:B2",
         }));
+    });
+
+    it('uses the first case-insensitive table match and observes its removal on recalculation', () => {
+        const tables = testBed.get(ISuperTableService);
+        const factory = testBed.get(ReferenceNodeFactory);
+        tables.registerTable(testBed.unitId, 'Sales', {
+            sheetId: testBed.sheetId,
+            titleMap: { Amount: 0 },
+            range: { startRow: 0, endRow: 2, startColumn: 0, endColumn: 0 },
+        });
+        tables.registerTable(testBed.unitId, 'SALES', {
+            sheetId: testBed.sheetId,
+            titleMap: { Amount: 0 },
+            range: { startRow: 4, endRow: 7, startColumn: 0, endColumn: 0 },
+        });
+
+        const node = factory.checkAndCreateNodeType('SALES[Amount]');
+        node?.execute();
+        expect((node?.getValue() as TableReferenceObject).getRangeData()).toMatchObject({ startRow: 1, endRow: 2 });
+
+        tables.remove(testBed.unitId, 'Sales');
+        node?.execute();
+        expect((node?.getValue() as TableReferenceObject).getRangeData()).toMatchObject({ startRow: 5, endRow: 7 });
     });
 
     it('returns REF for a missing local structured table reference', () => {

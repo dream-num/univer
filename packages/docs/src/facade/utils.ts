@@ -15,7 +15,7 @@
  */
 
 import type { DocumentDataModel, IDocumentBody, Injector, IParagraphStyle, UpdateDocsAttributeType } from '@univerjs/core';
-import type { IRichTextEditingMutationParams } from '@univerjs/docs';
+import type { DocumentWriteMode, IRichTextEditingMutationParams } from '@univerjs/docs';
 import {
     createParagraphId,
     DataStreamTreeTokenType,
@@ -123,7 +123,7 @@ export function replaceBodyRange(
     insertBody: IDocumentBody,
     docDataModel: DocumentDataModel,
     commandService: ICommandService,
-    writeMode?: import('../services/doc-review.service').DocumentWriteMode
+    writeMode?: DocumentWriteMode
 ): boolean {
     const { startOffset, endOffset, segmentId } = range;
     const result = commandService.syncExecuteCommand(

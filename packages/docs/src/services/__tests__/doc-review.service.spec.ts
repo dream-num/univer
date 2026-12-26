@@ -1658,7 +1658,7 @@ it.each(['accepted', 'rejected'] as const)('returns the archived result for an o
     }
 });
 
-it('keeps the forward paragraph decision stable when it builds Undo and accepts the previous wire format', () => {
+it('keeps paragraph restoration flags on the inverse only and rejects them on a submitted decision', () => {
     const source = createDocumentData('paragraph-undo', {
         dataStream: 'X\rY\r\n',
         paragraphs: [{ startIndex: 1, paragraphId: 'para_x' }, { startIndex: 3, paragraphId: 'para_y' }],
@@ -1688,7 +1688,9 @@ it('keeps the forward paragraph decision stable when it builds Undo and accepts 
             Reflect.set(before, PRESERVE_INSERTED_PARAGRAPH_IDS, true);
             expect(validate).toThrow();
             Reflect.set(before, RESTORE_INSERTED_PARAGRAPH_IDS, true);
-            expect(validate).not.toThrow();
+            expect(validate).toThrow();
+            Reflect.deleteProperty(before, PRESERVE_INSERTED_PARAGRAPH_IDS);
+            Reflect.deleteProperty(before, RESTORE_INSERTED_PARAGRAPH_IDS);
             before.paragraphs![0].paragraphId = 'unrelated';
             expect(validate).toThrow();
         });

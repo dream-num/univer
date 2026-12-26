@@ -45,6 +45,7 @@ import {
 } from '@univerjs/core';
 import type { IRichTextEditingMutationParams } from '../mutations/core-editing.mutation';
 import { assertDirectDocumentEdit } from '../../services/doc-direct-review-validation';
+import { isDocumentHistoryMutation } from '../../services/doc-history';
 import {
     buildDocumentReviewActions,
     buildSuggestedDocumentEdit,
@@ -55,6 +56,7 @@ import {
 } from '../../services/doc-review.service';
 import { collectReferencedNotes } from '../../utils/note-references';
 import { DOC_DELETE_CARET, DOC_IME_ROLLBACK, DOC_INTERNAL_TEXT_PROJECTION } from '../mutations/core-editing.mutation';
+import { RICH_TEXT_EDITING_MUTATION_ID } from '../mutations/core-editing.mutation-id';
 
 function canRemoveFootnoteReference(actions: JSONXActions, references: ICustomRange[]): boolean {
     let canRemove = false;
@@ -158,7 +160,7 @@ function prepareDirectEdit(document: DocumentDataModel, segmentId: string, actio
 
 function isRemoteOrProjection(params: IRichTextEditingMutationParams, options?: IExecutionOptions) {
     const { unitId } = params;
-    return params.isSync || options?.fromCollab || options?.fromChangeset ||
+    return options?.fromCollab || options?.fromChangeset ||
         (params.noHistory && options?.onlyLocal && options[DOC_IME_ROLLBACK]) ||
         (params[DOC_INTERNAL_TEXT_PROJECTION] && isInternalEditorID(unitId)) || JSONX.isNoop(params.actions);
 }
@@ -166,14 +168,20 @@ function isRemoteOrProjection(params: IRichTextEditingMutationParams, options?: 
 /** Resolve local intent once. A serialized edit already has its author, identities and tracked actions. */
 export function prepareRichTextEdit(accessor: IAccessor, params: IRichTextEditingMutationParams, options?: IExecutionOptions): void {
     const { unitId, segmentId = '', reviewSubmission: submission } = params;
-    if (isRemoteOrProjection(params, options)) {
+    const requestsHistory = params.trigger === UndoCommandId || params.trigger === RedoCommandId || !!params.reviewReplay;
+    // An embedded editor can mirror another editor's history item without owning it.
+    const syncProjection = params.isSync && (!requestsHistory || isInternalEditorID(unitId));
+    if (syncProjection || isRemoteOrProjection(params, options)) {
         return;
     }
     const document = accessor.get(IUniverInstanceService).getUnit<DocumentDataModel>(unitId, UniverInstanceType.UNIVER_DOC);
     if (!document || document.getSnapshot().disabled) {
         return;
     }
-    if (params.trigger === UndoCommandId || params.trigger === RedoCommandId) {
+    if (requestsHistory) {
+        if (!isDocumentHistoryMutation(accessor, RICH_TEXT_EDITING_MUTATION_ID, params)) {
+            throw new CustomCommandExecutionError('The edit does not belong to the active history entry.');
+        }
         // A peer can add a suggestion over text in a local undo entry. Apply
         // the same guard as the server before moving that entry between stacks.
         if (!submission && !params.reviewReplay && hasDocumentReviewData(document.getSnapshot())) {

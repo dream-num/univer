@@ -67,7 +67,6 @@ import {
     JSON1,
     JSONX,
     matchesDocumentReviewFilter,
-    PRESERVE_INSERTED_PARAGRAPH_IDS,
     RESTORE_INSERTED_PARAGRAPH_IDS,
     RxDisposable,
     TextX,
@@ -792,16 +791,20 @@ export function isDocumentCommentReferenceArchived(root: IDocumentWordCommentRoo
         Object.keys(decisions).some(matches);
 }
 
-const liveCommentRoots = new WeakMap<DocumentDataModel, (id: string) => IDocumentWordCommentRoot | undefined>();
+type DocumentCommentLookup = (id: string) => IDocumentWordCommentRoot | undefined;
+const liveCommentRoots = new WeakMap<DocumentDataModel, { lookup: DocumentCommentLookup }>();
 
-export function registerDocumentReviewCommentLookup(document: DocumentDataModel, lookup: (id: string) => IDocumentWordCommentRoot | undefined): () => void {
-    liveCommentRoots.set(document, lookup);
-    return () => liveCommentRoots.delete(document);
+export function registerDocumentReviewCommentLookup(document: DocumentDataModel, lookup: DocumentCommentLookup): () => void {
+    const registration = { lookup };
+    liveCommentRoots.set(document, registration);
+    return () => {
+        if (liveCommentRoots.get(document) === registration) liveCommentRoots.delete(document);
+    };
 }
 
 function findReviewComment(document: DocumentDataModel, id: string): IDocumentWordCommentRoot | undefined {
-    const lookup = liveCommentRoots.get(document);
-    if (lookup) return lookup(id);
+    const registration = liveCommentRoots.get(document);
+    if (registration) return registration.lookup(id);
     const resource = document.getSnapshot().resources?.find((item) => item.name === 'DOC_UNIVER_THREAD_COMMENT_PLUGIN');
     if (!resource?.data) return;
     try {
@@ -1255,15 +1258,17 @@ function trackSuggestedEdit(document: DocumentDataModel, segmentId: string, part
     const text = JSONX.getInstance().editOp(tracked, path);
     const snapshot = document.getSnapshot();
     const invalidated: NonNullable<IDocumentReview['decisions']> = {};
-    const cleanup = removed.length || notes.removed.size ? releaseResolvedResources(document, segmentId, body, tracked, {
-        removedBlocks: removed,
-        removedNotes: notes.removed,
-        onReleaseStory(id, story) {
-            for (const child of Object.keys(story.revisions ?? {})) {
-                invalidated[child] = { author, date, result: 'invalidated', segmentId: id };
-            }
-        },
-    }) : null;
+    const cleanup = removed.length || notes.removed.size
+        ? releaseResolvedResources(document, segmentId, body, tracked, {
+            removedBlocks: removed,
+            removedNotes: notes.removed,
+            onReleaseStory(id, story) {
+                for (const child of Object.keys(story.revisions ?? {})) {
+                    invalidated[child] = { author, date, result: 'invalidated', segmentId: id };
+                }
+            },
+        })
+        : null;
     const change = cleanup || drawings.length ? suggestedDrawingActions(snapshot, segmentId, text, cleanup, drawings) : text;
     const withNotes = notes.inserted.length
         ? JSONX.compose(change, noteResourceActions(snapshot, notes.inserted.map((note) => trackedNoteResource(note, author, date, createId))))
@@ -1566,34 +1571,7 @@ function matchesStoredDecision(canonical: JSONXActions, actions: JSONXActions, d
             hasRemoval = true;
         }
     });
-    if (hasRemoval && Tools.diffValue(transformed, actions)) return true;
-    // Older clients marked the captured DELETE body while constructing their inverse INSERT.
-    const legacy = Tools.deepClone(canonical);
-    let markedParagraphs = false;
-    JSON1.type.readCursor(legacy).traverse(null, (component) => {
-        if (component.et !== TextX.id || !Array.isArray(component.e)) return;
-        for (const action of component.e as TextXAction[]) {
-            if (action.t === TextXActionType.DELETE && action.body?.paragraphs?.length) {
-                Reflect.set(action.body, RESTORE_INSERTED_PARAGRAPH_IDS, true);
-                Reflect.set(action.body, PRESERVE_INSERTED_PARAGRAPH_IDS, true);
-                markedParagraphs = true;
-            }
-        }
-    });
-    if (markedParagraphs && Tools.diffValue(legacy, actions)) return true;
-    // Old stored decisions can also lack optional transform evidence for sibling deletions.
-    for (const permitted of markedParagraphs ? [canonical, legacy] : [canonical]) {
-        JSON1.type.readCursor(permitted).traverse(null, (component) => {
-            if (component.et === TextX.id && Array.isArray(component.e)) {
-                for (const update of getRevisionUpdates(component.e as TextXAction[])) {
-                    delete update.coveredInsertions;
-                    delete update.coveredInsertionOrder;
-                }
-            }
-        });
-        if (Tools.diffValue(permitted, actions)) return true;
-    }
-    return false;
+    return hasRemoval && Tools.diffValue(transformed, actions);
 }
 
 export function validateDocumentReviewSubmission(

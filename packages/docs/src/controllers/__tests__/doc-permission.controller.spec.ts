@@ -343,6 +343,52 @@ describe('DocPermissionController', () => {
         expect(document.getBody().dataStream).toBe('AQB\r\n');
     });
 
+    it.each([UndoCommand.id, RedoCommand.id])('validates local mutations outside the active history entry (%s)', async (trigger) => {
+        const commands = get(ICommandService);
+        const unitId = document.getId();
+        const edit = () => ({
+            unitId,
+            actions: JSONX.getInstance().editOp(new TextX().insert(1, { dataStream: 'Z' }).serialize()),
+            textRanges: null,
+        });
+        document.setWriteMode('suggest');
+        await document.getPermission().setPoint(UnitAction.Edit, true);
+        await document.getPermission().setPoint(UnitAction.SuggestChanges, false);
+        await document.getPermission().setPoint(UnitAction.Comment, true);
+
+        const before = document.getBody().dataStream;
+        expect(commands.syncExecuteCommand(RichTextEditingMutation.id, { ...edit(), trigger })).toBe(false);
+        expect(commands.syncExecuteCommand(RichTextEditingMutation.id, {
+            ...edit(),
+            reviewReplay: { originalKind: 'reply', direction: 'undo', operationId: 'unrelated', fromRevision: 0 },
+        })).toBe(false);
+        expect(document.getBody().dataStream).toBe(before);
+
+        await document.getPermission().setPoint(UnitAction.SuggestChanges, true);
+        expect(commands.syncExecuteCommand(RichTextEditingMutation.id, { ...edit(), trigger })).toBe(false);
+        expect(commands.syncExecuteCommand(RichTextEditingMutation.id, { ...edit(), trigger, isSync: true })).toBe(false);
+        expect(() => commands.syncExecuteCommand(RichTextEditingMutation.id, {
+            ...edit(),
+            reviewSubmission: { kind: 'suggest', author: { id: 'another-author', name: 'Another' } },
+        })).toThrow('author does not match');
+        expect(commands.syncExecuteCommand(RichTextEditingMutation.id, edit())).toBeTruthy();
+        expect(document.getTrackedChanges()).toHaveLength(1);
+        expect(document.getBody().dataStream).toBe(`Z${before}`);
+    });
+
+    it('uses the original edit permission only for the actual undo and redo entries in suggest mode', async () => {
+        await document.getPermission().setPoint(UnitAction.Edit, true);
+        await document.getPermission().setPoint(UnitAction.SuggestChanges, false);
+        const before = document.getBody().dataStream;
+        expect(document.insertText(0, 'Z', '', 'direct')).toBe(true);
+        document.setWriteMode('suggest');
+        expect(document.undo()).toBe(true);
+        expect(document.getBody().dataStream).toBe(before);
+        expect(document.redo()).toBe(true);
+        expect(document.getBody().dataStream).toBe(`Z${before}`);
+        expect(document.getTrackedChanges()).toHaveLength(0);
+    });
+
     it('requires direct edit permission for untracked drawing layout in suggest mode', async () => {
         univer.dispose();
         const bed = createTestBed(createDrawingDocument());

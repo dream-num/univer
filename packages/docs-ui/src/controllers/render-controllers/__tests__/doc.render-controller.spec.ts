@@ -35,8 +35,6 @@ import {
     DOCS_NORMAL_EDITOR_UNIT_ID_KEY,
     DocumentDataModel,
     DocumentFlavor,
-    DrawingTypeEnum,
-    HorizontalAlign,
     ICommandService,
     ILogService,
     Injector,
@@ -49,7 +47,6 @@ import {
     ObjectRelativeFromV,
     PositionedObjectLayoutType,
     SectionType,
-    SpacingRule,
     TableSizeType,
     TextXActionType,
     ThemeService,
@@ -70,11 +67,18 @@ import {
 } from '@univerjs/docs';
 import * as engineRender from '@univerjs/engine-render';
 import { DocumentLayoutSession } from '@univerjs/engine-render/worker';
-import { CanvasPopupService, ContextMenuService, ICanvasPopupService, IContextMenuService, ILayoutService } from '@univerjs/ui';
+import {
+    CanvasPopupService,
+    ContextMenuService,
+    ICanvasPopupService,
+    IContextMenuService,
+    ILayoutService,
+} from '@univerjs/ui';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { NEVER, Subject } from 'rxjs';
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
+import type { MobileDocSelectionRenderService } from '../../../services/mobile/doc-selection-render.service';
 import { DOCS_VIEW_KEY, VIEWPORT_KEY } from '../../../basics/docs-view-key';
 import { AfterSpaceCommand } from '../../../commands/commands/auto-format.command';
 import { BreakLineCommand } from '../../../commands/commands/break-line.command';
@@ -89,194 +93,15 @@ import { DocPageLayoutService } from '../../../services/doc-page-layout.service'
 import { DocCanvasPopManagerService } from '../../../services/doc-popup-manager.service';
 import { DocViewScaleService } from '../../../services/doc-view-scale';
 import { EditorService, IEditorService } from '../../../services/editor/editor-manager.service';
-import { MobileDocSelectionRenderService } from '../../../services/mobile/doc-selection-render.service';
-import { MobileDocViewScaleService } from '../../../services/mobile/doc-view-scale';
 import { NodePositionConvertToCursor } from '../../../services/selection/convert-text-range';
 import { DocSelectionRenderService } from '../../../services/selection/doc-selection-render.service';
-import { cursorConvertToTextRange } from '../../../services/selection/text-range';
+import { cursorConvertToTextRange, getAnchorBounding } from '../../../services/selection/text-range';
 import { DocBackScrollRenderController } from '../back-scroll.render-controller';
 import { DocIMEInputController } from '../doc-ime-input.controller';
 import { DocInputController } from '../doc-input.controller';
 import { DocSelectionRenderController } from '../doc-selection-render.controller';
 import { DocRenderController } from '../doc.render-controller';
-import { MobileDocBackScrollRenderController } from '../mobile/back-scroll.render-controller';
-import { MobileDocSelectionRenderController } from '../mobile/doc-selection-render.controller';
-import { MobileDocRenderController } from '../mobile/doc.render-controller';
-
-function createEditor(paragraphCount = 8, withDrawing = true, workerBeforeLayout = false, documentFlavor = DocumentFlavor.TRADITIONAL, withFootnote = false, mobile = false, renderingFontsReady?: Promise<void>, worker?: Partial<IDocLayoutExecutor>, referenceWorkerId?: string) {
-    if (workerBeforeLayout) {
-        // Model computation cost separately from fake timers so foreground work yields before Worker handoff.
-        let elapsed = 0;
-        vi.spyOn(performance, 'now').mockImplementation(() => ++elapsed);
-    }
-    const univer = new Univer();
-    const injector = univer.__getInjector();
-    const locale = injector.get(LocaleService);
-    locale.load({ [LocaleType.EN_US]: {} });
-    locale.setLocale(LocaleType.EN_US);
-    locale.setDirection('ltr');
-    const root = document.createElement('div');
-    document.body.appendChild(root);
-    injector.add([ILayoutService, { useValue: {
-        rootContainerElement: root,
-        registerContainerElement: () => ({ dispose() {} }),
-    } as unknown as ILayoutService }]);
-    injector.add([engineRender.IRenderManagerService, { useClass: engineRender.RenderManagerService }]);
-    injector.add([ICanvasPopupService, { useClass: CanvasPopupService }]);
-    injector.add([IContextMenuService, { useClass: ContextMenuService }]);
-    injector.add([DocCanvasPopManagerService]);
-    injector.add([DocMobileElementMenuService]);
-    injector.add([engineRender.ICanvasColorService, { useClass: engineRender.CanvasColorService }]);
-    injector.add([DocLayoutExecutorService]);
-    // The transport boundary stays pending; the real controller and coordinator
-    // must still hand off before Main paginates the entire document.
-    const registerWorker = () => injector.get(DocLayoutExecutorService).register({
-        type: 'worker',
-        renderingFontsReady,
-        initialize: () => new Promise<void>(() => {}),
-        disposeSession: async () => {},
-        ...worker,
-    } as unknown as IDocLayoutExecutor);
-    let registration = workerBeforeLayout ? registerWorker() : undefined;
-    const startWorkerLayout = vi.spyOn(injector.get(DocLayoutExecutorService), 'startLayout');
-    injector.add([DocSelectionManagerService]);
-    injector.add([DocAutoFormatService]);
-    injector.add([DocStateEmitService]);
-    injector.add([DocMenuStyleService]);
-    injector.add([IEditorService, { useClass: EditorService }]);
-    const commands = injector.get(ICommandService);
-    [InsertTextCommand, AfterSpaceCommand, BreakLineCommand, IMEInputCommand, RichTextEditingMutation, SetTextSelectionsOperation]
-        .forEach((command) => commands.registerCommand(command));
-    const firstParagraph = 'Hello world';
-    const drawingToken = withDrawing ? DataStreamTreeTokenType.CUSTOM_BLOCK : '';
-    const noteStream = `${'Footnote continuation with several words.\r'.repeat(40)}\n`;
-    const separator = documentFlavor === DocumentFlavor.MODERN ? '\r\r' : '\r';
-    const dataStream = `${firstParagraph}\r${drawingToken}${withFootnote ? '\uFFFC' : ''}${Array.from({ length: paragraphCount }, (_, i) => `Paragraph ${i} has enough words to wrap across several lines.${separator}`).join('')}\n`;
-    const model = univer.createUnit<IDocumentData, DocumentDataModel>(UniverInstanceType.UNIVER_DOC, {
-        id: 'bounded-caret-test',
-        // A drawing on the edited page deliberately keeps the conservative
-        // deferred path covered, independently of font-specific line wrapping.
-        drawings: withDrawing
-            ? {
-                'inline-drawing': {
-                    drawingId: 'inline-drawing',
-                    unitId: 'bounded-caret-test',
-                    subUnitId: 'bounded-caret-test',
-                    drawingType: DrawingTypeEnum.DRAWING_BLOCK,
-                    layoutType: PositionedObjectLayoutType.INLINE,
-                    docTransform: {
-                        angle: 0,
-                        positionH: { relativeFrom: ObjectRelativeFromH.PAGE, posOffset: 0 },
-                        positionV: { relativeFrom: ObjectRelativeFromV.PARAGRAPH, posOffset: 0 },
-                        size: { width: 30, height: 20 },
-                    },
-                },
-            }
-            : {},
-        notes: withFootnote
-            ? { note: { type: 'footnote' as const, noteId: 'note', body: {
-                dataStream: noteStream,
-                // Explicit leading guarantees a continuation page independently of mocked glyph advances.
-                paragraphs: [...noteStream.matchAll(/\r/g)].map((match, index) => ({
-                    startIndex: match.index!,
-                    paragraphId: `note-${index}`,
-                    paragraphStyle: { spacingRule: SpacingRule.EXACT, lineSpacing: 24 },
-                })),
-            } } }
-            : undefined,
-        body: {
-            dataStream,
-            customRanges: withFootnote
-                ? [{
-                    rangeType: CustomRangeType.FOOTNOTE,
-                    rangeId: 'note-ref',
-                    wholeEntity: true,
-                    startIndex: 12,
-                    endIndex: 12,
-                    properties: { noteId: 'note' },
-                }]
-                : [],
-            customBlocks: withDrawing ? [{ blockId: 'inline-drawing', startIndex: firstParagraph.length + 1 }] : [],
-            paragraphs: [...dataStream.matchAll(/\r/g)].map((match, index) => ({
-                startIndex: match.index!,
-                paragraphId: `paragraph_${index}`,
-                paragraphStyle: { horizontalAlign: HorizontalAlign.CENTER },
-            })),
-            sectionBreaks: [{ startIndex: dataStream.length - 1, sectionId: 'section_test' }],
-        },
-        documentStyle: {
-            ...(workerBeforeLayout ? { autoHyphenation: BooleanNumber.FALSE } : {}),
-            documentFlavor,
-            pageSize: { width: 300, height: 700 },
-            textStyle: { ff: 'Arial', fs: 14 },
-            marginLeft: 20,
-            marginRight: 20,
-            marginTop: 20,
-            marginBottom: 20,
-        },
-    });
-    const references = referenceWorkerId && engineRender.registerDocumentReferenceLayoutResolver(model, {
-        workerId: referenceWorkerId,
-        hasReferences: () => true,
-        project: () => undefined,
-    });
-    const unitId = model.getUnitId();
-    const instances = injector.get(IUniverInstanceService);
-    instances.setCurrentUnitForType(unitId);
-    instances.focusUnit(unitId);
-    const render = injector.get(engineRender.IRenderManagerService).createRender(unitId) as RenderUnit;
-    render.engine.resizeBySize(800, 600);
-    render.deactivate();
-    render.addRenderDependencies([
-        [DocSkeletonManagerService],
-        [DocSelectionRenderService, { useClass: mobile ? MobileDocSelectionRenderService : DocSelectionRenderService }],
-        [DocViewScaleService, { useClass: mobile ? MobileDocViewScaleService : DocViewScaleService }],
-        [DocPageLayoutService],
-        [DocLayoutInteractionService],
-        [DocRenderController, { useClass: mobile ? MobileDocRenderController : DocRenderController }],
-        [DocBackScrollRenderController, { useClass: mobile ? MobileDocBackScrollRenderController : DocBackScrollRenderController }],
-        [DocSelectionRenderController, { useClass: mobile ? MobileDocSelectionRenderController : DocSelectionRenderController }],
-        [DocInputController],
-        [DocIMEInputManagerService],
-        [DocIMEInputController],
-    ]);
-    const selection = render.with(DocSelectionRenderService);
-    const selectionManager = injector.get(DocSelectionManagerService);
-    const skeletonManager = render.with(DocSkeletonManagerService);
-    const skeleton = skeletonManager.getSkeleton();
-    if (!workerBeforeLayout) {
-        const firstLine = skeleton.getSkeletonData()!.pages[0].sections[0].columns[0].lines[0];
-        expect(firstLine.ed).toBe(firstParagraph.length);
-        expect(firstLine.lineHeight).toBeGreaterThan(0);
-        expect(skeleton.getSkeletonData()!.pages[0].skeDrawings.size).toBe(withDrawing ? 1 : 0);
-    }
-    // Worker transport is unavailable in jsdom. Keep it uninitialized so the
-    // real Main coordinator must publish the bounded interaction window.
-    registration ??= registerWorker();
-    if (!workerBeforeLayout) {
-        selection.replaceDocRanges([{ startOffset: 5, endOffset: 5 }], true, { shouldFocus: false });
-    }
-    const input = root.querySelector<HTMLDivElement>('[data-u-comp="editor"]')!;
-    return {
-        commands,
-        input,
-        model,
-        registration,
-        render,
-        selection,
-        selectionManager,
-        skeleton,
-        skeletonManager,
-        startWorkerLayout,
-        unitId,
-        dispose(): void {
-            if (references) references.dispose();
-            registration?.dispose();
-            univer.dispose();
-            root.remove();
-        },
-    };
-}
+import { createEditor, installCanvasMetrics } from './create-doc-render-editor';
 
 describe('DocRenderController bounded input publication', () => {
     it('keeps mobile layout state out of the desktop render controller', () => {
@@ -331,36 +156,7 @@ describe('DocRenderController bounded input publication', () => {
 
     beforeEach(() => {
         vi.useFakeTimers();
-        const context = new Proxy({
-            font: '',
-            webkitBackingStorePixelRatio: 1,
-            measureText(text: string) {
-                const fontSize = /(\d+(?:\.\d+)?)(pt|px)/.exec(this.font);
-                const points = fontSize ? Number(fontSize[1]) * (fontSize[2] === 'px' ? 0.75 : 1) : 14;
-                const scale = points / 14;
-                return {
-                    width: text.length * 8 * scale,
-                    actualBoundingBoxAscent: 8 * scale,
-                    actualBoundingBoxDescent: 2 * scale,
-                    fontBoundingBoxAscent: 8 * scale,
-                    fontBoundingBoxDescent: 2 * scale,
-                };
-            },
-        }, { get: (target, key) => key in target ? Reflect.get(target, key) : () => {} });
-        vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(context as never);
-        const getBoundingClientRect = HTMLElement.prototype.getBoundingClientRect;
-        vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
-            // Match the fixture's 14pt Canvas metrics; jsdom returns zero and cannot cache normal leading.
-            if (this.style.visibility === 'hidden' && this.style.whiteSpace === 'pre' && this.style.lineHeight === 'normal') {
-                const lineCount = (this.textContent ?? '').split('\n').length;
-                const metrics = context.measureText.call({ font: this.style.font }, 'Hg');
-                const lineHeight = metrics.fontBoundingBoxAscent + metrics.fontBoundingBoxDescent;
-                return new DOMRect(0, 0, 0, lineHeight * lineCount);
-            }
-            return getBoundingClientRect.call(this);
-        });
-        Reflect.set(engineRender.FontCache, '_context', null);
-        engineRender.FontCache.invalidateMetrics(() => true);
+        installCanvasMetrics();
     });
 
     afterEach(() => {
@@ -1583,51 +1379,6 @@ describe('DocRenderController bounded input publication', () => {
     });
 });
 
-const mockScrollBarProps: unknown[] = [];
-const mockScrollAfterCallbacks: Array<() => void> = [];
-
-function mockRenderSurface(): void {
-    class MockScrollBar {
-        constructor(...args: unknown[]) {
-            mockScrollBarProps.push(args[1]);
-        }
-    }
-
-    class MockViewport {
-        onScrollAfter$ = {
-            subscribeEvent: vi.fn((callback: () => void) => {
-                mockScrollAfterCallbacks.push(callback);
-                return {
-                    dispose: vi.fn(() => {
-                        const index = mockScrollAfterCallbacks.indexOf(callback);
-                        if (index >= 0) {
-                            mockScrollAfterCallbacks.splice(index, 1);
-                        }
-                    }),
-                };
-            }),
-        };
-
-        onMouseWheel() { }
-    }
-
-    vi.spyOn(NodePositionConvertToCursor.prototype, 'getRangePointData').mockImplementation((position) => {
-        const top = (position?.page ?? 0) * 900 + 120;
-        return {
-            borderBoxPointGroup: [],
-            contentBoxPointGroup: [[
-                { x: 80, y: top },
-                { x: 80, y: top },
-                { x: 80, y: top + 20 },
-                { x: 80, y: top + 20 },
-            ]],
-            cursorList: [],
-        };
-    });
-    vi.spyOn(engineRender, 'Viewport').mockImplementation(MockViewport as unknown as typeof engineRender.Viewport);
-    vi.spyOn(engineRender, 'ScrollBar').mockImplementation(MockScrollBar as unknown as typeof engineRender.ScrollBar);
-}
-
 function createControllerFixture(options?: {
     documentFlavor?: DocumentFlavor;
     fitToWidth?: {
@@ -1683,8 +1434,6 @@ function createControllerFixture(options?: {
     bottomReserve?: number;
     onWorkerStart?: (layoutInteractionService: DocLayoutInteractionService) => void;
 }) {
-    mockScrollBarProps.length = 0;
-    mockScrollAfterCallbacks.length = 0;
     const commandCallbacks: Array<(command: ICommandInfo, options?: IExecutionOptions) => void> = [];
     const compositionStart$ = new Subject<Record<string, unknown> | null>();
     const compositionEnd$ = new Subject<Record<string, unknown> | null>();
@@ -1695,11 +1444,14 @@ function createControllerFixture(options?: {
         elapsedTime: 1,
     }])];
     let didPublishAnchor = false;
-    let skeletonDataReadCount = 0;
+    let layoutStarted = false;
     let publicationApplied = false;
     const skeleton = {
         calculate: vi.fn(),
-        startIncrementalLayout: vi.fn(() => 1),
+        startIncrementalLayout: vi.fn(() => {
+            layoutStarted = true;
+            return 1;
+        }),
         warmContinuousInteraction: vi.fn(),
         extendContinuousInteraction: vi.fn(),
         stepIncrementalLayout: vi.fn(() => {
@@ -1756,14 +1508,16 @@ function createControllerFixture(options?: {
         ),
         getLayoutProgress: vi.fn(() => null),
         hasCompleteLayout: vi.fn(() => options?.hasCompleteLayout ?? true),
-        findNodePositionByCharIndex: vi.fn(() => ({
-            page: publicationApplied
-                ? options?.anchorPageAfterPublication ?? options?.anchorPage ?? 0
-                : options?.anchorPage ?? 0,
-            pageType: options?.anchorPageType ?? 0,
-        })),
+        findNodePositionByCharIndex: vi.fn((offset: number) => {
+            if (options?.publicationTarget) return options.publicationTarget.findNodePositionByCharIndex(offset);
+            if (options?.anchorPage == null) return null;
+            return {
+                page: publicationApplied ? options.anchorPageAfterPublication ?? options.anchorPage : options.anchorPage,
+                pageType: options.anchorPageType ?? 0,
+            };
+        }),
         getSkeletonData: vi.fn(() => {
-            if (options?.initialSkeletonDataMissing && skeletonDataReadCount++ === 0) {
+            if (options?.initialSkeletonDataMissing && !layoutStarted) {
                 return null;
             }
             if (options?.publicationTarget) {
@@ -1801,65 +1555,11 @@ function createControllerFixture(options?: {
             return skeleton;
         }),
     };
-    let activeViewBound = options?.viewBound ?? {
+    const initialBounds = options?.viewBound ?? {
         bottom: 1_000,
         left: 0,
         right: 1_500,
         top: 0,
-    };
-    const viewport = {
-        scrollX: 24,
-        scrollY: 6_400,
-        viewportScrollX: 48,
-        viewportScrollY: 12_800,
-        scrollByViewportDeltaVal: vi.fn(),
-        calcViewportInfo: vi.fn(() => ({
-            viewBound: activeViewBound,
-        })),
-    };
-    let canvasColorService: engineRender.ICanvasColorService;
-    const context = {
-        unitId,
-        unit: {
-            documentStyle: {
-                documentFlavor: options?.documentFlavor ?? DocumentFlavor.TRADITIONAL,
-            },
-            getUnitId: vi.fn(() => unitId),
-            getSnapshot: vi.fn(() => ({
-                documentStyle: {
-                    documentFlavor: options?.documentFlavor ?? DocumentFlavor.TRADITIONAL,
-                },
-                drawings: options?.drawings,
-                ...options?.snapshot,
-            })),
-        },
-        scene: {
-            width: 1_500,
-            height: 1_000,
-            attachControl: vi.fn(),
-            onMouseWheel$: { subscribeEvent: vi.fn() },
-            addLayer: vi.fn(),
-            addObjects: vi.fn(),
-            enableLayerCache: vi.fn(),
-            transformByState: vi.fn(),
-            getViewport: vi.fn(() => viewport),
-            getParent: vi.fn(() => options?.sceneParent),
-        },
-        engine: {
-            beginFrame$: options?.engineBeginFrame$,
-            onTransformChange$: { subscribeEvent: vi.fn(() => ({ dispose: vi.fn() })) },
-            get canvasColorService(): engineRender.ICanvasColorService {
-                return canvasColorService;
-            },
-            runRenderLoop: vi.fn(),
-            stopRenderLoop: vi.fn(),
-            getCanvas: vi.fn(() => ({
-                getCanvasEle: vi.fn(() => canvasElement),
-            })),
-        },
-        mainComponent: undefined as { width: number; height: number } | undefined,
-        components: new Map(),
-        activated$: new Subject<boolean>(),
     };
     const commandService = {
         onCommandExecuted: vi.fn((callback) => {
@@ -1998,12 +1698,58 @@ function createControllerFixture(options?: {
         [ILogService, { useValue: { error: vi.fn(), warn: vi.fn() } }],
     ]);
     onTestFinished(() => injector.dispose());
-    canvasColorService = injector.get(engineRender.ICanvasColorService);
+    const canvasColorService = injector.get(engineRender.ICanvasColorService);
     layoutInteractionService = injector.get(DocLayoutInteractionService);
+    const engine = injector.createInstance(engineRender.Engine, unitId, {
+        elementWidth: options?.sceneParent?.width ?? initialBounds.right - initialBounds.left,
+        elementHeight: options?.sceneParent?.height ?? initialBounds.bottom - initialBounds.top,
+    });
+    const scene = new engineRender.Scene(unitId, engine, { width: initialBounds.right, height: initialBounds.bottom });
+    vi.spyOn(scene, 'transformByState');
+    const context = {
+        unitId,
+        unit: {
+            documentStyle: {
+                documentFlavor: options?.documentFlavor ?? DocumentFlavor.TRADITIONAL,
+            },
+            getUnitId: vi.fn(() => unitId),
+            getSnapshot: vi.fn(() => ({
+                documentStyle: {
+                    documentFlavor: options?.documentFlavor ?? DocumentFlavor.TRADITIONAL,
+                },
+                drawings: options?.drawings,
+                ...options?.snapshot,
+            })),
+        },
+        scene,
+        engine: {
+            beginFrame$: options?.engineBeginFrame$,
+            onTransformChange$: { subscribeEvent: vi.fn(() => ({ dispose: vi.fn() })) },
+            canvasColorService,
+            runRenderLoop: vi.fn(),
+            stopRenderLoop: vi.fn(),
+            getCanvas: vi.fn(() => ({
+                getCanvasEle: vi.fn(() => canvasElement),
+            })),
+        },
+        mainComponent: undefined as { width: number; height: number } | undefined,
+        components: new Map(),
+        activated$: new Subject<boolean>(),
+    };
     const controller = injector.createInstance(DocRenderController, context as unknown as IRenderContext<DocumentDataModel>);
+    const viewport = scene.getViewport(VIEWPORT_KEY.VIEW_MAIN)!;
+    vi.spyOn(viewport, 'scrollByViewportDeltaVal');
+    if (initialBounds.left || initialBounds.top) {
+        viewport.scrollToViewportPos({ viewportScrollX: initialBounds.left, viewportScrollY: initialBounds.top });
+    }
+    onTestFinished(() => {
+        scene.dispose();
+        engine.dispose();
+    });
 
     return {
         commandCallbacks,
+        engine,
         controller,
         context,
         canvasElement,
@@ -2020,18 +1766,15 @@ function createControllerFixture(options?: {
         layoutExecutorService,
         layoutInteractionService,
         setViewBound: (viewBound: { bottom: number; left: number; right: number; top: number }) => {
-            activeViewBound = viewBound;
+            viewport.viewportScrollX = viewBound.left;
+            viewport.viewportScrollY = viewBound.top;
         },
-        triggerScrollAfter: () => {
-            for (const callback of mockScrollAfterCallbacks) {
-                callback();
-            }
-        },
+        triggerScrollAfter: () => viewport.scrollToViewportPos({ viewportScrollY: viewport.viewportScrollY }),
     };
 }
 
 describe('doc render controller', () => {
-    beforeEach(mockRenderSurface);
+    beforeEach(installCanvasMetrics);
     afterEach(() => vi.restoreAllMocks());
 
     it.each([
@@ -2058,7 +1801,7 @@ describe('doc render controller', () => {
     });
 
     it('disables only the horizontal scrollbar for container-fitted embedded docs', () => {
-        createControllerFixture({
+        const { viewport } = createControllerFixture({
             fitToWidth: {
                 mode: 'fit-width',
                 target: 'container',
@@ -2066,15 +1809,15 @@ describe('doc render controller', () => {
             },
         });
 
-        expect(mockScrollBarProps[0]).toMatchObject({
+        expect(viewport.getScrollBar()).toMatchObject({
             enableHorizontal: false,
         });
     });
 
     it('keeps the horizontal scrollbar for normal docs', () => {
-        createControllerFixture();
+        const { viewport } = createControllerFixture();
 
-        expect(mockScrollBarProps[0]).toMatchObject({
+        expect(viewport.getScrollBar()).toMatchObject({
             enableHorizontal: true,
         });
     });
@@ -3520,8 +3263,10 @@ describe('doc render controller', () => {
         initialTexts: string[];
         anchorPage: number;
         activeRange: { startOffset: number; endOffset: number; isActive: boolean };
+        selectionIsEditing?: boolean;
         viewBound: { bottom: number; left: number; right: number; top: number };
         foregroundSteps: number;
+        singlePublication?: boolean;
         seedInitialWorkerRange?: { startPageIndex: number; endPageIndex: number };
         startWorkUnits?: number;
         stepWorkUnits?: number;
@@ -3567,6 +3312,7 @@ describe('doc render controller', () => {
             publicationTarget: main,
             anchorPage: options.anchorPage,
             activeRange: options.activeRange,
+            selectionIsEditing: options.selectionIsEditing,
             viewBound: options.viewBound,
             layoutProgress: Array.from({ length: options.foregroundSteps }, () => ({
                 complete: false,
@@ -3592,6 +3338,19 @@ describe('doc render controller', () => {
         layoutExecutorService.startLayout.mockImplementation(async (identity, startOptions) => {
             main.beginExternalLayout({ reason: startOptions.reason });
             const generation = worker.start({ ...startOptions, layoutVersion: options.getLayoutVersion() });
+            if (options.singlePublication) {
+                // Complete the short document before collecting the Worker packet so the old and new
+                // caret positions straddle a single publication, with no intermediate placeholder page.
+                let progress = worker.advance(generation, Infinity);
+                while (!progress.complete && !progress.cancelled) {
+                    progress = worker.advance(generation, Infinity);
+                }
+                const packet = worker.collectPublication(generation, startOptions.materializedPageRange);
+                return {
+                    status: DocLayoutSessionStatus.ACCEPTED,
+                    step: { ...identity, modelRevision, metricsRevision: 1, ...packet },
+                };
+            }
             let step = worker.step(generation, 100, startWorkUnits, startOptions.materializedPageRange);
             while (!step.progress.didPublish && !step.progress.complete) {
                 step = worker.step(generation, 100, startWorkUnits, startOptions.materializedPageRange);
@@ -3614,7 +3373,7 @@ describe('doc render controller', () => {
             return { ...request, modelRevision, metricsRevision: 1, ...step };
         });
 
-        const applyEdit = (nextTexts: string[], offset: number, actions: unknown[]) => {
+        const applyEdit = (nextTexts: string[], offset: number, actions: unknown[], isSync = false) => {
             model.reset(createPaginatedTestDocumentData(nextTexts));
             viewModel.reset(model);
             worker.resetDataModel(model);
@@ -3622,7 +3381,8 @@ describe('doc render controller', () => {
                 id: RichTextEditingMutation.id,
                 params: {
                     unitId: 'doc-unit',
-                    textRanges: [{ startOffset: offset, endOffset: offset, collapsed: true, isActive: true }],
+                    isSync,
+                    textRanges: isSync ? null : [{ startOffset: offset, endOffset: offset, collapsed: true, isActive: true }],
                     actions,
                 },
             } satisfies ICommandInfo);
@@ -4321,6 +4081,7 @@ describe('doc render controller', () => {
 
     it('marks layout-metadata-only mutations as safe for structural tail reuse', () => {
         const { commandCallbacks, controller, skeletonManager } = createControllerFixture({
+            anchorPage: 0,
             pages: [
                 {
                     marginTop: 0,
@@ -4741,60 +4502,50 @@ describe('doc render controller', () => {
     });
 
     it('keeps the caret at the same viewport offset after editing state ends while a remote edit moves it to a later page', async () => {
-        const { commandCallbacks, controller, viewport } = createControllerFixture({
-            useWorker: true,
-            workerCompletes: true,
+        vi.useFakeTimers();
+        const initialTexts = Array.from({ length: 2 }, (_, index) => `Page ${index} with a single line of text\r`);
+        const inserted = ['First\r', 'Second\r'];
+        const oldOffset = initialTexts[0].length + 2;
+        const newOffset = oldOffset + inserted.join('').length;
+        const version = 'remote-pages';
+        const harness = createPaginatedWorkerTestHarness({
+            initialTexts,
             anchorPage: 1,
-            anchorPageAfterPublication: 3,
             selectionIsEditing: false,
-            activeRange: {
-                startOffset: 9_000,
-                endOffset: 9_000,
-                isActive: true,
-            },
-            pages: Array.from({ length: 20 }, () => ({
-                pageWidth: 640,
-                pageHeight: 900,
-                skeDrawings: new Map(),
-                skeTables: new Map(),
-            })),
-            layoutProgress: Array.from({ length: 5 }, (_, pageIndex) => ({
-                complete: false,
-                anchorReady: true,
-                didPublishAnchor: pageIndex === 0,
-                elapsedTime: 1,
-                pageCount: 20,
-                publishedPageCount: pageIndex + 2,
-            })),
+            activeRange: { startOffset: newOffset, endOffset: newOffset, isActive: true },
+            viewBound: { top: 860, bottom: 1_460, left: 0, right: 640 },
+            foregroundSteps: 1,
+            singlePublication: true,
+            getLayoutVersion: () => version,
         });
-
-        commandCallbacks[0]({
-            id: RichTextEditingMutation.id,
-            params: {
-                unitId: 'doc-unit',
-                isSync: true,
-                textRanges: null,
-                actions: ['body', {
-                    et: 'text-x',
-                    e: [
-                        { t: 'r', len: 10 },
-                        { t: 'i', len: 1, body: { dataStream: 'B' } },
-                    ],
-                }],
-            },
-        } satisfies ICommandInfo);
-
-        for (let pageIndex = 0; pageIndex < 5; pageIndex++) {
-            await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
+        try {
+            const { main, viewport, context } = harness;
+            const caret = (offset: number) => {
+                const position = main.findNodePositionByCharIndex(offset)!;
+                const config = (context.mainComponent as Documents).getOffsetConfig();
+                const converter = new NodePositionConvertToCursor(config, main);
+                const bounds = getAnchorBounding(converter.getRangePointData(position, position).contentBoxPointGroup);
+                return { page: position.page, top: bounds.top + config.docsTop - viewport.calcViewportInfo().viewBound.top };
+            };
+            const before = caret(oldOffset);
+            expect(before.page).toBe(1);
+            expect(before.top).toBeGreaterThan(0);
+            const { viewBound } = viewport.calcViewportInfo();
+            expect(before.top).toBeLessThan(viewBound.bottom - viewBound.top);
+            harness.applyEdit([...inserted, ...initialTexts], newOffset, ['body', {
+                et: 'text-x',
+                e: [{ t: 'i', len: newOffset - oldOffset, body: { dataStream: inserted.join('') } }],
+            }], true);
+            await harness.runUntilAppliedVersion(version);
+            expect(main.getAppliedPaginatedLayoutVersion()).toBe(version);
+            const after = caret(newOffset);
+            expect(after.page).toBe(3);
+            expect(viewport.viewportScrollY).toBeGreaterThan(viewBound.top);
+            expect(after.top).toBeCloseTo(before.top);
+        } finally {
+            harness.controller.dispose();
+            vi.useRealTimers();
         }
-        await new Promise<void>((resolve) => setTimeout(resolve, 180));
-
-        expect(viewport.scrollByViewportDeltaVal).toHaveBeenCalledWith({
-            viewportScrollX: 0,
-            viewportScrollY: 1_800,
-        });
-
-        controller.dispose();
     });
 
     it('keeps UNSPECIFIED editor mutations on the synchronous layout path', () => {
@@ -4951,7 +4702,7 @@ describe('doc render controller', () => {
     it('does not publish Worker geometry before the render container can commit an interactive frame', async () => {
         const engineBeginFrame$ = new Subject<number>();
         const sceneParent = { width: 1, height: 1 };
-        const { pageLayoutService, skeletonManager } = createControllerFixture({
+        const { engine, pageLayoutService, skeletonManager } = createControllerFixture({
             engineBeginFrame$,
             sceneParent,
             useWorker: true,
@@ -4982,8 +4733,7 @@ describe('doc render controller', () => {
         expect(pageLayoutService.calculatePagePosition).not.toHaveBeenCalled();
         expect(skeletonManager.getSkeleton().beginExternalLayout).not.toHaveBeenCalled();
 
-        sceneParent.width = 1_280;
-        sceneParent.height = 900;
+        engine.resizeBySize(1_280, 900);
         for (let frame = 2; frame <= 6; frame++) {
             engineBeginFrame$.next(frame);
         }

@@ -32,7 +32,11 @@ import {
     UniverInstanceType,
     UserManagerService,
 } from '@univerjs/core';
-import type { IDeletedFragmentRange, IDocumentReviewSubmission } from '../../services/doc-review.service';
+import type {
+    DocumentWriteMode,
+    IDeletedFragmentRange,
+    IDocumentReviewSubmission,
+} from '../../services/doc-review.service';
 import type { IRichTextEditingMutationParams } from '../mutations/core-editing.mutation';
 import { buildFragmentDeleteEdit, DocReviewService } from '../../services/doc-review.service';
 import { DocSelectionManagerService } from '../../services/doc-selection-manager.service';
@@ -58,7 +62,7 @@ export function getRichTextEditCommandId(commands: ICommandService, unitId: stri
 
 export interface IInsertTextCommandParams {
     unitId: string;
-    writeMode?: import('../../services/doc-review.service').DocumentWriteMode;
+    writeMode?: DocumentWriteMode;
     body: IDocumentBody;
     range: ITextRange;
     segmentId?: string;

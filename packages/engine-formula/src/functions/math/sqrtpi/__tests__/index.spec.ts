@@ -22,6 +22,11 @@ import { FUNCTION_NAMES_MATH } from '../../function-names';
 
 const cases: IRegisteredFunctionCase[] = [
     {
+        label: 'Returns #NUM! when multiplying by pi overflows',
+        args: [6e307],
+        expected: { error: ErrorType.NUM },
+    },
+    {
         label: 'Value is array',
         args: [[[0, 1, 4, true, false, null], [1, 4, -1, 'test', { error: ErrorType.NA }, { error: ErrorType.NAME }]]],
         expected: [[0, 1.7724538509055159, 3.5449077018110318, { error: ErrorType.VALUE }, { error: ErrorType.VALUE }, 0], [1.7724538509055159, 3.5449077018110318, { error: ErrorType.NUM }, { error: ErrorType.VALUE }, { error: ErrorType.NA }, { error: ErrorType.NAME }]],

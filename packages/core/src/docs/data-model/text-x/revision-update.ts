@@ -16,6 +16,7 @@
 
 import type {
     IDocumentBody,
+    IDocumentFormatRevisionSpan,
     IDocumentRevision,
     IDocumentRevisionSpan,
 } from '../../../types/interfaces/i-document-data';
@@ -55,12 +56,12 @@ interface ISourceRun {
     retained: boolean;
 }
 
-function mergeSpan(spans: IDocumentRevisionSpan[], start: number, end: number): void {
+function mergeSpan(spans: IDocumentFormatRevisionSpan[], start: number, end: number, propertyKeys?: string[]): void {
     const previous = spans[spans.length - 1];
-    if (previous && start === previous.end) {
+    if (previous && start === previous.end && Tools.diffValue(previous.propertyKeys, propertyKeys)) {
         previous.end = end;
     } else {
-        spans.push({ start, end });
+        spans.push({ start, end, ...(propertyKeys && { propertyKeys }) });
     }
 }
 
@@ -117,12 +118,12 @@ export function revisionPositionMap(actions: TextXAction[], inverse = false): (r
             const moved = bias === 'left' ? beforeInsert.get(offset) ?? after : after;
             return moved === offset ? revision : { ...revision, at: { offset: moved, bias } };
         }
-        const spans: IDocumentRevisionSpan[] = [];
+        const spans: IDocumentFormatRevisionSpan[] = [];
         for (const span of revision.spans) {
             for (let i = findRun(span.start); runs[i].start < span.end; i++) {
                 const run = runs[i];
                 if (run.retained) {
-                    mergeSpan(spans, run.output + Math.max(span.start - run.start, 0), run.output + Math.min(span.end, run.end) - run.start);
+                    mergeSpan(spans, run.output + Math.max(span.start - run.start, 0), run.output + Math.min(span.end, run.end) - run.start, 'propertyKeys' in span ? span.propertyKeys : undefined);
                 }
                 if (run.end >= span.end) break;
             }

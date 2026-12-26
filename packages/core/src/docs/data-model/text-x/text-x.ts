@@ -50,6 +50,7 @@ import {
     splitDeletionAtInput,
     splitDeletionHistory,
 } from './rebase-deletion';
+import { rebaseTextFormatDecision } from './rebase-format-decision';
 import {
     appendRevisionAnchors,
     appendRevisionUpdates,
@@ -519,6 +520,10 @@ export class TextX {
                 if (ownDecision.decision === peerDecision.decision || priority === 'right') return [];
                 const rollback = appendRevisionUpdates(TextX.invert(second), peerDecision.decisionDependencies ?? []);
                 return TextX.compose(rollback, thisActions);
+            }
+            if (ownDecisions.length === 1 && peerDecisions.length === 1) {
+                const rebased = rebaseTextFormatDecision(thisActions, otherActions, priority === 'left');
+                if (rebased) return rebased;
             }
             const restore = peers.find((update) => update.restoreOrder !== undefined);
             let textPriority = priority;

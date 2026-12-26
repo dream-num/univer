@@ -16,6 +16,7 @@
 
 import { CellValueType, Injector, IUniverInstanceService } from '@univerjs/core';
 import { FormulaResultStatus, RegisterOtherFormulaService } from '@univerjs/engine-formula';
+import { DataSyncReplicaController } from '@univerjs/rpc';
 import { Subject } from 'rxjs';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { CFRuleType, CFSubRuleType, CFValueType } from '../../base/const';
@@ -27,22 +28,34 @@ it.each([false, true])('registers rule formulas only on the primary (sync replic
     const { univer, injector, active } = createHeadlessCfTestBed();
     try {
         const registration = injector.get(RegisterOtherFormulaService);
-        vi.spyOn(registration, 'isSyncReplica', 'get').mockReturnValue(replica);
+        if (replica) {
+            injector.add([DataSyncReplicaController]);
+        }
+
         const formulas = injector.get(ConditionalFormattingFormulaService);
-        const register = vi.spyOn(registration, 'registerFormulaWithRange');
-        const remove = vi.spyOn(registration, 'deleteFormula');
+        const mapped = () => formulas.getSubUnitFormulaMap('book', 'active')?.getValues() ?? [];
+        const registeredIds = () => Object.keys(registration.getFormulaDirtyMap('book').active ?? {});
+
         addFormulaHighlight(active, '=A1>0', 'B1:B2');
         const [rule] = active.getConditionalFormattingRules();
-        expect(register).toHaveBeenCalledTimes(replica ? 0 : 1);
-        expect(formulas.getSubUnitFormulaMap('book', 'active')?.getValues().length ?? 0).toBe(replica ? 0 : 1);
+        const original = mapped().slice();
+        expect(original).toEqual(replica ? [] : [expect.objectContaining({ cfId: rule.cfId, formulaText: '=A1>0' })]);
+        expect(registeredIds()).toEqual(original.map((item) => item.formulaId));
 
         active.setConditionalFormattingRule(rule.cfId, {
             ...rule,
             ranges: [active.getRange('B2:B3').getRange()],
         });
+        const updated = mapped();
+        expect(updated).toEqual(replica ? [] : [expect.objectContaining({ cfId: rule.cfId, formulaText: '=A1>0' })]);
+        if (!replica) {
+            expect(updated[0].formulaId).not.toBe(original[0].formulaId);
+        }
+        expect(registeredIds()).toEqual(updated.map((item) => item.formulaId));
+
         active.deleteConditionalFormattingRule(rule.cfId);
-        expect(register).toHaveBeenCalledTimes(replica ? 0 : 2);
-        expect(remove).toHaveBeenCalledTimes(replica ? 0 : 2);
+        expect(mapped()).toEqual([]);
+        expect(registeredIds()).toEqual([]);
     } finally {
         univer.dispose();
     }

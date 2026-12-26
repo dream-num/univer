@@ -48,6 +48,7 @@ import { AlignType, SetDrawingAlignOperation } from '../commands/operations/draw
 import { CloseImageCropOperation } from '../commands/operations/image-crop.operation';
 import { syncDrawingKeepRatio } from '../common/drawing-keep-ratio';
 import { ensureDrawingRenderLayer } from '../services/drawing-render.service';
+import { createDrawingObjectLookup } from '../utils/drawing-object-lookup';
 import { getUpdateParams } from '../utils/get-update-params';
 import { disposeDrawingRenderObject, getCurrentUnitInfo, insertGroupObject, syncGroupRotateEnabled } from './utils';
 
@@ -728,6 +729,7 @@ export class DrawingUpdateController extends Disposable {
     private _drawingUpdateListener() {
         this.disposeWithMe(
             this._drawingManagerService.update$.subscribe((params) => {
+                const getObject = createDrawingObjectLookup(true);
                 (params).forEach((param) => {
                     const { unitId, subUnitId, drawingId } = param;
 
@@ -756,7 +758,7 @@ export class DrawingUpdateController extends Disposable {
 
                     // getObject() excludes hidden and grouped children, but both still need model updates and may
                     // become visible again as part of this notification.
-                    const drawingShape = scene.getObjectIncludeInGroup(drawingShapeKey) as Image;
+                    const drawingShape = getObject(scene, drawingShapeKey) as Image;
 
                     if (drawingShape == null) {
                         return true;
@@ -778,6 +780,7 @@ export class DrawingUpdateController extends Disposable {
     private _drawingRefreshListener() {
         this.disposeWithMe(
             this._drawingManagerService.refreshTransform$.subscribe((params) => {
+                const getObject = createDrawingObjectLookup(true);
                 (params).forEach((param) => {
                     const { unitId, subUnitId, drawingId } = param;
 
@@ -805,7 +808,7 @@ export class DrawingUpdateController extends Disposable {
                             { unitId, subUnitId, drawingId },
                             isMultiTransform ? index : undefined
                         );
-                        const drawingShape = scene.getObjectIncludeInGroup(drawingShapeKey);
+                        const drawingShape = getObject(scene, drawingShapeKey);
                         if (drawingShape == null) {
                             hasMissingShape = true;
                             return;

@@ -37,6 +37,7 @@ import { CURSOR_TYPE, IRenderManagerService } from '@univerjs/engine-render';
 import { bufferTime, filter, map } from 'rxjs';
 import { ImageResetSizeOperation } from '../commands/operations/image-reset-size.operation';
 import { DrawingRenderService, ensureDrawingRenderLayer } from '../services/drawing-render.service';
+import { createDrawingObjectLookup } from '../utils/drawing-object-lookup';
 import { getCurrentUnitInfo } from './utils';
 
 export class ImageUpdateController extends Disposable {
@@ -221,6 +222,7 @@ export class ImageUpdateController extends Disposable {
     private _imageUpdateListener() {
         this.disposeWithMe(
             this._drawingManagerService.update$.subscribe((params) => {
+                const getObject = createDrawingObjectLookup(false);
                 (params).forEach((param) => {
                     const { unitId, subUnitId, drawingId } = param;
 
@@ -249,7 +251,7 @@ export class ImageUpdateController extends Disposable {
 
                     const drawingShapeKey = getDrawingShapeKeyByDrawingSearch({ unitId, subUnitId, drawingId });
 
-                    const imageShape = scene.getObject(drawingShapeKey) as Image;
+                    const imageShape = getObject(scene, drawingShapeKey) as Image;
 
                     if (imageShape == null) {
                         return true;

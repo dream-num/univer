@@ -17,6 +17,7 @@
 import { Injector } from '@univerjs/core';
 import { describe, expect, it, onTestFinished, vi } from 'vitest';
 import type { IRegisteredFunctionCase } from '../../../__tests__/registered-function-case';
+import type { BaseValueObject } from '../../../../engine/value-object/base-value-object';
 import type { Hlookup } from '../../hlookup/index';
 import type { Vlookup } from '../index';
 import { expectRegisteredFunctionResult, getRegisteredFunction } from '../../../__tests__/registered-function-case';
@@ -28,6 +29,7 @@ import {
 } from '../../../../engine/value-object/array-value-object';
 import { NumberValueObject, StringValueObject } from '../../../../engine/value-object/primitive-object';
 import { FormulaCacheService } from '../../../../services/formula-cache.service';
+import { getObjectValue } from '../../../util';
 import { FUNCTION_NAMES_LOOKUP } from '../../function-names';
 
 const cases: IRegisteredFunctionCase[] = [
@@ -344,5 +346,16 @@ describe('VLOOKUP', () => {
 
     it.each(cases)('$label', (testCase) => {
         expectRegisteredFunctionResult(FUNCTION_NAMES_LOOKUP.VLOOKUP, testCase);
+    });
+});
+
+describe('VLOOKUP numeric-looking text in binary search', () => {
+    it('uses the same text ordering for sorted keys and lookup values', () => {
+        const lookup = getRegisteredFunction<Vlookup>(FUNCTION_NAMES_LOOKUP.VLOOKUP);
+        const table = ArrayValueObject.create('{"10",100;"2",200;"9",900}');
+        for (const [key, expected] of [['10', 100], ['11', 100], ['2', 200], ['02', ErrorType.NA], ['9', 900]] as const) {
+            const result = lookup.calculate(StringValueObject.create(key), table, NumberValueObject.create(2)) as BaseValueObject;
+            expect(getObjectValue(result)).toBe(expected);
+        }
     });
 });

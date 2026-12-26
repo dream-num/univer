@@ -30,15 +30,9 @@ export function isDrawingTransformLocked(drawing: Nullable<IDrawingInteractionTa
         drawing.drawingType === DrawingTypeEnum.DRAWING_VECTOR_TEXT;
 }
 
-/**
- * Returns whether an image drawing may enter interactive or auto image cropping.
- * Treats an omitted `drawingType` as a legacy image payload for backward compatibility.
- */
+/** Returns whether an unlocked image can be cropped interactively or automatically. */
 export function canCropDrawing<T extends IDrawingInteractionTarget>(drawing: Nullable<T>): drawing is T {
-    if (isDrawingTransformLocked(drawing)) {
-        return false;
-    }
-    return drawing!.drawingType == null || drawing!.drawingType === DrawingTypeEnum.DRAWING_IMAGE;
+    return drawing?.drawingType === DrawingTypeEnum.DRAWING_IMAGE && !isDrawingTransformLocked(drawing);
 }
 
 /** Returns whether an image drawing may reset its rendered size to native dimensions. */

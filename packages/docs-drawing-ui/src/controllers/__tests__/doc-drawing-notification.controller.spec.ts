@@ -15,13 +15,24 @@
  */
 
 import type { DocumentDataModel, IDocumentData, JSONXActions, Univer } from '@univerjs/core';
-import type { IDocDrawing } from '@univerjs/docs-drawing';
+import type {
+    IDocDrawing,
+    IDocImage,
+    IInsertDocDrawingCommandParams,
+    ISetDocDrawingArrangeCommandParams,
+    IUpdateDrawingDocTransformCommandParams,
+} from '@univerjs/docs-drawing';
 import type { IChangeObserverConfig, RenderUnit } from '@univerjs/engine-render';
 import type { Subject } from 'rxjs';
 import {
+    ArrangeTypeEnum,
+    awaitTime,
+    BooleanNumber,
     CustomRangeType,
     DrawingTypeEnum,
     ICommandService,
+    IUndoRedoService,
+    IUniverInstanceService,
     JSONX,
     LocaleService,
     ObjectRelativeFromH,
@@ -29,26 +40,34 @@ import {
     PositionedObjectLayoutType,
     RedoCommand,
     UndoCommand,
+    UniverInstanceType,
 } from '@univerjs/core';
 import {
+    buildDocTransform,
+    DocContentInsertService,
     DocSkeletonManagerService,
     RichTextEditingMutation,
 } from '@univerjs/docs';
 import {
+    DocDrawingController,
     IDocDrawingService,
     InsertDocDrawingCommand,
     RemoveDocDrawingCommand,
+    SetDocDrawingArrangeCommand,
     TextWrappingStyle,
     UpdateDocDrawingWrappingStyleCommand,
     UpdateDrawingDocTransformCommand,
 } from '@univerjs/docs-drawing';
 import { getDrawingShapeKeyByDrawingSearch, IDrawingManagerService } from '@univerjs/drawing';
-import {
-    IRenderManagerService,
-    Rect,
-} from '@univerjs/engine-render';
+import { DocumentEditArea, DocumentSkeletonPageType, IRenderManagerService, Rect } from '@univerjs/engine-render';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createDocDrawing, createDocDrawingTestBed } from '../../__tests__/create-doc-drawing-test-bed';
+import {
+    createBaseDocData,
+    createDrawingDocData,
+    createMultiDrawingDocData,
+    setupDrawingTestBed,
+} from '../../commands/commands/__tests__/drawing-test-bed';
 import { DocRefreshDrawingsService } from '../../services/doc-refresh-drawings.service';
 import {
     findDrawingAnchor,
@@ -380,5 +399,645 @@ describe('DocDrawingAddRemoveController with real commands and services', () => 
             positionV: { posOffset: expectedTop },
         });
         expect(refreshDrawings).toHaveBeenCalledWith(skeleton);
+    });
+});
+
+function createHeaderDrawingDocData(): IDocumentData {
+    const docData = createBaseDocData();
+    docData.headers = {
+        'header-1': {
+            headerId: 'header-1',
+            body: {
+                dataStream: '\b\r\n',
+                customBlocks: [{ startIndex: 0, blockId: 'header-shape-1' }],
+            },
+        },
+    };
+    docData.drawings = {
+        'header-shape-1': {
+            drawingId: 'header-shape-1',
+            unitId: 'test-doc',
+            subUnitId: 'test-doc',
+            drawingType: DrawingTypeEnum.DRAWING_IMAGE,
+            layoutType: PositionedObjectLayoutType.WRAP_SQUARE,
+            docTransform: {
+                positionH: { posOffset: 1 },
+                positionV: { posOffset: 2 },
+            },
+        } as never,
+    };
+    docData.drawingsOrder = ['header-shape-1'];
+
+    return docData;
+}
+
+describe('Drawing service synchronization', () => {
+    afterEach(() => {
+        vi.restoreAllMocks();
+    });
+
+    it('inserts a drawing through the real mutation chain and synchronizes drawing services', async () => {
+        const testBed = setupDrawingTestBed(createBaseDocData());
+
+        testBed.selectionManager.__TEST_ONLY_add([{
+            startOffset: 5,
+            endOffset: 5,
+            collapsed: true,
+            isActive: true,
+            segmentId: '',
+            style: null as never,
+        }]);
+
+        expect(await testBed.commandService.executeCommand<IInsertDocDrawingCommandParams>(InsertDocDrawingCommand.id, {
+            unitId: 'test-doc',
+            drawings: [{
+                drawingId: 'shape-1',
+                unitId: 'test-doc',
+                subUnitId: 'test-doc',
+                drawingType: DrawingTypeEnum.DRAWING_IMAGE,
+                layoutType: PositionedObjectLayoutType.WRAP_SQUARE,
+                docTransform: {
+                    size: { width: 1, height: 1 },
+                    positionH: { relativeFrom: ObjectRelativeFromH.PAGE, posOffset: 1 },
+                    positionV: { relativeFrom: ObjectRelativeFromV.PARAGRAPH, posOffset: 2 },
+                    angle: 0,
+                },
+            }],
+        })).toBe(true);
+        await awaitTime(0);
+
+        const doc = testBed.get(IUniverInstanceService)
+            .getUnit<DocumentDataModel>('test-doc', UniverInstanceType.UNIVER_DOC)!;
+
+        expect(doc.getBody()?.dataStream).toBe('Hello\b\r\n');
+        expect(doc.getBody()?.customBlocks).toEqual([{ startIndex: 5, blockId: 'shape-1' }]);
+        expect(doc.getSnapshot().drawingsOrder).toEqual(['shape-1']);
+        expect(doc.getSnapshot().drawings?.['shape-1']).toMatchObject({ drawingId: 'shape-1' });
+        expect(testBed.docDrawingService.getDrawingByParam({ unitId: 'test-doc', subUnitId: 'test-doc', drawingId: 'shape-1' })).toMatchObject({
+            drawingId: 'shape-1',
+        });
+        expect(testBed.drawingManagerService.getDrawingOrder('test-doc', 'test-doc')).toEqual(['shape-1']);
+
+        testBed.univer.dispose();
+    });
+
+    it('uses the explicit content insert range for drawing insertion', async () => {
+        const insertOffset = 5;
+        const testBed = setupDrawingTestBed(createBaseDocData());
+
+        testBed.selectionManager.__TEST_ONLY_add([{
+            startOffset: 0,
+            endOffset: 0,
+            collapsed: true,
+            isActive: true,
+            segmentId: '',
+            style: null as never,
+        }]);
+        testBed.get(DocContentInsertService).setInsertRange({
+            unitId: 'test-doc',
+            startOffset: insertOffset,
+            endOffset: insertOffset,
+        });
+
+        expect(await testBed.commandService.executeCommand<IInsertDocDrawingCommandParams>(InsertDocDrawingCommand.id, {
+            unitId: 'test-doc',
+            drawings: [{
+                drawingId: 'shape-1',
+                unitId: 'test-doc',
+                subUnitId: 'test-doc',
+                drawingType: DrawingTypeEnum.DRAWING_IMAGE,
+                layoutType: PositionedObjectLayoutType.WRAP_SQUARE,
+                docTransform: {
+                    size: { width: 1, height: 1 },
+                    positionH: { relativeFrom: ObjectRelativeFromH.PAGE, posOffset: 1 },
+                    positionV: { relativeFrom: ObjectRelativeFromV.PARAGRAPH, posOffset: 2 },
+                    angle: 0,
+                },
+            }],
+        })).toBe(true);
+        await awaitTime(0);
+
+        const doc = testBed.get(IUniverInstanceService)
+            .getUnit<DocumentDataModel>('test-doc', UniverInstanceType.UNIVER_DOC)!;
+
+        expect(doc.getBody()?.dataStream).toBe('Hello\b\r\n');
+        expect(doc.getBody()?.customBlocks).toEqual([{ startIndex: insertOffset, blockId: 'shape-1' }]);
+
+        testBed.univer.dispose();
+    });
+
+    it('uses an explicit text range from command params for drawing insertion', async () => {
+        const insertOffset = 3;
+        const testBed = setupDrawingTestBed(createBaseDocData());
+
+        testBed.selectionManager.__TEST_ONLY_add([{
+            startOffset: 0,
+            endOffset: 0,
+            collapsed: true,
+            isActive: true,
+            segmentId: '',
+            style: null as never,
+        }]);
+
+        expect(await testBed.commandService.executeCommand<IInsertDocDrawingCommandParams>(InsertDocDrawingCommand.id, {
+            unitId: 'test-doc',
+            textRange: {
+                startOffset: insertOffset,
+                endOffset: insertOffset,
+                collapsed: true,
+                segmentId: '',
+            },
+            drawings: [{
+                drawingId: 'shape-1',
+                unitId: 'test-doc',
+                subUnitId: 'test-doc',
+                drawingType: DrawingTypeEnum.DRAWING_IMAGE,
+                layoutType: PositionedObjectLayoutType.WRAP_SQUARE,
+                docTransform: {
+                    size: { width: 1, height: 1 },
+                    positionH: { relativeFrom: ObjectRelativeFromH.PAGE, posOffset: 1 },
+                    positionV: { relativeFrom: ObjectRelativeFromV.PARAGRAPH, posOffset: 2 },
+                    angle: 0,
+                },
+            }],
+        })).toBe(true);
+        await awaitTime(0);
+
+        const doc = testBed.get(IUniverInstanceService)
+            .getUnit<DocumentDataModel>('test-doc', UniverInstanceType.UNIVER_DOC)!;
+
+        expect(doc.getBody()?.dataStream).toBe('Hel\blo\r\n');
+        expect(doc.getBody()?.customBlocks).toEqual([{ startIndex: insertOffset, blockId: 'shape-1' }]);
+
+        testBed.univer.dispose();
+    });
+
+    it('inserts into the document specified by the command params', async () => {
+        const testBed = setupDrawingTestBed(createBaseDocData());
+        const targetData = createBaseDocData();
+        targetData.id = 'target-doc';
+        const targetDoc = testBed.univer.createUnit<IDocumentData, DocumentDataModel>(UniverInstanceType.UNIVER_DOC, targetData);
+
+        testBed.injector.get(DocDrawingController).loadDrawingDataForUnit('target-doc');
+        testBed.get(IUniverInstanceService).setCurrentUnitForType('test-doc');
+
+        expect(await testBed.commandService.executeCommand<IInsertDocDrawingCommandParams>(InsertDocDrawingCommand.id, {
+            unitId: 'target-doc',
+            textRange: {
+                startOffset: 5,
+                endOffset: 5,
+                collapsed: true,
+                segmentId: '',
+            },
+            drawings: [{
+                drawingId: 'target-shape-1',
+                unitId: 'target-doc',
+                subUnitId: 'target-doc',
+                drawingType: DrawingTypeEnum.DRAWING_IMAGE,
+                layoutType: PositionedObjectLayoutType.WRAP_SQUARE,
+                docTransform: {
+                    size: { width: 1, height: 1 },
+                    positionH: { relativeFrom: ObjectRelativeFromH.PAGE, posOffset: 1 },
+                    positionV: { relativeFrom: ObjectRelativeFromV.PARAGRAPH, posOffset: 2 },
+                    angle: 0,
+                },
+            }],
+        })).toBe(true);
+
+        expect(targetDoc.getBody()?.customBlocks).toEqual([{ startIndex: 5, blockId: 'target-shape-1' }]);
+        expect(testBed.get(IUniverInstanceService).getUnit<DocumentDataModel>('test-doc', UniverInstanceType.UNIVER_DOC)?.getBody()?.customBlocks).toEqual([]);
+
+        testBed.univer.dispose();
+    });
+
+    it('replaces the selected drawing block when inserting a new drawing over a selection', async () => {
+        const testBed = setupDrawingTestBed(createDrawingDocData());
+
+        testBed.selectionManager.__TEST_ONLY_add([{
+            startOffset: 0,
+            endOffset: 1,
+            collapsed: false,
+            isActive: true,
+            segmentId: '',
+            style: null as never,
+        }]);
+
+        expect(await testBed.commandService.executeCommand<IInsertDocDrawingCommandParams>(InsertDocDrawingCommand.id, {
+            unitId: 'test-doc',
+            drawings: [{
+                drawingId: 'shape-2',
+                unitId: 'test-doc',
+                subUnitId: 'test-doc',
+                drawingType: DrawingTypeEnum.DRAWING_IMAGE,
+                layoutType: PositionedObjectLayoutType.WRAP_SQUARE,
+                docTransform: {
+                    size: { width: 1, height: 1 },
+                    positionH: { relativeFrom: ObjectRelativeFromH.PAGE, posOffset: 10 },
+                    positionV: { relativeFrom: ObjectRelativeFromV.PARAGRAPH, posOffset: 20 },
+                    angle: 0,
+                },
+            }],
+        })).toBe(true);
+        await awaitTime(0);
+
+        const doc = testBed.get(IUniverInstanceService)
+            .getUnit<DocumentDataModel>('test-doc', UniverInstanceType.UNIVER_DOC)!;
+
+        expect(doc.getBody()?.dataStream).toBe('\b\r\n');
+        expect(doc.getBody()?.customBlocks).toEqual([{ startIndex: 0, blockId: 'shape-2' }]);
+        expect(doc.getSnapshot().drawings?.['shape-1']).toBeUndefined();
+        expect(doc.getSnapshot().drawings?.['shape-2']).toMatchObject({ drawingId: 'shape-2' });
+        expect(doc.getSnapshot().drawingsOrder).toEqual(['shape-2']);
+
+        testBed.univer.dispose();
+    });
+
+    it('persists an OLE online link in the document and restores it through undo and redo', async () => {
+        const data = createDrawingDocData();
+        Object.assign(data.drawings!['shape-1'], { drawingType: DrawingTypeEnum.DRAWING_OLE, oleAttachmentId: 'retained' });
+        const testBed = setupDrawingTestBed(data);
+        vi.spyOn(testBed.get(DocSkeletonManagerService), 'getSkeleton').mockReturnValue({} as never);
+        const doc = testBed.get(IUniverInstanceService).getUnit<DocumentDataModel>('test-doc', UniverInstanceType.UNIVER_DOC)!;
+        const online = { unitId: 'child', type: UniverInstanceType.UNIVER_SHEET };
+        expect(await testBed.commandService.executeCommand<IUpdateDrawingDocTransformCommandParams>(UpdateDrawingDocTransformCommand.id, {
+            unitId: 'test-doc',
+            subUnitId: 'test-doc',
+            drawings: [{ drawingId: 'shape-1', key: 'oleOnlineUnit', value: online }, { drawingId: 'shape-1', key: 'oleFileName', value: '预算.xlsx' }],
+        })).toBe(true);
+        await awaitTime(350);
+        const read = () => JSON.parse(JSON.stringify(doc.getSnapshot().drawings!['shape-1']));
+        expect(read()).toMatchObject({ oleAttachmentId: 'retained', oleOnlineUnit: online, oleFileName: '预算.xlsx' });
+        expect(await testBed.commandService.executeCommand(UndoCommand.id)).toBe(true);
+        expect(read()).not.toHaveProperty('oleOnlineUnit');
+        expect(read()).not.toHaveProperty('oleFileName');
+        expect(await testBed.commandService.executeCommand(RedoCommand.id)).toBe(true);
+        expect(read()).toMatchObject({ oleOnlineUnit: online, oleFileName: '预算.xlsx' });
+        testBed.univer.dispose();
+    });
+
+    it('deletes from the explicit text range segment instead of the active selection segment', async () => {
+        const testBed = setupDrawingTestBed(createHeaderDrawingDocData());
+
+        expect(await testBed.commandService.executeCommand(RemoveDocDrawingCommand.id, {
+            unitId: 'test-doc',
+            drawings: [{
+                unitId: 'test-doc',
+                subUnitId: 'test-doc',
+                drawingId: 'header-shape-1',
+                drawingType: DrawingTypeEnum.DRAWING_IMAGE,
+            }],
+            textRange: {
+                startOffset: 0,
+                endOffset: 0,
+                collapsed: true,
+                segmentId: 'header-1',
+            },
+        } as never)).toBe(true);
+
+        const doc = testBed.get(IUniverInstanceService)
+            .getUnit<DocumentDataModel>('test-doc', UniverInstanceType.UNIVER_DOC)!;
+
+        expect(doc.getSelfOrHeaderFooterModel('header-1')?.getBody()?.customBlocks).toEqual([]);
+        expect(doc.getSnapshot().drawings?.['header-shape-1']).toBeUndefined();
+        expect(testBed.drawingManagerService.getDrawingOrder('test-doc', 'test-doc')).toEqual([]);
+
+        testBed.univer.dispose();
+    });
+
+    it('deletes from the document specified by the command params', async () => {
+        const testBed = setupDrawingTestBed(createBaseDocData());
+        const targetData = createDrawingDocData();
+        targetData.id = 'target-doc';
+        targetData.drawings!['shape-1'].unitId = 'target-doc';
+        targetData.drawings!['shape-1'].subUnitId = 'target-doc';
+        const targetDoc = testBed.univer.createUnit<IDocumentData, DocumentDataModel>(UniverInstanceType.UNIVER_DOC, targetData);
+
+        testBed.injector.get(DocDrawingController).loadDrawingDataForUnit('target-doc');
+        testBed.get(IUniverInstanceService).setCurrentUnitForType('test-doc');
+
+        expect(await testBed.commandService.executeCommand(RemoveDocDrawingCommand.id, {
+            unitId: 'target-doc',
+            drawings: [{
+                unitId: 'target-doc',
+                subUnitId: 'target-doc',
+                drawingId: 'shape-1',
+                drawingType: DrawingTypeEnum.DRAWING_IMAGE,
+            }],
+        })).toBe(true);
+
+        expect(targetDoc.getBody()?.customBlocks).toEqual([]);
+        expect(targetDoc.getSnapshot().drawings).toEqual({});
+        expect(testBed.drawingManagerService.getDrawingOrder('target-doc', 'target-doc')).toEqual([]);
+        expect(testBed.get(IUniverInstanceService).getUnit<DocumentDataModel>('test-doc', UniverInstanceType.UNIVER_DOC)?.getBody()?.customBlocks).toEqual([]);
+
+        testBed.univer.dispose();
+    });
+
+    it('keeps table cell drawing position when switching from inline to floating layout', async () => {
+        const docData = createDrawingDocData();
+        docData.drawings!['shape-1'].layoutType = PositionedObjectLayoutType.INLINE;
+        docData.drawings!['shape-1'].docTransform = buildDocTransform(40, 24, {
+            left: 999,
+            top: 999,
+        });
+        const testBed = setupDrawingTestBed(docData);
+        const skeletonManager = testBed.injector.get(DocSkeletonManagerService);
+        vi.spyOn(skeletonManager, 'getViewModel').mockReturnValue({
+            getEditArea: () => DocumentEditArea.BODY,
+            reset: vi.fn(),
+        } as never);
+        vi.spyOn(skeletonManager, 'getSkeleton').mockReturnValue({
+            getSkeletonData: () => ({
+                pages: [{
+                    marginTop: 72,
+                    marginLeft: 90,
+                    marginBottom: 72,
+                    pageHeight: 800,
+                    pageWidth: 600,
+                    headerId: '',
+                    footerId: '',
+                    skeDrawings: new Map(),
+                    skeTables: new Map([
+                        ['table-1', {
+                            tableId: 'table-1',
+                            left: 0,
+                            top: 0,
+                            rows: [{
+                                top: 0,
+                                cells: [{
+                                    type: DocumentSkeletonPageType.CELL,
+                                    left: 0,
+                                    marginTop: 4,
+                                    marginLeft: 5,
+                                    skeDrawings: new Map([
+                                        ['shape-1', {
+                                            drawingId: 'shape-1',
+                                            aLeft: 12,
+                                            aTop: 20,
+                                            columnLeft: 3,
+                                            lineTop: 7,
+                                            blockAnchorTop: 15,
+                                            drawingOrigin: docData.drawings!['shape-1'],
+                                        }],
+                                    ]),
+                                    skeTables: new Map(),
+                                }],
+                            }],
+                        }],
+                    ]),
+                }],
+                skeHeaders: new Map(),
+                skeFooters: new Map(),
+            }),
+        } as never);
+        const refreshDrawings = vi.spyOn(testBed.get(DocRefreshDrawingsService), 'refreshDrawings');
+
+        expect(await testBed.commandService.executeCommand(UpdateDocDrawingWrappingStyleCommand.id, {
+            unitId: 'test-doc',
+            subUnitId: 'test-doc',
+            drawings: [{
+                drawingId: 'shape-1',
+            }],
+            wrappingStyle: TextWrappingStyle.WRAP_SQUARE,
+        })).toBe(true);
+        await awaitTime(0);
+
+        const doc = testBed.get(IUniverInstanceService)
+            .getUnit<DocumentDataModel>('test-doc', UniverInstanceType.UNIVER_DOC)!;
+        const drawing = doc.getSnapshot().drawings?.['shape-1'];
+
+        expect(drawing?.layoutType).toBe(PositionedObjectLayoutType.WRAP_SQUARE);
+        expect(drawing?.docTransform.positionH).toEqual({
+            relativeFrom: ObjectRelativeFromH.PAGE,
+            posOffset: 17,
+        });
+        expect(drawing?.docTransform.positionV).toEqual({
+            relativeFrom: ObjectRelativeFromV.PARAGRAPH,
+            posOffset: 5,
+        });
+        expect(refreshDrawings).toHaveBeenCalledWith(skeletonManager.getSkeleton());
+
+        testBed.univer.dispose();
+    });
+
+    it('updates drawing behind-text wrapping and keeps the anchor position in page coordinates', async () => {
+        const docData = createDrawingDocData();
+        docData.drawings!['shape-1'].layoutType = PositionedObjectLayoutType.INLINE;
+        docData.drawings!['shape-1'].docTransform = {
+            positionH: {
+                relativeFrom: ObjectRelativeFromH.MARGIN,
+                posOffset: 999,
+            },
+            positionV: {
+                relativeFrom: ObjectRelativeFromV.PAGE,
+                posOffset: 999,
+            },
+            angle: 0,
+        } as never;
+        const testBed = setupDrawingTestBed(docData);
+        const skeletonManager = testBed.injector.get(DocSkeletonManagerService);
+        vi.spyOn(skeletonManager, 'getViewModel').mockReturnValue({
+            getEditArea: () => DocumentEditArea.BODY,
+            reset: vi.fn(),
+        } as never);
+        vi.spyOn(skeletonManager, 'getSkeleton').mockReturnValue({
+            getSkeletonData: () => ({
+                pages: [{
+                    marginTop: 72,
+                    marginLeft: 90,
+                    marginBottom: 72,
+                    pageHeight: 800,
+                    pageWidth: 600,
+                    headerId: '',
+                    footerId: '',
+                    skeDrawings: new Map([
+                        ['shape-1', {
+                            drawingId: 'shape-1',
+                            aLeft: 140,
+                            aTop: 30,
+                            columnLeft: 0,
+                            lineTop: 0,
+                            blockAnchorTop: 0,
+                            drawingOrigin: docData.drawings!['shape-1'],
+                        }],
+                    ]),
+                    skeTables: new Map(),
+                }],
+                skeHeaders: new Map(),
+                skeFooters: new Map(),
+            }),
+        } as never);
+
+        expect(await testBed.commandService.executeCommand(UpdateDocDrawingWrappingStyleCommand.id, {
+            unitId: 'test-doc',
+            subUnitId: 'test-doc',
+            drawings: [{
+                drawingId: 'shape-1',
+            }],
+            wrappingStyle: TextWrappingStyle.BEHIND_TEXT,
+        })).toBe(true);
+        await awaitTime(0);
+
+        const doc = testBed.get(IUniverInstanceService)
+            .getUnit<DocumentDataModel>('test-doc', UniverInstanceType.UNIVER_DOC)!;
+        const drawing = doc.getSnapshot().drawings?.['shape-1'];
+
+        expect(drawing?.layoutType).toBe(PositionedObjectLayoutType.WRAP_NONE);
+        expect(drawing?.behindDoc).toBe(BooleanNumber.TRUE);
+        expect(drawing?.docTransform.positionH).toEqual({
+            relativeFrom: ObjectRelativeFromH.MARGIN,
+            posOffset: 140,
+        });
+        expect(drawing?.docTransform.positionV).toEqual({
+            relativeFrom: ObjectRelativeFromV.PAGE,
+            posOffset: 102,
+        });
+
+        testBed.univer.dispose();
+    });
+
+    it('updates drawing doc transform through the command pipeline', async () => {
+        const testBed = setupDrawingTestBed(createDrawingDocData());
+        const skeleton = {} as never;
+        vi.spyOn(testBed.get(DocSkeletonManagerService), 'getSkeleton').mockReturnValue(skeleton);
+        const refreshDrawings = vi.spyOn(testBed.get(DocRefreshDrawingsService), 'refreshDrawings');
+
+        expect(await testBed.commandService.executeCommand<IUpdateDrawingDocTransformCommandParams>(UpdateDrawingDocTransformCommand.id, {
+            unitId: 'test-doc',
+            subUnitId: 'test-doc',
+            drawings: [{
+                drawingId: 'shape-1',
+                key: 'positionV',
+                value: {
+                    relativeFrom: ObjectRelativeFromV.PAGE,
+                    posOffset: 18,
+                },
+            }],
+        })).toBe(true);
+        await awaitTime(0);
+
+        const doc = testBed.get(IUniverInstanceService)
+            .getUnit<DocumentDataModel>('test-doc', UniverInstanceType.UNIVER_DOC)!;
+
+        expect(doc.getSnapshot().drawings?.['shape-1'].docTransform.positionV).toEqual({
+            relativeFrom: ObjectRelativeFromV.PAGE,
+            posOffset: 18,
+        });
+        expect(testBed.refreshControls).toHaveBeenCalled();
+        expect(refreshDrawings).not.toHaveBeenCalled();
+
+        testBed.univer.dispose();
+    });
+
+    it('persists image crop state as one undoable document change', async () => {
+        const docData = createDrawingDocData();
+        const initialDrawing = docData.drawings?.['shape-1'] as IDocImage;
+        delete initialDrawing.srcRect;
+        initialDrawing.docTransform = {
+            size: { width: 100, height: 80 },
+            positionH: { relativeFrom: ObjectRelativeFromH.PAGE, posOffset: 10 },
+            positionV: { relativeFrom: ObjectRelativeFromV.PARAGRAPH, posOffset: 20 },
+            angle: 0,
+        };
+        const testBed = setupDrawingTestBed(docData);
+        vi.spyOn(testBed.get(DocSkeletonManagerService), 'getSkeleton').mockReturnValue({} as never);
+
+        expect(await testBed.commandService.executeCommand<IUpdateDrawingDocTransformCommandParams>(UpdateDrawingDocTransformCommand.id, {
+            unitId: 'test-doc',
+            subUnitId: 'test-doc',
+            drawings: [
+                { drawingId: 'shape-1', key: 'srcRect', value: { left: 15, top: 6, right: 15, bottom: 14 } },
+                { drawingId: 'shape-1', key: 'size', value: { width: 70, height: 60 } },
+                { drawingId: 'shape-1', key: 'positionH', value: { relativeFrom: ObjectRelativeFromH.PAGE, posOffset: 25 } },
+                { drawingId: 'shape-1', key: 'positionV', value: { relativeFrom: ObjectRelativeFromV.PARAGRAPH, posOffset: 26 } },
+            ],
+        })).toBe(true);
+        await awaitTime(350);
+
+        const doc = testBed.get(IUniverInstanceService)
+            .getUnit<DocumentDataModel>('test-doc', UniverInstanceType.UNIVER_DOC)!;
+        const getDrawing = () => doc.getSnapshot().drawings?.['shape-1'] as IDocImage;
+
+        expect(getDrawing()).toMatchObject({
+            srcRect: { left: 15, top: 6, right: 15, bottom: 14 },
+            docTransform: {
+                size: { width: 70, height: 60 },
+                positionH: { relativeFrom: ObjectRelativeFromH.PAGE, posOffset: 25 },
+                positionV: { relativeFrom: ObjectRelativeFromV.PARAGRAPH, posOffset: 26 },
+            },
+        });
+        expect(testBed.get(IUndoRedoService).pitchTopUndoElement()).toMatchObject({
+            undoMutations: [{ id: RichTextEditingMutation.id }],
+            redoMutations: [{ id: RichTextEditingMutation.id }],
+        });
+
+        expect(await testBed.commandService.executeCommand(UndoCommand.id)).toBe(true);
+        expect(getDrawing().srcRect).toBeUndefined();
+        expect(getDrawing()).toMatchObject({
+            docTransform: {
+                size: { width: 100, height: 80 },
+                positionH: { relativeFrom: ObjectRelativeFromH.PAGE, posOffset: 10 },
+                positionV: { relativeFrom: ObjectRelativeFromV.PARAGRAPH, posOffset: 20 },
+            },
+        });
+
+        expect(await testBed.commandService.executeCommand(RedoCommand.id)).toBe(true);
+        expect(getDrawing()).toMatchObject({
+            srcRect: { left: 15, top: 6, right: 15, bottom: 14 },
+            docTransform: {
+                size: { width: 70, height: 60 },
+                positionH: { relativeFrom: ObjectRelativeFromH.PAGE, posOffset: 25 },
+                positionV: { relativeFrom: ObjectRelativeFromV.PARAGRAPH, posOffset: 26 },
+            },
+        });
+
+        testBed.univer.dispose();
+    });
+
+    it('arranges doc drawing order through the rich text mutation pipeline', async () => {
+        const testBed = setupDrawingTestBed(createMultiDrawingDocData());
+        const doc = testBed.get(IUniverInstanceService)
+            .getUnit<DocumentDataModel>('test-doc', UniverInstanceType.UNIVER_DOC)!;
+
+        expect(doc.getSnapshot().drawingsOrder).toEqual(['drawing-a', 'drawing-b', 'drawing-c']);
+
+        expect(await testBed.commandService.executeCommand<ISetDocDrawingArrangeCommandParams>(SetDocDrawingArrangeCommand.id, {
+            unitId: 'test-doc',
+            subUnitId: 'test-doc',
+            drawingIds: ['drawing-a'],
+            arrangeType: ArrangeTypeEnum.front,
+        })).toBe(true);
+        await awaitTime(0);
+        expect(doc.getSnapshot().drawingsOrder).toEqual(['drawing-b', 'drawing-c', 'drawing-a']);
+
+        expect(await testBed.commandService.executeCommand<ISetDocDrawingArrangeCommandParams>(SetDocDrawingArrangeCommand.id, {
+            unitId: 'test-doc',
+            subUnitId: 'test-doc',
+            drawingIds: ['drawing-a'],
+            arrangeType: ArrangeTypeEnum.backward,
+        })).toBe(true);
+        await awaitTime(0);
+        expect(doc.getSnapshot().drawingsOrder).toEqual(['drawing-b', 'drawing-a', 'drawing-c']);
+
+        expect(await testBed.commandService.executeCommand<ISetDocDrawingArrangeCommandParams>(SetDocDrawingArrangeCommand.id, {
+            unitId: 'test-doc',
+            subUnitId: 'test-doc',
+            drawingIds: ['drawing-b'],
+            arrangeType: ArrangeTypeEnum.forward,
+        })).toBe(true);
+        await awaitTime(0);
+        expect(doc.getSnapshot().drawingsOrder).toEqual(['drawing-a', 'drawing-b', 'drawing-c']);
+
+        expect(await testBed.commandService.executeCommand<ISetDocDrawingArrangeCommandParams>(SetDocDrawingArrangeCommand.id, {
+            unitId: 'test-doc',
+            subUnitId: 'test-doc',
+            drawingIds: ['drawing-c'],
+            arrangeType: ArrangeTypeEnum.back,
+        })).toBe(true);
+        await awaitTime(0);
+        expect(doc.getSnapshot().drawingsOrder).toEqual(['drawing-c', 'drawing-a', 'drawing-b']);
+        expect(testBed.drawingManagerService.getDrawingOrder('test-doc', 'test-doc')).toEqual(['drawing-c', 'drawing-a', 'drawing-b']);
+
+        testBed.univer.dispose();
     });
 });

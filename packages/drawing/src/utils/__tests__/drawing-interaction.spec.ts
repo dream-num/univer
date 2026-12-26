@@ -34,9 +34,9 @@ describe('drawing interaction guards', () => {
         expect(isDrawingTransformLocked({ drawingType: DrawingTypeEnum.DRAWING_SHAPE })).toBe(false);
     });
 
-    it('allows cropping only unlocked image drawings (including legacy payloads omitting drawingType)', () => {
+    it('allows cropping only unlocked image drawings with an explicit image type', () => {
         expect(canCropDrawing({ drawingType: DrawingTypeEnum.DRAWING_IMAGE })).toBe(true);
-        expect(canCropDrawing({})).toBe(true);
+        expect(canCropDrawing({})).toBe(false);
         expect(canCropDrawing({ allowTransform: false })).toBe(false);
         expect(canCropDrawing({ drawingType: DrawingTypeEnum.DRAWING_IMAGE, allowTransform: false })).toBe(false);
         expect(canCropDrawing({ drawingType: DrawingTypeEnum.DRAWING_VECTOR_TEXT })).toBe(false);

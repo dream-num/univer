@@ -93,7 +93,7 @@ describe('ImageCropperController', () => {
         };
 
         const drawingManagerService = {
-            getFocusDrawings: vi.fn(() => [focusDrawing]),
+            getFocusDrawings: vi.fn(() => [{ ...focusDrawing, drawingType: DrawingTypeEnum.DRAWING_IMAGE }]),
             getDrawingByParam: vi.fn(() => ({ drawingType: DrawingTypeEnum.DRAWING_IMAGE })),
         };
 
@@ -146,7 +146,12 @@ describe('ImageCropperController', () => {
         };
 
         const drawingManagerService = {
-            getFocusDrawings: vi.fn(() => [{ unitId: 'unit-1', subUnitId: 'sheet-1', drawingId: 'd1' }]),
+            getFocusDrawings: vi.fn(() => [{
+                unitId: 'unit-1',
+                subUnitId: 'sheet-1',
+                drawingId: 'd1',
+                drawingType: DrawingTypeEnum.DRAWING_IMAGE,
+            }]),
             getDrawingByParam: vi.fn(() => ({ drawingType: DrawingTypeEnum.DRAWING_IMAGE })),
         };
 
@@ -384,7 +389,7 @@ describe('ImageCropperController', () => {
             }),
         };
         const drawingManagerService = {
-            getFocusDrawings: vi.fn(() => [focusDrawing]),
+            getFocusDrawings: vi.fn(() => [{ ...focusDrawing, drawingType: DrawingTypeEnum.DRAWING_IMAGE }]),
             getDrawingByParam: vi.fn(() => ({ drawingType: DrawingTypeEnum.DRAWING_IMAGE })),
             getDrawingOKey: vi.fn(() => ({ ...focusDrawing, drawingType: DrawingTypeEnum.DRAWING_IMAGE })),
             featurePluginUpdateNotification: vi.fn(),
@@ -510,7 +515,7 @@ describe('ImageCropperController', () => {
             syncExecuteCommand: vi.fn(),
         };
         const drawingManagerService = {
-            getFocusDrawings: vi.fn(() => [lockedDrawing]),
+            getFocusDrawings: vi.fn(() => [{ ...lockedDrawing, drawingType: DrawingTypeEnum.DRAWING_IMAGE }]),
             getDrawingByParam: vi.fn(() => ({
                 ...lockedDrawing,
                 drawingType: DrawingTypeEnum.DRAWING_IMAGE,

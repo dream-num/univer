@@ -40,8 +40,8 @@ import {
 
 export class DocDrawingPrintingController extends Disposable {
     private readonly _projectedDrawings = new WeakMap<
-        NonNullable<IDocPrintContext['pageOrigin']>,
-        Map<number, readonly IDrawingParam[]>
+        NonNullable<IDocPrintContext['session']> | IDocPrintContext['skeleton'],
+        WeakMap<NonNullable<IDocPrintContext['pageOrigin']>, Map<number, readonly IDrawingParam[]>>
     >();
 
     constructor(
@@ -102,7 +102,14 @@ export class DocDrawingPrintingController extends Disposable {
             const resolvedPageIndex = isContinuousSinglePage ? 0 : pageIndex;
             return this._projectSessionDrawings(unitId, skeleton, resolvedPageIndex, origin, session.snapshot);
         }
-        const byPage = this._projectedDrawings.get(pageOrigin);
+        // A preview host can reuse page origins across independent sessions.
+        const owner = session ?? skeleton;
+        let byOrigin = this._projectedDrawings.get(owner);
+        if (!byOrigin) {
+            byOrigin = new WeakMap();
+            this._projectedDrawings.set(owner, byOrigin);
+        }
+        const byPage = byOrigin.get(pageOrigin);
         const cached = byPage?.get(pageIndex);
         if (cached) {
             return cached;
@@ -110,7 +117,7 @@ export class DocDrawingPrintingController extends Disposable {
         const cacheResult = (result: readonly IDrawingParam[]): readonly IDrawingParam[] => {
             const pageCache = byPage ?? new Map<number, readonly IDrawingParam[]>();
             if (!byPage) {
-                this._projectedDrawings.set(pageOrigin, pageCache);
+                byOrigin.set(pageOrigin, pageCache);
             }
             pageCache.set(pageIndex, result);
             return result;

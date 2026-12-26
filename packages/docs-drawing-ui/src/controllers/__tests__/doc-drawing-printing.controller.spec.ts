@@ -509,6 +509,21 @@ describe('DocDrawingPrintingController with real layout and drawing services', (
             },
             root: document.createElement('div'),
         };
+        const pageOrigin = { left: 0, top: 0 };
+        // A host can reuse its origin object for successive preview requests.
+        const first = { ...modernContext, pageIndex: 0, pageOrigin };
+        const second = { ...outOfRangeTraditionalContext, pageIndex: 0, pageOrigin };
+        expect(printService.getPrintPageDrawings(first)?.map((drawing) => drawing.unitId)).toEqual([first.unitId]);
+        expect(printService.getPrintPageDrawings(second)?.map((drawing) => drawing.unitId)).toEqual([second.unitId]);
+        expect(printService.getPrintPageDrawings({
+            ...second,
+            session: {
+                ...second.session,
+                sessionId: 'empty-preview',
+                snapshot: { ...second.session.snapshot, drawings: {}, drawingsOrder: [] },
+            },
+        })).toEqual([]);
+        expect(printService.getPrintPageDrawings(first)?.map((drawing) => drawing.unitId)).toEqual([first.unitId]);
         expect(printService.getPrintPageDrawings(outOfRangeTraditionalContext)).toEqual([]);
         printService.interceptor.fetchThroughInterceptors(
             printService.interceptor.getInterceptPoints().PRINTING_COMPONENT_COLLECT

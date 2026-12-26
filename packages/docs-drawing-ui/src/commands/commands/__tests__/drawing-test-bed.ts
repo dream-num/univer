@@ -15,7 +15,13 @@
  */
 
 import type { Dependency, DependencyIdentifier, ICommand, IDocumentData } from '@univerjs/core';
-import { DisposableCollection, ICommandService, PositionedObjectLayoutType, UniverInstanceType } from '@univerjs/core';
+import {
+    DisposableCollection,
+    DrawingTypeEnum,
+    ICommandService,
+    PositionedObjectLayoutType,
+    UniverInstanceType,
+} from '@univerjs/core';
 import { DocContentInsertService, DocSelectionManagerService, RichTextEditingMutation } from '@univerjs/docs';
 import {
     DocDrawingController as CoreDocDrawingController,
@@ -46,6 +52,65 @@ import {
     UpdateDocDrawingWrapTextCommand,
 } from '../update-doc-drawing.command';
 
+export function createBaseDocData(): IDocumentData {
+    return {
+        id: 'test-doc',
+        body: {
+            dataStream: 'Hello\r\n',
+            customBlocks: [],
+        },
+        drawings: {},
+        drawingsOrder: [],
+        documentStyle: {
+            pageSize: {
+                width: 594.3,
+                height: 840.51,
+            },
+            marginTop: 72,
+            marginBottom: 72,
+            marginRight: 90,
+            marginLeft: 90,
+        },
+    };
+}
+
+export function createDrawingDocData(): IDocumentData {
+    return {
+        id: 'test-doc',
+        body: {
+            dataStream: '\b\r\n',
+            customBlocks: [{
+                startIndex: 0,
+                blockId: 'shape-1',
+            }],
+        },
+        drawings: {
+            'shape-1': {
+                drawingId: 'shape-1',
+                unitId: 'test-doc',
+                subUnitId: 'test-doc',
+                drawingType: DrawingTypeEnum.DRAWING_IMAGE,
+                layoutType: PositionedObjectLayoutType.WRAP_SQUARE,
+                docTransform: {
+                    positionH: { posOffset: 1 },
+                    positionV: { posOffset: 2 },
+                },
+            } as never,
+        },
+        drawingsOrder: ['shape-1'],
+        documentStyle: {
+            pageSize: {
+                width: 594.3,
+                height: 840.51,
+            },
+            marginTop: 72,
+            marginBottom: 72,
+            marginRight: 90,
+            marginLeft: 90,
+        },
+    };
+}
+
 export function createMultiDrawingDocData(): IDocumentData {
     return {
         id: 'test-doc',
@@ -62,7 +127,7 @@ export function createMultiDrawingDocData(): IDocumentData {
                 drawingId: 'drawing-a',
                 unitId: 'test-doc',
                 subUnitId: 'test-doc',
-                drawingType: 'image',
+                drawingType: DrawingTypeEnum.DRAWING_IMAGE,
                 layoutType: PositionedObjectLayoutType.WRAP_SQUARE,
                 docTransform: { positionH: { posOffset: 1 }, positionV: { posOffset: 2 } },
             } as never,
@@ -70,7 +135,7 @@ export function createMultiDrawingDocData(): IDocumentData {
                 drawingId: 'drawing-b',
                 unitId: 'test-doc',
                 subUnitId: 'test-doc',
-                drawingType: 'image',
+                drawingType: DrawingTypeEnum.DRAWING_IMAGE,
                 layoutType: PositionedObjectLayoutType.WRAP_SQUARE,
                 docTransform: { positionH: { posOffset: 3 }, positionV: { posOffset: 4 } },
             } as never,
@@ -78,7 +143,7 @@ export function createMultiDrawingDocData(): IDocumentData {
                 drawingId: 'drawing-c',
                 unitId: 'test-doc',
                 subUnitId: 'test-doc',
-                drawingType: 'image',
+                drawingType: DrawingTypeEnum.DRAWING_IMAGE,
                 layoutType: PositionedObjectLayoutType.WRAP_SQUARE,
                 docTransform: { positionH: { posOffset: 5 }, positionV: { posOffset: 6 } },
             } as never,
@@ -121,7 +186,7 @@ export function createInlineMoveDocData(): IDocumentData {
                 drawingId: 'shape-1',
                 unitId: 'test-doc',
                 subUnitId: 'test-doc',
-                drawingType: 'image',
+                drawingType: DrawingTypeEnum.DRAWING_IMAGE,
                 layoutType: PositionedObjectLayoutType.INLINE,
                 docTransform: {
                     positionH: { posOffset: 1 },

@@ -14,140 +14,54 @@
  * limitations under the License.
  */
 
-import type { IAccessor, IDrawingSearch } from '@univerjs/core';
-import { DrawingTypeEnum, ICommandService } from '@univerjs/core';
+import { DrawingTypeEnum, ICommandService, IPermissionService, LocaleService, LocaleType } from '@univerjs/core';
+import { setDocumentPermissionValue } from '@univerjs/docs';
 import { IDrawingManagerService } from '@univerjs/drawing';
-import { describe, expect, it, vi } from 'vitest';
+import { UnitAction } from '@univerjs/protocol';
+import { ContextMenuHostService, DesktopSidebarService, IContextMenuHostService, ISidebarService } from '@univerjs/ui';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { createDocDrawingTestBed } from '../../../__tests__/create-doc-drawing-test-bed';
+import enUS from '../../../locale/en-US';
 import { EditDocDrawingOperation } from '../edit-doc-drawing.operation';
 import { SidebarDocDrawingOperation } from '../open-drawing-panel.operation';
 
 describe('EditDocDrawingOperation', () => {
-    it('returns false when no drawing is provided', () => {
-        const drawingManagerService = {
-            focusDrawing: vi.fn(),
-        };
-        const commandService = {
-            executeCommand: vi.fn(),
-        };
-        const accessor = {
-            has: () => false,
-            get(token: unknown) {
-                if (token === IDrawingManagerService) {
-                    return drawingManagerService;
-                }
-
-                if (token === ICommandService) {
-                    return commandService;
-                }
-
-                throw new Error('Unknown dependency');
-            },
-        } as unknown as IAccessor;
-
-        expect(EditDocDrawingOperation.handler(accessor, null as unknown as IDrawingSearch)).toBe(false);
-        expect(drawingManagerService.focusDrawing).not.toHaveBeenCalled();
-        expect(commandService.executeCommand).not.toHaveBeenCalled();
+    afterEach(() => {
+        vi.restoreAllMocks();
     });
 
-    it('focuses the drawing and opens the sidebar when a drawing is provided', () => {
-        const drawingManagerService = {
-            focusDrawing: vi.fn(),
-            getDrawingByParam: vi.fn(() => ({ drawingType: DrawingTypeEnum.DRAWING_IMAGE })),
-        };
-        const commandService = {
-            executeCommand: vi.fn(),
-        };
-        const accessor = {
-            has: () => false,
-            get(token: unknown) {
-                if (token === IDrawingManagerService) {
-                    return drawingManagerService;
-                }
-
-                if (token === ICommandService) {
-                    return commandService;
-                }
-
-                throw new Error('Unknown dependency');
-            },
-        } as unknown as IAccessor;
-        const params: IDrawingSearch = {
-            unitId: 'unit-1',
-            subUnitId: 'doc-1',
-            drawingId: 'drawing-1',
-        };
-
-        expect(EditDocDrawingOperation.handler(accessor, params)).toBe(true);
-        expect(drawingManagerService.focusDrawing).toHaveBeenCalledWith([params]);
-        expect(commandService.executeCommand).toHaveBeenCalledWith(SidebarDocDrawingOperation.id, { value: 'open' });
-    });
-
-    it('rejects vector text drawings before focusing or opening the image sidebar', () => {
-        const drawingManagerService = {
-            focusDrawing: vi.fn(),
-            getDrawingByParam: vi.fn(() => ({ drawingType: DrawingTypeEnum.DRAWING_VECTOR_TEXT })),
-        };
-        const commandService = {
-            executeCommand: vi.fn(),
-        };
-        const accessor = {
-            has: () => false,
-            get(token: unknown) {
-                if (token === IDrawingManagerService) {
-                    return drawingManagerService;
-                }
-
-                if (token === ICommandService) {
-                    return commandService;
-                }
-
-                throw new Error('Unknown dependency');
-            },
-        } as unknown as IAccessor;
-        const params: IDrawingSearch = {
-            unitId: 'unit-1',
-            subUnitId: 'doc-1',
-            drawingId: 'wm-1',
-        };
-
-        expect(EditDocDrawingOperation.handler(accessor, params)).toBe(false);
-        expect(drawingManagerService.focusDrawing).not.toHaveBeenCalled();
-        expect(commandService.executeCommand).not.toHaveBeenCalled();
-    });
-
-    it('rejects transform-locked image drawings before focusing or opening the image sidebar', () => {
-        const drawingManagerService = {
-            focusDrawing: vi.fn(),
-            getDrawingByParam: vi.fn(() => ({
-                drawingType: DrawingTypeEnum.DRAWING_IMAGE,
-                allowTransform: false,
-            })),
-        };
-        const commandService = {
-            executeCommand: vi.fn(),
-        };
-        const accessor = {
-            has: () => false,
-            get(token: unknown) {
-                if (token === IDrawingManagerService) {
-                    return drawingManagerService;
-                }
-
-                if (token === ICommandService) {
-                    return commandService;
-                }
-
-                throw new Error('Unknown dependency');
-            },
-        } as unknown as IAccessor;
-        const params: IDrawingSearch = {
-            unitId: 'unit-1',
-            subUnitId: 'doc-1',
-            drawingId: 'wm-img-1',
-        };
-
-        expect(EditDocDrawingOperation.handler(accessor, params)).toBe(false);
-        expect(drawingManagerService.focusDrawing).not.toHaveBeenCalled();
-        expect(commandService.executeCommand).not.toHaveBeenCalled();
+    it.each([
+        { name: 'missing target', missing: true, allowed: false },
+        { name: 'editable image', allowed: true },
+        { name: 'vector text', type: DrawingTypeEnum.DRAWING_VECTOR_TEXT, allowed: false },
+        { name: 'transform-locked image', locked: true, allowed: false },
+        { name: 'read-only document', readOnly: true, allowed: false },
+    ])('checks focus and the image sidebar for $name', async ({ missing, type, locked, readOnly, allowed }) => {
+        const unitId = 'edit-drawing';
+        const { univer, model } = createDocDrawingTestBed(unitId);
+        try {
+            const injector = univer.__getInjector();
+            injector.add([IContextMenuHostService, { useClass: ContextMenuHostService }]);
+            injector.add([ISidebarService, { useClass: DesktopSidebarService }]);
+            const locale = injector.get(LocaleService);
+            locale.load({ [LocaleType.EN_US]: enUS });
+            locale.setLocale(LocaleType.EN_US);
+            locale.setDirection('ltr');
+            const commands = injector.get(ICommandService);
+            commands.registerCommand(EditDocDrawingOperation);
+            commands.registerCommand(SidebarDocDrawingOperation);
+            const drawings = injector.get(IDrawingManagerService);
+            const sidebar = injector.get(ISidebarService);
+            const drawing = model.getDrawings()!.a;
+            drawing.drawingType = type ?? DrawingTypeEnum.DRAWING_IMAGE;
+            drawing.allowTransform = !locked;
+            setDocumentPermissionValue(injector.get(IPermissionService), unitId, unitId, UnitAction.Edit, !readOnly);
+            const target = { unitId, subUnitId: unitId, drawingId: 'a' };
+            expect(await commands.executeCommand(EditDocDrawingOperation.id, missing ? undefined : target)).toBe(allowed);
+            expect(drawings.getFocusDrawings().map((item) => item.drawingId)).toEqual(allowed ? ['a'] : []);
+            expect(sidebar.visible).toBe(allowed);
+        } finally {
+            univer.dispose();
+        }
     });
 });

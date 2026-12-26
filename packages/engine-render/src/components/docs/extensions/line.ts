@@ -76,8 +76,9 @@ export class Line extends docExtension {
         }
 
         if (strikethrough) {
+            const { renderConfig, spanPointWithFont } = this.extensionOffset;
             // strikethrough position is the middle of bounding box ascent and descent.
-            let startY = asc + bd - strikeoutPosition - DELTA;
+            let position: number | Vector2 = asc + bd - strikeoutPosition - DELTA;
 
             /**
              * --------- superscript strikethrough position -------
@@ -86,13 +87,16 @@ export class Line extends docExtension {
              * --------- subscript strikethrough position ---------
              * --------- subscript offset   -----------------------
              */
-            if (baselineOffset === BaselineOffset.SUPERSCRIPT) {
-                startY -= spo;
+            if (renderConfig?.stackedText && spanPointWithFont) {
+                // Stacked glyphs stay upright. Their painted baseline already includes the script offset.
+                position = spanPointWithFont.addByPoint(0, (bBox.abd - bBox.aba) / 2 - DELTA);
+            } else if (baselineOffset === BaselineOffset.SUPERSCRIPT) {
+                position -= spo;
             } else if (baselineOffset === BaselineOffset.SUBSCRIPT) {
-                startY += sbo;
+                position += sbo;
             }
 
-            this._drawLine(ctx, glyph, strikethrough, startY, scale);
+            this._drawLine(ctx, glyph, strikethrough, position, scale);
         }
 
         if (overline) {
@@ -110,7 +114,7 @@ export class Line extends docExtension {
         ctx: UniverRenderingContext,
         glyph: IDocumentSkeletonGlyph,
         line: IDocumentLayoutTextDecoration,
-        startY: number,
+        position: number | Vector2,
         _scale: number,
         lineWidth = 1,
         viewBound?: IBoundRectNoAngle
@@ -156,24 +160,25 @@ export class Line extends docExtension {
 
         this._setLineType(ctx, lineType ?? TextDecoration.SINGLE, lineWidth);
 
-        startY += this._isDouble(lineType) ? -0.8 : 0;
-
-        const centerAngle = degToRad(centerAngleDeg);
-        const vertexAngle = degToRad(vertexAngleDeg);
-        const start = calculateRectRotate(
-            originTranslate.addByPoint(lineLeft, startY),
-            Vector2.create(0, 0),
-            centerAngle,
-            vertexAngle,
-            lineAlignOffset
-        );
-        const end = calculateRectRotate(
-            originTranslate.addByPoint(lineRight, startY),
-            Vector2.create(0, 0),
-            centerAngle,
-            vertexAngle,
-            lineAlignOffset
-        );
+        const offsetY = this._isDouble(lineType) ? -0.8 : 0;
+        let start: Vector2;
+        let end: Vector2;
+        if (typeof position === 'number') {
+            const centerAngle = degToRad(centerAngleDeg);
+            const vertexAngle = degToRad(vertexAngleDeg);
+            const pointAt = (x: number) => calculateRectRotate(
+                originTranslate.addByPoint(x, position + offsetY),
+                Vector2.create(0, 0),
+                centerAngle,
+                vertexAngle,
+                lineAlignOffset
+            );
+            start = pointAt(lineLeft);
+            end = pointAt(lineRight);
+        } else {
+            start = position.addByPoint(0, offsetY);
+            end = position.addByPoint(glyph.bBox.width, offsetY);
+        }
 
         ctx.beginPath();
         ctx.moveTo(start.x, start.y);

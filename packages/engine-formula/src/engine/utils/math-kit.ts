@@ -93,7 +93,10 @@ export function floor(base: number, precision: number): number {
  */
 export function ceil(base: number, precision: number): number {
     const factor = 10 ** Math.trunc(precision);
-    const epsilon = baseEpsilon(base, factor);
+    // A purely relative tolerance: the absolute floor in baseEpsilon
+    // (Number.EPSILON) swallows any scaled value up to ~2.2e-16, so tiny
+    // values such as ROUNDUP(1e-16, 0) came out as 0 instead of 1.
+    const epsilon = Number.EPSILON * Math.abs(multiply(base, factor));
     return Math.ceil(multiply(base, factor) - epsilon) / factor;
 }
 

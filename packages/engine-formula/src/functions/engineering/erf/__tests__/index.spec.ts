@@ -47,6 +47,17 @@ describe('Test erf function', () => {
             expect(getObjectValue(result2, true)).toBe(0.157299191633);
         });
 
+        it('Value is tiny number', () => {
+            const tiny = NumberValueObject.create(1e-300);
+            expect(getObjectValue(testFunction.calculate(tiny))).toBe(1.1283791670955126e-300);
+
+            const small = NumberValueObject.create(1e-10);
+            expect(getObjectValue(testFunction.calculate(small))).toBe(1.1283791670955126e-10);
+
+            const negative = NumberValueObject.create(-1e-10);
+            expect(getObjectValue(testFunction.calculate(negative))).toBe(-1.1283791670955126e-10);
+        });
+
         it('Value is number string', () => {
             const lowerLimit = StringValueObject.create('1.5');
             const result = testFunction.calculate(lowerLimit);

@@ -98,8 +98,14 @@ function checkIsChangedByDefinedName(unitId: string, formula: string, currentCon
         return false;
     }
 
-    // Dirty defined-name entries use the changed formula text as the key.
-    return getNormalizedDirtyDefinedNameSet(unitDefinedNameMap).has(normalizeFormulaText(formula));
+    const normalizedFormula = normalizeFormulaText(formula).toUpperCase();
+    for (const dirtyName of getNormalizedDirtyDefinedNameSet(unitDefinedNameMap)) {
+        if (dirtyName.length > 0 && normalizedFormula.includes(dirtyName)) {
+            return true;
+        }
+    }
+
+    return false;
 }
 
 function normalizeFormulaText(formula: string): string {
@@ -122,7 +128,7 @@ function checkIsChangedBySuperTable(unitId: string, formula: string, currentConf
 function getNormalizedDirtyDefinedNameSet(unitDefinedNameMap: IDirtyStringMap): Set<string> {
     let normalizedNameSet = DIRTY_DEFINED_NAME_SET_CACHE.get(unitDefinedNameMap);
     if (normalizedNameSet == null) {
-        normalizedNameSet = new Set(Object.keys(unitDefinedNameMap).map(normalizeFormulaText));
+        normalizedNameSet = new Set(Object.keys(unitDefinedNameMap).map((key) => normalizeFormulaText(key).toUpperCase()));
         DIRTY_DEFINED_NAME_SET_CACHE.set(unitDefinedNameMap, normalizedNameSet);
     }
 

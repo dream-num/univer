@@ -1977,7 +1977,7 @@ describe('Test update formula ', () => {
 
             expect(await commandService.executeCommand(RemoveDefinedNameCommand.id, params)).toBeTruthy();
             const values = getValues(2, 0, 2, 0, 'sheet2');
-            expect(values).toStrictEqual([[{ f: '=SUM(#REF!)' }]]);
+            expect(values).toStrictEqual([[{ f: '=SUM(DefinedName1)' }]]);
         });
 
         it('remove worksheet', async () => {

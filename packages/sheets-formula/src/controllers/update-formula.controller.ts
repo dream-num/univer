@@ -590,7 +590,7 @@ export class UpdateFormulaController extends Disposable {
 
     private _getDefinedNameReferenceToken(node: ISequenceNode, unitId: string, params: IFormulaReferenceMoveParam): Nullable<string> {
         const { type, definedNameId, definedName } = params;
-        if (type !== FormulaReferenceMoveType.SetDefinedName && type !== FormulaReferenceMoveType.RemoveDefinedName) {
+        if (type !== FormulaReferenceMoveType.SetDefinedName) {
             return null;
         }
         if (node.nodeType !== sequenceNodeType.DEFINED_NAME && node.nodeType !== sequenceNodeType.FUNCTION) {
@@ -601,11 +601,11 @@ export class UpdateFormulaController extends Disposable {
         }
 
         const oldDefinedName = this._definedNamesService.getValueById(unitId, definedNameId);
-        if (oldDefinedName == null || oldDefinedName.name !== node.token) {
+        if (oldDefinedName == null || oldDefinedName.name !== node.token || oldDefinedName.name === definedName) {
             return null;
         }
 
-        return type === FormulaReferenceMoveType.SetDefinedName ? definedName : ErrorType.REF;
+        return definedName;
     }
 }
 

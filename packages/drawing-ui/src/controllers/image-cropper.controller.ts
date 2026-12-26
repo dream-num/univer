@@ -21,7 +21,6 @@ import {
     checkIfMove,
     Disposable,
     DisposableCollection,
-    DrawingTypeEnum,
     ICommandService,
     Inject,
     IUniverInstanceService,
@@ -30,6 +29,7 @@ import {
 } from '@univerjs/core';
 import { MessageType } from '@univerjs/design';
 import {
+    canCropDrawing,
     getDrawingShapeKeyByDrawingSearch,
     IDrawingManagerService,
     SetDrawingSelectedOperation,
@@ -113,7 +113,8 @@ export class ImageCropperController extends Disposable {
                 }
 
                 const drawingParam = drawingParams[0];
-                if (drawingParam.drawingType != null && drawingParam.drawingType !== DrawingTypeEnum.DRAWING_IMAGE) {
+                const currentDrawing = this._drawingManagerService.getDrawingByParam?.(drawingParam) ?? drawingParam;
+                if (!canCropDrawing(drawingParam) || !canCropDrawing(currentDrawing)) {
                     return;
                 }
 
@@ -265,7 +266,7 @@ export class ImageCropperController extends Disposable {
 
                 const imageData = this._drawingManagerService.getDrawingByParam({ unitId, subUnitId, drawingId });
 
-                if (imageData == null || (imageData.drawingType != null && imageData.drawingType !== DrawingTypeEnum.DRAWING_IMAGE)) {
+                if (!canCropDrawing(imageData)) {
                     return;
                 }
 

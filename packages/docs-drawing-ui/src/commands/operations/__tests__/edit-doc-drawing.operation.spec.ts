@@ -114,4 +114,40 @@ describe('EditDocDrawingOperation', () => {
         expect(drawingManagerService.focusDrawing).not.toHaveBeenCalled();
         expect(commandService.executeCommand).not.toHaveBeenCalled();
     });
+
+    it('rejects transform-locked image drawings before focusing or opening the image sidebar', () => {
+        const drawingManagerService = {
+            focusDrawing: vi.fn(),
+            getDrawingByParam: vi.fn(() => ({
+                drawingType: DrawingTypeEnum.DRAWING_IMAGE,
+                allowTransform: false,
+            })),
+        };
+        const commandService = {
+            executeCommand: vi.fn(),
+        };
+        const accessor = {
+            has: () => false,
+            get(token: unknown) {
+                if (token === IDrawingManagerService) {
+                    return drawingManagerService;
+                }
+
+                if (token === ICommandService) {
+                    return commandService;
+                }
+
+                throw new Error('Unknown dependency');
+            },
+        } as unknown as IAccessor;
+        const params: IDrawingSearch = {
+            unitId: 'unit-1',
+            subUnitId: 'doc-1',
+            drawingId: 'wm-img-1',
+        };
+
+        expect(EditDocDrawingOperation.handler(accessor, params)).toBe(false);
+        expect(drawingManagerService.focusDrawing).not.toHaveBeenCalled();
+        expect(commandService.executeCommand).not.toHaveBeenCalled();
+    });
 });

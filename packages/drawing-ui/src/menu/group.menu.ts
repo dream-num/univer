@@ -16,11 +16,11 @@
 
 import type { IAccessor, IDrawingParam } from '@univerjs/core';
 import type { IMenuButtonItem, IMenuSelectorItem } from '@univerjs/ui';
-import type { LocaleKey } from '../locale/types';
 import { DrawingTypeEnum } from '@univerjs/core';
-import { IDrawingManagerService, isGroupableDrawingType } from '@univerjs/drawing';
+import { canGroupDrawing, IDrawingManagerService, isDrawingTransformLocked } from '@univerjs/drawing';
 import { MenuItemType } from '@univerjs/ui';
 import { Observable } from 'rxjs';
+import type { LocaleKey } from '../locale/types';
 import {
     CancelDrawingGroupOperation,
     SetDrawingGroupOperation,
@@ -44,19 +44,27 @@ function getMenuStateByDrawingFocusChangedObservable$(
                     return subscriber.next(true);
                 }
 
-                if (!drawings.every((drawing) => isGroupableDrawingType(drawing.drawingType))) {
+                if (!drawings.every((drawing) => canGroupDrawing(drawing))) {
                     return subscriber.next(true);
                 }
             } else if (type === 'unGroup') {
                 // If there are no groups, disable the unGroup button
-                const groups = drawings.filter((drawing) => drawing.drawingType === DrawingTypeEnum.DRAWING_GROUP);
+                const groups = drawings.filter((drawing) =>
+                    drawing.drawingType === DrawingTypeEnum.DRAWING_GROUP &&
+                    !isDrawingTransformLocked(drawing) &&
+                    !drawingManagerService.getDrawingsByGroup({
+                        unitId: drawing.unitId,
+                        subUnitId: drawing.subUnitId,
+                        drawingId: drawing.drawingId,
+                    }).some((child) => isDrawingTransformLocked(child))
+                );
 
                 if (groups.length === 0) {
                     return subscriber.next(true);
                 }
             } else {
                 // If there are drawings that cannot be grouped or ungrouped, hide the context menu
-                if (!drawings.every((drawing) => isGroupableDrawingType(drawing.drawingType))) {
+                if (!drawings.every((drawing) => canGroupDrawing(drawing))) {
                     return subscriber.next(true);
                 }
             }

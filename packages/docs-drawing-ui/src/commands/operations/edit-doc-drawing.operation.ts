@@ -30,7 +30,7 @@ import {
     getDocumentEntityPermissionObjectId,
 } from '@univerjs/docs';
 import { IDocDrawingService } from '@univerjs/docs-drawing';
-import { IDrawingManagerService } from '@univerjs/drawing';
+import { IDrawingManagerService, isDrawingTransformLocked } from '@univerjs/drawing';
 import { SidebarDocDrawingOperation } from './open-drawing-panel.operation';
 
 const EDIT_DOC_DRAWING_PANEL_TYPES = new Set<number>([
@@ -53,7 +53,7 @@ export const EditDocDrawingOperation: IOperation<IDrawingSearch> = {
         }
         const docDrawingService = accessor.has?.(IDocDrawingService) ? accessor.get(IDocDrawingService) : undefined;
         const drawing = docDrawingService?.getDrawingByParam(params) ?? drawingManagerService.getDrawingByParam?.(params);
-        if (drawing != null && !EDIT_DOC_DRAWING_PANEL_TYPES.has(drawing.drawingType)) {
+        if (drawing != null && (!EDIT_DOC_DRAWING_PANEL_TYPES.has(drawing.drawingType) || isDrawingTransformLocked(drawing))) {
             return false;
         }
         if (accessor.has?.(IUniverInstanceService) && accessor.has?.(IPermissionService)) {

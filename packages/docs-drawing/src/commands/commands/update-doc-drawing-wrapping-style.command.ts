@@ -28,6 +28,7 @@ import {
     UniverInstanceType,
 } from '@univerjs/core';
 import { DocHistoryAction, RichTextEditingMutation } from '@univerjs/docs';
+import { isDrawingTransformLocked } from '@univerjs/drawing';
 import type { IDocDrawing } from '../../services/doc-drawing.service';
 /**
  * Controls how a document drawing participates in text layout.
@@ -125,7 +126,7 @@ export const UpdateDocDrawingWrappingStyleCommand: ICommand = {
             if (!oldDrawing || !source) {
                 continue;
             }
-            if (oldDrawing.allowTransform === false || oldDrawing.drawingType === DrawingTypeEnum.DRAWING_VECTOR_TEXT) {
+            if (isDrawingTransformLocked(oldDrawing)) {
                 return false;
             }
 

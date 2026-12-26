@@ -14,12 +14,20 @@
  * limitations under the License.
  */
 
-import type { DocumentDataModel, IAccessor, ICommand, IDocDrawingBase, IDocDrawingPosition, IMutationInfo, JSONXActions, WrapTextType } from '@univerjs/core';
+import type {
+    DocumentDataModel,
+    IAccessor,
+    ICommand,
+    IDocDrawingBase,
+    IDocDrawingPosition,
+    IMutationInfo,
+    JSONXActions,
+    WrapTextType,
+} from '@univerjs/core';
 import type { IRichTextEditingMutationParams } from '@univerjs/docs';
 import type { IDocDrawing } from '@univerjs/docs-drawing';
 import {
     CommandType,
-    DrawingTypeEnum,
     getRichTextEditPath,
     ICommandService,
     IUniverInstanceService,
@@ -32,6 +40,7 @@ import {
 import { DocSkeletonManagerService, RichTextEditingMutation } from '@univerjs/docs';
 import { findDocDrawing } from '@univerjs/docs-drawing';
 import { DocSelectionRenderService } from '@univerjs/docs-ui';
+import { isDrawingTransformLocked } from '@univerjs/drawing';
 import { IRenderManagerService } from '@univerjs/engine-render';
 import type { DocDrawingWrapDistanceKey } from '../../utils/doc-drawing-text-wrap';
 import { DocRefreshDrawingsService } from '../../services/doc-refresh-drawings.service';
@@ -190,10 +199,6 @@ function getDeleteAndInsertCustomBlockActions(
     return rawActions;
 }
 
-function isDocDrawingTransformLocked(drawing: IDocDrawingBase | undefined): boolean {
-    return drawing == null || drawing.allowTransform === false || drawing.drawingType === DrawingTypeEnum.DRAWING_VECTOR_TEXT;
-}
-
 type IDist = Partial<Record<DocDrawingWrapDistanceKey, number>>;
 
 interface IUpdateDocDrawingDistanceParams {
@@ -253,7 +258,7 @@ export const UpdateDocDrawingDistanceCommand: ICommand = {
         const uniqueTargets = new Map<string, NonNullable<ReturnType<typeof findDocDrawing>>>();
         for (const { drawingId } of drawings) {
             const source = findDocDrawing(snapshot, drawingId);
-            if (source == null || source.segmentId !== '' || isDocDrawingTransformLocked(source.drawing)) {
+            if (source == null || source.segmentId !== '' || isDrawingTransformLocked(source.drawing)) {
                 return false;
             }
             const capabilities = getDocDrawingTextWrapCapabilities(source.drawing, false);
@@ -343,7 +348,7 @@ export const UpdateDocDrawingWrapTextCommand: ICommand = {
         const uniqueTargets = new Map<string, NonNullable<ReturnType<typeof findDocDrawing>>>();
         for (const { drawingId } of drawings) {
             const source = findDocDrawing(snapshot, drawingId);
-            if (source == null || source.segmentId !== '' || isDocDrawingTransformLocked(source.drawing)) {
+            if (source == null || source.segmentId !== '' || isDrawingTransformLocked(source.drawing)) {
                 return false;
             }
             if (!getDocDrawingTextWrapCapabilities(source.drawing, false).canEditWrapText) {
@@ -440,7 +445,7 @@ export const IMoveInlineDrawingCommand: ICommand = {
 
         const { drawingId } = drawing;
         const oldDrawing = findDocDrawing(documentDataModel.getSnapshot(), drawingId)?.drawing;
-        if (isDocDrawingTransformLocked(oldDrawing)) {
+        if (isDrawingTransformLocked(oldDrawing)) {
             return false;
         }
 
@@ -546,7 +551,7 @@ export const ITransformNonInlineDrawingCommand: ICommand = {
         const { drawingId } = drawing;
         const { drawings: oldDrawings = {} } = documentDataModel.getSnapshot();
         const oldDrawing = oldDrawings[drawingId];
-        if (isDocDrawingTransformLocked(oldDrawing)) {
+        if (isDrawingTransformLocked(oldDrawing)) {
             return false;
         }
 

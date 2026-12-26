@@ -37,6 +37,7 @@ import {
     UniverInstanceType,
 } from '@univerjs/core';
 import { DocHistoryAction, RichTextEditingMutation } from '@univerjs/docs';
+import { isDrawingTransformLocked } from '@univerjs/drawing';
 import type { IDocImage } from '../../services/doc-drawing.service';
 import { findDocDrawing } from '../../services/doc-drawing-source';
 
@@ -88,7 +89,7 @@ export const UpdateDrawingDocTransformCommand: ICommand = {
             if (isOleMetadataKey && oldDrawing.drawingType !== DrawingTypeEnum.DRAWING_OLE) {
                 return false;
             }
-            if (!isOleMetadataKey && (oldDrawing.allowTransform === false || oldDrawing.drawingType === DrawingTypeEnum.DRAWING_VECTOR_TEXT)) {
+            if (!isOleMetadataKey && isDrawingTransformLocked(oldDrawing)) {
                 return false;
             }
             const isDrawingProperty = key === 'srcRect' || key === 'prstGeom' || key === 'adjustValues' || isOleMetadataKey;

@@ -491,4 +491,37 @@ describe('drawing arrange and group operations', () => {
             params: selectedImages,
         }]);
     });
+
+    it('rejects grouping or ungrouping drawings locked with allowTransform=false', async () => {
+        const groupUpdates: IDrawingGroupUpdateParam[][] = [];
+        const ungroupUpdates: IDrawingGroupUpdateParam[][] = [];
+        drawingManagerService.featurePluginGroupUpdate$.subscribe((update) => groupUpdates.push(update));
+        drawingManagerService.featurePluginUngroupUpdate$.subscribe((update) => ungroupUpdates.push(update));
+
+        expect(await commandService.executeCommand(SetDrawingGroupOperation.id, {
+            drawings: [
+                { ...createDrawing('locked-img', 0), allowTransform: false },
+                createDrawing('free-img', 40),
+            ],
+        })).toBe(false);
+        expect(groupUpdates).toHaveLength(0);
+
+        const lockedGroup = { ...createGroupDrawing('locked-grp', 0), allowTransform: false };
+        const freeGroup = createGroupDrawing('grp-with-locked-child', 0);
+        drawingManagerService.registerDrawingData(unitId, {
+            [subUnitId]: {
+                data: {
+                    'locked-grp': lockedGroup,
+                    'child-free': { ...createDrawing('child-free', 10), groupId: 'locked-grp' },
+                    'grp-with-locked-child': freeGroup,
+                    'child-locked': { ...createDrawing('child-locked', 10), groupId: 'grp-with-locked-child', allowTransform: false },
+                },
+                order: ['locked-grp', 'child-free', 'grp-with-locked-child', 'child-locked'],
+            },
+        });
+
+        expect(await commandService.executeCommand(CancelDrawingGroupOperation.id, { drawings: [lockedGroup] })).toBe(false);
+        expect(await commandService.executeCommand(CancelDrawingGroupOperation.id, { drawings: [freeGroup] })).toBe(false);
+        expect(ungroupUpdates).toHaveLength(0);
+    });
 });

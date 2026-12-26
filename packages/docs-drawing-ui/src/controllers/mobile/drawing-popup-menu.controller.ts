@@ -14,7 +14,7 @@
  * limitations under the License.
  */
 
-import type { DocumentDataModel, IDisposable, INeedCheckDisposable, Nullable } from '@univerjs/core';
+import type { DocumentDataModel, IDisposable, IDrawingParam, INeedCheckDisposable, Nullable } from '@univerjs/core';
 import type { BaseObject, Scene } from '@univerjs/engine-render';
 import {
     DrawingTypeEnum,
@@ -37,7 +37,7 @@ import {
 } from '@univerjs/docs';
 import { IDocDrawingAdapterService, IDocDrawingService, RemoveDocDrawingCommand } from '@univerjs/docs-drawing';
 import { DocCanvasPopManagerService, MOBILE_DOC_ELEMENT_MENU } from '@univerjs/docs-ui';
-import { IDrawingManagerService } from '@univerjs/drawing';
+import { IDrawingManagerService, isDrawingTransformLocked } from '@univerjs/drawing';
 import {
     COMPONENT_MOBILE_IMAGE_POPUP_MENU,
     ImageCropperObject,
@@ -334,7 +334,7 @@ export class MobileDocDrawingPopupMenuController extends RxDisposable {
                     this._clearPopups(unitId, true);
                     return;
                 }
-                const menuItems = this._getDrawingPopupMenuItems(drawingUnitId, subUnitId, drawingId, drawingType);
+                const menuItems = this._getDrawingPopupMenuItems(drawingUnitId, subUnitId, drawingId, drawingType, drawingParam);
                 if (!menuItems) {
                     this._clearPopups(unitId, true);
                     return;
@@ -413,7 +413,13 @@ export class MobileDocDrawingPopupMenuController extends RxDisposable {
         ]);
     }
 
-    private _getDrawingPopupMenuItems(unitId: string, subUnitId: string, drawingId: string, drawingType: number) {
+    private _getDrawingPopupMenuItems(
+        unitId: string,
+        subUnitId: string,
+        drawingId: string,
+        drawingType: number,
+        drawingParam?: IDrawingParam
+    ) {
         const drawing = this._docDrawingService.getDrawingByParam({ unitId, subUnitId, drawingId });
         const floatingToolbarMenuItems = drawing
             ? this._floatingToolbarAdapterService.getItems({ unitId, subUnitId, drawing })
@@ -421,12 +427,16 @@ export class MobileDocDrawingPopupMenuController extends RxDisposable {
         const editCommandInfo = drawing
             ? this._drawingAdapterService.getEditDrawingCommandInfo({ unitId, subUnitId, drawing })
             : null;
+        const isLocked = isDrawingTransformLocked(drawing ?? drawingParam)
+            || (drawingParam != null && isDrawingTransformLocked(drawingParam));
 
         const isDefaultPopupSupported =
-            drawingType === DrawingTypeEnum.DRAWING_IMAGE ||
-            drawingType === DrawingTypeEnum.DRAWING_CHART ||
-            drawingType === DrawingTypeEnum.DRAWING_TABLE ||
-            drawingType === DrawingTypeEnum.DRAWING_GROUP;
+            !isLocked && (
+                drawingType === DrawingTypeEnum.DRAWING_IMAGE ||
+                drawingType === DrawingTypeEnum.DRAWING_CHART ||
+                drawingType === DrawingTypeEnum.DRAWING_TABLE ||
+                drawingType === DrawingTypeEnum.DRAWING_GROUP
+            );
         if (!isDefaultPopupSupported) {
             if (floatingToolbarMenuItems && floatingToolbarMenuItems.length > 0) {
                 return floatingToolbarMenuItems;

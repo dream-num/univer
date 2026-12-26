@@ -23,7 +23,6 @@ import type {
 import {
     CommandType,
     Direction,
-    DrawingTypeEnum,
     ICommandService,
     IUniverInstanceService,
     PositionedObjectLayoutType,
@@ -31,6 +30,7 @@ import {
 } from '@univerjs/core';
 import { DocSkeletonManagerService } from '@univerjs/docs';
 import { findDocDrawing, IDocDrawingService, UpdateDrawingDocTransformCommand } from '@univerjs/docs-drawing';
+import { isDrawingTransformLocked } from '@univerjs/drawing';
 import { IRenderManagerService } from '@univerjs/engine-render';
 import { findDrawingAnchorLookup, getDrawingWrappingPosition } from '../../utils/drawing-wrapping-position';
 
@@ -90,8 +90,7 @@ export const MoveDocDrawingsCommand: ICommand = {
             if (
                 drawingData == null ||
                 drawingData.layoutType === PositionedObjectLayoutType.INLINE ||
-                drawingData.allowTransform === false ||
-                drawingData.drawingType === DrawingTypeEnum.DRAWING_VECTOR_TEXT
+                isDrawingTransformLocked(drawingData)
             ) {
                 return null;
             }

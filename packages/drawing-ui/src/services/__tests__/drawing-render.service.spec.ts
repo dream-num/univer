@@ -920,4 +920,59 @@ describe('DrawingRenderService', () => {
         expect(printResult).toHaveLength(1);
         expect(printCase.scene.addedObjects).toHaveLength(1);
     });
+
+    it('skips attaching transformer when allowTransform is false and retries effect load after a transient failure', async () => {
+        const harness = createHarness();
+        const cachedSource = document.createElement('img');
+        Object.defineProperties(cachedSource, {
+            complete: { value: true },
+            naturalWidth: { value: 40 },
+            naturalHeight: { value: 20 },
+            src: { value: 'data:image/png;base64,orig', configurable: true },
+        });
+        harness.imageIoService.cache.set(cacheKey('data:image/png;base64,orig', ImageSourceType.BASE64), cachedSource);
+
+        const washedNative = document.createElement('img');
+        Object.defineProperties(washedNative, {
+            complete: { value: true },
+            naturalWidth: { value: 40 },
+            naturalHeight: { value: 20 },
+            src: { value: 'data:image/png;base64,washed', configurable: true },
+        });
+
+        let shouldFail = true;
+        harness.service.registerImageEffectProcessor(async () => (shouldFail ? null : washedNative));
+
+        const lockedDrawing = harness.registerDrawing(imageParam({
+            allowTransform: false,
+            source: 'data:image/png;base64,orig',
+            imageSourceType: ImageSourceType.BASE64,
+            luminance: { bright: 70000, contrast: -70000 },
+        }));
+
+        // Initial render falls back to raw source when processor returns null, and does NOT attach transformer.
+        const created = await harness.service.renderImages(lockedDrawing, harness.scene as unknown as Scene);
+        expect(created).toHaveLength(1);
+        expect(harness.scene.transformerObjects).toEqual([]);
+        expect(harness.service.hasTrackedImageEffect(created![0])).toBe(false);
+
+        // Retrying with the same render identity must still attempt the effect processor and apply washedNative.
+        shouldFail = false;
+        await harness.service.renderImages(lockedDrawing, harness.scene as unknown as Scene);
+        expect(created![0].getNative()).toBe(washedNative);
+        expect(harness.service.hasTrackedImageEffect(created![0])).toBe(true);
+
+        // Removing luminance restores the unprocessed original bitmap and clears effect tracking.
+        const unwashedDrawing = harness.registerDrawing(imageParam({
+            allowTransform: false,
+            source: 'data:image/png;base64,orig',
+            imageSourceType: ImageSourceType.BASE64,
+            luminance: undefined,
+        }));
+        await harness.service.renderImages(unwashedDrawing, harness.scene as unknown as Scene);
+        expect(created![0].getNative()).toBe(cachedSource);
+        expect(harness.service.hasTrackedImageEffect(created![0])).toBe(false);
+
+        harness.service.dispose();
+    });
 });

@@ -15,7 +15,7 @@
  */
 
 import { DrawingTypeEnum } from '@univerjs/core';
-import { IDrawingManagerService } from '@univerjs/drawing';
+import { IDrawingManagerService, isDrawingTransformLocked } from '@univerjs/drawing';
 import { DrawingCommonPanel } from '@univerjs/drawing-ui';
 import { ISidebarService, useDependency, useObservable } from '@univerjs/ui';
 import { useEffect } from 'react';
@@ -39,7 +39,9 @@ export const DocDrawingPanel = () => {
         [drawingManagerService]
     );
 
-    const unsupported = !!drawings?.some((drawing) => !SUPPORTED_DOC_DRAWING_PANEL_TYPES.has(drawing.drawingType));
+    const unsupported = !!drawings?.some((drawing) =>
+        !SUPPORTED_DOC_DRAWING_PANEL_TYPES.has(drawing.drawingType) || isDrawingTransformLocked(drawing)
+    );
     useEffect(() => {
         if (unsupported) {
             sidebarService.close();

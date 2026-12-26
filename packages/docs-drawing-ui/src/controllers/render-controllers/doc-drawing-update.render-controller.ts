@@ -39,7 +39,6 @@ import type {
     IRenderModule,
     ITransformerConfig,
 } from '@univerjs/engine-render';
-import type { LocaleKey } from '../../locale/types';
 import {
     BooleanNumber,
     Disposable,
@@ -86,10 +85,12 @@ import {
     getDrawingShapeKeyByDrawingSearch,
     getImageSize,
     IDrawingManagerService,
+    isDrawingTransformLocked,
 } from '@univerjs/drawing';
 import { DocumentEditArea, IRenderManagerService } from '@univerjs/engine-render';
 import { ILocalFileService, IMessageService } from '@univerjs/ui';
 import { debounceTime } from 'rxjs';
+import type { LocaleKey } from '../../locale/types';
 import { GroupDocDrawingCommand } from '../../commands/commands/group-doc-drawing.command';
 import { UngroupDocDrawingCommand } from '../../commands/commands/ungroup-doc-drawing.command';
 import { DocRefreshDrawingsService } from '../../services/doc-refresh-drawings.service';
@@ -146,6 +147,7 @@ export class DocDrawingUpdateRenderController extends Disposable implements IRen
         };
         this.disposeWithMe(this._drawingManagerService.add$.subscribe(scheduleEditStatusUpdate));
         this.disposeWithMe(this._drawingManagerService.update$.subscribe(scheduleEditStatusUpdate));
+        this.disposeWithMe(this._drawingManagerService.refreshTransform$.subscribe(scheduleEditStatusUpdate));
         this.disposeWithMe(this._permissionService.permissionPointUpdate$.subscribe(() => {
             this._updateDrawingsEditStatus(undefined, true);
         }));
@@ -539,7 +541,7 @@ export class DocDrawingUpdateRenderController extends Disposable implements IRen
                         (isEditBody && drawing.isMultiTransform !== BooleanNumber.TRUE)
                         || (!isEditBody && drawing.isMultiTransform === BooleanNumber.TRUE)
                     ) {
-                        this._attachTransformerIfEditable(shape, editable, drawing.allowTransform);
+                        this._attachTransformerIfEditable(shape, editable, drawing);
 
                         try {
                             (shape as Image).setOpacity(1);
@@ -577,8 +579,8 @@ export class DocDrawingUpdateRenderController extends Disposable implements IRen
         }
     }
 
-    private _attachTransformerIfEditable(shape: BaseObject, editable: boolean, allowTransform?: boolean): void {
-        if (editable && allowTransform !== false) {
+    private _attachTransformerIfEditable(shape: BaseObject, editable: boolean, drawing: IDocDrawing): void {
+        if (editable && !isDrawingTransformLocked(drawing)) {
             this._context.scene.attachTransformerTo(shape);
         }
     }

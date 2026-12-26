@@ -18,6 +18,7 @@ import type { ICommandInfo, IDrawingSearch, Nullable } from '@univerjs/core';
 import type { IImageData } from '@univerjs/drawing';
 import type { Image, Scene } from '@univerjs/engine-render';
 import {
+    BooleanNumber,
     Disposable,
     DrawingTypeEnum,
     ICommandService,
@@ -27,7 +28,12 @@ import {
     ThemeService,
     toDisposable,
 } from '@univerjs/core';
-import { getDrawingShapeKeyByDrawingSearch, IDrawingManagerService, SetDrawingSelectedOperation } from '@univerjs/drawing';
+import {
+    canResetDrawingSize,
+    getDrawingShapeKeyByDrawingSearch,
+    IDrawingManagerService,
+    SetDrawingSelectedOperation,
+} from '@univerjs/drawing';
 import { CURSOR_TYPE, IRenderManagerService } from '@univerjs/engine-render';
 import { bufferTime, combineLatest, filter, map } from 'rxjs';
 import { ImageResetSizeOperation } from '../../commands/operations/image-reset-size.operation';
@@ -88,6 +94,7 @@ export class MobileImageUpdateController extends Disposable {
 
     private _resetImageSize(params: IDrawingSearch[]): void {
         const updateParams: IImageData[] = [];
+        const resetParams: IDrawingSearch[] = [];
         const sceneList: Scene[] = [];
 
         params.forEach((param) => {
@@ -107,11 +114,7 @@ export class MobileImageUpdateController extends Disposable {
             }
 
             const imageData = this._drawingManagerService.getDrawingByParam(param);
-            if (imageData == null) {
-                return true;
-            }
-
-            if (imageData.drawingType !== DrawingTypeEnum.DRAWING_IMAGE) {
+            if (!canResetDrawingSize(imageData)) {
                 return;
             }
 
@@ -122,6 +125,7 @@ export class MobileImageUpdateController extends Disposable {
                 sceneList.push(scene);
             }
 
+            resetParams.push(param);
             updateParams.push({
                 ...imageData,
                 transform: {
@@ -135,13 +139,17 @@ export class MobileImageUpdateController extends Disposable {
             } as IImageData);
         });
 
+        if (updateParams.length === 0) {
+            return;
+        }
+
         this._drawingManagerService.featurePluginUpdateNotification(updateParams);
 
         sceneList.forEach((scene) => {
             scene.getTransformerByCreate().refreshControls().changeNotification();
         });
 
-        this._commandService.syncExecuteCommand(SetDrawingSelectedOperation.id, params);
+        this._commandService.syncExecuteCommand(SetDrawingSelectedOperation.id, resetParams);
     }
 
     private _drawingAddListener(): void {
@@ -224,21 +232,48 @@ export class MobileImageUpdateController extends Disposable {
                         return true;
                     }
 
-                    const drawingShapeKey = getDrawingShapeKeyByDrawingSearch({ unitId, subUnitId, drawingId });
-                    const imageShape = scene.getObject(drawingShapeKey) as Image;
-                    if (imageShape == null) {
-                        return true;
-                    }
+                    const isMultiTransform = drawingParam.isMultiTransform === BooleanNumber.TRUE;
+                    const transforms = isMultiTransform ? (drawingParam.transforms ?? [transform]) : [transform];
+                    let needsEffectRender = false;
 
-                    const { left = 0, top = 0, width = 0, height = 0, angle = 0, flipX = false, flipY = false, skewX = 0, skewY = 0 } = transform;
+                    transforms.forEach((instanceTransform, index) => {
+                        const drawingShapeKey = getDrawingShapeKeyByDrawingSearch(
+                            { unitId, subUnitId, drawingId },
+                            isMultiTransform ? index : undefined
+                        );
+                        const imageShape = scene.getObject(drawingShapeKey) as Image;
+                        if (imageShape == null) {
+                            return;
+                        }
 
-                    imageShape.transformByState({ left, top, width, height, angle, flipX, flipY, skewX, skewY });
-                    (imageShape as Image & { setClipBounds?: (clipBounds?: unknown) => void }).setClipBounds?.((transform as { clipBounds?: unknown }).clipBounds);
-                    ensureDrawingRenderLayer(scene, imageShape, drawingParam);
-                    imageShape.setSrcRect(srcRect);
-                    imageShape.setPrstGeom(prstGeom);
-                    if (source != null && source.length > 0 && (imageSourceType === ImageSourceType.BASE64 || imageSourceType === ImageSourceType.URL)) {
-                        imageShape.changeSource(source);
+                        const { left = 0, top = 0, width = 0, height = 0, angle = 0, flipX = false, flipY = false, skewX = 0, skewY = 0 } = instanceTransform;
+
+                        imageShape.transformByState({ left, top, width, height, angle, flipX, flipY, skewX, skewY });
+                        (imageShape as Image & { setClipBounds?: (clipBounds?: unknown) => void }).setClipBounds?.((instanceTransform as { clipBounds?: unknown }).clipBounds);
+                        ensureDrawingRenderLayer(scene, imageShape, drawingParam);
+                        imageShape.setSrcRect(srcRect);
+                        imageShape.setPrstGeom(prstGeom);
+                        if (drawingParam.luminance != null || this._drawingRenderService.hasTrackedImageEffect?.(imageShape)) {
+                            needsEffectRender = true;
+                        } else if (source != null && source.length > 0 && (imageSourceType === ImageSourceType.BASE64 || imageSourceType === ImageSourceType.URL)) {
+                            const currentSrc = typeof imageShape.getNative === 'function' ? imageShape.getNative()?.src : undefined;
+                            if (currentSrc !== source) {
+                                imageShape.changeSource(source);
+                                this._drawingRenderService.invalidateImageRenderIdentity?.(imageShape);
+                            }
+                        }
+                    });
+
+                    if (needsEffectRender) {
+                        this._drawingRenderService.renderImages(drawingParam, scene)?.then((images) => {
+                            if (!images || images.length === 0) {
+                                return;
+                            }
+                            for (const image of images) {
+                                this._addHoverForImage(image);
+                                this._addDialogForImage(image, param);
+                            }
+                        }).catch((error) => console.error(error));
                     }
                 });
             })

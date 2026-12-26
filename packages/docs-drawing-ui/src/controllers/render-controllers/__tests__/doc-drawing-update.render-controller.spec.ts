@@ -46,6 +46,7 @@ function createController(options: {
     const focus$ = new Subject<any[] | null>();
     const add$ = new Subject<Array<{ unitId: string }>>();
     const update$ = new Subject<Array<{ unitId: string }>>();
+    const refreshTransform$ = new Subject<Array<{ unitId: string; drawingId: string }>>();
     const changeEnd$ = new Subject<any>();
     const editAreaChange$ = new Subject<void>();
     const refreshDrawings$ = new Subject<unknown>();
@@ -171,6 +172,7 @@ function createController(options: {
         featurePluginGroupUpdate$,
         featurePluginUngroupUpdate$,
         focus$,
+        refreshTransform$,
         update$,
         getDrawingByParam: vi.fn(({ drawingId }: { drawingId: string }) => options.drawings?.[drawingId]),
         focusDrawing: vi.fn(),
@@ -237,6 +239,7 @@ function createController(options: {
         onFocus$,
         permissionService,
         refreshDrawings$,
+        refreshTransform$,
         scene,
         setEditArea: (value: DocumentEditArea) => {
             editArea = value;
@@ -688,5 +691,37 @@ describe('DocDrawingUpdateRenderController', () => {
 
         expect(scene.attachTransformerTo).toHaveBeenCalledWith(getShape('body-drawing'));
         expect(getShape('body-drawing').setOpacity).toHaveBeenCalledWith(1);
+    });
+
+    it('re-syncs edit status on refreshTransform$ after async image creation and never attaches transformer to allowTransform=false', async () => {
+        const { getShape, refreshTransform$, scene } = createController({
+            drawings: {
+                'body-drawing': {
+                    drawingId: 'body-drawing',
+                    drawingType: DrawingTypeEnum.DRAWING_IMAGE,
+                    allowTransform: false,
+                    isMultiTransform: BooleanNumber.FALSE,
+                },
+                'header-drawing': {
+                    drawingId: 'header-drawing',
+                    drawingType: DrawingTypeEnum.DRAWING_IMAGE,
+                    isMultiTransform: BooleanNumber.TRUE,
+                },
+            },
+            editArea: DocumentEditArea.BODY,
+        });
+
+        // allowTransform=false must not attach transformer even when editing body.
+        expect(scene.attachTransformerTo).not.toHaveBeenCalledWith(getShape('body-drawing'));
+
+        scene.detachTransformerFrom.mockClear();
+        scene.attachTransformerTo.mockClear();
+
+        // Simulate async renderImages finishing for a newly inserted header image while editing body.
+        refreshTransform$.next([{ unitId: 'doc-1', drawingId: 'header-drawing' }]);
+        await Promise.resolve();
+
+        expect(scene.detachTransformerFrom).toHaveBeenCalledWith(getShape('header-drawing'));
+        expect(scene.attachTransformerTo).not.toHaveBeenCalledWith(getShape('header-drawing'));
     });
 });

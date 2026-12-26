@@ -33,6 +33,7 @@ import {
 import {
     getDrawingShapeKeyByDrawingSearch,
     IDrawingManagerService,
+    isDrawingTransformLocked,
     normalizeImageOpacity,
 } from '@univerjs/drawing';
 import { DRAWING_OBJECT_LAYER_INDEX, Image, Rect } from '@univerjs/engine-render';
@@ -88,8 +89,9 @@ export type DrawingImageEffectProcessor = (
 export type DrawingImageDoubleClickInterceptor = (drawing: IDrawingParam) => boolean;
 
 interface IRenderingImageIdentity {
-    identity: string;
-    generation: number;
+    appliedIdentity?: string;
+    hasEffect: boolean;
+    pendingGeneration: number;
 }
 
 function getImageRenderIdentity(imageParam: IImageData): string {
@@ -175,6 +177,23 @@ export class DrawingRenderService extends Disposable {
         return false;
     }
 
+    /** Returns whether the given rendered image currently holds a processor-derived effect bitmap. */
+    hasTrackedImageEffect(image: Image): boolean {
+        return this._renderedImageIdentities.get(image)?.hasEffect === true;
+    }
+
+    /** Clears the applied render identity after an external direct bitmap mutation so future renders re-evaluate. */
+    invalidateImageRenderIdentity(image: Image): void {
+        const tracked = this._renderedImageIdentities.get(image);
+        if (tracked) {
+            this._renderedImageIdentities.set(image, {
+                appliedIdentity: undefined,
+                hasEffect: false,
+                pendingGeneration: tracked.pendingGeneration + 1,
+            });
+        }
+    }
+
     private async _resolveImageUrl(source: string, imageSourceType: ImageSourceType): Promise<{ url?: string; shouldCache: boolean }> {
         if (imageSourceType === ImageSourceType.UUID) {
             try {
@@ -195,18 +214,25 @@ export class DrawingRenderService extends Disposable {
         return { url: source, shouldCache: true };
     }
 
-    private async _applyImageEffects(imageParam: IImageData, original: HTMLImageElement): Promise<HTMLImageElement> {
+    private async _applyImageEffects(
+        imageParam: IImageData,
+        original: HTMLImageElement
+    ): Promise<{ image: HTMLImageElement; effectApplied: boolean }> {
         let current = original;
+        let effectApplied = false;
         for (const processor of this._imageEffectProcessors) {
             const processed = await processor(imageParam, current);
             if (processed) {
                 current = processed;
+                effectApplied = true;
             }
         }
-        return current;
+        return { image: current, effectApplied };
     }
 
-    private async _loadImageForEffect(imageParam: IImageData): Promise<HTMLImageElement | null> {
+    private async _loadImageForEffect(
+        imageParam: IImageData
+    ): Promise<{ image: HTMLImageElement; effectApplied: boolean } | null> {
         const { source, imageSourceType } = imageParam;
         let original: HTMLImageElement | null = null;
         const cached = this._imageIoService.getImageSourceCache(source, imageSourceType);
@@ -224,6 +250,9 @@ export class DrawingRenderService extends Disposable {
         }
         if (!original) {
             return null;
+        }
+        if (imageParam.luminance == null || this._imageEffectProcessors.size === 0) {
+            return { image: original, effectApplied: false };
         }
         return this._applyImageEffects(imageParam, original);
     }
@@ -340,20 +369,29 @@ export class DrawingRenderService extends Disposable {
                 ensureDrawingRenderLayer(scene, imageShape, imageParam as IDrawingParamWithBehindText);
                 if (drawingType === DrawingTypeEnum.DRAWING_IMAGE && imageShape instanceof Image) {
                     const tracked = this._renderedImageIdentities.get(imageShape);
-                    if (tracked && tracked.identity !== renderIdentity) {
-                        const generation = tracked.generation + 1;
-                        this._renderedImageIdentities.set(imageShape, { identity: renderIdentity, generation });
-                        const nextNative = await this._loadImageForEffect(imageParam);
+                    if (tracked && tracked.appliedIdentity !== renderIdentity) {
+                        const generation = tracked.pendingGeneration + 1;
+                        this._renderedImageIdentities.set(imageShape, {
+                            ...tracked,
+                            pendingGeneration: generation,
+                        });
+                        const effectRequested = imageParam.luminance != null && this._imageEffectProcessors.size > 0;
+                        const loaded = await this._loadImageForEffect(imageParam);
                         const latest = this._renderedImageIdentities.get(imageShape);
                         if (
-                            nextNative &&
+                            loaded &&
                             !this._disposed &&
                             !isSceneDisposed(scene) &&
-                            latest?.generation === generation &&
+                            latest?.pendingGeneration === generation &&
                             scene.getObject(imageShapeKey) === imageShape &&
                             this._isInteractiveDrawingStillCurrent(imageParam, renderIdentity, index, options)
                         ) {
-                            imageShape.setNative(nextNative);
+                            imageShape.setNative(loaded.image);
+                            this._renderedImageIdentities.set(imageShape, {
+                                appliedIdentity: effectRequested && !loaded.effectApplied ? undefined : renderIdentity,
+                                hasEffect: loaded.effectApplied,
+                                pendingGeneration: generation,
+                            });
                         }
                     }
                 }
@@ -376,13 +414,17 @@ export class DrawingRenderService extends Disposable {
                 zIndex: zIndex === -1 ? (orders.length - 1) : zIndex,
             };
             let shouldBeCache = false;
+            let effectRequested = false;
+            let effectApplied = false;
             const createGeneration = this._beginPendingCreate(scene, imageShapeKey);
             try {
                 if (drawingType !== DrawingTypeEnum.DRAWING_OLE) {
                     if (this._imageEffectProcessors.size > 0 && imageParam.luminance != null) {
-                        const processed = await this._loadImageForEffect(imageParam);
-                        if (processed) {
-                            imageConfig.image = processed;
+                        effectRequested = true;
+                        const loaded = await this._loadImageForEffect(imageParam);
+                        if (loaded) {
+                            imageConfig.image = loaded.image;
+                            effectApplied = loaded.effectApplied;
                         } else {
                             const resolved = await this._resolveImageUrl(source, imageSourceType);
                             if (!resolved.url) {
@@ -432,7 +474,11 @@ export class DrawingRenderService extends Disposable {
                     ? new OleObject(imageShapeKey, imageConfig)
                     : new Image(imageShapeKey, imageConfig);
                 if (drawingType === DrawingTypeEnum.DRAWING_IMAGE) {
-                    this._renderedImageIdentities.set(image, { identity: renderIdentity, generation: 1 });
+                    this._renderedImageIdentities.set(image, {
+                        appliedIdentity: effectRequested && !effectApplied ? undefined : renderIdentity,
+                        hasEffect: effectApplied,
+                        pendingGeneration: 1,
+                    });
                 }
                 syncDrawingKeepRatio(image, imageParam);
                 image.setClipService(this._drawingImageClipService);
@@ -442,7 +488,7 @@ export class DrawingRenderService extends Disposable {
 
                 scene.addObject(image, getDrawingRenderLayerIndex(imageParam as IDrawingParamWithBehindText));
                 this._oleUI.bindObject(image, imageParam, options?.interactive !== false);
-                if (this._drawingManagerService.getDrawingEditable()) {
+                if (this._drawingManagerService.getDrawingEditable() && !isDrawingTransformLocked(imageParam)) {
                     scene.attachTransformerTo(image);
                 }
 

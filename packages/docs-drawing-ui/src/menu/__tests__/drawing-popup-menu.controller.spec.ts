@@ -47,7 +47,7 @@ import { MobileDocDrawingPopupMenuController } from '../../controllers/mobile/dr
 import { DocDrawingFloatingToolbarAdapterService } from '../../services/doc-drawing-floating-toolbar-adapter.service';
 import { DocDrawingPopupMenuController } from '../drawing-popup-menu.controller';
 
-function createControllerHarness(drawingType = DrawingTypeEnum.DRAWING_IMAGE, mobile = false) {
+function createControllerHarness(drawingType = DrawingTypeEnum.DRAWING_IMAGE, mobile = false, allowTransform?: boolean) {
     const unitId = 'doc-1';
     const drawingId = 'drawing-1';
     const injector = new Injector();
@@ -73,6 +73,7 @@ function createControllerHarness(drawingType = DrawingTypeEnum.DRAWING_IMAGE, mo
         subUnitId: unitId,
         drawingId,
         drawingType,
+        ...(allowTransform !== undefined ? { allowTransform } : {}),
     };
     const documentDataModel = new DocumentDataModel({
         id: unitId,
@@ -278,6 +279,17 @@ describe('DocDrawingPopupMenuController', () => {
 
     it.each([false, true])('does not show the default image popup menu for vector text drawings without an adapter (mobile: %s)', (mobile) => {
         const { attachPopupToObject, controller, createControl$, injector } = createControllerHarness(DrawingTypeEnum.DRAWING_VECTOR_TEXT, mobile);
+        try {
+            createControl$.next();
+            expect(attachPopupToObject).not.toHaveBeenCalled();
+        } finally {
+            controller.dispose();
+            injector.dispose();
+        }
+    });
+
+    it.each([false, true])('does not show the default image popup menu for allowTransform=false image drawings (mobile: %s)', (mobile) => {
+        const { attachPopupToObject, controller, createControl$, injector } = createControllerHarness(DrawingTypeEnum.DRAWING_IMAGE, mobile, false);
         try {
             createControl$.next();
             expect(attachPopupToObject).not.toHaveBeenCalled();

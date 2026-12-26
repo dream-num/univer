@@ -52,7 +52,9 @@ export function resolveSelectionArgument(arg: FunctionVariantType): BaseValueObj
 export function resolveSelectionPairs(pairs: FunctionVariantType[]): FunctionVariantType[] {
     return pairs.map((arg, index) => {
         const isTest = index % 2 === 0 && index + 1 < pairs.length;
-        if (!isTest && arg.isReferenceObject()) return arg;
+        if (!isTest && arg.isReferenceObject()) {
+            return arg;
+        }
         return resolveSelectionArgument(arg);
     });
 }

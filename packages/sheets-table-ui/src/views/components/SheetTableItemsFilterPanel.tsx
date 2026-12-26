@@ -174,15 +174,21 @@ export function SheetTableItemsFilterPanel(props: ISheetTableItemsFilterPanelPro
 
     return (
         <div className="univer-flex univer-h-full univer-flex-col">
-            <Input autoFocus value={searchText} placeholder={localeService.t<LocaleKey>('sheets-table-ui.filter.search-placeholder')} onChange={onSearchValueChange} />
+            <Input
+                autoFocus
+                value={searchText}
+                aria-label={localeService.t<LocaleKey>('sheets-table-ui.filter.search-values')}
+                placeholder={localeService.t<LocaleKey>('sheets-table-ui.filter.search-placeholder')}
+                onChange={onSearchValueChange}
+            />
             <div
                 className={clsx(`
                   univer-mt-2 univer-box-border univer-flex univer-h-[180px] univer-max-h-[180px] univer-flex-grow
-                  univer-flex-col univer-overflow-hidden univer-rounded-md univer-py-1.5 univer-pl-2
+                  univer-flex-col univer-overflow-hidden univer-rounded-md univer-py-1.5 univer-ps-2
                 `, borderClassName)}
             >
                 <div
-                    className={clsx('univer-h-40 univer-min-w-0 univer-overflow-y-auto univer-py-1 univer-pl-2', scrollbarClassName)}
+                    className={clsx('univer-h-40 univer-min-w-0 univer-overflow-y-auto univer-py-1 univer-ps-2', scrollbarClassName)}
                 >
                     <div className="univer-h-full">
                         <div className="univer-flex univer-items-center univer-px-2 univer-py-1">
@@ -223,7 +229,7 @@ export function SheetTableItemsFilterPanel(props: ISheetTableItemsFilterPanelPro
                                             </span>
                                             <span
                                                 className={`
-                                                  univer-ml-1 univer-inline-flex univer-h-full univer-items-center
+                                                  univer-ms-1 univer-inline-flex univer-h-full univer-items-center
                                                   univer-text-gray-400
                                                 `}
                                             >

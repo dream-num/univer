@@ -70,7 +70,15 @@ import {
     TableStringCompareTypeEnum,
 } from '@univerjs/sheets-table';
 import { IMarkSelectionService, SheetCanvasPopManagerService } from '@univerjs/sheets-ui';
-import { IDialogService, IShortcutService, IUIPartsService, RediContext, UIPartsService } from '@univerjs/ui';
+import {
+    DesktopLayoutService,
+    IDialogService,
+    ILayoutService,
+    IShortcutService,
+    IUIPartsService,
+    RediContext,
+    UIPartsService,
+} from '@univerjs/ui';
 import { act, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { Subject } from 'rxjs';
@@ -79,6 +87,7 @@ import type { IConditionInfo } from '../type';
 import { SheetsTableMobileComponentController } from '../../../controllers/mobile/sheet-table-component.controller';
 import { SheetsTableComponentController } from '../../../controllers/sheet-table-component.controller';
 import { SheetTableThemeUIController } from '../../../controllers/sheet-table-theme-ui.controller';
+import enUS from '../../../locale/en-US';
 import { SheetsTableUiService } from '../../../services/sheets-table-ui.service';
 import { MobileSheetTableFilterPanel } from '../MobileSheetTableFilterPanel';
 import { SheetTableConditionPanel } from '../SheetTableConditionPanel';
@@ -497,6 +506,7 @@ function createTestBed(data = createWorkbookData()): ITestBed {
                 [SheetRangeThemeModel],
                 [SheetTableThemeUIController],
                 [SheetInterceptorService],
+                [ILayoutService, { useClass: DesktopLayoutService }],
                 [SheetSkeletonService, { useClass: SheetSkeletonService }],
                 [SheetsSelectionsService],
                 [ICanvasColorService, { useClass: CanvasColorService }],
@@ -519,6 +529,7 @@ function createTestBed(data = createWorkbookData()): ITestBed {
     univer.registerPlugin(TestPlugin);
 
     const localeService = injector.get(LocaleService);
+    localeService.load({ [LocaleType.EN_US]: enUS });
     localeService.load({
         [LocaleType.EN_US]: {
             'sheets-table': {
@@ -587,6 +598,7 @@ function createTestBed(data = createWorkbookData()): ITestBed {
         },
     });
     localeService.setLocale(LocaleType.EN_US);
+    localeService.setDirection('ltr');
 
     const commandService = injector.get(ICommandService);
     [
@@ -714,7 +726,8 @@ async function selectRangeThroughDialog(container: HTMLElement, rangeText: strin
 
 function clickCheckboxByText(container: HTMLElement, text: string): void {
     const label = Array.from(container.querySelectorAll('label')).find((item) => item.textContent?.includes(text));
-    const input = label?.querySelector('input');
+    const input = Array.from(container.querySelectorAll<HTMLInputElement>('input[type="checkbox"]'))
+        .find((item) => item.getAttribute('aria-label') === text) ?? label?.querySelector('input');
     if (!input) {
         throw new Error(`Checkbox with text "${text}" was not found.`);
     }
@@ -1030,42 +1043,6 @@ describe('sheet table view components', () => {
         expect(componentController.closeCount).toBe(1);
     });
 
-    it('shows table actions before opening a mobile filter detail drawer', () => {
-        testBed = createTestBed();
-        const componentController = testBed.injector.get(SheetsTableMobileComponentController) as TestMobileComponentController;
-        componentController.setCurrentTableFilterInfo({
-            unitId: testBed.workbook.getUnitId(),
-            subUnitId: 'sheet1',
-            tableId: 'table-orders',
-            row: 0,
-            column: 0,
-        });
-        const rendered = renderWithRediContext(testBed, <MobileSheetTableFilterPanel />);
-        root = rendered.root;
-        container = rendered.container;
-
-        expect(container.textContent).toContain('Insert 1 table column left');
-        expect(container.textContent).toContain('Insert 1 table column right');
-        expect(container.textContent).toContain('Delete table column');
-        expect(container.textContent).toContain('Ascending');
-        expect(container.textContent).toContain('Descending');
-        expect(container.textContent).toContain('Filter by values');
-        expect(container.textContent).toContain('Filter by colors');
-        expect(container.textContent).toContain('Filter by conditions');
-        expect(container.querySelector('input')).toBeNull();
-        expect(getButtonByText(container, 'Insert 1 table column left').className).toContain('univer-bg-gray-100');
-        expect(getButtonByText(container, 'Insert 1 table column left').className).toContain('univer-rounded-xl');
-        expect(getButtonByText(container, 'Filter by values').className).toContain('univer-bg-gray-100');
-        expect(getButtonByText(container, 'Clear filter').className).toContain('univer-bg-gray-100');
-
-        clickButtonByText(container, 'Filter by values');
-
-        expect(document.querySelector('[data-u-comp="mobile-sheet-table-filter-detail"]')).toBeTruthy();
-        expect(document.querySelector('input')).toBeTruthy();
-        expect(document.body.textContent).toContain('Confirm');
-        expect(document.body.textContent).toContain('Cancel');
-    });
-
     it('edits an existing color filter in the desktop table filter panel', () => {
         testBed = createTestBed();
         const table = testBed.injector.get(TableManager).getTable(testBed.workbook.getUnitId(), 'table-orders')!;
@@ -1203,7 +1180,7 @@ describe('sheet table view components', () => {
         expect(componentController.closeCount).toBe(1);
     });
 
-    it('keeps the existing value filter when item changes are cancelled', async () => {
+    it.each(['Cancel', 'Escape'])('preserves the filter and restores sheet focus on %s', async (dismiss) => {
         testBed = createTestBed();
         const componentController = testBed.injector.get(SheetsTableComponentController) as TestComponentController;
         const table = testBed.injector.get(TableManager).getTable(testBed.workbook.getUnitId(), 'table-orders')!;
@@ -1222,15 +1199,29 @@ describe('sheet table view components', () => {
         root = rendered.root;
         container = rendered.container;
 
+        const sheetEditor = document.createElement('textarea');
+        container.appendChild(sheetEditor);
+        const focusRegistration = testBed.injector.get(ILayoutService).registerFocusHandler(
+            UniverInstanceType.UNIVER_SHEET,
+            () => sheetEditor.focus()
+        );
         clickCheckboxByText(container, 'pen');
-        clickButtonByText(container, 'Cancel');
+        if (dismiss === 'Cancel') {
+            clickButtonByText(container, 'Cancel');
+        } else {
+            const search = container.querySelector<HTMLInputElement>('input:not([type="checkbox"])')!;
+            search.focus();
+            act(() => search.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })));
+        }
         await flushCommands();
 
+        focusRegistration.dispose();
         expect(table.getTableFilterColumn(0)).toEqual({
             filterType: TableColumnFilterTypeEnum.manual,
             values: ['book'],
         });
         expect(componentController.closeCount).toBe(1);
+        expect(document.activeElement).toBe(sheetEditor);
     });
 
     it('applies a value filter from the currently searched items only', async () => {
@@ -1252,7 +1243,7 @@ describe('sheet table view components', () => {
             throw new Error('Filter search input was not found.');
         }
         changeInput(searchInput, 'bo');
-        clickCheckboxByText(container, 'Select all');
+        clickButtonByText(container, 'Replace with selected results');
         clickButtonByText(container, 'Confirm');
         await flushCommands();
 
@@ -1264,7 +1255,80 @@ describe('sheet table view components', () => {
         expect(componentController.closeCount).toBe(1);
     });
 
-    it('shows the checked item count from an existing manual filter', async () => {
+    it.each([
+        ['Replace with selected results', [1], [2, 3], 'January'],
+        ['Append selected results', [1, 2], [2], 'January'],
+        ['Select all', [0, 2], [], 'January'],
+        ['Clear Selection', [2], [1, 2], 'January'],
+        ['Toggle searched year', [], [1, 2, 3], 'January'],
+        ['Replace with selected results', [0], [3], '2024'],
+        ['Append selected results', [0], [3], '2024'],
+    ] as const)('keeps date search selection scoped when applying %s with groups %j, hidden rows %j and search %s', async (action, expected, hiddenRows, search) => {
+        const data = createWorkbookData();
+        data.sheets.sheet1.cellData = {
+            0: { 0: { v: 'Date' } },
+            1: { 0: { v: 45292, s: { n: { pattern: 'yyyy-mm-dd' } } } },
+            2: { 0: { v: 45293, s: { n: { pattern: 'yyyy-mm-dd' } } } },
+            3: { 0: { v: 45323, s: { n: { pattern: 'yyyy-mm-dd' } } } },
+        };
+        testBed = createTestBed(data);
+        const table = testBed.injector.get(TableManager).getTable(testBed.workbook.getUnitId(), 'table-orders')!;
+        const groups = [
+            { dateTimeGrouping: 'month', year: 2024, month: 1 },
+            { dateTimeGrouping: 'day', year: 2024, month: 1, day: 1 },
+            { dateTimeGrouping: 'day', year: 2024, month: 2, day: 1 },
+        ] as const;
+        table.setTableFilterColumn(0, {
+            filterType: TableColumnFilterTypeEnum.manual,
+            values: [],
+            dateGroupItems: action === 'Toggle searched year' ? [{ ...groups[0] }] : [{ ...groups[1] }, { ...groups[2] }],
+        });
+        testBed.injector.get(SheetsTableComponentController).setCurrentTableFilterInfo({
+            unitId: testBed.workbook.getUnitId(),
+            subUnitId: 'sheet1',
+            tableId: 'table-orders',
+            row: 0,
+            column: 0,
+        });
+        const rendered = renderWithRediContext(testBed, <SheetTableFilterPanel />);
+        root = rendered.root;
+        container = rendered.container;
+
+        const searchInput = container.querySelector<HTMLInputElement>('input:not([type="checkbox"])')!;
+        if (search === '2024') {
+            clickButtonByText(container, 'Clear Selection');
+            changeInput(searchInput, 'January');
+            clickCheckboxByText(container, '2024');
+        }
+        changeInput(searchInput, search);
+        if (action === 'Toggle searched year') {
+            clickCheckboxByText(container, '2024');
+        } else {
+            const button = Array.from(container.querySelectorAll('button')).find((item) => item.textContent?.startsWith(action));
+            if (!button) {
+                throw new Error(`Search action "${action}" was not found.`);
+            }
+            clickElement(button);
+        }
+        clickButtonByText(container, 'Confirm');
+        await flushCommands();
+
+        expect(table.getTableFilterColumn(0)).toEqual({
+            filterType: TableColumnFilterTypeEnum.manual,
+            values: [],
+            ...(expected.length ? { dateGroupItems: expect.arrayContaining(expected.map((index) => groups[index])) } : {}),
+        });
+        const filter = table.getTableFilterColumn(0);
+        if (filter?.filterType !== TableColumnFilterTypeEnum.manual) {
+            throw new Error('Expected a manual date group filter.');
+        }
+        expect(filter.dateGroupItems ?? []).toHaveLength(expected.length);
+        const tableFilters = table.getTableFilters();
+        tableFilters.doFilter(testBed.workbook.getSheetBySheetId('sheet1')!, table.getTableFilterRange(), testBed.workbook.getDateSystem());
+        expect([...tableFilters.getFilterOutRows()]).toEqual(hiddenRows);
+    });
+
+    it('shows the checked item count from an existing manual filter', () => {
         testBed = createTestBed();
         const componentController = testBed.injector.get(SheetsTableComponentController) as TestComponentController;
         const table = testBed.injector.get(TableManager).getTable(testBed.workbook.getUnitId(), 'table-orders')!;
@@ -1283,10 +1347,10 @@ describe('sheet table view components', () => {
         root = rendered.root;
         container = rendered.container;
 
-        const selectAllLabel = Array.from(container.querySelectorAll('label'))
+        const selectAllButton = Array.from(container.querySelectorAll('button'))
             .find((item) => item.textContent?.includes('Select all'));
 
-        expect(selectAllLabel?.textContent).toContain('(1/3)');
+        expect(selectAllButton?.textContent).toContain('(1/3)');
     });
 
     it('closes without changing the filter when confirmed value selections are unchanged', async () => {

@@ -36,7 +36,12 @@ import {
     UniverInstanceType,
 } from '@univerjs/core';
 import { WorkbookEditablePermission } from '@univerjs/sheets';
-import { FilterBy, SheetsFilterService, SheetsFilterSyncController, UniverSheetsFilterPlugin } from '@univerjs/sheets-filter';
+import {
+    FilterBy,
+    SheetsFilterService,
+    SheetsFilterSyncController,
+    UniverSheetsFilterPlugin,
+} from '@univerjs/sheets-filter';
 import { ILayoutService, IMessageService, IUIPartsService, RediContext, UIPartsService } from '@univerjs/ui';
 import { act } from 'react';
 import { createRoot } from 'react-dom/client';
@@ -451,16 +456,17 @@ describe('FilterPanel', () => {
 
         const confirm = getButton(container, 'Confirm');
         await act(async () => clickElement(getButton(container!, 'Clear Selection')));
-        expect(confirm.hasAttribute('disabled')).toBe(true);
+        expect(confirm.hasAttribute('disabled')).toBe(false);
         expect(getValueItemCheckbox(container, 'Michael').checked).toBe(false);
 
         await act(async () => clickElement(getButton(container!, 'Select All')));
+        await act(async () => clickElement(getButton(container!, 'Replace with selected results')));
         await act(async () => clickElement(confirm));
         const filters = currentTestBed.filterService.activeFilterModel?.getFilterColumn(0)?.getColumnData().filters?.filters;
         expect(new Set(filters)).toEqual(new Set(['Michael', 'Michael Jackson King of Pop']));
     });
 
-    it('keeps value criteria unchanged when a changed candidate is cancelled', async () => {
+    it.each(['Cancel', 'Escape'] as const)('keeps value criteria unchanged when cancelling with %s', async (method) => {
         currentTestBed = createFilterPanelViewTestBed(WithValuesAndEmptyFilterModelFactory());
         await openPanel(currentTestBed);
         container = document.createElement('div');
@@ -480,7 +486,13 @@ describe('FilterPanel', () => {
         expect(getValueItemCheckbox(container, 'Michael').checked).toBe(true);
 
         await act(async () => {
-            clickElement(getButton(container!, 'Cancel'));
+            if (method === 'Cancel') {
+                clickElement(getButton(container!, 'Cancel'));
+            } else {
+                container!.querySelector<HTMLInputElement>('input[placeholder]')!.dispatchEvent(
+                    new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })
+                );
+            }
             await awaitTime(20);
         });
 

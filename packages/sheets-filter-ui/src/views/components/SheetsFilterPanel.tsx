@@ -15,6 +15,7 @@
  */
 
 import type { IPopup } from '@univerjs/ui';
+import type { KeyboardEvent } from 'react';
 import { ICommandService, ILogService, LocaleService } from '@univerjs/core';
 import { borderClassName, Button, clsx, scrollbarClassName, Segmented } from '@univerjs/design';
 import { FilterBy } from '@univerjs/sheets-filter';
@@ -74,6 +75,19 @@ export function FilterPanel({ popup, onClose, showSyncSwitch = true }: IFilterPa
         return commandService.executeCommand(CloseFilterPanelOperation.id);
     }, [commandService, onClose]);
 
+    const onKeyDown = useCallback(async (event: KeyboardEvent<HTMLDivElement>) => {
+        if (event.key !== 'Escape' || event.defaultPrevented || event.nativeEvent.isComposing) {
+            return;
+        }
+        event.preventDefault();
+        event.stopPropagation();
+        try {
+            await onCancel();
+        } catch (error) {
+            logService.error(error);
+        }
+    }, [onCancel, logService]);
+
     const onClearCriteria = useCallback(async () => {
         try {
             if (await filterByModel?.clear() && sheetsFilterPanelService.filterByModel === filterByModel) {
@@ -102,6 +116,9 @@ export function FilterPanel({ popup, onClose, showSyncSwitch = true }: IFilterPa
     return (
         <div
             data-u-comp="sheets-filter-panel"
+            role="dialog"
+            aria-label={localeService.t<LocaleKey>('sheets-filter-ui.toolbar.smart-toggle-filter-tooltip')}
+            onKeyDown={onKeyDown}
             className={clsx(`
               univer-box-border univer-flex univer-max-h-[calc(100vh-1rem)] univer-w-96 univer-max-w-[calc(100vw-1rem)]
               univer-flex-col univer-rounded-md univer-bg-gray-0 univer-p-3

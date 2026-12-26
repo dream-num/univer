@@ -14,15 +14,33 @@
  * limitations under the License.
  */
 
-import type { ICellData, IStyleData, Nullable, Worksheet } from '@univerjs/core';
+import type { ICellData, IDateGroupContext, IStyleData, Nullable, Worksheet } from '@univerjs/core';
+import { ColorKit, DateSystem, DEFAULT_STYLES, getColorStyle, Tools } from '@univerjs/core';
 import type { SheetsTableButtonStateEnum } from '../types/enum';
 import type { ICalculatedOptions, ITableFilterItem, ITableFilterJSON, ITableRange } from '../types/type';
-import { ColorKit, DateSystem, DEFAULT_STYLES, getColorStyle } from '@univerjs/core';
 import { TABLE_FILTER_EMPTY_VALUE } from '../const';
 import { SheetsTableSortStateEnum, TableColumnFilterTypeEnum, TableConditionTypeEnum } from '../types/enum';
 import { getTableFilterState, isColorTableFilter, isConditionFilter } from '../util';
 import { getCellValueWithConditionType, getConditionExecuteFunc, isNumberDynamicFilter } from './filter-util/condition';
-import { cloneTableRecordFilter, compileTableRecordFilter, getTableRecordValue } from './filter-util/record-filter';
+import {
+    cloneTableRecordFilter,
+    compileTableRecordFilter,
+    createTableDateGroupReader,
+    getTableRecordValue,
+    prepareTableDateGroups,
+    validateTableDateGroups,
+} from './filter-util/record-filter';
+
+export function cloneTableFilter(filter: ITableFilterItem | undefined): ITableFilterItem | undefined {
+    if (filter?.filterType === TableColumnFilterTypeEnum.record) {
+        return cloneTableRecordFilter(filter);
+    }
+    if (filter?.filterType === TableColumnFilterTypeEnum.manual && filter.dateGroupItems !== undefined) {
+        validateTableDateGroups(filter);
+        return { ...filter, values: [...filter.values], dateGroupItems: filter.dateGroupItems.map((item) => ({ ...item })) };
+    }
+    return filter ? Tools.deepClone(filter) : undefined;
+}
 
 export class TableFilters {
     private _tableColumnFilterList: (ITableFilterItem | undefined)[];
@@ -33,12 +51,41 @@ export class TableFilters {
     }
 
     setColumnFilter(columnIndex: number, filter: ITableFilterItem | undefined) {
-        if (!filter) {
-            this._tableColumnFilterList[columnIndex] = undefined;
-        } else if (filter.filterType === TableColumnFilterTypeEnum.record) {
-            this._tableColumnFilterList[columnIndex] = cloneTableRecordFilter(filter);
-        } else {
-            this._tableColumnFilterList[columnIndex] = filter;
+        this._tableColumnFilterList[columnIndex] = cloneTableFilter(filter);
+    }
+
+    get hasUnsupportedCriteria(): boolean {
+        return this._tableColumnFilterList.some((filter) => (
+            (filter?.filterType === TableColumnFilterTypeEnum.manual || filter?.filterType === TableColumnFilterTypeEnum.record) &&
+            !!filter.dateGroupItems?.length && filter.calendarType !== undefined &&
+            filter.calendarType !== 'none' && filter.calendarType !== 'gregorian'
+        ));
+    }
+
+    canSetColumnFilter(
+        columnIndex: number,
+        filter: ITableFilterItem | undefined,
+        context?: IDateGroupContext,
+        allowUnsupported = false
+    ): boolean {
+        try {
+            const filters = this._tableColumnFilterList.slice();
+            filters[columnIndex] = cloneTableFilter(filter);
+            for (const item of filters) {
+                if (item?.filterType === TableColumnFilterTypeEnum.record || item?.filterType === TableColumnFilterTypeEnum.manual) {
+                    if (allowUnsupported && item.dateGroupItems?.length && item.calendarType !== undefined &&
+                        item.calendarType !== 'none' && item.calendarType !== 'gregorian') {
+                        continue;
+                    }
+                    prepareTableDateGroups(item, context);
+                }
+            }
+            return true;
+        } catch (error) {
+            if (error instanceof TypeError || error instanceof RangeError) {
+                return false;
+            }
+            throw error;
         }
     }
 
@@ -52,7 +99,7 @@ export class TableFilters {
 
     getColumnFilter(columnIndex: number): ITableFilterItem | undefined {
         const filter = this._tableColumnFilterList[columnIndex];
-        return filter?.filterType === TableColumnFilterTypeEnum.record ? cloneTableRecordFilter(filter) : filter;
+        return cloneTableFilter(filter);
     }
 
     getFilterState(columnIndex: number): SheetsTableButtonStateEnum {
@@ -81,7 +128,7 @@ export class TableFilters {
         this._filterOutRows = new Set(rows);
     }
 
-    doFilter(sheet: Worksheet, range: ITableRange, dateSystem = DateSystem.Date1900) {
+    doFilter(sheet: Worksheet, range: ITableRange, dateSystem?: DateSystem) {
         const filterOutRows = new Set<number>();
         const tableColumnFilterList = this._tableColumnFilterList;
         for (let i = 0; i < tableColumnFilterList.length; i++) {
@@ -94,21 +141,26 @@ export class TableFilters {
         return filterOutRows;
     }
 
-    doColumnFilter(sheet: Worksheet, range: ITableRange, columnIndex: number, filterOutRows: Set<number>, dateSystem = DateSystem.Date1900) {
+    doColumnFilter(sheet: Worksheet, range: ITableRange, columnIndex: number, filterOutRows: Set<number>, dateSystem?: DateSystem) {
         const filter = this._tableColumnFilterList[columnIndex];
         if (filter && sheet) {
             const { startRow, endRow, startColumn } = range;
             const column = startColumn + columnIndex;
+            const context = dateSystem === undefined ? undefined : { dateSystem };
             if (filter.filterType === TableColumnFilterTypeEnum.record) {
-                const executeRecordFilter = compileTableRecordFilter(filter);
+                const executeRecordFilter = compileTableRecordFilter(filter, context);
+                const readSerial = filter.dateGroupItems?.length ? createTableDateGroupReader(sheet) : undefined;
                 for (let row = startRow; row <= endRow; row++) {
-                    if (!executeRecordFilter(getTableRecordValue(sheet, row, column))) {
+                    if (!executeRecordFilter(getTableRecordValue(sheet, row, column), readSerial?.(row, column))) {
                         filterOutRows.add(row);
                     }
                 }
                 return;
             }
-            const executeFunc = this.getExecuteFunc(sheet, range, columnIndex, filter);
+            const executeFunc = this.getExecuteFunc(sheet, range, columnIndex, filter, context);
+            const readSerial = filter.filterType === TableColumnFilterTypeEnum.manual && filter.dateGroupItems?.length
+                ? createTableDateGroupReader(sheet)
+                : undefined;
             for (let row = startRow; row <= endRow; row++) {
                 if (isColorTableFilter(filter)) {
                     const cellData = sheet.getCell(row, column);
@@ -120,10 +172,8 @@ export class TableFilters {
                 }
 
                 const conditionType = isConditionFilter(filter) ? filter.filterInfo.conditionType : TableConditionTypeEnum.String;
-                const cellValue = getCellValueWithConditionType(sheet, row, column, conditionType, dateSystem);
-                if (cellValue === null && !executeFunc(cellValue)) {
-                    filterOutRows.add(row);
-                } else if (!executeFunc(getCellValueWithConditionType(sheet, row, column, conditionType, dateSystem))) {
+                const cellValue = getCellValueWithConditionType(sheet, row, column, conditionType, dateSystem ?? DateSystem.Date1900);
+                if (!executeFunc(cellValue, readSerial?.(row, column))) {
                     filterOutRows.add(row);
                 }
             }
@@ -150,17 +200,27 @@ export class TableFilters {
         };
     }
 
-    getExecuteFunc(sheet: Worksheet, range: ITableRange, columnIndex: number, filter: ITableFilterItem): (value: any) => boolean {
+    getExecuteFunc(
+        sheet: Worksheet,
+        range: ITableRange,
+        columnIndex: number,
+        filter: ITableFilterItem,
+        context?: IDateGroupContext
+    ): (value: any, dateGroupSerial?: number | null) => boolean {
         if (filter.filterType === TableColumnFilterTypeEnum.manual) {
+            const groups = prepareTableDateGroups(filter, context);
             const valuesSet = new Set(filter.values.map(String));
-            return (value: string | number) => {
+            return (value: string | number, dateGroupSerial) => {
+                if (dateGroupSerial != null && groups?.matches(dateGroupSerial)) {
+                    return true;
+                }
                 if (value == null) {
                     return valuesSet.has(TABLE_FILTER_EMPTY_VALUE);
                 }
                 return valuesSet.has(String(value));
             };
         } else if (filter.filterType === TableColumnFilterTypeEnum.record) {
-            return compileTableRecordFilter(filter);
+            return compileTableRecordFilter(filter, context);
         } else if (filter.filterType === TableColumnFilterTypeEnum.condition) {
             const isDynamic = isNumberDynamicFilter(filter.filterInfo.compareType);
             const calculatedOptions = isDynamic ? this._getNumberCalculatedOptions(sheet, range, columnIndex) : undefined;
@@ -187,27 +247,15 @@ export class TableFilters {
     }
 
     toJSON(): ITableFilterJSON {
-        const hasRecordFilter = this._tableColumnFilterList.some((filter) => (
-            filter?.filterType === TableColumnFilterTypeEnum.record
-        ));
         return {
-            tableColumnFilterList: hasRecordFilter
-                ? this._tableColumnFilterList.map((filter) => (
-                    filter?.filterType === TableColumnFilterTypeEnum.record ? cloneTableRecordFilter(filter) : filter
-                ))
-                : this._tableColumnFilterList,
+            tableColumnFilterList: this._tableColumnFilterList.map(cloneTableFilter),
             tableSortInfo: this._tableSortInfo,
         };
     }
 
     fromJSON(json: ITableFilterJSON) {
         const filters = json.tableColumnFilterList ?? [];
-        if (filters.some((filter) => filter?.filterType === TableColumnFilterTypeEnum.record)) {
-            this._tableColumnFilterList = [];
-            filters.forEach((filter, index) => this.setColumnFilter(index, filter));
-        } else {
-            this._tableColumnFilterList = filters;
-        }
+        this._tableColumnFilterList = filters.map(cloneTableFilter);
         if (json.tableSortInfo) {
             this._tableSortInfo = json.tableSortInfo;
         }

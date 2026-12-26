@@ -18,6 +18,7 @@ import type { IWorkbookData, Workbook } from '@univerjs/core';
 import {
     BooleanNumber,
     CellValueType,
+    DateSystem,
     FilterSelectionMode,
     LocaleType,
     RecordValueType,
@@ -25,7 +26,8 @@ import {
     UniverInstanceType,
 } from '@univerjs/core';
 import { afterEach, describe, expect, it } from 'vitest';
-import type { ITableRecordFilterItem } from '../../types/type';
+import type { ITableManualFilterItem, ITableRecordFilterItem } from '../../types/type';
+import { TABLE_FILTER_EMPTY_VALUE } from '../../const';
 import { TableColumnFilterTypeEnum, TableConditionTypeEnum, TableStringCompareTypeEnum } from '../../types/enum';
 import { TableFilters } from '../table-filter';
 
@@ -212,5 +214,51 @@ describe('TableFilters record filters', () => {
             mode: 'exclude',
             values: [{ type: 'string', value: 'blocked' }],
         });
+    });
+
+    it('ORs manual literals and blank with date groups without treating all current values as all dates', () => {
+        univer = new Univer({ locale: LocaleType.EN_US });
+        const data = createSparseWorkbookData();
+        data.sheets['sheet-1'].cellData = {
+            1: { 0: { v: 45292, s: { n: { pattern: 'yyyy-mm-dd' } } } },
+            2: { 0: { v: 45323, s: { n: { pattern: 'yyyy-mm-dd' } } } },
+            3: { 0: { v: 45293 } },
+            4: { 0: { v: 45293, s: { n: { pattern: 'hh:mm:ss' } } } },
+            5: { 0: { v: 'keep' } },
+            7: { 0: { v: '2024-01-01' } },
+        };
+        const workbook = univer.createUnit<IWorkbookData, Workbook>(UniverInstanceType.UNIVER_SHEET, data);
+        const sheet = workbook.getSheetBySheetId('sheet-1')!;
+        const filters = new TableFilters();
+        filters.setColumnFilter(0, {
+            filterType: TableColumnFilterTypeEnum.manual,
+            values: ['keep', TABLE_FILTER_EMPTY_VALUE],
+            isAllSelected: true,
+            dateGroupItems: [{ dateTimeGrouping: 'month', year: 2024, month: 1 }],
+        });
+        const range = { startRow: 1, endRow: 7, startColumn: 0, endColumn: 0 };
+        expect([...filters.doFilter(sheet, range, DateSystem.Date1900)]).toEqual([2, 3, 4, 7]);
+        expect(() => filters.doFilter(sheet, range)).toThrow();
+        expect([...filters.getFilterOutRows()]).toEqual([2, 3, 4, 7]);
+        sheet.getCellMatrix().setValue(2, 0, { v: 45300, s: { n: { pattern: 'yyyy-mm-dd' } } });
+        expect([...filters.doFilter(sheet, range, DateSystem.Date1900)]).toEqual([3, 4, 7]);
+        expect((filters.getColumnFilter(0) as ITableManualFilterItem).dateGroupItems).toHaveLength(1);
+    });
+
+    it('preserves date group definitions through hydration and detached reads', () => {
+        const source: ITableManualFilterItem = {
+            filterType: TableColumnFilterTypeEnum.manual,
+            values: [],
+            dateGroupItems: [{ dateTimeGrouping: 'month', year: 2024, month: 1 }],
+            calendarType: 'japan',
+        };
+        const filters = new TableFilters();
+        filters.fromJSON({ tableColumnFilterList: [source] });
+        source.dateGroupItems![0] = { ...source.dateGroupItems![0], month: 2 };
+        const read = filters.getColumnFilter(0) as ITableManualFilterItem;
+        expect(read.dateGroupItems![0].month).toBe(1);
+        read.values.push('leak');
+        filters.toJSON().tableColumnFilterList![0] = undefined;
+        expect((filters.getColumnFilter(0) as ITableManualFilterItem).values).toEqual([]);
     });
 });

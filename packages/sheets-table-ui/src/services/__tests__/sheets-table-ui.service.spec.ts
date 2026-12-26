@@ -34,6 +34,7 @@ import {
     UniverInstanceType,
 } from '@univerjs/core';
 import { SetRangeValuesMutation } from '@univerjs/sheets';
+import { applyDateGroupSelectionAction } from '@univerjs/sheets-filter-ui';
 import {
     SetSheetTableFilterCommand,
     SetSheetTableFilterMutation,
@@ -125,6 +126,7 @@ function createTestBed(): ITestBed {
         },
     });
     localeService.setLocale(LocaleType.EN_US);
+    localeService.setDirection('ltr');
 
     const commandService = injector.get(ICommandService);
     [SetSheetTableFilterCommand, SetSheetTableFilterMutation, SetRangeValuesMutation].forEach((command) => {
@@ -155,6 +157,92 @@ function createTestBed(): ITestBed {
 
 describe('SheetsTableUiService', () => {
     let testBed: ITestBed | undefined;
+
+    it('edits a manual month group without discarding a selection hidden by another column', async () => {
+        testBed = createTestBed();
+        const sheet = testBed.workbook.getSheetBySheetId('sheet1')!;
+        sheet.getCellMatrix().setValue(1, 1, { v: 45292, s: { n: { pattern: 'yyyy-mm-dd' } } });
+        sheet.getCellMatrix().setValue(2, 1, { v: 45293, s: { n: { pattern: 'yyyy-mm-dd' } } });
+        const service = testBed.get(SheetsTableUiService);
+        const original: ITableManualFilterItem = {
+            filterType: TableColumnFilterTypeEnum.manual,
+            values: ['hidden'],
+            dateGroupItems: [{ dateTimeGrouping: 'month', year: 2024, month: 1 }],
+        };
+        expect(await service.setTableFilter('test', 'table-orders', 1, original)).toBe(true);
+        const draft = service.createDateGroupDraft('test', 'sheet1', 'table-orders', 1);
+        expect(service.serializeDateGroupDraft(draft)).toEqual(original);
+        const changed = { ...draft, selection: applyDateGroupSelectionAction(draft.selection, {
+            kind: 'toggle',
+            key: 'date:day:2024-1-1',
+        }) };
+        expect(service.serializeDateGroupDraft(changed)).toEqual({
+            filterType: TableColumnFilterTypeEnum.manual,
+            values: ['hidden'],
+            dateGroupItems: [{ dateTimeGrouping: 'day', year: 2024, month: 1, day: 2 }],
+        });
+        expect(service.serializeDateGroupDraft({ ...draft, selection: applyDateGroupSelectionAction(draft.selection, { kind: 'all' }) })).toBeUndefined();
+    });
+
+    it('converts legacy exclude only after explicit date reselection and undo restores the original', async () => {
+        testBed = createTestBed();
+        testBed.get(IUniverInstanceService).focusUnit('test');
+        const service = testBed.get(SheetsTableUiService);
+        const original: ITableRecordFilterItem = {
+            filterType: TableColumnFilterTypeEnum.record,
+            mode: FilterSelectionMode.Exclude,
+            values: [{ type: RecordValueType.Number, value: 12 }],
+        };
+        expect(await service.setTableFilter('test', 'table-orders', 1, original)).toBe(true);
+        const draft = service.createDateGroupDraft('test', 'sheet1', 'table-orders', 1);
+        expect(draft.legacyExclude).toBe(true);
+        expect(service.serializeDateGroupDraft(draft)).toEqual(original);
+        const replacement = service.reselectDateGroups(draft);
+        const converted = service.serializeDateGroupDraft(replacement);
+        expect(converted).toEqual({ filterType: TableColumnFilterTypeEnum.record, mode: FilterSelectionMode.Include, values: [] });
+        expect(await service.setTableFilter('test', 'table-orders', 1, converted)).toBe(true);
+        await testBed.get(ICommandService).executeCommand(UndoCommand.id);
+        expect(testBed.get(TableManager).getTable('test', 'table-orders')!.getTableFilterColumn(1)).toEqual(original);
+    });
+
+    it('retains unsupported calendars and uses cached visibility when opening another column', () => {
+        testBed = createTestBed();
+        const table = testBed.get(TableManager).getTable('test', 'table-orders')!;
+        const original: ITableRecordFilterItem = {
+            filterType: TableColumnFilterTypeEnum.record,
+            mode: FilterSelectionMode.Include,
+            values: [],
+            calendarType: 'japan',
+            dateGroupItems: [{ dateTimeGrouping: 'year', year: 2024 }],
+        };
+        table.setTableFilterColumn(1, original);
+        table.getTableFilters().setFilterOutRows([2]);
+        const service = testBed.get(SheetsTableUiService);
+        const draft = service.createDateGroupDraft('test', 'sheet1', 'table-orders', 0);
+        expect(draft.selection.candidates.every((candidate) => candidate.complete === false)).toBe(true);
+        expect(service.getTableFilterCheckedItems('test', 'table-orders', 1)).toEqual([]);
+        expect(service.serializeDateGroupDraft(service.createDateGroupDraft('test', 'sheet1', 'table-orders', 1))).toEqual(original);
+        expect([...table.getTableFilters().getFilterOutRows()]).toEqual([2]);
+    });
+
+    it('projects native date groups and preserves the definition on an unchanged selection', async () => {
+        testBed = createTestBed();
+        const sheet = testBed.workbook.getSheetBySheetId('sheet1')!;
+        sheet.getCellMatrix().setValue(1, 1, { v: 45292, s: { n: { pattern: 'yyyy-mm-dd' } } });
+        sheet.getCellMatrix().setValue(2, 1, { v: 45323, s: { n: { pattern: 'yyyy-mm-dd' } } });
+        const service = testBed.get(SheetsTableUiService);
+        const filter: ITableRecordFilterItem = {
+            filterType: TableColumnFilterTypeEnum.record,
+            mode: FilterSelectionMode.Include,
+            values: [],
+            dateGroupItems: [{ dateTimeGrouping: 'month', year: 2024, month: 1 }],
+        };
+        expect(await service.setTableFilter('test', 'table-orders', 1, filter)).toBe(true);
+        const checked = service.getTableFilterCheckedItems('test', 'table-orders', 1);
+        expect(checked).toEqual([getRecordValueKey({ type: RecordValueType.Date, value: 45292 })]);
+        const items = service.getTableFilterItems('test', 'sheet1', 'table-orders', 1);
+        expect(service.createItemFilter('test', 'table-orders', 1, items, new Set(checked), false)).toEqual(filter);
+    });
 
     afterEach(() => {
         testBed?.univer.dispose();

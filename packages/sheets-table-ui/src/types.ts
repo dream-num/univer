@@ -38,6 +38,7 @@ export interface IFilterByValueWithTreeItem {
     leaf: boolean;
     valueKey?: string;
     recordValue?: RecordValue;
+    dateGroupSerial?: number | null;
     originValues?: Set<string>;
     children?: IFilterByValueWithTreeItem[];
 }

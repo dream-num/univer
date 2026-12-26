@@ -1248,6 +1248,52 @@ describe.each([true, false])('OFFSET cycle detection with forceCalculate=%s', (f
     });
 
     it.each([
+        ['=SUM(OFFSET(B2:B4,0,0))', '=IFS(D1=1,A1,TRUE,C4)'],
+        ['=SUM(OFFSET(B2:B4,0,0))', '=SWITCH(D1,1,A1,C4)'],
+        ['=SUM(B2:B4)', '=IFS(D1=1,OFFSET(A1,0,0),TRUE,C4)'],
+        ['=SUM(B2:B4)', '=SWITCH(D1,1,OFFSET(A1,0,0),C4)'],
+    ])('reads only the selected result reference in %s with %s', async (total, dependent) => {
+        const { univer, calculator, edit, config, unitId, sheetId } = createOffsetCycleTestBed(total, dependent, 51, 1);
+        try {
+            await calculator.execute({ ...config, forceCalculate });
+            const edited = await edit(1, 1, 70);
+            expect(edited.circularReferences).toEqual([]);
+            expect(edited.unitData[unitId]?.[sheetId]?.getValue(3, 2)?.v).toBe(101);
+            expect((await edit(0, 3, 2)).circularReferences).toHaveLength(2);
+            const restored = await edit(0, 3, 1);
+            expect(restored.circularReferences).toEqual([]);
+            expect(restored.unitData[unitId]?.[sheetId]?.getValue(3, 2)?.v).toBe(101);
+        } finally {
+            univer.dispose();
+        }
+    });
+
+    it.each([
+        ['=SUM(B2:B4)', '=IFS(D1=1,OFFSET(A1,0,0),TRUE,C4*2)'],
+        ['=SUM(B2:B4)', '=SWITCH(D1,1,OFFSET(A1,0,0),C4*2)'],
+        ['=SUM(OFFSET(B2:B4,0,0))', '=IFS(D1=1,A1,TRUE,C4*2)'],
+        ['=SUM(OFFSET(B2:B4,0,0))', '=SWITCH(D1,1,A1,C4*2)'],
+        ['=SUM(OFFSET(B2:B4,0,0))', '=IFS(D1=1,A1,TRUE,ABS(C4))'],
+        ['=SUM(OFFSET(B2:B4,0,0))', '=SWITCH(D1,1,A1,ISNUMBER(C4))'],
+        ['=SUM(OFFSET(B2:B4,0,0))', '=IFS(D1=1,A1,C4,0)'],
+        ['=SUM(OFFSET(B2:B4,0,0))', '=SWITCH(D1,1,A1,C4,0)'],
+        ['=IFS(D1=1,B2,D1=2,B3,TRUE,SUM(OFFSET(B2:B4,0,0)))', '=C4*2'],
+        ['=IFS(D1=1,B2,D1=2,B3,SUM(OFFSET(B2:B4,0,0))>0,0)', '=C4*2'],
+        ['=SWITCH(D1,1,B2,2,B3,SUM(OFFSET(B2:B4,0,0)),0)', '=C4*2'],
+        ['=SWITCH(D1,1,B2,2,B3,SUM(OFFSET(B2:B4,0,0)))', '=C4*2'],
+    ])('tracks evaluated expressions and selector reads in %s with %s', async (total, dependent) => {
+        const { univer, calculator, edit, config } = createOffsetCycleTestBed(total, dependent);
+        try {
+            await calculator.execute({ ...config, forceCalculate });
+            expect((await edit(1, 1, 70)).circularReferences).toHaveLength(2);
+            expect((await edit(0, 3, 2)).circularReferences).toHaveLength(2);
+            expect((await edit(0, 3, 1)).circularReferences).toHaveLength(2);
+        } finally {
+            univer.dispose();
+        }
+    });
+
+    it.each([
         ['=SUM(OFFSET(B2:B4,0,0))', '=IF(TODAY()>0,A1,C4*2)'],
         ['=SUM(OFFSET(B2,0,0,3*ROW(1:1),1))', '=IF(A1<3,A1,C4*2+TODAY())'],
     ])('retains the cached peers of a volatile branch in %s', async (total, dependent) => {
@@ -1479,12 +1525,13 @@ describe.each([true, false])('OFFSET cycle detection with forceCalculate=%s', (f
         { f: '=INDEX(OFFSET(B2:B4,0,0,,1),D1,1)' },
         { f: '=INDEX(B2:B3,MATCH(IF(D1=1,B2,IF(D1=2,B3,999)),OFFSET(B2:B4,0,0),0),1)' },
         { f: '=CHOOSE(D1,B2,B3,SUM(OFFSET(B2:B4,0,0)))' },
+        { f: '=IFS(D1=1,B2,D1=2,B3,TRUE,OFFSET(B4,0,0))' },
+        { f: '=SWITCH(D1,1,B2,2,B3,OFFSET(B4,0,0))' },
+        { f: '=IFS(D1=1,B2,D1=2,B3,TRUE,INDEX(OFFSET(B2:B4,0,0),3,1))' },
+        { f: '=SWITCH(D1,1,B2,2,B3,3,INDEX(OFFSET(B2:B4,0,0),3,1))' },
+        { f: '=IFS(D1=1,B2,D1=2,B3,TRUE,INDEX(ABS(OFFSET(B2:B4,0,0)),D1))' },
         { f: '=IF(ISNUMBER(IF(D1=3,"",D1)),IF(D1=1,B2,B3),SUM(OFFSET(B2:B4,0,0)))' },
-        { f: '=IFS(D1=1,B2,D1=2,B3,TRUE,SUM(OFFSET(B2:B4,0,0)))' },
-        { f: '=IFS(D1=1,B2,D1=2,B3,SUM(OFFSET(B2:B4,0,0))>0,0)' },
-        { f: '=SWITCH(D1,1,B2,2,B3,SUM(OFFSET(B2:B4,0,0)),0)' },
         { f: '=IFERROR(ISNUMBER(B2),SUM(OFFSET(B2:B4,0,0)))+IF(D1=1,B2,IF(D1=2,B3,B4))-1' },
-        { f: '=SWITCH(D1,1,B2,2,B3,SUM(OFFSET(B2:B4,0,0)))' },
         { f: '=IFERROR(CHOOSE(D1-1,B3,SUM(OFFSET(B2:B4,0,0))),B2)' },
         { f: '=IFERROR(CHOOSE(IF(D1=1,3,D1-1),B3,SUM(OFFSET(B2:B4,0,0))),B2)' },
         { f: '=IFERROR(CHOOSE(IF(D1=1,"bad",D1-1),B3,SUM(OFFSET(B2:B4,0,0))),B2)' },

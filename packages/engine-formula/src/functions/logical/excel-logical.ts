@@ -33,12 +33,32 @@ export function convertDirectArgument(value: BaseValueObject): BaseValueObject {
 }
 
 export function resolveSelectionArgument(arg: FunctionVariantType): BaseValueObject {
-    if (!arg.isReferenceObject()) return arg as BaseValueObject;
-    const array = (arg as BaseReferenceObject).toArrayValueObject();
-    return array.getRowCount() === 1 && array.getColumnCount() === 1 ? array.getFirstCell() : array;
+    if (arg.isReferenceObject()) {
+        const array = (arg as BaseReferenceObject).toArrayValueObject();
+        return array.getRowCount() === 1 && array.getColumnCount() === 1 ? array.getFirstCell() : array;
+    }
+    if (arg.isArray()) {
+        const array = arg as ArrayValueObject;
+        if (array.getCalculationCache()?.probingArrayReads && array.getRowCount() === 1 && array.getColumnCount() === 1) {
+            // A scalar expression can carry its pending read in a one-cell array.
+            return array.getFirstCell();
+        }
+    }
+    return arg as BaseValueObject;
 }
 
-export function selectionResult(value: BaseValueObject): BaseValueObject {
+// IFS and SWITCH evaluate expressions and tests even after the first match.
+// Only a reference in a result position (including SWITCH's default) can wait.
+export function resolveSelectionPairs(pairs: FunctionVariantType[]): FunctionVariantType[] {
+    return pairs.map((arg, index) => {
+        const isTest = index % 2 === 0 && index + 1 < pairs.length;
+        if (!isTest && arg.isReferenceObject()) return arg;
+        return resolveSelectionArgument(arg);
+    });
+}
+
+export function selectionResult(argument: FunctionVariantType): BaseValueObject {
+    const value = resolveSelectionArgument(argument);
     if (value.isArray()) return (value as ArrayValueObject).mapValue(selectionResult);
     return value.isNull() ? NumberValueObject.create(0) : value;
 }

@@ -285,8 +285,6 @@ export class CalculateFormulaService extends Disposable implements ICalculateFor
             if (!trackRangeReads && this._interpreter.checkAsyncNode(node)) {
                 return;
             }
-            // A range in a different group member must not make an eager selector lazy.
-            cache.probingScalarBranches = trackRangeReads && needsRangeReadTracking(node);
             cache.probingArrayReads = trackRangeReads;
             const before = results && this._currentConfigService.calculationRegionReadCount;
             const value = this._interpreter.execute({ node, refOffsetX, refOffsetY });
@@ -329,7 +327,6 @@ export class CalculateFormulaService extends Disposable implements ICalculateFor
             }
         } finally {
             cache.probingArrayReads = false;
-            cache.probingScalarBranches = false;
             restoreRefInfo();
             node.resetCalculationState();
         }

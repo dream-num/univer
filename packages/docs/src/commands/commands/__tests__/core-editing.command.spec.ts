@@ -18,6 +18,8 @@ import {
     BlockType,
     DataStreamTreeTokenType,
     DeleteDirection,
+    DOCS_FORMULA_BAR_EDITOR_UNIT_ID_KEY,
+    DOCS_NORMAL_EDITOR_UNIT_ID_KEY,
     DrawingTypeEnum,
     getRichTextEditPath,
     ICommandService,
@@ -509,5 +511,79 @@ describe('core editing commands', () => {
                 collapsed: true,
             },
         })).toBe(false);
+    });
+
+    it.each([
+        [DOCS_NORMAL_EDITOR_UNIT_ID_KEY, DeleteDirection.LEFT],
+        [DOCS_NORMAL_EDITOR_UNIT_ID_KEY, DeleteDirection.RIGHT],
+        [DOCS_FORMULA_BAR_EDITOR_UNIT_ID_KEY, DeleteDirection.LEFT],
+    ])('preserves sheet editor text style when deleting the last character (%s, %s)', (editorUnitId, direction) => {
+        testBed.univer.dispose();
+        const ts = { cl: { rgb: '#ff0000' }, fs: 20, bl: 1 };
+        testBed = createTestBed({
+            id: editorUnitId,
+            body: {
+                dataStream: 'a\r\n',
+                paragraphs: [{ startIndex: 1, paragraphId: 'cell-para' }],
+                textRuns: [{ st: 0, ed: 1, ts }],
+            },
+            documentStyle: { textStyle: ts },
+        });
+        commandService = testBed.get(ICommandService);
+        testBed.get(IUndoRedoService);
+        const document = testBed.univerAPI.getActiveDocument()!;
+        const before = structuredClone(testBed.doc.getBody());
+        const offset = direction === DeleteDirection.LEFT ? 1 : 0;
+
+        expect(commandService.syncExecuteCommand(DeleteTextCommand.id, {
+            unitId: editorUnitId,
+            range: { startOffset: offset, endOffset: offset, collapsed: true },
+            direction,
+            debounce: false,
+        } as never)).toBe(true);
+
+        expect(testBed.doc.getBody()?.dataStream).toBe('\r\n');
+        expect(testBed.doc.getBody()?.textRuns).toEqual([{ st: 0, ed: 1, ts }]);
+
+        expect(document.undo()).toBe(true);
+        expect(testBed.doc.getBody()).toMatchObject(before!);
+
+        expect(document.redo()).toBe(true);
+        expect(testBed.doc.getBody()?.dataStream).toBe('\r\n');
+        expect(testBed.doc.getBody()?.textRuns).toEqual([{ st: 0, ed: 1, ts }]);
+
+        expect(commandService.syncExecuteCommand(InsertTextCommand.id, {
+            unitId: editorUnitId,
+            body: { dataStream: 'b', textRuns: [{ st: 0, ed: 1, ts }] },
+            range: { startOffset: 0, endOffset: 0, collapsed: true },
+            debounce: false,
+        })).toBe(true);
+
+        expect(testBed.doc.getBody()?.dataStream).toBe('b\r\n');
+        expect(testBed.doc.getBody()?.textRuns).toEqual([{ st: 0, ed: 2, ts }]);
+    });
+
+    it('falls back to documentStyle.textStyle instead of formula syntax highlighting when clearing a sheet formula', () => {
+        testBed.univer.dispose();
+        const cellStyle = { cl: { rgb: '#112233' }, fs: 18 };
+        testBed = createTestBed({
+            id: DOCS_NORMAL_EDITOR_UNIT_ID_KEY,
+            body: {
+                dataStream: '=\r\n',
+                paragraphs: [{ startIndex: 1, paragraphId: 'formula-para' }],
+                textRuns: [{ st: 0, ed: 1, ts: { cl: { rgb: '#ff6600' } } }],
+            },
+            documentStyle: { textStyle: cellStyle },
+        });
+        commandService = testBed.get(ICommandService);
+
+        expect(commandService.syncExecuteCommand(DeleteTextCommand.id, {
+            unitId: DOCS_NORMAL_EDITOR_UNIT_ID_KEY,
+            range: { startOffset: 1, endOffset: 1, collapsed: true },
+            direction: DeleteDirection.LEFT,
+        })).toBe(true);
+
+        expect(testBed.doc.getBody()?.dataStream).toBe('\r\n');
+        expect(testBed.doc.getBody()?.textRuns).toEqual([{ st: 0, ed: 1, ts: cellStyle }]);
     });
 });

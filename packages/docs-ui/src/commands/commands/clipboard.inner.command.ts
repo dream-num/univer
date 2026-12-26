@@ -25,16 +25,12 @@ import type {
     IDrawingParam,
     IMutationInfo,
     ITextRange,
+    ITextStyle,
     JSONXActions,
     Nullable,
 } from '@univerjs/core';
 import type { IRichTextEditingMutationParams } from '@univerjs/docs';
 import type { DocumentViewModel, IRectRangeWithStyle, ITextRangeWithStyle } from '@univerjs/engine-render';
-import type {
-    IDocClipboardPasteBlockRangeMapping,
-    IDocClipboardPasteCustomBlockMapping,
-    IDocClipboardPasteCustomRangeMapping,
-} from '../../services/clipboard/doc-paste-mutation-adapter.service';
 import {
     BuildTextUtils,
     cloneBodyWithFreshParagraphIds,
@@ -59,6 +55,11 @@ import {
     UniverInstanceType,
 } from '@univerjs/core';
 import { DocSelectionManagerService, RichTextEditingMutation } from '@univerjs/docs';
+import type {
+    IDocClipboardPasteBlockRangeMapping,
+    IDocClipboardPasteCustomBlockMapping,
+    IDocClipboardPasteCustomRangeMapping,
+} from '../../services/clipboard/doc-paste-mutation-adapter.service';
 import { getCustomDecorationAtPosition, getCustomRangeAtPosition } from '../../basics/paragraph';
 import {
     IDocClipboardPasteAdapterService,
@@ -505,20 +506,18 @@ function getCutActionsFromTextRanges(
         return 0;
     });
 
-    if (sortedRemovedCustomBlockIds.length > 0) {
-        for (const blockId of sortedRemovedCustomBlockIds) {
-            const drawing = drawings[blockId];
-            const drawingIndex = drawingOrder.indexOf(blockId);
-            if (drawing == null || drawingIndex < 0) {
-                continue;
-            }
-
-            const removeDrawingAction = jsonX.removeOp(['drawings', blockId], drawing);
-            const removeDrawingOrderAction = jsonX.removeOp(['drawingsOrder', drawingIndex], blockId);
-
-            rawActions.push(removeDrawingAction!);
-            rawActions.push(removeDrawingOrderAction!);
+    for (const blockId of sortedRemovedCustomBlockIds) {
+        const drawing = drawings[blockId];
+        const drawingIndex = drawingOrder.indexOf(blockId);
+        if (drawing == null || drawingIndex < 0) {
+            continue;
         }
+
+        const removeDrawingAction = jsonX.removeOp(['drawings', blockId], drawing);
+        const removeDrawingOrderAction = jsonX.removeOp(['drawingsOrder', drawingIndex], blockId);
+
+        rawActions.push(removeDrawingAction!);
+        rawActions.push(removeDrawingOrderAction!);
     }
 
     return rawActions.reduce((acc, cur) => {
@@ -577,7 +576,7 @@ function isWholeBodySelected(
     return editableEnd > 0;
 }
 
-function createClearedBody(body: IDocumentBody, preserveFormatting: boolean): IDocumentBody {
+function createClearedBody(body: IDocumentBody, preserveFormatting: boolean, fallbackTextStyle?: ITextStyle): IDocumentBody {
     const emptyBody: IDocumentBody = {
         dataStream: DataStreamTreeTokenType.PARAGRAPH,
         paragraphs: [{
@@ -587,9 +586,12 @@ function createClearedBody(body: IDocumentBody, preserveFormatting: boolean): ID
         }],
     };
     if (preserveFormatting) {
-        const firstRun = body.textRuns?.find((run) => run.st === 0);
+        const isSheetFormula = fallbackTextStyle !== undefined && body.dataStream.startsWith('=');
+        const firstRun = !isSheetFormula ? body.textRuns?.find((run) => run.st === 0) : undefined;
         if (firstRun) {
             emptyBody.textRuns = [{ st: 0, ed: 1, ts: Tools.deepClone(firstRun.ts) }];
+        } else if (fallbackTextStyle && Object.keys(fallbackTextStyle).length > 0) {
+            emptyBody.textRuns = [{ st: 0, ed: 1, ts: Tools.deepClone(fallbackTextStyle) }];
         }
     }
     return emptyBody;
@@ -606,7 +608,10 @@ function getWholeBodyCutActions(
         return [];
     }
 
-    const emptyBody = createClearedBody(body, preserveFormatting);
+    const fallbackTextStyle = SHEET_EDITOR_UNITS.includes(docDataModel.getUnitId())
+        ? docDataModel.getDocumentStyle().textStyle
+        : undefined;
+    const emptyBody = createClearedBody(body, preserveFormatting, fallbackTextStyle);
     const deleteLength = Math.max(0, body.dataStream.length - 1);
     const textX = new TextX();
     textX.push({ t: TextXActionType.INSERT, len: emptyBody.dataStream.length, body: emptyBody });
@@ -965,7 +970,7 @@ export const CutContentCommand: ICommand<IInnerCutCommandParams> = {
             viewModel,
             segmentId,
             wholeBodySelected,
-            accessor.has(IEditorService) && accessor.get(IEditorService).isEditor(unitId)
+            (accessor.has(IEditorService) && accessor.get(IEditorService).isEditor(unitId)) || SHEET_EDITOR_UNITS.includes(unitId)
         );
 
         const result = commandService.syncExecuteCommand<

@@ -25,7 +25,7 @@ import type {
     ITextStyle,
     Nullable,
 } from '@univerjs/core';
-import { DataStreamTreeTokenType, getParagraphContentStartOffset } from '@univerjs/core';
+import { DataStreamTreeTokenType, DEFAULT_EMPTY_DOCUMENT_VALUE, getParagraphContentStartOffset } from '@univerjs/core';
 
 export function isTopLevelStructuralGap(dataStream: string, offset: number): boolean {
     const previousToken = dataStream[offset - 1];
@@ -60,6 +60,22 @@ export function getTextRunAtPosition(
 
     if (isFormula) {
         return retTextRun;
+    }
+
+    const emptyCellTextRun =
+        isCellEditor &&
+        dataStream === DEFAULT_EMPTY_DOCUMENT_VALUE &&
+        textRuns.length === 1 &&
+        textRuns[0].st === 0 &&
+        textRuns[0].ed === 0
+            ? textRuns[0]
+            : undefined;
+
+    if (emptyCellTextRun) {
+        retTextRun.ts = {
+            ...retTextRun.ts,
+            ...emptyCellTextRun.ts,
+        };
     }
 
     const paragraph = !isCellEditor ? body.paragraphs?.find((item) => item.startIndex >= position) : undefined;

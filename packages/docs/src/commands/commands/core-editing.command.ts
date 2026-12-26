@@ -14,21 +14,25 @@
  * limitations under the License.
  */
 
-import type { DocumentDataModel, ICommand, IDocumentBody, IDocumentData, IMutationInfo, ITextRange, Nullable, UpdateDocsAttributeType } from '@univerjs/core';
+import type { DocumentDataModel, ICommand, IDocumentBody, IDocumentData, IMutationInfo, ITextRange, ITextRun, Nullable } from '@univerjs/core';
 import type { ITextRangeWithStyle } from '@univerjs/engine-render';
-import type { IRichTextEditingMutationParams } from '../mutations/core-editing.mutation';
 import {
     BuildTextUtils,
     CommandType,
+    DEFAULT_EMPTY_DOCUMENT_VALUE,
     DeleteDirection,
     getRichTextEditPath,
     ICommandService,
     IUniverInstanceService,
     JSONX,
+    SHEET_EDITOR_UNITS,
     TextX,
     TextXActionType,
+    Tools,
     UniverInstanceType,
+    UpdateDocsAttributeType,
 } from '@univerjs/core';
+import type { IRichTextEditingMutationParams } from '../mutations/core-editing.mutation';
 import { DocSelectionManagerService } from '../../services/doc-selection-manager.service';
 import { RichTextEditingMutation } from '../mutations/core-editing.mutation';
 
@@ -216,6 +220,27 @@ export const DeleteTextCommand: ICommand<IDeleteTextCommandParams> = {
             collapsed: false,
         }], body, 0, null, true, docDataModel.getDocumentStyle().documentFlavor));
 
+        const remainingDataStream = `${body.dataStream.slice(0, start)}${body.dataStream.slice(end + 1)}`;
+        if (
+            SHEET_EDITOR_UNITS.includes(unitId)
+            && !segmentId
+            && start === 0
+            && remainingDataStream === DEFAULT_EMPTY_DOCUMENT_VALUE
+        ) {
+            const preservedRun = getPreservedSheetEditorTextRun(docDataModel, body, start, end + 1);
+            if (preservedRun) {
+                textX.push({
+                    t: TextXActionType.RETAIN,
+                    len: 1,
+                    coverType: UpdateDocsAttributeType.REPLACE,
+                    body: {
+                        dataStream: '',
+                        textRuns: [preservedRun],
+                    },
+                });
+            }
+        }
+
         const path = getRichTextEditPath(docDataModel, segmentId);
         doMutation.params.actions = appendRemovedDrawingActions(
             jsonX.editOp(textX.serialize(), path),
@@ -234,6 +259,43 @@ export const DeleteTextCommand: ICommand<IDeleteTextCommandParams> = {
         return Boolean(result);
     },
 };
+
+function getPreservedSheetEditorTextRun(
+    docDataModel: DocumentDataModel,
+    body: IDocumentBody,
+    deletedStart: number,
+    deletedEnd: number
+): Nullable<ITextRun> {
+    const survivingRun = body.textRuns?.find(
+        (run) => run.st <= deletedEnd && run.ed > deletedEnd && (run.sId != null || Object.keys(run.ts ?? {}).length > 0)
+    );
+    if (survivingRun) {
+        return null;
+    }
+
+    if (!body.dataStream.startsWith('=')) {
+        const deletedRun = body.textRuns?.find((run) => run.st <= deletedStart && run.ed > deletedStart);
+        if (deletedRun && (deletedRun.sId != null || Object.keys(deletedRun.ts ?? {}).length > 0)) {
+            return {
+                st: 0,
+                ed: 1,
+                ...(deletedRun.sId != null ? { sId: deletedRun.sId } : {}),
+                ts: Tools.deepClone(deletedRun.ts ?? {}),
+            };
+        }
+    }
+
+    const defaultTextStyle = docDataModel.getDocumentStyle().textStyle;
+    if (defaultTextStyle && Object.keys(defaultTextStyle).length > 0) {
+        return {
+            st: 0,
+            ed: 1,
+            ts: Tools.deepClone(defaultTextStyle),
+        };
+    }
+
+    return null;
+}
 
 export interface IUpdateTextCommandParams {
     unitId: string;

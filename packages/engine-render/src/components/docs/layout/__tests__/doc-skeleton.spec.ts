@@ -23,6 +23,7 @@ import {
     ColumnResponsiveType,
     ColumnSeparatorType,
     createDocumentModelWithStyle,
+    CustomDecorationType,
     CustomRangeType,
     DashStyleType,
     DataStreamTreeTokenType,
@@ -31,6 +32,7 @@ import {
     DrawingTypeEnum,
     GridType,
     HorizontalAlign,
+    JSONX,
     LocaleService,
     LocaleType,
     NamedStyleType,
@@ -50,6 +52,7 @@ import {
     TabStopAlignment,
     TabStopLeader,
     TextX,
+    TextXActionType,
     Tools,
     Univer,
     VerticalAlignmentType,
@@ -69,6 +72,7 @@ import { DocumentViewModel } from '../../view-model/document-view-model';
 import {
     createDocumentLayoutTestBed,
     createParagraphLayoutTestBed,
+    createSectionLayoutTestBed,
     createUnequalColumnTableTestBed,
 } from '../block/paragraph/__tests__/create-paragraph-layout-test-bed';
 import { DocumentSkeleton } from '../doc-skeleton';
@@ -291,6 +295,102 @@ function createPresentationModel(layout: IDocumentLayoutSnapshot): DocumentDataM
 }
 
 describe('doc skeleton', () => {
+    it('paginates tracked edits in display coordinates and publishes the same glyphs as a fresh layout', () => {
+        mockCanvasTextMetrics();
+        const author = { name: 'Ada' };
+        const create = (text: string, inserted: boolean, removed: boolean) => {
+            const lines = Array.from({ length: 30 }, (_, index) => index === 10 ? text : `item ${index}`);
+            const start = lines.slice(0, 10).join('\r').length + 1;
+            const tail = lines.slice(0, 27).join('\r').length + 1;
+            return createSectionLayoutTestBed(lines, {
+                body: {
+                    paragraphs: [...`${lines.join('\r')}\r`.matchAll(/\r/g)].map(({ index }) => ({
+                        startIndex: index!,
+                        paragraphStyle: { spacingRule: SpacingRule.EXACT, lineSpacing: 18 },
+                    })),
+                    revisions: {
+                        head: { kind: 'delete', author, at: { offset: 2, bias: 'left' }, fragment: { dataStream: '旧稿' } },
+                        ...(inserted && { added: { kind: 'insert', author, spans: [{ start, end: start + 2 }] } }),
+                        ...(removed && { deleted: { kind: 'delete', author, at: { offset: start + 3, bias: 'left' }, fragment: { dataStream: 'old' } } }),
+                        tail: { kind: 'delete', author, at: { offset: tail, bias: 'left' }, fragment: { dataStream: '末尾' } },
+                    },
+                },
+                documentStyle: { documentFlavor: DocumentFlavor.TRADITIONAL, pageSize: { width: 240, height: 130 } },
+            });
+        };
+        const { injector, dataModel, viewModel } = create('abc', false, false);
+        const skeleton = injector.get(DocumentSkeleton);
+        const paginate = vi.spyOn(DocumentSkeleton.prototype, 'startIncrementalLayout');
+        skeleton.calculate();
+        expect(skeleton.getSkeletonData()!.pages.length).toBeGreaterThan(3);
+        for (const [text, inserted, removed] of [
+            ['中文abc', true, false],
+            ['中文ac', true, true],
+            ['中文ac', false, true],
+            ['中文aoldc', false, false],
+            ['ac', false, false],
+        ] as const) {
+            const fresh = create(text, inserted, removed);
+            const reference = fresh.injector.get(DocumentSkeleton);
+            reference.calculate();
+            dataModel.apply(JSONX.getInstance().replaceOp(['body'], dataModel.getBody()!, fresh.dataModel.getBody()!));
+            viewModel.reset(dataModel);
+            paginate.mockClear();
+            skeleton.calculate();
+            expect(paginate).toHaveBeenCalledWith(expect.objectContaining({ reason: 'edit' }));
+            expect(normalizeSkeleton(skeleton.getSkeletonData()!.pages)).toEqual(normalizeSkeleton(reference.getSkeletonData()!.pages));
+        }
+        paginate.mockClear();
+        skeleton.makeDirty(true);
+        skeleton.calculate();
+        expect(paginate).not.toHaveBeenCalled();
+    });
+
+    it.each([false, true])('clears the comment highlight before reusing synchronous review pages (overlap %s)', (overlap) => {
+        mockCanvasTextMetrics();
+        const { injector, dataModel } = createSectionLayoutTestBed([...Array.from({ length: 80 }, () => 'abcdef'), 'end'], {
+            body: {
+                customDecorations: [
+                    ...(overlap ? [{ id: 'first', type: CustomDecorationType.COMMENT, startIndex: 1, endIndex: 2 }] : []),
+                    { id: 'thread', type: CustomDecorationType.COMMENT, startIndex: 2, endIndex: 4 },
+                ],
+                revisions: { added: { kind: 'insert', author: { name: 'A' }, spans: [{ start: 10, end: 11 }] } },
+            },
+            documentStyle: { documentFlavor: DocumentFlavor.TRADITIONAL, pageSize: { width: 250, height: 105 } },
+        });
+        const target = injector.get(DocumentSkeleton);
+        const view = target.getViewModel();
+        let active = true;
+        const interceptor = view.registerCustomRangeInterceptor({
+            getCustomRange: (index) => view.getCustomRangeRaw(index),
+            getCustomDecoration: (index) => {
+                const decoration = view.getCustomDecorationRaw(index);
+                const visible = decoration?.id === 'first' || active;
+                return decoration && { ...decoration, active: visible, show: visible };
+            },
+        });
+        try {
+            target.calculate();
+            const highlighted = target.findNodeByCharIndex(3)!.ts;
+            expect(highlighted?.bg).toBeDefined();
+            expect(highlighted?.bbl?.s).toBe(BooleanNumber.TRUE);
+            active = false;
+            const offset = dataModel.getBody()!.dataStream.indexOf('end') + 3;
+            dataModel.apply(JSONX.getInstance().editOp([
+                { t: TextXActionType.RETAIN, len: offset },
+                { t: TextXActionType.INSERT, len: 1, body: { dataStream: '!' } },
+            ], ['body']));
+            target.makeDirty(true);
+            target.calculate();
+            if (overlap) expect(target.findNodeByCharIndex(2)!.ts?.bg).toBeDefined();
+            const style = target.findNodeByCharIndex(3)!.ts;
+            expect(style?.bg).toBeUndefined();
+            expect(style?.bbl).toBeUndefined();
+        } finally {
+            interceptor.dispose();
+        }
+    });
+
     it('invalidates only requested font measurements before laying out loaded fonts again', () => {
         const univer = new Univer();
         const model = createPresentationModel({

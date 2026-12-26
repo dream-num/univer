@@ -15,33 +15,34 @@
  */
 
 import type {
+    DeleteDirection,
     DocumentDataModel,
-    ICustomRange,
-    IDocumentData,
     IExecutionOptions,
     IMutation,
     IMutationCommonParams,
     JSONXActions,
     Nullable,
-    TextXAction,
     TPriority,
 } from '@univerjs/core';
-import type { DocumentViewModel, ITextRangeWithStyle } from '@univerjs/engine-render';
+import type { DocumentViewModel, INodePosition, ITextRangeWithStyle } from '@univerjs/engine-render';
 import {
     CommandType,
-    CustomRangeType,
+    CustomCommandExecutionError,
+    getDrawingTextSegmentId,
     IUniverInstanceService,
-    JSON1,
     JSONX,
     RedoCommandId,
-    TextX,
-    TextXActionType,
-    Tools,
     UndoCommandId,
     UniverInstanceType,
 } from '@univerjs/core';
 import { getDocumentLayoutPresentation, IRenderManagerService } from '@univerjs/engine-render';
+import type {
+    DocumentWriteMode,
+    IDocumentReviewReplay,
+    IDocumentReviewSubmission,
+} from '../../services/doc-review.service';
 import type { IDocStateChangeInfo } from '../../services/doc-state-emit.service';
+import { assertDocumentCommentReplayOwner } from '../../services/doc-review.service';
 import { DocSelectionManagerService } from '../../services/doc-selection-manager.service';
 import { DocSkeletonManagerService } from '../../services/doc-skeleton-manager.service';
 import { DocStateEmitService } from '../../services/doc-state-emit.service';
@@ -60,8 +61,18 @@ export enum DocHistoryAction {
     UpdatePageLayout = 'update-page-layout',
 }
 
+/** Local visual affinity after single-character deletion in markup view. */
+export const DOC_DELETE_CARET = Symbol('doc-delete-caret');
+
 export interface IRichTextEditingMutationParams extends IMutationCommonParams {
+    [DOC_DELETE_CARET]?: { direction: DeleteDirection; position: INodePosition };
     unitId: string;
+    /** The internal editor displays an operation already authorized and applied to its host document. */
+    [DOC_INTERNAL_TEXT_PROJECTION]?: boolean;
+    writeMode?: DocumentWriteMode;
+    trackMove?: boolean;
+    reviewSubmission?: IDocumentReviewSubmission;
+    reviewReplay?: IDocumentReviewReplay;
     /** Host-owned transient layout state, used only by local editor history. */
     layoutState?: unknown;
     historyAction?: string;
@@ -84,6 +95,10 @@ export interface IRichTextEditingMutationParams extends IMutationCommonParams {
     syncer?: string;
 }
 
+/** Local execution option for the cached inverse of an uncommitted IME composition. */
+export const DOC_IME_ROLLBACK = Symbol('doc-ime-rollback');
+export const DOC_INTERNAL_TEXT_PROJECTION = Symbol('doc-internal-text-projection');
+
 function extractDocumentBodyActions(actions: JSONXActions, segmentId: string): Nullable<JSONXActions> {
     if (!Array.isArray(actions)) {
         return;
@@ -99,7 +114,9 @@ function extractDocumentBodyActions(actions: JSONXActions, segmentId: string): N
     if (bodyIndex === -1) {
         return;
     }
-    const actionSegmentId = bodyIndex === 0 ? '' : bodyActions[bodyIndex - 1];
+    const actionSegmentId = bodyIndex === 3 && bodyActions[0] === 'drawings' && typeof bodyActions[1] === 'string' && bodyActions[2] === 'textBox'
+        ? getDrawingTextSegmentId(bodyActions[1])
+        : bodyIndex === 0 ? '' : bodyActions[bodyIndex - 1];
     return actionSegmentId === segmentId ? bodyActions.slice(bodyIndex) : undefined;
 }
 
@@ -136,80 +153,19 @@ export function transformDocumentTextRanges(
     });
 }
 
-function canRemoveFootnoteReference(actions: JSONXActions, references: ICustomRange[]): boolean {
-    let canRemove = false;
-    const cursor = JSON1.type.readCursor(actions);
-    cursor.traverse(null, (component) => {
-        const path = cursor.getPath();
-        if (path.length === 0) {
-            canRemove = true;
-        }
-        if (canRemove || path[0] !== 'body') {
-            return;
-        }
-        if (path.length === 1 && component.et === TextX.id && Array.isArray(component.e)) {
-            let offset = 0;
-            for (const action of component.e as TextXAction[]) {
-                if (action.t === TextXActionType.DELETE && references.some((reference) =>
-                    offset <= reference.endIndex && offset + action.len > reference.startIndex
-                )) {
-                    canRemove = true;
-                    return;
-                }
-                if (action.t === TextXActionType.RETAIN && (action.body?.customRanges != null ||
-                    action.rangeUpdates?.some((update) => references.some((reference) => reference.rangeId === update.rangeId)))) {
-                    canRemove = true;
-                    return;
-                }
-                if (action.t !== TextXActionType.INSERT) {
-                    offset += action.len;
-                }
-            }
-        } else if (path.length === 1 || path[1] === 'customRanges' || path[1] === 'dataStream') {
-            canRemove = true;
-        }
-    });
-    return canRemove;
-}
-
-function includeFootnoteCleanup(before: IDocumentData, actions: JSONXActions): JSONXActions {
-    if (!before.notes) {
-        return actions;
-    }
-    const references = before.body?.customRanges?.filter((range) => (range.rangeType === CustomRangeType.FOOTNOTE || range.rangeType === CustomRangeType.ENDNOTE)) ?? [];
-    if (references.length === 0 || !canRemoveFootnoteReference(actions, references)) {
-        return actions;
-    }
-    // TextX edits mutate their body. Isolate the cleanup preview, and only run it
-    // for edits that can remove a reference; ordinary typing keeps the fast path.
-    const after = JSONX.apply(Tools.deepClone(before), actions) as unknown as IDocumentData;
-    const remaining = new Set(after.body?.customRanges?.filter((range) => (range.rangeType === CustomRangeType.FOOTNOTE || range.rangeType === CustomRangeType.ENDNOTE))
-        .map((range) => range.properties?.noteId));
-    let cleanup: JSONXActions = null;
-    const previousIds = new Set(references.map((reference) => reference.properties?.noteId));
-    for (const id of previousIds) {
-        if (typeof id === 'string' && !remaining.has(id) && after.notes?.[id]) {
-            cleanup = JSONX.compose(cleanup, JSONX.getInstance().removeOp(['notes', id], after.notes[id]));
-        }
-    }
-    return JSONX.isNoop(cleanup) ? actions : JSONX.compose(actions, cleanup);
-}
-
 function applyValidatedDocumentActions(
     documentDataModel: DocumentDataModel,
     segmentId: string,
     actions: JSONXActions,
     isHistoryReplay = false
-): { actions: JSONXActions; undoActions: JSONXActions; preservesStructure: boolean } {
+): { undoActions: JSONXActions; preservesStructure: boolean } {
     const before = documentDataModel.getSnapshot();
-    const appliedActions = includeFootnoteCleanup(before, actions);
-    const undoActions = JSONX.invertWithDoc(appliedActions, before);
-    documentDataModel.apply(appliedActions);
+    const undoActions = JSONX.invertWithDoc(actions, before);
+    documentDataModel.apply(actions);
     try {
         return {
-            actions: appliedActions,
             undoActions,
-            preservesStructure: validateDocStructureMutation(documentDataModel, segmentId, appliedActions, undoActions, isHistoryReplay),
+            preservesStructure: validateDocStructureMutation(documentDataModel, segmentId, actions, undoActions, isHistoryReplay),
         };
     } catch (error) {
         documentDataModel.apply(undoActions);
@@ -289,7 +245,6 @@ export const RichTextEditingMutation: IMutation<IRichTextEditingMutationParams, 
         const {
             unitId,
             segmentId = '',
-            actions,
             textRanges,
             prevTextRanges,
             trigger,
@@ -301,6 +256,7 @@ export const RichTextEditingMutation: IMutation<IRichTextEditingMutationParams, 
             isSync: paramsIsSync,
             syncer,
         } = params;
+        const actions = params.actions;
         const isSync = Boolean(paramsIsSync || options?.fromCollab || options?.fromChangeset);
         const univerInstanceService = accessor.get(IUniverInstanceService);
         const renderManagerService = accessor.has(IRenderManagerService) ? accessor.get(IRenderManagerService) : undefined;
@@ -331,17 +287,23 @@ export const RichTextEditingMutation: IMutation<IRichTextEditingMutationParams, 
         }
 
         const isHistoryReplay = trigger === UndoCommandId || trigger === RedoCommandId;
-        if (!isHistoryReplay && !isDocSdtMutationAllowed(documentDataModel, segmentId, actions)) {
+        if (params.reviewReplay?.originalKind === 'decision') assertDocumentCommentReplayOwner(documentDataModel, segmentId, actions);
+        if (!isSync && !isHistoryReplay && params.reviewSubmission?.kind === 'decision' &&
+            options?.reviewMutationRevision !== undefined && options.reviewMutationRevision !== documentDataModel.getMutationRevision()) {
+            throw new CustomCommandExecutionError('Refresh the changed revision before reviewing it.');
+        }
+        // Replies live on the document and can outlast the note or text box they discuss.
+        const editSegmentId = actions?.[0] === 'review' ? '' : segmentId;
+        if (!isHistoryReplay && !isDocSdtMutationAllowed(documentDataModel, editSegmentId, actions)) {
             params.actions = [];
             return { unitId, actions: [], textRanges: docRanges };
         }
-
         const presentation = getDocumentLayoutPresentation(documentDataModel);
         const previousLayoutState = presentation?.captureState();
 
-        const { actions: appliedActions, undoActions, preservesStructure } = applyValidatedDocumentActions(
+        const { undoActions, preservesStructure } = applyValidatedDocumentActions(
             documentDataModel,
-            segmentId,
+            editSegmentId,
             actions,
             isHistoryReplay
         );
@@ -351,7 +313,7 @@ export const RichTextEditingMutation: IMutation<IRichTextEditingMutationParams, 
                 if (params.layoutState !== undefined) {
                     presentation.restoreState(params.layoutState);
                 } else {
-                    presentation.applyActions(appliedActions, documentDataModel.getSnapshot());
+                    presentation.applyActions(actions, documentDataModel.getSnapshot());
                 }
                 params.layoutState = presentation.captureState();
             } catch (error) {
@@ -361,9 +323,7 @@ export const RichTextEditingMutation: IMutation<IRichTextEditingMutationParams, 
             }
         }
 
-        // Publish reference deletion and note cleanup in the same deterministic mutation.
-        params.actions = appliedActions;
-        resetDocumentViewModel(documentViewModel, documentDataModel, segmentId, appliedActions, preservesStructure);
+        resetDocumentViewModel(documentViewModel, documentDataModel, segmentId, actions, preservesStructure);
         scheduleDocumentSelectionUpdate(docSelectionManagerService, params, isSync);
 
         // Step 4: Emit state change event.
@@ -376,8 +336,10 @@ export const RichTextEditingMutation: IMutation<IRichTextEditingMutationParams, 
             skipHistory,
             debounce,
             redoState: {
+                ...(params.reviewSubmission ? { reviewSubmission: params.reviewSubmission } : {}),
+                ...(params.reviewReplay ? { reviewReplay: params.reviewReplay } : {}),
                 ...(presentation ? { layoutState: params.layoutState } : {}),
-                actions: appliedActions,
+                actions,
                 textRanges,
                 options: params.options,
                 isEditing,

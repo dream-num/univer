@@ -24,6 +24,7 @@ import {
     ICommandService,
     IContextService,
     IPermissionService,
+    IUndoRedoService,
     IUniverInstanceService,
     LocaleService,
     LocaleType,
@@ -57,6 +58,7 @@ import enUS from '../../../locale/en-US';
 import { UpdateDocFieldsShortcut } from '../../../shortcuts/format.shortcut';
 import { createDateTimeField } from '../../../utils/date-time-field';
 import {
+    ISelectedDocReferenceUpdater,
     RefreshHeaderFooterFieldsCommand,
     UpdateSelectedDocFieldsCommand,
 } from '../refresh-header-footer-fields.command';
@@ -244,6 +246,53 @@ describe('RefreshHeaderFooterFieldsCommand', () => {
         expect(body.dataStream).toBe(`${replacement} fixed\r\n`);
         const before = JSON.parse(JSON.stringify(model.getSnapshot()));
         await commands.executeCommand(UpdateSelectedDocFieldsCommand.id);
+        expect(model.getSnapshot()).toEqual(before);
+    });
+
+    it.each([false, true])('dispatches only the selected unlocked reference in its story (locked: %s)', async (locked) => {
+        const { commands, model, injector } = createTestBed(false, true);
+        const update = vi.fn(() => true);
+        injector.add([ISelectedDocReferenceUpdater, { useValue: { update } }]);
+        const selections = injector.get(DocSelectionManagerService);
+        selections.__TEST_ONLY_setCurrentSelection({ unitId: model.getUnitId(), subUnitId: model.getUnitId() });
+        selections.__TEST_ONLY_add([{ startOffset: 2, endOffset: 2, collapsed: true, isActive: true, segmentId: '' }]);
+        for (const segmentId of ['', 'header']) {
+            const field = model.getSelfOrHeaderFooterModel(segmentId)!.getBody()!.customRanges![0];
+            field.properties = { fieldType: 'REF', instruction: 'REF bookmark', locked: locked ? BooleanNumber.TRUE : BooleanNumber.FALSE };
+        }
+        expect(await commands.executeCommand(UpdateSelectedDocFieldsCommand.id)).toBe(true);
+        expect(update.mock.calls).toEqual(locked ? [] : [[model.getUnitId(), ['date-field']]]);
+    });
+
+    it('leaves dates and history untouched on reference refusal and retries when the provider declines ownership', async () => {
+        const { commands, model, injector } = createTestBed(false, true);
+        const unitId = model.getUnitId();
+        const history = injector.get(IUndoRedoService);
+        const update = vi.fn().mockReturnValueOnce(false).mockReturnValueOnce(undefined);
+        injector.add([ISelectedDocReferenceUpdater, { useValue: { update } }]);
+        const selections = injector.get(DocSelectionManagerService);
+        selections.__TEST_ONLY_setCurrentSelection({ unitId, subUnitId: unitId });
+        selections.__TEST_ONLY_add(['', 'header'].map((segmentId) => ({
+            startOffset: 2,
+            endOffset: 2,
+            collapsed: true,
+            isActive: !segmentId,
+            segmentId,
+        })));
+        model.getSelfOrHeaderFooterModel('header')!.getBody()!.customRanges![0].properties = {
+            fieldType: 'REF',
+            instruction: 'REF bookmark',
+        };
+        const before = JSON.parse(JSON.stringify(model.getSnapshot()));
+        expect(await commands.executeCommand(UpdateSelectedDocFieldsCommand.id)).toBe(false);
+        expect(model.getSnapshot()).toEqual(before);
+        expect(history.getUndoRedoStatus(unitId)).toEqual({ undos: 0, redos: 0 });
+
+        expect(await commands.executeCommand(UpdateSelectedDocFieldsCommand.id)).toBe(true);
+        expect(model.getBody()!.dataStream).toContain('September 29, 2026');
+        expect(model.getSnapshot().headers).toEqual(before.headers);
+        expect(history.getUndoRedoStatus(unitId).undos).toBe(1);
+        await commands.executeCommand(UndoCommand.id);
         expect(model.getSnapshot()).toEqual(before);
     });
 

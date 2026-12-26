@@ -20,6 +20,7 @@ import {
     ColumnLayoutType,
     ColumnResponsiveType,
     createDocumentModelWithStyle,
+    CustomDecorationType,
     CustomRangeType,
     DashStyleType,
     DataStreamTreeTokenType,
@@ -57,11 +58,13 @@ import { registerDocumentReferenceLayoutResolver } from '../components/docs/docu
 import { registerDocumentHeaderFooterReferenceResolver } from '../components/docs/header-footer-reference';
 import {
     createParagraphLayoutTestBed,
+    createSectionLayoutTestBed,
     createUnequalColumnTableTestBed,
 } from '../components/docs/layout/block/paragraph/__tests__/create-paragraph-layout-test-bed';
 import { DocumentSkeleton } from '../components/docs/layout/doc-skeleton';
 import * as pageHash from '../components/docs/layout/document-layout-page-hash';
 import { getPageCharacterIndex } from '../components/docs/layout/document-layout-page-patch';
+import { setDocumentReviewView } from '../components/docs/layout/revision-layout-projection';
 import { FontCache } from '../components/docs/layout/shaping-engine/font-cache';
 import { DocumentViewModel } from '../components/docs/view-model/document-view-model';
 import { DocumentLayoutSession } from '../worker-layout';
@@ -183,6 +186,270 @@ function collectNestedElementIds(skeleton: ReturnType<DocumentSkeleton['getSkele
 }
 
 describe('worker document layout session', () => {
+    it('maps the first header on completion and keeps compact character ranges in model coordinates', () => {
+        mockWorkerCanvas();
+        const author = { name: 'Ada' };
+        const create = () => createSectionLayoutTestBed(Array.from({ length: 60 }, () => 'abcdef'), {
+            headers: { h: { headerId: 'h', body: {
+                dataStream: 'axb\r\n',
+                paragraphs: [{ startIndex: 3, paragraphId: 'header' }],
+                revisions: { header: { kind: 'delete', author, at: { offset: 1, bias: 'left' }, fragment: { dataStream: 'old' } } },
+            } } },
+            body: {
+                sectionBreaks: [{ sectionId: 'first', startIndex: 420, useFirstPageHeaderFooter: BooleanNumber.TRUE, firstPageHeaderId: 'h' }],
+                revisions: { removed: { kind: 'delete', author, at: { offset: 183, bias: 'left' }, fragment: { dataStream: 'old ' } } },
+            },
+            documentStyle: {
+                documentFlavor: DocumentFlavor.TRADITIONAL,
+                marginTop: 25,
+                marginHeader: 5,
+                pageSize: { width: 250, height: 105 },
+            },
+        });
+        const main = create();
+        const remote = create();
+        const reference = create();
+        const target = main.injector.get(DocumentSkeleton);
+        const sync = reference.injector.get(DocumentSkeleton);
+        sync.calculate();
+        expect(sync.findNodeByCharIndex(2, 'h', 0)?.content).toBe('b');
+        const worker = remote.injector.createInstance(DocumentLayoutSession, remote.dataModel, remote.injector.get(LocaleService));
+        try {
+            const visible = { startPageIndex: 0, endPageIndex: 0 };
+            const generation = worker.start({ review: { view: 'allMarkup', filter: {} } });
+            for (let step = 0; step < 200; step++) {
+                const result = worker.step(generation, 0, 1, visible);
+                if (result.publication) target.applyLayoutPublication(structuredClone(result.publication), result.progress, visible);
+                if (result.progress.complete) break;
+            }
+            expect(target.findNodeByCharIndex(2, 'h', 0)?.content).toBe('b');
+            expect(target.findNodePositionByRevision({ revisionId: 'header', offset: 1 }, true)).toBeDefined();
+            const pages = target.getSkeletonData()!.pages;
+            const index = pages.findIndex((page) => page.st <= 183 && page.ed >= 183);
+            expect(index).toBeGreaterThan(0);
+            expect(pages[index].characterIndex).toEqual(getPageCharacterIndex(sync.getSkeletonData()!.pages[index]));
+            target.applyLayoutPagePublication(structuredClone(worker.getPage(index)!), { startPageIndex: index, endPageIndex: index });
+            expect(target.findNodeByCharIndex(2, 'h', 0)?.content).toBe('b');
+        } finally {
+            worker.dispose();
+        }
+    });
+
+    it.each([
+        ['سلم', 'ا', false],
+        ['slm', 'a', false],
+        ['لم', 'ا', true],
+    ] as const)('publishes the deletion position inside %s alongside another edit', (text, deleted, twoDeletions) => {
+        mockWorkerCanvas();
+        const create = () => createSectionLayoutTestBed([text], {
+            documentStyle: { documentFlavor: DocumentFlavor.TRADITIONAL },
+            body: {
+                revisions: {
+                    first: twoDeletions
+                        ? { kind: 'delete', author: { name: 'A' }, at: { offset: 0, bias: 'left' }, fragment: { dataStream: 'س' } }
+                        : { kind: 'insert', author: { name: 'A' }, spans: [{ start: 0, end: 1 }] },
+                    removed: { kind: 'delete', author: { name: 'B' }, at: { offset: twoDeletions ? 1 : 2, bias: 'left' }, fragment: { dataStream: deleted } },
+                },
+            },
+        });
+        const remote = create();
+        const target = create().injector.get(DocumentSkeleton);
+        const sync = create().injector.get(DocumentSkeleton);
+        sync.calculate();
+        const worker = remote.injector.createInstance(DocumentLayoutSession, remote.dataModel, remote.injector.get(LocaleService));
+        try {
+            const visible = { startPageIndex: 0, endPageIndex: 0 };
+            const generation = worker.start({ review: { view: 'allMarkup', filter: {} } });
+            for (let step = 0; step < 200; step++) {
+                const result = worker.step(generation, 100, 1, visible);
+                if (result.publication) target.applyLayoutPublication(structuredClone(result.publication), result.progress, visible);
+                if (result.progress.complete) break;
+            }
+            const location = { revisionId: 'removed', offset: 0 };
+            const expected = sync.findNodePositionByRevision(location, true);
+            expect(expected?.fragmentPosition).toEqual(location);
+            expect(target.findNodePositionByRevision(location, true)).toEqual(expected);
+        } finally {
+            worker.dispose();
+        }
+    });
+
+    it.each(['hidden', 'removed', 'overlapping'])('refreshes a %s decoration on a reused page during a later edit', (mode) => {
+        mockWorkerCanvas();
+        const create = (tail: string) => createSectionLayoutTestBed([...Array.from({ length: 80 }, () => 'abcdef'), tail], {
+            body: {
+                customDecorations: [
+                    ...(mode === 'overlapping' ? [{ id: 'other', type: CustomDecorationType.COMMENT, startIndex: 1, endIndex: 2 }] : []),
+                    { id: 'thread', type: CustomDecorationType.COMMENT, startIndex: 2, endIndex: 3 },
+                ],
+                revisions: { added: { kind: 'insert', author: { name: 'A' }, spans: [{ start: 10, end: 11 }] } },
+            },
+            documentStyle: { documentFlavor: DocumentFlavor.TRADITIONAL, pageSize: { width: 250, height: 105 } },
+        });
+        const initial = create('end');
+        const worker = initial.injector.createInstance(DocumentLayoutSession, initial.dataModel, initial.injector.get(LocaleService));
+        const target = initial.injector.get(DocumentSkeleton);
+        const run = (active: boolean) => {
+            const generation = worker.start({
+                reason: active ? 'initial' : 'edit',
+                anchor: active ? 0 : 562,
+                layoutVersion: active ? 'v1' : 'v2',
+                appliedLayoutVersion: active ? undefined : 'v1',
+                review: { view: 'allMarkup', filter: {} },
+                decorationPresentations: !active && mode === 'removed' ? [] : [{ segmentId: '', id: 'thread', active, show: active }],
+            });
+            for (let step = 0; step < 200; step++) {
+                const result = worker.step(generation, 100, 1);
+                if (result.publication) target.applyLayoutPublication(structuredClone(result.publication), result.progress);
+                if (result.progress.complete) return target.findNodeByCharIndex(mode === 'overlapping' ? 3 : 2)?.ts;
+            }
+            throw new Error('Incomplete Worker layout');
+        };
+        try {
+            expect(run(true)?.bg?.rgb).toBe('#faedc2');
+            const next = create('end!');
+            worker.resetDataModel(next.dataModel);
+            target.getViewModel().reset(next.dataModel);
+            const style = run(false);
+            expect(style?.bg?.rgb).toBeUndefined();
+            expect(style?.bbl?.cl?.rgb).toBe(mode === 'removed' ? '#fcdf7e' : undefined);
+        } finally {
+            worker.dispose();
+        }
+    });
+
+    it('projects active and hidden decorations by identity without writing view state into the document', () => {
+        mockWorkerCanvas();
+        const decoration = { id: 'thread', type: CustomDecorationType.COMMENT, startIndex: 2, endIndex: 3 };
+        const { injector, dataModel } = createSectionLayoutTestBed(['abcd'], {
+            body: {
+                customDecorations: [{ ...decoration }],
+                revisions: { removed: { kind: 'delete', author: { name: 'Ada' }, at: { offset: 1, bias: 'left' }, fragment: { dataStream: 'old' } } },
+            },
+            documentStyle: { documentFlavor: DocumentFlavor.TRADITIONAL },
+        });
+        const session = injector.createInstance(DocumentLayoutSession, dataModel, injector.get(LocaleService));
+        const target = injector.get(DocumentSkeleton);
+        try {
+            for (const mode of ['active', 'hidden', 'normal'] as const) {
+                const generation = session.start({
+                    review: { view: mode === 'hidden' ? 'current' : 'allMarkup', filter: {} },
+                    decorationPresentations: mode === 'normal' ? undefined : [{ segmentId: '', id: decoration.id, active: mode === 'active', show: mode !== 'hidden' }],
+                });
+                const result = session.step(generation, 1000, 10);
+                expect(result.progress.complete).toBe(true);
+                target.applyLayoutPublication(structuredClone(result.publication!), result.progress);
+                const { lines } = target.getSkeletonData()!.pages[0].sections[0].columns[0];
+                const glyphs = lines.flatMap((line) => line.divides.flatMap((divide) => divide.glyphGroup));
+                const glyph = glyphs.find((item) => item.content === 'c')!;
+                expect(glyph).toBeDefined();
+                expect(glyph.ts?.bg?.rgb).toBe(mode === 'active' ? '#faedc2' : undefined);
+                expect(glyph.ts?.bbl?.cl?.rgb).toBe(mode === 'hidden' ? undefined : '#fcdf7e');
+                expect(dataModel.getCustomDecorations()).toEqual([decoration]);
+            }
+        } finally {
+            session.dispose();
+        }
+    });
+
+    it.each(['accept', 'reject'])('reuses unaffected pages on the first tracked edit and last %s', (decision) => {
+        mockWorkerCanvas();
+        const create = (text: string, pending: boolean, rev: number) => createSectionLayoutTestBed([
+            text,
+            ...Array.from({ length: 60 }, (_, i) => `Paragraph ${i}`),
+        ], {
+            rev,
+            body: pending
+                ? { revisions: { added: { kind: 'insert', author: { name: 'Ada' }, spans: [{ start: 2, end: 3 }] } } }
+                : {},
+            documentStyle: { documentFlavor: DocumentFlavor.TRADITIONAL, pageSize: { width: 250, height: 105 } },
+        });
+        const initial = create('abcd', false, 1);
+        const pending = create('abXcd', true, 2);
+        const final = create(decision === 'accept' ? 'abXcd' : 'abcd', false, 3);
+        const worker = initial.injector.createInstance(DocumentLayoutSession, initial.dataModel, initial.injector.get(LocaleService));
+        const finish = (generation: number) => {
+            let result = worker.step(generation, 0, 1);
+            for (let i = 0; i < 200 && !result.progress.complete; i++) result = worker.step(generation, 0, 1);
+            expect(result.progress.complete).toBe(true);
+            return result.progress;
+        };
+        try {
+            const baseline = finish(worker.start());
+            expect(baseline.pageCount).toBeGreaterThan(1);
+            worker.resetDataModel(pending.dataModel);
+            const typed = finish(worker.start({
+                reason: 'edit',
+                anchor: 2,
+                invalidation: { oldStart: 2, oldEnd: 2, newEnd: 3 },
+                review: { view: 'allMarkup', filter: {} },
+            }));
+            expect(typed.processedBlockCount).toBeLessThan(baseline.processedBlockCount);
+            worker.resetDataModel(final.dataModel);
+            const decided = finish(worker.start({ reason: 'edit', anchor: 2 }));
+            expect(decided.processedBlockCount).toBeLessThan(baseline.processedBlockCount);
+            const sync = final.injector.get(DocumentSkeleton);
+            sync.calculate();
+            const pages = sync.getSkeletonData()!.pages;
+            expect(decided.pageCount).toBe(pages.length);
+            expect(worker.resolvePageByOffset(4)?.endOffset).toBe(pages[0].ed);
+            expect(worker.resolvePageByOffset(pages.at(-1)!.st)?.pageIndex).toBe(pages.length - 1);
+        } finally {
+            worker.dispose();
+        }
+    });
+
+    it('maps published and rematerialized review pages back to editable offsets across view changes', () => {
+        mockWorkerCanvas();
+        const author = { name: 'Ada' };
+        const create = () => createSectionLayoutTestBed(Array.from({ length: 24 }, () => 'abcdef'), {
+            body: {
+                revisions: {
+                    added: { kind: 'insert', author, spans: [{ start: 1, end: 3 }] },
+                    removed: { kind: 'delete', author, at: { offset: 4, bias: 'left' }, fragment: { dataStream: '旧稿' } },
+                    last: { kind: 'delete', author, at: { offset: 163, bias: 'left' }, fragment: { dataStream: 'tail' } },
+                },
+            },
+            documentStyle: { documentFlavor: DocumentFlavor.TRADITIONAL, pageSize: { width: 250, height: 105 } },
+        });
+        const main = create();
+        const remote = create();
+        const target = main.injector.get(DocumentSkeleton);
+        const worker = remote.injector.createInstance(DocumentLayoutSession, remote.dataModel, remote.injector.get(LocaleService));
+        const visible = { startPageIndex: 0, endPageIndex: 0 };
+        try {
+            for (const view of ['allMarkup', 'original', 'current', 'simpleMarkup', 'allMarkup'] as const) {
+                setDocumentReviewView(main.dataModel, view);
+                const generation = worker.start({ review: { view, filter: {} } });
+                const reference = create();
+                setDocumentReviewView(reference.dataModel, view);
+                const sync = reference.injector.get(DocumentSkeleton);
+                sync.calculate();
+                let complete = false;
+                for (let step = 0; step < 100 && !complete; step++) {
+                    const result = worker.step(generation, 0, 1, visible);
+                    if (result.publication) target.applyLayoutPublication(structuredClone(result.publication), result.progress, visible);
+                    complete = result.progress.complete;
+                }
+                expect(complete).toBe(true);
+                const pages = target.getSkeletonData()!.pages;
+                const expected = sync.getSkeletonData()!.pages;
+                expect(pages.length).toBeGreaterThan(1);
+                expect(pages.map(({ st, ed }) => [st, ed])).toEqual(expected.map(({ st, ed }) => [st, ed]));
+                expect(target.findNodePositionByRevision({ revisionId: 'removed', offset: 1 }, true))
+                    .toEqual(sync.findNodePositionByRevision({ revisionId: 'removed', offset: 1 }, true));
+                const last = pages.length - 1;
+                expect(worker.resolvePageByOffset(163)?.pageIndex).toBe(last);
+                target.applyLayoutPagePublication(structuredClone(worker.getPage(last)!), { startPageIndex: last, endPageIndex: last });
+                expect(target.findNodePositionByRevision({ revisionId: 'last', offset: 2 }, true))
+                    .toEqual(sync.findNodePositionByRevision({ revisionId: 'last', offset: 2 }, true));
+                expect(target.getLayoutSnapshot().body?.dataStream).toBe(sync.getLayoutSnapshot().body?.dataStream);
+            }
+        } finally {
+            worker.dispose();
+        }
+    });
+
     afterEach(() => {
         vi.unstubAllGlobals();
         Reflect.set(FontCache, '_context', null);
@@ -2572,12 +2839,13 @@ describe('worker document layout session', () => {
 
     it('keeps the edit anchor pending during a provisional page-field retry', () => {
         mockWorkerCanvas();
-        const { injector, dataModel } = createParagraphLayoutTestBed('A\rB\rC', {
-            body: { paragraphs: [
-                { paragraphId: 'a', startIndex: 1 },
-                { paragraphId: 'b', startIndex: 3, paragraphStyle: { pageBreakBefore: BooleanNumber.TRUE } },
-                { paragraphId: 'c', startIndex: 5, paragraphStyle: { pageBreakBefore: BooleanNumber.TRUE } },
-            ] },
+        const pages = ['A', 'B', 'C', 'D', 'E', 'F'];
+        const { injector, dataModel } = createParagraphLayoutTestBed(pages.join('\r'), {
+            body: { paragraphs: pages.map((paragraphId, index) => ({
+                paragraphId,
+                startIndex: 2 * index + 1,
+                paragraphStyle: index ? { pageBreakBefore: BooleanNumber.TRUE } : undefined,
+            })) },
             footers: { footer: { footerId: 'footer', body: {
                 dataStream: '\u001F9\u001E\r\n',
                 paragraphs: [{ paragraphId: 'footer-p', startIndex: 3 }],
@@ -2593,17 +2861,26 @@ describe('worker document layout session', () => {
         try {
             const generation = session.start({ reason: 'edit', anchor: 0, priorityAnchor: 1 });
             let observedRetry = false;
+            let observedPublication = false;
             for (let step = 0; step < 100; step++) {
                 const { progress, publication } = session.step(generation, 0, 1);
                 if (progress.paginationRevision === 1 && progress.pageCount === 2) {
                     observedRetry = true;
+                    expect(progress.paginationPhase).toBe('resolving');
                     expect(progress.anchorReady).toBe(false);
                     expect(publication).toBeNull();
                 }
+                if (observedRetry && publication && !progress.complete) {
+                    observedPublication = true;
+                    expect(progress.paginationPhase).toBe('publishing');
+                    expect(progress.publishedPageCount).toBeLessThan(pages.length);
+                }
                 if (progress.complete) {
                     expect(observedRetry).toBe(true);
+                    expect(observedPublication).toBe(true);
+                    expect(progress.paginationPhase).toBeUndefined();
                     expect(progress.anchorReady).toBe(true);
-                    expect(progress.pageCount).toBe(3);
+                    expect(progress.pageCount).toBe(pages.length);
                     return;
                 }
             }

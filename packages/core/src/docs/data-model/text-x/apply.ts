@@ -14,8 +14,8 @@
  * limitations under the License.
  */
 
-import type { IDocumentBody } from '../../../types/interfaces/i-document-data';
-import type { TextXAction } from './action-types';
+import type { IDocumentBody, IParagraph } from '../../../types/interfaces/i-document-data';
+import type { IDocumentRevisionUpdate, TextXAction } from './action-types';
 import { MemoryCursor } from '../../../common/memory-cursor';
 import { UpdateDocsAttributeType } from '../../../shared/command-enum';
 import { Tools } from '../../../shared/tools';
@@ -24,6 +24,8 @@ import { updateAttributeByDelete } from './apply-utils/delete-apply';
 import { updateAttributeByInsert } from './apply-utils/insert-apply';
 import { updateAttribute } from './apply-utils/update-apply';
 import { applyRangeUpdates, getRangeUpdates, validateRangeUpdates } from './custom-range-update';
+import { getTrackedSplitTarget } from './paragraph-split-revision';
+import { getRevisionUpdates, hasRevisionUpdates, revisionsAfterActions } from './revision-update';
 
 function updateApply(
     doc: IDocumentBody,
@@ -51,14 +53,15 @@ function insertApply(
     doc: IDocumentBody,
     insertBody: IDocumentBody,
     textLength: number,
-    currentIndex: number
+    currentIndex: number,
+    trackedSplit?: IParagraph
 ) {
     // No need to insert empty text.
     if (textLength === 0) {
         return;
     }
 
-    updateAttributeByInsert(doc, insertBody, textLength, currentIndex);
+    updateAttributeByInsert(doc, insertBody, textLength, currentIndex, trackedSplit);
 }
 
 export function textXApply(doc: IDocumentBody, actions: TextXAction[]): IDocumentBody {
@@ -79,6 +82,9 @@ export function textXApply(doc: IDocumentBody, actions: TextXAction[]): IDocumen
         }, doc.dataStream.length);
         validateRangeUpdates(updates, resultLength);
     }
+    const reviews = doc.revisions || hasRevisionUpdates(actions);
+    const revisions = reviews ? revisionsAfterActions(doc, actions) : undefined;
+    let changes: IDocumentRevisionUpdate[] | undefined;
     const memoryCursor = new MemoryCursor();
 
     memoryCursor.reset();
@@ -101,7 +107,11 @@ export function textXApply(doc: IDocumentBody, actions: TextXAction[]): IDocumen
                 // Plain typing only reads dataStream. Structural inserts still clone their local metadata payload.
                 const insertBody = onlyHasDataStream(body) ? body : Tools.deepClone(body);
 
-                insertApply(doc, insertBody, len, memoryCursor.cursor);
+                const mark = insertBody.paragraphs?.[0];
+                const split = mark?.paragraphId && reviews
+                    ? getTrackedSplitTarget(doc, insertBody, memoryCursor.cursor, changes ??= getRevisionUpdates(actions))
+                    : undefined;
+                insertApply(doc, insertBody, len, memoryCursor.cursor, split);
                 memoryCursor.moveCursor(len);
                 break;
             }
@@ -117,6 +127,8 @@ export function textXApply(doc: IDocumentBody, actions: TextXAction[]): IDocumen
     });
 
     applyRangeUpdates(doc, updates);
+    if (revisions) doc.revisions = revisions;
+    else if (reviews) delete doc.revisions;
     return doc;
 }
 

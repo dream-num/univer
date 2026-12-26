@@ -16,6 +16,7 @@
 
 import type { ICustomRangeForInterceptor } from '@univerjs/core';
 import {
+    BlockType,
     BooleanNumber,
     characterSpacingControlType,
     CustomRangeType,
@@ -44,6 +45,31 @@ import { createParagraphLayoutTestBed } from './create-paragraph-layout-test-bed
 import wordUrlHyphenBreaks from './fixtures/word-url-hyphen-breaks.json';
 
 describe('shaping', () => {
+    it.each([DocumentFlavor.TRADITIONAL, DocumentFlavor.MODERN])('selects independent complex-script emphasis inside mixed text in flavor %s', (documentFlavor) => {
+        const content = 'Aא بب7';
+        const bed = createParagraphLayoutTestBed(content, {
+            documentStyle: { documentFlavor, textStyle: { bl: 1, complexScriptBold: false, complexScriptItalic: true } },
+            body: { textRuns: [
+                { st: 0, ed: 4, ts: { fontHint: 'cs', bidiLang: 'ar-SA' } },
+                { st: 4, ed: 5, ts: { rtl: 1 } },
+                { st: 5, ed: 6, ts: { complexScript: true } },
+            ] },
+        });
+        const saved = JSON.stringify(bed.dataModel.getSnapshot());
+        const glyphs = shaping(bed.ctx, bed.paragraphNode.content!, bed.viewModel, bed.paragraphNode, bed.sectionBreakConfig)
+            .flatMap((item) => item.glyphs)
+            .filter((glyph) => content.includes(glyph.content) && glyph.content !== '');
+        expect(glyphs.map((glyph) => [glyph.content, glyph.fontStyle?.fontString.split(' ').slice(0, 2).join(' ')])).toEqual([
+            ['A', 'normal bold'],
+            ['א', 'normal bold'],
+            [' ', 'normal bold'],
+            ['ب', 'normal bold'],
+            ['ب', 'italic normal'],
+            ['7', 'italic normal'],
+        ]);
+        expect(JSON.stringify(bed.dataModel.getSnapshot())).toBe(saved);
+    });
+
     it.each([DocumentFlavor.TRADITIONAL, DocumentFlavor.MODERN].flatMap((documentFlavor) =>
         ['X', '9', 'é', 'e\u0301'].flatMap((suffix) => [false, true].map((field) =>
             ({ documentFlavor, suffix, field })))))('breaks before a Word fullwidth parenthesis after a word ($documentFlavor/$suffix/field=$field)', ({ documentFlavor, suffix, field }) => {
@@ -1459,6 +1485,16 @@ describe('shaping', () => {
         expect(mark.bBox.ba).toBe(24);
         expect(mark.bBox.bd).toBe(8);
         expect(glyphs.map((glyph) => glyph.content).join('')).toBe('A\r');
+    });
+
+    it('reserves one story position and no ink width for a Word annotation information mark', () => {
+        const content = `A${DataStreamTreeTokenType.CUSTOM_BLOCK}B`;
+        const { ctx, paragraphNode, viewModel, sectionBreakConfig } = createParagraphLayoutTestBed(content, {
+            body: { customBlocks: [{ startIndex: 1, blockId: 'annotation-1', blockType: BlockType.ANNOTATION_REFERENCE }] },
+        });
+        const glyphs = shaping(ctx, paragraphNode.content!, viewModel, paragraphNode, sectionBreakConfig)
+            .flatMap((item) => item.glyphs);
+        expect(glyphs.find((g) => g.streamType === DataStreamTreeTokenType.CUSTOM_BLOCK)).toMatchObject({ width: 0, count: 1 });
     });
 
     it('shapes custom block when drawing is not found', () => {

@@ -31,7 +31,7 @@ import {
     Tools,
     UniverInstanceType,
 } from '@univerjs/core';
-import { DocSelectionManagerService, RichTextEditingMutation } from '@univerjs/docs';
+import { DocSelectionManagerService, getRichTextEditCommandId, RichTextEditingMutation } from '@univerjs/docs';
 import { getCommandSkeleton } from '../util';
 import { getReplaceDocRangesActions } from './clipboard.inner.command';
 
@@ -86,7 +86,7 @@ export const ReplaceSnapshotCommand: ICommand<IReplaceSnapshotCommandParams> = {
         }
 
         const doMutation: IMutationInfo<IRichTextEditingMutationParams> = {
-            id: RichTextEditingMutation.id,
+            id: getRichTextEditCommandId(commandService, unitId),
             params: {
                 unitId,
                 actions: [],
@@ -217,7 +217,7 @@ export const CoverContentCommand: ICommand<ICoverContentCommandParams> = {
         doMutation.params.textRanges = textRanges;
 
         commandService.syncExecuteCommand<IRichTextEditingMutationParams, IRichTextEditingMutationParams>(
-            doMutation.id,
+            getRichTextEditCommandId(commandService, unitId),
             doMutation.params
         );
 
@@ -330,7 +330,7 @@ export const ReplaceSelectionCommand: ICommand<IReplaceSelectionCommandParams> =
         const insertOffset = replacement?.insertOffset ?? selection.startOffset;
 
         const doMutation: IMutationInfo<IRichTextEditingMutationParams> = {
-            id: RichTextEditingMutation.id,
+            id: getRichTextEditCommandId(commandService, unitId),
             params: {
                 unitId,
                 historyAction,
@@ -404,7 +404,7 @@ export const ReplaceTextRunsCommand: ICommand<IReplaceTextRunsCommandParams> = {
         }
 
         const doMutation = {
-            id: RichTextEditingMutation.id,
+            id: getRichTextEditCommandId(commandService, unitId),
             params: {
                 unitId,
                 actions: [],

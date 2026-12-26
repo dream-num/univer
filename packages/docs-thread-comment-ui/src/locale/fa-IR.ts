@@ -18,7 +18,11 @@ import type enUS from './en-US';
 
 const locale: typeof enUS = {
     'docs-thread-comment-ui': {
+        reviewTab: 'بازبینی',
         panel: {
+            allItems: 'همهٔ نظرها و تغییرها',
+            empty: 'هیچ نظر یا تغییری وجود ندارد',
+            replyToChange: 'پاسخ به این تغییر',
             title: 'مدیریت نظرات',
             addComment: 'افزودن نظر',
             openComments: 'باز کردن نظرات',

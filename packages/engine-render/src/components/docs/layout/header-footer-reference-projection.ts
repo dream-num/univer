@@ -16,7 +16,12 @@
 
 import type { ICustomRange, IDocumentBody } from '@univerjs/core';
 import { CustomRangeType } from '@univerjs/core';
-import type { IDocumentSkeletonPage } from '../../../basics/i-document-skeleton-cached';
+import type {
+    IDocumentPageCharacterIndex,
+    IDocumentSkeletonGlyph,
+    IDocumentSkeletonLine,
+    IDocumentSkeletonPage,
+} from '../../../basics/i-document-skeleton-cached';
 import { GlyphType } from '../../../basics/i-document-skeleton-cached';
 
 /** Maps ordinary shaped field text back to the shared editable story, including empty caches. */
@@ -105,7 +110,7 @@ export function setReferenceCoordinate<T, K extends keyof T>(target: T, key: K, 
 export function createReferenceParagraphMapper(original: IDocumentBody, projected: IDocumentBody, offsets: readonly number[]): (index: number) => number {
     const byId = new Map<string | undefined, number>();
     for (const paragraph of original.paragraphs ?? []) {
-        if (!byId.has(paragraph.paragraphId)) byId.set(paragraph.paragraphId, paragraph.startIndex);
+        if (paragraph.paragraphId && !byId.has(paragraph.paragraphId)) byId.set(paragraph.paragraphId, paragraph.startIndex);
     }
     const byIndex = new Map<number, number>();
     for (const paragraph of projected.paragraphs ?? []) {
@@ -115,13 +120,32 @@ export function createReferenceParagraphMapper(original: IDocumentBody, projecte
     return (index) => byIndex.get(index) ?? original.paragraphs?.find((paragraph) => paragraph.startIndex >= offsets[index])?.startIndex ?? offsets[index];
 }
 
+// Compact child ranges share the top-level page origin and have inclusive ends.
+// Keep the published index intact for the Worker's next display-space checkpoint.
+function remapCharacterIndex(index: IDocumentPageCharacterIndex, offsets: readonly number[], origin: number): IDocumentPageCharacterIndex {
+    const relative = (value: number) => offsets[origin + value] - offsets[origin];
+    const ranges: number[] = [];
+    for (let i = 0; i < index.ranges.length; i += 2) {
+        const start = relative(index.ranges[i]);
+        const end = relative(index.ranges[i + 1] + 1);
+        if (end > start) ranges.push(start, end - 1);
+    }
+    const children = index.children?.map((child) => ({
+        start: relative(child.start),
+        end: relative(child.end + 1) - 1,
+        index: remapCharacterIndex(child.index, offsets, origin),
+    }));
+    return children ? { ranges, children } : { ranges };
+}
+
 export function remapHeaderFooterReferenceSkeleton(
     page: IDocumentSkeletonPage,
     original: IDocumentBody,
     projected: IDocumentBody,
     offsets: readonly number[],
     paragraphIndex = createReferenceParagraphMapper(original, projected, offsets),
-    undo?: Array<() => void>
+    undo?: Array<() => void>,
+    mapGlyph?: (glyph: IDocumentSkeletonGlyph, index: number, line: IDocumentSkeletonLine) => void
 ): void {
     const mapRange = (range: { st: number; ed: number }): void => {
         const start = range.st;
@@ -137,6 +161,7 @@ export function remapHeaderFooterReferenceSkeleton(
                     let index = divide.st;
                     for (const glyph of divide.glyphGroup) {
                         if (glyph.glyphType !== GlyphType.LIST) {
+                            mapGlyph?.(glyph, index, line);
                             const end = index + glyph.count;
                             const count = glyph.count;
                             setReferenceCoordinate(glyph, 'count', offsets[end] - offsets[index], undo);
@@ -157,7 +182,7 @@ export function remapHeaderFooterReferenceSkeleton(
     for (const table of page.skeTables.values()) {
         for (const row of table.rows) {
             for (const cell of row.cells) {
-                remapHeaderFooterReferenceSkeleton(cell, original, projected, offsets, paragraphIndex, undo);
+                remapHeaderFooterReferenceSkeleton(cell, original, projected, offsets, paragraphIndex, undo, mapGlyph);
             }
             mapRange(row);
         }
@@ -165,10 +190,13 @@ export function remapHeaderFooterReferenceSkeleton(
     }
     for (const group of page.skeColumnGroups?.values() ?? []) {
         for (const column of group.columns) {
-            remapHeaderFooterReferenceSkeleton(column.page, original, projected, offsets, paragraphIndex, undo);
+            remapHeaderFooterReferenceSkeleton(column.page, original, projected, offsets, paragraphIndex, undo, mapGlyph);
             mapRange(column);
         }
         mapRange(group);
+    }
+    if (page.characterIndex) {
+        setReferenceCoordinate(page, 'characterIndex', remapCharacterIndex(page.characterIndex, offsets, page.st), undo);
     }
     mapRange(page);
 }

@@ -26,6 +26,7 @@ export interface IExtensionConfig {
     originTranslate?: Vector2; // docs
     spanStartPoint?: Vector2; // docs
     spanPointWithFont?: Vector2; // docs
+    revisionColor?: string; // docs
     centerPoint?: Vector2;
     alignOffset?: Vector2;
     renderConfig?: IDocumentLayoutRenderConfig;

@@ -18,8 +18,11 @@ import type { JSONXActions, Nullable } from '@univerjs/core';
 import type { ITextRangeWithStyle } from '@univerjs/engine-render';
 import { RxDisposable } from '@univerjs/core';
 import { BehaviorSubject } from 'rxjs';
+import type { IDocumentReviewReplay, IDocumentReviewSubmission } from './doc-review.service';
 
 interface IDocChangeState {
+    reviewSubmission?: IDocumentReviewSubmission;
+    reviewReplay?: IDocumentReviewReplay;
     layoutState?: unknown;
     actions: JSONXActions;
     textRanges: Nullable<ITextRangeWithStyle[]>;

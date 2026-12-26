@@ -15,7 +15,6 @@
  */
 
 import type { Dependency, DocumentDataModel } from '@univerjs/core';
-import type { IUniverDocsUIConfig } from './config/config';
 import {
     DependentOn,
     ICommandService,
@@ -37,8 +36,14 @@ import {
 } from '@univerjs/docs';
 import { IRenderManagerService, UniverRenderEnginePlugin } from '@univerjs/engine-render';
 import { UniverMobileUIPlugin } from '@univerjs/ui';
+import type { IUniverDocsUIConfig } from './config/config';
 import pkg from '../package.json';
-import { AfterSpaceCommand, EnterCommand, TabCommand } from './commands/commands/auto-format.command';
+import {
+    AfterSpaceCommand,
+    EnterCommand,
+    InsertDocControlCharacterCommand,
+    TabCommand,
+} from './commands/commands/auto-format.command';
 import { BreakLineCommand } from './commands/commands/break-line.command';
 import {
     DocChangePasteModeCommand,
@@ -320,6 +325,7 @@ export class UniverDocsMobileUIPlugin extends Plugin {
             CloseHeaderFooterCommand,
             DocTableTabCommand,
             TabCommand,
+            InsertDocControlCharacterCommand,
             AfterSpaceCommand,
             EnterCommand,
             ChangeListNestingLevelCommand,

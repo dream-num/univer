@@ -17,7 +17,15 @@
 import { LocaleService } from '@univerjs/core';
 import { useDependency, useObservable } from '@univerjs/ui';
 import type { LocaleKey } from '../locale/types';
+import type { IDocLayoutProgressState } from '../services/doc-layout-progress.service';
 import { DocLayoutProgressService } from '../services/doc-layout-progress.service';
+
+const PROGRESS_LABELS: Record<IDocLayoutProgressState['phase'], LocaleKey> = {
+    initial: 'docs-ui.layout.progress',
+    edit: 'docs-ui.layout.editedProgress',
+    resolving: 'docs-ui.layout.resolvingPagination',
+    publishing: 'docs-ui.layout.updatingPages',
+};
 
 export function DocLayoutProgress() {
     const localeService = useDependency(LocaleService);
@@ -26,10 +34,10 @@ export function DocLayoutProgress() {
         return null;
     }
 
-    const { progress, reason } = progressState;
-    const labelKey: LocaleKey = progress == null
+    const { progress, phase } = progressState;
+    const labelKey: LocaleKey = progress == null && phase === 'edit'
         ? 'docs-ui.layout.updating'
-        : reason === 'edit' ? 'docs-ui.layout.editedProgress' : 'docs-ui.layout.progress';
+        : PROGRESS_LABELS[phase];
     const label = localeService.t<LocaleKey>(labelKey);
 
     return (

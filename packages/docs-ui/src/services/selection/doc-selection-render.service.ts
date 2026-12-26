@@ -166,6 +166,12 @@ export class DocSelectionRenderService extends RxDisposable implements IRenderMo
     private _pendingCompositionInput: Nullable<{ data: string; inputType: string }> = null;
     private _scenePointerMoveSubs: Array<Subscription> = [];
     private _scenePointerUpSubs: Array<Subscription> = [];
+    private _draggingSelectedText = false;
+
+    get isDraggingSelectedText(): boolean {
+        return this._draggingSelectedText;
+    }
+
     // When the user switches editors, whether to clear the doc ranges.
     private _reserveRanges = false;
     private _pendingSelection: Nullable<IDocSelectionInnerParam> = null;
@@ -214,6 +220,7 @@ export class DocSelectionRenderService extends RxDisposable implements IRenderMo
         this._scenePointerUpSubs.forEach((subscription) => subscription.unsubscribe());
         this._scenePointerMoveSubs = [];
         this._scenePointerUpSubs = [];
+        this._draggingSelectedText = false;
         this._onPointerEvent = false;
         this._anchorNodePosition = null;
         this._focusNodePosition = null;
@@ -450,13 +457,37 @@ export class DocSelectionRenderService extends RxDisposable implements IRenderMo
             let { startOffset, endOffset, startNodePosition, endNodePosition } = range;
             // Published ranges use sorted offsets. Keep their anchor and focus
             // when rebuilding a backward selection after layout or zoom changes.
-            if (rangeType !== DOC_RANGE_TYPE.RECT && range.direction === RANGE_DIRECTION.BACKWARD && startOffset < endOffset) {
+            if (rangeType !== DOC_RANGE_TYPE.RECT && range.direction === RANGE_DIRECTION.BACKWARD && startOffset <= endOffset) {
                 [startOffset, endOffset] = [endOffset, startOffset];
                 [startNodePosition, endNodePosition] = [endNodePosition, startNodePosition];
             }
             const rangeStyle = range.style ?? style;
 
-            if (rangeType !== DOC_RANGE_TYPE.RECT && startOffset === endOffset) {
+            // A saved body edge can be immediately after a deletion at the same offset.
+            const hasReviewEdges = startNodePosition?.fragmentPosition || endNodePosition?.fragmentPosition ||
+                ((startNodePosition || endNodePosition) && this._context.unit?.getSelfOrHeaderFooterModel?.(segmentId)?.getBody()?.revisions);
+            if (rangeType !== DOC_RANGE_TYPE.RECT && hasReviewEdges) {
+                const resolveEdge = (offset: number, position?: Nullable<INodePosition>) => {
+                    if (position?.fragmentPosition) {
+                        const fragment = docSkeleton.findNodePositionByRevision(position.fragmentPosition, position.isBack, segmentPage);
+                        if (fragment && docSkeleton.findCharIndexByPosition(fragment) === offset) return fragment;
+                        return docSkeleton.findNodePositionByCharIndex(offset, true, segmentId, segmentPage);
+                    }
+                    const isBack = position?.isBack ?? true;
+                    const index = isBack ? offset : offset - 1;
+                    const node = docSkeleton.findNodePositionByCharIndex(index, isBack, segmentId, segmentPage);
+                    if (!node?.fragmentPosition || !position) return node;
+                    const bodyNode = docSkeleton.findNodePositionByCharIndex(index, false, segmentId, segmentPage);
+                    return bodyNode && { ...bodyNode, isBack };
+                };
+                const anchor = resolveEdge(startOffset, startNodePosition);
+                const focus = endNodePosition || startOffset !== endOffset ? resolveEdge(endOffset, endNodePosition) : null;
+                if (anchor && (focus || startOffset === endOffset)) {
+                    this._addTextRange(new TextRange(scene, document, docSkeleton, anchor, focus, rangeStyle, segmentId, segmentPage));
+                } else {
+                    generalAddRange(startOffset, endOffset, rangeStyle);
+                }
+            } else if (rangeType !== DOC_RANGE_TYPE.RECT && startOffset === endOffset) {
                 const textRange = cursorConvertToTextRange(
                     scene,
                     {
@@ -646,7 +677,8 @@ export class DocSelectionRenderService extends RxDisposable implements IRenderMo
         const startNode = this._findMultiClickTextNode(evtOffsetX, evtOffsetY);
         if (!startNode) return;
 
-        const paragraphInfo = getParagraphInfoByGlyph(startNode.node);
+        const body = this._context.unit.getSelfOrHeaderFooterModel(startNode.segmentId ?? '')?.getBody();
+        const paragraphInfo = getParagraphInfoByGlyph(startNode.node, body?.dataStream);
         if (paragraphInfo == null) {
             return;
         }
@@ -703,8 +735,22 @@ export class DocSelectionRenderService extends RxDisposable implements IRenderMo
         this.addDocRanges(textRanges, false, { forceFocus: true });
     }
 
+    /** Hit-test a body caret using the same glyph coordinates as an ordinary selection. */
+    getBodyTextOffsetAtPoint(x: number, y: number): number | undefined {
+        if (this._currentSegmentId) return;
+        const node = this._findNodeByCoord(x, y, { strict: false, segmentId: '', segmentPage: this._currentSegmentPage });
+        if (!node || node.segmentId) return;
+        const position = this._getNodePosition(node);
+        return position ? this._docSkeletonManagerService.getSkeleton().findCharIndexByPosition(position) ?? undefined : undefined;
+    }
+
     // Handle pointer down.
-    __onPointDown(evt: IPointerEvent | IMouseEvent, shouldFocusInput = true, revealCaret?: (position: INodePosition) => void) {
+    __onPointDown(
+        evt: IPointerEvent | IMouseEvent,
+        shouldFocusInput = true,
+        revealCaret?: (position: INodePosition) => void,
+        onDrop?: (event: IPointerEvent | IMouseEvent) => Promise<unknown> | undefined
+    ) {
         const { scene, mainComponent } = this._context;
         const skeleton = this._docSkeletonManagerService.getSkeleton();
 
@@ -781,6 +827,7 @@ export class DocSelectionRenderService extends RxDisposable implements IRenderMo
 
         let preMoveOffsetY = evtOffsetY;
         this._onPointerEvent = true;
+        this._draggingSelectedText = !!onDrop;
         this._scenePointerMoveSubs.push(scene.onPointerMove$.subscribeEvent((moveEvt: IPointerEvent | IMouseEvent) => {
             const { offsetX: moveOffsetX, offsetY: moveOffsetY } = moveEvt;
             scene.setCursor(CURSOR_TYPE.TEXT);
@@ -799,11 +846,15 @@ export class DocSelectionRenderService extends RxDisposable implements IRenderMo
             preMoveOffsetY = moveOffsetY;
         }));
 
-        this._scenePointerUpSubs.push(scene.onPointerUp$.subscribeEvent(() => {
+        if (onDrop) {
+            this._scenePointerUpSubs.push(scene.onPointerCancel$.subscribeEvent(() => this.cancelPointerSelection()));
+        }
+        this._scenePointerUpSubs.push(scene.onPointerUp$.subscribeEvent((up) => {
             [...this._scenePointerMoveSubs, ...this._scenePointerUpSubs].forEach((e) => {
                 e.unsubscribe();
             });
             this._onPointerEvent = false;
+            this._draggingSelectedText = false;
             scene.enableObjectsEvent();
 
             // Add cursor.
@@ -863,6 +914,7 @@ export class DocSelectionRenderService extends RxDisposable implements IRenderMo
             if (shouldFocusInput) {
                 this._updateInputPosition({ forceFocus: true });
             }
+            onDrop?.(up)?.catch((error) => this._logService.error('[DocSelection] Moving the selected text failed.', error));
         }));
     }
 

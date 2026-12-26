@@ -64,6 +64,8 @@ export interface IDocumentLayoutProgress {
     publicationRevision: number;
     /** Pagination may restart when a total-page field changes the available body space. */
     paginationRevision?: number;
+    /** When block counts no longer describe pending work, page totals are either provisional or final. */
+    paginationPhase?: 'resolving' | 'publishing';
     /** First zero-based page index carried over from the previous layout after convergence. */
     reusedTailStart?: number;
     didPublish: boolean;

@@ -14,7 +14,6 @@
  * limitations under the License.
  */
 
-import type { Nullable } from '../../../../shared';
 import type {
     ICustomBlock,
     ICustomColumnGroup,
@@ -59,6 +58,16 @@ export function updateAttribute(
     currentIndex: number,
     coverType: UpdateDocsAttributeType
 ): IDocumentBody {
+    if (updateBody.blockSettings?.length) {
+        const byAnchor = new Map(body.blockSettings?.map((setting) => [setting.startIndex, setting]));
+        for (const entry of updateBody.blockSettings) {
+            const at = currentIndex + entry.startIndex;
+            if (entry.value === null) byAnchor.delete(at);
+            else byAnchor.set(at, { ...entry, startIndex: at });
+        }
+        if (byAnchor.size) body.blockSettings = [...byAnchor.values()].sort((left, right) => left.startIndex - right.startIndex);
+        else delete body.blockSettings;
+    }
     const removeTextRuns = updateTextRuns(body, updateBody, textLength, currentIndex, coverType);
     const removeParagraphs = updateParagraphs(body, updateBody, textLength, currentIndex, coverType);
     const removeSectionBreaks = updateSectionBreaks(body, updateBody, textLength, currentIndex, coverType);
@@ -111,13 +120,12 @@ function updateTextRuns(
     return removeTextRuns;
 }
 
-// eslint-disable-next-line max-lines-per-function, complexity
 export function coverTextRuns(
     updateDataTextRuns: ITextRun[],
     originTextRuns: ITextRun[],
     coverType: UpdateDocsAttributeType
 ) {
-    if (originTextRuns.length === 0) {
+    if (updateDataTextRuns.length === 0 || originTextRuns.length === 0) {
         return updateDataTextRuns;
     }
 
@@ -131,19 +139,6 @@ export function coverTextRuns(
     const removeLength = originTextRuns.length;
     let updateIndex = 0;
     let removeIndex = 0;
-    let pending: Nullable<ITextRun> = null;
-
-    function pushPendingAndReturnStatus() {
-        if (pending) {
-            newUpdateTextRuns.push(pending);
-            pending = null;
-
-            return true;
-        }
-
-        return false;
-    }
-
     while (updateIndex < updateLength && removeIndex < removeLength) {
         const { st: updateSt, ed: updateEd, ts: updateStyle } = updateDataTextRuns[updateIndex];
         const { st: removeSt, ed: removeEd, ts: originStyle, sId } = originTextRuns[removeIndex];
@@ -156,16 +151,10 @@ export function coverTextRuns(
         }
 
         if (updateEd < removeSt) {
-            if (!pushPendingAndReturnStatus()) {
-                newUpdateTextRuns.push(updateDataTextRuns[updateIndex]);
-            }
-
+            newUpdateTextRuns.push(updateDataTextRuns[updateIndex]);
             updateIndex++;
         } else if (removeEd < updateSt) {
-            if (!pushPendingAndReturnStatus()) {
-                newUpdateTextRuns.push(originTextRuns[removeIndex]);
-            }
-
+            newUpdateTextRuns.push(originTextRuns[removeIndex]);
             removeIndex++;
         } else {
             const newTextRun = {
@@ -199,32 +188,12 @@ export function coverTextRuns(
                     updateIndex++;
                 }
             }
-
-            const pendingTextRun = {
-                st: Math.min(updateEd, removeEd),
-                ed: Math.max(updateEd, removeEd),
-                ts: updateEd < removeEd ? { ...originStyle } : { ...updateStyle },
-                sId: updateEd < removeEd ? sId : undefined,
-            };
-
-            pending = pendingTextRun.ed > pendingTextRun.st ? pendingTextRun : null;
         }
     }
 
-    pushPendingAndReturnStatus();
-
-    // If the last textRun is also disjoint, then the last textRun needs to be pushed in `newUpdateTextRun`
-    const tempTopTextRun = newUpdateTextRuns[newUpdateTextRuns.length - 1];
-    const updateLastTextRun = updateDataTextRuns[updateLength - 1];
-    const removeLastTextRun = originTextRuns[removeLength - 1];
-
-    if (tempTopTextRun && (tempTopTextRun.ed !== Math.max(updateLastTextRun.ed, removeLastTextRun.ed))) {
-        if (updateLastTextRun.ed > removeLastTextRun.ed) {
-            newUpdateTextRuns.push(updateLastTextRun);
-        } else {
-            newUpdateTextRuns.push(removeLastTextRun);
-        }
-    }
+    // A review overlay may end before several differently styled source runs, or vice versa.
+    for (; updateIndex < updateLength; updateIndex++) newUpdateTextRuns.push(updateDataTextRuns[updateIndex]);
+    for (; removeIndex < removeLength; removeIndex++) newUpdateTextRuns.push(originTextRuns[removeIndex]);
 
     return normalizeTextRuns(newUpdateTextRuns);
 }

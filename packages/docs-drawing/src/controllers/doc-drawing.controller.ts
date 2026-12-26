@@ -16,9 +16,9 @@
 
 import type { DocumentDataModel, IDocumentData } from '@univerjs/core';
 import type { IDrawingMapItem, IDrawingMapItemData } from '@univerjs/drawing';
-import type { IDocDrawing } from '../services/doc-drawing.service';
 import { BooleanNumber, Disposable, ICommandService, IResourceManagerService, IUniverInstanceService, PositionedObjectLayoutType, UniverInstanceType } from '@univerjs/core';
 import { IDrawingManagerService } from '@univerjs/drawing';
+import type { IDocDrawing } from '../services/doc-drawing.service';
 import { InsertDocDrawingCommand } from '../commands/commands/insert-doc-drawing.command';
 import { RemoveDocDrawingCommand } from '../commands/commands/remove-doc-drawing.command';
 import { SetDocDrawingArrangeCommand } from '../commands/commands/set-drawing-arrange.command';
@@ -78,7 +78,12 @@ export class DocDrawingController extends Disposable {
                 const drawings = doc.getSnapshot().drawings;
                 const drawingOrder = doc.getSnapshot().drawingsOrder;
                 const data: IDrawingMapItem<IDocDrawing> = {
-                    data: drawings ?? {},
+                    // The canonical text story is saved in the document. This resource restores drawing geometry.
+                    data: Object.fromEntries(Object.entries(drawings ?? {}).map(([id, drawing]) => {
+                        if (!drawing.textBox) return [id, drawing];
+                        const { textBox, ...geometry } = drawing;
+                        return [id, geometry];
+                    })),
                     order: drawingOrder ?? [],
 
                 };

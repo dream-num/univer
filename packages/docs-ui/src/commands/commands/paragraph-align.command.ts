@@ -30,7 +30,7 @@ import {
     UniverInstanceType,
     UpdateDocsAttributeType,
 } from '@univerjs/core';
-import { DocSelectionManagerService, RichTextEditingMutation } from '@univerjs/docs';
+import { DocSelectionManagerService, getRichTextEditCommandId } from '@univerjs/docs';
 
 interface IAlignOperationCommandParams {
     alignType: HorizontalAlign;
@@ -74,7 +74,7 @@ export const AlignOperationCommand: ICommand<IAlignOperationCommandParams> = {
         const isAlreadyAligned = currentParagraphs.every((paragraph) => paragraph.paragraphStyle?.horizontalAlign === alignType);
 
         const doMutation: IMutationInfo<IRichTextEditingMutationParams> = {
-            id: RichTextEditingMutation.id,
+            id: getRichTextEditCommandId(commandService, unitId),
             params: {
                 unitId,
                 actions: [],

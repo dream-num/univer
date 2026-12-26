@@ -15,9 +15,9 @@
  */
 
 import type { UnitObject } from '@univerjs/protocol';
+import { Subject } from 'rxjs';
 import type { UniverInstanceType } from '../../common/unit';
 import type { IResourceManagerService, IResourceName } from '../resource-manager/type';
-import { Subject } from 'rxjs';
 import { Disposable } from '../../shared/lifecycle';
 import { Tools } from '../../shared/tools';
 
@@ -76,6 +76,10 @@ export abstract class ObjectPermissionRuleModel<T extends IObjectPermissionRule 
 
     getRules(unitId: string): T[] {
         return [...(this._rules.get(unitId)?.values() ?? [])].map((rule) => Tools.deepClone(rule));
+    }
+
+    hasRules(unitId: string): boolean {
+        return (this._rules.get(unitId)?.size ?? 0) > 0;
     }
 
     getRule(unitId: string, objectType: UnitObject, objectId: string): T | undefined {

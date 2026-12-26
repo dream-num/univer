@@ -54,6 +54,8 @@ export interface IThreadCommentEditorProps {
     /** Check isCurrentDraft before closing or clearing a composer after an asynchronous save. */
     onSave?: (comment: Pick<IThreadComment, 'attachments' | 'text'>, isCurrentDraft?: () => boolean) => boolean | void | Promise<boolean | void>;
     onCancel?: () => void;
+    onTextChange?: (text: string) => void;
+    placeholder?: string;
     autoFocus?: boolean;
     unitId: string;
     subUnitId: string;
@@ -304,13 +306,15 @@ export const ThreadCommentEditor = forwardRef<IThreadCommentEditorInstance, IThr
                     preserveHostFocus
                     autoFocus={autoFocus}
                     keyboardEventConfig={keyboardEventConfig}
-                    placeholder={localeService.t<LocaleKey>(placeholder)}
+                    placeholder={props.placeholder ?? localeService.t<LocaleKey>(placeholder)}
                     initialValue={comment?.text && getSnapshot(comment.text)}
                     onChange={(data) => {
                         if (replyPrefixRef.current && !hasReplyPrefix(data.body, replyPrefixRef.current)) {
                             replyPrefixRef.current = undefined;
                         }
-                        setCanSubmit(BuildTextUtils.transform.getPlainText(data.body?.dataStream ?? ''));
+                        const text = BuildTextUtils.transform.getPlainText(data.body?.dataStream ?? '');
+                        setCanSubmit(text);
+                        props.onTextChange?.(text);
                     }}
                     onFocusChange={(isFocus) => isFocus && setEditing(isFocus)}
                     isSingle={false}

@@ -363,6 +363,19 @@ function createDocument() {
 }
 
 describe('selection utils', () => {
+    it('segments visible words at document offsets after a hidden block delimiter', () => {
+        const line = { paragraphIndex: 7, st: 0, parent: { lines: [] as unknown[] } };
+        line.parent.lines.push(line);
+        const divide = { st: 1, parent: line, glyphGroup: [] as unknown[] };
+        const glyph = { count: 1, content: '中', parent: divide };
+        divide.glyphGroup.push(glyph);
+        expect(getParagraphInfoByGlyph(glyph as never, '\u0010中文 abc\r')).toEqual({
+            st: 0,
+            ed: 7,
+            content: '\u0010中文 abc\r',
+            nodeIndex: 1,
+        });
+    });
     beforeEach(() => {
         vi.clearAllMocks();
         vi.spyOn(TextRange.prototype as unknown as Record<'_anchorBlink', () => void>, '_anchorBlink').mockImplementation(() => {});

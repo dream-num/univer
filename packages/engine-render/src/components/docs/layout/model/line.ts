@@ -222,6 +222,48 @@ function _getPageAvailableHeight(page: IDocumentSkeletonPage): number {
         : Number.POSITIVE_INFINITY;
 }
 
+function _getClippedObstacleSpan(
+    obstacle: IWrapDrawingOverlayEntry,
+    minTop: number,
+    maxBottom: number,
+    columnLeft: number,
+    columnWidth: number
+): { vertical: number; horizontal: number } {
+    let rawTop: number;
+    let rawBottom: number;
+    let rawLeft: number;
+    let rawRight: number;
+
+    if (obstacle.layoutType === PositionedObjectLayoutType.WRAP_POLYGON) {
+        const points = _getPositionedWrapPolygonPoints(obstacle, columnLeft);
+        if (points == null || points.length === 0) {
+            return { vertical: 0, horizontal: 0 };
+        }
+        rawTop = Number.POSITIVE_INFINITY;
+        rawBottom = Number.NEGATIVE_INFINITY;
+        rawLeft = Number.POSITIVE_INFINITY;
+        rawRight = Number.NEGATIVE_INFINITY;
+        for (const point of points) {
+            rawTop = Math.min(rawTop, point.y);
+            rawBottom = Math.max(rawBottom, point.y);
+            rawLeft = Math.min(rawLeft, point.x);
+            rawRight = Math.max(rawRight, point.x);
+        }
+    } else {
+        const bounds = _getDrawingWrapBounds(obstacle);
+        const isSquare = obstacle.layoutType === PositionedObjectLayoutType.WRAP_SQUARE;
+        rawTop = bounds.top - (isSquare ? (obstacle.distT ?? 0) : 0);
+        rawBottom = bounds.bottom + (isSquare ? (obstacle.distB ?? 0) : 0);
+        rawLeft = bounds.left - columnLeft - (obstacle.distL ?? 0);
+        rawRight = bounds.right - columnLeft + (obstacle.distR ?? 0);
+    }
+
+    return {
+        vertical: Math.max(0, Math.min(maxBottom, rawBottom) - Math.max(minTop, rawTop)),
+        horizontal: Math.max(0, Math.min(columnWidth, rawRight) - Math.max(0, rawLeft)),
+    };
+}
+
 // Repeating header/footer side wraps that leave no space for even one standard line from
 // the probed line position act as full-page background frames rather than flow-blocking banners.
 function _filterFullPageBackgroundSideWraps(
@@ -274,9 +316,51 @@ function _filterFullPageBackgroundSideWraps(
     };
 
     let usableSideWraps = sideWrapObstacles.filter((obstacle) => !isFullPageFrame([obstacle]));
-    if (usableSideWraps.length > 1 && isFullPageFrame(usableSideWraps)) {
-        usableSideWraps = [];
+    let spanCache: Map<IWrapDrawingOverlayEntry, { vertical: number; horizontal: number }> | undefined;
+    const getSpan = (entry: IWrapDrawingOverlayEntry) => {
+        spanCache ??= new Map();
+        let span = spanCache.get(entry);
+        if (span == null) {
+            span = _getClippedObstacleSpan(entry, normalizedProbeTop, availableHeight, columnLeft, columnWidth);
+            spanCache.set(entry, span);
+        }
+        return span;
+    };
+
+    // Peel minimal full-page background subsets until the remaining side wraps no longer block
+    // the entire container. Unique covers shrink identically in any order; among equal vertical
+    // spans, dropping wider spans first avoids cross-pairing overlapping wide halves and stranding
+    // narrower complementary pieces, while testing shorter vertical spans first preserves banners.
+    while (usableSideWraps.length > 1 && isFullPageFrame(usableSideWraps)) {
+        if (usableSideWraps.length === 2) {
+            return [];
+        }
+        const orderedCandidates = [...usableSideWraps].sort((a, b) => {
+            const spanA = getSpan(a);
+            const spanB = getSpan(b);
+            if (spanA.vertical !== spanB.vertical) {
+                return spanA.vertical - spanB.vertical;
+            }
+            if (spanA.horizontal !== spanB.horizontal) {
+                return spanB.horizontal - spanA.horizontal;
+            }
+            if (a.drawingId !== b.drawingId) {
+                return a.drawingId < b.drawingId ? -1 : 1;
+            }
+            return 0;
+        });
+
+        let minimalFrame = [...usableSideWraps];
+        for (const candidate of orderedCandidates) {
+            const withoutCandidate = minimalFrame.filter((entry) => entry !== candidate);
+            if (withoutCandidate.length > 1 && isFullPageFrame(withoutCandidate)) {
+                minimalFrame = withoutCandidate;
+            }
+        }
+        const backgroundMembers = new Set(minimalFrame);
+        usableSideWraps = usableSideWraps.filter((entry) => !backgroundMembers.has(entry));
     }
+
     return usableSideWraps;
 }
 

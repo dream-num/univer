@@ -7868,6 +7868,7 @@ describe('layout-ruler', () => {
                 const textLines = (story?.sections[0]?.columns[0]?.lines ?? []).filter((line) =>
                     line.divides.some((divide) => divide.glyphGroup.some((glyph) => glyph.content === 'S' || glyph.content === 'L'))
                 );
+                const bodyLine = page.sections[0]?.columns[0]?.lines[0];
                 return {
                     pageCount: data.pages.length,
                     storyHeight: story?.height,
@@ -7875,6 +7876,8 @@ describe('layout-ruler', () => {
                     marginBottom: page.marginBottom,
                     textLineTops: textLines.map((line) => line.top),
                     firstTextLineDivides: textLines[0]?.divides.map(({ left, width }) => ({ left, width })),
+                    bodyLineTop: bodyLine?.top,
+                    bodyLineDivides: bodyLine?.divides.map(({ left, width }) => ({ left, width })),
                 };
             } finally {
                 bed.injector.dispose();
@@ -7963,6 +7966,64 @@ describe('layout-ruler', () => {
         });
         expect(singleOffsetHalf.pageCount).toBe(1);
         expect(singleOffsetHalf.firstTextLineDivides).toEqual([{ left: 300, width: 300 }]);
+
+        // Independent banners and partial-width logos alongside a compound dual background must remain
+        // active in both local header/footer layout and projected body layout across sync and incremental runs.
+        for (const storyKind of ['header', 'footer'] as const) {
+            const bannerWithDualSync = runOffsetStoryFrameCase({
+                storyKind,
+                drawings: [
+                    { id: 'bg-l', left: 0, width: 300, top: 0, height: 800 },
+                    { id: 'bg-r', left: 300, width: 300, top: 0, height: 800 },
+                    { id: 'banner', left: 0, width: 600, top: 0, height: 40 },
+                ],
+                paragraphs: ['Story text'],
+                mode: 'sync',
+            });
+            const bannerWithDualInc = runOffsetStoryFrameCase({
+                storyKind,
+                drawings: [
+                    { id: 'bg-l', left: 0, width: 300, top: 0, height: 800 },
+                    { id: 'bg-r', left: 300, width: 300, top: 0, height: 800 },
+                    { id: 'banner', left: 0, width: 600, top: 0, height: 40 },
+                ],
+                paragraphs: ['Story text'],
+                mode: 'incremental',
+            });
+            expect(bannerWithDualInc).toEqual(bannerWithDualSync);
+            expect(bannerWithDualSync.pageCount).toBe(1);
+            expect(bannerWithDualSync.textLineTops[0]).toBeCloseTo(40, 2);
+            expect(bannerWithDualSync.firstTextLineDivides).toEqual([{ left: 0, width: 600 }]);
+        }
+
+        // A 120x120 header logo alongside a dual 300x800 header background wraps both header text
+        // and the projected top body line ([-30, 90] in body coords) without dropping the logo.
+        const logoWithDualSync = runOffsetStoryFrameCase({
+            storyKind: 'header',
+            drawings: [
+                { id: 'bg-l', left: 0, width: 300, top: 0, height: 800 },
+                { id: 'bg-r', left: 300, width: 300, top: 0, height: 800 },
+                { id: 'logo', left: 0, width: 120, top: 0, height: 120 },
+            ],
+            paragraphs: ['Story text'],
+            mode: 'sync',
+        });
+        const logoWithDualInc = runOffsetStoryFrameCase({
+            storyKind: 'header',
+            drawings: [
+                { id: 'bg-l', left: 0, width: 300, top: 0, height: 800 },
+                { id: 'bg-r', left: 300, width: 300, top: 0, height: 800 },
+                { id: 'logo', left: 0, width: 120, top: 0, height: 120 },
+            ],
+            paragraphs: ['Story text'],
+            mode: 'incremental',
+        });
+        expect(logoWithDualInc).toEqual(logoWithDualSync);
+        expect(logoWithDualSync.pageCount).toBe(1);
+        expect(logoWithDualSync.textLineTops[0]).toBeLessThan(1);
+        expect(logoWithDualSync.firstTextLineDivides).toEqual([{ left: 120, width: 480 }]);
+        expect(logoWithDualSync.bodyLineTop).toBeLessThan(1);
+        expect(logoWithDualSync.bodyLineDivides).toEqual([{ left: 120, width: 480 }]);
     });
 
     it('commits LINE-anchored floating drawings when the final paragraph contains only the float', () => {

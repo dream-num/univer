@@ -1623,4 +1623,261 @@ describe('line model', () => {
         } as unknown as IDocumentSkeletonPage;
         expect(calculateLineTopByDrawings(20, 0, bodyDualPage, null, null, 0, 600)).toBe(800);
     });
+
+    describe.each([DocumentSkeletonPageType.HEADER, DocumentSkeletonPageType.FOOTER])('exempts only compound full-page background members in story %i', (pageType) => {
+        const columnWidth = 600;
+        const makeObstacle = (
+            drawingId: string,
+            aLeft: number,
+            width: number,
+            height: number,
+            aTop = 0,
+            layoutType = PositionedObjectLayoutType.WRAP_SQUARE,
+            polygon?: { start: number[]; lineTo: number[][] }
+        ) => ({
+            drawingId,
+            aTop,
+            aLeft,
+            width,
+            height,
+            angle: 0,
+            drawingOrigin: {
+                layoutType,
+                behindDoc: BooleanNumber.FALSE,
+                wrapText: WrapTextType.BOTH_SIDES,
+                ...(polygon ?? {}),
+            },
+        });
+        const makeStoryPage = (entries: Array<ReturnType<typeof makeObstacle>>, pageHeight = 325) => ({
+            type: pageType,
+            marginTop: 0,
+            marginBottom: 0,
+            pageHeight,
+            skeDrawings: new Map(entries.map((drawing) => [drawing.drawingId, drawing])),
+            skeTables: new Map(),
+        } as unknown as IDocumentSkeletonPage);
+        const getDivides = (page: IDocumentSkeletonPage, lineTop: number) => createSkeletonLine(
+            0,
+            LineType.PARAGRAPH,
+            { lineHeight: 20, contentHeight: 20, lineTop },
+            columnWidth,
+            0,
+            true,
+            { skeHeaders: new Map(), skeFooters: new Map() } as unknown as IParagraphConfig,
+            page,
+            null,
+            null,
+            0,
+            0
+        ).divides.map(({ left, width }) => ({ left, width }));
+
+        const banner = makeObstacle('banner', 0, columnWidth, 40);
+        const single = makeObstacle('single', 0, columnWidth, 800);
+        const left = makeObstacle('left', 0, 300, 800);
+        const right = makeObstacle('right', 300, 300, 800);
+        const low = makeObstacle('low', 0, columnWidth, 27);
+        const wide = makeObstacle('wide', 0, 410, 650);
+        const narrow = makeObstacle('narrow', 410, 190, 650);
+
+        it.each([
+            { name: 'banner only', entries: [banner], top: 40 },
+            { name: 'single background with banner', entries: [single, banner], top: 40 },
+            { name: 'two parts without banner', entries: [left, right], top: 0 },
+            { name: 'banner after two parts', entries: [left, right, banner], top: 40 },
+            { name: 'banner before two parts', entries: [banner, right, left], top: 40 },
+            { name: 'different seam and banner height', entries: [wide, low, narrow], top: 27 },
+            {
+                name: 'three horizontal parts with banner',
+                entries: [
+                    makeObstacle('tri-1', 0, 200, 800),
+                    makeObstacle('tri-2', 200, 200, 800),
+                    makeObstacle('tri-3', 400, 200, 800),
+                    banner,
+                ],
+                top: 40,
+            },
+            {
+                name: 'four-quadrant stacked background with banner',
+                entries: [
+                    makeObstacle('q-tl', 0, 300, 200, 0),
+                    makeObstacle('q-tr', 300, 300, 200, 0),
+                    makeObstacle('q-bl', 0, 300, 200, 190),
+                    makeObstacle('q-br', 300, 300, 200, 190),
+                    banner,
+                ],
+                top: 40,
+            },
+            {
+                name: 'two redundant split backgrounds with banner',
+                entries: [
+                    left,
+                    right,
+                    makeObstacle('left-2', 0, 200, 800),
+                    makeObstacle('right-2', 200, 400, 800),
+                    banner,
+                ],
+                top: 40,
+            },
+            {
+                name: 'two redundant split backgrounds without banner',
+                entries: [
+                    left,
+                    right,
+                    makeObstacle('left-2', 0, 200, 800),
+                    makeObstacle('right-2', 200, 400, 800),
+                ],
+                top: 0,
+            },
+            {
+                name: 'polygon split background with banner',
+                entries: [
+                    makeObstacle('poly-left', 0, 300, 800, 0, PositionedObjectLayoutType.WRAP_POLYGON, {
+                        start: [0, 0],
+                        lineTo: [[300, 0], [300, 800], [0, 800], [0, 0]],
+                    }),
+                    makeObstacle('poly-right', 300, 300, 800, 0, PositionedObjectLayoutType.WRAP_POLYGON, {
+                        start: [300, 0],
+                        lineTo: [[600, 0], [600, 800], [300, 800], [300, 0]],
+                    }),
+                    banner,
+                ],
+                top: 40,
+            },
+        ])('keeps independent obstruction for $name', ({ entries, top }) => {
+            const page = makeStoryPage(entries);
+            expect(calculateLineTopByDrawings(20, 0, page, null, null, 0, columnWidth)).toBe(top);
+            expect(getDivides(page, top)).toEqual([{ left: 0, width: columnWidth }]);
+        });
+
+        it('preserves horizontal divides for a partial-width logo alongside a compound background', () => {
+            const logo = makeObstacle('logo', 0, 120, 60);
+            const page = makeStoryPage([left, right, logo]);
+            expect(calculateLineTopByDrawings(20, 0, page, null, null, 0, columnWidth)).toBe(0);
+            expect(getDivides(page, 0)).toEqual([{ left: 120, width: 480 }]);
+            expect(getDivides(page, 60)).toEqual([{ left: 0, width: columnWidth }]);
+        });
+
+        it('keeps non-background obstacles when a 1px seam breaks full-page coverage or height is unbounded', () => {
+            const gappedPage = makeStoryPage([
+                makeObstacle('gap-left', 0, 299, 800),
+                makeObstacle('gap-right', 300, 300, 800),
+                banner,
+            ]);
+            expect(calculateLineTopByDrawings(20, 0, gappedPage, null, null, 0, columnWidth)).toBe(40);
+            expect(getDivides(gappedPage, 40)).toEqual([{ left: 299, width: 1 }]);
+
+            const unboundedPage = makeStoryPage([left, right, banner], Number.POSITIVE_INFINITY);
+            expect(calculateLineTopByDrawings(20, 0, unboundedPage, null, null, 0, columnWidth)).toBe(800);
+        });
+    });
+
+    it('preserves projected header banner and partial logo when projected header also carries a compound background', () => {
+        const bodyPage = {
+            type: DocumentSkeletonPageType.BODY,
+            marginTop: 50,
+            marginBottom: 50,
+            pageHeight: 800,
+            skeDrawings: new Map(),
+            skeTables: new Map(),
+        } as unknown as IDocumentSkeletonPage;
+        const makeHeaderDrawing = (drawingId: string, aLeft: number, width: number, aTop: number, height: number) => [
+            drawingId,
+            {
+                drawingId,
+                aTop,
+                aLeft,
+                width,
+                height,
+                angle: 0,
+                drawingOrigin: {
+                    layoutType: PositionedObjectLayoutType.WRAP_SQUARE,
+                    behindDoc: BooleanNumber.FALSE,
+                    wrapText: WrapTextType.BOTH_SIDES,
+                },
+            },
+        ] as const;
+        // Translated to body coords via aTop + header.marginTop(20) - body.marginTop(50) = aTop - 30.
+        const headerPage = {
+            type: DocumentSkeletonPageType.HEADER,
+            marginTop: 20,
+            marginBottom: 0,
+            pageHeight: 325,
+            skeDrawings: new Map([
+                makeHeaderDrawing('bg-left', 0, 300, 30, 800),
+                makeHeaderDrawing('bg-right', 300, 300, 30, 800),
+                makeHeaderDrawing('banner', 0, 600, 30, 40),
+                makeHeaderDrawing('logo', 0, 120, 70, 50),
+            ]),
+            skeTables: new Map(),
+        } as unknown as IDocumentSkeletonPage;
+
+        expect(calculateLineTopByDrawings(20, 0, bodyPage, headerPage, null, 0, 600)).toBe(40);
+        const lineBelowBanner = createSkeletonLine(
+            0,
+            LineType.PARAGRAPH,
+            { lineHeight: 20, contentHeight: 20, lineTop: 40 },
+            600,
+            0,
+            true,
+            { skeHeaders: new Map(), skeFooters: new Map() } as unknown as IParagraphConfig,
+            bodyPage,
+            headerPage,
+            null,
+            0,
+            0
+        );
+        expect(lineBelowBanner.divides.map(({ left, width }) => ({ left, width }))).toEqual([{ left: 120, width: 480 }]);
+
+        // Vertically stacked projected header frames (and an ambiguous banner abutting the lower half)
+        // must peel only the stacked background while keeping the independent banner active on the body.
+        const stackedProjectedHeader = {
+            ...headerPage,
+            skeDrawings: new Map([
+                makeHeaderDrawing('upper', 0, 600, 30, 400),
+                makeHeaderDrawing('lower', 0, 600, 420, 370),
+                makeHeaderDrawing('banner', 0, 600, 30, 40),
+            ]),
+        } as unknown as IDocumentSkeletonPage;
+        expect(calculateLineTopByDrawings(20, 0, bodyPage, stackedProjectedHeader, null, 0, 600)).toBe(40);
+
+        const ambiguousStackedHeader = {
+            ...headerPage,
+            skeDrawings: new Map([
+                makeHeaderDrawing('upper-cover', 0, 600, 30, 200),
+                makeHeaderDrawing('lower-cover', 0, 600, 70, 700),
+                makeHeaderDrawing('banner', 0, 600, 30, 40),
+            ]),
+        } as unknown as IDocumentSkeletonPage;
+        expect(calculateLineTopByDrawings(20, 0, bodyPage, ambiguousStackedHeader, null, 0, 600)).toBe(40);
+
+        // Trial overlay entries participate in compound background peeling without mutating page.skeDrawings.
+        const localHeaderWithTwoBg = {
+            type: DocumentSkeletonPageType.HEADER,
+            marginTop: 0,
+            marginBottom: 0,
+            pageHeight: 325,
+            skeDrawings: new Map([
+                makeHeaderDrawing('bg-left', 0, 300, 0, 800),
+                makeHeaderDrawing('bg-right', 300, 300, 0, 800),
+            ]),
+            skeTables: new Map(),
+        } as unknown as IDocumentSkeletonPage;
+        const trialBanner = {
+            drawingId: 'trial-banner',
+            aLeft: 0,
+            aTop: 0,
+            width: 600,
+            height: 40,
+            angle: 0,
+            layoutType: PositionedObjectLayoutType.WRAP_SQUARE,
+            wrapText: WrapTextType.BOTH_SIDES,
+            behindDoc: BooleanNumber.FALSE,
+        };
+        const trialOverlay = {
+            get: (id: string) => (id === trialBanner.drawingId ? trialBanner : undefined),
+            forEach: (visit: (entry: typeof trialBanner) => void) => visit(trialBanner),
+        };
+        expect(calculateLineTopByDrawings(20, 0, localHeaderWithTwoBg, null, null, 0, 600, 0, 0, 0, undefined, trialOverlay)).toBe(40);
+        expect(localHeaderWithTwoBg.skeDrawings.has('trial-banner')).toBe(false);
+    });
 });

@@ -64,11 +64,6 @@ export interface IWrapDrawingOverlayEntry {
     readonly lineTo?: readonly (readonly number[])[];
 }
 
-export interface IWrapDrawingOverlay {
-    get(drawingId: string): IWrapDrawingOverlayEntry | undefined;
-    forEach(visit: (entry: IWrapDrawingOverlayEntry) => void): void;
-}
-
 interface ITableWrapEntry {
     readonly box: Readonly<Pick<IDocumentSkeletonTable, 'left' | 'top' | 'width' | 'height'>>;
     readonly textWrap: IDocumentSkeletonTable['tableSource']['textWrap'];
@@ -112,7 +107,7 @@ export function createSkeletonLine(
     footerPage: Nullable<IDocumentSkeletonPage>,
     columnLeft: number = 0,
     sectionTop: number = 0,
-    trialOverlay?: IWrapDrawingOverlay
+    trialOverlay?: ReadonlyMap<string, IWrapDrawingOverlayEntry>
 ): IDocumentSkeletonLine {
     const {
         lineHeight = 15.6,
@@ -394,7 +389,7 @@ function _getEffectiveHeaderFooterObstacles(
 
 function _collectLocalPageDrawings(
     page: IDocumentSkeletonPage,
-    trialOverlay?: IWrapDrawingOverlay,
+    trialOverlay?: ReadonlyMap<string, IWrapDrawingOverlayEntry>,
     excludeDrawingIds?: ReadonlySet<string>
 ): IWrapDrawingOverlayEntry[] {
     const result: IWrapDrawingOverlayEntry[] = [];
@@ -434,7 +429,7 @@ function _getEffectiveLocalDrawingObstacles(
     absoluteLineTop: number,
     columnLeft: number,
     columnWidth: number,
-    trialOverlay?: IWrapDrawingOverlay,
+    trialOverlay?: ReadonlyMap<string, IWrapDrawingOverlayEntry>,
     excludeDrawingIds?: ReadonlySet<string>
 ): {
     topBottomObstacles: IWrapDrawingOverlayEntry[];
@@ -490,7 +485,7 @@ export function calculateLineTopByDrawings(
     minimumTableWrapWidth: number = 0,
     paragraphAfterSpacing: number = 0,
     excludeDrawingIds?: ReadonlySet<string>,
-    trialOverlay?: IWrapDrawingOverlay
+    trialOverlay?: ReadonlyMap<string, IWrapDrawingOverlayEntry>
 ) {
     const absoluteLineTop = sectionTop + lineTop;
     let maxTop = absoluteLineTop;
@@ -907,7 +902,7 @@ function _calculateDividesByDrawings(
     paddingRight: number,
     minimumTableWrapWidth: number,
     traditionalLayout: boolean,
-    trialOverlay?: IWrapDrawingOverlay
+    trialOverlay?: ReadonlyMap<string, IWrapDrawingOverlayEntry>
 ): IDocumentSkeletonDivide[] {
     const drawingsMix: IDrawingsSplit[] = []; // Mixed text and graphics case
     // Insert indent placeholder

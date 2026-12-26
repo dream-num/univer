@@ -888,11 +888,7 @@ describe('line model', () => {
                 wrapText: WrapTextType.BOTH_SIDES,
             }],
         ]);
-        const overlay = {
-            get: (id: string) => overlayMap.get(id),
-            forEach: (visit: (entry: NonNullable<ReturnType<typeof overlayMap.get>>) => void) => overlayMap.forEach((entry) => visit(entry)),
-        };
-        expect(calculateLineTopByDrawings(16, 20, bodyPage, headerPage, null, 0, 100, 0, 0, 0, undefined, overlay)).toBe(20);
+        expect(calculateLineTopByDrawings(16, 20, bodyPage, headerPage, null, 0, 100, 0, 0, 0, undefined, overlayMap)).toBe(20);
         const overlayLine = createSkeletonLine(
             0,
             LineType.PARAGRAPH,
@@ -906,7 +902,7 @@ describe('line model', () => {
             null,
             0,
             0,
-            overlay
+            overlayMap
         );
         expect(overlayLine.divides.map(({ left, width }) => ({ left, width }))).toEqual([
             { left: 0, width: 10 },
@@ -1889,10 +1885,7 @@ describe('line model', () => {
             wrapText: WrapTextType.BOTH_SIDES,
             behindDoc: BooleanNumber.FALSE,
         };
-        const trialOverlay = {
-            get: (id: string) => (id === trialBanner.drawingId ? trialBanner : undefined),
-            forEach: (visit: (entry: typeof trialBanner) => void) => visit(trialBanner),
-        };
+        const trialOverlay = new Map([[trialBanner.drawingId, trialBanner]]);
         expect(calculateLineTopByDrawings(20, 0, localHeaderWithTwoBg, null, null, 0, 600, 0, 0, 0, undefined, trialOverlay)).toBe(40);
         expect(localHeaderWithTwoBg.skeDrawings.has('trial-banner')).toBe(false);
     });

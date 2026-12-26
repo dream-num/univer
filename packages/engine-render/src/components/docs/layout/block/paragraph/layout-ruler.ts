@@ -44,19 +44,16 @@ import type {
     IDocumentSkeletonTable,
 } from '../../../../../basics/i-document-skeleton-cached';
 import type { IParagraphConfig, IParagraphTableCache, ISectionBreakConfig } from '../../../../../basics/interfaces';
+import type { IWrapDrawingOverlayEntry } from '../../model/line';
 import type {
     IFloatColumnTrack,
     IFloatObject,
     ILayoutContext,
     IStoryPageGeometry,
 } from '../../tools';
-import type {
-    ICommittedLineUndoRecord,
-    IDrawingPlacement,
-    IDrawingPlacementOptions,
-    ITrialFloatOverlay,
-} from './float-placement';
+import type { IDrawingPlacement, IDrawingPlacementOptions } from './float-placement';
 import type { IAppliedFloatReflowResult } from './float-reflow';
+import type { ICommittedLineUndoRecord } from './line-commit-undo';
 import { cjk } from '../../../../../basics/cjk-regexp';
 import {
     DocumentSkeletonPageType,
@@ -127,24 +124,25 @@ import {
 } from '../table';
 import {
     applyDrawingPlacement,
-    attachCommittedLineUndo,
     createAnchorContext,
-    createCommittedLineUndoRecord,
     createFloatObjectFromPlacement,
-    createTrialFloatOverlay,
     evaluateDrawingPlacement,
-    getCommittedLineUndoRecord,
     getValidColumnFragmentAnchorTop,
     isColumnCrossPageParagraph,
-    recordBlockAnchorWriteForUndo,
-    recordDrawingWriteForUndo,
-    recordTopBottomFlowBottomWriteForUndo,
     setColumnFragmentAnchorTop,
     shouldSkipAnchorPlacement,
-    undoCommittedLine,
     usesVerticalPagePaperCoordinate,
 } from './float-placement';
 import { applyFloatReflowDecisions, evaluateFloatReflowDecisions } from './float-reflow';
+import {
+    attachCommittedLineUndo,
+    createCommittedLineUndoRecord,
+    getCommittedLineUndoRecord,
+    recordBlockAnchorWriteForUndo,
+    recordDrawingWriteForUndo,
+    recordTopBottomFlowBottomWriteForUndo,
+    undoCommittedLine,
+} from './line-commit-undo';
 
 const LINE_LAYOUT_OVERFLOW_TOLERANCE = 2;
 const MIN_LINE_WIDTH_TOLERANCE = 1;
@@ -924,10 +922,7 @@ interface IPendingTopBottomCommit {
 interface IPendingLineFloatCommit {
     readonly ownedEvaluated?: IEvaluatedDrawingBatch;
     readonly deferredTopBottom?: IPendingTopBottomCommit;
-    readonly undoRecord: ICommittedLineUndoRecord;
 }
-
-const pendingLineFloats = new WeakMap<IDocumentSkeletonLine, IPendingLineFloatCommit>();
 
 function _popCommittedLine(
     ctx: ILayoutContext,
@@ -936,7 +931,6 @@ function _popCommittedLine(
 ): IDocumentSkeletonLine | undefined {
     const popped = column.lines.pop();
     if (popped != null) {
-        pendingLineFloats.delete(popped);
         undoCommittedLine(ctx, column, popped, paragraphConfig);
     }
     return popped;
@@ -1004,7 +998,8 @@ function _commitGlyphsToDivide(
 
         if (customBlockIds != null) {
             const handledIds = new Set<string>();
-            const pending = pendingLineFloats.get(currentLine);
+            const undoRecord = getCommittedLineUndoRecord<IPendingLineFloatCommit>(ctx, currentLine);
+            const pending = undoRecord?.pendingFloatCommit;
 
             if (pending?.ownedEvaluated != null) {
                 const matchedDrawings = new Map<string, IDocumentSkeletonDrawing>();
@@ -1029,7 +1024,7 @@ function _commitGlyphsToDivide(
                         runRelayoutCheck: true,
                         overwriteTopBottomPosition: false,
                         applyLineAnchorLeftOverride: true,
-                        undoRecord: pending.undoRecord,
+                        undoRecord,
                         excludeLine: currentLine,
                     });
                 }
@@ -1061,10 +1056,10 @@ function _commitGlyphsToDivide(
                         pending.deferredTopBottom.paragraphAnchorLeft,
                         true,
                         pending.deferredTopBottom.sameColumnAnchorTop,
-                        pending.undoRecord
+                        undoRecord
                     );
                     if (!pending.deferredTopBottom.isTraditional) {
-                        recordTopBottomFlowBottomWriteForUndo(pending.undoRecord, paragraphConfig);
+                        recordTopBottomFlowBottomWriteForUndo(undoRecord, paragraphConfig);
                         __updateTopBottomCustomBlockFlowBottom(
                             paragraphConfig,
                             matchedTopBottom,
@@ -1072,6 +1067,15 @@ function _commitGlyphsToDivide(
                         );
                     }
                 }
+            }
+
+            if (
+                undoRecord != null
+                && pending != null
+                && (pending.ownedEvaluated == null || pending.ownedEvaluated.drawings.size === 0)
+                && (pending.deferredTopBottom == null || pending.deferredTopBottom.drawings.size === 0)
+            ) {
+                undoRecord.pendingFloatCommit = undefined;
             }
 
             if (handledIds.size < customBlockIds.size) {
@@ -2590,8 +2594,8 @@ function _positionLineDrawings(
         deferredTopBottomAnchorDrawings,
         ownedEvaluated,
         inheritedEvaluated,
-        trialOverlay: createTrialFloatOverlay(trialPlacements),
-        ownedTrialOverlay: createTrialFloatOverlay(ownedTrialPlacements),
+        trialOverlay: trialPlacements.size > 0 ? trialPlacements : undefined,
+        ownedTrialOverlay: ownedTrialPlacements.size > 0 ? ownedTrialPlacements : undefined,
     };
 }
 
@@ -3069,7 +3073,7 @@ function _lineOperator(
         return;
     }
 
-    const lineUndoRecord = createCommittedLineUndoRecord(lastPage, column, paragraphIndex);
+    const lineUndoRecord = createCommittedLineUndoRecord<IPendingLineFloatCommit>(lastPage, column, paragraphIndex);
 
     // Commit inherited (non-owned) float candidates now that the line stays in this column.
     // Owned candidates stay pending until their anchor CUSTOM_BLOCK actually lands in a divide.
@@ -3284,7 +3288,7 @@ function _registerCommittedLineAnchorsAndPendingFloats(params: {
     section: IDocumentSkeletonSection;
     column: IDocumentSkeletonColumn;
     newLine: IDocumentSkeletonLine;
-    lineUndoRecord: ICommittedLineUndoRecord;
+    lineUndoRecord: ICommittedLineUndoRecord<IPendingLineFloatCommit>;
     paragraphConfig: IParagraphConfig;
     isStandalonePageBoundary: boolean;
     isTraditional: boolean;
@@ -3366,7 +3370,7 @@ function _registerCommittedLineAnchorsAndPendingFloats(params: {
         const sameColumnAnchorTop = deferredTopBottomAnchorDrawings.length > 0 && isTraditional
             ? getValidColumnFragmentAnchorTop(paragraphConfig, column, ctx)
             : undefined;
-        pendingLineFloats.set(newLine, {
+        lineUndoRecord.pendingFloatCommit = {
             ownedEvaluated,
             deferredTopBottom: deferredTopBottomAnchorDrawings.length > 0
                 ? {
@@ -3378,8 +3382,7 @@ function _registerCommittedLineAnchorsAndPendingFloats(params: {
                     sectionTop: section.top,
                 }
                 : undefined,
-            undoRecord: lineUndoRecord,
-        });
+        };
     }
 }
 
@@ -3615,7 +3618,7 @@ function __avoidFlowAffectingDrawingsForTable(
     table: IDocumentSkeletonTable,
     page: IDocumentSkeletonPage,
     column: IDocumentSkeletonColumn,
-    trialOverlay?: ITrialFloatOverlay
+    trialOverlay?: ReadonlyMap<string, IWrapDrawingOverlayEntry>
 ) {
     const columnLeft = column.left ?? 0;
     const tableTop = table.top;
@@ -3739,7 +3742,7 @@ function _updateAndPositionTable(
     paragraphIndex: number,
     sectionBreakConfig: ISectionBreakConfig,
     drawingAnchorTop?: number,
-    trialOverlay?: ITrialFloatOverlay
+    trialOverlay?: ReadonlyMap<string, IWrapDrawingOverlayEntry>
 ): boolean {
     if (skeTablesInParagraph.length === 0) {
         return false;
@@ -4653,7 +4656,6 @@ function __evaluateDrawingCandidates(
         return;
     }
 
-    const unitId = ctx.dataModel.getUnitId();
     const { page } = anchorContext;
     const drawings: Map<string, IDocumentSkeletonDrawing> = new Map();
     const placements: Map<string, IDrawingPlacement> = new Map();
@@ -4666,7 +4668,7 @@ function __evaluateDrawingCandidates(
 
         const { size } = drawingOrigin.docTransform;
         const viewport = drawingOrigin.layoutType === PositionedObjectLayoutType.WRAP_TOP_AND_BOTTOM
-            ? getDocsCustomBlockRenderViewport(unitId, drawing.drawingId, {
+            ? getDocsCustomBlockRenderViewport(ctx.dataModel.getUnitId?.() ?? '', drawing.drawingId, {
                 fallbackHeight: size.height ?? 0,
                 fallbackWidth: size.width ?? 0,
                 pageMarginLeft: page.marginLeft,

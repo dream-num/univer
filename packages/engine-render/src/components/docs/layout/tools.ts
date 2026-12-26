@@ -2183,6 +2183,10 @@ export interface IFloatColumnTrack {
     readonly columnIndex: number;
 }
 
+export interface ICommittedLineTailSlot {
+    line?: IDocumentSkeletonLine;
+}
+
 export interface IFloatObjectCacheEntry {
     count: number;
     page: IDocumentSkeletonPage;
@@ -2279,6 +2283,8 @@ export interface ILayoutContext {
     // Dirty-relayout anchors that exhausted the retry bound and must complete on a final converging pass
     // without rolling back or dropping subsequent document content: keyed by `${segmentId}\0${anchor}`.
     exhaustedDirtyAnchors?: Set<string>;
+    // Bounded per-segment tail-line undo and pending-float commit slots, cleared on context reset or rollback.
+    committedLineUndoWindows?: Map<string, ICommittedLineTailSlot[]>;
     paragraphConfigCache: Map<string, Map<number, IParagraphConfig>>;
     paragraphConfigCheckpoint?: Map<string, Map<number, IParagraphConfig | undefined>>;
     glyphStylePool?: ISectionBreakConfig['glyphStylePool'];
@@ -2553,9 +2559,24 @@ export function prepareSectionBreakConfig(ctx: ILayoutContext, nodeIndex: number
     return sectionBreakConfig;
 }
 
+export function clearCommittedLineUndoWindow(
+    ctx: Pick<ILayoutContext, 'committedLineUndoWindows'>,
+    segmentId?: string
+): void {
+    if (ctx.committedLineUndoWindows == null) {
+        return;
+    }
+    if (segmentId === undefined) {
+        ctx.committedLineUndoWindows.clear();
+        return;
+    }
+    ctx.committedLineUndoWindows.delete(segmentId);
+}
+
 export function resetContext(ctx: ILayoutContext) {
     ctx.isDirty = false;
     ctx.skeleton.drawingAnchor?.clear();
+    clearCommittedLineUndoWindow(ctx);
 }
 
 function getNotAllowedFloatColumnKey(

@@ -111,7 +111,6 @@ import { getDocumentHeaderFooterReferenceResolver, getHeaderFooterReferencePageK
 import { Liquid } from '../liquid';
 import { getDocsTableRenderViewport, hasDocsTableHorizontalViewport } from '../table-render-viewport';
 import { DocumentEditArea, DocumentViewModel } from '../view-model/document-view-model';
-import { clearCommittedLineUndoWindow } from './block/paragraph/float-placement';
 import { getListLevelsBefore, prepareParagraphLineBreaking } from './block/paragraph/linebreaking';
 import { getHyphenationLanguage } from './block/paragraph/shaping';
 import { dealWithSection, getRetainedFloatTableIds, rollbackSectionPages } from './block/section';
@@ -164,6 +163,7 @@ import { layoutPagelessDocumentNotes } from './pageless-note-layout';
 import { applyReferenceLayoutPatch, getInitialReferenceLayoutInvalidation, getReferenceLayoutInvalidation, projectDocumentReferenceLayout, referenceLayoutPasses } from './reference-layout-projection';
 import { FontCache } from './shaping-engine/font-cache';
 import {
+    clearCommittedLineUndoWindow,
     DirtyLayoutStep,
     getDirtyLayoutRetryStep,
     getLastLineByColumn,
@@ -7986,7 +7986,6 @@ export class DocumentSkeleton extends Skeleton {
                 isDirtyAnchorExhausted(ctx, '', layoutAnchor)
             );
         if (retryStep === DirtyLayoutStep.STOP || layoutAnchor == null) {
-            clearCommittedLineUndoWindow(ctx);
             resetContext(ctx);
             this._finishIncrementalLayout(state);
             return;
@@ -7999,7 +7998,6 @@ export class DocumentSkeleton extends Skeleton {
         } else {
             state.dirtyRetries.set(layoutAnchor, (state.dirtyRetries.get(layoutAnchor) ?? 0) + 1);
         }
-        clearCommittedLineUndoWindow(ctx);
         resetContext(ctx);
         ctx.layoutStartPointer[''] = null;
 
@@ -8455,7 +8453,6 @@ export class DocumentSkeleton extends Skeleton {
             // A retry starting on a later page can invalidate a paragraph on an earlier page
             // outside the slice passed to dealWithSection. Roll back the full skeleton only
             // after confirming a retry or final converging pass will actually run.
-            clearCommittedLineUndoWindow(ctx);
             removeDupPages(ctx);
             const removedPages = rollbackSectionPages(anchor, ctx.skeleton.pages, getRetainedFloatTableIds(ctx, ''));
             markDetachedFloatObjects(ctx, removedPages);

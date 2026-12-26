@@ -22,10 +22,14 @@ import type { DataStreamTreeNode } from '../../view-model/data-stream-tree-node'
 import type { DocumentViewModel } from '../../view-model/document-view-model';
 import type { ILayoutContext } from '../tools';
 import { createSkeletonPage, getNextSkeletonPageNumber } from '../model/page';
-import { FloatObjectType, isDirtyAnchorExhausted, markDetachedFloatObjects } from '../tools';
+import {
+    clearCommittedLineUndoWindow,
+    FloatObjectType,
+    isDirtyAnchorExhausted,
+    markDetachedFloatObjects,
+} from '../tools';
 import { dealWithBlockError } from './block-error';
 import { appendColumnGroupBlockLine, createColumnGroupSkeleton } from './column';
-import { clearCommittedLineUndoWindow } from './paragraph/float-placement';
 import { dealWidthParagraph } from './paragraph/paragraph-layout';
 
 export interface IDealWithSectionOptions {
@@ -143,7 +147,7 @@ export function dealWithSection(
 
     if (ctx.isDirty && ctx.layoutStartPointer[segmentId] != null) {
         // Rollback the skeleton to the layout start point.
-        clearCommittedLineUndoWindow(ctx);
+        clearCommittedLineUndoWindow(ctx, segmentId);
         const removedPages = rollbackSectionPages(
             ctx.layoutStartPointer[segmentId] as number,
             allCurrentSkeletonPages,

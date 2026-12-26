@@ -14,7 +14,7 @@
  * limitations under the License.
  */
 
-import type { ICommand, IRange } from '@univerjs/core';
+import type { ICommand, IRange, IUndoRedoCommandInfos } from '@univerjs/core';
 import {
     CommandType,
     ICommandService,
@@ -86,16 +86,21 @@ export const ClearSelectionFormatCommand: ICommand<IClearSelectionFormatCommandP
             return false;
         }
 
-        // auto height
-        const { suitableRanges, remainingRanges } = getSuitableRangesInView(ranges, skeleton);
-        const { undos: autoHeightUndos, redos: autoHeightRedos } = sheetInterceptorService.generateMutationsOfAutoHeight({
-            unitId,
-            subUnitId,
-            ranges: suitableRanges,
-            autoHeightRanges: suitableRanges,
-            lazyAutoHeightRanges: remainingRanges,
-        });
-        const autoHeightExecuteResult = sequenceExecute(autoHeightRedos, commandService);
+        let height: IUndoRedoCommandInfos;
+        try {
+            const { suitableRanges, remainingRanges } = getSuitableRangesInView(ranges, skeleton);
+            height = sheetInterceptorService.generateMutationsOfAutoHeight({
+                unitId,
+                subUnitId,
+                ranges: suitableRanges,
+                autoHeightRanges: suitableRanges,
+                lazyAutoHeightRanges: remainingRanges,
+            });
+        } catch (error) {
+            restoreCompletedStyleEdit(mutations, accessor, unitId, intercepted.undos);
+            throw error;
+        }
+        const autoHeightExecuteResult = sequenceExecute(height.redos, commandService);
 
         if (!autoHeightExecuteResult.result) {
             restoreCompletedStyleEdit(mutations, accessor, unitId, intercepted.undos);
@@ -104,8 +109,8 @@ export const ClearSelectionFormatCommand: ICommand<IClearSelectionFormatCommandP
 
         undoRedoService.pushUndoRedo({
             unitID: unitId,
-            undoMutations: [...intercepted.undos, ...undoMutations, ...autoHeightUndos],
-            redoMutations: [...redoMutations, ...intercepted.redos, ...autoHeightRedos],
+            undoMutations: [...intercepted.undos, ...undoMutations, ...height.undos],
+            redoMutations: [...redoMutations, ...intercepted.redos, ...height.redos],
         });
 
         return true;

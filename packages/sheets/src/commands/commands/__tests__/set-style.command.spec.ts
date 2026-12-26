@@ -168,6 +168,47 @@ describe("Test commands used for updating cells' styles", () => {
         expect(read()).toEqual([1, 1]);
     });
 
+    it.each([false, true])('restores completed edits after auto-height rejection with a change detector: %s', (tracked) => {
+        const book = get(IUniverInstanceService).getUnit<Workbook>('test', UniverInstanceType.UNIVER_SHEET)!;
+        const sheet = book.getSheetBySheetId('sheet1')!;
+        const range = { startRow: 8, endRow: 8, startColumn: 0, endColumn: 2 };
+        const mutation = (v: number | null) => ({
+            id: SetRangeValuesMutation.id,
+            params: { unitId: 'test', subUnitId: 'sheet1', cellValue: { 8: { 1: { v } } } },
+        });
+        const read = () => [sheet.getCellStyle(8, 0)?.fs, sheet.getCellRaw(8, 1)?.v ?? null];
+        const before = read();
+        const previous = { ...range, startColumn: 4, endColumn: 4 };
+        expect(commandService.syncExecuteCommand(SetStyleCommand.id, { range: previous, style: { type: 'it', value: 1 } })).toBe(true);
+        const provider = mutation(42);
+        const service = get(SheetInterceptorService);
+        service.intercept(INTERCEPTOR_POINT.RANGE_STYLE, {
+            handler: (edit, _context, next) => edit?.cellValue && next({
+                cellValue: { 8: { 0: edit.cellValue[8][0] } },
+                redos: [provider],
+                undos: [mutation(null)],
+                hasChanged: tracked ? new Map([[provider, () => sheet.getCellRaw(8, 1)?.v === 42]]) : undefined,
+            }),
+        });
+        const height = mutation(99);
+        const hook = service.interceptAutoHeight({ getMutations: () => ({ redos: [height], undos: [] }) });
+        const veto = commandService.beforeCommandExecuted((command) => {
+            if (command.params === height.params) throw new Error('Rejected auto-height');
+        });
+        const apply = () => commandService.syncExecuteCommand(SetStyleCommand.id, { range, style: { type: 'fs', value: 41 } });
+        expect(apply()).toBe(false);
+        veto.dispose();
+        hook.dispose();
+        expect(read()).toEqual(before);
+        expect(apply()).toBe(true);
+        expect(read()).toEqual([41, 42]);
+        expect(commandService.syncExecuteCommand(UndoCommand.id)).toBe(true);
+        expect(read()).toEqual(before);
+        expect(sheet.getCellStyle(8, 4)?.it).toBe(1);
+        expect(commandService.syncExecuteCommand(UndoCommand.id)).toBe(true);
+        expect(sheet.getCellStyle(8, 4)?.it).not.toBe(1);
+    });
+
     it('recovers only the surviving part of a rejected multi-provider style edit', () => {
         const book = get(IUniverInstanceService).getUnit<Workbook>('test', UniverInstanceType.UNIVER_SHEET)!;
         const sheet = book.getSheetBySheetId('sheet1')!;

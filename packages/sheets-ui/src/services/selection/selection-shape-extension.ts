@@ -131,6 +131,12 @@ export class SelectionShapeExtension {
     dispose() {
         this._scrollTimer?.dispose();
         this._fillControlColors = [];
+        if (this._scenePointerUpSub) {
+            // Disposed mid-drag: the pointer-up handler that normally
+            // restores scene input will never run, so restore it here.
+            this._scene.resetCursor();
+            this._scene.enableObjectsEvent();
+        }
         this._clearObserverEvent();
         this._helperSelection?.dispose();
     }

@@ -19,6 +19,7 @@ import type { IPointerEvent } from '@univerjs/engine-render';
 import { ICommandService, LocaleType, Univer, UniverInstanceType } from '@univerjs/core';
 import {
     CanvasColorService,
+    CURSOR_TYPE,
     ICanvasColorService,
     IRenderManagerService,
     RenderManagerService,
@@ -186,6 +187,18 @@ describe('SelectionShapeExtension autofill', () => {
             fixture.up();
         }
         expect(fixture.fills).toEqual([fixture.previews.at(-1)]);
+    });
+
+    it('restores scene pointer input when the control is disposed mid-drag', () => {
+        const fixture = createFixture();
+        fixture.down();
+        fixture.move(100, 2);
+        expect(fixture.scene.objectsEvented).toBe(false);
+
+        fixture.control.dispose();
+
+        expect(fixture.scene.objectsEvented).toBe(true);
+        expect(fixture.scene.getCursor()).toBe(CURSOR_TYPE.DEFAULT);
     });
 
     it.each([0.5, 1, 2])('keeps horizontal fill stable around the bottom edge after scrolling at %sx zoom', (scale) => {

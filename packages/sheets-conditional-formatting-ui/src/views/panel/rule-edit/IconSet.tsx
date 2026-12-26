@@ -14,10 +14,8 @@
  * limitations under the License.
  */
 
-import type { Workbook } from '@univerjs/core';
 import type { IIconSet } from '@univerjs/sheets-conditional-formatting';
-import type { IFormulaEditorRef } from '@univerjs/sheets-formula-ui';
-import { get, IUniverInstanceService, LocaleService, set, Tools, UniverInstanceType } from '@univerjs/core';
+import { get, LocaleService, set, Tools } from '@univerjs/core';
 import { borderClassName, Checkbox, clsx, Dropdown, Select } from '@univerjs/design';
 import { MoreDownIcon } from '@univerjs/icons';
 import {
@@ -33,11 +31,12 @@ import {
     IIconSetType,
 } from '@univerjs/sheets-conditional-formatting';
 import { FormulaEditor } from '@univerjs/sheets-formula-ui';
-import { useDependency, useObservable, useSidebarClick } from '@univerjs/ui';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useDependency, useObservable } from '@univerjs/ui';
+import { useEffect, useMemo, useState } from 'react';
 import type { LocaleKey } from '../../../locale/types';
 import type { IStyleEditorProps } from './type';
 import { ConditionalFormattingPresetIcon } from '../../ConditionalFormattingPresetIcon';
+import { RuleFormulaInput } from './RuleFormulaInput';
 import { RuleNumberInput } from './RuleNumberInput';
 
 const TextInput = (props: {
@@ -50,17 +49,6 @@ const TextInput = (props: {
 }) => {
     const { error, type, onChange, FormulaEditorComponent } = props;
 
-    const univerInstanceService = useDependency(IUniverInstanceService);
-    const unitId = univerInstanceService.getCurrentUnitOfType<Workbook>(UniverInstanceType.UNIVER_SHEET)!.getUnitId();
-    const subUnitId = univerInstanceService.getCurrentUnitOfType<Workbook>(UniverInstanceType.UNIVER_SHEET)!.getActiveSheet()?.getSheetId();
-
-    const formulaEditorRef = useRef<IFormulaEditorRef>(null);
-    const [isFocusFormulaEditor, setIsFocusFormulaEditor] = useState(false);
-
-    useSidebarClick((e: MouseEvent) => {
-        const isOutSide = formulaEditorRef.current?.isClickOutSide(e);
-        isOutSide && setIsFocusFormulaEditor(false);
-    });
     return (
         <div className="univer-relative">
             {type !== CFValueType.formula
@@ -82,26 +70,7 @@ const TextInput = (props: {
                 )
                 : (
                     <div className="univer-w-full">
-                        <FormulaEditorComponent
-                            ref={formulaEditorRef}
-                            className={clsx(`
-                              univer-box-border univer-h-8 univer-w-full univer-cursor-pointer univer-items-center
-                              univer-rounded-lg univer-bg-gray-0 univer-pt-2 univer-transition-colors
-                              hover:univer-border-primary-600
-                              dark:!univer-bg-gray-700 dark:!univer-text-gray-0
-                              [&>div:first-child]:univer-px-2.5
-                              [&>div]:univer-h-5 [&>div]:univer-ring-transparent
-                            `, borderClassName)}
-                            initValue={String(props.value) as any}
-                            unitId={unitId}
-                            subUnitId={subUnitId}
-                            isFocus={isFocusFormulaEditor}
-                            onChange={(v = '') => {
-                                const formula = v || '';
-                                onChange(formula);
-                            }}
-                            onFocus={() => setIsFocusFormulaEditor(true)}
-                        />
+                        <RuleFormulaInput FormulaEditorComponent={FormulaEditorComponent} value={props.value} onChange={onChange} />
                     </div>
                 )}
         </div>

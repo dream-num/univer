@@ -20,7 +20,7 @@ import { DOCS_FORMULA_BAR_EDITOR_UNIT_ID_KEY, DOCS_NORMAL_EDITOR_UNIT_ID_KEY, In
 import { IEditorService } from '@univerjs/docs-ui';
 import { describe, expect, it, vi } from 'vitest';
 import { isEventTargetInSameFormulaEmbedInteractionBoundary } from '../../formula-embed-integration.service';
-import { focusFormulaEditor, hasActiveFormulaEmbedInteraction, shouldRefocusFormulaEditorOnMouseUp } from '../use-focus';
+import { focusFormulaEditor, getFormulaEditorMouseUpActions, hasActiveFormulaEmbedInteraction } from '../use-focus';
 
 describe('use-focus regression scenarios', () => {
     it('does not rewrite editor selections while doc pointer selection is in progress', () => {
@@ -49,25 +49,41 @@ describe('use-focus regression scenarios', () => {
         }
     });
 
-    it('does not refocus the formula editor on mouse-up when the editor is already focused', () => {
-        expect(shouldRefocusFormulaEditorOnMouseUp({
-            isFocusing: true,
+    it('notifies an inactive host even when the document was already focused', () => {
+        expect(getFormulaEditorMouseUpActions({
+            isActive: false,
+            isFocusingAtRender: true,
             isPointerSelecting: false,
-        })).toBe(false);
+        })).toEqual({ notifyFocus: true, refocus: false });
+        expect(getFormulaEditorMouseUpActions({
+            isActive: true,
+            isFocusingAtRender: true,
+            isPointerSelecting: false,
+        })).toEqual({ notifyFocus: false, refocus: false });
+    });
+
+    it('synchronizes the caret when the formula bar was active but not focused at render', () => {
+        expect(getFormulaEditorMouseUpActions({
+            isActive: true,
+            isFocusingAtRender: false,
+            isPointerSelecting: false,
+        })).toEqual({ notifyFocus: true, refocus: true });
     });
 
     it('does not refocus the formula editor while pointer text selection is active', () => {
-        expect(shouldRefocusFormulaEditorOnMouseUp({
-            isFocusing: false,
+        expect(getFormulaEditorMouseUpActions({
+            isActive: false,
+            isFocusingAtRender: false,
             isPointerSelecting: true,
-        })).toBe(false);
+        })).toEqual({ notifyFocus: false, refocus: false });
     });
 
     it('refocuses the formula editor on mouse-up only when focus was lost and no pointer selection is active', () => {
-        expect(shouldRefocusFormulaEditorOnMouseUp({
-            isFocusing: false,
+        expect(getFormulaEditorMouseUpActions({
+            isActive: false,
+            isFocusingAtRender: false,
             isPointerSelecting: false,
-        })).toBe(true);
+        })).toEqual({ notifyFocus: true, refocus: true });
     });
 
     it('treats sheet range selection inside the same embed owner as an active formula interaction', () => {

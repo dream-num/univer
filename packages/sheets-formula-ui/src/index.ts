@@ -34,6 +34,7 @@ export { FORMULA_PROMPT_ACTIVATED } from './services/prompt.service';
 export { GlobalRangeSelectorService } from './services/range-selector.service';
 export type { IShowRangeSelectorDialogOptions } from './services/range-selector.service';
 export { RefSelectionsRenderService } from './services/render-services/ref-selections.render.service';
+export { FormulaSelectingType } from './views/formula-editor/hooks/use-formula-selection';
 export { FormulaEditor } from './views/formula-editor/index';
 export type { IFormulaEditorRef } from './views/formula-editor/index';
 export { MORE_FUNCTIONS_COMPONENT } from './views/more-functions/interface';

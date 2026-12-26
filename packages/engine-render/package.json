@@ -76,7 +76,7 @@
     "dependencies": {
         "@floating-ui/dom": "^1.8.0",
         "@univerjs/core": "workspace:*",
-        "@univerjs/icons-svg": "1.53.0",
+        "@univerjs/icons-svg": "1.54.0",
         "franc-min": "^6.2.0"
     },
     "devDependencies": {
@@ -84,8 +84,8 @@
         "jest-canvas-mock": "^2.5.8",
         "rollup-plugin-polyfill-node": "^0.13.0",
         "rxjs": "7.8.2",
-        "tsdown": "^0.23.7",
-        "tsrs": "7.1.0-rc.3",
+        "tsdown": "^0.23.11",
+        "tsrs": "7.1.0",
         "vitest": "^5.1.2"
     }
 }

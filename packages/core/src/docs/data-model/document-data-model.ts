@@ -114,6 +114,13 @@ function createDocumentSnapshot(snapshot: Partial<IDocumentData>): IDocumentData
     mergedSnapshot.body = normalizeLegacyPageBreakSectionMetadata(mergedSnapshot.body);
     hydrateDocumentDrawingText(mergedSnapshot);
 
+    const decisions = mergedSnapshot.review?.decisions;
+    if (decisions && typeof decisions === 'object') {
+        for (const [id, decision] of Object.entries(decisions)) {
+            if (!decision || typeof decision !== 'object' || Array.isArray(decision)) delete decisions[id];
+        }
+    }
+
     return mergedSnapshot;
 }
 

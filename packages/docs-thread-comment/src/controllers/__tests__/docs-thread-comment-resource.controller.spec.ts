@@ -234,9 +234,14 @@ describe('DocsThreadCommentResourceController', () => {
         expect(model.getThread(unitId, DEFAULT_DOC_SUBUNIT_ID, id)?.children.map((child) => child.id)).toEqual(['child', 'peer-reply']);
     });
 
-    it.each([DocumentFlavor.MODERN, DocumentFlavor.TRADITIONAL])(
-        'loads and saves editable Word comment data in document flavor %s',
-        (documentFlavor) => {
+    it.each([
+        [DocumentFlavor.MODERN, false],
+        [DocumentFlavor.TRADITIONAL, false],
+        [DocumentFlavor.MODERN, true],
+        [DocumentFlavor.TRADITIONAL, true],
+    ] as const)(
+        'preserves Word comments in flavor %s with malformed decisions: %s',
+        (documentFlavor, malformed) => {
             univer = new Univer();
             const injector = univer.__getInjector();
             injector.add([IThreadCommentDataSourceService, { useClass: ThreadCommentDataSourceService }]);
@@ -283,7 +288,14 @@ describe('DocsThreadCommentResourceController', () => {
             ];
             const snapshot: IDocumentData = {
                 id: 'edited-unit',
-                review: { decisions: {} },
+                review: {
+                    decisions: malformed
+                        ? {
+                            invalid: null as never,
+                            valid: { result: 'accepted', author: { id: 'alice', name: 'Alice' } },
+                        }
+                        : {},
+                },
                 documentStyle: { documentFlavor },
                 body: {
                     dataStream: 'A😀Z\r\n',
@@ -317,6 +329,7 @@ describe('DocsThreadCommentResourceController', () => {
                 endOffset: 3,
                 children: [{ id: root.children[0].id, threadId: root.id }],
             });
+            expect(saved?.review?.decisions).toEqual(malformed ? { valid: snapshot.review?.decisions?.valid } : {});
             expect(savedComments).toHaveLength(3);
             expect(savedComments[1].sourceWordAnchor.markers).toBeUndefined();
             expect(savedComments[2].sourceWordAnchor.markers).toEqual([{ kind: 'Start' }]);
@@ -326,6 +339,7 @@ describe('DocsThreadCommentResourceController', () => {
             univer.createUnit(UniverInstanceType.UNIVER_DOC, saved!);
             expect(model.getThread(snapshot.id, DEFAULT_DOC_SUBUNIT_ID, root.id)?.children).toHaveLength(1);
             expect(model.getThread(snapshot.id, DEFAULT_DOC_SUBUNIT_ID, 'malformed')?.root.id).toBe('malformed');
+            expect(loader.saveUnit<IDocumentData>(snapshot.id)?.review?.decisions).toEqual(saved?.review?.decisions);
         }
     );
 });

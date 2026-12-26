@@ -102,7 +102,7 @@ export class DocsThreadCommentResourceController extends Disposable {
             toJson: (unitId) => {
                 const live = active.toJson(unitId);
                 const decisions = this._instances.getUnit<DocumentDataModel>(unitId, type)?.getSnapshot().review?.decisions;
-                if (!decisions || !Object.values(decisions).some((record) => record.commentReferenceId)) return live;
+                if (!decisions || !Object.values(decisions).some((record) => record?.commentReferenceId)) return live;
                 const hidden = archived.toJson(unitId);
                 return hidden === '{}' ? live : JSON.stringify({ ...JSON.parse(live), reviewArchive: JSON.parse(hidden) });
             },
@@ -138,7 +138,8 @@ export class DocsThreadCommentResourceController extends Disposable {
             if (changed.size) {
                 const decisions = this._instances.getUnit<DocumentDataModel>(params.unitId, type)?.getSnapshot().review?.decisions;
                 for (const record of Object.values(decisions ?? {})) {
-                    if (record.result === 'rejected' && record.commentReferenceId && record.enclosingDeletionIds?.some((id) => changed.has(id))) {
+                    if (record?.result === 'rejected' && record.commentReferenceId &&
+                        Array.isArray(record.enclosingDeletionIds) && record.enclosingDeletionIds.some((id) => changed.has(id))) {
                         affected.add(record.commentReferenceId);
                     }
                 }

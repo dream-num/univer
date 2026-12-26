@@ -22,6 +22,8 @@ import { neoGetDocObject } from '../basics/component-tools';
 import { VIEWPORT_KEY } from '../basics/docs-view-key';
 import { DocViewScaleService, resolveDocFitPaddingX } from './doc-view-scale';
 
+export const DOC_OFFSCREEN_POSITION = -10000;
+
 export class DocPageLayoutService extends Disposable implements IRenderModule {
     private _bottomReserve = 0;
 
@@ -112,8 +114,8 @@ export class DocPageLayoutService extends Disposable implements IRenderModule {
         // the engine width is 1, when engine has no container.
         // Use to fix flickering issues into the page.
         if (engineWidth <= 1) {
-            docsLeft = -10000;
-            docsTop = -10000;
+            docsLeft = DOC_OFFSCREEN_POSITION;
+            docsTop = DOC_OFFSCREEN_POSITION;
         }
 
         if (docsComponent.left !== docsLeft || docsComponent.top !== docsTop) {

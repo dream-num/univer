@@ -16,8 +16,21 @@
 
 // @vitest-environment node
 
-import { DataValidationStatus, DataValidationType } from '@univerjs/core';
-import { ClearSelectionAllCommand, INTERCEPTOR_POINT, SheetInterceptorService } from '@univerjs/sheets';
+import type { IMutationInfo } from '@univerjs/core';
+import type { IRangeInheritanceContext } from '@univerjs/sheets';
+import {
+    DataValidationStatus,
+    DataValidationType,
+    generateRandomId,
+    IPermissionService,
+    sequenceExecute,
+} from '@univerjs/core';
+import {
+    ClearSelectionAllCommand,
+    INTERCEPTOR_POINT,
+    SheetInterceptorService,
+    WorksheetSetCellStylePermission,
+} from '@univerjs/sheets';
 import { afterEach, beforeEach, expect, it } from 'vitest';
 import { createHeadlessDvTestBed } from './create-headless-dv-test-bed';
 
@@ -26,6 +39,80 @@ beforeEach(() => {
     bed = createHeadlessDvTestBed();
 });
 afterEach(() => bed.univer.dispose());
+
+function prepareInheritance() {
+    const { unitId, subUnitId, active, injector, commandService, dataValidationModel } = bed;
+    const context: IRangeInheritanceContext = {
+        unitId,
+        subUnitId,
+        sourceRange: active.getRange('B3:D4').getRange(),
+        targetRange: active.getRange('B5:D5').getRange(),
+    };
+    const service = injector.get(SheetInterceptorService);
+    const id = generateRandomId();
+    return {
+        context,
+        prepare: () => service.onCommandExecute({ id, rangeInheritance: context }),
+        asParams: () => service.onCommandExecute({ id, params: { rangeInheritance: context } }),
+        rule: (col: number) => dataValidationModel.getRuleByLocation(unitId, subUnitId, 4, col),
+        run: (steps: IMutationInfo[]) => expect(sequenceExecute(steps, commandService).result).toBe(true),
+    };
+}
+
+it('extends and restores multiple rules together without rewriting the accepted value', () => {
+    const { active, api, dataValidationModel, unitId, subUnitId } = bed;
+    active.getRange('B3:D4').setDataValidation(api.newDataValidation().requireFormulaSatisfied('=$A3>0').build());
+    active.getRange('C3:C4').setDataValidation(api.newDataValidation().requireCheckbox().build());
+    active.getRange('C5').setValue('Apple');
+    const uid = dataValidationModel.getRuleByLocation(unitId, subUnitId, 2, 1)!.uid;
+    const { prepare, rule, run } = prepareInheritance();
+    const { redos, undos } = prepare();
+    expect(rule(1)).toBeUndefined();
+    run(redos);
+    for (const col of [1, 3]) expect(rule(col)).toMatchObject({ uid, formula1: '=$A3>0' });
+    expect(rule(2)?.type).toBe(DataValidationType.CHECKBOX);
+    expect(active.getRange('C5').getValue()).toBe('Apple');
+    run(undos);
+    for (const col of [1, 2, 3]) expect(rule(col)).toBeUndefined();
+    expect(dataValidationModel.getRuleByLocation(unitId, subUnitId, 2, 1)?.uid).toBe(uid);
+    run(redos);
+    expect(rule(1)?.uid).toBe(uid);
+    expect(rule(2)?.type).toBe(DataValidationType.CHECKBOX);
+    expect(rule(3)?.uid).toBe(uid);
+});
+
+it('preserves target rules and skips partial source columns and non-adjacent ranges', () => {
+    const { active, api } = bed;
+    active.getRange('B3:D4').setDataValidation(api.newDataValidation().requireNumberBetween(1, 99, true).build());
+    active.getRange('B5').setDataValidation(api.newDataValidation().requireCheckbox().build());
+    active.getRange('D4').setDataValidation(api.newDataValidation().requireValueInList(['a', 'b']).build());
+    active.getRange('C5').setValue(0);
+    const { context, prepare, asParams, rule, run } = prepareInheritance();
+    const existing = rule(1)!.uid;
+    expect(asParams().redos).toEqual([]);
+    const { redos, undos } = prepare();
+    const source = bed.dataValidationModel.getRuleByLocation(bed.unitId, bed.subUnitId, 2, 2)!;
+    expect(redos[0].params).toMatchObject({ inheritanceSource: { ranges: source.ranges } });
+    run(redos);
+    expect(rule(1)?.uid).toBe(existing);
+    expect(rule(2)).toMatchObject({ type: DataValidationType.WHOLE, formula1: '1', formula2: '99' });
+    expect(active.getRange('C5').getValue()).toBe(0);
+    expect(rule(3)).toBeUndefined();
+    run(undos);
+    expect(rule(1)?.uid).toBe(existing);
+    expect(rule(2)).toBeUndefined();
+    context.targetRange = active.getRange('B6:D6').getRange();
+    expect(prepare().redos).toEqual([]);
+});
+
+it('does not extend validation without style permission', () => {
+    const { active, api, injector, unitId, subUnitId } = bed;
+    active.getRange('C3:C4').setDataValidation(api.newDataValidation().requireCheckbox().build());
+    injector.get(IPermissionService).updatePermissionPoint(new WorksheetSetCellStylePermission(unitId, subUnitId).id, false);
+    const { prepare, rule } = prepareInheritance();
+    expect(prepare().redos).toEqual([]);
+    expect(rule(2)).toBeUndefined();
+});
 
 it('clears the target sheet instead of the selection and preserves the remaining rule on redo', () => {
     const { active, other, api, workbook } = bed;

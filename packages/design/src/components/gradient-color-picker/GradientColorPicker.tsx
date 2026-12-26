@@ -16,7 +16,7 @@
 
 import { DeleteIcon, IncreaseIcon } from '@univerjs/icons';
 import { useContext, useEffect, useMemo, useRef, useState } from 'react';
-import { focusClassName } from '../../helper/class-utilities';
+import { borderClassName, focusClassName } from '../../helper/class-utilities';
 import { clsx } from '../../helper/clsx';
 import { Button } from '../button/Button';
 import { ColorPicker } from '../color-picker/ColorPicker';
@@ -283,10 +283,8 @@ export function GradientColorPicker(props: IGradientColorPickerProps) {
             <div
                 data-u-comp="gradient-color-picker-preview"
                 className={clsx(
-                    `
-                      univer-w-full univer-rounded-md univer-border univer-border-gray-200
-                      dark:!univer-border-gray-600
-                    `,
+                    borderClassName,
+                    'univer-box-border univer-w-full univer-rounded-md',
                     compact ? 'univer-h-20' : 'univer-h-32'
                 )}
                 style={{ background: mainPreview }}
@@ -334,7 +332,7 @@ export function GradientColorPicker(props: IGradientColorPickerProps) {
                             `
                               univer-absolute univer-top-1/2 univer-size-4 -univer-translate-x-1/2
                               -univer-translate-y-1/2 univer-cursor-pointer univer-rounded-full univer-border-2
-                              univer-border-gray-0 univer-p-0 univer-shadow-md
+                              univer-border-solid univer-border-gray-0 univer-p-0 univer-shadow-md
                             `,
                             focusClassName,
                             selectedIndex === index ? 'univer-z-10 univer-ring-2 univer-ring-primary-500' : 'univer-z-0'
@@ -464,7 +462,8 @@ export function GradientColorPicker(props: IGradientColorPickerProps) {
             <div
                 className={clsx(
                     `
-                      univer-flex univer-justify-center univer-border-t univer-border-gray-100
+                      univer-flex univer-justify-center univer-border-0 univer-border-t univer-border-solid
+                      univer-border-gray-100
                       dark:!univer-border-gray-700
                     `,
                     compact ? 'univer-pt-3' : 'univer-pt-4'

@@ -16,15 +16,45 @@
 
 /* eslint-disable max-lines-per-function */
 
-import type { IAccessor, ICommand, IMutationInfo } from '@univerjs/core';
-import type { ISetRangeValuesMutationParams } from '@univerjs/sheets';
-import type { ITableColumnJson } from '../../types/type';
-import { CommandType, ICommandService, IUndoRedoService, IUniverInstanceService, sequenceExecute } from '@univerjs/core';
+import type { IAccessor, ICommand, IMutationInfo, IRange, Worksheet } from '@univerjs/core';
+import type { IAddWorksheetMergeMutationParams, ISetRangeValuesMutationParams } from '@univerjs/sheets';
+import {
+    cellToRange,
+    CommandType,
+    ICommandService,
+    ILogService,
+    isNullCell,
+    IUndoRedoService,
+    IUniverInstanceService,
+    MAX_COLUMN_COUNT,
+    MAX_ROW_COUNT,
+    RANGE_TYPE,
+    Rectangle,
+    sequenceExecute,
+} from '@univerjs/core';
 import { LexerTreeBuilder } from '@univerjs/engine-formula';
-import { getMoveRangeCommandMutations, getMoveRangeUndoRedoMutations, getSheetCommandTarget, InsertColMutation, InsertRowMutation, RemoveColMutation, RemoveRowMutation, SetRangeValuesMutation, SetRangeValuesUndoMutationFactory, SheetInterceptorService, SheetsSelectionsService } from '@univerjs/sheets';
+import {
+    AddWorksheetMergeMutation,
+    checkRangesEditablePermission,
+    getMoveRangeCommandMutations,
+    getMoveRangeUndoRedoMutations,
+    getSheetCommandTarget,
+    RemoveWorksheetMergeMutation,
+    SelectionMoveType,
+    SetRangeValuesMutation,
+    SetRangeValuesUndoMutationFactory,
+    SetSelectionsOperation,
+    SetWorksheetColumnCountMutation,
+    SetWorksheetRowCountMutation,
+    SheetInterceptorService,
+    SheetsSelectionsService,
+} from '@univerjs/sheets';
+import type { ITableColumnJson, ITableSetConfig } from '../../types/type';
+import type { IMoveSheetTableMutationParams } from '../mutations/move-sheet-table.mutation';
 import { SheetsTableController } from '../../controllers/sheets-table.controller';
 import { TableManager } from '../../models/table-manager';
 import { IRangeOperationTypeEnum, IRowColTypeEnum } from '../../types/type';
+import { MoveSheetTableMutation } from '../mutations/move-sheet-table.mutation';
 import { SetSheetTableMutation } from '../mutations/set-sheet-table.mutation';
 import { getCalculatedColumnFillMutation } from '../utils/calculated-column';
 
@@ -37,6 +67,11 @@ interface ISheetTableRowColOperationCommandParams {
 interface ISheetTableInsertAtCommandParams extends ISheetTableRowColOperationCommandParams {
     index: number;
     count?: number;
+}
+
+interface ISheetTableInsertRowAtCommandParams extends ISheetTableInsertAtCommandParams {
+    /** Tab appends one data row, reusing a blank row when possible, and moves the selection. */
+    fromTab?: boolean;
 }
 
 function executeTableMutationSequence(
@@ -59,275 +94,166 @@ function executeTableMutationSequence(
         return true;
     }
 
+    accessor.get(ILogService).error('[SheetsTable] Mutation failed', redos[res.index]?.id, res.error);
     return false;
 }
 
-export const SheetTableInsertRowCommand: ICommand<ISheetTableRowColOperationCommandParams> = {
-    id: 'sheet.command.table-insert-row',
-    type: CommandType.COMMAND,
-    handler: (accessor) => {
-        const univerInstanceService = accessor.get(IUniverInstanceService);
-        const target = getSheetCommandTarget(univerInstanceService);
-
-        if (!target) {
-            return false;
+// Only cells in the table's columns (rows for a column insertion) move, including cells beyond a gap.
+function getLastCellToMove(worksheet: Worksheet, strip: IRange, isRow: boolean) {
+    let last = -1;
+    worksheet.getCellMatrix().forEach((row, cells) => {
+        if (row < strip.startRow || row > strip.endRow) {
+            return;
         }
+        for (const key in cells) {
+            const column = Number(key);
+            if (column < strip.startColumn || column > strip.endColumn || (!isRow && column <= last)) {
+                continue;
+            }
 
-        const { worksheet, unitId, subUnitId } = target;
-
-        const sheetsSelectionsService = accessor.get(SheetsSelectionsService);
-        const selections = sheetsSelectionsService.getCurrentSelections();
-        if (!selections.length || selections.length > 1) {
-            return false;
-        }
-
-        const selection = selections[0];
-        const range = selection.range;
-
-        const sheetsTableController = accessor.get(SheetsTableController);
-        const table = sheetsTableController.getContainerTableWithRange(unitId, subUnitId, range);
-
-        if (!table) return false;
-
-        const insertRowCount = range.endRow - range.startRow + 1;
-
-        const worksheetCount = worksheet.getRowCount();
-        const worksheetLastRowIndex = worksheetCount - 1;
-        const rowContentIndex = worksheet.getCellMatrix().getDataRange().endRow;
-
-        const redos: IMutationInfo[] = [];
-        const undos: IMutationInfo[] = [];
-
-        if (worksheetLastRowIndex - rowContentIndex < insertRowCount) {
-            // should insert row
-            redos.push({
-                id: InsertRowMutation.id,
-                params: {
-                    unitId,
-                    subUnitId,
-                    range: { ...range },
-                },
-            });
-            redos.push({
-                id: SetSheetTableMutation.id,
-                params: {
-                    unitId,
-                    subUnitId,
-                    tableId: table.getId(),
-                    config: {
-                        updateRange: {
-                            newRange: {
-                                ...table.getRange(),
-                                endRow: table.getRange().endRow + insertRowCount,
-                            },
-                        },
-                    },
-                },
-            });
-            undos.push({
-                id: SetSheetTableMutation.id,
-                params: {
-                    unitId,
-                    subUnitId,
-                    tableId: table.getId(),
-                    config: {
-                        updateRange: {
-                            newRange: table.getRange(),
-                        },
-                    },
-                },
-            });
-            undos.push({
-                id: RemoveRowMutation.id,
-                params: {
-                    unitId,
-                    subUnitId,
-                    range: { ...range },
-                },
-            });
-        } else {
-            const oldRange = { ...table.getRange() };
-            redos.push({
-                id: SetSheetTableMutation.id,
-                params: {
-                    unitId,
-                    subUnitId,
-                    tableId: table.getId(),
-                    config: {
-                        updateRange: {
-                            newRange: {
-                                ...oldRange,
-                                endRow: oldRange.endRow + insertRowCount,
-                            },
-                        },
-                    },
-                },
-            });
-            undos.push({
-                id: SetSheetTableMutation.id,
-                params: {
-                    unitId,
-                    subUnitId,
-                    tableId: table.getId(),
-                    config: {
-                        updateRange: {
-                            newRange: { ...oldRange },
-                        },
-                    },
-                },
-            });
-
-            const moveRangeMutations = getMoveRangeCommandMutations(
-                accessor,
-                {
-                    fromUnitId: unitId,
-                    fromSubUnitId: subUnitId,
-                    toSubUnitId: subUnitId,
-                    fromRange: {
-                        startRow: range.startRow,
-                        endRow: rowContentIndex,
-                        startColumn: oldRange.startColumn,
-                        endColumn: oldRange.endColumn,
-                    },
-                    toRange: {
-                        startRow: range.startRow + insertRowCount,
-                        endRow: rowContentIndex + insertRowCount,
-                        startColumn: oldRange.startColumn,
-                        endColumn: oldRange.endColumn,
-                    },
-                },
-                { includeSelection: false, includeAutoHeight: false }
-            );
-            if (moveRangeMutations) {
-                redos.push(...moveRangeMutations.redos);
-                undos.push(...moveRangeMutations.undos);
+            const cell = cells[column];
+            if (cell && (cell.v != null || cell.f || cell.si || cell.p || cell.s != null || cell.custom)) {
+                last = Math.max(last, isRow ? row : column);
+                if (isRow) break;
             }
         }
+    });
+    return last;
+}
 
-        const formulaMutation = getCalculatedColumnFillMutation(
-            table,
-            unitId,
-            subUnitId,
-            range.startRow,
-            range.endRow,
-            () => accessor.get(LexerTreeBuilder)
-        );
-        if (formulaMutation) {
-            redos.push(formulaMutation);
-            undos.push({
-                id: SetRangeValuesMutation.id,
-                params: SetRangeValuesUndoMutationFactory(accessor, formulaMutation.params as ISetRangeValuesMutationParams),
-            });
-        }
+function isEmptyRow(worksheet: Worksheet, row: number, range: IRange) {
+    for (let col = range.startColumn; col <= range.endColumn; col++) {
+        const cell = worksheet.getCellRaw(row, col);
+        if (!isNullCell(cell) || cell?.ref) return false;
+    }
+    return true;
+}
 
-        const commandService = accessor.get(ICommandService);
-        const res = sequenceExecute(redos, commandService);
+function resolveInsertion(accessor: IAccessor, axis: IRowColTypeEnum, params: ISheetTableInsertRowAtCommandParams) {
+    const { unitId, subUnitId, tableId, index, count = 1 } = params;
+    const target = getSheetCommandTarget(accessor.get(IUniverInstanceService), params);
+    const manager = accessor.get(TableManager);
+    const table = manager.getTableById(unitId, tableId);
+    if (!target || !table || table.getSubunitId() !== subUnitId) return false;
 
-        if (res.result) {
-            const undoRedoService = accessor.get(IUndoRedoService);
-            undoRedoService.pushUndoRedo({
-                unitID: unitId,
-                undoMutations: undos,
-                redoMutations: redos,
-            });
-
-            return true;
-        }
-
+    const { worksheet } = target;
+    const isRow = axis === IRowColTypeEnum.Row;
+    const range = table.getRange();
+    const first = isRow ? range.startRow + 1 : range.startColumn;
+    const end = isRow ? range.endRow : range.endColumn;
+    if (!Number.isInteger(count) || count <= 0 || !Number.isInteger(index) || index < first || index > end + 1) {
         return false;
-    },
-};
+    }
+    if (params.fromTab && (!isRow || count !== 1 || index !== table.getTableFilterRange().endRow + 1)) return false;
 
-export const SheetTableInsertRowAtCommand: ICommand<ISheetTableInsertAtCommandParams> = {
-    id: 'sheet.command.table-insert-row-at',
-    type: CommandType.COMMAND,
-    handler: (accessor, params) => {
-        if (!params) {
-            return false;
+    // A merge or another table moves as a whole, even when its trailing cells are empty.
+    const strip = isRow
+        ? { ...range, startRow: index, endRow: MAX_ROW_COUNT - 1 }
+        : { ...range, startColumn: index, endColumn: MAX_COLUMN_COUNT - 1 };
+    const tables = manager.getTablesBySubunitId(unitId, subUnitId);
+    const canReuse = params.fromTab && index === end + 1
+        && isEmptyRow(worksheet, index, range)
+        && !worksheet.getMergedCellRange(index, range.startColumn, index, range.endColumn).length
+        && !tables.some((other) => Rectangle.intersects(other.getRange(), { ...strip, endRow: index }));
+    let last = canReuse ? -1 : getLastCellToMove(worksheet, strip, isRow);
+    const includeRange = (other: IRange) => {
+        if (!Rectangle.intersects(strip, other)) return true;
+        if (!Rectangle.contains(strip, other)) return false;
+        last = Math.max(last, isRow ? other.endRow : other.endColumn);
+        return true;
+    };
+    if (!canReuse) {
+        if (!worksheet.getMergeData().every(includeRange)) return false;
+        if (!tables.every((other) => other === table || includeRange(other.getRange()))) return false;
+    }
+
+    // A blank table tail still needs space, even when there are no cells to move.
+    const required = Math.max(end, last) + count + 1;
+    const affected = isRow ? { ...strip, endRow: required - 1 } : { ...strip, endColumn: required - 1 };
+    if (required > (isRow ? MAX_ROW_COUNT : MAX_COLUMN_COUNT)
+        || !checkRangesEditablePermission(accessor, unitId, subUnitId, [affected])) {
+        return false;
+    }
+
+    const size = isRow ? worksheet.getRowCount() : worksheet.getColumnCount();
+    return { table, worksheet, range, end, last, size, required, isRow };
+}
+
+function getInsertionMoves(mutations: IMutationInfo[], target: ISheetTableRowColOperationCommandParams, mergeId: string) {
+    const seen = new Set<IRange>();
+    return mutations.filter(({ id, params }) => {
+        // Moving from the first column can cover the whole table. Its anchor must stay in place.
+        if (id === MoveSheetTableMutation.id) {
+            const move = params as IMoveSheetTableMutationParams;
+            return move.unitId !== target.unitId || move.tableId !== target.tableId;
         }
+        if (id !== mergeId) return true;
 
-        const { unitId, subUnitId, tableId, index, count = 1 } = params;
-        if (count <= 0) {
-            return false;
-        }
+        // The move interceptor reports source and destination merges separately. All destination
+        // merges here already belong to the source, so remove and restore each snapshot only once.
+        const { unitId, subUnitId, ranges } = params as IAddWorksheetMergeMutationParams;
+        if (unitId !== target.unitId || subUnitId !== target.subUnitId) return true;
+        if (ranges.every((range) => seen.has(range))) return false;
+        ranges.forEach((range) => seen.add(range));
+        return true;
+    });
+}
 
-        const univerInstanceService = accessor.get(IUniverInstanceService);
-        const target = getSheetCommandTarget(univerInstanceService, { unitId, subUnitId });
-        if (!target) {
-            return false;
-        }
+function insertTableCells(accessor: IAccessor, axis: IRowColTypeEnum, params?: ISheetTableInsertRowAtCommandParams) {
+    if (!params) return false;
+    const insertion = resolveInsertion(accessor, axis, params);
+    if (!insertion) return false;
 
-        const table = accessor.get(TableManager).getTableById(unitId, tableId);
-        if (!table || table.getSubunitId() !== subUnitId) {
-            return false;
-        }
+    const { table, worksheet, range, end, last, size, required, isRow } = insertion;
+    const { unitId, subUnitId, tableId, index, count = 1 } = params;
+    const redos: IMutationInfo[] = [];
+    const undos: IMutationInfo[] = [];
+    if (required > size) {
+        const resize = (value: number) => isRow
+            ? { id: SetWorksheetRowCountMutation.id, params: { unitId, subUnitId, rowCount: value } }
+            : { id: SetWorksheetColumnCountMutation.id, params: { unitId, subUnitId, columnCount: value } };
+        redos.push(resize(required));
+        undos.push(resize(size));
+    }
 
-        const oldRange = table.getRange();
-        if (index <= oldRange.startRow || index > oldRange.endRow + 1) {
-            return false;
-        }
-
-        const redos: IMutationInfo[] = [{
-            id: SetSheetTableMutation.id,
-            params: {
-                unitId,
-                subUnitId,
-                tableId,
-                config: {
-                    updateRange: {
-                        newRange: {
-                            ...oldRange,
-                            endRow: oldRange.endRow + count,
-                        },
-                    },
-                },
+    const updateTable = (config: ITableSetConfig) => ({
+        id: SetSheetTableMutation.id,
+        params: { unitId, subUnitId, tableId, config },
+    });
+    if (isRow) {
+        redos.push(updateTable({ updateRange: { newRange: { ...range, endRow: end + count } } }));
+        undos.unshift(updateTable({ updateRange: { newRange: range } }));
+    } else {
+        const operation = { rowColType: axis, index, count };
+        redos.push(updateTable({
+            rowColOperation: {
+                ...operation,
+                operationType: IRangeOperationTypeEnum.Insert,
+                columnsJson: accessor.get(TableManager).createInsertedColumns(table, count),
             },
-        }];
-        const undos: IMutationInfo[] = [{
-            id: SetSheetTableMutation.id,
-            params: {
-                unitId,
-                subUnitId,
-                tableId,
-                config: {
-                    updateRange: {
-                        newRange: { ...oldRange },
-                    },
-                },
-            },
-        }];
+        }));
+        undos.unshift(updateTable({ rowColOperation: { ...operation, operationType: IRangeOperationTypeEnum.Delete } }));
+    }
 
-        const rowContentIndex = target.worksheet.getCellMatrix().getDataRange().endRow;
-        const moveRangeMutations = index <= rowContentIndex
-            ? getMoveRangeCommandMutations(
-                accessor,
-                {
-                    fromUnitId: unitId,
-                    fromSubUnitId: subUnitId,
-                    toSubUnitId: subUnitId,
-                    fromRange: {
-                        startRow: index,
-                        endRow: rowContentIndex,
-                        startColumn: oldRange.startColumn,
-                        endColumn: oldRange.endColumn,
-                    },
-                    toRange: {
-                        startRow: index + count,
-                        endRow: rowContentIndex + count,
-                        startColumn: oldRange.startColumn,
-                        endColumn: oldRange.endColumn,
-                    },
-                },
-                { includeSelection: false, includeAutoHeight: false }
-            )
-            : null;
+    if (last >= index) {
+        const fromRange = isRow
+            ? { ...range, startRow: index, endRow: last }
+            : { ...range, startColumn: index, endColumn: last };
+        const toRange = isRow
+            ? { ...range, startRow: index + count, endRow: last + count }
+            : { ...range, startColumn: index + count, endColumn: last + count };
+        const move = getMoveRangeCommandMutations(
+            accessor,
+            { fromUnitId: unitId, fromSubUnitId: subUnitId, toSubUnitId: subUnitId, fromRange, toRange },
+            { includeSelection: false, includeAutoHeight: false }
+        );
+        if (!move) return false;
+        redos.push(...getInsertionMoves(move.redos, params, RemoveWorksheetMergeMutation.id));
+        undos.unshift(...getInsertionMoves(move.undos, params, AddWorksheetMergeMutation.id));
+    }
 
-        if (moveRangeMutations) {
-            redos.push(...moveRangeMutations.redos);
-            undos.push(...moveRangeMutations.undos);
-        }
-
-        const formulaMutation = getCalculatedColumnFillMutation(
+    if (isRow) {
+        const formula = getCalculatedColumnFillMutation(
             table,
             unitId,
             subUnitId,
@@ -335,273 +261,82 @@ export const SheetTableInsertRowAtCommand: ICommand<ISheetTableInsertAtCommandPa
             index + count - 1,
             () => accessor.get(LexerTreeBuilder)
         );
-        if (formulaMutation) {
-            redos.push(formulaMutation);
-            undos.push({
+        if (formula) {
+            redos.push(formula);
+            undos.unshift({
                 id: SetRangeValuesMutation.id,
-                params: SetRangeValuesUndoMutationFactory(accessor, formulaMutation.params as ISetRangeValuesMutationParams),
+                params: SetRangeValuesUndoMutationFactory(accessor, formula.params as ISetRangeValuesMutationParams),
             });
         }
 
-        return executeTableMutationSequence(accessor, unitId, redos, undos);
-    },
+        if (params.fromTab) {
+            const columns = worksheet.getColumnManager().getVisibleCols(range.startColumn, range.endColumn);
+            if (!columns.length) return false;
+            const selection = { unitId, subUnitId, type: SelectionMoveType.MOVE_END, reveal: true };
+            const select = (row: number, column: number) => {
+                const cell = { ...cellToRange(row, column), rangeType: RANGE_TYPE.NORMAL };
+                // Any merge at the destination moves below the inserted row.
+                const primary = { ...cell, actualRow: row, actualColumn: column, isMerged: false, isMergedMainCell: false };
+                return { id: SetSelectionsOperation.id, params: { ...selection, selections: [{ range: cell, primary }] } };
+            };
+            // Filtered rows can put the last visible cell above the physical end of the table.
+            const selections = accessor.get(SheetsSelectionsService).getWorkbookSelections(unitId);
+            const origin = selections.getSelectionsOfWorksheet(subUnitId)[0]?.range;
+            const previousRow = origin && Rectangle.contains(range, origin) ? origin.startRow : index - 1;
+            redos.push(select(index, columns[0].startColumn));
+            undos.push(select(previousRow, columns[columns.length - 1].endColumn));
+        }
+    }
+
+    const commands = accessor.get(ICommandService);
+    if (![...redos, ...undos].every(({ id }) => commands.hasCommand(id))) return false;
+    return executeTableMutationSequence(accessor, unitId, redos, undos);
+}
+
+function insertAtSelection(accessor: IAccessor, axis: IRowColTypeEnum) {
+    const target = getSheetCommandTarget(accessor.get(IUniverInstanceService));
+    if (!target) return false;
+    const selections = accessor.get(SheetsSelectionsService).getCurrentSelections();
+    if (selections.length !== 1) return false;
+
+    const { unitId, subUnitId } = target;
+    const { range } = selections[0];
+    const table = accessor.get(SheetsTableController).getContainerTableWithRange(unitId, subUnitId, range);
+    if (!table) return false;
+
+    const isRow = axis === IRowColTypeEnum.Row;
+    const index = isRow ? range.startRow : range.startColumn;
+    return insertTableCells(accessor, axis, {
+        unitId,
+        subUnitId,
+        tableId: table.getId(),
+        index,
+        count: (isRow ? range.endRow : range.endColumn) - index + 1,
+    });
+}
+
+export const SheetTableInsertRowCommand: ICommand<ISheetTableRowColOperationCommandParams> = {
+    id: 'sheet.command.table-insert-row',
+    type: CommandType.COMMAND,
+    handler: (accessor) => insertAtSelection(accessor, IRowColTypeEnum.Row),
+};
+
+export const SheetTableInsertRowAtCommand: ICommand<ISheetTableInsertRowAtCommandParams> = {
+    id: 'sheet.command.table-insert-row-at',
+    type: CommandType.COMMAND,
+    handler: (accessor, params) => insertTableCells(accessor, IRowColTypeEnum.Row, params),
 };
 
 export const SheetTableInsertColCommand: ICommand<ISheetTableRowColOperationCommandParams> = {
     id: 'sheet.command.table-insert-col',
     type: CommandType.COMMAND,
-    handler: (accessor) => {
-        const univerInstanceService = accessor.get(IUniverInstanceService);
-        const target = getSheetCommandTarget(univerInstanceService);
-        if (!target) {
-            return false;
-        }
-        const { worksheet, unitId, subUnitId } = target;
-        const sheetsSelectionsService = accessor.get(SheetsSelectionsService);
-        const selections = sheetsSelectionsService.getCurrentSelections();
-        if (!selections.length || selections.length > 1) {
-            return false;
-        }
-        const selection = selections[0];
-        const range = selection.range;
-        const sheetsTableController = accessor.get(SheetsTableController);
-        const table = sheetsTableController.getContainerTableWithRange(unitId, subUnitId, range);
-        if (!table) return false;
-        const insertColCount = range.endColumn - range.startColumn + 1;
-        const worksheetCount = worksheet.getColumnCount();
-        const worksheetLastColIndex = worksheetCount - 1;
-        const colContentIndex = worksheet.getCellMatrix().getDataRange().endColumn;
-        const redos: IMutationInfo[] = [];
-        const undos: IMutationInfo[] = [];
-        if (worksheetLastColIndex - colContentIndex < insertColCount) {
-            // should insert col
-            redos.push({
-                id: InsertColMutation.id,
-                params: {
-                    unitId,
-                    subUnitId,
-                    range: { ...range },
-                },
-            });
-            redos.push({
-                id: SetSheetTableMutation.id,
-                params: {
-                    unitId,
-                    subUnitId,
-                    tableId: table.getId(),
-                    config: {
-                        rowColOperation: {
-                            operationType: IRangeOperationTypeEnum.Insert,
-                            rowColType: IRowColTypeEnum.Col,
-                            index: range.startColumn,
-                            count: insertColCount,
-                            columnsJson: accessor.get(TableManager).createInsertedColumns(table, insertColCount),
-                        },
-                    },
-                },
-            });
-            undos.push({
-                id: SetSheetTableMutation.id,
-                params: {
-                    unitId,
-                    subUnitId,
-                    tableId: table.getId(),
-                    config: {
-                        rowColOperation: {
-                            operationType: IRangeOperationTypeEnum.Delete,
-                            rowColType: IRowColTypeEnum.Col,
-                            index: range.startColumn,
-                            count: insertColCount,
-                        },
-                    },
-                },
-            });
-            undos.push({
-                id: RemoveColMutation.id,
-                params: {
-                    unitId,
-                    subUnitId,
-                    range: { ...range },
-                },
-            });
-        } else {
-            const oldRange = table.getRange();
-            redos.push({
-                id: SetSheetTableMutation.id,
-                params: {
-                    unitId,
-                    subUnitId,
-                    tableId: table.getId(),
-                    config: {
-                        rowColOperation: {
-                            operationType: IRangeOperationTypeEnum.Insert,
-                            rowColType: IRowColTypeEnum.Col,
-                            index: range.startColumn,
-                            count: insertColCount,
-                            columnsJson: accessor.get(TableManager).createInsertedColumns(table, insertColCount),
-                        },
-                    },
-                },
-            });
-            undos.push({
-                id: SetSheetTableMutation.id,
-                params: {
-                    unitId,
-                    subUnitId,
-                    tableId: table.getId(),
-                    config: {
-                        rowColOperation: {
-                            operationType: IRangeOperationTypeEnum.Delete,
-                            rowColType: IRowColTypeEnum.Col,
-                            index: range.startColumn,
-                            count: insertColCount,
-                        },
-                    },
-                },
-            });
-
-            const moveRangeMutations = getMoveRangeUndoRedoMutations(
-                accessor,
-                {
-                    unitId,
-                    subUnitId,
-                    range: {
-                        startRow: oldRange.startRow,
-                        endRow: oldRange.endRow,
-                        startColumn: range.startColumn,
-                        endColumn: colContentIndex,
-                    },
-                },
-                {
-                    unitId,
-                    subUnitId,
-                    range: {
-                        startRow: oldRange.startRow,
-                        endRow: oldRange.endRow,
-                        startColumn: range.startColumn + insertColCount,
-                        endColumn: colContentIndex + insertColCount,
-                    },
-                }
-            );
-            if (moveRangeMutations) {
-                redos.push(...moveRangeMutations.redos);
-                undos.push(...moveRangeMutations.undos);
-            }
-        }
-        const commandService = accessor.get(ICommandService);
-        const res = sequenceExecute(redos, commandService);
-        if (res.result) {
-            const undoRedoService = accessor.get(IUndoRedoService);
-            undoRedoService.pushUndoRedo({
-                unitID: unitId,
-                undoMutations: undos,
-                redoMutations: redos,
-            });
-
-            return true;
-        }
-
-        return false;
-    },
+    handler: (accessor) => insertAtSelection(accessor, IRowColTypeEnum.Col),
 };
 
 export const SheetTableInsertColumnAtCommand: ICommand<ISheetTableInsertAtCommandParams> = {
     id: 'sheet.command.table-insert-column-at',
     type: CommandType.COMMAND,
-    handler: (accessor, params) => {
-        if (!params) {
-            return false;
-        }
-
-        const { unitId, subUnitId, tableId, index, count = 1 } = params;
-        if (count <= 0) {
-            return false;
-        }
-
-        const univerInstanceService = accessor.get(IUniverInstanceService);
-        const target = getSheetCommandTarget(univerInstanceService, { unitId, subUnitId });
-        if (!target) {
-            return false;
-        }
-
-        const table = accessor.get(TableManager).getTableById(unitId, tableId);
-        if (!table || table.getSubunitId() !== subUnitId) {
-            return false;
-        }
-
-        const oldRange = table.getRange();
-        if (index < oldRange.startColumn || index > oldRange.endColumn + 1) {
-            return false;
-        }
-
-        const redos: IMutationInfo[] = [{
-            id: SetSheetTableMutation.id,
-            params: {
-                unitId,
-                subUnitId,
-                tableId,
-                config: {
-                    rowColOperation: {
-                        operationType: IRangeOperationTypeEnum.Insert,
-                        rowColType: IRowColTypeEnum.Col,
-                        index,
-                        count,
-                        columnsJson: accessor.get(TableManager).createInsertedColumns(table, count),
-                    },
-                },
-            },
-        }];
-        const undos: IMutationInfo[] = [{
-            id: SetSheetTableMutation.id,
-            params: {
-                unitId,
-                subUnitId,
-                tableId,
-                config: {
-                    rowColOperation: {
-                        operationType: IRangeOperationTypeEnum.Delete,
-                        rowColType: IRowColTypeEnum.Col,
-                        index,
-                        count,
-                    },
-                },
-            },
-        }];
-
-        const colContentIndex = target.worksheet.getCellMatrix().getDataRange().endColumn;
-        if (index <= colContentIndex) {
-            const moveRangeMutations = getMoveRangeUndoRedoMutations(
-                accessor,
-                {
-                    unitId,
-                    subUnitId,
-                    range: {
-                        startRow: oldRange.startRow,
-                        endRow: oldRange.endRow,
-                        startColumn: index,
-                        endColumn: colContentIndex,
-                    },
-                },
-                {
-                    unitId,
-                    subUnitId,
-                    range: {
-                        startRow: oldRange.startRow,
-                        endRow: oldRange.endRow,
-                        startColumn: index + count,
-                        endColumn: colContentIndex + count,
-                    },
-                }
-            );
-
-            if (moveRangeMutations) {
-                redos.push(...moveRangeMutations.redos);
-                undos.push(...moveRangeMutations.undos);
-            }
-        }
-
-        return executeTableMutationSequence(accessor, unitId, redos, undos);
-    },
+    handler: (accessor, params) => insertTableCells(accessor, IRowColTypeEnum.Col, params),
 };
 
 export const SheetTableRemoveColumnAtCommand: ICommand<ISheetTableInsertAtCommandParams> = {

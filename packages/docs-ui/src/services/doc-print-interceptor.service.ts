@@ -81,7 +81,7 @@ export class DocPrintInterceptorService extends Disposable {
     }
 
     getPrintPageDrawings(context: IDocPrintContext): readonly IDrawingParam[] | undefined {
-        return context.pageOrigin ? this._pageDrawingResolver?.(context) : undefined;
+        return (context.pageOrigin || context.session) ? this._pageDrawingResolver?.(context) : undefined;
     }
 
     getDrawingForPrint<T extends IDrawingParam>(skeleton: DocumentSkeleton, drawing: T): T {

@@ -411,9 +411,7 @@ describe('DocDrawingPrintingController with real layout and drawing services', (
         });
         const render = vi.spyOn(univer.__getInjector().get(DrawingRenderService), 'renderImages');
 
-        printService.interceptor.fetchThroughInterceptors(
-            printService.interceptor.getInterceptPoints().PRINTING_COMPONENT_COLLECT
-        )(undefined, {
+        const modernContext = {
             unitId: 'modern-session-doc',
             scene,
             engine,
@@ -427,7 +425,19 @@ describe('DocDrawingPrintingController with real layout and drawing services', (
                 skeleton: modernSkeleton,
             },
             root: document.createElement('div'),
+        };
+        // Public getPrintPageDrawings must serve session projection even without pageOrigin so Pro consumers stay consistent.
+        const projectedModern = printService.getPrintPageDrawings(modernContext);
+        expect(projectedModern).toHaveLength(1);
+        expect(projectedModern?.[0]).toMatchObject({
+            drawingId: 'modern-img',
+            transform: expect.objectContaining({ left: expect.any(Number), top: expect.any(Number) }),
         });
+        expect(projectedModern?.[0].transform?.left).toBeGreaterThanOrEqual(35);
+
+        printService.interceptor.fetchThroughInterceptors(
+            printService.interceptor.getInterceptPoints().PRINTING_COMPONENT_COLLECT
+        )(undefined, modernContext);
 
         expect(render).toHaveBeenCalledWith(
             expect.objectContaining({
@@ -441,6 +451,26 @@ describe('DocDrawingPrintingController with real layout and drawing services', (
             { interactive: false }
         );
         expect(render.mock.calls[0][0].transform!.left).toBeGreaterThanOrEqual(35);
+
+        // Session with omitted pageIndex must never fall through and leak online IDrawingManagerService drawings.
+        render.mockClear();
+        printService.interceptor.fetchThroughInterceptors(
+            printService.interceptor.getInterceptPoints().PRINTING_COMPONENT_COLLECT
+        )(undefined, {
+            unitId,
+            scene,
+            engine,
+            skeleton: modernSkeleton,
+            documents: modernDocuments,
+            session: {
+                sessionId: 'session-no-page-index',
+                unitId,
+                snapshot: modernModel.getSnapshot(),
+                skeleton: modernSkeleton,
+            },
+            root: document.createElement('div'),
+        });
+        expect(render).not.toHaveBeenCalled();
 
         // A 1-page traditional session queried with out-of-range pageIndex=1 must return no drawings.
         render.mockClear();
@@ -464,9 +494,7 @@ describe('DocDrawingPrintingController with real layout and drawing services', (
         expect(traditionalSkeleton.getSkeletonData()!.pages).toHaveLength(1);
         const traditionalDocuments = new Documents('trad-print-doc', traditionalSkeleton);
 
-        printService.interceptor.fetchThroughInterceptors(
-            printService.interceptor.getInterceptPoints().PRINTING_COMPONENT_COLLECT
-        )(undefined, {
+        const outOfRangeTraditionalContext = {
             unitId: 'trad-1page-doc',
             scene,
             engine,
@@ -480,7 +508,11 @@ describe('DocDrawingPrintingController with real layout and drawing services', (
                 skeleton: traditionalSkeleton,
             },
             root: document.createElement('div'),
-        });
+        };
+        expect(printService.getPrintPageDrawings(outOfRangeTraditionalContext)).toEqual([]);
+        printService.interceptor.fetchThroughInterceptors(
+            printService.interceptor.getInterceptPoints().PRINTING_COMPONENT_COLLECT
+        )(undefined, outOfRangeTraditionalContext);
 
         expect(render).not.toHaveBeenCalled();
         modernSkeleton.dispose();

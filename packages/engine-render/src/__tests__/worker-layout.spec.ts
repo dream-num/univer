@@ -61,7 +61,10 @@ import {
 } from '../components/docs/layout/block/paragraph/__tests__/create-paragraph-layout-test-bed';
 import { DocumentSkeleton } from '../components/docs/layout/doc-skeleton';
 import * as pageHash from '../components/docs/layout/document-layout-page-hash';
-import { getPageCharacterIndex } from '../components/docs/layout/document-layout-page-patch';
+import {
+    getPageCharacterIndex,
+    serializeDocumentSkeletonPage,
+} from '../components/docs/layout/document-layout-page-patch';
 import { FontCache } from '../components/docs/layout/shaping-engine/font-cache';
 import { DocumentViewModel } from '../components/docs/view-model/document-view-model';
 import { DocumentLayoutSession } from '../worker-layout';
@@ -8182,5 +8185,181 @@ describe('worker document layout session', () => {
         targetModel.dispose();
         synchronousModel.dispose();
         localeService.dispose();
+    });
+
+    it.each([
+        { label: 'default limits', limits: undefined },
+        { label: 'explicit 1-page limits', limits: { maxMaterializedPages: 1, maxPlaceholderPages: 1 } },
+    ])('materializes an offscreen anchor page across Worker and Main without re-compacting ($label)', ({ limits }) => {
+        mockWorkerCanvas();
+        const count = 10;
+        const viewport = { startPageIndex: 0, endPageIndex: 1 };
+        const story = (prefix: string) => {
+            const text = prefix + Array.from({ length: count }, (_, i) => `Page ${i}`).join('\r');
+            const testBed = createParagraphLayoutTestBed(text, {
+                body: {
+                    paragraphs: [...`${text}\r`.matchAll(/\r/g)].map((match, i) => ({
+                        startIndex: match.index!,
+                        paragraphId: `p${i}`,
+                        paragraphStyle: { pageBreakBefore: i ? BooleanNumber.TRUE : BooleanNumber.FALSE },
+                    })),
+                },
+                documentStyle: { documentFlavor: DocumentFlavor.TRADITIONAL },
+            });
+            const locale = testBed.injector.get(LocaleService);
+            locale.load({ [LocaleType.EN_US]: {} });
+            locale.setLocale(LocaleType.EN_US);
+            locale.setDirection('ltr');
+            return testBed;
+        };
+        // Worker, Main and the full layout each own their document model.
+        const initial = story('');
+        const edited = story('X');
+        const main = story('').injector.get(DocumentSkeleton);
+        const cold = story('X').injector.get(DocumentSkeleton);
+        cold.calculate();
+        const worker = initial.injector.createInstance(DocumentLayoutSession, initial.dataModel, initial.injector.get(LocaleService));
+        try {
+            main.beginExternalLayout({ reason: 'initial' });
+            const gen1 = worker.start({ reason: 'initial', layoutVersion: 'v1' });
+            for (let i = 0; i < 40; i++) {
+                const { publication, progress } = structuredClone(worker.step(gen1, Number.POSITIVE_INFINITY, 1, viewport));
+                if (publication) {
+                    expect(main.applyLayoutPublication(publication, progress, viewport).requiresFullPublication).toBeFalsy();
+                }
+                if (progress.complete) break;
+            }
+            // Page 2 is off-viewport and compacted to a materialization placeholder on Main after v1.
+            expect(main.getSkeletonData()!.pages[2].isMaterializationPlaceholder).toBe(true);
+            expect(main.getAppliedPaginatedLayoutVersion()).toBe('v1');
+
+            const priorityAnchor = edited.dataModel.getBody()!.dataStream.indexOf('Page 2');
+            worker.resetDataModel(edited.dataModel);
+            main.getViewModel().reset(story('X').dataModel);
+            main.beginExternalLayout({ reason: 'edit' });
+            const gen2 = worker.start({
+                reason: 'edit',
+                anchor: 0,
+                priorityAnchor,
+                invalidation: { oldStart: 0, oldEnd: 0, newEnd: 1 },
+                appliedLayoutVersion: main.getAppliedPaginatedLayoutVersion(),
+                layoutVersion: 'v2',
+            });
+
+            let anchorAnnouncements = 0;
+            let completed = false;
+            for (let i = 0; i < 80; i++) {
+                const { publication, progress } = structuredClone(worker.step(gen2, Number.POSITIVE_INFINITY, 1, viewport, limits));
+                if (publication) {
+                    expect(main.applyLayoutPublication(publication, progress, viewport).requiresFullPublication).toBeFalsy();
+                    if (progress.publishedPageCount <= 2) {
+                        expect(progress.didPublishAnchor).toBe(false);
+                        expect(progress.anchorReady).toBe(false);
+                    }
+                    if (progress.didPublishAnchor) {
+                        anchorAnnouncements++;
+                        expect(progress.anchorReady).toBe(true);
+                        expect(publication.kind === 'page' ? publication.anchorPageIndex : undefined).toBe(2);
+                        expect(main.getSkeletonData()!.pages[2].isMaterializationPlaceholder).not.toBe(true);
+                        const position = main.findNodePositionByCharIndex(priorityAnchor, false);
+                        expect(position?.page).toBe(2);
+                        expect(main.findNodeByCharIndex(priorityAnchor)?.content).toBe('P');
+                    } else if (anchorAnnouncements > 0) {
+                        // Later batches must keep page 2 materialized instead of re-compacting it.
+                        expect(main.getSkeletonData()!.pages[2].isMaterializationPlaceholder).not.toBe(true);
+                    }
+                }
+                if (progress.complete) {
+                    completed = true;
+                    break;
+                }
+            }
+
+            expect(completed).toBe(true);
+            expect(anchorAnnouncements).toBe(1);
+            expect(main.getAppliedPaginatedLayoutVersion()).toBe('v2');
+            expect(main.findNodeByCharIndex(0)?.content).toBe('X');
+            expect(main.findNodePositionByCharIndex(priorityAnchor, false)?.page).toBe(2);
+            expect(summarizePages(main.getSkeletonData())).toEqual(summarizePages(cold.getSkeletonData()));
+        } finally {
+            worker.dispose();
+            main.dispose();
+            cold.dispose();
+        }
+    });
+
+    it.each([
+        { pageCount: 5, insertions: 5 },
+        { pageCount: 60, insertions: 3 },
+    ])('reuses tail digests and matches every serialized page after insertions in a $pageCount-page document', ({ pageCount, insertions }) => {
+        mockWorkerCanvas();
+        const body = pageCount === 5
+            ? 'first\rsecond\rthird\rfourth\rfifth'
+            : Array.from({ length: pageCount }, (_, i) => `P${i} ${'Word '.repeat(90).trim()}`).join('\r');
+        const story = (prefix: string) => {
+            const text = prefix + body;
+            const testBed = createParagraphLayoutTestBed(text, {
+                body: {
+                    paragraphs: [...`${text}\r`.matchAll(/\r/g)].map((match, i) => ({
+                        startIndex: match.index!,
+                        paragraphId: `p${i}`,
+                        paragraphStyle: { pageBreakBefore: i ? BooleanNumber.TRUE : BooleanNumber.FALSE },
+                    })),
+                },
+                documentStyle: { documentFlavor: DocumentFlavor.TRADITIONAL },
+            });
+            const locale = testBed.injector.get(LocaleService);
+            locale.load({ [LocaleType.EN_US]: {} });
+            locale.setLocale(LocaleType.EN_US);
+            locale.setDirection('ltr');
+            return testBed;
+        };
+        const initial = story('');
+        const worker = initial.injector.createInstance(DocumentLayoutSession, initial.dataModel, initial.injector.get(LocaleService));
+        const hashSpy = vi.spyOn(pageHash, 'hashDocumentSkeletonPageGeometry');
+        try {
+            const g0 = worker.start({ reason: 'initial', layoutVersion: 'v0' });
+            let step = worker.step(g0, Number.POSITIVE_INFINITY);
+            for (let i = 0; i < 80 && !step.progress.complete; i++) {
+                step = worker.step(g0, Number.POSITIVE_INFINITY);
+            }
+            expect(step.progress.complete).toBe(true);
+
+            let previousVersion = 'v0';
+            for (let editIndex = 1; editIndex <= insertions; editIndex++) {
+                const prefix = 'x'.repeat(editIndex);
+                const next = story(prefix);
+                const nextVersion = `v${editIndex}`;
+                hashSpy.mockClear();
+                worker.resetDataModel(next.dataModel);
+                const gen = worker.start({
+                    reason: 'edit',
+                    anchor: editIndex - 1,
+                    priorityAnchor: editIndex,
+                    invalidation: { oldStart: editIndex - 1, oldEnd: editIndex - 1, newEnd: editIndex },
+                    appliedLayoutVersion: previousVersion,
+                    layoutVersion: nextVersion,
+                });
+                let res = worker.step(gen, Number.POSITIVE_INFINITY);
+                for (let i = 0; i < 80 && !res.progress.complete; i++) {
+                    res = worker.step(gen, Number.POSITIVE_INFINITY);
+                }
+                expect(res.progress.complete).toBe(true);
+                expect(res.progress.reusedTailStart).toBe(1);
+                expect(hashSpy.mock.calls.map(([page]) => page.pageNumber)).toEqual([1]);
+
+                const cold = story(prefix).injector.get(DocumentSkeleton);
+                cold.calculate();
+                const pages = cold.getSkeletonData()!.pages;
+                expect(pages).toHaveLength(pageCount);
+                for (const [pageIndex, page] of pages.entries()) {
+                    expect(worker.getPage(pageIndex)?.page).toEqual(serializeDocumentSkeletonPage(page, true));
+                }
+                previousVersion = nextVersion;
+            }
+        } finally {
+            hashSpy.mockRestore();
+            worker.dispose();
+        }
     });
 });

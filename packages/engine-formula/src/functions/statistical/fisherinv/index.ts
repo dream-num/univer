@@ -44,8 +44,9 @@ export class Fisherinv extends BaseFunction {
 
         const yValue = +yObject.getValue();
 
-        const num = Math.exp(2 * yValue) - 1;
-        const den = Math.exp(2 * yValue) + 1;
+        const exponential = Math.exp(2 * yValue);
+        const num = exponential - 1;
+        const den = exponential + 1;
 
         if (!Number.isFinite(num) && num > 0 && !Number.isFinite(den) && den > 0) {
             return NumberValueObject.create(1);

@@ -32,6 +32,32 @@ describe('Test fisher function', () => {
     });
 
     describe('Fisher', () => {
+        it.each([1e-20, -1e-20])('rounds %s to zero as in Excel', (value) => {
+            const result = testFunction.calculate(NumberValueObject.create(value));
+            expect(getObjectValue(result)).toBe(0);
+        });
+
+        it('preserves the Excel IF comparison at 1E-12', () => {
+            const result = testFunction.calculate(NumberValueObject.create(1e-12));
+            expect(Number(result.getValue()) > 1.00005e-12).toBe(true);
+            expect(Number(result.getValue())).toBeGreaterThan(0);
+        });
+
+        it('preserves the comparison for numeric strings in arrays', () => {
+            const input = ArrayValueObject.create({
+                calculateValueList: transformToValueObject([['1e-12', '-1e-20']]),
+                rowCount: 1,
+                columnCount: 2,
+                unitId: '',
+                sheetId: '',
+                row: 0,
+                column: 0,
+            });
+            const values = getObjectValue(testFunction.calculate(input)) as number[][];
+            expect(values[0][0] > 1.00005e-12).toBe(true);
+            expect(values[0][1]).toBe(0);
+        });
+
         it('Value is normal', () => {
             const x = NumberValueObject.create(0.75);
             const result = testFunction.calculate(x);

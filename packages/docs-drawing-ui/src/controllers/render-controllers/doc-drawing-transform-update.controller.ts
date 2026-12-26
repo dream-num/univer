@@ -1004,7 +1004,6 @@ function isInteractiveTransformChange(state: IChangeObserverConfig): boolean {
 export class DocDrawingTransformUpdateController extends Disposable implements IRenderModule {
     private _referenceDrawings?: Map<string, { original?: IDrawingParam; projected: IDocDrawingBase }>;
     private _liquid = new Liquid();
-    private _printPage?: { page: IDocumentSkeletonPage; count: number };
     private _changesetDrawingRefreshScheduled = false;
     private _pendingMultiDrawingSelection = new Set<string>();
     private _pendingMultiDrawingSelectionSubscription?: IDisposable;
@@ -1631,7 +1630,6 @@ export class DocDrawingTransformUpdateController extends Disposable implements I
     ): void {
         const snapshot = this._context.unit?.getSnapshot?.() ?? ({} as IDocumentData);
         const resolvedPageCount = pageCount
-            ?? this._printPage?.count
             ?? this._docSkeletonManagerService?.getSkeleton()?.getSkeletonData()?.pages.length
             ?? 1;
         collectPublishedPageDrawingPositionsPure(
@@ -1640,7 +1638,6 @@ export class DocDrawingTransformUpdateController extends Disposable implements I
                 snapshot,
                 liquid: this._liquid,
                 pageCount: resolvedPageCount,
-                printPage: this._printPage?.page,
             },
             page,
             skeHeaders,

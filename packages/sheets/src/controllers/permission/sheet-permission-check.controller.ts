@@ -1274,6 +1274,23 @@ export class SheetPermissionCheckController extends Disposable {
             const ranges = params.range
                 ? [params.range]
                 : this._selectionManagerService.getCurrentSelections()?.map((selection) => selection.range) ?? [];
+
+            // Writing a formula is still writing the target cells, so the same
+            // workbook/worksheet/range edit permissions as a plain value apply
+            // before the formula's references are checked for readability.
+            if (!this.permissionCheckWithRanges(
+                {
+                    workbookTypes: [WorkbookEditablePermission],
+                    worksheetTypes: [WorksheetSetCellValuePermission, WorksheetEditPermission],
+                    rangeTypes: [RangeProtectionPermissionEditPoint],
+                },
+                ranges,
+                unitId,
+                subUnitId
+            )) {
+                return false;
+            }
+
             for (const range of ranges) {
                 for (let row = range.startRow; row <= range.endRow; row++) {
                     for (let column = range.startColumn; column <= range.endColumn; column++) {

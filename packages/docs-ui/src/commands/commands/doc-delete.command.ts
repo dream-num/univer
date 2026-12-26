@@ -111,6 +111,7 @@ export const DeleteCustomBlockCommand: ICommand<IDeleteCustomBlockParams> = {
                 startOffset: cursor,
                 endOffset: cursor,
                 style,
+                ...(segmentId && activeRange.segmentPage != null ? { segmentPage: activeRange.segmentPage } : {}),
             },
         ] as ITextRangeWithStyle[];
 
@@ -118,6 +119,7 @@ export const DeleteCustomBlockCommand: ICommand<IDeleteCustomBlockParams> = {
             id: RichTextEditingMutation.id,
             params: {
                 unitId,
+                segmentId,
                 actions: [],
                 textRanges,
                 prevTextRanges: [range],
@@ -227,6 +229,7 @@ export const MergeTwoParagraphCommand: ICommand<IMergeTwoParagraphParams> = {
                 startOffset: cursor,
                 endOffset: cursor,
                 style,
+                ...(segmentId && activeRange.segmentPage != null ? { segmentPage: activeRange.segmentPage } : {}),
             },
         ] as ITextRangeWithStyle[];
 
@@ -333,6 +336,7 @@ export const RemoveHorizontalLineCommand: ICommand = {
                 startOffset,
                 endOffset: startOffset,
                 style,
+                ...(segmentId && activeRange.segmentPage != null ? { segmentPage: activeRange.segmentPage } : {}),
             },
         ] as ITextRangeWithStyle[];
 
@@ -340,6 +344,7 @@ export const RemoveHorizontalLineCommand: ICommand = {
             id: RichTextEditingMutation.id,
             params: {
                 unitId,
+                segmentId,
                 historyAction: DocHistoryAction.DeleteDivider,
                 actions: [],
                 textRanges,

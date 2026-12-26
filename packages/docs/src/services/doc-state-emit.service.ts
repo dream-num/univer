@@ -17,7 +17,7 @@
 import type { JSONXActions, Nullable } from '@univerjs/core';
 import type { ITextRangeWithStyle } from '@univerjs/engine-render';
 import { RxDisposable } from '@univerjs/core';
-import { BehaviorSubject } from 'rxjs';
+import { BehaviorSubject, Subject } from 'rxjs';
 
 interface IDocChangeState {
     layoutState?: unknown;
@@ -25,6 +25,7 @@ interface IDocChangeState {
     textRanges: Nullable<ITextRangeWithStyle[]>;
     options?: { [key: string]: boolean };
     isEditing?: boolean;
+    noNeedSetTextRange?: boolean;
 }
 
 export interface IDocStateChangeParams {
@@ -33,6 +34,11 @@ export interface IDocStateChangeParams {
     trigger: Nullable<string>;
     redoState: IDocChangeState;
     undoState: IDocChangeState;
+    /**
+     * Tri-state segment ownership carried into history grouping and replay:
+     * `''` = main body, non-empty string = header/footer/note, `undefined` = document-level or multi-segment edit.
+     * Must stay `undefined` (never normalized to `''`) so undo/redo payloads and debounce boundaries stay accurate.
+     */
     segmentId?: string;
     noHistory?: boolean;
     skipHistory?: boolean;
@@ -49,6 +55,15 @@ export class DocStateEmitService extends RxDisposable {
     private readonly _docStateChangeParams$ = new BehaviorSubject<Nullable<IDocStateChangeInfo>>(null);
     readonly docStateChangeParams$ = this._docStateChangeParams$.asObservable();
 
+    private readonly _selectionUpdate$ = new Subject<{
+        unitId: string;
+        textRanges: ITextRangeWithStyle[];
+        isEditing: boolean;
+        options?: Record<string, boolean>;
+    }>();
+
+    readonly selectionUpdate$ = this._selectionUpdate$.asObservable();
+
     constructor() {
         super();
     }
@@ -57,9 +72,15 @@ export class DocStateEmitService extends RxDisposable {
         this._docStateChangeParams$.next(params);
     }
 
+    // Selection events carry transient options and are independent of history-only IME finalization.
+    emitSelectionUpdate(unitId: string, textRanges: ITextRangeWithStyle[], isEditing: boolean, options?: Record<string, boolean>) {
+        this._selectionUpdate$.next({ unitId, textRanges, isEditing, options });
+    }
+
     override dispose(): void {
         super.dispose();
 
+        this._selectionUpdate$.complete();
         this._docStateChangeParams$.complete();
     }
 }

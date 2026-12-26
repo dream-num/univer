@@ -17,7 +17,6 @@
 import type { DocumentDataModel, Nullable } from '@univerjs/core';
 import type {
     Documents,
-    DocumentSkeleton,
     Engine,
     IDocSelectionInnerParam,
     IFindNodeRestrictions,
@@ -25,6 +24,7 @@ import type {
     INodeInfo,
     INodePosition,
     IPointerEvent,
+    IRectRangeWithStyle,
     IRenderContext,
     IRenderModule,
     IScrollObserverParam,
@@ -38,7 +38,6 @@ import {
     DOC_RANGE_TYPE,
     DOCS_FORMULA_BAR_EDITOR_UNIT_ID_KEY,
     DOCS_NORMAL_EDITOR_UNIT_ID_KEY,
-    IContextService,
     ILogService,
     Inject,
     isInternalEditorID,
@@ -48,9 +47,17 @@ import {
     RxDisposable,
     UniverInstanceType,
 } from '@univerjs/core';
-import { DocSelectionManagerService, DocSkeletonManagerService } from '@univerjs/docs';
+import {
+    DocSegmentKind,
+    DocSelectionManagerService,
+    DocSkeletonManagerService,
+    findActiveDocRangeIndex,
+    hasDocSegment,
+    planSelectionRanges,
+} from '@univerjs/docs';
 import {
     CURSOR_TYPE,
+    DocumentEditArea,
     getSystemHighlightColor,
     GlyphType,
     NORMAL_TEXT_SELECTION_PLUGIN_STYLE,
@@ -59,14 +66,18 @@ import {
 } from '@univerjs/engine-render';
 import { ILayoutService, KeyCode } from '@univerjs/ui';
 import { BehaviorSubject, filter, fromEvent, merge, Subject, takeUntil } from 'rxjs';
+import type { IDocSegment } from './doc-segment';
 import type { RectRange } from './rect-range';
+import { findFirstCursorOffset } from '../../basics/selection';
 import {
     DOC_EMBED_INTERACTION_BOUNDARY_OWNER_ATTRIBUTE,
     IDocEmbedInteractionBoundaryService,
     IDocEmbedRuntimeFocusCoordinator,
 } from '../doc-embed-integration.service';
 import { getEditorRuntimeConfig } from '../editor/editor-runtime-config';
+import { canResolveDocRanges } from './can-resolve-ranges';
 import { compareNodePositionLogic } from './convert-text-range';
+import { DocSegment } from './doc-segment';
 import {
     getCanvasOffsetByEngine,
     getParagraphInfoByGlyph,
@@ -147,10 +158,7 @@ export class DocSelectionRenderService extends RxDisposable implements IRenderMo
     protected _anchorNodePosition: Nullable<INodePosition> = null;
     protected _focusNodePosition: Nullable<INodePosition> = null;
 
-    private _currentSegmentId: string = '';
-    private _currentSegmentPage: number = -1;
-    private readonly _segmentContext$ = new BehaviorSubject({ segmentId: '', segmentPage: -1 });
-    readonly segmentContext$ = this._segmentContext$.asObservable();
+    private readonly _currentSegment: DocSegment;
     private _selectionStyle: ITextSelectionStyle = NORMAL_TEXT_SELECTION_PLUGIN_STYLE;
     protected _onPointerEvent = false;
 
@@ -169,9 +177,18 @@ export class DocSelectionRenderService extends RxDisposable implements IRenderMo
     // When the user switches editors, whether to clear the doc ranges.
     private _reserveRanges = false;
     private _pendingSelection: Nullable<IDocSelectionInnerParam> = null;
+    private _selectionRenderVersion = 0;
+
+    get currentSegment(): IDocSegment {
+        return this._currentSegment;
+    }
 
     get hasPendingSelection(): boolean {
         return this._getPendingSelection() != null;
+    }
+
+    getPendingSegmentId(): Nullable<string> {
+        return this._getPendingSelection()?.segmentId ?? null;
     }
 
     get isOnPointerEvent() {
@@ -210,6 +227,7 @@ export class DocSelectionRenderService extends RxDisposable implements IRenderMo
             return;
         }
 
+        this._selectionRenderVersion++;
         this._scenePointerMoveSubs.forEach((subscription) => subscription.unsubscribe());
         this._scenePointerUpSubs.forEach((subscription) => subscription.unsubscribe());
         this._scenePointerMoveSubs = [];
@@ -227,7 +245,6 @@ export class DocSelectionRenderService extends RxDisposable implements IRenderMo
         protected readonly _context: IRenderContext<DocumentDataModel>,
         @ILayoutService private readonly _layoutService: ILayoutService,
         @ILogService private readonly _logService: ILogService,
-        @IContextService private readonly _contextService: IContextService,
         @IUniverInstanceService private readonly _univerInstanceService: IUniverInstanceService,
         @Inject(DocSkeletonManagerService) private readonly _docSkeletonManagerService: DocSkeletonManagerService,
         @Inject(DocSelectionManagerService) private readonly _docSelectionManagerService: DocSelectionManagerService,
@@ -235,6 +252,11 @@ export class DocSelectionRenderService extends RxDisposable implements IRenderMo
         @Optional(IDocEmbedRuntimeFocusCoordinator) private readonly _embedRuntimeFocusCoordinator?: IDocEmbedRuntimeFocusCoordinator
     ) {
         super();
+        this._currentSegment = new DocSegment(this._context, this._docSkeletonManagerService, () => {
+            this._selectionRenderVersion++;
+            this._pendingSelection = null;
+        });
+        this.disposeWithMe(this._currentSegment);
         this._initDOM();
         this._registerContainer();
         this._setSystemHighlightColorToStyle();
@@ -261,28 +283,12 @@ export class DocSelectionRenderService extends RxDisposable implements IRenderMo
         return this._context.scene.getViewports()[0];
     }
 
-    setSegment(id: string) {
-        if (this._currentSegmentId === id) {
-            return;
-        }
-        this._currentSegmentId = id;
-        this._segmentContext$.next({ segmentId: id, segmentPage: this._currentSegmentPage });
-    }
-
     getSegment() {
-        return this._currentSegmentId;
-    }
-
-    setSegmentPage(pageIndex: number) {
-        if (this._currentSegmentPage === pageIndex) {
-            return;
-        }
-        this._currentSegmentPage = pageIndex;
-        this._segmentContext$.next({ segmentId: this._currentSegmentId, segmentPage: pageIndex });
+        return this._currentSegment.id;
     }
 
     getSegmentPage() {
-        return this._currentSegmentPage;
+        return this._currentSegment.page;
     }
 
     setReserveRangesStatus(status: boolean) {
@@ -298,21 +304,25 @@ export class DocSelectionRenderService extends RxDisposable implements IRenderMo
         this._selectionStyle = style;
     }
 
+    // eslint-disable-next-line max-lines-per-function, complexity -- cohesive range preflight, segment commit, and pending selection registration
     replaceDocRanges(ranges: ISuccinctDocRangeParam[], isEditing = true, options?: { [key: string]: boolean }): boolean {
+        const renderVersion = ++this._selectionRenderVersion;
         // A drag owns its in-progress ranges until pointerup publishes them.
         if (this._onPointerEvent) {
             this._pendingSelection = null;
             return false;
         }
-        this._syncNoteSegment(ranges[0]);
+
+        const { unitId } = this._context;
+        const selectionTarget = { unitId, subUnitId: unitId };
         let currentLogicalSelection: Nullable<IDocSelectionInnerParam> = null;
         if (ranges.length > 0) {
-            const { unitId } = this._context;
-            const selection = this._docSelectionManagerService.getSelectionInfo({ unitId, subUnitId: unitId });
+            const selection = this._docSelectionManagerService.getSelectionInfo(selectionTarget);
+            const logicalRanges = selection != null ? [...selection.textRanges, ...selection.rectRanges] : null;
             // Only a refresh of the current logical selection belongs to this
             // publication. A new pointer/programmatic selection takes over.
-            if (selection != null && ranges.length === selection.textRanges.length &&
-                ranges.every((range, index) => range === selection.textRanges[index])) {
+            if (selection != null && logicalRanges != null && ranges.length === logicalRanges.length &&
+                ranges.every((range, index) => range === logicalRanges[index])) {
                 currentLogicalSelection = selection;
                 const progress = this._docSkeletonManagerService.getSkeleton().getLayoutProgress();
                 if (progress?.reason === 'edit' && !progress.anchorReady && !progress.complete && !progress.cancelled) {
@@ -321,32 +331,120 @@ export class DocSelectionRenderService extends RxDisposable implements IRenderMo
                 }
             }
         }
-        this._pendingSelection = null;
-        const replaced = this.addDocRanges(ranges, isEditing, options, true);
-        if (!replaced) {
-            this._pendingSelection = currentLogicalSelection;
+
+        const snapshot = this._context.unit.getSnapshot();
+        const skeleton = this._docSkeletonManagerService.getSkeleton();
+
+        if (ranges.length === 0) {
+            this._pendingSelection = null;
+            if (this._currentSegment.id && !hasDocSegment(snapshot, this._currentSegment.id)) {
+                const resetToBody = this._currentSegment.commitResolved({
+                    segmentId: '',
+                    segmentPage: -1,
+                    kind: DocSegmentKind.BODY,
+                    editArea: DocumentEditArea.BODY,
+                    didFallbackToBody: true,
+                });
+                if (!resetToBody || !this._isSelectionCommitCurrent(renderVersion, '', -1)) {
+                    return false;
+                }
+            }
+            return this._renderDocRanges(ranges, isEditing, options, true, -1, false);
         }
-        return replaced;
+
+        const plan = planSelectionRanges(
+            snapshot,
+            skeleton,
+            { segmentId: this._currentSegment.id, segmentPage: this._currentSegment.page },
+            ranges,
+            findFirstCursorOffset(snapshot)
+        );
+        const { resolved, effectiveRanges, activeIndex } = plan;
+        const { scene, mainComponent } = this._context;
+        const document = mainComponent as Documents;
+        if (effectiveRanges.length > 0 && !canResolveDocRanges(
+            effectiveRanges,
+            scene,
+            document,
+            skeleton,
+            resolved.segmentId,
+            resolved.segmentPage,
+            this._selectionStyle
+        )) {
+            this._pendingSelection = this._registerPendingSelection(
+                currentLogicalSelection,
+                effectiveRanges,
+                resolved,
+                activeIndex,
+                isEditing,
+                options
+            );
+            return false;
+        }
+
+        this._pendingSelection = null;
+        const segmentCommitted = this._currentSegment.commitResolved(resolved, {
+            clearTransformer: options?.clearTransformer,
+        });
+        if (!segmentCommitted || !this._isSelectionCommitCurrent(renderVersion, resolved.segmentId, resolved.segmentPage)) {
+            return false;
+        }
+        let renderOptions = options;
+        if (options?.clearTransformer !== undefined) {
+            renderOptions = { ...options };
+            delete renderOptions.clearTransformer;
+        }
+        return this._renderDocRanges(effectiveRanges, isEditing, renderOptions, true, activeIndex, false);
     }
 
-    private _syncNoteSegment(range: ISuccinctDocRangeParam | undefined): void {
-        const targetSegment = range?.segmentId;
-        if (targetSegment == null) {
-            return;
+    private _isSelectionCommitCurrent(renderVersion: number, segmentId: string, segmentPage: number): boolean {
+        return !this._disposed &&
+            !this._onPointerEvent &&
+            this._selectionRenderVersion === renderVersion &&
+            this._currentSegment.id === segmentId &&
+            this._currentSegment.page === segmentPage;
+    }
+
+    private _registerPendingSelection(
+        currentLogicalSelection: Nullable<IDocSelectionInnerParam>,
+        effectiveRanges: ISuccinctDocRangeParam[],
+        resolved: { segmentId: string; segmentPage: number },
+        activeIndex: number,
+        isEditing: boolean,
+        options?: { [key: string]: boolean }
+    ): Nullable<IDocSelectionInnerParam> {
+        if (currentLogicalSelection != null) {
+            return currentLogicalSelection;
         }
-        const notes = this._context.unit.getSnapshot().notes;
-        if (targetSegment !== this._currentSegmentId &&
-            (notes?.[targetSegment] || notes?.[this._currentSegmentId])) {
-            this.setSegment(targetSegment);
-            this.setSegmentPage(range?.segmentPage ?? -1);
-        }
-        if (notes?.[targetSegment] && range != null) {
-            const position = this._docSkeletonManagerService.getSkeleton()
-                .findNodePositionByCharIndex(range.endOffset, true, targetSegment);
-            if (position != null && position.page !== this._currentSegmentPage) {
-                this.setSegmentPage(position.page);
+        const { unitId } = this._context;
+        const selectionTarget = { unitId, subUnitId: unitId };
+        const pendingTextRanges: ITextRangeWithStyle[] = [];
+        const pendingRectRanges: IRectRangeWithStyle[] = [];
+        effectiveRanges.forEach((range, index) => {
+            const common = {
+                ...range,
+                segmentId: resolved.segmentId,
+                segmentPage: resolved.segmentPage,
+                collapsed: range.startOffset === range.endOffset,
+                isActive: index === activeIndex,
+                style: range.style ?? this._selectionStyle,
+            };
+            if (range.rangeType === DOC_RANGE_TYPE.RECT) {
+                pendingRectRanges.push(common as IRectRangeWithStyle);
+            } else {
+                pendingTextRanges.push(common);
             }
-        }
+        });
+        this._docSelectionManagerService.replaceSelectionInfoWithoutRefresh({
+            textRanges: pendingTextRanges,
+            rectRanges: pendingRectRanges,
+            segmentId: resolved.segmentId,
+            segmentPage: resolved.segmentPage,
+            style: this._selectionStyle,
+            isEditing,
+            options: { ...options, preserveInputStyle: false },
+        }, selectionTarget);
+        return this._docSelectionManagerService.getSelectionInfo(selectionTarget);
     }
 
     private _getPendingSelection(): Nullable<IDocSelectionInnerParam> {
@@ -360,66 +458,52 @@ export class DocSelectionRenderService extends RxDisposable implements IRenderMo
         return this._pendingSelection;
     }
 
-    private _canResolveCollapsedRanges(
-        ranges: ISuccinctDocRangeParam[],
-        scene: IRenderContext<DocumentDataModel>['scene'],
-        document: Documents,
-        docSkeleton: DocumentSkeleton
-    ): boolean {
-        for (const range of ranges) {
-            if (range.rangeType === DOC_RANGE_TYPE.RECT || range.startOffset !== range.endOffset) {
-                continue;
-            }
-
-            const textRange = cursorConvertToTextRange(
-                scene,
-                {
-                    ...range,
-                    segmentId: this._currentSegmentId,
-                    segmentPage: this._currentSegmentPage,
-                    style: range.style ?? this._selectionStyle,
-                },
-                docSkeleton,
-                document
-            );
-            if (textRange == null) {
-                return false;
-            }
-            const resolved = textRange.startOffset != null && textRange.endOffset != null;
-            textRange.dispose();
-            if (!resolved) {
-                return false;
-            }
-        }
-
-        return true;
-    }
-
     addDocRanges(
         ranges: ISuccinctDocRangeParam[],
         isEditing = true,
         options?: { [key: string]: boolean },
         replace = false
     ): boolean {
-        const {
-            _currentSegmentId: segmentId,
-            _currentSegmentPage: segmentPage,
-            _selectionStyle: style,
-        } = this;
+        this._selectionRenderVersion++;
+        return this._renderDocRanges(
+            ranges,
+            isEditing,
+            options,
+            replace,
+            ranges.length > 0 ? findActiveDocRangeIndex(ranges) : -1,
+            replace
+        );
+    }
+
+    // eslint-disable-next-line max-lines-per-function, complexity -- cohesive range materialization preserving active range identity
+    private _renderDocRanges(
+        ranges: ISuccinctDocRangeParam[],
+        isEditing: boolean,
+        options: { [key: string]: boolean } | undefined,
+        replace: boolean,
+        activeIndex: number,
+        shouldPreflight: boolean
+    ): boolean {
+        const { id: segmentId, page: segmentPage } = this._currentSegment;
+        const style = this._selectionStyle;
         const { scene, mainComponent } = this._context;
         const document = mainComponent as Documents;
         const docSkeleton = this._docSkeletonManagerService.getSkeleton();
-        if (replace && !this._canResolveCollapsedRanges(ranges, scene, document, docSkeleton)) {
+        if (shouldPreflight && !canResolveDocRanges(ranges, scene, document, docSkeleton, segmentId, segmentPage, style)) {
             return false;
         }
         if (replace) {
             this.removeAllRanges();
         }
 
+        let activeTextRange: Nullable<TextRange> = null;
+        let activeRectRange: Nullable<RectRange> = null;
+
         const generalAddRange = (
             startOffset: number,
             endOffset: number,
-            rangeStyle: ITextSelectionStyle
+            rangeStyle: ITextSelectionStyle,
+            isTargetActive: boolean
         ) => {
             const rangeList = getRangeListFromCharIndex(
                 startOffset,
@@ -440,12 +524,20 @@ export class DocSelectionRenderService extends RxDisposable implements IRenderMo
 
             for (const textRange of textRanges) {
                 this._addTextRange(textRange);
+                if (isTargetActive) {
+                    activeTextRange = textRange;
+                }
             }
 
             this._addRectRanges(rectRanges);
+            if (isTargetActive && rectRanges.length > 0) {
+                activeRectRange = rectRanges[rectRanges.length - 1];
+            }
         };
 
-        for (const range of ranges) {
+        for (let index = 0; index < ranges.length; index++) {
+            const range = ranges[index];
+            const isTargetActive = index === activeIndex;
             const { rangeType } = range;
             let { startOffset, endOffset, startNodePosition, endNodePosition } = range;
             // Published ranges use sorted offsets. Keep their anchor and focus
@@ -471,6 +563,9 @@ export class DocSelectionRenderService extends RxDisposable implements IRenderMo
 
                 if (textRange) {
                     this._addTextRange(textRange);
+                    if (isTargetActive) {
+                        activeTextRange = textRange;
+                    }
                 }
             } else if (rangeType === DOC_RANGE_TYPE.RECT) {
                 const rectRange = getRectRangeFromCharIndex(
@@ -486,6 +581,9 @@ export class DocSelectionRenderService extends RxDisposable implements IRenderMo
 
                 if (rectRange) {
                     this._addRectRanges([rectRange]);
+                    if (isTargetActive) {
+                        activeRectRange = rectRange;
+                    }
                 }
             } else if (rangeType === DOC_RANGE_TYPE.TEXT) {
                 // TODO: Remove try catch when text range in cell support across pages.
@@ -520,17 +618,30 @@ export class DocSelectionRenderService extends RxDisposable implements IRenderMo
 
                     if (textRange) {
                         this._addTextRange(textRange);
+                        if (isTargetActive) {
+                            activeTextRange = textRange;
+                        }
                     }
                 } catch {
-                    generalAddRange(startOffset, endOffset, rangeStyle);
+                    generalAddRange(startOffset, endOffset, rangeStyle, isTargetActive);
                 }
             } else {
-                generalAddRange(startOffset, endOffset, rangeStyle);
+                generalAddRange(startOffset, endOffset, rangeStyle, isTargetActive);
             }
+        }
+
+        if (activeTextRange != null) {
+            this._deactivateAllTextRanges();
+            (activeTextRange as TextRange).activate();
+        }
+        if (activeRectRange != null) {
+            this._deactivateAllRectRanges();
+            (activeRectRange as RectRange).activate();
         }
 
         this._hideCollapsedCaretsForVisibleSelection();
 
+        const publishVersion = ++this._selectionRenderVersion;
         this._textSelectionInner$.next({
             textRanges: this._getAllTextRanges(),
             rectRanges: this._getAllRectRanges(),
@@ -540,6 +651,9 @@ export class DocSelectionRenderService extends RxDisposable implements IRenderMo
             isEditing,
             options,
         });
+        if (this._disposed || this._selectionRenderVersion !== publishVersion) {
+            return false;
+        }
 
         if (!ranges.length || options?.shouldFocus === false) {
             return true;
@@ -555,10 +669,11 @@ export class DocSelectionRenderService extends RxDisposable implements IRenderMo
         shouldFocusInput = false,
         options?: { strict?: boolean }
     ) {
+        this._selectionRenderVersion++;
         const startNode = this._findNodeByCoord(evtOffsetX, evtOffsetY, {
             strict: options?.strict ?? true,
-            segmentId: this._currentSegmentId,
-            segmentPage: this._currentSegmentPage,
+            segmentId: this._currentSegment.id,
+            segmentPage: this._currentSegment.page,
         });
 
         const position = this._getNodePosition(startNode);
@@ -578,8 +693,8 @@ export class DocSelectionRenderService extends RxDisposable implements IRenderMo
         this._textSelectionInner$.next({
             textRanges: this._getAllTextRanges(),
             rectRanges: this._getAllRectRanges(),
-            segmentId: this._currentSegmentId,
-            segmentPage: this._currentSegmentPage,
+            segmentId: this._currentSegment.id,
+            segmentPage: this._currentSegment.page,
             style: this._selectionStyle,
             isEditing,
         });
@@ -712,8 +827,8 @@ export class DocSelectionRenderService extends RxDisposable implements IRenderMo
 
         const startNode = this._findNodeByCoord(evtOffsetX, evtOffsetY, {
             strict: false,
-            segmentId: this._currentSegmentId,
-            segmentPage: this._currentSegmentPage,
+            segmentId: this._currentSegment.id,
+            segmentPage: this._currentSegment.page,
             resolveRetainedCaret: evt.button === 0 && !evt.shiftKey && !evt.ctrlKey,
         });
 
@@ -741,17 +856,18 @@ export class DocSelectionRenderService extends RxDisposable implements IRenderMo
             }
         }
 
+        this._selectionRenderVersion++;
         this._pendingSelection = null;
         const { segmentId, segmentPage } = startNode;
 
         const notes = this._context.unit.getSnapshot().notes;
-        if (segmentId !== this._currentSegmentId &&
-            ((segmentId && this._currentSegmentId) || notes?.[segmentId] || notes?.[this._currentSegmentId])) {
-            this.setSegment(segmentId);
-        }
-
-        if (segmentId && segmentPage !== this._currentSegmentPage) {
-            this.setSegmentPage(segmentPage);
+        const shouldSwitchSegment = segmentId !== this._currentSegment.id && (
+            (Boolean(segmentId) && Boolean(this._currentSegment.id)) ||
+            Boolean(notes?.[segmentId]) ||
+            Boolean(notes?.[this._currentSegment.id])
+        );
+        if (shouldSwitchSegment || (Boolean(segmentId) && segmentPage !== this._currentSegment.page)) {
+            this._currentSegment.switchToSegment(segmentId, segmentPage);
         }
 
         this._anchorNodePosition = position;
@@ -822,8 +938,8 @@ export class DocSelectionRenderService extends RxDisposable implements IRenderMo
                     this._anchorNodePosition,
                     undefined,
                     this._selectionStyle,
-                    this._currentSegmentId,
-                    this._currentSegmentPage,
+                    this._currentSegment.id,
+                    this._currentSegment.page,
                     offset == null ? undefined : { startOffset: offset, endOffset: offset }
                 );
                 this._addTextRange(textRange);
@@ -893,6 +1009,7 @@ export class DocSelectionRenderService extends RxDisposable implements IRenderMo
     }
 
     removeAllRanges() {
+        this._selectionRenderVersion++;
         this._pendingSelection = null;
         this._removeAllRanges();
         this.deactivate();
@@ -918,8 +1035,8 @@ export class DocSelectionRenderService extends RxDisposable implements IRenderMo
         this._textSelectionInner$.next({
             textRanges: this._getAllTextRanges(),
             rectRanges: this._getAllRectRanges(),
-            segmentId: this._currentSegmentId,
-            segmentPage: this._currentSegmentPage,
+            segmentId: this._currentSegment.id,
+            segmentPage: this._currentSegment.page,
             style: this._selectionStyle,
             isEditing,
         });
@@ -983,6 +1100,7 @@ export class DocSelectionRenderService extends RxDisposable implements IRenderMo
     }
 
     override dispose() {
+        this._selectionRenderVersion++;
         this._pendingSelection = null;
         super.dispose();
         this._detachEvent();
@@ -1182,8 +1300,10 @@ export class DocSelectionRenderService extends RxDisposable implements IRenderMo
             return;
         }
 
+        const preferredActive = expandedTextRanges.find((range) => range.isActive())
+            ?? expandedTextRanges[expandedTextRanges.length - 1];
         this._deactivateAllTextRanges();
-        expandedTextRanges[expandedTextRanges.length - 1]?.activate();
+        preferredActive?.activate();
     }
 
     private _deactivateAllTextRanges() {
@@ -1230,7 +1350,7 @@ export class DocSelectionRenderService extends RxDisposable implements IRenderMo
         const { scene, mainComponent } = this._context;
         const skeleton = this._docSkeletonManagerService.getSkeleton();
 
-        const lastRange = new TextRange(scene, mainComponent as Documents, skeleton, position, undefined, this._selectionStyle, this._currentSegmentId, this._currentSegmentPage);
+        const lastRange = new TextRange(scene, mainComponent as Documents, skeleton, position, undefined, this._selectionStyle, this._currentSegment.id, this._currentSegment.page);
 
         this._addTextRange(lastRange);
     }
@@ -1254,7 +1374,7 @@ export class DocSelectionRenderService extends RxDisposable implements IRenderMo
         const { scene, mainComponent } = this._context;
         const skeleton = this._docSkeletonManagerService.getSkeleton();
 
-        const { _anchorNodePosition, _focusNodePosition, _selectionStyle, _currentSegmentId, _currentSegmentPage } = this;
+        const { _anchorNodePosition, _focusNodePosition, _selectionStyle } = this;
 
         if (_anchorNodePosition == null || _focusNodePosition == null || mainComponent == null) {
             return;
@@ -1267,8 +1387,8 @@ export class DocSelectionRenderService extends RxDisposable implements IRenderMo
             mainComponent as Documents,
             skeleton,
             _selectionStyle,
-            _currentSegmentId,
-            _currentSegmentPage
+            this._currentSegment.id,
+            this._currentSegment.page
         );
 
         if (ranges == null) {
@@ -1284,8 +1404,8 @@ export class DocSelectionRenderService extends RxDisposable implements IRenderMo
             this._movingSelection$.next({
                 textRanges: this._rangeListCache.map(serializeTextRange),
                 rectRanges: this._rectRangeListCache.map(serializeRectRange),
-                segmentId: this._currentSegmentId,
-                segmentPage: this._currentSegmentPage,
+                segmentId: this._currentSegment.id,
+                segmentPage: this._currentSegment.page,
                 style: this._selectionStyle,
                 isEditing: false,
             });
@@ -1344,7 +1464,7 @@ export class DocSelectionRenderService extends RxDisposable implements IRenderMo
     }
 
     private _moving(moveOffsetX: number, moveOffsetY: number) {
-        const { _currentSegmentId: segmentId, _currentSegmentPage: segmentPage } = this;
+        const { id: segmentId, page: segmentPage } = this._currentSegment;
         const focusNode = this._findNodeByCoord(moveOffsetX, moveOffsetY, {
             strict: true,
             segmentId,
@@ -1421,8 +1541,8 @@ export class DocSelectionRenderService extends RxDisposable implements IRenderMo
             this._movingSelection$.next({
                 textRanges: this._rangeListCache.map(serializeTextRange),
                 rectRanges: this._rectRangeListCache.map(serializeRectRange),
-                segmentId: this._currentSegmentId,
-                segmentPage: this._currentSegmentPage,
+                segmentId: this._currentSegment.id,
+                segmentPage: this._currentSegment.page,
                 style: this._selectionStyle,
                 isEditing: false,
             });
@@ -1815,8 +1935,8 @@ export class DocSelectionRenderService extends RxDisposable implements IRenderMo
     private _findMultiClickTextNode(x: number, y: number): Nullable<INodeInfo> {
         const hit = this._findNodeByCoord(x, y, {
             strict: false,
-            segmentId: this._currentSegmentId,
-            segmentPage: this._currentSegmentPage,
+            segmentId: this._currentSegment.id,
+            segmentPage: this._currentSegment.page,
             resolveRetainedCaret: true,
         });
         if (!hit?.node) {
@@ -1959,6 +2079,5 @@ export class DocSelectionRenderService extends RxDisposable implements IRenderMo
         this._onFocus$.complete();
         this._onBlur$.complete();
         this._onPointerDown$.complete();
-        this._segmentContext$.complete();
     }
 }

@@ -14,9 +14,18 @@
  * limitations under the License.
  */
 
-import type { DocumentDataModel, ICommand, IDocumentBody, IDocumentData, IMutationInfo, ITextRange, Nullable, UpdateDocsAttributeType } from '@univerjs/core';
+import type {
+    DocumentDataModel,
+    ICommand,
+    IDocumentBody,
+    IDocumentData,
+    IMutationInfo,
+    ITextRange,
+    ITextRangeParam,
+    Nullable,
+    UpdateDocsAttributeType,
+} from '@univerjs/core';
 import type { ITextRangeWithStyle } from '@univerjs/engine-render';
-import type { IRichTextEditingMutationParams } from '../mutations/core-editing.mutation';
 import {
     BuildTextUtils,
     CommandType,
@@ -29,13 +38,14 @@ import {
     TextXActionType,
     UniverInstanceType,
 } from '@univerjs/core';
+import type { IRichTextEditingMutationParams } from '../mutations/core-editing.mutation';
 import { DocSelectionManagerService } from '../../services/doc-selection-manager.service';
 import { RichTextEditingMutation } from '../mutations/core-editing.mutation';
 
 export interface IInsertTextCommandParams {
     unitId: string;
     body: IDocumentBody;
-    range: ITextRange;
+    range: ITextRangeParam;
     segmentId?: string;
     cursorOffset?: number;
     debounce?: boolean;
@@ -72,8 +82,9 @@ export const InsertTextCommand: ICommand<IInsertTextCommandParams> = {
             return false;
         }
 
-        const activeRange = docSelectionManagerService.getActiveTextRange();
-        const rangeSegmentId = 'segmentId' in range && typeof range.segmentId === 'string' ? range.segmentId : undefined;
+        const selectionInfo = docSelectionManagerService.getSelectionInfo({ unitId, subUnitId: unitId });
+        const activeRange = selectionInfo?.textRanges.find((item) => item.isActive) ?? selectionInfo?.textRanges[0];
+        const rangeSegmentId = typeof range.segmentId === 'string' ? range.segmentId : undefined;
         const targetSegmentId = segmentId ?? rangeSegmentId ?? activeRange?.segmentId ?? '';
         const originBody = docDataModel.getSelfOrHeaderFooterModel(targetSegmentId)?.getBody();
 
@@ -87,6 +98,9 @@ export const InsertTextCommand: ICommand<IInsertTextCommandParams> = {
             startOffset: startOffset + cursorMove,
             endOffset: startOffset + cursorMove,
             collapsed,
+            ...(range.segmentPage != null && (range.segmentId ?? targetSegmentId) === targetSegmentId
+                ? { segmentPage: range.segmentPage }
+                : {}),
         }];
 
         const doMutation: IMutationInfo<IRichTextEditingMutationParams> = {
@@ -95,7 +109,7 @@ export const InsertTextCommand: ICommand<IInsertTextCommandParams> = {
                 unitId,
                 segmentId: targetSegmentId,
                 actions: [],
-                textRanges: mutationTextRanges,
+                ...docSelectionManagerService.prepareEditingSelection(unitId, targetSegmentId, mutationTextRanges),
                 debounce,
                 noNeedSetTextRange,
                 isEditing,
@@ -157,7 +171,7 @@ function appendRemovedDrawingActions(
 
 export interface IDeleteTextCommandParams {
     unitId: string;
-    range: ITextRange;
+    range: ITextRangeParam;
     direction: DeleteDirection;
     len?: number;
     segmentId?: string;
@@ -173,7 +187,7 @@ export const DeleteTextCommand: ICommand<IDeleteTextCommandParams> = {
     handler: (accessor, params: IDeleteTextCommandParams) => {
         const commandService = accessor.get(ICommandService);
         const univerInstanceService = accessor.get(IUniverInstanceService);
-        const { range, segmentId, unitId, direction, len = 1 } = params;
+        const { range, segmentId = range.segmentId, unitId, direction, len = 1 } = params;
         const docDataModel = univerInstanceService.getUnit<DocumentDataModel>(unitId, UniverInstanceType.UNIVER_DOC);
         const body = docDataModel?.getSelfOrHeaderFooterModel(segmentId)?.getBody();
         if (docDataModel == null || body == null) {
@@ -197,11 +211,14 @@ export const DeleteTextCommand: ICommand<IDeleteTextCommandParams> = {
                 unitId,
                 segmentId,
                 actions: [],
-                textRanges: [{
+                ...accessor.get(DocSelectionManagerService).prepareEditingSelection(unitId, segmentId ?? '', [{
                     startOffset: start,
                     endOffset: start,
                     collapsed: true,
-                }],
+                    ...(range.segmentPage != null && (range.segmentId ?? segmentId) === segmentId
+                        ? { segmentPage: range.segmentPage }
+                        : {}),
+                }]),
                 debounce: true,
             },
         };
@@ -238,7 +255,7 @@ export const DeleteTextCommand: ICommand<IDeleteTextCommandParams> = {
 export interface IUpdateTextCommandParams {
     unitId: string;
     updateBody: IDocumentBody;
-    range: ITextRange;
+    range: ITextRangeParam;
     coverType: UpdateDocsAttributeType;
     textRanges: ITextRangeWithStyle[];
     segmentId?: string;
@@ -253,10 +270,10 @@ export const UpdateTextCommand: ICommand<IUpdateTextCommandParams> = {
     type: CommandType.COMMAND,
 
     handler: (accessor, params: IUpdateTextCommandParams) => {
-        const { range, segmentId, updateBody, coverType, unitId, textRanges } = params;
+        const { range, segmentId = range.segmentId, updateBody, coverType, unitId, textRanges } = params;
         const commandService = accessor.get(ICommandService);
         const univerInstanceService = accessor.get(IUniverInstanceService);
-        const docDataModel = univerInstanceService.getCurrentUnitOfType<DocumentDataModel>(UniverInstanceType.UNIVER_DOC);
+        const docDataModel = univerInstanceService.getUnit<DocumentDataModel>(unitId, UniverInstanceType.UNIVER_DOC);
 
         if (docDataModel == null) {
             return false;
@@ -266,8 +283,9 @@ export const UpdateTextCommand: ICommand<IUpdateTextCommandParams> = {
             id: RichTextEditingMutation.id,
             params: {
                 unitId,
+                segmentId,
                 actions: [],
-                textRanges,
+                ...accessor.get(DocSelectionManagerService).prepareEditingSelection(unitId, segmentId ?? '', textRanges),
             },
         };
 

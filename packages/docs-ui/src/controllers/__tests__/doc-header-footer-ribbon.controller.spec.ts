@@ -27,13 +27,14 @@ import {
 import { DocLayoutExecutorService, DocSelectionManagerService, DocSkeletonManagerService } from '@univerjs/docs';
 import {
     CanvasColorService,
-    DocumentEditArea,
     ICanvasColorService,
     IRenderManagerService,
     RenderManagerService,
 } from '@univerjs/engine-render';
 import {
+    DesktopLayoutService,
     DesktopRibbonService,
+    ILayoutService,
     IMenuManagerService,
     IRibbonService,
     MenuManagerPosition,
@@ -43,6 +44,7 @@ import {
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import enUS from '../../locale/en-US';
 import { headerFooterRibbonSchema } from '../../menu/header-footer-ribbon';
+import { DocSelectionRenderService } from '../../services/selection/doc-selection-render.service';
 import { DOC_HEADER_FOOTER_RIBBON_TAB } from '../../views/header-footer/panel/component-name';
 import { DocHeaderFooterRibbonController } from '../doc-header-footer-ribbon.controller';
 
@@ -60,6 +62,7 @@ function createTestBed() {
     injector.add([IRenderManagerService, { useClass: RenderManagerService }]);
     injector.add([IMenuManagerService, { useClass: MenuManagerService }]);
     injector.add([IRibbonService, { useClass: DesktopRibbonService }]);
+    injector.add([ILayoutService, { useClass: DesktopLayoutService }]);
     injector.add([ICanvasColorService, { useClass: CanvasColorService }]);
     injector.add([DocLayoutExecutorService]);
     injector.add([DocSelectionManagerService]);
@@ -75,14 +78,21 @@ function createTestBed() {
     const model = univer.createUnit<IDocumentData, DocumentDataModel>(UniverInstanceType.UNIVER_DOC, {
         id: 'ribbon-doc',
         body: { dataStream: 'A\r\n', paragraphs: [{ paragraphId: 'ribbon-paragraph', startIndex: 1 }] },
-        documentStyle: { documentFlavor: DocumentFlavor.TRADITIONAL, pageSize: { width: 300, height: 400 } },
+        headers: { 'ribbon-header': { headerId: 'ribbon-header', body: { dataStream: 'H\r\n', paragraphs: [{ paragraphId: 'rh-p', startIndex: 1 }] } } },
+        footers: { 'ribbon-footer': { footerId: 'ribbon-footer', body: { dataStream: 'F\r\n', paragraphs: [{ paragraphId: 'rf-p', startIndex: 1 }] } } },
+        documentStyle: {
+            documentFlavor: DocumentFlavor.TRADITIONAL,
+            pageSize: { width: 300, height: 400 },
+            defaultHeaderId: 'ribbon-header',
+            defaultFooterId: 'ribbon-footer',
+        },
     });
     const instances = injector.get(IUniverInstanceService);
     const render = injector.get(IRenderManagerService).createRender(model.getUnitId()) as RenderUnit;
     render.deactivate();
-    render.addRenderDependencies([[DocSkeletonManagerService], [DocHeaderFooterRibbonController]]);
+    render.addRenderDependencies([[DocSkeletonManagerService], [DocSelectionRenderService], [DocHeaderFooterRibbonController]]);
     const controller = render.with(DocHeaderFooterRibbonController);
-    const view = render.with(DocSkeletonManagerService).getViewModel();
+    const currentSegment = render.with(DocSelectionRenderService).currentSegment;
     const ribbon = injector.get(IRibbonService);
     const state = { active: '', tabs: [] as string[] };
     const active = ribbon.activatedTab$.subscribe((tab) => state.active = tab);
@@ -92,46 +102,47 @@ function createTestBed() {
         visible.unsubscribe();
     });
     instances.focusUnit(model.getUnitId());
-    return { univer, injector, instances, view, ribbon, state, controller };
+    return { univer, injector, instances, currentSegment, ribbon, state, controller };
 }
 
 describe('DocHeaderFooterRibbonController', () => {
     it('keeps the tab visible when focus moves between editing documents in either registration order', () => {
-        const { univer, injector, instances, view, state } = createTestBed();
+        const { univer, injector, instances, currentSegment, state } = createTestBed();
         const second = univer.createUnit<IDocumentData, DocumentDataModel>(UniverInstanceType.UNIVER_DOC, {
             id: 'second-ribbon-doc',
             body: { dataStream: 'B\r\n', paragraphs: [{ paragraphId: 'second-paragraph', startIndex: 1 }] },
-            documentStyle: { documentFlavor: DocumentFlavor.TRADITIONAL },
+            footers: { 'second-footer': { footerId: 'second-footer', body: { dataStream: 'F\r\n', paragraphs: [{ paragraphId: 'sf-p', startIndex: 1 }] } } },
+            documentStyle: { documentFlavor: DocumentFlavor.TRADITIONAL, defaultFooterId: 'second-footer' },
         });
         const render = injector.get(IRenderManagerService).createRender(second.getUnitId()) as RenderUnit;
         render.deactivate();
-        render.addRenderDependencies([[DocSkeletonManagerService], [DocHeaderFooterRibbonController]]);
+        render.addRenderDependencies([[DocSkeletonManagerService], [DocSelectionRenderService], [DocHeaderFooterRibbonController]]);
         render.with(DocHeaderFooterRibbonController);
-        const secondView = render.with(DocSkeletonManagerService).getViewModel();
-        view.setEditArea(DocumentEditArea.HEADER);
-        secondView.setEditArea(DocumentEditArea.FOOTER);
+        const secondSegment = render.with(DocSelectionRenderService).currentSegment;
+        currentSegment.switchToSegment('ribbon-header', 0);
+        secondSegment.switchToSegment('second-footer', 0);
         instances.focusUnit(second.getUnitId());
         expect(state.tabs).toContain(DOC_HEADER_FOOTER_RIBBON_TAB);
         instances.focusUnit('ribbon-doc');
         expect(state.tabs).toContain(DOC_HEADER_FOOTER_RIBBON_TAB);
         expect(state.active).toBe(DOC_HEADER_FOOTER_RIBBON_TAB);
-        secondView.setEditArea(DocumentEditArea.BODY);
+        secondSegment.switchToBody();
         instances.focusUnit(second.getUnitId());
         expect(state.tabs).not.toContain(DOC_HEADER_FOOTER_RIBBON_TAB);
     });
 
     it('activates on entry, preserves a manual tab while editing and restores it on exit', () => {
-        const { view, ribbon, state, controller } = createTestBed();
+        const { currentSegment, ribbon, state, controller } = createTestBed();
         ribbon.setActivatedTab(RibbonPosition.INSERT);
-        view.setEditArea(DocumentEditArea.HEADER);
+        currentSegment.switchToSegment('ribbon-header', 0);
         expect(state.active).toBe(DOC_HEADER_FOOTER_RIBBON_TAB);
         expect(state.tabs).toContain(DOC_HEADER_FOOTER_RIBBON_TAB);
         ribbon.setActivatedTab(RibbonPosition.START);
-        view.setEditArea(DocumentEditArea.FOOTER);
+        currentSegment.switchToSegment('ribbon-footer', 0);
         expect(state.active).toBe(RibbonPosition.START);
-        view.setEditArea(DocumentEditArea.BODY);
+        currentSegment.switchToBody();
         expect(state.tabs).not.toContain(DOC_HEADER_FOOTER_RIBBON_TAB);
-        view.setEditArea(DocumentEditArea.HEADER);
+        currentSegment.switchToSegment('ribbon-header', 0);
         controller.dispose();
         expect(state.tabs).not.toContain(DOC_HEADER_FOOTER_RIBBON_TAB);
         expect(state.active).toBe(RibbonPosition.START);

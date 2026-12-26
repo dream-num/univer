@@ -15,7 +15,6 @@
  */
 
 import type { DocumentDataModel } from '@univerjs/core';
-import type { LocaleKey } from '../../../locale/types';
 import {
     BooleanNumber,
     ICommandService,
@@ -25,11 +24,12 @@ import {
     UniverInstanceType,
 } from '@univerjs/core';
 import { Button, Checkbox, DropdownMenu, InputNumber } from '@univerjs/design';
-import { DocSkeletonManagerService, getDocumentPermissionValue } from '@univerjs/docs';
-import { DocumentEditArea, IRenderManagerService } from '@univerjs/engine-render';
+import { getDocumentPermissionValue } from '@univerjs/docs';
+import { DocumentEditArea } from '@univerjs/engine-render';
 import { UnitAction } from '@univerjs/protocol';
 import { useDependency, useObservable } from '@univerjs/ui';
 import { useEffect, useRef, useState } from 'react';
+import type { LocaleKey } from '../../../locale/types';
 import { OpenHeaderFooterPanelCommand } from '../../../commands/commands/doc-header-footer.command';
 import { DocHeaderFooterFields } from './DocHeaderFooterFields';
 import { useHeaderFooterOptions } from './use-header-footer-options';
@@ -83,13 +83,19 @@ export function DocHeaderFooterRibbonControl(props: IHeaderFooterRibbonControlPr
 function HeaderFooterRibbonControl({ kind, unitId }: IHeaderFooterRibbonControlProps & { unitId: string }) {
     const localeService = useDependency(LocaleService);
     const commandService = useDependency(ICommandService);
-    const renders = useDependency(IRenderManagerService);
     const permissionService = useDependency(IPermissionService);
     useObservable(permissionService.permissionPointUpdate$);
     const instances = useDependency(IUniverInstanceService);
     const disabled = Boolean(instances.getUnit<DocumentDataModel>(unitId)?.getSnapshot().disabled) || !getDocumentPermissionValue(permissionService, unitId, unitId, UnitAction.Edit);
-    const { canLinkToPrevious, linkedToPrevious, options, handleLinkToPreviousChange, handleCheckboxChange, handleMarginChange } = useHeaderFooterOptions(unitId);
-    const area = renders.getRenderUnitById(unitId)?.with(DocSkeletonManagerService).getViewModel().getEditArea();
+    const {
+        editArea: area,
+        canLinkToPrevious,
+        linkedToPrevious,
+        options,
+        handleLinkToPreviousChange,
+        handleCheckboxChange,
+        handleMarginChange,
+    } = useHeaderFooterOptions(unitId);
 
     if (kind === 'insertion') {
         return <DocHeaderFooterFields unitId={unitId} disabled={disabled} />;

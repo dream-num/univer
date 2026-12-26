@@ -282,6 +282,7 @@ export const BreakLineCommand: ICommand<IBreakLineCommandParams> = {
             endOffset: startOffset + cursorMove,
             collapsed,
             segmentId,
+            ...(segmentId && activeTextRange.segmentPage != null ? { segmentPage: activeTextRange.segmentPage } : {}),
         }];
 
         const path = getRichTextEditPath(docDataModel, segmentId);

@@ -14,8 +14,8 @@
  * limitations under the License.
  */
 
-import type { IMultiCommand } from '../command.service';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import type { IMultiCommand } from '../command.service';
 import { Injector } from '../../../common/di';
 import { CustomCommandExecutionError } from '../../../common/error';
 import { ConfigService, IConfigService } from '../../config/config.service';
@@ -385,8 +385,11 @@ describe('Test CommandService', () => {
             expect(explicitParams.trigger).toBe('semantic-trigger');
         });
 
-        it('Should convert custom command execution errors into a false result', async () => {
+        it('Should convert custom command execution errors into a false result and release the execution stack', async () => {
             const customErrorCommandID = 'custom-error-command';
+            const blockedCommandID = 'blocked-by-before-listener-command';
+            const throwingCommandID = 'throwing-command';
+            const followUpMutationID = 'follow-up-mutation';
             commandService.registerCommand({
                 id: customErrorCommandID,
                 type: CommandType.COMMAND,
@@ -394,9 +397,47 @@ describe('Test CommandService', () => {
                     throw new CustomCommandExecutionError('canceled by test');
                 },
             });
+            commandService.registerCommand({
+                id: blockedCommandID,
+                type: CommandType.COMMAND,
+                handler: () => true,
+            });
+            commandService.registerCommand({
+                id: throwingCommandID,
+                type: CommandType.COMMAND,
+                handler: () => {
+                    throw new Error('unexpected failure');
+                },
+            });
+            commandService.registerCommand({
+                id: followUpMutationID,
+                type: CommandType.MUTATION,
+                handler: () => true,
+            });
+            const beforeDisposable = commandService.beforeCommandExecuted((command) => {
+                if (command.id === blockedCommandID) {
+                    throw new CustomCommandExecutionError('blocked before execution');
+                }
+            });
 
-            await expect(commandService.executeCommand(customErrorCommandID)).resolves.toBe(false);
-            expect(commandService.syncExecuteCommand(customErrorCommandID)).toBe(false);
+            try {
+                await expect(commandService.executeCommand(customErrorCommandID)).resolves.toBe(false);
+                expect(commandService.syncExecuteCommand(customErrorCommandID)).toBe(false);
+                await expect(commandService.executeCommand(blockedCommandID)).resolves.toBe(false);
+                expect(commandService.syncExecuteCommand(blockedCommandID)).toBe(false);
+                await expect(commandService.executeCommand(throwingCommandID)).rejects.toThrow('unexpected failure');
+                expect(() => commandService.syncExecuteCommand(throwingCommandID)).toThrow('unexpected failure');
+
+                // Neither rejected nor throwing commands may remain on the execution stack to poison later mutations' triggers.
+                const asyncParams: { trigger?: string } = {};
+                const syncParams: { trigger?: string } = {};
+                await expect(commandService.executeCommand(followUpMutationID, asyncParams)).resolves.toBe(true);
+                expect(commandService.syncExecuteCommand(followUpMutationID, syncParams)).toBe(true);
+                expect(asyncParams.trigger).toBeUndefined();
+                expect(syncParams.trigger).toBeUndefined();
+            } finally {
+                beforeDisposable.dispose();
+            }
         });
     });
 

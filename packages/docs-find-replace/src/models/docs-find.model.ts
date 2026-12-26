@@ -18,7 +18,6 @@ import type { DocumentDataModel, ITextRange, Nullable } from '@univerjs/core';
 import type { DocSkeletonManagerService } from '@univerjs/docs';
 import type { Documents, ITextSelectionStyle } from '@univerjs/engine-render';
 import type { IFindMatch, IFindMoveParams, IFindQuery, IReplaceAllResult } from '@univerjs/find-replace';
-import type { IDocsReplaceCommandParams } from '../commands/commands/docs-replace.command';
 import {
     ColorKit,
     fromCallback,
@@ -36,6 +35,7 @@ import { DocBackScrollRenderController, getTextRangeFromCharIndex } from '@unive
 import { IRenderManagerService } from '@univerjs/engine-render';
 import { FindModel } from '@univerjs/find-replace';
 import { debounceTime, filter, merge, Subject } from 'rxjs';
+import type { IDocsReplaceCommandParams } from '../commands/commands/docs-replace.command';
 import { DocsReplaceCommand } from '../commands/commands/docs-replace.command';
 import { findDocRanges } from '../controllers/utils';
 
@@ -120,10 +120,13 @@ export class DocsFindModel extends FindModel {
             index = this._position + 1;
         } else {
             const selection = this._selectionManager.getActiveTextRange();
+            const isBodySelection = selection != null && (selection.segmentId ?? '') === '';
             const selectedMatch = params?.stayIfOnMatch ? this._selectionMatchIndex() : -1;
             index = selectedMatch >= 0
                 ? selectedMatch
-                : this._matches.findIndex((match) => match.range.startOffset >= (selection?.endOffset ?? 0));
+                : isBodySelection
+                    ? this._matches.findIndex((match) => match.range.startOffset >= selection.endOffset)
+                    : 0;
         }
 
         if (index < 0 || index >= this._matches.length) index = params?.loop ? 0 : -1;
@@ -148,10 +151,13 @@ export class DocsFindModel extends FindModel {
             index = this._position - 1;
         } else {
             const selection = this._selectionManager.getActiveTextRange();
+            const isBodySelection = selection != null && (selection.segmentId ?? '') === '';
             const selectedMatch = params?.stayIfOnMatch ? this._selectionMatchIndex() : -1;
             index = selectedMatch >= 0
                 ? selectedMatch
-                : this._matches.findLastIndex((match) => match.range.endOffset <= (selection?.startOffset ?? 0));
+                : isBodySelection
+                    ? this._matches.findLastIndex((match) => match.range.endOffset <= selection.startOffset)
+                    : this._matches.length - 1;
         }
 
         if (index < 0) index = params?.loop ? this._matches.length - 1 : -1;
@@ -209,7 +215,7 @@ export class DocsFindModel extends FindModel {
             .map((range) => ({
                 provider: DOCS_FIND_REPLACE_PROVIDER,
                 unitId: this.unitId,
-                range: { ...range, collapsed: false },
+                range: { ...range, collapsed: false, segmentId: '' },
                 replaceable: range.replaceable,
             }));
         this._position = previousStart == null
@@ -221,7 +227,7 @@ export class DocsFindModel extends FindModel {
 
     private _selectionMatchIndex(): number {
         const selection = this._selectionManager.getActiveTextRange();
-        if (!selection) return -1;
+        if (!selection || (selection.segmentId ?? '') !== '') return -1;
         return this._matches.findIndex((match) =>
             match.range.startOffset <= selection.startOffset && match.range.endOffset >= selection.endOffset
         );

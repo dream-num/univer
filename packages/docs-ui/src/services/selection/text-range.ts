@@ -136,6 +136,8 @@ export class TextRange implements IDocRange {
     private _cursorList: ITextRange[] = [];
 
     private _anchorBlinkTimer: Nullable<ReturnType<typeof setInterval>> = null;
+    private _anchorBlinkInitTimer: Nullable<ReturnType<typeof setTimeout>> = null;
+    private _anchorBlinkOffTimer: Nullable<ReturnType<typeof setTimeout>> = null;
     private _anchorActiveStroke = DEFAULT_CARET_COLOR;
 
     constructor(
@@ -149,13 +151,14 @@ export class TextRange implements IDocRange {
         private _segmentPage: number = -1,
         private _logicalRange?: { startOffset: number; endOffset: number }
     ) {
-        this._anchorBlink();
-
         this.refresh();
+
+        this._anchorBlink();
     }
 
     private _anchorBlink() {
-        setTimeout(() => {
+        this._anchorBlinkInitTimer = setTimeout(() => {
+            this._anchorBlinkInitTimer = null;
             if (this._anchorShape) {
                 if (this._anchorShape.visible) {
                     this.deactivateStatic();
@@ -168,7 +171,11 @@ export class TextRange implements IDocRange {
                 if (this._anchorShape.visible) {
                     this.activeStatic();
 
-                    setTimeout(() => {
+                    if (this._anchorBlinkOffTimer) {
+                        clearTimeout(this._anchorBlinkOffTimer);
+                    }
+                    this._anchorBlinkOffTimer = setTimeout(() => {
+                        this._anchorBlinkOffTimer = null;
                         this.deactivateStatic();
                     }, BLINK_ON);
                 }
@@ -366,6 +373,16 @@ export class TextRange implements IDocRange {
         this._rangeShape = null;
         this._anchorShape?.dispose();
         this._anchorShape = null;
+
+        if (this._anchorBlinkInitTimer) {
+            clearTimeout(this._anchorBlinkInitTimer);
+            this._anchorBlinkInitTimer = null;
+        }
+
+        if (this._anchorBlinkOffTimer) {
+            clearTimeout(this._anchorBlinkOffTimer);
+            this._anchorBlinkOffTimer = null;
+        }
 
         if (this._anchorBlinkTimer) {
             clearInterval(this._anchorBlinkTimer);

@@ -313,4 +313,152 @@ describe('validateDocStructureMutation', () => {
         const removeChild = JSONX.getInstance().removeOp(['body', 'customRanges', 1], before.body!.customRanges![1]);
         expect(isDocSdtMutationAllowed(model, '', removeChild)).toBe(false);
     });
+
+    it.each([
+        { bodyLocked: true, headerLocked: false, allowed: false },
+        { bodyLocked: false, headerLocked: true, allowed: false },
+        { bodyLocked: false, headerLocked: false, allowed: true },
+    ])('enforces SDT content locks across all modified segments in cross-segment edits (%j)', ({ bodyLocked, headerLocked, allowed }) => {
+        const model = new DocumentDataModel({
+            id: 'cross-segment-lock',
+            body: {
+                dataStream: 'A\bB\r\n',
+                customBlocks: [{ startIndex: 1, blockId: 'img' }],
+                customRanges: bodyLocked
+                    ? [{
+                        startIndex: 0,
+                        endIndex: 2,
+                        rangeId: 'body-sdt',
+                        rangeType: CustomRangeType.SDT,
+                        properties: { kind: 'text', placement: 'inline', lock: 'contentLocked' },
+                    }]
+                    : [],
+                paragraphs: [{ startIndex: 3, paragraphId: 'bp' }],
+                sectionBreaks: [{ startIndex: 4, sectionId: 'bs' }],
+            },
+            headers: {
+                header: {
+                    headerId: 'header',
+                    body: {
+                        dataStream: 'XY\r\n',
+                        customRanges: headerLocked
+                            ? [{
+                                startIndex: 0,
+                                endIndex: 1,
+                                rangeId: 'header-sdt',
+                                rangeType: CustomRangeType.SDT,
+                                properties: { kind: 'text', placement: 'inline', lock: 'contentLocked' },
+                            }]
+                            : [],
+                        paragraphs: [{ startIndex: 2, paragraphId: 'hp' }],
+                        sectionBreaks: [{ startIndex: 3, sectionId: 'hs' }],
+                    },
+                },
+            },
+        });
+        const jsonX = JSONX.getInstance();
+        const actions = JSONX.compose(
+            jsonX.editOp(new TextX().retain(1).delete(1).serialize(), ['body']),
+            jsonX.editOp(new TextX().retain(1).insert(1, {
+                dataStream: '\b',
+                customBlocks: [{ startIndex: 0, blockId: 'img' }],
+            }).serialize(), ['headers', 'header', 'body'])
+        );
+        expect(isDocSdtMutationAllowed(model, ['', 'header'], actions)).toBe(allowed);
+    });
+
+    it.each([
+        { lock: 'contentLocked' as const, allowed: false },
+        { lock: 'unlocked' as const, allowed: true },
+    ])('detects swapping adjacent customBlocks inside a header richText SDT when lock is $lock', ({ lock, allowed }) => {
+        const model = new DocumentDataModel({
+            id: 'swap-adjacent-drawings',
+            body: {
+                dataStream: 'Body\r\n',
+                paragraphs: [{ startIndex: 4, paragraphId: 'bp' }],
+                sectionBreaks: [{ startIndex: 5, sectionId: 'bs' }],
+            },
+            headers: {
+                header: {
+                    headerId: 'header',
+                    body: {
+                        dataStream: 'PX\b\bY\r\n',
+                        customBlocks: [
+                            { startIndex: 2, blockId: 'img-a' },
+                            { startIndex: 3, blockId: 'img-b' },
+                        ],
+                        customRanges: [{
+                            startIndex: 1,
+                            endIndex: 4,
+                            rangeId: 'header-sdt',
+                            rangeType: CustomRangeType.SDT,
+                            properties: { kind: 'richText', placement: 'inline', lock },
+                        }],
+                        paragraphs: [{ startIndex: 5, paragraphId: 'hp' }],
+                        sectionBreaks: [{ startIndex: 6, sectionId: 'hs' }],
+                    },
+                },
+            },
+        });
+        const jsonX = JSONX.getInstance();
+        const swapActions = jsonX.editOp(
+            new TextX()
+                .retain(2)
+                .delete(1)
+                .retain(1)
+                .insert(1, { dataStream: '\b', customBlocks: [{ startIndex: 0, blockId: 'img-a' }] })
+                .serialize(),
+            ['headers', 'header', 'body']
+        );
+        expect(isDocSdtMutationAllowed(model, ['header'], swapActions)).toBe(allowed);
+
+        // Editing outside the locked SDT shifts absolute block indices without changing relative offsets and must stay allowed.
+        const outsideInsert = jsonX.editOp(
+            new TextX().insert(2, { dataStream: 'ZZ' }).serialize(),
+            ['headers', 'header', 'body']
+        );
+        expect(isDocSdtMutationAllowed(model, ['header'], outsideInsert)).toBe(true);
+    });
+
+    it('protects adjacent customBlocks outside child controls in a Word group while respecting unlocked child controls', () => {
+        const model = new DocumentDataModel({
+            id: 'group-adjacent-drawings',
+            body: {
+                dataStream: '\b\b[\b\b]\r\n',
+                customBlocks: [
+                    { startIndex: 0, blockId: 'outer-a' },
+                    { startIndex: 1, blockId: 'outer-b' },
+                    { startIndex: 3, blockId: 'inner-a' },
+                    { startIndex: 4, blockId: 'inner-b' },
+                ],
+                customRanges: [
+                    { startIndex: 0, endIndex: 5, rangeId: 'group', rangeType: CustomRangeType.SDT, properties: { kind: 'group', placement: 'block', lock: 'contentLocked' } },
+                    { startIndex: 2, endIndex: 5, rangeId: 'child', rangeType: CustomRangeType.SDT, properties: { kind: 'richText', placement: 'inline', lock: 'unlocked' } },
+                ],
+                paragraphs: [{ startIndex: 6, paragraphId: 'p' }],
+                sectionBreaks: [{ startIndex: 7, sectionId: 's' }],
+            },
+        });
+        const jsonX = JSONX.getInstance();
+        const swapOuter = jsonX.editOp(
+            new TextX()
+                .delete(1)
+                .retain(1)
+                .insert(1, { dataStream: '\b', customBlocks: [{ startIndex: 0, blockId: 'outer-a' }] })
+                .serialize(),
+            ['body']
+        );
+        const swapInner = jsonX.editOp(
+            new TextX()
+                .retain(3)
+                .delete(1)
+                .retain(1)
+                .insert(1, { dataStream: '\b', customBlocks: [{ startIndex: 0, blockId: 'inner-a' }] })
+                .serialize(),
+            ['body']
+        );
+
+        expect(isDocSdtMutationAllowed(model, '', swapOuter)).toBe(false);
+        expect(isDocSdtMutationAllowed(model, '', swapInner)).toBe(true);
+    });
 });

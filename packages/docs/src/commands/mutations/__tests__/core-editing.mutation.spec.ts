@@ -14,16 +14,22 @@
  * limitations under the License.
  */
 
-import type { IDocumentBody } from '@univerjs/core';
+import type { IDocumentBody, JSONXActions } from '@univerjs/core';
+import type { ISuccinctDocRangeParam } from '@univerjs/engine-render';
 import {
+    BooleanNumber,
     CustomRangeType,
+    DataStreamTreeTokenType,
     DocumentFlavor,
     getRichTextEditPath,
     ICommandService,
+    IUndoRedoService,
     IUniverInstanceService,
     JSONX,
+    RedoCommand,
     TextX,
     Tools,
+    UndoCommand,
     UniverInstanceType,
 } from '@univerjs/core';
 import { NORMAL_TEXT_SELECTION_PLUGIN_STYLE, registerDocumentLayoutPresentation } from '@univerjs/engine-render';
@@ -31,6 +37,8 @@ import { describe, expect, it, vi } from 'vitest';
 import type { IRichTextEditingMutationParams } from '../core-editing.mutation';
 import { createDocumentData, createTestBed } from '../../../facade/__tests__/create-test-bed';
 import { DocSelectionManagerService } from '../../../services/doc-selection-manager.service';
+import { DocStateChangeManagerService } from '../../../services/doc-state-change-manager.service';
+import { DocStateEmitService } from '../../../services/doc-state-emit.service';
 import { InsertTextCommand } from '../../commands/core-editing.command';
 import { RichTextEditingMutation, transformDocumentTextRanges } from '../core-editing.mutation';
 
@@ -109,7 +117,407 @@ describe('RichTextEditingMutation without a renderer', () => {
     });
 });
 
+function createHeaderDocSnapshot(
+    id: string,
+    bodyText: string,
+    headerText: string,
+    headerId = 'header',
+    extraHeaderBody?: Partial<IDocumentBody>
+) {
+    const bodyStream = `${bodyText}\r\n`;
+    const headerStream = `${headerText}\r\n`;
+    const snapshot = createDocumentData(id, {
+        dataStream: bodyStream,
+        paragraphs: [{ paragraphId: `${id}-p`, startIndex: bodyStream.length - 2 }],
+        sectionBreaks: [{ sectionId: `${id}-s`, startIndex: bodyStream.length - 1 }],
+    });
+    snapshot.headers = {
+        [headerId]: {
+            headerId,
+            body: {
+                dataStream: headerStream,
+                paragraphs: [{ paragraphId: `${id}-hp`, startIndex: headerStream.length - 2 }],
+                sectionBreaks: [{ sectionId: `${id}-hs`, startIndex: headerStream.length - 1 }],
+                ...extraHeaderBody,
+            },
+        },
+    };
+    return snapshot;
+}
+
+function setLogicalCaret(
+    selections: DocSelectionManagerService,
+    unitId: string,
+    segmentId: string,
+    startOffset: number,
+    segmentPage = segmentId ? 0 : -1
+) {
+    const target = { unitId, subUnitId: unitId };
+    selections.replaceSelectionInfoWithoutRefresh({
+        segmentId,
+        segmentPage,
+        isEditing: true,
+        style: NORMAL_TEXT_SELECTION_PLUGIN_STYLE,
+        textRanges: [{ segmentId, segmentPage, startOffset, endOffset: startOffset, collapsed: true, isActive: true }],
+        rectRanges: [],
+    }, target);
+    return target;
+}
+
 describe('RichTextEditingMutation selection scheduling', () => {
+    it('infers a header segment when omitted and does not fabricate body segment for documentStyle-only mutations', async () => {
+        const bed = createTestBed(createHeaderDocSnapshot('segment-inference', 'Body', 'Head'));
+        const selections = bed.get(DocSelectionManagerService);
+        const unitId = bed.doc.getUnitId();
+        const target = setLogicalCaret(selections, unitId, 'header', 1, 0);
+        const published: ISuccinctDocRangeParam[][] = [];
+        const subscription = selections.refreshSelection$.subscribe((event) => {
+            if (event?.unitId === unitId) {
+                published.push(event.docRanges);
+            }
+        });
+        try {
+            const commands = bed.get(ICommandService);
+            // Header body edit omitting params.segmentId and textRanges[0].segmentId must infer 'header'.
+            commands.syncExecuteCommand(RichTextEditingMutation.id, {
+                unitId,
+                actions: JSONX.getInstance().editOp(new TextX().retain(1).insert(1, { dataStream: '!' }).serialize(), ['headers', 'header', 'body']),
+                textRanges: [{ startOffset: 2, endOffset: 2, collapsed: true }],
+                trigger: 'test.header-edit-without-segment',
+            });
+            await Promise.resolve();
+            expect(selections.getSelectionInfo(target)?.segmentId).toBe('header');
+            expect(published[published.length - 1]).toMatchObject([{ startOffset: 2, endOffset: 2, segmentId: 'header' }]);
+
+            // documentStyle-only edit omitting segmentId must preserve current 'header' instead of fabricating ''.
+            published.length = 0;
+            const prevFirstPage = bed.doc.getDocumentStyle().useFirstPageHeaderFooter;
+            const styleAction = prevFirstPage === undefined
+                ? JSONX.getInstance().insertOp(['documentStyle', 'useFirstPageHeaderFooter'], BooleanNumber.TRUE)
+                : JSONX.getInstance().replaceOp(['documentStyle', 'useFirstPageHeaderFooter'], prevFirstPage, BooleanNumber.TRUE);
+            commands.syncExecuteCommand(RichTextEditingMutation.id, {
+                unitId,
+                actions: styleAction,
+                textRanges: [{ startOffset: 0, endOffset: 0, collapsed: true }],
+                trigger: 'test.header-style-toggle',
+            });
+            await Promise.resolve();
+            expect(selections.getSelectionInfo(target)?.segmentId).toBe('header');
+            const lastPublished = published[published.length - 1];
+            expect(lastPublished).toHaveLength(1);
+            expect(lastPublished?.[0]).toMatchObject({ startOffset: 0, endOffset: 0 });
+            expect(lastPublished?.[0].segmentId).toBeUndefined();
+
+            // Explicit params.segmentId: '' must never be swallowed by || when paired with metadata actions.
+            published.length = 0;
+            commands.syncExecuteCommand(RichTextEditingMutation.id, {
+                unitId,
+                segmentId: '',
+                actions: JSONX.getInstance().replaceOp(['documentStyle', 'useFirstPageHeaderFooter'], BooleanNumber.TRUE, BooleanNumber.FALSE),
+                textRanges: [{ startOffset: 1, endOffset: 1, collapsed: true }],
+                trigger: 'test.explicit-body-segment',
+            });
+            await Promise.resolve();
+            expect(selections.getSelectionInfo(target)?.segmentId).toBe('');
+            expect(published[published.length - 1]).toMatchObject([{ startOffset: 1, endOffset: 1, segmentId: '' }]);
+        } finally {
+            subscription.unsubscribe();
+            bed.univer.dispose();
+        }
+    });
+
+    it('preserves explicit isActive, filters mixed-segment ranges by pre-switch owner, and inherits same-segment segmentPage into redo', async () => {
+        const bed = createTestBed(createHeaderDocSnapshot('mixed-active-page', 'BodyText', 'HeaderText'));
+        const selections = bed.get(DocSelectionManagerService);
+        const commands = bed.get(ICommandService);
+        const unitId = bed.doc.getUnitId();
+        const target = setLogicalCaret(selections, unitId, '', 5);
+        selections.__TEST_ONLY_setCurrentSelection(target);
+        try {
+            // Mixed request while in Body: omitted range belongs to Body and must not leak into Header;
+            // explicit isActive on index 1 must not be overwritten by the last range.
+            commands.syncExecuteCommand(RichTextEditingMutation.id, {
+                unitId,
+                actions: JSONX.getInstance().editOp(new TextX().retain(1).insert(1, { dataStream: '!' }).serialize(), ['headers', 'header', 'body']),
+                textRanges: [
+                    { startOffset: 5, endOffset: 5, collapsed: true },
+                    { startOffset: 2, endOffset: 3, collapsed: false, segmentId: 'header', segmentPage: 4, isActive: true },
+                    { startOffset: 0, endOffset: 1, collapsed: false, segmentId: 'header', segmentPage: 4 },
+                ],
+                trigger: 'test.mixed-active',
+            });
+            await Promise.resolve();
+            const afterMixed = selections.getSelectionInfo(target)!;
+            expect(afterMixed.segmentId).toBe('header');
+            expect(afterMixed.segmentPage).toBe(4);
+            expect(afterMixed.textRanges).toHaveLength(2);
+            expect(afterMixed.textRanges.find((range) => range.isActive)).toMatchObject({
+                segmentId: 'header',
+                segmentPage: 4,
+                startOffset: 2,
+                endOffset: 3,
+            });
+
+            // The command captures the page before dispatch, even when the requested caret omits it.
+            expect(commands.syncExecuteCommand(InsertTextCommand.id, {
+                unitId,
+                segmentId: 'header',
+                range: { startOffset: 2, endOffset: 2, collapsed: true },
+                body: { dataStream: 'Z' },
+                debounce: false,
+            })).toBe(true);
+            await Promise.resolve();
+            expect(selections.getSelectionInfo(target)?.segmentPage).toBe(4);
+            expect(await commands.executeCommand(UndoCommand.id)).toBe(true);
+            await Promise.resolve();
+            expect(await commands.executeCommand(RedoCommand.id)).toBe(true);
+            await Promise.resolve();
+            expect(selections.getSelectionInfo(target)).toMatchObject({
+                segmentId: 'header',
+                segmentPage: 4,
+            });
+            expect(selections.getSelectionInfo(target)?.textRanges[0]).toMatchObject({
+                segmentId: 'header',
+                segmentPage: 4,
+                startOffset: 3,
+                endOffset: 3,
+            });
+        } finally {
+            bed.univer.dispose();
+        }
+    });
+
+    it('replays the same serialized header edit with identical events and redo ranges on different local pages', () => {
+        const unitId = 'header-replay';
+        const payload = JSON.stringify({
+            unitId,
+            actions: JSONX.getInstance().editOp(new TextX().retain(1).insert(1, { dataStream: '!' }).serialize(), ['headers', 'header', 'body']),
+            textRanges: [{ startOffset: 2, endOffset: 2, collapsed: true }],
+            trigger: 'test.header-edit',
+        });
+        const replay = (page: number) => {
+            const bed = createTestBed(createHeaderDocSnapshot(unitId, 'Body', 'Head'));
+            const selections = bed.get(DocSelectionManagerService);
+            setLogicalCaret(selections, unitId, 'header', 1, page);
+            const events: unknown[] = [];
+            const subscription = bed.get(DocStateEmitService).docStateChangeParams$.subscribe((change) => {
+                if (change) {
+                    events.push(change);
+                }
+            });
+            try {
+                const inverse = bed.get(ICommandService).syncExecuteCommand(RichTextEditingMutation.id, JSON.parse(payload));
+                const redo = bed.get(IUndoRedoService).pitchTopUndoElement()?.redoMutations;
+                expect(bed.doc.getSnapshot().headers?.header.body?.dataStream).toBe('H!ead\r\n');
+                expect(redo).toMatchObject([{ params: { textRanges: [{ segmentId: 'header', startOffset: 2 }] } }]);
+                expect(events).toHaveLength(1);
+                return { inverse, events, redo };
+            } finally {
+                subscription.unsubscribe();
+                bed.univer.dispose();
+            }
+        };
+        expect(replay(0)).toEqual(replay(4));
+    });
+
+    it('captures undo selection from the target unit rather than another focused document with a matching header id', () => {
+        const bed = createTestBed(createHeaderDocSnapshot('doc-a', 'Alpha', 'HeadA', 'shared-header'));
+        bed.univer.createUnit(UniverInstanceType.UNIVER_DOC, createHeaderDocSnapshot('doc-b', 'Beta', 'HeadB', 'shared-header'));
+        const selections = bed.get(DocSelectionManagerService);
+        const commands = bed.get(ICommandService);
+        setLogicalCaret(selections, 'doc-a', '', 2);
+        const targetB = setLogicalCaret(selections, 'doc-b', 'shared-header', 4, 2);
+        selections.__TEST_ONLY_setCurrentSelection(targetB);
+        try {
+            const undo = commands.syncExecuteCommand<IRichTextEditingMutationParams, IRichTextEditingMutationParams>(RichTextEditingMutation.id, {
+                unitId: 'doc-a',
+                segmentId: '',
+                actions: JSONX.getInstance().editOp(new TextX().retain(2).insert(1, { dataStream: '!' }).serialize(), ['body']),
+                ...selections.prepareEditingSelection('doc-a', '', [{ startOffset: 3, endOffset: 3, collapsed: true }]),
+                trigger: 'test.edit-doc-a',
+            });
+            expect(undo.textRanges).toMatchObject([{ segmentId: '', startOffset: 2, endOffset: 2 }]);
+            expect(undo.textRanges?.[0]?.segmentId).not.toBe('shared-header');
+        } finally {
+            bed.univer.dispose();
+        }
+    });
+
+    it('rejects live collab locked-header cross-segment moves but faithfully reconstructs legacy fromChangeset history', () => {
+        const snapshot = createHeaderDocSnapshot('legacy-changeset', 'Body', 'A\bB', 'header', {
+            customBlocks: [{ startIndex: 1, blockId: 'img' }],
+            customRanges: [{
+                startIndex: 0,
+                endIndex: 2,
+                rangeId: 'locked-header-sdt',
+                rangeType: CustomRangeType.SDT,
+                properties: { kind: 'text', placement: 'inline', lock: 'contentLocked' },
+            }],
+        });
+        const jsonX = JSONX.getInstance();
+        const legacyCrossMove = JSONX.compose(
+            jsonX.editOp(new TextX().retain(1).delete(1).serialize(), ['headers', 'header', 'body']),
+            jsonX.editOp(new TextX().retain(1).insert(1, {
+                dataStream: '\b',
+                customBlocks: [{ startIndex: 0, blockId: 'img' }],
+            }).serialize(), ['body'])
+        );
+
+        const collabBed = createTestBed(Tools.deepClone(snapshot));
+        const changesetBed = createTestBed(Tools.deepClone(snapshot));
+        try {
+            // Live collab enforces multi-segment SDT lock identically to local edits.
+            const collabResult = collabBed.get(ICommandService).syncExecuteCommand<IRichTextEditingMutationParams, IRichTextEditingMutationParams>(
+                RichTextEditingMutation.id,
+                { unitId: 'legacy-changeset', actions: Tools.deepClone(legacyCrossMove), textRanges: null },
+                { fromCollab: true }
+            );
+            expect(collabResult.actions).toEqual([]);
+            expect(collabBed.doc.getSelfOrHeaderFooterModel('header')?.getBody()?.dataStream).toBe('A\bB\r\n');
+
+            // Persisted historical changeset from v1.6.3 reconstructs faithfully without silent drop.
+            const changesetResult = changesetBed.get(ICommandService).syncExecuteCommand<IRichTextEditingMutationParams, IRichTextEditingMutationParams>(
+                RichTextEditingMutation.id,
+                { unitId: 'legacy-changeset', actions: Tools.deepClone(legacyCrossMove), textRanges: null },
+                { fromChangeset: true }
+            );
+            expect(changesetResult.actions?.length).toBeGreaterThan(0);
+            expect(changesetBed.doc.getSelfOrHeaderFooterModel('header')?.getBody()?.dataStream).toBe('AB\r\n');
+            expect(changesetBed.doc.getBody()?.dataStream).toBe('B\body\r\n');
+
+            // Structural integrity validation still rejects malformed changesets and rolls back cleanly.
+            const beforeMalformed = structuredClone(changesetBed.doc.getSnapshot());
+            const malformedTable = jsonX.editOp(
+                new TextX().insert(1, { dataStream: DataStreamTreeTokenType.TABLE_START }).serialize(),
+                ['body']
+            );
+            expect(() => changesetBed.get(ICommandService).syncExecuteCommand(
+                RichTextEditingMutation.id,
+                { unitId: 'legacy-changeset', actions: malformedTable, textRanges: null },
+                { fromChangeset: true }
+            )).toThrow('unbalanced-table');
+            expect(changesetBed.doc.getSnapshot()).toEqual(beforeMalformed);
+        } finally {
+            collabBed.univer.dispose();
+            changesetBed.univer.dispose();
+        }
+    });
+
+    it('blocks undo after a peer locks a header SDT without diverging peers or destroying retryable history, and succeeds once unlocked or only renamed', async () => {
+        const makeHeaderSdtDoc = (unitId: string) => createHeaderDocSnapshot(unitId, 'Body', 'X\bYZ', 'header', {
+            customBlocks: [{ startIndex: 1, blockId: 'img-1' }],
+            customRanges: [{
+                startIndex: 0,
+                endIndex: 3,
+                rangeId: 'header-sdt',
+                rangeType: CustomRangeType.SDT,
+                properties: { kind: 'richText', placement: 'inline', lock: 'unlocked', title: 'Initial' },
+            }],
+        });
+
+        const clientA = createTestBed(makeHeaderSdtDoc('collab-lock-doc'));
+        const clientB = createTestBed(makeHeaderSdtDoc('collab-lock-doc'));
+        const server = createTestBed(makeHeaderSdtDoc('collab-lock-doc'));
+        const emittedByA: JSONXActions[] = [];
+        const subA = clientA.get(DocStateChangeManagerService).docStateChange$.subscribe((change) => {
+            if (change?.redoState.actions) {
+                emittedByA.push(Tools.deepClone(change.redoState.actions));
+            }
+        });
+
+        const getImgOffset = (bed: ReturnType<typeof createTestBed>) =>
+            bed.doc.getSelfOrHeaderFooterModel('header')?.getBody()?.customBlocks?.find((b) => b.blockId === 'img-1')?.startIndex;
+        const getLock = (bed: ReturnType<typeof createTestBed>) =>
+            bed.doc.getSelfOrHeaderFooterModel('header')?.getBody()?.customRanges?.[0]?.properties?.lock;
+
+        const applyWireEdit = (bed: ReturnType<typeof createTestBed>, actions: JSONXActions, fromCollab: boolean) => {
+            bed.get(ICommandService).syncExecuteCommand(
+                RichTextEditingMutation.id,
+                { unitId: 'collab-lock-doc', actions: Tools.deepClone(actions), textRanges: null },
+                fromCollab ? { fromCollab: true } : undefined
+            );
+        };
+
+        try {
+            const jsonX = JSONX.getInstance();
+            // 1. Client A moves image inside unlocked header SDT from offset 1 -> 2 (X\bYZ -> XY\bZ).
+            const moveEdit = new TextX()
+                .retain(1)
+                .delete(1)
+                .retain(1)
+                .insert(1, { dataStream: '\b', customBlocks: [{ startIndex: 0, blockId: 'img-1' }] })
+                .serialize();
+            const moveActions = jsonX.editOp(moveEdit, ['headers', 'header', 'body']);
+            clientA.get(ICommandService).syncExecuteCommand(RichTextEditingMutation.id, {
+                unitId: 'collab-lock-doc',
+                segmentId: 'header',
+                actions: moveActions,
+                textRanges: [{ startOffset: 2, endOffset: 3, collapsed: false, segmentId: 'header' }],
+                trigger: 'test.move-header-img',
+            });
+            clientA.get(DocStateChangeManagerService).flushPendingChanges('collab-lock-doc');
+            expect(emittedByA).toHaveLength(1);
+            applyWireEdit(clientB, emittedByA[0], true);
+            applyWireEdit(server, emittedByA[0], false);
+            expect([getImgOffset(clientA), getImgOffset(clientB), getImgOffset(server)]).toEqual([2, 2, 2]);
+
+            // 2. Peer B locks the header SDT to contentLocked and syncs to Server and Client A.
+            const makeSdtPropUpdate = (
+                bed: ReturnType<typeof createTestBed>,
+                patch: Partial<{ lock: 'unlocked' | 'contentLocked'; title: string }>
+            ) => {
+                const body = bed.doc.getSelfOrHeaderFooterModel('header')!.getBody()!;
+                const range = body.customRanges![0];
+                return jsonX.editOp(
+                    new TextX().retain(range.endIndex + 1, {
+                        dataStream: '',
+                        customRanges: [{ ...range, properties: { ...range.properties, ...patch } }],
+                    }).serialize(),
+                    ['headers', 'header', 'body']
+                );
+            };
+            const lockActions = makeSdtPropUpdate(clientB, { lock: 'contentLocked' });
+            applyWireEdit(clientB, lockActions, false);
+            applyWireEdit(server, lockActions, false);
+            applyWireEdit(clientA, lockActions, true);
+            expect([getLock(clientA), getLock(clientB), getLock(server)]).toEqual(['contentLocked', 'contentLocked', 'contentLocked']);
+
+            // 3. Client A attempts Undo: must fail explicitly, keep undo stack intact, emit nothing, and keep all replicas at offset 2.
+            const undoRedoA = clientA.get(IUndoRedoService);
+            const undoBefore = undoRedoA.pitchTopUndoElement()!;
+            expect(undoBefore).not.toBeNull();
+            const emittedCountBeforeUndo = emittedByA.length;
+
+            expect(await clientA.get(ICommandService).executeCommand(UndoCommand.id)).toBe(false);
+            clientA.get(DocStateChangeManagerService).flushPendingChanges('collab-lock-doc');
+            expect(emittedByA).toHaveLength(emittedCountBeforeUndo);
+            expect([getImgOffset(clientA), getImgOffset(clientB), getImgOffset(server)]).toEqual([2, 2, 2]);
+            expect([getLock(clientA), getLock(clientB), getLock(server)]).toEqual(['contentLocked', 'contentLocked', 'contentLocked']);
+            expect(undoRedoA.getUndoRedoStatus('collab-lock-doc')).toEqual({ undos: 1, redos: 0 });
+            const undoParams = undoRedoA.pitchTopUndoElement()?.undoMutations[0]?.params as IRichTextEditingMutationParams | undefined;
+            expect(undoParams?.actions?.length).toBeGreaterThan(0);
+
+            // 4. Peer B unlocks the SDT and renames its title -> retrying A's preserved Undo converges all replicas to offset 1.
+            const unlockAndRename = makeSdtPropUpdate(clientB, { lock: 'unlocked', title: 'Renamed' });
+            applyWireEdit(clientB, unlockAndRename, false);
+            applyWireEdit(server, unlockAndRename, false);
+            applyWireEdit(clientA, unlockAndRename, true);
+
+            expect(await clientA.get(ICommandService).executeCommand(UndoCommand.id)).toBe(true);
+            clientA.get(DocStateChangeManagerService).flushPendingChanges('collab-lock-doc');
+            expect(emittedByA).toHaveLength(emittedCountBeforeUndo + 1);
+            const wireUndo = emittedByA[emittedByA.length - 1];
+            applyWireEdit(clientB, wireUndo, true);
+            applyWireEdit(server, wireUndo, false);
+            expect([getImgOffset(clientA), getImgOffset(clientB), getImgOffset(server)]).toEqual([1, 1, 1]);
+            expect(undoRedoA.getUndoRedoStatus('collab-lock-doc')).toEqual({ undos: 0, redos: 1 });
+        } finally {
+            subA.unsubscribe();
+            clientA.univer.dispose();
+            clientB.univer.dispose();
+            server.univer.dispose();
+        }
+    });
     it.each(['before', 'after'])('keeps an inactive comment draft without restoring its caret when updated %s switching editors', async (timing) => {
         const bed = createTestBed(createDocumentData('comment-sidebar', { dataStream: 'Draft\r\n' }));
         const selectionManager = bed.get(DocSelectionManagerService);
@@ -462,6 +870,74 @@ describe('host layout state at the mutation boundary', () => {
             expect(layoutState).toBe(1);
         } finally {
             runtime.dispose();
+            bed.univer.dispose();
+        }
+    });
+
+    it('forwards clearTransformer: false to live selection updates while stripping it from history and collaboration payloads', async () => {
+        const bed = createTestBed(createDocumentData('strip-clear-transformer', { dataStream: 'AB\r\n' }));
+        const selectionManager = bed.get(DocSelectionManagerService);
+        const unitId = bed.doc.getUnitId();
+        const target = { unitId, subUnitId: unitId };
+        const refreshedOptions: Array<Record<string, boolean> | undefined> = [];
+        const emittedStates: Array<{ redoOptions?: Record<string, boolean>; undoOptions?: Record<string, boolean> }> = [];
+        const refreshSub = selectionManager.refreshSelection$.subscribe((event) => {
+            if (event?.unitId === unitId) {
+                refreshedOptions.push(event.options);
+            }
+        });
+        const emitSub = bed.get(DocStateEmitService).docStateChangeParams$.subscribe((info) => {
+            if (info?.unitId === unitId) {
+                emittedStates.push({
+                    redoOptions: info.redoState.options,
+                    undoOptions: info.undoState.options,
+                });
+            }
+        });
+
+        try {
+            bed.get(IUniverInstanceService).focusUnit(unitId);
+            selectionManager.replaceSelectionInfoWithoutRefresh({
+                textRanges: [{ startOffset: 0, endOffset: 0, collapsed: true, isActive: true }],
+                rectRanges: [],
+                segmentId: '',
+                segmentPage: -1,
+                isEditing: true,
+                style: NORMAL_TEXT_SELECTION_PLUGIN_STYLE,
+                options: { clearTransformer: false, keepVisible: true },
+            }, target);
+
+            bed.get(ICommandService).syncExecuteCommand(RichTextEditingMutation.id, {
+                unitId,
+                actions: JSONX.getInstance().editOp(new TextX().insert(1, { dataStream: 'X' }).serialize(), ['body']),
+                textRanges: [{ startOffset: 1, endOffset: 1, collapsed: true, segmentId: '' }],
+                options: { clearTransformer: false },
+                ...selectionManager.getSelectionForUndo(unitId),
+                trigger: 'test.move-drawing',
+            });
+            await Promise.resolve();
+
+            bed.get(ICommandService).syncExecuteCommand(RichTextEditingMutation.id, {
+                unitId,
+                actions: JSONX.getInstance().editOp(new TextX().retain(1).insert(1, { dataStream: 'Y' }).serialize(), ['body']),
+                textRanges: [{ startOffset: 2, endOffset: 2, collapsed: true, segmentId: '' }],
+                options: { clearTransformer: false, forceFocus: true },
+                ...selectionManager.getSelectionForUndo(unitId),
+                trigger: 'test.move-drawing-focus',
+            });
+            await Promise.resolve();
+
+            expect(refreshedOptions).toEqual([
+                { clearTransformer: false, preserveInputStyle: false },
+                { clearTransformer: false, forceFocus: true, preserveInputStyle: false },
+            ]);
+            expect(emittedStates).toEqual([
+                { redoOptions: undefined, undoOptions: { keepVisible: true } },
+                { redoOptions: { forceFocus: true }, undoOptions: { preserveInputStyle: false } },
+            ]);
+        } finally {
+            refreshSub.unsubscribe();
+            emitSub.unsubscribe();
             bed.univer.dispose();
         }
     });

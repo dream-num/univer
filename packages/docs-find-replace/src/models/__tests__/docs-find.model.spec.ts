@@ -47,8 +47,8 @@ function docsQuery(findString: string): IFindQuery {
     };
 }
 
-function activeRange(startOffset: number, endOffset: number): ITextRangeWithStyle {
-    return { startOffset, endOffset, collapsed: startOffset === endOffset, isActive: true, segmentId: '' };
+function activeRange(startOffset: number, endOffset: number, segmentId = ''): ITextRangeWithStyle {
+    return { startOffset, endOffset, collapsed: startOffset === endOffset, isActive: true, segmentId };
 }
 
 function createModelTestBed(dataStream = 'cat xx cat\r\n') {
@@ -185,6 +185,35 @@ describe('DocsFindModel', () => {
         model.dispose();
         expect(first.dispose).toHaveBeenCalledOnce();
         expect(second.dispose).toHaveBeenCalledOnce();
+        univer.dispose();
+    });
+
+    it.each(['header-1', 'footer-1', 'note-1'])('targets explicit body segmentId when finding from non-body segment "%s"', (segmentId) => {
+        const { model, selectionManager, univer } = createModelTestBed('cat xx cat\r\n');
+        // Overlap both [0, 3] and offset 5 in a non-body segment: must not treat them as body cursor positions.
+        selectionManager.__TEST_ONLY_add([activeRange(0, 3, segmentId)]);
+        const replaceDocRanges = vi.spyOn(selectionManager, 'replaceDocRanges');
+        model.start(docsQuery('cat'));
+
+        const firstMatch = model.moveToNextMatch({ stayIfOnMatch: true });
+        expect(firstMatch?.range).toMatchObject({ startOffset: 0, endOffset: 3, segmentId: '' });
+        expect(replaceDocRanges).toHaveBeenLastCalledWith(
+            [expect.objectContaining({ startOffset: 0, endOffset: 3, segmentId: '' })],
+            { unitId: 'test-doc', subUnitId: 'test-doc' },
+            true,
+            { shouldFocus: false }
+        );
+
+        // Starting backward from non-body offset 5 must begin at the last body match (7), not compare against 5.
+        model.dispose();
+        const second = createModelTestBed('cat xx cat\r\n');
+        second.selectionManager.__TEST_ONLY_add([activeRange(5, 5, segmentId)]);
+        second.model.start(docsQuery('cat'));
+        expect(second.model.moveToPreviousMatch({ stayIfOnMatch: true, noFocus: true })?.range)
+            .toMatchObject({ startOffset: 7, endOffset: 10, segmentId: '' });
+
+        second.model.dispose();
+        second.univer.dispose();
         univer.dispose();
     });
 });

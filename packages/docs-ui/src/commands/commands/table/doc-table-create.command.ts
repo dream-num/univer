@@ -179,6 +179,7 @@ export const CreateDocTableCommand: ICommand<ICreateDocTableCommandParams> = {
             id: RichTextEditingMutation.id,
             params: {
                 unitId,
+                segmentId,
                 actions: [],
                 textRanges,
             },

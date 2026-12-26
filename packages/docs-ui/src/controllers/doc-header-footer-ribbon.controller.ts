@@ -17,10 +17,11 @@
 import type { DocumentDataModel } from '@univerjs/core';
 import type { IRenderContext, IRenderModule } from '@univerjs/engine-render';
 import { Disposable, DocumentFlavor, Inject, IUniverInstanceService, UniverInstanceType } from '@univerjs/core';
-import { DocSkeletonManagerService } from '@univerjs/docs';
-import { DocumentEditArea, IRenderManagerService } from '@univerjs/engine-render';
+import { DocSegmentKind } from '@univerjs/docs';
+import { IRenderManagerService } from '@univerjs/engine-render';
 import { IRibbonService } from '@univerjs/ui';
 import { combineLatest, distinctUntilChanged, map } from 'rxjs';
+import { DocSelectionRenderService } from '../services/selection/doc-selection-render.service';
 import { DOC_HEADER_FOOTER_RIBBON_TAB } from '../views/header-footer/panel/component-name';
 
 export class DocHeaderFooterRibbonController extends Disposable implements IRenderModule {
@@ -28,19 +29,19 @@ export class DocHeaderFooterRibbonController extends Disposable implements IRend
 
     constructor(
         private readonly _context: IRenderContext<DocumentDataModel>,
-        @Inject(DocSkeletonManagerService) skeletonManager: DocSkeletonManagerService,
+        @Inject(DocSelectionRenderService) selectionRenderService: DocSelectionRenderService,
         @IUniverInstanceService private readonly _instanceService: IUniverInstanceService,
         @IRibbonService private readonly _ribbonService: IRibbonService,
         @IRenderManagerService private readonly _renderManager: IRenderManagerService
     ) {
         super();
         this.disposeWithMe(combineLatest([
-            skeletonManager.getViewModel().editAreaChange$,
+            selectionRenderService.currentSegment.state$,
             this._instanceService.focused$,
         ]).pipe(
-            map(([area, focused]) => focused === this._context.unitId &&
+            map(([segment, focused]) => focused === this._context.unitId &&
                 this._context.unit.getDocumentStyle().documentFlavor === DocumentFlavor.TRADITIONAL &&
-                (area === DocumentEditArea.HEADER || area === DocumentEditArea.FOOTER)),
+                (segment.kind === DocSegmentKind.HEADER || segment.kind === DocSegmentKind.FOOTER)),
             distinctUntilChanged()
         ).subscribe((visible) => {
             if (visible === this._visible) {
@@ -60,10 +61,10 @@ export class DocHeaderFooterRibbonController extends Disposable implements IRend
         if (!focused || focused.type !== UniverInstanceType.UNIVER_DOC || focused.getUnitId() === this._context.unitId) {
             return false;
         }
-        const manager = this._renderManager.getRenderUnitById(focused.getUnitId())?.with(DocSkeletonManagerService);
-        const area = manager?.getViewModel().getEditArea();
-        return (area === DocumentEditArea.HEADER || area === DocumentEditArea.FOOTER) &&
-            manager?.getViewModel().getDataModel().getDocumentStyle().documentFlavor === DocumentFlavor.TRADITIONAL;
+        const renderUnit = this._renderManager.getRenderUnitById(focused.getUnitId());
+        const selectionRenderService = renderUnit?.with(DocSelectionRenderService);
+        return selectionRenderService?.currentSegment.isHeaderFooter === true &&
+            (focused as DocumentDataModel).getDocumentStyle().documentFlavor === DocumentFlavor.TRADITIONAL;
     }
 
     override dispose(): void {

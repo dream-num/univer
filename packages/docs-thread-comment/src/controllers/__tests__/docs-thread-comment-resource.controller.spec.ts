@@ -271,8 +271,19 @@ describe('DocsThreadCommentResourceController', () => {
                     text: { dataStream: 'Reply\r\n', paragraphs: [{ startIndex: 5 }] },
                 }],
             };
+            const extra = [
+                { ...root, id: 'malformed', threadId: 'malformed', children: [], sourceWordAnchor: { markers: {} } },
+                {
+                    ...root,
+                    id: 'mixed',
+                    threadId: 'mixed',
+                    children: [],
+                    sourceWordAnchor: { markers: [null, { scope: [] }, { kind: 'Reference', scope: {} }, { kind: 'Start' }] },
+                },
+            ];
             const snapshot: IDocumentData = {
                 id: 'edited-unit',
+                review: { decisions: {} },
                 documentStyle: { documentFlavor },
                 body: {
                     dataStream: 'A😀Z\r\n',
@@ -286,7 +297,7 @@ describe('DocsThreadCommentResourceController', () => {
                 },
                 resources: [{
                     name: DOC_UNIVER_THREAD_COMMENT_PLUGIN,
-                    data: JSON.stringify({ [DEFAULT_DOC_SUBUNIT_ID]: [root] }),
+                    data: JSON.stringify({ [DEFAULT_DOC_SUBUNIT_ID]: [root, ...extra] }),
                 }],
             };
             univer.createUnit(UniverInstanceType.UNIVER_DOC, snapshot);
@@ -306,9 +317,15 @@ describe('DocsThreadCommentResourceController', () => {
                 endOffset: 3,
                 children: [{ id: root.children[0].id, threadId: root.id }],
             });
+            expect(savedComments).toHaveLength(3);
+            expect(savedComments[1].sourceWordAnchor.markers).toBeUndefined();
+            expect(savedComments[2].sourceWordAnchor.markers).toEqual([{ kind: 'Start' }]);
             expect(saved?.body?.customDecorations).toEqual(snapshot.body?.customDecorations);
             injector.get(IUniverInstanceService).disposeUnit(snapshot.id);
             expect(model.getThread(snapshot.id, DEFAULT_DOC_SUBUNIT_ID, root.id)).toBeUndefined();
+            univer.createUnit(UniverInstanceType.UNIVER_DOC, saved!);
+            expect(model.getThread(snapshot.id, DEFAULT_DOC_SUBUNIT_ID, root.id)?.children).toHaveLength(1);
+            expect(model.getThread(snapshot.id, DEFAULT_DOC_SUBUNIT_ID, 'malformed')?.root.id).toBe('malformed');
         }
     );
 });

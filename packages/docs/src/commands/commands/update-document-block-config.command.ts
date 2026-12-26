@@ -36,6 +36,7 @@ interface IBlockConfigEdit<T extends object> {
 /** Ordinary settings use their owning plugin. Reviewable values travel with edits to the block's opening token. */
 export function updateDocumentBlockConfig<T extends object>(accessor: IAccessor, edit: IBlockConfigEdit<T>): boolean {
     const { document, block, key, current, patch } = edit;
+    if (document.getSnapshot().disabled) return false;
     const unitId = document.getUnitId();
     const suggesting = accessor.has(DocReviewService) && accessor.get(DocReviewService).getWriteMode(document) === 'suggest';
     const body = document.getBody();
@@ -87,14 +88,20 @@ export function updateDocumentBlockConfig<T extends object>(accessor: IAccessor,
         if (actions) {
             let applied = false;
             try {
-                applied = commands.syncExecuteCommand<IRichTextEditingMutationParams>(RichTextEditingMutation.id, {
+                const params: IRichTextEditingMutationParams = {
                     unitId,
                     actions,
                     textRanges: null,
                     noNeedSetTextRange: true,
                     isEditing: false,
                     trigger: edit.trigger,
-                });
+                };
+                const inverse = commands.syncExecuteCommand<typeof params, IRichTextEditingMutationParams | false>(
+                    RichTextEditingMutation.id,
+                    params
+                );
+                // A refused edit can return an empty inverse even after the resource write succeeded.
+                applied = !!inverse && !!inverse.actions?.length;
             } finally {
                 if (!applied) rollbackResource();
             }

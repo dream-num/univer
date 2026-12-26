@@ -1648,7 +1648,7 @@ describe('line model', () => {
                 layoutType,
                 behindDoc: BooleanNumber.FALSE,
                 wrapText: WrapTextType.BOTH_SIDES,
-                ...(polygon ?? {}),
+                ...polygon,
             },
         });
         const makeStoryPage = (entries: Array<ReturnType<typeof makeObstacle>>, pageHeight = 325) => ({

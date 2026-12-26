@@ -2573,10 +2573,10 @@ export function clearCommittedLineUndoWindow(
     ctx.committedLineUndoWindows.delete(segmentId);
 }
 
-export function resetContext(ctx: ILayoutContext) {
+export function resetContext(ctx: ILayoutContext, segmentId?: string) {
     ctx.isDirty = false;
     ctx.skeleton.drawingAnchor?.clear();
-    clearCommittedLineUndoWindow(ctx);
+    clearCommittedLineUndoWindow(ctx, segmentId);
 }
 
 function getNotAllowedFloatColumnKey(

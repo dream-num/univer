@@ -193,7 +193,18 @@ describe('line-commit-undo', () => {
         expect(getCommittedLineUndoRecord<{ tag: string }>(ctx, line2)?.pendingFloatCommit).toEqual({ tag: 'line-2' });
         expect(getCommittedLineUndoRecord<{ tag: string }>(ctx, line3)?.pendingFloatCommit).toEqual({ tag: 'line-3' });
 
-        // Header/footer and cell retry paths share resetContext(ctx) and must clear all stale undo windows.
+        // Nested cell or header/footer retries pass segmentId so an open body line is preserved.
+        const cellColumn = createColumnFixture('cell-1');
+        const cellPage = cellColumn.parent!.parent!;
+        const cellLine = createLine(cellColumn, 0, 0);
+        attachCommittedLineUndo(ctx, createCommittedLineUndoRecord(cellPage, cellColumn, 0), cellLine);
+
+        resetContext(ctx, 'cell-1');
+        expect(getCommittedLineUndoRecord(ctx, cellLine)).toBeUndefined();
+        expect(getCommittedLineUndoRecord<{ tag: string }>(ctx, line2)?.pendingFloatCommit).toEqual({ tag: 'line-2' });
+        expect(getCommittedLineUndoRecord<{ tag: string }>(ctx, line3)?.pendingFloatCommit).toEqual({ tag: 'line-3' });
+
+        // Full body retry calls resetContext(ctx) without segmentId and clears all remaining windows.
         const headerColumn = createColumnFixture('header-1');
         const headerPage = headerColumn.parent!.parent!;
         const headerLine = createLine(headerColumn, 0, 0);

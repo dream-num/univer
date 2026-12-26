@@ -622,7 +622,7 @@ function _createSkeletonHeaderFooter(
         if (retryStep === DirtyLayoutStep.FINAL_PASS) {
             markDirtyAnchorExhausted(ctx, segmentId, dirtyAnchor);
         }
-        resetContext(ctx);
+        resetContext(ctx, segmentId);
 
         return _createSkeletonHeaderFooter(
             ctx,
@@ -663,7 +663,7 @@ function _createSkeletonHeaderFooter(
         storyPage.storyOriginTop = nextStoryOriginTop;
         const needsWrapRelayout = _repositionFooterStoryObjects(page, storyPage);
         if (needsWrapRelayout && count < MAX_DIRTY_LAYOUT_RETRIES) {
-            resetContext(ctx);
+            resetContext(ctx, segmentId);
             return _createSkeletonHeaderFooter(
                 ctx,
                 headerOrFooterViewModel,
@@ -1118,7 +1118,7 @@ export function createSkeletonCellPages(
 
         retainedPages.splice(0, retainedPages.length, ...pages.slice(0, -1));
         currentPage = retryPage;
-        resetContext(ctx);
+        resetContext(ctx, segmentId);
     }
 
     for (const p of pages) {

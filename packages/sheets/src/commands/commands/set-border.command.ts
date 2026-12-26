@@ -480,7 +480,7 @@ export const SetBorderCommand: ICommand = {
         const mutations = getRangeStyleMutations(accessor, target, borderContext.mr.clone());
         if (!mutations) return false;
         if (!mutations.redos.length) return true;
-        if (executeRangeStyleMutations(mutations, accessor)) {
+        if (executeRangeStyleMutations(mutations, accessor, target.unitId)) {
             undoRedoService.pushUndoRedo({
                 unitID: target.unitId,
                 undoMutations: mutations.undos,

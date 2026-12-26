@@ -18,7 +18,6 @@ import type { ICommand, IRange } from '@univerjs/core';
 import {
     CommandType,
     ICommandService,
-    ILogService,
     IUndoRedoService,
     IUniverInstanceService,
     sequenceExecute,
@@ -27,7 +26,7 @@ import { generateNullCellStyle, getVisibleRanges } from '../../basics/utils';
 import { SheetsSelectionsService } from '../../services/selections/selection.service';
 import { SheetInterceptorService } from '../../services/sheet-interceptor/sheet-interceptor.service';
 import { SheetSkeletonService } from '../../skeleton/skeleton.service';
-import { executeRangeStyleMutations, getRangeStyleMutations } from './set-style.command';
+import { executeRangeStyleMutations, getRangeStyleMutations, restoreCompletedStyleEdit } from './set-style.command';
 import { getSuitableRangesInView } from './util';
 import { getSheetCommandTarget } from './utils/target-util';
 
@@ -80,25 +79,12 @@ export const ClearSelectionFormatCommand: ICommand<IClearSelectionFormatCommandP
         });
 
         if (redoMutations.length + intercepted.redos.length === 0) return true;
-        if (!executeRangeStyleMutations(mutations, accessor)) return false;
-        // Only mixed/virtual writes opt in. At each phase boundary the inverse list contains
-        // exactly the completed groups. A partial interceptor has no per-step inverse contract.
-        const restoreCompletedGroups = () => {
-            if (!mutations.hasChanged?.size) return;
-            for (const inverse of undoMutations) {
-                const rollback = sequenceExecute([inverse], commandService);
-                if (!rollback.result) {
-                    accessor.get(ILogService).error('[Sheets] Failed to restore cleared format', inverse.id, rollback.error);
-                }
-            }
-        };
+        if (!executeRangeStyleMutations(mutations, accessor, unitId)) return false;
         const result = sequenceExecute(intercepted.redos, commandService);
         if (!result.result) {
-            restoreCompletedGroups();
+            restoreCompletedStyleEdit(mutations, accessor, unitId);
             return false;
         }
-        redoMutations.push(...intercepted.redos);
-        undoMutations.unshift(...intercepted.undos);
 
         // auto height
         const { suitableRanges, remainingRanges } = getSuitableRangesInView(ranges, skeleton);
@@ -112,16 +98,14 @@ export const ClearSelectionFormatCommand: ICommand<IClearSelectionFormatCommandP
         const autoHeightExecuteResult = sequenceExecute(autoHeightRedos, commandService);
 
         if (!autoHeightExecuteResult.result) {
-            restoreCompletedGroups();
+            restoreCompletedStyleEdit(mutations, accessor, unitId, intercepted.undos);
             return false;
         }
-        redoMutations.push(...autoHeightRedos);
-        undoMutations.push(...autoHeightUndos);
 
         undoRedoService.pushUndoRedo({
             unitID: unitId,
-            undoMutations,
-            redoMutations,
+            undoMutations: [...intercepted.undos, ...undoMutations, ...autoHeightUndos],
+            redoMutations: [...redoMutations, ...intercepted.redos, ...autoHeightRedos],
         });
 
         return true;

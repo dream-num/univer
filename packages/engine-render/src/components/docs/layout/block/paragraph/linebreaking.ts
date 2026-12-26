@@ -37,6 +37,7 @@ import {
     DocxBreakType,
     GridType,
     ListGlyphType,
+    ObjectRelativeFromV,
     PositionedObjectLayoutType,
     resolveDocumentParagraphBullet,
     resolveDocumentParagraphStyle,
@@ -1288,7 +1289,18 @@ export function prepareParagraphLineBreaking(
         if (drawingOrigin.layoutType === PositionedObjectLayoutType.INLINE) {
             paragraphInlineSkeDrawingsByBlockId.set(blockId, _getDrawingSkeletonFormat(drawingOrigin));
         } else {
-            paragraphNonInlineSkeDrawingsByBlockId.set(blockId, _getDrawingSkeletonFormat(drawingOrigin));
+            const drawingSkeleton = _getDrawingSkeletonFormat(drawingOrigin);
+            paragraphNonInlineSkeDrawingsByBlockId.set(blockId, drawingSkeleton);
+            if (
+                drawingOrigin.layoutType === PositionedObjectLayoutType.WRAP_TOP_AND_BOTTOM
+                && drawingOrigin.docTransform.positionV.relativeFrom === ObjectRelativeFromV.PARAGRAPH
+            ) {
+                if (!paragraphConfig.traditionalParagraphTopBottomDrawingIds) {
+                    paragraphConfig.traditionalParagraphTopBottomDrawingIds = new Set([drawingSkeleton.drawingId]);
+                } else {
+                    (paragraphConfig.traditionalParagraphTopBottomDrawingIds as Set<string>).add(drawingSkeleton.drawingId);
+                }
+            }
         }
     }
 
@@ -1354,6 +1366,89 @@ function _splitAtReferencePageBreaks(shapedTexts: IShapedText[], offsets: Readon
     return result;
 }
 
+function _isParagraphMarkOnlyShapedText(shapedText: IShapedText): boolean {
+    return shapedText.glyphs.length > 0 &&
+        shapedText.glyphs.some((glyph) => glyph.streamType === DataStreamTreeTokenType.PARAGRAPH && glyph.bBox.ba + glyph.bBox.bd > 0) &&
+        shapedText.glyphs.every((glyph) =>
+            glyph.streamType === DataStreamTreeTokenType.PARAGRAPH ||
+            glyph.streamType === DataStreamTreeTokenType.SECTION_BREAK ||
+            glyph.streamType === DataStreamTreeTokenType.BLOCK_END ||
+            _isZeroWidthRangeMarker(glyph)
+        );
+}
+
+function _isFloatingCustomBlockChunk(
+    shapedText: IShapedText,
+    paragraphNonInlineSkeDrawingsByBlockId: Map<string, IDocumentSkeletonDrawing>
+): boolean {
+    return shapedText.glyphs.length > 0 &&
+        shapedText.glyphs.every((glyph) =>
+            (glyph.streamType === DataStreamTreeTokenType.CUSTOM_BLOCK &&
+                glyph.drawingId != null &&
+                paragraphNonInlineSkeDrawingsByBlockId.has(glyph.drawingId)) ||
+            _isZeroWidthRangeMarker(glyph)
+        );
+}
+
+/**
+ * In traditional (Word) pagination, floating drawing anchors have zero flow width and share
+ * the height of their authored paragraph mark. Keeping trailing floating anchors attached to
+ * the paragraph mark avoids creating a provisional zero-height line that overflows only after
+ * the paragraph mark arrives.
+ */
+function _mergeTrailingParagraphMarkWithFloatingAnchors(
+    shapedTextList: IShapedText[],
+    paragraphNonInlineSkeDrawingsByBlockId: Map<string, IDocumentSkeletonDrawing>,
+    referencePageBreaks: ReadonlySet<number> | undefined
+): IShapedText[] {
+    if (shapedTextList.length < 2 || paragraphNonInlineSkeDrawingsByBlockId.size === 0) {
+        return shapedTextList;
+    }
+
+    const tailIndex = shapedTextList.length - 1;
+    const tail = shapedTextList[tailIndex];
+    if (!_isParagraphMarkOnlyShapedText(tail)) {
+        return shapedTextList;
+    }
+
+    const offsets: number[] = [];
+    let runningOffset = 0;
+    for (const item of shapedTextList) {
+        offsets.push(runningOffset);
+        runningOffset += _glyphCount(item.glyphs);
+    }
+
+    let mergeStart = tailIndex;
+    let hasFloatingAnchor = false;
+    while (mergeStart > 0) {
+        if (referencePageBreaks?.has(offsets[mergeStart])) {
+            break;
+        }
+        const candidate = shapedTextList[mergeStart - 1];
+        if (!_isFloatingCustomBlockChunk(candidate, paragraphNonInlineSkeDrawingsByBlockId)) {
+            break;
+        }
+        if (candidate.glyphs.some((glyph) => glyph.streamType === DataStreamTreeTokenType.CUSTOM_BLOCK && glyph.drawingId != null)) {
+            hasFloatingAnchor = true;
+        }
+        mergeStart--;
+    }
+
+    if (!hasFloatingAnchor || mergeStart === tailIndex) {
+        return shapedTextList;
+    }
+
+    const mergedSlice = shapedTextList.slice(mergeStart);
+    return [
+        ...shapedTextList.slice(0, mergeStart),
+        {
+            ...tail,
+            text: mergedSlice.map((item) => item.text).join(''),
+            glyphs: mergedSlice.flatMap((item) => item.glyphs),
+        },
+    ];
+}
+
 function _layoutShapedTexts({
     ctx,
     viewModel,
@@ -1380,12 +1475,21 @@ function _layoutShapedTexts({
     const referencePageBreaks = retainedBreaks
         ? new Set(retainedBreaks.map((offset) => offset - paragraphNode.contentStartIndex))
         : undefined;
-    const mergedShapedTextList = _mergeTrailingBlockEndShapedTexts(
+    const baseMergedShapedTextList = _mergeTrailingBlockEndShapedTexts(
         _mergeAdjacentCustomBlockShapedTexts(
             _splitAtReferencePageBreaks(shapedTextList, referencePageBreaks),
             paragraphNonInlineSkeDrawingsByBlockId
         )
     );
+    const hasAuthoredParagraph = traditionalPagination &&
+        viewModel.getParagraph?.(paragraphNode.endIndex) != null;
+    const mergedShapedTextList = hasAuthoredParagraph
+        ? _mergeTrailingParagraphMarkWithFloatingAnchors(
+            baseMergedShapedTextList,
+            paragraphNonInlineSkeDrawingsByBlockId,
+            referencePageBreaks
+        )
+        : baseMergedShapedTextList;
 
     for (let shapedIndex = 0; shapedIndex < mergedShapedTextList.length; shapedIndex++) {
         const { text, glyphs, breakPointType } = mergedShapedTextList[shapedIndex];
@@ -1439,7 +1543,7 @@ function _layoutShapedTexts({
                 allPages,
                 sectionBreakConfig,
                 paragraphConfig,
-                isParagraphFirstShapedText || (!nonFlowAnchor && hasOnlyFloatingCustomBlockGlyphs(pendingGlyphs, paragraphNonInlineSkeDrawingsByBlockId)),
+                isParagraphFirstShapedText || (!traditionalPagination && !nonFlowAnchor && hasOnlyFloatingCustomBlockGlyphs(pendingGlyphs, paragraphNonInlineSkeDrawingsByBlockId)),
                 layoutBreakPointType,
                 renderBullet,
                 startNewLine,

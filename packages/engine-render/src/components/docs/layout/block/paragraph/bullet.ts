@@ -62,7 +62,8 @@ export function dealWithBullet(
         preserveTextLineHeight,
         image?.source,
         fontPolicy,
-        documentCompatibilityPolicy
+        documentCompatibilityPolicy,
+        paragraphTextStyle?.ff
     );
     return bulletSke;
 }
@@ -105,7 +106,8 @@ function _getBulletSke(
     preserveTextLineHeight = false,
     imageSource?: string,
     fontPolicy?: Pick<IDocumentStyle, 'fontFamilyClasses' | 'fontFamilyFallbacks'>,
-    documentCompatibilityPolicy?: IDocumentCompatibilityPolicy
+    documentCompatibilityPolicy?: IDocumentCompatibilityPolicy,
+    paragraphFallbackFontFamily?: Nullable<string>
 ): IDocumentSkeletonBullet {
     const nesting = nestings[nestingLevel];
     const {
@@ -118,7 +120,6 @@ function _getBulletSke(
     } = nesting;
 
     const textStyle = { ...textStyleConfig, ...textStyleFirst };
-    const fontStyle = getDocumentFontStyle(textStyle, fontPolicy?.fontFamilyFallbacks, fontPolicy?.fontFamilyClasses, documentCompatibilityPolicy);
 
     const previousAtLevel = listLevelAncestors?.[nestingLevel];
     const startIndex = paragraphStartNumber === undefined
@@ -144,12 +145,30 @@ function _getBulletSke(
         ); // Ordered list processing
     }
 
+    const hasNormalizedLegacySymbol = Boolean(glyphSymbol && symbolContent !== glyphSymbol);
+    const renderTextStyle = hasNormalizedLegacySymbol
+        ? stripLegacySymbolPrimaryFont(
+            textStyle,
+            stripLegacySymbolFontsFromList(textStyleConfig?.ff) ?? paragraphFallbackFontFamily
+        )
+        : textStyle;
+    const renderFontFamily = hasNormalizedLegacySymbol && renderTextStyle !== textStyle
+        ? (renderTextStyle.ff ?? null)
+        : undefined;
+    const fontStyle = getDocumentFontStyle(
+        renderTextStyle,
+        fontPolicy?.fontFamilyFallbacks,
+        fontPolicy?.fontFamilyClasses,
+        documentCompatibilityPolicy
+    );
+
     // const bBox = FontCache.getTextSize(symbolContent, fontStyle);
 
     return {
         listId,
         symbol: symbolContent, // symbol list content
         ts: textStyle, // text style
+        ...(renderFontFamily !== undefined ? { renderFontFamily } : {}),
         fontStyle, //
         startIndexItem: startIndex + 1,
         startNumber: effectiveStartNumber,
@@ -165,18 +184,71 @@ function _getBulletSke(
 }
 
 const LEGACY_SYMBOL_GLYPH_EQUIVALENTS: Record<string, Record<number, string>> = {
+    symbol: {
+        0xF0B7: '\u2022',
+    },
     wingdings: {
         0xA7: '\u25AA',
         0xD8: '\u27A2',
     },
 };
 
+function normalizeFontFamilyToken(entry: string): string {
+    return entry.trim().replace(/^['"]|['"]$/g, '').toLowerCase();
+}
+
+function getPrimaryFontFamilyName(fontFamily?: Nullable<string>): string | undefined {
+    const first = fontFamily?.split(',')[0];
+    return first ? normalizeFontFamilyToken(first) : undefined;
+}
+
+function stripLegacySymbolFontsFromList(fontFamily?: Nullable<string>): string | undefined {
+    const remaining = fontFamily
+        ?.split(',')
+        .map((entry) => entry.trim())
+        .filter((entry) => entry.length > 0 && !LEGACY_SYMBOL_GLYPH_EQUIVALENTS[normalizeFontFamilyToken(entry)]);
+    return remaining && remaining.length > 0 ? remaining.join(', ') : undefined;
+}
+
+export function resolveBulletRenderTextStyle(
+    textStyle: ITextStyle,
+    renderFontFamily: string | null | undefined,
+    fallbackFontFamily?: Nullable<string>
+): ITextStyle {
+    if (renderFontFamily === undefined) {
+        return textStyle;
+    }
+
+    const nextFontFamily = renderFontFamily ?? stripLegacySymbolFontsFromList(fallbackFontFamily);
+    const nextTextStyle = { ...textStyle };
+    if (nextFontFamily) {
+        nextTextStyle.ff = nextFontFamily;
+    } else {
+        delete nextTextStyle.ff;
+    }
+    return nextTextStyle;
+}
+
+function stripLegacySymbolPrimaryFont(textStyle: ITextStyle, fallbackFontFamily?: Nullable<string>): ITextStyle {
+    const primaryFontFamily = getPrimaryFontFamilyName(textStyle.ff);
+    if (!primaryFontFamily || !LEGACY_SYMBOL_GLYPH_EQUIVALENTS[primaryFontFamily]) {
+        return textStyle;
+    }
+
+    const remainingFonts = stripLegacySymbolFontsFromList(textStyle.ff);
+    const nextFontFamily = remainingFonts || stripLegacySymbolFontsFromList(fallbackFontFamily);
+
+    const nextTextStyle = { ...textStyle };
+    if (nextFontFamily) {
+        nextTextStyle.ff = nextFontFamily;
+    } else {
+        delete nextTextStyle.ff;
+    }
+    return nextTextStyle;
+}
+
 function normalizeLegacySymbolFontGlyph(symbol: string, fontFamily?: Nullable<string>): string {
-    const primaryFontFamily = fontFamily
-        ?.split(',')[0]
-        ?.trim()
-        .replace(/^['"]|['"]$/g, '')
-        .toLowerCase();
+    const primaryFontFamily = getPrimaryFontFamilyName(fontFamily);
     const equivalents = primaryFontFamily
         ? LEGACY_SYMBOL_GLYPH_EQUIVALENTS[primaryFontFamily]
         : undefined;

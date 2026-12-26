@@ -67,6 +67,7 @@ import type {
     IDocumentSkeletonCached,
     IDocumentSkeletonColumn,
     IDocumentSkeletonDivide,
+    IDocumentSkeletonDrawing,
     IDocumentSkeletonFontStyle,
     IDocumentSkeletonGlyph,
     IDocumentSkeletonHeaderFooter,
@@ -1571,9 +1572,11 @@ export function getPositionHorizon(
     column: IDocumentSkeletonColumn,
     page: IDocumentSkeletonPage,
     objectWidth: number,
-    isPageBreak: boolean = false
+    isPageBreak: boolean = false,
+    storyPage?: Pick<IStoryPageGeometry, 'pageWidth' | 'marginLeft' | 'marginRight'>
 ) {
     const { relativeFrom, align, posOffset, percent } = positionH;
+    const horizontalPage = storyPage ?? page;
 
     if (align != null) {
         if (relativeFrom === ObjectRelativeFromH.COLUMN) {
@@ -1589,7 +1592,7 @@ export function getPositionHorizon(
         if (relativeFrom === ObjectRelativeFromH.LEFT_MARGIN) {
             // TODO
         } else if (relativeFrom === ObjectRelativeFromH.MARGIN) {
-            const { pageWidth, marginLeft, marginRight } = page;
+            const { pageWidth, marginLeft, marginRight } = horizontalPage;
             if (!Number.isFinite(pageWidth)) {
                 return marginLeft;
             }
@@ -1608,7 +1611,7 @@ export function getPositionHorizon(
         } else if (relativeFrom === ObjectRelativeFromH.OUTSIDE_MARGIN) {
             // TODO
         } else if (relativeFrom === ObjectRelativeFromH.PAGE) {
-            const { pageWidth } = page;
+            const { pageWidth } = horizontalPage;
             if (!Number.isFinite(pageWidth)) {
                 return 0;
             }
@@ -1622,7 +1625,7 @@ export function getPositionHorizon(
         }
     } else if (posOffset != null) {
         let absoluteLeft = 0;
-        const { marginLeft } = page;
+        const { marginLeft } = horizontalPage;
         if (relativeFrom === ObjectRelativeFromH.COLUMN) {
             absoluteLeft = (isPageBreak ? 0 : column?.left || 0) + posOffset;
         } else if (relativeFrom === ObjectRelativeFromH.LEFT_MARGIN) {
@@ -1641,7 +1644,7 @@ export function getPositionHorizon(
 
         return absoluteLeft;
     } else if (percent != null) {
-        const { pageWidth, marginLeft, marginRight } = page;
+        const { pageWidth, marginLeft, marginRight } = horizontalPage;
         if (relativeFrom === ObjectRelativeFromH.LEFT_MARGIN) {
             // TODO
         } else if (relativeFrom === ObjectRelativeFromH.MARGIN) {
@@ -1664,13 +1667,16 @@ export function getPositionHorizon(
     } else if (relativeFrom === ObjectRelativeFromH.COLUMN) {
         return isPageBreak ? 0 : column?.left || 0;
     } else if (relativeFrom === ObjectRelativeFromH.MARGIN) {
-        return page.marginLeft;
+        return horizontalPage.marginLeft;
     } else if (relativeFrom === ObjectRelativeFromH.PAGE) {
         return 0;
     }
 }
 
-export interface IStoryPageVerticalGeometry {
+export interface IStoryPageGeometry {
+    pageWidth: number;
+    marginLeft: number;
+    marginRight: number;
     pageHeight: number;
     marginTop: number;
     marginBottom: number;
@@ -1685,9 +1691,12 @@ export function getPositionVertical(
     objectHeight: number,
     blockAnchorTop?: number,
     isPageBreak: boolean = false,
-    storyPage?: IStoryPageVerticalGeometry
+    storyPage?: Pick<IStoryPageGeometry, 'pageHeight' | 'marginTop' | 'marginBottom' | 'storyOriginTop'>
 ) {
     const { relativeFrom, align, posOffset, percent } = positionV;
+    const storyOriginTop = storyPage != null && Number.isFinite(storyPage.storyOriginTop)
+        ? storyPage.storyOriginTop
+        : undefined;
 
     if (align != null) {
         if (relativeFrom === ObjectRelativeFromV.LINE) {
@@ -1702,7 +1711,7 @@ export function getPositionVertical(
             // TODO
         } else if (relativeFrom === ObjectRelativeFromV.MARGIN) {
             const { pageHeight, marginTop = 0, marginBottom = 0 } = storyPage ?? page;
-            const topAlignedTop = storyPage ? marginTop - storyPage.storyOriginTop : 0;
+            const topAlignedTop = storyOriginTop != null ? marginTop - storyOriginTop : 0;
             // An auto-height cell or pageless area has no lower edge during measurement.
             if (!Number.isFinite(pageHeight)) {
                 return topAlignedTop;
@@ -1722,7 +1731,7 @@ export function getPositionVertical(
         } else if (relativeFrom === ObjectRelativeFromV.OUTSIDE_MARGIN) {
             // TODO
         } else if (relativeFrom === ObjectRelativeFromV.PAGE) {
-            const { pageHeight } = page;
+            const { pageHeight } = storyPage ?? page;
             if (!Number.isFinite(pageHeight)) {
                 return 0;
             }
@@ -1732,7 +1741,7 @@ export function getPositionVertical(
             } else if (align === AlignTypeV.CENTER) {
                 absoluteTop = pageHeight / 2 - objectHeight / 2;
             }
-            return absoluteTop;
+            return storyOriginTop != null ? absoluteTop - storyOriginTop : absoluteTop;
         }
     } else if (posOffset != null) {
         let absoluteTop = 0;
@@ -1751,7 +1760,7 @@ export function getPositionVertical(
         } else if (relativeFrom === ObjectRelativeFromV.OUTSIDE_MARGIN) {
             // TODO
         } else if (relativeFrom === ObjectRelativeFromV.PAGE) {
-            absoluteTop = posOffset - marginTop;
+            absoluteTop = posOffset - (storyOriginTop ?? marginTop);
         } else if (relativeFrom === ObjectRelativeFromV.PARAGRAPH) {
             absoluteTop = (isPageBreak ? 0 : blockAnchorTop == null ? lineTop : blockAnchorTop) + posOffset;
         }
@@ -1761,7 +1770,7 @@ export function getPositionVertical(
             // TODO
         } else if (relativeFrom === ObjectRelativeFromV.MARGIN) {
             const { pageHeight, marginTop = 0, marginBottom = 0 } = storyPage ?? page;
-            const topAlignedTop = storyPage ? marginTop - storyPage.storyOriginTop : 0;
+            const topAlignedTop = storyOriginTop != null ? marginTop - storyOriginTop : 0;
             if (!Number.isFinite(pageHeight)) {
                 return topAlignedTop;
             }
@@ -1773,12 +1782,15 @@ export function getPositionVertical(
         } else if (relativeFrom === ObjectRelativeFromV.OUTSIDE_MARGIN) {
             // TODO
         } else if (relativeFrom === ObjectRelativeFromV.PAGE) {
-            const { pageHeight } = page;
+            const { pageHeight } = storyPage ?? page;
             if (!Number.isFinite(pageHeight)) {
                 return 0;
             }
-            return percent * pageHeight;
+            const absoluteTop = percent * pageHeight;
+            return storyOriginTop != null ? absoluteTop - storyOriginTop : absoluteTop;
         }
+    } else if (storyOriginTop != null && relativeFrom === ObjectRelativeFromV.PAGE) {
+        return -storyOriginTop;
     }
 }
 
@@ -2133,6 +2145,10 @@ export interface IFloatObject {
     behindDoc?: BooleanNumber;
     layoutType?: PositionedObjectLayoutType;
     effectExtent?: IDocDrawingBase['effectExtent'];
+    distT?: number;
+    distB?: number;
+    distL?: number;
+    distR?: number;
     type: FloatObjectType;
     positionV: IObjectPositionV;
 }
@@ -2161,9 +2177,57 @@ export interface IHeaderFooterFieldPageNumber {
     pageNumberFormat?: string;
 }
 
+export interface IFloatColumnTrack {
+    readonly pageNumber: number;
+    readonly sectionIndex: number;
+    readonly columnIndex: number;
+}
+
+export interface ICommittedLineTailSlot {
+    line?: IDocumentSkeletonLine;
+}
+
+export interface IFloatObjectCacheEntry {
+    count: number;
+    page: IDocumentSkeletonPage;
+    columnTrack?: IFloatColumnTrack;
+    floatObject: IFloatObject;
+    skeDrawing?: IDocumentSkeletonDrawing;
+    detached?: boolean;
+}
+
+export const MAX_DIRTY_LAYOUT_RETRIES = 10;
+export const TABLE_SLICE_DELIMITER = '#-#';
+
+export function isMatchingTableSliceKey(
+    tableKey: string,
+    table: Pick<IDocumentSkeletonTable, 'tableSource'> | undefined,
+    baseTableId: string
+): boolean {
+    return tableKey === baseTableId
+        || tableKey.startsWith(`${baseTableId}${TABLE_SLICE_DELIMITER}`)
+        || table?.tableSource?.tableId === baseTableId;
+}
+
+export enum DirtyLayoutStep {
+    RETRY = 'retry',
+    FINAL_PASS = 'final-pass',
+    STOP = 'stop',
+}
+
+export function getDirtyLayoutRetryStep(
+    retryCount: number,
+    isExhausted = false
+): DirtyLayoutStep {
+    if (retryCount < MAX_DIRTY_LAYOUT_RETRIES) {
+        return DirtyLayoutStep.RETRY;
+    }
+    return isExhausted ? DirtyLayoutStep.STOP : DirtyLayoutStep.FINAL_PASS;
+}
+
 export interface ILayoutContext {
-    /** Physical margins for floating drawings in the current header or footer story. */
-    storyPageVerticalGeometry?: IStoryPageVerticalGeometry;
+    /** Physical host-page geometry for floating objects in the current header or footer story. */
+    storyPageGeometry?: IStoryPageGeometry;
     headerFooterReferenceResolver?: DocumentHeaderFooterReferenceResolver;
     headerFooterReferenceBodies?: Map<string, IDocumentBody>;
     headerFooterReferenceCandidates?: Set<string>;
@@ -2212,11 +2276,15 @@ export interface ILayoutContext {
     // Used to store the resource of document and resource cache.
     skeletonResourceReference: ISkeletonResourceReference;
     // Positioned float objects cache.
-    floatObjectsCache: Map<string, {
-        count: number;
-        page: IDocumentSkeletonPage;
-        floatObject: IFloatObject;
-    }>;
+    floatObjectsCache: Map<string, IFloatObjectCacheEntry>;
+    // Floats whose prepositioned obstacle in a column track pushed their own anchor into a later
+    // column/page: keyed by `${segmentId}\0${page}\0${sec}\0${col}`.
+    notAllowedFloatObstacles?: Map<string, Set<string>>;
+    // Dirty-relayout anchors that exhausted the retry bound and must complete on a final converging pass
+    // without rolling back or dropping subsequent document content: keyed by `${segmentId}\0${anchor}`.
+    exhaustedDirtyAnchors?: Set<string>;
+    // Bounded per-segment tail-line undo and pending-float commit slots, cleared on context reset or rollback.
+    committedLineUndoWindows?: Map<string, ICommittedLineTailSlot[]>;
     paragraphConfigCache: Map<string, Map<number, IParagraphConfig>>;
     paragraphConfigCheckpoint?: Map<string, Map<number, IParagraphConfig | undefined>>;
     glyphStylePool?: ISectionBreakConfig['glyphStylePool'];
@@ -2491,9 +2559,157 @@ export function prepareSectionBreakConfig(ctx: ILayoutContext, nodeIndex: number
     return sectionBreakConfig;
 }
 
-export function resetContext(ctx: ILayoutContext) {
+export function clearCommittedLineUndoWindow(
+    ctx: Pick<ILayoutContext, 'committedLineUndoWindows'>,
+    segmentId?: string
+): void {
+    if (ctx.committedLineUndoWindows == null) {
+        return;
+    }
+    if (segmentId === undefined) {
+        ctx.committedLineUndoWindows.clear();
+        return;
+    }
+    ctx.committedLineUndoWindows.delete(segmentId);
+}
+
+export function resetContext(ctx: ILayoutContext, segmentId?: string) {
     ctx.isDirty = false;
     ctx.skeleton.drawingAnchor?.clear();
+    clearCommittedLineUndoWindow(ctx, segmentId);
+}
+
+function getNotAllowedFloatColumnKey(
+    segmentId: string,
+    track: IFloatColumnTrack
+): string {
+    return `${segmentId}\0${track.pageNumber}\0${track.sectionIndex}\0${track.columnIndex}`;
+}
+
+export function getFloatColumnTrack(
+    page: IDocumentSkeletonPage,
+    column?: IDocumentSkeletonColumn
+): IFloatColumnTrack {
+    if (column != null) {
+        const section = column.parent;
+        if (section != null) {
+            const sectionIndex = page.sections.indexOf(section);
+            if (sectionIndex >= 0) {
+                const columnIndex = section.columns.indexOf(column);
+                if (columnIndex >= 0) {
+                    return { pageNumber: page.pageNumber, sectionIndex, columnIndex };
+                }
+            }
+        }
+        for (let sectionIndex = 0; sectionIndex < page.sections.length; sectionIndex++) {
+            const columnIndex = page.sections[sectionIndex].columns.indexOf(column);
+            if (columnIndex >= 0) {
+                return { pageNumber: page.pageNumber, sectionIndex, columnIndex };
+            }
+        }
+    }
+    return { pageNumber: page.pageNumber, sectionIndex: 0, columnIndex: 0 };
+}
+
+export function compareFloatColumnTracks(a: IFloatColumnTrack, b: IFloatColumnTrack): number {
+    if (a.pageNumber !== b.pageNumber) {
+        return a.pageNumber - b.pageNumber;
+    }
+    if (a.sectionIndex !== b.sectionIndex) {
+        return a.sectionIndex - b.sectionIndex;
+    }
+    return a.columnIndex - b.columnIndex;
+}
+
+export function markFloatNotAllowedInColumn(
+    ctx: Pick<ILayoutContext, 'notAllowedFloatObstacles'>,
+    segmentId: string,
+    track: IFloatColumnTrack,
+    floatId: string
+): void {
+    ctx.notAllowedFloatObstacles ??= new Map();
+    const key = getNotAllowedFloatColumnKey(segmentId, track);
+    let blocked = ctx.notAllowedFloatObstacles.get(key);
+    if (blocked == null) {
+        blocked = new Set();
+        ctx.notAllowedFloatObstacles.set(key, blocked);
+    }
+    blocked.add(floatId);
+}
+
+export function isFloatNotAllowedInColumn(
+    ctx: Pick<ILayoutContext, 'notAllowedFloatObstacles'>,
+    segmentId: string,
+    track: IFloatColumnTrack,
+    floatId: string
+): boolean {
+    const blocked = ctx.notAllowedFloatObstacles?.get(getNotAllowedFloatColumnKey(segmentId, track));
+    return blocked?.has(floatId) === true;
+}
+
+function getExhaustedDirtyAnchorKey(segmentId: string, anchor: number): string {
+    return `${segmentId}\0${anchor}`;
+}
+
+export function markDirtyAnchorExhausted(
+    ctx: Pick<ILayoutContext, 'exhaustedDirtyAnchors'>,
+    segmentId: string,
+    anchor: number
+): void {
+    ctx.exhaustedDirtyAnchors ??= new Set();
+    ctx.exhaustedDirtyAnchors.add(getExhaustedDirtyAnchorKey(segmentId, anchor));
+}
+
+export function isDirtyAnchorExhausted(
+    ctx: Pick<ILayoutContext, 'exhaustedDirtyAnchors'>,
+    segmentId: string,
+    anchor: number
+): boolean {
+    return ctx.exhaustedDirtyAnchors?.has(getExhaustedDirtyAnchorKey(segmentId, anchor)) === true;
+}
+
+export function markDetachedFloatObjects(
+    ctx: Pick<ILayoutContext, 'floatObjectsCache'>,
+    removedPages: readonly IDocumentSkeletonPage[]
+): void {
+    if (removedPages.length === 0 || ctx.floatObjectsCache.size === 0) {
+        return;
+    }
+    const removedSet = new Set(removedPages);
+    for (const [id, entry] of ctx.floatObjectsCache) {
+        if (!removedSet.has(entry.page)) {
+            continue;
+        }
+        if (entry.skeDrawing == null) {
+            entry.skeDrawing = entry.page.skeDrawings.get(id);
+        }
+        entry.detached = true;
+    }
+}
+
+export function restoreDetachedFloatDrawings(
+    ctx: Pick<ILayoutContext, 'floatObjectsCache'>,
+    page: IDocumentSkeletonPage
+): void {
+    if (ctx.floatObjectsCache == null || ctx.floatObjectsCache.size === 0) {
+        return;
+    }
+    for (const [id, entry] of ctx.floatObjectsCache) {
+        if (
+            entry.detached === true
+            && entry.skeDrawing != null
+            && entry.page !== page
+            && entry.page.type === page.type
+            && entry.page.segmentId === page.segmentId
+            && entry.page.pageNumber === page.pageNumber
+        ) {
+            if (!page.skeDrawings.has(id)) {
+                page.skeDrawings.set(id, entry.skeDrawing);
+            }
+            entry.page = page;
+            entry.detached = false;
+        }
+    }
 }
 
 export function mergeByV<T = unknown>(object: unknown, originObject: unknown, type: 'max' | 'min') {

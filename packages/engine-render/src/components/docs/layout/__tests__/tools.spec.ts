@@ -47,11 +47,13 @@ import {
     clearFontCreateConfigCache,
     columnIterator,
     compareDocumentSkeletonNestedPagePathOrder,
+    DirtyLayoutStep,
     documentSkeletonLineIterator,
     documentSkeletonTableIterator,
     getCharSpaceApply,
     getCharSpaceConfig,
     getColumnByDivide,
+    getDirtyLayoutRetryStep,
     getDocumentSkeletonColumnPagePathInfo,
     getDocumentSkeletonNestedPageOffset,
     getFontConfigFromLastGlyph,
@@ -81,6 +83,7 @@ import {
     isBlankPage,
     isColumnFull,
     lineIterator,
+    MAX_DIRTY_LAYOUT_RETRIES,
     mergeByV,
     prepareSectionBreakConfig,
     resetContext,
@@ -639,6 +642,12 @@ describe('docs layout tools extra', () => {
             posOffset: 0,
         } as any, column as any, page as any, 20)).toBe(10);
 
+        // Continuation pages keep the v1.7.0 persisted COLUMN posOffset origin (0) for cross-version snapshot compatibility.
+        expect(getPositionHorizon({
+            relativeFrom: ObjectRelativeFromH.COLUMN,
+            posOffset: 0,
+        } as any, { ...column, left: 220 } as any, page as any, 20, true)).toBe(0);
+
         expect(getPositionHorizon({
             relativeFrom: ObjectRelativeFromH.MARGIN,
             posOffset: 50,
@@ -680,6 +689,10 @@ describe('docs layout tools extra', () => {
         expect(getPositionHorizon({
             relativeFrom: ObjectRelativeFromH.COLUMN,
         } as any, column as any, page as any, 20)).toBe(10);
+
+        expect(getPositionHorizon({
+            relativeFrom: ObjectRelativeFromH.COLUMN,
+        } as any, { ...column, left: 220 } as any, page as any, 20, true)).toBe(0);
 
         expect(getPositionHorizon({
             relativeFrom: ObjectRelativeFromH.MARGIN,
@@ -775,6 +788,26 @@ describe('docs layout tools extra', () => {
             false,
             { pageHeight: 1056, marginTop: 112, marginBottom: 112, storyOriginTop: 40 }
         )).toBe(expectedTop);
+    });
+
+    it('uses physical host-page story geometry for PAGE horizontal and vertical anchors in headers and footers', () => {
+        const header = { pageWidth: 516, pageHeight: 255, marginLeft: 0, marginRight: 0, marginTop: 0, marginBottom: 0 };
+        const column = { left: 0, width: 516 };
+        const story = { pageWidth: 616, marginLeft: 80, marginRight: 20, pageHeight: 620, marginTop: 54, marginBottom: 46, storyOriginTop: 18 };
+
+        expect(getPositionHorizon({ relativeFrom: ObjectRelativeFromH.PAGE, posOffset: 80 }, column as never, header as never, 100, false, story)).toBe(80);
+        expect(getPositionHorizon({ relativeFrom: ObjectRelativeFromH.PAGE, align: AlignTypeH.LEFT }, column as never, header as never, 100, false, story)).toBe(0);
+        expect(getPositionHorizon({ relativeFrom: ObjectRelativeFromH.PAGE, align: AlignTypeH.CENTER }, column as never, header as never, 100, false, story)).toBe(258);
+        expect(getPositionHorizon({ relativeFrom: ObjectRelativeFromH.PAGE, align: AlignTypeH.RIGHT }, column as never, header as never, 100, false, story)).toBe(516);
+        expect(getPositionHorizon({ relativeFrom: ObjectRelativeFromH.PAGE, percent: 0.5 }, column as never, header as never, 100, false, story)).toBe(308);
+        expect(getPositionHorizon({ relativeFrom: ObjectRelativeFromH.MARGIN, posOffset: 10 }, column as never, header as never, 100, false, story)).toBe(90);
+
+        expect(getPositionVertical({ relativeFrom: ObjectRelativeFromV.PAGE, posOffset: 54 }, header as never, 0, 0, 90, undefined, false, story)).toBe(36);
+        expect(getPositionVertical({ relativeFrom: ObjectRelativeFromV.PAGE, align: AlignTypeV.TOP }, header as never, 0, 0, 90, undefined, false, story)).toBe(-18);
+        expect(getPositionVertical({ relativeFrom: ObjectRelativeFromV.PAGE, align: AlignTypeV.CENTER }, header as never, 0, 0, 100, undefined, false, story)).toBe(242);
+        expect(getPositionVertical({ relativeFrom: ObjectRelativeFromV.PAGE, align: AlignTypeV.BOTTOM }, header as never, 0, 0, 100, undefined, false, story)).toBe(502);
+        expect(getPositionVertical({ relativeFrom: ObjectRelativeFromV.PAGE, percent: 0.25 }, header as never, 0, 0, 100, undefined, false, story)).toBe(137);
+        expect(getPositionVertical({ relativeFrom: ObjectRelativeFromV.PAGE }, header as never, 0, 0, 100, undefined, false, story)).toBe(-18);
     });
 
     it('handles glyph widths and font config cache', () => {
@@ -2063,6 +2096,13 @@ describe('docs layout tools extra', () => {
             dataModel.dispose();
             clearFontCreateConfigCache();
         }
+    });
+
+    it('maps dirty layout retry counts to retry, final-pass, and exhausted stop steps', () => {
+        expect(getDirtyLayoutRetryStep(0)).toBe(DirtyLayoutStep.RETRY);
+        expect(getDirtyLayoutRetryStep(MAX_DIRTY_LAYOUT_RETRIES - 1)).toBe(DirtyLayoutStep.RETRY);
+        expect(getDirtyLayoutRetryStep(MAX_DIRTY_LAYOUT_RETRIES, false)).toBe(DirtyLayoutStep.FINAL_PASS);
+        expect(getDirtyLayoutRetryStep(MAX_DIRTY_LAYOUT_RETRIES, true)).toBe(DirtyLayoutStep.STOP);
     });
 });
 

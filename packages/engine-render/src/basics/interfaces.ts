@@ -43,11 +43,13 @@ import type { DocumentViewModel } from '../components/docs/view-model/document-v
 import type {
     DocumentSkeletonPageType,
     IDocumentSkeletonBullet,
+    IDocumentSkeletonColumn,
     IDocumentSkeletonDrawing,
     IDocumentSkeletonDrawingAnchor,
     IDocumentSkeletonFontStyle,
     IDocumentSkeletonGlyph,
     IDocumentSkeletonHeaderFooter,
+    IDocumentSkeletonLine,
     IDocumentSkeletonTable,
 } from './i-document-skeleton-cached';
 import type { ITransformerConfig } from './transformer-config';
@@ -149,6 +151,12 @@ export interface IParagraphTableCache {
     tableNode: DataStreamTreeNode;
 }
 
+export interface IColumnParagraphFragmentAnchor {
+    readonly top: number;
+    readonly creatorLine: IDocumentSkeletonLine;
+    readonly layoutContext: object;
+}
+
 export interface IParagraphConfig {
     paragraphIndex: number;
     isInsideTable?: boolean;
@@ -168,6 +176,8 @@ export interface IParagraphConfig {
     paragraphNonInlineSkeDrawings?: Map<string, IDocumentSkeletonDrawing>;
     paragraphInlineSkeDrawings?: Map<string, IDocumentSkeletonDrawing>;
     topBottomCustomBlockFlowBottom?: number;
+    traditionalParagraphTopBottomDrawingIds?: ReadonlySet<string>;
+    traditionalParagraphColumnAnchorTops?: WeakMap<IDocumentSkeletonColumn, IColumnParagraphFragmentAnchor>;
     skeTablesInParagraph?: IParagraphTableCache[];
     // headerAndFooterAffectSkeDrawings?: Map<string, IDocumentSkeletonDrawing>;
     bulletSkeleton?: IDocumentSkeletonBullet;

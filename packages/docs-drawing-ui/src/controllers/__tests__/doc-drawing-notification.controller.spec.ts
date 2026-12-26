@@ -19,6 +19,8 @@ import type { IDocDrawing } from '@univerjs/docs-drawing';
 import type { IChangeObserverConfig, RenderUnit } from '@univerjs/engine-render';
 import type { Subject } from 'rxjs';
 import {
+    BooleanNumber,
+    ColumnSeparatorType,
     CustomRangeType,
     DrawingTypeEnum,
     ICommandService,
@@ -28,6 +30,7 @@ import {
     ObjectRelativeFromV,
     PositionedObjectLayoutType,
     RedoCommand,
+    SpacingRule,
     UndoCommand,
 } from '@univerjs/core';
 import {
@@ -35,6 +38,7 @@ import {
     RichTextEditingMutation,
 } from '@univerjs/docs';
 import {
+    DocDrawingController,
     IDocDrawingService,
     InsertDocDrawingCommand,
     RemoveDocDrawingCommand,
@@ -44,6 +48,7 @@ import {
 } from '@univerjs/docs-drawing';
 import { getDrawingShapeKeyByDrawingSearch, IDrawingManagerService } from '@univerjs/drawing';
 import {
+    FontCache,
     IRenderManagerService,
     Rect,
 } from '@univerjs/engine-render';
@@ -380,5 +385,246 @@ describe('DocDrawingAddRemoveController with real commands and services', () => 
             positionV: { posOffset: expectedTop },
         });
         expect(refreshDrawings).toHaveBeenCalledWith(skeleton);
+    });
+
+    it.each([
+        ObjectRelativeFromV.LINE,
+        ObjectRelativeFromV.PARAGRAPH,
+    ])('preserves rendered x across INLINE -> WRAP_NONE, undo, and redo for an indented right-column paragraph (%s)', (relativeFromV) => {
+        const snapshot = model.getSnapshot();
+        const leadingParagraphs = Array.from({ length: 5 }, (_, index) => `col0-${index}`);
+        const indentedPrefix = 'right ';
+        const dataStream = `${leadingParagraphs.join('\r')}\r${indentedPrefix}\b\r\n`;
+        const paragraphs: NonNullable<IDocumentData['body']>['paragraphs'] = [];
+        let cursor = 0;
+        for (let i = 0; i < leadingParagraphs.length; i++) {
+            cursor += leadingParagraphs[i].length;
+            paragraphs.push({
+                startIndex: cursor,
+                paragraphId: `p-col0-${i}`,
+                paragraphStyle: {
+                    lineSpacing: 20,
+                    spacingRule: SpacingRule.EXACT,
+                    snapToGrid: BooleanNumber.FALSE,
+                },
+            });
+            cursor += 1;
+        }
+        const customBlockIndex = cursor + indentedPrefix.length;
+        paragraphs.push({
+            startIndex: customBlockIndex + 1,
+            paragraphId: 'p-col1-indented',
+            paragraphStyle: {
+                indentStart: { v: 10 },
+                lineSpacing: 20,
+                spacingRule: SpacingRule.EXACT,
+                snapToGrid: BooleanNumber.FALSE,
+            },
+        });
+
+        const drawingData: IDocDrawing = {
+            ...drawing('a'),
+            layoutType: PositionedObjectLayoutType.INLINE,
+            docTransform: {
+                angle: 0,
+                size: { width: 40, height: 20 },
+                positionH: { relativeFrom: ObjectRelativeFromH.COLUMN, posOffset: 0 },
+                positionV: { relativeFrom: relativeFromV, posOffset: 0 },
+            },
+        };
+        const source: IDocumentData = {
+            ...snapshot,
+            body: {
+                dataStream,
+                paragraphs,
+                sectionBreaks: [{
+                    startIndex: dataStream.length - 1,
+                    sectionId: 'two-col-indented',
+                    columnProperties: [
+                        { width: 200, paddingEnd: 20 },
+                        { width: 200, paddingEnd: 0 },
+                    ],
+                    columnSeparatorType: ColumnSeparatorType.NONE,
+                }],
+                customBlocks: [{ startIndex: customBlockIndex, blockId: 'a' }],
+            },
+            drawings: { a: drawingData },
+            drawingsOrder: ['a'],
+            documentStyle: {
+                ...snapshot.documentStyle,
+                pageSize: { width: 420, height: 100 },
+                marginTop: 0,
+                marginBottom: 0,
+                marginLeft: 0,
+                marginRight: 0,
+            },
+        };
+
+        model.reset(source);
+        univer.__getInjector().get(DocDrawingController).loadDrawingDataForUnit(unitId);
+        const skeletonManager = render.with(DocSkeletonManagerService);
+        const relayoutAndFind = () => {
+            skeletonManager.getViewModel().reset(model);
+            const skeleton = skeletonManager.getSkeleton();
+            skeleton.makeDirty(true);
+            skeleton.calculate();
+            return findDrawingAnchor(
+                unitId,
+                'a',
+                skeleton.getSkeletonData()!,
+                skeletonManager.getViewModel().getEditArea(),
+                model.getDrawings()!.a
+            );
+        };
+
+        const initialAnchor = relayoutAndFind();
+        expect(initialAnchor).not.toBeNull();
+        expect(initialAnchor!.skeDrawing.columnLeft).toBe(220);
+        expect(initialAnchor!.skeDrawing.blockAnchorLeft).toBe(10);
+        const initialLeft = initialAnchor!.skeDrawing.aLeft;
+        expect(initialLeft).toBeGreaterThanOrEqual(230);
+
+        expect(commands.syncExecuteCommand(UpdateDocDrawingWrappingStyleCommand.id, {
+            unitId,
+            subUnitId: unitId,
+            drawings: [{ drawingId: 'a' }],
+            wrappingStyle: TextWrappingStyle.IN_FRONT_OF_TEXT,
+        })).toBe(true);
+
+        const wrappedAnchor = relayoutAndFind();
+        expect(wrappedAnchor).not.toBeNull();
+        expect(model.getDrawings()!.a.layoutType).toBe(PositionedObjectLayoutType.WRAP_NONE);
+        expect(wrappedAnchor!.skeDrawing.aLeft).toBeCloseTo(initialLeft, 4);
+
+        expect(commands.syncExecuteCommand(UndoCommand.id)).toBe(true);
+        const undoneAnchor = relayoutAndFind();
+        expect(model.getDrawings()!.a.layoutType).toBe(PositionedObjectLayoutType.INLINE);
+        expect(undoneAnchor!.skeDrawing.aLeft).toBeCloseTo(initialLeft, 4);
+
+        expect(commands.syncExecuteCommand(RedoCommand.id)).toBe(true);
+        const redoneAnchor = relayoutAndFind();
+        expect(model.getDrawings()!.a.layoutType).toBe(PositionedObjectLayoutType.WRAP_NONE);
+        expect(redoneAnchor!.skeDrawing.aLeft).toBeCloseTo(initialLeft, 4);
+    });
+
+    it('preserves the horizontal offset of a right-column drawing on a continuation page through wrapping, undo, and redo', ({ onTestFinished }) => {
+        const context = document.createElement('canvas').getContext('2d')!;
+        vi.spyOn(context, 'measureText').mockImplementation((text) => {
+            const size = /([\d.]+)(px|pt)/.exec(context.font);
+            const px = size ? Number(size[1]) * (size[2] === 'pt' ? 4 / 3 : 1) : 16;
+            return {
+                width: text.length * px * 0.5,
+                actualBoundingBoxAscent: px * 0.7,
+                actualBoundingBoxDescent: px * 0.2,
+                fontBoundingBoxAscent: px * 0.75,
+                fontBoundingBoxDescent: px * 0.25,
+            } as TextMetrics;
+        });
+        const resetMetrics = () => {
+            Reflect.set(FontCache, '_context', null);
+            FontCache.invalidateMetrics(() => true);
+        };
+        resetMetrics();
+        onTestFinished(resetMetrics);
+
+        const snapshot = model.getSnapshot();
+        const prefix = `${'word '.repeat(78)}end `;
+        const customBlockIndex = prefix.length;
+        const dataStream = `${prefix}\b\r\n`;
+        const drawingData: IDocDrawing = {
+            ...drawing('a'),
+            layoutType: PositionedObjectLayoutType.INLINE,
+            docTransform: {
+                angle: 0,
+                size: { width: 40, height: 20 },
+                positionH: { relativeFrom: ObjectRelativeFromH.COLUMN, posOffset: 0 },
+                positionV: { relativeFrom: ObjectRelativeFromV.LINE, posOffset: 0 },
+            },
+        };
+        const source: IDocumentData = {
+            ...snapshot,
+            body: {
+                dataStream,
+                textRuns: [{ st: 0, ed: dataStream.length, ts: {} }],
+                paragraphs: [{
+                    startIndex: dataStream.length - 2,
+                    paragraphId: 'p-cont-col',
+                    paragraphStyle: {
+                        indentStart: { v: 10 },
+                        lineSpacing: 20,
+                        spacingRule: SpacingRule.EXACT,
+                        snapToGrid: BooleanNumber.FALSE,
+                    },
+                }],
+                sectionBreaks: [{
+                    startIndex: dataStream.length - 1,
+                    sectionId: 'sec-cont-col',
+                    columnProperties: [
+                        { width: 200, paddingEnd: 20 },
+                        { width: 200, paddingEnd: 0 },
+                    ],
+                    columnSeparatorType: ColumnSeparatorType.NONE,
+                }],
+                customBlocks: [{ startIndex: customBlockIndex, blockId: 'a' }],
+            },
+            drawings: { a: drawingData },
+            drawingsOrder: ['a'],
+            documentStyle: {
+                ...snapshot.documentStyle,
+                pageSize: { width: 420, height: 100 },
+                marginTop: 0,
+                marginBottom: 0,
+                marginLeft: 0,
+                marginRight: 0,
+            },
+        };
+
+        model.reset(source);
+        univer.__getInjector().get(DocDrawingController).loadDrawingDataForUnit(unitId);
+        const skeletonManager = render.with(DocSkeletonManagerService);
+        const relayoutAndFind = () => {
+            skeletonManager.getViewModel().reset(model);
+            const skeleton = skeletonManager.getSkeleton();
+            skeleton.makeDirty(true);
+            skeleton.calculate();
+            return findDrawingAnchor(
+                unitId,
+                'a',
+                skeleton.getSkeletonData()!,
+                skeletonManager.getViewModel().getEditArea(),
+                model.getDrawings()!.a
+            );
+        };
+
+        const initialAnchor = relayoutAndFind();
+        expect(initialAnchor).not.toBeNull();
+        expect({
+            page: initialAnchor!.page.pageNumber,
+            columnLeft: initialAnchor!.skeDrawing.columnLeft,
+            isPageBreak: initialAnchor!.skeDrawing.isPageBreak,
+        }).toEqual({
+            page: 2,
+            columnLeft: 220,
+            isPageBreak: true,
+        });
+        const initialLeft = initialAnchor!.skeDrawing.aLeft;
+
+        expect(commands.syncExecuteCommand(UpdateDocDrawingWrappingStyleCommand.id, {
+            unitId,
+            subUnitId: unitId,
+            drawings: [{ drawingId: 'a' }],
+            wrappingStyle: TextWrappingStyle.IN_FRONT_OF_TEXT,
+        })).toBe(true);
+
+        // On a continuation page, COLUMN offsets are measured from the page content origin.
+        expect(model.getDrawings()!.a.docTransform.positionH.posOffset).toBeCloseTo(initialLeft, 4);
+        const wrappedAnchor = relayoutAndFind();
+        expect(wrappedAnchor!.skeDrawing.aLeft).toBeCloseTo(initialLeft, 4);
+
+        expect(commands.syncExecuteCommand(UndoCommand.id)).toBe(true);
+        expect(relayoutAndFind()!.skeDrawing.aLeft).toBeCloseTo(initialLeft, 4);
+
+        expect(commands.syncExecuteCommand(RedoCommand.id)).toBe(true);
+        expect(relayoutAndFind()!.skeDrawing.aLeft).toBeCloseTo(initialLeft, 4);
     });
 });

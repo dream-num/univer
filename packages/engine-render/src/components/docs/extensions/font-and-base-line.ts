@@ -597,7 +597,9 @@ export class FontAndBaseLine extends docExtension {
         x: number,
         y: number
     ) {
-        const fontFamily = glyph.ts?.ff ?? glyph.fontStyle?.fontFamily ?? undefined;
+        const fontFamily = glyph.glyphType === GlyphType.LIST
+            ? (glyph.fontStyle?.fontFamily ?? glyph.ts?.ff ?? undefined)
+            : (glyph.ts?.ff ?? glyph.fontStyle?.fontFamily ?? undefined);
         const useCustomGlyphRenderer = this.extensionOffset.renderConfig?.useCustomGlyphRenderer === BooleanNumber.TRUE;
         const customRenderer = useCustomGlyphRenderer ? getDocCustomGlyphRenderer(fontFamily) : undefined;
         const fontSizePx = customRenderer ? canvasFontPixelSize(ctx.font) : undefined;

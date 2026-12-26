@@ -60,7 +60,7 @@ import {
 import { fitColumnProperties } from '../model/section';
 import { resolveTableAutoFitColumns } from '../table-auto-fit';
 import { getCellBorderWidth, getTableCellSpacing, getTableOuterBorder, hasTableCellSpacing, resolveTableCellSpacing } from '../table-cell-spacing';
-import { getLastNotFullColumnInfo, getLastSection, getPositionVertical } from '../tools';
+import { getLastNotFullColumnInfo, getLastSection, getPositionVertical, TABLE_SLICE_DELIMITER } from '../tools';
 
 const TABLE_LAYOUT_MEASUREMENT_TOLERANCE = 0.01;
 
@@ -2153,18 +2153,18 @@ function _getNullTableRowSkeleton(
 }
 
 export function getTableSliceId(tableId: string, sliceIndex: number) {
-    return `${tableId}#-#${sliceIndex}`;
+    return `${tableId}${TABLE_SLICE_DELIMITER}${sliceIndex}`;
 }
 
 export function getTableIdAndSliceIndex(tableSliceId: string) {
-    if (!tableSliceId.includes('#-#')) {
+    if (!tableSliceId.includes(TABLE_SLICE_DELIMITER)) {
         return {
             tableId: tableSliceId,
             sliceIndex: 0,
         };
     }
 
-    const [tableId, sliceIndex] = tableSliceId.split('#-#');
+    const [tableId, sliceIndex] = tableSliceId.split(TABLE_SLICE_DELIMITER);
     return {
         tableId,
         sliceIndex: Number(sliceIndex),

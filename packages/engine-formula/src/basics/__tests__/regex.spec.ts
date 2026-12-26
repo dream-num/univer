@@ -106,6 +106,9 @@ describe('Test ref regex', () => {
         expect(regexTestReferenceTableSingleColumn('[1]!SalesTable[Amount]')).toBe(true);
         expect(regexTestReferenceTableSingleColumn('Sales.xlsx!SalesTable[Amount]')).toBe(true);
         expect(regexTestReferenceTableSingleColumn('[unit]销售表[金额]')).toBe(true);
+    });
+
+    it('preserves the legacy matcher result for combined workbook and unit qualifiers', () => {
         expect(regexTestReferenceTableSingleColumn('[1]![unit]SalesTable[Amount]')).toBe(true);
     });
 

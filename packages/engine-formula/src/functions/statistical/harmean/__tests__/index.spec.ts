@@ -22,6 +22,11 @@ import { FUNCTION_NAMES_STATISTICAL } from '../../function-names';
 
 const cases: IRegisteredFunctionCase[] = [
     {
+        label: 'Returns #NUM! when finite reciprocals overflow their sum',
+        args: [2.3e-308, 2.3e-308, 2.3e-308, 2.3e-308, 2.3e-308],
+        expected: { error: ErrorType.NUM },
+    },
+    {
         label: 'More test',
         args: [[[1, ' ', 1.23, true, false, null], [0, 100, 2.34, 'test', -3, { error: ErrorType.NAME }]]],
         expected: { error: ErrorType.NAME },

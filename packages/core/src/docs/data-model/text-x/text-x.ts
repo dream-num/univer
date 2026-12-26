@@ -41,7 +41,7 @@ import {
     transformRangeUpdate,
     withoutRangeUpdates,
 } from './custom-range-update';
-import { replayParagraphSplits } from './paragraph-split-revision';
+import { isRecordedSplit, preserveConcurrentBreaks, replayParagraphSplits } from './paragraph-split-revision';
 import {
     competingDeletionSplits,
     DocumentRevisionConflictError,
@@ -330,7 +330,8 @@ function normalizeInsertActionParagraphIds(
     body: IDocumentBody,
     doc: IDocumentBody,
     currentIndex: number,
-    reservedParagraphIds: Set<string>
+    reservedParagraphIds: Set<string>,
+    actions: TextXAction[]
 ) {
     const splitsParagraph = normalizeInsertedParagraphIdsForDocument(doc.paragraphs, body.paragraphs, currentIndex, {
         freshenSplitParagraph: false,
@@ -340,7 +341,7 @@ function normalizeInsertActionParagraphIds(
     });
     // Concurrent inline input can move a paragraph-boundary insertion inside the
     // paragraph. Preserve its resolved identities instead of treating it as a split.
-    if (body.paragraphs?.length && !splitsParagraph) {
+    if (body.paragraphs?.length && !splitsParagraph && !isRecordedSplit(body, getRevisionUpdates(actions))) {
         Reflect.set(body, PRESERVE_INSERTED_PARAGRAPH_IDS, true);
     }
 }
@@ -541,6 +542,7 @@ export class TextX {
             const after = rebaseDecision && !getRangeUpdates(first).length
                 ? TextX._transform(second, first, opposite, false, true)
                 : TextX.transform(first, second, textPriority);
+            if (!own.length) preserveConcurrentBreaks(first, after, peers);
             const peerAfterOwn = TextX.transform(second, first, opposite);
             if (rebaseDecision) rebaseDecisionRanges(first, second, after);
             const moved = updates.filter((u) => !splits || !splits.left.includes(u)).flatMap((update) => splitDeletionAtInput(update, second, peers, after) ??
@@ -841,7 +843,7 @@ export class TextX {
                 });
             }
             if (action.t === TextXActionType.INSERT) {
-                normalizeInsertActionParagraphIds(action.body, doc, index, reservedParagraphIds);
+                normalizeInsertActionParagraphIds(action.body, doc, index, reservedParagraphIds, actions);
                 normalizeInsertedSectionIdsForDocument(doc, action.body, reservedSectionIds);
             }
 

@@ -27,6 +27,7 @@ import type {
 } from '../../types/interfaces/i-document-data';
 import { BlockType, CustomRangeType } from '../../types/interfaces/i-document-data';
 import { getDrawingTextId, getDrawingTextSegmentId } from './drawing-text';
+import { linkDuplicateTextFormats } from './text-x/format-revision';
 import {
     getMovedFormats,
     getPendingMoveEdits,
@@ -636,6 +637,7 @@ export function getDocumentReviewDecisionDependencies(body: IDocumentBody): Read
         if (list) list.add(peer);
         else related.set(id, new Set([peer]));
     }
+    linkDuplicateTextFormats(body, link);
     const tables = new Map<string, string[]>();
     for (const [id, change] of Object.entries(body.revisions ?? {})) {
         if (change.kind === 'format') {

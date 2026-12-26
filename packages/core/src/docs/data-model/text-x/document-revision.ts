@@ -45,6 +45,7 @@ import { captureReferenceUpdates, rejectFieldCodeEdit, updateReviewedFieldCaches
 import {
     captureFormatChanges,
     continueFormatRevision,
+    decideCompetingTextFormats,
     rebaseFollowingFormats,
     restoreFormatActions,
 } from './format-revision';
@@ -1025,7 +1026,9 @@ export function buildDocumentRevisionDecision(body: IDocumentBody, revisionId: s
         if (reject) actions = rejectFieldCodeEdit(body, revisionId, revision, updates);
     } else if (revision.kind === 'format') {
         updates.push(...rebaseFollowingFormats(body, revisionId, revision, reject));
-        const competing = revision.target === 'blockSetting' && decideCompetingBlockSettings(body, revisionId, revision, reject, updates);
+        const competing = revision.target === 'blockSetting'
+            ? decideCompetingBlockSettings(body, revisionId, revision, reject, updates)
+            : decideCompetingTextFormats(body, revisionId, revision, reject, updates);
         if (competing) {
             actions = competing;
         } else if (reject) {

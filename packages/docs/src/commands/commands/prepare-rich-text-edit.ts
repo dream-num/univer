@@ -24,11 +24,13 @@ import type {
     TextXAction,
 } from '@univerjs/core';
 import {
+    CustomCommandExecutionError,
     CustomRangeType,
     DeleteDirection,
     generateRandomId,
     getRevisionUpdates,
     getRichTextEditPath,
+    hasDocumentReviewData,
     isInternalEditorID,
     IUniverInstanceService,
     JSON1,
@@ -154,9 +156,9 @@ function prepareDirectEdit(document: DocumentDataModel, segmentId: string, actio
     return complete;
 }
 
-function isReplayOrProjection(params: IRichTextEditingMutationParams, options?: IExecutionOptions) {
-    const { unitId, trigger } = params;
-    return params.isSync || options?.fromCollab || options?.fromChangeset || trigger === UndoCommandId || trigger === RedoCommandId ||
+function isRemoteOrProjection(params: IRichTextEditingMutationParams, options?: IExecutionOptions) {
+    const { unitId } = params;
+    return params.isSync || options?.fromCollab || options?.fromChangeset ||
         (params.noHistory && options?.onlyLocal && options[DOC_IME_ROLLBACK]) ||
         (params[DOC_INTERNAL_TEXT_PROJECTION] && isInternalEditorID(unitId)) || JSONX.isNoop(params.actions);
 }
@@ -164,11 +166,23 @@ function isReplayOrProjection(params: IRichTextEditingMutationParams, options?: 
 /** Resolve local intent once. A serialized edit already has its author, identities and tracked actions. */
 export function prepareRichTextEdit(accessor: IAccessor, params: IRichTextEditingMutationParams, options?: IExecutionOptions): void {
     const { unitId, segmentId = '', reviewSubmission: submission } = params;
-    if (isReplayOrProjection(params, options)) {
+    if (isRemoteOrProjection(params, options)) {
         return;
     }
     const document = accessor.get(IUniverInstanceService).getUnit<DocumentDataModel>(unitId, UniverInstanceType.UNIVER_DOC);
     if (!document || document.getSnapshot().disabled) {
+        return;
+    }
+    if (params.trigger === UndoCommandId || params.trigger === RedoCommandId) {
+        // A peer can add a suggestion over text in a local undo entry. Apply
+        // the same guard as the server before moving that entry between stacks.
+        if (!submission && !params.reviewReplay && hasDocumentReviewData(document.getSnapshot())) {
+            try {
+                assertDirectDocumentEdit(document, params.actions);
+            } catch (error) {
+                throw new CustomCommandExecutionError((error as Error).message);
+            }
+        }
         return;
     }
     const service = accessor.get(DocReviewService);

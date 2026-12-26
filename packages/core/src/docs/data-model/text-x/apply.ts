@@ -108,8 +108,8 @@ export function textXApply(doc: IDocumentBody, actions: TextXAction[]): IDocumen
                 const insertBody = onlyHasDataStream(body) ? body : Tools.deepClone(body);
 
                 const mark = insertBody.paragraphs?.[0];
-                const split = mark?.paragraphId && doc.revisions
-                    ? getTrackedSplitTarget(doc, mark, memoryCursor.cursor, changes ??= getRevisionUpdates(actions))
+                const split = mark?.paragraphId && reviews
+                    ? getTrackedSplitTarget(doc, insertBody, memoryCursor.cursor, changes ??= getRevisionUpdates(actions))
                     : undefined;
                 insertApply(doc, insertBody, len, memoryCursor.cursor, split);
                 memoryCursor.moveCursor(len);

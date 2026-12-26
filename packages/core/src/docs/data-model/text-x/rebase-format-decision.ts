@@ -20,7 +20,7 @@ import { UpdateDocsAttributeType } from '../../../shared/command-enum';
 import { Tools } from '../../../shared/tools';
 import { TextXActionType } from './action-types';
 import { updateAttribute } from './apply-utils/update-apply';
-import { mergeIndependentFormatRuns, restoreFormatActions, sameProperty } from './format-revision';
+import { mergeFormatDecisionRuns, propertiesForSpan, restoreFormatActions, sameProperty } from './format-revision';
 import { appendRevisionUpdates, getRevisionUpdates, withoutRevisionUpdates } from './revision-update';
 import { getTextRunSlice } from './utils';
 
@@ -53,6 +53,17 @@ function projectRuns(body: IDocumentBody, actions: TextXAction[], direction: 'bo
     return true;
 }
 
+// A later change to one attribute does not own the run boundaries of other
+// attributes. A competing proposal or a trimmed revision needs fresh ranges.
+function canReplayRejection(
+    revisionId: string,
+    revision: IDocumentFormatRevision,
+    other: IDocumentFormatRevision
+) {
+    return revision.properties.every((p) => other.properties.every((q) =>
+        !sameProperty(p, q) || q.previousRevisionId === revisionId));
+}
+
 // A format decision writes complete runs, even when it decides just one property.
 // Replay that intent on the peer's runs, including the inverse required by the server.
 export function rebaseTextFormatDecision(
@@ -74,10 +85,12 @@ export function rebaseTextFormatDecision(
 
     const body: IDocumentBody = { dataStream: '', textRuns: [] };
     if (!projectRuns(body, first, 'oldBody') || !projectRuns(body, second, 'body')) return;
+    const shared = revision.properties.filter((p) => other.properties.some((q) => sameProperty(p, q)));
+    const replayRuns = !shared.length ||
+        (decision === 'reject' && !pending && canReplayRejection(revisionId, revision, other));
     // For two competing accepts the first committed value owns the overlap.
-    const independent = !revision.properties.some((p) => other.properties.some((q) => sameProperty(p, q)));
     let actions: TextXAction[] = [];
-    if (independent || (decision === 'accept' && priority && peers[0].decision === 'accept')) {
+    if (replayRuns || (decision === 'accept' && priority && peers[0].decision === 'accept')) {
         actions = Tools.deepClone(withoutRevisionUpdates(first));
     } else if (decision === 'reject') {
         actions = restoreFormatActions(body, revision);
@@ -87,8 +100,19 @@ export function rebaseTextFormatDecision(
         if (action.t !== TextXActionType.RETAIN) return;
         if (action.body) {
             const runs = getTextRunSlice(body, offset, offset + action.len);
-            if (independent && action.body.textRuns) {
-                action.body.textRuns = mergeIndependentFormatRuns(runs ?? [], action.body.textRuns, action.len, revision.properties);
+            if (replayRuns && action.body.textRuns) {
+                const span = revision.spans.find((s) => s.start <= offset && offset < s.end);
+                if (!span) return;
+                const properties = propertiesForSpan(revision, span);
+                const independent = properties.filter((p) => !shared.includes(p));
+                const restore = properties.filter((p) => shared.includes(p));
+                action.body.textRuns = mergeFormatDecisionRuns(
+                    runs ?? [],
+                    action.body.textRuns,
+                    action.len,
+                    independent,
+                    restore
+                );
             }
             action.oldBody = { dataStream: '', textRuns: runs };
         }

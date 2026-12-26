@@ -361,6 +361,30 @@ describe('tracked document text', () => {
         }
     });
 
+    it.each(['accept', 'reject'] as const)('keeps local bold on compound rejection and size %s', (decision) => {
+        const pair = concurrentFormats({ fs: 16, bl: 1 }, { bl: 1 });
+        const body = TextX.apply(pair, track(pair, [{
+            t: TextXActionType.RETAIN,
+            len: 4,
+            body: { dataStream: '', textRuns: [{ st: 0, ed: 4, ts: { fs: 18 } }] },
+        }], 'size'));
+        const reject = buildDocumentRevisionDecision(body, 'alice1', 'reject');
+        const size = buildDocumentRevisionDecision(body, 'size1', decision);
+        const serial = TextX.apply(structuredClone(body), size);
+        const canonical = buildDocumentRevisionDecision(serial, 'alice1', 'reject');
+        expect(TextX.transform(reject, size, 'right')).toEqual(canonical);
+        const fs = decision === 'accept' ? 18 : 12;
+        for (const priority of ['left', 'right'] as const) {
+            const result = converge(body, reject, size, priority);
+            expect(Object.keys(result.revisions!)).toEqual(['bob1']);
+            expect(result.textRuns).toEqual([
+                { st: 0, ed: 1, ts: { fs } },
+                { st: 1, ed: 3, ts: { fs, bl: 1 } },
+                { st: 3, ed: 4, ts: { fs } },
+            ]);
+        }
+    });
+
     it('captures overlapping formats in the same order on both deletion senders', () => {
         const body = concurrentFormats({ fs: 16 }, { bl: 1 });
         const peer = { ...body, revisions: Object.fromEntries(Object.entries(body.revisions!).reverse()) };

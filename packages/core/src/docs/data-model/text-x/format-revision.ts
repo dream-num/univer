@@ -118,7 +118,12 @@ function visitRuns(before: ITextRun[], after: ITextRun[], length: number, visit:
 }
 
 function runStyle(run?: ITextRun): PropertyBag {
-    return { ts: run?.ts, sId: run?.sId };
+    // Omit absent fields just as serialization does. A transformed decision
+    // can reach validation in memory without another wire round trip.
+    const style: PropertyBag = {};
+    if (run?.ts !== undefined) style.ts = run.ts;
+    if (run?.sId !== undefined) style.sId = run.sId;
+    return style;
 }
 
 function segmentItems<T extends IParagraph | ISectionBreak>(items: T[] | undefined, start: number, end: number): T[] | undefined {
@@ -411,19 +416,20 @@ export function decideCompetingTextFormats(
     return formatActions(body, revision, ranges);
 }
 
-// Keep the decision's actual result for its own attributes. Another pending proposal
-// can still cover part of the rejected range, so restoring the baseline would lose it.
-export function mergeIndependentFormatRuns(
+// Restore shared attributes against the peer's latest value. Replay the actual
+// decision for independent ones, which may still be covered by another proposal.
+export function mergeFormatDecisionRuns(
     current: ITextRun[],
     decided: ITextRun[],
     length: number,
-    properties: Property[]
+    independent: Property[],
+    shared: Property[]
 ): ITextRun[] {
     const runs: ITextRun[] = [];
     visitRuns(current, decided, length, (st, ed, active, result) => {
-        const style = runStyle(active);
+        const style = restoreProperties(runStyle(active), shared);
         const changes = diffProperties('textRun', runStyle(result), style)
-            .filter((change) => properties.some((property) => sameProperty(change, property)));
+            .filter((change) => independent.some((property) => sameProperty(change, property)));
         const merged = restoreProperties(style, changes);
         if (merged.ts !== undefined || merged.sId !== undefined) runs.push({ ...merged, st, ed });
     });

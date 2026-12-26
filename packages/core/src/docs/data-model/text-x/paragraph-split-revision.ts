@@ -245,7 +245,10 @@ export function rejoinParagraphSplits(body: IDocumentBody, edits: TextXAction[],
     const targets = getJoinTargets(body, changes);
     if (!targets.size) return edits;
     rejoinHiddenMarks(body, edits, changes, targets);
+    return applyJoinTargets(body, edits, targets);
+}
 
+function applyJoinTargets(body: IDocumentBody, edits: TextXAction[], targets: Map<string, ISplitOrigin>) {
     const attributes = new TextX();
     const restoredIds = new Set<string>();
     let cursor = 0;
@@ -269,6 +272,33 @@ export function rejoinParagraphSplits(body: IDocumentBody, edits: TextXAction[],
     return actions;
 }
 
+// Undoing a rejection hides the first split again. If a replacement split
+// still owns the same source, its temporary remainder must inherit the left ID.
+// The restored mark survives repeated redo/undo even when the decision flag does not.
+function getReplacementJoinTargets(body: IDocumentBody, actions: TextXAction[], changes: IDocumentRevisionUpdate[]) {
+    const targets = new Map<string, ISplitOrigin>();
+    for (const action of actions) {
+        if (action.t !== TextXActionType.DELETE || !action.body) continue;
+        if (!Reflect.get(action.body, RESTORE_INSERTED_PARAGRAPH_IDS)) continue;
+        const source = action.body.paragraphs?.[0]?.paragraphId;
+        if (!source) continue;
+        const held = changes.some(({ revision }) => revision?.kind === 'deleteParagraphMark' &&
+            revision.sourceSpans?.length && revision.fragment.paragraphs?.[0]?.paragraphId === source);
+        if (!held) continue;
+        const paragraphs = body.paragraphs ?? [];
+        const index = paragraphs.findIndex((p) => p.paragraphId === source);
+        const next = index < 0 ? undefined : paragraphs[index + 1];
+        if (!next?.paragraphId) continue;
+        const replacement = Object.values(body.revisions ?? {}).some((peer) =>
+            peer.kind === 'insertParagraphMark' && peer.splitParagraphId === source &&
+            peer.spans[0]?.start === next.startIndex);
+        if (replacement) {
+            targets.set(next.paragraphId, { startIndex: paragraphs[index].startIndex, paragraphId: source });
+        }
+    }
+    return targets;
+}
+
 /**
  * Undo of an inserted mark joins its two paragraphs just like withdrawing it.
  * Redo must split the left paragraph again, not restore a deleted mark verbatim.
@@ -280,8 +310,10 @@ export function replayParagraphSplits(body: IDocumentBody, actions: TextXAction[
     const changes = getRevisionUpdates(actions);
     const undone = changes.filter(({ revisionId, revision, decision }) =>
         !revision && !decision && body.revisions?.[revisionId]?.kind === 'insertParagraphMark');
-    if (undone.length && actions.some((action) => action.t === TextXActionType.DELETE)) {
-        return rejoinParagraphSplits(body, actions, undone);
+    if (actions.some((action) => action.t === TextXActionType.DELETE)) {
+        if (undone.length) return rejoinParagraphSplits(body, actions, undone);
+        const targets = getReplacementJoinTargets(body, actions, changes);
+        if (targets.size) return applyJoinTargets(body, actions, targets);
     }
 
     const created = new Set<string>();

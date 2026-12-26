@@ -19,13 +19,16 @@
 import type { IAccessor, ICommand, IMutationInfo, IRange, Worksheet } from '@univerjs/core';
 import type { IAddWorksheetMergeMutationParams, ISetRangeValuesMutationParams } from '@univerjs/sheets';
 import {
+    cellToRange,
     CommandType,
     ICommandService,
     ILogService,
+    isNullCell,
     IUndoRedoService,
     IUniverInstanceService,
     MAX_COLUMN_COUNT,
     MAX_ROW_COUNT,
+    RANGE_TYPE,
     Rectangle,
     sequenceExecute,
 } from '@univerjs/core';
@@ -37,8 +40,10 @@ import {
     getMoveRangeUndoRedoMutations,
     getSheetCommandTarget,
     RemoveWorksheetMergeMutation,
+    SelectionMoveType,
     SetRangeValuesMutation,
     SetRangeValuesUndoMutationFactory,
+    SetSelectionsOperation,
     SetWorksheetColumnCountMutation,
     SetWorksheetRowCountMutation,
     SheetInterceptorService,
@@ -62,6 +67,11 @@ interface ISheetTableRowColOperationCommandParams {
 interface ISheetTableInsertAtCommandParams extends ISheetTableRowColOperationCommandParams {
     index: number;
     count?: number;
+}
+
+interface ISheetTableInsertRowAtCommandParams extends ISheetTableInsertAtCommandParams {
+    /** Tab appends one data row, reusing a blank row when possible, and moves the selection. */
+    fromTab?: boolean;
 }
 
 function executeTableMutationSequence(
@@ -111,7 +121,15 @@ function getLastCellToMove(worksheet: Worksheet, strip: IRange, isRow: boolean) 
     return last;
 }
 
-function resolveInsertion(accessor: IAccessor, axis: IRowColTypeEnum, params: ISheetTableInsertAtCommandParams) {
+function isEmptyRow(worksheet: Worksheet, row: number, range: IRange) {
+    for (let col = range.startColumn; col <= range.endColumn; col++) {
+        const cell = worksheet.getCellRaw(row, col);
+        if (!isNullCell(cell) || cell?.ref) return false;
+    }
+    return true;
+}
+
+function resolveInsertion(accessor: IAccessor, axis: IRowColTypeEnum, params: ISheetTableInsertRowAtCommandParams) {
     const { unitId, subUnitId, tableId, index, count = 1 } = params;
     const target = getSheetCommandTarget(accessor.get(IUniverInstanceService), params);
     const manager = accessor.get(TableManager);
@@ -126,21 +144,28 @@ function resolveInsertion(accessor: IAccessor, axis: IRowColTypeEnum, params: IS
     if (!Number.isInteger(count) || count <= 0 || !Number.isInteger(index) || index < first || index > end + 1) {
         return false;
     }
+    if (params.fromTab && (!isRow || count !== 1 || index !== table.getTableFilterRange().endRow + 1)) return false;
 
     // A merge or another table moves as a whole, even when its trailing cells are empty.
     const strip = isRow
         ? { ...range, startRow: index, endRow: MAX_ROW_COUNT - 1 }
         : { ...range, startColumn: index, endColumn: MAX_COLUMN_COUNT - 1 };
-    let last = getLastCellToMove(worksheet, strip, isRow);
+    const tables = manager.getTablesBySubunitId(unitId, subUnitId);
+    const canReuse = params.fromTab && index === end + 1
+        && isEmptyRow(worksheet, index, range)
+        && !worksheet.getMergedCellRange(index, range.startColumn, index, range.endColumn).length
+        && !tables.some((other) => Rectangle.intersects(other.getRange(), { ...strip, endRow: index }));
+    let last = canReuse ? -1 : getLastCellToMove(worksheet, strip, isRow);
     const includeRange = (other: IRange) => {
         if (!Rectangle.intersects(strip, other)) return true;
         if (!Rectangle.contains(strip, other)) return false;
         last = Math.max(last, isRow ? other.endRow : other.endColumn);
         return true;
     };
-    if (!worksheet.getMergeData().every(includeRange)) return false;
-    const tables = manager.getTablesBySubunitId(unitId, subUnitId);
-    if (!tables.every((other) => other === table || includeRange(other.getRange()))) return false;
+    if (!canReuse) {
+        if (!worksheet.getMergeData().every(includeRange)) return false;
+        if (!tables.every((other) => other === table || includeRange(other.getRange()))) return false;
+    }
 
     // A blank table tail still needs space, even when there are no cells to move.
     const required = Math.max(end, last) + count + 1;
@@ -151,7 +176,7 @@ function resolveInsertion(accessor: IAccessor, axis: IRowColTypeEnum, params: IS
     }
 
     const size = isRow ? worksheet.getRowCount() : worksheet.getColumnCount();
-    return { table, range, end, last, size, required, isRow };
+    return { table, worksheet, range, end, last, size, required, isRow };
 }
 
 function getInsertionMoves(mutations: IMutationInfo[], target: ISheetTableRowColOperationCommandParams, mergeId: string) {
@@ -174,12 +199,12 @@ function getInsertionMoves(mutations: IMutationInfo[], target: ISheetTableRowCol
     });
 }
 
-function insertTableCells(accessor: IAccessor, axis: IRowColTypeEnum, params?: ISheetTableInsertAtCommandParams) {
+function insertTableCells(accessor: IAccessor, axis: IRowColTypeEnum, params?: ISheetTableInsertRowAtCommandParams) {
     if (!params) return false;
     const insertion = resolveInsertion(accessor, axis, params);
     if (!insertion) return false;
 
-    const { table, range, end, last, size, required, isRow } = insertion;
+    const { table, worksheet, range, end, last, size, required, isRow } = insertion;
     const { unitId, subUnitId, tableId, index, count = 1 } = params;
     const redos: IMutationInfo[] = [];
     const undos: IMutationInfo[] = [];
@@ -243,6 +268,24 @@ function insertTableCells(accessor: IAccessor, axis: IRowColTypeEnum, params?: I
                 params: SetRangeValuesUndoMutationFactory(accessor, formula.params as ISetRangeValuesMutationParams),
             });
         }
+
+        if (params.fromTab) {
+            const columns = worksheet.getColumnManager().getVisibleCols(range.startColumn, range.endColumn);
+            if (!columns.length) return false;
+            const selection = { unitId, subUnitId, type: SelectionMoveType.MOVE_END, reveal: true };
+            const select = (row: number, column: number) => {
+                const cell = { ...cellToRange(row, column), rangeType: RANGE_TYPE.NORMAL };
+                // Any merge at the destination moves below the inserted row.
+                const primary = { ...cell, actualRow: row, actualColumn: column, isMerged: false, isMergedMainCell: false };
+                return { id: SetSelectionsOperation.id, params: { ...selection, selections: [{ range: cell, primary }] } };
+            };
+            // Filtered rows can put the last visible cell above the physical end of the table.
+            const selections = accessor.get(SheetsSelectionsService).getWorkbookSelections(unitId);
+            const origin = selections.getSelectionsOfWorksheet(subUnitId)[0]?.range;
+            const previousRow = origin && Rectangle.contains(range, origin) ? origin.startRow : index - 1;
+            redos.push(select(index, columns[0].startColumn));
+            undos.push(select(previousRow, columns[columns.length - 1].endColumn));
+        }
     }
 
     const commands = accessor.get(ICommandService);
@@ -278,7 +321,7 @@ export const SheetTableInsertRowCommand: ICommand<ISheetTableRowColOperationComm
     handler: (accessor) => insertAtSelection(accessor, IRowColTypeEnum.Row),
 };
 
-export const SheetTableInsertRowAtCommand: ICommand<ISheetTableInsertAtCommandParams> = {
+export const SheetTableInsertRowAtCommand: ICommand<ISheetTableInsertRowAtCommandParams> = {
     id: 'sheet.command.table-insert-row-at',
     type: CommandType.COMMAND,
     handler: (accessor, params) => insertTableCells(accessor, IRowColTypeEnum.Row, params),

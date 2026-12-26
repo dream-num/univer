@@ -130,14 +130,13 @@ function restoreRangeStyles(mutations: IStyleMutations, accessor: IAccessor, uni
     }
 }
 
-/** Only tracked style edits opt into recovery after a later phase fails. */
+/** Completed writes have inverses even when the provider has no change detector. */
 export function restoreCompletedStyleEdit(
     mutations: IStyleMutations,
     accessor: IAccessor,
     unitId: string,
     extensionUndos: IMutationInfo[] = []
 ): void {
-    if (!mutations.hasChanged?.size) return;
     // A completed extension supplies a group inverse, with no per-step pairing guarantee.
     const commandService = accessor.get(ICommandService);
     for (const inverse of extensionUndos) {
@@ -250,29 +249,32 @@ export const SetStyleCommand: ICommand<ISetStyleCommandParams<unknown>> = {
 
         if (!executeRangeStyleMutations(mutations, accessor, unitId)) return false;
 
-        const interceptor = accessor.get(SheetInterceptorService);
-        let autoHeightUndos: IMutationInfo<object>[] = [];
-        let autoHeightRedos: IMutationInfo<object>[] = [];
-        if (autoHeightContext) {
-            const { suitableRanges, remainingRanges, cellHeights } = autoHeightContext;
-            const { undos, redos } = interceptor.generateMutationsOfAutoHeight({
-                unitId,
-                subUnitId,
-                ranges: suitableRanges,
-                autoHeightRanges: suitableRanges,
-                lazyAutoHeightRanges: remainingRanges,
-                cellHeights,
+        let height: IUndoRedoCommandInfos = { redos: [], undos: [] };
+        let extensions: IUndoRedoCommandInfos;
+        try {
+            const interceptor = accessor.get(SheetInterceptorService);
+            if (autoHeightContext) {
+                const { suitableRanges, remainingRanges, cellHeights } = autoHeightContext;
+                height = interceptor.generateMutationsOfAutoHeight({
+                    unitId,
+                    subUnitId,
+                    ranges: suitableRanges,
+                    autoHeightRanges: suitableRanges,
+                    lazyAutoHeightRanges: remainingRanges,
+                    cellHeights,
+                });
+            }
+            extensions = interceptor.onCommandExecute({
+                id: SetStyleCommand.id,
+                params,
             });
-            autoHeightUndos = undos;
-            autoHeightRedos = redos;
+        } catch (error) {
+            restoreCompletedStyleEdit(mutations, accessor, unitId);
+            throw error;
         }
 
-        const { undos, redos } = interceptor.onCommandExecute({
-            id: SetStyleCommand.id,
-            params,
-        });
-
-        const result = sequenceExecute([...redos, ...autoHeightRedos], commandService);
+        const { undos, redos } = extensions;
+        const result = sequenceExecute([...redos, ...height.redos], commandService);
         if (!result.result) {
             restoreCompletedStyleEdit(mutations, accessor, unitId, result.index >= redos.length ? undos : []);
             return false;
@@ -280,8 +282,8 @@ export const SetStyleCommand: ICommand<ISetStyleCommandParams<unknown>> = {
 
         undoRedoService.pushUndoRedo({
             unitID: unitId,
-            undoMutations: [...mutations.undos, ...undos, ...autoHeightUndos],
-            redoMutations: [...mutations.redos, ...redos, ...autoHeightRedos],
+            undoMutations: [...mutations.undos, ...undos, ...height.undos],
+            redoMutations: [...mutations.redos, ...redos, ...height.redos],
         });
 
         return true;

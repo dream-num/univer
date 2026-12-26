@@ -18,6 +18,7 @@ import type {
     IDocumentBody,
     IDocumentDeleteRevision,
     IDocumentFormatRevision,
+    IDocumentFormatRevisionSpan,
     IDocumentInsertRevision,
     IDocumentRevision,
     IDocumentRevisionAuthor,
@@ -74,11 +75,11 @@ function removeIntervals(spans: IDocumentRevisionSpan[]): TextXAction[] {
     return actions.serialize();
 }
 
-function joinSpans(spans: IDocumentRevisionSpan[]): IDocumentRevisionSpan[] {
-    const merged: IDocumentRevisionSpan[] = [];
+function joinSpans(spans: IDocumentFormatRevisionSpan[]): IDocumentFormatRevisionSpan[] {
+    const merged: IDocumentFormatRevisionSpan[] = [];
     for (const span of spans.sort((a, b) => a.start - b.start)) {
         const last = merged[merged.length - 1];
-        if (last && last.end === span.start) last.end = span.end;
+        if (last && last.end === span.start && Tools.diffValue(last.propertyKeys, span.propertyKeys)) last.end = span.end;
         else merged.push({ ...span });
     }
     return merged;
@@ -324,6 +325,7 @@ function buildDeletion(
                 if (from < to) {
                     (deletion.sourceFormats ??= []).push({
                         revisionId,
+                        ...(span.propertyKeys && { propertyKeys: span.propertyKeys }),
                         start: piece.fragmentStart + from - piece.start,
                         end: piece.fragmentStart + to - piece.start,
                     });
@@ -331,6 +333,9 @@ function buildDeletion(
             }
         }
     }
+    // Replicas can receive concurrent proposals in different dictionary orders.
+    deletion.sourceFormats?.sort((a, b) => a.start - b.start || a.end - b.end ||
+        (a.revisionId < b.revisionId ? -1 : a.revisionId > b.revisionId ? 1 : 0));
     return { revision: deletion, captured };
 }
 
@@ -387,7 +392,7 @@ function moveFormatSpans(body: IDocumentBody, edits: TextXAction[], updates: Map
     if (sources.length !== targets.length) {
         return;
     }
-    const moved = new Map<string, IDocumentRevisionSpan[]>();
+    const moved = new Map<string, IDocumentFormatRevisionSpan[]>();
     for (const [index, source] of sources.entries()) {
         const target = targets[index];
         if (!source.sourceFormats || source.moveRange || source.sourceSpans?.length || target.spans.length !== 1) {
@@ -405,7 +410,11 @@ function moveFormatSpans(body: IDocumentBody, edits: TextXAction[], updates: Map
                 return true;
             }
             const spans = moved.get(part.revisionId) ?? [];
-            spans.push({ start: start + part.start, end: start + part.end });
+            spans.push({
+                start: start + part.start,
+                end: start + part.end,
+                ...(part.propertyKeys && { propertyKeys: part.propertyKeys }),
+            });
             moved.set(part.revisionId, spans);
             return false;
         });
@@ -682,10 +691,11 @@ function restoreRejectedDeletion(
     }
     const actions = new TextX().retain(offset).insert(fragment.dataStream.length, fragment).serialize();
     const move = revisionPositionMap(actions);
-    const restored = new Map<string, IDocumentRevisionSpan[]>();
+    const restored = new Map<string, IDocumentFormatRevisionSpan[]>();
     for (const span of [...revision.sourceSpans ?? [], ...revision.sourceFormats ?? []]) {
         const spans = restored.get(span.revisionId) ?? [];
-        spans.push({ start: offset + span.start, end: offset + span.end });
+        const { revisionId: _id, ...part } = span;
+        spans.push({ ...part, start: offset + span.start, end: offset + span.end });
         restored.set(span.revisionId, spans);
     }
     for (const [id, spans] of restored) {
@@ -1076,5 +1086,9 @@ export function buildDocumentRevisionDecision(body: IDocumentBody, revisionId: s
         }
         source += action.len;
     }
-    return captureDocumentRevisionAnchors(body, appendRevisionUpdates(invertibleText, updates));
+    // A full-run replacement alone cannot tell OT which style the reviewer decided.
+    const previous = revision.kind === 'format' && revision.target === 'textRun' && !revision.source
+        ? [{ revisionId, revision }, ...updates[0].decisionDependencies ?? []]
+        : undefined;
+    return captureDocumentRevisionAnchors(body, appendRevisionUpdates(invertibleText, updates, previous));
 }

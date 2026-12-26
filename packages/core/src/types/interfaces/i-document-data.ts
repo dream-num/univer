@@ -249,6 +249,11 @@ export interface IDocumentDeletedTableCellRevision extends IDocumentRevisionBase
     spans: IDocumentRevisionSpan[];
 }
 
+export interface IDocumentFormatRevisionSpan extends IDocumentRevisionSpan {
+    /** Pending property paths on this slice when only part of a compound text change was accepted. */
+    propertyKeys?: string[];
+}
+
 export interface IDocumentDeleteRevision extends IDocumentRevisionBase {
     kind: 'delete' | 'deleteParagraphMark';
     at: { offset: number; bias: 'left' | 'right' };
@@ -263,7 +268,7 @@ export interface IDocumentDeleteRevision extends IDocumentRevisionBase {
     /** Text before a moved run held by this deletion, relative to the fragment. Its author remains independent. */
     movePrefixes?: Array<IDocumentRevisionSpan & { revisionId: string }>;
     /** Formatting proposals on text held in this deletion, relative to the fragment. */
-    sourceFormats?: Array<IDocumentRevisionSpan & { revisionId: string }>;
+    sourceFormats?: Array<IDocumentFormatRevisionSpan & { revisionId: string }>;
 }
 
 export interface IDocumentFormatRevision extends IDocumentRevisionBase {
@@ -273,7 +278,7 @@ export interface IDocumentFormatRevision extends IDocumentRevisionBase {
     tableSizeRevisionId?: string;
     /** Table-format spans point to the table, row or cell's opening sentinel. */
     tableId?: string;
-    spans: IDocumentRevisionSpan[];
+    spans: IDocumentFormatRevisionSpan[];
     /**
      * An absent style value means inheritance. A field code edit stores one UTF-16 { offset, text }
      * segment under the instruction key, in before for a deletion or after for an insertion.

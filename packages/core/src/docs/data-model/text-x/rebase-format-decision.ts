@@ -1,0 +1,88 @@
+/**
+ * Copyright 2023-present DreamNum Co., Ltd.
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
+import type { IDocumentBody, IDocumentFormatRevision } from '../../../types/interfaces/i-document-data';
+import type { IDocumentRevisionUpdate, TextXAction } from './action-types';
+import { UpdateDocsAttributeType } from '../../../shared/command-enum';
+import { Tools } from '../../../shared/tools';
+import { TextXActionType } from './action-types';
+import { updateAttribute } from './apply-utils/update-apply';
+import { restoreFormatActions } from './format-revision';
+import { appendRevisionUpdates, getRevisionUpdates, withoutRevisionUpdates } from './revision-update';
+import { getTextRunSlice } from './utils';
+
+function originalFormat(
+    updates: IDocumentRevisionUpdate[],
+    actions: TextXAction[],
+    peerId: string
+): IDocumentFormatRevision | undefined {
+    const [change, ...dependencies] = updates;
+    if (!change.decision || change.compoundDecision || dependencies.some((u) => u.revisionId !== peerId)) return;
+    const original = getRevisionUpdates(actions, true).find((u) => u.revisionId === change.revisionId)?.revision;
+    if (original?.kind === 'format' && original.target === 'textRun' && !original.source) return original;
+}
+
+// Project only the affected run slices. No document text or full snapshot is needed.
+function projectRuns(body: IDocumentBody, actions: TextXAction[], direction: 'body' | 'oldBody'): boolean {
+    let offset = 0;
+    for (const action of actions) {
+        if (action.t !== TextXActionType.RETAIN || action.rangeUpdates || action.revisionAnchors) return false;
+        if (action.body) {
+            const slice = action[direction];
+            if (action.coverType !== UpdateDocsAttributeType.REPLACE || !slice?.textRuns ||
+                Object.keys(action.body).some((key) => key !== 'dataStream' && key !== 'textRuns')) {
+                return false;
+            }
+            updateAttribute(body, Tools.deepClone(slice), action.len, offset, action.coverType);
+        }
+        offset += action.len;
+    }
+    return true;
+}
+
+// A format decision writes complete runs, even when it decides just one property.
+// Replay that intent on the peer's runs, including the inverse required by the server.
+export function rebaseTextFormatDecision(
+    first: TextXAction[],
+    second: TextXAction[],
+    priority: boolean
+): TextXAction[] | undefined {
+    const own = getRevisionUpdates(first);
+    const peers = getRevisionUpdates(second);
+    const { revisionId, decision } = own[0];
+    const original = originalFormat(own, first, peers[0].revisionId);
+    const other = originalFormat(peers, second, revisionId);
+    if (!original || !other || !original.spans.some((a) => other.spans.some((b) => a.start < b.end && b.start < a.end))) {
+        return;
+    }
+    const pending = peers.find((u) => u.revisionId === revisionId);
+    const revision = pending ? pending.revision : original;
+    if (revision?.kind !== 'format') return;
+
+    const body: IDocumentBody = { dataStream: '', textRuns: [] };
+    if (!projectRuns(body, first, 'oldBody') || !projectRuns(body, second, 'body')) return;
+    // For two competing accepts the first committed value owns the overlap.
+    const actions = decision === 'reject'
+        ? restoreFormatActions(body, revision)
+        : priority && peers[0].decision === 'accept' ? Tools.deepClone(withoutRevisionUpdates(first)) : [];
+    let offset = 0;
+    for (const action of actions) {
+        if (action.t !== TextXActionType.RETAIN) return;
+        if (action.body) action.oldBody = { dataStream: '', textRuns: getTextRunSlice(body, offset, offset + action.len) };
+        offset += action.len;
+    }
+    return appendRevisionUpdates(actions, [{ revisionId, revision: null, decision }], [{ revisionId, revision }]);
+}

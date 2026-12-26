@@ -17,6 +17,7 @@
 import type {
     IDocumentBody,
     IDocumentFormatRevision,
+    IDocumentFormatRevisionSpan,
     IParagraph,
     ISectionBreak,
     ITextRun,
@@ -41,6 +42,14 @@ function bag(value: unknown): PropertyBag {
     return (value ?? {}) as PropertyBag;
 }
 
+function propertyPath({ key, parent }: Property): string {
+    return parent ? `${parent}.${key}` : key;
+}
+
+export function propertiesForSpan(revision: IDocumentFormatRevision, { propertyKeys }: IDocumentFormatRevisionSpan): Property[] {
+    return propertyKeys ? revision.properties.filter((p) => propertyKeys.includes(propertyPath(p))) : revision.properties;
+}
+
 function safeKey(key: string): boolean {
     return !!key && key !== '__proto__' && key !== 'prototype' && key !== 'constructor';
 }
@@ -52,8 +61,15 @@ function validKey(target: FormatTarget, { key, parent }: Property): boolean {
     return !['startIndex', 'paragraphId', 'sectionId', 'paragraphStyle'].includes(key);
 }
 
+function validTextFormatSpans(revision: IDocumentFormatRevision): boolean {
+    return Array.isArray(revision.spans) && revision.spans.every((span) => span && (span.propertyKeys === undefined || (
+        Array.isArray(span.propertyKeys) && span.propertyKeys.length > 0 &&
+        span.propertyKeys.every((key) => revision.properties.some((p) => p && propertyPath(p) === key)))));
+}
+
 export function validFormatProperties(revision: IDocumentFormatRevision): boolean {
     if (!Array.isArray(revision.properties) || !revision.properties.length) return false;
+    if (revision.target === 'textRun' && !validTextFormatSpans(revision)) return false;
     if (revision.target === 'blockSetting') {
         const [property] = revision.properties;
         return revision.properties.length === 1 && !!property && !property.parent &&
@@ -234,8 +250,10 @@ export function continueFormatRevision(body: IDocumentBody, next: IDocumentForma
         }
     }
     for (const property of next.properties) {
-        const candidates = covering.filter(([, r]) => r.properties.some((p) => sameProperty(p, property) && Tools.diffValue(p.after, property.before)));
-        const predecessors = new Set(covering.flatMap(([, r]) => r.properties.filter((p) => sameProperty(p, property)).map((p) => p.previousRevisionId)));
+        const owners = covering.filter(([, r]) => next.spans.every((span) => r.spans.some((part) =>
+            part.start <= span.start && span.end <= part.end && propertiesForSpan(r, part).some((p) => sameProperty(p, property)))));
+        const candidates = owners.filter(([, r]) => r.properties.some((p) => sameProperty(p, property) && Tools.diffValue(p.after, property.before)));
+        const predecessors = new Set(owners.flatMap(([, r]) => r.properties.filter((p) => sameProperty(p, property)).map((p) => p.previousRevisionId)));
         const tips = candidates.filter(([id]) => !predecessors.has(id));
         if (tips.length === 1) property.previousRevisionId = tips[0][0];
     }
@@ -291,7 +309,7 @@ function isSameProposal(a: Property, b: Property) {
 export function linkDuplicateTextFormats(body: IDocumentBody, link: (id: string, peer: string) => void) {
     const ranges = Object.entries(body.revisions ?? {}).flatMap(([id, revision]) => {
         if (revision.kind !== 'format' || revision.target !== 'textRun' || revision.source) return [];
-        return revision.spans.map(({ start, end }) => ({ start, end, id, properties: revision.properties }));
+        return revision.spans.map((span) => ({ ...span, id, properties: propertiesForSpan(revision, span) }));
     });
     ranges.sort((a, b) => a.start - b.start);
     for (const [index, range] of ranges.entries()) {
@@ -304,20 +322,37 @@ export function linkDuplicateTextFormats(body: IDocumentBody, link: (id: string,
     }
 }
 
-// Retire just the portion of an identical proposal that was already accepted.
-// Otherwise rejecting the duplicate would undo the accepted value as well.
-function trimAcceptedFormat(
-    accepted: IDocumentFormatRevision,
-    peer: IDocumentFormatRevision
-): IDocumentFormatRevision | null {
-    const properties = peer.properties.filter((p) => !accepted.properties.some((q) => isSameProposal(p, q)));
-    if (properties.length === peer.properties.length) return peer;
-    const parts = peer.spans.map((span) => ({ ...peer, spans: [span] }));
-    const slices = splitFormatChanges(parts, { accepted }).flatMap((part) => part.spans);
-    const spans = slices.filter(({ start, end }) => !accepted.spans.some((span) => span.start <= start && end <= span.end));
-    if (!spans.length) return properties.length ? { ...peer, properties } : null;
-    if (!properties.length) return { ...peer, spans };
-    return peer;
+function formatSlices(revision: IDocumentFormatRevision): FormatChange[] {
+    return revision.spans.map((span) => ({
+        target: revision.target,
+        spans: [span],
+        properties: propertiesForSpan(revision, span),
+    }));
+}
+
+function propertiesAt(revision: IDocumentFormatRevision, start: number, end: number): Property[] {
+    const span = revision.spans.find((part) => part.start <= start && end <= part.end);
+    return span ? propertiesForSpan(revision, span) : [];
+}
+
+// One review card can still own bold on a whole line but size only on its ends.
+function trimAcceptedFormat(accepted: IDocumentFormatRevision, peer: IDocumentFormatRevision): IDocumentFormatRevision | null {
+    const slices = splitFormatChanges(formatSlices(peer), { accepted });
+    const pending = slices.flatMap(({ spans: [{ start, end }], properties }) => {
+        const settled = propertiesAt(accepted, start, end);
+        const rest = properties.filter((p) => !settled.some((q) => isSameProposal(p, q)));
+        return rest.length ? [{ start, end, rest }] : [];
+    });
+    if (!pending.length) return null;
+    const properties = peer.properties.filter((p) => pending.some(({ rest }) => rest.some((q) => sameProperty(p, q))));
+    const spans: IDocumentFormatRevisionSpan[] = [];
+    for (const { start, end, rest } of pending) {
+        const propertyKeys = rest.length === properties.length ? undefined : rest.map(propertyPath);
+        const last = spans[spans.length - 1];
+        if (last?.end === start && Tools.diffValue(last.propertyKeys, propertyKeys)) last.end = end;
+        else spans.push({ start, end, ...(propertyKeys && { propertyKeys }) });
+    }
+    return Tools.diffValue(peer.spans, spans) && properties.length === peer.properties.length ? peer : { ...peer, spans, properties };
 }
 
 // OT chooses one visible value for a property, but both suggestions remain
@@ -339,21 +374,24 @@ export function decideCompetingTextFormats(
         if (!peer.spans.some((a) => revision.spans.some((b) => a.start < b.end && b.start < a.end))) continue;
         if (!peer.properties.some((p) => revision.properties.some((q) => competingProperty(p, q)))) continue;
         peers[peerId] = peer;
-        if (!reject) {
+    }
+    const ids = Object.keys(peers).sort();
+    if (!ids.length) return;
+    if (!reject) {
+        for (const peerId of ids) {
+            const peer = peers[peerId];
             const remaining = trimAcceptedFormat(revision, peer);
             if (remaining !== peer) updates.push({ revisionId: peerId, revision: remaining });
         }
     }
-    const ids = Object.keys(peers).sort();
-    if (!ids.length) return;
 
-    const changes = revision.spans.map((span) => ({ ...revision, spans: [span] }));
+    const changes = formatSlices(revision);
     const slices = splitFormatChanges(changes, peers);
     const ranges = slices.flatMap(({ spans, properties }) => {
         const { start, end } = spans[0];
         const alternatives = ids.flatMap((key) => {
             const peer = peers[key];
-            return peer.spans.some((span) => span.start <= start && end <= span.end) ? peer.properties : [];
+            return propertiesAt(peer, start, end);
         });
         const patches: Property[] = [];
         for (const property of properties) {
@@ -366,7 +404,9 @@ export function decideCompetingTextFormats(
                     : { ...property, after: alternative.after, before: property.after });
             }
         }
-        return patches.length ? [{ start, end, properties: patches }] : [];
+        // Even an identical peer may be rejected concurrently. Retain the original
+        // runs so the last rejection can restore the baseline without losing other styles.
+        return reject || patches.length ? [{ start, end, properties: patches }] : [];
     });
     return formatActions(body, revision, ranges);
 }
@@ -375,7 +415,7 @@ export function decideCompetingTextFormats(
 export function restoreFormatActions(body: IDocumentBody, revision: IDocumentFormatRevision): TextXAction[] {
     if (revision.target === 'fieldCode') return rejectFieldCodeEdit(body, '', revision, []);
     if (isTableFormatRevision(revision)) return [];
-    const ranges = revision.spans.map((span) => ({ ...span, properties: revision.properties }));
+    const ranges = revision.spans.map((span) => ({ ...span, properties: propertiesForSpan(revision, span) }));
     return formatActions(body, revision, ranges);
 }
 

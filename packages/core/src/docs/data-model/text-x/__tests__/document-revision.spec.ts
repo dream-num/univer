@@ -314,6 +314,85 @@ describe('tracked document text', () => {
         expect(merged.revisions).toEqual(afterAlice.revisions);
     });
 
+    function concurrentFormats(whole: { fs?: number; bl?: 1; it?: 1 }, middle: typeof whole) {
+        const body: IDocumentBody = {
+            dataStream: 'ABCD\r\n',
+            textRuns: [{ st: 0, ed: 4, ts: { fs: 12 } }],
+        };
+        const alice = track(body, [{
+            t: TextXActionType.RETAIN,
+            len: 4,
+            body: { dataStream: '', textRuns: [{ st: 0, ed: 4, ts: whole }] },
+        }], 'alice');
+        const bob = track(body, [
+            { t: TextXActionType.RETAIN, len: 1 },
+            { t: TextXActionType.RETAIN, len: 2, body: { dataStream: '', textRuns: [{ st: 0, ed: 2, ts: middle }] } },
+        ], 'bob');
+        return converge(body, alice, bob, 'left');
+    }
+
+    it('captures overlapping formats in the same order on both deletion senders', () => {
+        const body = concurrentFormats({ fs: 16 }, { bl: 1 });
+        const peer = { ...body, revisions: Object.fromEntries(Object.entries(body.revisions!).reverse()) };
+        const deletion = track(body, remove(1, 2), 'charlie');
+        expect(track(peer, remove(1, 2), 'charlie')).toEqual(deletion);
+        const deleted = TextX.apply(structuredClone(peer), deletion);
+        TextX.apply(deleted, buildDocumentRevisionDecision(deleted, 'charlie1', 'reject'));
+        expect(deleted).toEqual(body);
+    });
+
+    it.each([
+        [{ fs: 16 }, { bl: 1 }, 'reject', 'reject'],
+        [{ fs: 16 }, { fs: 18 }, 'reject', 'reject'],
+        [{ fs: 16 }, { fs: 18 }, 'reject', 'accept'],
+        [{ fs: 16 }, { fs: 18 }, 'accept', 'reject'],
+        [{ fs: 16 }, { fs: 18 }, 'accept', 'accept'],
+        [{ fs: 16 }, { fs: 16 }, 'reject', 'reject'],
+        [{ fs: 16, bl: 1 }, { fs: 16 }, 'reject', 'accept'],
+    ] as const)('rebases concurrent decisions on %o and %o (%s, %s) like their stored decisions', (whole, middle, a, b) => {
+        const body = concurrentFormats(whole, middle);
+        const alice = buildDocumentRevisionDecision(body, 'alice1', a);
+        const bob = buildDocumentRevisionDecision(body, 'bob1', b);
+        for (const [first, second, id, decision] of [[alice, bob, 'bob1', b], [bob, alice, 'alice1', a]] as const) {
+            const after = TextX.apply(structuredClone(body), first);
+            const canonical = buildDocumentRevisionDecision(after, id, decision);
+            const rebased = TextX.transform(second, first, 'right');
+            expect(rebased).toEqual(canonical);
+            const result = converge(body, first, second, 'left');
+            expect(result).toEqual(TextX.apply(after, canonical));
+            expect(result.revisions).toBeUndefined();
+        }
+    });
+
+    it('keeps the pending properties through a deletion and a later insertion', () => {
+        const body = concurrentFormats({ fs: 16, bl: 1 }, { fs: 16 });
+        TextX.apply(body, buildDocumentRevisionDecision(body, 'bob1', 'accept'));
+        TextX.apply(body, track(body, remove(0, 3), 'charlie'));
+        TextX.apply(body, buildDocumentRevisionDecision(body, 'charlie1', 'reject'));
+        TextX.apply(body, track(body, insert(0, 'x'), 'dan'));
+        TextX.apply(body, buildDocumentRevisionDecision(body, 'alice1', 'reject'));
+        expect(body.dataStream).toBe('xABCD\r\n');
+        expect(body.textRuns?.find((run) => run.st === 2)).toMatchObject({ ed: 4, ts: { fs: 16 } });
+        expect(body.textRuns?.some((run) => run.ts?.bl)).toBe(false);
+    });
+
+    it.each([
+        [{ fs: 16, bl: 1 }, { fs: 16 }, { fs: 16 }],
+        [{ it: 1, bl: 1 }, { bl: 1 }, { fs: 12, bl: 1 }],
+    ] as const)('preserves an accepted part of %o after rejecting the remaining proposal', (whole, middle, expected) => {
+        const body = concurrentFormats(whole, middle);
+        TextX.apply(body, buildDocumentRevisionDecision(body, 'bob1', 'accept'));
+        const reopened: IDocumentBody = JSON.parse(JSON.stringify(body));
+        expect(Object.keys(reopened.revisions!)).toEqual(['alice1']);
+        TextX.apply(reopened, buildDocumentRevisionDecision(reopened, 'alice1', 'reject'));
+        expect(reopened.revisions).toBeUndefined();
+        expect(reopened.textRuns).toEqual([
+            { st: 0, ed: 1, ts: { fs: 12 } },
+            { st: 1, ed: 3, ts: expected },
+            { st: 3, ed: 4, ts: { fs: 12 } },
+        ]);
+    });
+
     it.each([
         [0, 4, 1, 3, 18],
         [1, 3, 0, 4, 18],

@@ -23,7 +23,7 @@ import type {
 import type { IDocumentRevisionUpdate, TextXAction } from './action-types';
 import { Tools } from '../../../shared/tools';
 import { TextXActionType } from './action-types';
-import { captureFormatChanges } from './format-revision';
+import { captureFormatChanges, propertiesForSpan } from './format-revision';
 import { appendRevisionUpdates, captureDocumentRevisionAnchors } from './revision-update';
 
 type Properties = IDocumentFormatRevision['properties'];
@@ -65,7 +65,7 @@ export function trackWordRunFormatting(body: IDocumentBody, actions: TextXAction
                 protectedIds.add(p.previousRevisionId);
             }
         }
-        for (const span of revision.spans) owners.push({ id, revision, ...span });
+        for (const span of revision.spans) owners.push({ id, revision: { ...revision, properties: propertiesForSpan(revision, span) }, ...span });
     }
     if (!owners.some((owner) => owner.revision.author.id !== author.id)) return;
     owners.sort((a, b) => a.start - b.start);
@@ -124,10 +124,10 @@ export function trackWordRunFormatting(body: IDocumentBody, actions: TextXAction
             let at = span.start;
             while (i < removed.length && removed[i].start < span.end) {
                 const cut = removed[i++];
-                if (cut.start > at) spans.push({ start: at, end: cut.start });
+                if (cut.start > at) spans.push({ ...span, start: at, end: cut.start });
                 at = cut.end;
             }
-            if (at < span.end) spans.push({ start: at, end: span.end });
+            if (at < span.end) spans.push({ ...span, start: at });
         }
         updates.push({ revisionId: id, revision: spans.length ? { ...revision, spans } : null });
     }

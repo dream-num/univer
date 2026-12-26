@@ -30,6 +30,7 @@ import {
 import { FUniver } from '@univerjs/core/facade';
 import {
     DOCUMENT_UNIT_PERMISSION_ACTIONS,
+    registerDocumentReviewCommentLookup,
     ReviewDocumentRevisionCommand,
     RichTextEditingMutation,
 } from '@univerjs/docs';
@@ -56,7 +57,7 @@ describe('DocsThreadCommentResourceController', () => {
 
     afterEach(() => univer?.dispose());
 
-    it.each(['accept', 'reject', 'accept-text', 'reject-text', 'missing', 'recreated', 'ambiguous', 'overlap', 'removed-before-undo', 'recreated-before-undo'] as const)('reviews a deleted Word comment reference and preserves independent comments (%s)', async (scenario) => {
+    it.each(['accept', 'reject', 'accept-text', 'reject-text', 'missing', 'recreated', 'ambiguous', 'overlap', 'removed-before-undo', 'recreated-before-undo', 'controller-disposed', 'lookup-replaced'] as const)('reviews a deleted Word comment reference and preserves independent comments (%s)', async (scenario) => {
         univer = new Univer();
         univer.registerPlugin(UniverDocsThreadCommentPlugin);
         const unitId = 'review-comments';
@@ -136,6 +137,30 @@ describe('DocsThreadCommentResourceController', () => {
             expect(doc.getTrackedChanges()[0].reject()).toBe(true);
             expect(doc.getBody().customDecorations).toEqual([decoration]);
             expect(active()[0].children[0].id).toBe('child');
+            return;
+        }
+        if (scenario === 'controller-disposed') {
+            // Removing the live discussion leaves the original import in the document snapshot.
+            expect(commands.syncExecuteCommand(DeleteCommentMutation.id, { ...target, commentId: id })).toBe(true);
+            const controller = injector.get(DocsThreadCommentResourceController);
+            controller.dispose();
+            controller.dispose();
+            expect(doc.getTrackedChanges()[0].accept()).toBe(true);
+            expect(doc.getBody().customDecorations ?? []).toHaveLength(0);
+            return;
+        }
+        if (scenario === 'lookup-replaced') {
+            const document = doc.getDocumentDataModel();
+            const release = registerDocumentReviewCommentLookup(document, () => comment);
+            const replacement = registerDocumentReviewCommentLookup(document, () => undefined);
+            try {
+                release();
+                release();
+                expect(doc.getTrackedChanges()[0].accept()).toBe(true);
+                expect(doc.getBody().customDecorations).toEqual([decoration]);
+            } finally {
+                replacement();
+            }
             return;
         }
         if (scenario === 'missing' || scenario === 'recreated' || scenario === 'ambiguous') {

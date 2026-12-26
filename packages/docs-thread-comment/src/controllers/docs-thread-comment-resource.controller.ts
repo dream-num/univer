@@ -14,7 +14,7 @@
  * limitations under the License.
  */
 
-import type { DocumentDataModel } from '@univerjs/core';
+import type { DocumentDataModel, IDisposable } from '@univerjs/core';
 import type { IRichTextEditingMutationParams } from '@univerjs/docs';
 import type { IThreadComment } from '@univerjs/thread-comment';
 import {
@@ -26,6 +26,7 @@ import {
     IUniverInstanceService,
     JSON1,
     TextX,
+    toDisposable,
     UniverInstanceType,
 } from '@univerjs/core';
 import {
@@ -53,8 +54,21 @@ export class DocsThreadCommentResourceController extends Disposable {
     ) {
         super();
         const type = UniverInstanceType.UNIVER_DOC;
-        const attach = (doc: DocumentDataModel) => doc.disposeWithMe(registerDocumentReviewCommentLookup(doc, (id) => this._threadCommentModel.getComment(doc.getUnitId(), DEFAULT_DOC_SUBUNIT_ID, id) ??
-                this._threadCommentModel.getUnit(doc.getUnitId(), true).find((thread) => thread.subUnitId === DEFAULT_DOC_SUBUNIT_ID && thread.root.id === id)?.root));
+        const attach = (doc: DocumentDataModel) => {
+            const unitId = doc.getUnitId();
+            const unregister = registerDocumentReviewCommentLookup(doc, (id) =>
+                this._threadCommentModel.getComment(unitId, DEFAULT_DOC_SUBUNIT_ID, id) ??
+                this._threadCommentModel.getUnit(unitId, true).find((thread) =>
+                    thread.subUnitId === DEFAULT_DOC_SUBUNIT_ID && thread.root.id === id
+                )?.root);
+            // The document and the plugin can outlive each other. Detach from both owners on the first disposal.
+            const bindings: IDisposable[] = [];
+            const cleanup = toDisposable(() => {
+                unregister();
+                bindings.forEach((binding) => binding.dispose());
+            });
+            bindings.push(doc.disposeWithMe(cleanup), this.disposeWithMe(cleanup));
+        };
         this._instances.getAllUnitsForType<DocumentDataModel>(type).forEach(attach);
         this.disposeWithMe(this._instances.getTypeOfUnitAdded$<DocumentDataModel>(type).subscribe(({ unit }) => attach(unit)));
         this.disposeWithMe(this._threadCommentModel.registerVisibilityFilter((unitId, subUnitId, root) => {

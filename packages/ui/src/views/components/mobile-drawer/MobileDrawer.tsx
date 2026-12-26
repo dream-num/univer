@@ -82,6 +82,11 @@ export function MobileDrawer(props: {
     layout?: MobilePanelLayout;
     autoHeight?: boolean;
     keyboard?: boolean;
+    /**
+     * Dismiss the drawer with Escape while focus is inside it. Drawers with `role="dialog"` always do this;
+     * other drawers opt in because they are not announced as dialogs.
+     */
+    closeOnEscape?: boolean;
 }) {
     const {
         snap,
@@ -106,6 +111,7 @@ export function MobileDrawer(props: {
         layout: requestedLayout,
         autoHeight = false,
         keyboard = true,
+        closeOnEscape = false,
     } = props;
     const coordinator = useContext(MobileDrawerCoordinatorContext);
     const registerDrawer = coordinator?.register;
@@ -322,16 +328,20 @@ export function MobileDrawer(props: {
                     tabIndex={layout === 'modal' && role === 'dialog' ? -1 : undefined}
                     onKeyDown={(event) => {
                         const panel = event.currentTarget;
-                        if (!active || role !== 'dialog' || event.defaultPrevented ||
-                            event.nativeEvent.isComposing || !(event.target instanceof Element) ||
-                            event.target.closest('[role="dialog"]') !== panel) {
+                        const isDialog = role === 'dialog';
+                        if (!active || (!isDialog && !closeOnEscape) || event.defaultPrevented ||
+                            event.nativeEvent.isComposing || !(event.target instanceof Element)) {
+                            return;
+                        }
+                        // Portaled content (menus, popovers) bubbles through React but is not inside the panel.
+                        if (isDialog ? event.target.closest('[role="dialog"]') !== panel : !panel.contains(event.target)) {
                             return;
                         }
                         if (event.key === 'Escape' && keyboard) {
                             event.preventDefault();
                             event.stopPropagation();
                             onClose();
-                        } else if (event.key === 'Tab' && layout === 'modal') {
+                        } else if (event.key === 'Tab' && isDialog && layout === 'modal') {
                             const controls = Array.from(panel.querySelectorAll<HTMLElement>(
                                 'button, input, select, textarea, a[href], [contenteditable="true"], [tabindex]'
                             )).filter((control) => control.tabIndex >= 0 && !control.matches(':disabled') &&

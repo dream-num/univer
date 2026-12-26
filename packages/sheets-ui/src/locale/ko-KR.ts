@@ -138,6 +138,8 @@ const locale: typeof enUS = {
             style: '스타일',
             openTools: '시트 도구 열기',
             closeTools: '시트 도구 닫기',
+            expandTools: '시트 도구 확장',
+            collapseTools: '시트 도구 축소',
             addSheet: '시트 추가',
             sheetMenu: '시트 메뉴 열기',
             borderColor: '테두리 색',

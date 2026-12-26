@@ -138,6 +138,8 @@ const locale: typeof enUS = {
             style: 'スタイル',
             openTools: 'シートツールを開く',
             closeTools: 'シートツールを閉じる',
+            expandTools: 'シートツールを展開',
+            collapseTools: 'シートツールを折りたたむ',
             addSheet: 'シートを追加',
             sheetMenu: 'シートメニューを開く',
             borderColor: '罫線の色',

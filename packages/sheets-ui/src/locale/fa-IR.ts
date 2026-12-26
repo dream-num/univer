@@ -138,6 +138,8 @@ const locale: typeof enUS = {
             style: 'سبک',
             openTools: 'باز کردن ابزارهای برگه',
             closeTools: 'بستن ابزارهای برگه',
+            expandTools: 'گسترش ابزارهای برگه',
+            collapseTools: 'جمع کردن ابزارهای برگه',
             addSheet: 'افزودن برگه',
             sheetMenu: 'باز کردن منوی برگه',
             borderColor: 'رنگ حاشیه',

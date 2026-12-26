@@ -15,7 +15,7 @@
  */
 
 import type { DocumentDataModel, ICommand, IDocumentData, Injector, Univer } from '@univerjs/core';
-import { awaitTime, DataStreamTreeTokenType, DocumentBlockRangeType, ICommandService, IUniverInstanceService, NamedStyleType, SpacingRule, UniverInstanceType, validateDocBodyStructure } from '@univerjs/core';
+import { awaitTime, DataStreamTreeTokenType, DocStyleType, DocumentBlockRangeType, ICommandService, IUniverInstanceService, NamedStyleType, SpacingRule, UniverInstanceType, validateDocBodyStructure } from '@univerjs/core';
 import {
     DocContentInsertService,
     DocSelectionManagerService,
@@ -217,6 +217,27 @@ describe('set heading commands', () => {
         expect(getBody()?.paragraphs?.[0].paragraphStyle?.headingId?.length).toBe(6);
         expect(getBody()?.paragraphs?.[0].paragraphStyle?.lineSpacing).toBeUndefined();
         expect(getBody()?.paragraphs?.[0].paragraphStyle?.spacingRule).toBeUndefined();
+    });
+
+    it('references the document named style when applying Heading 1 and Normal', async () => {
+        const documentData = getHeadingDocumentData();
+        documentData.styles = {
+            Normal: { name: 'Normal', type: DocStyleType.paragraph },
+            Heading1: { name: 'heading 1', type: DocStyleType.paragraph, textStyle: { ff: 'Georgia' } },
+        };
+        documentData.body!.paragraphs![0].styleId = 'Normal';
+        resetDocument(documentData);
+        const selectionManager = get(DocSelectionManagerService);
+        selectionManager.__TEST_ONLY_add([{ startOffset: 0, endOffset: 3, collapsed: false, isActive: true, segmentId: '', style: null as never }]);
+
+        await commandService.executeCommand(H1HeadingCommand.id);
+        await awaitTime(0);
+        expect(getBody()?.paragraphs?.[0].styleId).toBe('Heading1');
+        expect(getBody()?.paragraphs?.[0].paragraphStyle?.namedStyleType).toBe(NamedStyleType.HEADING_1);
+
+        await commandService.executeCommand(SetParagraphNamedStyleCommand.id, { value: NamedStyleType.NORMAL_TEXT });
+        await awaitTime(0);
+        expect(getBody()?.paragraphs?.[0].styleId).toBe('Normal');
     });
 
     it('applies heading levels and document title styles through public commands', async () => {

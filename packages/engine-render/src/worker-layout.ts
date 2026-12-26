@@ -130,6 +130,8 @@ interface IPublicationTask {
     didDeliverAnchor: boolean;
     /** Physical page index of the pending paginated anchor when `hasUncollectedAnchor` is true. */
     pendingAnchorPageIndex: number | null;
+    /** Physical page index of the paginated anchor last delivered when `didDeliverAnchor` is true. */
+    deliveredAnchorPageIndex: number | null;
     /** Pure clone of the latest progress returned by DocumentSkeleton. */
     latestProgress: IDocumentLayoutProgress | null;
 }
@@ -269,6 +271,9 @@ export class DocumentLayoutSession extends Disposable {
             onContinuousLayoutInvalidated: (offset) => {
                 this._continuousInvalidatedOffset = Math.min(this._continuousInvalidatedOffset ?? offset, offset);
             },
+            onPaginatedLayoutInvalidated: (fromPageIndex, didResetAnchor) => {
+                this._handlePaginatedLayoutInvalidated(fromPageIndex, didResetAnchor);
+            },
         });
     }
 
@@ -304,6 +309,7 @@ export class DocumentLayoutSession extends Disposable {
             hasUncollectedAnchor: false,
             didDeliverAnchor: false,
             pendingAnchorPageIndex: null,
+            deliveredAnchorPageIndex: null,
             latestProgress: progress == null ? null : { ...progress },
         };
         return generation;
@@ -511,6 +517,7 @@ export class DocumentLayoutSession extends Disposable {
             task.hasUncollectedPublish = false;
             task.hasUncollectedAnchor = false;
             task.pendingAnchorPageIndex = null;
+            task.deliveredAnchorPageIndex = null;
             this._continuousEditBase = undefined;
             this._continuousPageSnapshot = null;
             this._continuousInvalidatedOffset = undefined;
@@ -780,6 +787,46 @@ export class DocumentLayoutSession extends Disposable {
         return publishedPageCount - 1;
     }
 
+    private _handlePaginatedLayoutInvalidated(fromPageIndex: number, didResetAnchor = false): void {
+        const task = this._publicationTask;
+        if (task == null || !task.open || task.mode !== 'paginated') {
+            return;
+        }
+        const clamped = Math.max(0, fromPageIndex);
+        task.nextPageIndex = Math.min(task.nextPageIndex, clamped);
+        task.queryablePageCount = Math.min(task.queryablePageCount, clamped);
+        this._deliveredPaginatedPageCount = Math.min(this._deliveredPaginatedPageCount, clamped);
+        for (const pageIndex of this._deliveredPageRevisions.keys()) {
+            if (pageIndex >= clamped) {
+                this._deliveredPageRevisions.delete(pageIndex);
+            }
+        }
+        if (this._paginatedResult != null && this._paginatedResult.pages.length > clamped) {
+            this._paginatedResult.pages.length = clamped;
+        }
+        const invalidatedPendingAnchor = task.pendingAnchorPageIndex != null && task.pendingAnchorPageIndex >= clamped;
+        const invalidatedDeliveredAnchor = task.didDeliverAnchor &&
+            (task.deliveredAnchorPageIndex == null || task.deliveredAnchorPageIndex >= clamped);
+        const resetAnchor = didResetAnchor || clamped === 0 || invalidatedPendingAnchor || invalidatedDeliveredAnchor;
+        if (resetAnchor) {
+            task.pendingAnchorPageIndex = null;
+            task.deliveredAnchorPageIndex = null;
+            task.hasUncollectedAnchor = false;
+            task.didDeliverAnchor = false;
+        }
+        task.hasUncollectedPublish = false;
+        if (task.latestProgress != null) {
+            task.latestProgress = {
+                ...task.latestProgress,
+                publishedPageCount: Math.min(task.latestProgress.publishedPageCount, clamped),
+                complete: false,
+                didPublish: false,
+                didPublishAnchor: false,
+                anchorReady: resetAnchor ? false : task.latestProgress.anchorReady,
+            };
+        }
+    }
+
     private _resetTaskForPaginationRevision(task: IPublicationTask, nextRevision: number): void {
         task.paginationRevision = nextRevision;
         task.nextPageIndex = 0;
@@ -788,6 +835,7 @@ export class DocumentLayoutSession extends Disposable {
         task.hasUncollectedAnchor = false;
         task.didDeliverAnchor = false;
         task.pendingAnchorPageIndex = null;
+        task.deliveredAnchorPageIndex = null;
         if (task.mode === 'paginated') {
             this._deliveredPaginatedPageCount = 0;
         } else {
@@ -1256,6 +1304,7 @@ export class DocumentLayoutSession extends Disposable {
             task.didDeliverAnchor = true;
             task.hasUncollectedAnchor = false;
             task.pendingAnchorPageIndex = null;
+            task.deliveredAnchorPageIndex = anchorPageIndex;
         } else if (anchorPageIndex != null) {
             task.pendingAnchorPageIndex = anchorPageIndex;
         }

@@ -8183,4 +8183,428 @@ describe('worker document layout session', () => {
         synchronousModel.dispose();
         localeService.dispose();
     });
+
+    describe('paginated rollback cursor synchronization', () => {
+        function createSqueezedFloatRollbackModel(): DocumentDataModel {
+            const marker = DataStreamTreeTokenType.CUSTOM_BLOCK;
+            const body = Array.from({ length: 12 }, (_, index) => {
+                const base = `Short line ${String(index).padStart(2, '0')} text`;
+                return `${base}${index === 7 ? marker : ''}\r`;
+            }).join('');
+            const model = createDocumentModelWithStyle(body, {});
+            model.updateDocumentStyle({ documentFlavor: DocumentFlavor.TRADITIONAL });
+            model.updateDocumentDataPageSize(260, 140);
+            const snapshot = model.getSnapshot();
+            snapshot.documentStyle.marginTop = 20;
+            snapshot.documentStyle.marginBottom = 20;
+            snapshot.documentStyle.marginLeft = 20;
+            snapshot.documentStyle.marginRight = 20;
+            const drawingId = 'squeezed-page-float';
+            snapshot.body!.customBlocks = [{ startIndex: body.indexOf(marker), blockId: drawingId }];
+            snapshot.drawings = {
+                [drawingId]: {
+                    drawingId,
+                    drawingType: DrawingTypeEnum.DRAWING_BLOCK,
+                    unitId: snapshot.id,
+                    subUnitId: snapshot.id,
+                    layoutType: PositionedObjectLayoutType.WRAP_SQUARE,
+                    docTransform: {
+                        angle: 0,
+                        positionH: { relativeFrom: ObjectRelativeFromH.PAGE, posOffset: 20 },
+                        positionV: { relativeFrom: ObjectRelativeFromV.PAGE, posOffset: 22 },
+                        size: { width: 130, height: 80 },
+                    },
+                },
+            };
+            return model;
+        }
+
+        function createInitializedLocale(): { univer: Univer; localeService: LocaleService } {
+            const univer = new Univer();
+            const localeService = univer.__getInjector().get(LocaleService);
+            localeService.load({ [LocaleType.EN_US]: {} });
+            localeService.setLocale(LocaleType.EN_US);
+            localeService.setDirection('ltr');
+            return { univer, localeService };
+        }
+
+        it('tightens queryablePageCount, re-delivers page 0, and re-emits didPublishAnchor after paginated rollback', () => {
+            mockWorkerCanvas();
+            const { univer, localeService } = createInitializedLocale();
+            const model = createSqueezedFloatRollbackModel();
+            const mainModel = new DocumentDataModel(structuredClone(model.getSnapshot()));
+            const coldModel = new DocumentDataModel(structuredClone(model.getSnapshot()));
+            const worker = new DocumentLayoutSession(model, localeService);
+            const main = DocumentSkeleton.create(new DocumentViewModel(mainModel), localeService);
+            const cold = DocumentSkeleton.create(new DocumentViewModel(coldModel), localeService);
+            try {
+                cold.calculate();
+                main.beginExternalLayout({ reason: 'initial' });
+                const generation = worker.start({
+                    reason: 'initial',
+                    priorityAnchor: 5,
+                    layoutVersion: 'rollback-v1',
+                });
+
+                let sawInitialPage0 = false;
+                let sawRollbackClearedQueries = false;
+                let page0Deliveries = 0;
+                let anchorDeliveries = 0;
+                let completed = false;
+
+                for (let step = 0; step < 300; step++) {
+                    const { publication, progress } = worker.step(generation, 0, 1);
+                    expect(progress.paginationRevision ?? 0).toBe(0);
+                    if (publication?.kind === 'page') {
+                        if (publication.pages.some((entry) => entry.pageIndex === 0)) {
+                            page0Deliveries++;
+                        }
+                        if (progress.didPublishAnchor) {
+                            anchorDeliveries++;
+                        }
+                        main.applyLayoutPublication(structuredClone(publication), progress);
+                        if (!sawInitialPage0 && worker.getPage(0) != null && worker.resolvePageByOffset(0) != null) {
+                            sawInitialPage0 = true;
+                        }
+                    } else if (sawInitialPage0 && !sawRollbackClearedQueries && (worker.getProgress()?.publishedPageCount ?? 0) === 0) {
+                        expect(worker.getPage(0)).toBeNull();
+                        expect(worker.resolvePageByOffset(0)).toBeNull();
+                        sawRollbackClearedQueries = true;
+                    }
+                    if (progress.complete) {
+                        completed = true;
+                        break;
+                    }
+                }
+
+                expect(completed).toBe(true);
+                expect(sawInitialPage0).toBe(true);
+                expect(sawRollbackClearedQueries).toBe(true);
+                expect(page0Deliveries).toBeGreaterThanOrEqual(2);
+                expect(anchorDeliveries).toBeGreaterThanOrEqual(2);
+                expect(normalizeSkeleton(main.getSkeletonData()?.pages)).toEqual(
+                    normalizeSkeleton(cold.getSkeletonData()?.pages)
+                );
+            } finally {
+                cold.dispose();
+                main.dispose();
+                worker.dispose();
+                coldModel.dispose();
+                mainModel.dispose();
+                model.dispose();
+                univer.dispose();
+            }
+        });
+
+        it('clears divergent pendingPages on Main when Worker re-delivers a matching protected page 0 after rollback', () => {
+            mockWorkerCanvas();
+            const { univer, localeService } = createInitializedLocale();
+            const model = createSqueezedFloatRollbackModel();
+            const mainModel = new DocumentDataModel(structuredClone(model.getSnapshot()));
+            const coldModel = new DocumentDataModel(structuredClone(model.getSnapshot()));
+            const worker = new DocumentLayoutSession(model, localeService);
+            const main = DocumentSkeleton.create(new DocumentViewModel(mainModel), localeService);
+            const cold = DocumentSkeleton.create(new DocumentViewModel(coldModel), localeService);
+            try {
+                cold.calculate();
+                main.calculate();
+                const expectedPage0 = cold.getSkeletonData()!.pages[0];
+
+                main.beginExternalLayout({
+                    reason: 'edit',
+                    protectedRange: { mode: 'paginated', startPageIndex: 0, endPageIndex: 0 },
+                });
+                const generation = worker.start({
+                    reason: 'initial',
+                    priorityAnchor: 5,
+                    layoutVersion: 'rollback-protected',
+                    protectedPageRange: { startPageIndex: 0, endPageIndex: 0 },
+                });
+
+                let sawDivergentPage0 = false;
+                let sawMatchingPage0Redelivery = false;
+                let finalDidReplaceProtectedPages: boolean | undefined;
+
+                for (let step = 0; step < 300; step++) {
+                    const { publication, progress } = worker.step(generation, 0, 1);
+                    if (publication?.kind === 'page') {
+                        const page0 = publication.pages.find((entry) => entry.pageIndex === 0)?.page;
+                        if (page0 != null) {
+                            if (page0.ed !== expectedPage0.ed || page0.skeDrawings.length > 0) {
+                                sawDivergentPage0 = true;
+                            } else if (sawDivergentPage0) {
+                                sawMatchingPage0Redelivery = true;
+                            }
+                        }
+                        const result = main.applyLayoutPublication(structuredClone(publication), progress);
+                        if (progress.complete) {
+                            finalDidReplaceProtectedPages = result.didReplaceProtectedPages;
+                        }
+                    }
+                    if (progress.complete) {
+                        break;
+                    }
+                }
+
+                expect(sawDivergentPage0).toBe(true);
+                expect(sawMatchingPage0Redelivery).toBe(true);
+                expect(finalDidReplaceProtectedPages).toBe(false);
+                expect(main.getSkeletonData()!.pages[0].ed).toBe(expectedPage0.ed);
+                expect(main.getSkeletonData()!.pages[0].skeDrawings.size).toBe(0);
+                expect(normalizeSkeleton(main.getSkeletonData()?.pages)).toEqual(
+                    normalizeSkeleton(cold.getSkeletonData()?.pages)
+                );
+            } finally {
+                cold.dispose();
+                main.dispose();
+                worker.dispose();
+                coldModel.dispose();
+                mainModel.dispose();
+                model.dispose();
+                univer.dispose();
+            }
+        });
+
+        it('preserves an earlier stable-prefix anchor while resetting an edit anchor pushed past stablePrefixCount', () => {
+            mockWorkerCanvas();
+            const { univer, localeService } = createInitializedLocale();
+            const marker = DataStreamTreeTokenType.CUSTOM_BLOCK;
+            const cover = Array.from({ length: 8 }, (_, index) => `Cover line ${index}.\r`).join('');
+            const tail = Array.from({ length: 12 }, (_, index) => {
+                const base = `Short line ${String(index).padStart(2, '0')} text`;
+                return `${base}${index === 7 ? marker : ''}\r`;
+            }).join('');
+            const fullBody = `${cover}${tail}`;
+
+            const createTwoSectionModel = (body: string) => {
+                const model = createDocumentModelWithStyle(body, {});
+                model.updateDocumentStyle({ documentFlavor: DocumentFlavor.TRADITIONAL });
+                model.updateDocumentDataPageSize(260, 140);
+                const snapshot = model.getSnapshot();
+                snapshot.documentStyle.marginTop = 20;
+                snapshot.documentStyle.marginBottom = 20;
+                snapshot.documentStyle.marginLeft = 20;
+                snapshot.documentStyle.marginRight = 20;
+                snapshot.body!.sectionBreaks![0].sectionId = 'sec-0';
+                const drawingId = 'page1-squeezed-float';
+                snapshot.body!.customBlocks = [{ startIndex: body.indexOf(marker), blockId: drawingId }];
+                snapshot.drawings = {
+                    [drawingId]: {
+                        drawingId,
+                        drawingType: DrawingTypeEnum.DRAWING_BLOCK,
+                        unitId: snapshot.id,
+                        subUnitId: snapshot.id,
+                        layoutType: PositionedObjectLayoutType.WRAP_SQUARE,
+                        docTransform: {
+                            angle: 0,
+                            positionH: { relativeFrom: ObjectRelativeFromH.PAGE, posOffset: 20 },
+                            positionV: { relativeFrom: ObjectRelativeFromV.PAGE, posOffset: 22 },
+                            size: { width: 130, height: 80 },
+                        },
+                    },
+                };
+                return model;
+            };
+
+            // Case A: priorityAnchor on untouched page 0 stays delivered when page 1 rolls back (stablePrefixCount = 1).
+            const stableModel = createTwoSectionModel(fullBody);
+            const stableMainModel = new DocumentDataModel(structuredClone(stableModel.getSnapshot()));
+            const stableColdModel = new DocumentDataModel(structuredClone(stableModel.getSnapshot()));
+            const stableWorker = new DocumentLayoutSession(stableModel, localeService);
+            const stableMain = DocumentSkeleton.create(new DocumentViewModel(stableMainModel), localeService);
+            const stableCold = DocumentSkeleton.create(new DocumentViewModel(stableColdModel), localeService);
+
+            // Case B: edit starts from Cover + Short line 00..03 (so priorityPageEnd is before the float),
+            // then inserts Short line 04..11 with the squeezed float on page 1 so page 1 publishes its anchor
+            // before rolling back to stablePrefixCount = 1 and must re-deliver didPublishAnchor cleanly.
+            const initialTail = Array.from({ length: 4 }, (_, index) => `Short line ${String(index).padStart(2, '0')} text\r`).join('');
+            const editModel = createDocumentModelWithStyle(`${cover}${initialTail}`, {});
+            editModel.updateDocumentStyle({ documentFlavor: DocumentFlavor.TRADITIONAL });
+            editModel.updateDocumentDataPageSize(260, 140);
+            editModel.getSnapshot().documentStyle.marginTop = 20;
+            editModel.getSnapshot().documentStyle.marginBottom = 20;
+            editModel.getSnapshot().documentStyle.marginLeft = 20;
+            editModel.getSnapshot().documentStyle.marginRight = 20;
+            editModel.getSnapshot().body!.sectionBreaks![0].sectionId = 'sec-0';
+            const editMainModel = new DocumentDataModel(structuredClone(stableModel.getSnapshot()));
+            const editWorker = new DocumentLayoutSession(editModel, localeService);
+            const editMain = DocumentSkeleton.create(new DocumentViewModel(editMainModel), localeService);
+            const editColdModel = new DocumentDataModel(structuredClone(stableModel.getSnapshot()));
+            const editCold = DocumentSkeleton.create(new DocumentViewModel(editColdModel), localeService);
+            try {
+                stableCold.calculate();
+                stableMain.beginExternalLayout({ reason: 'initial' });
+                const stableGen = stableWorker.start({
+                    reason: 'initial',
+                    priorityAnchor: 5,
+                    layoutVersion: 'stable-prefix-v1',
+                });
+                let sawPage1 = false;
+                let sawClampedTo1 = false;
+                let stableAnchorDeliveries = 0;
+                for (let step = 0; step < 300; step++) {
+                    const { publication, progress } = stableWorker.step(stableGen, 0, 1);
+                    if (publication?.kind === 'page') {
+                        if (progress.didPublishAnchor) {
+                            stableAnchorDeliveries++;
+                        }
+                        stableMain.applyLayoutPublication(structuredClone(publication), progress);
+                        if (!sawPage1 && stableWorker.getPage(1) != null) {
+                            sawPage1 = true;
+                        }
+                    } else if (sawPage1 && !sawClampedTo1 && (stableWorker.getProgress()?.publishedPageCount ?? 0) === 1) {
+                        expect(stableWorker.getPage(0)).not.toBeNull();
+                        expect(stableWorker.getPage(1)).toBeNull();
+                        sawClampedTo1 = true;
+                    }
+                    if (progress.complete) {
+                        break;
+                    }
+                }
+                expect(sawPage1).toBe(true);
+                expect(sawClampedTo1).toBe(true);
+                expect(stableAnchorDeliveries).toBe(1);
+                expect(normalizeSkeleton(stableMain.getSkeletonData()?.pages)).toEqual(
+                    normalizeSkeleton(stableCold.getSkeletonData()?.pages)
+                );
+
+                // Establish Case B baseline where page 0 is the stable cover and page 1 ends at Short line 03.
+                const initGen = editWorker.start({ reason: 'initial', layoutVersion: 'edit-base' });
+                for (let step = 0; step < 300; step++) {
+                    const { progress } = editWorker.step(initGen, Infinity);
+                    if (progress.complete) {
+                        break;
+                    }
+                }
+                // Replace the model with the pasted paragraphs + squeezed float while keeping anchor on page 1
+                // (priorityPageEnd is Short line 03, so page 1 publishes its anchor before Short line 07 rolls back).
+                const nextEditModel = createTwoSectionModel(fullBody);
+                editWorker.resetDataModel(nextEditModel);
+                editCold.calculate();
+
+                editMain.beginExternalLayout({ reason: 'edit' });
+                const editGen = editWorker.start({
+                    reason: 'edit',
+                    anchor: cover.length,
+                    priorityAnchor: cover.length + 5,
+                    layoutVersion: 'edit-v2',
+                });
+                let editAnchorDeliveries = 0;
+                let editCompleted = false;
+                for (let step = 0; step < 300; step++) {
+                    const { publication, progress } = editWorker.step(editGen, 0, 1);
+                    if (publication?.kind === 'page') {
+                        if (progress.didPublishAnchor) {
+                            editAnchorDeliveries++;
+                        }
+                        editMain.applyLayoutPublication(structuredClone(publication), progress);
+                    }
+                    if (progress.complete) {
+                        editCompleted = true;
+                        break;
+                    }
+                }
+                expect(editCompleted).toBe(true);
+                expect(editAnchorDeliveries).toBeGreaterThanOrEqual(2);
+                expect(normalizeSkeleton(editMain.getSkeletonData()?.pages)).toEqual(
+                    normalizeSkeleton(editCold.getSkeletonData()?.pages)
+                );
+                nextEditModel.dispose();
+            } finally {
+                editCold.dispose();
+                editColdModel.dispose();
+                editMain.dispose();
+                editWorker.dispose();
+                editMainModel.dispose();
+                editModel.dispose();
+                stableCold.dispose();
+                stableMain.dispose();
+                stableWorker.dispose();
+                stableColdModel.dispose();
+                stableMainModel.dispose();
+                stableModel.dispose();
+                univer.dispose();
+            }
+        });
+
+        it('keeps mixed-version wire compatibility for same-generation page re-delivery and normal non-rollback packets', () => {
+            mockWorkerCanvas();
+            const { univer, localeService } = createInitializedLocale();
+            const model = createSqueezedFloatRollbackModel();
+            const mainModel = new DocumentDataModel(structuredClone(model.getSnapshot()));
+            const coldModel = new DocumentDataModel(structuredClone(model.getSnapshot()));
+            const worker = new DocumentLayoutSession(model, localeService);
+            const main = DocumentSkeleton.create(new DocumentViewModel(mainModel), localeService);
+            const cold = DocumentSkeleton.create(new DocumentViewModel(coldModel), localeService);
+            try {
+                cold.calculate();
+                // Direction A: new Worker re-delivering page 0 within paginationRevision 0 uses standard page packets.
+                const packets: Array<{ publication: Extract<LayoutPublication, { kind: 'page' }>; progress: IDocumentLayoutProgress }> = [];
+                const generation = worker.start({ reason: 'initial', layoutVersion: 'mixed-v1' });
+                for (let step = 0; step < 300; step++) {
+                    const { publication, progress } = worker.step(generation, 0, 1);
+                    if (publication?.kind === 'page') {
+                        packets.push({ publication: structuredClone(publication), progress });
+                    }
+                    if (progress.complete) {
+                        break;
+                    }
+                }
+                expect(packets.filter(({ publication }) => publication.pages.some((p) => p.pageIndex === 0)).length)
+                    .toBeGreaterThanOrEqual(2);
+                main.beginExternalLayout({ reason: 'initial' });
+                for (const packet of packets) {
+                    const result = main.applyLayoutPublication(packet.publication, packet.progress);
+                    expect(result.requiresFullPublication).toBeUndefined();
+                }
+                expect(normalizeSkeleton(main.getSkeletonData()?.pages)).toEqual(
+                    normalizeSkeleton(cold.getSkeletonData()?.pages)
+                );
+
+                // Direction B: simulated older Worker (no rollback, single pass) delivering to new Main with protected range.
+                const plainModel = createDocumentModelWithStyle('Simple page one\r\fSimple page two\r', {});
+                plainModel.updateDocumentStyle({ documentFlavor: DocumentFlavor.TRADITIONAL });
+                const plainMainModel = new DocumentDataModel(structuredClone(plainModel.getSnapshot()));
+                const plainMain = DocumentSkeleton.create(new DocumentViewModel(plainMainModel), localeService);
+                const plainWorker = new DocumentLayoutSession(plainModel, localeService);
+                try {
+                    plainMain.calculate();
+                    plainMain.beginExternalLayout({
+                        reason: 'edit',
+                        protectedRange: { mode: 'paginated', startPageIndex: 0, endPageIndex: 0 },
+                    });
+                    const plainGen = plainWorker.start({
+                        reason: 'initial',
+                        layoutVersion: 'plain-v1',
+                        protectedPageRange: { startPageIndex: 0, endPageIndex: 0 },
+                    });
+                    let finalResult: ReturnType<DocumentSkeleton['applyLayoutPublication']> | undefined;
+                    for (let step = 0; step < 50; step++) {
+                        const { publication, progress } = plainWorker.step(plainGen, Infinity);
+                        if (publication?.kind === 'page') {
+                            finalResult = plainMain.applyLayoutPublication(structuredClone(publication), progress);
+                        }
+                        if (progress.complete) {
+                            break;
+                        }
+                    }
+                    expect(finalResult?.didReplaceProtectedPages).toBe(false);
+                    expect(plainMain.getSkeletonData()?.pages.length).toBe(2);
+                } finally {
+                    plainWorker.dispose();
+                    plainMain.dispose();
+                    plainMainModel.dispose();
+                    plainModel.dispose();
+                }
+            } finally {
+                cold.dispose();
+                main.dispose();
+                worker.dispose();
+                coldModel.dispose();
+                mainModel.dispose();
+                model.dispose();
+                univer.dispose();
+            }
+        });
+    });
 });

@@ -329,6 +329,15 @@ export class Transformer extends Disposable implements ITransformerConfig {
         return this._selectedObjectMap;
     }
 
+    /** A pointer gesture owns the current objects until changeEnd$ (including cancellation). */
+    get isTransforming(): boolean {
+        return this._finishGesture !== null;
+    }
+
+    isAttachedTo(object: BaseObject): boolean {
+        return this._subscriptionObjectMap.has(object.oKey);
+    }
+
     /** Complete the current object transform before another gesture takes ownership of the scene. */
     finishTransform(): void {
         this._finishGesture?.();
@@ -1708,44 +1717,6 @@ export class Transformer extends Disposable implements ITransformerConfig {
         ];
     }
 
-    private _checkTransformerType(oKey: string) {
-        if (oKey.indexOf(TransformerManagerType.OUTLINE) > -1) {
-            return TransformerManagerType.OUTLINE;
-        }
-
-        if (oKey.indexOf(TransformerManagerType.ROTATE) > -1) {
-            return TransformerManagerType.ROTATE;
-        }
-        if (oKey.indexOf(TransformerManagerType.ROTATE_LINE) > -1) {
-            return TransformerManagerType.ROTATE_LINE;
-        }
-
-        if (oKey.indexOf(TransformerManagerType.RESIZE_LT) > -1) {
-            return TransformerManagerType.RESIZE_LT;
-        }
-        if (oKey.indexOf(TransformerManagerType.RESIZE_CT) > -1) {
-            return TransformerManagerType.RESIZE_CT;
-        }
-        if (oKey.indexOf(TransformerManagerType.RESIZE_RT) > -1) {
-            return TransformerManagerType.RESIZE_RT;
-        }
-        if (oKey.indexOf(TransformerManagerType.RESIZE_LM) > -1) {
-            return TransformerManagerType.RESIZE_LM;
-        }
-        if (oKey.indexOf(TransformerManagerType.RESIZE_RM) > -1) {
-            return TransformerManagerType.RESIZE_RM;
-        }
-        if (oKey.indexOf(TransformerManagerType.RESIZE_LB) > -1) {
-            return TransformerManagerType.RESIZE_LB;
-        }
-        if (oKey.indexOf(TransformerManagerType.RESIZE_CB) > -1) {
-            return TransformerManagerType.RESIZE_CB;
-        }
-        if (oKey.indexOf(TransformerManagerType.RESIZE_RB) > -1) {
-            return TransformerManagerType.RESIZE_RB;
-        }
-    }
-
     private _updateControlIterator(func: (control: BaseObject, applyObject: BaseObject) => void) {
         this._transformerControlMap.forEach((control, oKey) => {
             const applyObject = this._selectedObjectMap.get(oKey);
@@ -1774,13 +1745,6 @@ export class Transformer extends Disposable implements ITransformerConfig {
             control.show();
             control.makeDirty(true);
             this._updateRotationControl(control as Group, applyObject);
-        });
-    }
-
-    private _hideControl() {
-        this._transformerControlMap.forEach((control) => {
-            control.hide();
-            control.makeDirty(true);
         });
     }
 

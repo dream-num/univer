@@ -48,6 +48,7 @@ import type {
     IFloatColumnTrack,
     IFloatObject,
     ILayoutContext,
+    IStoryPageGeometry,
 } from '../../tools';
 import type {
     ICommittedLineUndoRecord,
@@ -3539,7 +3540,8 @@ function __getWrapTableLeft(
     table: IDocumentSkeletonTable,
     column: IDocumentSkeletonColumn,
     page: IDocumentSkeletonPage,
-    isPageBreak = false
+    isPageBreak = false,
+    storyPage?: IStoryPageGeometry
 ): number {
     const { positionH } = table.tableSource.position;
     const { width } = table;
@@ -3550,9 +3552,9 @@ function __getWrapTableLeft(
     // Page and margin anchors use page coordinates; table skeletons use the content origin.
     const horizontalOrigin = positionH.relativeFrom === ObjectRelativeFromH.PAGE ||
         positionH.relativeFrom === ObjectRelativeFromH.MARGIN
-        ? page.marginLeft
+        ? (storyPage ? storyPage.marginLeft : page.marginLeft)
         : 0;
-    const computedLeft = (getPositionHorizon(horizontalPosition, column, page, width, isPageBreak) ?? 0) - horizontalOrigin;
+    const computedLeft = (getPositionHorizon(horizontalPosition, column, page, width, isPageBreak, storyPage) ?? 0) - horizontalOrigin;
     // Word keeps an oversized, aligned nested table at the cell's content start.
     // Explicit offsets still allow authored positioning outside that cell.
     return page.type === DocumentSkeletonPageType.CELL && positionH.align != null
@@ -3566,7 +3568,8 @@ function __getWrapTablePosition(
     lineTop: number,
     lineHeight: number,
     drawingAnchorTop?: number,
-    compatibility?: ISectionBreakConfig['documentCompatibilityPolicy']
+    compatibility?: ISectionBreakConfig['documentCompatibilityPolicy'],
+    storyPage?: IStoryPageGeometry
 ) {
     const page = column.parent?.parent;
     const sectionTop = column.parent?.top ?? 0;
@@ -3577,7 +3580,7 @@ function __getWrapTablePosition(
     const isPageBreak = isColumnCrossPageParagraph(column);
     const { positionV } = table.tableSource.position;
 
-    const left = __getWrapTableLeft(table, column, page, isPageBreak);
+    const left = __getWrapTableLeft(table, column, page, isPageBreak, storyPage);
     let computedTop = getPositionVertical(
         positionV,
         page,
@@ -3585,7 +3588,8 @@ function __getWrapTablePosition(
         lineHeight,
         table.height,
         drawingAnchorTop == null ? undefined : sectionTop + drawingAnchorTop,
-        isPageBreak
+        isPageBreak,
+        storyPage
     ) ?? 0;
     if (positionV.relativeFrom === ObjectRelativeFromV.PAGE && page.type === DocumentSkeletonPageType.BODY &&
         isTraditionalDocumentCompatibility(compatibility) && Number.isFinite(page.pageHeight)) {
@@ -3772,7 +3776,18 @@ function _updateAndPositionTable(
                 break;
             }
             case TableTextWrapType.WRAP: {
-                const wrapTablePosition = __getWrapTablePosition(table, column, lineTop, lineHeight, drawingAnchorTop, sectionBreakConfig.documentCompatibilityPolicy);
+                const storyPage = page.type === DocumentSkeletonPageType.HEADER || page.type === DocumentSkeletonPageType.FOOTER
+                    ? ctx.storyPageGeometry
+                    : undefined;
+                const wrapTablePosition = __getWrapTablePosition(
+                    table,
+                    column,
+                    lineTop,
+                    lineHeight,
+                    drawingAnchorTop,
+                    sectionBreakConfig.documentCompatibilityPolicy,
+                    storyPage
+                );
                 if (wrapTablePosition != null) {
                     table.top = wrapTablePosition.top;
                     table.left = wrapTablePosition.left;

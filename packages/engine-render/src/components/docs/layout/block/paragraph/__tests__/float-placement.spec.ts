@@ -516,4 +516,57 @@ describe('float-placement', () => {
         );
         expect(contLinePlacement?.aLeft).toBe(350);
     });
+
+    it('subtracts host page marginLeft and uses physical page width for PAGE-anchored header and footer drawings', () => {
+        const ctx = createMinimalLayoutContext();
+        ctx.storyPageGeometry = {
+            pageWidth: 600,
+            marginLeft: 42,
+            marginRight: 42,
+            pageHeight: 620,
+            marginTop: 54,
+            marginBottom: 46,
+            storyOriginTop: 18,
+        };
+        const headerColumn = createColumnFixture({
+            pageType: DocumentSkeletonPageType.HEADER,
+            pageWidth: 516,
+            pageHeight: 255,
+            marginLeft: 0,
+            marginRight: 0,
+            marginTop: 0,
+            marginBottom: 0,
+            columnLeft: 0,
+            columnWidth: 516,
+        });
+        const anchor = createAnchorContext({
+            ctx,
+            column: headerColumn,
+            lineTop: 0,
+            lineHeight: 20,
+            paragraphLeft: 0,
+            blockAnchorTop: 0,
+        })!;
+        const options = { isParagraphFirstShapedText: true, normalizeTraditionalColumnAnchor: true };
+
+        const pageAnchored = evaluateDrawingPlacement(anchor, options, 'd-page', createDrawingOrigin({
+            docTransform: {
+                size: { width: 258, height: 90 },
+                angle: 0,
+                positionH: { relativeFrom: ObjectRelativeFromH.PAGE, posOffset: 42 },
+                positionV: { relativeFrom: ObjectRelativeFromV.PAGE, posOffset: 54 },
+            },
+        }));
+        expect(pageAnchored).toMatchObject({ aLeft: 0, aTop: 36, pageAnchorLeft: 42 });
+
+        const marginAnchored = evaluateDrawingPlacement(anchor, options, 'd-margin', createDrawingOrigin({
+            docTransform: {
+                size: { width: 100, height: 40 },
+                angle: 0,
+                positionH: { relativeFrom: ObjectRelativeFromH.MARGIN, posOffset: 10 },
+                positionV: { relativeFrom: ObjectRelativeFromV.PARAGRAPH, posOffset: 12 },
+            },
+        }));
+        expect(marginAnchored).toMatchObject({ aLeft: 10, aTop: 12, pageAnchorLeft: 42 });
+    });
 });

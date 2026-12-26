@@ -1572,9 +1572,11 @@ export function getPositionHorizon(
     column: IDocumentSkeletonColumn,
     page: IDocumentSkeletonPage,
     objectWidth: number,
-    isPageBreak: boolean = false
+    isPageBreak: boolean = false,
+    storyPage?: Pick<IStoryPageGeometry, 'pageWidth' | 'marginLeft' | 'marginRight'>
 ) {
     const { relativeFrom, align, posOffset, percent } = positionH;
+    const horizontalPage = storyPage ?? page;
 
     if (align != null) {
         if (relativeFrom === ObjectRelativeFromH.COLUMN) {
@@ -1590,7 +1592,7 @@ export function getPositionHorizon(
         if (relativeFrom === ObjectRelativeFromH.LEFT_MARGIN) {
             // TODO
         } else if (relativeFrom === ObjectRelativeFromH.MARGIN) {
-            const { pageWidth, marginLeft, marginRight } = page;
+            const { pageWidth, marginLeft, marginRight } = horizontalPage;
             if (!Number.isFinite(pageWidth)) {
                 return marginLeft;
             }
@@ -1609,7 +1611,7 @@ export function getPositionHorizon(
         } else if (relativeFrom === ObjectRelativeFromH.OUTSIDE_MARGIN) {
             // TODO
         } else if (relativeFrom === ObjectRelativeFromH.PAGE) {
-            const { pageWidth } = page;
+            const { pageWidth } = horizontalPage;
             if (!Number.isFinite(pageWidth)) {
                 return 0;
             }
@@ -1623,7 +1625,7 @@ export function getPositionHorizon(
         }
     } else if (posOffset != null) {
         let absoluteLeft = 0;
-        const { marginLeft } = page;
+        const { marginLeft } = horizontalPage;
         if (relativeFrom === ObjectRelativeFromH.COLUMN) {
             absoluteLeft = (isPageBreak ? 0 : column?.left || 0) + posOffset;
         } else if (relativeFrom === ObjectRelativeFromH.LEFT_MARGIN) {
@@ -1642,7 +1644,7 @@ export function getPositionHorizon(
 
         return absoluteLeft;
     } else if (percent != null) {
-        const { pageWidth, marginLeft, marginRight } = page;
+        const { pageWidth, marginLeft, marginRight } = horizontalPage;
         if (relativeFrom === ObjectRelativeFromH.LEFT_MARGIN) {
             // TODO
         } else if (relativeFrom === ObjectRelativeFromH.MARGIN) {
@@ -1665,13 +1667,16 @@ export function getPositionHorizon(
     } else if (relativeFrom === ObjectRelativeFromH.COLUMN) {
         return isPageBreak ? 0 : column?.left || 0;
     } else if (relativeFrom === ObjectRelativeFromH.MARGIN) {
-        return page.marginLeft;
+        return horizontalPage.marginLeft;
     } else if (relativeFrom === ObjectRelativeFromH.PAGE) {
         return 0;
     }
 }
 
-export interface IStoryPageVerticalGeometry {
+export interface IStoryPageGeometry {
+    pageWidth: number;
+    marginLeft: number;
+    marginRight: number;
     pageHeight: number;
     marginTop: number;
     marginBottom: number;
@@ -1686,9 +1691,12 @@ export function getPositionVertical(
     objectHeight: number,
     blockAnchorTop?: number,
     isPageBreak: boolean = false,
-    storyPage?: IStoryPageVerticalGeometry
+    storyPage?: Pick<IStoryPageGeometry, 'pageHeight' | 'marginTop' | 'marginBottom' | 'storyOriginTop'>
 ) {
     const { relativeFrom, align, posOffset, percent } = positionV;
+    const storyOriginTop = storyPage != null && Number.isFinite(storyPage.storyOriginTop)
+        ? storyPage.storyOriginTop
+        : undefined;
 
     if (align != null) {
         if (relativeFrom === ObjectRelativeFromV.LINE) {
@@ -1703,7 +1711,7 @@ export function getPositionVertical(
             // TODO
         } else if (relativeFrom === ObjectRelativeFromV.MARGIN) {
             const { pageHeight, marginTop = 0, marginBottom = 0 } = storyPage ?? page;
-            const topAlignedTop = storyPage ? marginTop - storyPage.storyOriginTop : 0;
+            const topAlignedTop = storyOriginTop != null ? marginTop - storyOriginTop : 0;
             // An auto-height cell or pageless area has no lower edge during measurement.
             if (!Number.isFinite(pageHeight)) {
                 return topAlignedTop;
@@ -1723,7 +1731,7 @@ export function getPositionVertical(
         } else if (relativeFrom === ObjectRelativeFromV.OUTSIDE_MARGIN) {
             // TODO
         } else if (relativeFrom === ObjectRelativeFromV.PAGE) {
-            const { pageHeight } = page;
+            const { pageHeight } = storyPage ?? page;
             if (!Number.isFinite(pageHeight)) {
                 return 0;
             }
@@ -1733,7 +1741,7 @@ export function getPositionVertical(
             } else if (align === AlignTypeV.CENTER) {
                 absoluteTop = pageHeight / 2 - objectHeight / 2;
             }
-            return absoluteTop;
+            return storyOriginTop != null ? absoluteTop - storyOriginTop : absoluteTop;
         }
     } else if (posOffset != null) {
         let absoluteTop = 0;
@@ -1752,7 +1760,7 @@ export function getPositionVertical(
         } else if (relativeFrom === ObjectRelativeFromV.OUTSIDE_MARGIN) {
             // TODO
         } else if (relativeFrom === ObjectRelativeFromV.PAGE) {
-            absoluteTop = posOffset - marginTop;
+            absoluteTop = posOffset - (storyOriginTop ?? marginTop);
         } else if (relativeFrom === ObjectRelativeFromV.PARAGRAPH) {
             absoluteTop = (isPageBreak ? 0 : blockAnchorTop == null ? lineTop : blockAnchorTop) + posOffset;
         }
@@ -1762,7 +1770,7 @@ export function getPositionVertical(
             // TODO
         } else if (relativeFrom === ObjectRelativeFromV.MARGIN) {
             const { pageHeight, marginTop = 0, marginBottom = 0 } = storyPage ?? page;
-            const topAlignedTop = storyPage ? marginTop - storyPage.storyOriginTop : 0;
+            const topAlignedTop = storyOriginTop != null ? marginTop - storyOriginTop : 0;
             if (!Number.isFinite(pageHeight)) {
                 return topAlignedTop;
             }
@@ -1774,12 +1782,15 @@ export function getPositionVertical(
         } else if (relativeFrom === ObjectRelativeFromV.OUTSIDE_MARGIN) {
             // TODO
         } else if (relativeFrom === ObjectRelativeFromV.PAGE) {
-            const { pageHeight } = page;
+            const { pageHeight } = storyPage ?? page;
             if (!Number.isFinite(pageHeight)) {
                 return 0;
             }
-            return percent * pageHeight;
+            const absoluteTop = percent * pageHeight;
+            return storyOriginTop != null ? absoluteTop - storyOriginTop : absoluteTop;
         }
+    } else if (storyOriginTop != null && relativeFrom === ObjectRelativeFromV.PAGE) {
+        return -storyOriginTop;
     }
 }
 
@@ -2211,8 +2222,8 @@ export function getDirtyLayoutRetryStep(
 }
 
 export interface ILayoutContext {
-    /** Physical margins for floating drawings in the current header or footer story. */
-    storyPageVerticalGeometry?: IStoryPageVerticalGeometry;
+    /** Physical host-page geometry for floating objects in the current header or footer story. */
+    storyPageGeometry?: IStoryPageGeometry;
     headerFooterReferenceResolver?: DocumentHeaderFooterReferenceResolver;
     headerFooterReferenceBodies?: Map<string, IDocumentBody>;
     headerFooterReferenceCandidates?: Set<string>;

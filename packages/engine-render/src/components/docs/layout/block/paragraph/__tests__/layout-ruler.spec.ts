@@ -8026,6 +8026,539 @@ describe('layout-ruler', () => {
         expect(logoWithDualSync.bodyLineDivides).toEqual([{ left: 120, width: 480 }]);
     });
 
+    it('normalizes PAGE-anchored header and footer drawings against host page margins and width', () => {
+        const makeHeaderPageWrapCase = (options: {
+            marginLeft: number;
+            marginRight?: number;
+            headerText?: string;
+            mode: 'sync' | 'incremental';
+            drawings: Array<{
+                id: string;
+                width: number;
+                height: number;
+                layoutType: PositionedObjectLayoutType;
+                positionH: {
+                    relativeFrom: ObjectRelativeFromH;
+                    posOffset?: number;
+                    align?: AlignTypeH;
+                    percent?: number;
+                };
+                positionV: {
+                    relativeFrom: ObjectRelativeFromV;
+                    posOffset?: number;
+                    align?: AlignTypeV;
+                    percent?: number;
+                };
+            }>;
+        }) => {
+            const marginRight = options.marginRight ?? 42;
+            const contentWidth = 516;
+            const pageWidth = contentWidth + options.marginLeft + marginRight;
+            const headerText = options.headerText ?? '';
+            const headerStream = `${DataStreamTreeTokenType.CUSTOM_BLOCK.repeat(options.drawings.length)}${headerText}\r\n`;
+            const headerBody = {
+                dataStream: headerStream,
+                textRuns: headerText.length > 0 ? [{ st: 0, ed: headerStream.length - 2, ts: { fs: 9 } }] : [],
+                customBlocks: options.drawings.map((item, index) => ({ startIndex: index, blockId: item.id })),
+                paragraphs: [{ startIndex: headerStream.length - 2 }],
+                sectionBreaks: [{ startIndex: headerStream.length - 1 }],
+            };
+            const bodyContent = 'Title heading text';
+            const bed = createParagraphLayoutTestBed(bodyContent, {
+                documentStyle: {
+                    documentFlavor: DocumentFlavor.TRADITIONAL,
+                    pageSize: { width: pageWidth, height: 620 },
+                    marginTop: 54,
+                    marginBottom: 46,
+                    marginHeader: 18,
+                    marginFooter: 18,
+                    marginLeft: options.marginLeft,
+                    marginRight,
+                    defaultHeaderId: 'h-page-pos',
+                },
+                body: {
+                    sectionBreaks: [{
+                        sectionId: 'section_page_pos',
+                        startIndex: bodyContent.length + 1,
+                        defaultHeaderId: 'h-page-pos',
+                    }],
+                },
+                headers: { 'h-page-pos': { headerId: 'h-page-pos', body: headerBody } },
+                drawings: Object.fromEntries(options.drawings.map((item) => [item.id, {
+                    unitId: 'test-doc',
+                    subUnitId: 'test-doc',
+                    drawingId: item.id,
+                    title: '',
+                    description: '',
+                    drawingType: DrawingTypeEnum.DRAWING_IMAGE,
+                    layoutType: item.layoutType,
+                    wrapText: WrapTextType.BOTH_SIDES,
+                    docTransform: {
+                        size: { width: item.width, height: item.height },
+                        angle: 0,
+                        positionH: item.positionH,
+                        positionV: item.positionV,
+                    },
+                    behindDoc: BooleanNumber.FALSE,
+                    distT: 0,
+                    distB: 0,
+                    distL: 0,
+                    distR: 0,
+                }])),
+            });
+            const skeleton = bed.injector.get(DocumentSkeleton);
+            try {
+                if (options.mode === 'sync') {
+                    skeleton.calculate();
+                } else {
+                    const generation = skeleton.startIncrementalLayout();
+                    let progress = skeleton.stepIncrementalLayout(generation, 0);
+                    for (let step = 0; step < 4_000 && !progress.complete && !progress.cancelled; step++) {
+                        progress = skeleton.stepIncrementalLayout(generation, 0);
+                    }
+                    expect(progress).toMatchObject({ complete: true, cancelled: false });
+                }
+                const data = skeleton.getSkeletonData()!;
+                const page = data.pages[0];
+                const header = data.skeHeaders.get('h-page-pos')?.get(page.headerLayoutKey ?? page.pageWidth);
+                const headerLine = header?.sections[0]?.columns[0]?.lines[0];
+                const bodyLine = page.sections[0]?.columns[0]?.lines[0];
+                return {
+                    headerDrawingLefts: Object.fromEntries(
+                        [...(header?.skeDrawings.values() ?? [])].map((d) => [d.drawingId, { aLeft: d.aLeft, aTop: d.aTop }])
+                    ),
+                    headerLineTop: headerLine?.top,
+                    bodyMarginTop: page.marginTop,
+                    bodyLineTop: bodyLine?.top,
+                    bodyLineDivides: bodyLine?.divides.map(({ left, width }) => ({ left, width })),
+                };
+            } finally {
+                bed.injector.dispose();
+            }
+        };
+
+        // Repro matrix: PAGE-positioned header banners spanning [marginLeft, marginLeft + 516] must match COLUMN-positioned ones
+        // regardless of marginLeft (0, 42, 64), single vs dual images, and WRAP_TIGHT vs WRAP_SQUARE.
+        for (const marginLeft of [0, 42, 64]) {
+            for (const layoutType of [PositionedObjectLayoutType.WRAP_TIGHT, PositionedObjectLayoutType.WRAP_SQUARE]) {
+                const dualDrawings = [
+                    {
+                        id: 'west',
+                        width: 258,
+                        height: 90,
+                        layoutType,
+                        positionH: { relativeFrom: ObjectRelativeFromH.PAGE, posOffset: marginLeft },
+                        positionV: { relativeFrom: ObjectRelativeFromV.PARAGRAPH, posOffset: 36 },
+                    },
+                    {
+                        id: 'east',
+                        width: 258,
+                        height: 90,
+                        layoutType,
+                        positionH: { relativeFrom: ObjectRelativeFromH.PAGE, posOffset: marginLeft + 258 },
+                        positionV: { relativeFrom: ObjectRelativeFromV.PARAGRAPH, posOffset: 36 },
+                    },
+                ];
+                const syncRes = makeHeaderPageWrapCase({ marginLeft, mode: 'sync', drawings: dualDrawings });
+                const incRes = makeHeaderPageWrapCase({ marginLeft, mode: 'incremental', drawings: dualDrawings });
+                expect(incRes).toEqual(syncRes);
+                expect(syncRes.headerDrawingLefts).toEqual({
+                    west: { aLeft: 0, aTop: 36 },
+                    east: { aLeft: 258, aTop: 36 },
+                });
+                expect(syncRes.bodyMarginTop).toBe(54);
+                expect(syncRes.bodyLineTop).toBe(90);
+                expect(syncRes.bodyLineDivides).toEqual([{ left: 0, width: 516 }]);
+            }
+        }
+
+        // Single 516px PAGE-anchored header image clears the full column without leaving a fake marginLeft strip
+        // and without pushing the non-overlapping header paragraph at y = 0 below aTop = 36.
+        for (const headerText of ['', 'Header label']) {
+            const singleTight = makeHeaderPageWrapCase({
+                marginLeft: 42,
+                headerText,
+                mode: 'sync',
+                drawings: [{
+                    id: 'full',
+                    width: 516,
+                    height: 90,
+                    layoutType: PositionedObjectLayoutType.WRAP_TIGHT,
+                    positionH: { relativeFrom: ObjectRelativeFromH.PAGE, posOffset: 42 },
+                    positionV: { relativeFrom: ObjectRelativeFromV.PARAGRAPH, posOffset: 36 },
+                }],
+            });
+            expect(singleTight.headerDrawingLefts.full).toEqual({ aLeft: 0, aTop: 36 });
+            expect(singleTight.headerLineTop).toBe(0);
+            expect(singleTight.bodyMarginTop).toBe(54);
+            expect(singleTight.bodyLineTop).toBe(90);
+            expect(singleTight.bodyLineDivides).toEqual([{ left: 0, width: 516 }]);
+        }
+
+        // PAGE horizontal alignment (CENTER/RIGHT) with asymmetric margins and PAGE vertical posOffset (54 -> aTop 36)
+        // must both project against the physical host page rather than the 0-margin header story box.
+        const asymmetric = makeHeaderPageWrapCase({
+            marginLeft: 80,
+            marginRight: 20, // pageWidth = 616 -> physical center = 308 -> content center = 228
+            mode: 'sync',
+            drawings: [{
+                id: 'centered',
+                width: 100,
+                height: 90,
+                layoutType: PositionedObjectLayoutType.WRAP_SQUARE,
+                positionH: { relativeFrom: ObjectRelativeFromH.PAGE, align: AlignTypeH.CENTER },
+                positionV: { relativeFrom: ObjectRelativeFromV.PAGE, posOffset: 54 },
+            }],
+        });
+        expect(asymmetric.headerDrawingLefts.centered).toEqual({ aLeft: 178, aTop: 36 });
+        expect(asymmetric.bodyLineTop).toBe(0);
+        expect(asymmetric.bodyLineDivides).toEqual([
+            { left: 0, width: 178 },
+            { left: 278, width: 238 },
+        ]);
+
+        // Two sections sharing the same headerId with identical pageWidth (600) but different marginLeft (42 vs 80)
+        // must not reuse a stale header skeleton cache entry across margins.
+        const twoSectionText = 'Section 1\r\nSection 2\r\n';
+        const sharedHeaderStream = `${DataStreamTreeTokenType.CUSTOM_BLOCK}\r\n`;
+        const sharedBed = createParagraphLayoutTestBed('', {
+            documentStyle: {
+                documentFlavor: DocumentFlavor.TRADITIONAL,
+                pageSize: { width: 600, height: 620 },
+                marginTop: 54,
+                marginBottom: 46,
+                marginHeader: 18,
+                marginFooter: 18,
+                marginLeft: 42,
+                marginRight: 42,
+                defaultHeaderId: 'h-shared',
+            },
+            body: {
+                dataStream: twoSectionText,
+                textRuns: [{ st: 0, ed: twoSectionText.length, ts: {} }],
+                paragraphs: [{ startIndex: 9 }, { startIndex: 20 }],
+                sectionBreaks: [
+                    {
+                        sectionId: 'sec-1',
+                        startIndex: 10,
+                        pageSize: { width: 600, height: 620 },
+                        marginLeft: 42,
+                        marginRight: 42,
+                        marginTop: 54,
+                        marginBottom: 46,
+                        marginHeader: 18,
+                        marginFooter: 18,
+                        defaultHeaderId: 'h-shared',
+                    },
+                    {
+                        sectionId: 'sec-2',
+                        startIndex: 21,
+                        sectionType: SectionType.NEXT_PAGE,
+                        pageSize: { width: 600, height: 620 },
+                        marginLeft: 80,
+                        marginRight: 40,
+                        marginTop: 54,
+                        marginBottom: 46,
+                        marginHeader: 18,
+                        marginFooter: 18,
+                        defaultHeaderId: 'h-shared',
+                    },
+                ],
+            },
+            headers: {
+                'h-shared': {
+                    headerId: 'h-shared',
+                    body: {
+                        dataStream: sharedHeaderStream,
+                        textRuns: [{ st: 0, ed: sharedHeaderStream.length, ts: {} }],
+                        customBlocks: [{ startIndex: 0, blockId: 'shared-pic' }],
+                        paragraphs: [{ startIndex: 1 }],
+                        sectionBreaks: [{ startIndex: 2 }],
+                    },
+                },
+            },
+            drawings: {
+                'shared-pic': {
+                    unitId: 'test-doc',
+                    subUnitId: 'test-doc',
+                    drawingId: 'shared-pic',
+                    title: '',
+                    description: '',
+                    drawingType: DrawingTypeEnum.DRAWING_IMAGE,
+                    layoutType: PositionedObjectLayoutType.WRAP_SQUARE,
+                    wrapText: WrapTextType.BOTH_SIDES,
+                    docTransform: {
+                        size: { width: 100, height: 90 },
+                        angle: 0,
+                        positionH: { relativeFrom: ObjectRelativeFromH.PAGE, posOffset: 100 },
+                        positionV: { relativeFrom: ObjectRelativeFromV.PARAGRAPH, posOffset: 36 },
+                    },
+                    behindDoc: BooleanNumber.FALSE,
+                    distT: 0,
+                    distB: 0,
+                    distL: 0,
+                    distR: 0,
+                },
+            },
+        });
+        const sharedSkeleton = sharedBed.injector.get(DocumentSkeleton);
+        try {
+            sharedSkeleton.calculate();
+            const data = sharedSkeleton.getSkeletonData()!;
+            expect(data.pages).toHaveLength(2);
+            const h1 = data.skeHeaders.get('h-shared')?.get(data.pages[0].headerLayoutKey ?? data.pages[0].pageWidth);
+            const h2 = data.skeHeaders.get('h-shared')?.get(data.pages[1].headerLayoutKey ?? data.pages[1].pageWidth);
+            expect(h1?.skeDrawings.get('shared-pic')?.aLeft).toBe(58);
+            expect(h2?.skeDrawings.get('shared-pic')?.aLeft).toBe(20);
+        } finally {
+            sharedBed.injector.dispose();
+        }
+
+        // Footer PAGE-anchored drawing positioned near the top of the body (posOffset: 54) must project
+        // through the footer's final measured storyOriginTop without losing horizontal or vertical alignment.
+        const footerBody = {
+            dataStream: `${DataStreamTreeTokenType.CUSTOM_BLOCK}Footer text\r\n`,
+            textRuns: [{ st: 0, ed: 14, ts: {} }],
+            customBlocks: [{ startIndex: 0, blockId: 'footer-page-banner' }],
+            paragraphs: [{ startIndex: 12 }],
+            sectionBreaks: [{ startIndex: 13 }],
+        };
+        const footerBed = createParagraphLayoutTestBed('Body text', {
+            documentStyle: {
+                documentFlavor: DocumentFlavor.TRADITIONAL,
+                pageSize: { width: 600, height: 620 },
+                marginTop: 54,
+                marginBottom: 46,
+                marginHeader: 18,
+                marginFooter: 18,
+                marginLeft: 42,
+                marginRight: 42,
+                defaultFooterId: 'f-page-pos',
+            },
+            body: {
+                sectionBreaks: [{
+                    sectionId: 'section_footer_page_pos',
+                    startIndex: 10,
+                    defaultFooterId: 'f-page-pos',
+                }],
+            },
+            footers: { 'f-page-pos': { footerId: 'f-page-pos', body: footerBody } },
+            drawings: {
+                'footer-page-banner': {
+                    unitId: 'test-doc',
+                    subUnitId: 'test-doc',
+                    drawingId: 'footer-page-banner',
+                    title: '',
+                    description: '',
+                    drawingType: DrawingTypeEnum.DRAWING_IMAGE,
+                    layoutType: PositionedObjectLayoutType.WRAP_SQUARE,
+                    wrapText: WrapTextType.BOTH_SIDES,
+                    docTransform: {
+                        size: { width: 516, height: 90 },
+                        angle: 0,
+                        positionH: { relativeFrom: ObjectRelativeFromH.PAGE, posOffset: 42 },
+                        positionV: { relativeFrom: ObjectRelativeFromV.PAGE, posOffset: 54 },
+                    },
+                    behindDoc: BooleanNumber.FALSE,
+                    distT: 0,
+                    distB: 0,
+                    distL: 0,
+                    distR: 0,
+                },
+            },
+        });
+        const footerSkeleton = footerBed.injector.get(DocumentSkeleton);
+        try {
+            footerSkeleton.calculate();
+            const data = footerSkeleton.getSkeletonData()!;
+            const page = data.pages[0];
+            const footer = data.skeFooters.get('f-page-pos')?.get(page.footerLayoutKey ?? page.pageWidth);
+            expect(footer).toBeDefined();
+            const drawing = footer!.skeDrawings.get('footer-page-banner')!;
+            const expectedFooterOriginTop = page.pageHeight - footer!.height - footer!.marginBottom;
+            expect(drawing.aLeft).toBe(0);
+            expect(drawing.aTop).toBeCloseTo(54 - expectedFooterOriginTop, 2);
+            expect(page.sections[0]?.columns[0]?.lines[0]?.top).toBeCloseTo(90, 2);
+            expect(page.sections[0]?.columns[0]?.lines[0]?.divides.map(({ left, width }) => ({ left, width }))).toEqual([
+                { left: 0, width: 516 },
+            ]);
+        } finally {
+            footerBed.injector.dispose();
+        }
+    });
+
+    it('normalizes PAGE-anchored floating tables in headers and footers across host page margins and footer height', () => {
+        const T = DataStreamTreeTokenType;
+        const makeStoryTable = (
+            tableId: string,
+            positionH: { relativeFrom: ObjectRelativeFromH; posOffset?: number; align?: AlignTypeH },
+            positionV: { relativeFrom: ObjectRelativeFromV; posOffset?: number; align?: AlignTypeV },
+            width = 120
+        ) => ({
+            tableId,
+            align: 0,
+            indent: { v: 0 },
+            textWrap: TableTextWrapType.WRAP,
+            dist: { distT: 0, distB: 0, distL: 0, distR: 0 },
+            position: { positionH, positionV },
+            size: { type: TableSizeType.SPECIFIED, width: { v: width } },
+            tableRows: [{ tableCells: [{ size: { type: TableSizeType.SPECIFIED, width: { v: width } } }], trHeight: { val: { v: 24 }, hRule: TableRowHeightRule.EXACT } }],
+            tableColumns: [{ size: { type: TableSizeType.SPECIFIED, width: { v: width } } }],
+        });
+        const makeStoryBodyWithTable = (tableId: string, trailingText: string) => {
+            const tableStream = `${T.TABLE_START}${T.TABLE_ROW_START}${T.TABLE_CELL_START}Cell\r\n${T.TABLE_CELL_END}${T.TABLE_ROW_END}${T.TABLE_END}`;
+            const dataStream = `${tableStream}\r${trailingText}\r\n`;
+            return {
+                dataStream,
+                paragraphs: [...dataStream.matchAll(/\r/g)].map((match, index) => ({
+                    paragraphId: `${tableId}-p-${index}`,
+                    startIndex: match.index,
+                })),
+                sectionBreaks: [
+                    { sectionId: `${tableId}-cell`, startIndex: dataStream.indexOf('\n') },
+                    { sectionId: `${tableId}-story`, startIndex: dataStream.length - 1 },
+                ],
+                tables: [{ tableId, startIndex: 0, endIndex: tableStream.length }],
+            };
+        };
+
+        // Shared header across two sections with identical pageWidth (600) and different margins (42/42 vs 80/40)
+        // plus a footer PAGE-anchored floating table whose vertical offset depends on measured footer height.
+        const twoSectionText = 'Section 1\r\nSection 2\r\n';
+        const runStoryTableCase = (mode: 'sync' | 'incremental') => {
+            const bed = createParagraphLayoutTestBed('', {
+                documentStyle: {
+                    documentFlavor: DocumentFlavor.TRADITIONAL,
+                    pageSize: { width: 600, height: 620 },
+                    marginTop: 54,
+                    marginBottom: 46,
+                    marginHeader: 18,
+                    marginFooter: 18,
+                    marginLeft: 42,
+                    marginRight: 42,
+                    defaultHeaderId: 'h-tbl',
+                    defaultFooterId: 'f-tbl',
+                },
+                body: {
+                    dataStream: twoSectionText,
+                    textRuns: [{ st: 0, ed: twoSectionText.length, ts: {} }],
+                    paragraphs: [{ startIndex: 9 }, { startIndex: 20 }],
+                    sectionBreaks: [
+                        {
+                            sectionId: 'sec-tbl-1',
+                            startIndex: 10,
+                            pageSize: { width: 600, height: 620 },
+                            marginLeft: 42,
+                            marginRight: 42,
+                            marginTop: 54,
+                            marginBottom: 46,
+                            marginHeader: 18,
+                            marginFooter: 18,
+                            defaultHeaderId: 'h-tbl',
+                            defaultFooterId: 'f-tbl',
+                        },
+                        {
+                            sectionId: 'sec-tbl-2',
+                            startIndex: 21,
+                            sectionType: SectionType.NEXT_PAGE,
+                            pageSize: { width: 600, height: 620 },
+                            marginLeft: 80,
+                            marginRight: 40,
+                            marginTop: 54,
+                            marginBottom: 46,
+                            marginHeader: 18,
+                            marginFooter: 18,
+                            defaultHeaderId: 'h-tbl',
+                            defaultFooterId: 'f-tbl',
+                        },
+                    ],
+                },
+                headers: {
+                    'h-tbl': {
+                        headerId: 'h-tbl',
+                        body: makeStoryBodyWithTable('hdr-wrap-tbl', 'Header line'),
+                        tableSource: {
+                            'hdr-wrap-tbl': makeStoryTable(
+                                'hdr-wrap-tbl',
+                                { relativeFrom: ObjectRelativeFromH.PAGE, posOffset: 100 },
+                                { relativeFrom: ObjectRelativeFromV.PAGE, posOffset: 54 }
+                            ),
+                        },
+                    },
+                },
+                footers: {
+                    'f-tbl': {
+                        footerId: 'f-tbl',
+                        body: makeStoryBodyWithTable('ftr-wrap-tbl', 'Footer line'),
+                        tableSource: {
+                            'ftr-wrap-tbl': makeStoryTable(
+                                'ftr-wrap-tbl',
+                                { relativeFrom: ObjectRelativeFromH.PAGE, posOffset: 100 },
+                                { relativeFrom: ObjectRelativeFromV.PAGE, posOffset: 540 }
+                            ),
+                        },
+                    },
+                },
+            });
+            const skeleton = bed.injector.get(DocumentSkeleton);
+            try {
+                if (mode === 'sync') {
+                    skeleton.calculate();
+                } else {
+                    const generation = skeleton.startIncrementalLayout();
+                    let progress = skeleton.stepIncrementalLayout(generation, 0);
+                    for (let step = 0; step < 4_000 && !progress.complete && !progress.cancelled; step++) {
+                        progress = skeleton.stepIncrementalLayout(generation, 0);
+                    }
+                    expect(progress).toMatchObject({ complete: true, cancelled: false });
+                }
+                const data = skeleton.getSkeletonData()!;
+                expect(data.pages).toHaveLength(2);
+                const [page1, page2] = data.pages;
+                const h1 = data.skeHeaders.get('h-tbl')?.get(page1.headerLayoutKey ?? page1.pageWidth);
+                const h2 = data.skeHeaders.get('h-tbl')?.get(page2.headerLayoutKey ?? page2.pageWidth);
+                const f1 = data.skeFooters.get('f-tbl')?.get(page1.footerLayoutKey ?? page1.pageWidth);
+                const f2 = data.skeFooters.get('f-tbl')?.get(page2.footerLayoutKey ?? page2.pageWidth);
+                expect(h1).toBeDefined();
+                expect(h2).toBeDefined();
+                expect(f1).toBeDefined();
+                expect(f2).toBeDefined();
+                expect(f1!.height).toBeGreaterThan(0);
+                expect(f2!.height).toBeGreaterThan(0);
+                const ht1 = [...h1!.skeTables.values()][0];
+                const ht2 = [...h2!.skeTables.values()][0];
+                const ft1 = [...f1!.skeTables.values()][0];
+                const ft2 = [...f2!.skeTables.values()][0];
+                const footerOrigin1 = page1.pageHeight - f1!.height - f1!.marginBottom;
+                const footerOrigin2 = page2.pageHeight - f2!.height - f2!.marginBottom;
+                return {
+                    h1Left: ht1.left,
+                    h1Top: ht1.top,
+                    h2Left: ht2.left,
+                    h2Top: ht2.top,
+                    f1Left: ft1.left,
+                    f1PhysicalTop: footerOrigin1 + ft1.top,
+                    f2Left: ft2.left,
+                    f2PhysicalTop: footerOrigin2 + ft2.top,
+                };
+            } finally {
+                bed.injector.dispose();
+            }
+        };
+
+        const syncRes = runStoryTableCase('sync');
+        const incRes = runStoryTableCase('incremental');
+        expect(incRes).toEqual(syncRes);
+        expect(syncRes.h1Left).toBe(58);
+        expect(syncRes.h1Top).toBe(36);
+        expect(syncRes.h2Left).toBe(20);
+        expect(syncRes.h2Top).toBe(36);
+        expect(syncRes.f1Left).toBe(58);
+        expect(syncRes.f1PhysicalTop).toBeCloseTo(540, 2);
+        expect(syncRes.f2Left).toBe(20);
+        expect(syncRes.f2PhysicalTop).toBeCloseTo(540, 2);
+    });
+
     it('commits LINE-anchored floating drawings when the final paragraph contains only the float', () => {
         const runFloatOnlyLastParagraphCase = (
             flavor: DocumentFlavor,

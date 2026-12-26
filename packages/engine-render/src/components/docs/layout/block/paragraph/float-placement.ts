@@ -30,7 +30,7 @@ import type {
 } from '../../../../../basics/i-document-skeleton-cached';
 import type { IColumnParagraphFragmentAnchor, IParagraphConfig } from '../../../../../basics/interfaces';
 import type { IDocsCustomBlockRenderViewport } from '../../../custom-block-render-viewport';
-import type { IFloatObject, ILayoutContext, IStoryPageVerticalGeometry } from '../../tools';
+import type { IFloatObject, ILayoutContext, IStoryPageGeometry } from '../../tools';
 import { DocumentSkeletonPageType } from '../../../../../basics/i-document-skeleton-cached';
 import {
     compareFloatColumnTracks,
@@ -43,7 +43,7 @@ import {
 export interface IAnchorContext {
     page: IDocumentSkeletonPage;
     column: IDocumentSkeletonColumn;
-    story?: IStoryPageVerticalGeometry;
+    story?: IStoryPageGeometry;
     documentFlavor?: DocumentFlavor;
     isPageBreak: boolean;
     paragraphLeft: number;
@@ -256,7 +256,7 @@ export function createAnchorContext(input: ICreateAnchorContextInput): IAnchorCo
         page,
         column,
         story: page.type === DocumentSkeletonPageType.HEADER || page.type === DocumentSkeletonPageType.FOOTER
-            ? ctx.storyPageVerticalGeometry
+            ? ctx.storyPageGeometry
             : undefined,
         documentFlavor,
         isPageBreak: isColumnCrossPageParagraph(column),
@@ -278,16 +278,17 @@ function _computePlacementHorizontalLeft(
     options: IDrawingPlacementOptions,
     drawingOrigin: IDocDrawingBase,
     drawingWidth: number
-): { aLeft: number; deductPageMarginLeft: boolean } {
+): { aLeft: number; pageAnchorLeft: number } {
     const { positionH, positionV } = drawingOrigin.docTransform;
-    const { page, column, isPageBreak, paragraphLeft } = context;
+    const { page, column, story, isPageBreak, paragraphLeft } = context;
 
-    let aLeft = getPositionHorizon(positionH, column, page, drawingWidth, isPageBreak) ?? 0;
+    let aLeft = getPositionHorizon(positionH, column, page, drawingWidth, isPageBreak, story) ?? 0;
     const deductPageMarginLeft = positionH.relativeFrom === ObjectRelativeFromH.PAGE ||
         positionH.relativeFrom === ObjectRelativeFromH.MARGIN;
+    const horizontalMarginLeft = story ? story.marginLeft : page.marginLeft;
     if (deductPageMarginLeft) {
         // Floating drawings and text wrapping share the content origin, not the physical page edge.
-        aLeft -= page.marginLeft;
+        aLeft -= horizontalMarginLeft;
     }
     if (
         positionH.relativeFrom === ObjectRelativeFromH.COLUMN
@@ -305,7 +306,7 @@ function _computePlacementHorizontalLeft(
         }
     }
 
-    return { aLeft, deductPageMarginLeft };
+    return { aLeft, pageAnchorLeft: deductPageMarginLeft ? horizontalMarginLeft : 0 };
 }
 
 function _computePlacementVerticalTop(
@@ -362,8 +363,8 @@ export function evaluateDrawingPlacement(
     const drawingWidth = viewport?.width ?? size.width ?? 0;
     const drawingHeight = viewport?.height ?? size.height ?? 0;
 
-    const { page, column, isPageBreak, paragraphLeft, lineContentTop, lineHeight } = context;
-    const { aLeft, deductPageMarginLeft } = _computePlacementHorizontalLeft(context, options, drawingOrigin, drawingWidth);
+    const { column, isPageBreak, paragraphLeft, lineContentTop, lineHeight } = context;
+    const { aLeft, pageAnchorLeft } = _computePlacementHorizontalLeft(context, options, drawingOrigin, drawingWidth);
     const { aTop, effectiveParagraphContentTop } = _computePlacementVerticalTop(context, drawingOrigin, drawingHeight);
 
     const customBlockRenderViewport = viewport
@@ -392,7 +393,7 @@ export function evaluateDrawingPlacement(
         blockAnchorLeft: paragraphLeft,
         normalizeTraditionalColumnAnchor: options.normalizeTraditionalColumnAnchor &&
             context.documentFlavor === DocumentFlavor.TRADITIONAL,
-        pageAnchorLeft: deductPageMarginLeft ? page.marginLeft : 0,
+        pageAnchorLeft,
         isPageBreak,
         lineTop: lineContentTop,
         lineHeight,

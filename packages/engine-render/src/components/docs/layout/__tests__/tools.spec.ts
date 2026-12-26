@@ -790,6 +790,26 @@ describe('docs layout tools extra', () => {
         )).toBe(expectedTop);
     });
 
+    it('uses physical host-page story geometry for PAGE horizontal and vertical anchors in headers and footers', () => {
+        const header = { pageWidth: 516, pageHeight: 255, marginLeft: 0, marginRight: 0, marginTop: 0, marginBottom: 0 };
+        const column = { left: 0, width: 516 };
+        const story = { pageWidth: 616, marginLeft: 80, marginRight: 20, pageHeight: 620, marginTop: 54, marginBottom: 46, storyOriginTop: 18 };
+
+        expect(getPositionHorizon({ relativeFrom: ObjectRelativeFromH.PAGE, posOffset: 80 }, column as never, header as never, 100, false, story)).toBe(80);
+        expect(getPositionHorizon({ relativeFrom: ObjectRelativeFromH.PAGE, align: AlignTypeH.LEFT }, column as never, header as never, 100, false, story)).toBe(0);
+        expect(getPositionHorizon({ relativeFrom: ObjectRelativeFromH.PAGE, align: AlignTypeH.CENTER }, column as never, header as never, 100, false, story)).toBe(258);
+        expect(getPositionHorizon({ relativeFrom: ObjectRelativeFromH.PAGE, align: AlignTypeH.RIGHT }, column as never, header as never, 100, false, story)).toBe(516);
+        expect(getPositionHorizon({ relativeFrom: ObjectRelativeFromH.PAGE, percent: 0.5 }, column as never, header as never, 100, false, story)).toBe(308);
+        expect(getPositionHorizon({ relativeFrom: ObjectRelativeFromH.MARGIN, posOffset: 10 }, column as never, header as never, 100, false, story)).toBe(90);
+
+        expect(getPositionVertical({ relativeFrom: ObjectRelativeFromV.PAGE, posOffset: 54 }, header as never, 0, 0, 90, undefined, false, story)).toBe(36);
+        expect(getPositionVertical({ relativeFrom: ObjectRelativeFromV.PAGE, align: AlignTypeV.TOP }, header as never, 0, 0, 90, undefined, false, story)).toBe(-18);
+        expect(getPositionVertical({ relativeFrom: ObjectRelativeFromV.PAGE, align: AlignTypeV.CENTER }, header as never, 0, 0, 100, undefined, false, story)).toBe(242);
+        expect(getPositionVertical({ relativeFrom: ObjectRelativeFromV.PAGE, align: AlignTypeV.BOTTOM }, header as never, 0, 0, 100, undefined, false, story)).toBe(502);
+        expect(getPositionVertical({ relativeFrom: ObjectRelativeFromV.PAGE, percent: 0.25 }, header as never, 0, 0, 100, undefined, false, story)).toBe(137);
+        expect(getPositionVertical({ relativeFrom: ObjectRelativeFromV.PAGE }, header as never, 0, 0, 100, undefined, false, story)).toBe(-18);
+    });
+
     it('handles glyph widths and font config cache', () => {
         const divide = {
             glyphGroup: [{ width: 3 }, { width: 4 }, { width: 5 }],

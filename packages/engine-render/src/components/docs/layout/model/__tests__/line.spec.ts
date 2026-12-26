@@ -685,28 +685,35 @@ describe('line model', () => {
         expect(top).toBe(50);
     });
 
-    it('pushes line top below full-column wrap drawings below the current line', () => {
-        const page = {
+    it('keeps line top above non-overlapping full-column wrap drawings below the current line', () => {
+        const makePage = (drawingOrigin: Record<string, unknown>, aTop = 10, height = 40) => ({
             skeDrawings: new Map([
                 ['cover', {
-                    aTop: 10,
+                    aTop,
                     aLeft: -20,
                     width: 140,
-                    height: 40,
+                    height,
                     angle: 0,
                     drawingOrigin: {
                         layoutType: PositionedObjectLayoutType.WRAP_SQUARE,
                         behindDoc: BooleanNumber.FALSE,
                         wrapText: WrapTextType.BOTH_SIDES,
+                        ...drawingOrigin,
                     },
                 }],
             ]),
             skeTables: new Map(),
-        } as any;
+        } as unknown as IDocumentSkeletonPage);
 
-        const top = calculateLineTopByDrawings(5, 0, page, null, null, 0, 100);
-
-        expect(top).toBe(50);
+        // Line [0, 5] sits strictly above drawing [10, 50] and must not jump past the 5px gap.
+        expect(calculateLineTopByDrawings(5, 0, makePage({}), null, null, 0, 100)).toBe(0);
+        // Increasing distT to 6 extends the wrap box to [4, 50], intersecting [0, 5] and advancing to 50.
+        expect(calculateLineTopByDrawings(5, 0, makePage({ distT: 6 }), null, null, 0, 100)).toBe(50);
+        // Full-width WRAP_TIGHT banner at [36, 126] leaves an earlier header line [0, 14] at 0,
+        // while an intersecting line [30, 44] advances below it to 126.
+        const tightBanner = makePage({ layoutType: PositionedObjectLayoutType.WRAP_TIGHT }, 36, 90);
+        expect(calculateLineTopByDrawings(14, 0, tightBanner, null, null, 0, 100)).toBe(0);
+        expect(calculateLineTopByDrawings(14, 30, tightBanner, null, null, 0, 100)).toBe(126);
     });
 
     it('keeps line top for wrap drawings that leave side text space', () => {
@@ -1692,6 +1699,15 @@ describe('line model', () => {
                     makeObstacle('tri-1', 0, 200, 800),
                     makeObstacle('tri-2', 200, 200, 800),
                     makeObstacle('tri-3', 400, 200, 800),
+                    banner,
+                ],
+                top: 40,
+            },
+            {
+                name: 'vertically stacked full-width background with banner',
+                entries: [
+                    makeObstacle('stack-top', 0, columnWidth, 200, 0),
+                    makeObstacle('stack-bottom', 0, columnWidth, 200, 190),
                     banner,
                 ],
                 top: 40,

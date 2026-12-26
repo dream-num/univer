@@ -272,8 +272,7 @@ function _filterFullPageBackgroundSideWraps(
     columnLeft: number,
     columnWidth: number,
     availableHeight: number,
-    probeTop = 0,
-    includeDirectFullColumnFallback = false
+    probeTop = 0
 ): IWrapDrawingOverlayEntry[] {
     const defaultLineHeight = ptToPixel(DEFAULT_STYLES.fs);
     const advanceProbeHeight = lineHeight > 0 ? lineHeight : defaultLineHeight;
@@ -291,27 +290,13 @@ function _filterFullPageBackgroundSideWraps(
     }
 
     const isFullPageFrame = (obstacles: readonly IWrapDrawingOverlayEntry[]): boolean => {
-        let clearedTop = _advanceLineTopPastFullColumnWraps(
+        const clearedTop = _advanceLineTopPastFullColumnWraps(
             obstacles,
             advanceProbeHeight,
             normalizedProbeTop,
             columnLeft,
             columnWidth
         );
-        if (includeDirectFullColumnFallback) {
-            for (const obstacle of obstacles) {
-                const directBlockingTop = _getLineTopWithFullColumnWrap(
-                    obstacle,
-                    advanceProbeHeight,
-                    normalizedProbeTop,
-                    columnLeft,
-                    columnWidth
-                );
-                if (directBlockingTop !== undefined && directBlockingTop > clearedTop) {
-                    clearedTop = directBlockingTop;
-                }
-            }
-        }
         return clearedTop > normalizedProbeTop && clearedTop + minRemainingHeight > availableHeight;
     };
 
@@ -473,8 +458,7 @@ function _getEffectiveLocalDrawingObstacles(
             columnLeft,
             columnWidth,
             _getPageAvailableHeight(page),
-            absoluteLineTop,
-            true
+            absoluteLineTop
         )
         : sideWrapObstacles;
 
@@ -559,19 +543,6 @@ export function calculateLineTopByDrawings(
         );
         if (nextTop) {
             maxTop = Math.max(maxTop, nextTop);
-        }
-    }
-
-    for (const obstacle of usableLocalSideWraps) {
-        const blockingWrapTop = _getLineTopWithFullColumnWrap(
-            obstacle,
-            lineHeight,
-            absoluteLineTop,
-            columnLeft,
-            columnWidth
-        );
-        if (blockingWrapTop) {
-            maxTop = Math.max(maxTop, blockingWrapTop);
         }
     }
 
@@ -758,77 +729,6 @@ function _getDrawingWrapClearBottom(
     }
 
     return aTop + height;
-}
-
-function _getLineTopWithFullColumnWrap(
-    drawing: IWrapDrawingOverlayEntry,
-    lineHeight: number,
-    lineTop: number,
-    columnLeft: number,
-    columnWidth: number
-) {
-    if (columnWidth <= 0) {
-        return;
-    }
-
-    const { aTop, height, aLeft, width, angle = 0, layoutType, distL = 0, distT = 0, distB = 0, distR = 0, wrapText } = drawing;
-
-    if (
-        layoutType === PositionedObjectLayoutType.INLINE ||
-        layoutType === PositionedObjectLayoutType.WRAP_NONE ||
-        layoutType === PositionedObjectLayoutType.WRAP_TOP_AND_BOTTOM ||
-        layoutType === PositionedObjectLayoutType.WRAP_POLYGON
-    ) {
-        return;
-    }
-
-    let top = aTop;
-    let drawingHeight = height;
-    let left = aLeft - columnLeft;
-    let drawingWidth = width;
-
-    if (angle !== 0) {
-        const boundingBox = getBoundingBox(angle, left, width, top, height);
-        top = boundingBox.top ?? top;
-        drawingHeight = boundingBox.height ?? drawingHeight;
-        left = boundingBox.left ?? left;
-        drawingWidth = boundingBox.width ?? drawingWidth;
-    }
-
-    if (layoutType === PositionedObjectLayoutType.WRAP_SQUARE) {
-        const bounds = _getDrawingWrapBounds(drawing);
-        top = bounds.top;
-        left = bounds.left - columnLeft;
-        drawingWidth = bounds.width;
-        drawingHeight = bounds.height;
-    }
-
-    const newTop = top - (layoutType === PositionedObjectLayoutType.WRAP_SQUARE ? distT : 0);
-    const newHeight = drawingHeight + (layoutType === PositionedObjectLayoutType.WRAP_SQUARE ? distB + distT : 0);
-    const bottom = newTop + newHeight;
-
-    if (bottom <= lineTop) {
-        return;
-    }
-
-    const split = __getSplitWidthNoAngle(
-        top,
-        drawingHeight,
-        left,
-        drawingWidth,
-        newTop,
-        Math.max(1, newHeight),
-        columnWidth,
-        { distL, distT, distB, distR },
-        layoutType,
-        wrapText
-    );
-
-    if (!split || split.left > 0 || split.left + split.width < columnWidth) {
-        return;
-    }
-
-    return bottom;
 }
 
 function _isColumnFullyCoveredBySplits(columnWidth: number, splits: IDrawingsSplit[]): boolean {

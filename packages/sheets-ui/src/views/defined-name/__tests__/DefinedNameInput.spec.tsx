@@ -25,7 +25,7 @@ import {
     Univer,
     UniverInstanceType,
 } from '@univerjs/core';
-import { UniverFormulaEnginePlugin } from '@univerjs/engine-formula';
+import { IDefinedNamesService, UniverFormulaEnginePlugin } from '@univerjs/engine-formula';
 import { SCOPE_WORKBOOK_VALUE_DEFINED_NAME } from '@univerjs/sheets';
 import sheetsEnUS from '@univerjs/sheets/locale/en-US';
 import { ComponentManager, ISidebarService, RediContext } from '@univerjs/ui';
@@ -229,6 +229,12 @@ describe('DefinedNameInput', () => {
 
     it('confirms edited name data with an absolute range and the selected scope', async () => {
         currentBed = createDefinedNameInputTestBed();
+        currentBed.injector.get(IDefinedNamesService).registerDefinedName(UNIT_ID, {
+            id: 'sheet1-revenue',
+            name: 'RevenueRange',
+            localSheetId: 'sheet1',
+            formulaOrRefString: 'Sheet1!$A$1',
+        });
         let confirmed: IDefinedNamesServiceParam | undefined;
         const rendered = renderWithDependencies(
             <DefinedNameInput
@@ -265,17 +271,27 @@ describe('DefinedNameInput', () => {
         });
     });
 
-    it('keeps invalid names from confirming and reports the validation reason', async () => {
+    it.each([
+        { name: 'A1', scope: SCOPE_WORKBOOK_VALUE_DEFINED_NAME, error: 'The name is invalid' },
+        { name: 'revenue', scope: 'sheet2', error: 'Name already exists' },
+    ])('keeps $name from confirming in $scope and reports the validation reason', async ({ name, scope, error }) => {
         currentBed = createDefinedNameInputTestBed();
+        currentBed.injector.get(IDefinedNamesService).registerDefinedName(UNIT_ID, {
+            id: 'existing',
+            name: 'Revenue',
+            localSheetId: 'sheet2',
+            formulaOrRefString: 'Sheet2!$A$1',
+        });
         let confirmed: IDefinedNamesServiceParam | undefined;
         const rendered = renderWithDependencies(
             <DefinedNameInput
                 inputId="defined-name-input"
                 state
-                name="A1"
+                id="editing"
+                name={name}
                 formulaOrRefString="B2:C3"
                 comment=""
-                localSheetId={SCOPE_WORKBOOK_VALUE_DEFINED_NAME}
+                localSheetId={scope}
                 confirm={(param) => {
                     confirmed = param;
                 }}
@@ -292,6 +308,6 @@ describe('DefinedNameInput', () => {
         });
 
         expect(confirmed).toBeUndefined();
-        expect(getByText(currentContainer, 'The name is invalid')).toBeTruthy();
+        expect(getByText(currentContainer, error)).toBeTruthy();
     });
 });

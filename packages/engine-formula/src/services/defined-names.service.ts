@@ -240,6 +240,10 @@ export class DefinedNamesService extends Disposable implements IDefinedNamesServ
 
         if (sheetId) {
             const normalizedName = name.toLowerCase();
+            const cachedNames = this._nameCacheMap[unitId];
+            if (cachedNames && !cachedNames[normalizedName]) {
+                return null;
+            }
             let workbookScope: Nullable<IDefinedNamesServiceParam> = null;
             let firstMatch: Nullable<IDefinedNamesServiceParam> = null;
             for (const item of Object.values(nameMap)) {

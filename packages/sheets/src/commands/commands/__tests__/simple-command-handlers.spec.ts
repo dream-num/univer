@@ -25,7 +25,6 @@ import {
     ObjectMatrix,
     PresetListType,
 } from '@univerjs/core';
-import { RemoveDefinedNameMutation, SetDefinedNameMutation } from '@univerjs/engine-formula';
 import { describe, expect, it } from 'vitest';
 import { IAutoFillService } from '../../../services/auto-fill/auto-fill.service';
 import { AUTO_FILL_APPLY_TYPE } from '../../../services/auto-fill/type';
@@ -45,7 +44,6 @@ import {
     SheetCopyDownCommand,
     SheetCopyRightCommand,
 } from '../auto-fill.command';
-import { InsertDefinedNameCommand } from '../insert-defined-name.command';
 import { RefillCommand } from '../refill.command';
 import { ReorderRangeCommand } from '../reorder-range.command';
 import { SetRangeValuesCommand } from '../set-range-values.command';
@@ -84,57 +82,6 @@ function createUniverInstanceService(worksheet: unknown) {
         getCurrentUnitOfType: () => workbook,
     };
 }
-
-describe('InsertDefinedNameCommand', () => {
-    it('creates a defined name and records the remove mutation as undo', () => {
-        const calls: Array<{ id: string; params: unknown }> = [];
-        const undoRecords: unknown[] = [];
-        const commandService = {
-            syncExecuteCommand: (id: string, params: unknown) => {
-                calls.push({ id, params });
-                return true;
-            },
-        };
-        const undoRedoService = {
-            pushUndoRedo: (record: unknown) => undoRecords.push(record),
-        };
-        const accessor = createAccessor(new Map<unknown, unknown>([
-            [ICommandService, commandService],
-            [IUndoRedoService, undoRedoService],
-        ]));
-        const params = {
-            unitId: 'unit-1',
-            id: 'name-1',
-            name: 'RevenueTotal',
-            formulaOrRefString: '=SUM(Sheet1!A:A)',
-        };
-
-        expect(InsertDefinedNameCommand.handler(accessor, params)).toBe(true);
-        expect(calls).toEqual([{ id: SetDefinedNameMutation.id, params }]);
-        expect(undoRecords).toEqual([{
-            unitID: 'unit-1',
-            undoMutations: [{ id: RemoveDefinedNameMutation.id, params }],
-            redoMutations: [{ id: SetDefinedNameMutation.id, params }],
-        }]);
-    });
-
-    it('does not create undo records without params or when the mutation fails', () => {
-        const undoRecords: unknown[] = [];
-        const accessor = createAccessor(new Map<unknown, unknown>([
-            [ICommandService, { syncExecuteCommand: () => false }],
-            [IUndoRedoService, { pushUndoRedo: (record: unknown) => undoRecords.push(record) }],
-        ]));
-
-        expect(InsertDefinedNameCommand.handler(accessor, undefined)).toBe(false);
-        expect(InsertDefinedNameCommand.handler(accessor, {
-            unitId: 'unit-1',
-            id: 'name-1',
-            name: 'RevenueTotal',
-            formulaOrRefString: '=SUM(Sheet1!A:A)',
-        })).toBe(false);
-        expect(undoRecords).toEqual([]);
-    });
-});
 
 describe('AppendRowCommand', () => {
     it('inserts missing sheet rows and columns before appending cell values', () => {

@@ -26,7 +26,7 @@ import type { IDocumentRevisionUpdate, IRetainAction, TextXAction } from './acti
 import { UpdateDocsAttributeType } from '../../../shared/command-enum';
 import { Tools } from '../../../shared/tools';
 import { TextXActionType } from './action-types';
-import { RESTORE_INSERTED_PARAGRAPH_IDS } from './apply-utils/common';
+import { normalizeTextRuns, RESTORE_INSERTED_PARAGRAPH_IDS } from './apply-utils/common';
 import { updateAttribute } from './apply-utils/update-apply';
 import { captureBlockSettings } from './block-setting-revision';
 import { getFieldCodeEdit, isListNumberRevision, rejectFieldCodeEdit } from './field-code-revision';
@@ -205,7 +205,7 @@ function splitFormatChanges(changes: FormatChange[], revisions: NonNullable<IDoc
     });
 }
 
-function sameProperty(a: Property, b: Property): boolean {
+export function sameProperty(a: Property, b: Property): boolean {
     return a.key === b.key && a.parent === b.parent;
 }
 
@@ -409,6 +409,25 @@ export function decideCompetingTextFormats(
         return reject || patches.length ? [{ start, end, properties: patches }] : [];
     });
     return formatActions(body, revision, ranges);
+}
+
+// Keep the decision's actual result for its own attributes. Another pending proposal
+// can still cover part of the rejected range, so restoring the baseline would lose it.
+export function mergeIndependentFormatRuns(
+    current: ITextRun[],
+    decided: ITextRun[],
+    length: number,
+    properties: Property[]
+): ITextRun[] {
+    const runs: ITextRun[] = [];
+    visitRuns(current, decided, length, (st, ed, active, result) => {
+        const style = runStyle(active);
+        const changes = diffProperties('textRun', runStyle(result), style)
+            .filter((change) => properties.some((property) => sameProperty(change, property)));
+        const merged = restoreProperties(style, changes);
+        if (merged.ts !== undefined || merged.sId !== undefined) runs.push({ ...merged, st, ed });
+    });
+    return normalizeTextRuns(runs);
 }
 
 /** Reject only the recorded properties, preserving later edits to other formatting on the same text. */

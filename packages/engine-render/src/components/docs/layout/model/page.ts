@@ -23,6 +23,7 @@ import {
     ObjectRelativeFromV,
     PageOrientType,
     PositionedObjectLayoutType,
+    resolvePageHeaderFooterVariant,
     TableTextWrapType,
 } from '@univerjs/core';
 import type {
@@ -126,16 +127,22 @@ export function createSkeletonPage(
 
     const { defaultHeaderId, evenPageHeaderId, firstPageHeaderId } = headerIds;
     const { defaultFooterId, evenPageFooterId, firstPageFooterId } = footerIds;
+    const headerFooterVariant = resolvePageHeaderFooterVariant(
+        { useFirstPageHeaderFooter, evenAndOddHeaders },
+        pageNumber,
+        pageNumberStart
+    );
 
-    let headerId = defaultHeaderId ?? '';
-    let footerId = defaultFooterId ?? '';
-    if (pageNumber === pageNumberStart && useFirstPageHeaderFooter === BooleanNumber.TRUE) {
-        headerId = firstPageHeaderId ?? '';
-        footerId = firstPageFooterId ?? '';
-    } else if (pageNumber % 2 === 0 && evenAndOddHeaders === BooleanNumber.TRUE) {
-        headerId = evenPageHeaderId ?? '';
-        footerId = evenPageFooterId ?? '';
-    }
+    const headerId = headerFooterVariant === 'first'
+        ? (firstPageHeaderId ?? '')
+        : headerFooterVariant === 'even'
+            ? (evenPageHeaderId ?? '')
+            : (defaultHeaderId ?? '');
+    const footerId = headerFooterVariant === 'first'
+        ? (firstPageFooterId ?? '')
+        : headerFooterVariant === 'even'
+            ? (evenPageFooterId ?? '')
+            : (defaultFooterId ?? '');
 
     let header: Nullable<IDocumentSkeletonHeaderFooter>;
     let footer: Nullable<IDocumentSkeletonHeaderFooter>;

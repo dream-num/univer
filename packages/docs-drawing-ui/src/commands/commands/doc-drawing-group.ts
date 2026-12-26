@@ -39,6 +39,7 @@ import {
 } from '@univerjs/core';
 import { RichTextEditingMutation } from '@univerjs/docs';
 import { collectDocDrawings } from '@univerjs/docs-drawing';
+import { canGroupDrawing, isDrawingTransformLocked } from '@univerjs/drawing';
 
 function findAnchor(model: DocumentDataModel, drawingId: string): { segmentId: string; index: number } | undefined {
     const snapshot = model.getSnapshot();
@@ -95,16 +96,18 @@ function ungroupDrawings(
     const group = drawings[parent.drawingId];
     const childIds = new Set(children.map((child) => child.drawingId));
     if (!group || group.groupId || group.drawingType !== DrawingTypeEnum.DRAWING_GROUP ||
+        isDrawingTransformLocked(group) ||
         Object.values(drawings).some((drawing) => drawing.groupId === parent.drawingId && !childIds.has(drawing.drawingId))) {
         return false;
     }
     replacements.set(anchor.index, children.map((child) => child.drawingId));
     changes.set(parent.drawingId, undefined);
     for (const child of children) {
-        if (!child.transform || drawings[child.drawingId].groupId !== parent.drawingId) {
+        const existingChild = drawings[child.drawingId];
+        if (!child.transform || !existingChild || existingChild.groupId !== parent.drawingId || isDrawingTransformLocked(existingChild)) {
             return false;
         }
-        const drawing = { ...drawings[child.drawingId] };
+        const drawing = { ...existingChild };
         delete drawing.groupId;
         drawing.layoutType = PositionedObjectLayoutType.WRAP_NONE;
         drawing.behindDoc = group.behindDoc;
@@ -120,7 +123,16 @@ function groupDrawings(
     anchors: IDrawingAnchors,
     { changes, replacements }: IGroupChanges
 ): boolean {
-    if (children.length < 2 || drawings[parent.drawingId] || children.some((child) => drawings[child.drawingId].groupId || !child.transform)) {
+    if (
+        children.length < 2 ||
+        drawings[parent.drawingId] ||
+        children.some((child) => {
+            const existing = drawings[child.drawingId];
+            return existing.groupId ||
+                !child.transform ||
+                !canGroupDrawing(existing);
+        })
+    ) {
         return false;
     }
     const firstIndex = Math.min(...anchors.map((item) => item!.index));

@@ -14,7 +14,6 @@
  * limitations under the License.
  */
 
-import type { IUpdateDrawingDocTransformCommandParams } from '../update-doc-drawing-transform.command';
 import {
     awaitTime,
     DocumentFlavor,
@@ -29,6 +28,7 @@ import {
 } from '@univerjs/core';
 import { DocHistoryAction, RichTextEditingMutation } from '@univerjs/docs';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { IUpdateDrawingDocTransformCommandParams } from '../update-doc-drawing-transform.command';
 import { createFacadeTestBed } from '../../../facade/__tests__/create-test-bed';
 import { UpdateDrawingDocTransformCommand } from '../update-doc-drawing-transform.command';
 
@@ -175,5 +175,116 @@ describe('UpdateDrawingDocTransformCommand', () => {
         expect(await commandService.executeCommand(RedoCommand.id)).toBe(true);
         expect(drawing().docTransform.size).toEqual({ width: 200, height: 75 });
         expect(drawing().drawingMLSizeScale).toEqual({ width: 1.1, height: 1.2 });
+    });
+
+    it('rejects geometric updates for allowTransform=false and vector-text drawings while preserving OLE online metadata updates', () => {
+        testBed.univer.dispose();
+        testBed = createFacadeTestBed({
+            id: 'test-doc',
+            documentStyle: { documentFlavor: DocumentFlavor.TRADITIONAL },
+            body: {
+                dataStream: '\b\b\b\r\n',
+                paragraphs: [{ startIndex: 3, paragraphId: 'paragraph-1' }],
+                customBlocks: [
+                    { startIndex: 0, blockId: 'locked-pic' },
+                    { startIndex: 1, blockId: 'vector-text' },
+                    { startIndex: 2, blockId: 'locked-ole' },
+                ],
+            },
+            drawingsOrder: ['locked-pic', 'vector-text', 'locked-ole'],
+            drawings: {
+                'locked-pic': {
+                    unitId: 'test-doc',
+                    subUnitId: 'test-doc',
+                    drawingId: 'locked-pic',
+                    drawingType: DrawingTypeEnum.DRAWING_IMAGE,
+                    layoutType: PositionedObjectLayoutType.WRAP_NONE,
+                    allowTransform: false,
+                    docTransform: {
+                        angle: 0,
+                        size: { width: 200, height: 100 },
+                        positionH: { relativeFrom: ObjectRelativeFromH.MARGIN, posOffset: 10 },
+                        positionV: { relativeFrom: ObjectRelativeFromV.MARGIN, posOffset: 20 },
+                    },
+                },
+                'vector-text': {
+                    unitId: 'test-doc',
+                    subUnitId: 'test-doc',
+                    drawingId: 'vector-text',
+                    drawingType: DrawingTypeEnum.DRAWING_VECTOR_TEXT,
+                    layoutType: PositionedObjectLayoutType.WRAP_NONE,
+                    docTransform: {
+                        angle: 315,
+                        size: { width: 300, height: 100 },
+                        positionH: { relativeFrom: ObjectRelativeFromH.MARGIN, posOffset: 0 },
+                        positionV: { relativeFrom: ObjectRelativeFromV.MARGIN, posOffset: 0 },
+                    },
+                },
+                'locked-ole': {
+                    unitId: 'test-doc',
+                    subUnitId: 'test-doc',
+                    drawingId: 'locked-ole',
+                    drawingType: DrawingTypeEnum.DRAWING_OLE,
+                    layoutType: PositionedObjectLayoutType.INLINE,
+                    allowTransform: false,
+                    docTransform: {
+                        angle: 0,
+                        size: { width: 120, height: 60 },
+                        positionH: { relativeFrom: ObjectRelativeFromH.MARGIN, posOffset: 0 },
+                        positionV: { relativeFrom: ObjectRelativeFromV.MARGIN, posOffset: 0 },
+                    },
+                },
+            },
+        });
+
+        const commandService = testBed.injector.get(ICommandService);
+        const beforePic = structuredClone(testBed.documentDataModel.getSnapshot().drawings!['locked-pic']);
+        const beforeText = structuredClone(testBed.documentDataModel.getSnapshot().drawings!['vector-text']);
+
+        expect(commandService.syncExecuteCommand<IUpdateDrawingDocTransformCommandParams>(
+            UpdateDrawingDocTransformCommand.id,
+            {
+                unitId: 'test-doc',
+                subUnitId: 'test-doc',
+                drawings: [{ drawingId: 'locked-pic', key: 'angle', value: 23 }],
+            }
+        )).toBe(false);
+        expect(commandService.syncExecuteCommand<IUpdateDrawingDocTransformCommandParams>(
+            UpdateDrawingDocTransformCommand.id,
+            {
+                unitId: 'test-doc',
+                subUnitId: 'test-doc',
+                drawings: [{ drawingId: 'locked-pic', key: 'srcRect', value: { left: 5, top: 5, right: 5, bottom: 5 } }],
+            }
+        )).toBe(false);
+        expect(commandService.syncExecuteCommand<IUpdateDrawingDocTransformCommandParams>(
+            UpdateDrawingDocTransformCommand.id,
+            {
+                unitId: 'test-doc',
+                subUnitId: 'test-doc',
+                drawings: [{ drawingId: 'vector-text', key: 'size', value: { width: 100, height: 50 } }],
+            }
+        )).toBe(false);
+        expect(commandService.syncExecuteCommand<IUpdateDrawingDocTransformCommandParams>(
+            UpdateDrawingDocTransformCommand.id,
+            {
+                unitId: 'test-doc',
+                subUnitId: 'test-doc',
+                drawings: [{ drawingId: 'locked-ole', key: 'size', value: { width: 240, height: 120 } }],
+            }
+        )).toBe(false);
+        expect(testBed.documentDataModel.getSnapshot().drawings!['locked-pic']).toEqual(beforePic);
+        expect(testBed.documentDataModel.getSnapshot().drawings!['vector-text']).toEqual(beforeText);
+
+        // OLE online binding metadata remains writable even when allowTransform is false.
+        expect(commandService.syncExecuteCommand<IUpdateDrawingDocTransformCommandParams>(
+            UpdateDrawingDocTransformCommand.id,
+            {
+                unitId: 'test-doc',
+                subUnitId: 'test-doc',
+                drawings: [{ drawingId: 'locked-ole', key: 'oleFileName', value: 'report.xlsx' }],
+            }
+        )).toBe(true);
+        expect((testBed.documentDataModel.getSnapshot().drawings!['locked-ole'] as { oleFileName?: string }).oleFileName).toBe('report.xlsx');
     });
 });

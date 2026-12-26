@@ -14,7 +14,16 @@
  * limitations under the License.
  */
 
-import type { DocumentDataModel, IAccessor, ICommand, IDocDrawingBase, IDocDrawingPosition, IMutationInfo, JSONXActions, WrapTextType } from '@univerjs/core';
+import type {
+    DocumentDataModel,
+    IAccessor,
+    ICommand,
+    IDocDrawingBase,
+    IDocDrawingPosition,
+    IMutationInfo,
+    JSONXActions,
+    WrapTextType,
+} from '@univerjs/core';
 import type { IRichTextEditingMutationParams } from '@univerjs/docs';
 import type { IDocDrawing } from '@univerjs/docs-drawing';
 import {
@@ -31,6 +40,7 @@ import {
 import { DocSkeletonManagerService, RichTextEditingMutation } from '@univerjs/docs';
 import { findDocDrawing } from '@univerjs/docs-drawing';
 import { DocSelectionRenderService } from '@univerjs/docs-ui';
+import { isDrawingTransformLocked } from '@univerjs/drawing';
 import { IRenderManagerService } from '@univerjs/engine-render';
 import type { DocDrawingWrapDistanceKey } from '../../utils/doc-drawing-text-wrap';
 import { DocRefreshDrawingsService } from '../../services/doc-refresh-drawings.service';
@@ -248,7 +258,7 @@ export const UpdateDocDrawingDistanceCommand: ICommand = {
         const uniqueTargets = new Map<string, NonNullable<ReturnType<typeof findDocDrawing>>>();
         for (const { drawingId } of drawings) {
             const source = findDocDrawing(snapshot, drawingId);
-            if (source == null || source.segmentId !== '') {
+            if (source == null || source.segmentId !== '' || isDrawingTransformLocked(source.drawing)) {
                 return false;
             }
             const capabilities = getDocDrawingTextWrapCapabilities(source.drawing, false);
@@ -338,7 +348,7 @@ export const UpdateDocDrawingWrapTextCommand: ICommand = {
         const uniqueTargets = new Map<string, NonNullable<ReturnType<typeof findDocDrawing>>>();
         for (const { drawingId } of drawings) {
             const source = findDocDrawing(snapshot, drawingId);
-            if (source == null || source.segmentId !== '') {
+            if (source == null || source.segmentId !== '' || isDrawingTransformLocked(source.drawing)) {
                 return false;
             }
             if (!getDocDrawingTextWrapCapabilities(source.drawing, false).canEditWrapText) {
@@ -433,6 +443,12 @@ export const IMoveInlineDrawingCommand: ICommand = {
             return false;
         }
 
+        const { drawingId } = drawing;
+        const oldDrawing = findDocDrawing(documentDataModel.getSnapshot(), drawingId)?.drawing;
+        if (isDrawingTransformLocked(oldDrawing)) {
+            return false;
+        }
+
         // Need to refresh drawings if not find the anchor position.
         if (needRefreshDrawings) {
             docRefreshDrawingsService.refreshDrawings(skeleton);
@@ -441,8 +457,6 @@ export const IMoveInlineDrawingCommand: ICommand = {
         }
 
         const rawActions: JSONXActions = [];
-
-        const { drawingId } = drawing;
         const segmentId = docSelectionRenderService.getSegment() ?? '';
 
         const actions = getDeleteAndInsertCustomBlockActions(
@@ -535,6 +549,11 @@ export const ITransformNonInlineDrawingCommand: ICommand = {
         const rawActions: JSONXActions = [];
 
         const { drawingId } = drawing;
+        const { drawings: oldDrawings = {} } = documentDataModel.getSnapshot();
+        const oldDrawing = oldDrawings[drawingId];
+        if (isDrawingTransformLocked(oldDrawing)) {
+            return false;
+        }
 
         const segmentId = docSelectionRenderService.getSegment() ?? '';
 
@@ -558,11 +577,6 @@ export const ITransformNonInlineDrawingCommand: ICommand = {
 
         const jsonX = JSONX.getInstance();
 
-        const { drawings: oldDrawings = {} } = documentDataModel.getSnapshot();
-        const oldDrawing = oldDrawings[drawingId];
-        if (!oldDrawing) {
-            return false;
-        }
         const oldDocTransform = oldDrawing.docTransform;
         const { positionH: oldPositionH, positionV: oldPositionV, size: oldSize, angle: oldAngle } = oldDocTransform;
 

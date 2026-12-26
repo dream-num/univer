@@ -14,7 +14,20 @@
  * limitations under the License.
  */
 
-import { ContextService, DrawingTypeEnum, ICommandService, IContextService, IImageIoService, ImageSourceType, Injector, IUniverInstanceService, LocaleService, ThemeService, UniverInstanceType } from '@univerjs/core';
+import {
+    BooleanNumber,
+    ContextService,
+    DrawingTypeEnum,
+    ICommandService,
+    IContextService,
+    IImageIoService,
+    ImageSourceType,
+    Injector,
+    IUniverInstanceService,
+    LocaleService,
+    ThemeService,
+    UniverInstanceType,
+} from '@univerjs/core';
 import { IDrawingManagerService, SetDrawingSelectedOperation } from '@univerjs/drawing';
 import { IRenderManagerService } from '@univerjs/engine-render';
 import { IDialogService, ILayoutService, IMessageService, IShortcutService } from '@univerjs/ui';
@@ -310,5 +323,187 @@ describe('ImageUpdateController', () => {
         expect(imageShape.changeSource.mock.calls).toEqual(drawingType === DrawingTypeEnum.DRAWING_IMAGE ? [[imageParam.source]] : []);
         expect(scene.removeObject).toHaveBeenCalledWith(imageShape);
         expect(scene.addObject).toHaveBeenCalledWith(imageShape, DOC_DRAWING_BEHIND_TEXT_LAYER_INDEX);
+    });
+
+    it('suppresses gallery preview when an image double-click interceptor handles the drawing and opens gallery otherwise', async () => {
+        vi.useFakeTimers();
+        const add$ = new Subject<Array<{ unitId: string; subUnitId: string; drawingId: string }>>();
+        const update$ = new Subject();
+        let dblClickHandler: (() => void) | undefined;
+        const renderedImage = {
+            oKey: 'book-1#-#sheet-1#-#img-1',
+            cursor: '',
+            onPointerEnter$: { subscribeEvent: vi.fn(() => ({ dispose: vi.fn(), unsubscribe: vi.fn() })) },
+            onPointerLeave$: { subscribeEvent: vi.fn(() => ({ dispose: vi.fn(), unsubscribe: vi.fn() })) },
+            onDblclick$: {
+                subscribeEvent: vi.fn((cb: () => void) => {
+                    dblClickHandler = cb;
+                    return { dispose: vi.fn(), unsubscribe: vi.fn() };
+                }),
+            },
+            getNative: vi.fn(() => ({ src: 'data:image/png;base64,AAA' })),
+            getNativeSize: vi.fn(() => ({ width: 360, height: 180 })),
+        };
+        const imageParam = {
+            unitId: 'book-1',
+            subUnitId: 'sheet-1',
+            drawingId: 'img-1',
+            drawingType: DrawingTypeEnum.DRAWING_IMAGE,
+            transform: { width: 180, height: 90, angle: 0 },
+        };
+        let intercepted = true;
+        const interceptImageDoubleClick = vi.fn(() => intercepted);
+        const previewImage = vi.fn();
+
+        const controller = createController(
+            { onCommandExecuted: vi.fn(() => ({ dispose: vi.fn() })), syncExecuteCommand: vi.fn() } as never,
+            {
+                getRenderUnitById: vi.fn(() => ({
+                    scene: { getTransformerByCreate: vi.fn(), getObject: vi.fn() },
+                })),
+            } as never,
+            {
+                add$,
+                update$,
+                getDrawingByParam: vi.fn(() => imageParam),
+                getDrawingOKey: vi.fn(() => imageParam),
+                refreshTransform: vi.fn(),
+            } as never,
+            {} as never,
+            {} as never,
+            { getUnit: vi.fn(() => createSheetUnit()), getFocusedUnit: vi.fn(() => createSheetUnit()) } as never,
+            {
+                renderImages: vi.fn(async () => [renderedImage]),
+                interceptImageDoubleClick,
+                previewImage,
+            } as never
+        );
+
+        add$.next([{ unitId: 'book-1', subUnitId: 'sheet-1', drawingId: 'img-1' }]);
+        await vi.advanceTimersByTimeAsync(40);
+        await Promise.resolve();
+
+        expect(dblClickHandler).toBeDefined();
+
+        // Intercepted drawing does not open gallery preview.
+        dblClickHandler!();
+        expect(interceptImageDoubleClick).toHaveBeenCalledWith(imageParam);
+        expect(previewImage).not.toHaveBeenCalled();
+
+        // Non-intercepted drawing opens gallery preview as normal.
+        intercepted = false;
+        dblClickHandler!();
+        expect(previewImage).toHaveBeenCalledWith('book-1#-#sheet-1#-#img-1-viewer-dialog', 'data:image/png;base64,AAA', 360, 180);
+
+        controller.dispose();
+    });
+
+    it('skips locked allowTransform=false drawings during ImageResetSizeOperation without notifying or re-selecting them', () => {
+        let commandHandler: ((command: { id: string; params?: unknown }) => void) | undefined;
+        const lockedShape = {
+            resetSize: vi.fn(),
+            getNativeSize: vi.fn(() => ({ width: 320, height: 180 })),
+        };
+        const lockedParam = { unitId: 'book-1', subUnitId: 'sheet-1', drawingId: 'wm-1' };
+        const drawingManagerService = {
+            add$: new Subject(),
+            update$: new Subject(),
+            getDrawingByParam: vi.fn(() => ({
+                ...lockedParam,
+                drawingType: DrawingTypeEnum.DRAWING_IMAGE,
+                allowTransform: false,
+                transform: { width: 100, height: 50, angle: 0 },
+            })),
+            featurePluginUpdateNotification: vi.fn(),
+        };
+        const commandService = {
+            onCommandExecuted: vi.fn((handler) => {
+                commandHandler = handler;
+                return { dispose: vi.fn() };
+            }),
+            syncExecuteCommand: vi.fn(),
+        };
+
+        const controller = createController(
+            commandService as never,
+            {
+                getRenderUnitById: vi.fn(() => ({
+                    scene: {
+                        getObject: vi.fn(() => lockedShape),
+                        getTransformerByCreate: vi.fn(() => ({
+                            refreshControls: vi.fn(() => ({ changeNotification: vi.fn() })),
+                        })),
+                    },
+                })),
+            } as never,
+            drawingManagerService as never,
+            {} as never,
+            {} as never,
+            { getUnit: vi.fn(() => createSheetUnit()), getFocusedUnit: vi.fn(() => createSheetUnit()) } as never,
+            { renderImages: vi.fn() } as never
+        );
+
+        commandHandler!({ id: ImageResetSizeOperation.id, params: [lockedParam] });
+
+        expect(lockedShape.resetSize).not.toHaveBeenCalled();
+        expect(drawingManagerService.featurePluginUpdateNotification).not.toHaveBeenCalled();
+        expect(commandService.syncExecuteCommand).not.toHaveBeenCalled();
+
+        controller.dispose();
+    });
+
+    it('routes luminance-bearing and multi-transform image updates through renderImages instead of changeSource', () => {
+        const add$ = new Subject();
+        const update$ = new Subject<Array<{ unitId: string; subUnitId: string; drawingId: string }>>();
+        const renderImages = vi.fn(async () => []);
+        const indexedShape = {
+            changeSource: vi.fn(),
+            getNative: vi.fn(() => ({ src: 'data:image/png;base64,washed' })),
+            layer: { zIndex: 4 },
+            setClipBounds: vi.fn(),
+            setPrstGeom: vi.fn(),
+            setSrcRect: vi.fn(),
+            setOpacity: vi.fn(),
+            transformByState: vi.fn(),
+        };
+        const watermarkParam = {
+            unitId: 'doc-1',
+            subUnitId: 'doc-1',
+            drawingId: 'wm-1',
+            drawingType: DrawingTypeEnum.DRAWING_IMAGE,
+            imageSourceType: ImageSourceType.BASE64,
+            source: 'data:image/png;base64,orig',
+            luminance: { bright: 70000, contrast: -70000 },
+            isMultiTransform: BooleanNumber.TRUE,
+            transform: { left: 0, top: 0, width: 100, height: 50, angle: 0 },
+            transforms: [{ left: 0, top: 0, width: 100, height: 50, angle: 0 }, undefined as never],
+        };
+        const scene = {
+            addObject: vi.fn(),
+            getObject: vi.fn((key: string) => (key === 'doc-1#-#doc-1#-#wm-1#-#0' ? indexedShape : null)),
+            getTransformerByCreate: vi.fn(),
+            removeObject: vi.fn(),
+        };
+
+        const controller = createController(
+            { onCommandExecuted: vi.fn(() => ({ dispose: vi.fn() })), syncExecuteCommand: vi.fn() } as never,
+            { getRenderUnitById: vi.fn(() => ({ scene })) } as never,
+            { add$, update$, getDrawingByParam: vi.fn(() => watermarkParam) } as never,
+            {} as never,
+            {} as never,
+            {
+                getUnit: vi.fn(() => createSheetUnit('doc-1', 'doc-1')),
+                getFocusedUnit: vi.fn(() => createSheetUnit('doc-1', 'doc-1')),
+                getUnitType: vi.fn(() => UniverInstanceType.UNIVER_DOC),
+            } as never,
+            { renderImages, hasTrackedImageEffect: vi.fn(() => true), invalidateImageRenderIdentity: vi.fn() } as never
+        );
+
+        update$.next([{ unitId: 'doc-1', subUnitId: 'doc-1', drawingId: 'wm-1' }]);
+
+        expect(indexedShape.changeSource).not.toHaveBeenCalled();
+        expect(renderImages).toHaveBeenCalledWith(watermarkParam, scene);
+
+        controller.dispose();
     });
 });

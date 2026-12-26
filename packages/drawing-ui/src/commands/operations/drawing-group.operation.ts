@@ -17,7 +17,12 @@
 import type { IDrawingParam, IOperation } from '@univerjs/core';
 import type { IDrawingGroupUpdateParam } from '@univerjs/drawing';
 import { CommandType, DrawingTypeEnum, generateRandomId } from '@univerjs/core';
-import { DRAWING_GROUPABLE_TYPES, IDrawingManagerService, isGroupableDrawingType } from '@univerjs/drawing';
+import {
+    canGroupDrawing,
+    DRAWING_GROUPABLE_TYPES,
+    IDrawingManagerService,
+    isDrawingTransformLocked,
+} from '@univerjs/drawing';
 import { getDrawingGroupState, transformObjectOutOfGroup } from '@univerjs/engine-render';
 
 /**
@@ -45,7 +50,7 @@ export const SetDrawingGroupOperation: IOperation<IDrawingGroupOperationParams> 
             return false;
         }
         if (drawings.length < 2) return false;
-        if (!drawings.every((drawing) => isGroupableDrawingType(drawing.drawingType))) return false;
+        if (!drawings.every((drawing) => canGroupDrawing(drawing))) return false;
 
         const { unitId, subUnitId } = drawings[0];
 
@@ -107,13 +112,13 @@ export const CancelDrawingGroupOperation: IOperation<ICancelDrawingGroupOperatio
 
         const groupParams = drawings
             .map((drawing) => {
-                if (drawing.drawingType !== DrawingTypeEnum.DRAWING_GROUP) return null;
+                if (drawing.drawingType !== DrawingTypeEnum.DRAWING_GROUP || isDrawingTransformLocked(drawing)) return null;
 
                 const { unitId, subUnitId, drawingId, transform: groupTransform = { width: 0, height: 0 }, groupBaseBound } = drawing;
                 if (groupTransform === null) return null;
 
                 const objects = drawingManagerService.getDrawingsByGroup({ unitId, subUnitId, drawingId });
-                if (objects.length === 0) return null;
+                if (objects.length === 0 || objects.some((object) => isDrawingTransformLocked(object))) return null;
 
                 const children = objects.map((object) => {
                     const { transform } = object;

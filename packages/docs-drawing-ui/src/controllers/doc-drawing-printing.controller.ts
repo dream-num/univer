@@ -16,9 +16,16 @@
 
 import type { IDrawingParam } from '@univerjs/core';
 import type { IDocFloatDom } from '@univerjs/docs-drawing';
-import type { IDocPrintContext } from '@univerjs/docs-ui';
+import type { IDocPrintComponentContext, IDocPrintContext } from '@univerjs/docs-ui';
 import type { IImageData } from '@univerjs/drawing';
-import { Disposable, DOC_DRAWING_PRINTING_COMPONENT_KEY, DrawingTypeEnum, Inject, Injector } from '@univerjs/core';
+import {
+    Disposable,
+    DOC_DRAWING_PRINTING_COMPONENT_KEY,
+    DocumentFlavor,
+    DrawingTypeEnum,
+    Inject,
+    Injector,
+} from '@univerjs/core';
 import { collectDocDrawings } from '@univerjs/docs-drawing';
 import { DocPrintInterceptorService } from '@univerjs/docs-ui';
 import { IDrawingManagerService } from '@univerjs/drawing';
@@ -26,10 +33,16 @@ import { DrawingRenderService } from '@univerjs/drawing-ui';
 import { IRenderManagerService } from '@univerjs/engine-render';
 import { ComponentManager } from '@univerjs/ui';
 import { mountDocPrintingFloatDom } from '../views/DocPrintingFloatDom';
-import { DocDrawingTransformUpdateController } from './render-controllers/doc-drawing-transform-update.controller';
+import {
+    computePrintPageDrawingPositions,
+    DocDrawingTransformUpdateController,
+} from './render-controllers/doc-drawing-transform-update.controller';
 
 export class DocDrawingPrintingController extends Disposable {
-    private readonly _projectedDrawings = new WeakMap<NonNullable<IDocPrintContext['pageOrigin']>, readonly IDrawingParam[]>();
+    private readonly _projectedDrawings = new WeakMap<
+        NonNullable<IDocPrintContext['session']> | IDocPrintContext['skeleton'],
+        WeakMap<NonNullable<IDocPrintContext['pageOrigin']>, Map<number, readonly IDrawingParam[]>>
+    >();
 
     constructor(
         @Inject(DocPrintInterceptorService) private readonly _docPrintInterceptorService: DocPrintInterceptorService,
@@ -46,13 +59,71 @@ export class DocDrawingPrintingController extends Disposable {
         this._initPrintingDom();
     }
 
-    private _projectDrawings({ unitId, skeleton, pageIndex, pageOrigin }: IDocPrintContext): readonly IDrawingParam[] | undefined {
-        if (pageIndex == null || !pageOrigin) {
+    private _projectSessionDrawings(
+        unitId: string,
+        skeleton: IDocPrintContext['skeleton'],
+        pageIndex: number,
+        origin: { left: number; top: number },
+        snapshot: NonNullable<IDocPrintContext['session']>['snapshot']
+    ): readonly IDrawingParam[] {
+        const positions = computePrintPageDrawingPositions({
+            unitId,
+            skeleton,
+            pageIndex,
+            origin,
+            snapshot,
+        });
+        const { drawings, drawingsOrder } = collectDocDrawings(snapshot);
+        return drawingsOrder.filter((id) => positions[id] != null).map((id) => {
+            const drawing = { ...drawings[id], ...positions[id], unitId, subUnitId: unitId };
+            return this._docPrintInterceptorService.getDrawingForPrint(skeleton, drawing);
+        });
+    }
+
+    private _projectDrawings(context: IDocPrintContext): readonly IDrawingParam[] | undefined {
+        const { unitId, skeleton, pageIndex, pageOrigin, session } = context;
+        if (pageIndex == null) {
             return undefined;
         }
-        const cached = this._projectedDrawings.get(pageOrigin);
+        if (!pageOrigin) {
+            if (!session) {
+                return undefined;
+            }
+            const offsetConfig = (context as Partial<IDocPrintComponentContext>).documents?.getOffsetConfig?.();
+            const origin = {
+                left: offsetConfig?.docsLeft ?? 0,
+                top: offsetConfig?.docsTop ?? 0,
+            };
+            const skeletonData = skeleton.getSkeletonData();
+            const isContinuousSinglePage = skeletonData?.pages.length === 1 && (
+                !Number.isFinite(skeletonData.pages[0].pageHeight) ||
+                session.snapshot.documentStyle?.documentFlavor === DocumentFlavor.MODERN
+            );
+            const resolvedPageIndex = isContinuousSinglePage ? 0 : pageIndex;
+            return this._projectSessionDrawings(unitId, skeleton, resolvedPageIndex, origin, session.snapshot);
+        }
+        // A preview host can reuse page origins across independent sessions.
+        const owner = session ?? skeleton;
+        let byOrigin = this._projectedDrawings.get(owner);
+        if (!byOrigin) {
+            byOrigin = new WeakMap();
+            this._projectedDrawings.set(owner, byOrigin);
+        }
+        const byPage = byOrigin.get(pageOrigin);
+        const cached = byPage?.get(pageIndex);
         if (cached) {
             return cached;
+        }
+        const cacheResult = (result: readonly IDrawingParam[]): readonly IDrawingParam[] => {
+            const pageCache = byPage ?? new Map<number, readonly IDrawingParam[]>();
+            if (!byPage) {
+                byOrigin.set(pageOrigin, pageCache);
+            }
+            pageCache.set(pageIndex, result);
+            return result;
+        };
+        if (session) {
+            return cacheResult(this._projectSessionDrawings(unitId, skeleton, pageIndex, pageOrigin, session.snapshot));
         }
         const render = this._renderManagerService.getRenderUnitById(unitId);
         const controller = render?.with(DocDrawingTransformUpdateController);
@@ -60,15 +131,15 @@ export class DocDrawingPrintingController extends Disposable {
             return undefined;
         }
 
+        const snapshot = skeleton.getViewModel().getSnapshot();
         const positions = controller.getPrintPageDrawingPositions(unitId, skeleton, pageIndex, pageOrigin);
-        const { drawings, drawingsOrder } = collectDocDrawings(skeleton.getViewModel().getSnapshot());
+        const { drawings, drawingsOrder } = collectDocDrawings(snapshot);
         const runtime = this._drawingManagerService.getDrawingDataForUnit(unitId)?.[unitId]?.data;
         const result = drawingsOrder.filter((id) => positions[id] != null).map((id) => {
             const drawing = { ...drawings[id], ...runtime?.[id], ...positions[id] };
             return this._docPrintInterceptorService.getDrawingForPrint(skeleton, drawing);
         });
-        this._projectedDrawings.set(pageOrigin, result);
-        return result;
+        return cacheResult(result);
     }
 
     private _getDrawings(context: IDocPrintContext): readonly IDrawingParam[] {
@@ -76,9 +147,12 @@ export class DocDrawingPrintingController extends Disposable {
         if (projected) {
             return projected;
         }
+        if (context.session) {
+            return [];
+        }
         const { skeleton, unitId, pageIndex } = context;
-        const data = this._drawingManagerService.getDrawingDataForUnit(unitId)?.[unitId];
         const visible = this._docPrintInterceptorService.getPageDrawingIds(skeleton, pageIndex);
+        const data = this._drawingManagerService.getDrawingDataForUnit(unitId)?.[unitId];
         return data?.order.filter((id) => !visible || visible.has(id))
             .map((id) => this._docPrintInterceptorService.getDrawingForPrint(skeleton, data.data[id])) ?? [];
     }

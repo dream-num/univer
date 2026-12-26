@@ -235,6 +235,7 @@ interface IRecordedScene {
     readonly addedObjects: Array<{ object: BaseObject; layerIndex: number }>;
     readonly transformerObjects: BaseObject[];
     readonly getObjectKeys: string[];
+    readonly onTransformChange$: Subject<unknown>;
     getObject(key: string): BaseObject | ITransformRecorder | null;
     getObjectIncludeInGroup(key: string): BaseObject | ITransformRecorder | null;
     addObject(object: BaseObject, layerIndex: number): Scene;
@@ -263,6 +264,7 @@ function createScene(): IRecordedScene {
         addedObjects: [],
         transformerObjects: [],
         getObjectKeys: [],
+        onTransformChange$: new Subject<unknown>(),
         getObject(key: string) {
             this.getObjectKeys.push(key);
             return this.objects.get(key) ?? null;
@@ -297,23 +299,29 @@ function createHarness() {
     injector.add([DrawingImageClipService]);
     injector.add([DrawingRenderService]);
 
+    const drawingManagerService = injector.get(IDrawingManagerService) as unknown as TestDrawingManagerService;
+
     return {
         service: injector.get(DrawingRenderService),
         oleUI,
-        drawingManagerService: injector.get(IDrawingManagerService) as unknown as TestDrawingManagerService,
+        drawingManagerService,
         imageIoService: injector.get(IImageIoService) as unknown as TestImageIoService,
         urlImageService: injector.get(IURLImageService) as unknown as TestUrlImageService,
         galleryService: injector.get(IGalleryService) as unknown as TestGalleryService,
         univerInstanceService: injector.get(IUniverInstanceService) as unknown as TestUniverInstanceService,
         drawingImageClipService: injector.get(DrawingImageClipService),
         scene: createScene(),
+        registerDrawing<T extends IDrawingSearch>(drawing: T): T {
+            drawingManagerService.drawings.set(drawingKey(drawing), drawing);
+            return drawing;
+        },
     };
 }
 
 describe('DrawingRenderService', () => {
     it('renders OLE attachments with their menu binding and disables rotation', async () => {
         const harness = createHarness();
-        const drawing = imageParam({ drawingType: DrawingTypeEnum.DRAWING_OLE, imageSourceType: ImageSourceType.UUID });
+        const drawing = harness.registerDrawing(imageParam({ drawingType: DrawingTypeEnum.DRAWING_OLE, imageSourceType: ImageSourceType.UUID }));
         const readSource = vi.spyOn(harness.imageIoService, 'getImage');
         const readCache = vi.spyOn(harness.imageIoService, 'getImageSourceCache');
         await harness.service.renderImages(drawing, harness.scene as unknown as Scene);
@@ -357,8 +365,9 @@ describe('DrawingRenderService', () => {
         const inactivePrintingSheetCase = createHarness();
         inactivePrintingSheetCase.univerInstanceService.unitType = UniverInstanceType.UNIVER_SHEET;
         inactivePrintingSheetCase.univerInstanceService.activeSheetId = 'sheet-2';
+        const printingDrawing = inactivePrintingSheetCase.registerDrawing(imageParam());
         expect(await inactivePrintingSheetCase.service.renderImages(
-            imageParam(),
+            printingDrawing,
             inactivePrintingSheetCase.scene as unknown as Scene,
             { allowInactiveSheet: true }
         )).toHaveLength(1);
@@ -369,17 +378,17 @@ describe('DrawingRenderService', () => {
     });
 
     it('adds a base64 image with drawing metadata, cache, and transformer state', async () => {
-        const { service, scene, drawingManagerService, imageIoService, drawingImageClipService } = createHarness();
+        const { service, scene, drawingManagerService, imageIoService, drawingImageClipService, registerDrawing } = createHarness();
         drawingManagerService.orders = ['background', 'drawing-1'];
         const srcRect = { left: 0.1, top: 0.2, right: 0.3, bottom: 0.4 };
 
-        const result = await service.renderImages(imageParam({
+        const result = await service.renderImages(registerDrawing(imageParam({
             hidden: true,
             locks: { noChangeAspect: false },
             prstGeom: 'roundRect',
             adjustValues: { adj: 0.25 },
             srcRect,
-        }), scene as unknown as Scene);
+        })), scene as unknown as Scene);
 
         const key = drawingKey({ unitId: 'book-1', subUnitId: 'sheet-1', drawingId: 'drawing-1' });
         const image = scene.objects.get(key) as Image;
@@ -434,17 +443,17 @@ describe('DrawingRenderService', () => {
     });
 
     it('applies image opacity and restores the sheet default for legacy models', async () => {
-        const { service, scene, univerInstanceService } = createHarness();
+        const { service, scene, univerInstanceService, registerDrawing } = createHarness();
         univerInstanceService.unitType = UniverInstanceType.UNIVER_SHEET;
 
-        await service.renderImages(imageParam({ opacity: 0.35 }), scene as unknown as Scene);
+        await service.renderImages(registerDrawing(imageParam({ opacity: 0.35 })), scene as unknown as Scene);
 
         const key = drawingKey({ unitId: 'book-1', subUnitId: 'sheet-1', drawingId: 'drawing-1' });
         const image = scene.objects.get(key) as Image;
         expect(image.opacity).toBe(0.35);
 
         image.setOpacity(0.2);
-        await service.renderImages(imageParam(), scene as unknown as Scene);
+        await service.renderImages(registerDrawing(imageParam()), scene as unknown as Scene);
         expect(image.opacity).toBe(1);
     });
 
@@ -460,14 +469,14 @@ describe('DrawingRenderService', () => {
     });
 
     it('uses cached native images instead of resolving the source again', async () => {
-        const { service, scene, imageIoService } = createHarness();
+        const { service, scene, imageIoService, registerDrawing } = createHarness();
         const nativeImage = document.createElement('img');
         Object.defineProperty(nativeImage, 'complete', { value: true });
         Object.defineProperty(nativeImage, 'naturalWidth', { value: 1 });
         Object.defineProperty(nativeImage, 'naturalHeight', { value: 1 });
         imageIoService.cache.set(cacheKey('image-source', ImageSourceType.BASE64), nativeImage);
 
-        await service.renderImages(imageParam(), scene as unknown as Scene);
+        await service.renderImages(registerDrawing(imageParam()), scene as unknown as Scene);
 
         const image = scene.objects.get(drawingKey({ unitId: 'book-1', subUnitId: 'sheet-1', drawingId: 'drawing-1' })) as Image;
         expect(image.getNative()).toBe(nativeImage);
@@ -478,10 +487,10 @@ describe('DrawingRenderService', () => {
     it('loads stored and URL images through their respective services', async () => {
         const uuidCase = createHarness();
         uuidCase.imageIoService.imageUrl = 'stored-image-url';
-        await uuidCase.service.renderImages(imageParam({
+        await uuidCase.service.renderImages(uuidCase.registerDrawing(imageParam({
             source: 'stored-image-id',
             imageSourceType: ImageSourceType.UUID,
-        }), uuidCase.scene as unknown as Scene);
+        })), uuidCase.scene as unknown as Scene);
         const storedImage = uuidCase.scene.objects.get(drawingKey({ unitId: 'book-1', subUnitId: 'sheet-1', drawingId: 'drawing-1' })) as Image;
         expect(storedImage.getProps().url).toBe('stored-image-url');
         expect(uuidCase.imageIoService.imageRequests).toEqual(['stored-image-id']);
@@ -489,10 +498,10 @@ describe('DrawingRenderService', () => {
 
         const urlCase = createHarness();
         urlCase.urlImageService.imageUrl = 'downloaded-url-image';
-        await urlCase.service.renderImages(imageParam({
+        await urlCase.service.renderImages(urlCase.registerDrawing(imageParam({
             source: 'https://example.test/image.png',
             imageSourceType: ImageSourceType.URL,
-        }), urlCase.scene as unknown as Scene);
+        })), urlCase.scene as unknown as Scene);
         const urlImage = urlCase.scene.objects.get(drawingKey({ unitId: 'book-1', subUnitId: 'sheet-1', drawingId: 'drawing-1' })) as Image;
         expect(urlImage.getProps().url).toBe('downloaded-url-image');
         expect(urlCase.urlImageService.requests).toEqual(['https://example.test/image.png']);
@@ -500,14 +509,14 @@ describe('DrawingRenderService', () => {
     });
 
     it('keeps URL drawings visible with their original source when downloading fails', async () => {
-        const { service, scene, urlImageService } = createHarness();
+        const { service, scene, urlImageService, registerDrawing } = createHarness();
         const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
         urlImageService.imageError = new Error('network unavailable');
 
-        await service.renderImages(imageParam({
+        await service.renderImages(registerDrawing(imageParam({
             source: 'https://example.test/offline.png',
             imageSourceType: ImageSourceType.URL,
-        }), scene as unknown as Scene);
+        })), scene as unknown as Scene);
 
         const image = scene.objects.get(drawingKey({ unitId: 'book-1', subUnitId: 'sheet-1', drawingId: 'drawing-1' })) as Image;
         expect(image.getProps().url).toBe('https://example.test/offline.png');
@@ -516,15 +525,15 @@ describe('DrawingRenderService', () => {
     });
 
     it('does not duplicate an image that appears while its source is loading', async () => {
-        const { service, scene, imageIoService } = createHarness();
+        const { service, scene, imageIoService, registerDrawing } = createHarness();
         const key = drawingKey({ unitId: 'book-1', subUnitId: 'sheet-1', drawingId: 'drawing-1' });
         const existingObject = createTransformRecorder(key);
         imageIoService.beforeResolveImage = () => scene.objects.set(key, existingObject);
 
-        const result = await service.renderImages(imageParam({
+        const result = await service.renderImages(registerDrawing(imageParam({
             source: 'stored-image-id',
             imageSourceType: ImageSourceType.UUID,
-        }), scene as unknown as Scene);
+        })), scene as unknown as Scene);
 
         expect(result).toEqual([]);
         expect(scene.addedObjects).toEqual([]);
@@ -643,12 +652,12 @@ describe('DrawingRenderService', () => {
     });
 
     it('renders incomplete cached images through url loading so onload can repaint', async () => {
-        const { imageIoService, scene, service } = createHarness();
+        const { imageIoService, scene, service, registerDrawing } = createHarness();
         const incompleteImage = document.createElement('img');
         Object.defineProperty(incompleteImage, 'complete', { value: false });
         imageIoService.cache.set(cacheKey('image-source', ImageSourceType.BASE64), incompleteImage);
 
-        await service.renderImages(imageParam(), scene as unknown as Scene);
+        await service.renderImages(registerDrawing(imageParam()), scene as unknown as Scene);
 
         const image = scene.addedObjects[0]?.object as Image;
         expect(image.getNative()).not.toBe(incompleteImage);
@@ -656,14 +665,14 @@ describe('DrawingRenderService', () => {
     });
 
     it('uses completed cached images directly', async () => {
-        const { imageIoService, scene, service } = createHarness();
+        const { imageIoService, scene, service, registerDrawing } = createHarness();
         const completeImage = document.createElement('img');
         Object.defineProperty(completeImage, 'complete', { value: true });
         Object.defineProperty(completeImage, 'naturalWidth', { value: 1 });
         Object.defineProperty(completeImage, 'naturalHeight', { value: 1 });
         imageIoService.cache.set(cacheKey('image-source', ImageSourceType.BASE64), completeImage);
 
-        await service.renderImages(imageParam(), scene as unknown as Scene);
+        await service.renderImages(registerDrawing(imageParam()), scene as unknown as Scene);
 
         const image = scene.addedObjects[0]?.object as Image;
         expect(image.getNative()).toBe(completeImage);
@@ -671,14 +680,14 @@ describe('DrawingRenderService', () => {
     });
 
     it('reloads completed cached images without natural dimensions', async () => {
-        const { imageIoService, scene, service } = createHarness();
+        const { imageIoService, scene, service, registerDrawing } = createHarness();
         const brokenCompleteImage = document.createElement('img');
         Object.defineProperty(brokenCompleteImage, 'complete', { value: true });
         Object.defineProperty(brokenCompleteImage, 'naturalWidth', { value: 0 });
         Object.defineProperty(brokenCompleteImage, 'naturalHeight', { value: 0 });
         imageIoService.cache.set(cacheKey('image-source', ImageSourceType.BASE64), brokenCompleteImage);
 
-        await service.renderImages(imageParam(), scene as unknown as Scene);
+        await service.renderImages(registerDrawing(imageParam()), scene as unknown as Scene);
 
         const image = scene.addedObjects[0]?.object as Image;
         expect(image.getNative()).not.toBe(brokenCompleteImage);
@@ -686,28 +695,28 @@ describe('DrawingRenderService', () => {
     });
 
     it('renders docs behind-text images between page background and document text', async () => {
-        const { scene, service } = createHarness();
+        const { scene, service, registerDrawing } = createHarness();
 
-        await service.renderImages(imageParam({ behindText: true } as never), scene as unknown as Scene);
+        await service.renderImages(registerDrawing(imageParam({ behindText: true } as never)), scene as unknown as Scene);
 
         expect(scene.addedObjects[0]?.layerIndex).toBe(DOC_DRAWING_BEHIND_TEXT_LAYER_INDEX);
     });
 
     it('renders Word behindDoc wrap-none images between page background and document text', async () => {
-        const { scene, service } = createHarness();
+        const { scene, service, registerDrawing } = createHarness();
 
-        await service.renderImages(imageParam({
+        await service.renderImages(registerDrawing(imageParam({
             behindDoc: BooleanNumber.TRUE,
             layoutType: PositionedObjectLayoutType.WRAP_NONE,
-        } as never), scene as unknown as Scene);
+        } as never)), scene as unknown as Scene);
 
         expect(scene.addedObjects[0]?.layerIndex).toBe(DOC_DRAWING_BEHIND_TEXT_LAYER_INDEX);
     });
 
     it('keeps normal images on the regular drawing layer', async () => {
-        const { scene, service } = createHarness();
+        const { scene, service, registerDrawing } = createHarness();
 
-        await service.renderImages(imageParam(), scene as unknown as Scene);
+        await service.renderImages(registerDrawing(imageParam()), scene as unknown as Scene);
 
         expect(scene.addedObjects[0]?.layerIndex).toBe(DRAWING_OBJECT_LAYER_INDEX);
     });
@@ -730,9 +739,9 @@ describe('DrawingRenderService', () => {
         const transformer = scene.getTransformerByCreate();
 
         try {
-            const drawing = imageParam({
+            const drawing = harness.registerDrawing(imageParam({
                 transform: { left: 20, top: 20, width: 100, height: 50, angle: 0 },
-            });
+            }));
             await harness.service.renderImages(drawing, scene);
 
             const image = scene.getObject(getDrawingShapeKeyByDrawingSearch(drawing)) as Image;
@@ -782,5 +791,188 @@ describe('DrawingRenderService', () => {
             renderInjector.dispose();
             canvasSpy.mockRestore();
         }
+    });
+
+    it('invokes image double-click interceptors in registration order, short-circuits on true, and cleans up on dispose', () => {
+        const harness = createHarness();
+        const drawing = {
+            unitId: 'doc-1',
+            subUnitId: 'doc-1',
+            drawingId: 'img-1',
+            drawingType: DrawingTypeEnum.DRAWING_IMAGE,
+        };
+        const calls: string[] = [];
+
+        expect(harness.service.interceptImageDoubleClick(drawing)).toBe(false);
+
+        const first = harness.service.registerImageDoubleClickInterceptor(() => {
+            calls.push('first');
+            return false;
+        });
+        const second = harness.service.registerImageDoubleClickInterceptor(() => {
+            calls.push('second');
+            return true;
+        });
+        harness.service.registerImageDoubleClickInterceptor(() => {
+            calls.push('third');
+            return true;
+        });
+
+        expect(harness.service.interceptImageDoubleClick(drawing)).toBe(true);
+        expect(calls).toEqual(['first', 'second']);
+
+        // Idempotent disposal removes only the disposed handler.
+        second.dispose();
+        second.dispose();
+        calls.length = 0;
+        expect(harness.service.interceptImageDoubleClick(drawing)).toBe(true);
+        expect(calls).toEqual(['first', 'third']);
+
+        first.dispose();
+        harness.service.dispose();
+        calls.length = 0;
+        expect(harness.service.interceptImageDoubleClick(drawing)).toBe(false);
+        expect(calls).toEqual([]);
+    });
+
+    it('does not resurrect a deleted or replaced image after async effect or source resolution', async () => {
+        // 1. Deleted during async image effect processing (e.g. clearing a picture watermark while washout is processing).
+        const effectCase = createHarness();
+        const drawing = effectCase.registerDrawing(imageParam({
+            luminance: { bright: 70000, contrast: -70000 },
+        }));
+        const cachedSource = document.createElement('img');
+        Object.defineProperties(cachedSource, {
+            complete: { value: true },
+            naturalWidth: { value: 4 },
+            naturalHeight: { value: 4 },
+        });
+        effectCase.imageIoService.cache.set(cacheKey('image-source', ImageSourceType.BASE64), cachedSource);
+        const processedImg = document.createElement('img');
+        let releaseEffect!: (img: HTMLImageElement) => void;
+        effectCase.service.registerImageEffectProcessor(() => new Promise((resolve) => {
+            releaseEffect = resolve;
+        }));
+
+        const pendingEffectRender = effectCase.service.renderImages(drawing, effectCase.scene as unknown as Scene);
+        await Promise.resolve();
+        // Clear drawing from manager and scene before async effect finishes.
+        effectCase.drawingManagerService.drawings.delete(drawingKey(drawing));
+        effectCase.scene.objects.clear();
+        releaseEffect(processedImg);
+
+        expect(await pendingEffectRender).toEqual([]);
+        expect(effectCase.scene.addedObjects).toEqual([]);
+
+        // 2. Deleted during async UUID image URL resolution.
+        const uuidCase = createHarness();
+        const uuidDrawing = uuidCase.registerDrawing(imageParam({
+            source: 'pending-uuid',
+            imageSourceType: ImageSourceType.UUID,
+        }));
+        uuidCase.imageIoService.beforeResolveImage = () => {
+            uuidCase.drawingManagerService.drawings.delete(drawingKey(uuidDrawing));
+        };
+        expect(await uuidCase.service.renderImages(uuidDrawing, uuidCase.scene as unknown as Scene)).toEqual([]);
+        expect(uuidCase.scene.addedObjects).toEqual([]);
+        expect(uuidCase.imageIoService.cacheWrites).toEqual([]);
+
+        // 3. Replaced with a different luminance identity while initial effect is pending.
+        const replaceCase = createHarness();
+        const oldDrawing = replaceCase.registerDrawing(imageParam({
+            luminance: { bright: 70000, contrast: -70000 },
+        }));
+        replaceCase.imageIoService.cache.set(cacheKey('image-source', ImageSourceType.BASE64), cachedSource);
+        let releaseStaleEffect!: (img: HTMLImageElement) => void;
+        replaceCase.service.registerImageEffectProcessor(() => new Promise((resolve) => {
+            releaseStaleEffect = resolve;
+        }));
+        const staleRender = replaceCase.service.renderImages(oldDrawing, replaceCase.scene as unknown as Scene);
+        await Promise.resolve();
+        replaceCase.registerDrawing(imageParam({ luminance: undefined }));
+        releaseStaleEffect(processedImg);
+        expect(await staleRender).toEqual([]);
+        expect(replaceCase.scene.addedObjects).toEqual([]);
+
+        // 4. Service or scene disposed while async loading is pending.
+        const disposedSceneCase = createHarness();
+        const disposedDrawing = disposedSceneCase.registerDrawing(imageParam({
+            source: 'disposed-uuid',
+            imageSourceType: ImageSourceType.UUID,
+        }));
+        disposedSceneCase.imageIoService.beforeResolveImage = () => {
+            disposedSceneCase.scene.onTransformChange$.complete();
+        };
+        expect(await disposedSceneCase.service.renderImages(disposedDrawing, disposedSceneCase.scene as unknown as Scene)).toEqual([]);
+        expect(disposedSceneCase.scene.addedObjects).toEqual([]);
+
+        // 5. Isolated print/preview scenes (`interactive: false`) still render snapshot drawings absent from manager.
+        const printCase = createHarness();
+        const snapshotOnlyDrawing = imageParam({
+            drawingId: 'draft-preview-wm',
+            source: 'draft-preview-source',
+        });
+        const printResult = await printCase.service.renderImages(
+            snapshotOnlyDrawing,
+            printCase.scene as unknown as Scene,
+            { interactive: false }
+        );
+        expect(printResult).toHaveLength(1);
+        expect(printCase.scene.addedObjects).toHaveLength(1);
+    });
+
+    it('skips attaching transformer when allowTransform is false and retries effect load after a transient failure', async () => {
+        const harness = createHarness();
+        const cachedSource = document.createElement('img');
+        Object.defineProperties(cachedSource, {
+            complete: { value: true },
+            naturalWidth: { value: 40 },
+            naturalHeight: { value: 20 },
+            src: { value: 'data:image/png;base64,orig', configurable: true },
+        });
+        harness.imageIoService.cache.set(cacheKey('data:image/png;base64,orig', ImageSourceType.BASE64), cachedSource);
+
+        const washedNative = document.createElement('img');
+        Object.defineProperties(washedNative, {
+            complete: { value: true },
+            naturalWidth: { value: 40 },
+            naturalHeight: { value: 20 },
+            src: { value: 'data:image/png;base64,washed', configurable: true },
+        });
+
+        let shouldFail = true;
+        harness.service.registerImageEffectProcessor(async () => (shouldFail ? null : washedNative));
+
+        const lockedDrawing = harness.registerDrawing(imageParam({
+            allowTransform: false,
+            source: 'data:image/png;base64,orig',
+            imageSourceType: ImageSourceType.BASE64,
+            luminance: { bright: 70000, contrast: -70000 },
+        }));
+
+        // Initial render falls back to raw source when processor returns null, and does NOT attach transformer.
+        const created = await harness.service.renderImages(lockedDrawing, harness.scene as unknown as Scene);
+        expect(created).toHaveLength(1);
+        expect(harness.scene.transformerObjects).toEqual([]);
+        expect(harness.service.hasTrackedImageEffect(created![0])).toBe(false);
+
+        // Retrying with the same render identity must still attempt the effect processor and apply washedNative.
+        shouldFail = false;
+        await harness.service.renderImages(lockedDrawing, harness.scene as unknown as Scene);
+        expect(created![0].getNative()).toBe(washedNative);
+        expect(harness.service.hasTrackedImageEffect(created![0])).toBe(true);
+
+        // Removing luminance restores the unprocessed original bitmap and clears effect tracking.
+        const unwashedDrawing = harness.registerDrawing(imageParam({
+            allowTransform: false,
+            source: 'data:image/png;base64,orig',
+            imageSourceType: ImageSourceType.BASE64,
+            luminance: undefined,
+        }));
+        await harness.service.renderImages(unwashedDrawing, harness.scene as unknown as Scene);
+        expect(created![0].getNative()).toBe(cachedSource);
+        expect(harness.service.hasTrackedImageEffect(created![0])).toBe(false);
+
+        harness.service.dispose();
     });
 });

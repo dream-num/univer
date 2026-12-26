@@ -14,10 +14,24 @@
  * limitations under the License.
  */
 
-import { CustomRangeType, DataStreamTreeTokenType, DocumentDataModel, DrawingTypeEnum, ObjectRelativeFromH, ObjectRelativeFromV, PositionedObjectLayoutType } from '@univerjs/core';
+import {
+    CustomRangeType,
+    DataStreamTreeTokenType,
+    DocumentDataModel,
+    DrawingTypeEnum,
+    JSONX,
+    ObjectRelativeFromH,
+    ObjectRelativeFromV,
+    PositionedObjectLayoutType,
+} from '@univerjs/core';
 import { describe, expect, it } from 'vitest';
 import { getDocumentEntityPermissionObjectId, getDocumentParagraphPermissionObjectId, getDocumentSectionPermissionObjectId } from '../document-permission';
-import { getDocumentEditTargetObjectIds } from '../document-permission-resolver';
+import {
+    getDocumentDrawingSegmentId,
+    getDocumentEditTargetObjectIds,
+    getDocumentEditTargetObjectIdsFromActions,
+    getDocumentEntityParentPermissionObjectIds,
+} from '../document-permission-resolver';
 
 describe('document permission resolver', () => {
     it('uses note-owned drawing permissions while retaining the body reference restrictions', () => {
@@ -107,5 +121,75 @@ describe('document permission resolver', () => {
         expect(objectIds).toContain(getDocumentParagraphPermissionObjectId('', 'paragraph-500'));
         expect(iteratorCountAfterFirstLookup).toBeLessThanOrEqual(2);
         expect(iteratorCount).toBe(iteratorCountAfterFirstLookup);
+    });
+
+    it('propagates header segment ownership and section permissions to grouped child drawings and tolerates cycles', () => {
+        const makeDrawing = (drawingId: string, drawingType: DrawingTypeEnum, groupId?: string) => ({
+            unitId: 'grouped-header-doc',
+            subUnitId: 'grouped-header-doc',
+            drawingId,
+            drawingType,
+            ...(groupId ? { groupId } : {}),
+            layoutType: PositionedObjectLayoutType.WRAP_NONE,
+            docTransform: {
+                size: { width: 80, height: 40 },
+                angle: 0,
+                positionH: { relativeFrom: ObjectRelativeFromH.MARGIN, posOffset: 0 },
+                positionV: { relativeFrom: ObjectRelativeFromV.MARGIN, posOffset: 0 },
+            },
+        });
+        const document = new DocumentDataModel({
+            id: 'grouped-header-doc',
+            documentStyle: {
+                defaultHeaderId: 'header-1',
+            },
+            body: {
+                dataStream: 'Body\r\n',
+                paragraphs: [{ startIndex: 4, paragraphId: 'body-p1' }],
+                sectionBreaks: [{ startIndex: 5, sectionId: 'section-1' }],
+            },
+            headers: {
+                'header-1': {
+                    headerId: 'header-1',
+                    body: {
+                        dataStream: '\bHeader\r\n',
+                        customBlocks: [{ startIndex: 0, blockId: 'grp-root' }],
+                        paragraphs: [{ startIndex: 7, paragraphId: 'hdr-p1' }],
+                        sectionBreaks: [{ startIndex: 8, sectionId: 'hdr-s1' }],
+                    },
+                },
+            },
+            drawings: {
+                'grp-root': makeDrawing('grp-root', DrawingTypeEnum.DRAWING_GROUP),
+                'grp-nested': makeDrawing('grp-nested', DrawingTypeEnum.DRAWING_GROUP, 'grp-root'),
+                'child-img': makeDrawing('child-img', DrawingTypeEnum.DRAWING_IMAGE, 'grp-nested'),
+                // Cyclic pair anchored to grp-root must not cause infinite recursion.
+                'cycle-a': makeDrawing('cycle-a', DrawingTypeEnum.DRAWING_GROUP, 'grp-root'),
+                'cycle-b': makeDrawing('cycle-b', DrawingTypeEnum.DRAWING_IMAGE, 'cycle-a'),
+            },
+        });
+        // Introduce a cycle between cycle-a and cycle-b.
+        document.getSnapshot().drawings!['cycle-a'].groupId = 'cycle-b';
+
+        try {
+            expect(getDocumentDrawingSegmentId(document, 'grp-root')).toBe('header-1');
+            expect(getDocumentDrawingSegmentId(document, 'grp-nested')).toBe('header-1');
+            expect(getDocumentDrawingSegmentId(document, 'child-img')).toBe('header-1');
+
+            expect(getDocumentEntityParentPermissionObjectIds(document, 'header-1', 'drawing', 'child-img'))
+                .toEqual([getDocumentSectionPermissionObjectId('', 'section-1')]);
+
+            const editChildAction = JSONX.getInstance().replaceOp(
+                ['drawings', 'child-img', 'docTransform', 'angle'],
+                0,
+                45
+            );
+            const actionTargets = getDocumentEditTargetObjectIdsFromActions(document, '', editChildAction);
+            expect(actionTargets).toContain(getDocumentEntityPermissionObjectId('header-1', 'drawing', 'child-img'));
+            expect(actionTargets).toContain(getDocumentSectionPermissionObjectId('', 'section-1'));
+            expect(actionTargets).not.toContain(getDocumentEntityPermissionObjectId('', 'drawing', 'child-img'));
+        } finally {
+            document.dispose();
+        }
     });
 });

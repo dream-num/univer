@@ -260,7 +260,7 @@ export { DocPageLayoutService } from './services/doc-page-layout.service';
 export { DocParagraphMenuService } from './services/doc-paragraph-menu.service';
 export type { IDocCanvasPopup } from './services/doc-popup-manager.service';
 export { calcDocRangePositions, DocCanvasPopManagerService } from './services/doc-popup-manager.service';
-export type { IDocPrintPreparationContext } from './services/doc-print-interceptor.service';
+export type { IDocPrintPreparationContext, IDocPrintSession } from './services/doc-print-interceptor.service';
 export { DocPrintInterceptorService } from './services/doc-print-interceptor.service';
 export type { IDocPrintComponentContext, IDocPrintContext } from './services/doc-print-interceptor.service';
 export { DocsRenderService } from './services/docs-render.service';

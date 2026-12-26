@@ -93,7 +93,7 @@ describe('ImageCropperController', () => {
         };
 
         const drawingManagerService = {
-            getFocusDrawings: vi.fn(() => [focusDrawing]),
+            getFocusDrawings: vi.fn(() => [{ ...focusDrawing, drawingType: DrawingTypeEnum.DRAWING_IMAGE }]),
             getDrawingByParam: vi.fn(() => ({ drawingType: DrawingTypeEnum.DRAWING_IMAGE })),
         };
 
@@ -146,7 +146,12 @@ describe('ImageCropperController', () => {
         };
 
         const drawingManagerService = {
-            getFocusDrawings: vi.fn(() => [{ unitId: 'unit-1', subUnitId: 'sheet-1', drawingId: 'd1' }]),
+            getFocusDrawings: vi.fn(() => [{
+                unitId: 'unit-1',
+                subUnitId: 'sheet-1',
+                drawingId: 'd1',
+                drawingType: DrawingTypeEnum.DRAWING_IMAGE,
+            }]),
             getDrawingByParam: vi.fn(() => ({ drawingType: DrawingTypeEnum.DRAWING_IMAGE })),
         };
 
@@ -384,7 +389,7 @@ describe('ImageCropperController', () => {
             }),
         };
         const drawingManagerService = {
-            getFocusDrawings: vi.fn(() => [focusDrawing]),
+            getFocusDrawings: vi.fn(() => [{ ...focusDrawing, drawingType: DrawingTypeEnum.DRAWING_IMAGE }]),
             getDrawingByParam: vi.fn(() => ({ drawingType: DrawingTypeEnum.DRAWING_IMAGE })),
             getDrawingOKey: vi.fn(() => ({ ...focusDrawing, drawingType: DrawingTypeEnum.DRAWING_IMAGE })),
             featurePluginUpdateNotification: vi.fn(),
@@ -432,6 +437,126 @@ describe('ImageCropperController', () => {
         expect(image.getState()).toEqual(originalTransform);
         expect(image.srcRect).toBe(originalSrcRect);
         expect(refreshedImageStates).toEqual([originalTransform]);
+
+        controller.dispose();
+    });
+
+    it('keeps an active image cropper open when OpenImageCropOperation targets a non-image drawing (S0f / S0h)', () => {
+        const imageDrawing = { unitId: 'unit-1', subUnitId: 'doc-1', drawingId: 'img-1' };
+        const textDrawing = { unitId: 'unit-1', subUnitId: 'doc-1', drawingId: 'wm-1' };
+        const image = createImage(getDrawingShapeKeyByDrawingSearch(imageDrawing));
+        const commandHandlers: Array<(cmd: ICommandInfo) => void> = [];
+        const commandService = {
+            onCommandExecuted: vi.fn((handler) => {
+                commandHandlers.push(handler);
+                return { dispose: vi.fn() };
+            }),
+            executeCommand: vi.fn(),
+            syncExecuteCommand: vi.fn(),
+        };
+        const drawingManagerService = {
+            getFocusDrawings: vi.fn(() => [imageDrawing]),
+            getDrawingByParam: vi.fn((param: { drawingId: string }) => (
+                param.drawingId === 'img-1'
+                    ? { drawingType: DrawingTypeEnum.DRAWING_IMAGE }
+                    : { drawingType: DrawingTypeEnum.DRAWING_VECTOR_TEXT }
+            )),
+            getDrawingOKey: vi.fn(),
+            featurePluginUpdateNotification: vi.fn(),
+        };
+        const transformer = {
+            clearControls: vi.fn(),
+            refreshControls: vi.fn(),
+            clearCopperControl: vi.fn(),
+            createControlForCopper: vi.fn(),
+            detachFrom: vi.fn(),
+            changeStart$: new Subject(),
+            changeEnd$: new Subject(),
+            clearControl$: new Subject(),
+        };
+        const scene = {
+            getAllObjectsByOrder: vi.fn(() => []),
+            getObject: vi.fn((key: string) => (key === image.oKey ? image : null)),
+            getTransformerByCreate: vi.fn(() => transformer),
+            getTransformer: vi.fn(() => transformer),
+            addObject: vi.fn(() => ({ attachTransformerTo: vi.fn() })),
+        };
+        const controller = createController(
+            commandService as never,
+            drawingManagerService as never,
+            { getRenderUnitById: vi.fn(() => ({ scene })) } as never,
+            { getCurrentTypeOfUnit$: vi.fn(() => new Subject()), getFocusedUnit: vi.fn(() => ({ getUnitId: () => 'unit-1' })) } as never,
+            { show: vi.fn() } as never,
+            { t: vi.fn((key: string) => key) } as never,
+            { registerShortcut: vi.fn(() => ({ dispose: vi.fn() })) } as never,
+            { focus: vi.fn() } as never
+        );
+
+        commandHandlers[0]({ id: OpenImageCropOperation.id, params: imageDrawing } as never);
+        commandService.syncExecuteCommand.mockClear();
+
+        commandHandlers[0]({ id: OpenImageCropOperation.id, params: textDrawing } as never);
+        expect(commandService.syncExecuteCommand).not.toHaveBeenCalledWith(CloseImageCropOperation.id, expect.anything());
+
+        controller.dispose();
+    });
+
+    it.each([false, true])('blocks open and auto image crop for allowTransform=false images (mobile=%s)', (mobile) => {
+        const lockedDrawing = { unitId: 'unit-1', subUnitId: 'doc-1', drawingId: 'wm-img' };
+        const image = createImage(getDrawingShapeKeyByDrawingSearch(lockedDrawing));
+        image.transformByState({ left: 0, top: 0, width: 100, height: 50, angle: 0 });
+        const commandHandlers: Array<(cmd: ICommandInfo) => void> = [];
+        const commandService = {
+            onCommandExecuted: vi.fn((handler) => {
+                commandHandlers.push(handler);
+                return { dispose: vi.fn() };
+            }),
+            executeCommand: vi.fn(),
+            syncExecuteCommand: vi.fn(),
+        };
+        const drawingManagerService = {
+            getFocusDrawings: vi.fn(() => [{ ...lockedDrawing, drawingType: DrawingTypeEnum.DRAWING_IMAGE }]),
+            getDrawingByParam: vi.fn(() => ({
+                ...lockedDrawing,
+                drawingType: DrawingTypeEnum.DRAWING_IMAGE,
+                allowTransform: false,
+            })),
+        };
+        const transformer = {
+            clearControls: vi.fn(),
+            refreshControls: vi.fn(),
+            clearCopperControl: vi.fn(),
+            createControlForCopper: vi.fn(),
+            detachFrom: vi.fn(),
+            changeStart$: new Subject(),
+            changeEnd$: new Subject(),
+            clearControl$: new Subject(),
+        };
+        const scene = {
+            getAllObjectsByOrder: vi.fn(() => []),
+            getObject: vi.fn(() => image),
+            getTransformerByCreate: vi.fn(() => transformer),
+            getTransformer: vi.fn(() => transformer),
+            addObject: vi.fn(() => ({ attachTransformerTo: vi.fn() })),
+        };
+        const controller = createController(
+            commandService as never,
+            drawingManagerService as never,
+            { getRenderUnitById: vi.fn(() => ({ scene })) } as never,
+            { getCurrentTypeOfUnit$: vi.fn(() => new Subject()), getFocusedUnit: vi.fn() } as never,
+            { show: vi.fn() } as never,
+            { t: vi.fn((key: string) => key) } as never,
+            { registerShortcut: vi.fn(() => ({ dispose: vi.fn() })) } as never,
+            { focus: vi.fn() } as never,
+            mobile
+        );
+
+        commandHandlers[0]({ id: OpenImageCropOperation.id, params: lockedDrawing } as never);
+        commandHandlers[2]({ id: AutoImageCropOperation.id, params: { cropType: CropType.R1_1 } } as never);
+
+        expect(scene.addObject).not.toHaveBeenCalled();
+        expect(image.srcRect).toBeUndefined();
+        expect(commandService.syncExecuteCommand).not.toHaveBeenCalled();
 
         controller.dispose();
     });

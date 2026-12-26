@@ -29,7 +29,8 @@ import {
     UniverInstanceType,
 } from '@univerjs/core';
 import { DocSkeletonManagerService } from '@univerjs/docs';
-import { IDocDrawingService, UpdateDrawingDocTransformCommand } from '@univerjs/docs-drawing';
+import { findDocDrawing, IDocDrawingService, UpdateDrawingDocTransformCommand } from '@univerjs/docs-drawing';
+import { isDrawingTransformLocked } from '@univerjs/drawing';
 import { IRenderManagerService } from '@univerjs/engine-render';
 import { findDrawingAnchorLookup, getDrawingWrappingPosition } from '../../utils/drawing-wrapping-position';
 
@@ -81,10 +82,16 @@ export const MoveDocDrawingsCommand: ICommand = {
 
         const newDrawings = drawings.map((drawing) => {
             const { drawingId } = drawing as IDocDrawing;
-            const drawingData = documentDataModel?.getSnapshot().drawings?.[drawingId];
+            const drawingData = documentDataModel
+                ? findDocDrawing(documentDataModel.getSnapshot(), drawingId)?.drawing
+                : undefined;
 
-            // Inline drawing can not be moved by shortcut.
-            if (drawingData == null || drawingData.layoutType === PositionedObjectLayoutType.INLINE) {
+            // Inline, transform-locked, and vector-text drawings can not be moved by shortcut.
+            if (
+                drawingData == null ||
+                drawingData.layoutType === PositionedObjectLayoutType.INLINE ||
+                isDrawingTransformLocked(drawingData)
+            ) {
                 return null;
             }
 

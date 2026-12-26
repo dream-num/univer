@@ -70,6 +70,16 @@ export {
 } from './docs/data-model/paragraph-style';
 export type { IResolveDocumentParagraphStyleOptions } from './docs/data-model/paragraph-style';
 export { getSdtBindingKey, getSdtBindingValue } from './docs/sdt-binding';
+export {
+    resolveEffectiveSectionHeaderFooter,
+    resolvePageHeaderFooterVariant,
+    resolveSectionHeaderFooterFlags,
+} from './docs/section-header-footer';
+export type {
+    IResolvedEffectiveSectionHeaderFooter,
+    IResolvedSectionHeaderFooterFlags,
+    IResolveEffectiveSectionHeaderFooterOptions,
+} from './docs/section-header-footer';
 export { EventState, EventSubject, fromEventSubject } from './observer/observable';
 export type { IEventObserver } from './observer/observable';
 export { AuthzIoLocalService } from './services/authz-io/authz-io-local.service';

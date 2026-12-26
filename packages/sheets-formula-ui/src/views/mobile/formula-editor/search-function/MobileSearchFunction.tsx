@@ -17,10 +17,11 @@
 import type { Editor } from '@univerjs/docs-ui';
 import type { FunctionType, ISequenceNode } from '@univerjs/engine-formula';
 import { CommandType, DisposableCollection, ICommandService, noop } from '@univerjs/core';
-import { borderClassName, clsx, scrollbarClassName } from '@univerjs/design';
+import { borderClassName, clsx, ConfigContext, scrollbarClassName } from '@univerjs/design';
 import { DeviceInputEventType } from '@univerjs/engine-render';
 import { IShortcutService, KeyCode, RectPopup, useDependency } from '@univerjs/ui';
-import { forwardRef, useEffect, useMemo, useRef, useState } from 'react';
+import { forwardRef, useContext, useEffect, useMemo, useRef } from 'react';
+import { createPortal } from 'react-dom';
 import { useEditorPosition } from '../../../formula-editor/hooks/use-editor-position';
 import { useFormulaSearch } from '../../../formula-editor/hooks/use-formula-search';
 import { useStateRef } from '../../../formula-editor/hooks/use-state-ref';
@@ -40,12 +41,19 @@ export const MobileSearchFunction = forwardRef<HTMLElement, IMobileSearchFunctio
 function MobileSearchFunctionFactory(props: IMobileSearchFunctionProps, ref: any) {
     const { isFocus, sequenceNodes, onSelect, editor, onClose = noop } = props;
     const editorId = editor.getEditorId();
+    const { mountContainer } = useContext(ConfigContext);
     const shortcutService = useDependency(IShortcutService);
     const commandService = useDependency(ICommandService);
-    const { searchList, searchText, handlerFormulaReplace, reset: resetFormulaSearch } = useFormulaSearch(isFocus, sequenceNodes, editor);
-    const visible = searchList.length > 0;
+    const {
+        active,
+        setActive,
+        searchList,
+        searchText,
+        handlerFormulaReplace,
+        reset: resetFormulaSearch,
+    } = useFormulaSearch(isFocus, sequenceNodes, editor);
+    const visible = !!mountContainer && searchList.length > 0;
     const ulRef = useRef<HTMLUListElement>(undefined);
-    const [active, setActive] = useState(0);
     const isEnableMouseEnterOrOut = useRef(false);
     const [position$] = useEditorPosition(editorId, visible, [searchText, searchList]);
     const stateRef = useStateRef({ searchList, active });
@@ -73,7 +81,7 @@ function MobileSearchFunctionFactory(props: IMobileSearchFunctionProps, ref: any
     }
 
     useEffect(() => {
-        if (!searchList.length) {
+        if (!mountContainer || !searchList.length) {
             return;
         }
         // Register arrow key events
@@ -103,7 +111,9 @@ function MobileSearchFunctionFactory(props: IMobileSearchFunctionProps, ref: any
                 case KeyCode.TAB:
                 case KeyCode.ENTER: {
                     const item = searchList[active];
-                    handleFunctionSelect(item.name, item.functionType);
+                    if (item) {
+                        handleFunctionSelect(item.name, item.functionType);
+                    }
                     break;
                 }
                 case KeyCode.ESC: {
@@ -127,7 +137,8 @@ function MobileSearchFunctionFactory(props: IMobileSearchFunctionProps, ref: any
                 id: operationId,
                 binding: keyCode,
                 preconditions: () => true,
-                priority: 1000,
+                // Accept the active suggestion before the mobile formula bar submits or inserts a newline.
+                priority: keyCode === KeyCode.ENTER ? 1001 : 1000,
                 staticParameters: {
                     eventType: DeviceInputEventType.Keyboard,
                     keyCode,
@@ -140,7 +151,7 @@ function MobileSearchFunctionFactory(props: IMobileSearchFunctionProps, ref: any
         return () => {
             d.dispose();
         };
-    }, [searchList]);
+    }, [mountContainer, searchList, setActive]);
 
     function scrollToVisible(liIndex: number) {
         // Get the <li> element directly from children
@@ -186,8 +197,10 @@ function MobileSearchFunctionFactory(props: IMobileSearchFunctionProps, ref: any
         };
     }, []);
 
-    return searchList.length > 0 && visible && (
-        <RectPopup portal anchorRect$={position$} direction="vertical">
+    if (!visible) return null;
+
+    return createPortal(
+        <RectPopup anchorRect$={position$} direction="vertical">
             <ul
                 ref={(v) => {
                     ulRef.current = v!;
@@ -235,6 +248,7 @@ function MobileSearchFunctionFactory(props: IMobileSearchFunctionProps, ref: any
                     </li>
                 ))}
             </ul>
-        </RectPopup>
+        </RectPopup>,
+        mountContainer
     );
 }

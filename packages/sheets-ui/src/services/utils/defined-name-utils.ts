@@ -29,7 +29,7 @@ import {
     isReferenceStringWithEffectiveColumn,
     serializeRangeWithSheet,
 } from '@univerjs/engine-formula';
-import { validateDefinedName } from '@univerjs/sheets';
+import { isDefinedNameVisible, SCOPE_WORKBOOK_VALUE_DEFINED_NAME, validateDefinedName } from '@univerjs/sheets';
 
 export enum DefinedNameBoxActionType {
     Noop = 'noop',
@@ -71,16 +71,25 @@ export function resolveDefinedNameBoxAction(params: IResolveDefinedNameBoxAction
         functionService,
     } = params;
 
-    if (inputValue === rangeString) {
-        return { type: DefinedNameBoxActionType.Noop };
+    // A retyped workbook name can resolve to a different range on the current sheet.
+    const cachedName = definedNamesService.getValueByName(unitId, inputValue);
+    if (cachedName) {
+        // Both lookups can return a name from an unrelated sheet. Check the scope before navigating.
+        const sheetId = worksheet?.getSheetId();
+        const local = sheetId && definedNamesService.getValueByName(unitId, inputValue, sheetId);
+        if (local && local.localSheetId === sheetId && isDefinedNameVisible(local)) {
+            return { type: DefinedNameBoxActionType.FocusDefinedName, definedName: local };
+        }
+
+        const workbookScope = cachedName.localSheetId == null || cachedName.localSheetId === SCOPE_WORKBOOK_VALUE_DEFINED_NAME;
+        if (workbookScope && isDefinedNameVisible(cachedName)) {
+            return { type: DefinedNameBoxActionType.FocusDefinedName, definedName: cachedName };
+        }
+        return { type: DefinedNameBoxActionType.Reset };
     }
 
-    const definedName = definedNamesService.getValueByName(unitId, inputValue);
-    if (definedName) {
-        return {
-            type: DefinedNameBoxActionType.FocusDefinedName,
-            definedName,
-        };
+    if (inputValue === rangeString) {
+        return { type: DefinedNameBoxActionType.Noop };
     }
 
     if (isReferenceStringWithEffectiveColumn(inputValue)) {

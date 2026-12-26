@@ -26,7 +26,7 @@ export {
     SheetValueChangeType,
 } from './basics/const/command-listener-const';
 export type { CommandListenerSkeletonChange, CommandListenerValueChange } from './basics/const/command-listener-const';
-export { validateDefinedName } from './basics/defined-name-utils';
+export { isDefinedNameVisible, validateDefinedName } from './basics/defined-name-utils';
 export { expandToContinuousRange } from './basics/expand-range';
 export {
     type IAddWorksheetMergeMutationParams,

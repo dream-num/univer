@@ -17,6 +17,7 @@
 import type {
     DocumentDataModel,
     ICustomRange,
+    IDocDrawingBase,
     IDocumentBody,
     ISectionBreak,
     JSONXActions,
@@ -77,6 +78,27 @@ export interface IDocumentPermissionRange {
     endOffset: number;
 }
 
+function buildDrawingGroupChildrenMap(
+    drawings: Record<string, IDocDrawingBase> | undefined
+): Map<string, string[]> {
+    const childrenByGroupId = new Map<string, string[]>();
+    if (!drawings) {
+        return childrenByGroupId;
+    }
+    for (const drawing of Object.values(drawings)) {
+        if (!drawing.groupId) {
+            continue;
+        }
+        const children = childrenByGroupId.get(drawing.groupId);
+        if (children) {
+            children.push(drawing.drawingId);
+        } else {
+            childrenByGroupId.set(drawing.groupId, [drawing.drawingId]);
+        }
+    }
+    return childrenByGroupId;
+}
+
 function getDocumentPermissionResolverIndex(documentDataModel: DocumentDataModel): IDocumentPermissionResolverIndex {
     const mutationRevision = (documentDataModel as Partial<Pick<DocumentDataModel, 'getMutationRevision'>>)
         .getMutationRevision?.() ?? Number.NaN;
@@ -89,25 +111,66 @@ function getDocumentPermissionResolverIndex(documentDataModel: DocumentDataModel
     const topLevelSections = snapshot.body ? getTopLevelSectionBreaks(snapshot.body) : [];
     const drawingSegmentIds = new Map<string, string>();
     const drawingAllSegmentIds = new Map<string, string[]>();
+    const addDrawingSegment = (drawingId: string, segmentId: string): void => {
+        if (!drawingSegmentIds.has(drawingId)) {
+            drawingSegmentIds.set(drawingId, segmentId);
+        }
+        const list = drawingAllSegmentIds.get(drawingId);
+        if (list) {
+            if (!list.includes(segmentId)) {
+                list.push(segmentId);
+            }
+        } else {
+            drawingAllSegmentIds.set(drawingId, [segmentId]);
+        }
+    };
     const addDrawingSegments = (body: IDocumentBody | undefined, segmentId: string): void => {
         for (const block of body?.customBlocks ?? []) {
-            if (!drawingSegmentIds.has(block.blockId)) {
-                drawingSegmentIds.set(block.blockId, segmentId);
+            addDrawingSegment(block.blockId, segmentId);
+        }
+    };
+    const propagateGroupedDrawings = (
+        drawings: Record<string, IDocDrawingBase> | undefined,
+        roots: Iterable<readonly [string, readonly string[]]>
+    ): void => {
+        const childrenByGroupId = buildDrawingGroupChildrenMap(drawings);
+        if (childrenByGroupId.size === 0) {
+            return;
+        }
+        for (const [rootId, segments] of roots) {
+            if (!childrenByGroupId.has(rootId)) {
+                continue;
             }
-            const list = drawingAllSegmentIds.get(block.blockId);
-            if (list) {
-                if (!list.includes(segmentId)) {
-                    list.push(segmentId);
+            const visited = new Set<string>([rootId]);
+            const queue: string[] = [rootId];
+            for (let index = 0; index < queue.length; index++) {
+                const parentId = queue[index];
+                const children = childrenByGroupId.get(parentId);
+                if (!children) {
+                    continue;
                 }
-            } else {
-                drawingAllSegmentIds.set(block.blockId, [segmentId]);
+                for (const childId of children) {
+                    if (visited.has(childId)) {
+                        continue;
+                    }
+                    visited.add(childId);
+                    for (const segmentId of segments) {
+                        addDrawingSegment(childId, segmentId);
+                    }
+                    queue.push(childId);
+                }
             }
         }
     };
     addDrawingSegments(snapshot.body, '');
     Object.entries(snapshot.headers ?? {}).forEach(([segmentId, header]) => addDrawingSegments(header.body, segmentId));
     Object.entries(snapshot.footers ?? {}).forEach(([segmentId, footer]) => addDrawingSegments(footer.body, segmentId));
-    Object.entries(snapshot.notes ?? {}).forEach(([segmentId, footnote]) => addDrawingSegments(footnote.body, segmentId));
+    propagateGroupedDrawings(snapshot.drawings, [...drawingAllSegmentIds.entries()]);
+    Object.entries(snapshot.notes ?? {}).forEach(([segmentId, footnote]) => {
+        addDrawingSegments(footnote.body, segmentId);
+        const noteRoots = (footnote.body?.customBlocks ?? []).map((block) => [block.blockId, [segmentId]] as const);
+        propagateGroupedDrawings(footnote.drawings, noteRoots);
+    });
     const footnoteReferenceRanges = new Map<string, IDocumentPermissionRange>();
     for (const reference of snapshot.body?.customRanges ?? []) {
         if ((reference.rangeType === CustomRangeType.FOOTNOTE || reference.rangeType === CustomRangeType.ENDNOTE) && typeof reference.properties?.noteId === 'string') {
@@ -162,10 +225,28 @@ function getDocumentPermissionSegmentIndex(
         `${entity.type}:${entity.id}`,
         { startOffset: entity.startOffset, endOffset: entity.endOffset },
     ]));
+    const childrenByGroupId = buildDrawingGroupChildrenMap(drawings);
     for (const block of body?.customBlocks ?? []) {
         const range = { startOffset: block.startIndex, endOffset: block.startIndex + 1 };
         entityRanges.set(`custom-block:${block.blockId}`, range);
         entityRanges.set(`drawing:${block.blockId}`, range);
+        if (childrenByGroupId.has(block.blockId)) {
+            const visited = new Set<string>([block.blockId]);
+            const queue: string[] = [block.blockId];
+            for (let index = 0; index < queue.length; index++) {
+                const parentId = queue[index];
+                for (const childId of childrenByGroupId.get(parentId) ?? []) {
+                    if (visited.has(childId)) {
+                        continue;
+                    }
+                    visited.add(childId);
+                    if (!entityRanges.has(`drawing:${childId}`)) {
+                        entityRanges.set(`drawing:${childId}`, range);
+                    }
+                    queue.push(childId);
+                }
+            }
+        }
     }
     const segmentIndex: IDocumentPermissionSegmentIndex = {
         body,
@@ -413,13 +494,11 @@ export function getDocumentEditTargetObjectIdsFromActions(
         }
         ownerSegments.forEach((ownerSegmentId) => {
             result.add(getDocumentEntityPermissionObjectId(ownerSegmentId, 'drawing', drawingId));
-            const body = documentDataModel.getSelfOrHeaderFooterModel(ownerSegmentId)?.getBody();
-            const block = body?.customBlocks?.find((item) => item.blockId === drawingId);
-            if (block) {
-                getSectionPermissionObjectIds(documentDataModel, ownerSegmentId, {
-                    startOffset: block.startIndex,
-                    endOffset: block.startIndex + 1,
-                }, resolverIndex).forEach((objectId) => result.add(objectId));
+            const segmentIndex = getDocumentPermissionSegmentIndex(documentDataModel, ownerSegmentId, resolverIndex);
+            const range = segmentIndex.entityRanges.get(`drawing:${drawingId}`);
+            if (range) {
+                getSectionPermissionObjectIds(documentDataModel, ownerSegmentId, range, resolverIndex)
+                    .forEach((objectId) => result.add(objectId));
             } else if (ownerSegmentId) {
                 getSectionPermissionObjectIds(documentDataModel, ownerSegmentId, {
                     startOffset: 0,

@@ -30,6 +30,7 @@ import type {
 import {
     CommandType,
     DocumentFlavor,
+    DrawingTypeEnum,
     generateRandomId,
     getSectionHeaderFooterReferenceKey,
     ICommandService,
@@ -108,9 +109,52 @@ export const SetSectionHeaderFooterLinkCommand: ICommand<ISetSectionHeaderFooter
                 trigger: SetSectionHeaderFooterLinkCommand.id,
             },
         };
-        return Boolean(commandService.syncExecuteCommand(mutation.id, mutation.params));
+        const result = commandService.syncExecuteCommand<
+            IRichTextEditingMutationParams,
+            IRichTextEditingMutationParams | false
+        >(mutation.id, mutation.params);
+        return Boolean(result && !JSONX.isNoop(result.actions) && (!Array.isArray(result.actions) || result.actions.length > 0));
     },
 };
+
+function isSelfContainedDrawingType(drawingType: DrawingTypeEnum | undefined): boolean {
+    return drawingType === DrawingTypeEnum.DRAWING_IMAGE
+        || drawingType === DrawingTypeEnum.DRAWING_VECTOR_TEXT
+        || drawingType === DrawingTypeEnum.DRAWING_GROUP;
+}
+
+/**
+ * Only drawings stored completely inside `snapshot.drawings` (images, vector text,
+ * and groups composed solely of those) can safely be cloned with new IDs or deleted
+ * during header/footer link transitions without desyncing external plugin models
+ * (such as shapes, charts, OLEs, or float DOM blocks).
+ */
+function collectSelfContainedDrawingIds(
+    rootIds: Iterable<string>,
+    drawings: Record<string, IDocDrawingBase> | undefined
+): string[] {
+    if (!drawings) {
+        return [];
+    }
+    const result: string[] = [];
+    const seen = new Set<string>();
+    for (const rootId of rootIds) {
+        if (!drawings[rootId] || seen.has(rootId)) {
+            continue;
+        }
+        const componentIds = expandGroupDrawingIds([rootId], drawings);
+        if (!componentIds.every((id) => isSelfContainedDrawingType(drawings[id]?.drawingType))) {
+            continue;
+        }
+        for (const id of componentIds) {
+            if (!seen.has(id)) {
+                seen.add(id);
+                result.push(id);
+            }
+        }
+    }
+    return result;
+}
 
 function collectBodyDrawingIds(body: IDocumentBody | undefined, drawings: Record<string, IDocDrawingBase> | undefined): string[] {
     if (!body?.customBlocks?.length || !drawings) {
@@ -218,7 +262,7 @@ function buildLinkActions(context: ISectionHeaderFooterLinkContext, kind: Sectio
     const removedResource = resources?.[explicitSegmentId];
     if (!referencedByDocument && !referencedBySection && removedResource) {
         actions.push(jsonX.removeOp([kind === 'header' ? 'headers' : 'footers', explicitSegmentId], removedResource)!);
-        const removedDrawingIds = expandGroupDrawingIds(
+        const removedDrawingIds = collectSelfContainedDrawingIds(
             collectBodyDrawingIds(removedResource.body, snapshot.drawings),
             snapshot.drawings
         );
@@ -271,7 +315,7 @@ function buildUnlinkActions(
     const actions: JSONXActions = [];
 
     const sourceDrawings = snapshot.drawings;
-    const sourceDrawingIds = expandGroupDrawingIds(
+    const sourceDrawingIds = collectSelfContainedDrawingIds(
         collectBodyDrawingIds(resource.body, sourceDrawings),
         sourceDrawings
     );

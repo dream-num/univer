@@ -16,12 +16,12 @@
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { IFormulaUnitReferenceResolver } from '../../../services/unit-reference-resolver.service';
-import type { TableReferenceObject } from '../../reference-object/table-reference-object';
 import { ErrorType } from '../../../basics/error-type';
 import { createFunctionTestBed } from '../../../functions/__tests__/create-function-test-bed';
 import { IFormulaCurrentConfigService } from '../../../services/current-data.service';
 import { IFormulaRuntimeService } from '../../../services/runtime.service';
 import { ISuperTableService } from '../../../services/super-table.service';
+import { TableReferenceObject } from '../../reference-object/table-reference-object';
 import { ReferenceObjectType } from '../../utils/value-object';
 import { ErrorValueObject } from '../../value-object/base-value-object';
 import { BaseAstNode } from '../base-ast-node';
@@ -102,12 +102,15 @@ describe('ReferenceNode external range loading', () => {
         });
 
         const node = factory.checkAndCreateNodeType('SALES[Amount]');
-        node?.execute();
-        expect((node?.getValue() as TableReferenceObject).getRangeData()).toMatchObject({ startRow: 1, endRow: 2 });
+        const calculateRange = () => {
+            node?.execute();
+            const value = node?.getValue();
+            return value instanceof TableReferenceObject ? value.getRangeData() : undefined;
+        };
 
+        expect(calculateRange()).toMatchObject({ startRow: 1, endRow: 2 });
         tables.remove(testBed.unitId, 'Sales');
-        node?.execute();
-        expect((node?.getValue() as TableReferenceObject).getRangeData()).toMatchObject({ startRow: 5, endRow: 7 });
+        expect(calculateRange()).toMatchObject({ startRow: 5, endRow: 7 });
     });
 
     it('returns REF for a missing local structured table reference', () => {

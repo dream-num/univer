@@ -779,7 +779,8 @@ export function isDocumentCommentReferenceArchived(root: IDocumentWordCommentRoo
     if (!anchor || !decisions) return false;
     const matches = (id: string) => {
         const decision = decisions[id];
-        const enclosed = decision?.result === 'rejected' && decision.enclosingDeletionIds?.length === 2 &&
+        const enclosed = decision?.result === 'rejected' && Array.isArray(decision.enclosingDeletionIds) &&
+            decision.enclosingDeletionIds.length === 2 &&
             decision.enclosingDeletionIds[0] !== decision.enclosingDeletionIds[1] &&
             decision.enclosingDeletionIds.every((key) => decisions[key]?.result === 'accepted' &&
                 (decisions[key].segmentId ?? '') === (decision.segmentId ?? ''));

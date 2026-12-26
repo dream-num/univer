@@ -585,4 +585,100 @@ export class ErrorValueObject extends BaseValueObject {
     override concatenateBack(_valueObject: BaseValueObject): BaseValueObject {
         return this;
     }
+
+    override mod(_valueObject: BaseValueObject): BaseValueObject {
+        return this;
+    }
+
+    override pow(_valueObject: BaseValueObject): BaseValueObject {
+        return this;
+    }
+
+    override sqrt(): BaseValueObject {
+        return this;
+    }
+
+    override cbrt(): BaseValueObject {
+        return this;
+    }
+
+    override cos(): BaseValueObject {
+        return this;
+    }
+
+    override cosh(): BaseValueObject {
+        return this;
+    }
+
+    override acos(): BaseValueObject {
+        return this;
+    }
+
+    override acosh(): BaseValueObject {
+        return this;
+    }
+
+    override sin(): BaseValueObject {
+        return this;
+    }
+
+    override sinh(): BaseValueObject {
+        return this;
+    }
+
+    override asin(): BaseValueObject {
+        return this;
+    }
+
+    override asinh(): BaseValueObject {
+        return this;
+    }
+
+    override tan(): BaseValueObject {
+        return this;
+    }
+
+    override tanh(): BaseValueObject {
+        return this;
+    }
+
+    override atan(): BaseValueObject {
+        return this;
+    }
+
+    override atan2(_valueObject: BaseValueObject): BaseValueObject {
+        return this;
+    }
+
+    override atanh(): BaseValueObject {
+        return this;
+    }
+
+    override log(): BaseValueObject {
+        return this;
+    }
+
+    override log10(): BaseValueObject {
+        return this;
+    }
+
+    override exp(): BaseValueObject {
+        return this;
+    }
+
+    override abs(): BaseValueObject {
+        return this;
+    }
+
+    override round(_valueObject: BaseValueObject): BaseValueObject {
+        return this;
+    }
+
+    override floor(_valueObject: BaseValueObject): BaseValueObject {
+        return this;
+    }
+
+    override ceil(_valueObject: BaseValueObject): BaseValueObject {
+        return this;
+    }
 }

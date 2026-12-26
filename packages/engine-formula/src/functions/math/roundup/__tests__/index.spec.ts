@@ -115,5 +115,29 @@ describe('Test roundup function', () => {
                 [2.2, 2.2, -1.58, 22, 630, 100, -1000, ErrorType.NA, ErrorType.NA],
             ]);
         });
+
+        it('Value is array containing StringValueObject elements', () => {
+            const scientificCell = ArrayValueObject.create({
+                calculateValueList: [[StringValueObject.create('1e2')]],
+                rowCount: 1,
+                columnCount: 1,
+                unitId: '',
+                sheetId: '',
+                row: 0,
+                column: 0,
+            });
+            expect(transformToValue(testFunction.calculate(scientificCell, NumberValueObject.create(0)).getArrayValue())).toStrictEqual([[100]]);
+
+            const nonNumericCell = ArrayValueObject.create({
+                calculateValueList: [[StringValueObject.create('abc')]],
+                rowCount: 1,
+                columnCount: 1,
+                unitId: '',
+                sheetId: '',
+                row: 0,
+                column: 0,
+            });
+            expect(transformToValue(testFunction.calculate(nonNumericCell, NumberValueObject.create(0)).getArrayValue())).toStrictEqual([[ErrorType.VALUE]]);
+        });
     });
 });

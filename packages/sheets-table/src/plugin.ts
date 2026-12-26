@@ -32,7 +32,6 @@ import pkg from '../package.json';
 import { AddSheetTableCommand } from './commands/commands/add-sheet-table.command';
 import { AddTableThemeCommand } from './commands/commands/add-table-theme.command';
 import { DeleteSheetTableCommand } from './commands/commands/delete-sheet-table.command';
-import { ExpandSheetTableOnPasteCommand } from './commands/commands/expand-sheet-table-on-paste.command';
 import { ExpandSheetTableCommand } from './commands/commands/expand-sheet-table.command';
 import { RemoveTableThemeCommand } from './commands/commands/remove-table-theme.command';
 import { SetSheetTableCommand } from './commands/commands/set-sheet-table.command';
@@ -129,7 +128,6 @@ export class UniverSheetsTablePlugin extends Plugin {
             AddSheetTableMutation,
             DeleteSheetTableCommand,
             ExpandSheetTableCommand,
-            ExpandSheetTableOnPasteCommand,
             DeleteSheetTableMutation,
             MoveSheetTableMutation,
             SetSheetTableFilterMutation,

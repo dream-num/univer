@@ -171,6 +171,24 @@ afterEach(() => instances.splice(0).forEach((univer) => univer.dispose()));
 describe('Table expansion after range writes', () => {
     const block = [[{ v: 1 }, { v: 2 }, { v: 3 }], [{ v: 4 }, { v: 5 }, { v: 6 }]];
 
+    it('releases paste expansion on disposal and expands once after reactivation', () => {
+        const { injector, commands, paste, table, sheet, undo } = setup();
+        injector.get(SheetTableExpandController).dispose();
+        expect(commands.hasCommand(ExpandSheetTableOnPasteCommand.id)).toBe(false);
+
+        const scope = injector.createChild([[SheetTableExpandController]]);
+        try {
+            scope.get(SheetTableExpandController);
+            paste(3, 3, block);
+            expect(table.getRange()).toEqual({ ...original, endRow: 4, endColumn: 5 });
+            undo();
+            expect(table.getRange()).toEqual(original);
+            expect(sheet.getCellRaw(4, 5)?.v).toBe(6);
+        } finally {
+            scope.dispose();
+        }
+    });
+
     it.each([
         [false, false, 4, 5],
         [true, false, 3, 5],

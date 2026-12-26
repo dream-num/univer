@@ -28,7 +28,10 @@ import {
 } from '@univerjs/core';
 import { AUTO_FILL_APPLY_TYPE, IAutoFillService, SheetInterceptorService } from '@univerjs/sheets';
 import { catchError, EMPTY, filter, from, merge, mergeMap, takeUntil, tap } from 'rxjs';
-import { prepareTableFill } from '../commands/commands/expand-sheet-table-on-paste.command';
+import {
+    ExpandSheetTableOnPasteCommand,
+    prepareTableFill,
+} from '../commands/commands/expand-sheet-table-on-paste.command';
 import { ExpandSheetTableCommand, getAdjacentTable } from '../commands/commands/expand-sheet-table.command';
 import { TableManager } from '../models/table-manager';
 
@@ -43,6 +46,7 @@ export class SheetTableExpandController extends Disposable {
         @Inject(ILogService) private readonly _logService: ILogService
     ) {
         super();
+        this.disposeWithMe(commands.registerCommand(ExpandSheetTableOnPasteCommand));
         if (injector.has(IAutoFillService)) this._registerFill(injector, tables);
         this.disposeWithMe(interceptors.cellEditValidation$.pipe(
             mergeMap((edit) => {

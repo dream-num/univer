@@ -331,6 +331,36 @@ describe('tracked document text', () => {
         return converge(body, alice, bob, 'left');
     }
 
+    it.each(['accept', 'reject'] as const)('keeps the third proposal when reviewers reject size and %s italics', (decision) => {
+        const pair = concurrentFormats({ fs: 16 }, { fs: 16, bl: 1 });
+        const body = TextX.apply(pair, track(pair, [{
+            t: TextXActionType.RETAIN,
+            len: 4,
+            body: { dataStream: '', textRuns: [{ st: 0, ed: 4, ts: { it: 1 } }] },
+        }], 'carol'));
+        const roundTrip = (actions: TextXAction[]): TextXAction[] => JSON.parse(JSON.stringify(actions));
+        const reject = roundTrip(buildDocumentRevisionDecision(body, 'alice1', 'reject'));
+        const italics = roundTrip(buildDocumentRevisionDecision(body, 'carol1', decision));
+        for (const priority of ['left', 'right'] as const) {
+            const result = converge(body, reject, italics, priority);
+            const serial = TextX.apply(structuredClone(body), italics);
+            const canonical = buildDocumentRevisionDecision(serial, 'alice1', 'reject');
+            expect(TextX.transform(reject, italics, 'right')).toEqual(canonical);
+            expect(result).toEqual(TextX.apply(serial, canonical));
+            expect(Object.keys(result.revisions!)).toEqual(['bob1']);
+            const style = decision === 'accept' ? { it: 1 } : {};
+            const baseline = { fs: 12, ...style };
+            const accepted = TextX.apply(structuredClone(result), buildDocumentRevisionDecision(result, 'bob1', 'accept'));
+            expect(accepted.textRuns).toEqual([
+                { st: 0, ed: 1, ts: baseline },
+                { st: 1, ed: 3, ts: { fs: 16, bl: 1, ...style } },
+                { st: 3, ed: 4, ts: baseline },
+            ]);
+            const rejected = TextX.apply(result, buildDocumentRevisionDecision(result, 'bob1', 'reject'));
+            expect(rejected.textRuns).toEqual([{ st: 0, ed: 4, ts: baseline }]);
+        }
+    });
+
     it('captures overlapping formats in the same order on both deletion senders', () => {
         const body = concurrentFormats({ fs: 16 }, { bl: 1 });
         const peer = { ...body, revisions: Object.fromEntries(Object.entries(body.revisions!).reverse()) };

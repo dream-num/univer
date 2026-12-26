@@ -20,7 +20,7 @@ import { UpdateDocsAttributeType } from '../../../shared/command-enum';
 import { Tools } from '../../../shared/tools';
 import { TextXActionType } from './action-types';
 import { updateAttribute } from './apply-utils/update-apply';
-import { restoreFormatActions } from './format-revision';
+import { mergeIndependentFormatRuns, restoreFormatActions, sameProperty } from './format-revision';
 import { appendRevisionUpdates, getRevisionUpdates, withoutRevisionUpdates } from './revision-update';
 import { getTextRunSlice } from './utils';
 
@@ -75,13 +75,23 @@ export function rebaseTextFormatDecision(
     const body: IDocumentBody = { dataStream: '', textRuns: [] };
     if (!projectRuns(body, first, 'oldBody') || !projectRuns(body, second, 'body')) return;
     // For two competing accepts the first committed value owns the overlap.
-    const actions = decision === 'reject'
-        ? restoreFormatActions(body, revision)
-        : priority && peers[0].decision === 'accept' ? Tools.deepClone(withoutRevisionUpdates(first)) : [];
+    const independent = !revision.properties.some((p) => other.properties.some((q) => sameProperty(p, q)));
+    let actions: TextXAction[] = [];
+    if (independent || (decision === 'accept' && priority && peers[0].decision === 'accept')) {
+        actions = Tools.deepClone(withoutRevisionUpdates(first));
+    } else if (decision === 'reject') {
+        actions = restoreFormatActions(body, revision);
+    }
     let offset = 0;
     for (const action of actions) {
         if (action.t !== TextXActionType.RETAIN) return;
-        if (action.body) action.oldBody = { dataStream: '', textRuns: getTextRunSlice(body, offset, offset + action.len) };
+        if (action.body) {
+            const runs = getTextRunSlice(body, offset, offset + action.len);
+            if (independent && action.body.textRuns) {
+                action.body.textRuns = mergeIndependentFormatRuns(runs ?? [], action.body.textRuns, action.len, revision.properties);
+            }
+            action.oldBody = { dataStream: '', textRuns: runs };
+        }
         offset += action.len;
     }
     return appendRevisionUpdates(actions, [{ revisionId, revision: null, decision }], [{ revisionId, revision }]);

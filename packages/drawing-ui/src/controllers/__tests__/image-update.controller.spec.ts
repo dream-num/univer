@@ -476,7 +476,7 @@ describe('ImageUpdateController', () => {
             luminance: { bright: 70000, contrast: -70000 },
             isMultiTransform: BooleanNumber.TRUE,
             transform: { left: 0, top: 0, width: 100, height: 50, angle: 0 },
-            transforms: [{ left: 0, top: 0, width: 100, height: 50, angle: 0 }],
+            transforms: [{ left: 0, top: 0, width: 100, height: 50, angle: 0 }, undefined as never],
         };
         const scene = {
             addObject: vi.fn(),

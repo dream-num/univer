@@ -256,6 +256,9 @@ export class ImageUpdateController extends Disposable {
                     let needsEffectRender = false;
 
                     transforms.forEach((instanceTransform, index) => {
+                        if (instanceTransform == null) {
+                            return;
+                        }
                         const drawingShapeKey = getDrawingShapeKeyByDrawingSearch(
                             { unitId, subUnitId, drawingId },
                             isMultiTransform ? index : undefined

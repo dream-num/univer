@@ -237,6 +237,9 @@ export class MobileImageUpdateController extends Disposable {
                     let needsEffectRender = false;
 
                     transforms.forEach((instanceTransform, index) => {
+                        if (instanceTransform == null) {
+                            return;
+                        }
                         const drawingShapeKey = getDrawingShapeKeyByDrawingSearch(
                             { unitId, subUnitId, drawingId },
                             isMultiTransform ? index : undefined
@@ -253,9 +256,9 @@ export class MobileImageUpdateController extends Disposable {
                         ensureDrawingRenderLayer(scene, imageShape, drawingParam);
                         imageShape.setSrcRect(srcRect);
                         imageShape.setPrstGeom(prstGeom);
-                        if (drawingParam.luminance != null || this._drawingRenderService.hasTrackedImageEffect?.(imageShape)) {
+                        if (drawingType === DrawingTypeEnum.DRAWING_IMAGE && (drawingParam.luminance != null || this._drawingRenderService.hasTrackedImageEffect?.(imageShape))) {
                             needsEffectRender = true;
-                        } else if (source != null && source.length > 0 && (imageSourceType === ImageSourceType.BASE64 || imageSourceType === ImageSourceType.URL)) {
+                        } else if (drawingType === DrawingTypeEnum.DRAWING_IMAGE && source != null && source.length > 0 && (imageSourceType === ImageSourceType.BASE64 || imageSourceType === ImageSourceType.URL)) {
                             const currentSrc = typeof imageShape.getNative === 'function' ? imageShape.getNative()?.src : undefined;
                             if (currentSrc !== source) {
                                 imageShape.changeSource(source);

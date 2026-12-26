@@ -284,6 +284,7 @@ export interface IFormulaCalculationTree {
     refOffsetY: number;
     formulaId: Nullable<string>;
     featureId: Nullable<string>;
+    featureDirtyRanges?: IUnitRange[];
     getDirtyData: IFormulaDependencyTree['getDirtyData'];
     hasDynamicDeps: boolean;
     rangeList?: IUnitRange[];
@@ -854,14 +855,29 @@ export class FormulaDependencyGenerator extends Disposable implements IFormulaDe
          * registration Executor based on the dependency relationship.
          */
         const featureMap = this._featureCalculationManagerService.getReferenceExecutorMap();
+        const registrations: Array<{ featureId: string; params: IFeatureCalculationManagerParam }> = [];
         featureMap.forEach((subUnitMap, _) => {
             subUnitMap.forEach((featureMap, _) => {
                 featureMap.forEach((params, featureId) => {
                     const treeId = this._dependencyManagerService.getFeatureFormulaDependency(params.unitId, params.subUnitId, featureId);
                     this._getFeatureFormulaTreePro(featureId, treeId, params);
+                    registrations.push({ featureId, params });
                 });
             });
         });
+        // Bind feature-to-feature edges after collecting every output, regardless of registration order.
+        for (const { featureId, params } of registrations) {
+            const ownNode = this._dependencyManagerService.getFeatureFormulaDependencyNodePro(params.unitId, params.subUnitId, featureId);
+            const nodes = this._getFeatureFormulaDependencyNodes(params.dependencyRanges)
+                .filter((node) => node.id !== ownNode.id);
+            this._dependencyManagerService.addFeatureFormulaDependency(
+                params.unitId,
+                params.subUnitId,
+                featureId,
+                { rangeList: params.dependencyRanges },
+                nodes
+            );
+        }
     }
 
     private _getFeatureFormulaTreePro(featureId: string, treeId: Nullable<number>, params: IFeatureCalculationManagerParam) {
@@ -874,7 +890,8 @@ export class FormulaDependencyGenerator extends Disposable implements IFormulaDe
 
         FDtree.unitId = unitId;
         FDtree.subUnitId = subUnitId;
-        FDtree.rangeList = dependencyRanges;
+        // Tree ranges are cleared after selection; preserve the feature's registered inputs.
+        FDtree.rangeList = [...dependencyRanges];
         FDtree.getDirtyData = getDirtyData;
 
         const allDependency = getDirtyData(this._currentConfigService.getDirtyData(true) as IFormulaDirtyData, this._runtimeService.getAllRuntimeData() as IAllRuntimeData);
@@ -1757,6 +1774,7 @@ export class FormulaDependencyGenerator extends Disposable implements IFormulaDe
             refOffsetY: tree.refOffsetY,
             formulaId: tree.formulaId,
             featureId: tree.featureId,
+            featureDirtyRanges: tree instanceof FormulaDependencyTree ? tree.featureDirtyRanges : undefined,
             getDirtyData: tree.getDirtyData,
             hasDynamicDeps: tree.addressFunctionNodes.length > 0,
             type: tree.type,

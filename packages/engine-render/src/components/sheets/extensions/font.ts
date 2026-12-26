@@ -325,8 +325,7 @@ export class Font extends SheetExtension {
             };
         }
 
-        const mergeData = spreadsheetSkeleton.worksheet.getMergeData();
-        const hasMerge = mergeData.length > 0;
+        const hasMerge = spreadsheetSkeleton.worksheet.hasMergedCells();
         const uniqueMergeRanges: IRange[] = [];
         const mergeRangeIDSet = hasMerge ? new Set() : null;
         const spanModel = hasMerge ? spreadsheetSkeleton.worksheet.getSpanModel() : null;
@@ -343,7 +342,7 @@ export class Font extends SheetExtension {
                     range.endColumn
                 );
                 intersectMergeRangesWithViewRanges.forEach((mergeRange) => {
-                    const mergeRangeIndex = spanModel.getMergeDataIndex(mergeRange.startRow, mergeRange.startColumn);
+                    const mergeRangeIndex = spanModel.getMergeIdentity(mergeRange.startRow, mergeRange.startColumn);
                     if (!mergeRangeIDSet.has(mergeRangeIndex)) {
                         mergeRangeIDSet.add(mergeRangeIndex);
                         uniqueMergeRanges.push(mergeRange);
@@ -378,7 +377,7 @@ export class Font extends SheetExtension {
                         extraPlainCells?.add(key);
                     }
 
-                    if (spanModel && spanModel.getMergeDataIndex(row, col) !== -1) {
+                    if (spanModel && spanModel.getMergeIdentity(row, col) !== undefined) {
                         continue;
                     }
                     if (deviceClip && transform && transform.a > 0 && transform.d > 0 && !transform.b && !transform.c

@@ -14,14 +14,19 @@
  * limitations under the License.
  */
 
-import type { ICommand, IMutationInfo, IRange } from '@univerjs/core';
-import { CommandType, ICommandService, IUndoRedoService, IUniverInstanceService, sequenceExecute } from '@univerjs/core';
-import type { ISetRangeValuesMutationParams } from '../mutations/set-range-values.mutation';
+import type { ICommand, IRange } from '@univerjs/core';
+import {
+    CommandType,
+    ICommandService,
+    IUndoRedoService,
+    IUniverInstanceService,
+    sequenceExecute,
+} from '@univerjs/core';
 import { generateNullCellStyle, getVisibleRanges } from '../../basics/utils';
 import { SheetsSelectionsService } from '../../services/selections/selection.service';
 import { SheetInterceptorService } from '../../services/sheet-interceptor/sheet-interceptor.service';
 import { SheetSkeletonService } from '../../skeleton/skeleton.service';
-import { SetRangeValuesMutation, SetRangeValuesUndoMutationFactory } from '../mutations/set-range-values.mutation';
+import { executeRangeStyleMutations, getRangeStyleMutations, restoreCompletedStyleEdit } from './set-style.command';
 import { getSuitableRangesInView } from './util';
 import { getSheetCommandTarget } from './utils/target-util';
 
@@ -60,30 +65,12 @@ export const ClearSelectionFormatCommand: ICommand<IClearSelectionFormatCommandP
         const undoRedoService = accessor.get(IUndoRedoService);
         const sheetInterceptorService = accessor.get(SheetInterceptorService);
 
-        const redoMutations: IMutationInfo[] = [];
-        const undoMutations: IMutationInfo[] = [];
-
         // clear style
         const isRowFiltered = displaySkeleton ? (row: number) => displaySkeleton.getRowFiltered(row) : undefined;
         const visibleRanges = getVisibleRanges(ranges, accessor, unitId, subUnitId, isRowFiltered);
-        const clearMutationParams: ISetRangeValuesMutationParams = {
-            subUnitId,
-            unitId,
-            cellValue: generateNullCellStyle(visibleRanges),
-        };
-        const undoClearMutationParams: ISetRangeValuesMutationParams = SetRangeValuesUndoMutationFactory(
-            accessor,
-            clearMutationParams
-        );
-
-        redoMutations.push({
-            id: SetRangeValuesMutation.id,
-            params: clearMutationParams,
-        });
-        undoMutations.push({
-            id: SetRangeValuesMutation.id,
-            params: undoClearMutationParams,
-        });
+        const mutations = getRangeStyleMutations(accessor, target, generateNullCellStyle(visibleRanges), visibleRanges);
+        if (!mutations) return false;
+        const { redos: redoMutations, undos: undoMutations } = mutations;
 
         // intercept
         const intercepted = sheetInterceptorService.onCommandExecute({
@@ -91,10 +78,13 @@ export const ClearSelectionFormatCommand: ICommand<IClearSelectionFormatCommandP
             params: { ...params, unitId, subUnitId, ranges: visibleRanges },
         });
 
-        redoMutations.push(...intercepted.redos);
-        undoMutations.unshift(...intercepted.undos);
-
-        const result = sequenceExecute(redoMutations, commandService);
+        if (redoMutations.length + intercepted.redos.length === 0) return true;
+        if (!executeRangeStyleMutations(mutations, accessor, unitId)) return false;
+        const result = sequenceExecute(intercepted.redos, commandService);
+        if (!result.result) {
+            restoreCompletedStyleEdit(mutations, accessor, unitId);
+            return false;
+        }
 
         // auto height
         const { suitableRanges, remainingRanges } = getSuitableRangesInView(ranges, skeleton);
@@ -107,19 +97,17 @@ export const ClearSelectionFormatCommand: ICommand<IClearSelectionFormatCommandP
         });
         const autoHeightExecuteResult = sequenceExecute(autoHeightRedos, commandService);
 
-        if (result.result && autoHeightExecuteResult.result) {
-            redoMutations.push(...autoHeightRedos);
-            undoMutations.push(...autoHeightUndos);
-
-            undoRedoService.pushUndoRedo({
-                unitID: unitId,
-                undoMutations,
-                redoMutations,
-            });
-
-            return true;
+        if (!autoHeightExecuteResult.result) {
+            restoreCompletedStyleEdit(mutations, accessor, unitId, intercepted.undos);
+            return false;
         }
 
-        return false;
+        undoRedoService.pushUndoRedo({
+            unitID: unitId,
+            undoMutations: [...intercepted.undos, ...undoMutations, ...autoHeightUndos],
+            redoMutations: [...redoMutations, ...intercepted.redos, ...autoHeightRedos],
+        });
+
+        return true;
     },
 };

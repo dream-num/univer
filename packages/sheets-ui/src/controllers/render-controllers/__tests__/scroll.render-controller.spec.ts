@@ -196,11 +196,9 @@ describe('SheetsScrollRenderController', () => {
         let pending = false;
         let armReuse = true;
         scene.isViewportCacheReusePending = () => pending;
-        (context.mainComponent as any).getSkeleton = () => ({
-            worksheet: {
-                getMergeData: () => hasMerges ? [{ startRow: 0, endRow: 0, startColumn: 0, endColumn: 1 }] : [],
-            },
-        });
+        if (hasMerges) {
+            testBed.sheet.getActiveSheet()!.getSpanModel().add({ startRow: 0, endRow: 0, startColumn: 0, endColumn: 1 });
+        }
         commands.registerCommand({
             id: SetScrollRelativeCommand.id,
             type: CommandType.COMMAND,

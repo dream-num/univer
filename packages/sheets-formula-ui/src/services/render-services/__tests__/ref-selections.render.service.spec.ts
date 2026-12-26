@@ -68,7 +68,7 @@ import {
     UIRuntimeScopeService,
 } from '@univerjs/ui';
 import { BehaviorSubject, Subject } from 'rxjs';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import { MobileRefSelectionsRenderService } from '../mobile-ref-selections.render.service';
 import { RefSelectionsRenderService } from '../ref-selections.render.service';
 
@@ -105,7 +105,7 @@ describe('RefSelectionsRenderService additive modifiers with real render provide
         vi.useRealTimers();
     });
 
-    it('refuses reference selection on Chart and preserves Grid range picking after a host switch', () => {
+    it.each([undefined, 'mouse', 'touch', 'pen'])('preserves ordinary Grid references with pointer %s and restricts expression input to a mouse', (pointerType) => {
         const injector = univer.__getInjector();
         const workbook = univer.createUnit<IWorkbookData, Workbook>(UniverInstanceType.UNIVER_SHEET, {
             id: 'chart-refs',
@@ -127,14 +127,29 @@ describe('RefSelectionsRenderService additive modifiers with real render provide
         injector.get(IContextService).setContextValue(SELECTIONS_ENABLED, true);
         injector.get(IContextService).setContextValue(REF_SELECTIONS_ENABLED, true);
         service.enableSelectionChanging();
-        const event = { offsetX: 140, offsetY: 100, button: 0, buttons: 1 } as IPointerEvent;
+        let expressionPointer: ReturnType<RefSelectionsRenderService['getPointerSelectionModifiers']>;
+        const subscription = service.selectionMoveStart$.subscribe(() => {
+            expressionPointer = service.getPointerSelectionModifiers();
+        });
+        onTestFinished(() => subscription.unsubscribe());
+        const event = { offsetX: 140, offsetY: 100, button: 0, buttons: 1, ...(pointerType ? { pointerType } : {}) } as IPointerEvent;
         spreadsheet.onPointerDown$.emitEvent(event);
         expect(service.getSelectionControls()).toHaveLength(0);
         workbook.setActiveSheet(workbook.getSheetBySheetId('grid')!);
         manager.setCurrent({ sheetId: 'grid' });
-        spreadsheet.onPointerDown$.emitEvent(event);
-        render.scene.onPointerUp$.emitEvent(event);
+        const cell = manager.getCurrentSkeleton()!.getNoMergeCellWithCoordByIndex(2, 2);
+        const gridEvent = { ...event, offsetX: (cell.startX + cell.endX) / 2, offsetY: (cell.startY + cell.endY) / 2 };
+        spreadsheet.onPointerDown$.emitEvent(gridEvent);
+        render.scene.onPointerUp$.emitEvent(gridEvent);
         expect(service.getSelectionControls()).toHaveLength(1);
+        expect(injector.get(IRefSelectionsService).getWorkbookSelections(workbook.getUnitId()).getCurrentSelections()[0]?.range).toMatchObject({
+            startRow: 2,
+            endRow: 2,
+            startColumn: 2,
+            endColumn: 2,
+        });
+        expect(Boolean(expressionPointer)).toBe(!pointerType || pointerType === 'mouse');
+        expect(service.getPointerSelectionModifiers()).toBeUndefined();
         workbook.setActiveSheet(workbook.getSheetBySheetId('chart')!);
         manager.setCurrent({ sheetId: 'chart' });
         expect(service.getSelectionControls()).toHaveLength(0);

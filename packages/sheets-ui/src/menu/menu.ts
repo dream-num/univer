@@ -24,8 +24,6 @@ import {
     FOCUSING_COMMON_DRAWINGS,
     FOCUSING_SHAPE_TEXT_EDITOR,
     FOCUSING_SHEET,
-    FontItalic,
-    FontWeight,
     HorizontalAlign,
     ICommandService,
     IContextService,
@@ -39,6 +37,7 @@ import {
 import { SetTextSelectionsOperation } from '@univerjs/docs';
 import { EditorColorPicker, SetInlineFormatCommand } from '@univerjs/docs-ui';
 import {
+    isCellTextStyleEnabled,
     RangeProtectionPermissionEditPoint,
     RangeProtectionPermissionViewPoint,
     ResetBackgroundColorCommand,
@@ -58,7 +57,6 @@ import {
     SetTextRotationCommand,
     SetTextWrapCommand,
     SetVerticalTextAlignCommand,
-    SetWorksheetActiveOperation,
     SetWorksheetColWidthMutation,
     SetWorksheetRowIsAutoHeightCommand,
     SetWorksheetRowIsAutoHeightMutation,
@@ -110,7 +108,7 @@ import { ISheetClipboardService } from '../services/clipboard/clipboard.service'
 import { FormatPainterStatus, IFormatPainterService } from '../services/format-painter/format-painter.service';
 import { MENU_ITEM_INPUT_COMPONENT } from '../views/menu-item-input/interface';
 import { deriveStateFromActiveSheet$, getCurrentRangeDisable$, getObservableWithExclusiveRange$ } from './menu-util';
-import { getFontStyleAtCursor } from './utils';
+import { getFontStyleAtCursor, isStyleChange } from './utils';
 
 export enum SheetMenuPosition {
     ROW_HEADER_CONTEXT_MENU = 'ROW_HEADER_CONTEXT_MENU',
@@ -172,16 +170,9 @@ export function BoldMenuItemFactory(accessor: IAccessor): IMenuButtonItem<Locale
         activated$: deriveStateFromActiveSheet$(univerInstanceService, false, ({ worksheet }) => new Observable<boolean>((subscriber) => {
             const disposable = commandService.onCommandExecuted((c) => {
                 const id = c.id;
-                if (id === SetRangeValuesMutation.id || id === SetSelectionsOperation.id || id === SetWorksheetActiveOperation.id) {
+                if (isStyleChange(accessor, c)) {
                     const primary = selectionManagerService.getCurrentLastSelection()?.primary;
-                    let isBold = FontWeight.NORMAL;
-
-                    if (primary != null) {
-                        const range = worksheet.getRange(primary.startRow, primary.startColumn);
-                        isBold = range?.getFontWeight();
-                    }
-
-                    subscriber.next(isBold === FontWeight.BOLD);
+                    subscriber.next(!!primary && isCellTextStyleEnabled(worksheet, primary.startRow, primary.startColumn, 'bl'));
                 }
 
                 if (
@@ -205,12 +196,7 @@ export function BoldMenuItemFactory(accessor: IAccessor): IMenuButtonItem<Locale
                 return;
             }
 
-            let isBold = FontWeight.NORMAL;
-            if (primary != null) {
-                const range = worksheet.getRange(primary.startRow, primary.startColumn);
-                isBold = range?.getFontWeight();
-            }
-            subscriber.next(isBold === FontWeight.BOLD);
+            subscriber.next(!!primary && isCellTextStyleEnabled(worksheet, primary.startRow, primary.startColumn, 'bl'));
 
             return disposable.dispose;
         })),
@@ -243,15 +229,9 @@ export function ItalicMenuItemFactory(accessor: IAccessor): IMenuButtonItem<Loca
         activated$: deriveStateFromActiveSheet$(univerInstanceService, false, ({ worksheet }) => new Observable<boolean>((subscriber) => {
             const disposable = commandService.onCommandExecuted((c) => {
                 const id = c.id;
-                if (id === SetRangeValuesMutation.id || id === SetSelectionsOperation.id || id === SetWorksheetActiveOperation.id) {
+                if (isStyleChange(accessor, c)) {
                     const primary = selectionManagerService.getCurrentLastSelection()?.primary;
-                    let isItalic = FontItalic.NORMAL;
-                    if (primary != null) {
-                        const range = worksheet.getRange(primary.startRow, primary.startColumn);
-                        isItalic = range?.getFontStyle();
-                    }
-
-                    subscriber.next(isItalic === FontItalic.ITALIC);
+                    subscriber.next(!!primary && isCellTextStyleEnabled(worksheet, primary.startRow, primary.startColumn, 'it'));
                 }
 
                 if (
@@ -268,13 +248,7 @@ export function ItalicMenuItemFactory(accessor: IAccessor): IMenuButtonItem<Loca
             });
 
             const primary = selectionManagerService.getCurrentLastSelection()?.primary;
-            let isItalic = FontItalic.NORMAL;
-            if (primary != null) {
-                const range = worksheet.getRange(primary.startRow, primary.startColumn);
-                isItalic = range?.getFontStyle();
-            }
-
-            subscriber.next(isItalic === FontItalic.ITALIC);
+            subscriber.next(!!primary && isCellTextStyleEnabled(worksheet, primary.startRow, primary.startColumn, 'it'));
             return disposable.dispose;
         })),
         hidden$: getMenuHiddenObservable(accessor, UniverInstanceType.UNIVER_SHEET),
@@ -296,15 +270,9 @@ export function UnderlineMenuItemFactory(accessor: IAccessor): IMenuButtonItem<L
         activated$: deriveStateFromActiveSheet$(univerInstanceService, false, ({ worksheet }) => new Observable<boolean>((subscriber) => {
             const disposable = commandService.onCommandExecuted((c) => {
                 const id = c.id;
-                if (id === SetRangeValuesMutation.id || id === SetSelectionsOperation.id || id === SetWorksheetActiveOperation.id) {
+                if (isStyleChange(accessor, c)) {
                     const primary = selectionManagerService.getCurrentLastSelection()?.primary;
-                    let isUnderline;
-                    if (primary != null) {
-                        const range = worksheet.getRange(primary.startRow, primary.startColumn);
-                        isUnderline = range?.getUnderline();
-                    }
-
-                    subscriber.next(!!(isUnderline && isUnderline.s));
+                    subscriber.next(!!primary && isCellTextStyleEnabled(worksheet, primary.startRow, primary.startColumn, 'ul'));
                 }
 
                 if (
@@ -321,13 +289,7 @@ export function UnderlineMenuItemFactory(accessor: IAccessor): IMenuButtonItem<L
             });
 
             const primary = selectionManagerService.getCurrentLastSelection()?.primary;
-            let isUnderline;
-            if (primary != null) {
-                const range = worksheet.getRange(primary.startRow, primary.startColumn);
-                isUnderline = range?.getUnderline();
-            }
-
-            subscriber.next(!!(isUnderline && isUnderline.s));
+            subscriber.next(!!primary && isCellTextStyleEnabled(worksheet, primary.startRow, primary.startColumn, 'ul'));
             return disposable.dispose;
         })),
         disabled$: getCurrentRangeDisable$(accessor, {
@@ -359,15 +321,9 @@ export function StrikeThroughMenuItemFactory(accessor: IAccessor): IMenuButtonIt
         activated$: deriveStateFromActiveSheet$(univerInstanceService, false, ({ worksheet }) => new Observable<boolean>((subscriber) => {
             const disposable = commandService.onCommandExecuted((c) => {
                 const id = c.id;
-                if (id === SetRangeValuesMutation.id || id === SetSelectionsOperation.id || id === SetWorksheetActiveOperation.id) {
+                if (isStyleChange(accessor, c)) {
                     const primary = selectionManagerService.getCurrentLastSelection()?.primary;
-                    let st;
-                    if (primary != null) {
-                        const range = worksheet.getRange(primary.startRow, primary.startColumn);
-                        st = range?.getStrikeThrough();
-                    }
-
-                    subscriber.next(!!(st && st.s));
+                    subscriber.next(!!primary && isCellTextStyleEnabled(worksheet, primary.startRow, primary.startColumn, 'st'));
                 }
 
                 if (
@@ -388,13 +344,7 @@ export function StrikeThroughMenuItemFactory(accessor: IAccessor): IMenuButtonIt
             });
 
             const primary = selectionManagerService.getCurrentLastSelection()?.primary;
-            let st;
-            if (primary != null) {
-                const range = worksheet.getRange(primary.startRow, primary.startColumn);
-                st = range?.getStrikeThrough();
-            }
-
-            subscriber.next(!!(st && st.s));
+            subscriber.next(!!primary && isCellTextStyleEnabled(worksheet, primary.startRow, primary.startColumn, 'st'));
             return disposable.dispose;
         })),
         hidden$: getMenuHiddenObservable(accessor, UniverInstanceType.UNIVER_SHEET),
@@ -456,7 +406,7 @@ export function FontFamilySelectorMenuItemFactory(accessor: IAccessor): IMenuSel
 
             const disposable = commandService.onCommandExecuted((c) => {
                 const id = c.id;
-                if (id === SetRangeValuesMutation.id || id === SetSelectionsOperation.id || id === SetWorksheetActiveOperation.id) {
+                if (isStyleChange(accessor, c)) {
                     updateSheet();
                 }
 
@@ -658,7 +608,7 @@ export function HorizontalAlignMenuItemFactory(accessor: IAccessor): IMenuSelect
         value$: deriveStateFromActiveSheet$(univerInstanceService, defaultValue, ({ worksheet }) => new Observable<HorizontalAlign>((subscriber) => {
             const disposable = accessor.get(ICommandService).onCommandExecuted((c) => {
                 const id = c.id;
-                if (id !== SetHorizontalTextAlignCommand.id && id !== SetSelectionsOperation.id && id !== SetWorksheetActiveOperation.id) {
+                if (id !== SetHorizontalTextAlignCommand.id && !isStyleChange(accessor, c)) {
                     return;
                 }
 
@@ -733,7 +683,7 @@ export function VerticalAlignMenuItemFactory(accessor: IAccessor): IMenuSelector
         value$: deriveStateFromActiveSheet$(univerInstanceService, defaultValue, ({ worksheet }) => new Observable<VerticalAlign>((subscriber) => {
             const disposable = accessor.get(ICommandService).onCommandExecuted((c) => {
                 const id = c.id;
-                if (id !== SetVerticalTextAlignCommand.id && id !== SetSelectionsOperation.id && id !== SetWorksheetActiveOperation.id) {
+                if (id !== SetVerticalTextAlignCommand.id && !isStyleChange(accessor, c)) {
                     return;
                 }
 
@@ -807,8 +757,7 @@ export function WrapTextMenuItemFactory(accessor: IAccessor): IMenuSelectorItem<
         selections: TEXT_WRAP_CHILDREN,
         value$: deriveStateFromActiveSheet$<WrapStrategy>(univerInstanceService, defaultValue, ({ worksheet }) => new Observable((subscriber) => {
             const disposable = accessor.get(ICommandService).onCommandExecuted((c) => {
-                const id = c.id;
-                if (id !== SetRangeValuesMutation.id && id !== SetSelectionsOperation.id && id !== SetWorksheetActiveOperation.id) {
+                if (!isStyleChange(accessor, c)) {
                     return;
                 }
 
@@ -857,7 +806,7 @@ export function ShrinkToFitMenuItemFactory(accessor: IAccessor): IMenuButtonItem
             subscriber.next(primary != null ? worksheet.getComposedCellStyle(primary.startRow, primary.startColumn) ?? {} : {});
         };
         const disposable = commandService.onCommandExecuted((command) => {
-            if ([SetRangeValuesMutation.id, SetSelectionsOperation.id, SetWorksheetActiveOperation.id].includes(command.id)) {
+            if (isStyleChange(accessor, command)) {
                 update();
             }
         });
@@ -933,7 +882,7 @@ export function TextRotateMenuItemFactory(accessor: IAccessor): IMenuSelectorIte
         value$: deriveStateFromActiveSheet$(univerInstanceService, defaultValue, ({ worksheet }) => new Observable<number | string>((subscriber) => {
             const disposable = accessor.get(ICommandService).onCommandExecuted((c) => {
                 const id = c.id;
-                if (id !== SetTextRotationCommand.id && id !== SetSelectionsOperation.id && id !== SetWorksheetActiveOperation.id) {
+                if (id !== SetTextRotationCommand.id && !isStyleChange(accessor, c)) {
                     return;
                 }
 
@@ -1036,6 +985,7 @@ export function PasteMenuItemFactory(accessor: IAccessor): IMenuButtonItem<Local
         type: MenuItemType.BUTTON,
         title: 'sheets-ui.rightClick.paste',
         icon: 'PasteSpecialDoubleIcon',
+        // Clipboard hooks distinguish object-only paste from cell writes after reading the payload.
         disabled$: menuClipboardDisabledObservable(accessor).pipe(
             combineLatestWith(getCurrentRangeDisable$(accessor, {
                 rangeTypes: [RangeProtectionPermissionEditPoint],
@@ -1091,14 +1041,14 @@ export function PasteValueMenuItemFactory(accessor: IAccessor): IMenuButtonItem<
         id: SheetPasteValueCommand.id,
         type: MenuItemType.BUTTON,
         title: 'sheets-ui.rightClick.pasteValue',
-        disabled$: menuClipboardDisabledObservable(accessor).pipe(
+        disabled$: getObservableWithExclusiveRange$(accessor, menuClipboardDisabledObservable(accessor).pipe(
             combineLatestWith(getCurrentRangeDisable$(accessor, {
                 rangeTypes: [RangeProtectionPermissionEditPoint],
                 worksheetTypes: [WorksheetSetCellValuePermission, WorksheetEditPermission],
                 workbookTypes: [WorkbookEditablePermission],
             })),
             map(([d1, d2]) => d1 || d2)
-        ),
+        ), undefined, true),
         hidden$: getMenuHiddenObservable(accessor, UniverInstanceType.UNIVER_SHEET),
     };
 }
@@ -1141,7 +1091,7 @@ export function PasteBesidesBorderMenuItemFactory(accessor: IAccessor): IMenuBut
         id: SheetPasteBesidesBorderCommand.id,
         type: MenuItemType.BUTTON,
         title: 'sheets-ui.rightClick.pasteBesidesBorder',
-        disabled$: menuClipboardDisabledObservable(accessor).pipe(
+        disabled$: getObservableWithExclusiveRange$(accessor, menuClipboardDisabledObservable(accessor).pipe(
             combineLatestWith(getCurrentRangeDisable$(accessor, {
                 rangeTypes: [RangeProtectionPermissionEditPoint],
                 worksheetTypes: [
@@ -1154,7 +1104,7 @@ export function PasteBesidesBorderMenuItemFactory(accessor: IAccessor): IMenuBut
                 workbookTypes: [WorkbookEditablePermission],
             })),
             map(([d1, d2]) => d1 || d2)
-        ),
+        ), undefined, true),
         hidden$: getMenuHiddenObservable(accessor, UniverInstanceType.UNIVER_SHEET),
     };
 }

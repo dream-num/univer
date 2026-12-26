@@ -35,11 +35,13 @@ import {
     UniverInstanceType,
 } from '@univerjs/core';
 import {
+    INTERCEPTOR_POINT,
     INumfmtService,
     NumfmtService,
     RemoveNumfmtMutation,
     SetNumfmtMutation,
     SetRangeValuesMutation,
+    SheetInterceptorService,
     SheetsSelectionsService,
 } from '@univerjs/sheets';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
@@ -112,6 +114,7 @@ function createCommandTestBed(workbookData?: IWorkbookData) {
         override onStarting(): void {
             const dependencies: Dependency[] = [
                 [SheetsSelectionsService],
+                [SheetInterceptorService],
                 [INumfmtService, { useClass: NumfmtService }],
             ];
 
@@ -168,6 +171,113 @@ describe('Sheets numfmt commands', () => {
 
     afterEach(() => {
         univer.dispose();
+    });
+
+    it('excludes intercepted number formats from both storage and cell type changes', () => {
+        const read = () => workbook.getActiveSheet().getCellRaw(0, 0);
+        const before = read();
+        get(SheetInterceptorService).intercept(INTERCEPTOR_POINT.NUMFMT, {
+            handler: (edit, _context, next) => edit && next({ ...edit, values: edit.values.filter((cell) => cell.col !== 0) }),
+        });
+        expect(commandService.syncExecuteCommand(SetNumfmtCommand.id, {
+            values: [
+                { row: 0, col: 0, pattern: DEFAULT_TEXT_FORMAT_EXCEL },
+                { row: 0, col: 1, pattern: '0.000' },
+            ],
+        })).toBe(true);
+        expect(read()).toEqual(before);
+        expect(numfmtService.getValue('test', 'sheet1', 0, 0)).toBeNull();
+        expect(numfmtService.getValue('test', 'sheet1', 0, 1)?.pattern).toBe('0.000');
+        expect(commandService.syncExecuteCommand(UndoCommand.id)).toBe(true);
+        expect(read()).toEqual(before);
+    });
+
+    it.each([false, true])('keeps the previous native format after a rejected provider, retry and undo (veto removal: %s)', (vetoRemoval) => {
+        const sheet = workbook.getActiveSheet();
+        const provider = { id: SetRangeValuesMutation.id, params: {
+            unitId: 'test',
+            subUnitId: 'sheet1',
+            cellValue: { 2: { 0: { v: 41 } } },
+        } };
+        const restore = { ...provider, params: { ...provider.params, cellValue: { 2: { 0: null } } } };
+        get(SheetInterceptorService).intercept(INTERCEPTOR_POINT.NUMFMT, {
+            handler: (edit, _context, next) => edit && next({
+                ...edit,
+                values: edit.values.filter((cell) => cell.col !== 0),
+                redos: [provider],
+                undos: [restore],
+                hasChanged: new Map([[provider, () => sheet.getCellRaw(2, 0)?.v === 41]]),
+            }),
+        });
+        const reject = commandService.beforeCommandExecuted((command) => {
+            if (command.params === provider.params || (vetoRemoval && command.id === RemoveNumfmtMutation.id)) {
+                throw new Error('Rejected format');
+            }
+        });
+        const apply = () => commandService.syncExecuteCommand(SetNumfmtCommand.id, {
+            values: [{ row: 0, col: 0, pattern: '0.000' }, { row: 0, col: 4, pattern: '0.000' }],
+        });
+        expect(apply()).toBe(false);
+        reject.dispose();
+        expect(numfmtService.getValue('test', 'sheet1', 0, 4)).toBeNull();
+        expect(apply()).toBe(true);
+        expect(sheet.getCellRaw(2, 0)?.v).toBe(41);
+        expect(numfmtService.getValue('test', 'sheet1', 0, 4)?.pattern).toBe('0.000');
+        expect(commandService.syncExecuteCommand(UndoCommand.id)).toBe(true);
+        expect(sheet.getCellRaw(2, 0)?.v).toBeUndefined();
+        expect(numfmtService.getValue('test', 'sheet1', 0, 4)).toBeNull();
+        expect(commandService.syncExecuteCommand(UndoCommand.id)).toBe(false);
+    });
+
+    it('replays only the cells whose format could not be restored', () => {
+        const apply = (values: Array<{ row: number; col: number; pattern: string }>) => commandService.syncExecuteCommand(SetNumfmtCommand.id, { values });
+        expect(apply([{ row: 0, col: 1, pattern: '0%' }])).toBe(true);
+        const replacement = { id: SetRangeValuesMutation.id, params: {
+            unitId: 'test',
+            subUnitId: 'sheet1',
+            cellValue: { 1: { 0: { v: 42 } } },
+        } };
+        get(SheetInterceptorService).intercept(INTERCEPTOR_POINT.NUMFMT, {
+            handler: (edit, _context, next) => edit && next({ ...edit, redos: [replacement], undos: [replacement] }),
+        });
+        const reject = commandService.beforeCommandExecuted((command) => {
+            if (command.params === replacement.params || command.id === RemoveNumfmtMutation.id) throw new Error('Rejected');
+        });
+        expect(apply([{ row: 0, col: 0, pattern: '0.00' }, { row: 0, col: 1, pattern: '0.00' }])).toBe(false);
+        reject.dispose();
+        const read = () => [0, 1].map((col) => numfmtService.getValue('test', 'sheet1', 0, col)?.pattern);
+        expect(read()).toEqual(['0.00', '0%']);
+        expect(commandService.syncExecuteCommand(UndoCommand.id)).toBe(true);
+        expect(read()).toEqual([undefined, '0%']);
+        expect(commandService.syncExecuteCommand(RedoCommand.id)).toBe(true);
+        expect(read()).toEqual(['0.00', '0%']);
+    });
+
+    it('restores the old patterns and types when a replacement fails after set and remove', () => {
+        const sheet = workbook.getActiveSheet();
+        const apply = (first: string, second?: string) => commandService.syncExecuteCommand(SetNumfmtCommand.id, {
+            values: [{ row: 0, col: 0, pattern: first }, { row: 0, col: 1, pattern: second }],
+        });
+        expect(apply('0.00', '0%')).toBe(true);
+        const type = sheet.getCellRaw(0, 1)?.t;
+        const replacement = { id: SetRangeValuesMutation.id, params: {
+            unitId: 'test',
+            subUnitId: 'sheet1',
+            cellValue: { 1: { 0: { v: 42 } } },
+        } };
+        get(SheetInterceptorService).intercept(INTERCEPTOR_POINT.NUMFMT, {
+            handler: (edit, _context, next) => edit && next({ ...edit, redos: [replacement], undos: [replacement] }),
+        });
+        const reject = commandService.beforeCommandExecuted((command) => {
+            if (command.params === replacement.params) throw new Error('Rejected replacement');
+        });
+        expect(apply('0.0%')).toBe(false);
+        reject.dispose();
+        expect(numfmtService.getValue('test', 'sheet1', 0, 0)?.pattern).toBe('0.00');
+        expect(numfmtService.getValue('test', 'sheet1', 0, 1)?.pattern).toBe('0%');
+        expect(sheet.getCellRaw(0, 1)?.t).toBe(type);
+        expect(commandService.syncExecuteCommand(UndoCommand.id)).toBe(true);
+        expect(numfmtService.getValue('test', 'sheet1', 0, 0)).toBeNull();
     });
 
     it('sets and removes number formats through SetNumfmtCommand and supports undo/redo', async () => {

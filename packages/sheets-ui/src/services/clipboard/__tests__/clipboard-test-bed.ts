@@ -32,7 +32,9 @@ import { CalculateFormulaService, FormulaCurrentConfigService, FormulaResultServ
 import { IRenderManagerService, RenderManagerService } from '@univerjs/engine-render';
 import {
     AutoFillService,
+    ExclusiveRangeService,
     IAutoFillService,
+    IExclusiveRangeService,
     RangeProtectionRuleModel,
     SheetInterceptorService,
     SheetPermissionCheckController,
@@ -569,6 +571,7 @@ export function clipboardTestBed(workbookData?: IWorkbookData, dependencies?: De
             const injector = this._injector;
             injector.add([IUIPartsService, { useClass: UIPartsService }]);
             injector.add([SheetsSelectionsService]);
+            injector.add([IExclusiveRangeService, { useClass: ExclusiveRangeService }]);
             injector.add([WorksheetProtectionRuleModel]);
             injector.add([RangeProtectionRuleModel]);
             injector.add([IAutoFillService, { useClass: AutoFillService }]);

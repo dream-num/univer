@@ -475,6 +475,16 @@ export class Worksheet {
         return this._spanModel.getMergeDataSnapshot();
     }
 
+    /** Includes derived, non-persisted merges. Use getMergeData for ordinary mutations. */
+    getEffectiveMergeData(): IRange[] {
+        return this._spanModel.getEffectiveMergeData();
+    }
+
+    /** Whether this sheet contains persisted merges or runtime spans. */
+    hasMergedCells(): boolean {
+        return this._spanModel.hasMergedCells();
+    }
+
     /**
      * Get the merged cell Range of the sheet cell.
      * If (row, col) is not in a merged cell, return null
@@ -847,6 +857,7 @@ export class Worksheet {
 
     setRowCount(count: number): void {
         this._snapshot.rowCount = count;
+        this._spanModel.invalidateRuntimeSpans({ startRow: count, endRow: Number.MAX_SAFE_INTEGER, startColumn: 0, endColumn: Number.MAX_SAFE_INTEGER });
     }
 
     getColumnCount(): number {
@@ -855,6 +866,7 @@ export class Worksheet {
 
     setColumnCount(count: number): void {
         this._snapshot.columnCount = count;
+        this._spanModel.invalidateRuntimeSpans({ startRow: 0, endRow: Number.MAX_SAFE_INTEGER, startColumn: count, endColumn: Number.MAX_SAFE_INTEGER });
     }
 
     /** Returns 0 for visible, 1 for either hidden state, preserving the existing predicate API. */

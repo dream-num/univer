@@ -450,6 +450,13 @@ export class DependencyManagerBaseService extends Disposable {
         return this._dependencyEngineCache.hasDynamicDeps(node);
     }
 
+    getFormulaCellByIndex(nodeIndex: number) {
+        const node = this._dependencyEngineCache.getNodeRefByIndex(nodeIndex);
+        if (node.type === CalcNodeType.CellFormula && typeof node.id === 'number') {
+            return this._dependencyEngineCache.decodeCell(node.id);
+        }
+    }
+
     hasDynamicDepsByIndex(nodeIndex: number) {
         return this._dependencyEngineCache.hasDynamicDeps(this._dependencyEngineCache.getNodeRefByIndex(nodeIndex));
     }

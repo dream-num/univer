@@ -16,11 +16,50 @@
 
 import { CellValueType, Injector, IUniverInstanceService } from '@univerjs/core';
 import { FormulaResultStatus, RegisterOtherFormulaService } from '@univerjs/engine-formula';
+import { DataSyncReplicaController } from '@univerjs/rpc';
 import { Subject } from 'rxjs';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { CFRuleType, CFSubRuleType, CFValueType } from '../../base/const';
+import { addFormulaHighlight, createHeadlessCfTestBed } from '../../controllers/__tests__/create-headless-cf-test-bed';
 import { ConditionalFormattingRuleModel } from '../../models/conditional-formatting-rule-model';
 import { ConditionalFormattingFormulaService } from '../conditional-formatting-formula.service';
+
+it.each([false, true])('registers rule formulas only on the primary (sync replica: %s)', (replica) => {
+    const { univer, injector, active } = createHeadlessCfTestBed();
+    try {
+        const registration = injector.get(RegisterOtherFormulaService);
+        if (replica) {
+            injector.add([DataSyncReplicaController]);
+        }
+
+        const formulas = injector.get(ConditionalFormattingFormulaService);
+        const mapped = () => formulas.getSubUnitFormulaMap('book', 'active')?.getValues() ?? [];
+        const registeredIds = () => Object.keys(registration.getFormulaDirtyMap('book').active ?? {});
+
+        addFormulaHighlight(active, '=A1>0', 'B1:B2');
+        const [rule] = active.getConditionalFormattingRules();
+        const original = mapped().slice();
+        expect(original).toEqual(replica ? [] : [expect.objectContaining({ cfId: rule.cfId, formulaText: '=A1>0' })]);
+        expect(registeredIds()).toEqual(original.map((item) => item.formulaId));
+
+        active.setConditionalFormattingRule(rule.cfId, {
+            ...rule,
+            ranges: [active.getRange('B2:B3').getRange()],
+        });
+        const updated = mapped();
+        expect(updated).toEqual(replica ? [] : [expect.objectContaining({ cfId: rule.cfId, formulaText: '=A1>0' })]);
+        if (!replica) {
+            expect(updated[0].formulaId).not.toBe(original[0].formulaId);
+        }
+        expect(registeredIds()).toEqual(updated.map((item) => item.formulaId));
+
+        active.deleteConditionalFormattingRule(rule.cfId);
+        expect(mapped()).toEqual([]);
+        expect(registeredIds()).toEqual([]);
+    } finally {
+        univer.dispose();
+    }
+});
 
 describe('ConditionalFormattingFormulaService', () => {
     let service: ConditionalFormattingFormulaService;

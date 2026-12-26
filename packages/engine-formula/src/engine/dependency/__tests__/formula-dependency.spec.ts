@@ -15,18 +15,35 @@
  */
 
 import type { IWorkbookData, Workbook } from '@univerjs/core';
-import { AbsoluteRefType, RANGE_TYPE, Univer, UniverInstanceType } from '@univerjs/core';
+import { AbsoluteRefType, CellValueType, Injector, RANGE_TYPE, Univer, UniverInstanceType } from '@univerjs/core';
 import { describe, expect, it, vi } from 'vitest';
 import type { IFormulaData } from '../../../basics/common';
 import type { DependencyManagerService } from '../../../services/dependency-manager.service';
 import type { LexerNode } from '../../analysis/lexer-node';
 import type { BaseAstNode } from '../../ast-node/base-ast-node';
+import type { FunctionVariantType } from '../../reference-object/base-reference-object';
+import { BaseFunction } from '../../../functions/base-function';
+import { Today } from '../../../functions/date/today';
 import { If } from '../../../functions/logical/if';
+import { Column } from '../../../functions/lookup/column';
+import { Columns } from '../../../functions/lookup/columns';
 import { Index } from '../../../functions/lookup/index/index';
+import { Indirect } from '../../../functions/lookup/indirect';
+import { Match } from '../../../functions/lookup/match';
+import { Offset } from '../../../functions/lookup/offset';
+import { Row } from '../../../functions/lookup/row';
+import { Rows } from '../../../functions/lookup/rows';
+import { Rand } from '../../../functions/math/rand';
 import { Sum } from '../../../functions/math/sum';
+import { Sumif } from '../../../functions/math/sumif';
 import { UniverFormulaEnginePlugin } from '../../../plugin';
-import { createIndexedFormulaTestBed } from '../../../services/__tests__/create-indexed-formula-test-bed';
+import {
+    createIndexedFormulaTestBed,
+    getWorkbookData,
+} from '../../../services/__tests__/create-indexed-formula-test-bed';
+import { ICalculateFormulaService } from '../../../services/calculate-formula.service';
 import { IFormulaCurrentConfigService } from '../../../services/current-data.service';
+import { IDefinedNamesService } from '../../../services/defined-names.service';
 import { IDependencyManagerService } from '../../../services/dependency-manager.service';
 import { IFunctionService } from '../../../services/function.service';
 import { IOtherFormulaManagerService } from '../../../services/other-formula-manager.service';
@@ -35,6 +52,7 @@ import { createCommandTestBed } from '../../analysis/__tests__/create-command-te
 import { Lexer } from '../../analysis/lexer';
 import { AstTreeBuilder } from '../../analysis/parser';
 import { CalcNodeType } from '../../dependency-engine/types';
+import { NumberValueObject } from '../../value-object/primitive-object';
 import { FormulaDependencyTree, FormulaDependencyTreeVirtual } from '../dependency-tree';
 import { FormulaDependencyGenerator, IFormulaDependencyGenerator } from '../formula-dependency';
 
@@ -85,6 +103,119 @@ describe('Implicit intersection dependencies', () => {
             expect(Math.max(...ranges.map((range) => range.endRow))).toBe(expectedRows[1]);
             expect(ranges.every((range) => range.startColumn === 0 && range.endColumn === 0)).toBe(true);
         } finally {
+            bed.univer.dispose();
+        }
+    });
+});
+
+describe('Cached formulas and their dependents', () => {
+    function createBed(data: IWorkbookData, formula: string, value: number) {
+        const formulas = { 2: { f: formula }, 3: { f: '=C1*2' } };
+        data.sheets.sheet1.cellData = { 0: {
+            0: { v: 1, t: CellValueType.NUMBER },
+            2: { ...formulas[2], v: value, t: CellValueType.NUMBER },
+            3: { ...formulas[3], v: value * 2, t: CellValueType.NUMBER },
+        } };
+        const { univer, get, unitId, sheetId, sheetData } = createIndexedFormulaTestBed(data);
+        const service = get(ICalculateFormulaService);
+        const sheetNames = Object.fromEntries(data.sheetOrder.map((id) => [data.sheets[id].name, id]));
+        const config = {
+            formulaData: { [unitId]: { [sheetId]: { 0: formulas } } },
+            allUnitData: { [unitId]: sheetData },
+            unitSheetNameMap: { [unitId]: sheetNames },
+            unitStylesData: {},
+            arrayFormulaCellData: {},
+            arrayFormulaRange: {},
+            dirtyNameMap: {},
+            dirtyDefinedNameMap: {},
+            dirtyUnitFeatureMap: {},
+            dirtyUnitOtherFormulaMap: {},
+        };
+
+        async function edit(source: string, row: number, v: number) {
+            const range = { startRow: row, endRow: row, startColumn: 1, endColumn: 1 };
+            sheetData[source].cellData.setValue(row, 1, { v });
+            let result: unknown;
+            const subscription = service.executionCompleteListener$.subscribe(({ unitData }) => {
+                const cells = unitData[unitId]?.[sheetId];
+                result = [cells?.getValue(0, 2)?.v, cells?.getValue(0, 3)?.v];
+            });
+            try {
+                const dirtyRanges = [{ unitId, sheetId: source, range }];
+                await service.execute({ ...config, forceCalculate: false, dirtyRanges });
+                return result;
+            } finally {
+                subscription.unsubscribe();
+            }
+        }
+
+        const initialize = (forceCalculate: boolean) => service.execute({ ...config, forceCalculate, dirtyRanges: [] });
+        return { univer, get, unitId, sheetId, initialize, edit };
+    }
+
+    it.each([false, true])('checks the OFFSET executor before inheriting a range (replaced: %s)', async (replaced) => {
+        class ReplacementOffset extends Offset {}
+        const formula = '=SUM(OFFSET(B1:B3,0,0))';
+        const { univer, get, initialize, edit, sheetId } = createBed(getWorkbookData(), formula, 0);
+        const parse = vi.spyOn(get(Lexer), 'treeBuilder');
+        try {
+            const injector = univer.__getInjector();
+            get(IFunctionService).registerExecutors(
+                injector.createInstance(replaced ? ReplacementOffset : Offset, 'OFFSET'),
+                injector.createInstance(Sum, 'SUM')
+            );
+            await initialize(false);
+            expect(parse.mock.calls.some(([text]) => text === formula)).toBe(replaced);
+            expect(await edit(sheetId, 2, 7)).toEqual([7, 14]);
+        } finally {
+            parse.mockRestore();
+            univer.dispose();
+        }
+    });
+
+    it.each([false, true])('tracks every sheet of a 3D whole-column sum (force: %s)', async (forceCalculate) => {
+        const data = getWorkbookData();
+        for (const [i, name] of ['Jan', 'Middle', 'Dec2025'].entries()) {
+            data.sheetOrder.push(name);
+            data.sheets[name] = {
+                id: name,
+                name,
+                rowCount: 1000,
+                columnCount: 26,
+                cellData: { 0: { 1: { v: i + 1 } } },
+            };
+        }
+        const { univer, get, initialize, edit } = createBed(data, '=SUM(Jan:Dec2025!B:B)', 6);
+        try {
+            get(IFunctionService).registerExecutors(univer.__getInjector().createInstance(Sum, 'SUM'));
+            await initialize(forceCalculate);
+            expect(await edit('Middle', 0, 10)).toEqual([14, 28]);
+            expect(await edit('Jan', 0, 11)).toEqual([24, 48]);
+            expect(await edit('Dec2025', 0, 4)).toEqual([25, 50]);
+        } finally {
+            univer.dispose();
+        }
+    });
+
+    it.each([false, true])('keeps a volatile name on a deferred INDIRECT (force: %s)', async (forceCalculate) => {
+        const bed = createBed(getWorkbookData(), '=INDIRECT("A1")+AsOf', 46374);
+        const clock = vi.spyOn(Date, 'now').mockReturnValue(Date.parse('2026-12-17T12:00:00'));
+        try {
+            const injector = bed.univer.__getInjector();
+            bed.get(IFunctionService).registerExecutors(
+                injector.createInstance(Indirect, 'INDIRECT'),
+                injector.createInstance(Today, 'TODAY')
+            );
+            bed.get(IDefinedNamesService).registerDefinedName(bed.unitId, {
+                id: 'asof',
+                name: 'AsOf',
+                formulaOrRefString: '=TODAY()',
+            });
+            await bed.initialize(forceCalculate);
+            clock.mockReturnValue(Date.parse('2026-12-18T12:00:00'));
+            expect(await bed.edit(bed.sheetId, 2, 7)).toEqual([46375, 92750]);
+        } finally {
+            clock.mockRestore();
             bed.univer.dispose();
         }
     });
@@ -310,6 +441,219 @@ describe('FormulaDependencyGenerator feature formula dependencies', () => {
             }
         } finally {
             bed.univer.dispose();
+        }
+    });
+
+    it.each([
+        { forceCalculate: false, edited: false, queried: false },
+        { forceCalculate: false, edited: false, queried: true },
+        { forceCalculate: true, edited: false, queried: false },
+        { forceCalculate: false, edited: true, queried: false },
+    ])('keeps cell dependencies for other formulas with %o', async ({ forceCalculate, edited, queried }) => {
+        const { univer, get, unitId, sheetId } = createIndexedFormulaTestBed();
+        try {
+            get(IFunctionService).registerExecutors(univer.__getInjector().createInstance(Indirect, 'INDIRECT'));
+            const generator = get(IFormulaDependencyGenerator) as FormulaDependencyGenerator;
+            const manager = get(IDependencyManagerService);
+            const range = { startRow: 0, endRow: 0, startColumn: 0, endColumn: 0 };
+            get(IOtherFormulaManagerService).register({
+                unitId,
+                subUnitId: sheetId,
+                formulaId: 'rule',
+                item: { f: '=C1>1', ranges: [range] },
+            });
+            get(IFormulaCurrentConfigService).load({
+                formulaData: { [unitId]: { [sheetId]: { 0: { 2: { f: '=INDIRECT("A1")*2' } } } } },
+                arrayFormulaCellData: {},
+                arrayFormulaRange: {},
+                forceCalculate,
+                dirtyRanges: edited ? [{ unitId, sheetId, range }] : [],
+                dirtyNameMap: {},
+                dirtyDefinedNameMap: {},
+                dirtyUnitFeatureMap: {},
+                dirtyUnitOtherFormulaMap: { [unitId]: { [sheetId]: { rule: true } } },
+            });
+            if (queried) {
+                await generator.getCellDependencyJson(unitId, sheetId, 0, 2);
+                const index = manager.getFormulaDependency(unitId, sheetId, 0, 2)!;
+                expect(generator.getCachedCalculationNodeData(index)?.node).toBeDefined();
+            }
+            const { dependencyTree, calculationOrderResult } = await generator.generatePro();
+            const index = manager.getFormulaDependency(unitId, sheetId, 0, 2)!;
+            expect(dependencyTree.get(index)?.formula).toBe('=INDIRECT("A1")*2');
+            expect(calculationOrderResult.calculationForest).not.toHaveLength(0);
+            expect(generator.getCachedCalculationNodeData(index)?.node != null).toBe(forceCalculate || edited);
+        } finally {
+            univer.dispose();
+        }
+    });
+
+    it.each(['INDIRECT("A1")', 'OFFSET($B$1,0,-1)'])('tracks %s at each rule coordinate across separate ranges', async (reference) => {
+        const { univer, get, unitId, sheetId, sheetData } = createIndexedFormulaTestBed();
+        const injector = univer.__getInjector();
+        const service = get(ICalculateFormulaService);
+        const results: unknown[] = [];
+        const subscription = service.executionCompleteListener$.subscribe(({ unitOtherData }) => {
+            const values = unitOtherData[unitId]?.[sheetId]?.rule;
+            results.push([values?.[0]?.[0]?.[0]?.[0]?.v, values?.[1]?.[1]?.[0]?.[0]?.v, values?.[4]?.[4]?.[0]?.[0]?.v]);
+        });
+        try {
+            get(IFunctionService).registerExecutors(
+                injector.createInstance(Row, 'ROW'),
+                injector.createInstance(Column, 'COLUMN'),
+                injector.createInstance(Indirect, 'INDIRECT'),
+                injector.createInstance(Offset, 'OFFSET')
+            );
+            get(IOtherFormulaManagerService).register({
+                unitId,
+                subUnitId: sheetId,
+                formulaId: 'rule',
+                item: {
+                    f: `=ROW()*100+COLUMN()+${reference}`,
+                    ranges: [
+                        { startRow: 4, endRow: 5, startColumn: 2, endColumn: 3 },
+                        { startRow: 8, endRow: 8, startColumn: 6, endColumn: 6 },
+                    ],
+                },
+            });
+            const config = {
+                formulaData: {},
+                arrayFormulaCellData: {},
+                arrayFormulaRange: {},
+                forceCalculate: false,
+                dirtyNameMap: {},
+                dirtyDefinedNameMap: {},
+                dirtyUnitFeatureMap: {},
+                allUnitData: { [unitId]: sheetData },
+                unitSheetNameMap: { [unitId]: { Sheet1: sheetId } },
+                unitStylesData: {},
+            };
+            await service.execute({
+                ...config,
+                dirtyRanges: [],
+                dirtyUnitOtherFormulaMap: { [unitId]: { [sheetId]: { rule: true } } },
+            });
+            sheetData[sheetId].cellData.setValue(0, 0, { v: 5 });
+            await service.execute({
+                ...config,
+                dirtyRanges: [{ unitId, sheetId, range: { startRow: 0, endRow: 0, startColumn: 0, endColumn: 0 } }],
+                dirtyUnitOtherFormulaMap: {},
+            });
+            expect(results).toEqual([[504, 605, 908], [508, 609, 912]]);
+        } finally {
+            subscription.unsubscribe();
+            univer.dispose();
+        }
+    });
+
+    it('defers parsing cached INDIRECT on unrelated edits and follows a changed target', async () => {
+        const { univer, get, unitId, sheetId, sheetData } = createIndexedFormulaTestBed();
+        const service = get(ICalculateFormulaService);
+        const cells = sheetData[sheetId].cellData;
+        const formula = '=INDIRECT(C1)';
+        const parse = vi.spyOn(get(Lexer), 'treeBuilder');
+        let result: unknown;
+        const subscription = service.executionCompleteListener$.subscribe(({ unitData }) => {
+            result = unitData[unitId]?.[sheetId]?.getValue(0, 3)?.v;
+        });
+        try {
+            get(IFunctionService).registerExecutors(univer.__getInjector().createInstance(Indirect, 'INDIRECT'));
+            cells.setValue(0, 2, { v: 'A1', t: CellValueType.STRING });
+            cells.setValue(0, 3, { f: formula, v: 1, t: CellValueType.NUMBER });
+            const config = {
+                formulaData: { [unitId]: { [sheetId]: { 0: { 3: { f: formula } } } } },
+                allUnitData: { [unitId]: sheetData },
+                unitSheetNameMap: { [unitId]: { Sheet1: sheetId } },
+                unitStylesData: {},
+                arrayFormulaCellData: {},
+                arrayFormulaRange: {},
+                forceCalculate: false,
+                dirtyNameMap: {},
+                dirtyDefinedNameMap: {},
+                dirtyUnitFeatureMap: {},
+                dirtyUnitOtherFormulaMap: {},
+            };
+            const edit = async (column: number, value: string | number) => {
+                result = undefined;
+                cells.setValue(0, column, { v: value, t: typeof value === 'string' ? CellValueType.STRING : CellValueType.NUMBER });
+                const range = { startRow: 0, endRow: 0, startColumn: column, endColumn: column };
+                await service.execute({ ...config, dirtyRanges: [{ unitId, sheetId, range }] });
+                return result;
+            };
+
+            await service.execute({ ...config, dirtyRanges: [] });
+            parse.mockClear();
+            expect(await edit(4, 7)).toBeUndefined();
+            expect(parse).not.toHaveBeenCalled();
+            expect(await edit(0, 12)).toBe(12);
+            expect(await edit(2, 'B1')).toBe(2);
+            expect(await edit(0, 20)).toBeUndefined();
+            expect(await edit(1, 42)).toBe(42);
+            expect(await edit(2, 'A1')).toBe(20);
+            expect(await edit(0, 34)).toBe(34);
+        } finally {
+            parse.mockRestore();
+            subscription.unsubscribe();
+            univer.dispose();
+        }
+    });
+
+    it.each([false, true])('propagates edits through dynamic references to a rule (volatile precedent: %s)', async (volatile) => {
+        const { univer, get, unitId, sheetId, sheetData } = createIndexedFormulaTestBed();
+        try {
+            const injector = univer.__getInjector();
+            get(IFunctionService).registerExecutors(
+                injector.createInstance(Indirect, 'INDIRECT'),
+                injector.createInstance(Rand, 'RAND')
+            );
+            const cells = sheetData[sheetId].cellData;
+            const source = volatile ? '=A1+0*RAND()' : '=A1';
+            const dependent = '=INDIRECT("C1")*2+1';
+            cells.setValue(0, 2, { f: source, v: 1 });
+            // A volatile precedent forces execution of the dependent even in the rule-only pass.
+            cells.setValue(0, 3, { f: dependent, v: volatile ? 99 : 3 });
+            const range = { startRow: 0, endRow: 0, startColumn: 0, endColumn: 0 };
+            get(IOtherFormulaManagerService).register({
+                unitId,
+                subUnitId: sheetId,
+                formulaId: 'rule',
+                item: { f: '=D1*2', ranges: [range] },
+            });
+            const service = get(ICalculateFormulaService);
+            const results: unknown[] = [];
+            const subscription = service.executionCompleteListener$.subscribe(({ unitOtherData }) => {
+                results.push(unitOtherData[unitId]?.[sheetId]?.rule?.[0]?.[0]?.[0]?.[0]?.v);
+            });
+            const config = {
+                formulaData: { [unitId]: { [sheetId]: { 0: { 2: { f: source }, 3: { f: dependent } } } } },
+                arrayFormulaCellData: {},
+                arrayFormulaRange: {},
+                forceCalculate: false,
+                dirtyNameMap: {},
+                dirtyDefinedNameMap: {},
+                dirtyUnitFeatureMap: {},
+                allUnitData: { [unitId]: sheetData },
+                unitSheetNameMap: { [unitId]: { Sheet1: sheetId } },
+                unitStylesData: {},
+            };
+            try {
+                await service.execute({
+                    ...config,
+                    dirtyRanges: [],
+                    dirtyUnitOtherFormulaMap: { [unitId]: { [sheetId]: { rule: true } } },
+                });
+                cells.setValue(0, 0, { v: 5 });
+                await service.execute({
+                    ...config,
+                    dirtyRanges: [{ unitId, sheetId, range }],
+                    dirtyUnitOtherFormulaMap: {},
+                });
+                expect(results).toEqual([6, 22]);
+            } finally {
+                subscription.unsubscribe();
+            }
+        } finally {
+            univer.dispose();
         }
     });
 
@@ -564,57 +908,41 @@ describe('FormulaDependencyGenerator feature formula dependencies', () => {
         expect(registered).toBe(true);
     });
 
-    it('only initializes existing formulas that need dependency metadata', async () => {
-        const generator = Object.create(FormulaDependencyGenerator.prototype) as any;
-        const initialized: string[] = [];
-        const cached: string[] = [];
+    it('preserves dynamic metadata without rebuilding the AST on an unrelated edit', async () => {
+        const { univer, get, unitId, sheetId } = createIndexedFormulaTestBed();
+        try {
+            get(IFunctionService).registerExecutors(univer.__getInjector().createInstance(Indirect, 'INDIRECT'));
+            const generator = get(IFormulaDependencyGenerator) as FormulaDependencyGenerator;
+            const manager = get(IDependencyManagerService);
+            const config = get(IFormulaCurrentConfigService);
+            const calculation = {
+                formulaData: { [unitId]: { [sheetId]: { 0: { 2: { f: '=A1' }, 3: { f: '=INDIRECT("A1")' } } } } },
+                arrayFormulaCellData: {},
+                arrayFormulaRange: {},
+                dirtyNameMap: {},
+                dirtyDefinedNameMap: {},
+                dirtyUnitFeatureMap: {},
+                dirtyUnitOtherFormulaMap: {},
+            };
+            config.load({ ...calculation, forceCalculate: true, dirtyRanges: [] });
+            await generator.generatePro();
+            // Match the calculation service's cleanup between runs.
+            generator.clearCachedCalculationNodeData();
+            generator.clearCachedCalculationTree();
+            manager.clearAllDirty();
 
-        generator._featureFormulaDirtyDependencies = [];
-        generator._cacheDependencyTreeModelRangeList = false;
-        generator._dependencyManagerService = {
-            getFormulaDependency: (_unitId: string, _sheetId: string, _row: number, column: number) => column + 7,
-            hasDynamicDepsByIndex: (nodeIndex: number) => nodeIndex === 8,
-        };
-        generator._currentConfigService = {
-            isForceCalculate: () => false,
-            getDirtyDefinedNameMap: () => ({}),
-            getDirtyRanges: () => [{
-                unitId: 'unit-a',
-                sheetId: 'sheet-1',
-                range: { startRow: 0, endRow: 0, startColumn: 0, endColumn: 0 },
-            }],
-        };
-        generator._createFDtree = (_unitId: string, _sheetId: string, _row: number, _column: number, _unitData: unknown, item: { f: string }) => {
-            const tree = new FormulaDependencyTree(1);
-            tree.unitId = 'unit-a';
-            tree.subUnitId = 'sheet-1';
-            tree.formula = item.f;
-            return tree;
-        };
-        generator._ensureTreeInitializedForDependencies = async (tree: FormulaDependencyTree) => initialized.push(tree.formula);
-        generator._getFeatureFormulaDependencyNodes = () => [];
-        generator._includeDirtySuperTablePro = () => false;
-        generator._syncForcedRecalculationNodeIndex = () => false;
-        generator._cacheCalculationTree = (_nodeIndex: number, tree: FormulaDependencyTree) => cached.push(tree.formula);
-        generator._releaseDependencyTree = () => undefined;
-
-        await generator._registerFormulasPro(
-            ['unit-a'],
-            {
-                'unit-a': {
-                    'sheet-1': {
-                        0: {
-                            0: { f: '=A1' },
-                            1: { f: '=INDIRECT(A1)' },
-                        },
-                    },
-                },
-            },
-            {}
-        );
-
-        expect(initialized).toEqual(['=INDIRECT(A1)']);
-        expect(cached).toEqual(['=A1', '=INDIRECT(A1)']);
+            const range = { startRow: 0, endRow: 0, startColumn: 1, endColumn: 1 };
+            config.load({ ...calculation, forceCalculate: false, dirtyRanges: [{ unitId, sheetId, range }] });
+            const { dependencyTree } = await generator.generatePro();
+            const direct = manager.getFormulaDependency(unitId, sheetId, 0, 2)!;
+            const dynamic = manager.getFormulaDependency(unitId, sheetId, 0, 3)!;
+            expect(dependencyTree.get(direct)?.hasDynamicDeps).toBe(false);
+            expect(dependencyTree.get(dynamic)?.hasDynamicDeps).toBe(true);
+            expect(generator.getCachedCalculationNodeData(direct)?.node).toBeUndefined();
+            expect(generator.getCachedCalculationNodeData(dynamic)?.node).toBeUndefined();
+        } finally {
+            univer.dispose();
+        }
     });
 
     it('stores only lightweight calculation records instead of dependency tree instances', () => {
@@ -718,6 +1046,119 @@ describe('FormulaDependencyGenerator feature formula dependencies', () => {
         expect(tree.rangeList).toEqual([]);
     });
 
+    it('resolves bare Unicode sheet references like quoted ones without consuming defined names', async () => {
+        const { univer, get, unitId, sheetId, sheetData } = createIndexedFormulaTestBed();
+        try {
+            const generator = get(IFormulaDependencyGenerator) as FormulaDependencyGenerator;
+            const manager = get(IDependencyManagerService);
+            const formula = '=SUM(明细2!$A$1:$A$3)+SUM(明细2!$B:$B)';
+            const injector = univer.__getInjector();
+            get(IFunctionService).registerExecutors(
+                injector.createInstance(Sum, 'SUM'),
+                injector.createInstance(Sumif, 'SUMIF'),
+                injector.createInstance(Offset, 'OFFSET')
+            );
+            get(IFormulaCurrentConfigService).load({
+                formulaData: { [unitId]: { [sheetId]: { 0: {
+                    2: { f: formula },
+                    3: { f: formula.replaceAll('明细2', '\'明细2\'') },
+                    4: { f: '=明细2!A1+税率' },
+                    5: { f: '=明细2!A1+"明细2!B1"' },
+                    6: { f: '=SUMIF(明细2!A1:A3,1,明细2!B1)' },
+                    7: { f: '=OFFSET(明细2!A1,1,0)' },
+                    8: { f: '=@明细2!A1:A3' },
+                } } } },
+                allUnitData: { [unitId]: { ...sheetData, source: sheetData[sheetId] } },
+                unitSheetNameMap: { [unitId]: { Sheet1: sheetId, 明细2: 'source' } },
+                unitStylesData: {},
+                arrayFormulaCellData: {},
+                arrayFormulaRange: {},
+                forceCalculate: true,
+                dirtyRanges: [],
+                dirtyNameMap: {},
+                dirtyDefinedNameMap: {},
+                dirtyUnitFeatureMap: {},
+                dirtyUnitOtherFormulaMap: {},
+            });
+            const { dependencyTree } = await generator.generatePro(false, false, true);
+            const index = (column: number) => manager.getFormulaDependency(unitId, sheetId, 0, column)!;
+            const ranges = dependencyTree.get(index(2))?.rangeList;
+            expect(ranges).toHaveLength(2);
+            expect(ranges?.every((item) => item.sheetId === 'source')).toBe(true);
+            expect(ranges).toEqual(dependencyTree.get(index(3))?.rangeList);
+            expect(generator.getCachedCalculationNodeData(index(2))).toBeUndefined();
+            expect(generator.getCachedCalculationNodeData(index(4))?.node).toBeDefined();
+            expect(dependencyTree.get(index(5))?.rangeList).toHaveLength(1);
+            expect(dependencyTree.get(index(6))?.hasDynamicDeps).toBe(true);
+            expect(dependencyTree.get(index(7))?.hasDynamicDeps).toBe(true);
+            expect(generator.getCachedCalculationNodeData(index(8))?.node).toBeDefined();
+        } finally {
+            univer.dispose();
+        }
+    });
+
+    it.each([
+        ['销售Q1', '=SUM(销售Q1!B:B)'],
+        ['销售Q1', '=SUM(\'销售Q1\'!$B:$B)'],
+        ['Q1"R1', '=SUM(\'Q1"R1\'!B:B)'],
+        ['2025', '=SUM(2025!B:B)'],
+        ['2025', '=SUM(\'2025\'!B:B)'],
+        ['O\'Brien Q1', '=SUM(\'O\'\'Brien Q1\'!B:B)'],
+        ['Q1', '=SUM(\'Q1\'!B:B)+("Q1!B:B"="not a reference")'],
+    ])('keeps the source of %s intact during cached initialization and edits for %s', async (name, formula) => {
+        const data = getWorkbookData();
+        const main = data.sheets.sheet1;
+        main.columnCount = 20;
+        // Q1 depends on R1. Reading Q1 from a sheet name would create a false cycle.
+        const formulas = { 16: { f: '=R1*2' }, 17: { f: formula }, 18: { f: '=R1+1' } };
+        main.cellData = { 0: {
+            16: { ...formulas[16], v: 84, t: CellValueType.NUMBER },
+            17: { ...formulas[17], v: 42, t: CellValueType.NUMBER },
+            18: { ...formulas[18], v: 43, t: CellValueType.NUMBER },
+        } };
+        data.sheets.source = { id: 'source', name, rowCount: 20, columnCount: 10, cellData: { 0: { 1: { v: 42 } } } };
+        data.sheetOrder.push('source');
+        const { univer, get, unitId, sheetId, sheetData } = createIndexedFormulaTestBed(data);
+        const service = get(ICalculateFormulaService);
+        const parse = vi.spyOn(get(Lexer), 'treeBuilder');
+        const results: unknown[] = [];
+        const subscription = service.executionCompleteListener$.subscribe(({ unitData, circularReferences }) => {
+            const cells = unitData[unitId]?.[sheetId];
+            results.push([circularReferences?.length ?? 0, cells?.getValue(0, 16)?.v, cells?.getValue(0, 17)?.v, cells?.getValue(0, 18)?.v]);
+        });
+        try {
+            get(IFunctionService).registerExecutors(univer.__getInjector().createInstance(Sum, 'SUM'));
+            const config = {
+                formulaData: { [unitId]: { [sheetId]: { 0: formulas } } },
+                allUnitData: { [unitId]: sheetData },
+                unitSheetNameMap: { [unitId]: { Sheet1: sheetId, [name]: 'source' } },
+                unitStylesData: {},
+                arrayFormulaCellData: {},
+                arrayFormulaRange: {},
+                forceCalculate: false,
+                dirtyNameMap: {},
+                dirtyDefinedNameMap: {},
+                dirtyUnitFeatureMap: {},
+                dirtyUnitOtherFormulaMap: {},
+            };
+            await service.execute({ ...config, dirtyRanges: [] });
+            expect(parse.mock.calls.some(([text]) => text === formula)).toBe(false);
+            sheetData.source.cellData.setValue(0, 1, { v: 85 });
+            await service.execute({
+                ...config,
+                dirtyRanges: [{ unitId, sheetId: 'source', range: { startRow: 0, endRow: 0, startColumn: 1, endColumn: 1 } }],
+            });
+            expect(results.at(-1)).toEqual([0, 170, 85, 86]);
+            sheetData.source.cellData.setValue(0, 1, { v: 42 });
+            await service.execute({ ...config, forceCalculate: true, dirtyRanges: [] });
+            expect(results.at(-1)).toEqual([0, 84, 42, 43]);
+        } finally {
+            parse.mockRestore();
+            subscription.unsubscribe();
+            univer.dispose();
+        }
+    });
+
     it('preserves reference movement metadata in static dependency ranges', async () => {
         const generator = Object.create(FormulaDependencyGenerator.prototype) as {
             _currentConfigService: unknown;
@@ -803,65 +1244,179 @@ describe('FormulaDependencyGenerator feature formula dependencies', () => {
         expect(generator._convertSharedFormulaPatterns(tree)).toBeUndefined();
     });
 
-    it('extracts a conservative static OFFSET dependency range for MATCH and ROW patterns', async () => {
-        const generator = Object.create(FormulaDependencyGenerator.prototype) as any;
-        const tree = new FormulaDependencyTree(1);
-        let astFallbackCount = 0;
+    describe.each([true, false])('with forceCalculate=%s', (forceCalculate) => {
+        it.each([
+            { f: '=SUM(OFFSET(2025!B1:B2,0,0))', row: 1, column: 1, before: 4, after: 11 },
+            { f: '=SUM(OFFSET(Data!B1,0,0,"2",1))', row: 1, column: 1, before: 4, after: 11 },
+            { f: '=SUM(OFFSET(Data!B1,0,0,1,"2"))', row: 0, column: 2, before: 4, after: 11 },
+            { f: '=SUM(OFFSET(Data!B1:B2,0,0,,1))', row: 1, column: 1, before: 4, after: 11 },
+            { f: '=SUM(OFFSET(2025!B1:C1,0,0,1))', row: 0, column: 2, before: 4, after: 11 },
+            { f: '=SUM(OFFSET(2025!B1:C2,0,0))', row: 1, column: 2, before: 7, after: 17 },
+            { f: '=SUM(OFFSET(2025!B1,0,0,ROW(1:1)+1,1))', row: 1, column: 1, before: 4, after: 11 },
+            { f: '=SUM(OFFSET(2025!B1,0,0))', row: 1, column: 1, before: 3, after: 10, replaceOffset: true },
+            { f: '=SUM(OFFSET(Data!B1,0,0,,1))', row: 1, column: 1, before: 3, after: 10, replaceOffset: true },
+            { f: '=SUM(OFFSET(Data!B1,0,0,ROW(1:1),))', row: 1, column: 1, before: 4, after: 11, replaceRow: true },
+            { f: '=SUM(OFFSET(Data!B1,0,0,,ROW(1:1)))', row: 0, column: 2, before: 4, after: 11, replaceRow: true },
+            { f: '=SUM(OFFSET(2025!B1,0,0,ROW(1:1),1))', row: 1, column: 1, before: 4, after: 11, replaceRow: true },
+            { f: '=SUM(OFFSET(2025!B1,0,0,1,ROW(1:1)))', row: 0, column: 2, before: 4, after: 11, replaceRow: true },
+            { f: '=SUM(OFFSET(2025!B1,0,0,ROW(1:1)*2,1))', row: 2, column: 1, before: 4, after: 14, operator: 'MULTIPLY' },
+            { f: '=SUM(OFFSET(2025!B1,0,0,1,ROW(1:1)+1))', row: 0, column: 3, before: 4, after: 14, operator: 'PLUS' },
+            { f: '=SUM(OFFSET(Data!B1,0,0,,ROW(1:1)*2))', row: 0, column: 3, before: 4, after: 14, operator: 'MULTIPLY' },
+            { f: '=SUM(OFFSET(2025!B2,MATCH(2,2025!A1:A2,0)-1,0))', row: 2, column: 1, before: 0, after: 10 },
+            { f: '=SUM(OFFSET(2025!B1,2*MATCH(2,2025!A1:A2,0)-1,0))', row: 3, column: 1, before: 0, after: 10 },
+            { f: '=Straße!$A$1+ROWS($C$2:C2)', row: 0, column: 0, before: 2, after: 11 },
+            { f: '=ROWS($C$2:C2)+Straße!$A$1', row: 0, column: 0, before: 2, after: 11 },
+            { f: "='Straße'!$A$1+COLUMNS(B2:C2)", row: 0, column: 0, before: 3, after: 12 },
+            { f: '=Straße!$A$1+ROW(C2)', row: 0, column: 0, before: 3, after: 12 },
+            { f: '=SUM(COLUMN(C2))+Straße!$A$1', row: 0, column: 0, before: 4, after: 13 },
+        ])('updates $f and its dependent after a source edit', async ({
+            f,
+            row,
+            column,
+            before,
+            after,
+            replaceRow,
+            replaceOffset,
+            operator,
+        }) => {
+            const sourceName = f.includes('Data!') ? 'Data' : f.includes('2025') ? '2025' : 'Straße';
+            const book = getWorkbookData();
+            book.sheets.source = { id: 'source', name: sourceName, rowCount: 20, columnCount: 10, cellData: {} };
+            book.sheetOrder.push('source');
+            const { univer, get, unitId, sheetId, sheetData } = createIndexedFormulaTestBed(book);
+            const injector = univer.__getInjector();
+            get(IFunctionService).registerExecutors(
+                injector.createInstance(Sum, 'SUM'),
+                injector.createInstance(Offset, 'OFFSET'),
+                injector.createInstance(Match, 'MATCH'),
+                injector.createInstance(Row, 'ROW'),
+                injector.createInstance(Column, 'COLUMN'),
+                injector.createInstance(Rows, 'ROWS'),
+                injector.createInstance(Columns, 'COLUMNS')
+            );
+            if (replaceOffset) {
+                class ShiftedOffset extends Offset {
+                    override calculate(reference: FunctionVariantType) {
+                        return super.calculate(reference, NumberValueObject.create(1), NumberValueObject.create(0));
+                    }
+                }
+                get(IFunctionService).registerFunctionFactories({
+                    name: 'OFFSET',
+                    create: (accessor) => accessor.get(Injector).createInstance(ShiftedOffset, 'OFFSET'),
+                });
+            }
+            if (replaceRow || operator) {
+                const name = operator ?? 'ROW';
+                class FixedDimension extends BaseFunction {
+                    override calculate() {
+                        return NumberValueObject.create(operator ? 3 : 2);
+                    }
+                }
+                get(IFunctionService).registerFunctionFactories({
+                    name,
+                    create: (accessor) => accessor.get(Injector).createInstance(FixedDimension, name),
+                });
+            }
+            const source = sheetData.source.cellData;
+            source.setValue(0, 0, { v: 1 });
+            source.setValue(1, 0, { v: 2 });
+            source.setValue(0, 1, { v: 1 });
+            source.setValue(1, 1, { v: 3 });
+            source.setValue(0, 2, { v: 3 });
+            sheetData[sheetId].cellData.setValue(1, 2, { f, v: before });
+            const dependent = { f: operator ? '=C2/0.5' : '=C2*2' };
+            sheetData[sheetId].cellData.setValue(1, 3, { ...dependent, v: before * 2 });
+            const config = {
+                formulaData: { [unitId]: { [sheetId]: { 1: { 2: { f }, 3: dependent } } } },
+                arrayFormulaCellData: {},
+                arrayFormulaRange: {},
+                forceCalculate: false,
+                dirtyRanges: [],
+                dirtyNameMap: {},
+                dirtyDefinedNameMap: {},
+                dirtyUnitFeatureMap: {},
+                dirtyUnitOtherFormulaMap: {},
+                allUnitData: { [unitId]: sheetData },
+                unitSheetNameMap: { [unitId]: { Sheet1: sheetId, [sourceName]: 'source' } },
+                unitStylesData: {},
+            };
+            const range = { startRow: row, endRow: row, startColumn: column, endColumn: column };
+            get(IOtherFormulaManagerService).register({
+                unitId,
+                subUnitId: sheetId,
+                formulaId: 'check',
+                item: { f: '=1', ranges: [range] },
+            });
+            const service = get(ICalculateFormulaService);
+            const results: unknown[] = [];
+            const subscription = service.executionCompleteListener$.subscribe(({ unitData }) => {
+                const data = unitData[unitId]?.[sheetId];
+                results.push([data?.getValue(1, 2)?.v, data?.getValue(1, 3)?.v]);
+            });
+            try {
+                await service.execute({ ...config, forceCalculate, dirtyUnitOtherFormulaMap: { [unitId]: { [sheetId]: { check: true } } } });
+                source.setValue(row, column, { v: 10 });
+                await service.execute({ ...config, dirtyRanges: [{ unitId, sheetId: 'source', range }] });
+                if (forceCalculate) {
+                    expect(results[0]).toEqual([before, before * 2]);
+                }
+                expect(results[1]).toEqual([after, after * 2]);
+            } finally {
+                subscription.unsubscribe();
+                univer.dispose();
+            }
+        });
+    });
 
-        tree.unitId = 'unit-a';
-        tree.subUnitId = 'sheet-1';
-        tree.formula = '=SUM(OFFSET($A$1,MATCH($D3,$A$1:$A$10,0)-1,2,1,ROW($1:$2)))';
-        tree.rowCount = 20;
-        tree.columnCount = 10;
-        generator._currentConfigService = {
-            getSheetNameMap: () => ({}),
-            getSheetRowColumnCount: () => undefined,
-        };
-        generator._initialAstNodeAndRanges = async () => {
-            astFallbackCount++;
-        };
-
-        await generator._initialDependencyRanges(tree);
-
-        expect(astFallbackCount).toBe(0);
-        expect(tree.rangeList).toEqual(expect.arrayContaining([
-            expect.objectContaining({
-                unitId: 'unit-a',
-                sheetId: 'sheet-1',
-                range: expect.objectContaining({
-                    startRow: 0,
-                    endRow: 9,
-                    startColumn: 2,
-                    endColumn: 3,
-                }),
-            }),
-            expect.objectContaining({
-                unitId: 'unit-a',
-                sheetId: 'sheet-1',
-                range: expect.objectContaining({
-                    startRow: 0,
-                    endRow: 9,
-                    startColumn: 0,
-                    endColumn: 0,
-                }),
-            }),
-            expect.objectContaining({
-                unitId: 'unit-a',
-                sheetId: 'sheet-1',
-                range: expect.objectContaining({
-                    startRow: 2,
-                    endRow: 2,
-                    startColumn: 3,
-                    endColumn: 3,
-                }),
-            }),
-        ]));
-        expect(tree.rangeList.some(({ range }) =>
-            range.startRow === 0 &&
-            range.endRow === 0 &&
-            range.startColumn === 0 &&
-            range.endColumn === 0
-        )).toBe(false);
+    it.each([
+        { sheet: 'Sheet1', replaced: false, dynamic: false },
+        { sheet: 'Sheet1', replaced: true, dynamic: true },
+        { sheet: '2025', replaced: false, dynamic: true },
+    ])('registers an aligned OFFSET table on $sheet with replaced MATCH=$replaced', async ({ sheet, replaced, dynamic }) => {
+        const { univer, get, unitId, sheetId, sheetData } = createIndexedFormulaTestBed();
+        const parse = vi.spyOn(get(Lexer), 'treeBuilder');
+        try {
+            const injector = univer.__getInjector();
+            get(IFunctionService).registerExecutors(
+                replaced ? injector.createInstance(Row, 'MATCH') : injector.createInstance(Match, 'MATCH'),
+                injector.createInstance(Offset, 'OFFSET'),
+                injector.createInstance(Row, 'ROW'),
+                injector.createInstance(Sum, 'SUM')
+            );
+            const f = `=SUM(OFFSET(${sheet}!$A$1,MATCH($D3,${sheet}!$A$1:$A$10,0)-1,2,1,ROW($1:$2)))`;
+            sheetData[sheetId].cellData.setValue(0, 5, { f, v: 10 });
+            get(IFormulaCurrentConfigService).load({
+                formulaData: { [unitId]: { [sheetId]: { 0: { 5: { f } } } } },
+                arrayFormulaCellData: {},
+                arrayFormulaRange: {},
+                forceCalculate: true,
+                dirtyRanges: [],
+                dirtyNameMap: {},
+                dirtyDefinedNameMap: {},
+                dirtyUnitFeatureMap: {},
+                dirtyUnitOtherFormulaMap: {},
+                allUnitData: { [unitId]: sheetData },
+                unitSheetNameMap: { [unitId]: { [sheet]: sheetId } },
+                unitStylesData: {},
+            });
+            const generator = get(IFormulaDependencyGenerator) as FormulaDependencyGenerator;
+            const { dependencyTree } = await generator.generatePro(false, false, true);
+            const index = get(IDependencyManagerService).getFormulaDependency(unitId, sheetId, 0, 5)!;
+            expect(generator.hasDynamicDepsByIndex(index)).toBe(dynamic);
+            if (dynamic) {
+                return;
+            }
+            expect(parse.mock.calls.some(([text]) => text === f)).toBe(false);
+            expect(dependencyTree.get(index)?.rangeList?.map(({ range }) => range)).toEqual(expect.arrayContaining([
+                expect.objectContaining({ startRow: 0, endRow: 9, startColumn: 2, endColumn: 3 }),
+                expect.objectContaining({ startRow: 0, endRow: 9, startColumn: 0, endColumn: 0 }),
+                expect.objectContaining({ startRow: 2, endRow: 2, startColumn: 3, endColumn: 3 }),
+            ]));
+            expect(dependencyTree.get(index)?.rangeList).toHaveLength(3);
+        } finally {
+            parse.mockRestore();
+            univer.dispose();
+        }
     });
 
     it('offsets range lists for compressed virtual tree model records', () => {

@@ -23,7 +23,7 @@ import { getScalarRangeEndpointSelector } from '../../../engine/utils/value-obje
 import { ErrorValueObject } from '../../../engine/value-object/base-value-object';
 import { BaseFunction } from '../../base-function';
 import { mapFinancialScalars } from '../../financial/scalar-arguments';
-import { resolveSelectionArgument, selectionResult } from '../excel-logical';
+import { resolveSelectionArgument, resolveSelectionPairs, selectionResult } from '../excel-logical';
 
 function switchValuesEqual(expression: BaseValueObject, candidate: BaseValueObject): boolean {
     const left = expression.getValue() ?? 0;
@@ -70,19 +70,20 @@ export class Switch extends BaseFunction {
     override needsReferenceObject = true;
 
     override calculate(...input: FunctionVariantType[]): BaseValueObject {
-        const values = input.map(resolveSelectionArgument);
-        const [expression, ...args] = values;
+        const expression = resolveSelectionArgument(input[0]);
+        const args = resolveSelectionPairs(input.slice(1));
         const pairEnd = args.length - (args.length % 2);
         if (!expression.isArray()) {
             if (expression.isError()) return expression;
             for (let index = 0; index < pairEnd; index += 2) {
-                const candidate = args[index];
+                const candidate = args[index] as BaseValueObject;
                 if (candidate.isArray()) break;
                 if (candidate.isError()) return candidate;
                 if (switchValuesEqual(expression, candidate)) return selectionResult(args[index + 1]);
                 if (index + 2 === pairEnd) return this._fallback(args, pairEnd);
             }
         }
+        const values = [expression, ...args.map(resolveSelectionArgument)];
         return mapFinancialScalars(values, ([expression, ...pairs]) => {
             if (expression.isError()) return expression;
             for (let index = 0; index < pairEnd; index += 2) {
@@ -94,7 +95,7 @@ export class Switch extends BaseFunction {
         });
     }
 
-    private _fallback(args: BaseValueObject[], pairEnd: number): BaseValueObject {
+    private _fallback(args: FunctionVariantType[], pairEnd: number): BaseValueObject {
         return pairEnd < args.length ? selectionResult(args[pairEnd]) : ErrorValueObject.create(ErrorType.NA);
     }
 }

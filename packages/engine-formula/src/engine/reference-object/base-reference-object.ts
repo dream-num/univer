@@ -39,7 +39,12 @@ import { ERROR_TYPE_SET, ErrorType } from '../../basics/error-type';
 import { ObjectClassType } from '../../basics/object-class-type';
 import { getCellValue } from '../utils/cell';
 import { getRuntimeFeatureCell } from '../utils/get-runtime-feature-cell';
-import { ArrayValueObject, createOwnedArray, ValueObjectFactory } from '../value-object/array-value-object';
+import {
+    ArrayValueObject,
+    createOwnedArray,
+    deferCycleValue,
+    ValueObjectFactory,
+} from '../value-object/array-value-object';
 import { ErrorValueObject } from '../value-object/base-value-object';
 import {
     createBooleanValueObjectByRawValue,
@@ -750,7 +755,7 @@ export class BaseReferenceObject extends ObjectClassType {
         }
 
         const arrayValueList: BaseValueObject[][] = new Array(rowSize);
-        this.iterator((valueObject: Nullable<BaseValueObject>, rowIndex: number, columnIndex: number) => {
+        const collect = (valueObject: Nullable<BaseValueObject>, rowIndex: number, columnIndex: number) => {
             const row = rowIndex - startRow;
             const column = columnIndex - startColumn;
             if (!arrayValueList[row]) {
@@ -762,7 +767,24 @@ export class BaseReferenceObject extends ObjectClassType {
             }
 
             arrayValueList[row][column] = valueObject;
-        });
+        };
+        if (cache?.probingArrayReads) {
+            // Array materialization is not a lookup. Only reading the selected
+            // element should make an unfinished formula a precedent.
+            const pending: Array<{ row: number; column: number; read: () => void }> = [];
+            const previous = cache.deferCycleRead;
+            cache.deferCycleRead = (r, c, read) => pending.push({ row: r - startRow, column: c - startColumn, read });
+            try {
+                this.iterator(collect);
+            } finally {
+                cache.deferCycleRead = previous;
+            }
+            for (const { row, column, read } of pending) {
+                deferCycleValue(cache, arrayValueList, row, column, read);
+            }
+        } else {
+            this.iterator(collect);
+        }
 
         const arrayValueObjectData: IArrayValueObject = {
             calculateValueList: arrayValueList,
@@ -772,7 +794,7 @@ export class BaseReferenceObject extends ObjectClassType {
             sheetId: this.getSheetId(),
             row: startRow,
             column: startColumn,
-            useInvertedIndexCache: true,
+            useInvertedIndexCache: !cache?.probingArrayReads,
         };
 
         const arrayValueObject = ArrayValueObject[createOwnedArray](arrayValueObjectData, this._dateSystem).withCalculationCache(this._calculationCache);

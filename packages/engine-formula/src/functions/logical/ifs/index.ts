@@ -21,7 +21,7 @@ import { getScalarRangeEndpointSelector } from '../../../engine/utils/value-obje
 import { ErrorValueObject } from '../../../engine/value-object/base-value-object';
 import { BaseFunction } from '../../base-function';
 import { mapFinancialScalars } from '../../financial/scalar-arguments';
-import { booleanText, resolveSelectionArgument, selectionResult } from '../excel-logical';
+import { booleanText, resolveSelectionArgument, resolveSelectionPairs, selectionResult } from '../excel-logical';
 
 function conditionValue(condition: BaseValueObject): boolean | BaseValueObject {
     if (condition.isError()) return condition;
@@ -75,10 +75,13 @@ export class Ifs extends BaseFunction {
 
     override calculate(...input: FunctionVariantType[]): BaseValueObject {
         if (input.length % 2 !== 0) return ErrorValueObject.create(ErrorType.NA);
-        const pairs = input.map(resolveSelectionArgument);
+        const pairs = resolveSelectionPairs(input);
         for (let index = 0; index < pairs.length; index += 2) {
-            if (pairs[index].isArray()) return mapFinancialScalars(pairs, (cells) => this._select(cells));
-            const condition = conditionValue(pairs[index]);
+            const test = pairs[index] as BaseValueObject;
+            if (test.isArray()) {
+                return mapFinancialScalars(pairs.map(resolveSelectionArgument), (cells) => this._select(cells));
+            }
+            const condition = conditionValue(test);
             if (condition === true) return selectionResult(pairs[index + 1]);
             if (condition !== false) return condition;
         }

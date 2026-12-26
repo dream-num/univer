@@ -31,6 +31,7 @@ import {
 import { BehaviorSubject, takeUntil } from 'rxjs';
 import type { IRichTextEditingMutationParams } from '../commands/mutations/core-editing.mutation';
 import type { IDocStateChangeInfo, IDocStateChangeParams } from './doc-state-emit.service';
+import { DocSelectionManagerService } from './doc-selection-manager.service';
 import { DocStateEmitService } from './doc-state-emit.service';
 
 type ChangeStateCacheType = 'history' | 'collaboration';
@@ -65,7 +66,8 @@ export class DocStateChangeManagerService extends RxDisposable {
         @ICommandService private readonly _commandService: ICommandService,
         @IUniverInstanceService private readonly _univerInstanceService: IUniverInstanceService,
         @Inject(DocStateEmitService) private readonly _docStateEmitService: DocStateEmitService,
-        @Optional(IDocStateChangeInterceptorService) private readonly _docStateChangeInterceptorService?: IDocStateChangeInterceptorService
+        @Optional(IDocStateChangeInterceptorService) private readonly _docStateChangeInterceptorService?: IDocStateChangeInterceptorService,
+        @Optional(DocSelectionManagerService) private readonly _selections?: DocSelectionManagerService
     ) {
         super();
 
@@ -187,13 +189,26 @@ export class DocStateChangeManagerService extends RxDisposable {
             cb(unitId);
         }
 
-        if (stateCache.has(unitId)) {
-            const cacheStates = stateCache.get(unitId);
-
-            cacheStates?.push(changeState);
+        // A local history item can restore the cursor even for a command with no explicit
+        // selection. Keep this projection out of the mutation event and shared changeset.
+        const states = stateCache.get(unitId) ?? [];
+        const { undoState } = changeState;
+        if (type === 'history' && states.length === 0 && undoState.textRanges == null &&
+            !undoState.noNeedSetTextRange && this._selections) {
+            const previous = this._selections.getSelectionForUndo(unitId);
+            states.push({
+                ...changeState,
+                undoState: {
+                    ...undoState,
+                    textRanges: previous.prevTextRanges,
+                    options: previous.prevOptions,
+                    isEditing: previous.prevIsEditing,
+                },
+            });
         } else {
-            stateCache.set(unitId, [changeState]);
+            states.push(changeState);
         }
+        stateCache.set(unitId, states);
 
         if (debounce) {
             if (type === 'history') {

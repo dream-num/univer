@@ -57,7 +57,7 @@ import {
     SetTextSelectionsOperation,
     UpdateTextCommand,
 } from '@univerjs/docs';
-import { DocumentEditArea, DocumentSkeleton, GlyphType, IRenderManagerService } from '@univerjs/engine-render';
+import { DocumentSkeleton, GlyphType, IRenderManagerService } from '@univerjs/engine-render';
 import { ISidebarService } from '@univerjs/ui';
 import { Subject } from 'rxjs';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -67,7 +67,6 @@ import { DocParagraphSettingController } from '../../../controllers/doc-paragrap
 import { DocBackScrollRenderController } from '../../../controllers/render-controllers/back-scroll.render-controller';
 import { DocAutoFormatService } from '../../../services/doc-auto-format.service';
 import { DocIMEInputManagerService } from '../../../services/doc-ime-input-manager.service';
-import { DocSegment } from '../../../services/selection/doc-segment';
 import { DocSelectionRenderService } from '../../../services/selection/doc-selection-render.service';
 import { COMPONENT_DOC_HEADER_FOOTER_PANEL } from '../../../views/header-footer/panel/component-name';
 import { PAGE_SETTING_COMPONENT_ID } from '../../../views/PageSettings';
@@ -90,10 +89,7 @@ import {
     MergeTwoParagraphCommand,
     RemoveHorizontalLineCommand,
 } from '../doc-delete.command';
-import {
-    CloseHeaderFooterCommand,
-    CoreHeaderFooterCommand,
-} from '../doc-header-footer.command';
+import { CoreHeaderFooterCommand } from '../doc-header-footer.command';
 import { HorizontalLineCommand, InsertHorizontalLineBellowCommand } from '../doc-horizontal-line.command';
 import { DocPageSetupCommand } from '../doc-page-setup.command';
 import { DocParagraphSettingCommand } from '../doc-paragraph-setting.command';
@@ -1962,178 +1958,6 @@ describe('misc document commands', () => {
                 marginHeader: 30,
             },
         })).toBe(false);
-    });
-
-    it('closes header footer editing and restores a body cursor', async () => {
-        ({ univer, get } = createCommandTestBed(createBaseDoc(), [
-            [ISidebarService, { useClass: TestSidebarService }],
-        ]));
-        commandService = get(ICommandService);
-        commandService.registerCommand(CloseHeaderFooterCommand);
-        commandService.registerCommand(SidebarDocHeaderFooterPanelOperation);
-        const sidebarService = get(ISidebarService) as TestSidebarService;
-        sidebarService.open({ visible: true });
-
-        const render = get(IRenderManagerService).getRenderUnitById('test-doc')!;
-        let clearedSelectedObjects = false;
-        let markedDirty = false;
-        const mutableRender = render as unknown as {
-            scene: { getTransformer?: () => { clearSelectedObjects: () => void } };
-            mainComponent: unknown;
-            with: (dependency: unknown) => unknown;
-        };
-        mutableRender.scene.getTransformer = () => ({
-            clearSelectedObjects: () => {
-                clearedSelectedObjects = true;
-            },
-        });
-        mutableRender.mainComponent = {
-            makeDirty: (dirty: boolean) => {
-                markedDirty = dirty;
-            },
-        };
-
-        const skeletonManager = get(DocSkeletonManagerService) as unknown as {
-            getSkeleton: () => unknown;
-            getViewModel: () => { getEditArea: () => DocumentEditArea; setEditArea: (area: DocumentEditArea) => void };
-        };
-        let recalculated = false;
-        skeletonManager.getSkeleton = () => ({
-            calculate: () => {
-                recalculated = true;
-            },
-        });
-        skeletonManager.getViewModel().setEditArea(DocumentEditArea.HEADER);
-
-        let segment = 'header-1';
-        let segmentPage = 2;
-        const currentSegment = new DocSegment(
-            render as unknown as { unit: DocumentDataModel; scene: never },
-            skeletonManager as never,
-            {
-                getCompatContext: () => ({ segmentId: segment, segmentPage }),
-                syncCompatFields: (next) => {
-                    const changed = segment !== next.id || segmentPage !== next.page;
-                    segment = next.id;
-                    segmentPage = next.page;
-                    return changed;
-                },
-                emitCompatContext: () => undefined,
-            }
-        );
-        const selectionRenderService = {
-            currentSegment,
-            getSegment: () => segment,
-            getSegmentPage: () => segmentPage,
-        };
-        const originalWith = mutableRender.with.bind(mutableRender);
-        mutableRender.with = (dependency: unknown) => {
-            if (dependency === DocSkeletonManagerService) {
-                return skeletonManager;
-            }
-            if (dependency === DocSelectionRenderService) {
-                return selectionRenderService;
-            }
-            return originalWith(dependency);
-        };
-        const selectionManager = get(DocSelectionManagerService);
-        let latestSelectionRefresh: unknown;
-        const subscription = selectionManager.refreshSelection$.subscribe((refresh) => {
-            latestSelectionRefresh = refresh;
-        });
-
-        expect(await commandService.executeCommand(CloseHeaderFooterCommand.id, { unitId: 'test-doc' })).toBe(true);
-        await awaitTime(0);
-
-        expect(clearedSelectedObjects).toBe(true);
-        expect(recalculated).toBe(true);
-        expect(markedDirty).toBe(true);
-        expect(selectionRenderService.getSegment()).toBe('');
-        expect(selectionRenderService.getSegmentPage()).toBe(-1);
-        expect(skeletonManager.getViewModel().getEditArea()).toBe(DocumentEditArea.BODY);
-        expect(latestSelectionRefresh).toEqual(expect.objectContaining({
-            docRanges: [expect.objectContaining({ startOffset: 0, endOffset: 0, segmentId: '' })],
-        }));
-        expect(sidebarService.visible).toBe(false);
-        currentSegment.dispose();
-        subscription.unsubscribe();
-    });
-
-    it('closes header footer editing from the current document for shortcuts', async () => {
-        ({ univer, get } = createCommandTestBed(createBaseDoc(), [
-            [ISidebarService, { useClass: TestSidebarService }],
-        ]));
-        commandService = get(ICommandService);
-        commandService.registerCommand(CloseHeaderFooterCommand);
-        commandService.registerCommand(SidebarDocHeaderFooterPanelOperation);
-
-        const render = get(IRenderManagerService).getRenderUnitById('test-doc')!;
-        const mutableRender = render as unknown as {
-            scene: { getTransformer?: () => { clearSelectedObjects: () => void } };
-            mainComponent: unknown;
-            with: (dependency: unknown) => unknown;
-        };
-        mutableRender.scene.getTransformer = () => ({
-            clearSelectedObjects: () => undefined,
-        });
-        mutableRender.mainComponent = {
-            makeDirty: () => undefined,
-        };
-
-        const skeletonManager = get(DocSkeletonManagerService) as unknown as {
-            getSkeleton: () => unknown;
-            getViewModel: () => { getEditArea: () => DocumentEditArea; setEditArea: (area: DocumentEditArea) => void };
-        };
-        skeletonManager.getSkeleton = () => ({
-            calculate: () => undefined,
-        });
-        skeletonManager.getViewModel().setEditArea(DocumentEditArea.FOOTER);
-
-        const currentSegment = new DocSegment(
-            render as unknown as { unit: DocumentDataModel; scene: never },
-            skeletonManager as never
-        );
-        const originalWith = mutableRender.with.bind(mutableRender);
-        mutableRender.with = (dependency: unknown) => {
-            if (dependency === DocSkeletonManagerService) {
-                return skeletonManager;
-            }
-            if (dependency === DocSelectionRenderService) {
-                return { currentSegment };
-            }
-            return originalWith(dependency);
-        };
-
-        expect(await commandService.executeCommand(CloseHeaderFooterCommand.id)).toBe(true);
-        expect(skeletonManager.getViewModel().getEditArea()).toBe(DocumentEditArea.BODY);
-        currentSegment.dispose();
-    });
-
-    it('does not close header footer editing while already editing the body', async () => {
-        ({ univer, get } = createCommandTestBed(createBaseDoc()));
-        commandService = get(ICommandService);
-        commandService.registerCommand(CloseHeaderFooterCommand);
-
-        const render = get(IRenderManagerService).getRenderUnitById('test-doc')!;
-        const mutableRender = render as unknown as { with: (dependency: unknown) => unknown };
-        const skeletonManager = get(DocSkeletonManagerService) as unknown as {
-            getViewModel: () => { getEditArea: () => DocumentEditArea };
-        };
-        const currentSegment = new DocSegment(
-            render as unknown as { unit: DocumentDataModel; scene: never },
-            skeletonManager as never
-        );
-        const originalWith = mutableRender.with.bind(mutableRender);
-        mutableRender.with = (dependency: unknown) => {
-            if (dependency === DocSelectionRenderService) {
-                return { currentSegment, getPendingSegmentId: () => null };
-            }
-            return originalWith(dependency);
-        };
-
-        expect(skeletonManager.getViewModel().getEditArea()).toBe(DocumentEditArea.BODY);
-        expect(await commandService.executeCommand(CloseHeaderFooterCommand.id)).toBe(false);
-        currentSegment.dispose();
     });
 
     it('opens and closes the legacy header footer sidebar through its operation', async () => {

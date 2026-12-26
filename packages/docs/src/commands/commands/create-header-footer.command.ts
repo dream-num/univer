@@ -37,6 +37,7 @@ import {
     UniverInstanceType,
 } from '@univerjs/core';
 import type { IRichTextEditingMutationParams } from '../mutations/core-editing.mutation';
+import { DocSelectionManagerService } from '../../services/doc-selection-manager.service';
 import { DocStateChangeManagerService } from '../../services/doc-state-change-manager.service';
 import { RichTextEditingMutation } from '../mutations/core-editing.mutation';
 
@@ -270,7 +271,9 @@ export const CreateHeaderFooterCommand: ICommand<ICreateHeaderFooterCommandParam
             params: {
                 unitId,
                 actions: rawActions.reduce((acc, cur) => JSONX.compose(acc, cur as JSONXActions), null as JSONXActions),
-                textRanges,
+                ...(textRanges && accessor.has(DocSelectionManagerService)
+                    ? accessor.get(DocSelectionManagerService).prepareEditingSelection(unitId, focusSegmentId!, textRanges)
+                    : { textRanges }),
                 debounce: isMarginUpdate,
                 ...(!hasFocusTarget ? { noNeedSetTextRange: true } : {}),
             },

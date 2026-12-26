@@ -111,6 +111,7 @@ export const DeleteCustomBlockCommand: ICommand<IDeleteCustomBlockParams> = {
                 startOffset: cursor,
                 endOffset: cursor,
                 style,
+                ...(segmentId && activeRange.segmentPage != null ? { segmentPage: activeRange.segmentPage } : {}),
             },
         ] as ITextRangeWithStyle[];
 
@@ -228,6 +229,7 @@ export const MergeTwoParagraphCommand: ICommand<IMergeTwoParagraphParams> = {
                 startOffset: cursor,
                 endOffset: cursor,
                 style,
+                ...(segmentId && activeRange.segmentPage != null ? { segmentPage: activeRange.segmentPage } : {}),
             },
         ] as ITextRangeWithStyle[];
 
@@ -334,6 +336,7 @@ export const RemoveHorizontalLineCommand: ICommand = {
                 startOffset,
                 endOffset: startOffset,
                 style,
+                ...(segmentId && activeRange.segmentPage != null ? { segmentPage: activeRange.segmentPage } : {}),
             },
         ] as ITextRangeWithStyle[];
 

@@ -24,7 +24,11 @@ import type {
     SectionHeaderFooterVariant,
 } from '@univerjs/core';
 import type { IDocumentSkeletonPage } from '@univerjs/engine-render';
-import { BooleanNumber, getSectionHeaderFooterReferenceKey, resolveSectionHeaderFooterReferences } from '@univerjs/core';
+import {
+    BooleanNumber,
+    getSectionHeaderFooterReferenceKey,
+    resolveSectionHeaderFooterReferences,
+} from '@univerjs/core';
 import { DocumentEditArea } from '@univerjs/engine-render';
 import { getTopLevelSectionBreaks } from '../sections';
 

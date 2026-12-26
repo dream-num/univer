@@ -23,7 +23,10 @@ import { KeyCode, MetaKeys } from '@univerjs/ui';
 import { EnterCommand } from '../commands/commands/auto-format.command';
 import { BreakLineCommand } from '../commands/commands/break-line.command';
 import { DeleteLeftCommand, DeleteRightCommand } from '../commands/commands/doc-delete.command';
-import { CloseHeaderFooterCommand, isHeaderFooterEditingOrPending } from '../commands/commands/doc-header-footer.command';
+import {
+    CloseHeaderFooterCommand,
+    isHeaderFooterEditingOrPending,
+} from '../commands/commands/doc-header-footer.command';
 import { DocSelectionRenderService } from '../services/selection/doc-selection-render.service';
 import { whenDocAndEditorFocused, whenDocAndEditorFocusedWithBreakLine, whenTextEditorFocused } from './utils';
 

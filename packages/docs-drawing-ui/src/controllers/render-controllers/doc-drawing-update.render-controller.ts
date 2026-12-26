@@ -39,7 +39,6 @@ import type {
     IRenderModule,
     ITransformerConfig,
 } from '@univerjs/engine-render';
-import type { LocaleKey } from '../../locale/types';
 import {
     BooleanNumber,
     Disposable,
@@ -90,6 +89,7 @@ import {
 import { DocumentEditArea, IRenderManagerService } from '@univerjs/engine-render';
 import { ILocalFileService, IMessageService } from '@univerjs/ui';
 import { debounceTime } from 'rxjs';
+import type { LocaleKey } from '../../locale/types';
 import { GroupDocDrawingCommand } from '../../commands/commands/group-doc-drawing.command';
 import { UngroupDocDrawingCommand } from '../../commands/commands/ungroup-doc-drawing.command';
 import { DocRefreshDrawingsService } from '../../services/doc-refresh-drawings.service';
@@ -456,13 +456,6 @@ export class DocDrawingUpdateRenderController extends Disposable implements IRen
                     this._contextService.setContextValue(FOCUSING_COMMON_DRAWINGS, true);
                     this._docDrawingService.focusDrawing(params);
                     this._setDrawingSelections(params);
-                    const prevSegmentId = this._docSelectionRenderService.getSegment();
-                    const segmentId = getDocumentDrawingSegmentId(this._context.unit, params[0].drawingId);
-
-                    // Change segmentId when click drawing in different segment.
-                    if (prevSegmentId !== segmentId) {
-                        this._docSelectionRenderService.setSegment(segmentId);
-                    }
 
                     if (transformer) {
                         transformer.resetProps({
@@ -724,6 +717,6 @@ export class DocDrawingUpdateRenderController extends Disposable implements IRen
     private _setDrawingSelections(params: IDrawingParam[]) {
         const { unit } = this._context;
         const ranges = getDrawingTextRanges(unit.getSnapshot(), params.map(({ drawingId }) => drawingId));
-        this._docSelectionManagerService.replaceDocRanges(ranges);
+        this._docSelectionManagerService.replaceDocRanges(ranges, undefined, true, { clearTransformer: false });
     }
 }

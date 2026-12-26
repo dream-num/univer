@@ -258,14 +258,14 @@ describe('RichTextEditingMutation selection scheduling', () => {
                 endOffset: 3,
             });
 
-            // Same-segment edit on page 5 (segmentPage: 4) omitting segmentPage inherits page 4 into redo history.
-            commands.syncExecuteCommand(RichTextEditingMutation.id, {
+            // The command captures the page before dispatch, even when the requested caret omits it.
+            expect(commands.syncExecuteCommand(InsertTextCommand.id, {
                 unitId,
                 segmentId: 'header',
-                actions: JSONX.getInstance().editOp(new TextX().retain(2).insert(1, { dataStream: 'Z' }).serialize(), ['headers', 'header', 'body']),
-                textRanges: [{ startOffset: 3, endOffset: 3, collapsed: true }],
-                trigger: 'test.page5-edit',
-            });
+                range: { startOffset: 2, endOffset: 2, collapsed: true },
+                body: { dataStream: 'Z' },
+                debounce: false,
+            })).toBe(true);
             await Promise.resolve();
             expect(selections.getSelectionInfo(target)?.segmentPage).toBe(4);
             expect(await commands.executeCommand(UndoCommand.id)).toBe(true);
@@ -287,6 +287,39 @@ describe('RichTextEditingMutation selection scheduling', () => {
         }
     });
 
+    it('replays the same serialized header edit with identical events and redo ranges on different local pages', () => {
+        const unitId = 'header-replay';
+        const payload = JSON.stringify({
+            unitId,
+            actions: JSONX.getInstance().editOp(new TextX().retain(1).insert(1, { dataStream: '!' }).serialize(), ['headers', 'header', 'body']),
+            textRanges: [{ startOffset: 2, endOffset: 2, collapsed: true }],
+            trigger: 'test.header-edit',
+        });
+        const replay = (page: number) => {
+            const bed = createTestBed(createHeaderDocSnapshot(unitId, 'Body', 'Head'));
+            const selections = bed.get(DocSelectionManagerService);
+            setLogicalCaret(selections, unitId, 'header', 1, page);
+            const events: unknown[] = [];
+            const subscription = bed.get(DocStateEmitService).docStateChangeParams$.subscribe((change) => {
+                if (change) {
+                    events.push(change);
+                }
+            });
+            try {
+                const inverse = bed.get(ICommandService).syncExecuteCommand(RichTextEditingMutation.id, JSON.parse(payload));
+                const redo = bed.get(IUndoRedoService).pitchTopUndoElement()?.redoMutations;
+                expect(bed.doc.getSnapshot().headers?.header.body?.dataStream).toBe('H!ead\r\n');
+                expect(redo).toMatchObject([{ params: { textRanges: [{ segmentId: 'header', startOffset: 2 }] } }]);
+                expect(events).toHaveLength(1);
+                return { inverse, events, redo };
+            } finally {
+                subscription.unsubscribe();
+                bed.univer.dispose();
+            }
+        };
+        expect(replay(0)).toEqual(replay(4));
+    });
+
     it('captures undo selection from the target unit rather than another focused document with a matching header id', () => {
         const bed = createTestBed(createHeaderDocSnapshot('doc-a', 'Alpha', 'HeadA', 'shared-header'));
         bed.univer.createUnit(UniverInstanceType.UNIVER_DOC, createHeaderDocSnapshot('doc-b', 'Beta', 'HeadB', 'shared-header'));
@@ -300,7 +333,7 @@ describe('RichTextEditingMutation selection scheduling', () => {
                 unitId: 'doc-a',
                 segmentId: '',
                 actions: JSONX.getInstance().editOp(new TextX().retain(2).insert(1, { dataStream: '!' }).serialize(), ['body']),
-                textRanges: [{ startOffset: 3, endOffset: 3, collapsed: true, segmentId: '' }],
+                ...selections.prepareEditingSelection('doc-a', '', [{ startOffset: 3, endOffset: 3, collapsed: true }]),
                 trigger: 'test.edit-doc-a',
             });
             expect(undo.textRanges).toMatchObject([{ segmentId: '', startOffset: 2, endOffset: 2 }]);
@@ -879,6 +912,7 @@ describe('host layout state at the mutation boundary', () => {
                 actions: JSONX.getInstance().editOp(new TextX().insert(1, { dataStream: 'X' }).serialize(), ['body']),
                 textRanges: [{ startOffset: 1, endOffset: 1, collapsed: true, segmentId: '' }],
                 options: { clearTransformer: false },
+                ...selectionManager.getSelectionForUndo(unitId),
                 trigger: 'test.move-drawing',
             });
             await Promise.resolve();
@@ -888,6 +922,7 @@ describe('host layout state at the mutation boundary', () => {
                 actions: JSONX.getInstance().editOp(new TextX().retain(1).insert(1, { dataStream: 'Y' }).serialize(), ['body']),
                 textRanges: [{ startOffset: 2, endOffset: 2, collapsed: true, segmentId: '' }],
                 options: { clearTransformer: false, forceFocus: true },
+                ...selectionManager.getSelectionForUndo(unitId),
                 trigger: 'test.move-drawing-focus',
             });
             await Promise.resolve();

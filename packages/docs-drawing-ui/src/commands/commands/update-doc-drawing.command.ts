@@ -14,7 +14,16 @@
  * limitations under the License.
  */
 
-import type { DocumentDataModel, IAccessor, ICommand, IDocDrawingBase, IDocDrawingPosition, IMutationInfo, JSONXActions, WrapTextType } from '@univerjs/core';
+import type {
+    DocumentDataModel,
+    IAccessor,
+    ICommand,
+    IDocDrawingBase,
+    IDocDrawingPosition,
+    IMutationInfo,
+    JSONXActions,
+    WrapTextType,
+} from '@univerjs/core';
 import type { IRichTextEditingMutationParams } from '@univerjs/docs';
 import type { IDocDrawing } from '@univerjs/docs-drawing';
 import {
@@ -39,17 +48,18 @@ import {
     isDocDrawingWrapDistanceKey,
     isValidDocDrawingWrapTextType,
 } from '../../utils/doc-drawing-text-wrap';
+import { getDrawingTextRanges } from '../../utils/drawing-text-anchor';
 
 // eslint-disable-next-line max-lines-per-function
-function getDeleteAndInsertCustomBlockActions(
+function prepareDrawingMove(
     segmentId: string,
-    oldSegmentId: string,
     segmentPage: number,
-    offset: number,
+    current: DocSelectionRenderService['currentSegment'],
+    requestedOffset: number,
     drawingId: string,
-    documentDataModel: DocumentDataModel,
-    docSelectionRenderManager: DocSelectionRenderService
+    documentDataModel: DocumentDataModel
 ) {
+    const oldSegmentId = current.id;
     const textX = new TextX();
     const jsonX = JSONX.getInstance();
     const rawActions: JSONXActions = [];
@@ -68,7 +78,7 @@ function getDeleteAndInsertCustomBlockActions(
     }
 
     // Can not put image after the last \r.
-    offset = Math.min(body.dataStream.length - 2, offset);
+    const offset = Math.min(body.dataStream.length - 2, requestedOffset);
 
     if (segmentId === oldSegmentId) {
         if (offset < oldOffset) {
@@ -181,12 +191,31 @@ function getDeleteAndInsertCustomBlockActions(
         path = getRichTextEditPath(documentDataModel, segmentId);
         action = jsonX.editOp(textX.serialize(), path);
         rawActions.push(action!);
-
-        docSelectionRenderManager.setSegment(segmentId);
-        docSelectionRenderManager.setSegmentPage(segmentPage);
     }
 
-    return rawActions;
+    if (segmentId === oldSegmentId && (!segmentId || segmentPage === current.page)) {
+        return { actions: rawActions, textRanges: null };
+    }
+
+    // Anchor ranges preserve both physical page and drawing selection through undo and redo.
+    const [anchor] = getDrawingTextRanges(documentDataModel.getSnapshot(), [drawingId]);
+    if (!anchor || anchor.segmentId !== oldSegmentId) {
+        return;
+    }
+    const startOffset = segmentId === oldSegmentId && offset > oldOffset ? offset - 1 : offset;
+    return {
+        actions: rawActions,
+        prevTextRanges: [{ ...anchor, collapsed: false, segmentPage: current.page }],
+        textRanges: [{
+            ...anchor,
+            startOffset,
+            endOffset: startOffset + 1,
+            collapsed: false,
+            segmentId,
+            segmentPage: segmentId ? segmentPage : -1,
+        }],
+        options: { clearTransformer: false },
+    };
 }
 
 type IDist = Partial<Record<DocDrawingWrapDistanceKey, number>>;
@@ -440,50 +469,32 @@ export const IMoveInlineDrawingCommand: ICommand = {
             return true;
         }
 
-        const rawActions: JSONXActions = [];
-
         const { drawingId } = drawing;
-        const segmentId = docSelectionRenderService.getSegment() ?? '';
+        const { currentSegment } = docSelectionRenderService;
+        const move = prepareDrawingMove(newSegmentId, segmentPage, currentSegment, offset, drawingId, documentDataModel);
 
-        const actions = getDeleteAndInsertCustomBlockActions(
-            newSegmentId,
-            segmentId,
-            segmentPage,
-            offset,
-            drawingId,
-            documentDataModel,
-            docSelectionRenderService
-        );
-
-        if (actions == null || actions.length === 0) {
+        if (move == null || !move.actions.length) {
             docRefreshDrawingsService.refreshDrawings(skeleton);
             transformer.refreshControls();
             return false;
         }
 
-        rawActions.push(...actions);
-
-        const doMutation: IMutationInfo<IRichTextEditingMutationParams> = {
-            id: RichTextEditingMutation.id,
-            params: {
-                unitId,
-                actions: [],
-                textRanges: null,
-            },
-        };
-
-        doMutation.params.actions = rawActions.reduce((acc, cur) => {
-            return JSONX.compose(acc, cur as JSONXActions);
-        }, null as JSONXActions);
-
         const result = commandService.syncExecuteCommand<
             IRichTextEditingMutationParams,
             IRichTextEditingMutationParams
-        >(doMutation.id, doMutation.params);
+        >(RichTextEditingMutation.id, {
+            ...move,
+            unitId,
+            actions: move.actions.reduce((acc, cur) => JSONX.compose(acc, cur as JSONXActions), null as JSONXActions),
+        });
+        const moved = Boolean(result && Array.isArray(result.actions) && result.actions.length > 0);
+        if (moved && move.textRanges) {
+            currentSegment.switchToSegment(newSegmentId, segmentPage, { clearTransformer: false });
+        }
 
         transformer.refreshControls();
 
-        return Boolean(result);
+        return moved;
     },
 };
 
@@ -532,29 +543,15 @@ export const ITransformNonInlineDrawingCommand: ICommand = {
             return false;
         }
 
-        const rawActions: JSONXActions = [];
-
         const { drawingId } = drawing;
 
-        const segmentId = docSelectionRenderService.getSegment() ?? '';
+        const { currentSegment } = docSelectionRenderService;
+        const move = prepareDrawingMove(newSegmentId, segmentPage, currentSegment, offset, drawingId, documentDataModel);
 
-        const actions = getDeleteAndInsertCustomBlockActions(
-            newSegmentId,
-            segmentId,
-            segmentPage,
-            offset,
-            drawingId,
-            documentDataModel,
-            docSelectionRenderService
-        );
-
-        if (actions == null) {
+        if (move == null) {
             return false;
         }
-
-        if (actions.length > 0) {
-            rawActions.push(...actions);
-        }
+        const rawActions = move.actions;
 
         const jsonX = JSONX.getInstance();
 
@@ -590,29 +587,27 @@ export const ITransformNonInlineDrawingCommand: ICommand = {
             rawActions.push(updateAction!);
         }
 
-        const doMutation: IMutationInfo<IRichTextEditingMutationParams> = {
-            id: RichTextEditingMutation.id,
-            params: {
-                unitId,
-                actions: [],
-                textRanges: null,
-                debounce: true,
-            },
-        };
-
-        doMutation.params.actions = rawActions.reduce((acc, cur) => {
-            return JSONX.compose(acc, cur as JSONXActions);
-        }, null as JSONXActions);
-
+        if (rawActions.length === 0) {
+            return false;
+        }
         const result = commandService.syncExecuteCommand<
             IRichTextEditingMutationParams,
             IRichTextEditingMutationParams
-        >(doMutation.id, doMutation.params);
+        >(RichTextEditingMutation.id, {
+            ...move,
+            unitId,
+            debounce: !move.textRanges,
+            actions: move.actions.reduce((acc, cur) => JSONX.compose(acc, cur as JSONXActions), null as JSONXActions),
+        });
+        const moved = Boolean(result && Array.isArray(result.actions) && result.actions.length > 0);
+        if (moved && move.textRanges) {
+            currentSegment.switchToSegment(newSegmentId, segmentPage, { clearTransformer: false });
+        }
 
         const skeleton = renderObject.with(DocSkeletonManagerService).getSkeleton();
         accessor.get(DocRefreshDrawingsService).refreshDrawings(skeleton);
         transformer.refreshControls();
 
-        return Boolean(result);
+        return moved;
     },
 };

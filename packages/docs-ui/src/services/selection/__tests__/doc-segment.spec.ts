@@ -131,7 +131,7 @@ describe('DocSegment (via DocSelectionRenderService.currentSegment)', () => {
         expect(calculateSpy).not.toHaveBeenCalled();
     });
 
-    it('commits tear-free transitions across viewModel, segmentContext$, and state$, and stays idempotent', () => {
+    it('commits tear-free transitions across viewModel and state$, and stays idempotent', () => {
         const { skeletonManager, selectionRenderService, clearSelectedObjects } = createRenderSetup({ includeFooter: true });
         skeletonManager.getSkeleton().calculate();
         const viewModel = skeletonManager.getViewModel();
@@ -149,15 +149,6 @@ describe('DocSegment (via DocSelectionRenderService.currentSegment)', () => {
                         cleared: clearSelectedObjects.mock.calls.length,
                     });
                 }
-            }),
-            selectionRenderService.segmentContext$.subscribe((ctx) => {
-                observed.push({
-                    source: 'compat',
-                    id: ctx.segmentId,
-                    page: ctx.segmentPage,
-                    area: viewModel.getEditArea(),
-                    cleared: clearSelectedObjects.mock.calls.length,
-                });
             }),
             segment.state$.subscribe((state) => {
                 observed.push({
@@ -183,7 +174,6 @@ describe('DocSegment (via DocSelectionRenderService.currentSegment)', () => {
         expect(segment.isHeaderFooter).toBe(true);
         expect(observed).toEqual([
             { source: 'viewModel', id: 'header-1', page: 1, area: DocumentEditArea.HEADER, cleared: 1 },
-            { source: 'compat', id: 'header-1', page: 1, area: DocumentEditArea.HEADER, cleared: 1 },
             { source: 'state$', id: 'header-1', page: 1, area: DocumentEditArea.HEADER, cleared: 1 },
         ]);
 
@@ -247,7 +237,8 @@ describe('DocSegment (via DocSelectionRenderService.currentSegment)', () => {
             }
         );
         (render as unknown as { _renderContext: { unit: DocumentDataModel } })._renderContext.unit = replacement;
-        vi.spyOn(skeletonManager.getSkeleton(), 'getSkeletonData').mockReturnValue({ pages: [] } as never);
+        skeletonManager.getViewModel().reset(replacement);
+        skeletonManager.requestLayout();
 
         const next = selectionRenderService.currentSegment.switchToSegment('swapped-header', 0);
         expect(next.id).toBe('swapped-header');
@@ -277,7 +268,7 @@ describe('DocSegment (via DocSelectionRenderService.currentSegment)', () => {
         expect(skeletonManager.getViewModel().getEditArea()).toBe(DocumentEditArea.FOOTER);
     });
 
-    it('keeps state, viewModel, segmentContext$, and state$ converged under synchronous re-entrancy (F3)', () => {
+    it('keeps state, viewModel and state$ converged under synchronous re-entrancy (F3)', () => {
         const { skeletonManager, selectionRenderService } = createRenderSetup({ includeFooter: true });
         skeletonManager.getSkeleton().calculate();
         const viewModel = skeletonManager.getViewModel();
@@ -285,7 +276,6 @@ describe('DocSegment (via DocSelectionRenderService.currentSegment)', () => {
 
         // 1. Re-enter switchToBody() synchronously from editAreaChange$.
         const stateEvents: IDocSegmentState[] = [];
-        const compatEvents: Array<{ segmentId: string; segmentPage: number }> = [];
         let triggeredAreaReentry = false;
         const subs = [
             viewModel.editAreaChange$.subscribe((area) => {
@@ -295,7 +285,6 @@ describe('DocSegment (via DocSelectionRenderService.currentSegment)', () => {
                 }
             }),
             segment.state$.subscribe((s) => stateEvents.push(s)),
-            selectionRenderService.segmentContext$.subscribe((c) => compatEvents.push(c)),
         ];
 
         const outerReturn = segment.switchToSegment('header-1', 0);
@@ -303,33 +292,26 @@ describe('DocSegment (via DocSelectionRenderService.currentSegment)', () => {
         expect(segment.state).toBe(DOC_BODY_SEGMENT_STATE);
         expect(viewModel.getEditArea()).toBe(DocumentEditArea.BODY);
         expect(stateEvents[stateEvents.length - 1]).toBe(DOC_BODY_SEGMENT_STATE);
-        expect(compatEvents[compatEvents.length - 1]).toEqual({ segmentId: '', segmentPage: -1 });
 
         let lateState: IDocSegmentState | undefined;
-        let lateCompat: { segmentId: string; segmentPage: number } | undefined;
         subs.push(segment.state$.subscribe((s) => {
             lateState = s;
         }));
-        subs.push(selectionRenderService.segmentContext$.subscribe((c) => {
-            lateCompat = c;
-        }));
         expect(lateState).toBe(DOC_BODY_SEGMENT_STATE);
-        expect(lateCompat).toEqual({ segmentId: '', segmentPage: -1 });
 
-        // 2. Re-enter switchToSegment('footer-1') synchronously from segmentContext$.
-        let triggeredCompatReentry = false;
-        subs.push(selectionRenderService.segmentContext$.subscribe((ctx) => {
-            if (!triggeredCompatReentry && ctx.segmentId === 'header-1') {
-                triggeredCompatReentry = true;
+        // 2. Re-enter switchToSegment('footer-1') synchronously from state$.
+        let triggeredFooterReentry = false;
+        subs.push(segment.state$.subscribe((ctx) => {
+            if (!triggeredFooterReentry && ctx.id === 'header-1') {
+                triggeredFooterReentry = true;
                 segment.switchToSegment('footer-1', 0);
             }
         }));
-        const compatReturn = segment.switchToSegment('header-1', 0);
-        expect(compatReturn.id).toBe('footer-1');
+        const footerReturn = segment.switchToSegment('header-1', 0);
+        expect(footerReturn.id).toBe('footer-1');
         expect(segment.id).toBe('footer-1');
         expect(viewModel.getEditArea()).toBe(DocumentEditArea.FOOTER);
         expect(stateEvents[stateEvents.length - 1]?.id).toBe('footer-1');
-        expect(compatEvents[compatEvents.length - 1]).toEqual({ segmentId: 'footer-1', segmentPage: 0 });
 
         // 3. Re-enter switchToBody() synchronously from state$ -> outer return still reflects latest state.
         let triggeredStateReentry = false;
@@ -384,12 +366,21 @@ describe('DocSegment (via DocSelectionRenderService.currentSegment)', () => {
         expect(clearSelectedObjects).toHaveBeenCalledTimes(1);
 
         // Pending selection with clearTransformer: false exposes pending segmentId and is invalidated by explicit switchToBody() even on BODY.
-        const pageSpy = vi.spyOn(skeleton, 'findNodePositionByCharIndex').mockReturnValue(null);
-        expect(selectionRenderService.replaceDocRanges(
-            [{ startOffset: 0, endOffset: 0, collapsed: true, segmentId: 'footer-1', segmentPage: 0 }],
-            true,
-            { clearTransformer: false }
-        )).toBe(false);
+        skeleton.beginExternalLayout({ reason: 'edit' });
+        const requestFooter = () => {
+            const current = selectionManager.getSelectionInfo(target)!;
+            const textRanges = [{ startOffset: 0, endOffset: 0, collapsed: true, segmentId: 'footer-1', segmentPage: 0 }];
+            const options = { clearTransformer: false };
+            selectionManager.replaceSelectionInfoWithoutRefresh({
+                ...current,
+                segmentId: 'footer-1',
+                segmentPage: 0,
+                textRanges,
+                options,
+            }, target);
+            return selectionRenderService.replaceDocRanges(textRanges, true, options);
+        };
+        expect(requestFooter()).toBe(false);
         expect(selectionRenderService.hasPendingSelection).toBe(true);
         expect(selectionRenderService.getPendingSegmentId()).toBe('footer-1');
         expect(selectionRenderService.currentSegment.isBody).toBe(true);
@@ -399,13 +390,10 @@ describe('DocSegment (via DocSelectionRenderService.currentSegment)', () => {
         expect(selectionRenderService.getPendingSegmentId()).toBeNull();
 
         // Retry after geometry becomes available preserves clearTransformer: false once and strips it afterward.
-        expect(selectionRenderService.replaceDocRanges(
-            [{ startOffset: 0, endOffset: 0, collapsed: true, segmentId: 'footer-1', segmentPage: 0 }],
-            true,
-            { clearTransformer: false }
-        )).toBe(false);
+        expect(requestFooter()).toBe(false);
         expect(selectionRenderService.getPendingSegmentId()).toBe('footer-1');
-        pageSpy.mockRestore();
+        skeleton.cancelExternalLayout();
+        skeletonManager.recalculate();
 
         const pending = selectionManager.getSelectionInfo(target)!;
         expect(selectionRenderService.replaceDocRanges(
@@ -478,26 +466,30 @@ describe('DocSegment (via DocSelectionRenderService.currentSegment)', () => {
         expect(selectionRenderService.getActiveTextRange()).toMatchObject({ segmentId: 'header-1', startOffset: 4, endOffset: 4 });
 
         // 3. Re-entering an unresolved selection (pendingSelection) during clearSelectedObjects must not be clobbered by the outer request.
-        const pageSpy = vi.spyOn(skeleton, 'findNodePositionByCharIndex');
         clearSelectedObjects.mockImplementationOnce(() => {
-            pageSpy.mockReturnValueOnce(null);
-            selectionRenderService.replaceDocRanges(
-                [{ startOffset: 2, endOffset: 2, collapsed: true, segmentId: 'footer-1', segmentPage: 0 }]
-            );
+            skeleton.beginExternalLayout({ reason: 'edit' });
+            const textRanges = [{ startOffset: 2, endOffset: 2, collapsed: true, segmentId: 'footer-1', segmentPage: 0 }];
+            selectionManager.replaceSelectionInfoWithoutRefresh({
+                ...selectionManager.getSelectionInfo(target)!,
+                segmentId: 'footer-1',
+                segmentPage: 0,
+                textRanges,
+            }, target);
+            selectionRenderService.replaceDocRanges(textRanges);
         });
         expect(selectionRenderService.replaceDocRanges(
             [{ startOffset: 0, endOffset: 0, collapsed: true, segmentId: '' }]
         )).toBe(false);
-        pageSpy.mockRestore();
+        skeleton.cancelExternalLayout();
         expect(selectionRenderService.hasPendingSelection).toBe(true);
         expect(selectionRenderService.getPendingSegmentId()).toBe('footer-1');
         expect(selectionManager.getSelectionInfo(target)?.segmentId).toBe('footer-1');
 
-        // 4. Re-entering switchToBody() during segmentContext$ without replaceDocRanges must not paint stale header offsets onto body.
+        // 4. Re-entering switchToBody() during state$ without replaceDocRanges must not paint stale header offsets onto body.
         selectionRenderService.replaceDocRanges([{ startOffset: 2, endOffset: 2, collapsed: true, segmentId: '' }]);
         let triggeredSwitchBody = false;
-        const compatSub = selectionRenderService.segmentContext$.subscribe((ctx) => {
-            if (!triggeredSwitchBody && ctx.segmentId === 'header-1') {
+        const bodySub = selectionRenderService.currentSegment.state$.subscribe((ctx) => {
+            if (!triggeredSwitchBody && ctx.id === 'header-1') {
                 triggeredSwitchBody = true;
                 selectionRenderService.currentSegment.switchToBody();
             }
@@ -505,7 +497,7 @@ describe('DocSegment (via DocSelectionRenderService.currentSegment)', () => {
         expect(selectionRenderService.replaceDocRanges(
             [{ startOffset: 5, endOffset: 5, collapsed: true, segmentId: 'header-1', segmentPage: 0 }]
         )).toBe(false);
-        compatSub.unsubscribe();
+        bodySub.unsubscribe();
         expect(selectionRenderService.currentSegment.isBody).toBe(true);
         expect(selectionManager.getActiveTextRange()).toMatchObject({ segmentId: '', startOffset: 2, endOffset: 2 });
 

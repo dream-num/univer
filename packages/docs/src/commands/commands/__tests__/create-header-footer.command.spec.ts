@@ -14,7 +14,14 @@
  * limitations under the License.
  */
 
-import { BooleanNumber, DocumentFlavor, ICommandService, IUndoRedoService, RedoCommand, UndoCommand } from '@univerjs/core';
+import {
+    BooleanNumber,
+    DocumentFlavor,
+    ICommandService,
+    IUndoRedoService,
+    RedoCommand,
+    UndoCommand,
+} from '@univerjs/core';
 import { NORMAL_TEXT_SELECTION_PLUGIN_STYLE } from '@univerjs/engine-render';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createDocumentData, createTestBed } from '../../../facade/__tests__/create-test-bed';

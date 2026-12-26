@@ -17,7 +17,6 @@
 import type { DocumentDataModel } from '@univerjs/core';
 import type {
     DocSkeletonManagerService,
-    IDocSegmentContext,
     IDocSegmentState,
     IResolvedDocSegment,
 } from '@univerjs/docs';
@@ -63,21 +62,13 @@ export interface IDocSegment {
     switchToEditArea(editArea: DocumentEditArea, pageIndex: number, options?: ISwitchDocSegmentOptions): IDocSegmentState;
 }
 
-export interface IDocSegmentCompatAdapter {
-    getCompatContext(): IDocSegmentContext;
-    syncCompatFields(state: IDocSegmentState): boolean;
-    emitCompatContext(state: IDocSegmentState): void;
-    invalidatePendingSelection?(): void;
-}
-
 /**
  * Owns the currently committed active canvas segment (`id`, `kind`, zero-based physical `page`,
  * and `editArea`) for a document render unit.
  *
  * Responsibilities and invariants:
  * - Acts as the single atomic writer that keeps `IDocSegmentState`, `DocumentViewModel.editArea`
- *   (layout/canvas dimming projection), `scene` drawing transformer selection cleanup, and the
- *   legacy `segmentContext$` channel in lockstep without intermediate torn frames.
+ *   (layout/canvas dimming projection), and drawing transformer selection cleanup in lockstep.
  * - Distinct from `DocSelectionManagerService` (logical text selection / input target) and
  *   `DocSelectionRenderService`'s `pendingSelection` (deferred selection waiting for async layout):
  *   operations with explicit text ranges should commit through `replaceDocRanges` after geometry
@@ -96,7 +87,7 @@ export class DocSegment extends Disposable implements IDocSegment {
     constructor(
         private readonly _context: Pick<IRenderContext<DocumentDataModel>, 'unit' | 'scene'>,
         private readonly _skeletonProvider: Pick<DocSkeletonManagerService, 'getSkeleton' | 'getViewModel'>,
-        private readonly _compatAdapter?: IDocSegmentCompatAdapter
+        private readonly _invalidatePendingSelection: () => void
     ) {
         super();
     }
@@ -143,7 +134,7 @@ export class DocSegment extends Disposable implements IDocSegment {
 
     switchToBody(options?: ISwitchDocSegmentOptions): IDocSegmentState {
         if (!this._isDisposed) {
-            this._compatAdapter?.invalidatePendingSelection?.();
+            this._invalidatePendingSelection();
         }
         return this._commit(DOC_BODY_SEGMENT_STATE, options).state;
     }
@@ -158,12 +149,12 @@ export class DocSegment extends Disposable implements IDocSegment {
             return this._state;
         }
         if (!this._isDisposed) {
-            this._compatAdapter?.invalidatePendingSelection?.();
+            this._invalidatePendingSelection();
         }
         const skeleton = typeof this._skeletonProvider.getSkeleton === 'function'
             ? this._skeletonProvider.getSkeleton()
             : null;
-        const current = this._compatAdapter?.getCompatContext() ?? {
+        const current = {
             segmentId: this._state.id,
             segmentPage: this._state.page,
         };
@@ -221,7 +212,7 @@ export class DocSegment extends Disposable implements IDocSegment {
         }, options);
     }
 
-    // eslint-disable-next-line complexity -- cohesive atomic segment commit across state, viewModel, transformer, and compat observables
+    // eslint-disable-next-line complexity -- commit state, view model and transformer atomically across reentrant listeners
     private _commit(
         next: IDocSegmentState,
         options?: ISwitchDocSegmentOptions
@@ -239,24 +230,20 @@ export class DocSegment extends Disposable implements IDocSegment {
             prev.kind !== next.kind ||
             prev.page !== next.page ||
             prev.editArea !== next.editArea;
-        const compat = this._compatAdapter?.getCompatContext();
-        const compatDiverged = compat != null && (compat.segmentId !== next.id || compat.segmentPage !== next.page);
-
-        if (!stateChanged && !viewModelEditAreaChanged && !compatDiverged) {
+        if (!stateChanged && !viewModelEditAreaChanged) {
             return { state: prev, committed: true };
         }
 
         const nextState = stateChanged
             ? (next === DOC_BODY_SEGMENT_STATE ? DOC_BODY_SEGMENT_STATE : Object.freeze({ ...next }))
             : prev;
-        const segmentChanged = prev.id !== nextState.id || (compat != null && compat.segmentId !== nextState.id);
+        const segmentChanged = prev.id !== nextState.id;
         const editAreaChanged = prev.editArea !== nextState.editArea || viewModelEditAreaChanged;
 
         const version = ++this._commitVersion;
 
-        // Update state and compat coordinates before side effects so every subscriber sees a consistent frame.
+        // Update state before side effects so every subscriber sees a consistent frame.
         this._state = nextState;
-        const compatChanged = this._compatAdapter?.syncCompatFields(nextState) ?? false;
 
         if ((segmentChanged || editAreaChanged) && options?.clearTransformer !== false) {
             this._context.scene?.getTransformer?.()?.clearSelectedObjects?.();
@@ -266,12 +253,6 @@ export class DocSegment extends Disposable implements IDocSegment {
         }
         if (viewModelEditAreaChanged) {
             viewModel.setEditArea(nextState.editArea);
-            if (this._isDisposed || this._commitVersion !== version) {
-                return { state: this._state, committed: false };
-            }
-        }
-        if (compatChanged) {
-            this._compatAdapter?.emitCompatContext(nextState);
             if (this._isDisposed || this._commitVersion !== version) {
                 return { state: this._state, committed: false };
             }

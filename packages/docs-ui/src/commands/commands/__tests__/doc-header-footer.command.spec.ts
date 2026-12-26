@@ -45,19 +45,25 @@ import {
     RenderManagerService,
 } from '@univerjs/engine-render';
 import {
+    ContextMenuHostService,
     DesktopLayoutService,
     DesktopRibbonService,
+    DesktopSidebarService,
+    IContextMenuHostService,
     ILayoutService,
     IMenuManagerService,
     IRibbonService,
+    ISidebarService,
     MenuManagerService,
 } from '@univerjs/ui';
 import { firstValueFrom } from 'rxjs';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { deferInitialLayout } from '../../../__tests__/deferred-layout';
 import enUS from '../../../locale/en-US';
 import { headerFooterRibbonSchema } from '../../../menu/header-footer-ribbon';
 import { DocSelectionRenderService } from '../../../services/selection/doc-selection-render.service';
 import { DOC_HEADER_FOOTER_RIBBON_TAB } from '../../../views/header-footer/panel/component-name';
+import { SidebarDocHeaderFooterPanelOperation } from '../../operations/doc-header-footer-panel.operation';
 import { DocHeaderFooterRibbonOperation } from '../../operations/doc-header-footer-ribbon.operation';
 import {
     CloseHeaderFooterCommand,
@@ -71,7 +77,8 @@ afterEach(() => cleanups.splice(0).reverse().forEach((dispose) => dispose()));
 function attachDocRender(
     injector: ReturnType<Univer['__getInjector']>,
     unitId: string,
-    onRefresh?: (ranges: ISuccinctDocRangeParam[]) => void
+    onRefresh?: (ranges: ISuccinctDocRangeParam[]) => void,
+    initialLayout = true
 ) {
     const render = injector.get(IRenderManagerService).createRender(unitId) as RenderUnit;
     render.deactivate();
@@ -81,7 +88,9 @@ function attachDocRender(
     render.mainComponent = documents;
     render.scene.addObject(documents);
     render.addRenderDependencies([[DocSelectionRenderService]]);
-    skeletonManager.getSkeleton().calculate();
+    if (initialLayout) {
+        skeletonManager.recalculate();
+    }
     const selectionRenderService = render.with(DocSelectionRenderService);
     const selectionManager = injector.get(DocSelectionManagerService);
     const subscription = selectionManager.refreshSelection$.subscribe((event) => {
@@ -102,7 +111,7 @@ function attachDocRender(
     return { render, skeletonManager, selectionRenderService };
 }
 
-function createTestBed(existingHeader = true, flavor = DocumentFlavor.TRADITIONAL) {
+function createTestBed(existingHeader = true, flavor = DocumentFlavor.TRADITIONAL, deferredSidebar = false) {
     const univer = new Univer();
     cleanups.push(() => univer.dispose());
     const injector = univer.__getInjector();
@@ -112,6 +121,8 @@ function createTestBed(existingHeader = true, flavor = DocumentFlavor.TRADITIONA
     injector.add([IMenuManagerService, { useClass: MenuManagerService }]);
     injector.add([IRibbonService, { useClass: DesktopRibbonService }]);
     injector.add([DocSelectionManagerService]);
+    injector.add([IContextMenuHostService, { useClass: ContextMenuHostService }]);
+    injector.add([ISidebarService, { useClass: DesktopSidebarService }]);
     injector.add([DocLayoutExecutorService]);
     injector.add([DocStateEmitService]);
     injector.add([DocStateChangeManagerService]);
@@ -120,6 +131,7 @@ function createTestBed(existingHeader = true, flavor = DocumentFlavor.TRADITIONA
     locale.load({ [LocaleType.EN_US]: enUS });
     locale.setLocale(LocaleType.EN_US);
     locale.setDirection('ltr');
+    const deferredLayout = deferredSidebar ? deferInitialLayout(injector.get(DocLayoutExecutorService)) : undefined;
     const model = univer.createUnit<IDocumentData, DocumentDataModel>(UniverInstanceType.UNIVER_DOC, {
         id: 'open-header-doc',
         body: {
@@ -157,14 +169,27 @@ function createTestBed(existingHeader = true, flavor = DocumentFlavor.TRADITIONA
     const { render, skeletonManager, selectionRenderService } = attachDocRender(
         injector,
         model.getUnitId(),
-        (ranges) => { state.ranges = ranges; }
+        (ranges) => { state.ranges = ranges; },
+        !deferredSidebar
     );
+    deferredLayout?.dispose();
     const commands = injector.get(ICommandService);
-    for (const command of [OpenHeaderFooterPanelCommand, CoreHeaderFooterCommand, CreateHeaderFooterCommand, InsertTextCommand, RichTextEditingMutation, SetTextSelectionsOperation, CloseHeaderFooterCommand, DocHeaderFooterRibbonOperation]) {
+    for (const command of [OpenHeaderFooterPanelCommand, CoreHeaderFooterCommand, CreateHeaderFooterCommand, InsertTextCommand, RichTextEditingMutation, SetTextSelectionsOperation, CloseHeaderFooterCommand, deferredSidebar ? SidebarDocHeaderFooterPanelOperation : DocHeaderFooterRibbonOperation]) {
         commands.registerCommand(command);
     }
+    let layoutPaused = false;
+    const pauseAsyncLayout = () => {
+        layoutPaused = true;
+        const skeleton = skeletonManager.getSkeleton();
+        skeleton.beginExternalLayout({ reason: 'edit' });
+        return () => {
+            layoutPaused = false;
+            skeleton.cancelExternalLayout();
+            skeletonManager.requestLayout();
+        };
+    };
     const commandSub = commands.onCommandExecuted((command) => {
-        if (command.id === RichTextEditingMutation.id) {
+        if (command.id === RichTextEditingMutation.id && !layoutPaused) {
             skeletonManager.getSkeleton().calculate();
             if (selectionRenderService.hasPendingSelection) {
                 injector.get(DocSelectionManagerService).refreshSelection({ unitId: model.getUnitId(), subUnitId: model.getUnitId() });
@@ -172,7 +197,7 @@ function createTestBed(existingHeader = true, flavor = DocumentFlavor.TRADITIONA
         }
     });
     cleanups.push(() => commandSub.dispose());
-    return { model, commands, render, skeletonManager, selectionRenderService, injector, state };
+    return { model, commands, render, skeletonManager, selectionRenderService, injector, state, pauseAsyncLayout };
 }
 
 describe('header/footer editing commands', () => {
@@ -219,28 +244,49 @@ describe('header/footer editing commands', () => {
         expect(state.ranges).toEqual([expect.objectContaining({ startOffset: 0, endOffset: 0 })]);
     });
 
+    it('closes a header before initial page publication, clears drawing focus and restores a body cursor', async () => {
+        const { model, render, commands, skeletonManager, selectionRenderService, injector, state } =
+            createTestBed(true, DocumentFlavor.TRADITIONAL, true);
+        const sidebar = injector.get(ISidebarService);
+        sidebar.open({ visible: true });
+        selectionRenderService.currentSegment.switchToSegment('header', 0);
+        const clear = vi.spyOn(render.scene.getTransformerByCreate(), 'clearSelectedObjects');
+        const dirty = vi.spyOn(render.mainComponent!, 'makeDirty');
+        expect(skeletonManager.getSkeleton().getSkeletonData()?.pages.length ?? 0).toBe(0);
+
+        expect(await commands.executeCommand(CloseHeaderFooterCommand.id, { unitId: model.getUnitId() })).toBe(true);
+        expect(clear).toHaveBeenCalled();
+        expect(dirty).toHaveBeenCalledWith(true);
+        expect(skeletonManager.getSkeleton().getSkeletonData()?.pages.length).toBe(1);
+        expect(selectionRenderService.currentSegment.state).toMatchObject({ id: '', page: -1 });
+        expect(skeletonManager.getViewModel().getEditArea()).toBe(DocumentEditArea.BODY);
+        expect(state.ranges).toEqual([expect.objectContaining({ startOffset: 0, endOffset: 0, segmentId: '' })]);
+        expect(sidebar.visible).toBe(false);
+    });
+
+    it('closes footer editing in the current document when the shortcut supplies no unit id', async () => {
+        const { commands, skeletonManager, selectionRenderService } = createTestBed();
+        expect(await commands.executeCommand(OpenHeaderFooterPanelCommand.id, { editArea: DocumentEditArea.FOOTER })).toBe(true);
+        expect(selectionRenderService.currentSegment.isFooter).toBe(true);
+        expect(await commands.executeCommand(CloseHeaderFooterCommand.id)).toBe(true);
+        expect(skeletonManager.getViewModel().getEditArea()).toBe(DocumentEditArea.BODY);
+    });
+
+    it('keeps the active body cursor when the close shortcut is inapplicable', async () => {
+        const { commands, injector } = createTestBed();
+        const selections = injector.get(DocSelectionManagerService);
+        selections.replaceDocRanges([{ startOffset: 2, endOffset: 2, segmentId: '' }]);
+        expect(await commands.executeCommand(CloseHeaderFooterCommand.id)).toBe(false);
+        expect(selections.getActiveTextRange()).toMatchObject({ startOffset: 2, endOffset: 2, segmentId: '' });
+    });
+
     it('keeps render segment pending while async layout has not materialized a newly created footer and commits once ready', async () => {
-        const { model, commands, skeletonManager, selectionRenderService, injector } = createTestBed(true);
+        const { model, commands, skeletonManager, selectionRenderService, injector, pauseAsyncLayout } = createTestBed(true);
         const selectionManager = injector.get(DocSelectionManagerService);
         expect(await commands.executeCommand(OpenHeaderFooterPanelCommand.id, { editArea: DocumentEditArea.HEADER })).toBe(true);
         expect(selectionRenderService.currentSegment.id).toBe('header');
 
-        // Simulate async Worker layout: block synchronous skeleton recalculation during mutation.
-        const skeleton = skeletonManager.getSkeleton();
-        const calculateSpy = vi.spyOn(skeleton, 'calculate').mockImplementation(() => undefined);
-        const progressSpy = vi.spyOn(skeleton, 'getLayoutProgress').mockReturnValue({
-            reason: 'edit',
-            mode: 'paginated',
-            pageCount: 1,
-            publishedPageCount: 1,
-            estimatedPageCount: 1,
-            processedBlockCount: 0,
-            totalBlockCount: 1,
-            anchorReady: false,
-            complete: false,
-            cancelled: false,
-        } as never);
-
+        const resumeLayout = pauseAsyncLayout();
         expect(await commands.executeCommand(OpenHeaderFooterPanelCommand.id, { editArea: DocumentEditArea.FOOTER })).toBe(true);
         const footerId = model.getSnapshot().documentStyle.defaultFooterId;
         expect(footerId).toBeTruthy();
@@ -252,9 +298,7 @@ describe('header/footer editing commands', () => {
         expect(selectionRenderService.currentSegment.id).toBe('header');
 
         // Once async layout completes and refreshes, render segment commits atomically to the new footer.
-        calculateSpy.mockRestore();
-        progressSpy.mockRestore();
-        skeleton.calculate();
+        resumeLayout();
         selectionManager.refreshSelection({ unitId: model.getUnitId(), subUnitId: model.getUnitId() });
         expect(selectionRenderService.hasPendingSelection).toBe(false);
         expect(selectionRenderService.currentSegment.id).toBe(footerId);
@@ -331,31 +375,11 @@ describe('header/footer editing commands', () => {
     });
 
     it('closes a newly created header still pending async layout so subsequent text writes to body, without cancelling body or note pending selections (F1)', async () => {
-        const { model, commands, skeletonManager, selectionRenderService, injector } = createTestBed(false);
+        const { model, commands, skeletonManager, selectionRenderService, injector, pauseAsyncLayout } = createTestBed(false);
         const selectionManager = injector.get(DocSelectionManagerService);
         const unitId = model.getUnitId();
         const target = { unitId, subUnitId: unitId };
         const skeleton = skeletonManager.getSkeleton();
-
-        const pauseAsyncLayout = () => {
-            const calculateSpy = vi.spyOn(skeleton, 'calculate').mockImplementation(() => undefined);
-            const progressSpy = vi.spyOn(skeleton, 'getLayoutProgress').mockReturnValue({
-                reason: 'edit',
-                mode: 'paginated',
-                pageCount: 1,
-                publishedPageCount: 1,
-                estimatedPageCount: 1,
-                processedBlockCount: 0,
-                totalBlockCount: 1,
-                anchorReady: false,
-                complete: false,
-                cancelled: false,
-            } as never);
-            return () => {
-                calculateSpy.mockRestore();
-                progressSpy.mockRestore();
-            };
-        };
 
         // 1. Create header while async layout is paused -> canvas stays BODY, logical selection is pending on new header.
         const resumeLayout = pauseAsyncLayout();
@@ -386,7 +410,6 @@ describe('header/footer editing commands', () => {
 
         // Resuming layout after close must stay on body and never snap back to the cancelled header.
         resumeLayout();
-        skeleton.calculate();
         selectionManager.refreshSelection(target);
         expect(selectionRenderService.currentSegment.isBody).toBe(true);
         expect(skeletonManager.getViewModel().getEditArea()).toBe(DocumentEditArea.BODY);
@@ -405,24 +428,28 @@ describe('header/footer editing commands', () => {
         })).toBe(true);
         expect(model.getSnapshot().footers?.[footerId]?.body?.dataStream).toBe('F\r\n');
         resumeFooterLayout();
-        skeleton.calculate();
         expect(await commands.executeCommand(CloseHeaderFooterCommand.id)).toBe(true);
         await Promise.resolve();
 
         // 3. Pending selection targeting body ('') or footnote ('note-1') must NOT trigger CloseHeaderFooterCommand.
-        const posSpy = vi.spyOn(skeleton, 'findNodePositionByCharIndex').mockReturnValue(null);
+        skeleton.beginExternalLayout({ reason: 'edit' });
         for (const nonHeaderFooterSegmentId of ['', 'note-1']) {
-            selectionManager.replaceDocRanges([{
-                startOffset: 0,
-                endOffset: 0,
-                collapsed: true,
+            selectionManager.replaceSelectionInfoWithoutRefresh({
+                ...selectionManager.getSelectionInfo(target)!,
                 segmentId: nonHeaderFooterSegmentId,
-            }], target);
+                textRanges: [{
+                    startOffset: 0,
+                    endOffset: 0,
+                    collapsed: true,
+                    segmentId: nonHeaderFooterSegmentId,
+                }],
+            }, target);
+            selectionManager.refreshSelection(target);
             expect(selectionRenderService.hasPendingSelection).toBe(true);
             expect(selectionRenderService.getPendingSegmentId()).toBe(nonHeaderFooterSegmentId);
             expect(await commands.executeCommand(CloseHeaderFooterCommand.id)).toBe(false);
             expect(selectionRenderService.hasPendingSelection).toBe(true);
         }
-        posSpy.mockRestore();
+        skeleton.cancelExternalLayout();
     });
 });

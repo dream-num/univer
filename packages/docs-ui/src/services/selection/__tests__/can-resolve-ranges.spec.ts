@@ -171,12 +171,10 @@ describe('canResolveDocRanges', () => {
         expect(scene.getAllObjects().length).toBe(baselineObjects);
     });
 
-    it('falls back through single-range and split-range resolution without leaking shapes, and rejects unresolved ranges', () => {
-        const { scene, documents, skeleton, cell0, tailStart } = createTableRenderBed();
+    it('resolves plain text, cross-cell and cross-table ranges without leaking shapes, and rejects unresolved ranges', () => {
+        const { scene, documents, skeleton, cell0, cell1, tailStart } = createTableRenderBed();
         const baselineObjects = scene.getAllObjects().length;
 
-        // Bypass the fast-path lookup once so getTextRangeFromCharIndex fallback handles a valid text span.
-        vi.spyOn(skeleton, 'findNodePositionByCharIndex').mockReturnValueOnce(undefined);
         expect(canResolveDocRanges(
             [{ startOffset: tailStart, endOffset: tailStart + 3, rangeType: DOC_RANGE_TYPE.TEXT }],
             scene,
@@ -188,8 +186,17 @@ describe('canResolveDocRanges', () => {
         )).toBe(true);
         expect(scene.getAllObjects().length).toBe(baselineObjects);
 
-        // Cross-table span misses fast-path + single-range fallback and resolves through getRangeListFromCharIndex.
-        vi.spyOn(skeleton, 'findNodePositionByCharIndex').mockReturnValueOnce(undefined);
+        expect(canResolveDocRanges(
+            [{ startOffset: cell0, endOffset: cell1, rangeType: DOC_RANGE_TYPE.TEXT }],
+            scene,
+            documents,
+            skeleton,
+            '',
+            -1,
+            NORMAL_TEXT_SELECTION_PLUGIN_STYLE
+        )).toBe(true);
+        expect(scene.getAllObjects().length).toBe(baselineObjects);
+
         expect(canResolveDocRanges(
             [{ startOffset: cell0, endOffset: tailStart + 2, rangeType: DOC_RANGE_TYPE.TEXT }],
             scene,
@@ -214,13 +221,12 @@ describe('canResolveDocRanges', () => {
         expect(scene.getAllObjects().length).toBe(baselineObjects);
     });
 
-    it('leaves zero active caret-blink timers after repeated cross-table preflight fallbacks', () => {
+    it('leaves zero active caret-blink timers after repeated cross-table preflights', () => {
         vi.useFakeTimers();
         try {
             const { scene, documents, skeleton, cell0, tailStart } = createTableRenderBed();
 
             for (let i = 0; i < 3; i++) {
-                vi.spyOn(skeleton, 'findNodePositionByCharIndex').mockReturnValueOnce(undefined);
                 expect(canResolveDocRanges(
                     [{ startOffset: cell0, endOffset: tailStart + 2, rangeType: DOC_RANGE_TYPE.TEXT }],
                     scene,

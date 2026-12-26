@@ -14,7 +14,19 @@
  * limitations under the License.
  */
 
-import type { DocumentDataModel, ICommand, IDocumentBody, IDocumentData, IMutationInfo, ISectionBreak, JSONXActions, Nullable, SectionHeaderFooterKind, SectionHeaderFooterReferenceKey, SectionHeaderFooterVariant } from '@univerjs/core';
+import type {
+    DocumentDataModel,
+    ICommand,
+    IDocumentBody,
+    IDocumentData,
+    IMutationInfo,
+    ISectionBreak,
+    JSONXActions,
+    Nullable,
+    SectionHeaderFooterKind,
+    SectionHeaderFooterReferenceKey,
+    SectionHeaderFooterVariant,
+} from '@univerjs/core';
 import type { ITextRangeWithStyle } from '@univerjs/engine-render';
 import {
     CommandType,
@@ -128,7 +140,9 @@ export const SetSectionHeaderFooterLinkCommand: ICommand<ISetSectionHeaderFooter
             params: {
                 unitId: params.unitId,
                 actions: rawActions.reduce((actions, action) => JSONX.compose(actions, action as JSONXActions), null as JSONXActions),
-                textRanges,
+                ...(textRanges && accessor.has(DocSelectionManagerService)
+                    ? accessor.get(DocSelectionManagerService).prepareEditingSelection(params.unitId, params.focusSegmentId!, textRanges)
+                    : { textRanges }),
                 ...(!hasFocusTarget ? { noNeedSetTextRange: true } : {}),
                 debounce: !hasFocusTarget,
                 isEditing: hasFocusTarget,

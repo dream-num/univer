@@ -102,7 +102,7 @@ export function filterDocRangesBySegmentOwner<T extends { segmentId?: Nullable<s
 export function normalizeMutationTextRanges(
     textRanges: Nullable<ITextRangeWithStyle[]>,
     fallbackSegmentId: string | undefined,
-    selectionInfo: Nullable<IDocSelectionInnerParam>
+    selectionInfo?: Nullable<IDocSelectionInnerParam>
 ): ITextRangeWithStyle[] {
     if (textRanges == null || textRanges.length === 0) {
         return [];

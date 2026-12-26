@@ -258,6 +258,11 @@ export const IMEInputCommand: ICommand<IIMEInputCommandParams> = {
             doMutation.params!.actions = jsonX.editOp(textX.serialize(), path);
         }
 
+        if (segmentId && previousActiveRange.segmentPage != null) {
+            for (const range of doMutation.params!.textRanges ?? []) {
+                range.segmentPage = previousActiveRange.segmentPage;
+            }
+        }
         doMutation.params!.noHistory = !isCompositionEnd;
 
         doMutation.params!.isCompositionEnd = isCompositionEnd;

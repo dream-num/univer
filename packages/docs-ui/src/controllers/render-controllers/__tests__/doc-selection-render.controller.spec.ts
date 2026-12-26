@@ -64,6 +64,7 @@ import {
 import { CanvasPopupService, ContextMenuService, DesktopLayoutService, ICanvasPopupService, IContextMenuService, ILayoutService } from '@univerjs/ui';
 import { Subject } from 'rxjs';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { deferInitialLayout } from '../../../__tests__/deferred-layout';
 import { VIEWPORT_KEY } from '../../../basics/docs-view-key';
 import { SetDocZoomRatioOperation } from '../../../commands/operations/set-doc-zoom-ratio.operation';
 import { DOC_CARET_MENU_ID } from '../../../consts/mobile-context';
@@ -493,6 +494,7 @@ describe('DocSelectionRenderController', () => {
             const undo = commands.syncExecuteCommand<IRichTextEditingMutationParams, IRichTextEditingMutationParams>(RichTextEditingMutation.id, {
                 unitId,
                 trigger: 'doc.command.inline-format',
+                ...selections.getSelectionForUndo(unitId),
                 actions: JSONX.getInstance().editOp(new TextX().retain(3).retain(1, {
                     dataStream: '',
                     textRuns: [{ st: 0, ed: 1, ts: { bl: 1 } }],
@@ -1492,6 +1494,9 @@ describe('DocSelectionRenderController', () => {
             injector.get(DocStateChangeManagerService);
         }
 
+        const deferredLayout = options.initialCalculate === false
+            ? deferInitialLayout(injector.get(DocLayoutExecutorService))
+            : undefined;
         const unit = univer.createUnit<IDocumentData, DocumentDataModel>(UniverInstanceType.UNIVER_DOC, snapshot);
         const unitId = unit.getUnitId();
         injector.get(IUniverInstanceService).setCurrentUnitForType(unitId);
@@ -1511,6 +1516,7 @@ describe('DocSelectionRenderController', () => {
         viewport.resetCanvasSizeAndUpdateScroll();
         render.addRenderDependencies([[DocSelectionRenderService], [DocSelectionRenderController]]);
         render.with(DocSelectionRenderController);
+        deferredLayout?.dispose();
         if (options.initialCalculate !== false) {
             skeletonManager.recalculate();
         }
@@ -1777,8 +1783,7 @@ describe('DocSelectionRenderController', () => {
         const { unitId, skeletonManager, skeleton, selections, selectionRender, viewModel, clearSelectedObjects } = env;
         try {
             // 1. Before initial layout pages exist: requesting non-collapsed header range [1, 2) must defer with zero side effects.
-            const getSkeletonDataSpy = vi.spyOn(skeleton, 'getSkeletonData').mockReturnValue(undefined);
-            const findPosSpy = vi.spyOn(skeleton, 'findNodePositionByCharIndex').mockReturnValue(undefined);
+            expect(skeleton.getSkeletonData()?.pages.length ?? 0).toBe(0);
             expect(selectionRender.replaceDocRanges([{ startOffset: 1, endOffset: 2, segmentId: 'header', segmentPage: 0 }])).toBe(false);
             expect(selectionRender.hasPendingSelection).toBe(true);
             expect(viewModel.getEditArea()).toBe(DocumentEditArea.BODY);
@@ -1786,8 +1791,6 @@ describe('DocSelectionRenderController', () => {
             expect(clearSelectedObjects).not.toHaveBeenCalled();
 
             // Once layout is ready, refreshing retries the registered pending selection and commits atomically.
-            getSkeletonDataSpy.mockRestore();
-            findPosSpy.mockRestore();
             skeletonManager.requestLayout();
             selections.refreshSelection({ unitId, subUnitId: unitId }, true);
             expect(selectionRender.hasPendingSelection).toBe(false);

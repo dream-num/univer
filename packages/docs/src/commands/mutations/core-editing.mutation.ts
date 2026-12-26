@@ -26,7 +26,7 @@ import type {
     TextXAction,
     TPriority,
 } from '@univerjs/core';
-import type { DocumentViewModel, IDocSelectionInnerParam, ITextRangeWithStyle } from '@univerjs/engine-render';
+import type { DocumentViewModel, ITextRangeWithStyle } from '@univerjs/engine-render';
 import {
     CommandType,
     CustomCommandExecutionError,
@@ -43,11 +43,10 @@ import {
 } from '@univerjs/core';
 import { getDocumentLayoutPresentation, IRenderManagerService } from '@univerjs/engine-render';
 import type { IDocStateChangeInfo } from '../../services/doc-state-emit.service';
-import { DocSelectionManagerService } from '../../services/doc-selection-manager.service';
 import { DocSkeletonManagerService } from '../../services/doc-skeleton-manager.service';
 import { DocStateEmitService } from '../../services/doc-state-emit.service';
 import { collectEditedSegments } from '../../utils/segment/segment';
-import { findActiveDocRangeIndex, normalizeMutationTextRanges } from '../../utils/selection/range-ownership';
+import { normalizeMutationTextRanges } from '../../utils/selection/range-ownership';
 import { RICH_TEXT_EDITING_MUTATION_ID } from './core-editing.mutation-id';
 import { isDocSdtMutationAllowed, validateDocStructureMutation } from './doc-structure-mutation-validation';
 
@@ -79,6 +78,8 @@ export interface IRichTextEditingMutationParams extends IMutationCommonParams {
      */
     segmentId?: string;
     prevTextRanges?: Nullable<ITextRangeWithStyle[]>;
+    prevOptions?: { [key: string]: boolean };
+    prevIsEditing?: boolean;
     noNeedSetTextRange?: boolean;
     isCompositionEnd?: boolean;
     noHistory?: boolean;
@@ -256,47 +257,6 @@ function stripTransientSelectionOptions(
     return Object.keys(persisted).length > 0 ? persisted : undefined;
 }
 
-function scheduleDocumentSelectionUpdate(
-    selectionManager: DocSelectionManagerService,
-    params: IRichTextEditingMutationParams,
-    isSync: boolean,
-    logicalTextRanges: ITextRangeWithStyle[],
-    currentSelection: Nullable<IDocSelectionInnerParam>
-): void {
-    const { unitId, trigger, noNeedSetTextRange, isEditing = true } = params;
-    if (noNeedSetTextRange || logicalTextRanges.length === 0 || trigger == null || isSync) {
-        return;
-    }
-    const selectionTarget = { unitId, subUnitId: unitId };
-    if (currentSelection != null) {
-        const activeRange = logicalTextRanges[findActiveDocRangeIndex(logicalTextRanges)];
-        const targetSegmentId = activeRange.segmentId ?? currentSelection.segmentId;
-        const targetSegmentPage = activeRange.segmentPage ?? (
-            targetSegmentId === currentSelection.segmentId ? currentSelection.segmentPage : -1
-        );
-        // Advance logical intent with the mutation. Only its visual refresh is
-        // deferred; a later input or pointer selection must supersede this one.
-        selectionManager.replaceSelectionInfoWithoutRefresh({
-            ...currentSelection,
-            segmentId: targetSegmentId,
-            segmentPage: targetSegmentPage,
-            textRanges: logicalTextRanges,
-            rectRanges: [],
-            isEditing,
-            options: { ...params.options, preserveInputStyle: false },
-        }, selectionTarget);
-    }
-    const updatedSelection = selectionManager.getSelectionInfo(selectionTarget);
-    queueMicrotask(() => {
-        if (selectionManager.__getCurrentSelection()?.unitId !== unitId ||
-            selectionManager.getSelectionInfo(selectionTarget) !== updatedSelection) {
-            return;
-        }
-        // Editing and history establish new input intent; geometry-only refreshes preserve it.
-        selectionManager.replaceDocRanges(logicalTextRanges, selectionTarget, isEditing, params.options);
-    });
-}
-
 /**
  * The core mutator to change rich text actions. The execution result would be undo mutation params. Could be directly
  * send to undo redo service (will be used by the triggering command).
@@ -337,12 +297,7 @@ export const RichTextEditingMutation: IMutation<IRichTextEditingMutationParams, 
             throw new Error(`DocumentDataModel not found for unitId: ${unitId}`);
         }
 
-        const docSelectionManagerService = accessor.get(DocSelectionManagerService);
-        const selectionTarget = { unitId, subUnitId: unitId };
-        const docRanges = docSelectionManagerService.getDocRanges(selectionTarget) ?? [];
-        // Capture selection intent for the target unit before applying actions so undo can restore structural selections.
-        const selectionInfo = docSelectionManagerService.getSelectionInfo(selectionTarget);
-
+        const docRanges = prevTextRanges ?? [];
         // TODO: `disabled` is only used for read only demo, and will be removed in the future.
         const disabled = !!documentDataModel.getSnapshot().disabled;
 
@@ -393,10 +348,9 @@ export const RichTextEditingMutation: IMutation<IRichTextEditingMutationParams, 
 
         // Publish reference deletion and note cleanup in the same deterministic mutation.
         params.actions = appliedActions;
-        const normalizedTextRanges = normalizeMutationTextRanges(textRanges, effectiveSegmentId, selectionInfo);
+        const normalizedTextRanges = normalizeMutationTextRanges(textRanges, effectiveSegmentId);
         const suppressSelection = Boolean(params.noNeedSetTextRange);
         resetDocumentViewModel(documentViewModel, documentDataModel, validationSegments, appliedActions, preservesStructure);
-        scheduleDocumentSelectionUpdate(docSelectionManagerService, params, isSync, normalizedTextRanges, selectionInfo);
 
         // Step 4: Emit state change event.
         const changeState: IDocStateChangeInfo = {
@@ -418,9 +372,9 @@ export const RichTextEditingMutation: IMutation<IRichTextEditingMutationParams, 
             undoState: {
                 ...(presentation ? { layoutState: previousLayoutState } : {}),
                 actions: undoActions,
-                textRanges: prevTextRanges ?? docRanges,
-                options: stripTransientSelectionOptions(selectionInfo?.options),
-                isEditing: selectionInfo?.isEditing,
+                textRanges: prevTextRanges ?? null,
+                options: stripTransientSelectionOptions(params.prevOptions),
+                isEditing: params.prevIsEditing,
                 ...(suppressSelection ? { noNeedSetTextRange: true } : {}),
             },
             isCompositionEnd,
@@ -428,6 +382,9 @@ export const RichTextEditingMutation: IMutation<IRichTextEditingMutationParams, 
             syncer,
         };
         docStateEmitService.emitStateChangeInfo(changeState);
+        if (!isSync && trigger != null && !suppressSelection && normalizedTextRanges.length > 0) {
+            docStateEmitService.emitSelectionUpdate(unitId, normalizedTextRanges, isEditing, params.options);
+        }
 
         return {
             unitId,

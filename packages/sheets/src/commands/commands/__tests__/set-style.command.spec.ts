@@ -168,6 +168,48 @@ describe("Test commands used for updating cells' styles", () => {
         expect(read()).toEqual([1, 1]);
     });
 
+    it('recovers only the surviving part of a rejected multi-provider style edit', () => {
+        const book = get(IUniverInstanceService).getUnit<Workbook>('test', UniverInstanceType.UNIVER_SHEET)!;
+        const sheet = book.getSheetBySheetId('sheet1')!;
+        const range = { startRow: 8, endRow: 8, startColumn: 0, endColumn: 2 };
+        const mutation = (col: number, v: number | null) => ({
+            id: SetRangeValuesMutation.id,
+            params: { unitId: 'test', subUnitId: 'sheet1', cellValue: { 8: { [col]: { v } } } },
+        });
+        const first = mutation(1, 41);
+        const second = mutation(2, 42);
+        const restoreFirst = mutation(1, null);
+        const read = () => [
+            sheet.getCellStyle(8, 0)?.bl,
+            sheet.getCellRaw(8, 1)?.v ?? null,
+            sheet.getCellRaw(8, 2)?.v ?? null,
+        ];
+        const before = read();
+        get(SheetInterceptorService).intercept(INTERCEPTOR_POINT.RANGE_STYLE, {
+            handler: (edit, _context, next) => edit?.cellValue && next({
+                cellValue: { 8: { 0: edit.cellValue[8][0] } },
+                redos: [first, second],
+                undos: [mutation(2, null), restoreFirst],
+                hasChanged: new Map([
+                    [first, () => sheet.getCellRaw(8, 1)?.v === 41],
+                    [second, () => sheet.getCellRaw(8, 2)?.v === 42],
+                ]),
+            }),
+        });
+        const veto = commandService.beforeCommandExecuted((command) => {
+            if (command.params === second.params || command.params === restoreFirst.params) {
+                throw new Error('Rejected provider mutation');
+            }
+        });
+        expect(commandService.syncExecuteCommand(SetStyleCommand.id, { range, style: { type: 'bl', value: 1 } })).toBe(false);
+        veto.dispose();
+        expect(read()).toEqual([before[0], 41, before[2]]);
+        expect(commandService.syncExecuteCommand(UndoCommand.id)).toBe(true);
+        expect(read()).toEqual(before);
+        expect(commandService.syncExecuteCommand(RedoCommand.id)).toBe(true);
+        expect(read()).toEqual([before[0], 41, before[2]]);
+    });
+
     it.each<{
         name: string;
         commandId: string;

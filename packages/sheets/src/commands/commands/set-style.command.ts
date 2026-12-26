@@ -107,20 +107,56 @@ function createStyleCellValue<T>(worksheet: Worksheet, ranges: IRange[], style: 
 }
 
 /** Range-style interceptors prepend one inverse for each appended mutation. */
-export function executeRangeStyleMutations(mutations: IStyleMutations, accessor: IAccessor): boolean {
+function restoreRangeStyles(mutations: IStyleMutations, accessor: IAccessor, unitId: string, applied: number): void {
+    const { redos, undos, hasChanged } = mutations;
+    const commandService = accessor.get(ICommandService);
+    const remaining: IUndoRedoCommandInfos = { redos: [], undos: [] };
+    // Keep restoring earlier writes even when a listener rejects one inverse.
+    for (let i = applied - 1; i >= 0; i--) {
+        const inverse = undos[undos.length - 1 - i];
+        const restored = sequenceExecute([inverse], commandService);
+        if (restored.result) continue;
+        const redo = redos[i];
+        const changed = hasChanged?.get(redo)?.();
+        if (changed === false) continue;
+        accessor.get(ILogService).error('[Sheets] Failed to restore range style', inverse.id, restored.error);
+        if (changed) {
+            remaining.undos.push(inverse);
+            remaining.redos.unshift(redo);
+        }
+    }
+    if (remaining.undos.length) {
+        accessor.get(IUndoRedoService).pushUndoRedo({ unitID: unitId, undoMutations: remaining.undos, redoMutations: remaining.redos });
+    }
+}
+
+/** Only tracked style edits opt into recovery after a later phase fails. */
+export function restoreCompletedStyleEdit(
+    mutations: IStyleMutations,
+    accessor: IAccessor,
+    unitId: string,
+    extensionUndos: IMutationInfo[] = []
+): void {
+    if (!mutations.hasChanged?.size) return;
+    // A completed extension supplies a group inverse, with no per-step pairing guarantee.
+    const commandService = accessor.get(ICommandService);
+    for (const inverse of extensionUndos) {
+        const restored = sequenceExecute([inverse], commandService);
+        if (!restored.result) {
+            accessor.get(ILogService).error('[Sheets] Failed to restore style extension', inverse.id, restored.error);
+        }
+    }
+    restoreRangeStyles(mutations, accessor, unitId, mutations.redos.length);
+}
+
+export function executeRangeStyleMutations(mutations: IStyleMutations, accessor: IAccessor, unitId: string): boolean {
     const { redos, undos } = mutations;
     if (redos.length !== undos.length) return false;
     const commandService = accessor.get(ICommandService);
     const result = sequenceExecute(redos, commandService);
     if (!result.result) {
         const applied = result.index + (mutations.hasChanged?.get(redos[result.index])?.() ? 1 : 0);
-        // A failing listener may also reject its inverse. Always continue restoring the earlier cells.
-        for (let i = undos.length - applied; i < undos.length; i++) {
-            const rollback = sequenceExecute([undos[i]], commandService);
-            if (!rollback.result && mutations.hasChanged?.get(redos[undos.length - i - 1])?.() !== false) {
-                accessor.get(ILogService).error('[Sheets] Failed to restore range style', undos[i].id, rollback.error);
-            }
-        }
+        restoreRangeStyles(mutations, accessor, unitId, applied);
     }
     return result.result;
 }
@@ -212,7 +248,7 @@ export const SetStyleCommand: ICommand<ISetStyleCommandParams<unknown>> = {
             };
         }
 
-        if (!executeRangeStyleMutations(mutations, accessor)) return false;
+        if (!executeRangeStyleMutations(mutations, accessor, unitId)) return false;
 
         const interceptor = accessor.get(SheetInterceptorService);
         let autoHeightUndos: IMutationInfo<object>[] = [];
@@ -238,32 +274,7 @@ export const SetStyleCommand: ICommand<ISetStyleCommandParams<unknown>> = {
 
         const result = sequenceExecute([...redos, ...autoHeightRedos], commandService);
         if (!result.result) {
-            // Only completed phases have an inverse contract. A partial extension may
-            // contribute a different number of undo steps than redo steps.
-            if (mutations.hasChanged?.size) {
-                if (result.index >= redos.length) {
-                    for (const inverse of undos) {
-                        const restored = sequenceExecute([inverse], commandService);
-                        if (!restored.result) {
-                            accessor.get(ILogService).error('[Sheets] Failed to restore style extension', inverse.id, restored.error);
-                        }
-                    }
-                }
-                const remaining: IUndoRedoCommandInfos = { redos: [], undos: [] };
-                for (const [index, inverse] of mutations.undos.entries()) {
-                    const restored = sequenceExecute([inverse], commandService);
-                    if (restored.result) continue;
-                    const redo = mutations.redos[mutations.redos.length - index - 1];
-                    if (mutations.hasChanged.get(redo)?.()) {
-                        remaining.undos.push(inverse);
-                        remaining.redos.unshift(redo);
-                    }
-                    accessor.get(ILogService).error('[Sheets] Failed to restore range style', inverse.id, restored.error);
-                }
-                if (remaining.undos.length) {
-                    undoRedoService.pushUndoRedo({ unitID: unitId, undoMutations: remaining.undos, redoMutations: remaining.redos });
-                }
-            }
+            restoreCompletedStyleEdit(mutations, accessor, unitId, result.index >= redos.length ? undos : []);
             return false;
         }
 

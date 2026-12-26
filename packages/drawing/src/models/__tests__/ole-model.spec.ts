@@ -16,6 +16,7 @@
 
 // @vitest-environment node
 
+import { UniverInstanceType } from '@univerjs/core';
 import { Buffer } from 'node:buffer';
 import { createHash } from 'node:crypto';
 import { describe, expect, it, vi } from 'vitest';
@@ -139,6 +140,261 @@ describe('durable OLE attachments', () => {
             return bytes;
         };
         await expect(readOleFile(online.files[sha256], io, controller.signal)).rejects.toThrow('aborted');
+    });
+
+    it('forwards optional unit context for readOleFile, prepareOleResource, and prepareOleSnapshot', async () => {
+        const io = adapter();
+        const online = await prepareOleResource(resource(), 'unit', 'target-unit', io, {
+            targetUnitType: UniverInstanceType.UNIVER_DOC,
+        });
+        expect(io.upload).toHaveBeenCalledWith(expect.any(File), 'target-unit', {
+            unitId: 'target-unit',
+            unitType: UniverInstanceType.UNIVER_DOC,
+        });
+
+        await readOleFile(online.files[sha256], io, undefined, {
+            unitId: 'source-unit',
+            unitType: UniverInstanceType.UNIVER_SHEET,
+        });
+        expect(io.read).toHaveBeenLastCalledWith(online.files[sha256].attachment, undefined, {
+            unitId: 'source-unit',
+            unitType: UniverInstanceType.UNIVER_SHEET,
+        });
+
+        await prepareOleResource(online, 'json', undefined, io, {
+            sourceUnitId: 'source-unit',
+            sourceUnitType: UniverInstanceType.UNIVER_SHEET,
+        });
+        expect(io.read).toHaveBeenLastCalledWith(online.files[sha256].attachment, undefined, {
+            unitId: 'source-unit',
+            unitType: UniverInstanceType.UNIVER_SHEET,
+        });
+
+        const snapshotIo = adapter();
+        const envelope = {
+            snapshot: {
+                workbook: {
+                    id: 'wb-source',
+                    resources: [{ name: 'UNIVER_OLE_ATTACHMENT_PLUGIN', data: JSON.stringify(resource()) }],
+                },
+            },
+        };
+        const prepared = await prepareOleSnapshot(envelope, 'unit', 'wb-target', snapshotIo);
+        expect(snapshotIo.upload).toHaveBeenCalledWith(expect.any(File), 'wb-target', {
+            unitId: 'wb-target',
+            unitType: UniverInstanceType.UNIVER_SHEET,
+        });
+        await prepareOleSnapshot(prepared, 'json', undefined, snapshotIo);
+        expect(snapshotIo.read).toHaveBeenCalledWith(expect.anything(), undefined, {
+            unitId: 'wb-source',
+            unitType: UniverInstanceType.UNIVER_SHEET,
+        });
+    });
+
+    it('infers source unitID from real SDK snapshot envelopes across Sheets, Docs, and Slides', async () => {
+        const sheetIo = adapter();
+        const sheetSnapshot = {
+            snapshot: {
+                unitID: 'sheet-sdk-unit',
+                type: UniverInstanceType.UNIVER_SHEET,
+                workbook: {
+                    resources: [{ name: 'UNIVER_OLE_ATTACHMENT_PLUGIN', data: JSON.stringify(resource()) }],
+                },
+            },
+        };
+        const onlineSheet = await prepareOleSnapshot(sheetSnapshot, 'unit', 'sheet-sdk-unit', sheetIo);
+        await prepareOleSnapshot(onlineSheet, 'json', undefined, sheetIo);
+        expect(sheetIo.read).toHaveBeenLastCalledWith(expect.anything(), undefined, {
+            unitId: 'sheet-sdk-unit',
+            unitType: UniverInstanceType.UNIVER_SHEET,
+        });
+
+        const docIo = adapter();
+        const docSnapshot = {
+            snapshot: {
+                workbook: {},
+                doc: {
+                    unitID: 'doc-sdk-unit',
+                    resources: [{ name: 'UNIVER_OLE_ATTACHMENT_PLUGIN', data: JSON.stringify(resource()) }],
+                },
+            },
+        };
+        const onlineDoc = await prepareOleSnapshot(docSnapshot, 'unit', 'doc-sdk-unit', docIo);
+        await prepareOleSnapshot(onlineDoc, 'json', undefined, docIo);
+        expect(docIo.read).toHaveBeenLastCalledWith(expect.anything(), undefined, {
+            unitId: 'doc-sdk-unit',
+            unitType: UniverInstanceType.UNIVER_DOC,
+        });
+
+        const slideIo = adapter();
+        const slideModel = {
+            id: 'slide-meta-unit',
+            resources: [{ name: 'UNIVER_OLE_ATTACHMENT_PLUGIN', data: JSON.stringify(resource()) }],
+        };
+        const slideSnapshot = {
+            snapshot: {
+                workbook: {},
+                doc: {},
+                slide: {
+                    originalMeta: Buffer.from(JSON.stringify(slideModel)).toString('base64'),
+                },
+            },
+        };
+        const onlineSlide = await prepareOleSnapshot(slideSnapshot, 'unit', 'slide-meta-unit', slideIo);
+        await prepareOleSnapshot(onlineSlide, 'json', undefined, slideIo);
+        expect(slideIo.read).toHaveBeenLastCalledWith(expect.anything(), undefined, {
+            unitId: 'slide-meta-unit',
+            unitType: UniverInstanceType.UNIVER_SLIDE,
+        });
+
+        const slideSnapshotWithServerUnit = {
+            snapshot: {
+                unitID: 'real-server-unit-999',
+                type: UniverInstanceType.UNIVER_SLIDE,
+                workbook: {},
+                doc: {},
+                slide: {
+                    originalMeta: Buffer.from(JSON.stringify(slideModel)).toString('base64'),
+                },
+            },
+        };
+        const onlineServerSlide = await prepareOleSnapshot(slideSnapshotWithServerUnit, 'unit', 'real-server-unit-999', slideIo);
+        await prepareOleSnapshot(onlineServerSlide, 'json', undefined, slideIo);
+        expect(slideIo.read).toHaveBeenLastCalledWith(expect.anything(), undefined, {
+            unitId: 'real-server-unit-999',
+            unitType: UniverInstanceType.UNIVER_SLIDE,
+        });
+
+        // Explicit context overrides inferred unitID and unitType.
+        await prepareOleSnapshot(onlineSheet, 'json', undefined, sheetIo, {
+            sourceUnitId: 'explicit-override-unit',
+            sourceUnitType: UniverInstanceType.UNIVER_DOC,
+        });
+        expect(sheetIo.read).toHaveBeenLastCalledWith(expect.anything(), undefined, {
+            unitId: 'explicit-override-unit',
+            unitType: UniverInstanceType.UNIVER_DOC,
+        });
+    });
+
+    it('ignores UNIVER_UNKNOWN and non-integer envelope.type so structural and hostPart inference still run', async () => {
+        const sheetIo = adapter();
+        const protoDefaultWorkbook = {
+            type: UniverInstanceType.UNIVER_UNKNOWN,
+            id: 'proto-wb-1',
+            sheets: { s1: { id: 's1', name: 'Sheet1' } },
+            resources: [{ name: 'UNIVER_OLE_ATTACHMENT_PLUGIN', data: JSON.stringify(resource()) }],
+        };
+        const onlineSheet = await prepareOleSnapshot(protoDefaultWorkbook, 'unit', 'proto-wb-1', sheetIo);
+        expect(sheetIo.upload).toHaveBeenLastCalledWith(expect.any(File), 'proto-wb-1', {
+            unitId: 'proto-wb-1',
+            unitType: UniverInstanceType.UNIVER_SHEET,
+        });
+        await prepareOleSnapshot(onlineSheet, 'json', undefined, sheetIo);
+        expect(sheetIo.read).toHaveBeenLastCalledWith(expect.anything(), undefined, {
+            unitId: 'proto-wb-1',
+            unitType: UniverInstanceType.UNIVER_SHEET,
+        });
+
+        const hostPartIo = adapter();
+        const nonIntegerTypeDoc = {
+            type: Number.NaN as unknown as UniverInstanceType,
+            id: 'nan-doc-1',
+            resources: [{
+                name: 'UNIVER_OLE_ATTACHMENT_PLUGIN',
+                data: JSON.stringify({
+                    ...resource(),
+                    objects: {
+                        'ole-1': {
+                            ...resource().objects['ole-1'],
+                            hostPart: 'word/document.xml',
+                        },
+                    },
+                }),
+            }],
+        };
+        await prepareOleSnapshot(nonIntegerTypeDoc, 'unit', 'target-doc', hostPartIo);
+        expect(hostPartIo.upload).toHaveBeenLastCalledWith(expect.any(File), 'target-doc', {
+            unitId: 'target-doc',
+            unitType: UniverInstanceType.UNIVER_DOC,
+        });
+    });
+
+    it('infers unitType for plain UnitData snapshots and minimal resource-only snapshots', async () => {
+        const sheetIo = adapter();
+        const plainWorkbook = {
+            id: 'plain-wb',
+            sheetOrder: ['s1'],
+            sheets: { s1: { id: 's1', name: 'Sheet1' } },
+            resources: [{ name: 'UNIVER_OLE_ATTACHMENT_PLUGIN', data: JSON.stringify(resource()) }],
+        };
+        const onlineSheet = await prepareOleSnapshot(plainWorkbook, 'unit', 'target-wb', sheetIo);
+        expect(sheetIo.upload).toHaveBeenLastCalledWith(expect.any(File), 'target-wb', {
+            unitId: 'target-wb',
+            unitType: UniverInstanceType.UNIVER_SHEET,
+        });
+        await prepareOleSnapshot(onlineSheet, 'json', undefined, sheetIo);
+        expect(sheetIo.read).toHaveBeenLastCalledWith(expect.anything(), undefined, {
+            unitId: 'plain-wb',
+            unitType: UniverInstanceType.UNIVER_SHEET,
+        });
+
+        const docIo = adapter();
+        const plainDoc = {
+            id: 'plain-doc',
+            body: { dataStream: '\r\n' },
+            documentStyle: {},
+            resources: [{ name: 'UNIVER_OLE_ATTACHMENT_PLUGIN', data: JSON.stringify(resource()) }],
+        };
+        const onlineDoc = await prepareOleSnapshot(plainDoc, 'unit', 'target-doc', docIo);
+        expect(docIo.upload).toHaveBeenLastCalledWith(expect.any(File), 'target-doc', {
+            unitId: 'target-doc',
+            unitType: UniverInstanceType.UNIVER_DOC,
+        });
+        await prepareOleSnapshot(onlineDoc, 'json', undefined, docIo);
+        expect(docIo.read).toHaveBeenLastCalledWith(expect.anything(), undefined, {
+            unitId: 'plain-doc',
+            unitType: UniverInstanceType.UNIVER_DOC,
+        });
+
+        const slideIo = adapter();
+        const plainSlide = {
+            id: 'plain-slide',
+            pageOrder: ['p1'],
+            pages: { p1: { id: 'p1' } },
+            resources: [{ name: 'UNIVER_OLE_ATTACHMENT_PLUGIN', data: JSON.stringify(resource()) }],
+        };
+        const onlineSlide = await prepareOleSnapshot(plainSlide, 'unit', 'target-slide', slideIo);
+        expect(slideIo.upload).toHaveBeenLastCalledWith(expect.any(File), 'target-slide', {
+            unitId: 'target-slide',
+            unitType: UniverInstanceType.UNIVER_SLIDE,
+        });
+        await prepareOleSnapshot(onlineSlide, 'json', undefined, slideIo);
+        expect(slideIo.read).toHaveBeenLastCalledWith(expect.anything(), undefined, {
+            unitId: 'plain-slide',
+            unitType: UniverInstanceType.UNIVER_SLIDE,
+        });
+
+        const hostPartIo = adapter();
+        const minimalWordSnapshot = {
+            id: 'minimal-doc',
+            resources: [{
+                name: 'UNIVER_OLE_ATTACHMENT_PLUGIN',
+                data: JSON.stringify({
+                    ...resource(),
+                    objects: {
+                        'ole-1': {
+                            ...resource().objects['ole-1'],
+                            hostPart: 'word/document.xml',
+                        },
+                    },
+                }),
+            }],
+        };
+        await prepareOleSnapshot(minimalWordSnapshot, 'unit', 'target-word', hostPartIo);
+        expect(hostPartIo.upload).toHaveBeenLastCalledWith(expect.any(File), 'target-word', {
+            unitId: 'target-word',
+            unitType: UniverInstanceType.UNIVER_DOC,
+        });
     });
 });
 

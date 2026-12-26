@@ -55,10 +55,12 @@ export interface IBaseResources {
 
 export interface IBaseAttachment {
     /**
-     * Stable attachment identifier.
+     * Stable attachment entry identifier.
      *
-     * Keep this value unique within one attachment cell. For an uploaded attachment, use the
-     * identifier returned by the attachment service.
+     * Keep this value unique within one attachment cell. It identifies the entry itself and does
+     * not need to match the remote file identifier stored in `source` (historical collaborative
+     * snapshots may have `id === source`). Readers must always resolve file content from `source`
+     * and `sourceType` rather than assuming `id` equals the storage file ID.
      */
     id: string;
     /** User-visible file name. Include the extension so clients can classify the file when `mimeType` is absent. */

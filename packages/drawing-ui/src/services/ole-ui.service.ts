@@ -368,7 +368,13 @@ export class OleUIService extends Disposable {
         if (!id || !file || object?.external) {
             throw new Error('OLE attachment is unavailable');
         }
-        const bytes = await readOleFile(file, this._oleConfig().attachmentIo, signal);
+        const unitType = this._instances.getUnit(drawing.unitId)?.type;
+        const bytes = await readOleFile(
+            file,
+            this._oleConfig().attachmentIo,
+            signal,
+            { unitId: drawing.unitId, ...(unitType != null ? { unitType } : undefined) }
+        );
         if (attachmentId(this._getDrawing(drawing)) !== id) {
             throw new Error('OLE object was removed');
         }

@@ -15,14 +15,14 @@
  */
 
 import type { IShortcutItem } from '@univerjs/ui';
+import { Direction } from '@univerjs/core';
+import { KeyCode, MetaKeys } from '@univerjs/ui';
 import type {
     IExpandSelectionCommandParams,
     IMoveSelectionCommandParams,
     IMoveSelectionEnterAndTabCommandParams,
     ISelectAllCommandParams,
 } from '../../commands/commands/set-selection.command';
-import { Direction } from '@univerjs/core';
-import { KeyCode, MetaKeys } from '@univerjs/ui';
 import {
     ExpandSelectionCommand,
     JumpOver,
@@ -95,6 +95,7 @@ export const MoveSelectionTabShortcutItem: IShortcutItem<IMoveSelectionEnterAndT
     staticParameters: {
         direction: Direction.RIGHT,
         keycode: KeyCode.TAB,
+        navigateRegion: true,
     },
 };
 
@@ -109,6 +110,7 @@ export const MoveSelectionTabLeftShortcutItem: IShortcutItem<IMoveSelectionEnter
     staticParameters: {
         direction: Direction.LEFT,
         keycode: KeyCode.TAB,
+        navigateRegion: true,
     },
 };
 

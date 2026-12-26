@@ -42,6 +42,7 @@ export { SetSheetTableMutation } from './commands/mutations/set-sheet-table.muta
 export type { ISetSheetTableMutationParams } from './commands/mutations/set-sheet-table.mutation';
 export { SetSheetTableFilterMutation } from './commands/mutations/set-table-filter.mutation';
 export type { ISetSheetTableParams } from './commands/mutations/set-table-filter.mutation';
+export type { ITableRowInheritance } from './commands/utils/table-row-inheritance';
 export type { IUniverSheetsTableConfig } from './config/config';
 export { SHEET_TABLE_CUSTOM_THEME_PREFIX, TABLE_FILTER_EMPTY_VALUE } from './const';
 export { SheetsTableThemeController } from './controllers/sheet-table-theme.controller';

@@ -8,6 +8,7 @@ const qualityRules: Partial<Rules> = {
     // Code style and formatting rules
     curly: ['error', 'multi-line'],
     'antfu/if-newline': 'off',
+    'antfu/reasonable-newline': 'off',
     'no-param-reassign': ['warn'],
     'eol-last': ['error', 'always'],
     'no-empty-function': 'off',

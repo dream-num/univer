@@ -5506,9 +5506,6 @@ export class DocumentSkeleton extends Skeleton {
         progress: IDocumentLayoutProgress,
         materializedPageRange?: IDocumentLayoutPageRange
     ): IDocumentLayoutApplyResult {
-        if (publication.kind === 'page' && progress.didPublishAnchor && publication.anchorPageIndex != null) {
-            this._externalPinnedAnchorPages.add(publication.anchorPageIndex);
-        }
         const pageUpdates = publication.kind === 'page' ? this._resolvePaginatedPages(publication, progress, materializedPageRange) : undefined;
         if (pageUpdates === null) return { didReplaceProtectedPages: false, requiresFullPublication: true };
         if (progress.complete) {
@@ -5894,6 +5891,9 @@ export class DocumentSkeleton extends Skeleton {
     ): IDocumentLayoutPagePublication[] | null {
         const base = this._appliedPaginatedLayout;
         if (publication.baseLayoutVersion != null && publication.baseLayoutVersion !== base?.version) return null;
+        if (progress.didPublishAnchor && publication.anchorPageIndex != null) {
+            this._externalPinnedAnchorPages.add(publication.anchorPageIndex);
+        }
         if (this._paginatedDraft?.generation !== progress.generation) {
             this._paginatedDraft = { generation: progress.generation, pages: base?.pages.slice() ?? [], revisions: new Map() };
         }

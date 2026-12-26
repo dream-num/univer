@@ -25,6 +25,7 @@ import type {
 import {
     CellValueType,
     CommandType,
+    getCellValueType,
     ICommandService,
     isTextFormat,
     IUndoRedoService,
@@ -135,7 +136,7 @@ export const SetNumfmtCommand: ICommand<ISetNumfmtCommandParams> = {
                 const cell = worksheet.getCellRaw(cur.row, cur.col);
                 if (cell) {
                     const type = checkCellValueType(cell.v);
-                    if (type !== cell.t) {
+                    if (type !== getCellValueType(cell)) {
                         pre.setValue(cur.row, cur.col, { t: type });
                     }
                 }

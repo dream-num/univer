@@ -50,6 +50,7 @@ import {
     isCellCoverable,
     isDefaultFormat,
     isNullCell,
+    isTextFormat,
     isWhiteColor,
     LocaleService,
     numfmt,
@@ -1632,7 +1633,7 @@ export class SpreadsheetSkeleton extends SheetSkeleton {
 
     private _applyNumberDisplay(row: number, col: number, fontCache: IFontCacheItem, style: IStyleData): void {
         const cellData = fontCache.cellData;
-        if (!cellData || style.stf === BooleanNumber.TRUE || fontCache.documentSkeleton || !isNumericCell(cellData)) {
+        if (!cellData || style.stf === BooleanNumber.TRUE || fontCache.documentSkeleton || !isNumericCell(cellData) || isTextFormat(style.n?.pattern)) {
             return;
         }
 

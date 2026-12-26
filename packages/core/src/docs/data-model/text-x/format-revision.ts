@@ -278,13 +278,115 @@ function restoreProperties(current: PropertyBag, properties: Property[]): Proper
     return restored;
 }
 
+function competingProperty(a: Property, b: Property): boolean {
+    return sameProperty(a, b) && a.previousRevisionId === b.previousRevisionId && Tools.diffValue(a.before, b.before);
+}
+
+function isSameProposal(a: Property, b: Property) {
+    return competingProperty(a, b) && Tools.diffValue(a.after, b.after);
+}
+
+// A batch can retire all or part of another proposal. Both the reviewer and
+// the server must project the same earlier decision before checking its peer.
+export function linkDuplicateTextFormats(body: IDocumentBody, link: (id: string, peer: string) => void) {
+    const ranges = Object.entries(body.revisions ?? {}).flatMap(([id, revision]) => {
+        if (revision.kind !== 'format' || revision.target !== 'textRun' || revision.source) return [];
+        return revision.spans.map(({ start, end }) => ({ start, end, id, properties: revision.properties }));
+    });
+    ranges.sort((a, b) => a.start - b.start);
+    for (const [index, range] of ranges.entries()) {
+        for (let i = index + 1; i < ranges.length && ranges[i].start < range.end; i++) {
+            const peer = ranges[i];
+            if (peer.id === range.id || !range.properties.some((p) => peer.properties.some((q) => isSameProposal(p, q)))) continue;
+            link(range.id, peer.id);
+            link(peer.id, range.id);
+        }
+    }
+}
+
+// Retire just the portion of an identical proposal that was already accepted.
+// Otherwise rejecting the duplicate would undo the accepted value as well.
+function trimAcceptedFormat(
+    accepted: IDocumentFormatRevision,
+    peer: IDocumentFormatRevision
+): IDocumentFormatRevision | null {
+    const properties = peer.properties.filter((p) => !accepted.properties.some((q) => isSameProposal(p, q)));
+    if (properties.length === peer.properties.length) return peer;
+    const parts = peer.spans.map((span) => ({ ...peer, spans: [span] }));
+    const slices = splitFormatChanges(parts, { accepted }).flatMap((part) => part.spans);
+    const spans = slices.filter(({ start, end }) => !accepted.spans.some((span) => span.start <= start && end <= span.end));
+    if (!spans.length) return properties.length ? { ...peer, properties } : null;
+    if (!properties.length) return { ...peer, spans };
+    return peer;
+}
+
+// OT chooses one visible value for a property, but both suggestions remain
+// reviewable. Switch only between values from the same baseline, and only
+// where the two proposals actually overlap.
+export function decideCompetingTextFormats(
+    body: IDocumentBody,
+    id: string,
+    revision: IDocumentFormatRevision,
+    reject: boolean,
+    updates: IDocumentRevisionUpdate[]
+): TextXAction[] | undefined {
+    // Imported formatting can be repeated in the source and destination
+    // of a Word move. Its existing move history determines the outcome.
+    if (revision.target !== 'textRun' || revision.source) return;
+    const peers: Record<string, IDocumentFormatRevision> = Object.create(null);
+    for (const [peerId, peer] of Object.entries(body.revisions ?? {})) {
+        if (id === peerId || peer.kind !== 'format' || peer.target !== 'textRun' || peer.source) continue;
+        if (!peer.spans.some((a) => revision.spans.some((b) => a.start < b.end && b.start < a.end))) continue;
+        if (!peer.properties.some((p) => revision.properties.some((q) => competingProperty(p, q)))) continue;
+        peers[peerId] = peer;
+        if (!reject) {
+            const remaining = trimAcceptedFormat(revision, peer);
+            if (remaining !== peer) updates.push({ revisionId: peerId, revision: remaining });
+        }
+    }
+    const ids = Object.keys(peers).sort();
+    if (!ids.length) return;
+
+    const changes = revision.spans.map((span) => ({ ...revision, spans: [span] }));
+    const slices = splitFormatChanges(changes, peers);
+    const ranges = slices.flatMap(({ spans, properties }) => {
+        const { start, end } = spans[0];
+        const alternatives = ids.flatMap((key) => {
+            const peer = peers[key];
+            return peer.spans.some((span) => span.start <= start && end <= span.end) ? peer.properties : [];
+        });
+        const patches: Property[] = [];
+        for (const property of properties) {
+            const alternative = alternatives.find((other) => competingProperty(property, other));
+            if (!alternative) {
+                if (reject) patches.push(property);
+            } else if (!Tools.diffValue(property.after, alternative.after)) {
+                patches.push(reject
+                    ? { ...property, before: alternative.after }
+                    : { ...property, after: alternative.after, before: property.after });
+            }
+        }
+        return patches.length ? [{ start, end, properties: patches }] : [];
+    });
+    return formatActions(body, revision, ranges);
+}
+
 /** Reject only the recorded properties, preserving later edits to other formatting on the same text. */
 export function restoreFormatActions(body: IDocumentBody, revision: IDocumentFormatRevision): TextXAction[] {
     if (revision.target === 'fieldCode') return rejectFieldCodeEdit(body, '', revision, []);
     if (isTableFormatRevision(revision)) return [];
+    const ranges = revision.spans.map((span) => ({ ...span, properties: revision.properties }));
+    return formatActions(body, revision, ranges);
+}
+
+function formatActions(
+    body: IDocumentBody,
+    revision: IDocumentFormatRevision,
+    ranges: Array<{ start: number; end: number; properties: Property[] }>
+): TextXAction[] {
     const actions: TextXAction[] = [];
     let offset = 0;
-    for (const { start, end } of revision.spans) {
+    for (const { start, end, properties } of ranges) {
         if (offset < start) actions.push({ t: TextXActionType.RETAIN, len: start - offset });
         const update: IDocumentBody = { dataStream: '' };
         if (revision.target === 'blockSetting') {
@@ -296,7 +398,7 @@ export function restoreFormatActions(body: IDocumentBody, revision: IDocumentFor
         } else if (revision.target === 'textRun') {
             const runs: ITextRun[] = [];
             visitRuns(getTextRunSlice(body, start, end, false) ?? [], [], end - start, (st, ed, run) => {
-                const style = restoreProperties(runStyle(run), revision.properties);
+                const style = restoreProperties(runStyle(run), properties);
                 if (style.ts !== undefined || style.sId !== undefined) runs.push({ ...style, st, ed });
             });
             update.textRuns = runs;

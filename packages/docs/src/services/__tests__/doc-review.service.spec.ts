@@ -555,6 +555,33 @@ it.each([['added', 'removed'], ['removed', 'added']])('rejects hidden field edit
     }
 });
 
+it('keeps a direct undo available while a peer is suggesting a format on the inserted text', () => {
+    const bed = createTestBed(createDocumentData('direct-history', {
+        dataStream: '\r\n',
+        paragraphs: [{ startIndex: 0, paragraphId: 'para_root' }],
+    }));
+    onTestFinished(() => bed.univer.dispose());
+    const doc = bed.univerAPI.getActiveDocument()!;
+    expect(doc.insertText(0, 'ABCD')).toBe(true);
+    const json = JSONX.getInstance();
+    const proposal = buildSuggestedDocumentEdit(bed.doc, '', json.editOp([
+        { t: TextXActionType.RETAIN, len: 1 },
+        { t: TextXActionType.RETAIN, len: 2, body: { dataStream: '', textRuns: [{ st: 0, ed: 2, ts: { bl: 1 } }] } },
+    ], ['body']), writer);
+    bed.doc.apply(proposal.actions);
+    const before = structuredClone(bed.doc.getBody());
+    expect(doc.undo()).toBe(false);
+    expect(bed.doc.getBody()).toEqual(before);
+
+    const [revisionId] = proposal.submission.revisionIds;
+    const vote = { kind: 'decision', revisionId, decision: 'reject', author: writer, date: proposal.submission.date } as const;
+    bed.doc.apply(buildDocumentReviewActions(bed.doc, '', vote));
+    expect(doc.undo()).toBe(true);
+    expect(bed.doc.getBody()!.dataStream).toBe('\r\n');
+    expect(doc.redo()).toBe(true);
+    expect(bed.doc.getBody()!.dataStream).toBe('ABCD\r\n');
+});
+
 it('replays a LISTNUM instruction rejection on a second reviewer while preserving the pending numbering decision', () => {
     const spans = [{ start: 0, end: 1 }];
     const source = createDocumentData('listnum-review', {

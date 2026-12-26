@@ -20,6 +20,7 @@ import type { TextXAction } from '../action-types';
 import { CustomRangeType, DocumentBlockRangeType } from '../../../../types/interfaces/i-document-data';
 import { JSONX } from '../../json-x/json-x';
 import {
+    getDocumentReviewDecisionDependencies,
     getDocumentReviewedText,
     getDocumentTrackedChangeLocations,
     getDocumentTrackedChangesById,
@@ -264,6 +265,96 @@ describe('tracked document text', () => {
             expect(reopened.paragraphs).toEqual(body.paragraphs);
             expect(reopened.dataStream).toBe(body.dataStream);
             expect(reopened.revisions).toBeUndefined();
+        }
+    });
+
+    it.each([
+        [2, 2],
+        [2, 4],
+        [4, 2],
+        [0, 2],
+        [2, 0],
+        [1, 3],
+        [3, 1],
+        [0, 0],
+        [4, 4],
+    ])('splits the same paragraph with tracked and direct breaks at %i and %i', (trackedAt, directAt) => {
+        const body: IDocumentBody = {
+            dataStream: 'ABCD\r\n',
+            paragraphs: [{ startIndex: 4, paragraphId: 'para_root' }],
+        };
+        const tracked = track(body, split(trackedAt, 'para_suggested'), 'alice');
+        const direct = TextX.makeInvertible(split(directAt, 'para_direct'), body);
+        const expected = TextX.apply(structuredClone(body), direct);
+        for (const priority of ['left', 'right'] as const) {
+            const merged = converge(body, tracked, direct, priority);
+            TextX.apply(merged, buildDocumentRevisionDecision(merged, 'alice1', 'reject'));
+            expect(merged.paragraphs).toEqual(expected.paragraphs);
+            expect(merged.dataStream).toBe(expected.dataStream);
+        }
+    });
+
+    it('rebuilds the same undo as the writer after a concurrent tracked break', () => {
+        const body: IDocumentBody = {
+            dataStream: 'ABCD\r\n',
+            paragraphs: [{ startIndex: 4, paragraphId: 'para_root' }],
+        };
+        const alice = track(body, split(2, 'para_alice'), 'alice');
+        const bob = track(body, split(2, 'para_bob'), 'bob');
+        const undo = TextX.invert(TextX.makeInvertible(structuredClone(bob), body));
+        const afterAlice = TextX.apply(structuredClone(body), alice);
+        const saved = TextX.transform(bob, alice, 'right');
+        const inverse = TextX.invert(TextX.makeInvertible(structuredClone(saved), afterAlice));
+        const peer = TextX.transform(alice, bob, 'left');
+        const submitted = TextX.transform(undo, peer, 'right');
+        expect(JSON.parse(JSON.stringify(submitted))).toEqual(JSON.parse(JSON.stringify(inverse)));
+        const merged = TextX.apply(structuredClone(afterAlice), saved);
+        TextX.apply(merged, submitted);
+        expect(merged.paragraphs).toEqual(afterAlice.paragraphs);
+        expect(merged.revisions).toEqual(afterAlice.revisions);
+    });
+
+    it.each([
+        [0, 4, 1, 3, 18],
+        [1, 3, 0, 4, 18],
+        [0, 4, 0, 4, 18],
+        [0, 3, 1, 4, 18],
+        [0, 4, 0, 4, 16],
+        [0, 4, 1, 3, 16],
+        [1, 3, 0, 4, 16],
+    ])('keeps accepted formatting across [%i, %i) and [%i, %i) at %i pt', (a, b, c, d, size) => {
+        const body: IDocumentBody = {
+            dataStream: 'ABCD\r\n',
+            textRuns: [{ st: 0, ed: 4, ts: { fs: 12, bl: 1 } }],
+        };
+        function resize(start: number, end: number, fs: number, name: string) {
+            const textRuns = [{ st: 0, ed: end - start, ts: { fs } }];
+            const change: TextXAction[] = [];
+            if (start) change.push({ t: TextXActionType.RETAIN, len: start });
+            change.push({ t: TextXActionType.RETAIN, len: end - start, body: { dataStream: '', textRuns } });
+            return track(body, change, name);
+        }
+
+        const alice = resize(a, b, 16, 'alice');
+        const bob = resize(c, d, size, 'bob');
+        for (const priority of ['left', 'right'] as const) {
+            const merged = converge(body, alice, bob, priority);
+            if (size === 16) {
+                const dependencies = getDocumentReviewDecisionDependencies(merged);
+                expect(dependencies.get('alice1')).toContain('bob1');
+                expect(dependencies.get('bob1')).toContain('alice1');
+            }
+            for (const ids of [['alice1', 'bob1'], ['bob1', 'alice1']]) {
+                const doc: IDocumentBody = JSON.parse(JSON.stringify(merged));
+                for (const id of ids) {
+                    TextX.apply(doc, buildDocumentRevisionDecision(doc, id, id === 'alice1' ? 'reject' : 'accept'));
+                }
+                expect(doc.revisions).toBeUndefined();
+                for (let i = 0; i < 4; i++) {
+                    const run = doc.textRuns?.find(({ st, ed }) => st <= i && i < ed);
+                    expect(run?.ts).toEqual({ fs: i >= c && i < d ? size : 12, bl: 1 });
+                }
+            }
         }
     });
 

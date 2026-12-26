@@ -62,34 +62,78 @@ export function getParagraphMarkIds(body: IDocumentBody, insert: IDocumentBody, 
     return identity;
 }
 
+// An untracked break has no revision to describe its origin. During a transform
+// against a suggested break, carry the author's boundary/split choice explicitly.
+// An absent flag on an unprepared insert still means infer it from the document.
+export function preserveConcurrentBreaks(before: TextXAction[], after: TextXAction[], peers: IDocumentRevisionUpdate[]) {
+    if (!peers.some(({ revision }) => revision?.kind === 'insertParagraphMark')) return;
+    const boundaries = new Map<string, boolean>();
+    for (const action of before) {
+        if (action.t !== TextXActionType.INSERT) continue;
+        const id = action.body.paragraphs?.[0]?.paragraphId;
+        if (id) boundaries.set(id, !!Reflect.get(action.body, PRESERVE_INSERTED_PARAGRAPH_IDS));
+    }
+    if (!boundaries.size) return;
+    for (const action of after) {
+        if (action.t !== TextXActionType.INSERT) continue;
+        const id = action.body.paragraphs?.[0]?.paragraphId;
+        if (id && boundaries.has(id)) {
+            action.body = { ...action.body };
+            Reflect.set(action.body, PRESERVE_INSERTED_PARAGRAPH_IDS, boundaries.get(id));
+        }
+    }
+}
+
+export function isRecordedSplit(insert: IDocumentBody, changes: IDocumentRevisionUpdate[]) {
+    const id = insert.paragraphs?.[0]?.paragraphId;
+    return !!id && (Reflect.get(insert, PRESERVE_INSERTED_PARAGRAPH_IDS) === false ||
+        changes.some(({ revision }) => revision?.kind === 'insertParagraphMark' &&
+            revision.createdParagraphId === id && revision.splitParagraphId));
+}
+
 // A concurrent break can turn an interior split into a boundary insert. Split
 // the original paragraph (or its current remainder) in document order. Marks
 // added at a boundary own their IDs and must not absorb the split.
 export function getTrackedSplitTarget(
     body: IDocumentBody,
-    mark: IParagraph,
+    insert: IDocumentBody,
     offset: number,
     changes: IDocumentRevisionUpdate[]
 ): IParagraph | undefined {
-    const paragraphs = body.paragraphs;
-    if (!paragraphs || !body.revisions) return;
+    const mark = insert.paragraphs?.[0];
+    if (!body.paragraphs || !mark?.paragraphId) return;
     const split = changes.find(({ revision }) => revision?.kind === 'insertParagraphMark' &&
         revision.createdParagraphId === mark.paragraphId &&
         revision.spans[0]?.start === offset + mark.startIndex)?.revision;
-    if (split?.kind !== 'insertParagraphMark' || !split.splitParagraphId) return;
+    const original = split?.kind === 'insertParagraphMark' ? split.splitParagraphId : undefined;
+    if (!original && Reflect.get(insert, PRESERVE_INSERTED_PARAGRAPH_IDS) !== false) return;
+    return findSplitRemainder(body, body.paragraphs, offset, original);
+}
 
+function findSplitRemainder(body: IDocumentBody, paragraphs: IParagraph[], offset: number, original?: string) {
     let origins: Map<string, string | undefined> | undefined;
     let start = offset;
-    for (const paragraph of paragraphs) {
-        if (paragraph.startIndex < offset) continue;
+    let passedOriginal = false;
+    for (const [index, paragraph] of paragraphs.entries()) {
         const id = paragraph.paragraphId;
+        if (paragraph.startIndex < offset) {
+            if (id === original) passedOriginal = true;
+            continue;
+        }
         if (!id || hasParagraphContainerBoundary(body.dataStream, start, paragraph.startIndex)) return;
-        if (id === split.splitParagraphId) return paragraph;
+        if (id === original) return paragraph;
 
-        origins ??= getParagraphOrigins(body.revisions);
-        if (!origins.has(id)) return;
-        const source = origins.get(id);
-        if (source) return source === split.splitParagraphId ? paragraph : undefined;
+        origins ??= getParagraphOrigins(body.revisions ?? {});
+        if (origins.has(id)) {
+            const source = origins.get(id);
+            if (source) return !original || source === original ? paragraph : undefined;
+        } else {
+            // A direct split leaves the original ID on the left. A direct
+            // boundary mark immediately before the original owns its own ID.
+            if (!original || passedOriginal) return paragraph;
+            const next = paragraphs[index + 1];
+            if (next?.paragraphId !== original || next.startIndex !== paragraph.startIndex + 1) return;
+        }
         start = paragraph.startIndex;
     }
 }

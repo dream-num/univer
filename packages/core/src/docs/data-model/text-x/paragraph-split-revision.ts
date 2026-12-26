@@ -165,8 +165,17 @@ function splitOrigin(body: IDocumentBody, id: string, split: IDocumentInsertRevi
 function getJoinTargets(body: IDocumentBody, changes: IDocumentRevisionUpdate[]) {
     const links = new Map<string, ISplitOrigin>();
     const removed = new Set<string>();
+    const replacements = new Map<string, string>();
     for (const { revisionId, revision } of changes) {
-        if (revision) continue;
+        if (revision) {
+            // A replacement split keeps the source ID on its left. Its newly
+            // allocated right ID must pass through the withdrawn separator.
+            if (revision.kind === 'insertParagraphMark' && revision.splitParagraphId &&
+                revision.createdParagraphId && !body.revisions?.[revisionId]) {
+                replacements.set(revision.splitParagraphId, revision.createdParagraphId);
+            }
+            continue;
+        }
         const split = body.revisions?.[revisionId];
         if (split?.kind !== 'insertParagraphMark' || !split.splitParagraphId) continue;
         if (!split.createdParagraphId) continue;
@@ -182,7 +191,8 @@ function getJoinTargets(body: IDocumentBody, changes: IDocumentRevisionUpdate[])
         for (let step = 0; step < links.size; step++) {
             const left = links.get(current.paragraphId);
             if (!left) {
-                targets.set(id, current);
+                const replacement = replacements.get(current.paragraphId);
+                targets.set(id, replacement ? { ...current, paragraphId: replacement } : current);
                 break;
             }
             current = left;

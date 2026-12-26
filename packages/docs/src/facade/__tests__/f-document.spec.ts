@@ -131,6 +131,65 @@ describe('FDocument', () => {
         expect(document.getReviewedText('original')).toBe('ABCDE\r\n');
     });
 
+    async function replaceSuggestedSplit() {
+        univer.dispose();
+        createDocumentFacade(createDocumentData('replace-split', {
+            dataStream: 'ABCDE\r\n',
+            paragraphs: [{ startIndex: 5, paragraphId: 'para_source' }],
+        }), false);
+        const users = get(UserManagerService);
+        users.setCurrentUser({ ...users.getCurrentUser(), userID: 'alice', name: 'Alice' });
+        await document.getPermission().setPoint(UnitAction.SuggestChanges, true);
+        await document.getPermission().setPoint(UnitAction.ReviewChanges, true);
+        document.setWriteMode('suggest');
+        expect(document.insertText(2, '\n')).toBe(true);
+        expect(document.getTextRange(1, 3).setText('\n')).toBe(true);
+        return users;
+    }
+
+    it('keeps distinct paragraph identities after accepting and reopening a replacement break', async () => {
+        await replaceSuggestedSplit();
+        const ids = document.getBody().paragraphs!.map((p) => p.paragraphId);
+        expect(ids[0]).toBe('para_source');
+        expect(ids[1]).toBeTruthy();
+        expect(ids[1]).not.toBe(ids[0]);
+        expect(document.getParagraph('para_source')?.getId()).toBe('para_source');
+        for (const change of document.getAllTrackedChanges()) expect(change.accept()).toBe(true);
+        expect(document.getBody().revisions).toBeUndefined();
+        const saved = document.save();
+        univerAPI.disposeUnit(saved.id);
+        const reopened = univerAPI.createDocument(saved);
+        expect(reopened.getBody().dataStream).toBe('A\rCDE\r\n');
+        expect(reopened.getBody().paragraphs!.map((p) => p.paragraphId)).toEqual(ids);
+        expect(reopened.getParagraph('para_source')?.getId()).toBe('para_source');
+    });
+
+    it('preserves the replacement break when undoing and redoing a split', async () => {
+        await replaceSuggestedSplit();
+        const ids = document.getBody().paragraphs!.map((p) => p.paragraphId);
+        expect(document.undo()).toBe(true);
+        expect(document.getBody().dataStream).toBe('AB\rCDE\r\n');
+        expect(document.getParagraph('para_source')?.getId()).toBe('para_source');
+        expect(document.redo()).toBe(true);
+        expect(document.getBody().paragraphs!.map((p) => p.paragraphId)).toEqual(ids);
+    });
+
+    it.each(['012', '021', '102', '120', '201', '210'])('restores a replaced break deleted by a peer in order %s', async (order) => {
+        const users = await replaceSuggestedSplit();
+        users.setCurrentUser({ ...users.getCurrentUser(), userID: 'bob', name: 'Bob' });
+        expect(document.getTextRange(1, 2).setText('')).toBe(true);
+        const ids = Object.keys(document.getBody().revisions!);
+        expect(ids).toHaveLength(3);
+        for (const index of order) {
+            const change = document.getTrackedChangeById(ids[Number(index)]);
+            // Rejecting the inserted mark also retires a deletion that only held that mark.
+            if (change) expect(change.reject()).toBe(true);
+        }
+        expect(document.getBody().revisions).toBeUndefined();
+        expect(document.getBody().dataStream).toBe('ABCDE\r\n');
+        expect(document.getBody().paragraphs!.map((p) => p.paragraphId)).toEqual(['para_source']);
+    });
+
     it('keeps the original paragraph addressable after undo, redo and rejection of a split', async () => {
         univer.dispose();
         createDocumentFacade(createDocumentData('redo-split', {

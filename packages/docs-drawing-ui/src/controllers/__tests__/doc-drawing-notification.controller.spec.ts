@@ -507,19 +507,25 @@ describe('DocDrawingAddRemoveController with real commands and services', () => 
         expect(redoneAnchor!.skeDrawing.aLeft).toBeCloseTo(initialLeft, 4);
     });
 
-    it('preserves v1.7.0 continuation right-column posOffset and rendered x across INLINE -> WRAP_NONE, undo, and redo', () => {
-        vi.spyOn(FontCache, 'getMeasureText').mockImplementation((text: string, font: string) => {
-            const pxMatch = /(\d+(?:\.\d+)?)px/.exec(font);
-            const ptMatch = /(\d+(?:\.\d+)?)pt/.exec(font);
-            const px = pxMatch ? Number(pxMatch[1]) : ptMatch ? Number(ptMatch[1]) * (4 / 3) : 16;
+    it('preserves the horizontal offset of a right-column drawing on a continuation page through wrapping, undo, and redo', ({ onTestFinished }) => {
+        const context = document.createElement('canvas').getContext('2d')!;
+        vi.spyOn(context, 'measureText').mockImplementation((text) => {
+            const size = /([\d.]+)(px|pt)/.exec(context.font);
+            const px = size ? Number(size[1]) * (size[2] === 'pt' ? 4 / 3 : 1) : 16;
             return {
                 width: text.length * px * 0.5,
                 actualBoundingBoxAscent: px * 0.7,
                 actualBoundingBoxDescent: px * 0.2,
                 fontBoundingBoxAscent: px * 0.75,
                 fontBoundingBoxDescent: px * 0.25,
-            } as unknown as ReturnType<typeof FontCache.getMeasureText>;
+            } as TextMetrics;
         });
+        const resetMetrics = () => {
+            Reflect.set(FontCache, '_context', null);
+            FontCache.invalidateMetrics(() => true);
+        };
+        resetMetrics();
+        onTestFinished(resetMetrics);
 
         const snapshot = model.getSnapshot();
         const prefix = `${'word '.repeat(78)}end `;
@@ -610,7 +616,7 @@ describe('DocDrawingAddRemoveController with real commands and services', () => 
             wrappingStyle: TextWrappingStyle.IN_FRONT_OF_TEXT,
         })).toBe(true);
 
-        // Option A preserves v1.7.0 persisted COLUMN posOffset (origin 0 across page break).
+        // On a continuation page, COLUMN offsets are measured from the page content origin.
         expect(model.getDrawings()!.a.docTransform.positionH.posOffset).toBeCloseTo(initialLeft, 4);
         const wrappedAnchor = relayoutAndFind();
         expect(wrappedAnchor!.skeDrawing.aLeft).toBeCloseTo(initialLeft, 4);

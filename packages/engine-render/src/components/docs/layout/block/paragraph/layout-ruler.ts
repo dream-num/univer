@@ -4139,7 +4139,6 @@ export const __testing = {
     avoidFlowAffectingDrawingsForTable: __avoidFlowAffectingDrawingsForTable,
     avoidNonOverlappingFloatingTables: __avoidNonOverlappingFloatingTables,
     isGlyphGroupBeyondDivideWidth,
-    checkPageBreak: isColumnCrossPageParagraph,
     updateAndPositionTable: _updateAndPositionTable,
     adjustExplicitTabStop: _adjustExplicitTabStop,
 };

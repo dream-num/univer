@@ -40,6 +40,7 @@ import {
     createFloatObjectFromPlacement,
     evaluateDrawingPlacement,
     getValidColumnFragmentAnchorTop,
+    isColumnCrossPageParagraph,
     setColumnFragmentAnchorTop,
 } from '../float-placement';
 
@@ -204,6 +205,16 @@ describe('float-placement', () => {
         expect(missingAnchorContext.paragraphContentTop).toBeUndefined();
         expect(zeroPlaced?.aTop).toBe(40);
         expect(missingPlaced?.aTop).toBe(160);
+    });
+
+    it('only treats a paragraph without a start in the first section as a page continuation', () => {
+        const column = createColumnFixture({ hasParagraphStart: false });
+        const section = column.parent!;
+        const page = section.parent!;
+
+        expect(isColumnCrossPageParagraph(column)).toBe(true);
+        page.sections.unshift({ ...section, columns: [] });
+        expect(isColumnCrossPageParagraph(column)).toBe(false);
     });
 
     it('skips cross-page continuation placements for non-first shaped text and copies viewport snapshots without mutating inputs', () => {

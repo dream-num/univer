@@ -482,4 +482,37 @@ describe('ToolbarItem', () => {
             },
         ]);
     });
+
+    it('prefers option.commandId over option.id when selecting a subitem option', async () => {
+        const { container, findByRole, commandService } = renderWithDependencies(
+            <ToolbarItem
+                id="test-command-id-selector"
+                type={MenuItemType.SUBITEMS}
+                icon="TestIcon"
+                title="Paste"
+                slot
+                selections={[
+                    {
+                        id: 'sheet.command.paste',
+                        commandId: 'univer.command.paste',
+                        label: {
+                            name: 'TestDynamicOption',
+                            selectable: false,
+                        },
+                        params: { value: 'default-paste' },
+                    },
+                ]}
+            />
+        );
+
+        fireEvent.click(container.querySelector('.univer-toolbar-selector-root') as HTMLElement);
+        fireEvent.click(await findByRole('button', { name: 'Choose dynamic value' }));
+
+        expect(commandService.calls).toEqual([
+            {
+                commandId: 'univer.command.paste',
+                params: { value: 'default-paste' },
+            },
+        ]);
+    });
 });

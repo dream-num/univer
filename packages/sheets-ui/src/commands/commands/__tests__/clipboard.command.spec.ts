@@ -41,7 +41,7 @@ import { expect, it, vi } from 'vitest';
 import enUS from '../../../locale/en-US';
 import { clipboardTestBed } from '../../../services/clipboard/__tests__/clipboard-test-bed';
 import { PREDEFINED_HOOK_NAME_PASTE } from '../../../services/clipboard/clipboard.service';
-import { SheetOptionalPasteCommand, SheetPasteCommand } from '../clipboard.command';
+import { SheetCopyCommand, SheetOptionalPasteCommand, SheetPasteCommand } from '../clipboard.command';
 
 it.each([false, true])('silently cancels a delayed paste after target disposal (replacement: %s)', async (replace) => {
     let release = () => {};
@@ -156,6 +156,48 @@ it('enforces value and style permissions for both menu paste and floating paste 
         expect(worksheet.getCellRaw(0, 0)?.v).toBe(0.42);
         expect(worksheet.getCellStyle(0, 0)?.n).toBeUndefined();
     } finally {
+        univer.dispose();
+    }
+});
+
+it('does not fall back to the cached copy when Clipboard API is supported and read returns empty', async () => {
+    const boundary: IClipboardInterfaceService = {
+        supportClipboard: true,
+        write: vi.fn(async () => {}),
+        writeText: vi.fn(async () => {}),
+        readText: async () => '',
+        read: vi.fn(async () => []),
+    };
+    const { univer, get, sheet } = clipboardTestBed(undefined, undefined, boundary);
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    try {
+        const accessor = get(Injector);
+        const commands = get(ICommandService);
+        for (const command of [SetRangeValuesMutation, SetSelectionsOperation, SetWorksheetActiveOperation, SetWorksheetRowAutoHeightMutation]) {
+            commands.registerCommand(command);
+        }
+        const worksheet = sheet.getActiveSheet();
+        const unitId = sheet.getUnitId();
+        const subUnitId = worksheet.getSheetId();
+        commands.syncExecuteCommand(SetRangeValuesMutation.id, {
+            unitId,
+            subUnitId,
+            cellValue: { 0: { 0: { v: 'cached-source' } } },
+        });
+        const select = (column: number) => get(SheetsSelectionsService).setSelections(unitId, subUnitId, [{
+            range: { startRow: 0, endRow: 0, startColumn: column, endColumn: column },
+            primary: null,
+            style: null,
+        }]);
+        select(0);
+        expect(await SheetCopyCommand.handler(accessor)).toBe(true);
+        select(1);
+        expect(await SheetPasteCommand.handler(accessor, { value: PREDEFINED_HOOK_NAME_PASTE.DEFAULT_PASTE })).toBe(false);
+        expect(boundary.read).toHaveBeenCalledOnce();
+        expect(worksheet.getCellRaw(0, 1)?.v).toBeUndefined();
+        expect(warn).not.toHaveBeenCalled();
+    } finally {
+        warn.mockRestore();
         univer.dispose();
     }
 });

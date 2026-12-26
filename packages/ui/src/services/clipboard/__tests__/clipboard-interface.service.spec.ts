@@ -253,6 +253,16 @@ describe('BrowserClipboardService', () => {
         });
     });
 
+    it('should return an empty array without logging or notifying when silent read is rejected', async () => {
+        const { service, logService, notificationService } = createService();
+        vi.mocked(navigator.clipboard.read).mockRejectedValueOnce(new DOMException('Permission denied', 'NotAllowedError'));
+
+        await expect(service.read({ silent: true })).resolves.toEqual([]);
+
+        expect(logService.error).not.toHaveBeenCalled();
+        expect(notificationService.show).not.toHaveBeenCalled();
+    });
+
     it('should return fallback values and notify when read/readText fails', async () => {
         const { service, logService, notificationService } = createService();
         vi.mocked(navigator.clipboard.read).mockImplementationOnce(() => {

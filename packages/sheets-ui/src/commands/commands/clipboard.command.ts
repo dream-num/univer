@@ -128,6 +128,7 @@ export const SheetPasteCommand: IMultiCommand = {
                 checkSheetClipboardPermission(accessor, PasteCommand.id, pasteParams);
                 return sheetClipboardService.paste(clipboardItems[0], params?.value, target);
             }
+            return false;
         }
 
         const lastCopyId = sheetClipboardService.copyContentCache().getLastCopyId();

@@ -90,9 +90,7 @@ export class FontCache {
         return this._globalFontMeasureCache;
     }
 
-    static invalidateMetrics(matches: (fontStyle: string) => boolean): boolean {
-        this._metricsRevision++;
-        this._pairKerning = new WeakMap();
+    static invalidateMetrics(matches: (fontStyle: string) => boolean, forceRevision = true): boolean {
         let changed = false;
         const keys = new Set([
             ...this._globalFontMeasureCache.keys(),
@@ -107,6 +105,11 @@ export class FontCache {
                 this._normalLineHeightCache.delete(getNormalFontKey(key));
                 changed = true;
             }
+        }
+        // Explicit invalidations also notify downstream caches when no measurements remain.
+        if (changed || forceRevision) {
+            this._metricsRevision++;
+            this._pairKerning = new WeakMap();
         }
         return changed;
     }

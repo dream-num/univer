@@ -51,6 +51,7 @@ import {
 import { SHEETS_UI_PLUGIN_CONFIG_KEY } from '../../config/config';
 import { SheetSkeletonManagerService } from '../../services/sheet-skeleton-manager.service';
 import { SheetsRenderService } from '../../services/sheets-render.service';
+import { sheetFontChanges } from './sheet-font-loading';
 
 interface ISetWorksheetMutationParams {
     unitId: string;
@@ -124,7 +125,19 @@ export class SheetRenderController extends RxDisposable implements IRenderModule
         const sheetId = worksheet.getSheetId();
         this._sheetSkeletonManagerService.setCurrent({ sheetId });
 
-        const frameFn = () => scene.render();
+        let fontsChanged = false;
+        this.disposeWithMe(sheetFontChanges(engine.getCanvasElement()?.ownerDocument).subscribe(() => {
+            fontsChanged = true;
+        }));
+        const frameFn = () => {
+            // Inactive views catch up on activation. Several font batches before a frame cost one repaint.
+            if (fontsChanged) {
+                fontsChanged = false;
+                this._sheetSkeletonManagerService.reCalculate();
+                this._context.components.forEach((component) => component.makeDirty());
+            }
+            scene.render();
+        };
         this.disposeWithMe(this._context.activated$.subscribe((activated) => {
             if (activated) {
                 // TODO: we should attach the context object to the RenderContext object on scene.canvas.

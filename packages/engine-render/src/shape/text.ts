@@ -53,6 +53,7 @@ export const TEXT_OBJECT_ARRAY = [
 
 export class Text extends Shape<ITextProps> {
     private static readonly _MAX_LAYOUT_CACHE_SIZE = 5000;
+    private static _layoutRevision = FontCache.metricsRevision;
     private static readonly _layoutCache = new Map<string, {
         lines: ReturnType<DocSimpleSkeleton['calculate']>;
         totalHeight: number;
@@ -202,7 +203,7 @@ export class Text extends Shape<ITextProps> {
         const { text, fontStyle, height, top = 0, vAlign } = props;
         if (!text) return { top: 0, bottom: 0 };
         const metrics = FontCache.getMeasureText(text, fontStyle);
-        const cached = Text._layoutCache.get(`${fontStyle}\u0000${text}`);
+        const cached = Text._currentLayoutCache.get(`${fontStyle}\u0000${text}`);
         // Avoid creating or evicting drawing layouts during style preparation.
         const totalHeight = cached?.totalHeight ?? metrics.fontBoundingBoxAscent + metrics.fontBoundingBoxDescent;
         const lines = cached?.lines ?? [{ text, height: totalHeight, baseline: metrics.fontBoundingBoxAscent }];
@@ -221,9 +222,17 @@ export class Text extends Shape<ITextProps> {
         return Number.isFinite(inkTop) && Number.isFinite(inkBottom) ? { top: inkTop, bottom: inkBottom } : { top: 0, bottom: 0 };
     }
 
+    private static get _currentLayoutCache() {
+        if (Text._layoutRevision !== FontCache.metricsRevision) {
+            Text._layoutCache.clear();
+            Text._layoutRevision = FontCache.metricsRevision;
+        }
+        return Text._layoutCache;
+    }
+
     private static _getCachedLayout(text: string, fontStyle: string) {
         const cacheKey = `${fontStyle}\u0000${text}`;
-        const cached = Text._layoutCache.get(cacheKey);
+        const cached = Text._currentLayoutCache.get(cacheKey);
         if (cached) {
             return cached;
         }

@@ -28,7 +28,7 @@ import {
     UniverInstanceType,
 } from '@univerjs/core';
 import { SetArrayFormulaDataMutation } from '@univerjs/engine-formula';
-import { IRenderManagerService, SHEET_VIEWPORT_KEY, UniverRenderEnginePlugin, Viewport } from '@univerjs/engine-render';
+import { Engine, FontCache, IRenderManagerService, SHEET_VIEWPORT_KEY, UniverRenderEnginePlugin, Viewport } from '@univerjs/engine-render';
 import { UniverSheetsPlugin } from '@univerjs/sheets';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { SHEET_VIEW_KEY } from '../../../common/keys';
@@ -92,12 +92,68 @@ function createCommandFixture() {
         scene.mockClear();
         expect(commands.syncExecuteCommand(SetArrayFormulaDataMutation.id, params)).toBe(true);
     };
-    return { cells, commands, execute, scene, univer };
+    return { cells, commands, execute, render, scene, univer };
 }
 
 afterEach(() => vi.restoreAllMocks());
 
 describe('SheetRenderController', () => {
+    it('invalidates a font batch once across views and coalesces repaint until their next frame', () => {
+        const fonts = new EventTarget();
+        const previous = Object.getOwnPropertyDescriptor(document, 'fonts');
+        Object.defineProperty(document, 'fonts', { configurable: true, value: fonts });
+        const add = vi.spyOn(fonts, 'addEventListener');
+        const remove = vi.spyOn(fonts, 'removeEventListener');
+        const loops = vi.spyOn(Engine.prototype, 'runRenderLoop').mockImplementation(() => {});
+        const loaded = (...families: string[]) => fonts.dispatchEvent(Object.assign(new Event('loadingdone'), {
+            fontfaces: families.map((family) => ({ family })),
+        }));
+        const first = createCommandFixture();
+        const second = createCommandFixture();
+        try {
+            const frame = (fixture: typeof first) => {
+                fixture.render.activate();
+                vi.spyOn(fixture.render.scene, 'render').mockImplementation(() => {});
+                return loops.mock.lastCall![0];
+            };
+            const frame1 = frame(first);
+            const frame2 = frame(second);
+            const firstLayout = vi.spyOn(first.render.with(SheetSkeletonManagerService), 'reCalculate');
+            const secondLayout = vi.spyOn(second.render.with(SheetSkeletonManagerService), 'reCalculate');
+            const metrics = { width: 12, fontBoundingBoxAscent: 9, fontBoundingBoxDescent: 3, actualBoundingBoxAscent: 9, actualBoundingBoxDescent: 3 };
+            const keys = ['bold 14px "Late Font", serif', '12px Other\u0000normal', '12px OtherExtra', '12px Later'];
+            keys.forEach((key) => FontCache.setFontMeasureCache(key, 'A', metrics));
+            const revision = FontCache.metricsRevision;
+            loaded();
+            loaded('Unused');
+            frame1();
+            expect(firstLayout).not.toHaveBeenCalled();
+            expect(FontCache.metricsRevision).toBe(revision);
+            expect(add.mock.calls.filter(([name]) => name === 'loadingdone')).toHaveLength(1);
+
+            loaded('"late font"', 'Late Font', 'OTHER');
+            expect(FontCache.metricsRevision).toBe(revision + 1);
+            expect(FontCache.getFontMeasureCache(keys[0], 'A')).toBeUndefined();
+            expect(FontCache.getFontMeasureCache(keys[1], 'A')).toBeUndefined();
+            expect(FontCache.getFontMeasureCache(keys[2], 'A')).toBe(metrics);
+            loaded('Later');
+            expect(firstLayout).not.toHaveBeenCalled();
+            frame1();
+            frame1();
+            expect(firstLayout).toHaveBeenCalledOnce();
+            expect(secondLayout).not.toHaveBeenCalled();
+            frame2();
+            expect(secondLayout).toHaveBeenCalledOnce();
+        } finally {
+            first.univer.dispose();
+            second.univer.dispose();
+            if (previous) Object.defineProperty(document, 'fonts', previous);
+            else Reflect.deleteProperty(document, 'fonts');
+            FontCache.invalidateMetrics(() => true);
+        }
+        expect(remove.mock.calls.filter(([name]) => name === 'loadingdone')).toHaveLength(1);
+    });
+
     it('tracks local spill data and ranges independently of foreign and empty sheets', () => {
         const params = {
             arrayFormulaCellData: { book: { active: { 2: { 3: { v: 42 } } }, empty: {} }, foreign: { other: { 0: { 0: { v: 1 } } } } },

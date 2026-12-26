@@ -256,7 +256,16 @@ describe('AutoFillService', () => {
         await commands.executeCommand(RedoCommand.id);
         expect(heights()).toEqual([64, 64, 80, 30, 35]);
 
-        service.fillData(AUTO_FILL_APPLY_TYPE.NO_FORMAT);
+        expect(service.fillData(AUTO_FILL_APPLY_TYPE.NO_FORMAT)).toBe(true);
+        expect(sheet.getCellRaw(2, 0)?.v).toBe('Tall');
+        expect(heights()).toEqual([40, 50, 80, 30, 35]);
+        expect(await commands.executeCommand(UndoCommand.id)).toBe(true);
+        expect(sheet.getCellRaw(2, 0)?.v).toBeUndefined();
+        expect(sheet.getCellRaw(1, 1)?.v).toBe('Short');
+        expect(await commands.executeCommand(UndoCommand.id)).toBe(true);
+        expect(sheet.getCellRaw(1, 1)?.v).toBeUndefined();
+        expect(await commands.executeCommand(RedoCommand.id)).toBe(true);
+        expect(await commands.executeCommand(RedoCommand.id)).toBe(true);
         expect(sheet.getCellRaw(2, 0)?.v).toBe('Tall');
         expect(heights()).toEqual([40, 50, 80, 30, 35]);
     });

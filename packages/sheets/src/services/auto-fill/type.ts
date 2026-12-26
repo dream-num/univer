@@ -20,9 +20,11 @@ import type {
     ICellData,
     IMutationInfo,
     IObjectMatrixPrimitiveType,
+    IRange,
     Nullable,
 } from '@univerjs/core';
 import type { IDiscreteRange } from '../../basics/interfaces/selection-config';
+import type { IRangeInheritanceContext } from '../sheet-interceptor/sheet-interceptor.service';
 
 export enum AUTO_FILL_APPLY_TYPE {
     COPY = 'COPY',
@@ -54,10 +56,14 @@ export interface IAutoFillLocation {
     target: IDiscreteRange;
     unitId: string;
     subUnitId: string;
+    /** Set during onBeforeSubmit for append hooks in this fill only. */
+    rangeInheritance?: IRangeInheritanceContext;
 }
 
 export interface ISheetAutoFillHook {
     id: string;
+    /** Override adjacent-cell detection for double click within a bounded data region. */
+    getDoubleClickEndRow?(unitId: string, subUnitId: string, source: IRange): number | undefined;
     priority?: number;
     type?: AUTO_FILL_HOOK_TYPE;
     bindUnit?: string;

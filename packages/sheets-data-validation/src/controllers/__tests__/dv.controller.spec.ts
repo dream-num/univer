@@ -52,7 +52,7 @@ function prepareInheritance() {
     const id = generateRandomId();
     return {
         context,
-        prepare: () => service.onCommandExecute({ id, rangeInheritance: context }),
+        prepare: (row?: number) => service.onCommandExecute({ id, params: { row }, rangeInheritance: context }),
         asParams: () => service.onCommandExecute({ id, params: { rangeInheritance: context } }),
         rule: (col: number) => dataValidationModel.getRuleByLocation(unitId, subUnitId, 4, col),
         run: (steps: IMutationInfo[]) => expect(sequenceExecute(steps, commandService).result).toBe(true),
@@ -103,6 +103,37 @@ it('preserves target rules and skips partial source columns and non-adjacent ran
     expect(rule(2)).toBeUndefined();
     context.targetRange = active.getRange('B6:D6').getRange();
     expect(prepare().redos).toEqual([]);
+});
+
+it('inherits into cleared columns but skips a whole column if any new cell still has a rule', () => {
+    const { active, api, dataValidationModel, unitId, subUnitId } = bed;
+    active.getRange('B3:D4').setDataValidation(api.newDataValidation().requireFormulaSatisfied('=$A3>0').build());
+    active.getRange('C6').setDataValidation(api.newDataValidation().requireCheckbox().build());
+    active.getRange('D7').setDataValidation(api.newDataValidation().requireCheckbox().build());
+    active.getRange('D7').setDataValidation(null);
+    const { context, prepare, run } = prepareInheritance();
+    context.targetRange = active.getRange('B5:D8').getRange();
+    const steps = [4, 5, 6, 7].map((row) => prepare(row));
+    const rule = (row: number, col: number) => dataValidationModel.getRuleByLocation(unitId, subUnitId, row, col);
+    const source = rule(2, 1)!;
+    for (const [index, { redos }] of steps.entries()) {
+        const row = index + 4;
+        const previous = rule(2, 1)!;
+        expect(redos[0].params).toMatchObject({
+            inheritanceSource: { ranges: previous.ranges, formula1: previous.formula1 },
+        });
+        run(JSON.parse(JSON.stringify(redos)));
+        expect(rule(row + 1, 1)).toBeUndefined();
+        expect(rule(row, 1)).toMatchObject({ uid: source.uid, formula1: '=$A3>0' });
+        if (row !== 5) expect(rule(row, 2)).toBeUndefined();
+        expect(rule(row, 3)?.uid).toBe(source.uid);
+    }
+    expect(rule(5, 2)?.type).toBe(DataValidationType.CHECKBOX);
+    for (const { undos } of steps.reverse()) run(undos);
+    expect(rule(4, 1)).toBeUndefined();
+    expect(rule(6, 3)).toBeUndefined();
+    expect(rule(7, 3)).toBeUndefined();
+    expect(rule(5, 2)?.type).toBe(DataValidationType.CHECKBOX);
 });
 
 it('does not extend validation without style permission', () => {

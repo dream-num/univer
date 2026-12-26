@@ -17,9 +17,9 @@
 // @vitest-environment node
 
 import type { ISheetAutoFillHook } from '@univerjs/sheets';
-import { DataValidationType, Direction, Range, RANGE_TYPE } from '@univerjs/core';
+import { DataValidationType, Direction, Range, RANGE_TYPE, sequenceExecute } from '@univerjs/core';
 import { AddDataValidationMutation } from '@univerjs/data-validation';
-import { AUTO_FILL_APPLY_TYPE } from '@univerjs/sheets';
+import { AUTO_FILL_APPLY_TYPE, AutoFillCommand, RefillCommand, SheetInterceptorService } from '@univerjs/sheets';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { DATA_VALIDATION_PLUGIN_NAME } from '../../common/const';
 import { createHeadlessDvTestBed } from './create-headless-dv-test-bed';
@@ -65,6 +65,82 @@ describe('DataValidationAutoFillController', () => {
         expect(read()).toEqual(before);
         workbook.redo();
         expect(read()).toEqual(after);
+    });
+
+    it('combines filled and inherited columns of one rule and recalculates them on refill', async () => {
+        const { active, api, autoFillService, commandService, dataValidationModel, unitId, subUnitId, workbook } = testBed;
+        const source = active.getRange('B3:D4');
+        const target = active.getRange('B5:D6');
+        source.setDataValidation(api.newDataValidation().requireNumberGreaterThan(0).build());
+        active.getRange('C4').setValue(7);
+        active.getRange('C5').setDataValidation(api.newDataValidation().requireValueInList(['a', 'b']).build());
+        const rule = (row: number, col: number) => dataValidationModel.getRuleByLocation(unitId, subUnitId, row, col)?.uid;
+        const read = () => [4, 5].map((row) => [1, 2, 3].map((col) => rule(row, col)));
+        const before = read();
+        const shared = rule(3, 2)!;
+        autoFillService.addHook({
+            id: 'expand-rows',
+            onBeforeSubmit: (location, _direction, type) => {
+                if (type !== AUTO_FILL_APPLY_TYPE.ONLY_FORMAT) {
+                    location.rangeInheritance = { unitId, subUnitId, sourceRange: source.getRange(), targetRange: target.getRange() };
+                }
+            },
+        });
+
+        expect(await active.getRange('C4').autoFill(active.getRange('C4:C6'), AUTO_FILL_APPLY_TYPE.COPY)).toBe(true);
+        expect(read()).toEqual([[shared, shared, shared], [shared, shared, shared]]);
+        expect(await commandService.executeCommand(RefillCommand.id, { type: AUTO_FILL_APPLY_TYPE.ONLY_FORMAT })).toBe(true);
+        expect(read()).toEqual([[undefined, shared, undefined], [undefined, shared, undefined]]);
+        expect(await commandService.executeCommand(RefillCommand.id, { type: AUTO_FILL_APPLY_TYPE.NO_FORMAT })).toBe(true);
+        const after = [[shared, before[0][1], shared], [shared, undefined, shared]];
+        expect(read()).toEqual(after);
+        workbook.undo();
+        expect(read()).toEqual(before);
+        workbook.redo();
+        expect(read()).toEqual(after);
+    });
+
+    it('uses the filled rule and its rebased formula as the source for each inherited row', () => {
+        const { active, commandService, dataValidationModel, injector, unitId, subUnitId } = testBed;
+        const range = (address: string) => active.getRange(address).getRange();
+        const uid = 'shared-rule';
+        const rule = { uid, type: DataValidationType.CUSTOM, formula1: '=G8>0', ranges: [range('H8'), range('B3:C4')] };
+        expect(commandService.syncExecuteCommand(AddDataValidationMutation.id, { unitId, subUnitId, rule })).toBe(true);
+
+        const rangeInheritance = { unitId, subUnitId, sourceRange: range('B3:C4'), targetRange: range('B5:C6') };
+        const location = {
+            unitId,
+            subUnitId,
+            source: { rows: [3], cols: [1] },
+            target: { rows: [4, 5], cols: [1] },
+            rangeInheritance,
+        };
+        const prepare = (row: number) => injector.get(SheetInterceptorService).onCommandExecute({
+            id: AutoFillCommand.id,
+            params: { ...location, row, col: 1 },
+            rangeInheritance,
+        });
+        const first = prepare(4);
+        const second = prepare(5);
+        const read = () => dataValidationModel.getRuleById(unitId, subUnitId, uid)!;
+        const at = (row: number, col: number) => dataValidationModel.getRuleByLocation(unitId, subUnitId, row, col)?.uid;
+
+        expect(hook.onFillData?.(location, Direction.DOWN, AUTO_FILL_APPLY_TYPE.COPY)?.redos).toEqual([]);
+        expect(sequenceExecute(first.preRedos!, commandService).result).toBe(true);
+        expect(at(5, 1)).toBe(uid);
+        expect(at(4, 2)).toBeUndefined();
+        expect(read().formula1).toBe('=A3>0');
+        for (const [index, step] of [first, second].entries()) {
+            expect(step.redos[0].params).toMatchObject({
+                inheritanceSource: { ranges: read().ranges, formula1: '=A3>0' },
+            });
+            expect(sequenceExecute(step.redos, commandService).result).toBe(true);
+            expect(at(4 + index, 2)).toBe(uid);
+            expect(at(5 + index, 2)).toBeUndefined();
+            expect(read().formula1).toBe('=A3>0');
+        }
+        expect(sequenceExecute([...second.undos, ...first.undos, ...first.preUndos!], commandService).result).toBe(true);
+        expect(read()).toMatchObject({ formula1: '=G8>0', ranges: [range('H8'), range('B3:C4')] });
     });
 
     it('initializes only new blank checkboxes and keeps formulas during format-only fill', async () => {

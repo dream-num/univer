@@ -33,6 +33,7 @@ import {
     ICommandService,
     Inject,
     IUniverInstanceService,
+    Optional,
     Rectangle,
 } from '@univerjs/core';
 import { DeviceInputEventType } from '@univerjs/engine-render';
@@ -204,7 +205,8 @@ export class AutoFillRenderController extends Disposable implements IRenderModul
         @Inject(ISheetSelectionRenderService) private readonly _selectionRenderService: ISheetSelectionRenderService,
         @Inject(SheetsSelectionsService) private readonly _selectionManagerService: SheetsSelectionsService,
         @ICommandService private readonly _commandService: ICommandService,
-        @IEditorBridgeService private readonly _editorBridgeService: IEditorBridgeService
+        @IEditorBridgeService private readonly _editorBridgeService: IEditorBridgeService,
+        @Optional(IAutoFillService) private readonly _autoFillService?: IAutoFillService
     ) {
         super();
 
@@ -291,7 +293,12 @@ export class AutoFillRenderController extends Disposable implements IRenderModul
 
     private _handleDbClickFill(source: IRange) {
         const worksheet = this._context.unit.getActiveSheet();
-        const selection = detectAutoFillRange(source, worksheet);
+        let endRow: number | undefined;
+        for (const hook of this._autoFillService?.getAllHooks() ?? []) {
+            endRow = hook.getDoubleClickEndRow?.(this._context.unitId, worksheet.getSheetId(), source);
+            if (endRow !== undefined) break;
+        }
+        const selection = endRow === undefined ? detectAutoFillRange(source, worksheet) : { ...source, endRow };
         // double click only works when dest range is longer than source range
         if (selection.endRow <= source.endRow) {
             return;

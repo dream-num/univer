@@ -33,7 +33,12 @@ import type {
     IRemoveDataValidationMutationParams,
     IUpdateDataValidationMutationParams,
 } from '@univerjs/data-validation';
-import type { IMoveRangeCommandParams, ISetRangeValuesMutationParams, ISheetCommandSharedParams } from '@univerjs/sheets';
+import type {
+    IMoveRangeCommandParams,
+    IRangeInheritanceContext,
+    ISetRangeValuesMutationParams,
+    ISheetCommandSharedParams,
+} from '@univerjs/sheets';
 import {
     CommandType,
     DataValidationType,
@@ -57,7 +62,16 @@ import {
     UpdateDataValidationMutation,
     UpdateRuleType,
 } from '@univerjs/data-validation';
-import { getSheetCommandTarget, SetRangeValuesMutation, SetRangeValuesUndoMutationFactory } from '@univerjs/sheets';
+import {
+    getSheetCommandTarget,
+    RangeProtectionPermissionEditPoint,
+    SetRangeValuesMutation,
+    SetRangeValuesUndoMutationFactory,
+    SheetPermissionCheckController,
+    WorkbookEditablePermission,
+    WorksheetEditPermission,
+    WorksheetSetCellStylePermission,
+} from '@univerjs/sheets';
 import type { RangeMutation } from '../../models/rule-matrix';
 import type { CheckboxValidator } from '../../validators';
 import { SheetDataValidationModel } from '../../models/sheet-data-validation-model';
@@ -85,6 +99,89 @@ function isBlankCell(cellData: Nullable<ICellData>) {
 
     const dataStream = (cellData.p.body?.dataStream ?? '').slice(0, -2).trim();
     return !dataStream;
+}
+
+function getInheritedRuleRanges(accessor: IAccessor, context: IRangeInheritanceContext, filled?: IRange) {
+    const { unitId, subUnitId, sourceRange: source, targetRange: target } = context;
+    if (source.startRow > source.endRow || target.startRow !== source.endRow + 1 || target.endRow < target.startRow
+        || source.startColumn !== target.startColumn || source.endColumn !== target.endColumn) {
+        return [];
+    }
+
+    const model = accessor.get(SheetDataValidationModel);
+    const matrix = model.getRuleObjectMatrix(unitId, subUnitId);
+    const additions = new Map<string, IRange[]>();
+    for (let col = source.startColumn; col <= source.endColumn; col++) {
+        const span = { ...target, startColumn: col, endColumn: col };
+        // The fill owns its target. A partially occupied column keeps its existing rules and gaps.
+        if ((filled && Rectangle.intersects(filled, span)) || matrix.hasRuleInRange(span)) continue;
+        const rule = model.getRuleByLocation(unitId, subUnitId, source.endRow, col);
+        if (!rule) continue;
+        const column = { ...source, startColumn: col, endColumn: col };
+        if (Rectangle.subtractMulti([column], rule.ranges).length) continue;
+        const ranges = additions.get(rule.uid) ?? [];
+        ranges.push(span);
+        additions.set(rule.uid, ranges);
+    }
+
+    const inherited = [];
+    for (const [id, ranges] of additions) {
+        const rule = model.getRuleById(unitId, subUnitId, id)!;
+        if (accessor.get(SheetPermissionCheckController).permissionCheckWithRanges({
+            workbookTypes: [WorkbookEditablePermission],
+            worksheetTypes: [WorksheetEditPermission, WorksheetSetCellStylePermission],
+            rangeTypes: [RangeProtectionPermissionEditPoint],
+        }, [...rule.ranges, ...ranges], unitId, subUnitId)) {
+            inherited.push({ id, rule, ranges });
+        }
+    }
+    return inherited;
+}
+
+/** Prepare consecutive row updates without committing any of them to the worksheet. */
+export function createRuleInheritance(
+    accessor: IAccessor,
+    context: IRangeInheritanceContext,
+    filled?: IRange,
+    fillRedos: IMutationInfo[] = []
+) {
+    const { unitId, subUnitId } = context;
+    const additions = getInheritedRuleRanges(accessor, context, filled);
+    const rules = new Map(additions.map(({ id, rule }) => [id, rule]));
+
+    // A filled column can share a rule with an inherited column. Keep the actual formula anchor
+    // produced by the previous update, including when merging the ranges changed their order.
+    function advance(steps: IMutationInfo[], inherited: boolean) {
+        for (const step of steps) {
+            if (step.id !== UpdateDataValidationMutation.id) continue;
+            const { ruleId, payload } = step.params as IUpdateDataValidationMutationParams;
+            const rule = rules.get(ruleId);
+            if (!rule) continue;
+            if (inherited) {
+                const { ranges, formula1, formula2 } = rule;
+                step.params = { ...step.params, inheritanceSource: { ranges, formula1, formula2 } };
+            }
+            if (payload.type === UpdateRuleType.RANGE) rules.set(ruleId, { ...rule, ranges: payload.payload });
+            if (payload.type === UpdateRuleType.ALL) rules.set(ruleId, { ...rule, ...payload.payload });
+        }
+    }
+
+    advance(fillRedos, false);
+    const { startRow, endRow } = context.targetRange;
+    return (row?: number) => {
+        if (!additions.length || (row !== undefined && (!Number.isInteger(row) || row < startRow || row > endRow))) {
+            return { redos: [], undos: [] };
+        }
+        const diffs = additions.map(({ id, ranges }) => {
+            const rule = rules.get(id)!;
+            const delta = row === undefined ? ranges : ranges.map((range) => ({ ...range, startRow: row, endRow: row }));
+            const newRanges = Rectangle.sort(Rectangle.mergeRanges([...rule.ranges, ...delta]));
+            return { type: 'update' as const, ruleId: id, rule, oldRanges: rule.ranges, newRanges };
+        });
+        const { redoMutations, undoMutations } = getDataValidationDiffMutations(unitId, subUnitId, diffs, accessor, 'patched', false);
+        advance(redoMutations, true);
+        return { redos: redoMutations, undos: undoMutations };
+    };
 }
 
 // eslint-disable-next-line max-lines-per-function

@@ -176,6 +176,18 @@ afterEach(() => {
 });
 
 describe('SelectionShapeExtension autofill', () => {
+    it('does not replay the last drag on either click of a double click', () => {
+        const fixture = createFixture({ scrollY: 0 });
+        fixture.down();
+        fixture.move(200, 2);
+        fixture.up();
+        for (let i = 0; i < 2; i++) {
+            fixture.down();
+            fixture.up();
+        }
+        expect(fixture.fills).toEqual([fixture.previews.at(-1)]);
+    });
+
     it.each([0.5, 1, 2])('keeps horizontal fill stable around the bottom edge after scrolling at %sx zoom', (scale) => {
         const fixture = createFixture({ scrollY: 1320, scale });
         fixture.down();

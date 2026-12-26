@@ -61,7 +61,10 @@ import {
 } from '../components/docs/layout/block/paragraph/__tests__/create-paragraph-layout-test-bed';
 import { DocumentSkeleton } from '../components/docs/layout/doc-skeleton';
 import * as pageHash from '../components/docs/layout/document-layout-page-hash';
-import { getPageCharacterIndex } from '../components/docs/layout/document-layout-page-patch';
+import {
+    getPageCharacterIndex,
+    serializeDocumentSkeletonPage,
+} from '../components/docs/layout/document-layout-page-patch';
 import { FontCache } from '../components/docs/layout/shaping-engine/font-cache';
 import { DocumentViewModel } from '../components/docs/view-model/document-view-model';
 import { DocumentLayoutSession } from '../worker-layout';
@@ -8209,19 +8212,20 @@ describe('worker document layout session', () => {
             locale.setDirection('ltr');
             return testBed;
         };
+        // Worker, Main and the full layout each own their document model.
         const initial = story('');
         const edited = story('X');
-        const main = initial.injector.get(DocumentSkeleton);
-        const cold = edited.injector.get(DocumentSkeleton);
+        const main = story('').injector.get(DocumentSkeleton);
+        const cold = story('X').injector.get(DocumentSkeleton);
         cold.calculate();
         const worker = initial.injector.createInstance(DocumentLayoutSession, initial.dataModel, initial.injector.get(LocaleService));
         try {
             main.beginExternalLayout({ reason: 'initial' });
             const gen1 = worker.start({ reason: 'initial', layoutVersion: 'v1' });
             for (let i = 0; i < 40; i++) {
-                const { publication, progress } = worker.step(gen1, Number.POSITIVE_INFINITY, 1, viewport);
+                const { publication, progress } = structuredClone(worker.step(gen1, Number.POSITIVE_INFINITY, 1, viewport));
                 if (publication) {
-                    expect(main.applyLayoutPublication(structuredClone(publication), progress, viewport).requiresFullPublication).toBeFalsy();
+                    expect(main.applyLayoutPublication(publication, progress, viewport).requiresFullPublication).toBeFalsy();
                 }
                 if (progress.complete) break;
             }
@@ -8231,7 +8235,7 @@ describe('worker document layout session', () => {
 
             const priorityAnchor = edited.dataModel.getBody()!.dataStream.indexOf('Page 2');
             worker.resetDataModel(edited.dataModel);
-            main.getViewModel().reset(edited.dataModel);
+            main.getViewModel().reset(story('X').dataModel);
             main.beginExternalLayout({ reason: 'edit' });
             const gen2 = worker.start({
                 reason: 'edit',
@@ -8245,9 +8249,9 @@ describe('worker document layout session', () => {
             let anchorAnnouncements = 0;
             let completed = false;
             for (let i = 0; i < 80; i++) {
-                const { publication, progress } = worker.step(gen2, Number.POSITIVE_INFINITY, 1, viewport, limits);
+                const { publication, progress } = structuredClone(worker.step(gen2, Number.POSITIVE_INFINITY, 1, viewport, limits));
                 if (publication) {
-                    expect(main.applyLayoutPublication(structuredClone(publication), progress, viewport).requiresFullPublication).toBeFalsy();
+                    expect(main.applyLayoutPublication(publication, progress, viewport).requiresFullPublication).toBeFalsy();
                     if (progress.publishedPageCount <= 2) {
                         expect(progress.didPublishAnchor).toBe(false);
                         expect(progress.anchorReady).toBe(false);
@@ -8284,162 +8288,16 @@ describe('worker document layout session', () => {
         }
     });
 
-    it('reuses geometry digests across repeated length-changing edits without retaining historical page objects', () => {
+    it.each([
+        { pageCount: 5, insertions: 5 },
+        { pageCount: 60, insertions: 3 },
+    ])('reuses tail digests and matches every serialized page after insertions in a $pageCount-page document', ({ pageCount, insertions }) => {
         mockWorkerCanvas();
+        const body = pageCount === 5
+            ? 'first\rsecond\rthird\rfourth\rfifth'
+            : Array.from({ length: pageCount }, (_, i) => `P${i} ${'Word '.repeat(90).trim()}`).join('\r');
         const story = (prefix: string) => {
-            const text = `${prefix}first\rsecond\rthird\rfourth\rfifth`;
-            const testBed = createParagraphLayoutTestBed(text, {
-                body: {
-                    paragraphs: [...`${text}\r`.matchAll(/\r/g)].map((match, i) => ({
-                        startIndex: match.index!,
-                        paragraphId: `p${i}`,
-                        paragraphStyle: { pageBreakBefore: i ? BooleanNumber.TRUE : BooleanNumber.FALSE },
-                    })),
-                },
-                documentStyle: { documentFlavor: DocumentFlavor.TRADITIONAL },
-            });
-            const locale = testBed.injector.get(LocaleService);
-            locale.load({ [LocaleType.EN_US]: {} });
-            locale.setLocale(LocaleType.EN_US);
-            locale.setDirection('ltr');
-            return testBed;
-        };
-        const initial = story('');
-        const worker = initial.injector.createInstance(DocumentLayoutSession, initial.dataModel, initial.injector.get(LocaleService));
-        const hashSpy = vi.spyOn(pageHash, 'hashDocumentSkeletonPageGeometry');
-        try {
-            const g0 = worker.start({ reason: 'initial', layoutVersion: 'v0' });
-            let step = worker.step(g0, Number.POSITIVE_INFINITY);
-            for (let i = 0; i < 40 && !step.progress.complete; i++) {
-                step = worker.step(g0, Number.POSITIVE_INFINITY);
-            }
-            expect(step.progress.complete).toBe(true);
-
-            let previousVersion = 'v0';
-            for (let editIndex = 1; editIndex <= 5; editIndex++) {
-                const next = story('x'.repeat(editIndex));
-                const nextVersion = `v${editIndex}`;
-                hashSpy.mockClear();
-                worker.resetDataModel(next.dataModel);
-                const gen = worker.start({
-                    reason: 'edit',
-                    anchor: editIndex - 1,
-                    priorityAnchor: editIndex,
-                    invalidation: { oldStart: editIndex - 1, oldEnd: editIndex - 1, newEnd: editIndex },
-                    appliedLayoutVersion: previousVersion,
-                    layoutVersion: nextVersion,
-                });
-                let res = worker.step(gen, Number.POSITIVE_INFINITY);
-                for (let i = 0; i < 40 && !res.progress.complete; i++) {
-                    res = worker.step(gen, Number.POSITIVE_INFINITY);
-                }
-                expect(res.progress.complete).toBe(true);
-                // Only the edited page 1 is re-hashed; cloned tail pages 2..5 reuse the primitive geometry token.
-                expect(hashSpy.mock.calls.map(([page]) => page.pageNumber)).toEqual([1]);
-                previousVersion = nextVersion;
-            }
-        } finally {
-            hashSpy.mockRestore();
-            worker.dispose();
-        }
-    });
-
-    it('preserves mixed-version compatibility for optional anchorPageIndex in both directions', () => {
-        mockWorkerCanvas();
-        const count = 6;
-        const viewport = { startPageIndex: 0, endPageIndex: 1 };
-        const story = (prefix: string) => {
-            const text = prefix + Array.from({ length: count }, (_, i) => `Page ${i}`).join('\r');
-            const testBed = createParagraphLayoutTestBed(text, {
-                body: {
-                    paragraphs: [...`${text}\r`.matchAll(/\r/g)].map((match, i) => ({
-                        startIndex: match.index!,
-                        paragraphId: `p${i}`,
-                        paragraphStyle: { pageBreakBefore: i ? BooleanNumber.TRUE : BooleanNumber.FALSE },
-                    })),
-                },
-                documentStyle: { documentFlavor: DocumentFlavor.TRADITIONAL },
-            });
-            const locale = testBed.injector.get(LocaleService);
-            locale.load({ [LocaleType.EN_US]: {} });
-            locale.setLocale(LocaleType.EN_US);
-            locale.setDirection('ltr');
-            return testBed;
-        };
-        const initial = story('');
-        const edited = story('X');
-        const mainForOldWorker = initial.injector.get(DocumentSkeleton);
-        const mainForNewWorker = DocumentSkeleton.create(
-            new DocumentViewModel(new DocumentDataModel(structuredClone(initial.dataModel.getSnapshot()))),
-            initial.injector.get(LocaleService)
-        );
-        const worker = initial.injector.createInstance(DocumentLayoutSession, initial.dataModel, initial.injector.get(LocaleService));
-        try {
-            const gen1 = worker.start({ reason: 'initial', layoutVersion: 'v1' });
-            mainForOldWorker.beginExternalLayout({ reason: 'initial' });
-            mainForNewWorker.beginExternalLayout({ reason: 'initial' });
-            for (let i = 0; i < 40; i++) {
-                const { publication, progress } = worker.step(gen1, Number.POSITIVE_INFINITY, 1, viewport);
-                if (publication) {
-                    mainForOldWorker.applyLayoutPublication(structuredClone(publication), progress, viewport);
-                    mainForNewWorker.applyLayoutPublication(structuredClone(publication), progress, viewport);
-                }
-                if (progress.complete) break;
-            }
-
-            const priorityAnchor = edited.dataModel.getBody()!.dataStream.indexOf('Page 2');
-            worker.resetDataModel(edited.dataModel);
-            mainForOldWorker.getViewModel().reset(new DocumentDataModel(structuredClone(edited.dataModel.getSnapshot())));
-            mainForNewWorker.getViewModel().reset(new DocumentDataModel(structuredClone(edited.dataModel.getSnapshot())));
-            mainForOldWorker.beginExternalLayout({ reason: 'edit' });
-            mainForNewWorker.beginExternalLayout({ reason: 'edit' });
-            const gen2 = worker.start({
-                reason: 'edit',
-                anchor: 0,
-                priorityAnchor,
-                invalidation: { oldStart: 0, oldEnd: 0, newEnd: 1 },
-                appliedLayoutVersion: 'v1',
-                layoutVersion: 'v2',
-            });
-
-            let sawAnchorPacket = false;
-            for (let i = 0; i < 60; i++) {
-                const { publication, progress } = worker.step(gen2, Number.POSITIVE_INFINITY, 1, viewport);
-                if (publication && publication.kind === 'page') {
-                    // Direction 1: Old Worker (anchorPageIndex omitted) -> New Main fallback still preserves materialized page 2.
-                    const legacyPacket = structuredClone(publication);
-                    delete legacyPacket.anchorPageIndex;
-                    expect(mainForOldWorker.applyLayoutPublication(legacyPacket, progress, viewport).requiresFullPublication).toBeFalsy();
-
-                    // Direction 2: New Worker (with anchorPageIndex) -> Main handles optional field cleanly.
-                    expect(mainForNewWorker.applyLayoutPublication(structuredClone(publication), progress, viewport).requiresFullPublication).toBeFalsy();
-
-                    if (progress.didPublishAnchor) {
-                        sawAnchorPacket = true;
-                        expect(publication.anchorPageIndex).toBe(2);
-                        expect(mainForOldWorker.findNodePositionByCharIndex(priorityAnchor, false)?.page).toBe(2);
-                        expect(mainForNewWorker.findNodePositionByCharIndex(priorityAnchor, false)?.page).toBe(2);
-                    }
-                }
-                if (progress.complete) break;
-            }
-
-            expect(sawAnchorPacket).toBe(true);
-            expect(mainForOldWorker.findNodeByCharIndex(0)?.content).toBe('X');
-            expect(mainForNewWorker.findNodeByCharIndex(0)?.content).toBe('X');
-        } finally {
-            worker.dispose();
-            mainForOldWorker.dispose();
-            mainForNewWorker.dispose();
-        }
-    });
-
-    it('reuses 60 multi-line tail pages in Worker without cloning glyphs while preserving exact serialized pages and digests', () => {
-        mockWorkerCanvas();
-        const pageCount = 60;
-        const pageBody = 'Word '.repeat(90).trim();
-        const story = (prefix: string) => {
-            const text = `${prefix}${Array.from({ length: pageCount }, (_, i) => `P${i} ${pageBody}`).join('\r')}`;
+            const text = prefix + body;
             const testBed = createParagraphLayoutTestBed(text, {
                 body: {
                     paragraphs: [...`${text}\r`.matchAll(/\r/g)].map((match, i) => ({
@@ -8468,10 +8326,9 @@ describe('worker document layout session', () => {
             expect(step.progress.complete).toBe(true);
 
             let previousVersion = 'v0';
-            let lastModel = initial.dataModel;
-            for (let editIndex = 1; editIndex <= 3; editIndex++) {
-                const next = story('x'.repeat(editIndex));
-                lastModel = next.dataModel;
+            for (let editIndex = 1; editIndex <= insertions; editIndex++) {
+                const prefix = 'x'.repeat(editIndex);
+                const next = story(prefix);
                 const nextVersion = `v${editIndex}`;
                 hashSpy.mockClear();
                 worker.resetDataModel(next.dataModel);
@@ -8490,26 +8347,15 @@ describe('worker document layout session', () => {
                 expect(res.progress.complete).toBe(true);
                 expect(res.progress.reusedTailStart).toBe(1);
                 expect(hashSpy.mock.calls.map(([page]) => page.pageNumber)).toEqual([1]);
-                previousVersion = nextVersion;
-            }
 
-            const cold = DocumentSkeleton.create(
-                new DocumentViewModel(new DocumentDataModel(structuredClone(lastModel.getSnapshot()))),
-                initial.injector.get(LocaleService)
-            );
-            try {
+                const cold = story(prefix).injector.get(DocumentSkeleton);
                 cold.calculate();
-                for (const pageIndex of [0, 1, 30, pageCount - 1]) {
-                    const workerPage = worker.getPage(pageIndex);
-                    const coldPage = cold.getSkeletonData()!.pages[pageIndex];
-                    expect(workerPage?.page.st).toBe(coldPage.st);
-                    expect(workerPage?.page.ed).toBe(coldPage.ed);
-                    expect(workerPage?.page.sections[0].columns[0].lines.length).toBe(
-                        coldPage.sections[0].columns[0].lines.length
-                    );
+                const pages = cold.getSkeletonData()!.pages;
+                expect(pages).toHaveLength(pageCount);
+                for (const [pageIndex, page] of pages.entries()) {
+                    expect(worker.getPage(pageIndex)?.page).toEqual(serializeDocumentSkeletonPage(page, true));
                 }
-            } finally {
-                cold.dispose();
+                previousVersion = nextVersion;
             }
         } finally {
             hashSpy.mockRestore();

@@ -5506,7 +5506,9 @@ export class DocumentSkeleton extends Skeleton {
         progress: IDocumentLayoutProgress,
         materializedPageRange?: IDocumentLayoutPageRange
     ): IDocumentLayoutApplyResult {
-        this._recordExternalPinnedAnchorPages(publication, progress, materializedPageRange);
+        if (publication.kind === 'page' && progress.didPublishAnchor && publication.anchorPageIndex != null) {
+            this._externalPinnedAnchorPages.add(publication.anchorPageIndex);
+        }
         const pageUpdates = publication.kind === 'page' ? this._resolvePaginatedPages(publication, progress, materializedPageRange) : undefined;
         if (pageUpdates === null) return { didReplaceProtectedPages: false, requiresFullPublication: true };
         if (progress.complete) {
@@ -5664,32 +5666,6 @@ export class DocumentSkeleton extends Skeleton {
             firstChangedPageIndex,
             didAffectVisibleGeometry: requiresRedraw || didChangePageContent || didReplaceProtectedPages || requiresPageMaterialization,
         };
-    }
-
-    private _recordExternalPinnedAnchorPages(
-        publication: IDocumentLayoutGeometryPublication,
-        progress: IDocumentLayoutProgress,
-        materializedPageRange?: IDocumentLayoutPageRange
-    ): void {
-        if (publication.kind !== 'page' || !progress.didPublishAnchor) {
-            return;
-        }
-        if (publication.anchorPageIndex != null) {
-            this._externalPinnedAnchorPages.add(publication.anchorPageIndex);
-            return;
-        }
-        // Fallback for older Workers that omit anchorPageIndex: pin off-viewport
-        // materialized pages delivered explicitly with didPublishAnchor.
-        for (const { pageIndex, page } of publication.pages) {
-            if (
-                !page.isMaterializationPlaceholder &&
-                (materializedPageRange == null ||
-                    pageIndex < materializedPageRange.startPageIndex ||
-                    pageIndex > materializedPageRange.endPageIndex)
-            ) {
-                this._externalPinnedAnchorPages.add(pageIndex);
-            }
-        }
     }
 
     private _isolateCompleteBaselineForExternalPublication(

@@ -44,6 +44,24 @@ import { DEFAULT_DOC_SUBUNIT_ID } from '../common/const';
 
 export const DOC_UNIVER_THREAD_COMMENT_PLUGIN = `DOC_${TC_PLUGIN_NAME}`;
 
+// Word anchor metadata is optional. A malformed marker must not discard the
+// thread, its replies, or the valid markers on the same anchor.
+function normalizeWordMarkers(groups: Record<string, IThreadComment[]>): void {
+    for (const comments of Object.values(groups)) {
+        for (const comment of comments) {
+            const anchor = comment.sourceWordAnchor;
+            if (!anchor || anchor.markers === undefined) continue;
+            if (!Array.isArray(anchor.markers)) {
+                delete anchor.markers;
+                continue;
+            }
+            anchor.markers = anchor.markers.filter((marker) =>
+                typeof marker?.kind === 'string' &&
+                (marker.scope == null || (Array.isArray(marker.scope) && marker.scope.every((part) => typeof part === 'string'))));
+        }
+    }
+}
+
 export class DocsThreadCommentResourceController extends Disposable {
     constructor(
         @IResourceManagerService private readonly _resourceManagerService: IResourceManagerService,
@@ -90,12 +108,14 @@ export class DocsThreadCommentResourceController extends Disposable {
             },
             parseJson: (raw) => {
                 const groups = active.parseJson(raw);
+                normalizeWordMarkers(groups);
                 let dormant: Record<string, IThreadComment[]>;
                 try {
                     dormant = archived.parseJson(JSON.stringify(JSON.parse(raw)?.reviewArchive ?? {}));
                 } catch {
                     return groups;
                 }
+                normalizeWordMarkers(dormant);
                 for (const [key, roots] of Object.entries(dormant)) groups[key] = [...(groups[key] ?? []), ...roots];
                 return groups;
             },

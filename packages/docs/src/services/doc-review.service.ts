@@ -787,7 +787,8 @@ export function isDocumentCommentReferenceArchived(root: IDocumentWordCommentRoo
             matchesDocumentCommentReference(root, id, decision.commentReferenceId, decision.commentReferenceSourceId, decision.segmentId ?? '');
     };
     if (anchor.referenceRevisionId !== undefined) return matches(anchor.referenceRevisionId);
-    return !!anchor.markers?.some((marker) => marker?.kind === 'Reference' && marker.scope?.[0] === 'del') &&
+    return Array.isArray(anchor.markers) &&
+        anchor.markers.some((marker) => marker?.kind === 'Reference' && Array.isArray(marker.scope) && marker.scope[0] === 'del') &&
         Object.keys(decisions).some(matches);
 }
 

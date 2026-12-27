@@ -15,6 +15,7 @@
  */
 
 import { isApiError } from '../api/galat';
+import { pesanGalat } from '../server-controller';
 import { bersihkanSandi } from '../simpan-versi-logika';
 import { bukaDialogIsian } from './dialog-isian';
 
@@ -63,8 +64,7 @@ export async function mintaSandiBerkas<T>(
                     return { galat: { sandi: teksSandiBerkas(error) } };
                 }
                 tanganiLain?.(error);
-                const isi = error instanceof Error && error.message !== '' ? error.message : 'try again.';
-                return { pesan: bersihkanSandi(`Failed: ${isi}`, sandi) };
+                return { pesan: bersihkanSandi(pesanGalat(error), sandi) };
             }
         },
     });

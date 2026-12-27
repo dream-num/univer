@@ -170,7 +170,7 @@ export function createUjiAlur(opsi: IUjiAlurOpsi): IUjiAlur {
             isiAksi.append(jalan);
             if (b.sertifikat_id !== null && b.hasil === 'ok') {
                 const pdf = button('PDF', 'sidik-tombol-garis sidik-kecil-tombol');
-                pdf.setAttribute('aria-label', `Download PDF ${b.nama}`);
+                pdf.setAttribute('aria-label', `Unduh PDF ${b.nama}`);
                 pdf.addEventListener('click', () => void unduhPdf(b, pdf));
                 isiAksi.append(pdf);
             }

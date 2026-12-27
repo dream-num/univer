@@ -66,6 +66,7 @@ import {
 import { bolehKelolaAkun, pesanGalatAkun, TEKS_AKUN_TERTUTUP } from '../akun-logika';
 import { badge, button, el, formatTanggal, icon } from '../dom';
 import { periksaAlasanAlur } from '../pengesahan-logika';
+import { pesanGalat } from '../server-controller';
 import { pesanSimpanLangsung } from '../standar-alat-logika';
 import { cobaKirim, createPenampungDialog } from './aksi-akun';
 import { IKON } from './ikon';
@@ -613,7 +614,7 @@ export function createAcuan(opsi: IAcuanOpsi): IAcuan {
             return;
         }
         modeTampil = 'tabel';
-        setSpanduk(`${TEKS_LEMBAR_GAGAL} ${error instanceof Error ? error.message : ''}`.trim());
+        setSpanduk(`${TEKS_LEMBAR_GAGAL} ${pesanGalat(error)}`.trim());
         gambar();
     }
 
@@ -1052,7 +1053,7 @@ export function createAcuan(opsi: IAcuanOpsi): IAcuan {
             teks: `${edits.size} perubahan belum disimpan dan akan hilang.`,
             daftar: [],
             labelYa: 'Buang perubahan',
-            labelBatal: 'Back',
+            labelBatal: 'Kembali',
             bahaya: true,
         });
     }

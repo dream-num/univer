@@ -229,6 +229,11 @@ export function createBeranda(opsi: IBerandaOpsi): IBeranda {
                 isi.append(ulang);
             } else if (berikut.memuat && berikut.daftar.length === 0) {
                 isi.append(kerangka('52%'), kerangka('36%'));
+            } else if (berikut.daftar.length === 0) {
+                isi.append(el('p', 'sidik-teks2', 'Belum ada workbook alat.'));
+                const ulang = button('Muat ulang', 'sidik-tombol-garis sidik-kecil-tombol');
+                ulang.addEventListener('click', opsi.onCobaLagi);
+                isi.append(ulang);
             } else {
                 const ringkas = ringkasanBeranda(berikut.daftar);
                 isi.append(

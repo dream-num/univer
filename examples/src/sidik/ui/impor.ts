@@ -37,7 +37,7 @@ export function createImpor(opsi: IImporOpsi): IHalaman {
     const akar = el('div', 'sidik-impor');
     const zona = el('section', 'sidik-zona');
     const pilih = buatPemilihBerkas(opsi.onBerkas);
-    const tombol = button('Upload Excel', 'sidik-tombol');
+    const tombol = button('Unggah Excel', 'sidik-tombol');
     tombol.addEventListener('click', pilih.buka);
 
     const jenisBaru = buatPemilihBerkas((berkas) => {

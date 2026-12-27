@@ -443,7 +443,7 @@ export function createFormulir(opsi: IFormulirOpsi): IFormulir {
         const kolom = el('div');
         const v = versi;
         const kepalaEditor = el('div', 'sidik-bar sidik-bar-editor');
-        const kembali = button('Back', 'sidik-tombol-garis sidik-kecil-tombol');
+        const kembali = button('Kembali', 'sidik-tombol-garis sidik-kecil-tombol');
         kembali.prepend(icon(IKON.panahKiri, 16));
         kembali.addEventListener('click', () => void tutupEditor());
         const pilih = el('select', 'sidik-pilih-versi');

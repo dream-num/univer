@@ -32,6 +32,7 @@ import { perintahDitolak } from '../acuan-lembar';
 import { bolehKelolaAkun, pesanGalatAkun, TEKS_AKUN_TERTUTUP } from '../akun-logika';
 import { button, el, icon } from '../dom';
 import { tanggalSah } from '../pengesahan-logika';
+import { pesanGalat } from '../server-controller';
 import { bangunBukuStandar, ID_LEMBAR_STANDAR, selStandarBisaDiedit } from '../standar-alat-lembar';
 import {
     barisDariMatriks,
@@ -349,7 +350,7 @@ export function createStandarAlat(opsi: IStandarAlatOpsi): IStandarAlat {
         } catch (error) {
             if (saya === urutanLembar && !disposed) {
                 lepasUniver();
-                setSpanduk(`Lembar Standar tidak bisa dibuka. ${error instanceof Error ? error.message : ''}`.trim());
+                setSpanduk(`Lembar Standar tidak bisa dibuka. ${pesanGalat(error)}`.trim());
             }
         }
     }
@@ -399,7 +400,7 @@ export function createStandarAlat(opsi: IStandarAlatOpsi): IStandarAlat {
                 muatUlang.addEventListener('click', () => void muatDaftar());
                 isiDaftar.replaceChildren(
                     el('p', 'sidik-judul-besar', 'Belum ada alat standar.'),
-                    el('p', 'sidik-kecil sidik-teks2', 'Alat muncul di sini setelah data alat dimasukkan lewat Import Excel master di Studio.'),
+                    el('p', 'sidik-kecil sidik-teks2', 'Alat muncul setelah master Excel diimpor.'),
                     muatUlang
                 );
                 return;
@@ -523,7 +524,7 @@ export function createStandarAlat(opsi: IStandarAlatOpsi): IStandarAlat {
             teks: 'Ada perubahan standar yang belum disimpan dan akan hilang.',
             daftar: susunRencanaStandar(detail.standar, kini).ringkasan,
             labelYa: 'Buang perubahan',
-            labelBatal: 'Back',
+            labelBatal: 'Kembali',
             bahaya: true,
         });
     }

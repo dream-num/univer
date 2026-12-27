@@ -78,7 +78,7 @@ export function createRiwayat(opsi: IRiwayatOpsi): IRiwayat {
     const akar = el('div');
 
     const bar = el('div', 'sidik-kembali-bar');
-    const kembali = tombolIkon(IKON.kembali, 'Back');
+    const kembali = tombolIkon(IKON.kembali, 'Kembali');
     kembali.addEventListener('click', opsi.onKembali);
     const judul = el('div', 'sidik-judul-kecil');
     const muatUlang = tombolIkon(IKON.muatUlang, 'Muat ulang');

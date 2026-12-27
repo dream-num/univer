@@ -16,6 +16,7 @@
 
 import type { NilaiForm } from '../akun-logika';
 import { button, el, icon } from '../dom';
+import { pesanGalat } from '../server-controller';
 import { IKON } from './ikon';
 
 export type JenisField = 'teks' | 'email' | 'sandi' | 'pilih' | 'cariPilih';
@@ -150,7 +151,7 @@ export function bukaDialogIsian(induk: HTMLElement, opsi: IOpsiDialogIsian): { d
                 teksCari.type = 'text';
                 teksCari.placeholder = 'Nama perusahaan';
                 teksCari.setAttribute('aria-label', `Cari ${field.label}`);
-                const tombolCari = button('Search', 'sidik-tombol-garis sidik-kecil-tombol');
+                const tombolCari = button('Cari', 'sidik-tombol-garis sidik-kecil-tombol');
                 const jalankanCari = async (): Promise<void> => {
                     tombolCari.disabled = true;
                     try {
@@ -160,7 +161,7 @@ export function bukaDialogIsian(induk: HTMLElement, opsi: IOpsiDialogIsian): { d
                             ...hasil,
                         ], '');
                     } catch (error) {
-                        tampilkanGalatUmum(error instanceof Error ? error.message : String(error));
+                        tampilkanGalatUmum(pesanGalat(error));
                     }
                     tombolCari.disabled = false;
                 };
@@ -266,7 +267,7 @@ export function bukaDialogIsian(induk: HTMLElement, opsi: IOpsiDialogIsian): { d
             tampilkanGalatUmum(hasil.pesan);
         }, (error: unknown) => {
             // The values are not part of the sentence: only what went wrong.
-            tampilkanGalatUmum(error instanceof Error ? error.message : 'Pengiriman gagal.');
+            tampilkanGalatUmum(pesanGalat(error) || 'Pengiriman gagal.');
         }).finally(() => {
             sibuk = false;
             kirim.disabled = false;

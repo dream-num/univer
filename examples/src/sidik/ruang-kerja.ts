@@ -589,7 +589,7 @@ export function createRuangKerja(opsi: IRuangKerjaOpsi): IRuangKerja {
                 panggung.setCatatan([...catatanBerkas(entri.result, false), ...unduhan.peringatan]);
             }
         } catch (error) {
-            panggung.setStatus(`Download gagal: ${pesanGalat(error)}`);
+            panggung.setStatus(`Unduh gagal: ${pesanGalat(error)}`);
         }
     }
 

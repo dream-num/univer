@@ -166,7 +166,7 @@ export function createSesiSertifikat(opsi: ISesiSertifikatOpsi): ISesiSertifikat
     const kepala = el('div', 'sidik-bar-saring');
     const inputCari = el('input');
     inputCari.type = 'search';
-    inputCari.placeholder = 'Search session, order, instrument or customer';
+    inputCari.placeholder = 'Cari sesi, order, alat, atau pelanggan';
     inputCari.setAttribute('aria-label', inputCari.placeholder);
     inputCari.autocomplete = 'off';
     const wadahCari = el('div', 'sidik-cari');
@@ -586,7 +586,7 @@ export function createSesiSertifikat(opsi: ISesiSertifikatOpsi): ISesiSertifikat
         };
 
         if (s.status === 'terbit' || s.status === 'ditarik' || s.status === 'dibatalkan') {
-            tombol('Download PDF', false, () => void jalan(async () => {
+            tombol('Unduh PDF', false, () => void jalan(async () => {
                 (opsi.simpanPdf ?? simpanPdfBawaan)(await opsi.client.unduhSertifikat(s.id), `Sertifikat-${s.nomor.replace(/\//g, '-')}.pdf`);
                 return 'PDF downloaded.';
             }, 'PDF downloaded.'));

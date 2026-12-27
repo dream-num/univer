@@ -17,6 +17,7 @@
 import type { IWorkbookData } from '@univerjs/core';
 import { button } from '../dom';
 import { bangunXlsx, namaBerkasAman, TIPE_XLSM, TIPE_XLSX } from '../ekspor-xlsx';
+import { pesanGalat } from '../server-controller';
 
 export const LABEL_UNDUH = 'Unduh .xlsx';
 export { TIPE_XLSX };
@@ -59,7 +60,7 @@ export function buatTombolUnduh(opsi: IUnduhOpsi): HTMLButtonElement {
                 opsi.lapor(`${namaBerkasAman(opsi.nama())} downloaded.`);
             })
             .catch((error: unknown) => {
-                opsi.lapor(`Download gagal: ${error instanceof Error ? error.message : String(error)}`);
+                opsi.lapor(`Unduh gagal: ${pesanGalat(error)}`);
             })
             .finally(() => {
                 tombol.disabled = false;

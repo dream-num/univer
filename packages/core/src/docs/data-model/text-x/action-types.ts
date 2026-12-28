@@ -96,6 +96,8 @@ export interface IDocumentRevisionUpdate {
     compoundDecision?: true;
     /** Stable source order when this decision restores a deleted fragment. */
     restoreOrder?: number;
+    /** Other pending values hidden by a later format. Used only to rebase a rejection. */
+    formatPeers?: IDocumentRevisionUpdate[];
     /** Original coordinates of other identities touched by this decision. */
     decisionDependencies?: IDocumentRevisionUpdate[];
     /** Empty insertions still held by the listed sibling deletions when this deletion is accepted. */

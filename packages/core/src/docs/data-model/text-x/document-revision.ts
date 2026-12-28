@@ -44,15 +44,18 @@ import {
 import { decideCompetingBlockSettings } from './block-setting-revision';
 import { captureReferenceUpdates, rejectFieldCodeEdit, updateReviewedFieldCaches } from './field-code-revision';
 import {
+    captureDeletedFormat,
     captureFormatChanges,
     continueFormatRevision,
-    decideCompetingTextFormats,
+    decideDeletedFormat,
+    decideTextFormat,
     rebaseFollowingFormats,
     restoreFormatActions,
+    sortDeletedFormats,
 } from './format-revision';
 import { prepareHyperlinkEdits } from './hyperlink-revision';
 import { getConsumedMoveSources, getPendingMoveEdits, isPlainMoveText } from './move-revision';
-import { getParagraphMarkIds, rejoinParagraphSplits } from './paragraph-split-revision';
+import { getParagraphMarkIds, rejoinParagraphSplits, restoreParagraphMarkId } from './paragraph-split-revision';
 import {
     appendRevisionUpdates,
     captureDocumentRevisionAnchors,
@@ -316,26 +319,10 @@ function buildDeletion(
         }
         previous = span.end;
     }
-    for (const [revisionId, revision] of Object.entries(body.revisions ?? {})) {
-        if (revision.kind !== 'format') continue;
-        for (const span of revision.spans) {
-            for (const piece of captured) {
-                const from = Math.max(span.start, piece.start);
-                const to = Math.min(span.end, piece.end);
-                if (from < to) {
-                    (deletion.sourceFormats ??= []).push({
-                        revisionId,
-                        ...(span.propertyKeys && { propertyKeys: span.propertyKeys }),
-                        start: piece.fragmentStart + from - piece.start,
-                        end: piece.fragmentStart + to - piece.start,
-                    });
-                }
-            }
-        }
+    for (const [id, revision] of Object.entries(body.revisions ?? {})) {
+        if (revision.kind === 'format') captureDeletedFormat(deletion, captured, id, revision);
     }
-    // Replicas can receive concurrent proposals in different dictionary orders.
-    deletion.sourceFormats?.sort((a, b) => a.start - b.start || a.end - b.end ||
-        (a.revisionId < b.revisionId ? -1 : a.revisionId > b.revisionId ? 1 : 0));
+    sortDeletedFormats(deletion);
     return { revision: deletion, captured };
 }
 
@@ -686,6 +673,7 @@ function restoreRejectedDeletion(
         ? fragment.paragraphs?.[0]?.paragraphId
         : undefined;
     if (fragment.paragraphs?.length) {
+        restoreParagraphMarkId(body, revision, fragment);
         Reflect.set(fragment, PRESERVE_INSERTED_PARAGRAPH_IDS, true);
         Reflect.set(fragment, RESTORE_INSERTED_PARAGRAPH_IDS, true);
     }
@@ -1035,10 +1023,15 @@ export function buildDocumentRevisionDecision(body: IDocumentBody, revisionId: s
     if (revision.kind === 'format' && revision.target === 'fieldCode') {
         if (reject) actions = rejectFieldCodeEdit(body, revisionId, revision, updates);
     } else if (revision.kind === 'format') {
-        updates.push(...rebaseFollowingFormats(body, revisionId, revision, reject));
-        const competing = revision.target === 'blockSetting'
-            ? decideCompetingBlockSettings(body, revisionId, revision, reject, updates)
-            : decideCompetingTextFormats(body, revisionId, revision, reject, updates);
+        let competing: TextXAction[] | undefined;
+        if (revision.target === 'textRun') {
+            competing = decideTextFormat(body, revisionId, revision, reject, updates);
+        } else {
+            updates.push(...rebaseFollowingFormats(body, revisionId, revision, reject));
+            if (revision.target === 'blockSetting') {
+                competing = decideCompetingBlockSettings(body, revisionId, revision, reject, updates);
+            }
+        }
         if (competing) {
             actions = competing;
         } else if (reject) {
@@ -1047,14 +1040,7 @@ export function buildDocumentRevisionDecision(body: IDocumentBody, revisionId: s
         }
         for (const [id, deletion] of Object.entries(body.revisions!)) {
             if (!('at' in deletion) || !deletion.sourceFormats?.some((part) => part.revisionId === revisionId)) continue;
-            const spans = deletion.sourceFormats.filter((part) => part.revisionId === revisionId);
-            const updated = { ...deletion };
-            const remaining = deletion.sourceFormats.filter((part) => part.revisionId !== revisionId);
-            if (remaining.length) updated.sourceFormats = remaining;
-            else delete updated.sourceFormats;
-            if (reject) {
-                updated.fragment = TextX.apply(Tools.deepClone(deletion.fragment), restoreFormatActions(deletion.fragment, { ...revision, spans }));
-            }
+            const updated = decideDeletedFormat(deletion, revisionId, revision, reject);
             updates.push({ revisionId: id, revision: updated });
         }
     } else if ('spans' in revision) {

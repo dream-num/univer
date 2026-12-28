@@ -1032,6 +1032,20 @@ function enclosingDeletionIds(body: IDocumentBody, id: string, mark: IDocumentDe
     }
 }
 
+// Earlier members of the group can join paragraphs and transfer their IDs.
+// The inverse must restore the paragraphs from before the entire decision.
+function captureGroupedParagraphs(body: IDocumentBody, actions: TextXAction[]) {
+    let offset = 0;
+    for (const action of actions) {
+        if (action.t === TextXActionType.INSERT) continue;
+        if (action.t === TextXActionType.DELETE && action.body?.paragraphs?.length) {
+            const original = getBodySliceForTextXAction(body, offset, offset + action.len, false);
+            action.body.paragraphs = original.paragraphs;
+        }
+        offset += action.len;
+    }
+}
+
 /** Deterministic mutation shared by the submitting client and the collaboration authority. */
 export function buildDocumentReviewActions(
     document: DocumentDataModel,
@@ -1078,6 +1092,10 @@ export function buildDocumentReviewActions(
                 actions = TextX.compose(actions, next);
             }
             decisions[id] = { author, date, result, ...location };
+        }
+        if (!scoped && submission.decision === 'reject' &&
+            members.some((id) => body.revisions![id].kind === 'insertParagraphMark')) {
+            captureGroupedParagraphs(body, actions);
         }
     }
     if (submission.decision === 'accept' && submission.fieldTimezoneOffset !== undefined) {

@@ -50,7 +50,8 @@ import {
     splitDeletionAtInput,
     splitDeletionHistory,
 } from './rebase-deletion';
-import { rebaseTextFormatDecision } from './rebase-format-decision';
+import { rebaseFollowingDecision, rebaseTextFormatDecision } from './rebase-format-decision';
+import { rebaseFormatEdit } from './rebase-format-edit';
 import {
     appendRevisionAnchors,
     appendRevisionUpdates,
@@ -522,6 +523,14 @@ export class TextX {
                 return TextX.compose(rollback, thisActions);
             }
             if (ownDecisions.length === 1 && peerDecisions.length === 1) {
+                const after = priority === 'left'
+                    ? rebaseFollowingDecision(otherActions, thisActions, peers[0], own)
+                    : rebaseFollowingDecision(thisActions, otherActions, own[0], peers);
+                if (after) {
+                    if (priority === 'right') return after;
+                    // Apply the same pair in server order on the optimistic client.
+                    return TextX.compose(TextX.invert(otherActions), TextX.compose(thisActions, after));
+                }
                 const rebased = rebaseTextFormatDecision(thisActions, otherActions, priority === 'left');
                 if (rebased) return rebased;
             }
@@ -571,6 +580,7 @@ export class TextX {
             }
             for (const update of moved) {
                 if (update.decisionDependencies) update.decisionDependencies = moveRevisionUpdates(update.decisionDependencies, second);
+                if (update.formatPeers) update.formatPeers = moveRevisionUpdates(update.formatPeers, second);
             }
             rebaseCoveredInsertions(moved, peers);
             // An undo restores the deleted characters. Its captured ranges describe the restored
@@ -580,6 +590,8 @@ export class TextX {
                 return rebaseCapturedDeletion(item, peerAfterOwn, priority === 'left').update;
             });
             const old = moveRevisionUpdates(previous, second);
+            rebaseFormatEdit(moved, old, own, thisActions, peers);
+            rebaseFormatEdit(moved, old, peers, otherActions, own);
             const peerDecisionsOnly = peers.filter((peer) => peer.decision);
             const restored = old.flatMap((update) => update.coveredInsertions?.map((source) => ({ source, order: update.coveredInsertionOrder })) ?? []);
             rebaseCoveredInsertions(old, peerDecisionsOnly);

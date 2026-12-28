@@ -171,6 +171,34 @@ describe('FDocument', () => {
         expect(document.getBody().paragraphs!.map((p) => p.paragraphId)).toEqual(['para_source']);
     });
 
+    it('restores the source and replacement separators as distinct paragraphs before completing review', async () => {
+        univer.dispose();
+        createDocumentFacade(createDocumentData('restore-separators', {
+            dataStream: 'AB\rCD\r\n',
+            paragraphs: [{ startIndex: 2, paragraphId: 'para_left' }, { startIndex: 5, paragraphId: 'para_right' }],
+        }), false);
+        const users = get(UserManagerService);
+        await document.getPermission().setPoint(UnitAction.SuggestChanges, true);
+        await document.getPermission().setPoint(UnitAction.ReviewChanges, true);
+        document.setWriteMode('suggest');
+        expect(document.getTextRange(1, 4).setText('\n')).toBe(true);
+        users.setCurrentUser({ ...users.getCurrentUser(), userID: 'bob', name: 'Bob' });
+        expect(document.deleteRange({ startOffset: 1, endOffset: 2 })).toBe(true);
+
+        const marks = document.getAllTrackedChanges().filter((change) => change.kind === 'deleteParagraphMark');
+        expect(marks).toHaveLength(2);
+        for (const mark of marks) expect(document.getTrackedChangeById(mark.revisionId)?.reject()).toBe(true);
+        const ids = document.getBody().paragraphs!.map((p) => p.paragraphId);
+        expect(ids).toEqual(['para_left', expect.any(String), 'para_right']);
+        expect(new Set(ids).size).toBe(3);
+        expect(document.undo()).toBe(true);
+        expect(document.redo()).toBe(true);
+        expect(document.getBody().paragraphs!.map((p) => p.paragraphId)).toEqual(ids);
+        for (const change of document.getAllTrackedChanges()) expect(change.reject()).toBe(true);
+        expect(document.getBody().dataStream).toBe('AB\rCD\r\n');
+        expect(document.getBody().paragraphs!.map((p) => p.paragraphId)).toEqual(['para_left', 'para_right']);
+    });
+
     it('keeps distinct paragraph identities after accepting and reopening a replacement break', async () => {
         await replaceSuggestedSplit();
         const ids = document.getBody().paragraphs!.map((p) => p.paragraphId);
@@ -212,6 +240,38 @@ describe('FDocument', () => {
         expect(document.getBody().revisions).toBeUndefined();
         expect(document.getBody().dataStream).toBe('ABCDE\r\n');
         expect(document.getBody().paragraphs!.map((p) => p.paragraphId)).toEqual(['para_source']);
+    });
+
+    it.each([
+        [[1, '\n'], [2, 'X'], [3, '\n']],
+        [[1, 'X\n'], [1, '\n']],
+    ] as const)('restores each paragraph identity after undoing a grouped rejection starting with %j', async (...steps) => {
+        univer.dispose();
+        createDocumentFacade(createDocumentData('grouped-splits', {
+            dataStream: 'ABCD\r\n',
+            paragraphs: [{ startIndex: 4, paragraphId: 'para_source' }],
+        }), false);
+        await document.getPermission().setPoint(UnitAction.SuggestChanges, true);
+        await document.getPermission().setPoint(UnitAction.ReviewChanges, true);
+        document.setWriteMode('suggest');
+        get(UserManagerService).setCurrentUser({ userID: 'alice', name: 'Alice' });
+        for (const [offset, text] of steps) expect(document.insertText(offset, text)).toBe(true);
+        const before = document.save().body!;
+        const paragraphs = before.paragraphs!;
+        expect(paragraphs).toHaveLength(3);
+        const changes = document.getAllTrackedChanges();
+        expect(changes).toHaveLength(1);
+        expect(changes[0].reject()).toBe(true);
+        expect(document.getBody().dataStream).toBe('ABCD\r\n');
+        expect(document.undo()).toBe(true);
+        expect(document.getBody().paragraphs).toEqual(paragraphs);
+        expect(document.redo()).toBe(true);
+        expect(document.getBody().dataStream).toBe('ABCD\r\n');
+        expect(document.undo()).toBe(true);
+        expect(document.save().body?.paragraphs).toEqual(paragraphs);
+        for (const { paragraphId } of paragraphs) {
+            expect(document.getParagraph(paragraphId!)?.getId()).toBe(paragraphId);
+        }
     });
 
     it('keeps the original paragraph addressable after undo, redo and rejection of a split', async () => {

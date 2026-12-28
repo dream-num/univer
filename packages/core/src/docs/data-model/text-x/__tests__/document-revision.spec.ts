@@ -339,6 +339,38 @@ describe('tracked document text', () => {
         expect(merged.revisions).toEqual(afterAlice.revisions);
     });
 
+    function boldMiddle(body: IDocumentBody) {
+        return track(body, [
+            { t: TextXActionType.RETAIN, len: 1 },
+            {
+                t: TextXActionType.RETAIN,
+                len: 2,
+                body: { dataStream: '', textRuns: [{ st: 0, ed: 2, ts: { bl: 1 } }] },
+            },
+        ], 'alice');
+    }
+
+    it.each(['left', 'right'] as const)('keeps a format suggestion inside a simultaneous deletion (%s)', (priority) => {
+        const body: IDocumentBody = { dataStream: 'ABCD\r\n', textRuns: [], customRanges: [] };
+        const merged = converge(body, boldMiddle(body), track(body, remove(1, 2), 'bob'), priority);
+        const restored = TextX.apply(merged, buildDocumentRevisionDecision(merged, 'bob1', 'reject'));
+        expect(restored.revisions?.alice1).toMatchObject({ spans: [{ start: 1, end: 3 }] });
+        expect(restored.textRuns).toEqual([{ st: 1, ed: 3, ts: { bl: 1 } }]);
+        TextX.apply(restored, buildDocumentRevisionDecision(restored, 'alice1', 'reject'));
+        expect(restored.textRuns ?? []).toEqual([]);
+    });
+
+    it.each(['accept', 'reject'] as const)('restores deleted text after a concurrent format %s', (decision) => {
+        const body: IDocumentBody = { dataStream: 'ABCD\r\n', textRuns: [], customRanges: [] };
+        TextX.apply(body, boldMiddle(body));
+        const vote = buildDocumentRevisionDecision(body, 'alice1', decision);
+        const merged = converge(body, vote, track(body, remove(1, 2), 'bob'), 'left');
+        const restored = TextX.apply(merged, buildDocumentRevisionDecision(merged, 'bob1', 'reject'));
+        expect(restored.dataStream).toBe('ABCD\r\n');
+        expect(restored.revisions).toBeUndefined();
+        expect(restored.textRuns ?? []).toEqual(decision === 'accept' ? [{ st: 1, ed: 3, ts: { bl: 1 } }] : []);
+    });
+
     function concurrentFormats(whole: { fs?: number; bl?: 1; it?: 1 }, middle: typeof whole, from = 1, to = 3) {
         const body: IDocumentBody = {
             dataStream: 'ABCD\r\n',
@@ -467,6 +499,169 @@ describe('tracked document text', () => {
                 ...(end < 4 ? [{ st: end, ed: 4, ts: { fs: 12 } }] : []),
             ]);
         }
+    });
+
+    function suggestSizes(...sizes: number[]) {
+        const body: IDocumentBody = { dataStream: '共七天。\r\n', textRuns: [{ st: 0, ed: 4, ts: { fs: 12 } }] };
+        for (const [index, fs] of sizes.entries()) {
+            const start = index ? 1 : 0;
+            const len = index ? 2 : 4;
+            const changes: TextXAction[] = [
+                { t: TextXActionType.RETAIN, len: start },
+                {
+                    t: TextXActionType.RETAIN,
+                    len,
+                    body: { dataStream: '', textRuns: [{ st: 0, ed: len, ts: { fs } }] },
+                },
+            ];
+            const author = { id: 'alice', name: 'Alice' };
+            const action = trackDocumentTextActions(body, changes, author, () => String(index), '2026-01-01T00:00:00Z');
+            TextX.apply(body, action);
+        }
+        return body;
+    }
+
+    const localSize = (fs: number) => [
+        { st: 0, ed: 1, ts: { fs: 12 } },
+        { st: 1, ed: 3, ts: { fs } },
+        { st: 3, ed: 4, ts: { fs: 12 } },
+    ];
+
+    it.each([['0', '2'], ['2', '0']])('preserves 14 pt when rejecting repeated 16 pt edits in order %s, %s', (a, b) => {
+        const body = suggestSizes(16, 14, 16);
+        TextX.apply(body, buildDocumentRevisionDecision(body, '1', 'accept'));
+        const reopened: IDocumentBody = JSON.parse(JSON.stringify(body));
+        const first = buildDocumentRevisionDecision(reopened, a, 'reject');
+        const second = buildDocumentRevisionDecision(reopened, b, 'reject');
+        const serial = TextX.apply(structuredClone(reopened), first);
+        const next = buildDocumentRevisionDecision(serial, b, 'reject');
+        expect(TextX.transform(second, first, 'right')).toEqual(next);
+        TextX.apply(serial, next);
+        expect(serial.textRuns).toEqual(localSize(14));
+        expect(serial.revisions).toBeUndefined();
+        expect(converge(reopened, first, second, 'left')).toEqual(serial);
+    });
+
+    it('preserves the last baseline when an accepted repeat settles an earlier suggestion', () => {
+        const body = suggestSizes(16, 14, 16, 14, 16);
+        TextX.apply(body, buildDocumentRevisionDecision(body, '3', 'accept'));
+        for (const id of ['0', '2', '4']) {
+            TextX.apply(body, buildDocumentRevisionDecision(body, id, 'reject'));
+        }
+        expect(body.textRuns).toEqual(localSize(14));
+        expect(body.revisions).toBeUndefined();
+    });
+
+    it('rejects a reset before the outer edit without detaching a fourth suggestion', () => {
+        const body = suggestSizes(16, 14, 16, 18);
+        for (const id of ['1', '0', '3']) {
+            TextX.apply(body, buildDocumentRevisionDecision(body, id, 'reject'));
+        }
+        expect(body.textRuns).toEqual([{ st: 0, ed: 4, ts: { fs: 12 } }]);
+        expect(body.revisions).toBeUndefined();
+    });
+
+    it.each(['first', 'last'])('keeps the repeated bold suggestion when starting with %s', (first) => {
+        const body: IDocumentBody = { dataStream: 'ABCD\r\n', textRuns: [{ st: 0, ed: 4, ts: { it: 1 } }] };
+        for (const [id, bl] of [['first', 1], ['middle', 0], ['last', 1]] as const) {
+            const start = id === 'first' ? 0 : 1;
+            const len = start ? 2 : 4;
+            const actions: TextXAction[] = [
+                { t: TextXActionType.RETAIN, len: start },
+                {
+                    t: TextXActionType.RETAIN,
+                    len,
+                    body: { dataStream: '', textRuns: [{ st: 0, ed: len, ts: { bl } }] },
+                },
+            ];
+            TextX.apply(body, track(body, actions, id));
+        }
+        const order = first === 'first' ? ['first', 'middle', 'last'] : ['last', 'middle', 'first'];
+        for (const id of order) {
+            TextX.apply(body, buildDocumentRevisionDecision(body, `${id}1`, id === 'first' ? 'reject' : 'accept'));
+        }
+        expect(body.textRuns).toEqual([
+            { st: 0, ed: 1, ts: { it: 1 } },
+            { st: 1, ed: 3, ts: { it: 1, bl: 1 } },
+            { st: 3, ed: 4, ts: { it: 1 } },
+        ]);
+        expect(body.revisions).toBeUndefined();
+    });
+
+    it('projects the full size history when rejecting successive edits in one batch', () => {
+        const body: IDocumentBody = { dataStream: 'ABCD\r\n', textRuns: [{ st: 0, ed: 4, ts: { fs: 12 } }] };
+        for (const [name, start, len, fs] of [['first', 0, 4, 16], ['second', 1, 2, 14], ['third', 1, 2, 18]] as const) {
+            TextX.apply(body, track(body, [
+                { t: TextXActionType.RETAIN, len: start },
+                { t: TextXActionType.RETAIN, len, body: { dataStream: '', textRuns: [{ st: 0, ed: len, ts: { fs } }] } },
+            ], name));
+        }
+        const peers = getDocumentReviewDecisionDependencies(body).get('third1');
+        expect(peers).toContain('second1');
+        expect(peers).toContain('first1');
+        for (const id of ['first1', 'second1', 'third1']) {
+            TextX.apply(body, buildDocumentRevisionDecision(body, id, 'reject'));
+        }
+        expect(body.textRuns).toEqual([{ st: 0, ed: 4, ts: { fs: 12 } }]);
+        expect(body.revisions).toBeUndefined();
+    });
+
+    it.each([[14, 18], [16, 18], [14, 12]])('keeps the pending %i pt proposal when rejecting a %i pt edit and its predecessor', (size, last) => {
+        const body = concurrentFormats({ fs: 16 }, { fs: size });
+        TextX.apply(body, track(body, [
+            { t: TextXActionType.RETAIN, len: 1 },
+            { t: TextXActionType.RETAIN, len: 2, body: { dataStream: '', textRuns: [{ st: 0, ed: 2, ts: { fs: last } }] } },
+        ], 'carol'));
+        const first = buildDocumentRevisionDecision(body, 'carol1', 'reject');
+        const second = buildDocumentRevisionDecision(body, 'alice1', 'reject');
+        const after = TextX.apply(structuredClone(body), first);
+        const canonical = buildDocumentRevisionDecision(after, 'alice1', 'reject');
+        expect(TextX.transform(second, first, 'right')).toEqual(canonical);
+        const merged = converge(body, first, second, 'left');
+        expect(merged).toEqual(TextX.apply(after, canonical));
+        expect(Object.keys(merged.revisions!)).toEqual(['bob1']);
+        expect(merged.textRuns).toEqual([
+            { st: 0, ed: 1, ts: { fs: 12 } },
+            { st: 1, ed: 3, ts: { fs: size } },
+            { st: 3, ed: 4, ts: { fs: 12 } },
+        ]);
+    });
+
+    it('keeps an adjacent size change when two reviewers reject the other overlapping proposals', () => {
+        const body = concurrentFormats({ fs: 16 }, { fs: 16 }, 0, 2);
+        TextX.apply(body, track(body, [
+            { t: TextXActionType.RETAIN, len: 1 },
+            { t: TextXActionType.RETAIN, len: 2, body: { dataStream: '', textRuns: [{ st: 0, ed: 2, ts: { fs: 18 } }] } },
+        ], 'carol'));
+        const alice = buildDocumentRevisionDecision(body, 'alice1', 'reject');
+        const carol = buildDocumentRevisionDecision(body, 'carol1', 'reject');
+        for (const [first, second, id] of [[alice, carol, 'carol1'], [carol, alice, 'alice1']] as const) {
+            const after = TextX.apply(structuredClone(body), first);
+            const serial = buildDocumentRevisionDecision(after, id, 'reject');
+            expect(TextX.transform(second, first, 'right')).toEqual(serial);
+            const merged = converge(body, first, second, 'left');
+            expect(merged).toEqual(TextX.apply(after, serial));
+            expect(merged.textRuns).toEqual([
+                { st: 0, ed: 2, ts: { fs: 16 } },
+                { st: 2, ed: 3, ts: { fs: 18 } },
+                { st: 3, ed: 4, ts: { fs: 12 } },
+            ]);
+        }
+    });
+
+    it.each([[0, 2], [1, 2], [2, 4]])('rebases a format rejection over a partial deletion at [%i, %i)', (start, end) => {
+        const body: IDocumentBody = { dataStream: 'ABCD\r\n', textRuns: [{ st: 0, ed: 4, ts: { fs: 12 } }] };
+        TextX.apply(body, boldMiddle(body));
+        const vote = buildDocumentRevisionDecision(body, 'alice1', 'reject');
+        const deletion = track(body, remove(start, end - start), 'bob');
+        const after = TextX.apply(structuredClone(body), deletion);
+        const canonical = buildDocumentRevisionDecision(after, 'alice1', 'reject');
+        expect(TextX.transform(vote, deletion, 'right')).toStrictEqual(canonical);
+        const result = converge(body, deletion, vote, 'left');
+        expect(result).toEqual(TextX.apply(after, canonical));
+        TextX.apply(result, buildDocumentRevisionDecision(result, 'bob1', 'reject'));
+        expect(result.dataStream).toBe(body.dataStream);
+        expect(result.textRuns).toEqual([{ st: 0, ed: 4, ts: { fs: 12 } }]);
     });
 
     it('captures overlapping formats in the same order on both deletion senders', () => {

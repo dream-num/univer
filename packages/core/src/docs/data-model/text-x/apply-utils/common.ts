@@ -245,6 +245,13 @@ export function insertParagraphs(
     }
 }
 
+export function getRestoredParagraphId(source: string, reserved: ReadonlySet<string | undefined>): string {
+    let ordinal = 1;
+    let id = `${source}_restored_${ordinal}`;
+    while (reserved.has(id)) id = `${source}_restored_${++ordinal}`;
+    return id;
+}
+
 export function normalizeInsertedParagraphIdsForDocument(
     paragraphs: IParagraph[] | undefined,
     insertParagraphs: IParagraph[] | undefined,
@@ -288,9 +295,7 @@ export function normalizeInsertedParagraphIdsForDocument(
             // left paragraph. Replaying the decision must give the remainder the
             // same identity on every peer, including when another restore preceded it.
             const reserved = new Set([...existingParagraphIds, ...insertParagraphs.map((paragraph) => paragraph.paragraphId)]);
-            let ordinal = 1;
-            let remainderId = `${splitParagraphId}_restored_${ordinal}`;
-            while (reserved.has(remainderId)) remainderId = `${splitParagraphId}_restored_${++ordinal}`;
+            const remainderId = getRestoredParagraphId(splitParagraphId, reserved);
             splitRemainderParagraph = { ...firstInsertParagraph, paragraphId: remainderId };
             existingParagraphIds.add(remainderId);
         } else {

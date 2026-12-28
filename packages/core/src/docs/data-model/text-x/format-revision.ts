@@ -16,8 +16,10 @@
 
 import type {
     IDocumentBody,
+    IDocumentDeleteRevision,
     IDocumentFormatRevision,
     IDocumentFormatRevisionSpan,
+    IDocumentRevision,
     IParagraph,
     ISectionBreak,
     ITextRun,
@@ -26,6 +28,7 @@ import type { IDocumentRevisionUpdate, IRetainAction, TextXAction } from './acti
 import { UpdateDocsAttributeType } from '../../../shared/command-enum';
 import { Tools } from '../../../shared/tools';
 import { TextXActionType } from './action-types';
+import { textXApply } from './apply';
 import { normalizeTextRuns, RESTORE_INSERTED_PARAGRAPH_IDS } from './apply-utils/common';
 import { updateAttribute } from './apply-utils/update-apply';
 import { captureBlockSettings } from './block-setting-revision';
@@ -289,23 +292,77 @@ export function continueFormatRevision(body: IDocumentBody, next: IDocumentForma
     }
 }
 
+// A reset can disappear when its predecessor is rejected. Accepting a
+// repeated value can also settle an earlier copy. Keep later edits linked
+// to the nearest pending predecessor, without changing their saved baseline.
+function reconnectFormats(body: IDocumentBody, updates: IDocumentRevisionUpdate[], decided: IDocumentFormatRevision) {
+    const removed = new Map<string, Property[]>();
+    const changed = new Map<string, IDocumentRevisionUpdate>();
+    for (const update of updates.slice(1)) {
+        const previous = body.revisions?.[update.revisionId];
+        if (previous?.kind !== 'format' || previous.target !== 'textRun') continue;
+        const remaining = update.revision?.kind === 'format' ? update.revision.properties : [];
+        const retired = previous.properties.filter((p) => !remaining.some((q) => sameProperty(p, q)));
+        if (retired.length) removed.set(update.revisionId, retired);
+        changed.set(update.revisionId, update);
+    }
+    if (!removed.size) return;
+    for (const [revisionId, original] of Object.entries(body.revisions ?? {})) {
+        if (revisionId === updates[0].revisionId) continue;
+        const update = changed.get(revisionId);
+        const revision = update ? update.revision : original;
+        if (revision?.kind !== 'format' || revision.target !== 'textRun') continue;
+        const properties = revision.properties.map((p) => {
+            let previous = p.previousRevisionId;
+            for (let i = 0; previous && i < removed.size; i++) {
+                const retired = removed.get(previous)?.find((q) => sameProperty(p, q));
+                if (!retired) break;
+                previous = retired.previousRevisionId === updates[0].revisionId
+                    ? decided.properties.find((q) => sameProperty(p, q))?.previousRevisionId
+                    : retired.previousRevisionId;
+            }
+            if (previous === p.previousRevisionId) return p;
+            const { previousRevisionId: _id, ...rest } = p;
+            return previous ? { ...rest, previousRevisionId: previous } : rest;
+        });
+        if (properties.every((p, i) => p === revision.properties[i])) continue;
+        if (update) update.revision = { ...revision, properties };
+        else updates.push({ revisionId, revision: { ...revision, properties } });
+    }
+}
+
 /** Following proposals inherit the effective baseline of the decision on their predecessor. */
 export function rebaseFollowingFormats(body: IDocumentBody, id: string, revision: IDocumentFormatRevision, reject: boolean): IDocumentRevisionUpdate[] {
     const updates: IDocumentRevisionUpdate[] = [];
+    const text = revision.target === 'textRun';
     for (const [revisionId, next] of Object.entries(body.revisions ?? {})) {
-        if (next.kind !== 'format' || !next.properties.some((p) => p.previousRevisionId === id)) continue;
+        if (next.kind !== 'format' || next.target !== revision.target || revisionId === id) continue;
+        if (!next.properties.some((p) => p.previousRevisionId === id)) continue;
         const properties = next.properties.flatMap((property) => {
             if (property.previousRevisionId !== id) return [property];
-            const { previousRevisionId: _previous, ...updated } = property;
             const original = revision.properties.find((p) => sameProperty(property, p));
-            if (reject && original) {
+
+            const updated: Property = { ...property };
+            delete updated.previousRevisionId;
+            if (!original) return [updated];
+
+            // Only the inherited baseline follows a rejection. A later accepted
+            // value can already have removed this property from the overlap.
+            const inherited = !text || (Tools.diffValue(original.after, property.before) &&
+                revision.spans.some((span) => next.spans.some((s) => s.start < span.end && span.start < s.end) &&
+                    propertiesForSpan(revision, span).includes(original)));
+            if (!inherited && !original.previousRevisionId) return [property];
+            if (reject && inherited) {
                 if (Tools.diffValue(original.before, updated.after)) return [];
                 if (original.before === undefined) delete updated.before;
                 else updated.before = original.before;
-                return [{ ...updated, ...(original.previousRevisionId && { previousRevisionId: original.previousRevisionId }) }];
+            }
+            if (original.previousRevisionId && (text || reject)) {
+                updated.previousRevisionId = original.previousRevisionId;
             }
             return [updated];
         });
+        if (properties.length === next.properties.length && properties.every((p, i) => p === next.properties[i])) continue;
         updates.push({ revisionId, revision: properties.length ? { ...next, properties } : null });
     }
     return updates;
@@ -365,12 +422,37 @@ function propertiesAt(revision: IDocumentFormatRevision, start: number, end: num
     return span ? propertiesForSpan(revision, span) : [];
 }
 
+// A later edit can return to the same value after an intervening change.
+// Follow the property lineage, never the order of keys in a replica's snapshot.
+function repeatsFormat(body: IDocumentBody, earlierId: string, earlier: Property, later: Property): boolean {
+    return sameProperty(earlier, later) && Tools.diffValue(earlier.after, later.after) &&
+        followsFormat(body, earlierId, later);
+}
+
+export function followsFormat(body: IDocumentBody, earlierId: string, later: Property): boolean {
+    if (!later.previousRevisionId) return false;
+    const visited = new Set<string>();
+    let previous: string | undefined = later.previousRevisionId;
+    while (previous && !visited.has(previous)) {
+        if (previous === earlierId) return true;
+        visited.add(previous);
+        const revision: IDocumentRevision | undefined = body.revisions?.[previous];
+        if (revision?.kind !== 'format' || revision.target !== 'textRun') break;
+        previous = revision.properties.find((p) => sameProperty(p, later))?.previousRevisionId;
+    }
+    return false;
+}
+
 // One review card can still own bold on a whole line but size only on its ends.
-function trimAcceptedFormat(accepted: IDocumentFormatRevision, peer: IDocumentFormatRevision): IDocumentFormatRevision | null {
+function trimAcceptedFormat(
+    accepted: IDocumentFormatRevision,
+    peer: IDocumentFormatRevision,
+    settledBy: (earlier: Property, accepted: Property) => boolean
+): IDocumentFormatRevision | null {
     const slices = splitFormatChanges(formatSlices(peer), { accepted });
     const pending = slices.flatMap(({ spans: [{ start, end }], properties }) => {
         const settled = propertiesAt(accepted, start, end);
-        const rest = properties.filter((p) => !settled.some((q) => isSameProposal(p, q)));
+        const rest = properties.filter((p) => !settled.some((q) => settledBy(p, q)));
         return rest.length ? [{ start, end, rest }] : [];
     });
     if (!pending.length) return null;
@@ -383,6 +465,19 @@ function trimAcceptedFormat(accepted: IDocumentFormatRevision, peer: IDocumentFo
         else spans.push({ start, end, ...(propertyKeys && { propertyKeys }) });
     }
     return Tools.diffValue(peer.spans, spans) && properties.length === peer.properties.length ? peer : { ...peer, spans, properties };
+}
+
+export function decideTextFormat(
+    body: IDocumentBody,
+    id: string,
+    revision: IDocumentFormatRevision,
+    reject: boolean,
+    updates: IDocumentRevisionUpdate[]
+) {
+    updates.push(...rebaseFollowingFormats(body, id, revision, reject));
+    const actions = decideCompetingTextFormats(body, id, revision, reject, updates);
+    if (updates.length > 1) reconnectFormats(body, updates, revision);
+    return actions;
 }
 
 // OT chooses one visible value for a property, but both suggestions remain
@@ -402,15 +497,21 @@ export function decideCompetingTextFormats(
     for (const [peerId, peer] of Object.entries(body.revisions ?? {})) {
         if (id === peerId || peer.kind !== 'format' || peer.target !== 'textRun' || peer.source) continue;
         if (!peer.spans.some((a) => revision.spans.some((b) => a.start < b.end && b.start < a.end))) continue;
-        if (!peer.properties.some((p) => revision.properties.some((q) => competingProperty(p, q)))) continue;
-        peers[peerId] = peer;
+        const related = peer.properties.some((p) => revision.properties.some((q) =>
+            competingProperty(p, q) || (reject ? repeatsFormat(body, id, q, p) : repeatsFormat(body, peerId, p, q))));
+        if (related) peers[peerId] = peer;
     }
     const ids = Object.keys(peers).sort();
     if (!ids.length) return;
-    if (!reject) {
+    if (reject) {
+        // A subsequent proposal may hide both values in the visible runs.
+        // Keep read-only alternatives separate from the changes undone by this vote.
+        updates[0].formatPeers = ids.map((revisionId) => ({ revisionId, revision: peers[revisionId] }));
+    } else {
         for (const peerId of ids) {
             const peer = peers[peerId];
-            const remaining = trimAcceptedFormat(revision, peer);
+            const remaining = trimAcceptedFormat(revision, peer, (p, q) =>
+                isSameProposal(p, q) || repeatsFormat(body, peerId, p, q));
             if (remaining !== peer) updates.push({ revisionId: peerId, revision: remaining });
         }
     }
@@ -425,6 +526,7 @@ export function decideCompetingTextFormats(
         });
         const patches: Property[] = [];
         for (const property of properties) {
+            if (reject && alternatives.some((other) => repeatsFormat(body, id, property, other))) continue;
             const alternative = alternatives.find((other) => competingProperty(property, other));
             if (!alternative) {
                 if (reject) patches.push(property);
@@ -460,6 +562,54 @@ export function mergeFormatDecisionRuns(
         if (merged.ts !== undefined || merged.sId !== undefined) runs.push({ ...merged, st, ed });
     }, decision.oldBody?.textRuns);
     return normalizeTextRuns(runs);
+}
+
+export function captureDeletedFormat(
+    deletion: IDocumentDeleteRevision,
+    captured: NonNullable<IDocumentRevisionUpdate['captured']>,
+    revisionId: string,
+    revision: IDocumentFormatRevision
+) {
+    for (const span of revision.spans) {
+        for (const piece of captured) {
+            const from = Math.max(span.start, piece.start);
+            const to = Math.min(span.end, piece.end);
+            if (from < to) {
+                (deletion.sourceFormats ??= []).push({
+                    revisionId,
+                    ...(span.propertyKeys && { propertyKeys: span.propertyKeys }),
+                    start: piece.fragmentStart + from - piece.start,
+                    end: piece.fragmentStart + to - piece.start,
+                });
+            }
+        }
+    }
+}
+
+export function sortDeletedFormats(deletion: IDocumentDeleteRevision) {
+    // Replicas can receive concurrent proposals in different dictionary orders.
+    deletion.sourceFormats?.sort((a, b) => a.start - b.start || a.end - b.end ||
+        (a.revisionId < b.revisionId ? -1 : a.revisionId > b.revisionId ? 1 : 0));
+}
+
+export function decideDeletedFormat(
+    deletion: IDocumentDeleteRevision,
+    revisionId: string,
+    revision: IDocumentFormatRevision,
+    reject: boolean
+): IDocumentDeleteRevision {
+    const spans = deletion.sourceFormats!.filter((part) => part.revisionId === revisionId);
+    const updated = { ...deletion };
+    const remaining = deletion.sourceFormats!.filter((part) => part.revisionId !== revisionId);
+    if (remaining.length) updated.sourceFormats = remaining;
+    else delete updated.sourceFormats;
+    if (reject) {
+        updated.fragment = textXApply(
+            Tools.deepClone(deletion.fragment),
+            restoreFormatActions(deletion.fragment, { ...revision, spans })
+        );
+    }
+    return updated;
 }
 
 /** Reject only the recorded properties, preserving later edits to other formatting on the same text. */

@@ -26,6 +26,7 @@ import { PARAGRAPH_ID_PREFIX } from '../../paragraph-id';
 import { PRESERVE_INSERTED_PARAGRAPH_IDS, TextXActionType } from './action-types';
 import {
     getParagraphSplitByInsert,
+    getRestoredParagraphId,
     hasParagraphContainerBoundary,
     RESTORE_INSERTED_PARAGRAPH_IDS,
 } from './apply-utils/common';
@@ -89,6 +90,19 @@ export function isRecordedSplit(insert: IDocumentBody, changes: IDocumentRevisio
     return !!id && (Reflect.get(insert, PRESERVE_INSERTED_PARAGRAPH_IDS) === false ||
         changes.some(({ revision }) => revision?.kind === 'insertParagraphMark' &&
             revision.createdParagraphId === id && revision.splitParagraphId));
+}
+
+// The original and replacement separators can both hold the same source ID.
+// Whichever is restored second must leave the first one's live identity intact.
+export function restoreParagraphMarkId(
+    body: IDocumentBody,
+    deletion: IDocumentDeleteRevision,
+    fragment: IDocumentBody
+) {
+    const mark = fragment.paragraphs?.[0];
+    if (deletion.kind !== 'deleteParagraphMark' || !mark?.paragraphId || !body.paragraphs) return;
+    if (!body.paragraphs.some((p) => p.paragraphId === mark.paragraphId && p.startIndex < deletion.at.offset)) return;
+    mark.paragraphId = getRestoredParagraphId(mark.paragraphId, new Set(body.paragraphs.map((p) => p.paragraphId)));
 }
 
 // A concurrent break can turn an interior split into a boundary insert. Split
@@ -337,17 +351,22 @@ export function replayParagraphSplits(body: IDocumentBody, actions: TextXAction[
         if (targets.size) return applyJoinTargets(body, actions, targets);
     }
 
-    const created = new Set<string>();
+    // A remainder may also be the source of the next split. Only transfer
+    // its ID when replaying the mark that actually created it.
+    const created = new Map<number, string>();
     for (const { revision } of changes) {
         if (revision?.kind === 'insertParagraphMark' && revision.splitParagraphId && revision.createdParagraphId) {
-            created.add(revision.createdParagraphId);
+            for (const span of revision.spans) created.set(span.start, revision.createdParagraphId);
         }
     }
     if (!created.size) return actions;
+    let offset = 0;
     return actions.map((action) => {
+        const start = offset;
+        if (action.t !== TextXActionType.DELETE) offset += action.len;
         if (action.t !== TextXActionType.INSERT || !Reflect.get(action.body, RESTORE_INSERTED_PARAGRAPH_IDS)) return action;
-        const id = action.body.paragraphs?.[0]?.paragraphId;
-        if (!id || !created.has(id)) return action;
+        const mark = action.body.paragraphs?.[0];
+        if (!mark?.paragraphId || created.get(start + mark.startIndex) !== mark.paragraphId) return action;
         const insert = { ...action.body };
         Reflect.deleteProperty(insert, RESTORE_INSERTED_PARAGRAPH_IDS);
         Reflect.deleteProperty(insert, PRESERVE_INSERTED_PARAGRAPH_IDS);

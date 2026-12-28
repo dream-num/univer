@@ -27,7 +27,7 @@ import type {
 } from '../../types/interfaces/i-document-data';
 import { BlockType, CustomRangeType } from '../../types/interfaces/i-document-data';
 import { getDrawingTextId, getDrawingTextSegmentId } from './drawing-text';
-import { linkDuplicateTextFormats } from './text-x/format-revision';
+import { linkDuplicateTextFormats, sameProperty } from './text-x/format-revision';
 import {
     getMovedFormats,
     getPendingMoveEdits,
@@ -641,11 +641,18 @@ export function getDocumentReviewDecisionDependencies(body: IDocumentBody): Read
     const tables = new Map<string, string[]>();
     for (const [id, change] of Object.entries(body.revisions ?? {})) {
         if (change.kind === 'format') {
-            // A decision rebases its successor's baseline. Both the local batch
-            // and the server must account for that same earlier decision.
-            for (const { previousRevisionId } of change.properties) {
-                if (previousRevisionId && previousRevisionId !== id && body.revisions?.[previousRevisionId]?.kind === 'format') {
-                    link(id, previousRevisionId);
+            // Rejecting a predecessor can expose its own baseline. Replay the
+            // whole chain for this property, without pulling in unrelated edits.
+            for (const property of change.properties) {
+                let previous = property.previousRevisionId;
+                if (!previous) continue;
+                const visited = new Set([id]);
+                while (previous && !visited.has(previous)) {
+                    const peer: IDocumentRevision | undefined = body.revisions?.[previous];
+                    if (peer?.kind !== 'format' || peer.target !== change.target) break;
+                    visited.add(previous);
+                    link(id, previous);
+                    previous = peer.properties.find((p) => sameProperty(p, property))?.previousRevisionId;
                 }
             }
         }

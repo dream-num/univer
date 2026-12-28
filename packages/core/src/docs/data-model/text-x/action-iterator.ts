@@ -19,7 +19,7 @@
 import type { TextXAction } from './action-types';
 import { Tools } from '../../../shared/tools';
 import { TextXActionType } from './action-types';
-import { getBodySliceForSplitTextXAction } from './utils';
+import { getBodySliceForSplitTextXAction, getTextRunSlice } from './utils';
 
 export class ActionIterator {
     private _index = 0;
@@ -68,12 +68,23 @@ export class ActionIterator {
                     len: length,
                 });
             } else {
-                // handle condition: (nextAction.t === TextXActionType.INSERT || nextAction.t === TextXActionType.RETAIN && nextAction.body)
-
+                // A concurrent deletion can shorten a review decision. Keep its
+                // forward and inverse runs on the same slice, without introducing
+                // structural attributes that the original decision did not touch.
+                if (this._preserveWholeBodies && nextAction.t === TextXActionType.RETAIN &&
+                    nextAction.body.textRuns && nextAction.oldBody?.textRuns &&
+                    Object.keys(nextAction.body).every((key) => key === 'dataStream' || key === 'textRuns')) {
+                    return Tools.deepClone({
+                        ...nextAction,
+                        len: length,
+                        body: { dataStream: '', textRuns: getTextRunSlice(nextAction.body, offset, offset + length) },
+                        oldBody: { dataStream: '', textRuns: getTextRunSlice(nextAction.oldBody, offset, offset + length) },
+                    });
+                }
                 return Tools.deepClone({
                     ...nextAction,
                     len: length,
-                    body: getBodySliceForSplitTextXAction(nextAction.body!, offset, offset + length, false),
+                    body: getBodySliceForSplitTextXAction(nextAction.body, offset, offset + length, false),
                 });
             }
         } else {

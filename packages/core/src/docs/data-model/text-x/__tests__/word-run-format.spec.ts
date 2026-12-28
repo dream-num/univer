@@ -34,6 +34,25 @@ function editSize(start: number, len: number, fs: number): TextXAction[] {
 }
 
 describe('Word character-format ownership', () => {
+    it.each(['accept', 'reject'] as const)('excludes a concurrent size %s from the next bold proposal', (decision) => {
+        const body: IDocumentBody = { dataStream: 'ABCD\r\n', textRuns: [{ st: 0, ed: 4, ts: { fs: 12 } }] };
+        TextX.apply(body, trackDocumentTextActions(body, editSize(0, 4, 18), alice, () => 'size', date));
+        const bold = trackWordRunFormatting(body, [{
+            t: TextXActionType.RETAIN,
+            len: 4,
+            body: { dataStream: '', textRuns: [{ st: 0, ed: 4, ts: { bl: 1 } }] },
+        }], bob, date, () => 'bold', new Set())!;
+        const vote = buildDocumentRevisionDecision(body, 'size', decision);
+        const left = TextX.apply(structuredClone(body), vote);
+        const right = TextX.apply(structuredClone(body), bold);
+        TextX.apply(left, TextX.transform(bold, vote, 'right'));
+        TextX.apply(right, TextX.transform(vote, bold, 'left'));
+        expect(left).toEqual(right);
+        expect(left.revisions?.bold).toMatchObject({ properties: [{ parent: 'ts', key: 'bl', after: 1 }] });
+        TextX.apply(left, buildDocumentRevisionDecision(left, 'bold', 'reject'));
+        expect(left.textRuns).toEqual([{ st: 0, ed: 4, ts: { fs: decision === 'accept' ? 18 : 12 } }]);
+    });
+
     it.each(['accept', 'reject'] as const)('preserves both sides of a split run and the named style on %s', (decision) => {
         const body: IDocumentBody = { dataStream: 'A中文😀Z\r\n', textRuns: [{ st: 0, ed: 6, sId: 'Quote', ts: { fs: 12, it: 1 } }] };
         TextX.apply(body, trackDocumentTextActions(body, editSize(0, 6, 18), alice, () => 'first', date));
@@ -48,6 +67,22 @@ describe('Word character-format ownership', () => {
         const run = (st: number, ed: number, fs: number) => ({ st, ed, sId: 'Quote', ts: { fs, it: 1 } });
         expect(body.textRuns).toEqual(decision === 'accept' ? [run(0, 1, 12), run(1, 5, 22), run(5, 6, 12)] : [run(0, 6, 12)]);
         expect(body.revisions).toBeUndefined();
+    });
+
+    it.each([[0, 4], [1, 2]])('distinguishes a later size at %i from an earlier proposal after accepting a reset', (start, len) => {
+        const body: IDocumentBody = { dataStream: 'ABCD\r\n', textRuns: [{ st: 0, ed: 4, ts: { fs: 12 } }] };
+        TextX.apply(body, trackDocumentTextActions(body, editSize(0, 4, 16), alice, () => 'first', date));
+        TextX.apply(body, trackDocumentTextActions(body, editSize(0, 4, 12), bob, () => 'reset', date));
+        TextX.apply(body, trackDocumentTextActions(body, editSize(start, len, 18), alice, () => 'last', date));
+        const expected = structuredClone(body.textRuns);
+        TextX.apply(body, buildDocumentRevisionDecision(body, 'reset', 'accept'));
+        const reopened: IDocumentBody = JSON.parse(JSON.stringify(body));
+        for (const id of ['first', 'last']) {
+            expect(reopened.revisions?.[id]).toBeDefined();
+            TextX.apply(reopened, buildDocumentRevisionDecision(reopened, id, 'accept'));
+        }
+        expect(reopened.textRuns).toEqual(expected);
+        expect(reopened.revisions).toBeUndefined();
     });
 
     it.each(['reply', 'deleted text'] as const)('retains an earlier proposal referenced by %s when another author changes the same run', (reference) => {

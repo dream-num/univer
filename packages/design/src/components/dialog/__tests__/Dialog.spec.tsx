@@ -14,7 +14,7 @@
  * limitations under the License.
  */
 
-import { cleanup, fireEvent, render } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import enUS from '../../../locale/en-US';
 import zhCN from '../../../locale/zh-CN';
@@ -117,15 +117,19 @@ describe('Dialog', () => {
         { mask: true, maskClosable: true, shouldClose: true },
         { mask: true, maskClosable: false, shouldClose: false },
         { mask: false, maskClosable: true, shouldClose: true },
+        { mask: false, maskClosable: false, shouldClose: false },
     ])('honors outside dismissal with mask=$mask and maskClosable=$maskClosable', async ({ mask, maskClosable, shouldClose }) => {
         const onClose = vi.fn();
         const onOpenChange = vi.fn();
         render(<Dialog open title="Title" mask={mask} maskClosable={maskClosable} onClose={onClose} onOpenChange={onOpenChange}>Content</Dialog>);
         await new Promise((resolve) => setTimeout(resolve, 0));
 
-        fireEvent.pointerDown(document.body, { pointerType: 'mouse', button: 0 });
-        fireEvent.pointerUp(document.body, { pointerType: 'mouse', button: 0 });
-        fireEvent.click(document.body);
+        // Radix defers dismissal for synthetic clicks until event propagation finishes.
+        await act(async () => {
+            fireEvent.pointerDown(document.body, { pointerType: 'mouse', button: 0 });
+            fireEvent.pointerUp(document.body, { pointerType: 'mouse', button: 0 });
+            fireEvent.click(document.body);
+        });
 
         if (shouldClose) {
             expect(onClose).toHaveBeenCalledOnce();
@@ -181,5 +185,17 @@ describe('Dialog', () => {
         expect(dialog.dir).toBe('rtl');
         unmount();
         mountContainer.remove();
+    });
+
+    it('returns focus to the opener when a modal closes', async () => {
+        const { getByRole: getPageControl } = render(<button type="button">Open settings</button>);
+        const opener = getPageControl('button');
+        opener.focus();
+        const { getByRole, rerender } = render(<Dialog open title="Settings"><input aria-label="Name" /></Dialog>);
+        const input = getByRole('textbox');
+        await waitFor(() => expect(document.activeElement).toBe(input));
+
+        rerender(<Dialog open={false} title="Settings"><input aria-label="Name" /></Dialog>);
+        await waitFor(() => expect(document.activeElement).toBe(opener));
     });
 });

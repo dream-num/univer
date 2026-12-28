@@ -14,8 +14,7 @@
  * limitations under the License.
  */
 
-import type { IWorkbookData } from '@univerjs/core';
-import type { ISelectionWithStyle } from '@univerjs/sheets';
+import type { IWorkbookData, Workbook } from '@univerjs/core';
 import {
     ICommandService,
     ILogService,
@@ -26,7 +25,6 @@ import {
     LocaleType,
     LogLevel,
     Plugin,
-    RANGE_TYPE,
     touchDependencies,
     UndoCommand,
     Univer,
@@ -56,6 +54,10 @@ const TEST_WORKBOOK_DATA: IWorkbookData = {
             rowCount: 10,
             columnCount: 10,
             cellData: {},
+            mergeData: [
+                { startRow: 2, startColumn: 3, endRow: 3, endColumn: 5 },
+                { startRow: 4, startColumn: 4, endRow: 6, endColumn: 6 },
+            ],
         },
     },
 };
@@ -114,29 +116,9 @@ function createCommandTestBed() {
 }
 
 function setSingleCellSelection(get: Injector['get'], row: number, col: number) {
-    const selections = get(SheetsSelectionsService);
-    const selection: ISelectionWithStyle = {
-        range: {
-            startRow: row,
-            endRow: row + 1,
-            startColumn: col,
-            endColumn: col + 1,
-            rangeType: RANGE_TYPE.NORMAL,
-        },
-        primary: {
-            startRow: row,
-            endRow: row + 1,
-            startColumn: col,
-            endColumn: col + 1,
-            actualRow: row,
-            actualColumn: col,
-            isMerged: false,
-            isMergedMainCell: false,
-        },
-        style: null,
-    };
-
-    selections.setSelections([selection]);
+    const workbook = get(IUniverInstanceService).getUnit<Workbook>(unitId)!;
+    const primary = workbook.getActiveSheet().getCellInfoInMergeData(row, col);
+    get(SheetsSelectionsService).setSelections([{ range: primary, primary, style: null }]);
 }
 
 describe('sheets-note commands', () => {
@@ -192,10 +174,10 @@ describe('sheets-note commands', () => {
         expect(model.getNote(unitId, subUnitId, { row: 1, col: 2 })?.note).toBe('old');
     });
 
-    it('SheetDeleteNoteCommand removes note at current selection and supports undo', async () => {
+    it('SheetDeleteNoteCommand removes the merged cell note from an interior selection and supports undo', async () => {
         const model = get(SheetsNoteModel);
         model.updateNote(unitId, subUnitId, 2, 3, { id: 'n3', row: 2, col: 3, width: 160, height: 72, note: 'to delete' });
-        setSingleCellSelection(get, 2, 3);
+        setSingleCellSelection(get, 3, 5);
 
         const res = commandService.syncExecuteCommand(SheetDeleteNoteCommand.id);
         expect(res).toBeTruthy();
@@ -223,10 +205,10 @@ describe('sheets-note commands', () => {
         expect(model.getNote(unitId, subUnitId, { row: 5, col: 5 })?.note).toBe('other');
     });
 
-    it('SheetToggleNotePopupCommand toggles show state at current selection and supports undo', async () => {
+    it('SheetToggleNotePopupCommand toggles a merged cell note from an interior selection and supports undo', async () => {
         const model = get(SheetsNoteModel);
         model.updateNote(unitId, subUnitId, 4, 4, { id: 'n4', row: 4, col: 4, width: 160, height: 72, note: 'toggle', show: false });
-        setSingleCellSelection(get, 4, 4);
+        setSingleCellSelection(get, 6, 6);
 
         const res = commandService.syncExecuteCommand(SheetToggleNotePopupCommand.id);
         expect(res).toBeTruthy();
@@ -235,6 +217,4 @@ describe('sheets-note commands', () => {
         expect(await commandService.executeCommand(UndoCommand.id)).toBeTruthy();
         expect(model.getNote(unitId, subUnitId, { row: 4, col: 4 })?.show).toBe(false);
     });
-
-    // Avoid directly asserting pure exports without business value.
 });

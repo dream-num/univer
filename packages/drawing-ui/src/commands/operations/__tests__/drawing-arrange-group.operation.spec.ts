@@ -255,6 +255,39 @@ describe('drawing arrange and group operations', () => {
         expect(childIds).toEqual(['image-1', 'image-2']);
     });
 
+    it('uses axis-adjusted drawing group bounds when grouping rotated drawings', async () => {
+        const groupUpdates: IDrawingGroupUpdateParam[][] = [];
+        drawingManagerService.featurePluginGroupUpdate$.subscribe((update) => groupUpdates.push(update));
+
+        const result = await commandService.executeCommand(SetDrawingGroupOperation.id, {
+            drawings: [
+                {
+                    ...createDrawing('rot-0', 100),
+                    transform: { left: 100, top: 100, width: 100, height: 40, angle: 0 },
+                },
+                {
+                    ...createDrawing('rot-90', 200),
+                    transform: { left: 200, top: 200, width: 200, height: 40, angle: 90 },
+                },
+            ],
+        });
+
+        expect(result).toBe(true);
+        expect(groupUpdates).toHaveLength(1);
+        expect(groupUpdates[0][0].parent.transform).toMatchObject({
+            left: 100,
+            top: 100,
+            width: 220,
+            height: 220,
+        });
+        expect(groupUpdates[0][0].parent.groupBaseBound).toEqual({
+            left: 100,
+            top: 100,
+            width: 220,
+            height: 220,
+        });
+    });
+
     it('groups chart drawings with regular drawings', async () => {
         const groupUpdates: IDrawingGroupUpdateParam[][] = [];
         drawingManagerService.featurePluginGroupUpdate$.subscribe((update) => groupUpdates.push(update));

@@ -16,6 +16,7 @@
 
 import type { BaseValueObject } from '../../../engine/value-object/base-value-object';
 import { BaseFunction } from '../../base-function';
+import { calculateRootArithmetic } from '../excel-root-arithmetic';
 
 export class Plus extends BaseFunction {
     override minParams = 2;
@@ -32,5 +33,11 @@ export class Plus extends BaseFunction {
         }
 
         return variant1.plus(variant2);
+    }
+}
+
+export class ExcelFormulaResultPlus extends Plus {
+    calculateAtFormulaRoot(left: BaseValueObject, right: BaseValueObject): BaseValueObject {
+        return calculateRootArithmetic(left, right, false, (a, b) => super.calculate(a, b));
     }
 }

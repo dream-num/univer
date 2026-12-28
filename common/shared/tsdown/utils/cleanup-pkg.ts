@@ -409,6 +409,10 @@ function applyPublishManifest(pkg: CleanupPackageJson, packageDir: string) {
         pkg.publishConfig.exports['./lib/facade'] = pkg.publishConfig.exports['./facade'];
     }
 
+    if (pkg.exports['./compat/*'] === './compat/*') {
+        pkg.publishConfig.exports['./compat/*'] = './compat/*';
+    }
+
     pkg.publishConfig.exports['./lib/*'] = './lib/*';
 }
 

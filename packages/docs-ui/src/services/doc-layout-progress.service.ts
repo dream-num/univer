@@ -15,17 +15,19 @@
  */
 
 import type { DocumentDataModel } from '@univerjs/core';
+import type { DocumentLayoutReason } from '@univerjs/engine-render';
 import type { Observable } from 'rxjs';
 import { IUniverInstanceService, RxDisposable, UniverInstanceType } from '@univerjs/core';
 import { BehaviorSubject, combineLatest, distinctUntilChanged, map, takeUntil } from 'rxjs';
 
 export interface IDocLayoutProgressState {
-    progress: number;
+    progress: number | null;
+    reason: DocumentLayoutReason;
     unitId: string;
 }
 
 export class DocLayoutProgressService extends RxDisposable {
-    private readonly _progressByUnit$ = new BehaviorSubject<ReadonlyMap<string, number>>(new Map());
+    private readonly _progressByUnit$ = new BehaviorSubject<ReadonlyMap<string, IDocLayoutProgressState>>(new Map());
 
     readonly currentProgress$: Observable<IDocLayoutProgressState | null>;
 
@@ -41,22 +43,21 @@ export class DocLayoutProgressService extends RxDisposable {
                     return null;
                 }
 
-                const unitId = document.getUnitId();
-                const progress = progressByUnit.get(unitId);
-                return progress == null ? null : { progress, unitId };
+                return progressByUnit.get(document.getUnitId()) ?? null;
             }),
-            distinctUntilChanged((previous, current) => previous?.unitId === current?.unitId && previous?.progress === current?.progress),
+            distinctUntilChanged(),
             takeUntil(this.dispose$)
         );
     }
 
-    setProgress(unitId: string, progress: number): void {
+    setProgress(unitId: string, progress: number | null, reason: DocumentLayoutReason): void {
         const current = this._progressByUnit$.value;
-        if (current.get(unitId) === progress) {
+        const previous = current.get(unitId);
+        if (previous?.progress === progress && previous.reason === reason) {
             return;
         }
 
-        this._progressByUnit$.next(new Map(current).set(unitId, progress));
+        this._progressByUnit$.next(new Map(current).set(unitId, { unitId, progress, reason }));
     }
 
     clearProgress(unitId: string): void {

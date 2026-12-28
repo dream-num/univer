@@ -162,6 +162,13 @@ export interface ICommentUpdate {
     /** Set true when Create or Edit comment. Otherwise, it will be null */
     createTimestamp?: string | undefined;
     user?: IUser | undefined;
+    eventVersion?: number;
+    threadVersion?: number;
+    targetId?: string;
+    bindingGeneration?: number;
+    replyToCommentId?: string | undefined;
+    attachments?: string[];
+    replaceAttachments?: boolean;
 }
 
 export enum CommentSolvedStatus {
@@ -177,6 +184,7 @@ export enum CommentUpdateEventType {
     Edit = 3,
     Delete = 4,
     Solve = 5,
+    Reaction = 6,
     UNRECOGNIZED = -1,
 }
 

@@ -14,17 +14,22 @@
  * limitations under the License.
  */
 
-import { describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it } from 'vitest';
+import type { DaverageFunction } from '../index';
+import { getRegisteredFunction } from '../../../__tests__/registered-function-case';
 import { ErrorType } from '../../../../basics/error-type';
 import { ArrayValueObject, transformToValueObject } from '../../../../engine/value-object/array-value-object';
 import { ErrorValueObject } from '../../../../engine/value-object/base-value-object';
 import { BooleanValueObject, NullValueObject, NumberValueObject, StringValueObject } from '../../../../engine/value-object/primitive-object';
 import { getObjectValue } from '../../../util';
 import { FUNCTION_NAMES_DATABASE } from '../../function-names';
-import { Daverage } from '../index';
 
 describe('Test daverage function', () => {
-    const testFunction = new Daverage(FUNCTION_NAMES_DATABASE.DAVERAGE);
+    let testFunction: InstanceType<typeof DaverageFunction>;
+
+    beforeEach(() => {
+        testFunction = getRegisteredFunction(FUNCTION_NAMES_DATABASE.DAVERAGE);
+    });
 
     describe('Daverage', () => {
         it('Value is normal', () => {

@@ -57,6 +57,30 @@ describe('font cache', () => {
         vi.restoreAllMocks();
     });
 
+    it('reuses pair kerning for the same split and discards it after font metrics change', () => {
+        const font = '12px Arial';
+        const extraWidth: Record<string, number> = { abc: 5, ab: 2, bc: 1 };
+        const metrics = (width: number) => ({
+            width,
+            actualBoundingBoxAscent: 8,
+            actualBoundingBoxDescent: 2,
+            fontBoundingBoxAscent: 8,
+            fontBoundingBoxDescent: 2,
+        });
+        for (const text of ['a', 'ab', 'abc', 'bc', 'c']) {
+            FontCache.setFontMeasureCache(`${font}\u0000normal`, text, metrics(text.length * 10 + (extraWidth[text] ?? 0)));
+            FontCache.setFontMeasureCache(`${font}\u0000none`, text, metrics(text.length * 10));
+        }
+        const measure = vi.spyOn(FontCache, 'getMeasureText');
+        expect(FontCache.getPairKerningAdjustment('a', 'bc', font)).toBe(4);
+        measure.mockClear();
+        expect(FontCache.getPairKerningAdjustment('a', 'bc', font)).toBe(4);
+        expect(measure).toHaveBeenCalledTimes(1);
+        expect(FontCache.getPairKerningAdjustment('ab', 'c', font)).toBe(3);
+        FontCache.setFontMeasureCache(`${font}\u0000normal`, 'ab', metrics(24));
+        expect(FontCache.getPairKerningAdjustment('ab', 'c', font)).toBe(1);
+    });
+
     it('remeasures glyph widths and DOM fallback heights after font metrics are invalidated', () => {
         let width = 12;
         let height = 20;

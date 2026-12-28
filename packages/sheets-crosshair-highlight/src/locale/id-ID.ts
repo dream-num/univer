@@ -19,7 +19,7 @@ import type enUS from './en-US';
 const locale: typeof enUS = {
     'sheets-crosshair-highlight': {
         button: {
-            tooltip: 'Sorot Penyilang',
+            tooltip: 'Sorot penyilang',
         },
     },
 };

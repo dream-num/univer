@@ -16,9 +16,9 @@
 
 import type { DocumentDataModel } from '@univerjs/core';
 import type { IRenderContext } from '@univerjs/engine-render';
-import type { MobileDocSelectionRenderService } from '../../../services/mobile/doc-selection-render.service';
-import { Inject } from '@univerjs/core';
+import { Inject, Injector } from '@univerjs/core';
 import { DocSelectionManagerService, DocSkeletonManagerService } from '@univerjs/docs';
+import type { MobileDocSelectionRenderService } from '../../../services/mobile/doc-selection-render.service';
 import { DocPageLayoutService } from '../../../services/doc-page-layout.service';
 import { IEditorService } from '../../../services/editor/editor-manager.service';
 import { DocSelectionRenderService } from '../../../services/selection/doc-selection-render.service';
@@ -37,9 +37,10 @@ export class MobileDocBackScrollRenderController extends DocBackScrollRenderCont
         @Inject(DocSelectionRenderService) private readonly _docSelectionRenderService: MobileDocSelectionRenderService,
         @IEditorService editorService: IEditorService,
         @Inject(DocSkeletonManagerService) docSkeletonManagerService: DocSkeletonManagerService,
-        @Inject(DocPageLayoutService) private readonly _docPageLayoutService: DocPageLayoutService
+        @Inject(DocPageLayoutService) private readonly _docPageLayoutService: DocPageLayoutService,
+        @Inject(Injector) injector: Injector
     ) {
-        super(context, textSelectionManagerService, editorService, docSkeletonManagerService);
+        super(context, textSelectionManagerService, editorService, docSkeletonManagerService, injector);
 
         this.disposeWithMe(this._docSelectionRenderService.mobileKeyboardState$.subscribe(({ visible, inset }) => {
             const previousInset = this._mobileKeyboardInset;

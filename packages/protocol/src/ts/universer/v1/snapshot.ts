@@ -25,6 +25,12 @@ import type { ISnapshot, ITableInfo } from '../../univer/snapshot';
 import type { ICustomCellTemplate } from '../../univer/unit-template';
 import type { IUnit } from '../../univer/univer-file';
 import type { ISheetBlock, ISheetBlockMeta } from '../../univer/workbook';
+import type {
+    ICompareAndSwapPdfReviewCheckpointRequest,
+    ICompareAndSwapPdfReviewCheckpointResponse,
+    IReadPdfReviewCheckpointRequest,
+    IReadPdfReviewCheckpointResponse,
+} from './pdf-review-checkpoint';
 
 interface IGetSnapshotMetaWithPreCalculatedRequest {
     /** The id of the unit to be computed. */
@@ -189,6 +195,8 @@ export interface ISaveChangesetRequest {
     changeset: IChangeset | undefined;
     type: UniverType;
     originChangeset: IChangeset | undefined;
+    /** Persist the prepared PDF snapshot in the same transaction as the changeset. */
+    pdfSnapshot?: ISnapshot | undefined;
 }
 
 export interface ISaveChangesetResponse {
@@ -197,6 +205,9 @@ export interface ISaveChangesetResponse {
     | undefined;
     /** concurrent is the changesets need to follow up. */
     concurrent: IChangeset[];
+    /** An atomic PDF save is confirmed only when the server returns true. */
+    pdfSnapshotPersisted?: boolean;
+    pdfSnapshotDigest?: string;
 }
 
 export interface IGetLatestCsReqIdBySidRequest {
@@ -377,6 +388,14 @@ export interface IReportUnitRoutingStatsResponse {
 }
 
 export interface ISnapshotService {
+    ReadPdfReviewCheckpoint?(
+        request: IReadPdfReviewCheckpointRequest,
+        metadata?: Metadata,
+    ): Observable<IReadPdfReviewCheckpointResponse>;
+    CompareAndSwapPdfReviewCheckpoint?(
+        request: ICompareAndSwapPdfReviewCheckpointRequest,
+        metadata?: Metadata,
+    ): Observable<ICompareAndSwapPdfReviewCheckpointResponse>;
     ICreateUnit(request: ICreateUnitRequest, metadata?: Metadata): Observable<ICreateUnitResponse>;
     UpdateUnit(request: IUpdateUnitRequest, metadata?: Metadata): Observable<IUpdateUnitResponse>;
     ListUnits(request: IListUnitsRequest, metadata?: Metadata): Observable<IListUnitsResponse>;

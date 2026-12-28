@@ -14,77 +14,29 @@
  * limitations under the License.
  */
 
-import { describe, expect, it } from 'vitest';
+import { describe, it } from 'vitest';
+import type { IRegisteredFunctionCase } from '../../../__tests__/registered-function-case';
+import { expectRegisteredFunctionResult } from '../../../__tests__/registered-function-case';
 import { ErrorType } from '../../../../basics/error-type';
-import { ArrayValueObject, transformToValueObject } from '../../../../engine/value-object/array-value-object';
-import { ErrorValueObject } from '../../../../engine/value-object/base-value-object';
-import { BooleanValueObject, NullValueObject, NumberValueObject, StringValueObject } from '../../../../engine/value-object/primitive-object';
-import { getObjectValue } from '../../../util';
 import { FUNCTION_NAMES_MATH } from '../../function-names';
-import { Tan } from '../index';
 
-describe('Test tan function', () => {
-    const testFunction = new Tan(FUNCTION_NAMES_MATH.TAN);
+const cases: IRegisteredFunctionCase[] = [
+    {
+        label: 'Value is array',
+        args: [[[1, ' ', 1.23, true, false, null], [0, 100, 2.34, 'test', -3, { error: ErrorType.NAME }]]],
+        expected: [[1.557407724654902, { error: ErrorType.VALUE }, 2.819815734268152, 1.557407724654902, 0, 0], [0, -0.587213915156929, -1.032925063376592, { error: ErrorType.VALUE }, 0.1425465430742778, { error: ErrorType.NAME }]],
+    },
+    { label: 'Value is blank cell', args: [null], expected: 0 },
+    { label: 'Value is boolean', args: [false], expected: 0 },
+    { label: 'Value is error', args: [{ error: ErrorType.NAME }], expected: { error: ErrorType.NAME } },
+    { label: 'Value is normal number', args: [1], expected: 1.557407724654902 },
+    { label: 'Value is normal string', args: ['test'], expected: { error: ErrorType.VALUE } },
+    { label: 'Value is number negative', args: [-2], expected: 2.185039863261519 },
+    { label: 'Value is number string', args: ['0.5'], expected: 0.5463024898437905 },
+];
 
-    describe('Tan', () => {
-        it('Value is normal number', () => {
-            const value = NumberValueObject.create(1);
-            const result = testFunction.calculate(value);
-            expect(getObjectValue(result, true)).toBe(1.55740772465);
-        });
-
-        it('Value is number negative', () => {
-            const value = NumberValueObject.create(-2);
-            const result = testFunction.calculate(value);
-            expect(getObjectValue(result, true)).toBe(2.18503986326);
-        });
-
-        it('Value is number string', () => {
-            const value = StringValueObject.create('0.5');
-            const result = testFunction.calculate(value);
-            expect(getObjectValue(result, true)).toBe(0.546302489844);
-        });
-
-        it('Value is normal string', () => {
-            const value = StringValueObject.create('test');
-            const result = testFunction.calculate(value);
-            expect(getObjectValue(result)).toBe(ErrorType.VALUE);
-        });
-
-        it('Value is boolean', () => {
-            const value = BooleanValueObject.create(false);
-            const result = testFunction.calculate(value);
-            expect(getObjectValue(result)).toBe(0);
-        });
-        it('Value is blank cell', () => {
-            const value = NullValueObject.create();
-            const result = testFunction.calculate(value);
-            expect(getObjectValue(result)).toBe(0);
-        });
-        it('Value is error', () => {
-            const value = ErrorValueObject.create(ErrorType.NAME);
-            const result = testFunction.calculate(value);
-            expect(getObjectValue(result)).toBe(ErrorType.NAME);
-        });
-
-        it('Value is array', () => {
-            const valueArray = ArrayValueObject.create({
-                calculateValueList: transformToValueObject([
-                    [1, ' ', 1.23, true, false, null],
-                    [0, '100', '2.34', 'test', -3, ErrorType.NAME],
-                ]),
-                rowCount: 2,
-                columnCount: 6,
-                unitId: '',
-                sheetId: '',
-                row: 0,
-                column: 0,
-            });
-            const result = testFunction.calculate(valueArray);
-            expect(getObjectValue(result, true)).toStrictEqual([
-                [1.55740772465, ErrorType.VALUE, 2.81981573427, 1.55740772465, 0, 0],
-                [0, -0.587213915157, -1.03292506338, ErrorType.VALUE, 0.142546543074, ErrorType.NAME],
-            ]);
-        });
+describe('TAN', () => {
+    it.each(cases)('$label', (testCase) => {
+        expectRegisteredFunctionResult(FUNCTION_NAMES_MATH.TAN, testCase);
     });
 });

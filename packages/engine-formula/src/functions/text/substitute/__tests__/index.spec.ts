@@ -14,112 +14,64 @@
  * limitations under the License.
  */
 
-import { describe, expect, it } from 'vitest';
+import { describe, it } from 'vitest';
+import type { IRegisteredFunctionCase } from '../../../__tests__/registered-function-case';
+import { expectRegisteredFunctionResult } from '../../../__tests__/registered-function-case';
 import { ErrorType } from '../../../../basics/error-type';
-import { ArrayValueObject, transformToValueObject } from '../../../../engine/value-object/array-value-object';
-import { ErrorValueObject } from '../../../../engine/value-object/base-value-object';
-import { BooleanValueObject, NullValueObject, NumberValueObject, StringValueObject } from '../../../../engine/value-object/primitive-object';
-import { getObjectValue } from '../../../util';
 import { FUNCTION_NAMES_TEXT } from '../../function-names';
-import { Substitute } from '../index';
 
-describe('Test substitute function', () => {
-    const testFunction = new Substitute(FUNCTION_NAMES_TEXT.SUBSTITUTE);
+const cases: IRegisteredFunctionCase[] = [
+    {
+        label: 'InstanceNum value test',
+        args: ['Hello Univer', 'Hello', 'Hi', null],
+        expected: { error: ErrorType.VALUE },
+    },
+    {
+        label: 'InstanceNum value test',
+        args: ['Hello Univer', 'Hello', 'Hi', true],
+        expected: { error: ErrorType.VALUE },
+    },
+    {
+        label: 'InstanceNum value test',
+        args: ['Hello Univer', 'Hello', 'Hi', 'test'],
+        expected: { error: ErrorType.VALUE },
+    },
+    {
+        label: 'InstanceNum value test',
+        args: ['Hello Univer', 'Hello', 'Hi', { error: ErrorType.NAME }],
+        expected: { error: ErrorType.NAME },
+    },
+    { label: 'InstanceNum value test', args: ['Hello Univer', 'Hello', 'Hi', 2.5], expected: 'Hello Univer' },
+    {
+        label: 'InstanceNum value test',
+        args: ['Hello Univer', 'Hello', 'Hi', -1],
+        expected: { error: ErrorType.VALUE },
+    },
+    { label: 'InstanceNum value test', args: ['Hello Univer', 'Hello', 'Hi', 1], expected: 'Hi Univer' },
+    { label: 'NewText value test', args: ['Hello Univer', 'Hello', null], expected: ' Univer' },
+    { label: 'NewText value test', args: ['Hello Univer', 'Hello', true], expected: 'TRUE Univer' },
+    {
+        label: 'NewText value test',
+        args: ['Hello Univer', 'Hello', { error: ErrorType.NAME }],
+        expected: { error: ErrorType.NAME },
+    },
+    { label: 'OldText value test', args: ['Hello Univer', null, 'Hi'], expected: 'Hello Univer' },
+    { label: 'OldText value test', args: ['Hello Univer', true, 'Hi'], expected: 'Hello Univer' },
+    {
+        label: 'OldText value test',
+        args: ['Hello Univer', { error: ErrorType.NAME }, 'Hi'],
+        expected: { error: ErrorType.NAME },
+    },
+    {
+        label: 'Value is array',
+        args: [[[1, ' ', '中文测试', true, false, null], [0, 100, 2.34, ' 1 11 111', -3, { error: ErrorType.NAME }]], ' ', true],
+        expected: [['1', 'TRUE', '中文测试', 'TRUE', 'FALSE', ''], ['0', '100', '2.34', 'TRUE1TRUE11TRUE111', '-3', { error: ErrorType.NAME }]],
+    },
+    { label: 'Value is normal', args: ['Hello Univer', 'Hello', 'Hi'], expected: 'Hi Univer' },
+];
 
-    describe('Substitute', () => {
-        it('Value is normal', () => {
-            const text = StringValueObject.create('Hello Univer');
-            const oldText = StringValueObject.create('Hello');
-            const newText = StringValueObject.create('Hi');
-            const result = testFunction.calculate(text, oldText, newText);
-            expect(getObjectValue(result)).toStrictEqual('Hi Univer');
-        });
-
-        it('OldText value test', () => {
-            const text = StringValueObject.create('Hello Univer');
-            const oldText = NullValueObject.create();
-            const newText = StringValueObject.create('Hi');
-            const result = testFunction.calculate(text, oldText, newText);
-            expect(getObjectValue(result)).toStrictEqual('Hello Univer');
-
-            const oldText2 = BooleanValueObject.create(true);
-            const result2 = testFunction.calculate(text, oldText2, newText);
-            expect(getObjectValue(result2)).toStrictEqual('Hello Univer');
-
-            const oldText3 = ErrorValueObject.create(ErrorType.NAME);
-            const result3 = testFunction.calculate(text, oldText3, newText);
-            expect(getObjectValue(result3)).toStrictEqual(ErrorType.NAME);
-        });
-
-        it('NewText value test', () => {
-            const text = StringValueObject.create('Hello Univer');
-            const oldText = StringValueObject.create('Hello');
-            const newText = NullValueObject.create();
-            const result = testFunction.calculate(text, oldText, newText);
-            expect(getObjectValue(result)).toStrictEqual(' Univer');
-
-            const newText2 = BooleanValueObject.create(true);
-            const result2 = testFunction.calculate(text, oldText, newText2);
-            expect(getObjectValue(result2)).toStrictEqual('TRUE Univer');
-
-            const newText3 = ErrorValueObject.create(ErrorType.NAME);
-            const result3 = testFunction.calculate(text, oldText, newText3);
-            expect(getObjectValue(result3)).toStrictEqual(ErrorType.NAME);
-        });
-
-        it('InstanceNum value test', () => {
-            const text = StringValueObject.create('Hello Univer');
-            const oldText = StringValueObject.create('Hello');
-            const newText = StringValueObject.create('Hi');
-            const instanceNum = NullValueObject.create();
-            const result = testFunction.calculate(text, oldText, newText, instanceNum);
-            expect(getObjectValue(result)).toStrictEqual(ErrorType.VALUE);
-
-            const instanceNum2 = BooleanValueObject.create(true);
-            const result2 = testFunction.calculate(text, oldText, newText, instanceNum2);
-            expect(getObjectValue(result2)).toStrictEqual(ErrorType.VALUE);
-
-            const instanceNum3 = StringValueObject.create('test');
-            const result3 = testFunction.calculate(text, oldText, newText, instanceNum3);
-            expect(getObjectValue(result3)).toStrictEqual(ErrorType.VALUE);
-
-            const instanceNum4 = ErrorValueObject.create(ErrorType.NAME);
-            const result4 = testFunction.calculate(text, oldText, newText, instanceNum4);
-            expect(getObjectValue(result4)).toStrictEqual(ErrorType.NAME);
-
-            const instanceNum5 = NumberValueObject.create(2.5);
-            const result5 = testFunction.calculate(text, oldText, newText, instanceNum5);
-            expect(getObjectValue(result5)).toStrictEqual('Hello Univer');
-
-            const instanceNum6 = NumberValueObject.create(-1);
-            const result6 = testFunction.calculate(text, oldText, newText, instanceNum6);
-            expect(getObjectValue(result6)).toStrictEqual(ErrorType.VALUE);
-
-            const instanceNum7 = NumberValueObject.create(1);
-            const result7 = testFunction.calculate(text, oldText, newText, instanceNum7);
-            expect(getObjectValue(result7)).toStrictEqual('Hi Univer');
-        });
-
-        it('Value is array', () => {
-            const text = ArrayValueObject.create({
-                calculateValueList: transformToValueObject([
-                    [1, ' ', '中文测试', true, false, null],
-                    [0, '100', '2.34', ' 1 11 111', -3, ErrorType.NAME],
-                ]),
-                rowCount: 2,
-                columnCount: 6,
-                unitId: '',
-                sheetId: '',
-                row: 0,
-                column: 0,
-            });
-            const oldText = StringValueObject.create(' ');
-            const newText = BooleanValueObject.create(true);
-            const result = testFunction.calculate(text, oldText, newText);
-            expect(getObjectValue(result)).toStrictEqual([
-                ['1', 'TRUE', '中文测试', 'TRUE', 'FALSE', ''],
-                ['0', '100', '2.34', 'TRUE1TRUE11TRUE111', '-3', ErrorType.NAME],
-            ]);
-        });
+describe('SUBSTITUTE', () => {
+    it.each(cases)('$label', (testCase) => {
+        expectRegisteredFunctionResult(FUNCTION_NAMES_TEXT.SUBSTITUTE, testCase);
     });
 });

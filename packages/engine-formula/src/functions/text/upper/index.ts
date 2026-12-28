@@ -16,8 +16,8 @@
 
 import type { ArrayValueObject } from '../../../engine/value-object/array-value-object';
 import type { BaseValueObject } from '../../../engine/value-object/base-value-object';
-import { StringValueObject } from '../../../engine/value-object/primitive-object';
 import { BaseFunction } from '../../base-function';
+import { changeCase } from '../excel-text-serialization';
 
 export class Upper extends BaseFunction {
     override minParams = 1;
@@ -38,17 +38,7 @@ export class Upper extends BaseFunction {
         return this._handleSingleObject(text);
     }
 
-    private _handleSingleObject(text: BaseValueObject): BaseValueObject {
-        if (text.isError()) {
-            return text;
-        }
-
-        if (text.isNull()) {
-            return StringValueObject.create('');
-        }
-
-        const result = `${text.getValue()}`.toLocaleUpperCase();
-
-        return StringValueObject.create(result);
+    protected _handleSingleObject(value: BaseValueObject): BaseValueObject {
+        return changeCase(value, true);
     }
 }

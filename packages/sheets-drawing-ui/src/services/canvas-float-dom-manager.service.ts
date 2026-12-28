@@ -67,7 +67,12 @@ import {
     UniverInstanceType,
 } from '@univerjs/core';
 import { getDrawingShapeKeyByDrawingSearch, IDrawingManagerService } from '@univerjs/drawing';
-import { disposeDrawingRenderObject, insertGroupObject } from '@univerjs/drawing-ui';
+import {
+    disposeDrawingRenderObject,
+    insertGroupObject,
+    setDrawingDefaultKeepRatio,
+    syncDrawingKeepRatio,
+} from '@univerjs/drawing-ui';
 import {
     DEFAULT_TRANSFORMER_CONFIG,
     DRAWING_OBJECT_LAYER_INDEX,
@@ -316,25 +321,18 @@ export function resolveFloatDomMoveDragTransform(
     };
 }
 
-export function applyFloatDomTransformerConfig(rect: BaseObject, floatDomParam: IFloatDomData): void {
-    const data = floatDomParam.data;
-    if (!data || typeof data !== 'object') {
-        return;
+export function applyFloatDomTransformerConfig(rect: BaseObject, floatDomParam: IFloatDomData): boolean | undefined {
+    if (!isEmbedFloatDomData(floatDomParam)) {
+        return undefined;
     }
 
-    const embedData = data as {
-        version?: number;
-        embedId?: string;
-        resizeBehavior?: string;
-    };
-    if (embedData.version !== 1 || typeof embedData.embedId !== 'string') {
-        return;
-    }
-
+    const embedData = floatDomParam.data as { resizeBehavior?: string };
+    const keepRatio = embedData.resizeBehavior === 'aspect-ratio';
     rect.transformerConfig = {
         ...SHEET_EMBED_FLOAT_DOM_TRANSFORMER_CONFIG,
-        keepRatio: embedData.resizeBehavior === 'aspect-ratio',
+        keepRatio,
     };
+    return keepRatio;
 }
 
 export function applySheetChartTransformerConfig(rect: BaseObject): void {
@@ -344,6 +342,18 @@ export function applySheetChartTransformerConfig(rect: BaseObject): void {
         moveEnabled: rect.transformerConfig?.moveEnabled ?? SHEET_CHART_TRANSFORMER_CONFIG.moveEnabled,
         resizeEnabled: rect.transformerConfig?.resizeEnabled ?? SHEET_CHART_TRANSFORMER_CONFIG.resizeEnabled,
     };
+}
+
+function applySheetFloatDomTransformerConfig(rect: BaseObject, floatDomParam: IFloatDomData): void {
+    let defaultKeepRatio = applyFloatDomTransformerConfig(rect, floatDomParam);
+    if (floatDomParam.drawingType === DrawingTypeEnum.DRAWING_CHART) {
+        applySheetChartTransformerConfig(rect);
+        defaultKeepRatio = SHEET_CHART_TRANSFORMER_CONFIG.keepRatio;
+    }
+    if (defaultKeepRatio !== undefined) {
+        setDrawingDefaultKeepRatio(rect, defaultKeepRatio);
+    }
+    syncDrawingKeepRatio(rect, floatDomParam);
 }
 
 function isStage2RuntimeEmbedFloatDom(floatDomParam: Pick<IFloatDomData, 'data'>): boolean {
@@ -1328,10 +1338,7 @@ export class SheetCanvasFloatDomManagerService extends Disposable {
 
                     if (rectShape != null) {
                         this._removeTopLevelDuplicateIfGrouped(scene, rectShapeKey, rectShape);
-                        applyFloatDomTransformerConfig(rectShape, floatDomParam);
-                        if (drawingType === DrawingTypeEnum.DRAWING_CHART) {
-                            applySheetChartTransformerConfig(rectShape);
-                        }
+                        applySheetFloatDomTransformerConfig(rectShape, floatDomParam);
                         rectShape.transformByState({ left, top, width, height, angle, flipX, flipY, skewX, skewY });
                         this._syncFloatDomRect(drawingId, rectShape);
                         if (shouldUseFloatDomPreviewObject(floatDomParam)) {
@@ -1381,10 +1388,7 @@ export class SheetCanvasFloatDomManagerService extends Disposable {
                         drawingType,
                         data,
                     });
-                    applyFloatDomTransformerConfig(rect, floatDomParam);
-                    if (isChart) {
-                        applySheetChartTransformerConfig(rect);
-                    }
+                    applySheetFloatDomTransformerConfig(rect, floatDomParam);
 
                     if (isChart) {
                         rect.objectType = ObjectType.CHART;
@@ -2009,6 +2013,7 @@ export class SheetCanvasFloatDomManagerService extends Disposable {
         const scene = renderObject.scene;
         const { scaleX } = scene.getAncestorScale();
         const domPosFromRange = calcDomPositionByAnchor(rangePosition, domAnchor, scaleX);
+        const locks = this._drawingManagerService.getDrawingByParam({ unitId, subUnitId, drawingId: id })?.locks;
 
         const sheetDrawingParam: ISheetFloatDom = {
             unitId,
@@ -2025,6 +2030,7 @@ export class SheetCanvasFloatDomManagerService extends Disposable {
             } as ITransformState,
             data,
             allowTransform,
+            locks,
         };
 
         {
@@ -2082,9 +2088,7 @@ export class SheetCanvasFloatDomManagerService extends Disposable {
 
             if (rectShape != null) {
                 this._removeTopLevelDuplicateIfGrouped(scene, rectShapeKey, rectShape);
-                if (drawingType === DrawingTypeEnum.DRAWING_CHART) {
-                    applySheetChartTransformerConfig(rectShape);
-                }
+                applySheetFloatDomTransformerConfig(rectShape, floatDomParam);
                 rectShape.transformByState({ left, top, width, height, angle, flipX, flipY, skewX, skewY });
                 this._syncFloatDomRect(drawingId, rectShape);
                 return;
@@ -2126,8 +2130,8 @@ export class SheetCanvasFloatDomManagerService extends Disposable {
 
             if (isChart) {
                 domRect.setObjectType(ObjectType.CHART);
-                applySheetChartTransformerConfig(domRect);
             }
+            applySheetFloatDomTransformerConfig(domRect, floatDomParam);
 
             scene.addObject(domRect, DRAWING_OBJECT_LAYER_INDEX);
             if (floatDomParam.allowTransform !== false) {

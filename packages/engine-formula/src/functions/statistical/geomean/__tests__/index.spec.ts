@@ -14,84 +14,43 @@
  * limitations under the License.
  */
 
-import { describe, expect, it } from 'vitest';
+import { describe, it } from 'vitest';
+import type { IRegisteredFunctionCase } from '../../../__tests__/registered-function-case';
+import { expectRegisteredFunctionResult } from '../../../__tests__/registered-function-case';
 import { ErrorType } from '../../../../basics/error-type';
-import { ArrayValueObject, transformToValueObject } from '../../../../engine/value-object/array-value-object';
-import { ErrorValueObject } from '../../../../engine/value-object/base-value-object';
-import { BooleanValueObject, NullValueObject, NumberValueObject, StringValueObject } from '../../../../engine/value-object/primitive-object';
-import { getObjectValue } from '../../../util';
 import { FUNCTION_NAMES_STATISTICAL } from '../../function-names';
-import { Geomean } from '../index';
 
-describe('Test geomean function', () => {
-    const testFunction = new Geomean(FUNCTION_NAMES_STATISTICAL.GEOMEAN);
+const cases: IRegisteredFunctionCase[] = [
+    {
+        label: 'More test',
+        args: [[[1, ' ', 1.23, true, false, null], [0, 100, 2.34, 'test', -3, { error: ErrorType.NAME }]]],
+        expected: { error: ErrorType.NAME },
+    },
+    { label: 'Value is normal', args: [[[4, 5, 8, 7, 11, 4]], 3], expected: 5.476986969656962 },
+    {
+        label: 'Value is not has number',
+        args: [[[true, false, null, 'test', null, null]]],
+        expected: { error: ErrorType.NUM },
+    },
+    {
+        label: 'Value is single cell = null/boolean/string/error/negtive number',
+        args: [3, null, true, 'test'],
+        expected: { error: ErrorType.VALUE },
+    },
+    {
+        label: 'Value is single cell = null/boolean/string/error/negtive number',
+        args: [3, null, true, { error: ErrorType.NAME }],
+        expected: { error: ErrorType.NAME },
+    },
+    {
+        label: 'Value is single cell = null/boolean/string/error/negtive number',
+        args: [3, null, true, -3],
+        expected: { error: ErrorType.NUM },
+    },
+];
 
-    describe('Geomean', () => {
-        it('Value is normal', () => {
-            const number = ArrayValueObject.create({
-                calculateValueList: transformToValueObject([
-                    [4, 5, 8, 7, 11, 4],
-                ]),
-                rowCount: 1,
-                columnCount: 6,
-                unitId: '',
-                sheetId: '',
-                row: 0,
-                column: 0,
-            });
-            const number2 = NumberValueObject.create(3);
-            const result = testFunction.calculate(number, number2);
-            expect(getObjectValue(result, true)).toBe(5.47698696966);
-        });
-
-        it('Value is single cell = null/boolean/string/error/negtive number', () => {
-            const number = NumberValueObject.create(3);
-            const number2 = NullValueObject.create();
-            const number3 = BooleanValueObject.create(true);
-            const number4 = StringValueObject.create('test');
-            const number5 = ErrorValueObject.create(ErrorType.NAME);
-            const number6 = NumberValueObject.create(-3);
-            const result = testFunction.calculate(number, number2, number3, number4);
-            expect(getObjectValue(result)).toBe(ErrorType.VALUE);
-
-            const result2 = testFunction.calculate(number, number2, number3, number5);
-            expect(getObjectValue(result2)).toBe(ErrorType.NAME);
-
-            const result3 = testFunction.calculate(number, number2, number3, number6);
-            expect(getObjectValue(result3)).toBe(ErrorType.NUM);
-        });
-
-        it('Value is not has number', () => {
-            const number = ArrayValueObject.create({
-                calculateValueList: transformToValueObject([
-                    [true, false, null, 'test', null, null],
-                ]),
-                rowCount: 1,
-                columnCount: 6,
-                unitId: '',
-                sheetId: '',
-                row: 0,
-                column: 0,
-            });
-            const result = testFunction.calculate(number);
-            expect(getObjectValue(result)).toBe(ErrorType.NUM);
-        });
-
-        it('More test', () => {
-            const number = ArrayValueObject.create({
-                calculateValueList: transformToValueObject([
-                    [1, ' ', 1.23, true, false, null],
-                    [0, '100', '2.34', 'test', -3, ErrorType.NAME],
-                ]),
-                rowCount: 2,
-                columnCount: 6,
-                unitId: '',
-                sheetId: '',
-                row: 0,
-                column: 0,
-            });
-            const result = testFunction.calculate(number);
-            expect(getObjectValue(result)).toBe(ErrorType.NAME);
-        });
+describe('GEOMEAN', () => {
+    it.each(cases)('$label', (testCase) => {
+        expectRegisteredFunctionResult(FUNCTION_NAMES_STATISTICAL.GEOMEAN, testCase);
     });
 });

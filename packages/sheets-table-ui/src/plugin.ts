@@ -15,18 +15,19 @@
  */
 
 import type { Dependency } from '@univerjs/core';
-import type { IUniverSheetsTableUIConfig } from './config/config';
 import { DependentOn, ICommandService, IConfigService, Inject, Injector, merge, Plugin, registerDependencies, touchDependencies, UniverInstanceType } from '@univerjs/core';
 import { IRenderManagerService, UniverRenderEnginePlugin } from '@univerjs/engine-render';
 import { UniverSheetsPlugin } from '@univerjs/sheets';
 import { UniverSheetsTablePlugin } from '@univerjs/sheets-table';
 import { UniverSheetsUIPlugin } from '@univerjs/sheets-ui';
+import type { IUniverSheetsTableUIConfig } from './config/config';
 import pkg from '../package.json';
-import { OpenTableFilterPanelOperation } from './commands/operations/open-table-filter-dialog.opration';
+import { OpenTableFilterPanelOperation, RequestOpenTableFilterPanelOperation } from './commands/operations/open-table-filter-dialog.opration';
 import { OpenTableSelectorOperation } from './commands/operations/open-table-selector.operation';
 import { defaultPluginConfig, SHEETS_TABLE_UI_PLUGIN_CONFIG_KEY } from './config/config';
 import { PLUGIN_NAME } from './const';
 import { ComponentsController } from './controllers/components.controller';
+import { SheetTableClipboardController } from './controllers/sheet-table-clipboard.controller';
 import { SheetsTableComponentController } from './controllers/sheet-table-component.controller';
 import { SheetTableControlsRenderController } from './controllers/sheet-table-controls-render.controller';
 import { SheetsTableFilterButtonRenderController } from './controllers/sheet-table-filter-button-render.controller';
@@ -74,6 +75,7 @@ export class UniverSheetsTableUIPlugin extends Plugin {
         this._injector.add([ComponentsController]);
         this._injector.get(ComponentsController);
         registerDependencies(this._injector, [
+            [SheetTableClipboardController],
             [SheetsTableComponentController],
             [SheetsTableUiService],
             [SheetTableMenuController],
@@ -84,6 +86,7 @@ export class UniverSheetsTableUIPlugin extends Plugin {
 
     override onReady(): void {
         touchDependencies(this._injector, [
+            [SheetTableClipboardController],
             [SheetsTableComponentController],
             [SheetsTableUiService],
             [SheetTableMenuController],
@@ -114,6 +117,7 @@ export class UniverSheetsTableUIPlugin extends Plugin {
     private _initRegisterCommand() {
         [
             OpenTableFilterPanelOperation,
+            RequestOpenTableFilterPanelOperation,
             OpenTableSelectorOperation,
         ].forEach((m) => this._commandService.registerCommand(m));
     }

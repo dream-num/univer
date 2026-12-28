@@ -30,7 +30,7 @@ import {
 } from '@univerjs/core';
 import { IDrawingManagerService } from '@univerjs/drawing';
 import { OleUIService } from '@univerjs/drawing-ui';
-import { IRenderManagerService } from '@univerjs/engine-render';
+import { DEFAULT_TRANSFORMER_CONFIG, Image, IRenderManagerService, Vector2 } from '@univerjs/engine-render';
 import { SheetCanvasPopManagerService } from '@univerjs/sheets-ui';
 import { IDialogService, IMenuManagerService, IMessageService, MenuItemType } from '@univerjs/ui';
 import { Subject } from 'rxjs';
@@ -53,15 +53,15 @@ function createControllerHarness(
     const currentWorkbook$ = new Subject<never>();
     const disposedWorkbook$ = new Subject<never>();
     const dialogs$ = new Subject<never>();
-    const drawingObject = { oKey: 'drawing-1' };
+    const drawingObject = new Image('drawing-1', { left: 100, top: 200, width: 506, height: 250 });
     const popupDisposable = {
         dispose: vi.fn(),
         canDispose: () => true,
     };
     const renderedPosition$ = new Subject<never>();
     let drawingType = initialDrawingType;
-    let attachedPopup: { extraProps?: Record<string, unknown> } | undefined;
-    const attachPopupToObject = vi.fn((_targetObject: unknown, popup: { extraProps?: Record<string, unknown> }) => {
+    let attachedPopup: Parameters<SheetCanvasPopManagerService['attachPopupToObject']>[1] | undefined;
+    const attachPopupToObject = vi.fn((_targetObject: unknown, popup: NonNullable<typeof attachedPopup>) => {
         attachedPopup = popup;
         return popupDisposable;
     });
@@ -100,6 +100,7 @@ function createControllerHarness(
                 scene: {
                     getAllObjectsByOrder: () => [],
                     getTransformerByCreate: () => ({
+                        ...DEFAULT_TRANSFORMER_CONFIG,
                         createControl$,
                         clearControl$,
                         changing$,
@@ -160,6 +161,36 @@ function createControllerHarness(
 
 describe('DrawingPopupMenuController', () => {
     it.each([
+        { angle: 131, direction: 'ltr', config: {} },
+        { angle: 1, direction: 'ltr', config: {} },
+        { angle: 1, direction: 'rtl', config: {} },
+        { angle: 90, direction: 'rtl', config: { anchorSize: 20, borderSpacing: 5 } },
+    ] as const)('keeps the $direction menu clear of resize handles at $angle degrees', ({ angle, direction, config }) => {
+        const harness = createControllerHarness(DrawingTypeEnum.DRAWING_IMAGE);
+        const { injector, drawingObject, createControl$, getAttachedPopup } = harness;
+        const locale = injector.get(LocaleService);
+        locale.load({ [LocaleType.EN_US]: {} });
+        locale.setLocale(LocaleType.EN_US);
+        locale.setDirection(direction);
+        injector.get(DrawingPopupMenuController);
+        drawingObject.transformerConfig = config;
+        drawingObject.transformByState({ angle });
+        createControl$.next();
+
+        const bounds = getAttachedPopup()!.objectBounds!;
+        const handles = { ...DEFAULT_TRANSFORMER_CONFIG, ...config };
+        const outset = handles.borderSpacing + handles.borderStrokeWidth;
+        for (const x of [-outset, drawingObject.width + outset]) {
+            for (const y of [-outset, drawingObject.height + outset]) {
+                const handle = drawingObject.transform.applyPoint(new Vector2(x, y));
+                const clearance = direction === 'rtl' ? handle.x - bounds.left : bounds.left + bounds.width - handle.x;
+                expect(clearance).toBeGreaterThanOrEqual((handles.anchorSize + handles.anchorStrokeWidth) / 2);
+            }
+        }
+        injector.dispose();
+    });
+
+    it.each([
         { drawingType: DrawingTypeEnum.DRAWING_IMAGE, label: 'image', icon: 'AddImageIcon' },
         { drawingType: DrawingTypeEnum.DRAWING_DOM, label: 'Float DOM', icon: undefined },
         { drawingType: DrawingTypeEnum.DRAWING_CHART, label: 'chart', icon: 'CustomChartIcon' },
@@ -183,6 +214,9 @@ describe('DrawingPopupMenuController', () => {
         createControl$.next();
 
         expect(getFeatureMenuIcon).toHaveBeenCalledWith(drawingType);
+        if (drawingType !== DrawingTypeEnum.DRAWING_IMAGE) {
+            expect(getAttachedPopup()?.objectBounds).toBeUndefined();
+        }
         expect(attachPopupToObject).toHaveBeenCalledWith(
             drawingObject,
             expect.objectContaining({

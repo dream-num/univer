@@ -15,16 +15,22 @@
  */
 
 import { DateSystem } from '@univerjs/core';
-import { describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it } from 'vitest';
+import type { Datedif } from '../index';
+import { getRegisteredFunction } from '../../../__tests__/registered-function-case';
 import { ErrorType } from '../../../../basics/error-type';
 import { ArrayValueObject, transformToValueObject } from '../../../../engine/value-object/array-value-object';
 import { ErrorValueObject } from '../../../../engine/value-object/base-value-object';
 import { BooleanValueObject, NumberValueObject, StringValueObject } from '../../../../engine/value-object/primitive-object';
+import { getObjectValue } from '../../../util';
 import { FUNCTION_NAMES_DATE } from '../../function-names';
-import { Datedif } from '../index';
 
 describe('Test datedif function', () => {
-    const testFunction = new Datedif(FUNCTION_NAMES_DATE.DATEDIF);
+    let testFunction: Datedif;
+
+    beforeEach(() => {
+        testFunction = getRegisteredFunction(FUNCTION_NAMES_DATE.DATEDIF);
+    });
 
     describe('Datedif', () => {
         it('value is normal', () => {
@@ -184,7 +190,13 @@ describe('Test datedif function', () => {
             });
 
             const result = testFunction.calculate(startDate, endDate, unit);
-            expect(result.getValue()).toStrictEqual(5);
+            expect(getObjectValue(result)).toStrictEqual([
+                [5, ErrorType.VALUE, 118, 118, ErrorType.NAME],
+                [ErrorType.NUM, ErrorType.VALUE, ErrorType.NUM, ErrorType.NUM, ErrorType.NAME],
+                [ErrorType.NUM, ErrorType.VALUE, ErrorType.NUM, ErrorType.NUM, ErrorType.NAME],
+                [ErrorType.NA, ErrorType.VALUE, ErrorType.NA, ErrorType.NA, ErrorType.NAME],
+                [ErrorType.NA, ErrorType.VALUE, ErrorType.NA, ErrorType.NA, ErrorType.NAME],
+            ]);
         });
 
         it('M more test', () => {

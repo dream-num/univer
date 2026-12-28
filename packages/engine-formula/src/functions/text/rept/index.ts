@@ -21,6 +21,7 @@ import { expandArrayValueObject } from '../../../engine/utils/array-object';
 import { ErrorValueObject } from '../../../engine/value-object/base-value-object';
 import { StringValueObject } from '../../../engine/value-object/primitive-object';
 import { BaseFunction } from '../../base-function';
+import { formatExcelTextNumber } from '../format-excel-text-number';
 
 export class Rept extends BaseFunction {
     override minParams = 2;
@@ -58,7 +59,7 @@ export class Rept extends BaseFunction {
                 return textObject;
             }
 
-            let textValue = textObject.getValue();
+            let textValue = this._textValue(textObject);
 
             if (textObject.isNull()) {
                 textValue = '';
@@ -81,7 +82,7 @@ export class Rept extends BaseFunction {
             const stringMaxLength = 32767;
             const numberTimesValue = Math.floor(+numberTimesObject.getValue());
 
-            if (numberTimesValue < 0 || numberTimesValue > stringMaxLength / (textValue as string).length) {
+            if (numberTimesValue < 0 || numberTimesValue > this._maxTimes(stringMaxLength, (textValue as string).length)) {
                 return ErrorValueObject.create(ErrorType.VALUE);
             }
 
@@ -95,5 +96,23 @@ export class Rept extends BaseFunction {
         }
 
         return resultArray;
+    }
+
+    protected _textValue(value: BaseValueObject): string | number | boolean | null {
+        return value.getValue();
+    }
+
+    protected _maxTimes(stringMaxLength: number, textLength: number): number {
+        return stringMaxLength / textLength;
+    }
+}
+
+export class ExcelRept extends Rept {
+    protected override _maxTimes(stringMaxLength: number, textLength: number): number {
+        return textLength === 0 ? 0x7FFF_FFFE : super._maxTimes(stringMaxLength, textLength);
+    }
+
+    protected override _textValue(value: BaseValueObject): string | number | boolean | null {
+        return value.isNumber() ? formatExcelTextNumber(Number(value.getValue())) : super._textValue(value);
     }
 }

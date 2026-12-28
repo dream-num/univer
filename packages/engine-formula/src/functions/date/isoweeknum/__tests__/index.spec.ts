@@ -15,16 +15,21 @@
  */
 
 import { DateSystem } from '@univerjs/core';
-import { describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it } from 'vitest';
+import type { Isoweeknum } from '../index';
+import { getRegisteredFunction } from '../../../__tests__/registered-function-case';
 import { ErrorType } from '../../../../basics/error-type';
 import { ArrayValueObject, transformToValue, transformToValueObject } from '../../../../engine/value-object/array-value-object';
 import { ErrorValueObject } from '../../../../engine/value-object/base-value-object';
 import { BooleanValueObject, NullValueObject, NumberValueObject, StringValueObject } from '../../../../engine/value-object/primitive-object';
 import { FUNCTION_NAMES_DATE } from '../../function-names';
-import { Isoweeknum } from '../index';
 
 describe('Test isoweeknum function', () => {
-    const testFunction = new Isoweeknum(FUNCTION_NAMES_DATE.ISOWEEKNUM);
+    let testFunction: Isoweeknum;
+
+    beforeEach(() => {
+        testFunction = getRegisteredFunction(FUNCTION_NAMES_DATE.ISOWEEKNUM);
+    });
 
     describe('Isoweeknum', () => {
         it('date value is normal', () => {

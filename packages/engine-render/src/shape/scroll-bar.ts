@@ -592,7 +592,7 @@ export class ScrollBar extends Disposable {
         contentWidth: number = 0,
         contentHeight: number = 0
     ) {
-        if (viewportWidth === 0 && viewportWidth === 0) {
+        if (!(viewportWidth > 0) || !(viewportHeight > 0)) {
             return;
         }
 

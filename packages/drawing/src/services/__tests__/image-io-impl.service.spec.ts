@@ -42,11 +42,11 @@ class MockImage {
 class SuccessFileReader {
     onload: null | ((event: MockLoadEvent) => void) = null;
 
-    readAsDataURL(_file: File) {
+    readAsDataURL(file: File) {
         queueMicrotask(() => {
             this.onload?.({
                 target: {
-                    result: 'data:image/png;base64,Zm9v',
+                    result: `data:${file.type};base64,Zm9v`,
                 },
             } as MockLoadEvent);
         });
@@ -145,15 +145,16 @@ describe('ImageIoService', () => {
         await expect(service.saveImage(new File(['abc'], 'empty.png', { type: 'image/png' }))).rejects.toThrow(ImageUploadStatusType.ERROR_IMAGE);
     });
 
-    it('should save valid images as base64 payload', async () => {
+    it.each(['png', 'webp'])('should save %s images as base64 payload', async (extension) => {
         vi.stubGlobal('FileReader', SuccessFileReader);
         service.setWaitCount(1);
 
-        await expect(service.saveImage(new File(['abc'], 'ok.png', { type: 'image/png' }))).resolves.toMatchObject({
+        const type = `image/${extension}`;
+        await expect(service.saveImage(new File(['foo'], `ok.${extension}`, { type }))).resolves.toMatchObject({
             imageId: expect.any(String),
             imageSourceType: ImageSourceType.BASE64,
-            source: 'data:image/png;base64,Zm9v',
-            base64Cache: 'data:image/png;base64,Zm9v',
+            source: `data:${type};base64,Zm9v`,
+            base64Cache: `data:${type};base64,Zm9v`,
             status: ImageUploadStatusType.SUCCUSS,
         });
     });

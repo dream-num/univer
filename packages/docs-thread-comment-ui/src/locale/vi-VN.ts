@@ -22,6 +22,7 @@ const locale: typeof enUS = {
             title: 'Quản lý Bình luận',
             addComment: 'Thêm bình luận',
             openComments: 'Mở bình luận',
+            textUnavailable: 'Văn bản gốc không còn khả dụng',
         },
     },
 };

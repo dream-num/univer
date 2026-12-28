@@ -116,11 +116,11 @@ describe('getRuleDescribe', () => {
         },
         {
             rule: { type: CFRuleType.highlightCell, subType: CFSubRuleType.uniqueValues, style: {} },
-            expected: 'Unique Values',
+            expected: 'Unique values',
         },
         {
             rule: { type: CFRuleType.highlightCell, subType: CFSubRuleType.duplicateValues, style: {} },
-            expected: 'Duplicate Values',
+            expected: 'Duplicate values',
         },
         {
             rule: {
@@ -129,7 +129,7 @@ describe('getRuleDescribe', () => {
                 value: '=A1>0',
                 style: {},
             },
-            expected: 'Custom Formula',
+            expected: 'Custom formula',
         },
         {
             rule: {
@@ -143,7 +143,7 @@ describe('getRuleDescribe', () => {
                     nativeColor: '#ff0000',
                 },
             },
-            expected: 'Data Bar',
+            expected: 'Data bar',
         },
         {
             rule: {
@@ -153,7 +153,7 @@ describe('getRuleDescribe', () => {
                     { index: 1, color: '#ffffff', value: { type: CFValueType.max } },
                 ],
             },
-            expected: 'Color Scale',
+            expected: 'Color scale',
         },
         {
             rule: {
@@ -166,7 +166,7 @@ describe('getRuleDescribe', () => {
                     iconId: '0',
                 }],
             },
-            expected: 'Icon Set',
+            expected: 'Icon set',
         },
     ])('describes a rule as "$expected"', ({ rule, expected }) => {
         const localeService = injector.get(LocaleService);

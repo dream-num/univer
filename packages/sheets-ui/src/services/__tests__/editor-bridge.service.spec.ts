@@ -14,7 +14,7 @@
  * limitations under the License.
  */
 
-import type { IWorkbookData, Workbook } from '@univerjs/core';
+import type { IWorkbookData, IWorksheetData, Workbook } from '@univerjs/core';
 import {
     DOCS_NORMAL_EDITOR_UNIT_ID_KEY,
     ICommandService,
@@ -86,6 +86,7 @@ function createService(options?: {
             },
         },
         sheetSkeletonService: {
+            getDisplaySkeleton: vi.fn(() => undefined),
             getSkeleton: vi.fn(() => null),
         },
         renderManagerService: {
@@ -123,6 +124,7 @@ function createService(options?: {
     }
 
     class TestSheetSkeletonService {
+        getDisplaySkeleton = mocks.sheetSkeletonService.getDisplaySkeleton;
         getSkeleton = mocks.sheetSkeletonService.getSkeleton;
     }
 
@@ -457,11 +459,11 @@ describe('EditorBridgeService', () => {
     });
 });
 
-describe('EditorBridgeService merged-cell layout with real providers', () => {
+describe('EditorBridgeService with real providers', () => {
     let univer: Univer;
 
     beforeEach(() => {
-        // Happy DOM has no canvas backend; workbook, editor, and skeleton services remain real.
+        // jsdom has no canvas backend; workbook, editor, and skeleton services remain real.
         vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockImplementation(function (this: HTMLCanvasElement) {
             return { canvas: this, setTransform: vi.fn(), clearRect: vi.fn() } as unknown as CanvasRenderingContext2D;
         });
@@ -495,7 +497,7 @@ describe('EditorBridgeService merged-cell layout with real providers', () => {
         vi.restoreAllMocks();
     });
 
-    it.each(['position', 'size', 'state'] as const)('refreshes %s after merge changes without reselecting the cell', async (refresh) => {
+    function createEditorSheet(data: Partial<IWorksheetData> = {}) {
         const injector = univer.__getInjector();
         const workbook = univer.createUnit<IWorkbookData, Workbook>(UniverInstanceType.UNIVER_SHEET, {
             id: 'merge-editor',
@@ -509,6 +511,7 @@ describe('EditorBridgeService merged-cell layout with real providers', () => {
                     defaultColumnWidth: 100,
                     defaultRowHeight: 24,
                     cellData: {},
+                    ...data,
                 },
             },
         });
@@ -520,6 +523,32 @@ describe('EditorBridgeService merged-cell layout with real providers', () => {
             bottom: 0,
         });
         render.with(SheetSkeletonManagerService).setCurrent({ sheetId: 'sheet1' });
+        return { injector, workbook, render };
+    }
+
+    it.each([
+        { inherited: undefined, explicit: undefined },
+        { inherited: { rgb: '#CC3344' }, explicit: undefined },
+        { inherited: { rgb: '#CC3344' }, explicit: { rgb: '#1B1C1F' } },
+    ])('uses only the Sheet or cell color for typing (%j)', ({ inherited, explicit }) => {
+        const { injector, workbook, render } = createEditorSheet({
+            defaultStyle: inherited ? { cl: inherited } : undefined,
+            cellData: { 0: { 0: { s: explicit ? { cl: explicit } : undefined } } },
+        });
+        const bridge = injector.get(IEditorBridgeService);
+        bridge.setEditCell({
+            unitId: workbook.getUnitId(),
+            sheetId: 'sheet1',
+            scene: render.scene,
+            engine: render.engine,
+            primary: workbook.getActiveSheet().getCellInfoInMergeData(0, 0),
+        });
+        const model = bridge.getEditCellState()!.documentLayoutObject.documentModel!;
+        expect(model.documentStyle.textStyle?.cl).toEqual(explicit ?? inherited ?? null);
+    });
+
+    it.each(['position', 'size', 'state'] as const)('refreshes %s after merge changes without reselecting the cell', async (refresh) => {
+        const { injector, workbook, render } = createEditorSheet();
         const range = { startRow: 11, startColumn: 5, endRow: 13, endColumn: 6 };
         const primary = workbook.getActiveSheet()!.getCellInfoInMergeData(11, 5);
         injector.get(SheetsSelectionsService).setSelections([{ range, primary, style: null }]);

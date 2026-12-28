@@ -20,7 +20,7 @@ import emojiLocale from './emoji-locale/pt-BR.generated';
 const locale: typeof enUS = {
     ui: {
         clearFormatting: 'Limpar formatação',
-        formatPainter: 'Pincel de Formatação',
+        formatPainter: 'Pincel de formatação',
         accessibility: {
             menu: 'Menu',
             zoom: 'Zoom',
@@ -168,10 +168,10 @@ const locale: typeof enUS = {
             cut: 'Recortar',
             copy: 'Copiar',
             paste: 'Colar',
-            'shortcut-panel': 'Alternar Painel de Atalhos',
+            'shortcut-panel': 'Alternar painel de atalhos',
         },
-        'common-edit': 'Atalhos Comuns de Edição',
-        'toggle-shortcut-panel': 'Alternar Painel de Atalhos',
+        'common-edit': 'Atalhos comuns de edição',
+        'toggle-shortcut-panel': 'Alternar painel de atalhos',
         navigation: {
             back: 'Voltar',
             previous: 'Anterior',
@@ -187,14 +187,14 @@ const locale: typeof enUS = {
         },
         clipboard: {
             authentication: {
-                title: 'Permissão Negada',
+                title: 'Permissão negada',
                 content: 'Permita que o Univer acesse sua área de transferência.',
             },
         },
         rangeSelector: {
             cancel: 'Cancelar',
         },
-        'global-shortcut': 'Atalho Global',
+        'global-shortcut': 'Atalho global',
         row: 'Linha',
         column: 'Coluna',
     },

@@ -15,6 +15,8 @@
  */
 
 import type { ICellData, Injector } from '@univerjs/core';
+import { ObjectMatrix, Styles } from '@univerjs/core';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type {
     IDirtyUnitDefinedNameMap,
     IDirtyUnitSheetNameMap,
@@ -24,8 +26,6 @@ import type {
     IUnitSheetIdToNameMap,
 } from '../../../basics/common';
 import type { FormulaDependencyTreeVirtual } from '../../dependency/dependency-tree';
-import { ObjectMatrix, Styles } from '@univerjs/core';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { ErrorType } from '../../../basics/error-type';
 import { FUNCTION_NAMES_LOOKUP } from '../../../functions/lookup/function-names';
 import { Index } from '../../../functions/lookup/index';
@@ -49,7 +49,9 @@ describe('value-dependent reference ranges', () => {
     it.each(['InputData', 'inputdata'])('rebinds %s after named-range expansion and later source edits', async (name) => {
         const bed = createCommandTestBed();
         try {
-            bed.get(IFunctionService).registerExecutors(new Sum('SUM'));
+            bed.get(IFunctionService).registerExecutors(
+                bed.univer.__getInjector().createInstance(Sum, 'SUM')
+            );
             const cells = bed.sheetData[bed.sheetId].cellData;
             for (let row = 0; row < 4; row++) {
                 cells.setValue(row, 0, { v: row + 1 });
@@ -109,7 +111,11 @@ describe('value-dependent reference ranges', () => {
     ] as const)('updates %s INDEX endpoints after a selector edit (forced: %s)', async (direction, forceSelector) => {
         const bed = createCommandTestBed();
         try {
-            bed.get(IFunctionService).registerExecutors(new Index('INDEX'), new Sum('SUM'));
+            const injector = bed.univer.__getInjector();
+            bed.get(IFunctionService).registerExecutors(
+                injector.createInstance(Index, 'INDEX'),
+                injector.createInstance(Sum, 'SUM')
+            );
             const service = bed.get(ICalculateFormulaService);
             const horizontal = direction === 'horizontal';
             const formula = horizontal ? '=SUM(A1:INDEX(A1:D1,1,G1))' : '=SUM(A1:INDEX(A1:A4,D1))';
@@ -162,6 +168,7 @@ describe('value-dependent reference ranges', () => {
 
 describe('Test dependency', () => {
     let get: Injector['get'];
+    let injector: Injector;
     let formulaDependencyGenerator: IFormulaDependencyGenerator;
     let formulaCurrentConfigService: IFormulaCurrentConfigService;
     let otherFormulaManagerService: IOtherFormulaManagerService;
@@ -172,6 +179,7 @@ describe('Test dependency', () => {
         const testBed = createCommandTestBed();
 
         get = testBed.get;
+        injector = testBed.univer.__getInjector();
 
         formulaDependencyGenerator = get(IFormulaDependencyGenerator);
 
@@ -561,53 +569,34 @@ describe('Test dependency', () => {
             _getRangeListByNode: () => unknown;
         }, '_getRangeListByNode');
 
-        const rTreeEntryCount = () => {
-            const dependencyManagerService = get(IDependencyManagerService) as unknown as {
-                _dependencyRTreeCache: { getTree: (unitId: string, sheetId: string) => { all: () => unknown[] } };
-            };
-            return dependencyManagerService._dependencyRTreeCache.getTree(testUnitId, testSheetId).all().length;
-        };
+        const indexedAt = (row: number, column: number) => get(IDependencyManagerService).searchDependency([{
+            unitId: testUnitId,
+            sheetId: testSheetId,
+            range: { startRow: row, endRow: row, startColumn: column, endColumn: column },
+        }]);
 
-        it('reuses the resolved ranges of an unchanged formula', async () => {
+        it('retains the indexed precedents and schedules their formula on repeated source edits', async () => {
             load('=SUM(A1:B10)', { forceCalculate: true });
-            await formulaDependencyGenerator.generate();
-
-            expect(rTreeEntryCount()).toBe(1);
-
-            const spy = spyRangeList();
-            load('=SUM(A1:B10)');
-            await formulaDependencyGenerator.generate();
-
-            expect(spy).not.toHaveBeenCalled();
-            // Reusing the ranges also means the index entry is left untouched.
-            expect(rTreeEntryCount()).toBe(1);
+            const [initial] = await formulaDependencyGenerator.generate();
+            const expected = new Set([initial.treeId]);
+            expect(indexedAt(9, 1)).toEqual(expected);
+            for (let edit = 0; edit < 2; edit++) {
+                load('=SUM(A1:B10)');
+                const trees = await formulaDependencyGenerator.generate();
+                expect(trees.map((tree) => tree.treeId)).toEqual([initial.treeId]);
+                expect(indexedAt(0, 0)).toEqual(expected);
+                expect(indexedAt(10, 1).size).toBe(0);
+            }
         });
 
-        it('keeps the reused formula in the calculation when a referenced cell changes', async () => {
+        it('replaces the old subscription when the formula text changes', async () => {
             load('=SUM(A1:B10)', { forceCalculate: true });
             await formulaDependencyGenerator.generate();
-
-            const spy = spyRangeList();
-            // The dirty range from the helper covers A1, which the formula references.
-            load('=SUM(A1:B10)');
-            const treeList = await formulaDependencyGenerator.generate();
-
-            expect(spy).not.toHaveBeenCalled();
-            expect(treeList).toHaveLength(1);
-        });
-
-        it('recomputes when the formula text changes', async () => {
-            load('=SUM(A1:B10)', { forceCalculate: true });
-            await formulaDependencyGenerator.generate();
-
             get(IDependencyManagerService).removeFormulaDependency(testUnitId, testSheetId, 0, 2);
-
-            const spy = spyRangeList();
-            load('=SUM(A1:C10)');
-            await formulaDependencyGenerator.generate();
-
-            expect(spy).toHaveBeenCalledTimes(1);
-            expect(rTreeEntryCount()).toBe(1);
+            load('=SUM(A1:A4)');
+            const [updated] = await formulaDependencyGenerator.generate();
+            expect(indexedAt(3, 0)).toEqual(new Set([updated.treeId]));
+            expect(indexedAt(9, 1).size).toBe(0);
         });
 
         it('recomputes when a sheet name is dirty', async () => {
@@ -669,31 +658,15 @@ describe('Test dependency', () => {
             expect(spy).toHaveBeenCalledTimes(1);
         });
 
-        it('reuses the ranges but re-indexes after a forced calculation', async () => {
+        it.each([false, true])('rebuilds the same subscriptions across full calculation or cache clear (%s)', async (clear) => {
             load('=SUM(A1:B10)', { forceCalculate: true });
             await formulaDependencyGenerator.generate();
-
-            const spy = spyRangeList();
-            load('=SUM(A1:B10)', { forceCalculate: true });
-            await formulaDependencyGenerator.generate();
-
-            // The ranges come from the still cached AST.
-            expect(spy).not.toHaveBeenCalled();
-            // The forced calculation reset the index, so the tree has to be written again.
-            expect(rTreeEntryCount()).toBe(1);
-        });
-
-        it('recomputes when the dependency tree cache is cleared', async () => {
-            load('=SUM(A1:B10)', { forceCalculate: true });
-            await formulaDependencyGenerator.generate();
-
-            const spy = spyRangeList();
-            load('=SUM(A1:B10)', { clearDependencyTreeCache: { [testUnitId]: { [testSheetId]: 'Sheet1' } } });
-            await formulaDependencyGenerator.generate();
-
-            // A cleared dependency cache also drops the resolved ranges, so they are rebuilt.
-            expect(spy).toHaveBeenCalledTimes(1);
-            expect(rTreeEntryCount()).toBe(1);
+            load('=SUM(A1:B10)', clear
+                ? { clearDependencyTreeCache: { [testUnitId]: { [testSheetId]: 'Sheet1' } } }
+                : { forceCalculate: true });
+            const [tree] = await formulaDependencyGenerator.generate();
+            expect(indexedAt(9, 1)).toEqual(new Set([tree.treeId]));
+            expect(indexedAt(10, 1).size).toBe(0);
         });
 
         it('recomputes when a defined name change marks the formula dirty', async () => {
@@ -709,22 +682,20 @@ describe('Test dependency', () => {
             expect(spy).toHaveBeenCalledTimes(1);
         });
 
-        it('keeps reusing a formula that a super table change does not reference', async () => {
+        it('preserves unrelated precedents across a table edit', async () => {
             load('=SUM(A1:B10)', { forceCalculate: true });
-            await formulaDependencyGenerator.generate();
-
-            const spy = spyRangeList();
-            // The dirty table is not referenced by this formula, so its AST (and the ranges
-            // resolved from it) stay valid.
+            const [initial] = await formulaDependencyGenerator.generate();
             load('=SUM(A1:B10)', { dirtySuperTableMap: { [testUnitId]: { table1: 'changed' } } });
-            await formulaDependencyGenerator.generate();
-
-            expect(spy).not.toHaveBeenCalled();
+            const [updated] = await formulaDependencyGenerator.generate();
+            expect(updated.treeId).toBe(initial.treeId);
+            expect(indexedAt(9, 1)).toEqual(new Set([initial.treeId]));
         });
 
         it('does not reuse a formula whose references resolve while executing', async () => {
             // INDIRECT is only flagged as an address function when its executor is registered.
-            get(IFunctionService).registerExecutors(new Indirect(FUNCTION_NAMES_LOOKUP.INDIRECT));
+            get(IFunctionService).registerExecutors(
+                injector.createInstance(Indirect, FUNCTION_NAMES_LOOKUP.INDIRECT)
+            );
 
             load('=INDIRECT("A1")', { forceCalculate: true });
             await formulaDependencyGenerator.generate();

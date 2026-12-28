@@ -106,6 +106,7 @@ const locale: typeof enUS = {
 
         rangeSelector: {
             title: 'Datenbereich auswählen',
+            removeRange: 'Bereich {0} entfernen',
             addAnotherRange: 'Bereich hinzufügen',
             buttonTooltip: 'Datenbereich auswählen',
             placeHolder: 'Bereich auswählen oder eingeben.',

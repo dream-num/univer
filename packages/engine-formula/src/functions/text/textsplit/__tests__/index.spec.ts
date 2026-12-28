@@ -14,17 +14,22 @@
  * limitations under the License.
  */
 
-import { describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it } from 'vitest';
+import type { ExcelTextsplit } from '../index';
+import { getRegisteredFunction } from '../../../__tests__/registered-function-case';
 import { ErrorType } from '../../../../basics/error-type';
 import { ArrayValueObject, transformToValueObject } from '../../../../engine/value-object/array-value-object';
 import { ErrorValueObject } from '../../../../engine/value-object/base-value-object';
 import { BooleanValueObject, NullValueObject, NumberValueObject, StringValueObject } from '../../../../engine/value-object/primitive-object';
 import { getObjectValue } from '../../../util';
 import { FUNCTION_NAMES_TEXT } from '../../function-names';
-import { Textsplit } from '../index';
 
 describe('Test textsplit function', () => {
-    const testFunction = new Textsplit(FUNCTION_NAMES_TEXT.TEXTSPLIT);
+    let testFunction: ExcelTextsplit;
+
+    beforeEach(() => {
+        testFunction = getRegisteredFunction(FUNCTION_NAMES_TEXT.TEXTSPLIT);
+    });
 
     describe('Textsplit', () => {
         it('value is normal', () => {
@@ -40,8 +45,8 @@ describe('Test textsplit function', () => {
             const rowDelimiter2 = StringValueObject.create(';');
             const result2 = testFunction.calculate(text2, colDelimiter2, rowDelimiter2);
             expect(getObjectValue(result2)).toStrictEqual([
-                [1, 2, 3],
-                [4, 5, 6],
+                ['1', '2', '3'],
+                ['4', '5', '6'],
             ]);
         });
 
@@ -271,8 +276,8 @@ describe('Test textsplit function', () => {
             const colDelimiter = StringValueObject.create(' ');
             const result = testFunction.calculate(text, colDelimiter);
             expect(getObjectValue(result)).toStrictEqual([
-                ['Dakota', ErrorType.VALUE, true],
-                ['To', false, ErrorType.NAME],
+                ['Dakota', ErrorType.VALUE, 'TRUE'],
+                ['To', 'FALSE', ErrorType.NAME],
             ]);
         });
 

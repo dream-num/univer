@@ -105,11 +105,12 @@ describe('lexer test', () => {
         const reader = get(LexerTreeBuilder);
         const parser = get(AstTreeBuilder);
         const interpreter = get(Interpreter);
+        const injector = univer.__getInjector();
         functionService.registerExecutors(
-            new Sum(FUNCTION_NAMES_MATH.SUM),
-            new Plus(FUNCTION_NAMES_META.PLUS),
-            new Multiply(FUNCTION_NAMES_META.MULTIPLY),
-            new Divided(FUNCTION_NAMES_META.DIVIDED)
+            injector.createInstance(Sum, FUNCTION_NAMES_MATH.SUM),
+            injector.createInstance(Plus, FUNCTION_NAMES_META.PLUS),
+            injector.createInstance(Multiply, FUNCTION_NAMES_META.MULTIPLY),
+            injector.createInstance(Divided, FUNCTION_NAMES_META.DIVIDED)
         );
 
         const calculate = (formula: string) => {
@@ -471,7 +472,9 @@ describe('lexer test', () => {
                 name: 'MONTH',
                 formulaOrRefString: '$B$5',
             });
-            functionService.registerExecutors(new Month(FUNCTION_NAMES_DATE.MONTH));
+            functionService.registerExecutors(
+                univer.__getInjector().createInstance(Month, FUNCTION_NAMES_DATE.MONTH)
+            );
 
             const node = lexer.treeBuilder('=MONTH(D10)') as LexerNode;
             const serialized = JSON.stringify(node.serialize());
@@ -487,7 +490,9 @@ describe('lexer test', () => {
                 name: 'month',
                 formulaOrRefString: '$B$5',
             });
-            functionService.registerExecutors(new Month(FUNCTION_NAMES_DATE.MONTH));
+            functionService.registerExecutors(
+                univer.__getInjector().createInstance(Month, FUNCTION_NAMES_DATE.MONTH)
+            );
 
             const node = lexer.treeBuilder('=month+1') as LexerNode;
             const serialized = JSON.stringify(node.serialize());

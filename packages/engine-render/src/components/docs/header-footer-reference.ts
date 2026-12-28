@@ -35,10 +35,10 @@ export type DocumentHeaderFooterReferenceResolver = (
     pages: IDocumentHeaderFooterReferencePage[]
 ) => IDocumentBody | undefined;
 
-const resolvers = new WeakMap<DocumentDataModel, { resolver: DocumentHeaderFooterReferenceResolver }>();
+const resolvers = new WeakMap<DocumentDataModel, { resolver: DocumentHeaderFooterReferenceResolver; workerId?: string }>();
 
-export function registerDocumentHeaderFooterReferenceResolver(model: DocumentDataModel, resolver: DocumentHeaderFooterReferenceResolver): IDisposable {
-    const registration = { resolver };
+export function registerDocumentHeaderFooterReferenceResolver(model: DocumentDataModel, resolver: DocumentHeaderFooterReferenceResolver, workerId?: string): IDisposable {
+    const registration = { resolver, workerId };
     resolvers.set(model, registration);
     return toDisposable(() => {
         if (resolvers.get(model) === registration) {
@@ -47,8 +47,13 @@ export function registerDocumentHeaderFooterReferenceResolver(model: DocumentDat
     });
 }
 
+/** Read the host's resolver when projecting the same document into a separate rendering layout. */
 export function getDocumentHeaderFooterReferenceResolver(model: DocumentDataModel): DocumentHeaderFooterReferenceResolver | undefined {
     return resolvers.get(model)?.resolver;
+}
+
+export function getHeaderFooterReferenceWorkerId(model: DocumentDataModel): string | undefined {
+    return resolvers.get(model)?.workerId;
 }
 
 /** Host callbacks belong to the live model and cannot be copied into an isolated layout session. */

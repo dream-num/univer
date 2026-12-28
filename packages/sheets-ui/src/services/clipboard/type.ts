@@ -14,7 +14,14 @@
  * limitations under the License.
  */
 
-import type { ICellData, ICellDataWithSpanAndDisplay, IDocumentData, IMutationInfo, IRange, ObjectMatrix } from '@univerjs/core';
+import type {
+    ICellData,
+    ICellDataWithSpanAndDisplay,
+    IDocumentData,
+    IMutationInfo,
+    IRange,
+    ObjectMatrix,
+} from '@univerjs/core';
 import type { IDiscreteRange } from '@univerjs/sheets';
 import type { PREDEFINED_HOOK_NAME_COPY, PREDEFINED_HOOK_NAME_PASTE } from './clipboard.service';
 
@@ -61,6 +68,8 @@ export interface IPasteTarget {
 }
 
 export interface ICopyPastePayload {
+    /** The default cut hook moves the cells and collects their structural rule mutations. */
+    movesCells?: boolean;
     copyType?: COPY_TYPE;
     copyId?: string;
     pasteType: IPasteHookValueType;
@@ -110,11 +119,12 @@ export interface ISheetClipboardHook {
     /**
      * The callback would be called after the clipboard service has decided what region need to be copied.
      * Features could use this hook to build copying cache or any other pre-copy jobs.
+     * discreteRange contains the exact source rows and columns used for copied cell values.
      * @param unitId
      * @param subUnitId
      * @param range
      */
-    onBeforeCopy?(unitId: string, subUnitId: string, range: IRange, copyType: COPY_TYPE): void;
+    onBeforeCopy?(unitId: string, subUnitId: string, range: IRange, copyType: COPY_TYPE, discreteRange?: IDiscreteRange): void;
     /**
      * Properties that would be appended to the td element.
      *
@@ -246,11 +256,12 @@ export interface ISheetClipboardHook {
 
     /**
      * Would be called after paste content has been written into Univer.
-     * Features could do some cleaning up jobs here.
+     * A separate edit belonging to this paste can reuse its pasteId for paste option changes.
      *
      * @param success whether the paste operation is successful
+     * @param paste Final target and history ID for a successful single-area content paste.
      */
-    onAfterPaste?(success: boolean): void;
+    onAfterPaste?(success: boolean, paste?: ISheetDiscreteRangeLocation & { pasteId: string }): void;
 
     /**
      * The callback would be called before the clipboard service decides what region need to be copied from or pasted to.

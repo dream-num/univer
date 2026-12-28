@@ -45,7 +45,7 @@ const locale: typeof enUS = {
         dateDes: 'Le format de date présente les valeurs de la série date et heure sous forme de valeurs de date.',
         negType: 'Type de nombre négatif',
         generalDes: 'Le format général ne contient aucun format de nombre spécifique.',
-        thousandthPercentileDes: 'Le format de percentile est utilisé pour la représentation des nombres ordinaires. Les formats monétaires et comptables fournissent un format spécialisé pour les calculs de valeurs monétaires.',
+        thousandthPercentileDes: 'Affiche les nombres avec un séparateur de milliers.',
         addDecimal: 'Augmenter les décimales',
         subtractDecimal: 'Diminuer les décimales',
         customFormat: 'Format personnalisé',

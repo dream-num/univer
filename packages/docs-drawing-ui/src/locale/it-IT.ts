@@ -24,9 +24,9 @@ const locale: typeof enUS = {
         },
         shape: {
             insert: {
-                title: 'Inserisci Forma',
-                rectangle: 'Inserisci Rettangolo',
-                ellipse: 'Inserisci Ellisse',
+                title: 'Inserisci forma',
+                rectangle: 'Inserisci rettangolo',
+                ellipse: 'Inserisci ellisse',
             },
         },
         panel: {
@@ -46,6 +46,8 @@ const locale: typeof enUS = {
             inline: 'In linea con il testo',
             behindText: 'Dietro il testo',
             inFrontText: 'Davanti al testo',
+            tight: 'Ravvicinato',
+            through: 'Attraverso',
             wrapText: 'Testo a capo',
             bothSide: 'Entrambi i lati',
             leftOnly: 'Solo sinistra',

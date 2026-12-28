@@ -52,7 +52,11 @@ const locale: typeof enUS = {
             collapse: 'ツールを折りたたむ',
         },
         layout: {
+            locating: 'リンク先を特定しています。レイアウトが整い次第、自動的に移動します。',
+            targetMissing: 'リンク先が見つかりません。',
             progress: 'ドキュメントをレイアウトしています…',
+            updating: 'レイアウトを更新しています…',
+            editedProgress: '編集後のドキュメントをレイアウトしています…',
             recovering: 'ドキュメントのレイアウトを復元しています…',
         },
         toolbar: {
@@ -66,6 +70,17 @@ const locale: typeof enUS = {
             subscript: '下付き文字',
             superscript: '上付き文字',
             underline: '下線',
+            underlineStyle: {
+                single: '一重線',
+                double: '二重線',
+                dotted: '点線',
+                dashed: '破線',
+                heavyDash: '太い破線',
+                heavyDashDot: '太い一点鎖線',
+                thick: '太線',
+                wave: '波線',
+                doubleWave: '二重波線',
+            },
             textColor: {
                 main: '文字の色',
             },

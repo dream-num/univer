@@ -16,9 +16,9 @@
 
 import type { CellValue, DataValidationOperator, IDataValidationRule, IDataValidationRuleBase } from '@univerjs/core';
 import type { IFormulaResult, IFormulaValidResult, IValidatorCellInfo } from '@univerjs/data-validation';
-import type { LocaleKey } from '../locale/types';
 import { CellValueType, DataValidationType, isFormulaString, Tools } from '@univerjs/core';
 import { LexerTreeBuilder, operatorToken } from '@univerjs/engine-formula';
+import type { LocaleKey } from '../locale/types';
 import { DataValidationCustomFormulaService } from '../services/dv-custom-formula.service';
 import { isLegalFormulaResult } from '../utils/formula';
 import { BaseSheetValidator } from './base-sheet-validator';
@@ -90,6 +90,6 @@ export class CustomFormulaValidator extends BaseSheetValidator {
     }
 
     override generateRuleName(rule: IDataValidationRuleBase): string {
-        return (this.localeService.t<LocaleKey>('sheets-data-validation.custom.ruleName')).replace('{FORMULA1}', rule.formula1 ?? '');
+        return this.localeService.t<LocaleKey>('sheets-data-validation.custom.ruleName', rule.formula1 ?? '');
     }
 }

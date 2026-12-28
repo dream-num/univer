@@ -21,10 +21,13 @@ import type {
     IMutationInfo,
     IRange,
     IRowAutoHeightInfo,
+    ISheetDisplayProjection,
+    IUndoRedoItem,
     Nullable,
     Workbook,
     Worksheet,
 } from '@univerjs/core';
+import type { IRender } from '@univerjs/engine-render';
 import type {
     IDiscreteRange,
     ISetRangeValuesMutationParams,
@@ -56,13 +59,14 @@ import {
     LocaleService,
     ObjectMatrix,
     sequenceExecute,
+    sequenceExecuteAsync,
     SheetTypes,
     ThemeService,
     toDisposable,
     Tools,
     UniverInstanceType,
 } from '@univerjs/core';
-import { IRenderManagerService, withCurrentTypeOfRenderer } from '@univerjs/engine-render';
+import { getFocusedRenderForUnit, IRenderManagerService } from '@univerjs/engine-render';
 import {
     discreteRangeToRange,
     getPrimaryForRange,
@@ -73,7 +77,9 @@ import {
     SetWorksheetRowAutoHeightMutation,
     SetWorksheetRowAutoHeightMutationFactory,
     SheetInterceptorService,
+    SheetSkeletonService,
     SheetsSelectionsService,
+    virtualizeDiscreteRanges,
 } from '@univerjs/sheets';
 import {
     FILE__BMP_CLIPBOARD_MIME_TYPE,
@@ -103,7 +109,6 @@ import type {
     ISheetDiscreteRangeLocation,
     IUniverSheetCopyDataModel,
 } from './type';
-import { virtualizeDiscreteRanges } from '../../controllers/utils/range-tools';
 import { IMarkSelectionService } from '../mark-selection/mark-selection.service';
 import { SheetSkeletonManagerService } from '../sheet-skeleton-manager.service';
 import { createCopyPasteSelectionStyle } from '../utils/selection-util';
@@ -250,7 +255,27 @@ export interface ISheetClipboardService {
 
 export const ISheetClipboardService = createIdentifier<ISheetClipboardService>('sheet.clipboard-service');
 
+interface ICapturedPasteView {
+    worksheet: Worksheet;
+    hasMultipleSelections: boolean;
+    render: Nullable<IRender>;
+    manager: Nullable<SheetSkeletonManagerService>;
+    projection: ISheetDisplayProjection | undefined;
+}
+
+interface ICapturedPasteOptions {
+    location: ISheetRangeLocation | undefined;
+    history: Array<ReturnType<typeof capturePasteEntry>>;
+}
+
+function capturePasteEntry(item: IUndoRedoItem) {
+    return { item, undo: item.undoMutations.slice(), redo: item.redoMutations.slice() };
+}
+
 export class SheetClipboardService extends Disposable implements ISheetClipboardService {
+    // Render context stays local while clipboard commands carry logical coordinates.
+    private readonly _pasteViews = new WeakMap<ISheetRangeLocation, ICapturedPasteView | null>();
+    private readonly _pasteOptionViews = new WeakMap<IDiscreteRange, ICapturedPasteOptions>();
     private _clipboardHooks: ISheetClipboardHook[] = [];
 
     private readonly _clipboardHooks$ = new BehaviorSubject<ISheetClipboardHook[]>([]);
@@ -289,12 +314,10 @@ export class SheetClipboardService extends Disposable implements ISheetClipboard
         super();
 
         this._htmlToUSM = new HtmlToUSMService({
-            getCurrentSkeleton: () => withCurrentTypeOfRenderer(
-                UniverInstanceType.UNIVER_SHEET,
-                SheetSkeletonManagerService,
-                this._univerInstanceService,
-                this._renderManagerService
-            )?.getCurrentParam(),
+            getCurrentSkeleton: () => {
+                const workbook = this._univerInstanceService.getCurrentUnitOfType<Workbook>(UniverInstanceType.UNIVER_SHEET);
+                return workbook ? this._getSkeletonManager(workbook.getUnitId())?.getCurrentParam() : undefined;
+            },
             getNumfmtParseOptions: () => {
                 const workbook = this._univerInstanceService.getCurrentUnitOfType<Workbook>(UniverInstanceType.UNIVER_SHEET);
                 return workbook
@@ -308,6 +331,12 @@ export class SheetClipboardService extends Disposable implements ISheetClipboard
 
         this.disposeWithMe(this._htmlToUSM);
         this._initUnitDisposed();
+        const focusChanges = this._renderManagerService.focusedRenderChanged$;
+        if (focusChanges) {
+            this.disposeWithMe(focusChanges.subscribe(() => this.setShowMenu(false)));
+        }
+        this.disposeWithMe(this._univerInstanceService.getCurrentTypeOfUnit$<Workbook>(UniverInstanceType.UNIVER_SHEET)
+            .subscribe(() => this.setShowMenu(false)));
     }
 
     setShowMenu(show: boolean) {
@@ -327,6 +356,9 @@ export class SheetClipboardService extends Disposable implements ISheetClipboard
     }
 
     generateCopyContent(workbookId: string, worksheetId: string, range: IRange, options?: ICopyOptions): Nullable<ICopyContent> {
+        if (this._getSkeletonManager(workbookId)?.isProjectionPending(worksheetId)) {
+            return null;
+        }
         const { copyType = COPY_TYPE.COPY, copyHookType = PREDEFINED_HOOK_NAME_COPY.DEFAULT_COPY } = options || {};
 
         let hooks = this._clipboardHooks;
@@ -334,12 +366,9 @@ export class SheetClipboardService extends Disposable implements ISheetClipboard
             hooks = this._clipboardHooks.filter((h) => h.id === copyHookType);
         }
 
-        hooks.forEach((h) => h.onBeforeCopy?.(workbookId, worksheetId, range, copyType));
-        const copyContent = this._generateCopyContent(workbookId, worksheetId, range, hooks, copyHookType);
+        const copyContent = this._generateCopyContent(workbookId, worksheetId, range, hooks, copyHookType, copyType);
         if (copyContent && copyType === COPY_TYPE.COPY) {
             copyContent.formulaClipboardPayload = this._generateFormulaClipboardPayload(
-                workbookId,
-                worksheetId,
                 range,
                 copyContent,
                 hooks
@@ -359,6 +388,9 @@ export class SheetClipboardService extends Disposable implements ISheetClipboard
 
         const workbookId = workbook.getUnitId();
         const worksheetId = worksheet.getSheetId();
+        if (this._getSkeletonManager(workbookId)?.isProjectionPending(worksheetId)) {
+            return false;
+        }
         const { copyType = COPY_TYPE.COPY, copyHookType = PREDEFINED_HOOK_NAME_COPY.DEFAULT_COPY } = options || {};
         const chartSheet = worksheet.getConfig().type === SheetTypes.CHART;
         if ((!selection && !chartSheet) || (chartSheet && copyHookType === PREDEFINED_HOOK_NAME_COPY.SPECIAL_COPY_FORMULA_ONLY)) {
@@ -371,6 +403,10 @@ export class SheetClipboardService extends Disposable implements ISheetClipboard
         const focusedObjectCopied = focusedObjectHooks
             .map((hook) => hook.onBeforeCopyFocusedObject?.(workbookId, worksheetId, copyType))
             .some(Boolean);
+        // A rectangular MoveRange cannot cut a multi-selection without moving unselected cells.
+        if (copyType === COPY_TYPE.CUT && !focusedObjectCopied && this._selectionManagerService.getCurrentSelections().length > 1) {
+            return false;
+        }
         if (chartSheet && !focusedObjectCopied) {
             return false;
         }
@@ -432,15 +468,19 @@ export class SheetClipboardService extends Disposable implements ISheetClipboard
         if (!selection && !chartSheet) {
             return null;
         }
-        return {
+        return this._bindPasteTarget({
             unitId: workbook.getUnitId(),
             subUnitId: worksheet.getSheetId(),
-            range: Tools.deepClone(chartSheet ? OBJECT_CLIPBOARD_CARRIER_RANGE : selection!.range),
-        };
+            range: chartSheet ? OBJECT_CLIPBOARD_CARRIER_RANGE : selection!.range,
+        }, !chartSheet && this._selectionManagerService.getCurrentSelections().length > 1);
     }
 
-    async paste(item: ClipboardItem, pasteType = PREDEFINED_HOOK_NAME_PASTE.DEFAULT_PASTE, target = this.capturePasteTarget()): Promise<boolean> {
-        if (!target) {
+    async paste(item: ClipboardItem, pasteType = PREDEFINED_HOOK_NAME_PASTE.DEFAULT_PASTE, location = this.capturePasteTarget()): Promise<boolean> {
+        if (!location) {
+            return false;
+        }
+        const target = this._bindPasteTarget(location);
+        if (!this._getPasteView(target)) {
             return false;
         }
         const types = item.types;
@@ -507,13 +547,14 @@ export class SheetClipboardService extends Disposable implements ISheetClipboard
         if (!target) {
             return false;
         }
-        return this._pasteInternal(copyId, pasteType, target);
+        return this._pasteInternal(copyId, pasteType, this._bindPasteTarget(target));
     }
 
-    async legacyPaste(html?: string, text?: string, files?: File[], formulaClipboardPayload?: string, target = this.capturePasteTarget()): Promise<boolean> {
-        if (!target) {
+    async legacyPaste(html?: string, text?: string, files?: File[], formulaClipboardPayload?: string, location = this.capturePasteTarget()): Promise<boolean> {
+        if (!location) {
             return false;
         }
+        const target = this._bindPasteTarget(location);
         const shouldUseHTMLPaste = !files?.length || !htmlContainsImage(html ?? '');
 
         if (html && shouldUseHTMLPaste) {
@@ -533,24 +574,69 @@ export class SheetClipboardService extends Disposable implements ISheetClipboard
             return false;
         }
 
-        const undoRedoService = this._injector.get(IUndoRedoService);
-        const element = undoRedoService.pitchTopUndoElement();
-        if (element) {
-            const result = sequenceExecute(element.undoMutations, this._commandService);
-            if (result.result) {
-                undoRedoService.popUndoToRedo();
-            }
+        const { target } = pasteOptionsCache;
+        const workbook = this._univerInstanceService.getCurrentUnitOfType<Workbook>(UniverInstanceType.UNIVER_SHEET);
+        if (workbook?.getUnitId() !== target.unitId || workbook.getActiveSheet()?.getSheetId() !== target.subUnitId) {
+            return false;
+        }
+        const captured = this._pasteOptionViews.get(target.pastedRange);
+        if (!captured) return false;
+        const { location } = captured;
+        const view = location ? this._getPasteView(location, true) : null;
+        if (location && (!view || view.render !== getFocusedRenderForUnit(this._renderManagerService, target.unitId))) {
+            return false;
         }
 
-        const { cellMatrix, rowProperties = [], colProperties = [], source, target } = pasteOptionsCache;
+        const { cellMatrix, rowProperties = [], colProperties = [], source } = pasteOptionsCache;
+        const removed: IUndoRedoItem[] = [];
+        let replaced = false;
+        try {
+            if (!this._undoPaste(captured, removed)) return false;
+            // Undo invalidates display projections, but the validated logical target stays the same.
+            replaced = this._pasteUSM({ cellMatrix, colProperties, rowProperties }, target, PREDEFINED_HOOK_NAME_PASTE[type], source, location, view);
+            return replaced;
+        } finally {
+            if (!replaced && removed.length) {
+                this._restorePaste(pasteOptionsCache, captured, removed);
+            }
+        }
+    }
 
-        this._pasteUSM({
-            cellMatrix,
-            colProperties,
-            rowProperties,
-        }, target, PREDEFINED_HOOK_NAME_PASTE[type], source);
-
+    private _undoPaste(captured: ICapturedPasteOptions, removed: IUndoRedoItem[]) {
+        const history = this._undoRedoService;
+        // User undo takes one entry. Changing an option replaces all entries from this paste.
+        for (let i = captured.history.length - 1; i >= 0; i--) {
+            const { item, undo, redo } = captured.history[i];
+            if (history.pitchTopUndoElement() !== item ||
+                item.undoMutations.length !== undo.length || item.redoMutations.length !== redo.length ||
+                !undo.every((step, index) => step === item.undoMutations[index]) ||
+                !redo.every((step, index) => step === item.redoMutations[index])) {
+                return false;
+            }
+            const result = sequenceExecute(undo, this._commandService);
+            if (!result.result || history.pitchTopUndoElement() !== item) return false;
+            history.popUndoToRedo();
+            removed.push(item);
+        }
         return true;
+    }
+
+    private _restorePaste(cache: IPasteOptionCache, captured: ICapturedPasteOptions, removed: IUndoRedoItem[]) {
+        const history = this._undoRedoService;
+        const range = cache.target.pastedRange;
+        const replacement = this._pasteOptionViews.get(range);
+        if (replacement && replacement !== captured && !this._undoPaste(replacement, [])) {
+            throw new Error('Cannot undo the replacement paste');
+        }
+        for (const item of removed.reverse()) {
+            const result = sequenceExecute(item.redoMutations, this._commandService);
+            if (!result.result) throw result.error ?? new Error(`Cannot restore paste step ${result.index}`);
+            if (history.pitchTopRedoElement() === item) history.popRedoToUndo();
+            else history.pushUndoRedo(item);
+        }
+        this._pasteOptionViews.set(range, captured);
+        this.updatePasteOptionsCache(cache);
+        this.setShowMenu(false);
     }
 
     updatePasteOptionsCache(cache: IPasteOptionCache | null): void {
@@ -610,7 +696,14 @@ export class SheetClipboardService extends Disposable implements ISheetClipboard
         };
     }
 
-    private _generateCopyContent(unitId: string, subUnitId: string, range: IRange, hooks: ISheetClipboardHook[], copyHookType: ICopyHookValueType = PREDEFINED_HOOK_NAME_COPY.DEFAULT_COPY): Nullable<ICopyContent> {
+    private _generateCopyContent(
+        unitId: string,
+        subUnitId: string,
+        range: IRange,
+        hooks: ISheetClipboardHook[],
+        copyHookType: ICopyHookValueType,
+        copyType: COPY_TYPE
+    ): Nullable<ICopyContent> {
         const workbook = this._univerInstanceService.getUnit<Workbook>(unitId, UniverInstanceType.UNIVER_SHEET);
         const worksheet = workbook?.getSheetBySheetId(subUnitId);
 
@@ -618,31 +711,77 @@ export class SheetClipboardService extends Disposable implements ISheetClipboard
             return null;
         }
 
-        // get filtered out rows those are filtered out by plugins (e.g. filter feature)
-        const filteredRows = hooks.reduce((acc, cur) => {
-            const rows = cur.getFilteredOutRows?.(unitId, subUnitId, range);
-            rows?.forEach((r) => acc.add(r));
-            return acc;
-        }, new Set<number>());
-
         // calculate selection matrix, span cells would only - maybe warn uses that cells are too may in the future
         const { startColumn, startRow, endColumn, endRow } = range;
+        const projection = this._getProjectedSkeleton(unitId, subUnitId);
+        const filteredRows = new Set<number>();
+        for (const hook of hooks) {
+            if (!projection || hook.id !== PREDEFINED_HOOK_NAME_COPY.DEFAULT_COPY) {
+                hook.getFilteredOutRows?.(unitId, subUnitId, range)?.forEach((row) => filteredRows.add(row));
+            }
+        }
         let rowIndex = startRow;
 
-        const matrix = worksheet.getMatrixWithMergedCells(startRow, startColumn, endRow, endColumn, CellModeEnum.Both);
+        const includeRow = (row: number) => !filteredRows.has(row) && !projection?.getRowFiltered(row);
+        const rows: number[] = [];
+        for (let row = startRow; row <= endRow; row++) {
+            if (includeRow(row)) {
+                rows.push(row);
+            }
+        }
+        if (projection && rows.length === 0) {
+            return null;
+        }
+
+        const discreteRange: IDiscreteRange = { rows, cols: [] };
+        for (let c = startColumn; c <= endColumn; c++) {
+            discreteRange.cols.push(c);
+        }
+        if (copyType === COPY_TYPE.CUT && worksheet.getMergeData().some((merge) =>
+            rangeIntersectWithDiscreteRange(merge, discreteRange) && !discreteRangeContainsRange(discreteRange, merge))) {
+            return null;
+        }
+        hooks.forEach((hook) => hook.onBeforeCopy?.(unitId, subUnitId, range, copyType, discreteRange));
+
+        const visibleOnly = projection && copyType === COPY_TYPE.COPY && copyHookType === PREDEFINED_HOOK_NAME_COPY.DEFAULT_COPY;
+        const compactRows = !!visibleOnly && rows.length !== endRow - startRow + 1;
+        const matrix = worksheet.getMatrixWithMergedCells(
+            startRow,
+            startColumn,
+            endRow,
+            endColumn,
+            CellModeEnum.Both,
+            visibleOnly ? includeRow : undefined
+        );
         const matrixFragment = new ObjectMatrix<ICellDataWithSpanInfo>();
         const plainMatrix = new ObjectMatrix<ICellDataWithSpanAndDisplay>();
-        const discreteRange: IDiscreteRange = { rows: [], cols: [] };
 
         const handleMatrixOnCellHook = copyHookType === PREDEFINED_HOOK_NAME_COPY.SPECIAL_COPY_FORMULA_ONLY ? hooks.find((h) => h.handleMatrixOnCell) : undefined;
         const getCellValueBySpecialMatrixHooks = hooks.filter((h) => h.getCellValueBySpecialMatrix);
 
-        for (let r = startRow; r <= endRow; r++) {
-            if (filteredRows.has(r)) {
-                continue;
-            }
-            discreteRange.rows.push(r);
+        for (const r of rows) {
             for (let c = startColumn; c <= endColumn; c++) {
+                const merged = compactRows ? matrix.getValue(r, c) : undefined;
+                if (merged?.rowSpan && merged.rowSpan > 1) {
+                    const startIndex = rowIndex - startRow;
+                    let endIndex = startIndex + 1;
+                    while (endIndex < rows.length && rows[endIndex] < r + merged.rowSpan) {
+                        endIndex++;
+                    }
+                    matrix.setValue(r, c, { ...merged, rowSpan: endIndex - startIndex });
+                }
+                const merge = projection && worksheet.getMergedCell(r, c);
+                const rawDisplay = !merge || (merge.startRow === r && merge.startColumn === c)
+                    ? projection?.getCellRawForDisplay(r, c)
+                    : undefined;
+                if (rawDisplay) {
+                    const displayed = projection!.getCell(r, c);
+                    matrix.setValue(r, c, {
+                        ...matrix.getValue(r, c),
+                        ...rawDisplay,
+                        displayV: displayed?.v == null ? undefined : String(displayed.v),
+                    });
+                }
                 if (handleMatrixOnCellHook) {
                     handleMatrixOnCellHook.handleMatrixOnCell?.(r, c, rowIndex - startRow, c - startColumn, matrix, matrixFragment, plainMatrix);
                     continue;
@@ -673,13 +812,9 @@ export class SheetClipboardService extends Disposable implements ISheetClipboard
             rowIndex += 1;
         }
 
-        for (let c = startColumn; c <= endColumn; c++) {
-            discreteRange.cols.push(c);
-        }
-
         // convert matrix to html
         const copyId = generateRandomId(6);
-        const html = this._usmToHtml.convert(matrix, discreteRange, hooks, copyId);
+        const html = this._usmToHtml.convert(matrix, discreteRange, hooks, copyId, compactRows);
         const plain = getMatrixPlainText(plainMatrix);
 
         return {
@@ -692,18 +827,16 @@ export class SheetClipboardService extends Disposable implements ISheetClipboard
     }
 
     private _generateFormulaClipboardPayload(
-        unitId: string,
-        subUnitId: string,
         range: IRange,
         copyContent: ICopyContent,
         hooks: ISheetClipboardHook[]
     ): string | undefined {
-        if (this._hasFilteredRows(unitId, subUnitId, range, hooks)) {
+        const { startRow, startColumn, endRow, endColumn } = range;
+        const rowCount = endRow - startRow + 1;
+        if (copyContent.discreteRange.rows.length !== rowCount) {
             return undefined;
         }
 
-        const { startRow, startColumn, endRow, endColumn } = range;
-        const rowCount = endRow - startRow + 1;
         const columnCount = endColumn - startColumn + 1;
         const formulaOnlyHook = hooks.find((hook) => hook.id === PREDEFINED_HOOK_NAME_COPY.SPECIAL_COPY_FORMULA_ONLY);
         const formulas: IFormulaClipboardPayload['formulas'] = [];
@@ -740,11 +873,57 @@ export class SheetClipboardService extends Disposable implements ISheetClipboard
         } satisfies IFormulaClipboardPayload);
     }
 
-    private _hasFilteredRows(unitId: string, subUnitId: string, range: IRange, hooks: ISheetClipboardHook[]): boolean {
-        return hooks.some((hook) => {
-            const rows = hook.getFilteredOutRows?.(unitId, subUnitId, range);
-            return !!rows?.length;
-        });
+    private _getSkeletonManager(unitId: string) {
+        return getFocusedRenderForUnit(this._renderManagerService, unitId)?.with(SheetSkeletonManagerService);
+    }
+
+    private _getProjectedSkeleton(unitId: string, subUnitId: string) {
+        const manager = this._getSkeletonManager(unitId);
+        return manager?.hasProjection(subUnitId) ? manager.getSkeleton(subUnitId) : undefined;
+    }
+
+    private _bindPasteTarget(location: ISheetRangeLocation, hasMultipleSelections = false): ISheetRangeLocation {
+        if (this._pasteViews.has(location)) {
+            return location;
+        }
+        const { unitId, subUnitId, range } = location;
+        const target = { unitId, subUnitId, range: Tools.deepClone(range) };
+        const worksheet = this._getPasteWorksheet(unitId, subUnitId);
+        const render = getFocusedRenderForUnit(this._renderManagerService, unitId);
+        const manager = render?.with(SheetSkeletonManagerService);
+        const projection = manager?.getSkeleton(subUnitId)?.getDisplayProjection();
+        const view = worksheet && !manager?.isProjectionPending(subUnitId) ? { worksheet, render, manager, projection, hasMultipleSelections } : null;
+        this._pasteViews.set(target, view);
+        return target;
+    }
+
+    private _getPasteWorksheet(unitId: string, subUnitId: string): Nullable<Worksheet> {
+        return this._univerInstanceService.getUnit<Workbook>(unitId, UniverInstanceType.UNIVER_SHEET)?.getSheetBySheetId(subUnitId);
+    }
+
+    private _getPasteView(location: ISheetRangeLocation, allowRecalculatedProjection = false): ICapturedPasteView | null {
+        const view = this._pasteViews.get(location);
+        const { unitId, subUnitId } = location;
+        if (!view || this._getPasteWorksheet(unitId, subUnitId) !== view.worksheet) {
+            return null;
+        }
+        const { render, manager, projection } = view;
+        if (render && (render.isDisposed?.() || this._renderManagerService.getRenderUnitById(render.renderId ?? unitId) !== render)) {
+            return null;
+        }
+        const currentProjection = manager?.getSkeleton(subUnitId)?.getDisplayProjection();
+        const sameView = allowRecalculatedProjection && projection?.viewId !== undefined && projection.viewId === currentProjection?.viewId;
+        if (manager?.isProjectionPending(subUnitId) || (currentProjection !== projection && !sameView)) {
+            return null;
+        }
+        return view;
+    }
+
+    private _getDiscretePasteRange(range: IRange, unitId: string, subUnitId: string, isRowFiltered?: (row: number) => boolean): Nullable<IDiscreteRange> {
+        const discreteRange = this._injector.invoke((accessor) =>
+            rangeToDiscreteRange(range, accessor, unitId, subUnitId, isRowFiltered)
+        );
+        return discreteRange?.rows.length ? discreteRange : null;
     }
 
     private _notifyClipboardHook() {
@@ -755,20 +934,21 @@ export class SheetClipboardService extends Disposable implements ISheetClipboard
         unitId: string;
         subUnitId: string;
         range: IDiscreteRange;
-    }) => undefined | ({ undos: IMutationInfo[]; redos: IMutationInfo[] }), location: ISheetRangeLocation, pastePayload: ICopyPastePayload): Promise<boolean> {
-        const target = this._getPastingTarget(location);
-        if (!target.subUnitId || !target.selection) {
+    }) => undefined | ({ undos: IMutationInfo[]; redos: IMutationInfo[] }), location: ISheetRangeLocation, pastePayload: ICopyPastePayload, plainText = false): Promise<boolean> {
+        const view = this._getPasteView(location);
+        if (!view) {
             return false;
         }
-        const range = this._injector.invoke((accessor) => {
-            return rangeToDiscreteRange(target.selection!.range, accessor, target.unitId, target.subUnitId);
-        });
+
+        const { unitId, subUnitId } = location;
+        const { projection } = view;
+        const isRowFiltered = projection ? (row: number) => projection.isRowFiltered(row) : undefined;
+        const range = this._getDiscretePasteRange(location.range, unitId, subUnitId, isRowFiltered);
 
         if (!range) {
             return false;
         }
 
-        const { unitId, subUnitId } = target;
         const hooks = this._clipboardHooks;
         const enabledHooks: ISheetClipboardHook[] = [];
         const disableCopying = hooks.some(
@@ -793,17 +973,25 @@ export class SheetClipboardService extends Disposable implements ISheetClipboard
                 undoMutationsInfo.push(...contentReturn.undos);
             }
         });
-        const result = redoMutationsInfo.every((m) => this._commandService.executeCommand(m.id, m.params));
-        if (result) {
-            // add to undo redo services
-            this._undoRedoService.pushUndoRedo({
-                unitID: unitId,
-                undoMutations: undoMutationsInfo,
-                redoMutations: redoMutationsInfo,
-            });
+        if (!redoMutationsInfo.length) return true;
+        const { result } = await sequenceExecuteAsync(redoMutationsInfo, this._commandService);
+        if (!result) {
+            enabledHooks.forEach((hook) => hook.onAfterPaste?.(false));
+            return false;
         }
-
-        return result;
+        const pasteId = generateRandomId();
+        this._undoRedoService.pushUndoRedo({
+            id: pasteId,
+            unitID: unitId,
+            undoMutations: undoMutationsInfo,
+            redoMutations: redoMutationsInfo,
+        });
+        if (plainText) {
+            const cell = { rows: [range.rows[0]], cols: [range.cols[0]] };
+            const paste = view.hasMultipleSelections ? undefined : { unitId, subUnitId, range: cell, pasteId };
+            enabledHooks.forEach((hook) => hook.onAfterPaste?.(true, paste));
+        }
+        return true;
     }
 
     private async _pasteFiles(files: File[], pasteType: IPasteHookValueType, target: ISheetRangeLocation): Promise<boolean> {
@@ -821,7 +1009,7 @@ export class SheetClipboardService extends Disposable implements ISheetClipboard
         }
         return this._executePaste((h, payload) => {
             return h.onPastePlainText?.(payload, text, { pasteType });
-        }, target, { pasteType });
+        }, target, { pasteType }, true);
     }
 
     private _pasteUnrecognized(target: ISheetRangeLocation) {
@@ -973,7 +1161,8 @@ export class SheetClipboardService extends Disposable implements ISheetClipboard
             },
             pasteTarget,
             pasteType,
-            source
+            source,
+            target
         );
     }
 
@@ -982,6 +1171,12 @@ export class SheetClipboardService extends Disposable implements ISheetClipboard
         const cachedData = this._copyContentCache.get(copyId);
         const { range, matrix: cachedMatrix, unitId: copyUnitId, subUnitId: copySubUnitId, skipCellCopy } = cachedData || {};
         if (!cachedMatrix || !cachedData || !range || !copyUnitId || !copySubUnitId) {
+            return false;
+        }
+
+        // Internal paste hooks share a single destination. Applying only the last of several
+        // selected areas would silently drop the rest, or consume a cut intended for all of them.
+        if (!skipCellCopy && this._pasteViews.get(target)?.hasMultipleSelections) {
             return false;
         }
 
@@ -1111,7 +1306,8 @@ export class SheetClipboardService extends Disposable implements ISheetClipboard
                 copyType: cachedData.copyType,
                 copyId,
                 skipCellCopy,
-            }
+            },
+            target
         );
 
         if (pasteRes && cachedData.copyType === COPY_TYPE.CUT) {
@@ -1130,8 +1326,14 @@ export class SheetClipboardService extends Disposable implements ISheetClipboard
         data: IUniverSheetCopyDataModel,
         target: IPasteTarget,
         pasteType: IPasteHookValueType,
-        source?: ISheetDiscreteRangeLocation & { copyId: string; copyType: COPY_TYPE; skipCellCopy?: boolean }
+        source?: ISheetDiscreteRangeLocation & { copyId: string; copyType: COPY_TYPE; skipCellCopy?: boolean },
+        location?: ISheetRangeLocation,
+        validatedView?: ICapturedPasteView | null
     ): boolean {
+        const view = validatedView ?? (location ? this._getPasteView(location) : null);
+        if (location && !view) {
+            return false;
+        }
         const { rowProperties, colProperties, cellMatrix } = data;
         const { unitId, subUnitId, pastedRange } = target;
         const objectOnly = source?.skipCellCopy === true;
@@ -1175,6 +1377,9 @@ export class SheetClipboardService extends Disposable implements ISheetClipboard
             const filteredHooks: ISheetClipboardHook[] = pasteHooks.filter(
                 (h) => (!h.specialPasteInfo && h.id !== PREDEFINED_HOOK_NAME_PASTE.DEFAULT_PASTE) || pasteType === h.id
             );
+            if (defaultHookMovesCells(source, target, filteredHooks)) {
+                payload.movesCells = true;
+            }
             filteredHooks.forEach((h) => {
                 if (!objectOnly) {
                     const rowReturn = h.onPasteRows?.({ range: pastedRange, unitId, subUnitId });
@@ -1241,7 +1446,7 @@ export class SheetClipboardService extends Disposable implements ISheetClipboard
                 redoMutationsInfo,
             });
 
-            const result = redoMutationsInfo.every((m) => this._commandService.syncExecuteCommand(m.id, m.params));
+            const { result } = sequenceExecute(redoMutationsInfo, this._commandService);
             if (result) {
                 // handle auto row height for pasted range
                 const autoHeightMutation = objectOnly
@@ -1251,19 +1456,23 @@ export class SheetClipboardService extends Disposable implements ISheetClipboard
                         subUnitId,
                         pastedRange
                     );
-                if (autoHeightMutation) {
-                    this._commandService.syncExecuteCommand(autoHeightMutation.redo.id, autoHeightMutation.redo.params);
+                if (autoHeightMutation && this._commandService.syncExecuteCommand(autoHeightMutation.redo.id, autoHeightMutation.redo.params)) {
                     redoMutationsInfo.push(autoHeightMutation.redo);
                     undoMutationsInfo.unshift(autoHeightMutation.undo);
                 }
 
                 // add to undo redo services
-                this._undoRedoService.pushUndoRedo({
+                const pasteId = generateRandomId();
+                const undoItem: IUndoRedoItem = {
+                    id: pasteId,
                     unitID: unitId,
                     undoMutations: undoMutationsInfo,
                     redoMutations: redoMutationsInfo,
-                });
+                };
+                this._undoRedoService.pushUndoRedo(undoItem);
 
+                const history = [capturePasteEntry(undoItem)];
+                this._pasteOptionViews.set(pastedRange, { location, history });
                 this.updatePasteOptionsCache({
                     target: {
                         pastedRange,
@@ -1276,11 +1485,19 @@ export class SheetClipboardService extends Disposable implements ISheetClipboard
                     pasteType,
                     source,
                 });
-                this.setShowMenu(true);
-            }
-
-            if (!objectOnly) {
-                filteredHooks.forEach((h) => h.onAfterPaste?.(result));
+                const currentWorkbook = this._univerInstanceService.getCurrentUnitOfType<Workbook>(UniverInstanceType.UNIVER_SHEET);
+                this.setShowMenu(currentWorkbook?.getUnitId() === unitId && currentWorkbook.getActiveSheet()?.getSheetId() === subUnitId &&
+                    (!location || view?.render === getFocusedRenderForUnit(this._renderManagerService, unitId)));
+                if (!objectOnly) {
+                    const content = !view?.hasMultipleSelections && pasteType !== PREDEFINED_HOOK_NAME_PASTE.SPECIAL_PASTE_FORMAT
+                        && pasteType !== PREDEFINED_HOOK_NAME_PASTE.SPECIAL_PASTE_COL_WIDTH;
+                    const paste = content ? { unitId, subUnitId, range: pastedRange, pasteId } : undefined;
+                    filteredHooks.forEach((hook) => hook.onAfterPaste?.(true, paste));
+                    const followUp = this._undoRedoService.pitchTopUndoElement();
+                    if (followUp !== undoItem && followUp?.id === pasteId) history.push(capturePasteEntry(followUp));
+                }
+            } else if (!objectOnly) {
+                filteredHooks.forEach((hook) => hook.onAfterPaste?.(false));
             }
             return result;
         };
@@ -1333,7 +1550,7 @@ export class SheetClipboardService extends Disposable implements ISheetClipboard
             return null;
         }
 
-        const skeleton = this._renderManagerService.getRenderUnitById(unitId)?.with(SheetSkeletonManagerService).ensureSkeleton(subUnitId);
+        const skeleton = this._injector.get(SheetSkeletonService).ensureSkeleton(unitId, subUnitId);
         if (!skeleton) {
             return null;
         }
@@ -1460,16 +1677,7 @@ export class SheetClipboardService extends Disposable implements ISheetClipboard
         };
     }
 
-    private _getPastingTarget(location?: ISheetRangeLocation) {
-        if (location) {
-            const worksheet = this._univerInstanceService.getUnit<Workbook>(location.unitId, UniverInstanceType.UNIVER_SHEET)
-                ?.getSheetBySheetId(location.subUnitId);
-            return {
-                unitId: location.unitId,
-                subUnitId: worksheet?.getSheetId(),
-                selection: worksheet ? { range: location.range } : null,
-            };
-        }
+    private _getPastingTarget() {
         const workbook = this._univerInstanceService.getCurrentUnitOfType<Workbook>(UniverInstanceType.UNIVER_SHEET)!;
         const worksheet = workbook.getActiveSheet();
         const selection = this._selectionManagerService.getCurrentLastSelection();
@@ -1534,9 +1742,12 @@ export class SheetClipboardService extends Disposable implements ISheetClipboard
             return null;
         }
 
-        const discreteRange = this._injector.invoke((accessor) => {
-            return rangeToDiscreteRange(selection.range, accessor, unitId, subUnitId);
-        });
+        if (this._getSkeletonManager(unitId)?.isProjectionPending(subUnitId)) {
+            return null;
+        }
+        const projection = this._getProjectedSkeleton(unitId, subUnitId);
+        const isRowFiltered = projection ? (row: number) => projection.getRowFiltered(row) : undefined;
+        const discreteRange = this._getDiscretePasteRange(selection.range, unitId, subUnitId, isRowFiltered);
 
         if (!discreteRange) {
             return null;
@@ -1658,14 +1869,14 @@ export class SheetClipboardService extends Disposable implements ISheetClipboard
     }
 
     private _getPastedRange(cellMatrix: ObjectMatrix<ICellDataWithSpanAndDisplay>, location: ISheetRangeLocation) {
-        const target = this._getPastingTarget(location);
-        const { selection, unitId, subUnitId } = target;
-        if (!subUnitId || !selection) {
+        const view = this._getPasteView(location);
+        if (!view) {
             return null;
         }
-        const discreteRange = this._injector.invoke((accessor) => {
-            return rangeToDiscreteRange(selection.range, accessor, unitId, subUnitId);
-        });
+        const { unitId, subUnitId } = location;
+        const { projection, worksheet } = view;
+        const isRowFiltered = (row: number) => projection?.isRowFiltered(row) ?? worksheet.getRowFiltered(row);
+        const discreteRange = this._getDiscretePasteRange(location.range, unitId, subUnitId, isRowFiltered);
 
         if (!discreteRange) {
             return null;
@@ -1679,14 +1890,7 @@ export class SheetClipboardService extends Disposable implements ISheetClipboard
         const pasteSelectionRangeRowLen = discreteRange.rows.length;
         const pasteSelectionRangeColLen = discreteRange.cols.length;
 
-        const worksheet = this._univerInstanceService
-            .getUnit<Workbook>(unitId, UniverInstanceType.UNIVER_SHEET)
-            ?.getSheetBySheetId(subUnitId);
-        if (!worksheet) {
-            return null;
-        }
-
-        const mergeData = worksheet?.getMergeData();
+        const mergeData = worksheet.getMergeData();
 
         if (pasteSelectionRangeRowLen % rowCount === 0 && pasteSelectionRangeColLen % colCount === 0) {
             const hasLapWithMerge = mergeData?.some((merge) => rangeIntersectWithDiscreteRange(merge, discreteRange));
@@ -1704,7 +1908,7 @@ export class SheetClipboardService extends Disposable implements ISheetClipboard
                 };
             }
         }
-        const newDiscreteRange = this._expandOrShrinkRowsCols(unitId, subUnitId, discreteRange, colCount, rowCount);
+        const newDiscreteRange = this._expandOrShrinkRowsCols(unitId, subUnitId, discreteRange, colCount, rowCount, isRowFiltered);
 
         discreteRange.rows = newDiscreteRange.rows;
         discreteRange.cols = newDiscreteRange.cols;
@@ -1716,10 +1920,18 @@ export class SheetClipboardService extends Disposable implements ISheetClipboard
         };
     }
 
-    private _expandOrShrinkRowsCols(unitId: string, subUnitId: string, range: IDiscreteRange, colCount: number, rowCount: number) {
+    private _expandOrShrinkRowsCols(
+        unitId: string,
+        subUnitId: string,
+        range: IDiscreteRange,
+        colCount: number,
+        rowCount: number,
+        isRowFiltered?: (row: number) => boolean
+    ) {
         const { rows, cols } = range;
         const workbook = this._univerInstanceService.getUnit<Workbook>(unitId, UniverInstanceType.UNIVER_SHEET);
         const worksheet = workbook?.getSheetBySheetId(subUnitId);
+        const projection = isRowFiltered ? undefined : this._getProjectedSkeleton(unitId, subUnitId);
         let newRows: number[];
         let newCols: number[];
         if (rows.length >= rowCount) {
@@ -1728,7 +1940,8 @@ export class SheetClipboardService extends Disposable implements ISheetClipboard
             newRows = rows.slice(0);
             let rowIndex = rows[rows.length - 1] + 1;
             while (newRows.length < rowCount) {
-                if (!worksheet!.getRowFiltered(rowIndex)) {
+                if (rowIndex >= worksheet!.getRowCount() ||
+                    !(isRowFiltered?.(rowIndex) ?? projection?.getRowFiltered(rowIndex) ?? worksheet!.getRowFiltered(rowIndex))) {
                     newRows.push(rowIndex);
                 }
                 rowIndex++;
@@ -1853,6 +2066,18 @@ export const escapeSpecialCode = (cellStr: string) =>
         .replace(/</g, '&lt;')
         .replace(/>/g, '&gt;')
         .replace(/\r\n|\r|\n/g, '<br>');
+
+// The default cell move collects source removal and destination overwrite. Resource hooks
+// must skip those two effects only when that hook participates in this paste.
+function defaultHookMovesCells(
+    source: (ISheetDiscreteRangeLocation & { copyType: COPY_TYPE; skipCellCopy?: boolean }) | undefined,
+    target: IPasteTarget,
+    hooks: ISheetClipboardHook[]
+) {
+    return source?.copyType === COPY_TYPE.CUT && !source.skipCellCopy
+        && source.unitId === target.unitId && source.subUnitId !== target.subUnitId
+        && hooks.some((hook) => hook.isDefaultHook && hook.id === PREDEFINED_HOOK_NAME_PASTE.DEFAULT_PASTE);
+}
 
 function rowAcrossMergedCell(row: number, startColumn: number, endColumn: number, worksheet: Worksheet): boolean {
     return worksheet

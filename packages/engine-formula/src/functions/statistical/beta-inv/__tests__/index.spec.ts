@@ -14,17 +14,22 @@
  * limitations under the License.
  */
 
-import { describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it } from 'vitest';
+import type { BetaInv } from '../index';
+import { getRegisteredFunction } from '../../../__tests__/registered-function-case';
 import { ErrorType } from '../../../../basics/error-type';
 import { ArrayValueObject, transformToValueObject } from '../../../../engine/value-object/array-value-object';
 import { ErrorValueObject } from '../../../../engine/value-object/base-value-object';
 import { BooleanValueObject, NullValueObject, NumberValueObject, StringValueObject } from '../../../../engine/value-object/primitive-object';
 import { getObjectValue } from '../../../util';
 import { FUNCTION_NAMES_STATISTICAL } from '../../function-names';
-import { BetaInv } from '../index';
 
 describe('Test betaInv function', () => {
-    const testFunction = new BetaInv(FUNCTION_NAMES_STATISTICAL.BETA_INV);
+    let testFunction: BetaInv;
+
+    beforeEach(() => {
+        testFunction = getRegisteredFunction(FUNCTION_NAMES_STATISTICAL.BETA_INV);
+    });
 
     describe('BetaInv', () => {
         it('Value is normal', () => {
@@ -128,7 +133,7 @@ describe('Test betaInv function', () => {
             const A2 = NullValueObject.create();
             const B2 = NullValueObject.create();
             const result2 = testFunction.calculate(probability2, alpha, beta, A2, B2);
-            expect(getObjectValue(result2, true)).toBe(0.499999999996);
+            expect(getObjectValue(result2, true)).toBe(ErrorType.NUM);
         });
 
         it('Value is error', () => {

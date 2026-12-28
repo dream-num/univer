@@ -15,5 +15,7 @@
  */
 
 export { FThreadCommentEnumMixin, type IFThreadCommentEnumMixin } from './f-enum';
+export { FThreadCommentEventNameMixin } from './f-event';
+export type { ICommentReactionsChangedEvent, IFThreadCommentEventNameMixin } from './f-event';
 export type { IFUniverThreadCommentMixin } from './f-univer';
 export { FUniverThreadCommentMixin } from './f-univer';

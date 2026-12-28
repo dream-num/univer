@@ -37,6 +37,7 @@ import {
     ObjectMatrix,
     RANGE_TYPE,
     Rectangle,
+    sequenceExecute,
     toDisposable,
     UniverInstanceType,
 } from '@univerjs/core';
@@ -53,6 +54,7 @@ import { getPrimaryForRange } from '../../commands/commands/utils/selection-util
 import { SetRangeValuesMutation } from '../../commands/mutations/set-range-values.mutation';
 import { SetWorksheetRowAutoHeightMutation } from '../../commands/mutations/set-worksheet-row-height.mutation';
 import { SetSelectionsOperation } from '../../commands/operations/selection.operation';
+import { SheetSkeletonService } from '../../skeleton/skeleton.service';
 import AutoFillRules from './rules';
 import { AUTO_FILL_APPLY_TYPE, AUTO_FILL_HOOK_TYPE } from './type';
 
@@ -172,6 +174,12 @@ export class AutoFillService extends Disposable implements IAutoFillService {
         this._isFillingStyle = true;
     }
 
+    private _getSkeletonService(): SheetSkeletonService | undefined {
+        if (this._injector.has(SheetSkeletonService)) {
+            return this._injector.get(SheetSkeletonService);
+        }
+    }
+
     private _getOneByPriority(items: ISheetAutoFillHook[]) {
         if (items.length <= 0) {
             return [];
@@ -189,6 +197,10 @@ export class AutoFillService extends Disposable implements IAutoFillService {
 
     // eslint-disable-next-line max-lines-per-function, complexity
     async triggerAutoFill(unitId: string, subUnitId: string, source: IRange, selection: IRange, manualApplyType?: AUTO_FILL_APPLY_TYPE) {
+        const skeletons = this._getSkeletonService();
+        if (skeletons?.isDisplayProjectionPending(unitId, subUnitId)) {
+            return false;
+        }
         // if source range === dest range, do nothing;
         if (
             source.startColumn === selection.startColumn &&
@@ -256,10 +268,12 @@ export class AutoFillService extends Disposable implements IAutoFillService {
         this.setShowMenu(false);
         this.direction = direction;
 
-        const autoFillSource = this._injector.invoke((accessor: IAccessor) => rangeToDiscreteRange(source, accessor, unitId, subUnitId));
-        const autoFillTarget = this._injector.invoke((accessor: IAccessor) => rangeToDiscreteRange(target, accessor, unitId, subUnitId));
+        const displaySkeleton = skeletons?.getDisplaySkeleton(unitId, subUnitId);
+        const isRowFiltered = displaySkeleton ? (row: number) => displaySkeleton.getRowFiltered(row) : undefined;
+        const autoFillSource = this._injector.invoke((accessor: IAccessor) => rangeToDiscreteRange(source, accessor, unitId, subUnitId, isRowFiltered));
+        const autoFillTarget = this._injector.invoke((accessor: IAccessor) => rangeToDiscreteRange(target, accessor, unitId, subUnitId, isRowFiltered));
 
-        if (!autoFillSource || !autoFillTarget) {
+        if (!autoFillSource?.rows.length || !autoFillTarget?.rows.length) {
             return false;
         }
 
@@ -425,6 +439,9 @@ export class AutoFillService extends Disposable implements IAutoFillService {
         if (!source || !target || !unitId || !subUnitId) {
             return false;
         }
+        if (this._getSkeletonService()?.isDisplayProjectionPending(unitId, subUnitId)) {
+            return false;
+        }
 
         const workbook = this._univerInstanceService.getUnit<Workbook>(unitId, UniverInstanceType.UNIVER_SHEET);
         if (!workbook) {
@@ -435,21 +452,21 @@ export class AutoFillService extends Disposable implements IAutoFillService {
             return false;
         }
 
+        const refill = this._prevUndos.length > 0;
+        if (refill && this._undoRedoService.pitchTopUndoElement()?.undoMutations !== this._prevUndos) {
+            return false;
+        }
+
         const direction = this.direction;
         const activeHooks = this.getActiveHooks(applyType);
+        const location: IAutoFillLocation = { source, target, unitId, subUnitId };
         // Prepare and validate before updating the apply type, undoing a previous fill or changing the selection.
-        const fillCallbacks = activeHooks.map((hook) => hook.onPrepareFillData?.(
-            { source, target, unitId, subUnitId },
-            direction,
-            applyType
-        ) ?? (() => hook.onFillData?.({ source, target, unitId, subUnitId }, direction, applyType)));
-        this.applyType = applyType;
-
-        if (this._prevUndos.length > 0) {
-            this._prevUndos.forEach((undo) => {
-                this._commandService.syncExecuteCommand(undo.id, undo.params);
-            });
+        const fillCallbacks = activeHooks.map((hook) => hook.onPrepareFillData?.(location, direction, applyType)
+            ?? (() => hook.onFillData?.(location, direction, applyType)));
+        if (refill && !sequenceExecute(this._prevUndos, this._commandService).result) {
+            return false;
         }
+        this.applyType = applyType;
         this._prevUndos = [];
 
         const selection = Rectangle.union(discreteRangeToRange(source), discreteRangeToRange(target));
@@ -487,22 +504,23 @@ export class AutoFillService extends Disposable implements IAutoFillService {
                 redos.push(...hookRedos);
             }
         });
-        const result = redos.every((m) => this._commandService.syncExecuteCommand(m.id, m.params));
+        if (!sequenceExecute(redos, this._commandService).result) {
+            return false;
+        }
 
         // deal with auto-height
         const { redos: autoHeightRedos, undos: autoHeightUndos } = this._getAutoHeightUndoRedos(redos, workbook, worksheet);
         redos.push(...autoHeightRedos);
         undos.push(...autoHeightUndos);
 
-        if (result) {
-            this._prevUndos = undos;
-            // add to undo redo services
-            this._undoRedoService.pushUndoRedo({
-                unitID: unitId,
-                undoMutations: undos,
-                redoMutations: redos,
-            });
-        }
+        // The previous fill was already reversed above. Replace its history so undo cannot remove it twice.
+        if (refill) this._undoRedoService.popUndoToRedo();
+        this._prevUndos = undos;
+        this._undoRedoService.pushUndoRedo({
+            unitID: unitId,
+            undoMutations: undos,
+            redoMutations: redos,
+        });
         activeHooks.forEach((hook) => {
             hook.onAfterFillData?.({ source, target, unitId, subUnitId }, direction, applyType);
         });

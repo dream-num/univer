@@ -14,7 +14,8 @@
  * limitations under the License.
  */
 
-import type { IRange, LocaleType, Nullable } from '@univerjs/core';
+import type { Ctor, IRange, Nullable } from '@univerjs/core';
+import { DateSystem, normalizeLocaleTag } from '@univerjs/core';
 import type { IFunctionNames } from '../basics/function';
 import type { BaseAstNode } from '../engine/ast-node/base-ast-node';
 import type {
@@ -29,7 +30,6 @@ import type { FormulaFunctionResultValueType, FormulaFunctionValueType } from '.
 import type { FormulaDataModel } from '../models/formula-data.model';
 import type { IDefinedNameMapItem } from '../services/defined-names.service';
 import type { IFormulaUnitReferenceResolver } from '../services/unit-reference-resolver.service';
-import { DateSystem } from '@univerjs/core';
 import { ErrorType } from '../basics/error-type';
 import { regexTestSingeRange, regexTestSingleColumn, regexTestSingleRow } from '../basics/regex';
 import { compareToken } from '../basics/token';
@@ -44,6 +44,8 @@ import { convertTonNumber } from '../engine/utils/value-object';
 import { ErrorValueObject } from '../engine/value-object/base-value-object';
 import { NullValueObject, NumberValueObject } from '../engine/value-object/primitive-object';
 
+export type FunctionDefinition = [executor: Ctor<BaseFunction>, name: IFunctionNames];
+
 export class BaseFunction {
     private _unitId: Nullable<string>;
     private _subUnitId: Nullable<string>;
@@ -51,8 +53,9 @@ export class BaseFunction {
     private _column: number = -1;
     private _currentFormulaRowCount: number = 1;
     private _currentFormulaColumnCount: number = 1;
+    private _currentArrayFormula = false;
     private _definedNames: Nullable<IDefinedNameMapItem>;
-    private _locale: LocaleType;
+    private _locale: string;
     private _dateSystem = DateSystem.Date1900;
     private _sheetOrder: string[];
     private _sheetNameMap: { [sheetId: string]: string };
@@ -70,6 +73,9 @@ export class BaseFunction {
      * Whether the function needs to pass in reference object
      */
     needsReferenceObject: boolean = false;
+
+    /** Accept value arrays but reject multi-cell reference arguments. */
+    rejectsMultiCellReference = false;
 
     /**
      * Whether the function needs handle locale
@@ -104,9 +110,19 @@ export class BaseFunction {
      */
     needsAstChildren: boolean = false;
 
+    calculateReferenceEndpoint?(variants: FunctionVariantType[]): FunctionVariantType;
+    preservesReferenceInRangeEndpointArgument?(argumentIndex: number, argumentCount: number): boolean;
+
+    bindCalculationRegion?(getRegion: () => string): void;
+    bindCalculationTimestamp?(getTimestamp: () => number): void;
+    bindExplicitDynamicArrayFormula?(isExplicit: () => boolean): void;
+
     /**
-     * Arguments that preserve a selected lazy IF branch as a reference array.
+     * Arguments that accept a reference from explicit implicit intersection (@).
      */
+    implicitIntersectionReferenceArguments: readonly number[] = [];
+
+    /** Arguments that preserve a selected lazy IF branch as a reference array. */
     lazyIfReferenceArrayArgumentIndexes: readonly number[] = [];
 
     /**
@@ -157,6 +173,10 @@ export class BaseFunction {
         return this._currentFormulaColumnCount;
     }
 
+    get currentArrayFormula() {
+        return this._currentArrayFormula;
+    }
+
     dispose() {
 
     }
@@ -186,8 +206,8 @@ export class BaseFunction {
         return this._locale;
     }
 
-    setLocale(locale: LocaleType) {
-        this._locale = locale;
+    setLocale(locale: string) {
+        this._locale = normalizeLocaleTag(locale);
     }
 
     getDateSystem() {
@@ -237,6 +257,18 @@ export class BaseFunction {
         return false;
     }
 
+    needsAddressDependencies?: (args: readonly BaseAstNode[]) => boolean;
+
+    evaluatesIfArgumentsAsArrays?: boolean;
+
+    resolveAddressDependencyReferences?: (
+        argument: (index: number) => Promise<BaseReferenceObject | null>
+    ) => Promise<readonly BaseReferenceObject[]>;
+
+    takeAddressDependencyReferences(): readonly BaseReferenceObject[] | undefined {
+        return undefined;
+    }
+
     isCustom() {
         return false;
     }
@@ -245,13 +277,14 @@ export class BaseFunction {
         return false;
     }
 
-    setRefInfo(unitId: string, subUnitId: string, row: number, column: number, rowCount: number = 1, columnCount: number = 1) {
+    setRefInfo(unitId: string, subUnitId: string, row: number, column: number, rowCount: number = 1, columnCount: number = 1, arrayFormula = false) {
         this._unitId = unitId;
         this._subUnitId = subUnitId;
         this._row = row;
         this._column = column;
         this._currentFormulaRowCount = rowCount;
         this._currentFormulaColumnCount = columnCount;
+        this._currentArrayFormula = arrayFormula;
     }
 
     calculateCustom(
@@ -683,6 +716,10 @@ export class BaseFunction {
         object.setUnitData(reference.getUnitData());
         object.setRuntimeData(reference.getRuntimeData());
         object.setArrayFormulaCellData(reference.getArrayFormulaCellData());
+        object.setArrayFormulaRange(reference.getArrayFormulaRange());
+        object.setRuntimeArrayFormulaCellData(reference.getRuntimeArrayFormulaCellData());
+        object.setRuntimeArrayFormulaRange(reference.getRuntimeArrayFormulaRange());
+        object.setRuntimeFeatureCellData(reference.getRuntimeFeatureCellData());
         object.setUnitStylesData(reference.getUnitStylesData());
 
         return object;

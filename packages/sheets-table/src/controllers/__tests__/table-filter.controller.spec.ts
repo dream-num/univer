@@ -60,7 +60,7 @@ describe('TableFilterController', () => {
         injector.add([ISheetRowFilteredService, { useClass: SheetRowFilteredService }]);
         injector.add([TableFilterController]);
         const locale = injector.get(LocaleService);
-        locale.load({ enUS });
+        locale.load({ 'en-US': enUS });
         locale.setLocale(LocaleType.EN_US);
         locale.setDirection('ltr');
         injector.get(SheetInterceptorService);
@@ -110,12 +110,14 @@ describe('TableFilterController', () => {
             endColumn: 0,
         });
         const filter = { filterType: TableColumnFilterTypeEnum.manual, values: ['A'] };
+        expect(sheet.mayFilterRows()).toBe(false);
         expect(await commands.executeCommand(SetSheetTableFilterCommand.id, {
             unitId,
             tableId,
             column: 0,
             tableFilter: filter,
         })).toBe(true);
+        expect(sheet.mayFilterRows()).toBe(true);
         expect(sheet.isRowFiltered(1)).toBe(false);
         expect(sheet.isRowFiltered(3)).toBe(true);
         expect(formulaRows.getRowFiltered(unitId, 'sheet1', 3)).toBe(true);
@@ -126,16 +128,19 @@ describe('TableFilterController', () => {
             subUnitId: 'sheet1',
             tableId,
         })).toBe(true);
+        expect(sheet.mayFilterRows()).toBe(false);
         expect(sheet.isRowFiltered(3)).toBe(false);
         expect(sheet.getRowVisible(3)).toBe(true);
         expect(sheet.getRowVisible(2)).toBe(false);
         expect(formulaRows.getRowFiltered(unitId, 'sheet1', 3)).toBe(false);
 
         expect(await commands.executeCommand(UndoCommand.id)).toBe(true);
+        expect(sheet.mayFilterRows()).toBe(true);
         expect(manager.getTable(unitId, tableId)?.getTableFilterColumn(0)).toEqual(filter);
         expect(sheet.isRowFiltered(3)).toBe(true);
         expect(formulaRows.getRowFiltered(unitId, 'sheet1', 3)).toBe(true);
         expect(await commands.executeCommand(RedoCommand.id)).toBe(true);
+        expect(sheet.mayFilterRows()).toBe(false);
         expect(sheet.isRowFiltered(3)).toBe(false);
         expect(formulaRows.getRowFiltered(unitId, 'sheet1', 3)).toBe(false);
     });

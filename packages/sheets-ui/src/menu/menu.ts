@@ -628,6 +628,16 @@ export const HORIZONTAL_ALIGN_CHILDREN = [
         icon: 'RightJustifyingIcon',
         value: HorizontalAlign.RIGHT,
     },
+    {
+        label: 'sheets-ui.align.justified',
+        icon: 'AlignTextBothIcon',
+        value: HorizontalAlign.JUSTIFIED,
+    },
+    {
+        label: 'sheets-ui.align.distributed',
+        icon: 'DistributedAlignIcon',
+        value: HorizontalAlign.DISTRIBUTED,
+    },
 ];
 
 export function HorizontalAlignMenuItemFactory(accessor: IAccessor): IMenuSelectorItem<LocaleKey, HorizontalAlign> {

@@ -102,9 +102,6 @@ doc
 .turbo
 .vercel
 
-# storybook
-storybook-static
-
 # playwright
 /test-results/
 /playwright-report/
@@ -114,7 +111,6 @@ storybook-static
 playwright-report.json
 /artifacts/
 
-*storybook.log
 typedoc.json
 
 # tsx

@@ -239,7 +239,7 @@ export class BrowserClipboardService extends Disposable implements IClipboardInt
         }
 
         try {
-            return navigator.clipboard.read();
+            return await navigator.clipboard.read();
         } catch (e) {
             this._logService.error('[BrowserClipboardService]', e);
             this._showClipboardAuthenticationNotification();

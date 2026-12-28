@@ -16,13 +16,14 @@
 
 import type { ICellData, IRange, Nullable, Workbook } from '@univerjs/core';
 import type { IOtherFormulaResult } from '@univerjs/engine-formula';
-import type { IConditionalFormattingRuleConfig, IConditionFormattingRule } from '../models/type';
 import { BooleanNumber, CellValueType, Disposable, Inject, IUniverInstanceService, ObjectMatrix, RefAlias, UniverInstanceType } from '@univerjs/core';
 import { FormulaResultStatus, OtherFormulaBizType, RegisterOtherFormulaService } from '@univerjs/engine-formula';
 import { Subject } from 'rxjs';
-import { CFRuleType, CFSubRuleType, CFValueType } from '../base/const';
+import type { IConditionFormattingRule } from '../models/type';
+import { CFRuleType, CFSubRuleType } from '../base/const';
 import { ConditionalFormattingRuleModel } from '../models/conditional-formatting-rule-model';
 import { getRangesInWorksheet } from '../utils/range';
+import { getRuleFormulas } from '../utils/rule-formulas';
 
 // eslint-disable-next-line ts/consistent-type-definitions
 type IFormulaItem = {
@@ -53,30 +54,15 @@ export class ConditionalFormattingFormulaService extends Disposable {
     }
 
     private _initRuleChange() {
-        const isNeedMarkFormulaDirty = (rule: IConditionalFormattingRuleConfig) => {
-            switch (rule.type) {
-                case CFRuleType.colorScale: {
-                    return rule.config.some((item) => item.value.type === CFValueType.formula);
-                }
-                case CFRuleType.dataBar: {
-                    return [rule.config.max, rule.config.min].some((item) => item.type === CFValueType.formula);
-                }
-                case CFRuleType.iconSet: {
-                    return rule.config.some((item) => item.value.type === CFValueType.formula);
-                }
-            }
-        };
         this.disposeWithMe(this._conditionalFormattingRuleModel.$ruleChange.subscribe((option) => {
             const { unitId, subUnitId, rule, oldRule } = option;
             if (option.type === 'delete') {
                 this._removeFormulaByCfId(unitId, subUnitId, rule.cfId);
             }
-            if (option.type === 'set') {
-                if (isNeedMarkFormulaDirty(rule.rule) || (oldRule && isNeedMarkFormulaDirty(oldRule.rule))) {
-                    this._removeFormulaByCfId(unitId, subUnitId, rule.cfId);
-                }
+            if (option.type === 'set' && getRuleFormulas(oldRule ?? rule).length) {
+                this._removeFormulaByCfId(unitId, subUnitId, oldRule?.cfId ?? rule.cfId);
             }
-            if (option.type === 'add') {
+            if (option.type === 'add' || option.type === 'set') {
                 this._registerRuleFormulas(unitId, subUnitId, rule);
             }
         }));
@@ -113,7 +99,7 @@ export class ConditionalFormattingFormulaService extends Disposable {
                 for (const subUnitId in results[unitId]) {
                     const subUnitResults = results[unitId][subUnitId];
                     for (const formulaResult of subUnitResults) {
-                        const formulaMapAlias = this._ensureSubunitFormulaMap(unitId, subUnitId).getValue(formulaResult.formulaId, ['formulaId']);
+                        const formulaMapAlias = this.getSubUnitFormulaMap(unitId, subUnitId)?.getValue(formulaResult.formulaId, ['formulaId']);
                         if (!formulaMapAlias) {
                             continue;
                         }
@@ -146,6 +132,18 @@ export class ConditionalFormattingFormulaService extends Disposable {
 
     public getSubUnitFormulaMap(unitId: string, subUnitId: string) {
         return this._formulaMap.get(unitId)?.get(subUnitId);
+    }
+
+    removeUnit(unitId: string) {
+        const sheets = this._formulaMap.get(unitId);
+        if (!sheets) return;
+        this._formulaMap.delete(unitId);
+        sheets.forEach((formulas, subUnitId) => {
+            const ids = formulas.getValues().map((item) => item.formulaId);
+            if (ids.length) {
+                this._registerOtherFormulaService.deleteFormula(unitId, subUnitId, ids);
+            }
+        });
     }
 
     public registerFormulaWithRange(unitId: string, subUnitId: string, cfId: string, formulaText: string, ranges: IRange[] = [{ startRow: 0, endRow: 0, startColumn: 0, endColumn: 0 }]) {
@@ -182,6 +180,7 @@ export class ConditionalFormattingFormulaService extends Disposable {
 
     private _removeFormulaByCfId(unitId: string, subUnitId: string, cfId: string) {
         const values = this.deleteCache(unitId, subUnitId, cfId);
+        if (!values.length) return;
         const formulaIdList = values.map((item) => item.formulaId);
         this._registerOtherFormulaService.deleteFormula(unitId, subUnitId, formulaIdList);
     }

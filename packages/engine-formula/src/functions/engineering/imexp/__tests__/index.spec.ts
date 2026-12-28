@@ -14,22 +14,28 @@
  * limitations under the License.
  */
 
-import { describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it } from 'vitest';
+import type { Imexp } from '../index';
+import { getRegisteredFunction } from '../../../__tests__/registered-function-case';
 import { ErrorType } from '../../../../basics/error-type';
 import { ArrayValueObject, transformToValueObject } from '../../../../engine/value-object/array-value-object';
 import { ErrorValueObject } from '../../../../engine/value-object/base-value-object';
 import { BooleanValueObject, NumberValueObject, StringValueObject } from '../../../../engine/value-object/primitive-object';
+import { getObjectValue } from '../../../util';
 import { FUNCTION_NAMES_ENGINEERING } from '../../function-names';
-import { Imexp } from '../index';
 
 describe('Test imexp function', () => {
-    const testFunction = new Imexp(FUNCTION_NAMES_ENGINEERING.IMEXP);
+    let testFunction: Imexp;
+
+    beforeEach(() => {
+        testFunction = getRegisteredFunction(FUNCTION_NAMES_ENGINEERING.IMEXP);
+    });
 
     describe('Imexp', () => {
         it('Value is normal number', () => {
             const inumber = StringValueObject.create('5+12i');
             const result = testFunction.calculate(inumber);
-            expect(result.getValue()).toBe('125.239031836704-79.6344818493324i');
+            expect(result.getValue()).toBe('125.239031836704-79.6344818493323i');
         });
 
         it('Value is large numbers', () => {
@@ -41,7 +47,7 @@ describe('Test imexp function', () => {
         it('Value is number string', () => {
             const inumber = StringValueObject.create('1.5');
             const result = testFunction.calculate(inumber);
-            expect(result.getValue()).toBe(4.48168907033806);
+            expect(result.getValue()).toBe('4.48168907033806');
         });
 
         it('Value is normal string', () => {
@@ -69,7 +75,7 @@ describe('Test imexp function', () => {
                 column: 0,
             });
             const result = testFunction.calculate(inumber);
-            expect(result.getValue()).toBe(1);
+            expect(result.getValue()).toBe('1');
         });
 
         it('Value is error', () => {
@@ -92,7 +98,10 @@ describe('Test imexp function', () => {
                 column: 0,
             });
             const result = testFunction.calculate(inumber);
-            expect(result.getValue()).toStrictEqual(ErrorType.VALUE);
+            expect(getObjectValue(result)).toStrictEqual([
+                ['2.71828182845905', ErrorType.NUM, '3.42122953628967', ErrorType.VALUE, ErrorType.VALUE, '1'],
+                ['1', '2.68811714181614E+43', '10.3812365627318', ErrorType.NUM, '0.0497870683678639', ErrorType.NAME],
+            ]);
         });
     });
 });

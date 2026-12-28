@@ -20,11 +20,13 @@ import { ErrorType } from '../../../basics/error-type';
 import { ErrorValueObject } from '../../../engine/value-object/base-value-object';
 import { BooleanValueObject } from '../../../engine/value-object/primitive-object';
 import { BaseFunction } from '../../base-function';
+import { convertDirectArgument } from '../excel-logical';
 
 export class Or extends BaseFunction {
     override minParams = 1;
 
     override maxParams = 255;
+    override lazyIfReferenceArrayArgumentIndexes = Array.from({ length: this.maxParams }, (_, index) => index);
 
     override calculate(...logicalValues: BaseValueObject[]) {
         let result = false;
@@ -57,5 +59,11 @@ export class Or extends BaseFunction {
         }
 
         return noBoolean ? new ErrorValueObject(ErrorType.VALUE) : new BooleanValueObject(result);
+    }
+}
+
+export class ExcelOr extends Or {
+    override calculate(...args: BaseValueObject[]): BaseValueObject {
+        return super.calculate(...args.map(convertDirectArgument));
     }
 }

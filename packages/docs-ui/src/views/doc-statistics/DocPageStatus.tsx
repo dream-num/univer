@@ -258,7 +258,7 @@ export function DocPageStatus() {
                     <div
                         className={`
                           univer-pointer-events-none univer-absolute univer-whitespace-nowrap univer-rounded
-                          univer-border univer-border-gray-300 univer-bg-white univer-px-2 univer-py-1 univer-text-xs
+                          univer-border univer-border-gray-300 univer-bg-gray-0 univer-px-2 univer-py-1 univer-text-xs
                           univer-font-medium univer-tabular-nums univer-text-gray-700 univer-shadow-md
                           dark:!univer-border-gray-600 dark:!univer-bg-gray-800 dark:!univer-text-gray-200
                         `}

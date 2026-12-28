@@ -16,6 +16,7 @@
 
 import { cleanup, fireEvent, render } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { ConfigProvider } from '../../config-provider/ConfigProvider';
 import { CascaderList } from '../CascaderList';
 
 afterEach(cleanup);
@@ -71,5 +72,56 @@ describe('CascaderList', () => {
 
         fireEvent.click(getByText('B'));
         expect(onChange).toHaveBeenCalledWith(['b']);
+    });
+
+    it('updates columns when options change and supports keyboard option navigation', () => {
+        const onChange = vi.fn();
+        const initialOptions = [
+            { label: 'A', value: 'a', children: [{ label: 'A-1', value: 'a-1' }] },
+            { label: 'B', value: 'b' },
+        ];
+        const updatedOptions = [
+            { label: 'A', value: 'a', children: [{ label: 'A-Updated', value: 'a-u' }] },
+            { label: 'B', value: 'b' },
+        ];
+
+        const { getByRole, getByText, rerender } = render(
+            <CascaderList value={['a']} options={initialOptions} onChange={onChange} />
+        );
+
+        const optionA = getByRole('option', { name: 'A' });
+        const optionB = getByRole('option', { name: 'B' });
+        expect(optionA.getAttribute('aria-selected')).toBe('true');
+
+        optionA.focus();
+        fireEvent.keyDown(optionA, { key: 'ArrowDown' });
+        expect(document.activeElement).toBe(optionB);
+
+        rerender(<CascaderList value={['a']} options={updatedOptions} onChange={onChange} />);
+        expect(getByText('A-Updated')).toBeTruthy();
+    });
+
+    it.each(['ltr', 'rtl'] as const)('moves focus into the selected branch with the %s arrow keys', (direction) => {
+        const onChange = vi.fn();
+        const options = [
+            { label: 'A', value: 'a', children: [{ label: 'A-1', value: 'a-1' }] },
+            { label: 'B', value: 'b', children: [{ label: 'B-1', value: 'b-1' }] },
+        ];
+        const list = (value: string[]) => (
+            <ConfigProvider direction={direction} mountContainer={document.body}>
+                <CascaderList value={value} options={options} onChange={onChange} />
+            </ConfigProvider>
+        );
+        const forward = direction === 'rtl' ? 'ArrowLeft' : 'ArrowRight';
+        const { getByRole, rerender } = render(list([]));
+
+        for (const parent of ['A', 'B']) {
+            const option = getByRole('option', { name: parent });
+            option.focus();
+            fireEvent.keyDown(option, { key: forward });
+            expect(onChange).toHaveBeenLastCalledWith([parent.toLowerCase()]);
+            rerender(list([parent.toLowerCase()]));
+            expect(document.activeElement).toBe(getByRole('option', { name: `${parent}-1` }));
+        }
     });
 });

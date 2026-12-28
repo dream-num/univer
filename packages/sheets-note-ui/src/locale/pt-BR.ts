@@ -22,9 +22,9 @@ const locale: typeof enUS = {
             placeholder: 'Digite aqui',
         },
         rightClick: {
-            addNote: 'Adicionar Nota',
-            deleteNote: 'Excluir Nota',
-            toggleNote: 'Exibir/Ocultar Nota',
+            addNote: 'Adicionar nota',
+            deleteNote: 'Excluir nota',
+            toggleNote: 'Exibir/Ocultar nota',
         },
     },
 };

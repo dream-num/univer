@@ -14,17 +14,22 @@
  * limitations under the License.
  */
 
-import { describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it } from 'vitest';
+import type { ModeMult } from '../index';
+import { getRegisteredFunction } from '../../../__tests__/registered-function-case';
 import { ErrorType } from '../../../../basics/error-type';
 import { ArrayValueObject, transformToValueObject } from '../../../../engine/value-object/array-value-object';
 import { ErrorValueObject } from '../../../../engine/value-object/base-value-object';
 import { BooleanValueObject, NullValueObject, NumberValueObject, StringValueObject } from '../../../../engine/value-object/primitive-object';
 import { getObjectValue } from '../../../util';
 import { FUNCTION_NAMES_STATISTICAL } from '../../function-names';
-import { ModeMult } from '../index';
 
 describe('Test modeMult function', () => {
-    const testFunction = new ModeMult(FUNCTION_NAMES_STATISTICAL.MODE_MULT);
+    let testFunction: ModeMult;
+
+    beforeEach(() => {
+        testFunction = getRegisteredFunction(FUNCTION_NAMES_STATISTICAL.MODE_MULT);
+    });
 
     describe('ModeMult', () => {
         it('Value is normal', () => {
@@ -73,7 +78,7 @@ describe('Test modeMult function', () => {
             const number5 = ErrorValueObject.create(ErrorType.NAME);
             const number6 = NumberValueObject.create(-3);
             const result = testFunction.calculate(number, number2, number3, number4);
-            expect(getObjectValue(result)).toStrictEqual(ErrorType.VALUE);
+            expect(getObjectValue(result)).toStrictEqual(ErrorType.NA);
 
             const result2 = testFunction.calculate(number, number2, number3, number5);
             expect(getObjectValue(result2)).toStrictEqual(ErrorType.NAME);

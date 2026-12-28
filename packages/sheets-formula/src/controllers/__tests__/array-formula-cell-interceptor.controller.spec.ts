@@ -41,6 +41,7 @@ import {
     SetFormulaCalculationNotificationMutation,
     SetFormulaCalculationResultMutation,
     SetFormulaCalculationStartMutation,
+    SetTriggerFormulaCalculationStartMutation,
     UniverFormulaEnginePlugin,
 } from '@univerjs/engine-formula';
 import {
@@ -176,6 +177,65 @@ describe('ArrayFormulaCellInterceptorController', () => {
             isInArrayFormulaRange: true,
         });
         expect(getInterceptedCell(worksheet, workbook, 4, 4, interceptorService)).toBeUndefined();
+    });
+
+    it('drops a spilled array result when the anchor formula no longer matches the captured source', async () => {
+        testBed = createControllerTestBed();
+        const commandService = testBed.injector.get(ICommandService);
+        const formulaDataModel = testBed.injector.get(FormulaDataModel);
+        commandService.registerCommand(SetFormulaCalculationResultMutation);
+        testBed.injector.get(ArrayFormulaCellInterceptorController);
+        formulaDataModel.setArrayFormulaRange({
+            test: { sheet1: { 6: { 2: { startRow: 6, startColumn: 2, endRow: 7, endColumn: 2 } } } },
+        });
+        formulaDataModel.setArrayFormulaCellData({
+            test: {
+                sheet1: {
+                    6: { 2: { v: 0.25, t: CellValueType.NUMBER } },
+                    7: { 2: { v: 50, t: CellValueType.NUMBER } },
+                },
+            },
+        });
+
+        await commandService.executeCommand(SetFormulaCalculationResultMutation.id, {
+            unitData: {},
+            unitOtherData: {},
+            sourceFormulaData: { test: { sheet1: { 6: { 2: { f: '=B5:B6' } } } } },
+        });
+
+        expect(formulaDataModel.getArrayFormulaRange().test?.sheet1?.[6]?.[2]).toBeUndefined();
+        expect(formulaDataModel.getArrayFormulaCellData().test?.sheet1?.[6]?.[2]).toBeUndefined();
+        expect(formulaDataModel.getArrayFormulaCellData().test?.sheet1?.[7]?.[2]).toBeUndefined();
+    });
+
+    it('keeps a spilled array result when the anchor formula still matches', async () => {
+        testBed = createControllerTestBed();
+        const commandService = testBed.injector.get(ICommandService);
+        const formulaDataModel = testBed.injector.get(FormulaDataModel);
+        const worksheet = (testBed.sheet as Workbook).getActiveSheet()!;
+        commandService.registerCommand(SetFormulaCalculationResultMutation);
+        testBed.injector.get(ArrayFormulaCellInterceptorController);
+        worksheet.getCellMatrix().setValue(6, 2, { f: '=B5:B6' });
+        formulaDataModel.setArrayFormulaRange({
+            test: { sheet1: { 6: { 2: { startRow: 6, startColumn: 2, endRow: 7, endColumn: 2 } } } },
+        });
+        formulaDataModel.setArrayFormulaCellData({
+            test: {
+                sheet1: {
+                    6: { 2: { v: 0.25, t: CellValueType.NUMBER } },
+                    7: { 2: { v: 50, t: CellValueType.NUMBER } },
+                },
+            },
+        });
+
+        await commandService.executeCommand(SetFormulaCalculationResultMutation.id, {
+            unitData: {},
+            unitOtherData: {},
+            sourceFormulaData: { test: { sheet1: { 6: { 2: { f: '=B5:B6' } } } } },
+        });
+
+        expect(formulaDataModel.getArrayFormulaRange().test?.sheet1?.[6]?.[2]?.endRow).toBe(7);
+        expect(formulaDataModel.getArrayFormulaCellData().test?.sheet1?.[7]?.[2]?.v).toBe(50);
     });
 });
 
@@ -383,7 +443,7 @@ describe('ArrayFormulaCellInterceptorController with remote calculation', () => 
         testBed.workerUniver.dispose();
     });
 
-    async function calculateInWorker() {
+    async function calculateInWorker(startOnMain?: () => void) {
         await waitForCondition(() => testBed.workerInstanceService.getUnit(unitId) != null);
         [
             SetArrayFormulaDataMutation,
@@ -414,7 +474,11 @@ describe('ArrayFormulaCellInterceptorController with remote calculation', () => 
             });
         });
 
-        testBed.workerCommandService.syncExecuteCommand(SetFormulaCalculationStartMutation.id, { forceCalculation: true }, { onlyLocal: true });
+        if (startOnMain) {
+            startOnMain();
+        } else {
+            testBed.workerCommandService.syncExecuteCommand(SetFormulaCalculationStartMutation.id, { forceCalculation: true }, { onlyLocal: true });
+        }
         await calculationEnd;
         await resultSyncedToMain;
         await waitForMicrotasks(2);
@@ -434,6 +498,34 @@ describe('ArrayFormulaCellInterceptorController with remote calculation', () => 
             },
         });
     }
+
+    it('applies the main thread calculation region in the formula replica', async () => {
+        const data = createWorkerWorkbookData();
+        data.sheets[subUnitId].cellData = {
+            0: {
+                0: { v: 100000, t: CellValueType.NUMBER },
+                1: { f: '=TEXT(A1,"#,##0")' },
+            },
+        };
+        testBed = createWorkerFormulaTestBed(data);
+        commandService = testBed.commandService;
+        const api = FUniver.newAPI(testBed.mainUniver);
+        const startOnMain = () => {
+            commandService.syncExecuteCommand(SetTriggerFormulaCalculationStartMutation.id, { forceCalculation: true }, { onlyLocal: true });
+        };
+
+        api.setRegion('en-IN');
+        await calculateInWorker(startOnMain);
+        const sheet = testBed.sheet.getSheetBySheetId(subUnitId)!;
+        expect(sheet.getCellRaw(0, 1)?.v).toBe('1,00,000');
+
+        await calculateInWorker(() => api.setRegion('en-US'));
+        expect(sheet.getCellRaw(0, 1)?.v).toBe('100,000');
+
+        api.setRegion('bn-BD');
+        const result = await api.getFormula().executeFormulas({ [unitId]: { [subUnitId]: { 0: { 0: ['=TEXT(123456789,"#,##0")'] } } } });
+        expect(result[unitId]?.[subUnitId]?.[0]?.[0]?.[0]?.value).toBe('12,34,56,789');
+    });
 
     it('should synchronize worksheet moves to a formula-only replica before recalculation', async () => {
         const data = createWorkerWorkbookData();

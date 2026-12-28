@@ -474,7 +474,7 @@ export class OleUIService extends Disposable {
         if (!file || record?.external || officeType == null) {
             throw new Error('Unsupported online conversion');
         }
-        const progress = createOleConversionProgress(this._notifications, this._locale, this._fileName(drawing));
+        const progress = createOleConversionProgress(this._notifications, this._fileName(drawing));
         const cancelProgress = () => progress.dispose();
         controller.signal.addEventListener('abort', cancelProgress, { once: true });
         try {

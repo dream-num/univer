@@ -17,6 +17,7 @@
 import type { Injector, IWorkbookData } from '@univerjs/core';
 import type { FUniver } from '@univerjs/core/facade';
 import {
+    CellValueType,
     DataValidationStatus,
     ICommandService,
     LocaleType,
@@ -50,7 +51,7 @@ function createWorkbookData(): IWorkbookData {
                 cellData: {
                     0: { 0: { v: 1, t: 2 } },
                     1: { 0: { v: 2, t: 2 } },
-                    2: { 0: { v: 3, t: 2 } },
+                    2: { 0: { v: 3, t: 2 }, 2: { v: 0, t: CellValueType.NUMBER } },
                     3: { 0: { v: 4, t: 2 } },
                 },
             },
@@ -141,6 +142,17 @@ describe('Test FWorksheet data validation facade', () => {
                 inputValue: 4,
             },
         ]);
+    });
+
+    it('preserves zero in error reports at every scope', async () => {
+        const workbook = univerAPI.getActiveWorkbook()!;
+        const sheet = workbook.getActiveSheet();
+        const cell = sheet.getRange('C3');
+        cell.setDataValidation(univerAPI.newDataValidation().requireNumberGreaterThan(0).build());
+        const expected = [{ row: 2, column: 2, inputValue: 0 }];
+        expect(await cell.getDataValidationErrorAsync()).toMatchObject(expected);
+        expect(await sheet.getAllDataValidationErrorAsync()).toMatchObject(expected);
+        expect(await workbook.getAllDataValidationErrorAsync()).toMatchObject(expected);
     });
 
     it('aggregates validation status and errors at workbook level', async () => {

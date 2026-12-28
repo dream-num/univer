@@ -61,7 +61,7 @@ The structure of the repository is as follows:
 
 ```txt
 .
-├── common/ shared configuration, mock data, Storybook, and utilities
+├── common/ shared configuration, mock data, and utilities
 ├── docs/ documentation
 ├── examples/ all-in-one Vite workbench for browser development
 ├── packages/ Univer core and plugins
@@ -142,15 +142,9 @@ Before merging a pull request, please make sure the following requirements are m
 
 We provide preview deployments for pull requests. You can view the preview deployment by clicking the "Preview" link in the "View Deployment" section.
 
-### Storybook
+### Design playground
 
-We use Storybook to develop and test components in isolation. It is a great tool to develop UI components in isolation, which can improve component reuse, testability, and development efficiency. You can use the following command to start Storybook:
-
-```shell
-pnpm storybook:dev
-```
-
-When a new pull request is submitted, a Storybook deployment will be automatically generated. You can view the Storybook deployment by clicking the "Preview" link in the "View Storybook" section.
+Run `pnpm dev` and open [Design](http://localhost:5173/#design) in the workbench. Search for a component, adjust its controls or compare values of one property. Copy the link to share the current controls, or copy the TSX to reuse the example. The preview and source use the same TSX file in [examples/src/design/samples](examples/src/design/samples).
 
 ### Debugging
 
@@ -174,7 +168,7 @@ Also, with the help of vscode and its rich ecosystem, you could directly debug u
 
 ### Browser workbench
 
-`pnpm dev` starts one Vite workbench with lazy-loaded Sheets and Docs routes. Use the navigation bar or `#sheets` and `#docs` URLs to switch products; only one Univer instance stays mounted. The Settings menu provides every built-in language, LTR/RTL direction, region, theme, appearance, ribbon, UI chrome, and zoom controls. Preferences are stored in localStorage and applied to the active instance through runtime APIs without remounting it. Development locale data is loaded on demand so unused product and language graphs do not remain in Vite's memory. End-to-end suites should consume built packages outside this repository instead of coupling tests to source examples.
+`pnpm dev` starts one Vite workbench with lazy-loaded Sheets, Docs and Design routes. Use the navigation bar or `#sheets`, `#docs` and `#design` URLs to switch between examples. Only one example stays mounted. All three support direction, theme and appearance settings. Design uses English. Sheets and Docs also offer language, region, device, ribbon, UI chrome and zoom settings. Preferences are stored in localStorage and applied to the active instance through runtime APIs without remounting it. Development locale data is loaded on demand so unused product and language graphs do not remain in Vite's memory. End-to-end suites should consume built packages outside this repository instead of coupling tests to source examples.
 
 ### Build Preview
 

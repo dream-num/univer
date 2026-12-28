@@ -36,6 +36,7 @@ import {
 } from '@univerjs/core';
 import {
     ActiveDirtyManagerService,
+    FormulaCalculationSessionService,
     IActiveDirtyManagerService,
     OtherFormulaMarkDirty,
     RegisterOtherFormulaService,
@@ -167,7 +168,7 @@ class TestSidebarService extends Disposable {
     }
 }
 
-class TestSheetClipboardService extends Disposable {
+export class TestSheetClipboardService extends Disposable {
     private _clipboardHooks: any[] = [];
     private readonly _showMenu$ = new BehaviorSubject(false);
     readonly showMenu$ = this._showMenu$.asObservable();
@@ -322,6 +323,7 @@ export function createCfUiTestBed() {
 
     injector.add([ICanvasColorService, { useClass: CanvasColorService }]);
     injector.add([IActiveDirtyManagerService, { useClass: ActiveDirtyManagerService }]);
+    injector.add([FormulaCalculationSessionService]);
     injector.add([RegisterOtherFormulaService]);
     injector.add([ConditionalFormattingRuleModel]);
     injector.add([ConditionalFormattingRangeIndexModel]);

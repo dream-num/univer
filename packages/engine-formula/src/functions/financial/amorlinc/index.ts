@@ -14,110 +14,104 @@
  * limitations under the License.
  */
 
+import { DateSystem, EXCEL_1904_OFFSET, excelSerialToDateTimeParts } from '@univerjs/core';
+import type { FunctionVariantType } from '../../../engine/reference-object/base-reference-object';
 import type { BaseValueObject } from '../../../engine/value-object/base-value-object';
-import { getDateSerialNumberByObject, getTwoDateDaysByBasis } from '../../../basics/date';
+import {
+    getDaysInMonth,
+    getFinancialDateSerialNumberByObject,
+    getFinancialNumberByObject,
+    isLeapYear,
+} from '../../../basics/date';
 import { ErrorType } from '../../../basics/error-type';
-import { checkVariantsErrorIsArrayOrBoolean } from '../../../engine/utils/check-variant-error';
 import { ErrorValueObject } from '../../../engine/value-object/base-value-object';
 import { NumberValueObject } from '../../../engine/value-object/primitive-object';
 import { BaseFunction } from '../../base-function';
+import { mapFinancialScalars, resolveSingleCellArgument } from '../scalar-arguments';
+
+interface ICalendarDate {
+    year: number;
+    month: number;
+    day: number;
+}
+
+function thirtyDayPeriodYears(start: ICalendarDate, end: ICalendarDate, basis: number): number {
+    const startsAtFebruaryEnd = start.month === 2 && start.day === getDaysInMonth(start.year, 1);
+    const endsAtFebruaryEnd = end.month === 2 && end.day === getDaysInMonth(end.year, 1);
+    const startDay = basis === 0 && startsAtFebruaryEnd ? 30 : Math.min(start.day, 30);
+    let endDay = end.day;
+    if (basis === 4 || (endDay === 31 && start.day >= 30)) {
+        endDay = Math.min(endDay, 30);
+    } else if (startsAtFebruaryEnd && endsAtFebruaryEnd) {
+        endDay = 30;
+    }
+    const days = (end.year - start.year) * 360 + (end.month - start.month) * 30 + endDay - startDay;
+    return days === 0 ? 1 : days / 360;
+}
+
+function firstPeriodYears(purchase: number, firstEnd: number, basis: number, dateSystem: DateSystem): number {
+    // Date arguments and the calendar day-count conversion each apply the workbook offset.
+    const offset = dateSystem === DateSystem.Date1904 ? EXCEL_1904_OFFSET : 0;
+    const zero = { year: 1900, month: 1, day: 0 };
+    const start = purchase === 0 && offset === 0 ? zero : excelSerialToDateTimeParts(purchase + offset, { dateSystem: DateSystem.Date1900 });
+    const end = excelSerialToDateTimeParts(firstEnd + offset, { dateSystem: DateSystem.Date1900 });
+    if (!start && basis === 1) return NaN;
+    if (!start || !end || purchase === firstEnd) return 1;
+    if (basis === 0 || basis === 4) {
+        return thirtyDayPeriodYears(start, end, basis);
+    }
+    const year = basis === 1 && isLeapYear(start.year) ? 366 : 365;
+    const leapDay = (date: ICalendarDate) => Number(date.month === 2 && date.day === 29 && isLeapYear(date.year));
+    const days = firstEnd - purchase + leapDay(start) - leapDay(end);
+    return days === 0 ? 1 : days / year;
+}
 
 export class Amorlinc extends BaseFunction {
     override minParams = 6;
 
     override maxParams = 7;
 
-    override calculate(
-        cost: BaseValueObject,
-        datePurchased: BaseValueObject,
-        firstPeriod: BaseValueObject,
-        salvage: BaseValueObject,
-        period: BaseValueObject,
-        rate: BaseValueObject,
-        basis?: BaseValueObject
-    ): BaseValueObject {
-        const _basis = basis ?? NumberValueObject.create(0);
+    override needsReferenceObject = true;
 
-        const { isError, errorObject, variants } = checkVariantsErrorIsArrayOrBoolean(cost, datePurchased, firstPeriod, salvage, period, rate, _basis);
-
-        if (isError) {
-            return errorObject as ErrorValueObject;
-        }
-
-        const [costObject, datePurchasedObject, firstPeriodObject, salvageObject, periodObject, rateObject, basisObject] = variants as BaseValueObject[];
-
-        const datePurchasedSerialNumber = getDateSerialNumberByObject(datePurchasedObject, this.getDateSystem());
-
-        if (typeof datePurchasedSerialNumber !== 'number') {
-            return datePurchasedSerialNumber;
-        }
-
-        const firstPeriodSerialNumber = getDateSerialNumberByObject(firstPeriodObject, this.getDateSystem());
-
-        if (typeof firstPeriodSerialNumber !== 'number') {
-            return firstPeriodSerialNumber;
-        }
-
-        const costValue = +costObject.getValue();
-        const salvageValue = +salvageObject.getValue();
-        let periodValue = +periodObject.getValue();
-        const rateValue = +rateObject.getValue();
-        const basisValue = Math.floor(+basisObject.getValue());
-
-        if (Number.isNaN(costValue) || Number.isNaN(salvageValue) || Number.isNaN(periodValue) || Number.isNaN(rateValue) || Number.isNaN(basisValue)) {
-            return ErrorValueObject.create(ErrorType.VALUE);
-        }
-
-        if (
-            costValue <= 0 ||
-            salvageValue < 0 ||
-            costValue < salvageValue ||
-            Math.floor(datePurchasedSerialNumber) > Math.floor(firstPeriodSerialNumber) ||
-            periodValue < 0 ||
-            rateValue <= 0 ||
-            ![0, 1, 3, 4].includes(basisValue)
-        ) {
-            return ErrorValueObject.create(ErrorType.NUM);
-        }
-
-        if (periodValue > 1) {
-            periodValue = Math.floor(periodValue);
-        } else {
-            periodValue = Math.ceil(periodValue);
-        }
-
-        return this._getResult(costValue, datePurchasedSerialNumber, firstPeriodSerialNumber, salvageValue, periodValue, rateValue, basisValue);
+    override calculate(...input: FunctionVariantType[]): BaseValueObject {
+        const dateSystem = this.getDateSystem();
+        const args = input.map((value, index) => {
+            const scalar = resolveSingleCellArgument(value);
+            if ((index === 1 || index === 2) && value.isReferenceObject() && scalar.isString()) {
+                const serial = getFinancialNumberByObject(scalar, dateSystem);
+                return typeof serial === 'number' ? NumberValueObject.create(serial) : serial;
+            }
+            return scalar;
+        });
+        return mapFinancialScalars(args, (values) => this._calculate(values, dateSystem));
     }
 
-    private _getResult(
-        costValue: number,
-        datePurchasedSerialNumber: number,
-        firstPeriodSerialNumber: number,
-        salvageValue: number,
-        periodValue: number,
-        rateValue: number,
-        basisValue: number
-    ): NumberValueObject {
-        const totalDepreciation = costValue - salvageValue;
-        const baseDepreciation = costValue * rateValue;
-        const { days, yearDays } = getTwoDateDaysByBasis(datePurchasedSerialNumber, firstPeriodSerialNumber, basisValue, this.getDateSystem());
-        const firstPeriodYearsFraction = days / yearDays;
-        const life = Math.ceil(totalDepreciation / baseDepreciation - firstPeriodYearsFraction);
-
-        if (life < 0) {
-            return NumberValueObject.create(0);
+    private _calculate(args: BaseValueObject[], dateSystem: DateSystem): BaseValueObject {
+        const numbers: number[] = [];
+        for (let index = 0; index < args.length; index++) {
+            const read = index === 1 || index === 2 ? getFinancialDateSerialNumberByObject : getFinancialNumberByObject;
+            const value = read(args[index], dateSystem);
+            if (typeof value !== 'number') {
+                // An omitted day-count basis uses the same default as an absent one.
+                if (index === 6 && args[index].isNull()) {
+                    numbers.push(0);
+                    continue;
+                }
+                return value;
+            }
+            numbers.push(value);
         }
-
-        let result = baseDepreciation;
-
-        if (periodValue === 0) {
-            result = baseDepreciation * firstPeriodYearsFraction;
-        } else if (periodValue === life) {
-            result = totalDepreciation - baseDepreciation * (firstPeriodYearsFraction + periodValue - 1);
-        } else if (periodValue > life) {
-            result = 0;
+        const [cost, purchase, firstEnd, salvage, period, rate, suppliedBasis = 0] = numbers;
+        const basis = Math.floor(suppliedBasis);
+        if (cost <= 0 || salvage < 0 || salvage > cost || rate <= 0 || period < 0 || purchase > firstEnd || ![0, 1, 3, 4].includes(basis)) {
+            return ErrorValueObject.create(ErrorType.NUM);
         }
-
-        return NumberValueObject.create(result);
+        const regular = cost * rate;
+        const first = regular * firstPeriodYears(purchase, firstEnd, basis, dateSystem);
+        const total = cost - salvage;
+        const result = period === 0
+            ? Math.min(first, total)
+            : Math.min(regular, Math.max(0, total - first - Math.max(0, Math.floor(period) - 1) * regular));
+        return Number.isFinite(result) ? NumberValueObject.create(result) : ErrorValueObject.create(ErrorType.NUM);
     }
 }

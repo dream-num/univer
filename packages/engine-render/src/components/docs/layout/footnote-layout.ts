@@ -150,6 +150,7 @@ export function layoutNoteSegment(
         isDirty: false,
         floatObjectsCache: new Map(),
         paragraphConfigCache: new Map(),
+        paragraphConfigCheckpoint: undefined,
         sectionBreakConfigCache: new Map(),
         paragraphsOpenNewPage: new Set(),
     };

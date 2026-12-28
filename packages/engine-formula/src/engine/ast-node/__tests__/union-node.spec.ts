@@ -14,11 +14,10 @@
  * limitations under the License.
  */
 
-import type { IUnitRange, IWorkbookData } from '@univerjs/core';
+import type { IWorkbookData } from '@univerjs/core';
 import { CellValueType, LocaleType } from '@univerjs/core';
 import { beforeEach, describe, expect, it } from 'vitest';
 import type { ISheetData } from '../../../basics/common';
-import type { IFormulaDependencyTree } from '../../dependency/dependency-tree';
 import { ErrorType } from '../../../basics/error-type';
 import { createFunctionTestBed } from '../../../functions/__tests__/create-function-test-bed';
 import { FUNCTION_NAMES_LOGICAL } from '../../../functions/logical/function-names';
@@ -43,20 +42,10 @@ import { IFormulaRuntimeService } from '../../../services/runtime.service';
 import { Lexer } from '../../analysis/lexer';
 import { LexerNode } from '../../analysis/lexer-node';
 import { AstTreeBuilder } from '../../analysis/parser';
-import { FormulaDependencyTree } from '../../dependency/dependency-tree';
 import { IFormulaDependencyGenerator } from '../../dependency/formula-dependency';
 import { Interpreter } from '../../interpreter/interpreter';
 import { generateExecuteAstNodeData } from '../../utils/ast-node-tool';
 import { BaseAstNode } from '../base-ast-node';
-
-class CapturingDependencyManagerService extends DependencyManagerService {
-    readonly capturedRanges = new Map<number, IUnitRange[]>();
-
-    override addDependencyRTreeCache(tree: IFormulaDependencyTree): void {
-        this.capturedRanges.set(tree.treeId, [...tree.rangeList]);
-        super.addDependencyRTreeCache(tree);
-    }
-}
 
 function createWorkbookData(): IWorkbookData {
     const sampleRowsBySheet: Record<string, Array<Array<number | string>>> = {
@@ -138,7 +127,6 @@ describe('three-dimensional sheet reference', () => {
     let calculate: (formula: string) => string | number | boolean | null | (string | number | boolean | null)[][];
     let currentConfigService: IFormulaCurrentConfigService;
     let dependencyGenerator: IFormulaDependencyGenerator;
-    let dependencyManager: CapturingDependencyManagerService;
     let unitId: string;
     let activeSheetId: string;
     let sheetData: ISheetData;
@@ -146,18 +134,13 @@ describe('three-dimensional sheet reference', () => {
     beforeEach(() => {
         const testBed = createFunctionTestBed(createWorkbookData(), [
             [IFeatureCalculationManagerService, { useClass: FeatureCalculationManagerService }],
-            [IDependencyManagerService, { useClass: CapturingDependencyManagerService }],
+            [IDependencyManagerService, { useClass: DependencyManagerService }],
         ]);
         const lexer = testBed.get(Lexer);
         const astTreeBuilder = testBed.get(AstTreeBuilder);
         const interpreter = testBed.get(Interpreter);
         currentConfigService = testBed.get(IFormulaCurrentConfigService);
         dependencyGenerator = testBed.get(IFormulaDependencyGenerator);
-        const manager = testBed.get(IDependencyManagerService);
-        if (!(manager instanceof CapturingDependencyManagerService)) {
-            throw new TypeError('Expected CapturingDependencyManagerService');
-        }
-        dependencyManager = manager;
         const runtimeService = testBed.get(IFormulaRuntimeService);
         unitId = testBed.unitId;
         activeSheetId = testBed.sheetId;
@@ -188,13 +171,14 @@ describe('three-dimensional sheet reference', () => {
             testBed.sheetId,
             testBed.unitId
         );
+        const injector = testBed.univer.__getInjector();
         testBed.get(IFunctionService).registerExecutors(
-            new Sum(FUNCTION_NAMES_MATH.SUM),
-            new Let(FUNCTION_NAMES_LOGICAL.LET),
-            new Vstack(FUNCTION_NAMES_LOOKUP.VSTACK),
-            new Filter(FUNCTION_NAMES_LOOKUP.FILTER),
-            new Choosecols(FUNCTION_NAMES_LOOKUP.CHOOSECOLS),
-            new Compare(FUNCTION_NAMES_META.COMPARE)
+            injector.createInstance(Sum, FUNCTION_NAMES_MATH.SUM),
+            injector.createInstance(Let, FUNCTION_NAMES_LOGICAL.LET),
+            injector.createInstance(Vstack, FUNCTION_NAMES_LOOKUP.VSTACK),
+            injector.createInstance(Filter, FUNCTION_NAMES_LOOKUP.FILTER),
+            injector.createInstance(Choosecols, FUNCTION_NAMES_LOOKUP.CHOOSECOLS),
+            injector.createInstance(Compare, FUNCTION_NAMES_META.COMPARE)
         );
 
         calculate = (formula: string) => {
@@ -285,16 +269,8 @@ describe('three-dimensional sheet reference', () => {
             },
         });
 
-        const trees = await dependencyGenerator.generate();
-        const tree = trees.find(
-            (item): item is FormulaDependencyTree =>
-                item instanceof FormulaDependencyTree && item.formula === '=SUM(Jan:Mar!B2)'
-        );
-
-        if (!tree) {
-            throw new TypeError('Expected a dependency tree for the 3D reference');
-        }
-        expect(dependencyManager.capturedRanges.get(tree.treeId)?.map(({ sheetId }) => sheetId)).toEqual([
+        const tree = await dependencyGenerator.getCellDependencyJson(unitId, activeSheetId, 0, 0);
+        expect(tree?.rangeList.map(({ sheetId }) => sheetId)).toEqual([
             'jan',
             'feb',
             'mar',

@@ -14,152 +14,106 @@
  * limitations under the License.
  */
 
+import type { BaseReferenceObject, FunctionVariantType } from '../../../engine/reference-object/base-reference-object';
 import type { ArrayValueObject } from '../../../engine/value-object/array-value-object';
 import type { BaseValueObject } from '../../../engine/value-object/base-value-object';
-import { isRealNum } from '@univerjs/core';
 import { ErrorType } from '../../../basics/error-type';
+import { MultiAreaReferenceObject } from '../../../engine/reference-object/multi-area-reference-object';
 import { expandArrayValueObject } from '../../../engine/utils/array-object';
-import { checkVariantsErrorIsStringToNumber } from '../../../engine/utils/check-variant-error';
-import { floor } from '../../../engine/utils/math-kit';
 import { ErrorValueObject } from '../../../engine/value-object/base-value-object';
 import { NumberValueObject } from '../../../engine/value-object/primitive-object';
 import { BaseFunction } from '../../base-function';
 
+function rankInput(value: FunctionVariantType): BaseValueObject {
+    return value.isReferenceObject()
+        ? (value as BaseReferenceObject).toArrayValueObject()
+        : value as BaseValueObject;
+}
+
+function sortedNumbers(input: FunctionVariantType): number[] | BaseValueObject {
+    if (input instanceof MultiAreaReferenceObject) return ErrorValueObject.create(ErrorType.VALUE);
+    const value = rankInput(input);
+    if (!value.isArray()) {
+        const converted = value.convertToNumberObjectValue();
+        return converted.isError() ? converted : [Number(converted.getValue())];
+    }
+    const numbers: number[] = [];
+    let error: BaseValueObject | undefined;
+    (value as ArrayValueObject).iterator((cell) => {
+        if (cell?.isError()) {
+            error = cell;
+            return false;
+        }
+        if (cell?.isNumber()) numbers.push(Number(cell.getValue()));
+        return true;
+    });
+    return error ?? numbers.sort((left, right) => left - right);
+}
+
+function percentrank(values: number[], x: number, significance: number, exclusive: boolean): BaseValueObject {
+    const count = values.length;
+    if (count === 0 || !Number.isFinite(x) || x < values[0] || x > values[count - 1]) {
+        return ErrorValueObject.create(ErrorType.NA);
+    }
+    if (count === 1) return NumberValueObject.create(1);
+    if (significance < 1) return ErrorValueObject.create(ErrorType.NUM);
+    if (significance >= 309) return ErrorValueObject.create(ErrorType.DIV_BY_ZERO);
+
+    let upper = count;
+    let low = 0;
+    while (low < upper) {
+        const middle = Math.floor((low + upper) / 2);
+        if (values[middle] < x) {
+            low = middle + 1;
+        } else {
+            upper = middle;
+        }
+    }
+    const lower = upper - 1;
+    const index = values[upper] === x
+        ? upper
+        : lower + (x - values[lower]) / (values[upper] - values[lower]);
+    const rank = exclusive ? (index + 1) / (count + 1) : index / (count - 1);
+    const factor = 10 ** significance;
+    return NumberValueObject.create(Math.trunc(rank * factor) / factor);
+}
+
 export class PercentrankInc extends BaseFunction {
     override minParams = 2;
-
     override maxParams = 3;
+    override needsReferenceObject = true;
+    protected readonly _exclusive: boolean = false;
 
-    override calculate(array: BaseValueObject, x: BaseValueObject, significance?: BaseValueObject): BaseValueObject {
-        const arrayValues = this._getValues(array);
+    override calculate(array: FunctionVariantType, xInput: FunctionVariantType, significanceInput?: FunctionVariantType): BaseValueObject {
+        const values = sortedNumbers(array);
+        const x = rankInput(xInput);
+        const precisionInput = significanceInput == null ? undefined : rankInput(significanceInput);
+        const significance = precisionInput == null || precisionInput.isNull() ? NumberValueObject.create(3) : precisionInput;
+        const calculate = (query: BaseValueObject, precision: BaseValueObject) => {
+            if (query.isError()) return query;
+            if (precision.isError()) return precision;
+            const number = query.convertToNumberObjectValue();
+            if (number.isError()) return number;
+            const digits = precision.convertToNumberObjectValue();
+            if (digits.isError()) return digits;
+            return Array.isArray(values)
+                ? percentrank(values, Number(number.getValue()), Math.trunc(Number(digits.getValue())), this._exclusive)
+                : values;
+        };
+        if (!x.isArray() && !significance.isArray()) return calculate(x, significance);
 
-        let _significance = significance ?? NumberValueObject.create(3);
-
-        if (_significance.isNull()) {
-            _significance = NumberValueObject.create(3);
-        }
-
-        const maxRowLength = Math.max(
+        const rows = Math.max(
             x.isArray() ? (x as ArrayValueObject).getRowCount() : 1,
-            _significance.isArray() ? (_significance as ArrayValueObject).getRowCount() : 1
+            significance.isArray() ? (significance as ArrayValueObject).getRowCount() : 1
         );
-
-        const maxColumnLength = Math.max(
+        const columns = Math.max(
             x.isArray() ? (x as ArrayValueObject).getColumnCount() : 1,
-            _significance.isArray() ? (_significance as ArrayValueObject).getColumnCount() : 1
+            significance.isArray() ? (significance as ArrayValueObject).getColumnCount() : 1
         );
-
-        const xArray = expandArrayValueObject(maxRowLength, maxColumnLength, x, ErrorValueObject.create(ErrorType.NA));
-        const significanceArray = expandArrayValueObject(maxRowLength, maxColumnLength, _significance, ErrorValueObject.create(ErrorType.NA));
-
-        const resultArray = xArray.mapValue((xObject, rowIndex, columnIndex) => {
-            const significanceObject = significanceArray.get(rowIndex, columnIndex) as BaseValueObject;
-
-            if (xObject.isError()) {
-                return xObject;
-            }
-
-            if (significanceObject.isError()) {
-                return significanceObject;
-            }
-
-            return this._handleSingleObject(arrayValues, xObject, significanceObject);
-        });
-
-        if (maxRowLength === 1 && maxColumnLength === 1) {
-            return (resultArray as ArrayValueObject).get(0, 0) as BaseValueObject;
-        }
-
-        return resultArray;
-    }
-
-    private _handleSingleObject(array: number[] | ErrorValueObject, x: BaseValueObject, significance: BaseValueObject): BaseValueObject {
-        if (array instanceof ErrorValueObject) {
-            return array;
-        }
-
-        const { isError, errorObject, variants } = checkVariantsErrorIsStringToNumber(x, significance);
-
-        if (isError) {
-            return errorObject as ErrorValueObject;
-        }
-
-        const [xObject, significanceObject] = variants as BaseValueObject[];
-
-        const xValue = +xObject.getValue();
-        const significanceValue = Math.floor(+significanceObject.getValue());
-
-        const n = array.length;
-
-        if (n === 0 || xValue < array[0] || xValue > array[n - 1]) {
-            return ErrorValueObject.create(ErrorType.NA);
-        }
-
-        if (n === 1) {
-            if (xValue === array[0]) {
-                return NumberValueObject.create(1);
-            } else {
-                return ErrorValueObject.create(ErrorType.NA);
-            }
-        }
-
-        let result = 0;
-        let match = false;
-        let i = 0;
-
-        while (!match && i < n) {
-            if (xValue === array[i]) {
-                result = i / (n - 1);
-                match = true;
-            } else if (xValue > array[i] && i + 1 < n && xValue < array[i + 1]) {
-                result = (i + (xValue - array[i]) / (array[i + 1] - array[i])) / (n - 1);
-                match = true;
-            }
-
-            i++;
-        }
-
-        if (!match) {
-            return ErrorValueObject.create(ErrorType.NA);
-        }
-
-        if (significanceValue < 1) {
-            return ErrorValueObject.create(ErrorType.NUM);
-        }
-
-        result = floor(result, significanceValue);
-
-        return NumberValueObject.create(result);
-    }
-
-    private _getValues(array: BaseValueObject): number[] | ErrorValueObject {
-        const rowCount = array.isArray() ? (array as ArrayValueObject).getRowCount() : 1;
-        const columnCount = array.isArray() ? (array as ArrayValueObject).getColumnCount() : 1;
-
-        const values: number[] = [];
-
-        for (let r = 0; r < rowCount; r++) {
-            for (let c = 0; c < columnCount; c++) {
-                const valueObject = array.isArray() ? (array as ArrayValueObject).get(r, c) as BaseValueObject : array;
-
-                if (valueObject.isError()) {
-                    return valueObject as ErrorValueObject;
-                }
-
-                if (valueObject.isNull() || valueObject.isBoolean()) {
-                    continue;
-                }
-
-                const value = valueObject.getValue();
-
-                if (!isRealNum(value)) {
-                    continue;
-                }
-
-                values.push(+value);
-            }
-        }
-
-        return values.sort((a, b) => a - b);
+        const missing = ErrorValueObject.create(ErrorType.NA);
+        const query = expandArrayValueObject(rows, columns, x, missing);
+        const precision = expandArrayValueObject(rows, columns, significance, missing);
+        const result = query.mapValue((value, row, column) => calculate(value, precision.get(row, column) ?? missing));
+        return rows === 1 && columns === 1 ? result.get(0, 0) ?? missing : result;
     }
 }

@@ -71,7 +71,8 @@ function MobileMenuDrawerContent(props: IMobileMenuDrawerProps) {
                 aria-label={localeService.t<LocaleKey>('ui.rangeSelector.cancel')}
                 className={clsx(resetButtonClassName, `
                   !univer-absolute !univer-inset-0 !univer-m-0 !univer-block !univer-appearance-none
-                  !univer-rounded-none !univer-border-0 !univer-bg-black/35 !univer-p-0 univer-backdrop-blur-[2px]
+                  !univer-rounded-none !univer-border-0 !univer-bg-gray-1000 !univer-p-0 !univer-opacity-[0.35]
+                  univer-backdrop-blur-[2px]
                 `)}
                 onClick={onClose}
             />
@@ -98,7 +99,7 @@ function MobileMenuDrawerContent(props: IMobileMenuDrawerProps) {
                                     type="button"
                                     aria-label={localeService.t<LocaleKey>('ui.navigation.back')}
                                     className={clsx(resetButtonClassName, `
-                                      univer-size-10 univer-rounded-xl univer-text-gray-700
+                                      univer-size-11 univer-rounded-xl univer-text-gray-700
                                       active:univer-bg-gray-200
                                       dark:!univer-text-gray-300
                                       dark:active:!univer-bg-gray-700
@@ -108,7 +109,7 @@ function MobileMenuDrawerContent(props: IMobileMenuDrawerProps) {
                                     <MoreLeftIcon className="univer-size-5" />
                                 </button>
                             )
-                            : <span className="univer-size-10" aria-hidden="true" />}
+                            : <span className="univer-size-11" aria-hidden="true" />}
                         <div
                             className="
                               univer-min-w-0 univer-truncate univer-text-center univer-text-base univer-font-semibold
@@ -122,7 +123,7 @@ function MobileMenuDrawerContent(props: IMobileMenuDrawerProps) {
                             type="button"
                             aria-label={localeService.t<LocaleKey>('ui.rangeSelector.cancel')}
                             className={clsx(resetButtonClassName, `
-                              univer-size-10 univer-rounded-xl univer-text-gray-700
+                              univer-size-11 univer-rounded-xl univer-text-gray-700
                               active:univer-bg-gray-200
                               dark:!univer-text-gray-300
                               dark:active:!univer-bg-gray-700

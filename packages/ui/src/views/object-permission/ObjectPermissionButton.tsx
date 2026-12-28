@@ -17,16 +17,28 @@
 import type { IAccessor, IObjectPermissionPolicy, IObjectPermissionTarget } from '@univerjs/core';
 import {
     ICommandService,
+    IContextService,
     IUniverInstanceService,
     LocaleService,
     ObjectPermissionService,
     UserManagerService,
 } from '@univerjs/core';
-import { Button, Checkbox, Dialog, FormLayout, Radio, RadioGroup, StateIconButton } from '@univerjs/design';
+import {
+    Button,
+    Checkbox,
+    Dialog,
+    FormLayout,
+    MobileActionRowGroup,
+    MobileDialog,
+    Radio,
+    RadioGroup,
+    StateIconButton,
+} from '@univerjs/design';
 import { ProtectIcon } from '@univerjs/icons';
 import { UnitAction, UnitObject, UnitRole } from '@univerjs/protocol';
 import { useEffect, useState } from 'react';
 import type { LocaleKey } from '../../locale/types';
+import { MOBILE_UI_MODE } from '../../const';
 import { IDialogService } from '../../services/dialog/dialog.service';
 import { useDependency, useObservable } from '../../utils/di';
 import { ObjectPermissionMembers } from './ObjectPermissionMembers';
@@ -95,6 +107,7 @@ export function ObjectPermissionDialog({ target, name, commandId, actions = DEFA
     const localeService = useDependency(LocaleService);
     const permissions = useDependency(ObjectPermissionService);
     const commandService = useDependency(ICommandService);
+    const mobile = useDependency(IContextService).getContextValue(MOBILE_UI_MODE) === true;
     const instances = useDependency(IUniverInstanceService);
     const users = useDependency(UserManagerService);
     const currentUser = useObservable(users.currentUser$, users.getCurrentUser());
@@ -212,8 +225,9 @@ export function ObjectPermissionDialog({ target, name, commandId, actions = DEFA
         [UnitAction.Export]: 'ui.objectPermission.export',
         [UnitAction.Comment]: 'ui.objectPermission.comment',
     };
+    const ActionRow = mobile ? MobileActionRowGroup : 'div';
     const footer = (
-        <div className="univer-flex univer-justify-end univer-gap-2">
+        <ActionRow className={mobile ? undefined : 'univer-flex univer-justify-end univer-gap-2'}>
             {canDelete && (
                 <Button disabled={!canView || loading || saving || conflict} onClick={() => save(true)}>
                     {localeService.t<LocaleKey>('ui.objectPermission.remove')}
@@ -223,7 +237,7 @@ export function ObjectPermissionDialog({ target, name, commandId, actions = DEFA
             <Button variant="primary" disabled={!policy || !canManage || !canView || loading || saving || conflict || (policy.edit === 'members' && !policy.collaborators.length)} onClick={() => save()}>
                 {localeService.t<LocaleKey>(saving ? 'ui.objectPermission.saving' : 'ui.objectPermission.save')}
             </Button>
-        </div>
+        </ActionRow>
     );
     const content = (
         <div className="univer-flex univer-flex-col univer-gap-4" onClick={(event) => event.stopPropagation()}>
@@ -246,7 +260,8 @@ export function ObjectPermissionDialog({ target, name, commandId, actions = DEFA
                                 setPolicy({ ...policy, edit: value as IObjectPermissionPolicy['edit'] });
                                 setDirty(true);
                             }}
-                            className="univer-flex univer-flex-col univer-gap-2"
+                            direction="vertical"
+                            className="univer-gap-2"
                         >
                             {editOptions.map((value) => (
                                 <Radio key={value} value={value}>
@@ -294,8 +309,9 @@ export function ObjectPermissionDialog({ target, name, commandId, actions = DEFA
             </>
         );
     }
+    const PermissionDialog = mobile ? MobileDialog : Dialog;
     return (
-        <Dialog
+        <PermissionDialog
             open
             width={400}
             title={localeService.t<LocaleKey>('ui.objectPermission.title')}
@@ -308,6 +324,6 @@ export function ObjectPermissionDialog({ target, name, commandId, actions = DEFA
             footer={footer}
         >
             {content}
-        </Dialog>
+        </PermissionDialog>
     );
 }

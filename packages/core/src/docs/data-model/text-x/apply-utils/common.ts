@@ -33,6 +33,7 @@ import { shallowEqual } from '../../../../common/equal';
 import { horizontalLineSegmentsSubtraction, sortRulesFactory, Tools } from '../../../../shared';
 import { isSameStyleTextRun } from '../../../../shared/compare';
 import { CustomRangeType } from '../../../../types/interfaces';
+import { orderManagedBookmarks } from '../../../bookmark-id';
 import { cloneParagraphWithId } from '../../../paragraph-id';
 import { cloneSectionBreakWithId } from '../../../section-break-id';
 import { DataStreamTreeTokenType } from '../../types';
@@ -43,8 +44,6 @@ import {
     shiftInclusiveRangeOnDelete,
     shiftInclusiveRangeOnInsert,
 } from '../build-utils/range-interval';
-import { getBodySlice } from '../utils';
-
 // Internal TextX undo marker: restored delete bodies keep their captured paragraph ids.
 export const RESTORE_INSERTED_PARAGRAPH_IDS = '__textXRestoreParagraphIds';
 
@@ -72,18 +71,14 @@ export function normalizeTextRuns(textRuns: ITextRun[], reserveEmptyTextRun = fa
             continue;
         }
 
-        const peak = results.pop()!;
+        const peak = results[results.length - 1];
         if (
-            isSameStyleTextRun(textRun, peak) &&
-            Tools.hasIntersectionBetweenTwoRanges(peak.st, peak.ed, textRun.st, textRun.ed)
+            Tools.hasIntersectionBetweenTwoRanges(peak.st, peak.ed, textRun.st, textRun.ed) &&
+            isSameStyleTextRun(textRun, peak)
         ) {
-            results.push({
-                ...textRun,
-                st: peak.st,
-                ed,
-            });
+            results[results.length - 1] = { ...textRun, st: peak.st, ed };
         } else {
-            results.push(peak, textRun);
+            results.push(textRun);
         }
     }
 
@@ -661,48 +656,32 @@ export function insertBlockRanges(body: IDocumentBody, insertBody: IDocumentBody
     }
 }
 
-export function sliceByParagraph(body: IDocumentBody) {
-    const { dataStream, paragraphs = [] } = body;
-    const ranges = [];
-
-    let cursor = 0;
-    for (let i = 0, len = paragraphs.length; i < len; i++) {
-        const paragraph = paragraphs[i];
-        const { startIndex } = paragraph;
-        if (cursor < startIndex) {
-            ranges.push({
-                startOffset: cursor,
-                endOffset: startIndex,
-            });
-            cursor = startIndex;
-        }
-        ranges.push({
-            startOffset: startIndex,
-            endOffset: startIndex + 1,
-        });
-        cursor = startIndex + 1;
-    }
-
-    if (cursor < dataStream.length) {
-        ranges.push({
-            startOffset: cursor,
-            endOffset: dataStream.length,
-        });
-    }
-
-    return ranges.map((range) => getBodySlice(body, range.startOffset, range.endOffset));
-}
-
 const ID_SPLIT_SYMBOL = '$';
 const getRootId = (id: string) => id.split(ID_SPLIT_SYMBOL)[0];
 
-export function mergeContinuousRanges(ranges: ICustomRange[]): ICustomRange[] {
+export function mergeContinuousRanges(ranges: ICustomRange[], preserveOrder = false): ICustomRange[] {
     if (ranges.length <= 1) {
         return ranges;
+    }
+    let positions: Map<ICustomRange, number> | undefined;
+    if (preserveOrder) {
+        const ids = new Set<string>();
+        const alreadyMerged = ranges.every(({ rangeId }) => {
+            if (ids.has(rangeId) || rangeId.includes(ID_SPLIT_SYMBOL)) {
+                return false;
+            }
+            ids.add(rangeId);
+            return true;
+        });
+        if (alreadyMerged) {
+            return orderManagedBookmarks(ranges);
+        }
+        positions = new Map(ranges.map((range, index) => [range, index]));
     }
     ranges.sort((a, b) => a.startIndex - b.startIndex);
 
     const mergedRanges: ICustomRange[] = [];
+    const mergedPositions = positions && new Map<ICustomRange, number>();
     const latestById = new Map<string, ICustomRange>();
     for (const range of ranges) {
         const nextRange = { ...range, rangeId: getRootId(range.rangeId) };
@@ -715,9 +694,15 @@ export function mergeContinuousRanges(ranges: ICustomRange[]): ICustomRange[] {
         ) {
             // Overlapping identities can interleave fragments of the same range.
             currentRange.endIndex = Math.max(currentRange.endIndex, nextRange.endIndex);
+            if (positions && mergedPositions) {
+                mergedPositions.set(currentRange, Math.min(mergedPositions.get(currentRange)!, positions.get(range)!));
+            }
         } else {
             mergedRanges.push(nextRange);
             latestById.set(nextRange.rangeId, nextRange);
+            if (positions && mergedPositions) {
+                mergedPositions.set(nextRange, positions.get(range)!);
+            }
         }
     }
 
@@ -733,7 +718,11 @@ export function mergeContinuousRanges(ranges: ICustomRange[]): ICustomRange[] {
         }
     }
 
-    return mergedRanges;
+    if (mergedPositions) {
+        mergedRanges.sort((left, right) => mergedPositions.get(left)! - mergedPositions.get(right)!);
+    }
+
+    return orderManagedBookmarks(mergedRanges);
 }
 
 export function splitCustomRangesByIndex(customRanges: ICustomRange[], currentIndex: number) {
@@ -865,49 +854,9 @@ export function insertCustomRanges(
         customRanges.push(...insertRanges);
     }
 
-    body.customRanges = mergeContinuousRanges(customRanges);
-}
-
-interface IIndexRange {
-    startIndex: number;
-    endIndex: number;
-}
-
-function mergeRanges<T extends IIndexRange>(lineSegments: T[]): T[] {
-    lineSegments.sort((a, b) => a.startIndex - b.startIndex); // Sort by start value
-
-    const mergedSegments: T[] = [];
-    let currentSegment = lineSegments[0];
-
-    for (let i = 1; i < lineSegments.length; i++) {
-        if (currentSegment.endIndex + 1 >= lineSegments[i].startIndex) { // Check if continuous
-            currentSegment.endIndex = Math.max(currentSegment.endIndex, lineSegments[i].endIndex);
-        } else {
-            mergedSegments.push(currentSegment);
-            currentSegment = lineSegments[i];
-        }
-    }
-
-    mergedSegments.push(currentSegment);
-
-    return mergedSegments;
-}
-
-export function mergeDecorations(customDecorations: ICustomDecoration[]) {
-    const customDecorationMap: Record<string, ICustomDecoration[]> = {};
-    for (let i = 0, len = customDecorations.length; i < len; i++) {
-        const customDecoration = customDecorations[i];
-        const currentDecorations = customDecorationMap[customDecoration.id];
-        customDecorationMap[customDecoration.id] = [...currentDecorations ?? [], customDecoration];
-    }
-
-    Object.keys(customDecorationMap).forEach((id) => {
-        const decorations = customDecorationMap[id];
-        const newRanges = mergeRanges(decorations);
-        customDecorationMap[id] = newRanges;
-    });
-
-    return Object.values(customDecorationMap).flat();
+    // Plain text edits move offsets without changing the bookmark slots used by range history.
+    const preserveOrder = !insertBody.customRanges?.length && customRanges.some((range) => range.rangeType === CustomRangeType.BOOKMARK);
+    body.customRanges = mergeContinuousRanges(customRanges, preserveOrder);
 }
 
 export function insertCustomDecorations(
@@ -1314,7 +1263,8 @@ export function deleteCustomRanges(body: IDocumentBody, textLength: number, curr
             });
         }
 
-        body.customRanges = mergeContinuousRanges(newCustomRanges);
+        const preserveOrder = newCustomRanges.some((range) => range.rangeType === CustomRangeType.BOOKMARK);
+        body.customRanges = mergeContinuousRanges(newCustomRanges, preserveOrder);
     }
 
     return removeCustomRanges;

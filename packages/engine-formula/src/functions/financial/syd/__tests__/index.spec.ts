@@ -14,138 +14,47 @@
  * limitations under the License.
  */
 
-import { describe, expect, it } from 'vitest';
+import { describe, it } from 'vitest';
+import type { IRegisteredFunctionCase } from '../../../__tests__/registered-function-case';
+import { expectRegisteredFunctionResult } from '../../../__tests__/registered-function-case';
 import { ErrorType } from '../../../../basics/error-type';
-import { ArrayValueObject, transformToValueObject } from '../../../../engine/value-object/array-value-object';
-import { ErrorValueObject } from '../../../../engine/value-object/base-value-object';
-import { BooleanValueObject, NullValueObject, NumberValueObject, StringValueObject } from '../../../../engine/value-object/primitive-object';
-import { getObjectValue } from '../../../util';
 import { FUNCTION_NAMES_FINANCIAL } from '../../function-names';
-import { Syd } from '../index';
 
-describe('Test syd function', () => {
-    const testFunction = new Syd(FUNCTION_NAMES_FINANCIAL.SYD);
+const cases: IRegisteredFunctionCase[] = [
+    { label: 'Salvage < 0', args: [300000, -1, 10, 10], expected: { error: ErrorType.NUM } },
+    {
+        label: 'Value is boolean',
+        args: [300000, 75000, true, 1],
+        expected: { number: 225000, format: '"$"#,##0.00_);[Red]("$"#,##0.00)' },
+    },
+    { label: 'Value is error', args: [300000, { error: ErrorType.NAME }, 10, 10], expected: { error: ErrorType.NAME } },
+    {
+        label: 'Value is error',
+        args: [300000, 75000, { error: ErrorType.NAME }, 10],
+        expected: { error: ErrorType.NAME },
+    },
+    {
+        label: 'Value is error',
+        args: [300000, 75000, 10, { error: ErrorType.NAME }],
+        expected: { error: ErrorType.NAME },
+    },
+    {
+        label: 'Value is normal',
+        args: [300000, 75000, 10, 10],
+        expected: { number: 4090.909090909091, format: '"$"#,##0.00_);[Red]("$"#,##0.00)' },
+    },
+    { label: 'Value is normal string', args: ['test', 75000, 10, 10], expected: { error: ErrorType.VALUE } },
+    { label: 'Value is null', args: [300000, 75000, null, 10], expected: { error: ErrorType.NUM } },
+    { label: 'Per > life', args: [300000, 75000, 10, 11], expected: { error: ErrorType.NUM } },
+    {
+        label: 'value is array',
+        args: [[['test', 0.06, false], [true, null, { error: ErrorType.NAME }], [-22, 1.23, 100]], [[true, -200, false, null]], [[true], [10], [false], [null]], 1],
+        expected: [[{ error: ErrorType.VALUE }, { error: ErrorType.NUM }, 0, { error: ErrorType.NA }], [0, { error: ErrorType.NUM }, { error: ErrorType.NAME }, { error: ErrorType.NA }], [{ error: ErrorType.NUM }, { error: ErrorType.NUM }, { error: ErrorType.NUM }, { error: ErrorType.NA }], [{ error: ErrorType.NA }, { error: ErrorType.NA }, { error: ErrorType.NA }, { error: ErrorType.NA }]],
+    },
+];
 
-    describe('Syd', () => {
-        it('Value is normal', () => {
-            const cost = NumberValueObject.create(300000);
-            const salvage = NumberValueObject.create(75000);
-            const life = NumberValueObject.create(10);
-            const per = NumberValueObject.create(10);
-            const result = testFunction.calculate(cost, salvage, life, per);
-            expect(getObjectValue(result, true)).toBe(4090.90909090909);
-        });
-
-        it('Value is normal string', () => {
-            const cost = StringValueObject.create('test');
-            const salvage = NumberValueObject.create(75000);
-            const life = NumberValueObject.create(10);
-            const per = NumberValueObject.create(10);
-            const result = testFunction.calculate(cost, salvage, life, per);
-            expect(getObjectValue(result)).toBe(ErrorType.VALUE);
-        });
-
-        it('Value is boolean', () => {
-            const cost = NumberValueObject.create(300000);
-            const salvage = NumberValueObject.create(75000);
-            const life = BooleanValueObject.create(true);
-            const per = NumberValueObject.create(1);
-            const result = testFunction.calculate(cost, salvage, life, per);
-            expect(getObjectValue(result)).toBe(225000);
-        });
-
-        it('Value is null', () => {
-            const cost = NumberValueObject.create(300000);
-            const salvage = NumberValueObject.create(75000);
-            const life = NullValueObject.create();
-            const per = NumberValueObject.create(10);
-            const result = testFunction.calculate(cost, salvage, life, per);
-            expect(getObjectValue(result)).toBe(ErrorType.NUM);
-        });
-
-        it('Value is error', () => {
-            const cost = NumberValueObject.create(300000);
-            const salvage = ErrorValueObject.create(ErrorType.NAME);
-            const life = NumberValueObject.create(10);
-            const per = NumberValueObject.create(10);
-            const result = testFunction.calculate(cost, salvage, life, per);
-            expect(getObjectValue(result)).toBe(ErrorType.NAME);
-
-            const salvage2 = NumberValueObject.create(75000);
-            const life2 = ErrorValueObject.create(ErrorType.NAME);
-            const result2 = testFunction.calculate(cost, salvage2, life2, per);
-            expect(getObjectValue(result2)).toBe(ErrorType.NAME);
-
-            const per2 = ErrorValueObject.create(ErrorType.NAME);
-            const result3 = testFunction.calculate(cost, salvage2, life, per2);
-            expect(getObjectValue(result3)).toBe(ErrorType.NAME);
-        });
-
-        it('Salvage < 0', () => {
-            const cost = NumberValueObject.create(300000);
-            const salvage = NumberValueObject.create(-1);
-            const life = NumberValueObject.create(10);
-            const per = NumberValueObject.create(10);
-            const result = testFunction.calculate(cost, salvage, life, per);
-            expect(getObjectValue(result)).toBe(ErrorType.NUM);
-        });
-
-        it('Per > life', () => {
-            const cost = NumberValueObject.create(300000);
-            const salvage = NumberValueObject.create(75000);
-            const life = NumberValueObject.create(10);
-            const per = NumberValueObject.create(11);
-            const result = testFunction.calculate(cost, salvage, life, per);
-            expect(getObjectValue(result)).toBe(ErrorType.NUM);
-        });
-
-        it('value is array', () => {
-            const cost = ArrayValueObject.create({
-                calculateValueList: transformToValueObject([
-                    ['test', 0.06, false],
-                    [true, null, ErrorType.NAME],
-                    [-22, '1.23', 100],
-                ]),
-                rowCount: 3,
-                columnCount: 3,
-                unitId: '',
-                sheetId: '',
-                row: 0,
-                column: 0,
-            });
-            const salvage = ArrayValueObject.create({
-                calculateValueList: transformToValueObject([
-                    [true, -200, false, null],
-                ]),
-                rowCount: 1,
-                columnCount: 4,
-                unitId: '',
-                sheetId: '',
-                row: 0,
-                column: 0,
-            });
-            const life = ArrayValueObject.create({
-                calculateValueList: transformToValueObject([
-                    [true],
-                    [10],
-                    [false],
-                    [null],
-                ]),
-                rowCount: 4,
-                columnCount: 1,
-                unitId: '',
-                sheetId: '',
-                row: 0,
-                column: 0,
-            });
-            const per = NumberValueObject.create(1);
-            const result = testFunction.calculate(cost, salvage, life, per);
-            expect(getObjectValue(result)).toStrictEqual([
-                [ErrorType.VALUE, ErrorType.NUM, 0, ErrorType.NA],
-                [0, ErrorType.NUM, ErrorType.NAME, ErrorType.NA],
-                [ErrorType.NUM, ErrorType.NUM, ErrorType.NUM, ErrorType.NA],
-                [ErrorType.NA, ErrorType.NA, ErrorType.NA, ErrorType.NA],
-            ]);
-        });
+describe('SYD', () => {
+    it.each(cases)('$label', (testCase) => {
+        expectRegisteredFunctionResult(FUNCTION_NAMES_FINANCIAL.SYD, testCase);
     });
 });

@@ -14,7 +14,8 @@
  * limitations under the License.
  */
 
-import { describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it } from 'vitest';
+import { getRegisteredFunction } from '../../../__tests__/registered-function-case';
 import { ErrorType } from '../../../../basics/error-type';
 import { ErrorValueObject } from '../../../../engine/value-object/base-value-object';
 import { NumberValueObject, StringValueObject } from '../../../../engine/value-object/primitive-object';
@@ -23,7 +24,11 @@ import { FUNCTION_NAMES_MATH } from '../../function-names';
 import { IsoCeiling } from '../index';
 
 describe('Test iso.ceiling function', () => {
-    const testFunction = new IsoCeiling(FUNCTION_NAMES_MATH.ISO_CEILING);
+    let testFunction: IsoCeiling;
+
+    beforeEach(() => {
+        testFunction = getRegisteredFunction(FUNCTION_NAMES_MATH.ISO_CEILING);
+    });
 
     it('is registered, so ISO.CEILING does not evaluate to #NAME?', () => {
         expect(functionMath).toContainEqual([IsoCeiling, FUNCTION_NAMES_MATH.ISO_CEILING]);

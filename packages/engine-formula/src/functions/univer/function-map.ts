@@ -14,4 +14,6 @@
  * limitations under the License.
  */
 
-export const functionUniver = [];
+import type { FunctionDefinition } from '../base-function';
+
+export const functionUniver: FunctionDefinition[] = [];

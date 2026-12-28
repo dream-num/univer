@@ -38,6 +38,7 @@ import { SHEET_VIEWPORT_KEY } from '../../interfaces';
 import { SpreadsheetSkeleton } from '../../sheet.render-skeleton';
 import { Spreadsheet } from '../../spreadsheet';
 import { Font } from '../font';
+import { RenderPrimitiveCache } from '../render-primitive-cache';
 
 let injector: Injector;
 
@@ -107,7 +108,7 @@ function createSpreadsheetSkeleton() {
     const worksheet = {
         getRowVisible: vi.fn(() => true),
         getColVisible: vi.fn(() => true),
-        getRowHeight: vi.fn(() => 20),
+        getRowManager: () => ({ getRowHeight: () => 20 }),
         getColumnWidth: vi.fn(() => 40),
         getCell: vi.fn(() => ({ v: 'A', t: CellValueType.STRING })),
         getMergeData: vi.fn(() => []),
@@ -119,6 +120,8 @@ function createSpreadsheetSkeleton() {
 
     return {
         worksheet,
+        getRowVisible: worksheet.getRowVisible,
+        getCell: worksheet.getCell,
         overflowCache,
         rowHeightAccumulation: [20, 40, 60],
         columnWidthAccumulation: [40, 80, 120],
@@ -173,6 +176,8 @@ describe('font extension', () => {
     });
 
     it.each([
+        ['projected rows hidden by the public filter', true, false, false, 1, false, false, true],
+        ['projected merged rows hidden by the public filter', true, true, false, 1, false, false, true],
         ['hidden columns', false, false, true],
         ['hidden rows', true, false, true],
         ['hidden merged columns', false, true, true],
@@ -193,7 +198,7 @@ describe('font extension', () => {
         ['hidden merged rows with gaps', true, true, true, 0, false, true],
         ['partially zero-width merged columns with gaps', false, true, false, 0, true, true],
         ['partially zero-height merged rows with gaps', true, true, false, 0, true, true],
-    ])('renders only visible text for %s', (_name, rows, merged, hidden, start = 1, partiallyVisible = false, withGaps = false) => {
+    ])('renders only visible text for %s', (_name, rows, merged, hidden, start = 1, partiallyVisible = false, withGaps = false, projected = false) => {
         const environment = setupRenderTestEnv();
         const univer = new Univer({ locale: LocaleType.EN_US });
         const dimension = hidden ? { hd: BooleanNumber.TRUE } : rows ? { h: 0 } : { w: 0 };
@@ -206,7 +211,7 @@ describe('font extension', () => {
                     id: 'sheet',
                     rowCount: 5,
                     columnCount: 5,
-                    rowData: rows ? dimensions : {},
+                    rowData: rows && !projected ? dimensions : {},
                     columnData: rows ? {} : dimensions,
                     mergeData: merged ? [{ startRow: start, endRow: start + 1, startColumn: start, endColumn: start + 1 }] : [],
                     cellData: {
@@ -217,6 +222,12 @@ describe('font extension', () => {
             },
         });
         const worksheet = workbook.getActiveSheet()!;
+        if (projected) {
+            worksheet.__interceptViewModel((viewModel) => viewModel.registerRowFilteredInterceptor({
+                getRowFiltered: (row) => row === start || row === start + 1,
+            }));
+            expect(worksheet.getRowHeight(start)).toBe(0);
+        }
         const testInjector = univer.__getInjector();
         testInjector.add([SpreadsheetSkeleton, {
             useFactory: function createSkeleton() {
@@ -224,6 +235,9 @@ describe('font extension', () => {
             },
         }]);
         const skeleton = testInjector.get(SpreadsheetSkeleton);
+        if (projected) {
+            skeleton.setProjection({ isRowFiltered: () => false, getCell: () => undefined });
+        }
         const context = document.createElement('canvas').getContext('2d')!;
         const fillText = vi.spyOn(context, 'fillText');
         try {
@@ -245,7 +259,7 @@ describe('font extension', () => {
                 viewportKey: 'viewMain',
             });
 
-            expect(fillText.mock.calls.map(([text]) => text).sort()).toEqual(partiallyVisible ? ['cell text', 'visible text'] : ['visible text']);
+            expect(fillText.mock.calls.map(([text]) => text).sort()).toEqual(partiallyVisible || projected ? ['cell text', 'visible text'] : ['visible text']);
         } finally {
             skeleton.dispose();
             univer.dispose();
@@ -305,7 +319,7 @@ describe('font extension', () => {
         });
         font._clipByRenderBounds(renderFontContext, 0, 1);
         expect(clipOverflowSpy).toHaveBeenCalledWith(
-            ctx,
+            renderFontContext,
             0,
             1,
             0,
@@ -324,7 +338,7 @@ describe('font extension', () => {
         });
         font._clipByRenderBounds(renderFontContext, 1, 1);
         expect(clipOverflowSpy).toHaveBeenCalledWith(
-            ctx,
+            renderFontContext,
             0,
             1,
             0,
@@ -808,7 +822,7 @@ describe('font extension', () => {
         spreadsheetSkeleton.stylesCache = { fontMatrix };
         spreadsheetSkeleton.columnTotalWidth = 120;
         spreadsheetSkeleton.rowTotalHeight = 60;
-        spreadsheetSkeleton.worksheet.getCell = vi.fn((row: number, col: number) => {
+        spreadsheetSkeleton.getCell = vi.fn((row: number, col: number) => {
             if (row === 2 && col === 2) {
                 return { v: 'skip', fontRenderExtension: { isSkip: true } };
             }
@@ -852,7 +866,7 @@ describe('font extension', () => {
         expect(mergedSkip).toBe(true);
 
         const hiddenSkeleton = createSpreadsheetSkeleton();
-        hiddenSkeleton.worksheet.getRowVisible = vi.fn(() => false);
+        hiddenSkeleton.getRowVisible = vi.fn(() => false);
         const hiddenResult = font._renderFontEachCell(
             {
                 ...renderFontCtx,
@@ -918,7 +932,7 @@ describe('font extension', () => {
         fontMatrix.setValue(0, 0, createFontCache({
             cellData: { v: 'text', t: CellValueType.STRING },
         }));
-        const getCellSpy = vi.spyOn(spreadsheetSkeleton.worksheet, 'getCell');
+        const getCellSpy = vi.spyOn(spreadsheetSkeleton, 'getCell');
         vi.spyOn(font, '_renderText').mockImplementation(() => undefined);
 
         const result = font._renderFontEachCell({
@@ -986,7 +1000,7 @@ describe('font extension', () => {
         fontMatrix.setValue(0, 0, createFontCache({
             cellData: { v: 'text', t: CellValueType.STRING, fontRenderExtension: {} },
         }));
-        vi.spyOn(spreadsheetSkeleton.worksheet, 'getCell').mockReturnValue({
+        vi.spyOn(spreadsheetSkeleton, 'getCell').mockReturnValue({
             v: 'text',
             t: CellValueType.STRING,
             fontRenderExtension: { isSkip: true },
@@ -1188,7 +1202,12 @@ describe('font extension', () => {
 describe('rich text outside a frozen viewport', () => {
     it.each([
         { name: 'wrapped text outside the clip at 100%', hidden: false, nativeText: true },
-        { name: 'wrapped text clipped in frozen rows at 100%', hidden: false, nativeText: false },
+        { name: 'native wrapped text at 67%', hidden: false, nativeText: true, zoom: 0.67 },
+        { name: 'native wrapped text at 75%', hidden: false, nativeText: true, zoom: 0.75 },
+        { name: 'native wrapped text at 80%', hidden: false, nativeText: true, zoom: 0.8 },
+        { name: 'native wrapped text at 125%', hidden: false, nativeText: true, zoom: 1.25 },
+        { name: 'native wrapped text at 200%', hidden: false, nativeText: true, zoom: 2 },
+        { name: 'wrapped text clipped in frozen rows at 100%', hidden: false, nativeText: true, frozenRows: true },
         { name: 'unknown viewport bounds', hidden: true, unknownBound: true },
         { name: 'printing', hidden: true, printing: true },
         { name: 'overflowing text', hidden: true, style: { tb: WrapStrategy.OVERFLOW } },
@@ -1274,15 +1293,17 @@ describe('rich text outside a frozen viewport', () => {
             const skeleton = container.get(SpreadsheetSkeleton);
             const font = container.get(Font);
             const ctx = container.get(UniverRenderingContext2D);
+            const zoom = test.zoom ?? 1;
             ctx.canvas.width = 1000;
             ctx.canvas.height = 1000;
+            ctx.scale(zoom, zoom);
             if (test.nativeText !== undefined) {
                 const fonts = Object.assign(document.createElement('span'), { status: 'loaded' });
                 Object.defineProperty(document, 'fonts', { configurable: true, value: fonts });
                 ctx.canvas.dir = 'ltr';
                 vi.spyOn(ctx._context, 'measureText').mockReturnValue({
                     width: 10,
-                    actualBoundingBoxLeft: 0,
+                    actualBoundingBoxLeft: -3,
                     actualBoundingBoxRight: 10,
                     actualBoundingBoxAscent: 10,
                     actualBoundingBoxDescent: 0,
@@ -1305,10 +1326,11 @@ describe('rich text outside a frozen viewport', () => {
                 if (native && 'fillText' in native) paints.push(vi.spyOn(native, 'fillText'));
                 return native;
             });
+            const cacheDraw = vi.spyOn(RenderPrimitiveCache.prototype, 'draw');
             const documentPaint = vi.spyOn(font.getDocuments()! as Documents, 'render');
             const viewColumn = test.merged ? 3 : 0;
-            const viewportKey = test.nativeText === false ? SHEET_VIEWPORT_KEY.VIEW_MAIN_TOP : SHEET_VIEWPORT_KEY.VIEW_MAIN_LEFT;
-            font.draw(ctx, { scaleX: 1, scaleY: 1 }, skeleton, [], {
+            const viewportKey = test.frozenRows ? SHEET_VIEWPORT_KEY.VIEW_MAIN_TOP : SHEET_VIEWPORT_KEY.VIEW_MAIN_LEFT;
+            font.draw(ctx, { scaleX: zoom, scaleY: zoom }, skeleton, [], {
                 viewRanges: [{ startRow: 0, endRow: 0, startColumn: viewColumn, endColumn: viewColumn }],
                 viewportKey,
                 viewBound: test.unknownBound
@@ -1327,10 +1349,11 @@ describe('rich text outside a frozen viewport', () => {
             if (test.nativeText !== undefined) {
                 expect(paints[0].mock.calls.some(([text]) => text === 'V')).toBe(test.nativeText);
                 expect(clips.length).toBeGreaterThan(0);
+                if (zoom === 1) expect(cacheDraw).not.toHaveBeenCalled();
             }
             for (const clip of clips) {
                 expect(clip.top).toBeGreaterThanOrEqual(0);
-                expect(clip.bottom).toBeLessThanOrEqual(40);
+                expect(clip.bottom).toBeLessThanOrEqual(40 * zoom);
             }
         } finally {
             rootInjector.dispose();

@@ -30,6 +30,8 @@ import { Transform } from './basics/transform';
 import { Vector2 } from './basics/vector2';
 import { subtractViewportRange } from './basics/viewport-subtract';
 import { Canvas as UniverCanvas } from './canvas';
+import { MAIN_VIEW_PORT_KEY } from './scene';
+import { getViewportClipInDevicePixels, setViewportRenderClip, viewportRenderClips } from './viewport-render-clip';
 
 interface ILimitedScrollResult {
     viewportScrollX: number;
@@ -773,31 +775,39 @@ export class Viewport {
         const tm = sceneTrans.getMatrix();
         mainCtx.save();// At this time, mainCtx transform is (dpr, 0, 0, dpr, 0, 0)
 
-        if (this._clipViewport) {
-            mainCtx.beginPath();
-            // DEPT: left is set by upper views but width and height is not
-            // this.left has handle scale already, no need to `this.width * scale`
-            // const { scaleX, scaleY } = this._getBoundScale(m[0], m[3]);
-            mainCtx.rect(this.left, this.top, (this.width || 0), (this.height || 0));
-            mainCtx.clip();
+        const previousClip = viewportRenderClips.get(mainCtx);
+        try {
+            const top = this.top;
+            const height = this.height || 0;
+            const clip = this._clipViewport && this.viewportKey === MAIN_VIEW_PORT_KEY
+                ? getViewportClipInDevicePixels(mainCtx, top, height)
+                : undefined;
+            if (this._clipViewport) {
+                mainCtx.beginPath();
+                mainCtx.rect(this.left, top, this.width || 0, height);
+                mainCtx.clip();
+            }
+
+            // The Canvas clip is fixed in device pixels before the scroll transform.
+            mainCtx.transform(tm[0], tm[1], tm[2], tm[3], tm[4], tm[5]);
+            const viewPortInfo = viewportInfo ?? this.calcViewportInfo();
+            setViewportRenderClip(mainCtx, clip);
+
+            for (let i = 0, length = objects.length; i < length; i++) {
+                objects[i].render(mainCtx, viewPortInfo);
+            }
+
+            this.markDirty(false);
+            this.markForceDirty(false);
+
+            this._preViewBound = this._viewBound;
+            if (viewPortInfo.shouldCacheUpdate) {
+                this.preCacheBound = this._cacheBound;
+            }
+        } finally {
+            setViewportRenderClip(mainCtx, previousClip);
+            mainCtx.restore();
         }
-
-        // set scrolling state for mainCtx,
-        mainCtx.transform(tm[0], tm[1], tm[2], tm[3], tm[4], tm[5]);
-        const viewPortInfo = viewportInfo ?? this.calcViewportInfo();
-
-        for (let i = 0, length = objects.length; i < length; i++) {
-            objects[i].render(mainCtx, viewPortInfo);
-        }
-
-        this.markDirty(false);
-        this.markForceDirty(false);
-
-        this._preViewBound = this._viewBound;
-        if (viewPortInfo.shouldCacheUpdate) {
-            this.preCacheBound = this._cacheBound;
-        }
-        mainCtx.restore();
 
         if (this._scrollBar && isMaxLayer) {
             mainCtx.save();
@@ -996,25 +1006,14 @@ export class Viewport {
         if (!this._scrollBar || this.isActive === false) {
             return;
         }
-        let offsetX = 0;
-        let offsetY = 0;
-        const allWidth = this._scene.width;
-        const viewWidth = this.width || 1;
-        const scaleX = Math.abs(this._scene.scaleX) || 1;
-        const scaleY = Math.abs(this._scene.scaleY) || 1;
-        const rawOffsetX = evt.deltaX / scaleX;
-        const rawOffsetY = evt.deltaY / scaleY;
-        offsetX = (viewWidth / allWidth) * rawOffsetX;
-
-        const allHeight = this._scene.height;
-        const viewHeight = this.height || 1;
+        let offsetX = evt.deltaX;
+        let offsetY = evt.deltaY;
         if (evt.shiftKey) {
-            offsetX = ((viewHeight / allHeight) * evt.deltaY * MOUSE_WHEEL_SPEED_SMOOTHING_FACTOR) / scaleX;
+            offsetX = evt.deltaY * MOUSE_WHEEL_SPEED_SMOOTHING_FACTOR;
+            offsetY = 0;
         } else {
-            offsetY = (viewHeight / allHeight) * rawOffsetY;
-
-            const absOffsetX = Math.abs(rawOffsetX);
-            const absOffsetY = Math.abs(rawOffsetY);
+            const absOffsetX = Math.abs(offsetX / (this._scene.scaleX || 1));
+            const absOffsetY = Math.abs(offsetY / (this._scene.scaleY || 1));
             if (absOffsetY >= absOffsetX * WHEEL_CROSS_AXIS_LOCK_RATIO) {
                 offsetX = 0;
             } else if (absOffsetX >= absOffsetY * WHEEL_CROSS_AXIS_LOCK_RATIO) {
@@ -1022,9 +1021,11 @@ export class Viewport {
             }
         }
 
+        // Pagination can resize the scrollbar between wheel events. Its current ratios
+        // convert visual pixels to thumb movement even when the minimum thumb size applies.
         const isLimitedStore = this.scrollByBarDeltaValue({
-            x: offsetX,
-            y: offsetY,
+            x: offsetX * this._scrollBar.ratioScrollX,
+            y: offsetY * this._scrollBar.ratioScrollY,
         });
 
         if (isLimitedStore && !isLimitedStore.isLimitedX && !isLimitedStore.isLimitedY) {

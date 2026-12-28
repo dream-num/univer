@@ -21,6 +21,7 @@ import { checkVariantsErrorIsArrayOrBoolean } from '../../../engine/utils/check-
 import { ErrorValueObject } from '../../../engine/value-object/base-value-object';
 import { NumberValueObject } from '../../../engine/value-object/primitive-object';
 import { BaseFunction } from '../../base-function';
+import { radixFunction } from '../radix-conversion';
 
 export class Bin2dec extends BaseFunction {
     override minParams = 1;
@@ -54,3 +55,5 @@ export class Bin2dec extends BaseFunction {
         return NumberValueObject.create(result);
     }
 }
+
+export const Bin2decFunction: ReturnType<typeof radixFunction> = radixFunction(Bin2dec, false);

@@ -20,6 +20,8 @@ import { checkVariantsErrorIsArrayOrBoolean } from '../../../engine/utils/check-
 import { ErrorValueObject } from '../../../engine/value-object/base-value-object';
 import { NumberValueObject } from '../../../engine/value-object/primitive-object';
 import { BaseFunction } from '../../base-function';
+import { numericArrayFunction } from '../../numeric-array';
+import { FUNCTION_NAMES_ENGINEERING } from '../function-names';
 
 export class Gestep extends BaseFunction {
     override minParams = 1;
@@ -53,3 +55,5 @@ export class Gestep extends BaseFunction {
         return NumberValueObject.create(result);
     }
 }
+
+export const GestepFunction: ReturnType<typeof numericArrayFunction> = numericArrayFunction(Gestep, FUNCTION_NAMES_ENGINEERING.GESTEP);

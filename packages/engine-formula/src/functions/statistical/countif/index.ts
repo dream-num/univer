@@ -14,91 +14,9 @@
  * limitations under the License.
  */
 
-import type { BaseReferenceObject, FunctionVariantType } from '../../../engine/reference-object/base-reference-object';
-import type { ArrayValueObject } from '../../../engine/value-object/array-value-object';
-import type { BaseValueObject } from '../../../engine/value-object/base-value-object';
-import { ErrorType } from '../../../basics/error-type';
-import { valueObjectCompare } from '../../../engine/utils/object-compare';
-import { filterSameValueObjectResult, getPairedRangeAndCriteriaResult } from '../../../engine/utils/value-object';
-import { ErrorValueObject } from '../../../engine/value-object/base-value-object';
-import { NumberValueObject } from '../../../engine/value-object/primitive-object';
-import { BaseFunction } from '../../base-function';
+import { ExcelSingleCriterion } from '../excel-single-criterion';
 
-export class Countif extends BaseFunction {
-    override minParams = 2;
-
+export class Countif extends ExcelSingleCriterion {
     override maxParams = 2;
-
-    override needsReferenceObject = true;
-
-    override calculate(range: FunctionVariantType, criteria: FunctionVariantType): BaseValueObject {
-        if (!range.isReferenceObject()) {
-            return ErrorValueObject.create(ErrorType.VALUE);
-        }
-
-        let _criteria = criteria;
-
-        if (criteria.isReferenceObject()) {
-            _criteria = (criteria as BaseReferenceObject).toArrayValueObject();
-            if ((_criteria as ArrayValueObject).getRowCount() === 1 && (_criteria as ArrayValueObject).getColumnCount() === 1) {
-                const firstCriteria = (_criteria as ArrayValueObject).get(0, 0) as BaseValueObject;
-                _criteria = firstCriteria.isNull() ? NumberValueObject.create(0) : firstCriteria;
-            }
-        }
-
-        if (_criteria.isArray()) {
-            const criteriaArray = _criteria as ArrayValueObject;
-            const rangeArray = (range as BaseReferenceObject).toArrayValueObject();
-            if (criteriaArray.getRowCount() * criteriaArray.getColumnCount() > 1) {
-                const normalized = criteria.isReferenceObject()
-                    ? criteriaArray.mapValue((value) => value.isNull() ? NumberValueObject.create(0) : value)
-                    : criteriaArray;
-                const values = getPairedRangeAndCriteriaResult([rangeArray, normalized], {
-                    formulaName: 'COUNTIFS',
-                    maxRowLength: criteriaArray.getRowCount(),
-                    maxColumnLength: criteriaArray.getColumnCount(),
-                    isNumberSensitive: true,
-                });
-                return criteriaArray.mapValue((_, row, column) => values[row][column]);
-            }
-
-            const resultArray = (_criteria as ArrayValueObject).mapValue((criteriaObject) => this._handleSingleObject(
-                range,
-                criteria.isReferenceObject() && criteriaObject.isNull() ? NumberValueObject.create(0) : criteriaObject
-            ));
-
-            if ((resultArray as ArrayValueObject).getRowCount() === 1 && (resultArray as ArrayValueObject).getColumnCount() === 1) {
-                return (resultArray as ArrayValueObject).get(0, 0) as BaseValueObject;
-            }
-
-            return resultArray;
-        }
-
-        return this._handleSingleObject(range, _criteria as BaseValueObject);
-    }
-
-    private _handleSingleObject(range: FunctionVariantType, criteria: BaseValueObject): BaseValueObject {
-        const _range = (range as BaseReferenceObject).toArrayValueObject();
-
-        let resultArrayObject = valueObjectCompare(_range, criteria) as ArrayValueObject;
-
-        // If the condition is a numeric comparison, only numbers are counted, otherwise text is counted.
-        resultArrayObject = filterSameValueObjectResult(resultArrayObject, _range, criteria);
-
-        const picked = _range.pick(resultArrayObject);
-        return this._countA(picked);
-    }
-
-    private _countA(array: ArrayValueObject) {
-        let accumulatorAll: BaseValueObject = NumberValueObject.create(0);
-        array.iterator((valueObject) => {
-            if (valueObject == null) {
-                return true; // continue
-            }
-
-            accumulatorAll = accumulatorAll.plusBy(1);
-        });
-
-        return accumulatorAll;
-    }
+    protected readonly _operation = 'count';
 }

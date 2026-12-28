@@ -14,9 +14,10 @@
  * limitations under the License.
  */
 
-import type { Injector, Univer, Workbook } from '@univerjs/core';
+import type { Injector, IRange, IStyleData, Univer, Workbook } from '@univerjs/core';
 import type { ISelectionWithCoord, ISetRangeValuesMutationParams } from '@univerjs/sheets';
 import {
+    BooleanNumber,
     Disposable,
     ICommandService,
     IUniverInstanceService,
@@ -27,20 +28,25 @@ import {
     ThemeService,
     UndoCommand,
     UniverInstanceType,
+    WrapStrategy,
 } from '@univerjs/core';
-import { IRenderManagerService, RenderManagerService } from '@univerjs/engine-render';
+import { CanvasColorService, FontCache, ICanvasColorService, IRenderManagerService, RenderManagerService } from '@univerjs/engine-render';
 import {
     AddWorksheetMergeMutation,
     RemoveWorksheetMergeMutation,
     SetRangeValuesCommand,
     SetRangeValuesMutation,
     SetSelectionsOperation,
+    SetWorksheetRowAutoHeightMutation,
+    SheetSkeletonService,
+    SheetsSelectionsService,
     WorkbookPermissionService,
     WorksheetPermissionService,
 } from '@univerjs/sheets';
 import { FormatPainterSessionService } from '@univerjs/ui';
 import { BehaviorSubject } from 'rxjs';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { AutoHeightController } from '../../../controllers/auto-height.controller';
 import { FormatPainterController } from '../../../controllers/format-painter/format-painter.controller';
 import {
     FormatPainterService,
@@ -49,6 +55,7 @@ import {
 } from '../../../services/format-painter/format-painter.service';
 import { IMarkSelectionService } from '../../../services/mark-selection/mark-selection.service';
 import { ISheetSelectionRenderService } from '../../../services/selection/base-selection-render.service';
+import { SheetSkeletonManagerService } from '../../../services/sheet-skeleton-manager.service';
 import { SetFormatPainterOperation } from '../../operations/set-format-painter.operation';
 import {
     ApplyFormatPainterCommand,
@@ -245,6 +252,128 @@ describe('Test format painter rules in controller', () => {
     });
 
     afterEach(() => univer?.dispose());
+
+    describe('automatic row height', () => {
+        beforeEach(() => {
+            // Keep the real formatting and layout pipeline with deterministic canvas metrics in jsdom.
+            vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockImplementation(function (this: HTMLCanvasElement) {
+                return { canvas: this, setTransform: vi.fn(), clearRect: vi.fn() } as unknown as CanvasRenderingContext2D;
+            });
+            vi.spyOn(FontCache, 'getMeasureText').mockImplementation((text, font) => {
+                const size = Number(/([\d.]+)(?:pt|px)/.exec(font)?.[1] ?? 11);
+                return {
+                    width: text.length * size,
+                    fontBoundingBoxAscent: size,
+                    fontBoundingBoxDescent: size / 4,
+                    actualBoundingBoxAscent: size,
+                    actualBoundingBoxDescent: size / 4,
+                };
+            });
+            const injector = univer.__getInjector();
+            injector.add([ICanvasColorService, { useClass: CanvasColorService }]);
+            injector.add([SheetSkeletonService]);
+            injector.add([AutoHeightController]);
+            get(SheetSkeletonService);
+            const renders = get(IRenderManagerService);
+            renders.registerRenderModule(UniverInstanceType.UNIVER_SHEET, [SheetSkeletonManagerService]);
+            renders.createRender('workbook-01').with(SheetSkeletonManagerService).setCurrent({ sheetId: 'sheet-0011' });
+            commandService.registerCommand(SetWorksheetRowAutoHeightMutation);
+            get(AutoHeightController);
+            get(IUniverInstanceService).focusUnit('workbook-01');
+        });
+
+        afterEach(() => vi.restoreAllMocks());
+
+        async function paint(source: IRange, target: IRange) {
+            get(SheetsSelectionsService).setSelections('workbook-01', 'sheet-0011', [{ range: source, primary: null }]);
+            expect(await commandService.executeCommand(SetOnceFormatPainterCommand.id)).toBe(true);
+            expect(await commandService.executeCommand(ApplyFormatPainterCommand.id, {
+                unitId: 'workbook-01',
+                subUnitId: 'sheet-0011',
+                range: target,
+            })).toBe(true);
+        }
+
+        it.each([
+            { name: 'a larger font without wrapping', style: { fs: 36, tb: WrapStrategy.CLIP }, value: 'Target' },
+            { name: 'wrapping without a font size change', style: { fs: 11, tb: WrapStrategy.WRAP }, value: 'Wrapped target text '.repeat(10) },
+        ])('resizes automatic rows for $name and restores style and height together on undo/redo', async ({ style, value }) => {
+            const workbook = get(IUniverInstanceService).getUnit<Workbook>('workbook-01')!;
+            const worksheet = workbook.getActiveSheet()!;
+            const originalStyle: IStyleData = { fs: 11, tb: WrapStrategy.CLIP };
+            worksheet.getCellMatrix().setValue(0, 0, { v: 'Source', s: style });
+            worksheet.getCellMatrix().setValue(2, 2, { v: value, s: originalStyle });
+            worksheet.getCellMatrix().setValue(3, 2, { v: value, s: originalStyle });
+            const fixedRow = worksheet.getRowManager().getRowOrCreate(3);
+            fixedRow.h = 31;
+            fixedRow.ia = BooleanNumber.FALSE;
+            const originalHeight = worksheet.getRowHeight(2);
+
+            await paint(
+                { startRow: 0, endRow: 0, startColumn: 0, endColumn: 0 },
+                { startRow: 2, endRow: 3, startColumn: 2, endColumn: 2 }
+            );
+
+            const paintedHeight = worksheet.getRowHeight(2);
+            expect(workbook.getStyles().getStyleByCell(worksheet.getCell(2, 2))).toMatchObject(style);
+            expect(worksheet.getCell(2, 2)?.v).toBe(value);
+            expect(paintedHeight).toBeGreaterThan(originalHeight);
+            expect(worksheet.getRowHeight(3)).toBe(31);
+            expect(await commandService.executeCommand(UndoCommand.id)).toBe(true);
+            expect(workbook.getStyles().getStyleByCell(worksheet.getCell(2, 2))).toMatchObject(originalStyle);
+            expect(worksheet.getRowHeight(2)).toBe(originalHeight);
+            expect(worksheet.getRowHeight(3)).toBe(31);
+            expect(await commandService.executeCommand(RedoCommand.id)).toBe(true);
+            expect(workbook.getStyles().getStyleByCell(worksheet.getCell(2, 2))).toMatchObject(style);
+            expect(worksheet.getRowHeight(2)).toBe(paintedHeight);
+            expect(worksheet.getRowHeight(3)).toBe(31);
+        });
+
+        it('preserves the row height when only colors change and when a taller neighboring cell owns the height', async () => {
+            const workbook = get(IUniverInstanceService).getUnit<Workbook>('workbook-01')!;
+            const worksheet = workbook.getActiveSheet()!;
+            worksheet.getCellMatrix().setValue(0, 0, { s: { fs: 11, bg: { rgb: '#ff0000' } } });
+            worksheet.getCellMatrix().setValue(2, 2, { v: 'Target', s: { fs: 11 } });
+            const originalHeight = worksheet.getRowHeight(2);
+            const source = { startRow: 0, endRow: 0, startColumn: 0, endColumn: 0 };
+            const target = { startRow: 2, endRow: 2, startColumn: 2, endColumn: 2 };
+            await paint(source, target);
+            expect(worksheet.getRowHeight(2)).toBe(originalHeight);
+
+            get(IFormatPainterService).setStatus(FormatPainterStatus.OFF);
+            worksheet.getCellMatrix().setValue(0, 0, { s: { fs: 36 } });
+            worksheet.getCellMatrix().setValue(2, 3, { v: 'Taller neighbor', s: { fs: 72 } });
+            const render = get(IRenderManagerService).getRenderUnitById('workbook-01')!;
+            const skeleton = render.with(SheetSkeletonManagerService).getCurrentSkeleton()!;
+            const neighborHeight = skeleton.calculateAutoHeightForCell(2, 3)!;
+            worksheet.getRowManager().getRowOrCreate(2).ah = neighborHeight;
+            await paint(source, target);
+            expect(worksheet.getRowHeight(2)).toBe(neighborHeight);
+        });
+
+        it('resizes every painted row when a single-cell target expands to the source format range', async () => {
+            const workbook = get(IUniverInstanceService).getUnit<Workbook>('workbook-01')!;
+            const worksheet = workbook.getActiveSheet()!;
+            for (let row = 0; row < 2; row++) {
+                for (let column = 0; column < 2; column++) {
+                    worksheet.getCellMatrix().setValue(row + 5, column, { s: { fs: 36, tb: WrapStrategy.CLIP } });
+                    worksheet.getCellMatrix().setValue(row + 2, column + 2, { v: 'Target', s: { fs: 11 } });
+                }
+            }
+            const heights = [worksheet.getRowHeight(2), worksheet.getRowHeight(3)];
+            await paint(
+                { startRow: 5, endRow: 6, startColumn: 0, endColumn: 1 },
+                { startRow: 2, endRow: 2, startColumn: 2, endColumn: 2 }
+            );
+            expect(workbook.getStyles().getStyleByCell(worksheet.getCell(3, 3))).toMatchObject({ fs: 36 });
+            expect(worksheet.getRowHeight(2)).toBeGreaterThan(heights[0]);
+            expect(worksheet.getRowHeight(3)).toBeGreaterThan(heights[1]);
+            expect(await commandService.executeCommand(UndoCommand.id)).toBe(true);
+            expect([worksheet.getRowHeight(2), worksheet.getRowHeight(3)]).toEqual(heights);
+            expect(await commandService.executeCommand(RedoCommand.id)).toBe(true);
+            expect(worksheet.getRowHeight(3)).toBeGreaterThan(heights[1]);
+        });
+    });
 
     describe('format painter', () => {
         it('toggles toolbar commands between active mode and off', async () => {

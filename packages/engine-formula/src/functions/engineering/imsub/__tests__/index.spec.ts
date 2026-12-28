@@ -14,16 +14,22 @@
  * limitations under the License.
  */
 
-import { describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it } from 'vitest';
+import type { Imsub } from '../index';
+import { getRegisteredFunction } from '../../../__tests__/registered-function-case';
 import { ErrorType } from '../../../../basics/error-type';
 import { ArrayValueObject, transformToValueObject } from '../../../../engine/value-object/array-value-object';
 import { ErrorValueObject } from '../../../../engine/value-object/base-value-object';
 import { BooleanValueObject, NullValueObject, NumberValueObject, StringValueObject } from '../../../../engine/value-object/primitive-object';
+import { getObjectValue } from '../../../util';
 import { FUNCTION_NAMES_ENGINEERING } from '../../function-names';
-import { Imsub } from '../index';
 
 describe('Test imsub function', () => {
-    const testFunction = new Imsub(FUNCTION_NAMES_ENGINEERING.IMSUB);
+    let testFunction: Imsub;
+
+    beforeEach(() => {
+        testFunction = getRegisteredFunction(FUNCTION_NAMES_ENGINEERING.IMSUB);
+    });
 
     describe('Imsub', () => {
         it('Value is normal number', () => {
@@ -35,7 +41,7 @@ describe('Test imsub function', () => {
             const inumber3 = NumberValueObject.create(-238);
             const inumber4 = NumberValueObject.create(10);
             const result2 = testFunction.calculate(inumber3, inumber4);
-            expect(result2.getValue()).toBe(-248);
+            expect(result2.getValue()).toBe('-248');
         });
 
         it('Value is large numbers', () => {
@@ -70,7 +76,7 @@ describe('Test imsub function', () => {
             const inumber1 = NullValueObject.create();
             const inumber2 = StringValueObject.create('10+24i');
             const result = testFunction.calculate(inumber1, inumber2);
-            expect(result.getValue()).toBe(ErrorType.NA);
+            expect(result.getValue()).toBe('-10-24i');
         });
 
         it('Value is blank cell', () => {
@@ -119,7 +125,10 @@ describe('Test imsub function', () => {
             });
             const inumber2 = StringValueObject.create('10+24i');
             const result = testFunction.calculate(inumber1, inumber2);
-            expect(result.getValue()).toStrictEqual(ErrorType.VALUE);
+            expect(getObjectValue(result)).toStrictEqual([
+                ['-9-24i', ErrorType.NUM, '-8.77-24i', ErrorType.VALUE, ErrorType.VALUE, '-10-24i'],
+                ['-10-24i', '90-24i', '-7.66-24i', ErrorType.NUM, '-13-24i', ErrorType.NAME],
+            ]);
         });
     });
 });

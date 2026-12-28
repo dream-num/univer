@@ -17,7 +17,11 @@
 import type { ICommand, IMutationInfo } from '@univerjs/core';
 import { CommandType, ICommandService, IUndoRedoService, IUniverInstanceService } from '@univerjs/core';
 import { getSheetCommandTarget, SheetsSelectionsService } from '@univerjs/sheets';
-import type { IRemoveNoteMutationParams, IToggleNotePopupMutationParams, IUpdateNoteMutationParams } from '../mutations/note.mutation';
+import type {
+    IRemoveNoteMutationParams,
+    IToggleNotePopupMutationParams,
+    IUpdateNoteMutationParams,
+} from '../mutations/note.mutation';
 import { SheetsNoteModel } from '../../models/sheets-note.model';
 import { RemoveNoteMutation, ToggleNotePopupMutation, UpdateNoteMutation } from '../mutations/note.mutation';
 
@@ -35,16 +39,16 @@ export const SheetDeleteNoteCommand: ICommand<ISheetDeleteNoteCommandParams> = {
         const univerInstanceService = accessor.get(IUniverInstanceService);
         let unitId: string;
         let subUnitId: string;
-        let actualRow: number;
-        let actualColumn: number;
+        let row: number;
+        let col: number;
 
         if (params) {
             const target = getSheetCommandTarget(univerInstanceService, { unitId: params.unitId, subUnitId: params.sheetId });
             if (!target) return false;
 
             ({ unitId, subUnitId } = target);
-            actualRow = params.row;
-            actualColumn = params.col;
+            row = params.row;
+            col = params.col;
         } else {
             const target = getSheetCommandTarget(univerInstanceService);
             if (!target) return false;
@@ -54,11 +58,11 @@ export const SheetDeleteNoteCommand: ICommand<ISheetDeleteNoteCommandParams> = {
             if (!selection?.primary) return false;
 
             ({ unitId, subUnitId } = target);
-            ({ actualColumn, actualRow } = selection.primary);
+            ({ startRow: row, startColumn: col } = selection.primary);
         }
 
         const sheetsNoteModel = accessor.get(SheetsNoteModel);
-        const note = sheetsNoteModel.getNote(unitId, subUnitId, { row: actualRow, col: actualColumn });
+        const note = sheetsNoteModel.getNote(unitId, subUnitId, { row, col });
         if (!note) return false;
 
         const commandService = accessor.get(ICommandService);
@@ -77,8 +81,8 @@ export const SheetDeleteNoteCommand: ICommand<ISheetDeleteNoteCommandParams> = {
             params: {
                 unitId,
                 sheetId: subUnitId,
-                row: actualRow,
-                col: actualColumn,
+                row,
+                col,
                 note: { ...note },
             },
         };
@@ -110,8 +114,8 @@ export const SheetToggleNotePopupCommand: ICommand = {
 
         const sheetsNoteModel = accessor.get(SheetsNoteModel);
         const { unitId, subUnitId } = target;
-        const { actualColumn, actualRow } = selection.primary;
-        const note = sheetsNoteModel.getNote(unitId, subUnitId, { row: actualRow, col: actualColumn });
+        const { startRow: row, startColumn: col } = selection.primary;
+        const note = sheetsNoteModel.getNote(unitId, subUnitId, { row, col });
         if (!note) return false;
 
         const commandService = accessor.get(ICommandService);

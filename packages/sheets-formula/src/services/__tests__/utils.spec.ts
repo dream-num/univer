@@ -14,49 +14,10 @@
  * limitations under the License.
  */
 
-import type { IFunctionInfo } from '@univerjs/engine-formula';
-import { LocaleService, LocaleType, Univer } from '@univerjs/core';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { generateParam, getFunctionName } from '../utils';
+import { describe, expect, it } from 'vitest';
+import { generateParam } from '../utils';
 
 describe('sheets-formula service utils', () => {
-    let univer: Univer;
-    let localeService: LocaleService;
-
-    beforeEach(() => {
-        univer = new Univer();
-        localeService = univer.__getInjector().get(LocaleService);
-        localeService.load({
-            [LocaleType.ZH_CN]: {},
-            [LocaleType.EN_US]: {
-                custom: {
-                    alias: 'ALIAS_NAME',
-                },
-            },
-        });
-    });
-
-    afterEach(() => {
-        univer.dispose();
-    });
-
-    it('prefers translated alias names and falls back to the original function name', () => {
-        const aliasInfo = {
-            functionName: 'FUNC_NAME',
-            aliasFunctionName: 'custom.alias',
-        } as IFunctionInfo;
-        const noAliasInfo = {
-            functionName: 'FALLBACK_NAME',
-        } as IFunctionInfo;
-
-        expect(getFunctionName(aliasInfo, localeService)).toBe('FUNC_NAME');
-
-        localeService.setLocale(LocaleType.EN_US);
-
-        expect(getFunctionName(aliasInfo, localeService)).toBe('ALIAS_NAME');
-        expect(getFunctionName(noAliasInfo, localeService)).toBe('FALLBACK_NAME');
-    });
-
     it('formats function parameters for each require and repeat combination', () => {
         expect(generateParam({ name: 'arg', detail: '', example: '', require: 0, repeat: 0 })).toBe('[arg]');
         expect(generateParam({ name: 'arg', detail: '', example: '', require: 1, repeat: 0 })).toBe('arg');

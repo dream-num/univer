@@ -14,21 +14,14 @@
  * limitations under the License.
  */
 
-import type { Nullable } from '@univerjs/core';
-import { isRealNum } from '@univerjs/core';
 import type { BaseValueObject } from '../../../engine/value-object/base-value-object';
 import { ErrorType } from '../../../basics/error-type';
 import { expandArrayValueObject } from '../../../engine/utils/array-object';
 import { normalizeTextForComparison } from '../../../engine/utils/compare';
-import { ArrayValueObject } from '../../../engine/value-object/array-value-object';
+import { ArrayValueObject, worksheetComparisonIndex } from '../../../engine/value-object/array-value-object';
 import { ErrorValueObject } from '../../../engine/value-object/base-value-object';
-import { BooleanValueObject } from '../../../engine/value-object/primitive-object';
+import { BooleanValueObject, NumberValueObject } from '../../../engine/value-object/primitive-object';
 import { BaseFunction } from '../../base-function';
-
-interface IObjectMapType {
-    r: number;
-    valueObject: BaseValueObject;
-}
 
 export class Unique extends BaseFunction {
     override minParams = 1;
@@ -82,7 +75,7 @@ export class Unique extends BaseFunction {
             const byColValue = +_byColObject.getValue();
             const exactlyOnceValue = +exactlyOnceObject.getValue();
 
-            let result: Nullable<BaseValueObject>;
+            let result: BaseValueObject;
 
             if ((!byColValue && arrayRowCount === 1) || (byColValue && arrayColumnCount === 1)) {
                 result = array;
@@ -105,47 +98,64 @@ export class Unique extends BaseFunction {
     }
 
     private _getResult(array: BaseValueObject, byColValue: number, exactlyOnceValue: number) {
-        const arrayRowCount = array.isArray() ? (array as ArrayValueObject).getRowCount() : 1;
-        const arrayColumnCount = array.isArray() ? (array as ArrayValueObject).getColumnCount() : 1;
-
-        let arrayValue = array.getArrayValue();
-        let arrayRows = arrayRowCount;
-        let arrayColumns = arrayColumnCount;
-
-        if (byColValue) {
-            arrayValue = this._transposeArray(arrayValue);
-            arrayRows = arrayColumnCount;
-            arrayColumns = arrayRowCount;
+        const source = array as ArrayValueObject;
+        const byColumn = !!byColValue;
+        const length = byColumn ? source.getColumnCount() : source.getRowCount();
+        const fields = byColumn ? source.getRowCount() : source.getColumnCount();
+        const indices = new Array<number>(length);
+        for (let i = 0; i < length; i++) {
+            indices[i] = i;
         }
-
-        const repeatRows = this._getRepeatRows(arrayValue as Array<Array<BaseValueObject>>, arrayRows, arrayColumns);
-
-        if (repeatRows.length > 0) {
-            const spliceRows: number[] = [];
-
-            repeatRows.forEach((rows) => {
-                rows.forEach((r, index) => {
-                    if (index !== 0 || exactlyOnceValue) {
-                        spliceRows.push(r);
+        let duplicates = [indices];
+        for (let field = 0; field < fields && duplicates.length; field++) {
+            const next: number[][] = [];
+            for (const group of duplicates) {
+                const first = new Map<string | number | boolean | null, number | number[]>();
+                for (const index of group) {
+                    const cell = byColumn ? source.get(field, index) : source.get(index, field);
+                    let key = cell?.getValue() ?? null;
+                    if (cell?.isNull()) {
+                        key = null;
+                    } else if (cell?.isString()) {
+                        key = normalizeTextForComparison(String(key));
                     }
-                });
-            });
-
-            arrayValue = arrayValue.filter((row, rowIndex) => !spliceRows.includes(rowIndex));
+                    const match = first.get(key);
+                    if (match === undefined) {
+                        first.set(key, index);
+                    } else if (typeof match === 'number') {
+                        const matches = [match, index];
+                        first.set(key, matches);
+                        next.push(matches);
+                    } else {
+                        match.push(index);
+                    }
+                }
+            }
+            duplicates = next;
         }
-
-        if (arrayValue.length === 0) {
+        let kept = indices;
+        if (duplicates.length) {
+            const excluded = new Uint8Array(length);
+            for (const group of duplicates) {
+                for (let i = exactlyOnceValue ? 0 : 1; i < group.length; i++) {
+                    excluded[group[i]] = 1;
+                }
+            }
+            kept = indices.filter((i) => !excluded[i]);
+        }
+        if (!kept.length) {
             return ErrorValueObject.create(ErrorType.CALC);
         }
 
-        if (byColValue) {
-            arrayValue = this._transposeArray(arrayValue);
-        }
-
+        // Bound the cost of isolating a writable result by the number of discarded cells.
+        const detached = kept.length <= length - kept.length && source[worksheetComparisonIndex]()
+            ? this._copyNumbers(source, kept, byColumn)
+            : undefined;
+        const values = detached ?? this._selectSharedValues(source, kept, byColumn);
         return ArrayValueObject.create({
-            calculateValueList: arrayValue,
-            rowCount: arrayValue.length,
-            columnCount: arrayValue[0].length || 0,
+            calculateValueList: values,
+            rowCount: byColumn ? fields : kept.length,
+            columnCount: byColumn ? kept.length : fields,
             unitId: this.unitId as string,
             sheetId: this.subUnitId as string,
             row: this.row,
@@ -153,91 +163,32 @@ export class Unique extends BaseFunction {
         });
     }
 
-    private _getRepeatRows(arrayValue: Array<Array<BaseValueObject>>, arrayRows: number, arrayColumns: number): Array<Array<number>> {
-        let repeatRows: Array<Array<number>> = [];
+    private _selectSharedValues(source: ArrayValueObject, kept: number[], byColumn: boolean) {
+        // Rows or mutable cells escape into the result, so worksheet indexes must be invalidated.
+        const values = source.getArrayValue();
+        if (byColumn) {
+            return Array.from({ length: source.getRowCount() }, (_, r) => kept.map((c) => source.get(r, c)));
+        }
+        return kept.length === source.getRowCount() ? values : kept.map((row) => values[row] ?? []);
+    }
 
-        for (let c = 0; c < arrayColumns; c++) {
-            if (c === 0) {
-                const objects: Array<IObjectMapType> = new Array(arrayRows).fill(null).map((item, index) => {
-                    return {
-                        r: index,
-                        valueObject: arrayValue[index][c] as BaseValueObject,
-                    };
-                });
-
-                repeatRows = this._getRepeatRowsByObjects(objects);
-            } else {
-                if (repeatRows.length === 0) {
-                    break;
+    private _copyNumbers(source: ArrayValueObject, kept: number[], byColumn: boolean) {
+        const height = byColumn ? source.getRowCount() : kept.length;
+        const width = byColumn ? kept.length : source.getColumnCount();
+        const result: NumberValueObject[][] = [];
+        for (let r = 0; r < height; r++) {
+            const row: NumberValueObject[] = [];
+            for (let c = 0; c < width; c++) {
+                const cell = source.get(byColumn ? r : kept[r], byColumn ? kept[c] : c);
+                if (!cell || Object.getPrototypeOf(cell) !== NumberValueObject.prototype || cell.getCustomData() != null) {
+                    return;
                 }
-
-                let newRepeatRows: Array<Array<number>> = [];
-
-                repeatRows.forEach((item) => {
-                    const objects = item.map((r) => {
-                        return {
-                            r,
-                            valueObject: arrayValue[r][c] as BaseValueObject,
-                        };
-                    });
-
-                    const _repeatRows = this._getRepeatRowsByObjects(objects);
-
-                    newRepeatRows = newRepeatRows.concat(_repeatRows);
-                });
-
-                repeatRows = newRepeatRows;
+                const copy = new NumberValueObject(Number(cell.getValue()), cell.getDateSystem());
+                copy.setPattern(cell.getPattern());
+                row.push(copy);
             }
+            result.push(row);
         }
-
-        return repeatRows;
-    }
-
-    private _getRepeatRowsByObjects(objects: Array<IObjectMapType>): Array<Array<number>> {
-        const valueMap = new Map();
-
-        objects.forEach((item) => {
-            const r = item.r;
-            const valueObject = item.valueObject;
-
-            let value: Nullable<string | number | boolean> = valueObject.getValue();
-
-            if (valueObject.isNull()) {
-                value = null;
-            } else if (valueObject.isString()) {
-                value = isRealNum(value as number) ? +value : normalizeTextForComparison(value as string);
-            }
-
-            if (!valueMap.has(value)) {
-                valueMap.set(value, [r]);
-            } else {
-                const valueMapItem = valueMap.get(value);
-                valueMapItem.push(r);
-                valueMap.set(value, valueMapItem);
-            }
-        });
-
-        return Array.from(valueMap.values()).filter((item) => item.length > 1);
-    }
-
-    private _transposeArray(array: Nullable<BaseValueObject>[][]) {
-        // Create a new 2D array as the transposed matrix
-        const rows = array.length;
-        const cols = array[0].length;
-        const transposedArray: Nullable<BaseValueObject>[][] = [];
-
-        // Traverse the columns of the original two-dimensional array
-        for (let col = 0; col < cols; col++) {
-            // Create new row
-            transposedArray[col] = [] as BaseValueObject[];
-
-            // Traverse the rows of the original two-dimensional array
-            for (let row = 0; row < rows; row++) {
-                // Assign elements to new rows
-                transposedArray[col][row] = array[row][col];
-            }
-        }
-
-        return transposedArray;
+        return result;
     }
 }

@@ -14,7 +14,19 @@
  * limitations under the License.
  */
 
-import type { ICustomBlock, IDocumentBody, IDocumentData, IFooterData, IHeaderData } from '@univerjs/core';
+import type { ICustomBlock, IDocumentBody, IDocumentData, IDrawings } from '@univerjs/core';
+
+function projectDrawings(drawings: IDrawings): IDrawings {
+    return Object.fromEntries(Object.entries(drawings).map(([id, drawing]) => {
+        // The renderer hydrates drawing origins from the authoritative model.
+        // Pagination only needs their geometry, including wrapping and effects.
+        if ('source' in drawing && typeof drawing.source === 'string' && drawing.source.startsWith('data:image/')) {
+            const { source: _source, ...geometry } = drawing;
+            return [id, geometry];
+        }
+        return [id, drawing];
+    }));
+}
 
 function projectCustomBlock(block: ICustomBlock): ICustomBlock {
     const {
@@ -40,18 +52,15 @@ function projectDocumentBody(body: IDocumentBody): IDocumentBody {
     };
 }
 
-function projectHeader(header: IHeaderData): IHeaderData {
-    return {
-        ...header,
-        body: projectDocumentBody(header.body),
-    };
-}
-
-function projectFooter(footer: IFooterData): IFooterData {
-    return {
-        ...footer,
-        body: projectDocumentBody(footer.body),
-    };
+function projectStories<T extends { body: IDocumentBody; drawings?: IDrawings }>(stories: Record<string, T>): Record<string, T> {
+    return Object.fromEntries(Object.entries(stories).map(([id, story]) => [
+        id,
+        {
+            ...story,
+            body: projectDocumentBody(story.body),
+            ...(story.drawings == null ? {} : { drawings: projectDrawings(story.drawings) }),
+        },
+    ]));
 }
 
 /**
@@ -60,39 +69,14 @@ function projectFooter(footer: IFooterData): IFooterData {
  * the structured-clone boundary because they do not affect document geometry.
  */
 export function createDocumentLayoutSnapshot(snapshot: IDocumentData): IDocumentData {
-    const { resources: _resources, body, headers, footers, footnotes, endnotes, ...layoutSnapshot } = snapshot;
+    const { resources: _resources, body, drawings, headers, footers, footnotes, endnotes, ...layoutSnapshot } = snapshot;
     return {
         ...layoutSnapshot,
-        ...(footnotes == null
-            ? {}
-            : {
-                footnotes: Object.fromEntries(Object.entries(footnotes).map(([id, note]) => [
-                    id,
-                    { ...note, body: projectDocumentBody(note.body) },
-                ])),
-            }),
-        ...(endnotes == null
-            ? {}
-            : {
-                endnotes: Object.fromEntries(Object.entries(endnotes).map(([id, note]) => [
-                    id,
-                    { ...note, body: projectDocumentBody(note.body) },
-                ])),
-            }),
+        ...(drawings == null ? {} : { drawings: projectDrawings(drawings) }),
         ...(body == null ? {} : { body: projectDocumentBody(body) }),
-        ...(headers == null
-            ? {}
-            : {
-                headers: Object.fromEntries(
-                    Object.entries(headers).map(([headerId, header]) => [headerId, projectHeader(header)])
-                ),
-            }),
-        ...(footers == null
-            ? {}
-            : {
-                footers: Object.fromEntries(
-                    Object.entries(footers).map(([footerId, footer]) => [footerId, projectFooter(footer)])
-                ),
-            }),
+        ...(headers == null ? {} : { headers: projectStories(headers) }),
+        ...(footers == null ? {} : { footers: projectStories(footers) }),
+        ...(footnotes == null ? {} : { footnotes: projectStories(footnotes) }),
+        ...(endnotes == null ? {} : { endnotes: projectStories(endnotes) }),
     };
 }

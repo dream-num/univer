@@ -19,7 +19,7 @@ import type enUS from './en-US';
 const locale: typeof enUS = {
     AVEDEV: {
         description: '傳回資料點與它們的平均值的絕對偏差平均值。 ',
-        abstract: '返回資料點與它們的平均值的絕對偏差平均值',
+        abstract: '傳回資料點與它們的平均值的絕對偏差平均值',
         links: [
             {
                 title: '教導',
@@ -27,8 +27,8 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            number1: { name: '數值 1', detail: '要計算平均值的第一個數字、儲存格參考或儲存格區域。 ' },
-            number2: { name: '數值 2', detail: '要計算平均值的其他數字、儲存格參考或儲存格區域，最多可包含 255 個。 ' },
+            number1: { name: '數值 1', detail: '要計算平均值的第一個數字、儲存格參照或儲存格區域。 ' },
+            number2: { name: '數值 2', detail: '要計算平均值的其他數字、儲存格參照或儲存格區域，最多可包含 255 個。 ' },
         },
     },
     AVERAGE: {
@@ -43,11 +43,11 @@ const locale: typeof enUS = {
         functionParameter: {
             number1: {
                 name: '數值 1',
-                detail: '要計算平均值的第一個數字、儲存格參考或儲存格區域。 ',
+                detail: '要計算平均值的第一個數字、儲存格參照或儲存格區域。 ',
             },
             number2: {
                 name: '數值 2',
-                detail: '要計算平均值的其他數字、儲存格參考或儲存格區域，最多可包含 255 個。 ',
+                detail: '要計算平均值的其他數字、儲存格參照或儲存格區域，最多可包含 255 個。 ',
             },
         },
     },
@@ -79,17 +79,17 @@ const locale: typeof enUS = {
         functionParameter: {
             value1: {
                 name: '值 1',
-                detail: '要計算平均值的第一個數字、儲存格參考或儲存格區域。 ',
+                detail: '要計算平均值的第一個數字、儲存格參照或儲存格區域。 ',
             },
             value2: {
                 name: '值 2',
-                detail: '要計算平均值的其他數字、儲存格參考或儲存格區域，最多可包含 255 個。 ',
+                detail: '要計算平均值的其他數字、儲存格參照或儲存格區域，最多可包含 255 個。 ',
             },
         },
     },
     AVERAGEIF: {
-        description: '返回區域中滿足給定條件的所有儲存格的平均值（算術平均值）。 ',
-        abstract: '返回區域中滿足給定條件的所有儲存格的平均值（算術平均值）',
+        description: '傳回區域中滿足給定條件的所有儲存格的平均值（算術平均值）。 ',
+        abstract: '傳回區域中滿足給定條件的所有儲存格的平均值（算術平均值）',
         links: [
             {
                 title: '教導',
@@ -97,14 +97,14 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            range: { name: '範圍', detail: '要計算平均值的一個或多個儲存格，其中包含數字或包含數字的名稱、陣列或參考。 ' },
-            criteria: { name: '條件', detail: '形式為數字、表達式、儲存格引用或文字的條件，用來定義將計算平均值的儲存格。 例如，條件可以表示為 32、"32"、">32"、"蘋果" 或 B4。 ' },
-            averageRange: { name: '平均範圍', detail: '計算平均值的實際儲存格組。 如果省略，則使用 range。 ' },
+            range: { name: '範圍', detail: '要計算平均值的一個或多個儲存格，其中包含數字或包含數字的名稱、陣列或參照。' },
+            criteria: { name: '條件', detail: '形式為數字、運算式、儲存格參照或文字的條件，用來定義將計算平均值的儲存格。 例如，條件可以表示為 32、"32"、">32"、"蘋果" 或 B4。' },
+            averageRange: { name: '平均範圍', detail: '計算平均值的實際儲存格組。 如果省略，則使用 range。' },
         },
     },
     AVERAGEIFS: {
-        description: '傳回滿足多個條件的所有儲存格的平均值（算術平均值）。 ',
-        abstract: '返回所有滿足多個條件的儲存格的平均值（算術平均值）',
+        description: '傳回滿足多個條件的所有儲存格的平均值（算術平均值）。',
+        abstract: '傳回所有滿足多個條件的儲存格的平均值（算術平均值）',
         links: [
             {
                 title: '教導',
@@ -112,7 +112,7 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            averageRange: { name: '平均值範圍', detail: '要計算平均值的一個或多個儲存格，其中包含數字或包含數字的名稱、陣列或引用。 ' },
+            averageRange: { name: '平均值範圍', detail: '要計算平均值的一個或多個儲存格，其中包含數字或包含數字的名稱、陣列或參照。' },
             criteriaRange1: { name: '條件範圍 1', detail: '是一組用於條件計算的儲存格。 ' },
             criteria1: { name: '條件 1', detail: '用來定義將計算平均值的儲存格。 例如，條件可以表示為 32、"32"、">32"、"蘋果" 或 B4' },
             criteriaRange2: { name: '條件範圍 2', detail: '附加區域。 最多可輸入 127 個區域。 ' },
@@ -172,7 +172,7 @@ const locale: typeof enUS = {
     },
     BINOM_DIST_RANGE: {
         description: '使用二項式分佈傳回試驗結果的機率',
-        abstract: '使用二項式分佈返回試驗結果的機率',
+        abstract: '使用二項式分佈傳回試驗結果的機率',
         links: [
             {
                 title: '教導',
@@ -259,8 +259,8 @@ const locale: typeof enUS = {
         },
     },
     CHISQ_TEST: {
-        description: '返回獨立性檢驗值',
-        abstract: '返回獨立性檢驗值',
+        description: '傳回獨立性檢定值',
+        abstract: '傳回獨立性檢定值',
         links: [
             {
                 title: '教導',
@@ -273,8 +273,8 @@ const locale: typeof enUS = {
         },
     },
     CONFIDENCE_NORM: {
-        description: '使用常態分佈傳回總體平均值的置信區間。',
-        abstract: '使用常態分佈傳回總體平均值的置信區間。',
+        description: '使用常態分佈傳回母體平均值的信賴區間。',
+        abstract: '使用常態分佈傳回母體平均值的信賴區間。',
         links: [
             {
                 title: '教導',
@@ -282,14 +282,14 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            alpha: { name: 'alpha', detail: '用於計算置信水準的顯著水準。置信水準等於 100*(1 - alpha)%，換句話說，alpha 0.05 表示信賴水準為 95%。' },
-            standardDev: { name: '總體標準差', detail: '假設資料範圍的總體標準差已知。' },
+            alpha: { name: 'alpha', detail: '用於計算信賴水準的顯著水準。信賴水準等於 100*(1 - alpha)%，換句話說，alpha 0.05 表示信賴水準為 95%。' },
+            standardDev: { name: '母體標準差', detail: '假設資料範圍的母體標準差已知。' },
             size: { name: '樣本大小', detail: '樣本大小。' },
         },
     },
     CONFIDENCE_T: {
-        description: '傳回總體平均值的置信區間（使用學生 t-分佈）',
-        abstract: '傳回總體平均值的置信區間（使用學生 t-分佈）',
+        description: '傳回母體平均值的信賴區間（使用學生 t-分佈）',
+        abstract: '傳回母體平均值的信賴區間（使用學生 t-分佈）',
         links: [
             {
                 title: '教導',
@@ -297,8 +297,8 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            alpha: { name: 'alpha', detail: '用於計算置信水準的顯著水準。置信水準等於 100*(1 - alpha)%，換句話說，alpha 0.05 表示信賴水準為 95%。' },
-            standardDev: { name: '總體標準差', detail: '假設資料範圍的總體標準差已知。' },
+            alpha: { name: 'alpha', detail: '用於計算信賴水準的顯著水準。信賴水準等於 100*(1 - alpha)%，換句話說，alpha 0.05 表示信賴水準為 95%。' },
+            standardDev: { name: '母體標準差', detail: '假設資料範圍的母體標準差已知。' },
             size: { name: '樣本大小', detail: '樣本大小。' },
         },
     },
@@ -317,7 +317,7 @@ const locale: typeof enUS = {
         },
     },
     COUNT: {
-        description: '計算包含數字的儲存格數以及參數列表中數字的個數。 ',
+        description: '計算包含數字的儲存格數以及參數清單中數字的個數。',
         abstract: '計算參數清單中數字的個數',
         links: [
             {
@@ -328,11 +328,11 @@ const locale: typeof enUS = {
         functionParameter: {
             value1: {
                 name: '值 1',
-                detail: '要計算其中數字的數量的第一項、儲存格引用或區域。 ',
+                detail: '要計算其中數字的數量的第一項、儲存格參照或範圍。',
             },
             value2: {
                 name: '值 2',
-                detail: '要計算其中數字的個數的其他項目、儲存格參考或區域，最多可包含 255 個。 ',
+                detail: '要計算其中數字的個數的其他項目、儲存格參照或範圍，最多可包含 255 個。',
             },
         },
     },
@@ -349,11 +349,11 @@ const locale: typeof enUS = {
         functionParameter: {
             value1: {
                 name: '值 1',
-                detail: '要計算平均值的第一個數字、儲存格參考或儲存格區域。 ',
+                detail: '要計算個數的第一個項目、儲存格參照或儲存格範圍。',
             },
             value2: {
                 name: '值 2',
-                detail: '要計算平均值的其他數字、儲存格參考或儲存格區域，最多可包含 255 個。 ',
+                detail: '要計算個數的其他項目、儲存格參照或儲存格範圍，最多可包含 255 個。',
             },
         },
     },
@@ -380,8 +380,8 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            range: { name: '範圍', detail: '要進行計數的儲存格組。 區域可以包括數字、陣列、命名區域或包含數字的引用。 空白和文字值將被忽略。 ' },
-            criteria: { name: '條件', detail: '用來決定要統計哪些儲存格的數量的數字、表達式、儲存格參考或文字字串。 \n例如，可以使用 32 之類數字，「>32」之類比較，B4 之類儲存格，或「蘋果」之類單字。 \nCOUNTIF 只使用一個條件。 如果要使用多個條件，請使用 COUNTIFS。 ' },
+            range: { name: '範圍', detail: '要進行計數的儲存格組。 範圍可以包括數字、陣列、命名範圍或包含數字的參照。 空白和文字值將被忽略。' },
+            criteria: { name: '條件', detail: '用來決定要統計哪些儲存格的數量的數字、運算式、儲存格參照或文字字串。\n例如，可以使用 32 之類數字，「>32」之類比較，B4 之類儲存格，或「蘋果」之類單字。\nCOUNTIF 只使用一個條件。 如果要使用多個條件，請使用 COUNTIFS。' },
         },
     },
     COUNTIFS: {
@@ -394,15 +394,15 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            criteriaRange1: { name: '條件範圍 1', detail: '在其中計算關聯條件的第一個區域。 ' },
-            criteria1: { name: '條件 1', detail: '條件的形式為數字、表達式、儲存格引用或文本，它定義了要計數的儲存格範圍。 例如，條件可以表示為 32、">32"、B4、"apples"或 "32"。 ' },
-            criteriaRange2: { name: '條件範圍 2', detail: '附加區域。 最多可輸入 127 個區域。 ' },
-            criteria2: { name: '條件 2', detail: '附加關聯條件。 最多可以輸入 127 個條件。 ' },
+            criteriaRange1: { name: '條件範圍 1', detail: '在其中計算關聯條件的第一個範圍。' },
+            criteria1: { name: '條件 1', detail: '條件的形式為數字、運算式、儲存格參照或文字，它定義了要計數的儲存格範圍。 例如，條件可以表示為 32、">32"、B4、"apples" 或 "32"。' },
+            criteriaRange2: { name: '條件範圍 2', detail: '附加範圍。 最多可輸入 127 個範圍。' },
+            criteria2: { name: '條件 2', detail: '附加關聯條件。 最多可以輸入 127 個條件。' },
         },
     },
     COVARIANCE_P: {
-        description: '傳回總體協方差，即兩個資料集中每對資料點的偏差乘積的平均值。',
-        abstract: '傳回總體協方差',
+        description: '傳回母體共變異數，即兩個資料集中每對資料點的偏差乘積的平均值。',
+        abstract: '傳回母體共變異數',
         links: [
             {
                 title: '教導',
@@ -415,8 +415,8 @@ const locale: typeof enUS = {
         },
     },
     COVARIANCE_S: {
-        description: '傳回樣本協方差，即兩個資料集中每對資料點的偏差乘積的平均值。',
-        abstract: '傳回樣本協方差',
+        description: '傳回樣本共變異數，即兩個資料集中每對資料點的偏差乘積的平均值。',
+        abstract: '傳回樣本共變異數',
         links: [
             {
                 title: '教導',
@@ -519,8 +519,8 @@ const locale: typeof enUS = {
         },
     },
     F_TEST: {
-        description: '傳回 F 檢驗的結果',
-        abstract: '傳回 F 檢驗的結果',
+        description: '傳回 F 檢定的結果',
+        abstract: '傳回 F 檢定的結果',
         links: [
             {
                 title: '教導',
@@ -559,8 +559,8 @@ const locale: typeof enUS = {
         },
     },
     FORECAST: {
-        description: '返回線性趨勢值',
-        abstract: '返回線性趨勢值',
+        description: '傳回線性趨勢值',
+        abstract: '傳回線性趨勢值',
         links: [
             {
                 title: '教導',
@@ -592,8 +592,8 @@ const locale: typeof enUS = {
         },
     },
     FORECAST_ETS_CONFINT: {
-        description: '傳回指定目標日期預測值的置信區間',
-        abstract: '傳回指定目標日期預測值的置信區間',
+        description: '傳回指定目標日期預測值的信賴區間',
+        abstract: '傳回指定目標日期預測值的信賴區間',
         links: [
             {
                 title: '教導',
@@ -611,8 +611,8 @@ const locale: typeof enUS = {
         },
     },
     FORECAST_ETS_SEASONALITY: {
-        description: '傳回 Excel 針對指定時間系列偵測到的重複模式的長度',
-        abstract: '傳回 Excel 針對指定時間系列偵測到的重複模式的長度',
+        description: '傳回 Excel 針對指定時間序列偵測到的重複模式的長度',
+        abstract: '傳回 Excel 針對指定時間序列偵測到的重複模式的長度',
         links: [
             {
                 title: '教導',
@@ -660,8 +660,8 @@ const locale: typeof enUS = {
         },
     },
     FREQUENCY: {
-        description: '以垂直數組的形式傳回頻率分佈',
-        abstract: '以垂直數組的形式傳回頻率分佈',
+        description: '以垂直陣列的形式傳回頻率分佈',
+        abstract: '以垂直陣列的形式傳回頻率分佈',
         links: [
             {
                 title: '教導',
@@ -757,8 +757,8 @@ const locale: typeof enUS = {
         },
     },
     GEOMEAN: {
-        description: '返回幾何平均值',
-        abstract: '返回幾何平均',
+        description: '傳回幾何平均值',
+        abstract: '傳回幾何平均',
         links: [
             {
                 title: '教導',
@@ -766,13 +766,13 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            number1: { name: '數值 1', detail: '要計算幾何平均值的第一個數字、儲存格參考或儲存格區域。 ' },
-            number2: { name: '數值 2', detail: '要計算幾何平均值的其他數字、儲存格參考或儲存格區域，最多可包含 255 個。 ' },
+            number1: { name: '數值 1', detail: '要計算幾何平均值的第一個數字、儲存格參照或儲存格區域。 ' },
+            number2: { name: '數值 2', detail: '要計算幾何平均值的其他數字、儲存格參照或儲存格區域，最多可包含 255 個。 ' },
         },
     },
     GROWTH: {
-        description: '返回指數趨勢值',
-        abstract: '返回指數趨勢值',
+        description: '傳回指數趨勢值',
+        abstract: '傳回指數趨勢值',
         links: [
             {
                 title: '教導',
@@ -787,8 +787,8 @@ const locale: typeof enUS = {
         },
     },
     HARMEAN: {
-        description: '返回調和平均值',
-        abstract: '返回調和平均',
+        description: '傳回調和平均值',
+        abstract: '傳回調和平均',
         links: [
             {
                 title: '教導',
@@ -796,13 +796,13 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            number1: { name: '數值 1', detail: '要計算調和平均值的第一個數字、儲存格參考或儲存格區域。 ' },
-            number2: { name: '數值 2', detail: '要計算調和平均值的其他數字、儲存格參考或儲存格區域，最多可包含 255 個。 ' },
+            number1: { name: '數值 1', detail: '要計算調和平均值的第一個數字、儲存格參照或儲存格區域。 ' },
+            number2: { name: '數值 2', detail: '要計算調和平均值的其他數字、儲存格參照或儲存格區域，最多可包含 255 個。 ' },
         },
     },
     HYPGEOM_DIST: {
-        description: '返回超幾何分佈',
-        abstract: '返回超幾何分佈',
+        description: '傳回超幾何分佈',
+        abstract: '傳回超幾何分佈',
         links: [
             {
                 title: '教導',
@@ -812,14 +812,14 @@ const locale: typeof enUS = {
         functionParameter: {
             sampleS: { name: '樣本成功次數', detail: '樣本中成功的次數。' },
             numberSample: { name: '樣本大小', detail: '樣本大小。' },
-            populationS: { name: '總體成功次數', detail: '總體中成功的次數。' },
-            numberPop: { name: '總體大小', detail: '總體大小。' },
+            populationS: { name: '母體成功次數', detail: '母體中成功的次數。' },
+            numberPop: { name: '母體大小', detail: '母體大小。' },
             cumulative: { name: '累積', detail: '決定函數形式的邏輯值。如果為 TRUE，則 HYPGEOM.DIST 傳回累積分佈函數；如果為 FALSE，則傳回機率密度函數。' },
         },
     },
     INTERCEPT: {
         description: '傳回線性迴歸線的截距',
-        abstract: '返回線性迴歸線的截距',
+        abstract: '傳回線性迴歸線的截距',
         links: [
             {
                 title: '教導',
@@ -833,7 +833,7 @@ const locale: typeof enUS = {
     },
     KURT: {
         description: '傳回資料集的峰值',
-        abstract: '返回資料集的峰值',
+        abstract: '傳回資料集的峰值',
         links: [
             {
                 title: '教導',
@@ -841,13 +841,13 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            number1: { name: '數值 1', detail: '要計算峰值的第一個數字、儲存格參考或儲存格區域。 ' },
-            number2: { name: '數值 2', detail: '要計算峰值的其他數字、儲存格參考或儲存格區域，最多可包含 255 個。 ' },
+            number1: { name: '數值 1', detail: '要計算峰值的第一個數字、儲存格參照或儲存格區域。 ' },
+            number2: { name: '數值 2', detail: '要計算峰值的其他數字、儲存格參照或儲存格區域，最多可包含 255 個。 ' },
         },
     },
     LARGE: {
-        description: '返回資料集中第 k 個最大值',
-        abstract: '返回資料集中第 k 個最大值',
+        description: '傳回資料集中第 k 個最大值',
+        abstract: '傳回資料集中第 k 個最大值',
         links: [
             {
                 title: '教導',
@@ -861,7 +861,7 @@ const locale: typeof enUS = {
     },
     LINEST: {
         description: '傳回線性趨勢的參數',
-        abstract: '返回線性趨勢的參數',
+        abstract: '傳回線性趨勢的參數',
         links: [
             {
                 title: '教導',
@@ -923,8 +923,8 @@ const locale: typeof enUS = {
         },
     },
     MARGINOFERROR: {
-        description: '這個函式會計算特定值範圍和信賴水準的誤差範圍。',
-        abstract: '這個函式會計算特定值範圍和信賴水準的誤差範圍。',
+        description: '這個函數會計算特定值範圍和信賴水準的誤差範圍。',
+        abstract: '這個函數會計算特定值範圍和信賴水準的誤差範圍。',
         links: [
             {
                 title: '教導',
@@ -932,7 +932,7 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            range: { name: '範圍', detail: 'MARGINOFERROR(A1:C3, 0.99)' },
+            range: { name: '範圍', detail: '用來計算誤差範圍的值範圍。' },
             confidence: { name: '信賴水準', detail: '想要的信賴水準介於 (0, 1) 之間。' },
         },
     },
@@ -948,11 +948,11 @@ const locale: typeof enUS = {
         functionParameter: {
             number1: {
                 name: '數值 1',
-                detail: '要計算最大值的第一個數字、儲存格參考或儲存格區域。 ',
+                detail: '要計算最大值的第一個數字、儲存格參照或儲存格區域。 ',
             },
             number2: {
                 name: '數值 2',
-                detail: '若要計算最大值的其他數字、儲存格參考或儲存格區域，最多可包含 255 個。 ',
+                detail: '若要計算最大值的其他數字、儲存格參照或儲存格區域，最多可包含 255 個。 ',
             },
         },
     },
@@ -982,7 +982,7 @@ const locale: typeof enUS = {
         functionParameter: {
             maxRange: { name: '最大值範圍', detail: '確定最大值的實際儲存格區域。 ' },
             criteriaRange1: { name: '條件範圍 1', detail: '是一組用於條件計算的儲存格。 ' },
-            criteria1: { name: '條件 1', detail: '用來決定哪些儲存格是最大值的條件，格式為數字、表達式或文字。 一組相同的條件適用於 MINIFS、SUMIFS 和 AVERAGEIFS 函數。 ' },
+            criteria1: { name: '條件 1', detail: '用來決定哪些儲存格是最大值的條件，格式為數字、運算式或文字。 一組相同的條件適用於 MINIFS、SUMIFS 和 AVERAGEIFS 函數。' },
             criteriaRange2: { name: '條件範圍 2', detail: '附加區域。 最多可輸入 127 個區域。 ' },
             criteria2: { name: '條件 2', detail: '附加關聯條件。 最多可以輸入 127 個條件。 ' },
         },
@@ -997,8 +997,8 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            number1: { name: '數值 1', detail: '要計算中位數的第一個數字、儲存格參考或儲存格區域。 ' },
-            number2: { name: '數值 2', detail: '要計算中位數的其他數字、儲存格參考或儲存格區域，最多可包含 255 個。 ' },
+            number1: { name: '數值 1', detail: '要計算中位數的第一個數字、儲存格參照或儲存格區域。 ' },
+            number2: { name: '數值 2', detail: '要計算中位數的其他數字、儲存格參照或儲存格區域，最多可包含 255 個。 ' },
         },
     },
     MIN: {
@@ -1013,11 +1013,11 @@ const locale: typeof enUS = {
         functionParameter: {
             number1: {
                 name: '數值 1',
-                detail: '要計算最小值的第一個數字、儲存格參考或儲存格區域。 ',
+                detail: '要計算最小值的第一個數字、儲存格參照或儲存格區域。 ',
             },
             number2: {
                 name: '數值 2',
-                detail: '要計算最小值的其他數字、儲存格參考或儲存格區域，最多可包含 255 個。 ',
+                detail: '要計算最小值的其他數字、儲存格參照或儲存格區域，最多可包含 255 個。 ',
             },
         },
     },
@@ -1031,8 +1031,8 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            value1: { name: '值 1', detail: '要計算最小值的第一個數字、儲存格參考或儲存格區域。 ' },
-            value2: { name: '值 2', detail: '其他要計算最小值的數字、儲存格參考或儲存格區域，最多可包含 255 個。 ' },
+            value1: { name: '值 1', detail: '要計算最小值的第一個數字、儲存格參照或儲存格區域。 ' },
+            value2: { name: '值 2', detail: '其他要計算最小值的數字、儲存格參照或儲存格區域，最多可包含 255 個。 ' },
         },
     },
     MINIFS: {
@@ -1047,7 +1047,7 @@ const locale: typeof enUS = {
         functionParameter: {
             minRange: { name: '最小值範圍', detail: '確定最小值的實際儲存格區域。 ' },
             criteriaRange1: { name: '條件範圍 1', detail: '是一組用於條件計算的儲存格。 ' },
-            criteria1: { name: '條件 1', detail: '用來決定哪些儲存格是最小值的條件，格式為數字、表達式或文字。 一組相同的條件適用於 MAXIFS、SUMIFS 和 AVERAGEIFS 函數。 ' },
+            criteria1: { name: '條件 1', detail: '用來決定哪些儲存格是最小值的條件，格式為數字、運算式或文字。 一組相同的條件適用於 MAXIFS、SUMIFS 和 AVERAGEIFS 函數。' },
             criteriaRange2: { name: '條件範圍 2', detail: '附加區域。 最多可輸入 127 個區域。 ' },
             criteria2: { name: '條件 2', detail: '附加關聯條件。 最多可以輸入 127 個條件。 ' },
         },
@@ -1062,8 +1062,8 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            number1: { name: '數值 1', detail: '要計算眾數的第一個數字、儲存格參考或儲存格區域。 ' },
-            number2: { name: '數值 2', detail: '要計算眾數的其他數字、儲存格參考或儲存格區域，最多可包含 255 個。 ' },
+            number1: { name: '數值 1', detail: '要計算眾數的第一個數字、儲存格參照或儲存格區域。 ' },
+            number2: { name: '數值 2', detail: '要計算眾數的其他數字、儲存格參照或儲存格區域，最多可包含 255 個。 ' },
         },
     },
     MODE_SNGL: {
@@ -1076,13 +1076,13 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            number1: { name: '數值 1', detail: '要計算眾數的第一個數字、儲存格參考或儲存格區域。 ' },
-            number2: { name: '數值 2', detail: '要計算眾數的其他數字、儲存格參考或儲存格區域，最多可包含 255 個。 ' },
+            number1: { name: '數值 1', detail: '要計算眾數的第一個數字、儲存格參照或儲存格區域。 ' },
+            number2: { name: '數值 2', detail: '要計算眾數的其他數字、儲存格參照或儲存格區域，最多可包含 255 個。 ' },
         },
     },
     NEGBINOM_DIST: {
         description: '傳回負二項式分佈',
-        abstract: '返回負二項式分佈',
+        abstract: '傳回負二項式分佈',
         links: [
             {
                 title: '教導',
@@ -1091,14 +1091,14 @@ const locale: typeof enUS = {
         ],
         functionParameter: {
             numberF: { name: '失敗次數', detail: '失敗的次數。' },
-            numberS: { name: '成功次數', detail: '成功的閥值數目。' },
+            numberS: { name: '成功次數', detail: '成功的臨界值數目。' },
             probabilityS: { name: '成功機率', detail: '成功的機率。' },
             cumulative: { name: '累積', detail: '決定函數形式的邏輯值。 如果為 TRUE，NEGBINOM.DIST 會傳回累積分佈函數；如果為 FALSE，則會傳回機率密度函數。' },
         },
     },
     NORM_DIST: {
         description: '傳回常態累積分佈',
-        abstract: '返回常態累積分佈',
+        abstract: '傳回常態累積分佈',
         links: [
             {
                 title: '教導',
@@ -1109,7 +1109,7 @@ const locale: typeof enUS = {
             x: { name: 'x', detail: '要找出分佈的數值。' },
             mean: { name: '平均值', detail: '分佈的算術平均值。' },
             standardDev: { name: '標準差', detail: '分佈的標準差。' },
-            cumulative: { name: '累積', detail: '決定函數形式的邏輯值。 如果為 TRUE，NORM.DIST 會傳回累積分佈函數；如果為 FALSE，則會傳回機率密度函數。' },
+            cumulative: { name: '累積', detail: '決定函數形式的邏輯值。 如果為 TRUE，NORM.S.DIST 會傳回累積分佈函數；如果為 FALSE，則會傳回機率密度函數。' },
         },
     },
     NORM_INV: {
@@ -1138,7 +1138,7 @@ const locale: typeof enUS = {
         ],
         functionParameter: {
             z: { name: 'z', detail: '要找出分佈的數值。' },
-            cumulative: { name: '累積', detail: '決定函數形式的邏輯值。 如果為 TRUE，NORM.DIST 會傳回累積分佈函數；如果為 FALSE，則會傳回機率密度函數。' },
+            cumulative: { name: '累積', detail: '決定函數形式的邏輯值。 如果為 TRUE，NORM.S.DIST 會傳回累積分佈函數；如果為 FALSE，則會傳回機率密度函數。' },
         },
     },
     NORM_S_INV: {
@@ -1264,12 +1264,12 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            x: { name: 'x', detail: 'X 是要求標準常態分佈密度的數位。' },
+            x: { name: 'x', detail: 'X 是要求標準常態分佈密度的數字。' },
         },
     },
     POISSON_DIST: {
-        description: '返回泊松分佈',
-        abstract: '返回泊松分佈',
+        description: '傳回波氏分佈',
+        abstract: '傳回波氏分佈',
         links: [
             {
                 title: '教導',
@@ -1337,7 +1337,7 @@ const locale: typeof enUS = {
         ],
         functionParameter: {
             number: { name: '數值', detail: '要找出其排名的數字。' },
-            ref: { name: '數位清單', detail: '數位清單的參照。會忽略 ref 中的非數值。' },
+            ref: { name: '數字清單', detail: '數字清單的參照。會忽略 ref 中的非數值。' },
             order: { name: '排列方式', detail: '指定排列數值方式的數字。0 或省略為遞減順序排序，非 0 為遞增順序排序。' },
         },
     },
@@ -1352,7 +1352,7 @@ const locale: typeof enUS = {
         ],
         functionParameter: {
             number: { name: '數值', detail: '要找出其排名的數字。' },
-            ref: { name: '數位清單', detail: '數位清單的參照。會忽略 ref 中的非數值。' },
+            ref: { name: '數字清單', detail: '數字清單的參照。會忽略 ref 中的非數值。' },
             order: { name: '排列方式', detail: '指定排列數值方式的數字。0 或省略為遞減順序排序，非 0 為遞增順序排序。' },
         },
     },
@@ -1380,13 +1380,13 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            number1: { name: '數值 1', detail: '要計算偏斜度的第一個數字、儲存格參考或儲存格區域。 ' },
-            number2: { name: '數值 2', detail: '要計算偏斜度的其他數字、儲存格參考或儲存格區域，最多可包含 255 個。 ' },
+            number1: { name: '數值 1', detail: '要計算偏斜度的第一個數字、儲存格參照或儲存格區域。 ' },
+            number2: { name: '數值 2', detail: '要計算偏斜度的其他數字、儲存格參照或儲存格區域，最多可包含 255 個。 ' },
         },
     },
     SKEW_P: {
-        description: '傳回基於樣本總體的分佈的偏斜度',
-        abstract: '傳回基於樣本總體的分佈的偏斜度',
+        description: '傳回基於母體的分佈偏斜度',
+        abstract: '傳回基於母體的分佈偏斜度',
         links: [
             {
                 title: '教導',
@@ -1394,8 +1394,8 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            number1: { name: '數值 1', detail: '要計算偏斜度的第一個數字、儲存格參考或儲存格區域。 ' },
-            number2: { name: '數值 2', detail: '要計算偏斜度的其他數字、儲存格參考或儲存格區域，最多可包含 255 個。 ' },
+            number1: { name: '數值 1', detail: '要計算偏斜度的第一個數字、儲存格參照或儲存格區域。 ' },
+            number2: { name: '數值 2', detail: '要計算偏斜度的其他數字、儲存格參照或儲存格區域，最多可包含 255 個。 ' },
         },
     },
     SLOPE: {
@@ -1427,8 +1427,8 @@ const locale: typeof enUS = {
         },
     },
     STANDARDIZE: {
-        description: '返回常態化數值',
-        abstract: '返回常態化數值',
+        description: '傳回常態化數值',
+        abstract: '傳回常態化數值',
         links: [
             {
                 title: '教導',
@@ -1442,8 +1442,8 @@ const locale: typeof enUS = {
         },
     },
     STDEV_P: {
-        description: '計算基於以參數形式給出的整個樣本總體的標準偏差（忽略邏輯值和文本）。 ',
-        abstract: '基於整個樣本總體計算標準差',
+        description: '計算基於以參數形式給出的整個母體的標準差（忽略邏輯值和文字）。',
+        abstract: '基於整個母體計算標準差',
         links: [
             {
                 title: '教導',
@@ -1451,12 +1451,12 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            number1: { name: '數值 1', detail: '對應於總體的第一個數值參數。 ' },
-            number2: { name: '數值 2', detail: '對應於總體的 2 到 254 個數值參數。 也可以用單一數組或對某個數組的引用來代替用逗號分隔的參數。 ' },
+            number1: { name: '數值 1', detail: '對應於母體的第一個數值參數。' },
+            number2: { name: '數值 2', detail: '對應於母體的 2 到 254 個數值參數。 也可以用單一陣列或陣列參照來代替用逗號分隔的參數。' },
         },
     },
     STDEV_S: {
-        description: '基於樣本估算標準差（忽略樣本中的邏輯值和文字）。 ',
+        description: '基於樣本估算標準差（忽略樣本中的邏輯值和文字）。',
         abstract: '基於樣本估算標準差',
         links: [
             {
@@ -1465,12 +1465,12 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            number1: { name: '數值 1', detail: '對應於總體樣本的第一個數值參數。 也可以用單一數組或對某個數組的引用來代替用逗號分隔的參數。 ' },
-            number2: { name: '數值 2', detail: '對應於總體樣本的 2 到 254 個數值參數。 也可以用單一數組或對某個數組的引用來代替用逗號分隔的參數。 ' },
+            number1: { name: '數值 1', detail: '對應於母體樣本的第一個數值參數。 也可以用單一陣列或陣列參照來代替用逗號分隔的參數。' },
+            number2: { name: '數值 2', detail: '對應於母體樣本的 2 到 254 個數值參數。 也可以用單一陣列或陣列參照來代替用逗號分隔的參數。' },
         },
     },
     STDEVA: {
-        description: '基於樣本（包括數字、文字和邏輯值）估算標準差。 ',
+        description: '基於樣本（包括數字、文字和邏輯值）估算標準差。',
         abstract: '基於樣本（包括數字、文字和邏輯值）估算標準差',
         links: [
             {
@@ -1479,13 +1479,13 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            value1: { name: '值 1', detail: '對應於總體樣本的第一個值參數。 也可以用單一數組或對某個數組的引用來代替用逗號分隔的參數。 ' },
-            value2: { name: '值 2', detail: '對應於總體樣本的 2 到 254 個值參數。 也可以用單一數組或對某個數組的引用來代替用逗號分隔的參數。 ' },
+            value1: { name: '值 1', detail: '對應於母體樣本的第一個值參數。 也可以用單一陣列或陣列參照來代替用逗號分隔的參數。' },
+            value2: { name: '值 2', detail: '對應於母體樣本的 2 到 254 個值參數。 也可以用單一陣列或陣列參照來代替用逗號分隔的參數。' },
         },
     },
     STDEVPA: {
-        description: '根據作為參數（包括文字和邏輯值）給定的整個總體計算標準偏差。 ',
-        abstract: '基於樣本總體（包括數字、文本和邏輯值）計算標準偏差',
+        description: '根據作為參數（包括文字和邏輯值）給定的整個母體計算標準差。',
+        abstract: '基於整個母體（包括數字、文字和邏輯值）計算標準差',
         links: [
             {
                 title: '教導',
@@ -1493,13 +1493,13 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            value1: { name: '值 1', detail: '對應於總體的第一個值參數。 ' },
-            value2: { name: '值 2', detail: '對應於總體的 2 到 254 個值參數。 也可以用單一數組或對某個數組的引用來代替用逗號分隔的參數。 ' },
+            value1: { name: '值 1', detail: '對應於母體的第一個值參數。' },
+            value2: { name: '值 2', detail: '對應於母體的 2 到 254 個值參數。 也可以用單一陣列或陣列參照來代替用逗號分隔的參數。' },
         },
     },
     STEYX: {
         description: '傳回透過線性迴歸法預測每個 x 的 y 值時所產生的標準誤差',
-        abstract: '返回透過線性迴歸法預測每個 x 的 y 值時所產生的標準誤差',
+        abstract: '傳回透過線性迴歸法預測每個 x 的 y 值時所產生的標準誤差',
         links: [
             {
                 title: '教導',
@@ -1584,7 +1584,7 @@ const locale: typeof enUS = {
     },
     T_TEST: {
         description: '傳回與學生 t-檢定相關的機率',
-        abstract: '返回與學生 t-檢定相關的機率',
+        abstract: '傳回與學生 t-檢定相關的機率',
         links: [
             {
                 title: '教導',
@@ -1599,8 +1599,8 @@ const locale: typeof enUS = {
         },
     },
     TREND: {
-        description: '返回線性趨勢值',
-        abstract: '返回線性趨勢值',
+        description: '傳回線性趨勢值',
+        abstract: '傳回線性趨勢值',
         links: [
             {
                 title: '教導',
@@ -1629,8 +1629,8 @@ const locale: typeof enUS = {
         },
     },
     VAR_P: {
-        description: '計算基於整個樣本總體的變異數（忽略樣本總體中的邏輯值和文字）。 ',
-        abstract: '計算以樣本總體為基礎的變異數',
+        description: '計算基於整個母體的變異數（忽略母體中的邏輯值和文字）。',
+        abstract: '計算以整個母體為基礎的變異數',
         links: [
             {
                 title: '教導',
@@ -1638,12 +1638,12 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            number1: { name: '數值 1', detail: '對應於總體的第一個數值參數。 ' },
-            number2: { name: '數值 2', detail: '對應於總體的 2 到 254 個數值參數。 ' },
+            number1: { name: '數值 1', detail: '對應於母體的第一個數值參數。' },
+            number2: { name: '數值 2', detail: '對應於母體的 2 到 254 個數值參數。' },
         },
     },
     VAR_S: {
-        description: '估算以樣本為基礎的變異數（忽略樣本中的邏輯值和文字）。 ',
+        description: '估算以樣本為基礎的變異數（忽略樣本中的邏輯值和文字）。',
         abstract: '基於樣本估算變異數',
         links: [
             {
@@ -1652,8 +1652,8 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            number1: { name: '數值 1', detail: '對應於總體樣本的第一個數值參數。 ' },
-            number2: { name: '數值 2', detail: '對應於總體樣本的 2 到 254 個數值參數。 ' },
+            number1: { name: '數值 1', detail: '對應於母體樣本的第一個數值參數。' },
+            number2: { name: '數值 2', detail: '對應於母體樣本的 2 到 254 個數值參數。' },
         },
     },
     VARA: {
@@ -1666,13 +1666,13 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            value1: { name: '值 1', detail: '對應於總體樣本的第一個值參數。 ' },
-            value2: { name: '值 2', detail: '對應於總體樣本的 2 到 254 個值參數' },
+            value1: { name: '值 1', detail: '對應於母體樣本的第一個值參數。' },
+            value2: { name: '值 2', detail: '對應於母體樣本的 2 到 254 個值參數' },
         },
     },
     VARPA: {
-        description: '基於樣本總體（包括數字、文本和邏輯值）計算標準差',
-        abstract: '基於樣本總體（包括數字、文本和邏輯值）計算標準偏差',
+        description: '基於整個母體（包括數字、文字和邏輯值）計算變異數',
+        abstract: '基於整個母體（包括數字、文字和邏輯值）計算變異數',
         links: [
             {
                 title: '教導',
@@ -1680,8 +1680,8 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            value1: { name: '值 1', detail: '對應於總體的第一個值參數。 ' },
-            value2: { name: '值 2', detail: '對應於總體的 2 到 254 個值參數' },
+            value1: { name: '值 1', detail: '對應於母體的第一個值參數。' },
+            value2: { name: '值 2', detail: '對應於母體的 2 到 254 個值參數' },
         },
     },
     WEIBULL_DIST: {
@@ -1712,7 +1712,7 @@ const locale: typeof enUS = {
         functionParameter: {
             array: { name: '陣列', detail: '用來檢定 x 的陣列或資料範圍。' },
             x: { name: 'x', detail: '要檢定的值。' },
-            sigma: { name: '標準差', detail: '總體（已知）標準差。如果省略，則使用樣本標準差。' },
+            sigma: { name: '標準差', detail: '母體（已知）標準差。如果省略，則使用樣本標準差。' },
         },
     },
 };

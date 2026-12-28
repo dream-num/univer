@@ -15,8 +15,8 @@
  */
 
 import type { ISectionColumnProperties } from '@univerjs/core';
-import type { IDocumentSkeletonColumn, IDocumentSkeletonSection } from '../../../../basics/i-document-skeleton-cached';
 import { ColumnSeparatorType } from '@univerjs/core';
+import type { IDocumentSkeletonColumn, IDocumentSkeletonSection } from '../../../../basics/i-document-skeleton-cached';
 
 export function createSkeletonSection(
     columnProperties: ISectionColumnProperties[] = [],
@@ -33,7 +33,7 @@ export function createSkeletonSection(
     if (columnProperties.length === 0) {
         columns.push(_getSkeletonColumn(left, sectionWidth, 0, ColumnSeparatorType.NONE));
     } else {
-        for (const { width, paddingEnd } of _fitColumnProperties(columnProperties, sectionWidth)) {
+        for (const { width, paddingEnd } of fitColumnProperties(columnProperties, sectionWidth)) {
             spaceWidth = paddingEnd;
             colWidth = width;
 
@@ -58,7 +58,7 @@ export function createSkeletonSection(
     return newSection;
 }
 
-function _fitColumnProperties(
+export function fitColumnProperties(
     columnProperties: ISectionColumnProperties[],
     sectionWidth: number
 ): ISectionColumnProperties[] {

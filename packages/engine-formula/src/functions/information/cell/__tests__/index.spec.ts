@@ -15,23 +15,20 @@
  */
 
 import type { Injector, IWorkbookData } from '@univerjs/core';
+import { CellValueType, LocaleType } from '@univerjs/core';
+import { beforeEach, describe, expect, it, onTestFinished } from 'vitest';
 import type { LexerNode } from '../../../../engine/analysis/lexer-node';
 import type { BaseAstNode } from '../../../../engine/ast-node/base-ast-node';
 import type { ArrayValueObject } from '../../../../engine/value-object/array-value-object';
 import type { BaseValueObject, ErrorValueObject } from '../../../../engine/value-object/base-value-object';
-import { CellValueType, LocaleType } from '@univerjs/core';
-import { beforeEach, describe, expect, it } from 'vitest';
 import { ErrorType } from '../../../../basics/error-type';
 import { Lexer } from '../../../../engine/analysis/lexer';
 import { AstTreeBuilder } from '../../../../engine/analysis/parser';
 import { Interpreter } from '../../../../engine/interpreter/interpreter';
 import { generateExecuteAstNodeData } from '../../../../engine/utils/ast-node-tool';
+import { createIndexedFormulaTestBed } from '../../../../services/__tests__/create-indexed-formula-test-bed';
 import { IFormulaCurrentConfigService } from '../../../../services/current-data.service';
-import { IFunctionService } from '../../../../services/function.service';
 import { IFormulaRuntimeService } from '../../../../services/runtime.service';
-import { createFunctionTestBed } from '../../../__tests__/create-function-test-bed';
-import { FUNCTION_NAMES_INFORMATION } from '../../function-names';
-import { Cell } from '../index';
 
 const getTestWorkbookData = (): IWorkbookData => {
     return {
@@ -51,6 +48,11 @@ const getTestWorkbookData = (): IWorkbookData => {
                             v: 2,
                             t: CellValueType.NUMBER,
                             s: 'date-style',
+                        },
+                        2: {
+                            v: 2,
+                            t: CellValueType.NUMBER,
+                            s: 'month-first-date',
                         },
                     },
                     1: {
@@ -155,6 +157,9 @@ const getTestWorkbookData = (): IWorkbookData => {
             'date-style': {
                 n: { pattern: 'yyyy-mm-dd' },
             },
+            'month-first-date': {
+                n: { pattern: 'mm-d-yyyy' },
+            },
         },
     };
 };
@@ -167,15 +172,14 @@ describe('Test cell function', () => {
     let calculate: (formula: string) => (string | number | boolean | null)[][] | string | number | boolean;
 
     beforeEach(() => {
-        const testBed = createFunctionTestBed(getTestWorkbookData());
+        const testBed = createIndexedFormulaTestBed(getTestWorkbookData());
+        onTestFinished(() => testBed.univer.dispose());
 
         get = testBed.get;
 
         lexer = get(Lexer);
         astTreeBuilder = get(AstTreeBuilder);
         interpreter = get(Interpreter);
-
-        const functionService = get(IFunctionService);
 
         const formulaCurrentConfigService = get(IFormulaCurrentConfigService);
 
@@ -206,10 +210,6 @@ describe('Test cell function', () => {
             sheetItem.columnCount,
             testBed.sheetId,
             testBed.unitId
-        );
-
-        functionService.registerExecutors(
-            new Cell(FUNCTION_NAMES_INFORMATION.CELL)
         );
 
         calculate = (formula: string) => {
@@ -246,6 +246,9 @@ describe('Test cell function', () => {
             expect(result).toStrictEqual([[88, true]]);
 
             result = await calculate('=Cell("format", B1)');
+            expect(result).toBe('G');
+
+            result = await calculate('=Cell("format", C1)');
             expect(result).toBe('D4');
 
             result = await calculate('=Cell("address", \'Startup Costs\'!B2)');

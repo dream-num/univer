@@ -14,172 +14,81 @@
  * limitations under the License.
  */
 
-import type { ICommandService, IRange, IUniverInstanceService, ObjectMatrix } from '@univerjs/core';
-import type { DataValidationModel } from '@univerjs/data-validation';
-import { RemoveSheetMutation, SetRangeValuesMutation } from '@univerjs/sheets';
-import { Subject } from 'rxjs';
-import { describe, expect, it, vi } from 'vitest';
+// @vitest-environment node
+
+import { DataValidationStatus, LifecycleService, LifecycleStages } from '@univerjs/core';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { createHeadlessDvTestBed } from '../../controllers/__tests__/create-headless-dv-test-bed';
 import { DataValidationCacheService } from '../dv-cache.service';
 
-function createRule(ranges: IRange[]) {
-    return { uid: 'rule-1', ranges } as any;
-}
-
-function createService(ruleRanges: IRange[] = [{ startRow: 1, endRow: 2, startColumn: 1, endColumn: 2 }]) {
-    const commandCallbacks: Array<(info: { id: string; params: unknown }, options?: { onlyLocal?: boolean }) => void> = [];
-    const unitDisposed$ = new Subject<any>();
-    const commandService = {
-        onCommandExecuted: vi.fn((callback) => {
-            commandCallbacks.push(callback);
-            return { dispose: vi.fn() };
-        }),
-    } as unknown as ICommandService;
-    const univerInstanceService = {
-        unitDisposed$,
-        getUnit: vi.fn(() => ({
-            getSheetBySheetId: vi.fn((subUnitId: string) => subUnitId === 'sheet-1'
-                ? {
-                    getMaxRows: () => 3,
-                    getMaxColumns: () => 3,
-                }
-                : null),
-        })),
-    } as unknown as IUniverInstanceService;
-    const dataValidationModel = {
-        getRules: vi.fn(() => [createRule(ruleRanges)]),
-    } as unknown as DataValidationModel;
-
-    return {
-        commandCallbacks,
-        unitDisposed$,
-        service: new DataValidationCacheService(commandService, univerInstanceService, dataValidationModel),
-    };
-}
-
 describe('DataValidationCacheService', () => {
-    it('creates caches, marks dirty ranges, and removes cached values by rule ranges', () => {
-        const { service } = createService();
-        const dirty: Array<{ unitId: string; subUnitId: string; ranges: IRange[]; isSetRange?: boolean }> = [];
-        const sub = service.dirtyRanges$.subscribe((value) => dirty.push(value));
-        const cache = service.ensureCache('unit-1', 'sheet-1');
+    let bed: ReturnType<typeof createHeadlessDvTestBed>;
+    beforeEach(() => {
+        bed = createHeadlessDvTestBed();
+    });
+    afterEach(() => bed.univer.dispose());
 
-        cache.setValue(1, 1, 2 as never);
-        cache.setValue(2, 2, 3 as never);
-
-        service.markRangeDirty('unit-1', 'sheet-1', [{ startRow: 1, endRow: 1, startColumn: 1, endColumn: 1 }], true);
-        expect(service.getValue('unit-1', 'sheet-1', 1, 1)).toBeUndefined();
-
-        service.addRule('unit-1', 'sheet-1', createRule([{ startRow: 2, endRow: 2, startColumn: 2, endColumn: 2 }]));
-        service.removeRule('unit-1', 'sheet-1', createRule([{ startRow: 2, endRow: 2, startColumn: 2, endColumn: 2 }]));
-
-        expect(service.getValue('unit-1', 'sheet-1', 2, 2)).toBeUndefined();
-        expect(dirty).toEqual([
-            {
-                unitId: 'unit-1',
-                subUnitId: 'sheet-1',
-                ranges: [{ startRow: 1, endRow: 1, startColumn: 1, endColumn: 1 }],
-                isSetRange: true,
-            },
-            {
-                unitId: 'unit-1',
-                subUnitId: 'sheet-1',
-                ranges: [{ startRow: 2, endRow: 2, startColumn: 2, endColumn: 2 }],
-            },
-            {
-                unitId: 'unit-1',
-                subUnitId: 'sheet-1',
-                ranges: [{ startRow: 2, endRow: 2, startColumn: 2, endColumn: 2 }],
-            },
-        ]);
-
-        sub.unsubscribe();
-        service.dispose();
+    it.each([LifecycleStages.Ready, LifecycleStages.Rendered])('invalidates cached errors on formula results at stage %s', async (stage) => {
+        const { api, active, injector } = bed;
+        if (stage === LifecycleStages.Rendered) {
+            injector.get(LifecycleService).stage = stage;
+        }
+        const source = active.getRange('D1');
+        const cell = active.getRange('A1');
+        source.setValue(-1);
+        cell.setFormula('=D1*2');
+        cell.setDataValidation(api.newDataValidation().requireNumberGreaterThan(0).build());
+        await api.getFormula().onCalculationResultApplied(5000);
+        expect(await cell.getValidatorStatus()).toEqual([[DataValidationStatus.INVALID]]);
+        source.setValue(1);
+        await api.getFormula().onCalculationResultApplied(5000);
+        expect(cell.getValue()).toBe(2);
+        expect(await cell.getValidatorStatus()).toEqual([[DataValidationStatus.VALID]]);
+        expect(await cell.getDataValidationErrorAsync()).toEqual([]);
     });
 
-    it('reacts to set-range, remove-sheet, and unit-dispose events', () => {
-        const { service, commandCallbacks, unitDisposed$ } = createService();
-        const cache = service.ensureCache('unit-1', 'sheet-1');
-        cache.setValue(1, 1, 1 as never);
-        cache.setValue(5, 5, 1 as never);
+    it('clears only affected errors on edit, removal, sheet deletion and workbook disposal', async () => {
+        const { api, active, other, workbook, injector, unitId, subUnitId } = bed;
+        const service = injector.get(DataValidationCacheService);
+        const cells = active.getRange('A1:B1');
+        cells.setValues([[-1, -2]]).setDataValidation(api.newDataValidation().requireNumberGreaterThan(0).build());
+        await cells.getValidatorStatus();
+        const cache = service.ensureCache(unitId, subUnitId);
+        active.getRange('A1').setValue(3);
+        expect(cache.getValue(0, 0)).toBeUndefined();
+        expect(cache.getValue(0, 1)).toBe(DataValidationStatus.INVALID);
+        cells.setDataValidation(null);
+        expect(cache.getValue(0, 1)).toBeUndefined();
 
-        commandCallbacks[0](
-            {
-                id: SetRangeValuesMutation.id,
-                params: {
-                    unitId: 'unit-1',
-                    subUnitId: 'sheet-1',
-                    cellValue: {
-                        0: { 0: { v: 'x' } },
-                        1: { 1: { v: 'y' } },
-                    },
-                },
-            },
-            undefined
-        );
-
-        expect(service.getValue('unit-1', 'sheet-1', 1, 1)).toBeUndefined();
-        expect(service.getValue('unit-1', 'sheet-1', 5, 5)).toBe(1);
-
-        commandCallbacks[1]({
-            id: RemoveSheetMutation.id,
-            params: {
-                unitId: 'unit-1',
-                subUnitId: 'sheet-1',
-            },
-        });
-
-        const recreated = service.ensureCache('unit-1', 'sheet-1');
-        expect(recreated).not.toBe(cache);
-
-        const unitCache = service.ensureCache('unit-1', 'sheet-2');
-        unitCache.setValue(0, 0, 9 as never);
-        unitDisposed$.next({ type: 2, getUnitId: () => 'unit-1' });
-
-        expect(service.ensureCache('unit-1', 'sheet-2')).not.toBe(unitCache as ObjectMatrix<any>);
-
-        service.dispose();
+        const id = other.getSheetId();
+        const previous = service.ensureCache(unitId, id);
+        workbook.deleteSheet(other);
+        workbook.undo();
+        expect(service.ensureCache(unitId, id)).not.toBe(previous);
+        const data = workbook.save();
+        api.disposeUnit(unitId);
+        api.createWorkbook(data);
+        expect(service.ensureCache(unitId, subUnitId)).not.toBe(cache);
     });
 
-    it('limits oversized ranges to the worksheet bounds', () => {
-        const { service } = createService();
-        const cache = service.ensureCache('unit-1', 'sheet-1');
-        const oversizedRange = [{
-            startRow: 0,
-            endRow: 1048575,
-            startColumn: 0,
-            endColumn: 16383,
-        }];
-
-        cache.setValue(0, 0, 1 as never);
-        cache.setValue(2, 2, 2 as never);
-        cache.setValue(3, 3, 3 as never);
-
-        service.markRangeDirty('unit-1', 'sheet-1', oversizedRange);
-
-        expect(service.getValue('unit-1', 'sheet-1', 0, 0)).toBeUndefined();
-        expect(service.getValue('unit-1', 'sheet-1', 2, 2)).toBeUndefined();
-        expect(service.getValue('unit-1', 'sheet-1', 3, 3)).toBe(3);
-
-        service.removeRule('unit-1', 'sheet-1', createRule(oversizedRange));
-
-        expect(cache.getMatrix()[0]).toBeUndefined();
-        expect(cache.getMatrix()[2]).toBeUndefined();
-        expect(service.getValue('unit-1', 'sheet-1', 3, 3)).toBe(3);
-
-        service.dispose();
-    });
-
-    it('skips cached cells when rule ranges are completely outside the worksheet', () => {
-        const { service } = createService();
-        const cache = service.ensureCache('unit-1', 'sheet-1');
-        const outsideRange = [{ startRow: 3, endRow: 10, startColumn: 3, endColumn: 10 }];
-
-        cache.setValue(0, 0, 1 as never);
-        service.markRangeDirty('unit-1', 'sheet-1', outsideRange);
-        service.removeRule('unit-1', 'sheet-1', createRule(outsideRange));
-
-        expect(service.getValue('unit-1', 'sheet-1', 0, 0)).toBe(1);
-
-        service.dispose();
+    it('limits dirty and deleted ranges to worksheet bounds and ignores disjoint ranges', () => {
+        const { injector, unitId, subUnitId, api } = bed;
+        const service = injector.get(DataValidationCacheService);
+        const cache = service.ensureCache(unitId, subUnitId);
+        const oversized = [{ startRow: 0, endRow: 1048575, startColumn: 0, endColumn: 16383 }];
+        const outside = [{ ...oversized[0], startRow: 20 }];
+        cache.setValue(19, 9, DataValidationStatus.INVALID);
+        cache.setValue(20, 9, DataValidationStatus.INVALID);
+        service.markRangeDirty(unitId, subUnitId, outside);
+        expect(cache.getValue(19, 9)).toBe(DataValidationStatus.INVALID);
+        service.markRangeDirty(unitId, subUnitId, oversized);
+        expect(cache.getValue(19, 9)).toBeUndefined();
+        cache.setValue(19, 9, DataValidationStatus.INVALID);
+        const rule = api.newDataValidation().requireNumberGreaterThan(0).build().rule;
+        service.removeRule(unitId, subUnitId, { ...rule, ranges: outside });
+        expect(cache.getValue(19, 9)).toBe(DataValidationStatus.INVALID);
+        service.removeRule(unitId, subUnitId, { ...rule, ranges: oversized });
+        expect(cache.getMatrix()[19]).toBeUndefined();
+        expect(cache.getValue(20, 9)).toBe(DataValidationStatus.INVALID);
     });
 });

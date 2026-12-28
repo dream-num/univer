@@ -25,7 +25,6 @@ import type {
     ITextSelectionStyle,
     Scene,
 } from '@univerjs/engine-render';
-import type { IDocRange } from './range-interface';
 import {
     BooleanNumber,
     ColorKit,
@@ -42,6 +41,7 @@ import {
     Rect,
     RegularPolygon,
 } from '@univerjs/engine-render';
+import type { IDocRange } from './range-interface';
 import {
     compareNodePosition,
     compareNodePositionLogic,
@@ -429,6 +429,12 @@ export class TextRange implements IDocRange {
     private _refreshLogicalRangePositions(): void {
         const range = this._logicalRange;
         if (!range) {
+            return;
+        }
+        if (range.startOffset === range.endOffset) {
+            // A retained caret has one verified hit position, even when its model offset has shifted.
+            this.anchorNodePosition ??= this._docSkeleton.findNodePositionByCharIndex(range.startOffset, true, this._segmentId, this._segmentPage);
+            this.focusNodePosition = null;
             return;
         }
         // Keep the full selection in document offsets; only its visible geometry

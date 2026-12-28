@@ -19,7 +19,6 @@ import type { ISheetNote } from '@univerjs/sheets-note';
 import type { IPopup } from '@univerjs/ui';
 import { generateRandomId, ICommandService, LocaleService } from '@univerjs/core';
 import { clsx, Textarea } from '@univerjs/design';
-import { IRenderManagerService } from '@univerjs/engine-render';
 import { SheetPermissionCheckController } from '@univerjs/sheets';
 import { SHEET_NOTE_EDIT_PERMISSIONS, SheetsNoteModel, SheetUpdateNoteCommand } from '@univerjs/sheets-note';
 import { useConfigValue, useDebounceFn, useDependency } from '@univerjs/ui';
@@ -48,7 +47,6 @@ export const SheetsNote = (props: { popup: IPopup<{ location: INotePopupLocation
 function SheetsNoteContent({ activePopup }: { activePopup: INotePopupLocation }) {
     const noteModel = useDependency(SheetsNoteModel);
     const localeService = useDependency(LocaleService);
-    const renderManagerService = useDependency(IRenderManagerService);
     const notePopupService = useDependency(SheetsNotePopupService);
     const permissionCheckController = useDependency(SheetPermissionCheckController);
     const config = useConfigValue<IUniverSheetsNoteUIConfig>(SHEETS_NOTE_UI_PLUGIN_CONFIG_KEY);
@@ -63,7 +61,6 @@ function SheetsNoteContent({ activePopup }: { activePopup: INotePopupLocation })
 
     const textareaRef = useRef<HTMLTextAreaElement>(null);
     const initialWidthRef = useRef<number | null>(null);
-    const currentRender = renderManagerService.getRenderUnitById(activePopup.unitId)!;
 
     const [note, setNote] = useState<Partial<ISheetNote> | null>(null);
     const applyResizeOffset = useCallback((width: number) => {
@@ -182,11 +179,6 @@ function SheetsNoteContent({ activePopup }: { activePopup: INotePopupLocation })
             placeholder={editable ? localeService.t<LocaleKey>('sheets-note-ui.note.placeholder') : undefined}
             onResize={editable ? handleResize : undefined}
             onValueChange={handleNoteChange}
-            onWheel={(e) => {
-                if (document.activeElement !== textareaRef.current) {
-                    currentRender.engine.getCanvasElement().dispatchEvent(new WheelEvent(e.type, e.nativeEvent));
-                }
-            }}
         />
     );
 }

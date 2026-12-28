@@ -15,70 +15,137 @@
  */
 
 import type { IDataValidationRule, IRange, Nullable, ObjectMatrix, Workbook, Worksheet } from '@univerjs/core';
-import { bufferDebounceTime, DataValidationStatus, Disposable, getIntersectRange, Inject, IUniverInstanceService, LifecycleService, LifecycleStages, Range, Tools, UniverInstanceType } from '@univerjs/core';
-import { bufferWhen, filter, skip } from 'rxjs';
+import {
+    DataValidationErrorStyle,
+    DataValidationStatus,
+    Disposable,
+    getIntersectRange,
+    ILogService,
+    Inject,
+    IUniverInstanceService,
+    Range,
+    Rectangle,
+    Tools,
+    UniverInstanceType,
+} from '@univerjs/core';
+import { SheetInterceptorService, VALIDATE_CELL } from '@univerjs/sheets';
+import { auditTime, Subject, tap } from 'rxjs';
 import { SheetDataValidationModel } from '../models/sheet-data-validation-model';
 import { getRangesInWorksheet } from '../utils/range';
 import { DataValidationCacheService } from './dv-cache.service';
 
 export class SheetsDataValidationValidatorService extends Disposable {
+    private readonly _inputRejected$ = new Subject<string>();
+    readonly inputRejected$ = this._inputRejected$.asObservable();
+
     constructor(
+        @Inject(SheetInterceptorService) sheetInterceptorService: SheetInterceptorService,
         @IUniverInstanceService private readonly _univerInstanceService: IUniverInstanceService,
         @Inject(SheetDataValidationModel) private readonly _sheetDataValidationModel: SheetDataValidationModel,
         @Inject(DataValidationCacheService) private readonly _dataValidationCacheService: DataValidationCacheService,
-        @Inject(LifecycleService) private readonly _lifecycleService: LifecycleService
+        @ILogService private readonly _logService: ILogService
     ) {
         super();
         this._initRecalculate();
+        this.disposeWithMe(() => this._inputRejected$.complete());
+        this.disposeWithMe(sheetInterceptorService.writeCellInterceptor.intercept(VALIDATE_CELL, {
+            handler: async (previous, context, next) => {
+                if (!await previous) {
+                    return next(Promise.resolve(false))!;
+                }
+                const { unitId, subUnitId, row, col, workbook, worksheet } = context;
+                let rule = this._sheetDataValidationModel.getRuleByLocation(unitId, subUnitId, row, col);
+                while (rule?.errorStyle === DataValidationErrorStyle.STOP && rule.showErrorMessage !== false) {
+                    let status: DataValidationStatus;
+                    try {
+                        status = await this._validatorByCell(workbook, worksheet, row, col);
+                    } catch (error) {
+                        // The editor rolls back a STOP write only when validation returns false.
+                        this._reportValidationError(error);
+                        return next(Promise.resolve(false))!;
+                    }
+                    if (!this._isCurrentSheet(worksheet)) {
+                        return next(Promise.resolve(false))!;
+                    }
+                    // Even a cached result can be superseded while the interceptor awaits it.
+                    const current = this._sheetDataValidationModel.getRuleByLocation(unitId, subUnitId, row, col);
+                    if (current !== rule) {
+                        rule = current;
+                        continue;
+                    }
+                    if (status !== DataValidationStatus.INVALID) {
+                        break;
+                    }
+                    const validator = this._sheetDataValidationModel.getValidator(rule.type);
+                    if (validator) {
+                        this._inputRejected$.next(validator.getRuleFinalError(rule, context));
+                    }
+                    return next(Promise.resolve(false))!;
+                }
+                return next(Promise.resolve(true))!;
+            },
+        }));
+    }
+
+    private _reportValidationError(error: unknown) {
+        if (!(error instanceof Error && error.name === 'AbortError')) {
+            this._logService.error(error);
+        }
+    }
+
+    private _isCurrentSheet(sheet: Worksheet) {
+        const workbook = this._univerInstanceService.getUnit<Workbook>(sheet.getUnitId(), UniverInstanceType.UNIVER_SHEET);
+        return !this._disposed && workbook?.getSheetBySheetId(sheet.getSheetId()) === sheet;
     }
 
     private _initRecalculate() {
-        const handleDirtyRanges = (ranges: { unitId: string; subUnitId: string; ranges: IRange[] }[]) => {
-            if (ranges.length === 0) {
-                return;
-            }
-
-            const workbook = this._univerInstanceService.getCurrentUnitOfType<Workbook>(UniverInstanceType.UNIVER_SHEET);
-            const worksheet = workbook?.getActiveSheet();
-
-            const map: Record<string, Record<string, IRange[]>> = Object.create(null);
-
-            ranges.flat().forEach((range) => {
-                if (!map[range.unitId]) {
-                    map[range.unitId] = Object.create(null);
-                }
-                if (!map[range.unitId][range.subUnitId]) {
-                    map[range.unitId][range.subUnitId] = [];
-                }
-                const workbook = this._univerInstanceService.getUnit<Workbook>(range.unitId, UniverInstanceType.UNIVER_SHEET);
-                const worksheet = workbook?.getSheetBySheetId(range.subUnitId);
-                if (!worksheet) {
+        const bySheet = new Map<Worksheet, IRange[]>();
+        // Bound each batch even under continuous edits. Headless workbooks never reach Rendered.
+        this.disposeWithMe(this._dataValidationCacheService.dirtyRanges$.pipe(
+            tap(({ unitId, subUnitId, ranges }) => {
+                const sheet = this._univerInstanceService
+                    .getUnit<Workbook>(unitId, UniverInstanceType.UNIVER_SHEET)
+                    ?.getSheetBySheetId(subUnitId);
+                if (!sheet) {
                     return;
                 }
-                map[range.unitId][range.subUnitId].push(...getRangesInWorksheet(range.ranges, worksheet));
-            });
-
-            Object.entries(map).forEach(([unitId, subUnitMap]) => {
-                Object.entries(subUnitMap).forEach(([subUnitId, ranges]) => {
-                    if (workbook?.getUnitId() === unitId && worksheet?.getSheetId() === subUnitId) {
-                        this.validatorRanges(unitId, subUnitId, ranges).catch(console.error);
-                    } else {
-                        let idleCallback: number;
-                        const disposeIdleCallback = this.disposeWithMe(() => cancelIdleCallback(idleCallback));
-                        idleCallback = requestIdleCallback(() => {
-                            disposeIdleCallback.dispose();
-                            this.validatorRanges(unitId, subUnitId, ranges).catch(console.error);
-                        });
+                const batch = bySheet.get(sheet) ?? [];
+                for (const range of getRangesInWorksheet(ranges, sheet)) {
+                    batch.push(range);
+                }
+                bySheet.set(sheet, batch);
+            }),
+            auditTime(20)
+        ).subscribe(() => {
+            const batches = Array.from(bySheet);
+            bySheet.clear();
+            const active = this._univerInstanceService.getCurrentUnitOfType<Workbook>(UniverInstanceType.UNIVER_SHEET)?.getActiveSheet();
+            for (const [sheet, ranges] of batches) {
+                const run = () => {
+                    if (this._isCurrentSheet(sheet)) {
+                        this.validatorRanges(sheet.getUnitId(), sheet.getSheetId(), Rectangle.mergeRanges(ranges))
+                            .catch((error) => this._reportValidationError(error));
                     }
-                });
-            });
-        };
-
-        this.disposeWithMe(this._dataValidationCacheService.dirtyRanges$.pipe(bufferWhen(() => this._lifecycleService.lifecycle$.pipe(skip(1), filter((stage) => stage === LifecycleStages.Rendered)))).subscribe(handleDirtyRanges));
-        this.disposeWithMe(this._dataValidationCacheService.dirtyRanges$.pipe(filter(() => this._lifecycleService.stage >= LifecycleStages.Rendered), bufferDebounceTime(20)).subscribe(handleDirtyRanges));
+                };
+                if (sheet === active || typeof requestIdleCallback !== 'function' || typeof cancelIdleCallback !== 'function') {
+                    run();
+                } else {
+                    let id: number | undefined;
+                    const cancel = this.disposeWithMe(() => {
+                        if (id !== undefined) {
+                            cancelIdleCallback(id);
+                        }
+                    });
+                    id = requestIdleCallback(() => {
+                        cancel.dispose();
+                        run();
+                    });
+                }
+            }
+        }));
     }
 
-    private async _validatorByCell(workbook: Workbook, worksheet: Worksheet, row: number, col: number) {
+    private async _validatorByCell(workbook: Workbook, worksheet: Worksheet, row: number, col: number): Promise<DataValidationStatus> {
         const unitId = workbook.getUnitId();
         const subUnitId = worksheet.getSheetId();
         if (!Tools.isDefine(row) || !Tools.isDefine(col)) {
@@ -99,11 +166,19 @@ export class SheetsDataValidationValidatorService extends Disposable {
             return DataValidationStatus.VALID;
         }
 
-        return new Promise<DataValidationStatus>((resolve) => {
-            this._sheetDataValidationModel.validator(rule, { unitId, subUnitId, row: _row, col: _col, worksheet, workbook }, (status) => {
-                resolve(status);
-            });
+        const status = await new Promise<DataValidationStatus>((resolve, reject) => {
+            this._sheetDataValidationModel.validator(rule, { unitId, subUnitId, row: _row, col: _col, worksheet, workbook }, resolve, reject);
         });
+        // A cached error resolves synchronously, but an edit may invalidate it before the reader resumes.
+        if (status === DataValidationStatus.INVALID) {
+            if (!this._isCurrentSheet(worksheet)) {
+                return DataValidationStatus.VALID;
+            }
+            if (this._dataValidationCacheService.getValue(unitId, subUnitId, _row, _col) !== status) {
+                return this._validatorByCell(workbook, worksheet, row, col);
+            }
+        }
+        return status;
     }
 
     async validatorCell(unitId: string, subUnitId: string, row: number, col: number) {
@@ -151,48 +226,17 @@ export class SheetsDataValidationValidatorService extends Disposable {
             }
         }
 
-        const mergeCells: Array<{
-            resultRowIndex: number;
-            resultColIndex: number;
-            row: number;
-            col: number;
-        }> = [];
-
-        const result = await Promise.all(
-            intersectRanges.map((range, resultRowIndex) => {
+        return Promise.all(
+            intersectRanges.map((range) => {
                 const promises: Promise<DataValidationStatus>[] = [];
                 for (let row = range.startRow; row <= range.endRow; row++) {
                     for (let col = range.startColumn; col <= range.endColumn; col++) {
                         promises.push(this._validatorByCell(workbook, worksheet, row, col));
-
-                        const mergedCell = worksheet.getMergedCell(row, col);
-                        if (mergedCell) {
-                            mergeCells.push({
-                                resultRowIndex,
-                                resultColIndex: promises.length - 1,
-                                row: mergedCell.startRow,
-                                col: mergedCell.startColumn,
-                            });
-                        }
                     }
                 }
                 return Promise.all(promises);
             })
         );
-
-        /**
-         * If this range has merged cells, the validation status of merged cells should be the same as the main cell, so we need to update the status of merged cells here after all validations are done.
-         * Because during the validation process, merged cells are all marked as VALIDATING status in cache.
-         */
-        if (mergeCells.length) {
-            mergeCells.forEach(({ resultRowIndex, resultColIndex, row, col }) => {
-                if (result[resultRowIndex][resultColIndex] === DataValidationStatus.VALIDATING) {
-                    result[resultRowIndex][resultColIndex] = this._dataValidationCacheService.getValue(unitId, subUnitId, row, col) ?? DataValidationStatus.VALID;
-                }
-            });
-        }
-
-        return result;
     }
 
     async validatorWorksheet(unitId: string, subUnitId: string) {
@@ -205,6 +249,8 @@ export class SheetsDataValidationValidatorService extends Disposable {
         if (!worksheet) {
             throw new Error(`cannot find current worksheet, sheetId: ${subUnitId}`);
         }
+        // Keep this sheet's cache. A deletion while awaiting validation must not recreate it.
+        const cache = this._dataValidationCacheService.ensureCache(unitId, subUnitId);
         const ranges = getRangesInWorksheet(
             this._sheetDataValidationModel.getRules(unitId, subUnitId).flatMap((rule) => rule.ranges),
             worksheet
@@ -219,17 +265,29 @@ export class SheetsDataValidationValidatorService extends Disposable {
             })
         );
 
-        return this._dataValidationCacheService.ensureCache(unitId, subUnitId);
+        return cache;
     }
 
     async validatorWorkbook(unitId: string) {
-        const sheetIds = this._sheetDataValidationModel.getSubUnitIds(unitId);
-        const results = await Promise.all(sheetIds.map((id) => this.validatorWorksheet(unitId, id)));
-
         const map: Record<string, ObjectMatrix<Nullable<DataValidationStatus>>> = Object.create(null);
+        const workbook = this._univerInstanceService.getUnit<Workbook>(unitId, UniverInstanceType.UNIVER_SHEET);
+        if (!workbook) {
+            return map;
+        }
 
-        results.forEach((result, i) => {
-            map[sheetIds[i]] = result;
+        // The validation model can retain an empty entry for a deleted sheet.
+        const sheets = this._sheetDataValidationModel.getSubUnitIds(unitId)
+            .map((id) => workbook.getSheetBySheetId(id))
+            .filter((sheet): sheet is Worksheet => !!sheet);
+        const results = await Promise.all(sheets.map((sheet) => this.validatorWorksheet(unitId, sheet.getSheetId())));
+        if (this._disposed || this._univerInstanceService.getUnit(unitId) !== workbook) {
+            return map;
+        }
+        sheets.forEach((sheet, i) => {
+            const id = sheet.getSheetId();
+            if (workbook.getSheetBySheetId(id) === sheet) {
+                map[id] = results[i];
+            }
         });
 
         return map;

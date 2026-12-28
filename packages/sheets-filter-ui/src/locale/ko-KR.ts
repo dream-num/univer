@@ -49,6 +49,8 @@ const locale: typeof enUS = {
             'filter-only': '필터만 보기',
             'search-placeholder': '검색어는 공백으로 구분',
             'select-all': '전체 선택',
+            'clear-selection': '선택 해제',
+            'selection-count': '{1}개 중 {0}개 선택',
             'input-values-placeholder': '값 입력',
             and: 'AND',
             or: 'OR',

@@ -15,18 +15,18 @@
  */
 
 import type { IToasterProps } from '@univerjs/design';
-import { LocaleService, ThemeService } from '@univerjs/core';
+import { generateRandomId, LocaleService, ThemeService, toDisposable } from '@univerjs/core';
 import { toast, Toaster } from '@univerjs/design';
 import { useDependency, useObservable } from '../../utils/di';
 
-export function Notification() {
+export function Notification({ toasterId }: { toasterId: string }) {
     const localeService = useDependency(LocaleService);
     const themeService = useDependency(ThemeService);
 
     const darkMode = useObservable(themeService.darkMode$);
     const direction = useObservable(localeService.direction$);
 
-    return <Toaster theme={darkMode ? 'dark' : 'light'} dir={direction} />;
+    return <Toaster id={toasterId} theme={darkMode ? 'dark' : 'light'} dir={direction} />;
 }
 
 export interface INotificationOptions {
@@ -62,8 +62,10 @@ export interface INotificationOptions {
     classNames?: NonNullable<Parameters<typeof toast>[1]>['classNames'];
 }
 
-export const notification = {
-    show: (options: INotificationOptions) => {
+export function createNotifications() {
+    const toasterId = `univer-notification-${generateRandomId()}`;
+
+    function show(options: INotificationOptions) {
         const {
             type = 'message',
             title,
@@ -76,7 +78,8 @@ export const notification = {
             classNames,
         } = options;
 
-        return toast[type](title, {
+        const id = toast[type](title, {
+            toasterId,
             position,
             description: content,
             duration,
@@ -85,6 +88,16 @@ export const notification = {
             action,
             ...(classNames ? { classNames } : {}),
         });
-    },
-    dismiss: (id: string | number) => toast.dismiss(id),
-};
+        return toDisposable(() => toast.dismiss(id));
+    }
+
+    function dismissAll() {
+        for (const item of toast.getToasts()) {
+            if (item.toasterId === toasterId) {
+                toast.dismiss(item.id);
+            }
+        }
+    }
+
+    return { toasterId, show, dismissAll };
+}

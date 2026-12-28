@@ -15,8 +15,13 @@
  */
 
 import type { IRange } from '@univerjs/core';
-import { INTERCEPTOR_POINT } from '@univerjs/sheets';
-import { CFRuleType, ConditionalFormattingIcon, DataBar, dataBarUKey, DEFAULT_PADDING, DEFAULT_WIDTH, IconUKey } from '@univerjs/sheets-conditional-formatting';
+import {
+    CFRuleType,
+    ConditionalFormattingIcon,
+    DataBar,
+    dataBarUKey,
+    IconUKey,
+} from '@univerjs/sheets-conditional-formatting';
 import { Subject } from 'rxjs';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { SheetsCfRenderController } from '../cf.render.controller';
@@ -30,10 +35,6 @@ interface ITestConditionFormattingRule {
     rule?: { type: CFRuleType };
 }
 
-interface ITestInterceptor {
-    handler: (cell: unknown, context: unknown, next: (cell: unknown) => unknown) => unknown;
-}
-
 interface ITestDirtyEvent {
     cfId?: string;
     rule?: ITestConditionFormattingRule;
@@ -42,7 +43,6 @@ interface ITestDirtyEvent {
 }
 
 function createController() {
-    let interceptor: ITestInterceptor;
     const ruleChange$ = new Subject<ITestDirtyEvent>();
     const markDirty$ = new Subject<ITestDirtyEvent>();
     const reCalculate = vi.fn();
@@ -72,21 +72,6 @@ function createController() {
     };
     const controller = new SheetsCfRenderController(
         {
-            intercept: vi.fn((point, config: ITestInterceptor) => {
-                expect(point).toBe(INTERCEPTOR_POINT.CELL_CONTENT);
-                interceptor = config;
-                return { dispose: vi.fn() };
-            }),
-        } as never,
-        {
-            composeStyle: vi.fn(() => ({
-                style: { bg: { rgb: '#00ff00' } },
-                isShowValue: false,
-                dataBar: { color: '#00f' },
-                iconSet: { icon: 'arrow-up' },
-            })),
-        } as never,
-        {
             getCurrentUnitOfType: vi.fn(() => ({
                 getUnitId: () => 'unit-1',
                 getActiveSheet: () => ({ getSheetId: () => 'sheet-1' }),
@@ -103,7 +88,7 @@ function createController() {
         { getRulesByRanges } as never
     );
 
-    return { controller, getExtensionByKey, getRule, getRulesByRanges, getSubunitRules, interceptor: () => interceptor, markDirty$, makeDirty, reCalculate, resetRangeCache, rowColumnSegment, ruleChange$, setDataBarRenderRangeResolver, setIconRenderRangeResolver };
+    return { controller, getExtensionByKey, getRule, getRulesByRanges, getSubunitRules, markDirty$, makeDirty, reCalculate, resetRangeCache, rowColumnSegment, ruleChange$, setDataBarRenderRangeResolver, setIconRenderRangeResolver };
 }
 
 describe('SheetsCfRenderController', () => {
@@ -132,40 +117,6 @@ describe('SheetsCfRenderController', () => {
         controller.dispose();
         expect(setDataBarRenderRangeResolver).toHaveBeenLastCalledWith(null);
         expect(setIconRenderRangeResolver).toHaveBeenLastCalledWith(null);
-    });
-
-    it('composes conditional-formatting style, data bar and icon set into rendered cell data', () => {
-        const { controller, interceptor } = createController();
-        const rawCell = { v: 10, s: 'style-1' };
-
-        const result = interceptor().handler(rawCell, {
-            unitId: 'unit-1',
-            subUnitId: 'sheet-1',
-            row: 1,
-            col: 2,
-            rawData: rawCell,
-            workbook: {
-                getStyles: vi.fn(() => ({
-                    get: vi.fn(() => ({ fs: 12 })),
-                })),
-            },
-        }, (cell: unknown) => cell) as {
-            dataBar: unknown;
-            fontRenderExtension: unknown;
-            iconSet: unknown;
-            s: unknown;
-        };
-
-        expect(result).not.toBe(rawCell);
-        expect(result.s).toEqual({ fs: 12, bg: { rgb: '#00ff00' } });
-        expect(result.fontRenderExtension).toEqual({
-            isSkip: true,
-            leftOffset: DEFAULT_PADDING + DEFAULT_WIDTH,
-        });
-        expect(result.dataBar).toEqual({ color: '#00f' });
-        expect(result.iconSet).toEqual({ icon: 'arrow-up' });
-
-        controller.dispose();
     });
 
     it('marks the active sheet skeleton dirty when conditional formatting changes affect it', async () => {

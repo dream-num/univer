@@ -17,15 +17,14 @@
 import type { CellValue, IDataValidationRule, IDataValidationRuleBase, ISheetDataValidationRule, Nullable, ParseOptions, Workbook } from '@univerjs/core';
 import type { IFormulaResult, IFormulaValidResult, IValidatorCellInfo } from '@univerjs/data-validation';
 import type { ISheetLocationBase } from '@univerjs/sheets';
-import type { LocaleKey } from '../locale/types';
 import { DataValidationOperator, DataValidationType, DateSystem, excelSerialToDateTimeParts, getNumfmtLocaleTag, isFormulaString, IUniverInstanceService, numfmt, Tools, UniverInstanceType } from '@univerjs/core';
 import { LexerTreeBuilder } from '@univerjs/engine-formula';
+import type { LocaleKey } from '../locale/types';
 import { DateOperatorErrorTitleMap, DateOperatorNameMap, DateOperatorTitleMap } from '../common/date-text-map';
 import { DataValidationCustomFormulaService } from '../services/dv-custom-formula.service';
 import { TWO_FORMULA_OPERATOR_COUNT } from '../types/const/two-formula-operators';
 import { isLegalFormulaResult } from '../utils/formula';
 import { BaseSheetValidator } from './base-sheet-validator';
-import { FORMULA1, FORMULA2 } from './const';
 import { getTransformedFormula } from './util';
 
 const transformDate2SerialNumber = (value: Nullable<CellValue>, options: ParseOptions = {}): number | undefined => {
@@ -107,7 +106,7 @@ export class DateValidator extends BaseSheetValidator {
         return !Tools.isBlank(formula) && (isFormulaString(formula) || !Number.isNaN(+formula!) || Boolean(formula && numfmt.parseDate(formula, options)));
     }
 
-    override validatorFormula(rule: IDataValidationRule, unitId: string, subUnitId: string): IFormulaValidResult {
+    override validatorFormula(rule: IDataValidationRule, unitId: string, _subUnitId: string): IFormulaValidResult {
         const operator = rule.operator;
         if (!operator) {
             return {
@@ -137,7 +136,7 @@ export class DateValidator extends BaseSheetValidator {
     override normalizeFormula(rule: IDataValidationRule, unitId: string, _subUnitId: string): { formula1: string | undefined; formula2: string | undefined } {
         const { formula1, formula2, bizInfo } = rule;
         const options = this._getParseOptions(unitId);
-        const normlizeSingleFormula = (formula: string | undefined) => {
+        const normalizeSingleFormula = (formula: string | undefined) => {
             if (!formula) {
                 return formula;
             }
@@ -149,12 +148,16 @@ export class DateValidator extends BaseSheetValidator {
             if (!date) return '';
 
             const dateText = `${String(date.year).padStart(4, '0')}-${pad(date.month)}-${pad(date.day)}`;
-            return bizInfo?.showTime ? `${dateText} ${pad(date.hours)}:${pad(date.minutes)}:${pad(date.seconds)}` : dateText;
+            if (!bizInfo?.showTime) return dateText;
+
+            // A whole second can fall just below its boundary in a fractional Excel serial.
+            const [, , , hours, minutes, seconds] = numfmt.dateFromSerial(serial);
+            return `${dateText} ${pad(hours)}:${pad(minutes)}:${pad(seconds)}`;
         };
 
         return {
-            formula1: isFormulaString(formula1) ? formula1 : normlizeSingleFormula(`${formula1}`),
-            formula2: isFormulaString(formula2) ? formula2 : normlizeSingleFormula(`${formula2}`),
+            formula1: isFormulaString(formula1) ? formula1 : normalizeSingleFormula(`${formula1}`),
+            formula2: isFormulaString(formula2) ? formula2 : normalizeSingleFormula(`${formula2}`),
         };
     }
 
@@ -173,11 +176,15 @@ export class DateValidator extends BaseSheetValidator {
 
     override generateRuleName(rule: IDataValidationRuleBase): string {
         if (!rule.operator) {
-            return this.localeService.t(DateOperatorTitleMap.NONE);
+            return this.localeService.t<LocaleKey>(DateOperatorTitleMap.NONE);
         }
 
-        const ruleName = this.localeService.t(DateOperatorTitleMap[rule.operator]).replace(FORMULA1, rule.formula1 ?? '').replace(FORMULA2, rule.formula2 ?? '');
-        return `${this.titleStr} ${ruleName}`;
+        return this.localeService.t<LocaleKey>(
+            DateOperatorTitleMap[rule.operator],
+            rule.formula1 ?? '',
+            rule.formula2 ?? '',
+            this.titleStr
+        );
     }
 
     override generateRuleErrorMessage(rule: IDataValidationRuleBase, pos: ISheetLocationBase) {
@@ -186,7 +193,6 @@ export class DateValidator extends BaseSheetValidator {
         }
         const { transformedFormula1, transformedFormula2 } = getTransformedFormula(this._lexerTreeBuilder, rule as ISheetDataValidationRule, pos);
 
-        const errorMsg = this.localeService.t(DateOperatorErrorTitleMap[rule.operator]).replace(FORMULA1, transformedFormula1 ?? '').replace(FORMULA2, transformedFormula2 ?? '');
-        return `${errorMsg}`;
+        return this.localeService.t<LocaleKey>(DateOperatorErrorTitleMap[rule.operator], transformedFormula1 ?? '', transformedFormula2 ?? '');
     }
 }

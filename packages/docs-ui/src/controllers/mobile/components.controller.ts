@@ -123,6 +123,7 @@ import { PAGE_SETTING_COMPONENT_ID } from '../../views/PageSettings';
 import { DOC_SECTION_SETTING_COMPONENT } from '../../views/section-setting/component-name';
 import { COMPONENT_DOC_CREATE_TABLE_CONFIRM } from '../../views/table/create/component-name';
 import { DocCreateTableConfirm } from '../../views/table/create/TableCreate';
+import { UnderlineStylePicker } from '../../views/UnderlineStylePicker';
 
 export class MobileComponentsController extends Disposable {
     constructor(
@@ -231,6 +232,7 @@ export class MobileComponentsController extends Disposable {
         this.disposeWithMe(this._componentManager.register(MOBILE_DOC_ELEMENT_MENU, MobileDocElementMenuPopup));
         this.disposeWithMe(this._componentManager.register(BULLET_LIST_TYPE_COMPONENT, BulletListTypePicker));
         this.disposeWithMe(this._componentManager.register(ORDER_LIST_TYPE_COMPONENT, OrderListTypePicker));
+        this.disposeWithMe(this._componentManager.register(UnderlineStylePicker.componentKey, UnderlineStylePicker));
         this.disposeWithMe(this._componentManager.register(DOC_LAYOUT_RECOVERY_COMPONENT, DocLayoutRecovery));
 
         const componentManager = this._componentManager;

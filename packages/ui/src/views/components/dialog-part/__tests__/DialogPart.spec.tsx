@@ -101,6 +101,31 @@ describe('DialogPart', () => {
         }
     });
 
+    it('returns to More when the ribbon collapses the opener into its overflow', async () => {
+        const rendered = renderWithDependencies(
+            <>
+                <div role="toolbar">
+                    <button type="button">Search features</button>
+                    <button type="button" data-u-comp="ribbon-overflow-trigger">More</button>
+                </div>
+                <DialogPart />
+            </>
+        );
+        try {
+            const service = rendered.injector.get(IDialogService);
+            const opener = screen.getByRole('button', { name: 'Search features' });
+            const more = screen.getByRole('button', { name: 'More' });
+            opener.focus();
+            act(() => service.open({ id: 'search', title: { title: 'Search' } }));
+            await screen.findByRole('dialog');
+            opener.remove();
+            act(() => service.close('search'));
+            await waitFor(() => expect(document.activeElement).toBe(more));
+        } finally {
+            rendered.dispose();
+        }
+    });
+
     it('leaves composing Escape to the candidate window, then closes on ordinary Escape', async () => {
         const rendered = renderWithDependencies(<DialogPart />);
         try {

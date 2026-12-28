@@ -49,6 +49,7 @@ export {
     rangeMerge,
     RangeMergeUtil,
 } from './basics/range-merge';
+export { virtualizeDiscreteRanges } from './basics/range-tools';
 export {
     convertPrimaryWithCoordToPrimary,
     convertSelectionDataToRange,
@@ -643,14 +644,19 @@ export {
 export type { MutationsAffectRange } from './services/ref-range/util';
 export * from './services/selections';
 export { getNextPrimaryCell } from './services/selections/move-active-cell-util';
-export { InterceptCellContentPriority, INTERCEPTOR_POINT, RangeThemeInterceptorId } from './services/sheet-interceptor/interceptor-const';
+export {
+    ConditionalFormattingInterceptorId,
+    InterceptCellContentPriority,
+    INTERCEPTOR_POINT,
+    RangeThemeInterceptorId,
+} from './services/sheet-interceptor/interceptor-const';
 export {
     AFTER_CELL_EDIT,
     BEFORE_CELL_EDIT,
     SheetInterceptorService,
     VALIDATE_CELL,
 } from './services/sheet-interceptor/sheet-interceptor.service';
-export type { IAutoHeightContext } from './services/sheet-interceptor/sheet-interceptor.service';
+export type { IAutoHeightContext, IRangeInheritanceContext } from './services/sheet-interceptor/sheet-interceptor.service';
 export type {
     ISheetLocation,
     ISheetLocationBase,

@@ -260,7 +260,7 @@ export const menuSchema: MenuSchemaType = {
         },
         [SetInlineFormatUnderlineCommand.id]: {
             order: 2,
-            gridLayout: { row: 2, column: 3, width: 32, minWidth: 28 },
+            gridLayout: { row: 2, column: 3, width: 40, minWidth: 38 },
             menuItemFactory: UnderlineMenuItemFactory,
         },
         [SetInlineFormatStrikethroughCommand.id]: {

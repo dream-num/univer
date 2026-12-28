@@ -15,7 +15,10 @@
  */
 
 import type { IDataValidationRule, IRange, Nullable } from '@univerjs/core';
-import type { IAddSheetDataValidationCommandParams, IClearRangeDataValidationCommandParams } from '@univerjs/sheets-data-validation';
+import type {
+    IAddSheetDataValidationCommandParams,
+    IClearRangeDataValidationCommandParams,
+} from '@univerjs/sheets-data-validation';
 import { DataValidationStatus } from '@univerjs/core';
 import {
     AddSheetDataValidationCommand,
@@ -27,6 +30,7 @@ import {
 import { FRange } from '@univerjs/sheets/facade';
 import type { IDataValidationError } from './f-workbook';
 import { FDataValidation } from './f-data-validation';
+import { getValidationFormulaForWorkbook } from './f-data-validation-builder';
 
 /**
  * @ignore
@@ -193,11 +197,13 @@ export class FRangeSheetsDataValidationMixin extends FRange implements IFRangeSh
             return this;
         }
 
+        const unitId = this._workbook.getUnitId();
         const params: IAddSheetDataValidationCommandParams = {
-            unitId: this._workbook.getUnitId(),
+            unitId,
             subUnitId: this._worksheet.getSheetId(),
             rule: {
                 ...rule.rule,
+                formula1: getValidationFormulaForWorkbook(rule, unitId),
                 ranges: [this._range],
             },
         };
@@ -265,12 +271,11 @@ export class FRangeSheetsDataValidationMixin extends FRange implements IFRangeSh
                         try {
                             const status = await validatorService.validatorCell(unitId, sheetId, row, col);
 
-                            // Only collect errors (non-VALID status)
-                            if (status !== DataValidationStatus.VALID) {
+                            if (status === DataValidationStatus.INVALID) {
                                 const dataValidationModel = this._injector.get(SheetDataValidationModel);
                                 const rule = dataValidationModel.getRuleByLocation(unitId, sheetId, row, col);
                                 if (rule) {
-                                    const cellValue = worksheet.getCell(row, col)?.v || null;
+                                    const cellValue = worksheet.getCell(row, col)?.v ?? null;
                                     const error = this._createDataValidationError(
                                         sheetName,
                                         row,

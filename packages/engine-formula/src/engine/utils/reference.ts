@@ -217,7 +217,7 @@ export function handleRefStringInfo(refString: string) {
         refString = refString.replace(UNIT_NAME_REGEX_PRECOMPILING, '');
     }
 
-    const sheetNameIndex = refString.indexOf('!');
+    const sheetNameIndex = refString.lastIndexOf('!');
     let sheetName: string = '';
     let refBody: string = '';
     if (sheetNameIndex > -1) {
@@ -265,8 +265,8 @@ export function deserializeRangeWithSheet(refString: string): IUnitRangeName {
         };
     }
 
-    const refStartString = refBody.substring(0, colonIndex);
-    const refEndString = refBody.substring(colonIndex + 1);
+    const refStartString = refBody.substring(0, colonIndex - Number(refBody[colonIndex - 1] === '.'));
+    const refEndString = refBody.substring(colonIndex + 1 + Number(refBody[colonIndex + 1] === '.'));
 
     const startGrid = singleReferenceToGrid(refStartString);
 
@@ -310,33 +310,24 @@ export function deserializeRangeWithSheet(refString: string): IUnitRangeName {
 const EXCEPTION_REF_STRINGS = ['LOG10'];
 
 export function isReferenceStringWithEffectiveColumn(refString: string) {
-    const noPrefixRefString = replaceRefPrefixString(refString);
+    return parseReferenceWithEffectiveColumn(replaceRefPrefixString(refString)) !== null;
+}
 
-    if (!isReferenceString(noPrefixRefString)) {
-        return false;
+function parseReferenceWithEffectiveColumn(refString: string): IUnitRangeName | null {
+    if (!isReferenceString(refString) || EXCEPTION_REF_STRINGS.includes(refString.trim().toUpperCase())) {
+        return null;
     }
 
-    if (EXCEPTION_REF_STRINGS.includes(noPrefixRefString.toUpperCase().trim())) {
-        return false;
-    }
-
-    const { range } = deserializeRangeWithSheet(noPrefixRefString);
-
-    /**
-     * As of the latest information I have, which is up to the end of 2023,
-     * the maximum limit for columns in Excel is 16,384.
-     * This standard applies to Excel 2007 and later versions,
-     * where each worksheet can support columns ranging from A to XFD.
-     * Therefore, the symbol for the maximum column is XFD.
-     */
-    if (range.endColumn >= MAX_COLUMN_COUNT) {
-        return false;
-    }
-
-    return true;
+    const parsed = deserializeRangeWithSheet(refString);
+    // Whole-row references have NaN column indexes. Only reject columns past XFD.
+    return parsed.range.endColumn >= MAX_COLUMN_COUNT ? null : parsed;
 }
 
 export function replaceRefPrefixString(token: string) {
+    const first = token[0];
+    if (first !== SPACE_TOKEN && first !== prefixToken.AT && first !== prefixToken.MINUS && first !== prefixToken.PLUS) {
+        return token;
+    }
     const tokenArray = [];
     let isNotPreFix = false;
     for (let i = 0, len = token.length; i < len; i++) {
@@ -360,36 +351,54 @@ export function replaceRefPrefixString(token: string) {
     }
  */
 export function getRangeWithRefsString(refString: string, getSheetIdByName: (name: string) => string): IUnitRangeWithName[] {
-    const valueArray = refString?.split(',') || [];
-
-    if (refString === '' || valueArray.length === 0) {
-        return [];
-    }
-
-    const result = isReferenceStrings(refString);
-
-    if (!result) {
-        return [];
-    }
-
-    const ranges = valueArray.map((ref) => {
-        const unitRange = deserializeRangeWithSheet(ref);
-        return {
-            unitId: unitRange.unitId,
-            sheetId: getSheetIdByName(unitRange.sheetName),
-            range: unitRange.range,
-            sheetName: unitRange.sheetName,
-        };
-    });
-
-    return ranges;
+    return getReferenceAreas(refString).map((area) => ({ ...area, sheetId: getSheetIdByName(area.sheetName) }));
 }
 
 export function isReferenceStrings(refString: string) {
-    const valueArray = refString?.split(',') || [];
-    return valueArray.every((refString) => {
-        return isReferenceStringWithEffectiveColumn(refString.trim());
-    });
+    return getReferenceAreas(refString).length > 0;
+}
+
+// A comma inside a quoted name or a [workbook] qualifier belongs to the reference.
+function findReferenceAreaEnd(value: string, start: number): number {
+    for (let i = start; i < value.length; i++) {
+        const char = value[i];
+        if (char === ',') {
+            return i;
+        }
+        if (char === "'" || char === '[') {
+            // Doubled apostrophes form two adjacent quoted spans.
+            i = value.indexOf(char === '[' ? ']' : "'", i + 1);
+            if (i === -1) {
+                return -1;
+            }
+        }
+    }
+    return value.length;
+}
+
+export function getReferenceAreas(refString: string): IUnitRangeName[] {
+    if (!refString) {
+        return [];
+    }
+
+    const areas: IUnitRangeName[] = [];
+    let start = 0;
+    while (start <= refString.length) {
+        const end = findReferenceAreaEnd(refString, start);
+        if (end === -1) {
+            return [];
+        }
+
+        const area = refString.slice(start, end).trim();
+        const unprefixed = replaceRefPrefixString(area);
+        const parsed = parseReferenceWithEffectiveColumn(unprefixed);
+        if (!parsed) {
+            return [];
+        }
+        areas.push(unprefixed === area ? parsed : deserializeRangeWithSheet(area));
+        start = end + 1;
+    }
+    return areas;
 }
 
 /**
@@ -485,6 +494,29 @@ function isR1C1Notation(name: string) {
 function startsWithNonAlphabetic(name: string) {
     // Check if the first character is not a letter (including non-English characters)
     return !/^\p{Letter}/u.test(name.charAt(0));
+}
+
+/**
+ * Resolve a structured-reference column against table headers. A missing column has index -1.
+ * @internal
+ */
+export function getTableColumnIndex(name: string, titleMap: ReadonlyMap<string, number>): number {
+    const key = name.trim().replace(/'(['#\[\]@])/g, '$1');
+    const hit = titleMap.get(key);
+    if (hit !== undefined) return hit;
+
+    // Defensive: Full-width space → half-width, then trim
+    const keyNorm = key.replace(/\u3000/g, ' ').trim();
+    const normalizedHit = titleMap.get(keyNorm);
+    if (normalizedHit !== undefined) return normalizedHit;
+
+    const lineBreakNorm = keyNorm.replace(/\r\n?/g, '\n').toLowerCase();
+    for (const [title, index] of titleMap.entries()) {
+        if (title.replace(/\u3000/g, ' ').trim().replace(/\r\n?/g, '\n').toLowerCase() === lineBreakNorm) {
+            return index;
+        }
+    }
+    return -1;
 }
 
 export function splitTableStructuredRef(ref: string) {

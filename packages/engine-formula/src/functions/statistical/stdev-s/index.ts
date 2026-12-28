@@ -14,21 +14,8 @@
  * limitations under the License.
  */
 
-import type { BaseValueObject } from '../../../engine/value-object/base-value-object';
-import { BaseFunction } from '../../base-function';
+import type { Ctor } from '@univerjs/core';
+import type { BaseFunction } from '../../base-function';
+import { observationStatistic } from '../excel-observation-statistics';
 
-export class StdevS extends BaseFunction {
-    override minParams = 1;
-
-    override maxParams = 255;
-
-    override calculate(...variants: BaseValueObject[]) {
-        const flattenArray = this.flattenArray(variants);
-
-        if (flattenArray.isError()) {
-            return flattenArray;
-        }
-
-        return flattenArray.std(1);
-    }
-}
+export const StdevS: Ctor<BaseFunction> = observationStatistic('variance', true, true, false);

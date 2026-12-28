@@ -54,7 +54,8 @@ export class Correl extends BaseFunction {
             return _array2;
         }
 
-        if (array1RowCount * array1ColumnCount === 1 || array2RowCount * array2ColumnCount === 1) {
+        const singletonSize = Math.max;
+        if (singletonSize(array1RowCount * array1ColumnCount, array2RowCount * array2ColumnCount) === 1) {
             if (_array1.isNull() || _array2.isNull()) {
                 return ErrorValueObject.create(ErrorType.VALUE);
             }
@@ -77,7 +78,8 @@ export class Correl extends BaseFunction {
             array2,
             array1RowCount * array1ColumnCount,
             array1ColumnCount,
-            array2ColumnCount
+            array2ColumnCount,
+            true
         );
 
         if (isError) {

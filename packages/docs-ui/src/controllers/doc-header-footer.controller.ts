@@ -25,7 +25,6 @@ import type {
     IRenderModule,
     RenderComponentType,
 } from '@univerjs/engine-render';
-import type { LocaleKey } from '../locale/types';
 import {
     ColorKit,
     Disposable,
@@ -38,7 +37,8 @@ import {
     toDisposable,
 } from '@univerjs/core';
 import { DocSkeletonManagerService, RichTextEditingMutation } from '@univerjs/docs';
-import { DocumentEditArea, DRAWING_OBJECT_UPPER_LAYER_INDEX, PageLayoutType, Path, Vector2 } from '@univerjs/engine-render';
+import { DocumentEditArea, DRAWING_OBJECT_UPPER_LAYER_INDEX, Path, Vector2 } from '@univerjs/engine-render';
+import type { LocaleKey } from '../locale/types';
 import { neoGetDocObject } from '../basics/component-tools';
 import { CloseHeaderFooterCommand, CoreHeaderFooterCommand } from '../commands/commands/doc-header-footer.command';
 import { IEditorService } from '../services/editor/editor-manager.service';
@@ -170,12 +170,6 @@ export class DocHeaderFooterController extends Disposable implements IRenderModu
 
             const { offsetX, offsetY } = evt;
 
-            const {
-                pageLayoutType = PageLayoutType.VERTICAL,
-                pageMarginLeft,
-                pageMarginTop,
-            } = document.getOffsetConfig();
-
             const coord = this._getTransformCoordForDocumentOffset(offsetX, offsetY);
 
             if (coord == null) {
@@ -185,12 +179,7 @@ export class DocHeaderFooterController extends Disposable implements IRenderModu
             const viewModel = this._docSkeletonManagerService.getViewModel();
             const skeleton = this._docSkeletonManagerService.getSkeleton();
             const preEditArea = viewModel.getEditArea();
-            const { editArea, pageNumber } = skeleton.findEditAreaByCoord(
-                coord,
-                pageLayoutType,
-                pageMarginLeft,
-                pageMarginTop
-            );
+            const { editArea, pageNumber } = skeleton.findEditAreaByCoord(coord, document.getOffsetConfig());
 
             if (
                 preEditArea === editArea &&

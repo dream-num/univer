@@ -15,21 +15,19 @@
  */
 
 import type { Injector } from '@univerjs/core';
+import { beforeEach, describe, expect, it, onTestFinished } from 'vitest';
 import type { LexerNode } from '../../../../engine/analysis/lexer-node';
 import type { BaseAstNode } from '../../../../engine/ast-node/base-ast-node';
 import type { BaseValueObject, ErrorValueObject } from '../../../../engine/value-object/base-value-object';
-import { beforeEach, describe, expect, it } from 'vitest';
 import { ErrorType } from '../../../../basics/error-type';
 import { Lexer } from '../../../../engine/analysis/lexer';
 import { AstTreeBuilder } from '../../../../engine/analysis/parser';
 import { Interpreter } from '../../../../engine/interpreter/interpreter';
 import { generateExecuteAstNodeData } from '../../../../engine/utils/ast-node-tool';
+import { createIndexedFormulaTestBed } from '../../../../services/__tests__/create-indexed-formula-test-bed';
 import { IFormulaCurrentConfigService } from '../../../../services/current-data.service';
-import { IFunctionService } from '../../../../services/function.service';
 import { IFormulaRuntimeService } from '../../../../services/runtime.service';
-import { createFunctionTestBed } from '../../../__tests__/create-function-test-bed';
-import { FUNCTION_NAMES_LOOKUP } from '../../function-names';
-import { Rows } from '../index';
+import { ISuperTableService } from '../../../../services/super-table.service';
 
 describe('Test rows', () => {
     let get: Injector['get'];
@@ -38,15 +36,14 @@ describe('Test rows', () => {
     let interpreter: Interpreter;
 
     beforeEach(() => {
-        const testBed = createFunctionTestBed();
+        const testBed = createIndexedFormulaTestBed();
+        onTestFinished(() => testBed.univer.dispose());
 
         get = testBed.get;
 
         lexer = get(Lexer);
         astTreeBuilder = get(AstTreeBuilder);
         interpreter = get(Interpreter);
-
-        const functionService = get(IFunctionService);
 
         const formulaCurrentConfigService = get(IFormulaCurrentConfigService);
 
@@ -78,10 +75,6 @@ describe('Test rows', () => {
             testBed.sheetId,
             testBed.unitId
         );
-
-        functionService.registerExecutors(
-            new Rows(FUNCTION_NAMES_LOOKUP.ROWS)
-        );
     });
 
     describe('Rows', () => {
@@ -103,6 +96,24 @@ describe('Test rows', () => {
 
             expect((result as BaseValueObject).getValue()).toBe(2);
         });
+        it('includes the totals row only when it is displayed in a data-and-totals reference', () => {
+            const runtime = get(IFormulaRuntimeService);
+            const tables = get(ISuperTableService);
+            for (const showFooter of [true, false]) {
+                tables.registerTable(runtime.currentUnitId, 'Sales', {
+                    sheetId: runtime.currentSubUnitId,
+                    range: { startRow: 0, endRow: showFooter ? 3 : 2, startColumn: 0, endColumn: 0 },
+                    titleMap: new Map([['Amount', 0]]),
+                    showHeader: true,
+                    showFooter,
+                });
+                const formula = '=ROWS(Sales[[#Data],[#Totals],[Amount]])';
+                const astNode = astTreeBuilder.parse(lexer.treeBuilder(formula) as LexerNode);
+                const result = interpreter.execute(generateExecuteAstNodeData(astNode as BaseAstNode));
+                expect((result as BaseValueObject).getValue()).toBe(showFooter ? 3 : 2);
+            }
+        });
+
         it('No reference', () => {
             const lexerNode = lexer.treeBuilder('=ROWS()');
 

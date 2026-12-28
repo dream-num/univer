@@ -14,6 +14,7 @@
  * limitations under the License.
  */
 
+import type { FunctionDefinition } from '../base-function';
 import { DateFunction } from './date';
 import { Datedif } from './datedif';
 import { Datevalue } from './datevalue';
@@ -43,7 +44,7 @@ import { WorkdayIntl } from './workday-intl';
 import { Year } from './year';
 import { Yearfrac } from './yearfrac';
 
-export const functionDate = [
+export const functionDate: FunctionDefinition[] = [
     [DateFunction, FUNCTION_NAMES_DATE.DATE],
     [Datedif, FUNCTION_NAMES_DATE.DATEDIF],
     [Datevalue, FUNCTION_NAMES_DATE.DATEVALUE],

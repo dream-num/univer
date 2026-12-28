@@ -15,17 +15,22 @@
  */
 
 import { DateSystem } from '@univerjs/core';
-import { describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it } from 'vitest';
+import type { Received } from '../index';
+import { getRegisteredFunction } from '../../../__tests__/registered-function-case';
 import { ErrorType } from '../../../../basics/error-type';
 import { ArrayValueObject, transformToValueObject } from '../../../../engine/value-object/array-value-object';
 import { ErrorValueObject } from '../../../../engine/value-object/base-value-object';
 import { BooleanValueObject, NullValueObject, NumberValueObject, StringValueObject } from '../../../../engine/value-object/primitive-object';
 import { getObjectValue } from '../../../util';
 import { FUNCTION_NAMES_FINANCIAL } from '../../function-names';
-import { Received } from '../index';
 
 describe('Test received function', () => {
-    const testFunction = new Received(FUNCTION_NAMES_FINANCIAL.RECEIVED);
+    let testFunction: Received;
+
+    beforeEach(() => {
+        testFunction = getRegisteredFunction<Received>(FUNCTION_NAMES_FINANCIAL.RECEIVED);
+    });
 
     describe('Received', () => {
         it('Value is normal', () => {
@@ -158,7 +163,10 @@ describe('Test received function', () => {
             const discount = NumberValueObject.create(0.0575);
             const basis = NumberValueObject.create(2);
             const result = testFunction.calculate(settlement, maturity, investment, discount, basis);
-            expect(getObjectValue(result)).toBe(ErrorType.VALUE);
+            // Excel COM Formula2 preserves each array element and its error.
+            const values = getObjectValue(result) as (number | string)[][];
+            expect(values[0][0]).toBe(ErrorType.NUM);
+            expect(values[0].slice(1)).toEqual([ErrorType.VALUE, ErrorType.VALUE, ErrorType.VALUE, ErrorType.NAME]);
         });
         it('checks the serial-zero boundary in both date systems', () => {
             const args = [

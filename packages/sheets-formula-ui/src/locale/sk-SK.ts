@@ -106,6 +106,7 @@ const locale: typeof enUS = {
 
         rangeSelector: {
             title: 'Vyberte rozsah údajov',
+            removeRange: 'Odstrániť rozsah {0}',
             addAnotherRange: 'Pridať rozsah',
             buttonTooltip: 'Vybrať rozsah údajov',
             placeHolder: 'Vyberte rozsah alebo zadajte.',

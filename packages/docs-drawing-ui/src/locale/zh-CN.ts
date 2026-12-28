@@ -46,6 +46,8 @@ const locale: typeof enUS = {
             inline: '嵌入型',
             behindText: '衬于文字下方',
             inFrontText: '浮于文字上方',
+            tight: '紧密型',
+            through: '穿越型',
             wrapText: '自动换行',
             bothSide: '两侧',
             leftOnly: '左侧',

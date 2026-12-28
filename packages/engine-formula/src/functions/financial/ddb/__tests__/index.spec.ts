@@ -14,96 +14,50 @@
  * limitations under the License.
  */
 
-import { describe, expect, it } from 'vitest';
+import { describe, it } from 'vitest';
+import type { IRegisteredFunctionCase } from '../../../__tests__/registered-function-case';
+import { expectRegisteredFunctionResult } from '../../../__tests__/registered-function-case';
 import { ErrorType } from '../../../../basics/error-type';
-import { ArrayValueObject, transformToValueObject } from '../../../../engine/value-object/array-value-object';
-import { NullValueObject, NumberValueObject, StringValueObject } from '../../../../engine/value-object/primitive-object';
-import { getObjectValue } from '../../../util';
 import { FUNCTION_NAMES_FINANCIAL } from '../../function-names';
-import { Ddb } from '../index';
 
-describe('Test ddb function', () => {
-    const testFunction = new Ddb(FUNCTION_NAMES_FINANCIAL.DDB);
+const cases: IRegisteredFunctionCase[] = [
+    {
+        label: 'Cost <= 0 or salvage < 0 or cost < salvage',
+        args: [0, 3000, 6, 1, 2],
+        expected: { number: 0, format: '"$"#,##0.00_);[Red]("$"#,##0.00)' },
+    },
+    {
+        label: 'Cost <= 0 or salvage < 0 or cost < salvage',
+        args: [24000, -1, 6, 1, 2],
+        expected: { error: ErrorType.NUM },
+    },
+    {
+        label: 'Cost <= 0 or salvage < 0 or cost < salvage',
+        args: [24000, 1000000, 6, 1, 2],
+        expected: { number: 0, format: '"$"#,##0.00_);[Red]("$"#,##0.00)' },
+    },
+    { label: 'Cost is normal string', args: ['test', 3000, 6, 1, null], expected: { error: ErrorType.VALUE } },
+    {
+        label: 'Value is normal',
+        args: [24000, 3000, 6, 1, 2],
+        expected: { number: 7999.999999999998, format: '"$"#,##0.00_);[Red]("$"#,##0.00)' },
+    },
+    { label: 'Period <= 0 or period is last or period > life', args: [24000, 3000, 6, 0, 2], expected: { error: ErrorType.NUM } },
+    {
+        label: 'Period <= 0 or period is last or period > life',
+        args: [24000, 3000, 6, 6, 2],
+        expected: { number: 160.49382716049558, format: '"$"#,##0.00_);[Red]("$"#,##0.00)' },
+    },
+    { label: 'Period <= 0 or period is last or period > life', args: [24000, 3000, 6, 7, 2], expected: { error: ErrorType.NUM } },
+    {
+        label: 'value is array',
+        args: [[[24000, 'test', true, false, { error: ErrorType.NAME }, null]], 3000, 6, 1, 2],
+        expected: [[{ number: 7999.999999999998, format: '"$"#,##0.00_);[Red]("$"#,##0.00)' }, { error: ErrorType.VALUE }, 0, 0, { error: ErrorType.NAME }, 0]],
+    },
+];
 
-    describe('Ddb', () => {
-        it('Value is normal', () => {
-            const cost = NumberValueObject.create(24000);
-            const salvage = NumberValueObject.create(3000);
-            const life = NumberValueObject.create(6);
-            const period = NumberValueObject.create(1);
-            const factor = NumberValueObject.create(2);
-            const result = testFunction.calculate(cost, salvage, life, period, factor);
-            expect(getObjectValue(result, true)).toBe(8000);
-        });
-
-        it('Cost is normal string', () => {
-            const cost = StringValueObject.create('test');
-            const salvage = NumberValueObject.create(3000);
-            const life = NumberValueObject.create(6);
-            const period = NumberValueObject.create(1);
-            const factor = NullValueObject.create();
-            const result = testFunction.calculate(cost, salvage, life, period, factor);
-            expect(getObjectValue(result)).toBe(ErrorType.VALUE);
-        });
-
-        it('Cost <= 0 or salvage < 0 or cost < salvage', () => {
-            const cost = NumberValueObject.create(0);
-            const salvage = NumberValueObject.create(3000);
-            const life = NumberValueObject.create(6);
-            const period = NumberValueObject.create(1);
-            const factor = NumberValueObject.create(2);
-            const result = testFunction.calculate(cost, salvage, life, period, factor);
-            expect(getObjectValue(result)).toBe(0);
-
-            const cost2 = NumberValueObject.create(24000);
-            const salvage2 = NumberValueObject.create(-1);
-            const result2 = testFunction.calculate(cost2, salvage2, life, period, factor);
-            expect(getObjectValue(result2)).toBe(ErrorType.NUM);
-
-            const cost3 = NumberValueObject.create(24000);
-            const salvage3 = NumberValueObject.create(1000000);
-            const result3 = testFunction.calculate(cost3, salvage3, life, period, factor);
-            expect(getObjectValue(result3)).toBe(0);
-        });
-
-        it('Period <= 0 or period is last or period > life', () => {
-            const cost = NumberValueObject.create(24000);
-            const salvage = NumberValueObject.create(3000);
-            const life = NumberValueObject.create(6);
-            const period = NumberValueObject.create(0);
-            const factor = NumberValueObject.create(2);
-            const result = testFunction.calculate(cost, salvage, life, period, factor);
-            expect(getObjectValue(result)).toBe(ErrorType.NUM);
-
-            const period2 = NumberValueObject.create(6);
-            const result2 = testFunction.calculate(cost, salvage, life, period2, factor);
-            expect(getObjectValue(result2, true)).toBe(160.493827160496);
-
-            const period3 = NumberValueObject.create(7);
-            const result3 = testFunction.calculate(cost, salvage, life, period3, factor);
-            expect(getObjectValue(result3)).toBe(ErrorType.NUM);
-        });
-
-        it('value is array', () => {
-            const cost = ArrayValueObject.create({
-                calculateValueList: transformToValueObject([
-                    [24000, 'test', true, false, ErrorType.NAME, null],
-                ]),
-                rowCount: 1,
-                columnCount: 6,
-                unitId: '',
-                sheetId: '',
-                row: 0,
-                column: 0,
-            });
-            const salvage = NumberValueObject.create(3000);
-            const life = NumberValueObject.create(6);
-            const period = NumberValueObject.create(1);
-            const factor = NumberValueObject.create(2);
-            const result = testFunction.calculate(cost, salvage, life, period, factor);
-            expect(getObjectValue(result, true)).toStrictEqual([
-                [8000, ErrorType.VALUE, 0, 0, ErrorType.NAME, 0],
-            ]);
-        });
+describe('DDB', () => {
+    it.each(cases)('$label', (testCase) => {
+        expectRegisteredFunctionResult(FUNCTION_NAMES_FINANCIAL.DDB, testCase);
     });
 });

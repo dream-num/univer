@@ -134,6 +134,18 @@ describe('DocFieldRenderController', () => {
         expect(fillRect).not.toHaveBeenCalled();
     });
 
+    it('resolves only the focused field when drawing the selection', () => {
+        const { events, selections, skeleton, paint, stroke } = createTestBed();
+        skeleton.getViewModel().setEditArea(DocumentEditArea.BODY);
+        const allBounds = vi.spyOn(events, 'getCustomRangeBounds');
+        const fieldBound = vi.spyOn(events, 'getCustomRangeBound');
+        selections.__TEST_ONLY_add([{ startOffset: 2, endOffset: 2, collapsed: true, isActive: true, segmentId: '', segmentPage: 0 }]);
+        paint(0);
+        expect(stroke).toHaveBeenCalledOnce();
+        expect(allBounds).not.toHaveBeenCalled();
+        expect(fieldBound.mock.calls.map(([field]) => field.rangeId)).toEqual(['body-field']);
+    });
+
     it('outlines a focused traditional body field without shading it', () => {
         const { events, selections, render, skeleton, fill, fillRect, paint, stroke } = createTestBed();
         skeleton.getViewModel().setEditArea(DocumentEditArea.BODY);

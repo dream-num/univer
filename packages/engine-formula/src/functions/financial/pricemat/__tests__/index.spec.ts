@@ -15,17 +15,22 @@
  */
 
 import { DateSystem } from '@univerjs/core';
-import { describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it } from 'vitest';
+import type { Pricemat } from '../index';
+import { getRegisteredFunction } from '../../../__tests__/registered-function-case';
 import { ErrorType } from '../../../../basics/error-type';
 import { ArrayValueObject, transformToValueObject } from '../../../../engine/value-object/array-value-object';
 import { ErrorValueObject } from '../../../../engine/value-object/base-value-object';
 import { BooleanValueObject, NullValueObject, NumberValueObject, StringValueObject } from '../../../../engine/value-object/primitive-object';
 import { getObjectValue } from '../../../util';
 import { FUNCTION_NAMES_FINANCIAL } from '../../function-names';
-import { Pricemat } from '../index';
 
 describe('Test pricemat function', () => {
-    const testFunction = new Pricemat(FUNCTION_NAMES_FINANCIAL.PRICEMAT);
+    let testFunction: Pricemat;
+
+    beforeEach(() => {
+        testFunction = getRegisteredFunction(FUNCTION_NAMES_FINANCIAL.PRICEMAT);
+    });
 
     describe('Pricemat', () => {
         it('Value is normal', () => {
@@ -184,7 +189,9 @@ describe('Test pricemat function', () => {
             const yld = NumberValueObject.create(0.0625);
             const basis = NumberValueObject.create(1);
             const result = testFunction.calculate(settlement, maturity, issue, rate, yld, basis);
-            expect(getObjectValue(result)).toBe(ErrorType.VALUE);
+            const [row] = getObjectValue(result) as (number | string)[][];
+            expect(row[0]).toBeCloseTo(99.46653933766413, 10);
+            expect(row.slice(1)).toEqual([ErrorType.VALUE, ErrorType.VALUE, ErrorType.VALUE, ErrorType.NAME]);
         });
         it('checks the serial-zero boundary in both date systems', () => {
             const args = [

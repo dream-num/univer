@@ -164,11 +164,13 @@ export function applyFontMetricCompatibility(
     const adjustedWidth = width * (rule?.widthScale ?? 1);
     let normalLineHeight = bBox.normalLineHeight;
     let lineLeading = bBox.lineLeading;
-    if (policy.mode === 'traditional' && /^(?:SimSun|宋体)$/i.test(fontFamilies[0])
-        && Math.abs(bBox.ba + bBox.bd - em) < 0.01) {
-        // Native Word probes at 7.5, 11, 12 and 16pt add roughly 30% auto-leading
-        // to SimSun's one-em box, including Latin text. Retain ink and exact spacing.
-        normalLineHeight = Math.max(normalLineHeight ?? 0, em * 1.3);
+    if (policy.mode === 'traditional' && Math.abs(bBox.ba + bBox.bd - em) < 0.01) {
+        // Word uses a 332-unit single line for the legacy 220/36/36 ascent, descent and line gap (256 units/em).
+        const hasLegacyCjkLeading = Math.round(bBox.ba * 256 / em) === 220 &&
+            Math.round(((normalLineHeight ?? 0) - em) * 256 / em) === 36;
+        if (hasLegacyCjkLeading || /^(?:SimSun|宋体)$/i.test(fontFamilies[0])) {
+            normalLineHeight = Math.max(normalLineHeight ?? 0, em * 83 / 64);
+        }
     }
     if (policy.mode === 'traditional' && /^(?:Microsoft YaHei|微软雅黑)$/i.test(fontFamilies[0])
         && Math.abs((bBox.ba + bBox.bd) / (fontStyle.originFontSize / 0.75) - 2703 / 2048) < 0.001) {
@@ -263,6 +265,10 @@ export function getNominalFontLineHeight(fontSize: number, policy?: IDocumentCom
     // Office renderer compatibility, not an OOXML-specified font metric.
     // Font sizes are points; the layout engine uses 96-DPI pixels.
     return policy?.mode === 'drawingml' && fontSize > 0 ? fontSize * 1.2 * (96 / 72) : undefined;
+}
+
+export function isLegacyWordCompatibilityMode(mode: number): boolean {
+    return mode >= 11 && mode < 15;
 }
 
 export function isTraditionalDocumentCompatibility(policy?: IDocumentCompatibilityPolicy): boolean {

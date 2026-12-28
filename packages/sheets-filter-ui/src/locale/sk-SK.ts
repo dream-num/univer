@@ -49,6 +49,8 @@ const locale: typeof enUS = {
             'filter-only': 'Len filtrovať',
             'search-placeholder': 'Použite medzeru na oddelenie kľúčových slov',
             'select-all': 'Vybrať všetko',
+            'clear-selection': 'Zrušiť výber',
+            'selection-count': 'Vybraté: {0} z {1}',
             'input-values-placeholder': 'Zadajte hodnoty',
             and: 'A',
             or: 'ALEBO',

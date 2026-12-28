@@ -37,7 +37,7 @@ const locale: typeof enUS = {
             },
         },
         operators: {
-            legal: 'je platný typ',
+            legal: 'Je platný typ',
         },
         validFail: {
             formulaError: 'Referenčný rozsah obsahuje neviditeľné údaje, upravte rozsah',

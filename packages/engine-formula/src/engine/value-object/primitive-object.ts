@@ -14,20 +14,90 @@
  * limitations under the License.
  */
 
-import { DateSystem, excelDateSerial, getNumfmtParseValueFilter, isRealNum, numfmt, Tools } from '@univerjs/core';
+import type { Nullable } from '@univerjs/core';
+import { DateSystem, excelDateSerial, getNumfmtNumberGrouping, getNumfmtParseValueFilter, isRealNum, numfmt, Tools } from '@univerjs/core';
 import { FormulaAstLRU } from '../../basics/cache-lru';
 import { reverseCompareOperator } from '../../basics/calculate';
 import { BooleanValue, ConcatenateType } from '../../basics/common';
 import { ErrorType } from '../../basics/error-type';
 import { compareToken } from '../../basics/token';
-import { compareWithWildcard, isWildcard, normalizeTextForComparison } from '../utils/compare';
-import { ceil, divide, equals, floor, greaterThan, greaterThanOrEquals, lessThan, lessThanOrEquals, minus, mod, multiply, plus, pow, round, sqrt } from '../utils/math-kit';
+import { compareLiteralStrings, compareWithWildcard, isWildcard, normalizeTextForComparison } from '../utils/compare';
+import {
+    ceil,
+    compareFiniteNumbers,
+    divide,
+    floor,
+    minus,
+    mod,
+    multiply,
+    plus,
+    pow,
+    round,
+    sqrt,
+} from '../utils/math-kit';
 import { BaseValueObject, ErrorValueObject } from './base-value-object';
+
+const EXCEL_TRIGONOMETRIC_LIMIT = 2 ** 27;
+const EXCEL_MIN_NORMAL_NUMBER = 2.2250738585072014e-308;
 
 export type PrimitiveValueType = string | boolean | number | null;
 
 export type FormulaFunctionValueType = PrimitiveValueType | PrimitiveValueType[][] | BaseValueObject;
 export type FormulaFunctionResultValueType = PrimitiveValueType | PrimitiveValueType[][];
+
+function isValidGroupedMantissa(mantissa: string, readRegion?: () => string): boolean {
+    const parts = mantissa.split('.');
+    if (parts.length > 2 || (parts.length === 2 && !/^\d*$/.test(parts[1]))) return false;
+    const groups = parts[0].split(',');
+    if (!/[1-9]/.test(groups[0]) || groups[groups.length - 1].length < 3) return false;
+    let shortest = 3;
+    for (let index = 1; index < groups.length - 1; index++) {
+        shortest = Math.min(shortest, groups[index].length);
+    }
+    // Wider groups are accepted. Only two-digit interior groups distinguish regions.
+    return shortest >= 3 || (shortest === 2 && getNumfmtNumberGrouping(readRegion?.())[1] === 2);
+}
+
+export function parseFormulaNumericText(rawValue: string, readRegion?: () => string): { v: number; z?: string } | ErrorValueObject | null {
+    const match = rawValue.match(/([0-9.,]+)(?:[eE]([+-]?[0-9]+))?/);
+    if (!match) return null;
+    const mantissa = match[1];
+    const point = mantissa.indexOf('.');
+    const integerEnd = point < 0 ? mantissa.length : point;
+    let selectedDigit = -1;
+    for (let index = 0; index < integerEnd; index++) {
+        if (/[0-9]/.test(mantissa[index])) selectedDigit = index;
+    }
+    if (selectedDigit < 0) selectedDigit = mantissa.search(/[0-9]/);
+    if (selectedDigit < 0) return null;
+    // Validate the original decorations without overflowing or underflowing the mantissa.
+    const probe = mantissa.replace(/[0-9]/g, (_digit, index: number) => index === selectedDigit ? '1' : '0');
+    const start = match.index!;
+    const validation = rawValue.slice(0, start) + probe + rawValue.slice(start + match[0].length);
+    if (/[0-9][eE][+-]?[0-9]/.test(validation)) return null;
+    const parsed = numfmt.parseNumber(validation) ?? (mantissa.includes(',') ? numfmt.parseNumber(rawValue.slice(0, start) + probe.replace(/,/g, '') + rawValue.slice(start + match[0].length)) : null);
+    if (!parsed) return null;
+    const percentCount = (rawValue.match(/%/g) ?? []).length;
+    const validMantissa = mantissa.includes(',')
+        ? isValidGroupedMantissa(mantissa, readRegion)
+        : /^(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+)$/.test(mantissa);
+    if (!validMantissa || percentCount > 1) return ErrorValueObject.create(ErrorType.VALUE);
+    const [integer, fraction = ''] = mantissa.replace(/,/g, '').split('.');
+    const significantInteger = integer.replace(/^0+/, '');
+    const leadingFractionZeros = fraction.match(/^0*/)![0].length;
+    const exponent = Number(match[2] ?? 0) - 2 * percentCount;
+    const normalizedExponent = (significantInteger.length || -leadingFractionZeros) + exponent;
+    // Excel FParseNumberCore checks this exponent before constructing the binary value.
+    if (Math.abs(normalizedExponent) > 308) return ErrorValueObject.create(ErrorType.VALUE);
+    const sign = Number(parsed.v) < 0 ? '-' : '';
+    const digits = `${integer}${fraction}`.replace(/^0+/, '');
+    const retained = digits.slice(0, 15) || '0';
+    const dropped = Math.max(0, digits.length - 15);
+    const number = Number(`${sign}${retained}e${exponent - fraction.length + dropped}`);
+    if (!Number.isFinite(number)) return ErrorValueObject.create(ErrorType.VALUE);
+    const pattern = match[2] == null ? parsed.z : numfmt.parseNumber(rawValue)?.z ?? parsed.z;
+    return { v: number, z: pattern };
+}
 
 function parseCompactEnglishMonthYear(rawValue: string, dateSystem: DateSystem): number | null {
     const match = rawValue.trim().match(/^([A-Za-z]{3,9})(\d{4})$/);
@@ -71,9 +141,22 @@ function parseCompactEnglishMonthYear(rawValue: string, dateSystem: DateSystem):
 export class NullValueObject extends BaseValueObject {
     private static _instance: NullValueObject;
 
-    static create() {
+    private static _omittedInstance: NullValueObject;
+
+    private _omitted = false;
+
+    static create(omitted = false) {
+        if (omitted) {
+            this._omittedInstance ??= new NullValueObject();
+            this._omittedInstance._omitted = true;
+            return this._omittedInstance;
+        }
         this._instance = this._instance || new NullValueObject();
         return this._instance;
+    }
+
+    isOmitted(): boolean {
+        return this._omitted;
     }
 
     override isNull(): boolean {
@@ -100,9 +183,12 @@ export class NullValueObject extends BaseValueObject {
         return NumberValueObject.create(0).mod(valueObject);
     }
 
-    override compare(valueObject: BaseValueObject, operator: compareToken): BaseValueObject {
+    override compare(valueObject: BaseValueObject, operator: compareToken, isCaseSensitive?: boolean): BaseValueObject {
+        if (valueObject.isArray()) {
+            return valueObject.compare(this, reverseCompareOperator(operator), isCaseSensitive);
+        }
         if (valueObject.isString()) {
-            return StringValueObject.create('').compare(valueObject, operator);
+            return StringValueObject.create('').compare(valueObject, operator, isCaseSensitive);
         }
         if (valueObject.isBoolean()) {
             return BooleanValueObject.create(false).compare(valueObject, operator);
@@ -474,6 +560,24 @@ export class BooleanValueObject extends BaseValueObject {
     }
 }
 
+interface INumberWrite {
+    version: number;
+    // First version in the current uninterrupted sequence of writes to this cell.
+    since: number;
+}
+
+// Markers are allocated only for edited numbers and hold no references to their cells.
+const numberWrites = new WeakMap<BaseValueObject, INumberWrite>();
+let lastNumberWrite: INumberWrite = { version: 0, since: 0 };
+
+export function getLastNumberWrite(): Readonly<INumberWrite> {
+    return lastNumberWrite;
+}
+
+export function numberChangedSince(value: Nullable<BaseValueObject>, version: number) {
+    return value != null && (numberWrites.get(value)?.version ?? 0) > version;
+}
+
 export class NumberValueObject extends BaseValueObject {
     private _value: number = 0;
 
@@ -489,7 +593,8 @@ export class NumberValueObject extends BaseValueObject {
     constructor(rawValue: number, dateSystem: DateSystem = DateSystem.Date1900) {
         super(dateSystem);
 
-        this._value = Number(rawValue);
+        const value = Number(rawValue);
+        this._value = value !== 0 && Math.abs(value) < EXCEL_MIN_NORMAL_NUMBER ? 0 : value;
     }
 
     override getValue() {
@@ -497,7 +602,20 @@ export class NumberValueObject extends BaseValueObject {
     }
 
     override setValue(value: number) {
-        this._value = value;
+        const next = value !== 0 && Math.abs(value) < EXCEL_MIN_NORMAL_NUMBER ? 0 : value;
+        if (!Object.is(this._value, next)) {
+            this._value = next;
+            const version = lastNumberWrite.version + 1;
+            let write = numberWrites.get(this);
+            if (!write) {
+                write = { version, since: version };
+                numberWrites.set(this, write);
+            } else if (write !== lastNumberWrite) {
+                write.since = version;
+            }
+            write.version = version;
+            lastNumberWrite = write;
+        }
     }
 
     override isNumber() {
@@ -686,7 +804,7 @@ export class NumberValueObject extends BaseValueObject {
 
     override isDateFormat(): boolean {
         const pattern = this.getPattern();
-        return numfmt.isDateFormat(pattern);
+        return !!pattern && numfmt.isDateFormat(pattern);
     }
 
     override compare(valueObject: BaseValueObject, operator: compareToken): BaseValueObject {
@@ -694,12 +812,7 @@ export class NumberValueObject extends BaseValueObject {
             return valueObject.compare(this, reverseCompareOperator(operator));
         }
 
-        let isDateCompare = false;
-        if (valueObject.isDateFormat() && this.isDateFormat()) {
-            isDateCompare = true;
-        }
-
-        return this.compareBy(valueObject.getValue(), operator, isDateCompare);
+        return this.compareBy(valueObject.getValue(), operator);
     }
 
     override plusBy(value: string | number | boolean): BaseValueObject {
@@ -806,26 +919,12 @@ export class NumberValueObject extends BaseValueObject {
         return NumberValueObject.create(result);
     }
 
-    override compareBy(valueRaw: string | number | boolean, operator: compareToken, isDateCompare: boolean = false): BaseValueObject {
-        const currentValueRaw = this.getValue();
+    override compareBy(value: string | number | boolean, operator: compareToken, _isDateCompare = false): BaseValueObject {
         let result = false;
-
-        let currentValue = currentValueRaw;
-        let value = valueRaw;
-
-        /**
-         * When comparing dates, round to 6 decimal places to avoid precision issues
-         * e.g. 44561.99999999999 and 44562 both represent the date 2022-01-01
-         */
-        if (isDateCompare) {
-            currentValue = Math.round(currentValueRaw * 1e8) / 1e8;
-            value = Math.round((valueRaw as number) * 1e8) / 1e8;
-        }
-
         if (typeof value === 'string') {
             result = this._compareString(operator);
         } else if (typeof value === 'number') {
-            result = this._compareNumber(currentValue, value, operator);
+            result = this._compareNumber(this.getValue(), value, operator);
         } else if (typeof value === 'boolean') {
             result = this._compareBoolean(operator);
         }
@@ -855,19 +954,20 @@ export class NumberValueObject extends BaseValueObject {
     }
 
     private _compareFiniteNumber(currentValue: number, value: number, operator: compareToken): boolean {
+        const order = compareFiniteNumbers(currentValue, value);
         switch (operator) {
             case compareToken.EQUALS:
-                return equals(currentValue, value);
+                return order === 0;
             case compareToken.GREATER_THAN:
-                return greaterThan(currentValue, value);
+                return order > 0;
             case compareToken.GREATER_THAN_OR_EQUAL:
-                return greaterThanOrEquals(currentValue, value);
+                return order >= 0;
             case compareToken.LESS_THAN:
-                return lessThan(currentValue, value);
+                return order < 0;
             case compareToken.LESS_THAN_OR_EQUAL:
-                return lessThanOrEquals(currentValue, value);
+                return order <= 0;
             case compareToken.NOT_EQUAL:
-                return !equals(currentValue, value);
+                return order !== 0;
         }
     }
 
@@ -971,7 +1071,7 @@ export class NumberValueObject extends BaseValueObject {
     override cos(): BaseValueObject {
         const currentValue = this.getValue();
 
-        if (!Number.isFinite(currentValue)) {
+        if (!(Math.abs(currentValue) < EXCEL_TRIGONOMETRIC_LIMIT)) {
             return ErrorValueObject.create(ErrorType.NUM);
         }
 
@@ -1035,7 +1135,7 @@ export class NumberValueObject extends BaseValueObject {
     override sin(): BaseValueObject {
         const currentValue = this.getValue();
 
-        if (!Number.isFinite(currentValue)) {
+        if (!(Math.abs(currentValue) < EXCEL_TRIGONOMETRIC_LIMIT)) {
             return ErrorValueObject.create(ErrorType.NUM);
         }
 
@@ -1099,7 +1199,7 @@ export class NumberValueObject extends BaseValueObject {
     override tan(): BaseValueObject {
         const currentValue = this.getValue();
 
-        if (!Number.isFinite(currentValue)) {
+        if (!(Math.abs(currentValue) < EXCEL_TRIGONOMETRIC_LIMIT)) {
             return ErrorValueObject.create(ErrorType.NUM);
         }
 
@@ -1427,6 +1527,13 @@ const STRING_CACHE_LRU_COUNT = 100000;
 
 export const StringValueObjectCache = new FormulaAstLRU<StringValueObject>(STRING_CACHE_LRU_COUNT);
 export class StringValueObject extends BaseValueObject {
+    private _readRegion?: () => string;
+
+    override withDateSystem(dateSystem: DateSystem, readRegion?: () => string): this {
+        this._readRegion = this._value.includes(',') ? readRegion : undefined;
+        return super.withDateSystem(dateSystem);
+    }
+
     private _value: string;
     private _isHyperlink: boolean = false;
     private _hyperlinkUrl: string = '';
@@ -1434,7 +1541,9 @@ export class StringValueObject extends BaseValueObject {
     private _imageInfo: IStringValueObjectOptions['imageInfo'];
 
     static create(value: string, options?: IStringValueObjectOptions) {
-        const cached = StringValueObjectCache.get(value);
+        // Grouped numeric text carries its evaluator's region reader. Keep it local to that evaluator.
+        const cacheable = !value.includes(',');
+        const cached = cacheable && StringValueObjectCache.get(value);
         if (cached && options && this.checkCacheByOptions(cached, options)) {
             return cached;
         }
@@ -1447,7 +1556,7 @@ export class StringValueObject extends BaseValueObject {
             instance._isImage = options.isImage;
             instance._imageInfo = options.imageInfo;
         }
-        StringValueObjectCache.set(value, instance);
+        if (cacheable) StringValueObjectCache.set(value, instance);
         return instance;
     }
 
@@ -1534,7 +1643,7 @@ export class StringValueObject extends BaseValueObject {
         if (valueObject.isArray()) {
             return valueObject.compare(this, reverseCompareOperator(operator), isCaseSensitive);
         }
-        return this.compareBy(valueObject.getValue(), operator, isCaseSensitive);
+        return this.compareBy(valueObject.isNull() ? '' : valueObject.getValue(), operator, isCaseSensitive);
     }
 
     override compareBy(value: string | number | boolean, operator: compareToken, isCaseSensitive: boolean = false): BaseValueObject {
@@ -1554,7 +1663,7 @@ export class StringValueObject extends BaseValueObject {
                 _value = normalizeTextForComparison(_value);
             }
 
-            result = this._compareString(currentValue, _value, operator);
+            result = compareLiteralStrings(currentValue, _value, operator, isCaseSensitive);
         } else if (typeof value === 'number') {
             result = this._compareNumber(operator);
         } else if (typeof value === 'boolean') {
@@ -1562,25 +1671,6 @@ export class StringValueObject extends BaseValueObject {
         }
 
         return BooleanValueObject.create(result);
-    }
-
-    private _compareString(currentValue: string, value: string, operator: compareToken): boolean {
-        const compareResult = currentValue.localeCompare(value);
-
-        switch (operator) {
-            case compareToken.EQUALS:
-                return currentValue === value;
-            case compareToken.GREATER_THAN:
-                return compareResult > 0;
-            case compareToken.GREATER_THAN_OR_EQUAL:
-                return currentValue === value || compareResult > 0;
-            case compareToken.LESS_THAN:
-                return compareResult < 0;
-            case compareToken.LESS_THAN_OR_EQUAL:
-                return currentValue === value || compareResult < 0;
-            case compareToken.NOT_EQUAL:
-                return currentValue !== value;
-        }
     }
 
     private _compareNumber(operator: compareToken): boolean {
@@ -1615,12 +1705,17 @@ export class StringValueObject extends BaseValueObject {
             return ErrorValueObject.create(ErrorType.VALUE);
         }
 
-        const parseData = getNumfmtParseValueFilter(rawValue, { dateSystem: this.getDateSystem() });
+        const numeric = parseFormulaNumericText(rawValue, this._readRegion);
+        if (numeric instanceof ErrorValueObject) return numeric;
+        const parseData = numeric ?? getNumfmtParseValueFilter(rawValue, { dateSystem: this.getDateSystem() });
 
         // A parse result is authoritative even when the input carries no number
         // format, e.g. "(5)" or "( 12.34 )": the value is a number, the pattern
         // is optional information.
         if (parseData) {
+            if (typeof parseData.v === 'number' && !Number.isFinite(parseData.v)) {
+                return ErrorValueObject.create(ErrorType.VALUE);
+            }
             return createNumberValueObjectByRawValue(parseData.v, parseData.z).withDateSystem(this.getDateSystem());
         }
 
@@ -1629,7 +1724,17 @@ export class StringValueObject extends BaseValueObject {
             return createNumberValueObjectByRawValue(compactMonthYear).withDateSystem(this.getDateSystem());
         }
 
-        return createNumberValueObjectByRawValue(rawValue).withDateSystem(this.getDateSystem());
+        const fraction = rawValue.trim().match(/^([+-]?)([0-9]+)\s+([0-9]+)\/([0-9]+)$/);
+        if (fraction) {
+            const whole = Number(fraction[2]);
+            const numerator = Number(fraction[3]);
+            const denominator = Number(fraction[4]);
+            const value = (fraction[1] === '-' ? -1 : 1) * (whole + numerator / denominator);
+            if ([whole, numerator, denominator, value].every(Number.isFinite) && denominator !== 0) {
+                return NumberValueObject.create(value).withDateSystem(this.getDateSystem());
+            }
+        }
+        return ErrorValueObject.create(ErrorType.VALUE);
     }
 
     override convertToBooleanObjectValue() {

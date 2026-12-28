@@ -58,8 +58,8 @@ export function SymbolPicker(props: ISymbolPickerProps) {
                   univer-overflow-hidden
                 `,
                 !props.embedded && `
-                  univer-rounded-[10px] univer-border univer-border-solid univer-border-gray-200 univer-bg-gray-0
-                  univer-shadow-lg
+                  univer-rounded-md univer-border univer-border-solid univer-border-gray-200 univer-bg-gray-0
+                  univer-shadow-md
                   dark:!univer-border-gray-600 dark:!univer-bg-gray-900
                 `,
                 props.className

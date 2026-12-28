@@ -17,7 +17,7 @@
 import type { ArrayValueObject } from '../../../engine/value-object/array-value-object';
 import type { BaseValueObject } from '../../../engine/value-object/base-value-object';
 import { ErrorType } from '../../../basics/error-type';
-import { studentTINV } from '../../../basics/statistical';
+import { studentTQuantile } from '../../../basics/statistical';
 import { expandArrayValueObject } from '../../../engine/utils/array-object';
 import { checkVariantsErrorIsStringToNumber } from '../../../engine/utils/check-variant-error';
 import { ErrorValueObject } from '../../../engine/value-object/base-value-object';
@@ -82,9 +82,7 @@ export class ConfidenceT extends BaseFunction {
                 return ErrorValueObject.create(ErrorType.DIV_BY_ZERO);
             }
 
-            const result = Math.abs(studentTINV(alphaValue / 2, sizeValue - 1) * standardDevValue / Math.sqrt(sizeValue));
-
-            return NumberValueObject.create(result);
+            return this._margin(alphaValue, standardDevValue, sizeValue);
         });
 
         if (maxRowLength === 1 && maxColumnLength === 1) {
@@ -92,5 +90,11 @@ export class ConfidenceT extends BaseFunction {
         }
 
         return resultArray;
+    }
+
+    protected _margin(alpha: number, standardDev: number, size: number): BaseValueObject {
+        if (size - 1 > 1e10) return ErrorValueObject.create(ErrorType.NUM);
+        const value = -studentTQuantile(alpha / 2, size - 1) * standardDev / Math.sqrt(size);
+        return Number.isFinite(value) ? NumberValueObject.create(value) : ErrorValueObject.create(ErrorType.NUM);
     }
 }

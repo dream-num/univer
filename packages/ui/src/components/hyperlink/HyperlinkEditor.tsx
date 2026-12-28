@@ -16,7 +16,7 @@
 
 import type { ComponentProps, ComponentType } from 'react';
 import { borderClassName, Button, clsx, FormLayout, Input } from '@univerjs/design';
-import { useId } from 'react';
+import { useStableId } from '../../views/hooks/use-stable-id';
 
 export interface IHyperlinkEditorProps {
     url: string;
@@ -35,7 +35,7 @@ export interface IHyperlinkEditorProps {
 }
 
 export function HyperlinkEditor({ url, label, urlError, labelError, labels, onUrlChange, onLabelChange, onCancel, onConfirm, mobile, className, InputComponent = Input, ButtonComponent = Button }: IHyperlinkEditorProps) {
-    const id = useId();
+    const id = useStableId();
     const hasLabel = label !== undefined;
     return (
         <form

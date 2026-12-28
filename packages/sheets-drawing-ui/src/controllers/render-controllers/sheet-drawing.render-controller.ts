@@ -20,9 +20,9 @@ import { Disposable, DrawingTypeEnum, ILogService, Inject } from '@univerjs/core
 import { IDrawingManagerService } from '@univerjs/drawing';
 import { SheetSkeletonService } from '@univerjs/sheets';
 import {
+    isCellAnchoredSheetDrawing,
     ISheetDrawingService,
     refreshSheetDrawingPlacement,
-    SheetDrawingAnchorType,
     transformToAxisAlignPosition,
 } from '@univerjs/sheets-drawing';
 
@@ -58,8 +58,7 @@ export class SheetsDrawingRenderController extends Disposable implements IRender
                 if (
                     skeletonParam &&
                     (drawingData.axisAlignSheetTransform || drawingData.sheetTransform) &&
-                    !drawingData.groupId &&
-                    drawingData.anchorType !== SheetDrawingAnchorType.None
+                    isCellAnchoredSheetDrawing(drawingData)
                 ) {
                     try {
                         const placement = refreshSheetDrawingPlacement(drawingData, skeletonParam.skeleton);

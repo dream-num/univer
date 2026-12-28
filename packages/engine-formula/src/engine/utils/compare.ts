@@ -16,6 +16,7 @@
 
 import { compareToken } from '../../basics/token';
 import { isSurrogatePairAt } from './char-kit';
+import { createSortCompare } from './sort-compare';
 
 /**
  * For SearchType
@@ -211,23 +212,42 @@ function matchSegmentAt(text: string, segment: ReadonlyArray<string | null>, sta
     return position;
 }
 
+// Formula comparisons outlive a single sort, so bound the retained collation keys.
+const compareWorkbookText = createSortCompare(128);
+
+export function compareLiteralStrings(left: string, right: string, operator: compareToken, caseSensitive = false): boolean {
+    if (operator === compareToken.EQUALS) return left === right;
+    if (operator === compareToken.NOT_EQUAL) return left !== right;
+    const order = caseSensitive ? left.localeCompare(right) : compareWorkbookText(left, right);
+    switch (operator) {
+        case compareToken.GREATER_THAN:
+            return order > 0;
+        case compareToken.GREATER_THAN_OR_EQUAL:
+            return left === right || order > 0;
+        case compareToken.LESS_THAN:
+            return order < 0;
+        case compareToken.LESS_THAN_OR_EQUAL:
+            return left === right || order < 0;
+    }
+}
+
+// Wildcard positions are UTF-16 offsets. A fold such as İ to i plus a combining dot would shift them.
+export function foldWildcardText(text: string): string {
+    if (!/[\u0080-\uFFFF]/.test(text)) {
+        return text.toLowerCase();
+    }
+    return text.replace(/[\s\S]/g, (character) => {
+        const lower = character.toLowerCase();
+        return lower.length === 1 ? lower : character;
+    });
+}
+
 export function compareWithWildcard(currentValue: string, value: string, operator: compareToken, isCaseSensitive = true) {
     let currentText = currentValue;
     let pattern = value;
     if (!isCaseSensitive) {
-        // Wildcards count UTF-16 characters in Excel. Folding must not expand
-        // a character (for example, İ into i plus a combining dot, or ß into ss).
-        const fold = (text: string) => {
-            if (!/[\u0080-\uFFFF]/.test(text)) {
-                return text.toLowerCase();
-            }
-            return text.replace(/[\s\S]/g, (character) => {
-                const lower = character.toLowerCase();
-                return lower.length === 1 ? lower : character;
-            });
-        };
-        currentText = fold(currentText);
-        pattern = fold(pattern);
+        currentText = foldWildcardText(currentText);
+        pattern = foldWildcardText(pattern);
     }
     let result = false;
 

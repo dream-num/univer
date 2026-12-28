@@ -321,6 +321,9 @@ export class UnitDrawingService<T extends IDrawingParam & IDrawingRefreshMetadat
                 param.isMultiTransform = updateParam.isMultiTransform;
             }
 
+            if ('selectable' in updateParam) {
+                param.selectable = updateParam.selectable;
+            }
             if ('behindText' in updateParam) {
                 param.behindText = updateParam.behindText;
             }

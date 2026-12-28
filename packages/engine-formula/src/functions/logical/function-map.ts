@@ -14,13 +14,14 @@
  * limitations under the License.
  */
 
-import { And } from './and';
+import type { FunctionDefinition } from '../base-function';
+import { ExcelAnd } from './and';
 import { Bycol } from './bycol';
 import { Byrow } from './byrow';
 import { False } from './false';
 import { FUNCTION_NAMES_LOGICAL } from './function-names';
 import { Groupby } from './groupby';
-import { If } from './if';
+import { ExcelIf } from './if';
 import { Iferror } from './iferror';
 import { Ifna } from './ifna';
 import { Ifs } from './ifs';
@@ -29,21 +30,22 @@ import { Let } from './let';
 import { Makearray } from './makearray';
 import { Map } from './map';
 import { Not } from './not';
-import { Or } from './or';
+import { ExcelOr } from './or';
 import { Percentof } from './percentof';
+import { Pivotby } from './pivotby';
 import { Reduce } from './reduce';
 import { Scan } from './scan';
 import { Switch } from './switch';
 import { True } from './true';
-import { Xor } from './xor';
+import { ExcelXor } from './xor';
 
-export const functionLogical = [
-    [And, FUNCTION_NAMES_LOGICAL.AND],
+export const functionLogical: FunctionDefinition[] = [
+    [ExcelAnd, FUNCTION_NAMES_LOGICAL.AND],
     [Bycol, FUNCTION_NAMES_LOGICAL.BYCOL],
     [Byrow, FUNCTION_NAMES_LOGICAL.BYROW],
     [False, FUNCTION_NAMES_LOGICAL.FALSE],
     [Groupby, FUNCTION_NAMES_LOGICAL.GROUPBY],
-    [If, FUNCTION_NAMES_LOGICAL.IF],
+    [ExcelIf, FUNCTION_NAMES_LOGICAL.IF],
     [Iferror, FUNCTION_NAMES_LOGICAL.IFERROR],
     [Ifna, FUNCTION_NAMES_LOGICAL.IFNA],
     [Ifs, FUNCTION_NAMES_LOGICAL.IFS],
@@ -52,11 +54,12 @@ export const functionLogical = [
     [Makearray, FUNCTION_NAMES_LOGICAL.MAKEARRAY],
     [Map, FUNCTION_NAMES_LOGICAL.MAP],
     [Not, FUNCTION_NAMES_LOGICAL.NOT],
-    [Or, FUNCTION_NAMES_LOGICAL.OR],
+    [ExcelOr, FUNCTION_NAMES_LOGICAL.OR],
     [Percentof, FUNCTION_NAMES_LOGICAL.PERCENTOF],
+    [Pivotby, FUNCTION_NAMES_LOGICAL.PIVOTBY],
     [Reduce, FUNCTION_NAMES_LOGICAL.REDUCE],
     [Scan, FUNCTION_NAMES_LOGICAL.SCAN],
     [Switch, FUNCTION_NAMES_LOGICAL.SWITCH],
     [True, FUNCTION_NAMES_LOGICAL.TRUE],
-    [Xor, FUNCTION_NAMES_LOGICAL.XOR],
+    [ExcelXor, FUNCTION_NAMES_LOGICAL.XOR],
 ];

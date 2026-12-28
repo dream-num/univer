@@ -14,96 +14,31 @@
  * limitations under the License.
  */
 
-import { describe, expect, it } from 'vitest';
+import { describe, it } from 'vitest';
+import type { IRegisteredFunctionCase } from '../../../__tests__/registered-function-case';
+import { expectRegisteredFunctionResult } from '../../../__tests__/registered-function-case';
 import { ErrorType } from '../../../../basics/error-type';
-import { ArrayValueObject, transformToValue, transformToValueObject } from '../../../../engine/value-object/array-value-object';
-import { ErrorValueObject } from '../../../../engine/value-object/base-value-object';
-import { BooleanValueObject, NullValueObject, NumberValueObject, StringValueObject } from '../../../../engine/value-object/primitive-object';
 import { FUNCTION_NAMES_ENGINEERING } from '../../function-names';
-import { Bitlshift } from '../index';
 
-describe('Test bitlshift function', () => {
-    const testFunction = new Bitlshift(FUNCTION_NAMES_ENGINEERING.BITLSHIFT);
+const cases: IRegisteredFunctionCase[] = [
+    { label: 'Result > 281474976710655', args: [2, 52], expected: 0 },
+    {
+        label: 'Value is array',
+        args: [[[1, ' ', 1.23, true, false, null], [0, 100, 2.34, 'test', -3, { error: ErrorType.NAME }]], 2],
+        expected: [[4, { error: ErrorType.VALUE }, { error: ErrorType.NUM }, 4, 0, 0], [0, 400, { error: ErrorType.NUM }, { error: ErrorType.VALUE }, { error: ErrorType.NUM }, { error: ErrorType.NAME }]],
+    },
+    { label: 'Value is blank cell', args: [null, 2], expected: 0 },
+    { label: 'Value is boolean', args: [true, 2], expected: 4 },
+    { label: 'Value is error', args: [{ error: ErrorType.NAME }, 2], expected: { error: ErrorType.NAME } },
+    { label: 'Value is error', args: [4, { error: ErrorType.NAME }], expected: { error: ErrorType.NAME } },
+    { label: 'Value is normal number', args: [4, 2], expected: 16 },
+    { label: 'Value is normal string', args: ['test', 2], expected: { error: ErrorType.VALUE } },
+    { label: 'Value is normal string', args: [4, 'test'], expected: { error: ErrorType.VALUE } },
+    { label: 'Value is number string', args: ['1', 2], expected: 4 },
+];
 
-    describe('Bitlshift', () => {
-        it('Value is normal number', () => {
-            const number = NumberValueObject.create(4);
-            const shiftAmount = NumberValueObject.create(2);
-            const result = testFunction.calculate(number, shiftAmount);
-            expect(result.getValue()).toBe(16);
-        });
-
-        it('Value is number string', () => {
-            const number = StringValueObject.create('1');
-            const shiftAmount = NumberValueObject.create(2);
-            const result = testFunction.calculate(number, shiftAmount);
-            expect(result.getValue()).toBe(4);
-        });
-
-        it('Value is normal string', () => {
-            const number = StringValueObject.create('test');
-            const shiftAmount = NumberValueObject.create(2);
-            const result = testFunction.calculate(number, shiftAmount);
-            expect(result.getValue()).toBe(ErrorType.VALUE);
-
-            const number2 = NumberValueObject.create(4);
-            const shiftAmount2 = StringValueObject.create('test');
-            const result2 = testFunction.calculate(number2, shiftAmount2);
-            expect(result2.getValue()).toBe(ErrorType.VALUE);
-        });
-
-        it('Value is boolean', () => {
-            const number = BooleanValueObject.create(true);
-            const shiftAmount = NumberValueObject.create(2);
-            const result = testFunction.calculate(number, shiftAmount);
-            expect(result.getValue()).toBe(4);
-        });
-
-        it('Value is blank cell', () => {
-            const number = NullValueObject.create();
-            const shiftAmount = NumberValueObject.create(2);
-            const result = testFunction.calculate(number, shiftAmount);
-            expect(result.getValue()).toBe(0);
-        });
-
-        it('Value is error', () => {
-            const number = ErrorValueObject.create(ErrorType.NAME);
-            const shiftAmount = NumberValueObject.create(2);
-            const result = testFunction.calculate(number, shiftAmount);
-            expect(result.getValue()).toBe(ErrorType.NAME);
-
-            const number2 = NumberValueObject.create(4);
-            const shiftAmount2 = ErrorValueObject.create(ErrorType.NAME);
-            const result2 = testFunction.calculate(number2, shiftAmount2);
-            expect(result2.getValue()).toBe(ErrorType.NAME);
-        });
-
-        it('Result > 281474976710655', () => {
-            const number = NumberValueObject.create(2);
-            const shiftAmount = NumberValueObject.create(52);
-            const result = testFunction.calculate(number, shiftAmount);
-            expect(result.getValue()).toBe(ErrorType.NUM);
-        });
-
-        it('Value is array', () => {
-            const number = ArrayValueObject.create({
-                calculateValueList: transformToValueObject([
-                    [1, ' ', 1.23, true, false, null],
-                    [0, '100', '2.34', 'test', -3, ErrorType.NAME],
-                ]),
-                rowCount: 2,
-                columnCount: 6,
-                unitId: '',
-                sheetId: '',
-                row: 0,
-                column: 0,
-            });
-            const shiftAmount = NumberValueObject.create(2);
-            const result = testFunction.calculate(number, shiftAmount);
-            expect(transformToValue(result.getArrayValue())).toStrictEqual([
-                [4, ErrorType.VALUE, ErrorType.NUM, 4, 0, 0],
-                [0, 400, ErrorType.NUM, ErrorType.VALUE, ErrorType.NUM, ErrorType.NAME],
-            ]);
-        });
+describe('BITLSHIFT', () => {
+    it.each(cases)('$label', (testCase) => {
+        expectRegisteredFunctionResult(FUNCTION_NAMES_ENGINEERING.BITLSHIFT, testCase);
     });
 });

@@ -27,6 +27,20 @@ export {
     WebWorkerRemoteInstanceService,
 } from './services/remote-instance/remote-instance.service';
 export { IRemoteSyncService } from './services/remote-instance/remote-instance.service';
+export type {
+    IAbortCreateInstanceParams,
+    IBeginCreateInstanceParams,
+    ICommitCreateInstanceParams,
+    IPutInstanceChunkParams,
+} from './services/remote-instance/snapshot-chunk-coordinator';
+export {
+    SHEET_ROW_JSON_CODEC_ID,
+    SheetRowJsonSnapshotCodec,
+} from './services/remote-instance/snapshot-chunk.codec';
+export type {
+    ISnapshotChunkCodec,
+    ISnapshotChunkPayload,
+} from './services/remote-instance/snapshot-chunk.codec';
 export { ChannelService, IRPCChannelService } from './services/rpc/channel.service';
 export { ChannelClient, ChannelServer, fromModule, toModule } from './services/rpc/rpc.service';
 export type { IMessageProtocol } from './services/rpc/rpc.service';

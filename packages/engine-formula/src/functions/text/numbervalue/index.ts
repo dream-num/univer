@@ -16,12 +16,48 @@
 
 import type { ArrayValueObject } from '../../../engine/value-object/array-value-object';
 import type { BaseValueObject } from '../../../engine/value-object/base-value-object';
-import { isRealNum } from '@univerjs/core';
 import { ErrorType } from '../../../basics/error-type';
 import { expandArrayValueObject } from '../../../engine/utils/array-object';
 import { ErrorValueObject } from '../../../engine/value-object/base-value-object';
 import { NumberValueObject, StringValueObject } from '../../../engine/value-object/primitive-object';
 import { BaseFunction } from '../../base-function';
+
+interface INumbervalueText {
+    text: string;
+    negative: boolean;
+    percentCount: number;
+}
+
+function splitNumbervalueText(compact: string): INumbervalueText | undefined {
+    let text = compact.replace(/%+$/u, '');
+    let percentCount = compact.length - text.length;
+    if (text === '') return { text, negative: false, percentCount };
+
+    const sign = /^[+-]/u.test(text) ? text[0] : '';
+    text = text.slice(sign.length);
+    const currency = /^[$€]/u.test(text);
+    if (currency) text = text.slice(1);
+    if (text.startsWith('(') && text.endsWith(')')) {
+        const inner = text.slice(1, -1);
+        text = inner.replace(/%+$/u, '');
+        const innerPercent = inner.length - text.length;
+        const innerCurrency = /^[$€]/u.test(text);
+        if (innerCurrency) text = text.slice(1);
+        if (sign !== '' || (currency && innerCurrency) || (innerPercent > 0 && (currency || innerCurrency)) ||
+            /^[+-]/u.test(text) || text === '') {
+            return;
+        }
+        percentCount += innerPercent;
+        return { text, negative: true, percentCount };
+    }
+    if (text === '' || (sign !== '' && /^[+-]/u.test(text))) return;
+    return { text, negative: sign === '-', percentCount };
+}
+
+function parseNumbervalueDate(text: string, original: BaseValueObject): number {
+    if (!/^\d+(?:\/\d+){1,2}$|^\d+(?::\d+){1,2}$/u.test(text)) return Number.NaN;
+    return Number(StringValueObject.create(text).withDateSystem(original.getDateSystem()).convertToNumberObjectValue().getValue());
+}
 
 export class Numbervalue extends BaseFunction {
     override minParams = 1;
@@ -85,105 +121,23 @@ export class Numbervalue extends BaseFunction {
         return resultArray;
     }
 
-    // eslint-disable-next-line
-    private _handleSingleObject(text: BaseValueObject, decimalSeparator: BaseValueObject, groupSeparator: BaseValueObject | undefined): BaseValueObject {
-        let textValue = `${text.getValue()}`;
-        textValue = textValue.replace(/\s+/g, '');
-
-        let decimalSeparatorValue = `${decimalSeparator.getValue()}`;
-
-        if (decimalSeparator.isBoolean()) {
-            decimalSeparatorValue = decimalSeparatorValue.toLocaleUpperCase();
-        }
-
-        decimalSeparatorValue = decimalSeparatorValue.charAt(0);
-
-        let groupSeparatorValue: string | undefined;
-
-        if (groupSeparator) {
-            groupSeparatorValue = `${groupSeparator.getValue()}`;
-
-            if (groupSeparator.isBoolean()) {
-                groupSeparatorValue = groupSeparatorValue.toLocaleUpperCase();
-            }
-
-            groupSeparatorValue = groupSeparatorValue.charAt(0);
-
-            if (decimalSeparatorValue === groupSeparatorValue) {
-                return ErrorValueObject.create(ErrorType.VALUE);
-            }
-        }
-
-        if (textValue.trim() === '') {
-            return NumberValueObject.create(0);
-        }
-
-        if (!textValue.match(/^\s*[+-]?\s*(?:(?:\d+(?:\.\d*)?)|(?:\.\d+))(?:[eE][+-]?\d+)?[ \t]*/)) {
+    protected _handleSingleObject(value: BaseValueObject, decimal: BaseValueObject, group: BaseValueObject | undefined): BaseValueObject {
+        const decimalSeparator = String(decimal.getValue()).charAt(0);
+        const groupSeparator = group ? String(group.getValue()).charAt(0) : decimalSeparator === ',' ? '.' : ',';
+        if (decimalSeparator === '' || groupSeparator === '' || decimalSeparator === groupSeparator) {
             return ErrorValueObject.create(ErrorType.VALUE);
         }
-
-        const splitText = textValue.split(decimalSeparatorValue);
-
-        if (splitText.length > 2) {
+        const sum = splitNumbervalueText(String(value.getValue()).replace(/[\t\n\v\f\r ]+/gu, ''));
+        if (!sum) return ErrorValueObject.create(ErrorType.VALUE);
+        const { text, negative, percentCount } = sum;
+        const [integer, fraction, ...other] = text.split(decimalSeparator);
+        if (other.length > 0 || fraction?.includes(groupSeparator)) {
             return ErrorValueObject.create(ErrorType.VALUE);
         }
-
-        let integerPart = splitText[0].replace(/,/g, '');
-
-        if (groupSeparator) {
-            integerPart = integerPart.split(groupSeparatorValue as string).join('');
-        }
-
-        let result = 0;
-
-        if (splitText.length === 1) {
-            if (decimalSeparatorValue === ',') {
-                integerPart = integerPart.replace(/\./g, '');
-            }
-
-            let percentageCount = 0;
-
-            while (integerPart.endsWith('%')) {
-                integerPart = integerPart.slice(0, -1);
-                percentageCount++;
-            }
-
-            if (percentageCount > 0) {
-                result = +integerPart / (100 ** percentageCount);
-            } else {
-                result = +integerPart;
-            }
-        } else {
-            if (!isRealNum(integerPart)) {
-                return ErrorValueObject.create(ErrorType.VALUE);
-            }
-
-            let decimalPart = splitText[1];
-
-            let percentageCount = 0;
-
-            while (decimalPart.endsWith('%')) {
-                decimalPart = decimalPart.slice(0, -1);
-                percentageCount++;
-            }
-
-            const resultText = `${integerPart}.${decimalPart}`;
-
-            if (!isRealNum(resultText)) {
-                return ErrorValueObject.create(ErrorType.VALUE);
-            }
-
-            if (percentageCount > 0) {
-                result = +resultText / (100 ** percentageCount);
-            } else {
-                result = +resultText;
-            }
-        }
-
-        if (Number.isNaN(result)) {
-            return ErrorValueObject.create(ErrorType.VALUE);
-        }
-
-        return NumberValueObject.create(result);
+        const normalized = integer.split(groupSeparator).join('') + (fraction === undefined ? '' : `.${fraction}`);
+        const numericText = /^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[Ee][+-]?\d+)?$/u;
+        const number = normalized === '' ? 0 : numericText.test(normalized) ? Number(normalized) : parseNumbervalueDate(text, value);
+        if (!Number.isFinite(number)) return ErrorValueObject.create(ErrorType.VALUE);
+        return NumberValueObject.create((negative ? -number : number) / 100 ** percentCount + 0);
     }
 }

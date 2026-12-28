@@ -262,7 +262,7 @@ export function FeatureSearch() {
 
     return (
         <Command label={localeService.t<LocaleKey>('ui.featureSearch.title')} loop>
-            <CommandInput autoFocus placeholder={localeService.t<LocaleKey>('ui.featureSearch.placeholder')} />
+            <CommandInput placeholder={localeService.t<LocaleKey>('ui.featureSearch.placeholder')} />
             <CommandList>
                 <CommandEmpty>{localeService.t<LocaleKey>('ui.featureSearch.empty')}</CommandEmpty>
                 <CommandGroup>

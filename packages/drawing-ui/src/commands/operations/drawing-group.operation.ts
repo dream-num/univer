@@ -18,7 +18,7 @@ import type { IDrawingParam, IOperation } from '@univerjs/core';
 import type { IDrawingGroupUpdateParam } from '@univerjs/drawing';
 import { CommandType, DrawingTypeEnum, generateRandomId } from '@univerjs/core';
 import { DRAWING_GROUPABLE_TYPES, IDrawingManagerService, isGroupableDrawingType } from '@univerjs/drawing';
-import { getGroupState, transformObjectOutOfGroup } from '@univerjs/engine-render';
+import { getDrawingGroupState, transformObjectOutOfGroup } from '@univerjs/engine-render';
 
 /**
  * Now only support grouping images, shapes, charts, and groups.
@@ -50,7 +50,7 @@ export const SetDrawingGroupOperation: IOperation<IDrawingGroupOperationParams> 
         const { unitId, subUnitId } = drawings[0];
 
         const groupId = generateRandomId(10);
-        const groupTransform = getGroupState(0, 0, drawings.map((o) => o.transform || {}));
+        const groupTransform = getDrawingGroupState(0, 0, drawings.map((o) => o.transform || {}));
         const groupParam = {
             unitId,
             subUnitId,

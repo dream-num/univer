@@ -20,7 +20,7 @@ import type {
     Rect,
     UniverRenderingContext,
 } from '@univerjs/engine-render';
-import { Shape } from '@univerjs/engine-render';
+import { DEFAULT_FONTFACE_PLANE, Shape } from '@univerjs/engine-render';
 
 export const COLLAB_CURSOR_LABEL_HEIGHT = 18;
 export const COLLAB_CURSOR_LABEL_MAX_WIDTH = 200;
@@ -82,7 +82,7 @@ export class TextBubbleShape<
         const { text, color } = props;
         ctx.save();
         // Measure the text width
-        ctx.font = '13px Source Han Sans CN';
+        ctx.font = `13px ${DEFAULT_FONTFACE_PLANE}`;
         const textWidth = ctx.measureText(text).width;
         const realInfoWidth = Math.min(
             textWidth + 2 * COLLAB_CURSOR_LABEL_TEXT_PADDING_LR,

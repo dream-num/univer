@@ -15,6 +15,20 @@
  */
 
 import type { DocumentDataModel, ICommandInfo, IExecutionOptions } from '@univerjs/core';
+import {
+    CustomCommandExecutionError,
+    DeleteDirection,
+    Disposable,
+    ErrorService,
+    ICommandService,
+    Inject,
+    Injector,
+    IPermissionService,
+    IUniverInstanceService,
+    ObjectPermissionService,
+    UniverInstanceType,
+} from '@univerjs/core';
+import { UnitAction, UnitObject } from '@univerjs/protocol';
 import type {
     IDeleteTextCommandParams,
     IInsertTextCommandParams,
@@ -34,20 +48,6 @@ import type {
     IUpdateDocumentSectionCommandParams,
 } from '../commands/commands/update-document-section.command';
 import type { IRichTextEditingMutationParams } from '../commands/mutations/core-editing.mutation';
-import {
-    CustomCommandExecutionError,
-    DeleteDirection,
-    Disposable,
-    ErrorService,
-    ICommandService,
-    Inject,
-    Injector,
-    IPermissionService,
-    IUniverInstanceService,
-    ObjectPermissionService,
-    UniverInstanceType,
-} from '@univerjs/core';
-import { UnitAction, UnitObject } from '@univerjs/protocol';
 import { DeleteTextCommand, InsertTextCommand, UpdateTextCommand } from '../commands/commands/core-editing.command';
 import { CreateHeaderFooterCommand } from '../commands/commands/create-header-footer.command';
 import { SetDocumentPermissionCommand } from '../commands/commands/set-document-permission.command';
@@ -62,6 +62,7 @@ import {
 } from '../commands/commands/update-document-section.command';
 import { RichTextEditingMutation } from '../commands/mutations/core-editing.mutation';
 import { DocsRenameMutation } from '../commands/mutations/docs-rename.mutation';
+import { isDocCommentDecorationMutation } from '../services/permission/doc-comment-decoration';
 import {
     canEditDocumentTargets,
     clearDocumentPermissionValuesForUnit,
@@ -70,6 +71,7 @@ import {
     getDocumentEntityPermissionObjectId,
     getDocumentPermissionValue,
     getDocumentSectionPermissionObjectId,
+    hasDocumentObjectEditPoints,
 } from '../services/permission/document-permission';
 import {
     getDocumentDrawingSegmentId,
@@ -154,6 +156,18 @@ export class DocPermissionController extends Disposable {
             UniverInstanceType.UNIVER_DOC
         );
         if (!documentDataModel) {
+            return;
+        }
+        const documentData = documentDataModel.getSnapshot();
+        if (isDocCommentDecorationMutation(commandInfo, { unitId, documentData })) {
+            if (!getDocumentPermissionValue(this._permissionService, unitId, unitId, UnitAction.Comment)) {
+                this._injector.get(ErrorService).emitPermissionDenied(unitId);
+                throw new CustomCommandExecutionError(`Document ${UnitAction[UnitAction.Comment]} permission denied.`);
+            }
+            return;
+        }
+        if (getDocumentPermissionValue(this._permissionService, unitId, unitId, UnitAction.Edit) &&
+            !hasDocumentObjectEditPoints(this._permissionService, unitId)) {
             return;
         }
         const targetObjectIds = this._resolveTargetObjectIds(documentDataModel, commandInfo);

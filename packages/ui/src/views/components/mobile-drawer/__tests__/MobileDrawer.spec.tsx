@@ -136,7 +136,7 @@ describe('mobile drawer snap behavior', () => {
             addEventListener: vi.fn(),
             removeEventListener: vi.fn(),
         });
-        const { container } = render(
+        const { container, rerender } = render(
             <ConfigProvider
                 mountContainer={document.body}
                 mobileKeyboardViewport={{ top: 0, bottom: 448, height: 448, stableHeight: 768 }}
@@ -158,9 +158,26 @@ describe('mobile drawer snap behavior', () => {
         expect(drawer?.style.bottom).toBe('');
         expect(drawer?.style.height).toBe('40vh');
         expect(drawer?.style.maxHeight).toBe('');
-        expect(screen.getByText('Drawer content').style.paddingBottom).toContain('+ 320px');
+        expect(screen.getByText('Drawer content').style.paddingBottom).toContain('320px');
         expect(screen.getByRole('button', { name: 'Floating action' }).parentElement?.style.bottom)
-            .toBe('calc(40vh + 12px)');
+            .toBe('calc(12px + 40vh)');
+
+        rerender(
+            <ConfigProvider mountContainer={document.body} mobileKeyboardViewport={{ top: 0, bottom: 448, height: 448, stableHeight: 768 }}>
+                <MobileDrawer
+                    snap="expanded"
+                    expandLabel="Expand drawer"
+                    collapseLabel="Collapse drawer"
+                    onSnapChange={vi.fn()}
+                    onClose={vi.fn()}
+                    footer={<button type="button">Confirm</button>}
+                >
+                    Drawer content
+                </MobileDrawer>
+            </ConfigProvider>
+        );
+        expect(screen.getByRole('button', { name: 'Confirm' }).closest('section')?.style.bottom).toBe('320px');
+        expect(drawer?.style.maxHeight).toBe('448px');
     });
 
     it('supports expand, collapse, restore, and close gestures', () => {

@@ -153,7 +153,7 @@ export interface ITableAddedEvent {
 
 export interface ITableRangeUpdate {
     newRange: IRange;
-};
+}
 
 export enum IRangeOperationTypeEnum {
     Insert = 'insert',
@@ -196,9 +196,7 @@ export interface ITableSetConfig {
     rowColOperation?: ITableRangeRowColOperation;
     theme?: string;
     sortInfo?: ITableFilterJSON['tableSortInfo'];
-    options?: {
-        showHeader?: boolean;
-    };
+    options?: Pick<ITableOptions, 'showHeader' | 'showFooter'>;
 }
 
 interface ITableBaseEvent {

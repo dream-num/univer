@@ -928,7 +928,7 @@ describe('SheetsThreadCommentPanel', () => {
         root = rendered.root;
         container = rendered.container;
 
-        const addButton = Array.from(container.querySelectorAll('button')).find((button) => button.textContent?.includes('Add Comment'));
+        const addButton = Array.from(container.querySelectorAll('button')).find((button) => button.textContent?.includes('Add comment'));
         expect(addButton).toBeInstanceOf(HTMLButtonElement);
 
         act(() => {

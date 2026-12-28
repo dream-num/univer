@@ -35,9 +35,11 @@ import {
     SpacingRule,
 } from '@univerjs/core';
 import { describe, expect, it, onTestFinished, vi } from 'vitest';
+import type { IDocumentSkeletonPage } from '../../../../basics/i-document-skeleton-cached';
 import type { IParagraphConfig, ISectionBreakConfig } from '../../../../basics/interfaces';
 import { GlyphType } from '../../../../basics/i-document-skeleton-cached';
 import { getDocumentCompatibilityPolicy } from '../../document-compatibility';
+import { setDocsTableRenderViewportProvider } from '../../table-render-viewport';
 import { DocumentViewModel } from '../../view-model/document-view-model';
 import { createParagraphLayoutTestBed } from '../block/paragraph/__tests__/create-paragraph-layout-test-bed';
 import { createSkeletonLetterGlyph } from '../model/glyph';
@@ -652,10 +654,64 @@ describe('docs layout tools extra', () => {
             percent: 0.5,
         } as any, column as any, page as any, 20)).toBe(300);
 
+        expect(getPositionHorizon({
+            relativeFrom: ObjectRelativeFromH.PAGE,
+            percent: 0,
+        } as any, column as any, page as any, 20)).toBe(0);
+
+        expect(getPositionHorizon({
+            relativeFrom: ObjectRelativeFromH.MARGIN,
+            percent: 0.25,
+        } as any, column as any, { pageWidth: 720, marginLeft: 50, marginRight: 70 } as any, 120)).toBe(200);
+
+        expect(getPositionHorizon({
+            relativeFrom: ObjectRelativeFromH.MARGIN,
+            percent: 0,
+        } as any, column as any, { pageWidth: 720, marginLeft: 50, marginRight: 70 } as any, 120)).toBe(50);
+
+        expect(getPositionHorizon({
+            relativeFrom: ObjectRelativeFromH.MARGIN,
+        } as any, column as any, { pageWidth: 720, marginLeft: 50, marginRight: 70 } as any, 120)).toBe(50);
+
+        expect(getPositionHorizon({
+            relativeFrom: ObjectRelativeFromH.PAGE,
+        } as any, column as any, { pageWidth: 720, marginLeft: 50, marginRight: 70 } as any, 120)).toBe(0);
+
+        expect(getPositionHorizon({
+            relativeFrom: ObjectRelativeFromH.COLUMN,
+        } as any, column as any, page as any, 20)).toBe(10);
+
+        expect(getPositionHorizon({
+            relativeFrom: ObjectRelativeFromH.MARGIN,
+            percent: 0.25,
+        } as any, column as any, { pageWidth: Number.POSITIVE_INFINITY, marginLeft: 50, marginRight: 70 } as any, 120)).toBe(50);
+
+        // INSIDE/OUTSIDE alignments fall back to each anchor's physical start edge instead of undefined.
+        expect(getPositionHorizon({
+            relativeFrom: ObjectRelativeFromH.MARGIN,
+            align: AlignTypeH.INSIDE,
+        } as any, column as any, { pageWidth: 500, marginLeft: 120, marginRight: 60 } as any, 54)).toBe(120);
+        expect(getPositionHorizon({
+            relativeFrom: ObjectRelativeFromH.MARGIN,
+            align: AlignTypeH.OUTSIDE,
+        } as any, column as any, { pageWidth: 500, marginLeft: 120, marginRight: 60 } as any, 54)).toBe(120);
+        expect(getPositionHorizon({
+            relativeFrom: ObjectRelativeFromH.PAGE,
+            align: AlignTypeH.INSIDE,
+        } as any, column as any, { pageWidth: 500, marginLeft: 120, marginRight: 60 } as any, 54)).toBe(0);
+        expect(getPositionHorizon({
+            relativeFrom: ObjectRelativeFromH.COLUMN,
+            align: AlignTypeH.OUTSIDE,
+        } as any, { width: 200, left: 240 } as any, { pageWidth: 500, marginLeft: 120, marginRight: 60 } as any, 54)).toBe(240);
+
         expect(getPositionVertical({
             relativeFrom: ObjectRelativeFromV.LINE,
             align: AlignTypeV.BOTTOM,
         } as any, page as any, 30, 20, 10)).toBe(40);
+        expect(getPositionVertical({
+            relativeFrom: ObjectRelativeFromV.LINE,
+            align: AlignTypeV.OUTSIDE,
+        } as any, page as any, 30, 20, 10)).toBe(30);
 
         expect(getPositionVertical({
             relativeFrom: ObjectRelativeFromV.PAGE,
@@ -671,6 +727,54 @@ describe('docs layout tools extra', () => {
             relativeFrom: ObjectRelativeFromV.PAGE,
             percent: 0.25,
         } as any, page as any, 30, 20, 100)).toBe(200);
+
+        expect(getPositionVertical({
+            relativeFrom: ObjectRelativeFromV.PAGE,
+            percent: 0.5,
+        } as any, { pageHeight: Number.POSITIVE_INFINITY, marginTop: 64, marginBottom: 64 } as any, 30, 20, 100)).toBe(0);
+
+        expect(getPositionVertical({
+            relativeFrom: ObjectRelativeFromV.MARGIN,
+            percent: 0.25,
+        } as any, { pageHeight: 800, marginTop: 80, marginBottom: 120 } as any, 30, 20, 100)).toBe(150);
+
+        expect(getPositionVertical({
+            relativeFrom: ObjectRelativeFromV.MARGIN,
+            percent: 0,
+        } as any, { pageHeight: Number.POSITIVE_INFINITY, marginTop: 80, marginBottom: 120 } as any, 30, 20, 100)).toBe(0);
+    });
+
+    it.each([
+        [AlignTypeV.TOP, 0],
+        [AlignTypeV.CENTER, 250],
+        [AlignTypeV.BOTTOM, 500],
+    ])('positions a drawing relative to the body margins for alignment %s', (align, expectedTop) => {
+        const page = { pageHeight: 800, marginTop: 80, marginBottom: 120 };
+        expect(getPositionVertical(
+            { relativeFrom: ObjectRelativeFromV.MARGIN, align },
+            page as Parameters<typeof getPositionVertical>[1],
+            30,
+            20,
+            100
+        )).toBe(expectedTop);
+    });
+
+    it.each([
+        [AlignTypeV.TOP, 72],
+        [AlignTypeV.CENTER, 482],
+        [AlignTypeV.BOTTOM, 892],
+    ])('positions a margin-aligned drawing in header coordinates for alignment %s', (align, expectedTop) => {
+        const header = { pageHeight: 433, marginTop: 0, marginBottom: 0 };
+        expect(getPositionVertical(
+            { relativeFrom: ObjectRelativeFromV.MARGIN, align },
+            header as Parameters<typeof getPositionVertical>[1],
+            0,
+            0,
+            12,
+            undefined,
+            false,
+            { pageHeight: 1056, marginTop: 112, marginBottom: 112, storyOriginTop: 40 }
+        )).toBe(expectedTop);
     });
 
     it('handles glyph widths and font config cache', () => {
@@ -864,6 +968,94 @@ describe('docs layout tools extra', () => {
         expect(desktopSectionConfig.pageSize?.width).toBe(800);
         expect(desktopSectionConfig.marginLeft).toBe(30);
         expect(desktopSectionConfig.marginRight).toBe(40);
+        expect(desktopSectionConfig.declaredMargins).toBeUndefined();
+        expect(sectionConfig.declaredMargins).toBeUndefined();
+
+        const multiSectionModernCtx = createSectionLayoutContext({
+            documentFlavor: DocumentFlavor.MODERN,
+            pageSize: { width: 800, height: 1000 },
+        }, [{
+            sectionId: 'first',
+            marginLeft: 28.4,
+            marginRight: 32,
+            marginTop: 44,
+            marginBottom: 48,
+        }, {
+            sectionId: 'second',
+            marginLeft: 66.2,
+            marginRight: 72,
+            marginTop: 90,
+            marginBottom: 96,
+        }]);
+        const modernSection1Config = prepareSectionBreakConfig(multiSectionModernCtx as never, 1);
+        expect(modernSection1Config.marginLeft).toBe(28.4);
+        expect(modernSection1Config.marginRight).toBe(32);
+        expect(modernSection1Config.marginTop).toBe(90);
+        expect(modernSection1Config.marginBottom).toBe(96);
+        expect(modernSection1Config.declaredMargins).toEqual({
+            marginTop: 90,
+            marginBottom: 96,
+            marginLeft: 66.2,
+            marginRight: 72,
+        });
+
+        const zeroMarginModernCtx = {
+            ...createSectionLayoutContext({
+                documentFlavor: DocumentFlavor.MODERN,
+                pageSize: { width: 800, height: 1000 },
+            }, [{
+                sectionId: 'first',
+                marginLeft: 0,
+                marginRight: 0,
+            }, {
+                sectionId: 'second',
+                marginLeft: 40,
+                marginRight: 50,
+            }]),
+            modernHorizontalMargin: 0,
+        };
+        const zeroModernSection0 = prepareSectionBreakConfig(zeroMarginModernCtx as never, 0);
+        const zeroModernSection1 = prepareSectionBreakConfig(zeroMarginModernCtx as never, 1);
+        expect(zeroModernSection0.marginLeft).toBe(0);
+        expect(zeroModernSection0.marginRight).toBe(0);
+        expect(zeroModernSection0.declaredMargins).toBeUndefined();
+        expect(zeroModernSection1.marginLeft).toBe(0);
+        expect(zeroModernSection1.marginRight).toBe(0);
+        expect(zeroModernSection1.declaredMargins?.marginLeft).toBe(40);
+        expect(zeroModernSection1.declaredMargins?.marginRight).toBe(50);
+
+        const defaultFirstSectionModernCtx = createSectionLayoutContext({
+            documentFlavor: DocumentFlavor.MODERN,
+            pageSize: { width: 800, height: 1000 },
+        }, [{
+            sectionId: 'first',
+        }, {
+            sectionId: 'second',
+            marginLeft: 66.2,
+            marginRight: 72,
+        }]);
+        const modernSection0Default = prepareSectionBreakConfig(defaultFirstSectionModernCtx as never, 0);
+        const modernSection1Default = prepareSectionBreakConfig(defaultFirstSectionModernCtx as never, 1);
+        expect(modernSection1Default.marginLeft).toBe(modernSection0Default.marginLeft);
+        expect(modernSection1Default.marginRight).toBe(modernSection0Default.marginRight);
+        expect(modernSection1Default.declaredMargins?.marginLeft).toBe(66.2);
+
+        const multiSectionTraditionalCtx = createSectionLayoutContext({
+            documentFlavor: DocumentFlavor.TRADITIONAL,
+            pageSize: { width: 800, height: 1000 },
+        }, [{
+            sectionId: 'first',
+            marginLeft: 28.4,
+            marginRight: 32,
+        }, {
+            sectionId: 'second',
+            marginLeft: 66.2,
+            marginRight: 72,
+        }]);
+        const traditionalSection1 = prepareSectionBreakConfig(multiSectionTraditionalCtx as never, 1);
+        expect(traditionalSection1.marginLeft).toBe(66.2);
+        expect(traditionalSection1.marginRight).toBe(72);
+        expect(traditionalSection1.declaredMargins).toBeUndefined();
 
         const dirtyCtx = {
             isDirty: true,
@@ -1026,6 +1218,65 @@ describe('docs layout tools extra', () => {
                 visualWidth: 290,
             },
         ]);
+    });
+
+    it('retains lines in horizontally hidden cells and their nested columns for unclipped queries', () => {
+        const page = {
+            marginLeft: 10,
+            marginRight: 10,
+            marginTop: 10,
+            pageHeight: 800,
+            pageWidth: 200,
+            sections: [createLineSection(1, 0, 180)],
+            skeTables: new Map([['table', {
+                tableId: 'table',
+                left: 0,
+                top: 40,
+                width: 300,
+                rows: [{
+                    top: 3,
+                    cells: [{
+                        left: 100,
+                        marginLeft: 3,
+                        marginRight: 2,
+                        marginTop: 4,
+                        pageWidth: 100,
+                        cellTextDirection: 'tbRlV',
+                        sections: [createLineSection(2, 0, 80)],
+                        skeColumnGroups: new Map([['nested', {
+                            left: 0,
+                            top: 8,
+                            columns: [{
+                                left: 0,
+                                top: 2,
+                                width: 90,
+                                page: {
+                                    marginLeft: 2,
+                                    marginRight: 2,
+                                    marginTop: 1,
+                                    sections: [createLineSection(3, 0, 86)],
+                                },
+                            }],
+                        }]]),
+                    }],
+                }],
+            }]]),
+        } as unknown as IDocumentSkeletonPage;
+        const viewport = vi.fn(() => ({ contentWidth: 300, scrollLeft: 0, viewportWidth: 20 }));
+        setDocsTableRenderViewportProvider(viewport);
+        onTestFinished(() => setDocsTableRenderViewportProvider(null));
+
+        const visible: number[] = [];
+        documentSkeletonLineIterator([page], {}, ({ line }) => visible.push(line.paragraphIndex));
+        expect(visible).toEqual([1]);
+
+        viewport.mockClear();
+        const unclipped: Array<[number, number, boolean]> = [];
+        documentSkeletonLineIterator([page], { includeUnclippedDescendants: true }, ({ line, sectionTop, hasAncestorTransform }) => {
+            unclipped.push([line.paragraphIndex, sectionTop, !!hasAncestorTransform]);
+        });
+        expect(unclipped).toEqual([[1, 10, false], [2, 57, false], [3, 68, true]]);
+        expect(viewport).not.toHaveBeenCalled();
     });
 
     it('iterates top-level and column nested tables with document geometry', () => {

@@ -35,7 +35,9 @@ import { Interpreter } from '../../engine/interpreter/interpreter';
 import { generateExecuteAstNodeData } from '../../engine/utils/ast-node-tool';
 import { generateAstNode } from '../../engine/utils/generate-ast-node';
 import { AsyncCustomFunction, CustomFunction } from '../../functions/custom-function';
+import { FUNCTION_NAMES_MATH } from '../../functions/math/function-names';
 import { Sum } from '../../functions/math/sum';
+import { FUNCTION_NAMES_META } from '../../functions/meta/function-names';
 import { Minus } from '../../functions/meta/minus';
 import { ICalculateFormulaService } from '../calculate-formula.service';
 import { IFormulaCurrentConfigService } from '../current-data.service';
@@ -90,8 +92,13 @@ async function calculate(client: ReturnType<typeof createCommandTestBed>, values
 }
 
 function registerCustom(client: ReturnType<typeof createCommandTestBed>, value: number) {
-    const executor = new CustomFunction('CUSTOM');
+    const executor = client.univer.__getInjector().createInstance(CustomFunction, 'CUSTOM');
     executor.calculateCustom = () => value;
+    client.get(IFunctionService).registerExecutors(executor);
+}
+
+function registerSum(client: ReturnType<typeof createCommandTestBed>) {
+    const executor = client.univer.__getInjector().createInstance(Sum, FUNCTION_NAMES_MATH.SUM);
     client.get(IFunctionService).registerExecutors(executor);
 }
 
@@ -116,7 +123,7 @@ describe('FormulaCacheService calculation isolation', () => {
             initialize(client);
             client.get(LocaleService).load({ [LocaleType.ZH_CN]: {}, [LocaleType.EN_US]: {} });
             const functions = client.get(IFunctionService);
-            functions.registerExecutors(new Minus('MINUS'));
+            functions.registerExecutors(client.univer.__getInjector().createInstance(Minus, FUNCTION_NAMES_META.MINUS));
             const registration = client.get(IRegisterFunctionService);
             expect(evaluate(client, formula)).toBe('#NAME?');
             const disposable = registration.registerFunction({ name, func: () => 42, description: 'Cache recovery' });
@@ -131,7 +138,7 @@ describe('FormulaCacheService calculation isolation', () => {
 
     it('single instance recalculates aggregates after source values change', async () => {
         const client = createCommandTestBed();
-        client.get(IFunctionService).registerExecutors(new Sum('SUM'));
+        registerSum(client);
         try {
             expect(await calculate(client, [1, 2])).toBe(3);
             expect(await calculate(client, [10, 20])).toBe(30);
@@ -141,7 +148,7 @@ describe('FormulaCacheService calculation isolation', () => {
 
     it('sequential independent engines calculate the same document with different data', async () => {
         const clients = [createCommandTestBed(), createCommandTestBed()];
-        clients.forEach((client) => client.get(IFunctionService).registerExecutors(new Sum('SUM')));
+        clients.forEach(registerSum);
         try {
             expect(await calculate(clients[0], [1, 2])).toBe(3);
             expect(await calculate(clients[1], [10, 20])).toBe(30);
@@ -150,7 +157,7 @@ describe('FormulaCacheService calculation isolation', () => {
 
     it('concurrent independent engines isolate range array caches', async () => {
         const clients = [createCommandTestBed(), createCommandTestBed()];
-        clients.forEach((client) => client.get(IFunctionService).registerExecutors(new Sum('SUM')));
+        clients.forEach(registerSum);
         try {
             const values = await Promise.all([calculate(clients[0], [1, 2]), calculate(clients[1], [10, 20])]);
             expect(values).toEqual([3, 30]);
@@ -235,7 +242,7 @@ describe('FormulaCacheService lifecycle', () => {
         const ready = new Promise<void>((resolve) => {
             started = resolve;
         });
-        const executor = new AsyncCustomFunction('WAITFORVALUE');
+        const executor = client.univer.__getInjector().createInstance(AsyncCustomFunction, 'WAITFORVALUE');
         executor.calculateCustom = async () => {
             if (shouldWait) {
                 started();
@@ -243,7 +250,8 @@ describe('FormulaCacheService lifecycle', () => {
             }
             return 0;
         };
-        client.get(IFunctionService).registerExecutors(new Sum('SUM'), executor);
+        registerSum(client);
+        client.get(IFunctionService).registerExecutors(executor);
         const config = dataset(client, [1, 2], '=SUM(A:A,WAITFORVALUE())');
         const sheet = config.allUnitData![client.unitId][client.sheetId];
         sheet.rowCount = 2;
@@ -310,7 +318,7 @@ describe('FormulaCacheService lifecycle', () => {
 
     it('detaches calculation result and progress forwarding when the controller is disposed', async () => {
         const client = createCommandTestBed(undefined, [[CalculateController]]);
-        client.get(IFunctionService).registerExecutors(new Sum('SUM'));
+        registerSum(client);
         const commands = client.get(ICommandService);
         [SetArrayFormulaDataMutation, SetFormulaCalculationNotificationMutation, SetFormulaCalculationResultMutation, SetFormulaDependencyCalculationResultMutation]
             .forEach((mutation) => commands.registerCommand(mutation));
@@ -332,7 +340,7 @@ describe('FormulaCacheService lifecycle', () => {
 
     it('releases cached references across 100 create/dispose cycles without evicting another engine', async () => {
         const survivor = createCommandTestBed();
-        survivor.get(IFunctionService).registerExecutors(new Sum('SUM'));
+        registerSum(survivor);
         try {
             expect(await calculate(survivor, [10, 20])).toBe(30);
             const survivorCache = survivor.get(FormulaCacheService);
@@ -340,7 +348,7 @@ describe('FormulaCacheService lifecycle', () => {
             survivorCache.setAst('survivor', survivor.unitId, survivorAst);
             for (let round = 0; round < 100; round++) {
                 const client = createCommandTestBed();
-                client.get(IFunctionService).registerExecutors(new Sum('SUM'));
+                registerSum(client);
                 const cache = client.get(FormulaCacheService);
                 expect(await calculate(client, [1, 2])).toBe(3);
                 const context = client.get(IFormulaRuntimeService).getCalculationCache?.();
@@ -397,7 +405,7 @@ describe('FormulaCacheService lifecycle', () => {
         const ready = new Promise<void>((resolve) => {
             started = resolve;
         });
-        const executor = new AsyncCustomFunction('WAITFORVALUE');
+        const executor = client.univer.__getInjector().createInstance(AsyncCustomFunction, 'WAITFORVALUE');
         executor.calculateCustom = () => {
             started();
             return pending;
@@ -415,7 +423,7 @@ describe('FormulaCacheService lifecycle', () => {
         const queued = service.execute(dataset(client, [9, 9]));
         client.univer.dispose();
         const replacement = createCommandTestBed();
-        replacement.get(IFunctionService).registerExecutors(new Sum('SUM'));
+        registerSum(replacement);
         try {
             expect(await calculate(replacement, [10, 20])).toBe(30);
             release(123);

@@ -14,10 +14,17 @@
  * limitations under the License.
  */
 
+import type { VNode } from 'vue';
+
 export const UI_ADAPTER_VUE3_PLUGIN_CONFIG_KEY = 'ui-adapter-vue3.config';
 
 export const configSymbol = Symbol(UI_ADAPTER_VUE3_PLUGIN_CONFIG_KEY);
 
-export interface IUniverVue3AdapterConfig {}
+export type VueRenderer = (vnode: VNode | null, container: HTMLElement) => void;
+
+export interface IUniverVue3AdapterConfig {
+    /** Pass the host returned by createVueHost to inherit the enclosing Vue application context. */
+    host?: VueRenderer;
+}
 
 export const defaultPluginConfig: IUniverVue3AdapterConfig = {};

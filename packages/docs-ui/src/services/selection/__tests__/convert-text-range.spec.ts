@@ -43,7 +43,7 @@ import {
     NodePositionConvertToCursor,
     pushToPoints,
 } from '../convert-text-range';
-import { getAnchorBounding, getLineBounding } from '../text-range';
+import { getAnchorBounding, getLineBounding, TextRange } from '../text-range';
 
 let testInjector: Injector;
 beforeEach(() => {
@@ -450,6 +450,39 @@ describe('selection convert text range helpers', () => {
         }
     });
 
+    it.each([true, false])('paints a remapped caret at a single position on its first refresh (pointer hit: %s)', (hasHit) => {
+        const position = {
+            page: 1,
+            section: 0,
+            column: 0,
+            line: 0,
+            divide: 0,
+            glyph: 0,
+            isBack: true,
+            segmentPage: 1,
+            pageType: DocumentSkeletonPageType.CELL,
+            path: ['pages', 1, 'skeTables', 'table', 'rows', 0, 'cells', 0],
+        };
+        const lookup = vi.fn(() => position);
+        const scene = { addObject: vi.fn() };
+        const points = [{ x: 12, y: 20 }, { x: 12, y: 20 }, { x: 12, y: 36 }, { x: 12, y: 36 }];
+        const geometry = vi.spyOn(NodePositionConvertToCursor.prototype, 'getRangePointData').mockReturnValue({
+            contentBoxPointGroup: [points],
+            borderBoxPointGroup: [],
+            cursorList: [],
+        });
+        const range = testInjector.createInstance(TextRange, scene as never, { getOffsetConfig: () => ({ docsLeft: 0, docsTop: 0 }) } as never, { findNodePositionByCharIndex: lookup, findGlyphByPosition: () => null } as never, hasHit ? position : undefined, undefined, undefined, '', -1, { startOffset: 41, endOffset: 41 });
+        try {
+            expect(lookup).toHaveBeenCalledTimes(hasHit ? 0 : 1);
+            expect(geometry).toHaveBeenCalledWith(position, position);
+            expect(range.getAnchor()).toMatchObject({ left: 12, top: 20, height: 16 });
+            expect(range.startOffset).toBe(41);
+        } finally {
+            range.dispose();
+            geometry.mockRestore();
+        }
+    });
+
     it('does not pass a cross-cell structural range to the text selection converter', () => {
         const first = {
             pageType: DocumentSkeletonPageType.CELL,
@@ -464,6 +497,43 @@ describe('selection convert text range helpers', () => {
         } as never;
 
         expect(findDocRangeNodePositions(skeleton, 1, 2)).toBeUndefined();
+    });
+
+    it('skips unmaterialized offsets while preserving body, split cell and column endpoints', () => {
+        const available = new Set([21, 7000, 9000]);
+        const lookup = vi.fn((offset: number, isBack: boolean) =>
+            available.has(offset) && (offset !== 21 || isBack) ? { glyph: offset } : undefined);
+        const pages = [
+            { st: 0, ed: 20 },
+            { st: 21, ed: 9999, isMaterializationPlaceholder: true },
+            {
+                st: 10000,
+                ed: 10009,
+                skeTables: new Map([['split', { rows: [{ cells: [{ st: 7000, ed: 7000 }] }] }]]),
+                skeColumnGroups: new Map([['columns', { columns: [{ st: 9000, ed: 9000 }] }]]),
+            },
+        ];
+        testInjector.add([DocumentSkeleton, { useValue: {
+            getSkeletonData: () => ({ pages }),
+            findNodePositionByCharIndex: lookup,
+        } as unknown as DocumentSkeleton }]);
+        const skeleton = testInjector.get(DocumentSkeleton);
+        expect(findDocRangeNodePositions(skeleton, 9, 9999)).toEqual({
+            startPosition: { glyph: 21 },
+            endPosition: { glyph: 9000 },
+        });
+        expect(findDocRangeNodePositions(skeleton, 4000, 8000)).toEqual({
+            startPosition: { glyph: 7000 },
+            endPosition: { glyph: 7000 },
+        });
+        expect(findDocRangeNodePositions(skeleton, 2000, 6000)).toBeUndefined();
+        expect(lookup.mock.calls.length).toBeLessThan(30);
+        pages[1].isMaterializationPlaceholder = false;
+        available.add(2000);
+        expect(findDocRangeNodePositions(skeleton, 1999, 2001)).toEqual({
+            startPosition: { glyph: 2000 },
+            endPosition: { glyph: 2000 },
+        });
     });
 
     it('resolves visible positions inside structural range sentinels', () => {

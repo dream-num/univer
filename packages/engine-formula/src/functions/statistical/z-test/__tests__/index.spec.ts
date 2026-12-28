@@ -14,154 +14,40 @@
  * limitations under the License.
  */
 
-import { describe, expect, it } from 'vitest';
+import { describe, it } from 'vitest';
+import type { IRegisteredFunctionCase } from '../../../__tests__/registered-function-case';
+import { expectRegisteredFunctionResult } from '../../../__tests__/registered-function-case';
 import { ErrorType } from '../../../../basics/error-type';
-import { ArrayValueObject, transformToValueObject } from '../../../../engine/value-object/array-value-object';
-import { NumberValueObject } from '../../../../engine/value-object/primitive-object';
-import { getObjectValue } from '../../../util';
 import { FUNCTION_NAMES_STATISTICAL } from '../../function-names';
-import { ZTest } from '../index';
 
-describe('Test zTest function', () => {
-    const testFunction = new ZTest(FUNCTION_NAMES_STATISTICAL.Z_TEST);
+const cases: IRegisteredFunctionCase[] = [
+    { label: 'Array value test', args: [[[null]], 4], expected: { error: ErrorType.NA } },
+    { label: 'Array value test', args: [[[3]], 4], expected: { error: ErrorType.DIV_BY_ZERO } },
+    {
+        label: 'Array value test',
+        args: [[[3, true, false, null, 'test', 5, 4, 2, 1, { error: ErrorType.NAME }]], 4],
+        expected: { error: ErrorType.NAME },
+    },
+    {
+        label: 'Sigma value test',
+        args: [[[3, 6, 7, 8, 6, 5, 4, 2, 1, 9]], 4, [[-4, 100, 2.34, true, false, null, 'test', { error: ErrorType.NAME }]]],
+        expected: [[{ error: ErrorType.NUM }, 0.48612556919551003, 0.06856806925633092, 0.00025210911472450456, { error: ErrorType.NUM }, { error: ErrorType.NUM }, { error: ErrorType.VALUE }, { error: ErrorType.NAME }]],
+    },
+    { label: 'Value is normal', args: [[[3, 6, 7, 8, 6, 5, 4, 2, 1, 9]], 4], expected: 0.09057419685136381 },
+    {
+        label: 'Value is number string',
+        args: [[['\'3', '\'6', '\'7', '\'8', '\'6', '\'5', '\'4', '\'2', '\'1', '\'9']], 4],
+        expected: { error: ErrorType.NA },
+    },
+    {
+        label: 'X value test',
+        args: [[[3, 6, 7, 8, 6, 5, 4, 2, 1, 9]], [[-4, 100, 2.34, true, false, null, 'test', { error: ErrorType.NAME }]]],
+        expected: [[9.53339194403714e-29, 1, 0.0003965018275480207, 3.110749476542054e-7, 2.825439313895173e-10, 2.825439313895173e-10, { error: ErrorType.VALUE }, { error: ErrorType.NAME }]],
+    },
+];
 
-    describe('ZTest', () => {
-        it('Value is normal', () => {
-            const array = ArrayValueObject.create({
-                calculateValueList: transformToValueObject([
-                    [3, 6, 7, 8, 6, 5, 4, 2, 1, 9],
-                ]),
-                rowCount: 1,
-                columnCount: 10,
-                unitId: '',
-                sheetId: '',
-                row: 0,
-                column: 0,
-            });
-            const x = NumberValueObject.create(4);
-            const result = testFunction.calculate(array, x);
-            expect(getObjectValue(result, true)).toBe(0.0905741968514);
-        });
-
-        it('Value is number string', () => {
-            const array = ArrayValueObject.create({
-                calculateValueList: transformToValueObject([
-                    ['\'3', '\'6', '\'7', '\'8', '\'6', '\'5', '\'4', '\'2', '\'1', '\'9'],
-                ]),
-                rowCount: 1,
-                columnCount: 10,
-                unitId: '',
-                sheetId: '',
-                row: 0,
-                column: 0,
-            });
-            const x = NumberValueObject.create(4);
-            const result = testFunction.calculate(array, x);
-            expect(getObjectValue(result)).toBe(ErrorType.NA);
-        });
-
-        it('Array value test', () => {
-            const array = ArrayValueObject.create({
-                calculateValueList: transformToValueObject([
-                    [null],
-                ]),
-                rowCount: 1,
-                columnCount: 1,
-                unitId: '',
-                sheetId: '',
-                row: 0,
-                column: 0,
-            });
-            const x = NumberValueObject.create(4);
-            const result = testFunction.calculate(array, x);
-            expect(getObjectValue(result)).toBe(ErrorType.NA);
-
-            const array2 = ArrayValueObject.create({
-                calculateValueList: transformToValueObject([
-                    [3],
-                ]),
-                rowCount: 1,
-                columnCount: 1,
-                unitId: '',
-                sheetId: '',
-                row: 0,
-                column: 0,
-            });
-            const result2 = testFunction.calculate(array2, x);
-            expect(getObjectValue(result2)).toBe(ErrorType.DIV_BY_ZERO);
-
-            const array3 = ArrayValueObject.create({
-                calculateValueList: transformToValueObject([
-                    [3, true, false, null, 'test', 5, 4, 2, 1, ErrorType.NAME],
-                ]),
-                rowCount: 1,
-                columnCount: 10,
-                unitId: '',
-                sheetId: '',
-                row: 0,
-                column: 0,
-            });
-            const result3 = testFunction.calculate(array3, x);
-            expect(getObjectValue(result3)).toStrictEqual(ErrorType.NAME);
-        });
-
-        it('X value test', () => {
-            const array = ArrayValueObject.create({
-                calculateValueList: transformToValueObject([
-                    [3, 6, 7, 8, 6, 5, 4, 2, 1, 9],
-                ]),
-                rowCount: 1,
-                columnCount: 10,
-                unitId: '',
-                sheetId: '',
-                row: 0,
-                column: 0,
-            });
-            const x = ArrayValueObject.create({
-                calculateValueList: transformToValueObject([
-                    [-4, 100, 2.34, true, false, null, 'test', ErrorType.NAME],
-                ]),
-                rowCount: 1,
-                columnCount: 8,
-                unitId: '',
-                sheetId: '',
-                row: 0,
-                column: 0,
-            });
-            const result = testFunction.calculate(array, x);
-            expect(getObjectValue(result, true)).toStrictEqual([
-                [0, 1, 0.000396501827548, 3.11074947579e-7, 2.82543988206e-10, 2.82543988206e-10, ErrorType.VALUE, ErrorType.NAME],
-            ]);
-        });
-
-        it('Sigma value test', () => {
-            const array = ArrayValueObject.create({
-                calculateValueList: transformToValueObject([
-                    [3, 6, 7, 8, 6, 5, 4, 2, 1, 9],
-                ]),
-                rowCount: 1,
-                columnCount: 10,
-                unitId: '',
-                sheetId: '',
-                row: 0,
-                column: 0,
-            });
-            const x = NumberValueObject.create(4);
-            const sigma = ArrayValueObject.create({
-                calculateValueList: transformToValueObject([
-                    [-4, 100, 2.34, true, false, null, 'test', ErrorType.NAME],
-                ]),
-                rowCount: 1,
-                columnCount: 8,
-                unitId: '',
-                sheetId: '',
-                row: 0,
-                column: 0,
-            });
-            const result = testFunction.calculate(array, x, sigma);
-            expect(getObjectValue(result, true)).toStrictEqual([
-                [ErrorType.NUM, 0.486125569196, 0.0685680692563, 0.000252109114725, ErrorType.NUM, ErrorType.NUM, ErrorType.VALUE, ErrorType.NAME],
-            ]);
-        });
+describe('Z.TEST', () => {
+    it.each(cases)('$label', (testCase) => {
+        expectRegisteredFunctionResult(FUNCTION_NAMES_STATISTICAL.Z_TEST, testCase);
     });
 });

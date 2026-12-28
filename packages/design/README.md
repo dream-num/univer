@@ -27,6 +27,16 @@ import '@univerjs/design/lib/index.css';
 import DesignEnUS from '@univerjs/design/locale/en-US';
 ```
 
+## Integration Notes
+
+For React 16.9 through 17, configure your bundler's `react-dom/client` alias to resolve to `@univerjs/design/compat/react-dom-client.cjs`. For React 16.9 through 16.13, also point `react/jsx-runtime` and `react/jsx-dev-runtime` to `@univerjs/design/compat/jsx-runtime.cjs`.
+
+For a script-tag integration, load `@univerjs/design/compat/react-umd.js` after the host provides the `React` and `ReactDOM` globals and before loading the Univer UMD bundles. React 19 hosts must also expose their `react-dom/client` renderer on `ReactDOM`.
+
+When hydrating server-rendered components, pass matching explicit IDs for fields, field groups, accordions, panel sections, tooltips and command menus (including their groups and items). Pass a matching `name` to radio groups.
+
+TypeScript projects pinned to the historical `@types/react@16.9` declarations can add `import type {} from '@univerjs/design/compat/react16.d.ts';` to an application declaration file. The latest React 16 type definitions already include these types.
+
 ## Resources
 
 - [Documentation](https://docs.univer.ai)

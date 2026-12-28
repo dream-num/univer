@@ -19,7 +19,7 @@ import type enUS from './en-US';
 const locale: typeof enUS = {
     'sheets-drawing': {
         permission: {
-            editErr: 'L\'intervallo è protetto e non si dispone dell\'autorizzazione di modifica. Per modificare, contattare il creatore.',
+            editErr: 'Non hai il permesso di modificare gli oggetti in questo foglio di lavoro. Se devi modificarli, contatta il creatore.',
         },
     },
 };

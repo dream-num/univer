@@ -19,7 +19,7 @@ import type enUS from './en-US';
 const locale: typeof enUS = {
     'sheets-drawing': {
         permission: {
-            editErr: '해당 범위는 보호되어 있어 편집 권한이 없습니다. 편집하려면 작성자에게 문의하세요.',
+            editErr: '이 워크시트의 개체를 편집할 권한이 없습니다. 편집하려면 작성자에게 문의하세요.',
         },
     },
 };

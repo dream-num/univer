@@ -101,6 +101,12 @@ export class InterceptorManager<P extends Record<string, IInterceptor<any, any>>
         this._interceptorPoints = interceptorPoints;
     }
 
+    /** Returns whether any of the given interception points has a registered handler. */
+    public has(...names: Array<IInterceptor<any, any>>): boolean {
+        this.ensureNotDisposed();
+        return names.some((name) => (this._interceptorsByName.get(name as unknown as string)?.length ?? 0) > 0);
+    }
+
     /**
      * Get the interceptors.
      * @param name Name of the intercepted point.

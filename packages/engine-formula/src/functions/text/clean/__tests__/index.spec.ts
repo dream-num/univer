@@ -14,56 +14,24 @@
  * limitations under the License.
  */
 
-import { describe, expect, it } from 'vitest';
+import { describe, it } from 'vitest';
+import type { IRegisteredFunctionCase } from '../../../__tests__/registered-function-case';
+import { expectRegisteredFunctionResult } from '../../../__tests__/registered-function-case';
 import { ErrorType } from '../../../../basics/error-type';
-import { ArrayValueObject, transformToValueObject } from '../../../../engine/value-object/array-value-object';
-import { StringValueObject } from '../../../../engine/value-object/primitive-object';
-import { getObjectValue } from '../../../util';
 import { FUNCTION_NAMES_TEXT } from '../../function-names';
-import { Clean } from '../index';
 
-describe('Test clean function', () => {
-    const testFunction = new Clean(FUNCTION_NAMES_TEXT.CLEAN);
+const cases: IRegisteredFunctionCase[] = [
+    {
+        label: 'Value is array',
+        args: [[[1, ' ', 1.23, true, false, null], [0, '\u0002100', '\u00012.34', '\u0001test', -3, { error: ErrorType.NAME }]]],
+        expected: [['1', ' ', '1.23', 'TRUE', 'FALSE', ''], ['0', '100', '2.34', 'test', '-3', { error: ErrorType.NAME }]],
+    },
+    { label: 'Value is array', args: [[['\u0001123']]], expected: '123' },
+    { label: 'Value is normal', args: ['\u0001月度报表'], expected: '月度报表' },
+];
 
-    describe('Clean', () => {
-        it('Value is normal', () => {
-            const text = StringValueObject.create('月度报表');
-            const result = testFunction.calculate(text);
-            expect(getObjectValue(result)).toStrictEqual('月度报表');
-        });
-
-        it('Value is array', () => {
-            const text = ArrayValueObject.create({
-                calculateValueList: transformToValueObject([
-                    [1, ' ', 1.23, true, false, null],
-                    [0, '100', '2.34', 'test', -3, ErrorType.NAME],
-                ]),
-                rowCount: 2,
-                columnCount: 6,
-                unitId: '',
-                sheetId: '',
-                row: 0,
-                column: 0,
-            });
-            const result = testFunction.calculate(text);
-            expect(getObjectValue(result)).toStrictEqual([
-                [1, ' ', 1.23, true, false, ''],
-                [0, '100', '2.34', 'test', -3, ErrorType.NAME],
-            ]);
-
-            const text2 = ArrayValueObject.create({
-                calculateValueList: transformToValueObject([
-                    ['123'],
-                ]),
-                rowCount: 1,
-                columnCount: 1,
-                unitId: '',
-                sheetId: '',
-                row: 0,
-                column: 0,
-            });
-            const result2 = testFunction.calculate(text2);
-            expect(getObjectValue(result2)).toStrictEqual('123');
-        });
+describe('CLEAN', () => {
+    it.each(cases)('$label', (testCase) => {
+        expectRegisteredFunctionResult(FUNCTION_NAMES_TEXT.CLEAN, testCase);
     });
 });

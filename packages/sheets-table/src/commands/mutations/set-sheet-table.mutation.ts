@@ -14,9 +14,9 @@
  * limitations under the License.
  */
 
-import type { IMutation } from '@univerjs/core';
-import type { ITableSetConfig } from '../../types/type';
+import type { IMutation, IRange } from '@univerjs/core';
 import { CommandType } from '@univerjs/core';
+import type { ITableSetConfig } from '../../types/type';
 import { TableManager } from '../../models/table-manager';
 
 export interface ISetSheetTableMutationParams {
@@ -24,6 +24,8 @@ export interface ISetSheetTableMutationParams {
     subUnitId: string;
     tableId: string;
     config: ITableSetConfig;
+    /** Only automatic boundary edits carry the pre-expansion geometry, including on undo. */
+    expansion?: { base: IRange; editId: string; explicitHeader?: boolean };
 }
 
 export const SetSheetTableMutation: IMutation<ISetSheetTableMutationParams> = {

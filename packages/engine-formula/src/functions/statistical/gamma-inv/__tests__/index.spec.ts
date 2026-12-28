@@ -14,118 +14,34 @@
  * limitations under the License.
  */
 
-import { describe, expect, it } from 'vitest';
+import { describe, it } from 'vitest';
+import type { IRegisteredFunctionCase } from '../../../__tests__/registered-function-case';
+import { expectRegisteredFunctionResult } from '../../../__tests__/registered-function-case';
 import { ErrorType } from '../../../../basics/error-type';
-import { ArrayValueObject, transformToValueObject } from '../../../../engine/value-object/array-value-object';
-import { ErrorValueObject } from '../../../../engine/value-object/base-value-object';
-import { BooleanValueObject, NullValueObject, NumberValueObject, StringValueObject } from '../../../../engine/value-object/primitive-object';
-import { getObjectValue } from '../../../util';
 import { FUNCTION_NAMES_STATISTICAL } from '../../function-names';
-import { GammaInv } from '../index';
 
-describe('Test gammaInv function', () => {
-    const testFunction = new GammaInv(FUNCTION_NAMES_STATISTICAL.GAMMA_INV);
+const cases: IRegisteredFunctionCase[] = [
+    { label: 'Alpha and beta value test', args: [0.068094, 0, 2], expected: { error: ErrorType.NUM } },
+    { label: 'Alpha and beta value test', args: [0.068094, 9, 0], expected: { error: ErrorType.NUM } },
+    { label: 'Alpha and beta value test', args: [0.068094, 1, 1], expected: 0.0705233277521919 },
+    { label: 'Probability value test', args: [0, 9, 2], expected: 0 },
+    { label: 'Probability value test', args: [1, 9, 2], expected: { error: ErrorType.NUM } },
+    {
+        label: 'Value is array',
+        args: [[[1, ' ', 1.23, true, false, null], [0, 100, 2.34, 'test', -3, { error: ErrorType.NAME }]], 9, 2],
+        expected: [[{ error: ErrorType.NUM }, { error: ErrorType.VALUE }, { error: ErrorType.NUM }, { error: ErrorType.NUM }, 0, 0], [0, { error: ErrorType.NUM }, { error: ErrorType.NUM }, { error: ErrorType.VALUE }, { error: ErrorType.NUM }, { error: ErrorType.NAME }]],
+    },
+    { label: 'Value is boolean', args: [true, 9, 2], expected: { error: ErrorType.NUM } },
+    { label: 'Value is error', args: [{ error: ErrorType.NAME }, 9, 2], expected: { error: ErrorType.NAME } },
+    { label: 'Value is error', args: [0.068094, { error: ErrorType.NAME }, 2], expected: { error: ErrorType.NAME } },
+    { label: 'Value is error', args: [0.068094, 9, { error: ErrorType.NAME }], expected: { error: ErrorType.NAME } },
+    { label: 'Value is normal', args: [0.068094, 9, 2], expected: 10.00001119143767 },
+    { label: 'Value is normal string', args: ['test', 9, 2], expected: { error: ErrorType.VALUE } },
+    { label: 'Value is null', args: [null, 9, 2], expected: 0 },
+];
 
-    describe('GammaInv', () => {
-        it('Value is normal', () => {
-            const probability = NumberValueObject.create(0.068094);
-            const alpha = NumberValueObject.create(9);
-            const beta = NumberValueObject.create(2);
-            const result = testFunction.calculate(probability, alpha, beta);
-            expect(getObjectValue(result, true)).toBe(10.0000111914);
-        });
-
-        it('Alpha and beta value test', () => {
-            const probability = NumberValueObject.create(0.068094);
-            const alpha = NumberValueObject.create(0);
-            const beta = NumberValueObject.create(2);
-            const result = testFunction.calculate(probability, alpha, beta);
-            expect(getObjectValue(result)).toBe(ErrorType.NUM);
-
-            const alpha2 = NumberValueObject.create(9);
-            const beta2 = NumberValueObject.create(0);
-            const result2 = testFunction.calculate(probability, alpha2, beta2);
-            expect(getObjectValue(result2)).toBe(ErrorType.NUM);
-
-            const alpha3 = NumberValueObject.create(1);
-            const beta3 = NumberValueObject.create(1);
-            const result3 = testFunction.calculate(probability, alpha3, beta3);
-            expect(getObjectValue(result3, true)).toBe(0.0705233277522);
-        });
-
-        it('Probability value test', () => {
-            const probability = NumberValueObject.create(0);
-            const alpha = NumberValueObject.create(9);
-            const beta = NumberValueObject.create(2);
-            const result = testFunction.calculate(probability, alpha, beta);
-            expect(getObjectValue(result)).toBe(0);
-
-            const probability2 = NumberValueObject.create(1);
-            const result2 = testFunction.calculate(probability2, alpha, beta);
-            expect(getObjectValue(result2)).toBe(ErrorType.NUM);
-        });
-
-        it('Value is normal string', () => {
-            const probability = StringValueObject.create('test');
-            const alpha = NumberValueObject.create(9);
-            const beta = NumberValueObject.create(2);
-            const result = testFunction.calculate(probability, alpha, beta);
-            expect(getObjectValue(result)).toBe(ErrorType.VALUE);
-        });
-
-        it('Value is boolean', () => {
-            const probability = BooleanValueObject.create(true);
-            const alpha = NumberValueObject.create(9);
-            const beta = NumberValueObject.create(2);
-            const result = testFunction.calculate(probability, alpha, beta);
-            expect(getObjectValue(result)).toBe(ErrorType.NUM);
-        });
-
-        it('Value is null', () => {
-            const probability = NullValueObject.create();
-            const alpha = NumberValueObject.create(9);
-            const beta = NumberValueObject.create(2);
-            const result = testFunction.calculate(probability, alpha, beta);
-            expect(getObjectValue(result)).toBe(0);
-        });
-
-        it('Value is error', () => {
-            const probability = ErrorValueObject.create(ErrorType.NAME);
-            const alpha = NumberValueObject.create(9);
-            const beta = NumberValueObject.create(2);
-            const result = testFunction.calculate(probability, alpha, beta);
-            expect(getObjectValue(result)).toBe(ErrorType.NAME);
-
-            const probability2 = NumberValueObject.create(0.068094);
-            const alpha2 = ErrorValueObject.create(ErrorType.NAME);
-            const result2 = testFunction.calculate(probability2, alpha2, beta);
-            expect(getObjectValue(result2)).toBe(ErrorType.NAME);
-
-            const beta2 = ErrorValueObject.create(ErrorType.NAME);
-            const result3 = testFunction.calculate(probability2, alpha, beta2);
-            expect(getObjectValue(result3)).toBe(ErrorType.NAME);
-        });
-
-        it('Value is array', () => {
-            const probability = ArrayValueObject.create({
-                calculateValueList: transformToValueObject([
-                    [1, ' ', 1.23, true, false, null],
-                    [0, '100', '2.34', 'test', -3, ErrorType.NAME],
-                ]),
-                rowCount: 2,
-                columnCount: 6,
-                unitId: '',
-                sheetId: '',
-                row: 0,
-                column: 0,
-            });
-            const alpha = NumberValueObject.create(9);
-            const beta = NumberValueObject.create(2);
-            const result = testFunction.calculate(probability, alpha, beta);
-            expect(getObjectValue(result)).toStrictEqual([
-                [ErrorType.NUM, ErrorType.VALUE, ErrorType.NUM, ErrorType.NUM, 0, 0],
-                [0, ErrorType.NUM, ErrorType.NUM, ErrorType.VALUE, ErrorType.NUM, ErrorType.NAME],
-            ]);
-        });
+describe('GAMMA.INV', () => {
+    it.each(cases)('$label', (testCase) => {
+        expectRegisteredFunctionResult(FUNCTION_NAMES_STATISTICAL.GAMMA_INV, testCase);
     });
 });

@@ -31,6 +31,7 @@ import {
     getSheetCommandTarget,
     isSingleCellSelection,
     MarkDirtyFilterChangeMutation,
+    SheetInterceptorService,
     SheetsSelectionsService,
 } from '@univerjs/sheets';
 import type { LocaleKey } from '../../locale/types';
@@ -126,18 +127,27 @@ export const RemoveSheetFilterCommand: ICommand<ISheetCommandSharedParams> = {
         const undoRedoService = accessor.get(IUndoRedoService);
 
         const autoFilter = filterModel.serialize();
-        const undoMutations = destructFilterModel(unitId, subUnitId, autoFilter);
+        const intercepted = accessor.get(SheetInterceptorService).onCommandExecute({
+            id: RemoveSheetFilterCommand.id,
+            params: { unitId, subUnitId },
+        });
+        const undoMutations = [
+            ...(intercepted.preUndos ?? []),
+            ...destructFilterModel(unitId, subUnitId, autoFilter),
+            ...intercepted.undos,
+        ];
+        const redoMutations = [
+            ...(intercepted.preRedos ?? []),
+            { id: RemoveSheetsFilterMutation.id, params: { unitId, subUnitId } },
+            ...intercepted.redos,
+        ];
 
-        const result = commandService.syncExecuteCommand(RemoveSheetsFilterMutation.id, { unitId, subUnitId });
+        const { result } = sequenceExecute(redoMutations, commandService);
         if (result) {
             sheetsFilterService.completeInitialFilterCatchUp(unitId);
             sheetsFilterService.notifyLocalFilterOperationSucceeded(unitId, subUnitId);
-            undoRedoService.pushUndoRedo({
-                unitID: unitId,
-                undoMutations,
-                redoMutations: [{ id: RemoveSheetsFilterMutation.id, params: { unitId, subUnitId } }],
-            });
-            commandService.executeCommand<IMarkDirtyFilterChangeMutationParams>(MarkDirtyFilterChangeMutation.id, {
+            undoRedoService.pushUndoRedo({ unitID: unitId, undoMutations, redoMutations });
+            commandService.syncExecuteCommand<IMarkDirtyFilterChangeMutationParams>(MarkDirtyFilterChangeMutation.id, {
                 unitId,
                 subUnitId,
                 filterRange,

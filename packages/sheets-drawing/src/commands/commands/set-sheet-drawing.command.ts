@@ -27,8 +27,8 @@ import { SheetInterceptorService, SheetSkeletonService } from '@univerjs/sheets'
 import type { ISheetDrawing } from '../../services/sheet-drawing.service';
 import { transformToAxisAlignPosition } from '../../basics/transform-position';
 import { resolveSheetDrawingRotateEnabled } from '../../common/rotate-enabled';
-import { getSheetDrawingTransformWithOrientation } from '../../services/sheet-drawing-placement';
-import { ISheetDrawingService, SheetDrawingAnchorType } from '../../services/sheet-drawing.service';
+import { getSheetDrawingTransformWithOrientation, isCellAnchoredSheetDrawing } from '../../services/sheet-drawing-placement';
+import { ISheetDrawingService } from '../../services/sheet-drawing.service';
 import { DrawingApplyType, SetDrawingApplyMutation } from '../mutations/set-drawing-apply.mutation';
 import { ClearSheetDrawingTransformerOperation } from '../operations/clear-drawing-transformer.operation';
 
@@ -126,7 +126,7 @@ export const SetSheetDrawingCommand: ICommand<ISetDrawingCommandParams> = {
             }
             const transform = { ...getSheetDrawingTransformWithOrientation(current), ...normalized.transform };
             const patch = { ...normalized, transform };
-            if (current.groupId || current.anchorType === SheetDrawingAnchorType.None) {
+            if (!isCellAnchoredSheetDrawing(current)) {
                 return patch;
             }
             const geometryChanged = (['left', 'top', 'width', 'height', 'angle', 'flipX', 'flipY', 'skewX', 'skewY'] as const)

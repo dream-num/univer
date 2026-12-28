@@ -21,6 +21,7 @@ import { checkVariantsErrorIsArrayOrBoolean } from '../../../engine/utils/check-
 import { ErrorValueObject } from '../../../engine/value-object/base-value-object';
 import { NumberValueObject } from '../../../engine/value-object/primitive-object';
 import { BaseFunction } from '../../base-function';
+import { radixFunction } from '../radix-conversion';
 
 export class Oct2dec extends BaseFunction {
     override minParams = 1;
@@ -52,3 +53,5 @@ export class Oct2dec extends BaseFunction {
         return NumberValueObject.create(result);
     }
 }
+
+export const Oct2decFunction: ReturnType<typeof radixFunction> = radixFunction(Oct2dec, false);

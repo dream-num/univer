@@ -15,53 +15,37 @@
  */
 
 import type { Injector } from '@univerjs/core';
+import { beforeEach, describe, expect, it, onTestFinished } from 'vitest';
 import type { LexerNode } from '../../../../engine/analysis/lexer-node';
 import type { BaseAstNode } from '../../../../engine/ast-node/base-ast-node';
-import { beforeEach, describe, expect, it } from 'vitest';
+import { getFunctionTestWorkbookData } from '../../../__tests__/create-function-test-bed';
 import { ErrorType } from '../../../../basics/error-type';
 import { Lexer } from '../../../../engine/analysis/lexer';
 import { AstTreeBuilder } from '../../../../engine/analysis/parser';
 import { Interpreter } from '../../../../engine/interpreter/interpreter';
 import { generateExecuteAstNodeData } from '../../../../engine/utils/ast-node-tool';
+import { createIndexedFormulaTestBed } from '../../../../services/__tests__/create-indexed-formula-test-bed';
 import { IFormulaCurrentConfigService } from '../../../../services/current-data.service';
-import { IFunctionService } from '../../../../services/function.service';
 import { IFormulaRuntimeService } from '../../../../services/runtime.service';
 import { ISheetRowFilteredService } from '../../../../services/sheet-row-filtered.service';
-import { createFunctionTestBed } from '../../../__tests__/create-function-test-bed';
-import { FUNCTION_NAMES_MATH } from '../../../math/function-names';
-import { Subtotal } from '../../../math/subtotal';
-import { FUNCTION_NAMES_META } from '../../../meta/function-names';
-import { Multiply } from '../../../meta/multiply';
 import { getObjectValue } from '../../../util';
-import { FUNCTION_NAMES_LOGICAL } from '../../function-names';
-import { Lambda } from '../../lambda';
-import { Byrow } from '../index';
 
 describe('Test byrow', () => {
-    // const testFunction = new Byrow(FUNCTION_NAMES_LOGICAL.BYROW);
     let get: Injector['get'];
     let lexer: Lexer;
     let astTreeBuilder: AstTreeBuilder;
     let interpreter: Interpreter;
-    let testBed: ReturnType<typeof createFunctionTestBed>;
+    let testBed: ReturnType<typeof createIndexedFormulaTestBed>;
 
     beforeEach(() => {
-        testBed = createFunctionTestBed();
+        testBed = createIndexedFormulaTestBed(getFunctionTestWorkbookData());
+        onTestFinished(() => testBed.univer.dispose());
 
         get = testBed.get;
 
         lexer = get(Lexer);
         astTreeBuilder = get(AstTreeBuilder);
         interpreter = get(Interpreter);
-
-        const functionService = get(IFunctionService);
-
-        functionService.registerExecutors(
-            new Byrow(FUNCTION_NAMES_LOGICAL.BYROW),
-            new Lambda(FUNCTION_NAMES_LOGICAL.LAMBDA),
-            new Multiply(FUNCTION_NAMES_META.MULTIPLY),
-            new Subtotal(FUNCTION_NAMES_MATH.SUBTOTAL)
-        );
     });
 
     describe('normal', () => {
@@ -78,7 +62,7 @@ describe('Test byrow', () => {
             lexerNode = lexer.treeBuilder('=BYROW(1,LAMBDA(x,x*2))');
             astNode = astTreeBuilder.parse(lexerNode as LexerNode);
             result = await interpreter.executeAsync(generateExecuteAstNodeData(astNode as BaseAstNode));
-            expect(getObjectValue(result)).toStrictEqual(2);
+            expect(getObjectValue(result)).toStrictEqual([[2]]);
 
             lexerNode = lexer.treeBuilder('=BYROW({1,2,3;4,5,6},LAMBDA(x,x*2))');
             astNode = astTreeBuilder.parse(lexerNode as LexerNode);

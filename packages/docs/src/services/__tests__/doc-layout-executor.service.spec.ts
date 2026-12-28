@@ -33,19 +33,24 @@ import {
 } from '@univerjs/core';
 import {
     IRenderManagerService,
+    registerDocumentReferenceLayoutResolver,
     RenderManagerService,
     setDocsCustomBlockRenderViewportProvider,
 } from '@univerjs/engine-render';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { IDocLayoutExecutor, IDocLayoutMountIdentity, IDocLayoutStartResult } from '../doc-layout-executor.service';
+import type {
+    IDocLayoutExecutor,
+    IDocLayoutMountIdentity,
+    IDocLayoutStartResult,
+} from '../../common/doc-layout-executor';
 import { RichTextEditingMutation } from '../../commands/mutations/core-editing.mutation';
-import { UniverDocsPlugin } from '../../plugin';
 import {
-    DocLayoutExecutorService,
     DocLayoutExecutorState,
     DocLayoutExecutorType,
     DocLayoutSessionStatus,
-} from '../doc-layout-executor.service';
+} from '../../common/doc-layout-executor';
+import { UniverDocsPlugin } from '../../plugin';
+import { DocLayoutExecutorService } from '../doc-layout-executor.service';
 
 function createDocumentData(id: string, documentFlavor: DocumentFlavor): IDocumentData {
     return {
@@ -199,6 +204,7 @@ describe('DocLayoutExecutorService', () => {
         }));
         expect(executor.startLayout).toHaveBeenCalledWith({
             unitId: 'traditional-doc',
+            supportsAppliedLayoutVersion: true,
             mountId: 'mount-1',
             mountEpoch: 1,
             viewportEpoch: 1,
@@ -211,6 +217,16 @@ describe('DocLayoutExecutorService', () => {
             reason: 'initial',
             budgetMs: 32,
         });
+        await service.startLayout(
+            { ...createMountIdentity(), unitId: 'modern-doc' },
+            { reason: 'edit', acknowledgedLayoutVersion: 'previous-complete-layout' },
+            32
+        );
+        expect(executor.startLayout).toHaveBeenLastCalledWith(expect.objectContaining({
+            unitId: 'modern-doc',
+            supportsAppliedLayoutVersion: true,
+            acknowledgedLayoutVersion: 'previous-complete-layout',
+        }));
         expect(await service.startLayout(
             { ...createMountIdentity(), unitId: 'editor-doc' },
             { reason: 'initial' },
@@ -223,6 +239,33 @@ describe('DocLayoutExecutorService', () => {
             sessionEpoch: expect.any(Number),
         });
         registration.dispose();
+    });
+
+    it('refreshes the Worker snapshot when projected reference resources change', async () => {
+        const service = univer.__getInjector().get(DocLayoutExecutorService);
+        const executor = { ...createExecutor(), referenceLayoutId: 'references' };
+        service.register(executor);
+        const model = univer.createUnit<IDocumentData, DocumentDataModel>(
+            UniverInstanceType.UNIVER_DOC,
+            createDocumentData('traditional-doc', DocumentFlavor.TRADITIONAL)
+        );
+        await vi.waitFor(() => expect(executor.createSession).toHaveBeenCalledOnce());
+        let resources = [{ name: 'captions', data: 'first' }];
+        const resolver = registerDocumentReferenceLayoutResolver(model, {
+            workerId: 'references',
+            hasReferences: () => true,
+            getWorkerResources: () => resources,
+            project: () => undefined,
+        });
+        await service.startLayout(createMountIdentity(), { reason: 'initial' }, 32);
+        expect(vi.mocked(executor.createSession).mock.lastCall?.[0].snapshot.resources).toEqual(resources);
+        await service.startLayout(createMountIdentity(), { reason: 'edit' }, 32);
+        expect(executor.createSession).toHaveBeenCalledTimes(2);
+        resources = [{ name: 'captions', data: 'revised' }];
+        await service.startLayout(createMountIdentity(), { reason: 'edit' }, 32);
+        expect(executor.createSession).toHaveBeenCalledTimes(3);
+        expect(vi.mocked(executor.createSession).mock.lastCall?.[0].snapshot.resources).toEqual(resources);
+        resolver.dispose();
     });
 
     it.each(['create', 'start'] as const)('ignores a rejected %s request after its document session is disposed', async (operation) => {
@@ -549,6 +592,7 @@ describe('DocLayoutExecutorService', () => {
 
         expect(executor.startLayout).toHaveBeenLastCalledWith({
             unitId: 'traditional-doc',
+            supportsAppliedLayoutVersion: true,
             mountId: 'mount-1',
             mountEpoch: 1,
             viewportEpoch: 1,
@@ -986,6 +1030,26 @@ describe('DocLayoutExecutorService', () => {
         await expect(latestStart).resolves.toEqual(createStartResult(0, 3, createMountIdentity('mount-1', 3)));
         expect(executor.startLayout).toHaveBeenCalledTimes(2);
         expect(executor.startLayout).toHaveBeenLastCalledWith(expect.objectContaining({ anchor: 7 }));
+    });
+
+    it('keeps the synchronized document session when zoom changes between layout requests', async () => {
+        const service = univer.__getInjector().get(DocLayoutExecutorService);
+        const executor = createExecutor();
+        service.register(executor);
+        const model = univer.createUnit<IDocumentData, DocumentDataModel>(
+            UniverInstanceType.UNIVER_DOC,
+            createDocumentData('traditional-doc', DocumentFlavor.TRADITIONAL)
+        );
+        await service.startLayout(createMountIdentity(), { reason: 'initial' }, 32);
+
+        const revision = model.getMutationRevision();
+        model.setZoomRatio(0.7);
+        const started = service.startLayout(createMountIdentity('mount-1', 2), { reason: 'edit' }, 32);
+        model.setZoomRatio(1.25);
+
+        expect(model.getMutationRevision()).toBeGreaterThan(revision);
+        expect((await started)?.status).toBe(DocLayoutSessionStatus.ACCEPTED);
+        expect(executor.createSession).toHaveBeenCalledTimes(1);
     });
 
     it('keeps queued starts for different document mounts independent', async () => {

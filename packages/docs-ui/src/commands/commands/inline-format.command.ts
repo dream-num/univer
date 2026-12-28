@@ -21,6 +21,7 @@ import type {
     IMutationInfo,
     IStyleBase,
     ITextDecoration,
+    ITextRun,
     ITextStyle,
     Nullable,
 } from '@univerjs/core';
@@ -38,6 +39,7 @@ import {
     IUniverInstanceService,
     JSONX,
     MemoryCursor,
+    TextDecoration,
     TextX,
     TextXActionType,
     Tools,
@@ -65,6 +67,7 @@ function handleInlineFormat(
 export interface ISetInlineFormatCommandParams {
     preCommandId: string;
     value?: string | Partial<ITextStyle> | null;
+    underlineType?: TextDecoration;
 }
 
 const SetInlineFormatBoldCommandId = 'doc.command.set-inline-format-bold';
@@ -98,7 +101,7 @@ export const SetInlineFormatItalicCommand: ICommand = {
 };
 
 const SetInlineFormatUnderlineCommandId = 'doc.command.set-inline-format-underline';
-export const SetInlineFormatUnderlineCommand: ICommand = {
+export const SetInlineFormatUnderlineCommand: ICommand<{ underlineType?: TextDecoration }> = {
     id: SetInlineFormatUnderlineCommandId,
     type: CommandType.COMMAND,
     handler: async (accessor, params) => {
@@ -283,6 +286,7 @@ export const SetInlineFormatCommand: ICommand<ISetInlineFormatCommandParams> = {
     // eslint-disable-next-line max-lines-per-function, complexity
     handler: async (accessor, params: ISetInlineFormatCommandParams) => {
         const { value, preCommandId } = params;
+        const underlineType = preCommandId === SetInlineFormatUnderlineCommand.id ? params.underlineType : undefined;
         const commandService = accessor.get(ICommandService);
         const editorService = accessor.has(IEditorService) ? accessor.get(IEditorService) : null;
         const docSelectionManagerService = accessor.get(DocSelectionManagerService);
@@ -325,6 +329,14 @@ export const SetInlineFormatCommand: ICommand<ISetInlineFormatCommandParams> = {
             case SetInlineFormatSubscriptCommand.id: // fallthrough
             case SetInlineFormatSuperscriptCommand.id: {
                 const defaultStyle = docMenuStyleService.getDefaultStyle();
+                if (underlineType !== undefined) {
+                    if (typeof underlineType !== 'number' || typeof TextDecoration[underlineType] !== 'string') {
+                        return false;
+                    }
+                    const show = underlineType === TextDecoration.NONE ? BooleanNumber.FALSE : BooleanNumber.TRUE;
+                    formatPatch = { ul: { ...defaultStyle.ul, s: show, t: underlineType } };
+                    break;
+                }
                 const curTextStyle = getStyleInTextRange(
                     body,
                     activeRange,
@@ -441,7 +453,10 @@ export const SetInlineFormatCommand: ICommand<ISetInlineFormatCommandParams> = {
                 const cacheStyle = docMenuStyleService.getStyleCache();
                 const key = COMMAND_ID_TO_FORMAT_KEY_MAP[preCommandId];
 
-                if (formatPatch) {
+                if (underlineType !== undefined && formatPatch?.ul) {
+                    const underline = getTextRunAtPosition(body, startOffset, textStylePatch, cacheStyle).ts?.ul ?? textStylePatch.ul;
+                    docMenuStyleService.setStyleCache({ ul: { ...underline, s: formatPatch.ul.s, t: underlineType } });
+                } else if (formatPatch) {
                     docMenuStyleService.setStyleCache(formatPatch);
                 } else {
                     docMenuStyleService.setStyleCache(
@@ -468,7 +483,16 @@ export const SetInlineFormatCommand: ICommand<ISetInlineFormatCommandParams> = {
                 });
             }
 
-            if (shouldClearSolidTextFill) {
+            if (underlineType !== undefined && formatPatch?.ul) {
+                textX.push({
+                    t: TextXActionType.RETAIN,
+                    len: endOffset - startOffset,
+                    body: {
+                        dataStream: '',
+                        textRuns: getUnderlineTextRuns(body, startOffset, endOffset, formatPatch.ul),
+                    },
+                });
+            } else if (shouldClearSolidTextFill) {
                 let currentOffset = startOffset;
 
                 for (const textRun of body.textRuns ?? []) {
@@ -522,6 +546,31 @@ export const SetInlineFormatCommand: ICommand<ISetInlineFormatCommandParams> = {
     },
 };
 
+// TextX replaces the whole underline object. Keep run-specific colors while changing the line type.
+function getUnderlineTextRuns(body: IDocumentBody, start: number, end: number, underline: ITextDecoration): ITextRun[] {
+    const result: ITextRun[] = [];
+    let offset = 0;
+    for (const run of body.textRuns ?? []) {
+        if (run.st >= end) {
+            break;
+        }
+        if (run.ed <= start || run.st === run.ed || !run.ts?.ul) {
+            continue;
+        }
+        const st = Math.max(start, run.st) - start;
+        const ed = Math.min(end, run.ed) - start;
+        if (offset < st) {
+            result.push({ st: offset, ed: st, ts: { ul: underline } });
+        }
+        result.push({ st, ed, ts: { ul: { ...run.ts.ul, s: underline.s, t: underline.t } } });
+        offset = ed;
+    }
+    if (offset < end - start) {
+        result.push({ st: offset, ed: end - start, ts: { ul: underline } });
+    }
+    return result;
+}
+
 function isTextDecoration(value: unknown | ITextDecoration): value is ITextDecoration {
     return value !== null && typeof value === 'object';
 }
@@ -558,16 +607,20 @@ function getReverseFormatValue(ts: Nullable<ITextStyle>, key: keyof IStyleBase, 
     }
 }
 
-// eslint-disable-next-line complexity
 export function getStyleInTextRange(
     body: IDocumentBody,
     textRange: ITextRangeWithStyle,
     defaultStyle: ITextStyle
 ): ITextStyle {
+    return getTextRangeStyleInfo(body, textRange, defaultStyle).style;
+}
+
+// eslint-disable-next-line complexity
+export function getTextRangeStyleInfo(body: IDocumentBody, textRange: ITextRangeWithStyle, defaultStyle: ITextStyle) {
     const { startOffset, endOffset, collapsed } = textRange;
 
     if (collapsed) {
-        return { ...defaultStyle, ...getTextRunAtPosition(body, startOffset, defaultStyle, null).ts };
+        return { style: { ...defaultStyle, ...getTextRunAtPosition(body, startOffset, defaultStyle, null).ts }, mixedUnderline: false };
     }
 
     // Menu state only reads text style. Building a full body slice also scans and
@@ -589,7 +642,28 @@ export function getStyleInTextRange(
     style.eastAsiaFontFamily = eastAsianRun?.ts?.eastAsiaFontFamily ?? style.eastAsiaFontFamily;
     style.it = textRuns.length && textRuns.every((t) => t.ts?.it === BooleanNumber.TRUE) ? BooleanNumber.TRUE : BooleanNumber.FALSE;
     style.bl = textRuns.length && textRuns.every((t) => t.ts?.bl === BooleanNumber.TRUE) ? BooleanNumber.TRUE : BooleanNumber.FALSE;
-    style.ul = textRuns.length && textRuns.every((t) => t.ts?.ul?.s === BooleanNumber.TRUE) ? textRuns[0].ts?.ul : style.ul;
+    const firstUnderline = textRuns[0]?.ts?.ul ?? defaultStyle.ul;
+    let styledLength = 0;
+    let underlineLength = 0;
+    let mixedUnderline = false;
+    for (const run of textRuns) {
+        styledLength += run.ed - run.st;
+        const ul = run.ts?.ul ?? defaultStyle.ul;
+        if (ul?.s === BooleanNumber.TRUE) {
+            underlineLength += run.ed - run.st;
+            mixedUnderline ||= (ul.t ?? TextDecoration.SINGLE) !== (firstUnderline?.t ?? TextDecoration.SINGLE);
+        }
+    }
+    const gapLength = endOffset - startOffset - styledLength;
+    if (gapLength > 0 && defaultStyle.ul?.s === BooleanNumber.TRUE) {
+        underlineLength += gapLength;
+        mixedUnderline ||= (defaultStyle.ul.t ?? TextDecoration.SINGLE) !== (firstUnderline?.t ?? TextDecoration.SINGLE);
+    }
+    if (underlineLength === endOffset - startOffset) {
+        style.ul = firstUnderline;
+    } else {
+        style.ul = defaultStyle.ul?.s === BooleanNumber.TRUE ? { s: BooleanNumber.FALSE } : defaultStyle.ul;
+    }
     style.st = textRuns.length && textRuns.every((t) => t.ts?.st?.s === BooleanNumber.TRUE) ? textRuns[0].ts?.st : style.st;
     style.bg = textRuns.find((t) => t.ts?.bg != null)?.ts?.bg ?? style.bg;
     style.cl = textRuns.find((t) => t.ts?.cl != null)?.ts?.cl ?? style.cl;
@@ -613,7 +687,7 @@ export function getStyleInTextRange(
         }
     }
 
-    return style;
+    return { style, mixedUnderline };
 }
 
 /**

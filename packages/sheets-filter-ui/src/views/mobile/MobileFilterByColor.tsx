@@ -14,49 +14,11 @@
  * limitations under the License.
  */
 
-import type { LocaleKey } from '../../locale/types';
-import type { ByColorsModel, IFilterByColorItem } from '../../services/sheets-filter-panel.service';
 import { LocaleService } from '@univerjs/core';
-import { clsx, resetButtonClassName } from '@univerjs/design';
-import { AIcon, BanIcon, CheckMarkIcon } from '@univerjs/icons';
 import { useDependency, useObservable } from '@univerjs/ui';
-
-function MobileColorOption(props: {
-    item: IFilterByColorItem;
-    label: string;
-    textColor?: boolean;
-    onSelect: () => void;
-}) {
-    const { item, label, textColor = false, onSelect } = props;
-
-    return (
-        <button
-            type="button"
-            aria-label={item.color ?? label}
-            aria-pressed={item.checked}
-            className={clsx(resetButtonClassName, `
-              univer-relative univer-flex univer-size-12 univer-items-center univer-justify-center univer-rounded-full
-              univer-border univer-border-solid univer-border-gray-200 univer-bg-gray-0
-              dark:!univer-border-gray-600 dark:!univer-bg-gray-800
-            `)}
-            style={!textColor && item.color ? { backgroundColor: item.color } : undefined}
-            onClick={onSelect}
-        >
-            {!item.color && <BanIcon className="univer-size-7" />}
-            {textColor && item.color && <AIcon className="univer-size-7" style={{ color: item.color }} />}
-            {item.checked && (
-                <span
-                    className="
-                      univer-absolute -univer-bottom-1 -univer-right-1 univer-flex univer-size-5 univer-items-center
-                      univer-justify-center univer-rounded-full univer-bg-primary-600 univer-text-gray-0
-                    "
-                >
-                    <CheckMarkIcon className="univer-size-3" />
-                </span>
-            )}
-        </button>
-    );
-}
+import type { LocaleKey } from '../../locale/types';
+import type { ByColorsModel } from '../../services/sheets-filter-panel.service';
+import { FilterColorOption } from '../components/FilterColorOption';
 
 export function MobileFilterByColor(props: { model: ByColorsModel }) {
     const { model } = props;
@@ -77,7 +39,8 @@ export function MobileFilterByColor(props: { model: ByColorsModel }) {
                     <h3 className="univer-m-0 univer-mb-4 univer-text-base univer-font-medium">{fillLabel}</h3>
                     <div className="univer-flex univer-flex-wrap univer-gap-4">
                         {cellFillColors.map((item) => (
-                            <MobileColorOption
+                            <FilterColorOption
+                                mobile
                                 key={item.color ?? 'none'}
                                 item={item}
                                 label={fillLabel}
@@ -92,7 +55,8 @@ export function MobileFilterByColor(props: { model: ByColorsModel }) {
                     <h3 className="univer-m-0 univer-mb-4 univer-text-base univer-font-medium">{textLabel}</h3>
                     <div className="univer-flex univer-flex-wrap univer-gap-4">
                         {cellTextColors.map((item) => (
-                            <MobileColorOption
+                            <FilterColorOption
+                                mobile
                                 key={item.color ?? 'none'}
                                 item={item}
                                 label={textLabel}

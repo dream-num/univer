@@ -28,11 +28,11 @@ const locale: typeof enUS = {
             startWithId: 'Iniciar (N)',
         },
         menu: {
-            title: 'Gravar Ações',
-            record: 'Gravar Ações...',
-            'replay-local': 'Substituir Gravação Local...',
-            'replay-local-name': 'Substituir Gravação Local por Subunidade...',
-            'replay-local-active': 'Substituir Gravação Local pela Subunidade Atual...',
+            title: 'Gravar ações',
+            record: 'Gravar ações...',
+            'replay-local': 'Substituir gravação local...',
+            'replay-local-name': 'Substituir gravação local por subunidade...',
+            'replay-local-active': 'Substituir gravação local pela subunidade atual...',
         },
     },
 };

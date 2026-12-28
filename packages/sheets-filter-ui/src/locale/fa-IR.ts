@@ -49,6 +49,8 @@ const locale: typeof enUS = {
             'filter-only': 'فقط فیلتر',
             'search-placeholder': 'برای جداسازی کلیدواژه‌ها از فاصله استفاده کنید',
             'select-all': 'انتخاب همه',
+            'clear-selection': 'لغو انتخاب',
+            'selection-count': '{0} از {1} انتخاب شده',
             'input-values-placeholder': 'ورود مقادیر',
             and: 'و',
             or: 'یا',

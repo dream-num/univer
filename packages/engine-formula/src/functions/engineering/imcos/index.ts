@@ -14,43 +14,21 @@
  * limitations under the License.
  */
 
-import { isRealNum } from '@univerjs/core';
+import type { Complex } from '../../../basics/complex';
 import type { BaseValueObject } from '../../../engine/value-object/base-value-object';
-import { Complex } from '../../../basics/complex';
 import { ErrorType } from '../../../basics/error-type';
-import { checkVariantsErrorIsArrayOrBoolean } from '../../../engine/utils/check-variant-error';
 import { ErrorValueObject } from '../../../engine/value-object/base-value-object';
-import { NumberValueObject, StringValueObject } from '../../../engine/value-object/primitive-object';
-import { BaseFunction } from '../../base-function';
+import { binaryComplexResult, COMPLEX_TRIG_LIMIT, ComplexScalarFunction, complexSinCos } from '../complex-arithmetic';
 
-export class Imcos extends BaseFunction {
-    override minParams = 1;
-
-    override maxParams = 1;
-
-    override calculate(inumber: BaseValueObject): BaseValueObject {
-        const { isError, errorObject, variants } = checkVariantsErrorIsArrayOrBoolean(inumber);
-
-        if (isError) {
-            return errorObject as ErrorValueObject;
-        }
-
-        const [inumberObject] = variants as BaseValueObject[];
-
-        const inumberValue = `${inumberObject.getValue()}`;
-
-        const complex = new Complex(inumberValue, this.getDateSystem());
-
-        if (complex.isError()) {
+export class Imcos extends ComplexScalarFunction {
+    protected override calculateComplex(value: Complex): BaseValueObject {
+        const r = value.getRealNum();
+        const i = value.getINum();
+        if (Math.abs(r) >= COMPLEX_TRIG_LIMIT) {
             return ErrorValueObject.create(ErrorType.NUM);
         }
-
-        const result = complex.Cos();
-
-        if (typeof result === 'number' || isRealNum(result)) {
-            return NumberValueObject.create(+result);
-        }
-
-        return StringValueObject.create(result);
+        const round = (real: number, imaginary: number) => binaryComplexResult(real, imaginary, value.getSuffix());
+        const [sine, cosine] = complexSinCos(r);
+        return round(cosine * Math.cosh(i), -sine * Math.sinh(i));
     }
 }

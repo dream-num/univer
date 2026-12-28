@@ -20,7 +20,7 @@ import type { ISheetOverGridPosition } from '@univerjs/sheets';
 import { createIdentifier, Optional } from '@univerjs/core';
 import { UnitDrawingService } from '@univerjs/drawing';
 import { SheetSkeletonService } from '@univerjs/sheets';
-import { normalizeSheetDrawing } from './sheet-drawing-placement';
+import { isCellAnchoredSheetDrawing, normalizeSheetDrawing } from './sheet-drawing-placement';
 
 export enum SheetDrawingAnchorType {
     /**
@@ -115,7 +115,7 @@ export class SheetDrawingService extends UnitDrawingService<ISheetDrawing> {
 
     private _normalizeDrawing(drawing: ISheetDrawing): ISheetDrawing {
         const hasGeometry = drawing.axisAlignSheetTransform?.from && drawing.transform?.width != null && drawing.transform.height != null;
-        const skeleton = drawing.sheetTransform && !hasGeometry && drawing.anchorType !== SheetDrawingAnchorType.None && !drawing.groupId
+        const skeleton = drawing.sheetTransform && !hasGeometry && isCellAnchoredSheetDrawing(drawing)
             ? this._sheetSkeletonService?.ensureSkeleton(drawing.unitId, drawing.subUnitId)
             : undefined;
         const normalized = normalizeSheetDrawing(drawing, skeleton);

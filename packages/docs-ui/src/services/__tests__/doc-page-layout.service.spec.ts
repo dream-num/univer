@@ -16,18 +16,19 @@
 
 import type { DocumentDataModel, IDocumentData } from '@univerjs/core';
 import type { IRenderContext, ISceneTransformState, RenderUnit } from '@univerjs/engine-render';
-import { ICommandService, Injector, Univer, UniverInstanceType } from '@univerjs/core';
+import { DocumentFlavor, ICommandService, Injector, Univer, UniverInstanceType } from '@univerjs/core';
 import {
     CanvasColorService,
     DocBackground,
     Documents,
     ICanvasColorService,
     IRenderManagerService,
+    PageLayoutType,
     RenderManagerService,
     ScrollBar,
     Viewport,
 } from '@univerjs/engine-render';
-import { beforeEach, describe, expect, it, onTestFinished } from 'vitest';
+import { beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import type { IDocFitToWidthOptions } from '../../config/config';
 import { DOCS_VIEW_KEY, VIEWPORT_KEY } from '../../basics/docs-view-key';
 import { SetDocZoomRatioOperation } from '../../commands/operations/set-doc-zoom-ratio.operation';
@@ -105,6 +106,8 @@ class TestScene {
 }
 
 class TestDocumentComponent {
+    pageLayoutType = PageLayoutType.VERTICAL;
+    pageAlignmentWidth?: number;
     left: number | undefined;
     top: number | undefined;
 
@@ -122,6 +125,7 @@ class TestDocumentComponent {
 }
 
 class TestDocBackground {
+    pageAlignmentWidth?: number;
     left: number | undefined;
     top: number | undefined;
 
@@ -132,6 +136,7 @@ class TestDocBackground {
 }
 
 function createLayoutService(params: {
+    documentFlavor?: DocumentFlavor;
     documentWidth: number;
     documentHeight: number;
     pageMarginLeft: number;
@@ -152,6 +157,7 @@ function createLayoutService(params: {
     const scene = new TestScene({ width: params.engineWidth, height: params.engineHeight });
     const context = {
         mainComponent: documentComponent,
+        unit: { documentStyle: { documentFlavor: params.documentFlavor } },
         scene,
         engine: { width: params.engineWidth, height: params.engineHeight },
         components: new Map([[DOCS_VIEW_KEY.BACKGROUND, docBackground]]),
@@ -223,6 +229,25 @@ describe('DocPageLayoutService', () => {
 
         expect(scrollBar.hasVerticalThumb()).toBe(false);
         expect(viewport.viewportScrollY).toBe(0);
+    });
+
+    it.each([
+        [DocumentFlavor.TRADITIONAL, 1400, 1120],
+        [DocumentFlavor.TRADITIONAL, 900, 820],
+        [DocumentFlavor.MODERN, 1400, undefined],
+    ])('sets the paper alignment width for flavor %s at viewport width %s', (documentFlavor, engineWidth, width) => {
+        const { service, documentComponent, docBackground } = createLayoutService({
+            documentFlavor,
+            documentWidth: 1120,
+            documentHeight: 1600,
+            pageMarginLeft: 40,
+            pageMarginTop: 20,
+            engineWidth,
+            engineHeight: 900,
+        });
+        service.calculatePagePosition();
+        expect(documentComponent.pageAlignmentWidth).toBe(width);
+        expect(docBackground.pageAlignmentWidth).toBe(width);
     });
 
     it('includes page margins when zooming into the overflow boundary', () => {
@@ -298,8 +323,12 @@ describe('DocPageLayoutService', () => {
             engineHeight: 800,
         });
 
+        const resize = vi.spyOn(scene, 'transformByState');
         service.calculatePagePosition();
+        service.calculatePagePosition();
+        expect(resize).toHaveBeenCalledTimes(1);
         service.setBottomReserve(300);
+        expect(resize).toHaveBeenCalledTimes(2);
 
         expect(documentComponent.left).toBe(40);
         expect(documentComponent.top).toBe(20);

@@ -34,7 +34,7 @@ import {
 } from '@univerjs/engine-render';
 import { IWorkbenchService, useConfigValue, useDependency, useEvent, useObservable } from '@univerjs/ui';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { auditTime, debounceTime, distinctUntilChanged, map, merge, startWith, throttleTime } from 'rxjs';
+import { auditTime, debounceTime, distinctUntilChanged, map, merge, of, startWith, throttleTime } from 'rxjs';
 import type { IUniverDocsUIConfig } from '../config/config';
 import type { LocaleKey } from '../locale/types';
 import type { IMutiPageParagraphBound } from '../services/doc-event-manager.service';
@@ -64,40 +64,25 @@ const transformNamedStyleTypeToLevel = (type: NamedStyleType) => {
     }
 };
 
-function findActiveHeading(boundMap: Map<number, IMutiPageParagraphBound> | undefined, paragraphMap: Map<number, IParagraph>, scrollTop: number, bottom: number) {
+function findActiveHeading(boundMap: Map<number, IMutiPageParagraphBound> | undefined, headings: readonly IParagraph[], scrollTop: number, bottom: number) {
     if (!boundMap) {
         return undefined;
     }
-    const paragraphBounds = Array.from(boundMap.values());
-    const paragraphIndex = paragraphBounds.findIndex((p) => p.paragraphStart !== p.paragraphEnd && p.rect.top < bottom && p.rect.bottom > scrollTop);
-    if (paragraphIndex === -1) {
-        return undefined;
-    }
-    let lastParagraphIndex = paragraphBounds.length - 1;
-    while (lastParagraphIndex > paragraphIndex) {
-        const bound = paragraphBounds[lastParagraphIndex];
-        if (bound.paragraphStart !== bound.paragraphEnd && bound.rect.top < bottom && bound.rect.bottom > scrollTop) {
-            break;
+    // A page break can split a heading into several layout fragments. Use document
+    // order for navigation and the collected bounds only to locate each heading.
+    let preceding: string | undefined;
+    for (const heading of headings) {
+        const bound = boundMap.get(heading.startIndex);
+        if (!bound || bound.paragraphStart === bound.paragraphEnd) {
+            continue;
         }
-        lastParagraphIndex--;
-    }
-    for (let i = paragraphIndex; i <= lastParagraphIndex; i++) {
-        const bound = paragraphBounds[i];
-        const paragraph = paragraphMap.get(bound.startIndex);
-        if (paragraph) {
-            return paragraph.paragraphId;
+        if (bound.rect.bottom <= scrollTop) {
+            preceding = heading.paragraphId;
+        } else if (bound.rect.top < bottom) {
+            return heading.paragraphId;
         }
     }
-
-    for (let i = paragraphIndex; i >= 0; i--) {
-        const bound = paragraphBounds[i];
-        const paragraph = paragraphMap.get(bound.startIndex);
-        if (paragraph) {
-            return paragraph.paragraphId;
-        }
-    }
-
-    return undefined;
+    return preceding;
 }
 
 const TITLE_ID = '__title';
@@ -116,23 +101,32 @@ export function DocSideMenu() {
 
 function DocSideMenuContent({ toc }: { toc?: boolean }) {
     const instanceService = useDependency(IUniverInstanceService);
-    const localeService = useDependency(LocaleService);
     const currentDoc = useObservable(
         () => instanceService.getCurrentTypeOfUnit$<DocumentDataModel>(UniverInstanceType.UNIVER_DOC),
         undefined,
         false,
         [instanceService]
     );
-    const enabled = toc ?? (currentDoc?.getSnapshot().documentStyle?.documentFlavor === DocumentFlavor.MODERN);
+    const enabled = useObservable(
+        () => currentDoc?.change$.pipe(
+            map(() => toc ?? currentDoc.getSnapshot().documentStyle.documentFlavor === DocumentFlavor.MODERN),
+            distinctUntilChanged()
+        ) ?? of(false),
+        toc ?? currentDoc?.getSnapshot().documentStyle?.documentFlavor === DocumentFlavor.MODERN,
+        false,
+        [currentDoc, toc]
+    );
+    return enabled && currentDoc && !isInternalEditorID(currentDoc.getUnitId())
+        ? <DocumentOutline currentDoc={currentDoc} />
+        : null;
+}
+
+function DocumentOutline({ currentDoc }: { currentDoc: DocumentDataModel }) {
+    const localeService = useDependency(LocaleService);
     const renderManagerService = useDependency(IRenderManagerService);
     const documentData = useObservable(
-        currentDoc
-            ? () => currentDoc.change$.pipe(
-                debounceTime(100),
-                map(() => currentDoc.getSnapshot())
-            )
-            : null,
-        currentDoc?.getSnapshot(),
+        () => currentDoc.change$.pipe(debounceTime(100), map(() => currentDoc.getSnapshot())),
+        currentDoc.getSnapshot(),
         false,
         [currentDoc]
     );
@@ -140,7 +134,7 @@ function DocSideMenuContent({ toc }: { toc?: boolean }) {
     const [activeId, setActiveId] = useState<string | undefined>(undefined);
     const [outlineHeight, setOutlineHeight] = useState(0);
     const containerRef = useRef<HTMLDivElement>(null);
-    const unitId = currentDoc?.getUnitId() ?? '';
+    const unitId = currentDoc.getUnitId();
     const renderer = renderManagerService.getRenderUnitById(unitId);
     const title = documentData?.title;
     const docEventManagerService = renderer?.with(DocEventManagerService);
@@ -204,13 +198,6 @@ function DocSideMenuContent({ toc }: { toc?: boolean }) {
             // Legacy snapshots can omit paragraph IDs; keep their fallback local to the outline.
             paragraphId: `__paragraph_${p.startIndex}`,
         }), [paragraphs]);
-    const paragraphMap = useMemo(() => {
-        const map = new Map<number, IParagraph>();
-        headingParagraphs.forEach((p) => {
-            map.set(p.startIndex, p);
-        });
-        return map;
-    }, [headingParagraphs]);
     const mode = left < 288 || layout.overlapsTable ? 'float' : 'side-bar';
     const paragraphMenus = headingParagraphs
         .map((p) => {
@@ -227,7 +214,7 @@ function DocSideMenuContent({ toc }: { toc?: boolean }) {
     const handleScroll = useEvent((params) => {
         const scrollTop = params.viewportScrollY;
         const bottom = scrollTop + (canvasHeight / scaleY);
-        const activeId = findActiveHeading(docEventManagerService?.paragraphBounds, paragraphMap, scrollTop, bottom);
+        const activeId = findActiveHeading(docEventManagerService?.paragraphBounds, headingParagraphs, scrollTop, bottom);
         if (activeId) {
             setActiveId(activeId);
         }
@@ -269,7 +256,7 @@ function DocSideMenuContent({ toc }: { toc?: boolean }) {
         const observer = new ResizeObserver(measureOutline);
         observer.observe(menu);
         return () => observer.disconnect();
-    }, [mode, unitId, menus.length, enabled]);
+    }, [mode, unitId, menus.length]);
 
     useEffect(() => {
         const viewport = renderer?.scene.getViewport(VIEWPORT_KEY.VIEW_MAIN);
@@ -308,7 +295,7 @@ function DocSideMenuContent({ toc }: { toc?: boolean }) {
         setActiveId(menu.id);
     });
 
-    if (!enabled || !currentDoc || isInternalEditorID(unitId) || !menus?.length) {
+    if (!menus.length) {
         return null;
     }
 

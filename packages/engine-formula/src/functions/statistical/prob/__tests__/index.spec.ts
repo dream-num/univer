@@ -14,17 +14,22 @@
  * limitations under the License.
  */
 
-import { describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it } from 'vitest';
+import type { Prob } from '../index';
+import { getRegisteredFunction } from '../../../__tests__/registered-function-case';
 import { ErrorType } from '../../../../basics/error-type';
 import { ArrayValueObject, transformToValueObject } from '../../../../engine/value-object/array-value-object';
 import { ErrorValueObject } from '../../../../engine/value-object/base-value-object';
 import { BooleanValueObject, NullValueObject, NumberValueObject, StringValueObject } from '../../../../engine/value-object/primitive-object';
 import { getObjectValue } from '../../../util';
 import { FUNCTION_NAMES_STATISTICAL } from '../../function-names';
-import { Prob } from '../index';
 
 describe('Test prob function', () => {
-    const testFunction = new Prob(FUNCTION_NAMES_STATISTICAL.PROB);
+    let testFunction: Prob;
+
+    beforeEach(() => {
+        testFunction = getRegisteredFunction(FUNCTION_NAMES_STATISTICAL.PROB);
+    });
 
     describe('Prob', () => {
         it('Value is normal', () => {
@@ -131,7 +136,7 @@ describe('Test prob function', () => {
                 column: 0,
             });
             result = testFunction.calculate(xRange, probRange, lowerLimit);
-            expect(getObjectValue(result)).toBe(ErrorType.DIV_BY_ZERO);
+            expect(getObjectValue(result)).toBe(ErrorType.NUM);
 
             xRange = ArrayValueObject.create({
                 calculateValueList: transformToValueObject([

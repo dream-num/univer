@@ -18,18 +18,6 @@ import type { IMutationInfo, Nullable } from '@univerjs/core';
 import type { ISetSheetsFilterCriteriaMutationParams } from './commands/mutations/sheets-filter.mutation';
 import { SetSheetsFilterCriteriaMutation } from './commands/mutations/sheets-filter.mutation';
 
-interface ILine {
-    start: number;
-    end: number;
-}
-export function lineIntersect(line1: ILine, line2: ILine): boolean {
-    return line1.start <= line2.end && line1.end >= line2.start;
-}
-
-export function lineContains(line1: ILine, line2: ILine): boolean {
-    return line1.start <= line2.start && line1.end >= line2.end;
-}
-
 export function objectsShaker<T>(target: Nullable<T>[], isEqual: (o1: T, o2: T) => boolean) {
     for (let i = 0; i < target.length; i++) {
         let cur = i;

@@ -18,9 +18,9 @@ import type { IMutationInfo, IRange, Nullable } from '@univerjs/core';
 import type { IDiscreteRange } from '@univerjs/sheets';
 import type { IPasteHookValueType, ISheetDiscreteRangeLocation } from '@univerjs/sheets-ui';
 import { Disposable, generateRandomId, Inject, Injector, ObjectMatrix, Range, Rectangle } from '@univerjs/core';
-import { rangeToDiscreteRange } from '@univerjs/sheets';
+import { rangeToDiscreteRange, virtualizeDiscreteRanges } from '@univerjs/sheets';
 import { AddHyperLinkMutation, HyperLinkModel, RemoveHyperLinkMutation } from '@univerjs/sheets-hyper-link';
-import { COPY_TYPE, getRepeatRange, ISheetClipboardService, PREDEFINED_HOOK_NAME_PASTE, virtualizeDiscreteRanges } from '@univerjs/sheets-ui';
+import { COPY_TYPE, getRepeatRange, ISheetClipboardService, PREDEFINED_HOOK_NAME_PASTE } from '@univerjs/sheets-ui';
 import { isLegalLink } from '../common/util';
 import { SheetsHyperLinkResolverService } from '../services/resolver.service';
 import { SHEET_HYPER_LINK_UI_PLUGIN } from '../types/const';
@@ -63,7 +63,7 @@ export class SheetsHyperLinkCopyPasteController extends Disposable {
     private _initCopyPaste() {
         this._sheetClipboardService.addClipboardHook({
             id: SHEET_HYPER_LINK_UI_PLUGIN,
-            onBeforeCopy: (unitId, subUnitId, range) => this._collect(unitId, subUnitId, range),
+            onBeforeCopy: (unitId, subUnitId, range, _copyType, discreteRange) => this._collect(unitId, subUnitId, range, discreteRange),
             onPasteCells: (pasteFrom, pasteTo, data, payload) => {
                 const { copyType = COPY_TYPE.COPY, pasteType } = payload;
                 const { range: copyRange } = pasteFrom || {};
@@ -111,7 +111,7 @@ export class SheetsHyperLinkCopyPasteController extends Disposable {
         });
     }
 
-    private _collect(unitId: string, subUnitId: string, range: IRange) {
+    private _collect(unitId: string, subUnitId: string, range: IRange, sourceRange?: IDiscreteRange) {
         const matrix = new ObjectMatrix<string>();
         this._copyInfo = {
             unitId,
@@ -119,7 +119,7 @@ export class SheetsHyperLinkCopyPasteController extends Disposable {
             matrix,
         };
 
-        const discreteRange = this._injector.invoke((accessor) => {
+        const discreteRange = sourceRange ?? this._injector.invoke((accessor) => {
             return rangeToDiscreteRange(range, accessor, unitId, subUnitId);
         });
         if (!discreteRange) {

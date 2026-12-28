@@ -18,7 +18,7 @@ const locale = {
     'sheets-formula-ui': {
         calculation: {
             circularTitle: 'Circular Reference',
-            title: 'Calculation Options',
+            title: 'Calculation options',
             enable: 'Enable iterative calculation',
             iterations: 'Maximum iterations (1–{0})',
             change: 'Maximum change',
@@ -37,7 +37,7 @@ const locale = {
 
         insert: {
             tooltip: 'Functions',
-            common: 'Common Functions',
+            common: 'Common functions',
         },
         prompt: {
             helpExample: 'EXAMPLE',
@@ -63,10 +63,10 @@ const locale = {
 
         functionType: {
             financial: 'Financial',
-            date: 'Date & Time',
-            math: 'Math & Trig',
+            date: 'Date & time',
+            math: 'Math & trig',
             statistical: 'Statistical',
-            lookup: 'Lookup & Reference',
+            lookup: 'Lookup & reference',
             database: 'Database',
             text: 'Text',
             logical: 'Logical',
@@ -77,15 +77,15 @@ const locale = {
             web: 'Web',
             array: 'Array',
             univer: 'Univer',
-            user: 'User Defined',
-            definedname: 'Defined Name',
+            user: 'User defined',
+            definedname: 'Defined name',
         },
         moreFunctions: {
             confirm: 'Confirm',
             prev: 'Previous',
             next: 'Next',
             searchFunctionPlaceholder: 'Search function',
-            allFunctions: 'All Functions',
+            allFunctions: 'All functions',
             syntax: 'SYNTAX',
         },
         mobileFunction: {
@@ -98,12 +98,13 @@ const locale = {
             close: 'Close',
         },
         operation: {
-            copyFormulaOnly: 'Copy Formula Only',
-            pasteFormula: 'Paste Formula',
+            copyFormulaOnly: 'Copy formula only',
+            pasteFormula: 'Paste formula',
         },
 
         rangeSelector: {
             title: 'Select a data range',
+            removeRange: 'Remove range {0}',
             addAnotherRange: 'Add range',
             buttonTooltip: 'Select data range',
             placeHolder: 'Select range or enter.',

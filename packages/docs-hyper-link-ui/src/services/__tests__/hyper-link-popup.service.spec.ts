@@ -196,7 +196,7 @@ describe('DocHyperLinkPopupService', () => {
         expect(service.showing).toEqual(link);
         expect(attached().at(-1)).toMatchObject({
             range: { startOffset: 4, endOffset: 9, collapsed: false },
-            popup: { offset: [0, 10] },
+            popup: { offset: [0, 10], requiresStableLayout: false },
             unitId: 'doc-1',
         });
 

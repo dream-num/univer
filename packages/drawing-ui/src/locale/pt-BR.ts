@@ -152,11 +152,14 @@ const locale: typeof enUS = {
             null: 'Nenhum objeto selecionado',
         },
         'image-text-wrap': {
+            title: 'Quebra de texto',
             square: 'Quadrado',
             topAndBottom: 'Superior e inferior',
             inline: 'Em linha com o texto',
             behindText: 'Atrás do texto',
             inFrontText: 'À frente do texto',
+            tight: 'Justa',
+            through: 'Através',
         },
     },
 };

@@ -14,16 +14,22 @@
  * limitations under the License.
  */
 
-import { describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it } from 'vitest';
+import type { Imsin } from '../index';
+import { getRegisteredFunction } from '../../../__tests__/registered-function-case';
 import { ErrorType } from '../../../../basics/error-type';
 import { ArrayValueObject, transformToValueObject } from '../../../../engine/value-object/array-value-object';
 import { ErrorValueObject } from '../../../../engine/value-object/base-value-object';
 import { BooleanValueObject, NumberValueObject, StringValueObject } from '../../../../engine/value-object/primitive-object';
+import { getObjectValue } from '../../../util';
 import { FUNCTION_NAMES_ENGINEERING } from '../../function-names';
-import { Imsin } from '../index';
 
 describe('Test imsin function', () => {
-    const testFunction = new Imsin(FUNCTION_NAMES_ENGINEERING.IMSIN);
+    let testFunction: Imsin;
+
+    beforeEach(() => {
+        testFunction = getRegisteredFunction(FUNCTION_NAMES_ENGINEERING.IMSIN);
+    });
 
     describe('Imsin', () => {
         it('Value is normal number', () => {
@@ -35,13 +41,13 @@ describe('Test imsin function', () => {
         it('Value is large numbers', () => {
             const inumber = NumberValueObject.create(25698432);
             const result = testFunction.calculate(inumber);
-            expect(result.getValue()).toBe(0.109665975172738);
+            expect(result.getValue()).toBe('0.109665975173146');
         });
 
         it('Value is number string', () => {
             const inumber = StringValueObject.create('1.5');
             const result = testFunction.calculate(inumber);
-            expect(result.getValue()).toBe(0.997494986604054);
+            expect(result.getValue()).toBe('0.997494986604054');
         });
 
         it('Value is normal string', () => {
@@ -69,7 +75,7 @@ describe('Test imsin function', () => {
                 column: 0,
             });
             const result = testFunction.calculate(inumber);
-            expect(result.getValue()).toBe(0);
+            expect(result.getValue()).toBe('0');
         });
 
         it('Value is error', () => {
@@ -92,7 +98,10 @@ describe('Test imsin function', () => {
                 column: 0,
             });
             const result = testFunction.calculate(inumber);
-            expect(result.getValue()).toStrictEqual(ErrorType.VALUE);
+            expect(getObjectValue(result)).toStrictEqual([
+                ['0.841470984807897', ErrorType.NUM, '0.942488801931697', ErrorType.VALUE, ErrorType.VALUE, '0'],
+                ['0', '-0.506365641109759', '0.718464793069126', ErrorType.NUM, '-0.141120008059867', ErrorType.NAME],
+            ]);
         });
     });
 });

@@ -14,108 +14,31 @@
  * limitations under the License.
  */
 
-import { describe, expect, it } from 'vitest';
+import { describe, it } from 'vitest';
+import type { IRegisteredFunctionCase } from '../../../__tests__/registered-function-case';
+import { expectRegisteredFunctionResult } from '../../../__tests__/registered-function-case';
 import { ErrorType } from '../../../../basics/error-type';
-import { ArrayValueObject, transformToValueObject } from '../../../../engine/value-object/array-value-object';
-import { NumberValueObject, StringValueObject } from '../../../../engine/value-object/primitive-object';
-import { getObjectValue } from '../../../util';
 import { FUNCTION_NAMES_TEXT } from '../../function-names';
-import { Len } from '../index';
 
-describe('Test len function', () => {
-    const testFunction = new Len(FUNCTION_NAMES_TEXT.LEN);
+const cases: IRegisteredFunctionCase[] = [
+    { label: 'More test', args: [{ number: 0.01, format: '0%' }], expected: 4 },
+    { label: 'More test', args: [1.2222222222222223], expected: 16 },
+    {
+        label: 'Value is array',
+        args: [[[1, ' ', 1.23, true, false, null, 'Univer表格シート繁體한국인'], [0, 100, 2.34, 'test', -3, { error: ErrorType.NAME }, null]]],
+        expected: [[1, 1, 4, 4, 5, 0, 16], [1, 3, 4, 4, 2, { error: ErrorType.NAME }, 0]],
+    },
+    { label: 'Value is array', args: [[[{ number: 40941, format: 'yyyy-m-d' }]]], expected: 5 },
+    {
+        label: 'Value is array with emoji',
+        args: [[['u'], [1], ['ß'], ['é'], ['ع'], ['汉'], ['漢'], ['😊'], ['𐌸'], ['👨‍👩‍👧'], ['𓀀'], ['𐌰'], ['♚']]],
+        expected: [[1], [1], [1], [1], [1], [1], [1], [2], [2], [8], [2], [2], [1]],
+    },
+    { label: 'Value is normal', args: ['Univer'], expected: 6 },
+];
 
-    describe('Len', () => {
-        it('Value is normal', () => {
-            const text = StringValueObject.create('Univer');
-            const result = testFunction.calculate(text);
-            expect(getObjectValue(result)).toStrictEqual(6);
-        });
-
-        it('Value is array', () => {
-            const text = new ArrayValueObject({
-                calculateValueList: transformToValueObject([
-                    [1, ' ', 1.23, true, false, null, 'Univer表格シート繁體한국인'],
-                    [0, '100', '2.34', 'test', -3, ErrorType.NAME, null],
-                ]),
-                rowCount: 2,
-                columnCount: 7,
-                unitId: '',
-                sheetId: '',
-                row: 0,
-                column: 0,
-            });
-            const result = testFunction.calculate(text);
-            expect(getObjectValue(result)).toStrictEqual([
-                [1, 1, 4, 4, 5, 0, 16],
-                [1, 3, 4, 4, 2, ErrorType.NAME, 0],
-            ]);
-
-            const text2 = ArrayValueObject.create({
-                calculateValueList: transformToValueObject([
-                    ['2012-2-2'],
-                ]),
-                rowCount: 1,
-                columnCount: 1,
-                unitId: '',
-                sheetId: '',
-                row: 0,
-                column: 0,
-            });
-            const result2 = testFunction.calculate(text2);
-            expect(getObjectValue(result2)).toStrictEqual(8);
-        });
-        it('Value is array with emoji', () => {
-            const text = new ArrayValueObject({
-                calculateValueList: transformToValueObject([
-                    ['u'],
-                    [1],
-                    ['ß'],
-                    ['é'],
-                    ['ع'],
-                    ['汉'],
-                    ['漢'],
-                    ['😊'],
-                    ['𐌸'],
-                    ['👨‍👩‍👧'],
-                    ['𓀀'],
-                    ['𐌰'],
-                    ['♚'],
-                ]),
-                rowCount: 13,
-                columnCount: 1,
-                unitId: '',
-                sheetId: '',
-                row: 0,
-                column: 0,
-            });
-            const result = testFunction.calculate(text);
-            expect(getObjectValue(result)).toStrictEqual([
-                [1],
-                [1],
-                [1],
-                [1],
-                [1],
-                [1],
-                [1],
-                [2],
-                [2],
-                [8],
-                [2],
-                [2],
-                [1],
-            ]);
-        });
-
-        it('More test', () => {
-            const text = NumberValueObject.create(0.01, '0%');
-            const result = testFunction.calculate(text);
-            expect(getObjectValue(result)).toStrictEqual(2);
-
-            // eslint-disable-next-line
-            const text2 = NumberValueObject.create(1.22222222222222222);
-            const result2 = testFunction.calculate(text2);
-            expect(getObjectValue(result2)).toStrictEqual(13);
-        });
+describe('LEN', () => {
+    it.each(cases)('$label', (testCase) => {
+        expectRegisteredFunctionResult(FUNCTION_NAMES_TEXT.LEN, testCase);
     });
 });

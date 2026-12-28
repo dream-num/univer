@@ -14,146 +14,98 @@
  * limitations under the License.
  */
 
-import type { ArrayValueObject } from '../../../engine/value-object/array-value-object';
+import type { BaseReferenceObject, FunctionVariantType } from '../../../engine/reference-object/base-reference-object';
 import type { BaseValueObject } from '../../../engine/value-object/base-value-object';
 import { ErrorType } from '../../../basics/error-type';
-import { calculateNpv, getResultByGuessIterF } from '../../../basics/financial';
 import { ErrorValueObject } from '../../../engine/value-object/base-value-object';
 import { NumberValueObject } from '../../../engine/value-object/primitive-object';
 import { BaseFunction } from '../../base-function';
+import { numericValue, readCashflows } from '../excel-cash-flow';
+import { compoundQuotient } from '../excel-rate';
+import { mapFinancialScalars } from '../scalar-arguments';
 
-interface IValuesType {
-    _values: number[];
-    valuesHasError: boolean;
+function irrDiscount(rate: number): number {
+    return -rate / (1 + rate);
 }
 
-interface ICheckValuesType {
-    positive: boolean;
-    negative: boolean;
+function irrNpv(amounts: number[], discount: number): number {
+    const period = 1 / (1 + discount);
+    if (!Number.isFinite(period)) return NaN;
+    let factor = 1;
+    let total = 0;
+    for (const amount of amounts) {
+        total += amount / factor;
+        factor *= period;
+    }
+    return total;
+}
+
+function irrSecant(amounts: number[], guess: number): number | undefined {
+    const offset = 0.001;
+    const tolerance = 1e-7;
+    const fallbackTolerance = 1e-4;
+    let previous = guess;
+    let previousNpv = irrNpv(amounts, previous);
+    let current = previous + (previousNpv < 0 ? -offset : offset);
+    let currentNpv = irrNpv(amounts, current);
+    // Each Excel iteration advances the secant twice.
+    for (let step = 0; step < 200; step++) {
+        if (!Number.isFinite(previousNpv) || !Number.isFinite(currentNpv)) return;
+        if (Math.abs(currentNpv) <= tolerance && Math.abs(current - previous) <= tolerance) {
+            return current - tolerance > -1 ? compoundQuotient(1, 1 + current) - 1 : undefined;
+        }
+        if (currentNpv === previousNpv) {
+            previous += previous > current ? offset : -offset;
+            previousNpv = irrNpv(amounts, previous);
+            if (!Number.isFinite(previousNpv) || currentNpv === previousNpv) return;
+        }
+        const next = current - ((current - previous) * currentNpv) / (currentNpv - previousNpv);
+        previous = current;
+        previousNpv = currentNpv;
+        current = next;
+        currentNpv = irrNpv(amounts, current);
+    }
+    if (Math.abs(currentNpv) <= fallbackTolerance && Math.abs(current - previous) <= fallbackTolerance && current - fallbackTolerance > -1) {
+        return compoundQuotient(1, 1 + current) - 1;
+    }
+}
+
+function solveIrr(cashflows: number[], discount: number): number | undefined {
+    if (!cashflows.some((value) => value > 0) || !cashflows.some((value) => value < 0)) return;
+    const first = cashflows.findIndex((value) => value !== 0);
+    const amounts = first === 0 ? cashflows : cashflows.slice(first);
+    // Solve for the discount first to preserve the convergence near a zero rate.
+    for (const guess of [discount, irrDiscount(0.1), irrDiscount(-0.09090909090909091), irrDiscount(2)]) {
+        const result = irrSecant(amounts, guess);
+        if (result !== undefined) return result;
+    }
 }
 
 export class Irr extends BaseFunction {
     override minParams = 1;
-
     override maxParams = 2;
+    override needsReferenceObject = true;
 
-    override calculate(values: BaseValueObject, guess?: BaseValueObject): BaseValueObject {
-        let _guess = guess ?? NumberValueObject.create(0.1);
-
-        if (_guess.isNull()) {
-            _guess = NumberValueObject.create(0.1);
-        }
-
-        if (_guess.isArray()) {
-            return _guess.map((guessObject, rowIndex, columnIndex) => this._handleSingleObject(values, guessObject, rowIndex, columnIndex));
-        }
-
-        return this._handleSingleObject(values, _guess);
-    }
-
-    private _handleSingleObject(values: BaseValueObject, guess: BaseValueObject, rowIndex: number = 0, columnIndex: number = 0): BaseValueObject {
-        if (values.isError()) {
-            return values;
-        }
-
-        if (guess.isError()) {
-            return guess;
-        }
-
-        if (values.isNull()) {
-            return ErrorValueObject.create(ErrorType.VALUE);
-        }
-
-        if (!values.isArray()) {
-            return ErrorValueObject.create(ErrorType.NUM);
-        }
-
-        const { _values, valuesHasError } = this._getValues(values as ArrayValueObject);
-
-        if (valuesHasError) {
-            return ErrorValueObject.create(ErrorType.VALUE);
-        }
-
-        let _guess = guess;
-
-        if (_guess.isString()) {
-            _guess = _guess.convertToNumberObjectValue();
-
-            if (_guess.isError()) {
-                return _guess;
+    override calculate(valueArg: FunctionVariantType, guessArg?: FunctionVariantType): BaseValueObject {
+        if (valueArg.isError()) return valueArg as BaseValueObject;
+        const values = this._resolveArgument(valueArg);
+        const amounts = readCashflows([values], false);
+        const guess = guessArg === undefined ? NumberValueObject.create(0.1) : this._resolveArgument(guessArg);
+        return mapFinancialScalars([guess], ([value], row, column) => {
+            const rate = numericValue(value);
+            if (typeof rate !== 'number') return rate;
+            const discount = irrDiscount(rate);
+            if (!Number.isFinite(discount) || discount <= -1 || !Array.isArray(amounts)) {
+                return ErrorValueObject.create(ErrorType.VALUE);
             }
-        }
-
-        const guessValue = +_guess.getValue();
-
-        const { positive, negative } = this._checkValues(_values);
-
-        if (!positive || !negative) {
-            return ErrorValueObject.create(ErrorType.NUM);
-        }
-
-        const result = getResultByGuessIterF(guessValue, (rate: number) => calculateNpv(rate, _values));
-
-        if (typeof result !== 'number') {
-            return result as ErrorValueObject;
-        }
-
-        if (rowIndex === 0 && columnIndex === 0) {
-            return NumberValueObject.create(result, '0%');
-        }
-
-        return NumberValueObject.create(result);
-    }
-
-    private _getValues(values: ArrayValueObject): IValuesType {
-        const _values: number[] = [];
-
-        let valuesHasError = false;
-
-        (values as ArrayValueObject).iterator((valueOject) => {
-            const _valueOject = valueOject as BaseValueObject;
-
-            if (_valueOject.isError()) {
-                valuesHasError = true;
-                return false;
-            }
-
-            if (_valueOject.isNull() || _valueOject.isBoolean() || (_valueOject.isString() && _valueOject.getValue() === '')) {
-                return true;
-            }
-
-            const value = +_valueOject.getValue();
-
-            if (Number.isNaN(value)) {
-                return true;
-            }
-
-            _values.push(value);
+            const result = solveIrr(amounts, discount);
+            return result === undefined
+                ? ErrorValueObject.create(ErrorType.NUM)
+                : NumberValueObject.create(result, row === 0 && column === 0 ? '0%' : undefined);
         });
-
-        return {
-            _values,
-            valuesHasError,
-        };
     }
 
-    private _checkValues(values: number[]): ICheckValuesType {
-        let positive = false;
-        let negative = false;
-
-        for (let i = 0; i < values.length; i++) {
-            if (values[i] > 0) {
-                positive = true;
-            }
-
-            if (values[i] < 0) {
-                negative = true;
-            }
-        }
-
-        return {
-            positive,
-            negative,
-        };
+    private _resolveArgument(value: FunctionVariantType): BaseValueObject {
+        return value.isReferenceObject() ? (value as BaseReferenceObject).toArrayValueObject() : value as BaseValueObject;
     }
 }

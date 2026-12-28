@@ -15,12 +15,12 @@
  */
 
 import type { IDisposable } from '@univerjs/core';
-import type { Subject } from 'rxjs';
-import type { ISidebarMethodOptions } from '../../views/components/sidebar/Sidebar';
+import type { Observable, Subject } from 'rxjs';
 import { createIdentifier } from '@univerjs/core';
+import type { ISidebarMethodOptions } from '../../views/components/sidebar/Sidebar';
 
 export interface ISidebarService {
-    readonly sidebarOptions$: Subject<ISidebarMethodOptions>;
+    readonly sidebarOptions$: Observable<Readonly<ISidebarMethodOptions>>;
     readonly scrollEvent$: Subject<Event>;
 
     open(params: ISidebarMethodOptions): IDisposable;
@@ -28,7 +28,8 @@ export interface ISidebarService {
 
     get visible(): boolean;
 
-    get options(): ISidebarMethodOptions;
+    /** A read-only snapshot. Use open and close to change the active panel. */
+    get options(): Readonly<ISidebarMethodOptions>;
 
     getContainer(): HTMLElement | undefined;
     setContainer(element?: HTMLElement): void;

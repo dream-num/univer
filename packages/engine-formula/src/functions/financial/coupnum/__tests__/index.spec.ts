@@ -15,16 +15,21 @@
  */
 
 import { DateSystem } from '@univerjs/core';
-import { describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it } from 'vitest';
+import type { Coupnum } from '../index';
+import { getRegisteredFunction } from '../../../__tests__/registered-function-case';
 import { ErrorType } from '../../../../basics/error-type';
 import { ArrayValueObject, transformToValueObject } from '../../../../engine/value-object/array-value-object';
 import { ErrorValueObject } from '../../../../engine/value-object/base-value-object';
 import { BooleanValueObject, NumberValueObject, StringValueObject } from '../../../../engine/value-object/primitive-object';
 import { FUNCTION_NAMES_FINANCIAL } from '../../function-names';
-import { Coupnum } from '../index';
 
 describe('Test coupnum function', () => {
-    const testFunction = new Coupnum(FUNCTION_NAMES_FINANCIAL.COUPNUM);
+    let testFunction: Coupnum;
+
+    beforeEach(() => {
+        testFunction = getRegisteredFunction(FUNCTION_NAMES_FINANCIAL.COUPNUM);
+    });
 
     describe('Coupnum', () => {
         it('Value is normal', () => {
@@ -45,13 +50,21 @@ describe('Test coupnum function', () => {
             testFunction.setDateSystem(DateSystem.Date1900);
         });
 
-        it('matches Excel serial-zero boundary behavior', () => {
-            const args = [NumberValueObject.create(0), NumberValueObject.create(365), NumberValueObject.create(2), NumberValueObject.create(1)] as const;
-            testFunction.setDateSystem(DateSystem.Date1900);
-            expect(testFunction.calculate(...args).getValue()).toStrictEqual(ErrorType.NUM);
-            testFunction.setDateSystem(DateSystem.Date1904);
-            expect(testFunction.calculate(...args).getValue()).toStrictEqual(2);
-            testFunction.setDateSystem(DateSystem.Date1900);
+        it.each([
+            [DateSystem.Date1900, 365, ErrorType.NUM],
+            [DateSystem.Date1900, 366, ErrorType.NUM],
+            [DateSystem.Date1904, 365, ErrorType.NUM],
+            [DateSystem.Date1904, 366, 2],
+            [DateSystem.Date1904, 367, ErrorType.NUM],
+        ] as const)('checks the previous coupon at serial-zero settlement in %s with maturity %i', (dateSystem, maturity, expected) => {
+            testFunction.setDateSystem(dateSystem);
+            const result = testFunction.calculate(
+                NumberValueObject.create(0),
+                NumberValueObject.create(maturity),
+                NumberValueObject.create(2),
+                NumberValueObject.create(1)
+            );
+            expect(result.getValue()).toBe(expected);
         });
 
         it('Value is normal, settlement and maturity test', () => {
@@ -148,7 +161,7 @@ describe('Test coupnum function', () => {
             expect(result3.getValue()).toStrictEqual(ErrorType.VALUE);
         });
 
-        it('Value is array', () => {
+        it('coerces each settlement date in the array', () => {
             const settlement = ArrayValueObject.create({
                 calculateValueList: transformToValueObject([
                     ['2012-3-29', 'test', true, false, ErrorType.NAME],
@@ -164,7 +177,10 @@ describe('Test coupnum function', () => {
             const frequency = NumberValueObject.create(2);
             const basis = NumberValueObject.create(1);
             const result = testFunction.calculate(settlement, maturity, frequency, basis);
-            expect(result.getValue()).toStrictEqual(ErrorType.VALUE);
+            expect(result.isArray()).toBe(true);
+            const array = result as ArrayValueObject;
+            expect(Array.from({ length: array.getColumnCount() }, (_, col) => array.get(0, col)?.getValue()))
+                .toStrictEqual([ErrorType.NUM, ErrorType.VALUE, ErrorType.VALUE, ErrorType.VALUE, ErrorType.NAME]);
         });
     });
 });

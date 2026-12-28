@@ -46,6 +46,8 @@ const locale: typeof enUS = {
             inline: 'En línea con el texto',
             behindText: 'Detrás del texto',
             inFrontText: 'Delante del texto',
+            tight: 'Estrecho',
+            through: 'Transparente',
             wrapText: 'Ajustar texto',
             bothSide: 'Ambos lados',
             leftOnly: 'Solo izquierda',

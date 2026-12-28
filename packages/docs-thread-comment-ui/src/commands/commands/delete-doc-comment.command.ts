@@ -21,6 +21,7 @@ import { deleteCustomDecorationFactory } from '@univerjs/docs-ui';
 export interface IDeleteDocCommentComment {
     unitId: string;
     commentId: string;
+    segmentId?: string;
 }
 
 export const DeleteDocCommentComment: ICommand<IDeleteDocCommentComment> = {
@@ -30,12 +31,13 @@ export const DeleteDocCommentComment: ICommand<IDeleteDocCommentComment> = {
         if (!params) {
             return false;
         }
-        const { commentId, unitId } = params;
+        const { commentId, unitId, segmentId } = params;
         const commandService = accessor.get(ICommandService);
 
         const doMutation = deleteCustomDecorationFactory(accessor, {
             id: commentId,
             unitId,
+            segmentId,
         });
 
         if (doMutation) {

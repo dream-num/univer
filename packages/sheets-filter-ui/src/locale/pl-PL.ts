@@ -49,6 +49,8 @@ const locale: typeof enUS = {
             'filter-only': 'Tylko filtr',
             'search-placeholder': 'Użyj spacji do oddzielenia słów kluczowych',
             'select-all': 'Zaznacz wszystko',
+            'clear-selection': 'Wyczyść zaznaczenie',
+            'selection-count': 'Zaznaczono {0} z {1}',
             'input-values-placeholder': 'Wprowadź wartości',
             and: 'ORAZ',
             or: 'LUB',

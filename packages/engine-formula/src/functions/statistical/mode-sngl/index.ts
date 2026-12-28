@@ -14,16 +14,18 @@
  * limitations under the License.
  */
 
+import { isRealNum } from '@univerjs/core';
 import type { modeSnglValueCountMapType } from '../../../basics/statistical';
 import type { ArrayValueObject } from '../../../engine/value-object/array-value-object';
 import type { BaseValueObject } from '../../../engine/value-object/base-value-object';
-import { isRealNum } from '@univerjs/core';
 import { ErrorType } from '../../../basics/error-type';
 import { getModeSnglResult } from '../../../basics/statistical';
 import { ErrorValueObject } from '../../../engine/value-object/base-value-object';
 import { BaseFunction } from '../../base-function';
 
 export class ModeSngl extends BaseFunction {
+    protected readonly validateStringArguments = false;
+
     override minParams = 1;
 
     override maxParams = 255;
@@ -41,7 +43,7 @@ export class ModeSngl extends BaseFunction {
                 return variant;
             }
 
-            if (variant.isString()) {
+            if (this.validateStringArguments && variant.isString()) {
                 const _variant = variant.convertToNumberObjectValue();
 
                 if (_variant.isError()) {

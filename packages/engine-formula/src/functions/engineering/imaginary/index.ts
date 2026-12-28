@@ -14,38 +14,14 @@
  * limitations under the License.
  */
 
+import type { Complex } from '../../../basics/complex';
 import type { BaseValueObject } from '../../../engine/value-object/base-value-object';
-import { Complex } from '../../../basics/complex';
-import { ErrorType } from '../../../basics/error-type';
-import { checkVariantsErrorIsArrayOrBoolean } from '../../../engine/utils/check-variant-error';
-import { ErrorValueObject } from '../../../engine/value-object/base-value-object';
 import { NumberValueObject } from '../../../engine/value-object/primitive-object';
-import { BaseFunction } from '../../base-function';
+import { ComplexScalarFunction } from '../complex-arithmetic';
 
-export class Imaginary extends BaseFunction {
-    override minParams = 1;
-
-    override maxParams = 1;
-
-    override calculate(inumber: BaseValueObject): BaseValueObject {
-        const { isError, errorObject, variants } = checkVariantsErrorIsArrayOrBoolean(inumber);
-
-        if (isError) {
-            return errorObject as ErrorValueObject;
-        }
-
-        const [inumberObject] = variants as BaseValueObject[];
-
-        const inumberValue = `${inumberObject.getValue()}`;
-
-        const complex = new Complex(inumberValue, this.getDateSystem());
-
-        if (complex.isError()) {
-            return ErrorValueObject.create(ErrorType.NUM);
-        }
-
-        const result = complex.getINum();
-
-        return NumberValueObject.create(result);
+export class Imaginary extends ComplexScalarFunction {
+    protected override calculateComplex(value: Complex): BaseValueObject {
+        const i = value.getINum();
+        return NumberValueObject.create(i);
     }
 }

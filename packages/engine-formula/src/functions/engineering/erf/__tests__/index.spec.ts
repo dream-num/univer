@@ -14,19 +14,29 @@
  * limitations under the License.
  */
 
-import { describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it } from 'vitest';
+import type { ExcelErf } from '../index';
+import { getRegisteredFunction } from '../../../__tests__/registered-function-case';
 import { ErrorType } from '../../../../basics/error-type';
 import { ArrayValueObject, transformToValueObject } from '../../../../engine/value-object/array-value-object';
 import { ErrorValueObject } from '../../../../engine/value-object/base-value-object';
 import { BooleanValueObject, NullValueObject, NumberValueObject, StringValueObject } from '../../../../engine/value-object/primitive-object';
 import { getObjectValue } from '../../../util';
 import { FUNCTION_NAMES_ENGINEERING } from '../../function-names';
-import { Erf } from '../index';
 
 describe('Test erf function', () => {
-    const testFunction = new Erf(FUNCTION_NAMES_ENGINEERING.ERF);
+    let testFunction: ExcelErf;
+
+    beforeEach(() => {
+        testFunction = getRegisteredFunction(FUNCTION_NAMES_ENGINEERING.ERF);
+    });
 
     describe('Erf', () => {
+        it('accepts an explicitly undefined optional upper limit', () => {
+            const zero = NumberValueObject.create(0);
+            expect(testFunction.calculate(zero, undefined).getValue()).toBe(0);
+        });
+
         it('Value is normal number', () => {
             const lowerLimit = NumberValueObject.create(1);
             const result = testFunction.calculate(lowerLimit);
@@ -97,7 +107,10 @@ describe('Test erf function', () => {
                 column: 0,
             });
             const result = testFunction.calculate(lowerLimit);
-            expect(getObjectValue(result)).toStrictEqual(ErrorType.VALUE);
+            expect(getObjectValue(result)).toStrictEqual([
+                [0.8427007929497149, 0, 0.9180501041267614, ErrorType.VALUE, ErrorType.VALUE, 0],
+                [0, 1, 0.9990645698610919, ErrorType.VALUE, -0.9999779095030014, ErrorType.NAME],
+            ]);
         });
     });
 });

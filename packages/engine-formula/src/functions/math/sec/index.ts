@@ -14,41 +14,8 @@
  * limitations under the License.
  */
 
-import type { BaseValueObject } from '../../../engine/value-object/base-value-object';
-import { ErrorType } from '../../../basics/error-type';
-import { ErrorValueObject } from '../../../engine/value-object/base-value-object';
-import { BaseFunction } from '../../base-function';
+import type { Ctor } from '@univerjs/core';
+import type { BaseFunction } from '../../base-function';
+import { circularFunction } from '../excel-circular-functions';
 
-export class Sec extends BaseFunction {
-    override minParams = 1;
-
-    override maxParams = 1;
-
-    override calculate(number: BaseValueObject) {
-        if (number.isArray()) {
-            return number.map((numberObject) => this._handleSingleObject(numberObject));
-        }
-
-        return this._handleSingleObject(number);
-    }
-
-    private _handleSingleObject(number: BaseValueObject) {
-        let numberObject = number;
-
-        if (numberObject.isString()) {
-            numberObject = numberObject.convertToNumberObjectValue();
-        }
-
-        if (numberObject.isError()) {
-            return numberObject;
-        }
-
-        const numberValue = +numberObject.getValue();
-
-        if (Math.abs(numberValue) >= 2 ** 27) {
-            return ErrorValueObject.create(ErrorType.NUM);
-        }
-
-        return numberObject.cos().getReciprocal();
-    }
-}
+export const Sec: Ctor<BaseFunction> = circularFunction('cos', true);

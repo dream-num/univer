@@ -31,6 +31,7 @@ import { SetFormulaCalculationResultMutation } from '../../commands/mutations/se
 import { RemoveOtherFormulaMutation, SetOtherFormulaMutation } from '../../commands/mutations/set-other-formula.mutation';
 import { ActiveDirtyManagerService, IActiveDirtyManagerService } from '../active-dirty-manager.service';
 import { FormulaResultStatus } from '../formula-common';
+import { FormulaCalculationSessionService } from '../formula/formula-calculation-session.service';
 import { OtherFormulaBizType, RegisterOtherFormulaService } from '../register-other-formula.service';
 
 type FormulaResultMatrix = Record<number, Record<number, Array<{ v?: unknown }>>>;
@@ -47,6 +48,7 @@ function createService(registerCommands = true, remoteSync?: () => Promise<void>
     injector.add([ICommandService, { useClass: CommandService }]);
     injector.add([IActiveDirtyManagerService, { useClass: ActiveDirtyManagerService }]);
     injector.add([LifecycleService]);
+    injector.add([FormulaCalculationSessionService]);
     injector.add([RegisterOtherFormulaService]);
     const commandService = injector.get(ICommandService);
     const service = injector.get(RegisterOtherFormulaService);

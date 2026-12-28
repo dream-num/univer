@@ -14,7 +14,8 @@
  * limitations under the License.
  */
 
-import { Avedev } from './avedev';
+import type { FunctionDefinition } from '../base-function';
+import { ExcelAvedev } from './avedev';
 import { Average } from './average';
 import { AverageWeighted } from './average-weighted';
 import { Averagea } from './averagea';
@@ -35,7 +36,7 @@ import { ConfidenceT } from './confidence-t';
 import { Correl } from './correl';
 import { Count } from './count';
 import { Counta } from './counta';
-import { Countblank } from './countblank';
+import { ExcelCountblank } from './countblank';
 import { Countif } from './countif';
 import { Countifs } from './countifs';
 import { CovarianceP } from './covariance-p';
@@ -50,16 +51,18 @@ import { FTest } from './f-test';
 import { Fisher } from './fisher';
 import { Fisherinv } from './fisherinv';
 import { Forecast } from './forecast';
-// import { ForecastEts } from './forecast-ets';
-// import { ForecastEtsConfint } from './forecast-ets-confint';
-// import { ForecastEtsSeasonality } from './forecast-ets-seasonality';
-// import { ForecastEtsStat } from './forecast-ets-stat';
+import { ForecastEts } from './forecast-ets';
+import { ForecastEtsConfint } from './forecast-ets-confint';
+import { ForecastEtsSeasonality } from './forecast-ets-seasonality';
+import { ForecastEtsStat } from './forecast-ets-stat';
+import { ForecastLinear } from './forecast-linear';
 import { Frequency } from './frequency';
 import { FUNCTION_NAMES_STATISTICAL } from './function-names';
 import { Gamma } from './gamma';
 import { GammaDist } from './gamma-dist';
 import { GammaInv } from './gamma-inv';
 import { Gammaln } from './gammaln';
+import { GammalnPrecise } from './gammaln-precise';
 import { Gauss } from './gauss';
 import { Geomean } from './geomean';
 import { Growth } from './growth';
@@ -75,11 +78,11 @@ import { LognormInv } from './lognorm-inv';
 import { Marginoferror } from './marginoferror';
 import { Max } from './max';
 import { Maxa } from './maxa';
-import { Maxifs } from './maxifs';
+import { ExcelMaxifs } from './maxifs';
 import { Median } from './median';
 import { Min } from './min';
 import { Mina } from './mina';
-import { Minifs } from './minifs';
+import { ExcelMinifs } from './minifs';
 import { ModeMult } from './mode-mult';
 import { ModeSngl } from './mode-sngl';
 import { NegbinomDist } from './negbinom-dist';
@@ -115,7 +118,7 @@ import { Steyx } from './steyx';
 import { TDist } from './t-dist';
 import { TDist2t } from './t-dist-2t';
 import { TDistRt } from './t-dist-rt';
-import { TInv } from './t-inv';
+import { ExcelTInv } from './t-inv';
 import { TInv2t } from './t-inv-2t';
 import { TTest } from './t-test';
 import { Trend } from './trend';
@@ -127,8 +130,8 @@ import { Varpa } from './varpa';
 import { WeibullDist } from './weibull-dist';
 import { ZTest } from './z-test';
 
-export const functionStatistical = [
-    [Avedev, FUNCTION_NAMES_STATISTICAL.AVEDEV],
+export const functionStatistical: FunctionDefinition[] = [
+    [ExcelAvedev, FUNCTION_NAMES_STATISTICAL.AVEDEV],
     [Average, FUNCTION_NAMES_STATISTICAL.AVERAGE],
     [AverageWeighted, FUNCTION_NAMES_STATISTICAL.AVERAGE_WEIGHTED],
     [Averagea, FUNCTION_NAMES_STATISTICAL.AVERAGEA],
@@ -149,7 +152,7 @@ export const functionStatistical = [
     [Correl, FUNCTION_NAMES_STATISTICAL.CORREL],
     [Count, FUNCTION_NAMES_STATISTICAL.COUNT],
     [Counta, FUNCTION_NAMES_STATISTICAL.COUNTA],
-    [Countblank, FUNCTION_NAMES_STATISTICAL.COUNTBLANK],
+    [ExcelCountblank, FUNCTION_NAMES_STATISTICAL.COUNTBLANK],
     [Countif, FUNCTION_NAMES_STATISTICAL.COUNTIF],
     [Countifs, FUNCTION_NAMES_STATISTICAL.COUNTIFS],
     [CovarianceP, FUNCTION_NAMES_STATISTICAL.COVARIANCE_P],
@@ -164,17 +167,17 @@ export const functionStatistical = [
     [Fisher, FUNCTION_NAMES_STATISTICAL.FISHER],
     [Fisherinv, FUNCTION_NAMES_STATISTICAL.FISHERINV],
     [Forecast, FUNCTION_NAMES_STATISTICAL.FORECAST],
-    // [ForecastEts, FUNCTION_NAMES_STATISTICAL.FORECAST_ETS],
-    // [ForecastEtsConfint, FUNCTION_NAMES_STATISTICAL.FORECAST_ETS_CONFINT],
-    // [ForecastEtsSeasonality, FUNCTION_NAMES_STATISTICAL.FORECAST_ETS_SEASONALITY],
-    // [ForecastEtsStat, FUNCTION_NAMES_STATISTICAL.FORECAST_ETS_STAT],
-    [Forecast, FUNCTION_NAMES_STATISTICAL.FORECAST_LINEAR],
+    [ForecastEts, FUNCTION_NAMES_STATISTICAL.FORECAST_ETS],
+    [ForecastEtsConfint, FUNCTION_NAMES_STATISTICAL.FORECAST_ETS_CONFINT],
+    [ForecastEtsSeasonality, FUNCTION_NAMES_STATISTICAL.FORECAST_ETS_SEASONALITY],
+    [ForecastEtsStat, FUNCTION_NAMES_STATISTICAL.FORECAST_ETS_STAT],
+    [ForecastLinear, FUNCTION_NAMES_STATISTICAL.FORECAST_LINEAR],
     [Frequency, FUNCTION_NAMES_STATISTICAL.FREQUENCY],
     [Gamma, FUNCTION_NAMES_STATISTICAL.GAMMA],
     [GammaDist, FUNCTION_NAMES_STATISTICAL.GAMMA_DIST],
     [GammaInv, FUNCTION_NAMES_STATISTICAL.GAMMA_INV],
     [Gammaln, FUNCTION_NAMES_STATISTICAL.GAMMALN],
-    [Gammaln, FUNCTION_NAMES_STATISTICAL.GAMMALN_PRECISE],
+    [GammalnPrecise, FUNCTION_NAMES_STATISTICAL.GAMMALN_PRECISE],
     [Gauss, FUNCTION_NAMES_STATISTICAL.GAUSS],
     [Geomean, FUNCTION_NAMES_STATISTICAL.GEOMEAN],
     [Growth, FUNCTION_NAMES_STATISTICAL.GROWTH],
@@ -190,11 +193,11 @@ export const functionStatistical = [
     [Marginoferror, FUNCTION_NAMES_STATISTICAL.MARGINOFERROR],
     [Max, FUNCTION_NAMES_STATISTICAL.MAX],
     [Maxa, FUNCTION_NAMES_STATISTICAL.MAXA],
-    [Maxifs, FUNCTION_NAMES_STATISTICAL.MAXIFS],
+    [ExcelMaxifs, FUNCTION_NAMES_STATISTICAL.MAXIFS],
     [Median, FUNCTION_NAMES_STATISTICAL.MEDIAN],
     [Min, FUNCTION_NAMES_STATISTICAL.MIN],
     [Mina, FUNCTION_NAMES_STATISTICAL.MINA],
-    [Minifs, FUNCTION_NAMES_STATISTICAL.MINIFS],
+    [ExcelMinifs, FUNCTION_NAMES_STATISTICAL.MINIFS],
     [ModeMult, FUNCTION_NAMES_STATISTICAL.MODE_MULT],
     [ModeSngl, FUNCTION_NAMES_STATISTICAL.MODE_SNGL],
     [NegbinomDist, FUNCTION_NAMES_STATISTICAL.NEGBINOM_DIST],
@@ -230,7 +233,7 @@ export const functionStatistical = [
     [TDist, FUNCTION_NAMES_STATISTICAL.T_DIST],
     [TDist2t, FUNCTION_NAMES_STATISTICAL.T_DIST_2T],
     [TDistRt, FUNCTION_NAMES_STATISTICAL.T_DIST_RT],
-    [TInv, FUNCTION_NAMES_STATISTICAL.T_INV],
+    [ExcelTInv, FUNCTION_NAMES_STATISTICAL.T_INV],
     [TInv2t, FUNCTION_NAMES_STATISTICAL.T_INV_2T],
     [TTest, FUNCTION_NAMES_STATISTICAL.T_TEST],
     [Trend, FUNCTION_NAMES_STATISTICAL.TREND],

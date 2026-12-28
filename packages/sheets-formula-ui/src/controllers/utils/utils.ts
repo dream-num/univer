@@ -14,18 +14,9 @@
  * limitations under the License.
  */
 
-import type { ICellData, IContextService, Nullable } from '@univerjs/core';
-import { CellValueType, FOCUSING_DOC, FOCUSING_UNIVER_EDITOR, isFormulaId, isFormulaString } from '@univerjs/core';
+import type { ICellData, Nullable } from '@univerjs/core';
+import { CellValueType, isFormulaId, isFormulaString } from '@univerjs/core';
 import { stripErrorMargin } from '@univerjs/engine-formula';
-
-export function whenEditorStandalone(contextService: IContextService) {
-    return (
-        contextService.getContextValue(FOCUSING_DOC) &&
-        contextService.getContextValue(FOCUSING_UNIVER_EDITOR)
-        // &&
-        // contextService.getContextValue(FOCUSING_UNIVER_EDITOR_STANDALONE_SINGLE_MODE)
-    );
-}
 
 /**
  * Extract the formula number from the cell, handle the precision issue

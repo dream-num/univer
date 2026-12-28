@@ -49,6 +49,8 @@ const locale: typeof enUS = {
             'filter-only': 'Только фильтр',
             'search-placeholder': 'Используйте пробел для разделения ключевых слов',
             'select-all': 'Выбрать все',
+            'clear-selection': 'Снять выделение',
+            'selection-count': 'Выбрано {0} из {1}',
             'input-values-placeholder': 'Введите значения',
             and: 'И',
             or: 'ИЛИ',

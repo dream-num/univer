@@ -21,12 +21,11 @@ import {
     borderClassName,
     borderRightClassName,
     clsx,
-    ConfigContext,
+    MobileDropdown,
     resetButtonClassName,
 } from '@univerjs/design';
 import { MoreHorizontalIcon, MoreLeftIcon, MoreRightIcon } from '@univerjs/icons';
-import { useContext, useEffect, useMemo, useRef, useState } from 'react';
-import { createPortal } from 'react-dom';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import type { LocaleKey } from '../../../locale/types';
 import type { IMenuSchema } from '../../../services/menu/menu-manager.service';
 import { RibbonPosition, RibbonStartGroup } from '../../../services/menu/types';
@@ -395,9 +394,7 @@ function MobileRibbonToolbar(props: IMobileRibbonProps & { ribbon: IMenuSchema[]
 function MobileCompactTopBar(props: IMobileRibbonProps & { ribbon: IMenuSchema[] }) {
     const { headerMenuComponents, headerMenu = true, ribbon } = props;
     const [moreOpen, setMoreOpen] = useState(false);
-    const moreTriggerRef = useRef<HTMLButtonElement>(null);
     const menuHost = useMenuHost(() => setMoreOpen(false));
-    const { mountContainer } = useContext(ConfigContext);
     const localeService = useDependency(LocaleService);
     const startGroup = ribbon.find((group) => group.key === RibbonPosition.START);
     const historyItems = startGroup?.children?.find((group) => group.key === RibbonStartGroup.HISTORY)?.children ?? [];
@@ -411,80 +408,59 @@ function MobileCompactTopBar(props: IMobileRibbonProps & { ribbon: IMenuSchema[]
         return null;
     }
 
-    const triggerRect = moreOpen ? moreTriggerRef.current?.getBoundingClientRect() : undefined;
-    const viewportWidth = moreTriggerRef.current?.ownerDocument.defaultView?.innerWidth ?? 0;
-    const moreMenu = moreOpen && mountContainer && createPortal(
-        <>
-            <button
-                type="button"
-                aria-label={localeService.t<LocaleKey>('ui.rangeSelector.cancel')}
-                className={clsx(
-                    resetButtonClassName,
-                    'univer-fixed univer-inset-0 univer-z-[1390] !univer-rounded-none !univer-bg-transparent'
-                )}
-                onClick={() => setMoreOpen(false)}
-            />
+    return (
+        <div
+            data-u-comp="mobile-compact-top-bar"
+            className={clsx(`
+              univer-flex univer-h-12 univer-items-center univer-justify-end univer-gap-1 univer-bg-gray-0 univer-px-3
+              dark:!univer-bg-gray-800
+            `, borderBottomClassName)}
+        >
             <div
-                data-u-comp="mobile-more-menu"
-                className={clsx(`
-                  univer-fixed univer-z-[1400] univer-flex univer-w-60 univer-max-w-[calc(100vw-24px)] univer-flex-col
-                  univer-gap-1 univer-rounded-2xl univer-bg-gray-0 univer-p-2 univer-shadow-lg
-                  dark:!univer-bg-gray-800
-                `, borderClassName)}
-                style={{
-                    top: (triggerRect?.bottom ?? 48) + 8,
-                    right: Math.max(12, viewportWidth - (triggerRect?.right ?? viewportWidth)),
-                }}
+                className="
+                  univer-flex univer-items-center univer-gap-1
+                  [&_button]:!univer-min-w-10 [&_button]:!univer-rounded-lg
+                  [&_button_svg]:!univer-size-5
+                "
             >
-                {moreItems.map((schema) => (
-                    <div
+                {items.map((schema) => (
+                    <MobileToolbarItem
                         key={schema.key}
-                        className="
-                          univer-w-full
-                          [&>span]:univer-block [&>span]:univer-w-full
-                          [&_button]:!univer-w-full [&_button]:!univer-justify-start [&_button]:!univer-gap-3
-                          [&_button]:!univer-rounded-xl [&_button]:!univer-px-4
-                        "
-                    >
-                        <MobileToolbarItem {...schema.item!} grid showLabel />
-                    </div>
+                        {...schema.item!}
+                    />
                 ))}
             </div>
-        </>,
-        mountContainer
-    );
-
-    return (
-        <>
-            <div
-                data-u-comp="mobile-compact-top-bar"
-                className={clsx(`
-                  univer-flex univer-h-12 univer-items-center univer-justify-end univer-gap-1 univer-bg-gray-0
-                  univer-px-3
-                  dark:!univer-bg-gray-800
-                `, borderBottomClassName)}
-            >
-                <div
-                    className="
-                      univer-flex univer-items-center univer-gap-1
-                      [&_button]:!univer-min-w-10 [&_button]:!univer-rounded-lg
-                      [&_button_svg]:!univer-size-5
-                    "
+            {moreItems.length > 0 && (
+                <MobileDropdown
+                    open={moreOpen}
+                    onOpenChange={(open) => setMoreOpen(open && !menuHost.suspended)}
+                    overlay={(
+                        <div
+                            data-u-comp="mobile-more-menu"
+                            className="
+                              univer-flex univer-flex-col univer-gap-2
+                              [&_[data-u-command]]:univer-min-h-12 [&_[data-u-command]]:univer-w-full
+                              [&_[data-u-command]]:univer-justify-start [&_[data-u-command]]:univer-px-2
+                              [&_[data-u-command]]:univer-text-base
+                            "
+                        >
+                            {moreItems.map((schema) => (
+                                <MobileToolbarItem
+                                    key={schema.key}
+                                    {...schema.item!}
+                                    grid
+                                    showLabel
+                                    iconSize={20}
+                                    onMobileMenuSelect={() => setMoreOpen(false)}
+                                />
+                            ))}
+                        </div>
+                    )}
                 >
-                    {items.map((schema) => (
-                        <MobileToolbarItem
-                            key={schema.key}
-                            {...schema.item!}
-                        />
-                    ))}
-                </div>
-                {moreItems.length > 0 && (
                     <button
-                        ref={moreTriggerRef}
                         type="button"
                         data-u-comp="mobile-more-trigger"
                         aria-label={localeService.t<LocaleKey>('ui.ribbon.more')}
-                        aria-expanded={moreOpen}
                         className={clsx(resetButtonClassName, `
                           univer-flex univer-size-10 univer-items-center univer-justify-center univer-rounded-lg
                           univer-text-gray-700 univer-transition-colors
@@ -492,26 +468,22 @@ function MobileCompactTopBar(props: IMobileRibbonProps & { ribbon: IMenuSchema[]
                           dark:!univer-text-gray-200
                           dark:active:!univer-bg-gray-700
                         `)}
-                        onClick={() => {
-                            if (!menuHost.suspended) setMoreOpen((open) => !open);
-                        }}
                     >
                         <MoreHorizontalIcon className="univer-size-5" preserveStrokeWidth />
                     </button>
-                )}
-                {hasHeaderMenu && (
-                    <div
-                        className="
-                          univer-flex univer-items-center univer-gap-1
-                          [&>*]:univer-m-0 [&>*]:univer-inline-flex [&>*]:univer-min-h-10 [&>*]:univer-min-w-10
-                          [&>*]:univer-items-center [&>*]:univer-justify-center [&>*]:univer-rounded-lg
-                        "
-                    >
-                        <ComponentContainer components={headerMenuComponents!} />
-                    </div>
-                )}
-            </div>
-            {moreMenu}
-        </>
+                </MobileDropdown>
+            )}
+            {hasHeaderMenu && (
+                <div
+                    className="
+                      univer-flex univer-items-center univer-gap-1
+                      [&>*]:univer-m-0 [&>*]:univer-inline-flex [&>*]:univer-min-h-10 [&>*]:univer-min-w-10
+                      [&>*]:univer-items-center [&>*]:univer-justify-center [&>*]:univer-rounded-lg
+                    "
+                >
+                    <ComponentContainer components={headerMenuComponents!} />
+                </div>
+            )}
+        </div>
     );
 }

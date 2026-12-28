@@ -14,93 +14,34 @@
  * limitations under the License.
  */
 
-import { describe, expect, it } from 'vitest';
+import { describe, it } from 'vitest';
+import type { IRegisteredFunctionCase } from '../../../__tests__/registered-function-case';
+import { expectRegisteredFunctionResult } from '../../../__tests__/registered-function-case';
 import { ErrorType } from '../../../../basics/error-type';
-import { ArrayValueObject, transformToValueObject } from '../../../../engine/value-object/array-value-object';
-import { ErrorValueObject } from '../../../../engine/value-object/base-value-object';
-import { BooleanValueObject, NullValueObject, NumberValueObject, StringValueObject } from '../../../../engine/value-object/primitive-object';
-import { getObjectValue } from '../../../util';
 import { FUNCTION_NAMES_STATISTICAL } from '../../function-names';
-import { Stdeva } from '../index';
 
-describe('Test stdeva function', () => {
-    const testFunction = new Stdeva(FUNCTION_NAMES_STATISTICAL.STDEVA);
+const cases: IRegisteredFunctionCase[] = [
+    {
+        label: 'Var1 is number, var2 is array includes error',
+        args: [1, [[1, null], [0, { error: ErrorType.VALUE }]]],
+        expected: { error: ErrorType.VALUE },
+    },
+    {
+        label: 'Var1 is number, var2 is array not includes error',
+        args: [2, [[1, ' ', 1.23, true, false, null], [0, 100, 2.34, 'test', -3, null]]],
+        expected: 37.61337610351884,
+    },
+    { label: 'Var1 is number, var2 is boolean', args: [2, true], expected: 0.7071067811865476 },
+    { label: 'Var1 is number, var2 is boolean', args: [2, false], expected: 1.4142135623730951 },
+    { label: 'Var1 is number, var2 is error', args: [1, { error: ErrorType.NA }], expected: { error: ErrorType.NA } },
+    { label: 'Var1 is number, var2 is null', args: [1, null], expected: { error: ErrorType.DIV_BY_ZERO } },
+    { label: 'Var1 is number, var2 is number', args: [1, 2], expected: 0.7071067811865476 },
+    { label: 'Var1 is number, var2 is string', args: [1, 'test'], expected: { error: ErrorType.VALUE } },
+    { label: 'Var1 is number, var2 is string', args: [1, '2'], expected: 0.7071067811865476 },
+];
 
-    describe('Stdeva', () => {
-        it('Var1 is number, var2 is number', () => {
-            const var1 = NumberValueObject.create(1);
-            const var2 = NumberValueObject.create(2);
-            const result = testFunction.calculate(var1, var2);
-            expect(getObjectValue(result, true)).toBe(0.707106781187);
-        });
-        it('Var1 is number, var2 is string', () => {
-            const var1 = NumberValueObject.create(1);
-            let var2 = StringValueObject.create('test');
-            let result = testFunction.calculate(var1, var2);
-            expect(getObjectValue(result)).toBe(ErrorType.VALUE);
-
-            var2 = StringValueObject.create('2');
-            result = testFunction.calculate(var1, var2);
-            expect(getObjectValue(result, true)).toBe(0.707106781187);
-        });
-        it('Var1 is number, var2 is boolean', () => {
-            const var1 = NumberValueObject.create(2);
-
-            let var2 = BooleanValueObject.create(true);
-            let result = testFunction.calculate(var1, var2);
-            expect(getObjectValue(result, true)).toBe(0.707106781187);
-
-            var2 = BooleanValueObject.create(false);
-            result = testFunction.calculate(var1, var2);
-            expect(getObjectValue(result, true)).toBe(1.41421356237);
-        });
-        it('Var1 is number, var2 is null', () => {
-            const var1 = NumberValueObject.create(1);
-            const var2 = NullValueObject.create();
-            const result = testFunction.calculate(var1, var2);
-            expect(getObjectValue(result, true)).toBeCloseTo(0.707106781, 7);
-        });
-        it('Var1 is number, var2 is error', () => {
-            const var1 = NumberValueObject.create(1);
-            const var2 = ErrorValueObject.create(ErrorType.NA);
-            const result = testFunction.calculate(var1, var2);
-            expect(getObjectValue(result)).toBe(ErrorType.NA);
-        });
-
-        it('Var1 is number, var2 is array includes error', () => {
-            const var1 = NumberValueObject.create(1);
-            const var2 = ArrayValueObject.create({
-                calculateValueList: transformToValueObject([
-                    [1, null],
-                    [0, ErrorType.VALUE],
-                ]),
-                rowCount: 2,
-                columnCount: 2,
-                unitId: '',
-                sheetId: '',
-                row: 0,
-                column: 0,
-            });
-            const result = testFunction.calculate(var1, var2);
-            expect(getObjectValue(result)).toBe(ErrorType.VALUE);
-        });
-
-        it('Var1 is number, var2 is array not includes error', () => {
-            const var1 = NumberValueObject.create(2);
-            const var2 = ArrayValueObject.create({
-                calculateValueList: transformToValueObject([
-                    [1, ' ', 1.23, true, false, null],
-                    [0, '100', '2.34', 'test', -3, null],
-                ]),
-                rowCount: 2,
-                columnCount: 6,
-                unitId: '',
-                sheetId: '',
-                row: 0,
-                column: 0,
-            });
-            const result = testFunction.calculate(var1, var2);
-            expect(getObjectValue(result, true)).toBe(30.0464774217);
-        });
+describe('STDEVA', () => {
+    it.each(cases)('$label', (testCase) => {
+        expectRegisteredFunctionResult(FUNCTION_NAMES_STATISTICAL.STDEVA, testCase);
     });
 });

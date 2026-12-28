@@ -28,6 +28,7 @@ import type {
     IMoveRangeCommandParams,
     IMoveRowsCommandParams,
     IRemoveRowColCommandParams,
+    IReorderRangeCommandParams,
     ISetColHiddenMutationParams,
     ISetColVisibleMutationParams,
     ISetRowHiddenMutationParams,
@@ -40,7 +41,16 @@ import type {
     ISetWorksheetRowIsAutoHeightMutationParams,
     ISheetSkeletonManagerParam,
 } from '@univerjs/sheets';
-import { Disposable, ICommandService, ILogService, Inject, IUniverInstanceService, JSON1, Rectangle } from '@univerjs/core';
+import {
+    BooleanNumber,
+    Disposable,
+    ICommandService,
+    ILogService,
+    Inject,
+    IUniverInstanceService,
+    JSON1,
+    Rectangle,
+} from '@univerjs/core';
 import { IDrawingManagerService } from '@univerjs/drawing';
 import {
     attachRangeWithCoord,
@@ -58,6 +68,7 @@ import {
     MoveRowsCommand,
     RemoveColCommand,
     RemoveRowCommand,
+    ReorderRangeCommand,
     SetColHiddenCommand,
     SetColHiddenMutation,
     SetColVisibleMutation,
@@ -89,7 +100,13 @@ import {
 } from '../basics/transform-position';
 import { DrawingApplyType, SetDrawingApplyMutation } from '../commands/mutations/set-drawing-apply.mutation';
 import { ClearSheetDrawingTransformerOperation } from '../commands/operations/clear-drawing-transformer.operation';
-import { getLegacySheetDrawingPosition, getSheetDrawingPositionAnchorField, tryRefreshSheetDrawingPlacement, validateSheetDrawingPlacement } from '../services/sheet-drawing-placement';
+import {
+    getLegacySheetDrawingPosition,
+    getSheetDrawingPositionAnchorField,
+    isCellAnchoredSheetDrawing,
+    tryRefreshSheetDrawingPlacement,
+    validateSheetDrawingPlacement,
+} from '../services/sheet-drawing-placement';
 import { SheetDrawingTransformPlanService } from '../services/sheet-drawing-transform-plan.service';
 import { ISheetDrawingService, SheetDrawingAnchorType } from '../services/sheet-drawing.service';
 
@@ -98,6 +115,78 @@ enum RangeMoveUndoType {
     deleteUp,
     insertDown,
     insertRight,
+}
+
+// Match the subpixel precision used when projecting a sheet drawing anchor.
+const SORT_BOUNDARY_TOLERANCE = 1e-6;
+
+function endsWithinSortedColumns(drawing: ISheetDrawing, endColumn: number, skeleton: SpreadsheetSkeleton): boolean {
+    const { to } = drawing.axisAlignSheetTransform;
+    if (to.column <= endColumn) {
+        return true;
+    }
+    if (to.columnOffset > SORT_BOUNDARY_TOLERANCE) {
+        return false;
+    }
+
+    // A fixed-width picture flush with D can project to F+0 when E is hidden.
+    // Two-cell endpoints, however, remain authoritative even in hidden columns.
+    const widths = skeleton.columnWidthAccumulation;
+    return to.column === endColumn + 1
+        || (drawing.anchorType !== SheetDrawingAnchorType.Both && widths[to.column - 1] === widths[endColumn]);
+}
+
+function getReorderedPosition(
+    drawing: ISheetDrawing,
+    destinationRow: number,
+    heights: ReadonlyMap<number, number>,
+    skeleton: SpreadsheetSkeleton
+): ISheetDrawingPosition {
+    const { from, to } = drawing.axisAlignSheetTransform;
+    const { worksheet } = skeleton;
+    const lastRow = worksheet.getRowCount() - 1;
+    const height = heights.get(destinationRow) ?? worksheet.getRowHeight(destinationRow);
+    const delta = destinationRow - from.row;
+    const nextFrom = { ...from, row: destinationRow };
+
+    // A picture inset from the top may end at the next row's zero offset.
+    // Treat it like any other contained picture so a taller row cannot stretch
+    // it. Full-row pictures still follow both boundaries as the row resizes.
+    const sourceHeight = worksheet.getRowHeight(from.row);
+    const endsAtBoundary = to.row === from.row + 1 && to.rowOffset === 0;
+    const contained = endsAtBoundary || (to.row === from.row && to.rowOffset <= sourceHeight);
+    if (contained && from.rowOffset > 0) {
+        const extent = (endsAtBoundary ? sourceHeight : to.rowOffset) - from.rowOffset;
+        nextFrom.rowOffset = Math.min(from.rowOffset, Math.max(0, height - extent));
+        if (drawing.anchorType === SheetDrawingAnchorType.Both) {
+            return {
+                from: nextFrom,
+                to: { ...to, row: destinationRow, rowOffset: nextFrom.rowOffset + extent },
+            };
+        }
+    } else if (from.rowOffset >= height) {
+        nextFrom.rowOffset = 0;
+    }
+    if (drawing.anchorType !== SheetDrawingAnchorType.Both) {
+        return { from: nextFrom, to };
+    }
+
+    const nextTo = { ...to, row: to.row + delta };
+    if (nextTo.row > lastRow) {
+        // The last cell must include the overhang even when the picture starts earlier.
+        const sourceEdge = skeleton.getNoMergeCellWithCoordByIndex(lastRow - delta, 0).endY;
+        const bottom = skeleton.getNoMergeCellWithCoordByIndex(to.row, 0).startY + to.rowOffset;
+        nextTo.row = lastRow;
+        nextTo.rowOffset = (heights.get(lastRow) ?? worksheet.getRowHeight(lastRow)) + (bottom - sourceEdge);
+    } else if (to.row === lastRow && to.rowOffset >= worksheet.getRowHeight(lastRow)) {
+        const edge = skeleton.getNoMergeCellWithCoordByIndex(nextTo.row, 0);
+        const overflow = to.rowOffset - worksheet.getRowHeight(lastRow);
+        const end = skeleton.getCellIndexAndOffsetByPosition(edge.startX, edge.endY + overflow, 1, 1, { x: 0, y: 0 });
+        nextTo.row = end.row;
+        nextTo.rowOffset = end.rowOffset;
+    }
+
+    return { from: nextFrom, to: nextTo };
 }
 
 const UPDATE_COMMANDS = [
@@ -123,6 +212,7 @@ const UPDATE_COMMANDS = [
     MoveColsCommand.id,
     MoveRowsCommand.id,
     MoveRangeCommand.id,
+    ReorderRangeCommand.id,
 ];
 
 const REFRESH_MUTATIONS = [
@@ -169,6 +259,8 @@ export class SheetDrawingTransformAffectedController extends Disposable {
 
                     if ([InsertRowCommand.id, InsertColCommand.id, RemoveRowCommand.id, RemoveColCommand.id].includes(id)) {
                         return this._moveRowOrColInterceptor(params as IInsertRowCommandParams | IInsertColCommandParams | IRemoveRowColCommandParams, commandInfo);
+                    } else if (id === ReorderRangeCommand.id) {
+                        return this._reorderRangeInterceptor(params as IReorderRangeCommandParams);
                     } else if ([MoveColsCommand.id, MoveRowsCommand.id, MoveRangeCommand.id].includes(id)) {
                         let target;
                         if (id === MoveRangeCommand.id) {
@@ -443,7 +535,7 @@ export class SheetDrawingTransformAffectedController extends Disposable {
         const { anchorType = SheetDrawingAnchorType.Position, transform, unitId, subUnitId, drawingId } = drawing;
         const sheetSkeletonParam = this._sheetSkeletonService.getSkeletonParam(unitId, subUnitId);
 
-        if (anchorType === SheetDrawingAnchorType.None || !transform || !sheetSkeletonParam) {
+        if (!isCellAnchoredSheetDrawing(drawing) || !transform || !sheetSkeletonParam) {
             return {
                 updateDrawings,
                 deleteDrawings,
@@ -538,7 +630,7 @@ export class SheetDrawingTransformAffectedController extends Disposable {
 
         Object.keys(drawingData).forEach((drawingId) => {
             const drawing = drawingData[drawingId] as ISheetDrawing;
-            if (drawing?.anchorType === SheetDrawingAnchorType.None || drawing?.groupId) {
+            if (!drawing || !isCellAnchoredSheetDrawing(drawing)) {
                 return;
             }
             const refreshed = this._tryRefreshDrawingPlacement(drawing, skeleton, this._currentCommand.id, ({ to }) =>
@@ -618,6 +710,126 @@ export class SheetDrawingTransformAffectedController extends Disposable {
         return this._finalizePlan(unitId, subUnitId, updateDrawings);
     }
 
+    private _reorderRangeInterceptor(params: IReorderRangeCommandParams) {
+        const { unitId, subUnitId, range, order } = params;
+        const bySourceRow = new Map<number, ISheetDrawing[]>();
+        const drawings = this._sheetDrawingService.getDrawingData(unitId, subUnitId);
+        Object.values(drawings).forEach((drawing) => {
+            if (!isCellAnchoredSheetDrawing(drawing)) {
+                return;
+            }
+
+            const from = drawing[getSheetDrawingPositionAnchorField(drawing)]?.from;
+            if (from && from.row >= range.startRow && from.row <= range.endRow
+                && from.column >= range.startColumn && from.column <= range.endColumn) {
+                const row = bySourceRow.get(from.row) ?? [];
+                row.push(drawing);
+                bySourceRow.set(from.row, row);
+            }
+        });
+        if (!bySourceRow.size) {
+            return { redos: [], undos: [] };
+        }
+
+        const skeleton = this._sheetSkeletonService.getSkeleton(unitId, subUnitId);
+        if (!skeleton) {
+            return { redos: [], undos: [] };
+        }
+        skeleton.calculate();
+        const moves: Array<{ drawing: ISheetDrawing; destinationRow: number }> = [];
+        for (const key of Object.keys(order)) {
+            const destinationRow = Number(key);
+            const sourceRow = order[destinationRow];
+            const candidates = bySourceRow.get(sourceRow);
+            if (!candidates || destinationRow === sourceRow || destinationRow < range.startRow || destinationRow > range.endRow) {
+                continue;
+            }
+
+            for (const drawing of candidates) {
+                // Resolve imported one-cell extents from the original markers before moving the start.
+                const original = tryRefreshSheetDrawingPlacement(drawing, skeleton);
+                if (!original.ok) {
+                    this._logSkippedDrawingRefresh(drawing, ReorderRangeCommand.id, original);
+                    continue;
+                }
+                if (endsWithinSortedColumns(original.drawing, range.endColumn, skeleton)) {
+                    moves.push({ drawing: original.drawing, destinationRow });
+                }
+            }
+        }
+
+        if (!moves.length) {
+            return { redos: [], undos: [] };
+        }
+
+        const heights = this._getReorderedRowHeights(params, moves, skeleton);
+        const updateDrawings: ISheetDrawing[] = [];
+        for (const { drawing, destinationRow } of moves) {
+            const result = tryRefreshSheetDrawingPlacement({
+                ...drawing,
+                axisAlignSheetTransform: getReorderedPosition(drawing, destinationRow, heights, skeleton),
+            }, skeleton);
+            if (result.ok) {
+                updateDrawings.push(result.drawing);
+            } else {
+                this._logSkippedDrawingRefresh(drawing, ReorderRangeCommand.id, result);
+            }
+        }
+
+        return this._finalizePlan(unitId, subUnitId, updateDrawings);
+    }
+
+    private _getReorderedRowHeights(
+        params: IReorderRangeCommandParams,
+        moves: Array<{ drawing: ISheetDrawing; destinationRow: number }>,
+        skeleton: SpreadsheetSkeleton
+    ) {
+        // Reorder applies auto-height after drawing mutations. Only offsets and the
+        // worksheet bottom need a pixel height now. Wrapped cells can be outside the sort.
+        const { unitId, subUnitId, range } = params;
+        const { worksheet } = skeleton;
+        const lastRow = worksheet.getRowCount() - 1;
+        const minimumHeight = worksheet.getConfig().defaultRowHeight;
+        const rowManager = worksheet.getRowManager();
+        const rows = new Set<number>();
+        for (const { drawing, destinationRow } of moves) {
+            const { from, to } = drawing.axisAlignSheetTransform;
+            if (drawing.anchorType === SheetDrawingAnchorType.Both && lastRow <= range.endRow
+                && to.row + destinationRow - from.row > lastRow) {
+                rows.add(lastRow);
+            }
+            // A default-height row is already the lower bound for automatic sizing.
+            // Only measure rows where the start or a contained bottom can exceed it.
+            const mayOverflow = from.rowOffset >= minimumHeight
+                || (to.row === from.row && to.rowOffset > minimumHeight)
+                || (to.row === from.row + 1 && to.rowOffset === 0 && worksheet.getRowHeight(from.row) > minimumHeight);
+            if (from.rowOffset > 0 && mayOverflow) {
+                rows.add(destinationRow);
+            }
+        }
+
+        const heights = new Map<number, number>();
+        const ranges = Array.from(rows)
+            .filter((row) => rowManager.getRow(row)?.ia !== BooleanNumber.FALSE)
+            .map((row) => ({ ...range, startRow: row, endRow: row }));
+        if (!ranges.length) {
+            return heights;
+        }
+        const { redos } = this._sheetInterceptorService.generateMutationsOfAutoHeight({ unitId, subUnitId, ranges });
+        for (const mutation of redos) {
+            if (mutation.id !== SetWorksheetRowAutoHeightMutation.id) {
+                continue;
+            }
+            const { rowsAutoHeightInfo } = mutation.params as ISetWorksheetRowAutoHeightMutationParams;
+            for (const { row, autoHeight } of rowsAutoHeightInfo) {
+                if (autoHeight != null) {
+                    heights.set(row, autoHeight);
+                }
+            }
+        }
+        return heights;
+    }
+
     private _moveRowOrColInterceptor(params: IInsertRowCommandParams | IInsertColCommandParams | IRemoveRowColCommandParams, command: ICommandInfo) {
         const target = getSheetCommandTarget(this._univerInstanceService, params);
         if (!target) return { redos: [], undos: [] };
@@ -629,7 +841,7 @@ export class SheetDrawingTransformAffectedController extends Disposable {
         const updates: Partial<ISheetDrawing>[] = [];
         const deletes: Partial<ISheetDrawing>[] = [];
         for (const drawing of Object.values(this._sheetDrawingService.getDrawingData(unitId, subUnitId))) {
-            if (drawing.anchorType === SheetDrawingAnchorType.None || drawing.groupId || !drawing.transform) continue;
+            if (!isCellAnchoredSheetDrawing(drawing) || !drawing.transform) continue;
             const result = this._transformDrawingReference(drawing, reference, skeletonParam.skeleton);
             if (result === null) deletes.push({ unitId, subUnitId, drawingId: drawing.drawingId });
             else if (result) updates.push(result);
@@ -1083,7 +1295,7 @@ export class SheetDrawingTransformAffectedController extends Disposable {
 
         Object.keys(drawingData).forEach((drawingId) => {
             const drawing = drawingData[drawingId] as ISheetDrawing;
-            if (drawing?.anchorType === SheetDrawingAnchorType.None || drawing?.groupId) {
+            if (!drawing || !isCellAnchoredSheetDrawing(drawing)) {
                 return;
             }
 

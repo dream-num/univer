@@ -28,6 +28,8 @@ export interface IDocumentLayoutInvalidation {
 
 export interface IDocumentLayoutProtectedPageRange {
     mode: 'paginated';
+    /** An unchanged page can display projected Worker geometry as soon as it arrives. */
+    releaseOnReferenceProjection?: boolean;
     startPageIndex: number;
     endPageIndex: number;
 }
@@ -48,7 +50,13 @@ export type IDocumentLayoutProtectedRange =
     | IDocumentLayoutProtectedContinuousRange;
 
 export interface IDocumentLayoutApplyResult {
+    requiresPageMaterialization?: boolean;
     didReplaceProtectedPages: boolean;
+    requiresFullPublication?: true;
+    /** Content or layout changes that require repainting regardless of the draw bounds. */
+    didAffectVisibleGeometry?: boolean;
+    /** First page whose geometry may affect the position of the remaining pages. */
+    firstChangedPageIndex?: number;
 }
 
 export interface IDocumentLayoutProgress {
@@ -56,9 +64,13 @@ export interface IDocumentLayoutProgress {
     publicationRevision: number;
     /** Pagination may restart when a total-page field changes the available body space. */
     paginationRevision?: number;
+    /** First zero-based page index carried over from the previous layout after convergence. */
+    reusedTailStart?: number;
     didPublish: boolean;
     /** The publication atomically replaced the page containing the edit anchor. */
     didPublishAnchor: boolean;
+    /** Main published replacement object geometry alongside a protected continuous text suffix. */
+    didPublishEmbeddedGeometry?: boolean;
     publishedPageCount: number;
     reason: DocumentLayoutReason;
     mode: DocumentLayoutMode;

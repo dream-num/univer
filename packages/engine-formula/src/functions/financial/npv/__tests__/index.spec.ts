@@ -14,97 +14,62 @@
  * limitations under the License.
  */
 
-import { describe, expect, it } from 'vitest';
+import { describe, it } from 'vitest';
+import type { IRegisteredFunctionCase } from '../../../__tests__/registered-function-case';
+import { expectRegisteredFunctionResult } from '../../../__tests__/registered-function-case';
 import { ErrorType } from '../../../../basics/error-type';
-import { ArrayValueObject, transformToValueObject } from '../../../../engine/value-object/array-value-object';
-import { ErrorValueObject } from '../../../../engine/value-object/base-value-object';
-import { BooleanValueObject, NumberValueObject, StringValueObject } from '../../../../engine/value-object/primitive-object';
-import { getObjectValue } from '../../../util';
 import { FUNCTION_NAMES_FINANCIAL } from '../../function-names';
-import { Npv } from '../index';
 
-describe('Test npv function', () => {
-    const testFunction = new Npv(FUNCTION_NAMES_FINANCIAL.NPV);
+const cases: IRegisteredFunctionCase[] = [
+    {
+        label: 'Value is array',
+        args: [[[0.1, -0.1, -1]], [[-10000, 3000, 4200, 6800]]],
+        expected: [[{ number: 1188.4434123352207, format: '"$"#,##0.00_);[Red]("$"#,##0.00)' }, 8718.183203779909, { error: ErrorType.DIV_BY_ZERO }]],
+    },
+    {
+        label: 'Value is array',
+        args: [[[0.1, -0.1, -1]], [[1.02, 'test', true, false, null], [-700000, 120000, 150000, 210000, 260000]]],
+        expected: [[{ number: -108744.97535213304, format: '"$"#,##0.00_);[Red]("$"#,##0.00)' }, 373909.0553792423, { error: ErrorType.DIV_BY_ZERO }]],
+    },
+    {
+        label: 'Value is boolean',
+        args: [0.1, [[-10000, 3000, 4200, 6800]], true],
+        expected: { number: 1189.0643336582798, format: '"$"#,##0.00_);[Red]("$"#,##0.00)' },
+    },
+    {
+        label: 'Value is error',
+        args: [{ error: ErrorType.NAME }, [[-10000, 3000, 4200, 6800]]],
+        expected: { error: ErrorType.NAME },
+    },
+    {
+        label: 'Value is error',
+        args: [0.1, [[-10000, 3000, 4200, 6800]], { error: ErrorType.NAME }],
+        expected: { error: ErrorType.NAME },
+    },
+    {
+        label: 'Value is error',
+        args: [0.1, [[-10000, 3000, 4200, 6800]], [[1.02, 'test', true, false, { error: ErrorType.NAME }, null], [-700000, 120000, 150000, 180000, 210000, 260000]]],
+        expected: { error: ErrorType.NAME },
+    },
+    {
+        label: 'Value is normal',
+        args: [0.1, [[-10000, 3000, 4200, 6800]]],
+        expected: { number: 1188.4434123352207, format: '"$"#,##0.00_);[Red]("$"#,##0.00)' },
+    },
+    {
+        label: 'Value is normal string',
+        args: [0.1, [[-10000, 3000, 4200, 6800]], 'test'],
+        expected: { error: ErrorType.VALUE },
+    },
+    {
+        label: 'Value is normal string',
+        args: ['test', [[-10000, 3000, 4200, 6800]]],
+        expected: { error: ErrorType.VALUE },
+    },
+];
 
-    describe('Npv', () => {
-        it('Value is normal', () => {
-            const rate = NumberValueObject.create(0.1);
-            const value1 = ArrayValueObject.create('{-10000,3000,4200,6800}');
-            const result = testFunction.calculate(rate, value1);
-            expect(getObjectValue(result, true)).toBe(1188.44341233522);
-        });
-
-        it('Value is error', () => {
-            const rate = ErrorValueObject.create(ErrorType.NAME);
-            const value1 = ArrayValueObject.create('{-10000,3000,4200,6800}');
-            const result = testFunction.calculate(rate, value1);
-            expect(getObjectValue(result)).toBe(ErrorType.NAME);
-
-            const rate2 = NumberValueObject.create(0.1);
-            const value2 = ErrorValueObject.create(ErrorType.NAME);
-            const result2 = testFunction.calculate(rate2, value1, value2);
-            expect(getObjectValue(result2)).toBe(ErrorType.NAME);
-
-            const value3 = ArrayValueObject.create({
-                calculateValueList: transformToValueObject([
-                    ['1.02', 'test', true, false, ErrorType.NAME, null],
-                    [-700000, 120000, 150000, 180000, 210000, 260000],
-                ]),
-                rowCount: 2,
-                columnCount: 6,
-                unitId: '',
-                sheetId: '',
-                row: 0,
-                column: 0,
-            });
-            const result3 = testFunction.calculate(rate2, value1, value3);
-            expect(getObjectValue(result3)).toBe(ErrorType.NAME);
-        });
-
-        it('Value is boolean', () => {
-            const rate = NumberValueObject.create(0.1);
-            const value1 = ArrayValueObject.create('{-10000,3000,4200,6800}');
-            const value2 = BooleanValueObject.create(true);
-            const result = testFunction.calculate(rate, value1, value2);
-            expect(getObjectValue(result, true)).toBe(1189.06433365828);
-        });
-
-        it('Value is normal string', () => {
-            const rate = NumberValueObject.create(0.1);
-            const value1 = ArrayValueObject.create('{-10000,3000,4200,6800}');
-            const value2 = StringValueObject.create('test');
-            const result = testFunction.calculate(rate, value1, value2);
-            expect(getObjectValue(result)).toBe(ErrorType.VALUE);
-
-            const rate2 = StringValueObject.create('test');
-            const result2 = testFunction.calculate(rate2, value1);
-            expect(getObjectValue(result2)).toBe(ErrorType.VALUE);
-        });
-
-        it('Value is array', () => {
-            const rate = ArrayValueObject.create('{0.1,-0.1,-1}');
-            const value1 = ArrayValueObject.create('{-10000,3000,4200,6800}');
-            const result = testFunction.calculate(rate, value1);
-            expect(getObjectValue(result, true)).toStrictEqual([
-                [1188.44341233522, 8718.18320378, ErrorType.DIV_BY_ZERO],
-            ]);
-
-            const value2 = ArrayValueObject.create({
-                calculateValueList: transformToValueObject([
-                    ['1.02', 'test', true, false, null],
-                    [-700000, 120000, 150000, 210000, 260000],
-                ]),
-                rowCount: 2,
-                columnCount: 5,
-                unitId: '',
-                sheetId: '',
-                row: 0,
-                column: 0,
-            });
-            const result2 = testFunction.calculate(rate, value2);
-            expect(getObjectValue(result2, true)).toStrictEqual([
-                [-108744.975352133, 373909.055379242, ErrorType.DIV_BY_ZERO],
-            ]);
-        });
+describe('NPV', () => {
+    it.each(cases)('$label', (testCase) => {
+        expectRegisteredFunctionResult(FUNCTION_NAMES_FINANCIAL.NPV, testCase);
     });
 });

@@ -15,9 +15,9 @@
  */
 
 import type { IAccessor, IRange } from '@univerjs/core';
+import { cellToRange, Rectangle } from '@univerjs/core';
 import type { IAddMergeCommandParams } from '../commands/add-worksheet-merge.command';
 import type { ISetSelectionsOperationParams } from '../operations/selection.operation';
-import { Dimension } from '@univerjs/core';
 import { SheetsSelectionsService } from '../../services/selections/selection.service';
 import { SelectionMoveType } from '../../services/selections/type';
 import { SetSelectionsOperation } from '../operations/selection.operation';
@@ -25,28 +25,15 @@ import { SetSelectionsOperation } from '../operations/selection.operation';
 export const AddMergeRedoSelectionsOperationFactory = (accessor: IAccessor, params: IAddMergeCommandParams, ranges: IRange[]) => {
     const selectionManagerService = accessor.get(SheetsSelectionsService);
     const selectionsBeforeMutation = selectionManagerService.getCurrentSelections();
-    const { value, selections, unitId, subUnitId } = params;
+    const { selections, unitId, subUnitId } = params;
     if (selectionsBeforeMutation && selectionsBeforeMutation.length > 0) {
         const lastSelectionBeforeMutation = selectionsBeforeMutation[selectionsBeforeMutation?.length - 1];
         const primaryBeforeMutation = lastSelectionBeforeMutation.primary;
         if (primaryBeforeMutation) {
             const { actualColumn, actualRow } = primaryBeforeMutation;
-            let { startRow, startColumn, endRow, endColumn } = selections[selections.length - 1];
-            if (value === Dimension.COLUMNS) {
-                const rangeByColumn = ranges.find((item) => item.startColumn === actualColumn && item.endColumn === actualColumn && actualRow === item.startRow);
-                if (rangeByColumn) {
-                    endColumn = rangeByColumn.endColumn;
-                    startRow = rangeByColumn.startRow;
-                    endRow = rangeByColumn.endRow;
-                }
-            } else if (value === Dimension.ROWS) {
-                const rangeByRow = ranges.find((item) => item.startRow === actualRow && item.endRow === actualRow && actualColumn === item.startColumn);
-                if (rangeByRow) {
-                    endRow = rangeByRow.endRow;
-                    startColumn = rangeByRow.startColumn;
-                    endColumn = rangeByRow.endColumn;
-                }
-            }
+            const cell = cellToRange(actualRow, actualColumn);
+            const range = ranges.find((range) => Rectangle.contains(range, cell)) ?? selections[selections.length - 1];
+            const { startRow, startColumn, endRow, endColumn } = range;
             const primary = {
                 startRow,
                 startColumn,

@@ -20,6 +20,8 @@ import type { ComponentType } from 'react';
 export interface IFormulaInputProps {
     isTwoFormula?: boolean;
     value?: IFormulaValue;
+    normalizedValue?: IFormulaValue;
+    showTime?: boolean;
     onChange?: (value?: IFormulaValue) => void;
     unitId: string;
     subUnitId: string;

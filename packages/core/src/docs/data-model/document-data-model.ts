@@ -17,7 +17,6 @@
 import { BehaviorSubject } from 'rxjs';
 import type { Nullable } from '../../shared';
 import type { ITextRangeParam } from '../../sheets/typedef';
-import type { LocaleType } from '../../types/enum';
 import type {
     IDocumentBody,
     IDocumentData,
@@ -56,7 +55,7 @@ export interface IDocumentStatistics {
 }
 
 export interface IDocumentStatisticsOptions {
-    locale?: LocaleType;
+    locale?: string;
     ranges?: Readonly<ITextRangeParam[]>;
     signal?: AbortSignal;
 }
@@ -135,6 +134,7 @@ class DocumentDataModelSimple extends UnitModel<IDocumentData, UniverInstanceTyp
 
     protected snapshot: IDocumentData;
     private _mutationRevision = 0;
+    private _layoutMutationRevision = 0;
 
     constructor(snapshot: Partial<IDocumentData>) {
         super();
@@ -310,7 +310,8 @@ class DocumentDataModelSimple extends UnitModel<IDocumentData, UniverInstanceTyp
         } else {
             this.snapshot.settings.zoomRatio = zoomRatio;
         }
-        this._markMutation();
+        // Zoom is saved with the document, but does not change its layout inputs.
+        this._mutationRevision++;
     }
 
     setDisabled(disabled: boolean) {
@@ -330,8 +331,13 @@ class DocumentDataModelSimple extends UnitModel<IDocumentData, UniverInstanceTyp
         return this._mutationRevision;
     }
 
+    getLayoutMutationRevision(): number {
+        return this._layoutMutationRevision;
+    }
+
     protected _markMutation(): void {
         this._mutationRevision++;
+        this._layoutMutationRevision++;
     }
 }
 

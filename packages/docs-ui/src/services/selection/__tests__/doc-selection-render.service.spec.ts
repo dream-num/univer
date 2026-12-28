@@ -1449,6 +1449,34 @@ describe('DocSelectionRenderService', () => {
         expect(document.activeElement).not.toBe(input);
     });
 
+    it.each(['double', 'triple'] as const)('keeps the caret placed in a retained empty cell on %s click', (placement) => {
+        const { input, renderUnit, service, univer } = createRealSelectionRenderService();
+        cleanup.push(() => renderUnit.dispose(), () => univer.dispose());
+        const manager = univer.__getInjector().get(DocSelectionManagerService);
+        manager.__TEST_ONLY_add([{ startOffset: 2, endOffset: 2, collapsed: true, isActive: true }]);
+        const selection = manager.getSelectionInfo()!;
+        const state = service as unknown as {
+            _pendingSelection: typeof selection;
+            _findNodeByCoord: (x: number, y: number, options: { resolveRetainedCaret?: boolean }) => unknown;
+        };
+        state._pendingSelection = selection;
+        state._findNodeByCoord = (_x, _y, options) => options.resolveRetainedCaret ? { node: { raw: '\r' }, caretOffset: 2 } : null;
+        const received = vi.fn();
+        const subscription = service.onInput$.subscribe((event) => received(event.activeRange?.startOffset));
+        cleanup.push(() => subscription.unsubscribe());
+        service.focus();
+        const event = { offsetX: 10, offsetY: 10, button: 0 } as never;
+        if (placement === 'double') {
+            service.__handleDblClick(event);
+        } else {
+            service.__handleTripleClick(event);
+        }
+        input.textContent = 'A';
+        input.dispatchEvent(new InputEvent('input', { bubbles: true, inputType: 'insertText', data: 'A' }));
+        expect(received).toHaveBeenCalledWith(2);
+        expect(document.activeElement).toBe(input);
+    });
+
     it('keeps the editable input inside the Univer layout root and registers it as an app container', () => {
         const { renderUnit, service, univer } = createRealSelectionRenderService();
         cleanup.push(() => renderUnit.dispose(), () => univer.dispose());
@@ -2264,7 +2292,6 @@ describe('DocSelectionRenderService', () => {
         });
         cleanup.push(() => renderUnit.dispose(), () => univer.dispose());
 
-        input.tabIndex = 0;
         input.focus();
         expect(document.activeElement).toBe(input);
         input.blur();
@@ -2656,9 +2683,16 @@ describe('DocSelectionRenderService', () => {
         expect(container.style.top).toBe('10px');
     });
 
-    it('commits a dragged text selection when the pointer is released', () => {
+    it.each([
+        { drag: true, top: -30, reveal: false },
+        { drag: false, top: -30, reveal: true },
+        { drag: false, top: -5, reveal: false },
+        { drag: false, top: 100, reveal: false },
+    ])('commits the pointer selection and reveals only a fully hidden caret ($drag, $top)', ({ drag, top, reveal }) => {
         vi.spyOn(TextRange.prototype as unknown as Record<'_anchorBlink', () => void>, '_anchorBlink').mockImplementation(() => {});
         vi.spyOn(TextRange.prototype, 'refresh').mockImplementation(() => {});
+        const anchor = vi.spyOn(TextRange.prototype, 'getAnchor').mockReturnValue({ top, height: 16 } as never);
+        cleanup.push(() => anchor.mockRestore());
         const pointerMove$ = new TestRenderEvent<{ offsetX: number; offsetY: number }>();
         const pointerUp$ = new TestRenderEvent<Record<string, never>>();
         const disableObjectsEvent = vi.fn();
@@ -2666,7 +2700,7 @@ describe('DocSelectionRenderService', () => {
         const clearSelectedObjects = vi.fn();
         const setCursor = vi.fn();
         const scene = {
-            getViewports: () => [],
+            getViewports: () => [{ calcViewportInfo: () => ({ viewBound: { top: 0, bottom: 500 } }) }],
             getEngine: () => ({ name: 'engine' }),
             findViewportByPosToScene: () => ({
                 top: 0,
@@ -2708,6 +2742,7 @@ describe('DocSelectionRenderService', () => {
         };
         (service as unknown as { _findNodeByCoord: () => unknown })._findNodeByCoord = () => ({
             node: { streamType: DataStreamTreeTokenType.LETTER },
+            caretOffset: 2,
             segmentId: '',
             segmentPage: -1,
         });
@@ -2736,15 +2771,17 @@ describe('DocSelectionRenderService', () => {
         cleanup.push(() => subscription.unsubscribe());
 
         service.blur();
-        service.__onPointDown({ offsetX: 10, offsetY: 10, button: 0 } as never, false);
-        pointerMove$.emit({ offsetX: 20, offsetY: 20 });
+        const revealCaret = vi.fn();
+        service.__onPointDown({ offsetX: 10, offsetY: 10, button: 0 } as never, false, revealCaret);
+        if (drag) pointerMove$.emit({ offsetX: 20, offsetY: 20 });
         pointerUp$.emit({});
 
         expect(disableObjectsEvent).toHaveBeenCalledTimes(1);
         expect(enableObjectsEvent).toHaveBeenCalledTimes(1);
         expect(clearSelectedObjects).toHaveBeenCalledTimes(1);
-        expect(setCursor).toHaveBeenCalledWith('text');
-        expect(selections.at(-1)).toBe('2:6');
+        if (drag) expect(setCursor).toHaveBeenCalledWith('text');
+        expect(selections.at(-1)).toBe(drag ? '2:6' : '2:2');
+        expect(revealCaret).toHaveBeenCalledTimes(reveal ? 1 : 0);
         expect(service.isFocusing).toBe(false);
     });
 
@@ -2923,13 +2960,13 @@ describe('DocSelectionRenderService', () => {
                 }),
             }),
         };
-        const mainComponent = {
-            getOffsetConfig: () => ({
-                documentTransform,
-                pageMarginLeft: 9,
-                pageMarginTop: 11,
-            }),
+        const offsetConfig = {
+            documentTransform,
+            pageAlignmentWidth: 900,
+            pageMarginLeft: 9,
+            pageMarginTop: 11,
         };
+        const mainComponent = { getOffsetConfig: () => offsetConfig };
         const { renderUnit, service, univer } = createRealSelectionRenderService({ mainComponent, scene });
         cleanup.push(() => renderUnit.dispose(), () => univer.dispose());
         TestDocSkeletonManagerService.skeleton = {
@@ -2950,9 +2987,7 @@ describe('DocSelectionRenderService', () => {
 
         expect(findNodeByCoord).toHaveBeenCalledWith(
             transformedPoint,
-            0,
-            9,
-            11,
+            offsetConfig,
             {
                 strict: true,
                 segmentId: 'header-1',
@@ -2969,9 +3004,7 @@ describe('DocSelectionRenderService', () => {
         service.setCursorManually(12, 18, true, false, { strict: false });
         expect(findNodeByCoord).toHaveBeenCalledWith(
             transformedPoint,
-            0,
-            9,
-            11,
+            offsetConfig,
             {
                 strict: false,
                 segmentId: 'header-1',

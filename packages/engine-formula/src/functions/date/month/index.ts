@@ -14,55 +14,7 @@
  * limitations under the License.
  */
 
-import type { BaseValueObject } from '../../../engine/value-object/base-value-object';
-import { excelSerialToDateTimeParts } from '@univerjs/core';
-import { isValidDateStr } from '../../../basics/date';
-import { ErrorType } from '../../../basics/error-type';
-import { ErrorValueObject } from '../../../engine/value-object/base-value-object';
-import { NumberValueObject } from '../../../engine/value-object/primitive-object';
-import { BaseFunction } from '../../base-function';
+import { createCalendarFieldFunction } from '../date-time';
+import { FUNCTION_NAMES_DATE } from '../function-names';
 
-export class Month extends BaseFunction {
-    override minParams = 1;
-
-    override maxParams = 1;
-
-    override calculate(serialNumber: BaseValueObject) {
-        if (serialNumber.isArray()) {
-            return serialNumber.map((serialNumberObject) => this._handleSingleObject(serialNumberObject));
-        }
-
-        return this._handleSingleObject(serialNumber);
-    }
-
-    private _handleSingleObject(serialNumberObject: BaseValueObject) {
-        if (serialNumberObject.isError()) {
-            return serialNumberObject;
-        }
-
-        let date: Date;
-        const dateValue = serialNumberObject.getValue();
-
-        if (serialNumberObject.isString()) {
-            if (!isValidDateStr(`${dateValue}`)) {
-                return ErrorValueObject.create(ErrorType.VALUE);
-            }
-
-            date = new Date(`${dateValue}`);
-        } else {
-            const dateSerial = +serialNumberObject.getValue();
-
-            if (dateSerial < 0) {
-                return ErrorValueObject.create(ErrorType.NUM);
-            }
-
-            const parts = excelSerialToDateTimeParts(dateSerial, { dateSystem: this.getDateSystem() });
-            return parts ? NumberValueObject.create(parts.month) : ErrorValueObject.create(ErrorType.NUM);
-        }
-
-        const month = date.getUTCMonth() + 1;
-        const valueObject = NumberValueObject.create(month);
-
-        return valueObject;
-    }
-}
+export const Month = createCalendarFieldFunction(FUNCTION_NAMES_DATE.MONTH);

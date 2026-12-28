@@ -76,6 +76,7 @@ interface IDrawingPopupTarget {
     unitId: string;
     subUnitId: string;
     drawingId: string;
+    object: BaseObject;
 }
 
 export class DocDrawingPopupMenuController extends RxDisposable {
@@ -306,14 +307,19 @@ export class DocDrawingPopupMenuController extends RxDisposable {
             focusedDrawing.drawingId === drawing.drawingId
         );
         if (!alreadyFocused) {
-            this._drawingManagerService.focusDrawing([drawing]);
+            this._drawingManagerService.focusDrawing([{
+                unitId: drawing.unitId,
+                subUnitId: drawing.subUnitId,
+                drawingId: drawing.drawingId,
+            }]);
         }
     }
 
     private _isSamePopupTarget(previous: IDrawingPopupTarget | undefined, next: IDrawingPopupTarget): boolean {
         return previous?.unitId === next.unitId &&
             previous.subUnitId === next.subUnitId &&
-            previous.drawingId === next.drawingId;
+            previous.drawingId === next.drawingId &&
+            previous.object === next.object;
     }
 
     // eslint-disable-next-line max-lines-per-function
@@ -375,7 +381,7 @@ export class DocDrawingPopupMenuController extends RxDisposable {
                 }
                 const disposePopups = this._disposePopupsByUnit.get(unitId);
                 const previousPopupTarget = this._popupTargetsByUnit.get(unitId);
-                const popupTarget = { unitId: drawingUnitId, subUnitId, drawingId };
+                const popupTarget = { unitId: drawingUnitId, subUnitId, drawingId, object };
                 if (this._isSamePopupTarget(previousPopupTarget, popupTarget) && disposePopups && disposePopups.length > 0) {
                     return;
                 }
@@ -402,7 +408,7 @@ export class DocDrawingPopupMenuController extends RxDisposable {
                     drawingUnitId
                 );
 
-                this._registerDrawingPopup(unitId, popup, { unitId: drawingUnitId, subUnitId, drawingId });
+                this._registerDrawingPopup(unitId, popup, popupTarget);
             }),
             transformer.clearControl$.subscribe((changeSelf) => this._handleClearControl(unitId, transformer, changeSelf)),
             transformer.changing$.subscribe(() => {

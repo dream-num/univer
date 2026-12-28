@@ -15,7 +15,6 @@
  */
 
 import type { ISetRangeValuesMutationParams } from '@univerjs/sheets';
-import type { ISelectionFormatInfo } from '../format-painter.service';
 import {
     CommandService,
     ConfigService,
@@ -37,8 +36,9 @@ import {
     Workbook,
 } from '@univerjs/core';
 import { IRenderManagerService, RenderManagerService } from '@univerjs/engine-render';
-import { SetRangeValuesMutation, SheetSkeletonService, SheetsSelectionsService } from '@univerjs/sheets';
+import { SetRangeValuesMutation, SheetInterceptorService, SheetSkeletonService, SheetsSelectionsService } from '@univerjs/sheets';
 import { afterEach, describe, expect, it } from 'vitest';
+import type { ISelectionFormatInfo } from '../format-painter.service';
 import { IMarkSelectionService, MarkSelectionService } from '../../mark-selection/mark-selection.service';
 import { FormatPainterService, FormatPainterStatus, IFormatPainterService } from '../format-painter.service';
 
@@ -58,6 +58,7 @@ function createService() {
     injector.add([ICommandService, { useClass: CommandService }]);
     injector.add([IUndoRedoService, { useClass: LocalUndoRedoService }]);
     injector.add([SheetsSelectionsService]);
+    injector.add([SheetInterceptorService]);
     injector.add([ThemeService]);
     injector.add([SheetSkeletonService]);
     injector.add([IRenderManagerService, { useClass: RenderManagerService }]);

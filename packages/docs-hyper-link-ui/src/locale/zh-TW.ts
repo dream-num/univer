@@ -24,13 +24,13 @@ const locale: typeof enUS = {
             address: '連結',
             label: '文字',
             labelError: '請輸入連結文字',
-            addressError: '請輸入合法的連結',
+            addressError: '請輸入有效的連結',
         },
         info: {
             copy: '複製',
             edit: '編輯',
             cancel: '取消連結',
-            coped: '連結已複製到剪貼板',
+            coped: '連結已複製到剪貼簿',
         },
         menu: {
             tooltip: '新增連結',

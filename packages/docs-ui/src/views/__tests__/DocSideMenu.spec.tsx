@@ -270,13 +270,14 @@ describe('DocSideMenu', () => {
     });
 
     it.each([
-        [undefined, true],
-        ['shared-heading-id', true],
-        ['legacy-heading-id', false],
-    ] as const)('navigates and highlights headings with headingId %s and paragraph IDs %s', (headingId, hasParagraphIds) => {
+        [undefined, true, DocumentFlavor.MODERN],
+        ['shared-heading-id', true, DocumentFlavor.TRADITIONAL],
+        ['legacy-heading-id', false, DocumentFlavor.MODERN],
+    ] as const)('navigates and highlights headings with headingId %s and paragraph IDs %s in flavor %s', (headingId, hasParagraphIds, documentFlavor) => {
         const injector = univer.__getInjector();
         injector.get(IConfigService).setConfig(DOCS_UI_PLUGIN_CONFIG_KEY, { toc: true });
-        const lines = ['First heading', ...Array.from({ length: 60 }, () => 'Body text'), 'Second heading', 'Final body'];
+        const bodyLines = Array.from({ length: 60 }, () => 'Body text');
+        const lines = ['First heading', ...bodyLines, '\fSecond heading', ...bodyLines];
         let offset = 0;
         const data: IDocumentData = {
             id: 'headings',
@@ -296,7 +297,7 @@ describe('DocSideMenu', () => {
                 }),
                 sectionBreaks: [{ startIndex: lines.join('\r').length + 1, sectionId: 'section' }],
             },
-            documentStyle: { pageSize: { width: 1400, height: 2400 } },
+            documentStyle: { documentFlavor, pageSize: { width: 1400, height: 2400 } },
         };
         if (!hasParagraphIds) {
             data.body!.paragraphs!.forEach((paragraph) => Reflect.deleteProperty(paragraph, 'paragraphId'));
@@ -316,7 +317,7 @@ describe('DocSideMenu', () => {
         const viewport = new Viewport(VIEWPORT_KEY.VIEW_MAIN, render.scene);
         render.disposeWithMe(viewport);
         render.disposeWithMe(new ScrollBar(viewport, { mainScene: render.scene }));
-        render.scene.transformByState({ width: 1400, height: 3000 });
+        render.scene.transformByState({ width: 1400, height: 6000 });
         render.addRenderDependencies([[DocEventManagerService]]);
         const bounds = render.with(DocEventManagerService).paragraphBounds;
         const secondHeadingTop = bounds.get(data.body!.paragraphs![61].startIndex)!.rect.top;
@@ -325,12 +326,16 @@ describe('DocSideMenu', () => {
         act(() => root.render(<RediContext.Provider value={{ injector }}><DocSideMenu /></RediContext.Provider>));
         act(() => vi.advanceTimersByTime(150));
         const headingButtons = Array.from(container.querySelectorAll<HTMLButtonElement>('nav button'));
-        expect(headingButtons.map((button) => button.textContent)).toEqual(['Document title', 'First heading', 'Second heading']);
+        expect(headingButtons.map((button) => button.textContent?.trim())).toEqual(['Document title', 'First heading', 'Second heading']);
         expect(container.querySelectorAll('[aria-current="location"]')).toHaveLength(0);
 
         act(() => headingButtons[2].click());
         expect(viewport.viewportScrollY).toBeCloseTo(secondHeadingTop);
         expect(container.querySelectorAll('[aria-current="location"]')).toHaveLength(1);
+        expect(headingButtons[2].getAttribute('aria-current')).toBe('location');
+
+        act(() => vi.advanceTimersByTime(100));
+        act(() => viewport.scrollToViewportPos({ viewportScrollY: bounds.get(data.body!.paragraphs![70].startIndex)!.rect.top }));
         expect(headingButtons[2].getAttribute('aria-current')).toBe('location');
 
         act(() => vi.advanceTimersByTime(100));

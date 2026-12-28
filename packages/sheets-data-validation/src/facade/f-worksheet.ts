@@ -15,7 +15,6 @@
  */
 
 import type { IDataValidationRule, IRange, Nullable, ObjectMatrix } from '@univerjs/core';
-import type { IDataValidationError } from './f-workbook';
 import { DataValidationStatus } from '@univerjs/core';
 import { DataValidationModel } from '@univerjs/data-validation';
 import {
@@ -24,6 +23,7 @@ import {
     SheetsDataValidationValidatorService,
 } from '@univerjs/sheets-data-validation';
 import { FWorksheet } from '@univerjs/sheets/facade';
+import type { IDataValidationError } from './f-workbook';
 import { FDataValidation } from './f-data-validation';
 
 /**
@@ -151,12 +151,11 @@ export class FWorksheetDataValidationMixin extends FWorksheet implements IFWorks
                         try {
                             const status = await validatorService.validatorCell(unitId, sheetId, row, col);
 
-                            // Only collect errors (non-VALID status)
-                            if (status !== DataValidationStatus.VALID) {
+                            if (status === DataValidationStatus.INVALID) {
                                 const dataValidationModel = this._injector.get(SheetDataValidationModel);
                                 const rule = dataValidationModel.getRuleByLocation(unitId, sheetId, row, col);
                                 if (rule) {
-                                    const cellValue = worksheet.getCell(row, col)?.v || null;
+                                    const cellValue = worksheet.getCell(row, col)?.v ?? null;
                                     const error = this._createDataValidationError(
                                         sheetName,
                                         row,

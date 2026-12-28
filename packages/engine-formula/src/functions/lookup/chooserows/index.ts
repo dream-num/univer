@@ -18,6 +18,7 @@ import type { BaseValueObject } from '../../../engine/value-object/base-value-ob
 import { ErrorType } from '../../../basics/error-type';
 import { ArrayValueObject } from '../../../engine/value-object/array-value-object';
 import { ErrorValueObject } from '../../../engine/value-object/base-value-object';
+import { NullValueObject } from '../../../engine/value-object/primitive-object';
 import { BaseFunction } from '../../base-function';
 
 export class Chooserows extends BaseFunction {
@@ -32,21 +33,12 @@ export class Chooserows extends BaseFunction {
 
         const arrayRowCount = array.isArray() ? (array as ArrayValueObject).getRowCount() : 1;
 
+        const arrayColumnCount = array.isArray() ? (array as ArrayValueObject).getColumnCount() : 1;
         const result: BaseValueObject[][] = [];
 
-        for (let i = 0; i < variants.length; i++) {
-            let variantObject = variants[i];
-
-            if (variantObject.isArray()) {
-                const variantRowCount = (variantObject as ArrayValueObject).getRowCount();
-                const variantColumnCount = (variantObject as ArrayValueObject).getColumnCount();
-
-                if (variantRowCount > 1 || variantColumnCount > 1) {
-                    return ErrorValueObject.create(ErrorType.VALUE);
-                }
-
-                variantObject = (variantObject as ArrayValueObject).get(0, 0) as BaseValueObject;
-            }
+        const indexes = variants.flatMap((variant) => variant.isArray() ? (variant as ArrayValueObject).getArrayValue().flat() : [variant]);
+        for (let i = 0; i < indexes.length; i++) {
+            let variantObject = indexes[i] ?? NullValueObject.create();
 
             if (variantObject.isString()) {
                 variantObject = variantObject.convertToNumberObjectValue();
@@ -62,21 +54,12 @@ export class Chooserows extends BaseFunction {
                 return ErrorValueObject.create(ErrorType.VALUE);
             }
 
-            let searchRowArray = array;
-
-            if (arrayRowCount > 1) {
-                if (variantValue < 0) {
-                    searchRowArray = (array as ArrayValueObject).slice([variantValue + arrayRowCount, variantValue + 1 + arrayRowCount]) as BaseValueObject;
-                } else {
-                    searchRowArray = (array as ArrayValueObject).slice([variantValue - 1, variantValue]) as BaseValueObject;
-                }
+            const sourceRow = variantValue < 0 ? arrayRowCount + variantValue : variantValue - 1;
+            const selected: BaseValueObject[] = [];
+            for (let c = 0; c < arrayColumnCount; c++) {
+                selected.push(array.isArray() ? (array as ArrayValueObject).get(sourceRow, c) ?? NullValueObject.create() : array);
             }
-
-            if (array.isArray()) {
-                result.push(searchRowArray.getArrayValue()[0] as BaseValueObject[]);
-            } else {
-                result.push([array]);
-            }
+            result.push(selected);
         }
 
         return ArrayValueObject.create({

@@ -1,7 +1,8 @@
+import { LOCALE_META } from '@univerjs/core';
 import type { ExampleLoader } from './mount-example';
 import { createExampleSwitcher } from './mount-example';
 import { NAMA_STUDIO } from './sidik/nama';
-import { getDefaultWorkbenchSettings, getWorkbenchTheme, WORKBENCH_LOCALE_META } from './workbench-settings';
+import { getDefaultWorkbenchSettings, getWorkbenchTheme } from './workbench-settings';
 import './global.css';
 
 const loaders = {
@@ -60,7 +61,7 @@ function getMountOptions() {
 function applyDocumentSettings() {
     const theme = getWorkbenchTheme(settings.theme);
 
-    document.documentElement.lang = WORKBENCH_LOCALE_META[settings.locale].tag;
+    document.documentElement.lang = LOCALE_META[settings.locale].tag;
     document.documentElement.dir = settings.direction;
     document.documentElement.dataset.theme = settings.theme;
     document.documentElement.style.setProperty('--workbench-accent', theme.primary[600]);

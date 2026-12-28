@@ -193,7 +193,7 @@ describe('document compatibility policy', () => {
         const measured = { ...bBox, ba: em * 0.875, bd: em * 0.125, normalLineHeight: em * 1.14 };
         for (const text of ['A', '中']) {
             const actual = applyFontMetricCompatibility(text, style, measured, getDocumentCompatibilityPolicy(DocumentFlavor.TRADITIONAL));
-            expect(actual.normalLineHeight).toBeCloseTo(em * 1.3);
+            expect(actual.normalLineHeight).toBeCloseTo(em * 83 / 64);
             expect(actual.ba).toBe(measured.ba);
             expect(actual.bd).toBe(measured.bd);
             expect(applyFontMetricCompatibility(text, style, measured, getDocumentCompatibilityPolicy(DocumentFlavor.MODERN)).normalLineHeight)
@@ -203,6 +203,24 @@ describe('document compatibility policy', () => {
             .toBe(measured.normalLineHeight);
         expect(applyFontMetricCompatibility('A', { ...style, fontFamily: 'Arial, SimSun' }, measured, getDocumentCompatibilityPolicy(DocumentFlavor.TRADITIONAL)).normalLineHeight)
             .toBe(measured.normalLineHeight);
+    });
+
+    it.each([9, 12, 16])('uses Word single spacing for matching font metrics at %s pt', (fontSize) => {
+        const em = fontSize / 0.75;
+        const style = { ...fontStyle, fontSize, originFontSize: fontSize, fontFamily: 'FangSong' };
+        const measured = { ...bBox, ba: em * 220 / 256, bd: em * 36 / 256, normalLineHeight: em * 1.14 };
+        const traditional = getDocumentCompatibilityPolicy(DocumentFlavor.TRADITIONAL);
+        for (const text of ['A', '中']) {
+            expect(applyFontMetricCompatibility(text, style, measured, traditional))
+                .toEqual({ ...measured, normalLineHeight: em * 83 / 64 });
+        }
+        expect(applyFontMetricCompatibility('A', style, measured, getDocumentCompatibilityPolicy(DocumentFlavor.MODERN))).toBe(measured);
+
+        // Bookshelf Symbol 7 has the same ascent and descent, with zero external leading.
+        const symbol = { ...measured, normalLineHeight: em };
+        expect(applyFontMetricCompatibility('A', { ...style, fontFamily: 'Bookshelf Symbol 7' }, symbol, traditional)).toBe(symbol);
+        const differentAscent = { ...measured, ba: em * 0.75, bd: em * 0.25 };
+        expect(applyFontMetricCompatibility('A', style, differentAscent, traditional)).toBe(differentAscent);
     });
 
     it('applies the traditional SimSun width policy when it is the East Asia fallback family', () => {

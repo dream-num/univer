@@ -29,10 +29,16 @@ const locale: typeof enUS = {
         editor: {
             placeholder: 'Odpovedzte alebo pridajte ostatných pomocou @',
             reply: 'Komentovať',
+            cancelReply: 'Zrušiť odpoveď na komentár',
             cancel: 'Zrušiť',
             save: 'Uložiť',
+            saveUnconfirmed: 'Uloženie sa nepodarilo potvrdiť. Koncept zostal tu. Pokus sa automaticky nezopakuje. Pred ďalším pokusom skontrolujte diskusiu.',
         },
         item: {
+            reply: 'Odpovedať',
+            showOriginal: 'Zobraziť pôvodný komentár',
+            backToReply: 'Späť na odpoveď',
+            deletedComment: 'Odstránený komentár',
             markResolved: 'Označiť ako vyriešené',
             markUnresolved: 'Označiť ako nevyriešené',
             edit: 'Upraviť',

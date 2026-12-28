@@ -14,68 +14,28 @@
  * limitations under the License.
  */
 
-import { describe, expect, it } from 'vitest';
+import { describe, it } from 'vitest';
+import type { IRegisteredFunctionCase } from '../../../__tests__/registered-function-case';
+import { expectRegisteredFunctionResult } from '../../../__tests__/registered-function-case';
 import { ErrorType } from '../../../../basics/error-type';
-import { ArrayValueObject, transformToValueObject } from '../../../../engine/value-object/array-value-object';
-import { ErrorValueObject } from '../../../../engine/value-object/base-value-object';
-import { BooleanValueObject, NullValueObject, NumberValueObject, StringValueObject } from '../../../../engine/value-object/primitive-object';
-import { getObjectValue } from '../../../util';
 import { FUNCTION_NAMES_TEXT } from '../../function-names';
-import { Valuetotext } from '../index';
 
-describe('Test valuetotext function', () => {
-    const testFunction = new Valuetotext(FUNCTION_NAMES_TEXT.VALUETOTEXT);
+const cases: IRegisteredFunctionCase[] = [
+    { label: 'Format value test', args: ['Univer', null], expected: 'Univer' },
+    { label: 'Format value test', args: ['Univer', true], expected: '"Univer"' },
+    { label: 'Format value test', args: ['Univer', 'test'], expected: { error: ErrorType.VALUE } },
+    { label: 'Format value test', args: ['Univer', { error: ErrorType.NAME }], expected: { error: ErrorType.NAME } },
+    { label: 'Format value test', args: ['Univer', 2], expected: { error: ErrorType.VALUE } },
+    {
+        label: 'Value is array',
+        args: [[[1, ' ', '中文', true, false, null], [0, 100, 2.34, 'ÿ', -3, { error: ErrorType.NAME }]], 1],
+        expected: [['1', '" "', '"中文"', 'TRUE', 'FALSE', ''], ['0', '100', '2.34', '"ÿ"', '-3', '#NAME?']],
+    },
+    { label: 'Value is normal', args: ['Univer', 1], expected: '"Univer"' },
+];
 
-    describe('Valuetotext', () => {
-        it('Value is normal', () => {
-            const value = StringValueObject.create('Univer');
-            const format = NumberValueObject.create(1);
-            const result = testFunction.calculate(value, format);
-            expect(getObjectValue(result)).toStrictEqual('"Univer"');
-        });
-
-        it('Format value test', () => {
-            const value = StringValueObject.create('Univer');
-            const format = NullValueObject.create();
-            const result = testFunction.calculate(value, format);
-            expect(getObjectValue(result)).toStrictEqual('Univer');
-
-            const format2 = BooleanValueObject.create(true);
-            const result2 = testFunction.calculate(value, format2);
-            expect(getObjectValue(result2)).toStrictEqual('"Univer"');
-
-            const format3 = StringValueObject.create('test');
-            const result3 = testFunction.calculate(value, format3);
-            expect(getObjectValue(result3)).toStrictEqual(ErrorType.VALUE);
-
-            const format4 = ErrorValueObject.create(ErrorType.NAME);
-            const result4 = testFunction.calculate(value, format4);
-            expect(getObjectValue(result4)).toStrictEqual(ErrorType.NAME);
-
-            const format5 = NumberValueObject.create(2);
-            const result5 = testFunction.calculate(value, format5);
-            expect(getObjectValue(result5)).toStrictEqual(ErrorType.VALUE);
-        });
-
-        it('Value is array', () => {
-            const value = ArrayValueObject.create({
-                calculateValueList: transformToValueObject([
-                    [1, ' ', '中文', true, false, null],
-                    [0, '100', '2.34', 'ÿ', -3, ErrorType.NAME],
-                ]),
-                rowCount: 2,
-                columnCount: 6,
-                unitId: '',
-                sheetId: '',
-                row: 0,
-                column: 0,
-            });
-            const format = NumberValueObject.create(1);
-            const result = testFunction.calculate(value, format);
-            expect(getObjectValue(result)).toStrictEqual([
-                [1, '" "', '"中文"', true, false, ''],
-                [0, 100, 2.34, '"ÿ"', -3, ErrorType.NAME],
-            ]);
-        });
+describe('VALUETOTEXT', () => {
+    it.each(cases)('$label', (testCase) => {
+        expectRegisteredFunctionResult(FUNCTION_NAMES_TEXT.VALUETOTEXT, testCase);
     });
 });

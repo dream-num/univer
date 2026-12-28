@@ -31,7 +31,7 @@ const locale: typeof enUS = {
             alpha: { name: 'alpha', detail: '必須。 這是分配的參數。' },
             beta: { name: 'beta', detail: '必須。 這是分配的參數。' },
             A: { name: '下限', detail: '可選的。 這是 x 區間下限。' },
-            B: { name: '上限', detail: '選。 這是 x 區間上限。' },
+            B: { name: '上限', detail: '可選的。 這是 x 區間上限。' },
         },
     },
     BETAINV: {
@@ -48,7 +48,7 @@ const locale: typeof enUS = {
             alpha: { name: 'alpha', detail: '必須。 這是分配的參數。' },
             beta: { name: 'beta', detail: '必須。 這是分配的參數。' },
             A: { name: '下限', detail: '可選的。 這是 x 區間下限。' },
-            B: { name: '上限', detail: '選。 這是 x 區間上限。' },
+            B: { name: '上限', detail: '可選的。 這是 x 區間上限。' },
         },
     },
     BINOMDIST: {
@@ -68,8 +68,8 @@ const locale: typeof enUS = {
         },
     },
     CHIDIST: {
-        description: '傳回卡方分配的右尾機率值。 χ2 分配與 χ2 檢定相關聯。 使用 χ2 檢定可以比較觀察值與預期值。 例如，遺傳學實驗可能會假設植物的下一代會顯出一組特定的顏色。 藉由比較觀查結果與預期結果，您可以判定原先的假設是否有效。',
-        abstract: '傳回卡方分配的右尾機率值。 χ2 分配與 χ2 檢定相關聯。 使用 χ2 檢定可以比較觀察值與預期值。 例如，遺傳學實驗可能會假設植物的下一代會顯出一組特定的顏色。 藉由比較觀查結果與預期結果，您可以判定原先的假設是否有效。',
+        description: '傳回卡方分配的右尾機率值。 χ2 分配與 χ2 檢定相關聯。 使用 χ2 檢定可以比較觀察值與預期值。 例如，遺傳學實驗可能會假設植物的下一代會顯出一組特定的顏色。 藉由比較觀察結果與預期結果，您可以判定原先的假設是否有效。',
+        abstract: '傳回卡方分配的右尾機率值。 χ2 分配與 χ2 檢定相關聯。 使用 χ2 檢定可以比較觀察值與預期值。 例如，遺傳學實驗可能會假設植物的下一代會顯出一組特定的顏色。 藉由比較觀察結果與預期結果，您可以判定原先的假設是否有效。',
         links: [
             {
                 title: '教導',
@@ -82,8 +82,8 @@ const locale: typeof enUS = {
         },
     },
     CHIINV: {
-        description: '傳回卡方分配之右尾機率的反函數值。 若 probability = CHIDIST(x,...)，則 CHIINV(probability,...) = x。 使用此函數比較觀查結果和預期結果，用以判斷原始的假設是否有效。',
-        abstract: '傳回卡方分配之右尾機率的反函數值。 若 probability = CHIDIST(x,...)，則 CHIINV(probability,...) = x。 使用此函數比較觀查結果和預期結果，用以判斷原始的假設是否有效。',
+        description: '傳回卡方分配之右尾機率的反函數值。 若 probability = CHIDIST(x,...)，則 CHIINV(probability,...) = x。 使用此函數比較觀察結果和預期結果，用以判斷原始的假設是否有效。',
+        abstract: '傳回卡方分配之右尾機率的反函數值。 若 probability = CHIDIST(x,...)，則 CHIINV(probability,...) = x。 使用此函數比較觀察結果和預期結果，用以判斷原始的假設是否有效。',
         links: [
             {
                 title: '教導',
@@ -120,13 +120,13 @@ const locale: typeof enUS = {
         ],
         functionParameter: {
             alpha: { name: 'alpha', detail: '必須。 用以推算信賴等級的顯著水準。 信賴等級等於 100*(1 - alpha)%，換言之，0.05 的 alpha 值所指的是百分之 95 的信賴等級。' },
-            standardDev: { name: '總體標準差', detail: '必須。 這是資料範圍的母體標準差，且假定為已知。' },
+            standardDev: { name: '母體標準差', detail: '必須。 這是資料範圍的母體標準差，且假定為已知。' },
             size: { name: '樣本大小', detail: '必須。 這是樣本大小。' },
         },
     },
     COVAR: {
-        description: '回傳協方差，即兩組資料中每個資料點對偏差乘積的平均值。',
-        abstract: '回傳協方差，即兩組資料中每個資料點對偏差乘積的平均值。',
+        description: '傳回共變異數，即兩組資料中每個資料點對偏差乘積的平均值。',
+        abstract: '傳回共變異數，即兩組資料中每個資料點對偏差乘積的平均值。',
         links: [
             {
                 title: '教導',
@@ -255,8 +255,8 @@ const locale: typeof enUS = {
         functionParameter: {
             sampleS: { name: '樣本成功次數', detail: '必須。 這是樣本中的成功個數。' },
             numberSample: { name: '樣本大小', detail: '必須。 這是樣本的大小。' },
-            populationS: { name: '總體成功次數', detail: '必須。 這是母體中的成功個數。' },
-            numberPop: { name: '總體大小', detail: '必須。 這是母體的大小。' },
+            populationS: { name: '母體成功次數', detail: '必須。 這是母體中的成功個數。' },
+            numberPop: { name: '母體大小', detail: '必須。 這是母體的大小。' },
         },
     },
     LOGINV: {
@@ -290,8 +290,8 @@ const locale: typeof enUS = {
         },
     },
     MODE: {
-        description: '假設你想知道在關鍵濕地30年期間，鳥類普查樣本中最常見的鳥類數量，或想知道非尖峰時段電話支援中心最常接到的電話數量。 要計算一組數字的模態，請使用 MODE 函數。',
-        abstract: '假設你想知道在關鍵濕地30年期間，鳥類普查樣本中最常見的鳥類數量，或想知道非尖峰時段電話支援中心最常接到的電話數量。 要計算一組數字的模態，請使用 MODE 函數。',
+        description: '假設你想知道在關鍵濕地30年期間，鳥類普查樣本中最常見的鳥類數量，或想知道非尖峰時段電話支援中心最常接到的電話數量。 要計算一組數字的眾數，請使用 MODE 函數。',
+        abstract: '假設你想知道在關鍵濕地30年期間，鳥類普查樣本中最常見的鳥類數量，或想知道非尖峰時段電話支援中心最常接到的電話數量。 要計算一組數字的眾數，請使用 MODE 函數。',
         links: [
             {
                 title: '教導',
@@ -314,13 +314,13 @@ const locale: typeof enUS = {
         ],
         functionParameter: {
             numberF: { name: '失敗次數', detail: '必須。 這是失敗的次數。' },
-            numberS: { name: '成功次數', detail: '必須。 這是成功的閥值數目。' },
+            numberS: { name: '成功次數', detail: '必須。 這是成功的臨界值數目。' },
             probabilityS: { name: '成功機率', detail: '必須。 這是成功的機率。' },
         },
     },
     NORMDIST: {
-        description: 'NORMDIST 函數回傳指定平均值與標準差的常態分布。 此函數在統計學中有廣泛的應用，包括假設檢定。',
-        abstract: 'NORMDIST 函數回傳指定平均值與標準差的常態分布。 此函數在統計學中有廣泛的應用，包括假設檢定。',
+        description: 'NORMDIST 函數傳回指定平均值與標準差的常態分配。 此函數在統計學中有廣泛的應用，包括假設檢定。',
+        abstract: 'NORMDIST 函數傳回指定平均值與標準差的常態分配。 此函數在統計學中有廣泛的應用，包括假設檢定。',
         links: [
             {
                 title: '教導',
@@ -328,10 +328,10 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            x: { name: 'x', detail: '需要 X 。 你想要分配的價值' },
-            mean: { name: '平均值', detail: '必須。 分布的算術平均值' },
-            standardDev: { name: '標準差', detail: '必須。 分布的標準差' },
-            cumulative: { name: '累積', detail: '必須。 這是決定函數形式的邏輯值。 若累積值為真，NORMDIST 會回傳累積分布函數;若累積為假，則回傳機率質量函數。' },
+            x: { name: 'x', detail: '必須。 這是要計算分配的數值。' },
+            mean: { name: '平均值', detail: '必須。 分配的算術平均值。' },
+            standardDev: { name: '標準差', detail: '必須。 分配的標準差。' },
+            cumulative: { name: '累積', detail: '必須。 這是決定函數形式的邏輯值。 如果 cumulative 為 TRUE，NORMDIST 會傳回累加分配函數；如果為 FALSE，則傳回機率質量函數。' },
         },
     },
     NORMINV: {
@@ -390,8 +390,8 @@ const locale: typeof enUS = {
         },
     },
     PERCENTRANK: {
-        description: 'PERCENTRANK 函數回傳資料集中某個值的排名，作為該數值在整個資料集中的百分比——本質上，就是該值在整個資料集中中的相對地位。 例如，你可以使用 PERCENTRANK 來判斷個人在所有測驗分數欄位中的排名。',
-        abstract: 'PERCENTRANK 函數回傳資料集中某個值的排名，作為該數值在整個資料集中的百分比——本質上，就是該值在整個資料集中中的相對地位。 例如，你可以使用 PERCENTRANK 來判斷個人在所有測驗分數欄位中的排名。',
+        description: 'PERCENTRANK 函數傳回資料集中某個值的排名，作為該數值在整個資料集中的百分比——本質上，就是該值在整個資料集中的相對地位。 例如，您可以使用 PERCENTRANK 來判斷個人在所有測驗分數中的排名。',
+        abstract: 'PERCENTRANK 函數傳回資料集中某個值的排名，作為該數值在整個資料集中的百分比——本質上，就是該值在整個資料集中的相對地位。 例如，您可以使用 PERCENTRANK 來判斷個人在所有測驗分數中的排名。',
         links: [
             {
                 title: '教導',
@@ -405,8 +405,8 @@ const locale: typeof enUS = {
         },
     },
     POISSON: {
-        description: '傳回波式分配。 波氏分配的一般應用，在於預測特定時間內事件發生的次數，例如，一分鐘內經過收費站的汽車數。',
-        abstract: '傳回波式分配。 波氏分配的一般應用，在於預測特定時間內事件發生的次數，例如，一分鐘內經過收費站的汽車數。',
+        description: '傳回波氏分配。 波氏分配的一般應用，在於預測特定時間內事件發生的次數，例如，一分鐘內經過收費站的汽車數。',
+        abstract: '傳回波氏分配。 波氏分配的一般應用，在於預測特定時間內事件發生的次數，例如，一分鐘內經過收費站的汽車數。',
         links: [
             {
                 title: '教導',
@@ -434,8 +434,8 @@ const locale: typeof enUS = {
         },
     },
     RANK: {
-        description: '傳回數字在一數列中的排名。 數字的排名是它相對於列表中其他值的大小。 (如果你要排序這個清單，該數字的排名就是它的位置。)',
-        abstract: '傳回數字在一數列中的排名。 數字的排名是它相對於列表中其他值的大小。 (如果你要排序這個清單，該數字的排名就是它的位置。)',
+        description: '傳回數字在一數列中的排名。 數字的排名是它相對於清單中其他值的大小。 (如果你要排序這個清單，該數字的排名就是它的位置。)',
+        abstract: '傳回數字在一數列中的排名。 數字的排名是它相對於清單中其他值的大小。 (如果你要排序這個清單，該數字的排名就是它的位置。)',
         links: [
             {
                 title: '教導',
@@ -445,7 +445,7 @@ const locale: typeof enUS = {
         functionParameter: {
             number: { name: '數值', detail: '必須。 這是要找出其排名的數字。' },
             ref: { name: '數字清單', detail: '必須。 指的是一串數字。 會忽略 ref 中的非數值。' },
-            order: { name: '排列方式', detail: '可選的。 這是指定排列數值方式的數字。 如果 order 為 0 (零) 或被省略，則 Microsoft Excel 把 ref 當成以遞減順序排序的數列來為 number 排名。 如果 order 不是 0，則 Microsoft Excel 會將 ref 當成以遞增順序排序的數列來來為 number 排名。' },
+            order: { name: '排列方式', detail: '可選的。 這是指定排列數值方式的數字。 如果 order 為 0 (零) 或被省略，則 Microsoft Excel 把 ref 當成以遞減順序排序的數列來為 number 排名。 如果 order 不是 0，則 Microsoft Excel 會將 ref 當成以遞增順序排序的數列來為 number 排名。' },
         },
     },
     STDEV: {
@@ -546,7 +546,7 @@ const locale: typeof enUS = {
         ],
         functionParameter: {
             number1: { name: '數值 1', detail: '必須。 這是對應至母體的第一個數字引數。' },
-            number2: { name: '數值 2', detail: '可選的。 這是對應至母體的第 2 個到第 254 個數字引數。' },
+            number2: { name: '數值 2', detail: '可選的。 這是對應至母體的第 2 個到第 255 個數字引數。' },
         },
     },
     WEIBULL: {

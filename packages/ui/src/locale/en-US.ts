@@ -19,7 +19,7 @@ import emojiLocale from './emoji-locale/en-US.generated';
 const locale = {
     ui: {
         clearFormatting: 'Clear formatting',
-        formatPainter: 'Format Painter',
+        formatPainter: 'Format painter',
         accessibility: {
             menu: 'Menu',
             zoom: 'Zoom',
@@ -116,7 +116,7 @@ const locale = {
             heading: {
                 normal: 'Normal',
                 title: 'Title',
-                subTitle: 'Sub Title',
+                subTitle: 'Subtitle',
                 1: 'Heading 1',
                 2: 'Heading 2',
                 3: 'Heading 3',
@@ -170,7 +170,7 @@ const locale = {
             'shortcut-panel': 'Toggle Shortcut Panel',
         },
         'common-edit': 'Common Editing Shortcuts',
-        'toggle-shortcut-panel': 'Toggle Shortcut Panel',
+        'toggle-shortcut-panel': 'Toggle shortcut panel',
         navigation: {
             back: 'Back',
             previous: 'Previous',

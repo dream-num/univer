@@ -14,153 +14,88 @@
  * limitations under the License.
  */
 
-import type { ArrayValueObject } from '../../../engine/value-object/array-value-object';
+import type { BaseReferenceObject, FunctionVariantType } from '../../../engine/reference-object/base-reference-object';
 import type { BaseValueObject } from '../../../engine/value-object/base-value-object';
+import type { CompareValues, ILookupVector } from '../excel-match';
 import { ErrorType } from '../../../basics/error-type';
-import { ArrayOrderSearchType } from '../../../engine/utils/compare';
 import { ErrorValueObject } from '../../../engine/value-object/base-value-object';
 import { NumberValueObject } from '../../../engine/value-object/primitive-object';
 import { BaseFunction } from '../../base-function';
+import { mapFinancialScalars } from '../../financial/scalar-arguments';
+import { asVector, createComparison, exactPosition, probe, result, valueRank } from '../excel-match';
 
-export class Match extends BaseFunction {
-    override minParams = 2;
+function readArgument(argument: FunctionVariantType, keepShape = false): BaseValueObject {
+    if (!argument.isReferenceObject()) return argument as BaseValueObject;
+    const reference = argument as BaseReferenceObject;
+    return !keepShape && !reference.isMultiArea() && reference.getRowCount() === 1 && reference.getColumnCount() === 1
+        ? reference.getFirstCell()
+        : reference.toArrayValueObject();
+}
 
-    override maxParams = 3;
-
-    override lazyIfReferenceArrayArgumentIndexes = [1];
-
-    override calculate(
-        lookupValue: BaseValueObject,
-        lookupArray: ArrayValueObject,
-        matchType?: BaseValueObject
-    ) {
-        if (lookupValue.isError()) {
-            return lookupValue;
+function legacyApproximate(vector: ILookupVector, key: BaseValueObject, descending: boolean, compare: CompareValues): number | undefined {
+    const rank = valueRank(key);
+    const { at, length } = vector;
+    const comparable = (index: number) => valueRank(at(index)) === rank;
+    let found: number | undefined;
+    if (descending) {
+        for (let index = 0; index < length; index++) {
+            if (!comparable(index)) continue;
+            const order = compare(at(index), key);
+            if (order < 0) break;
+            if (order === 0) return index;
+            found = index;
         }
-
-        if (lookupArray.isError()) {
-            return ErrorValueObject.create(ErrorType.REF);
-        }
-
-        if (!lookupArray.isArray()) {
-            return ErrorValueObject.create(ErrorType.VALUE);
-        }
-
-        const rowCountLookup = lookupArray.getRowCount();
-
-        const columnCountLookup = lookupArray.getColumnCount();
-
-        if (rowCountLookup !== 1 && columnCountLookup !== 1) {
-            return ErrorValueObject.create(ErrorType.NA);
-        }
-
-        if (matchType?.isError()) {
-            return ErrorValueObject.create(ErrorType.NA);
-        }
-
-        const matchTypeValue = matchType?.isNull() ? 0 : this.getMatchTypeValue(matchType);
-
-        if (matchTypeValue == null) {
-            return ErrorValueObject.create(ErrorType.VALUE);
-        }
-
-        if (lookupValue.isArray()) {
-            return lookupValue.map((value) => this._handleSingleObject(
-                value,
-                lookupArray,
-                matchTypeValue
-            ));
-        }
-
-        return this._handleSingleObject(
-            lookupValue,
-            lookupArray,
-            matchTypeValue
-        );
-    }
-
-    private _handleSingleObject(
-        value: BaseValueObject,
-        searchArray: ArrayValueObject,
-        matchTypeValue: number
-    ) {
-        // The blank cell in Excel will be treated as 0 in MATCH function.
-        const _value = value.isNull() ? NumberValueObject.create(0) : value;
-
-        if (matchTypeValue === 1) {
-            const position = this._excelBinaryPosition(_value, searchArray);
-
-            if (position !== undefined) {
-                return position === -1 ? ErrorValueObject.create(ErrorType.NA) : NumberValueObject.create(position + 1);
-            }
-        }
-
-        const searchType = this._getSearchModeValue(matchTypeValue);
-
-        const result = searchArray.orderSearch(_value, searchType);
-
-        if (result == null) {
-            return ErrorValueObject.create(ErrorType.NA);
-        }
-
-        if (result instanceof ErrorValueObject) {
-            return result;
-        }
-
-        const resultNumber = searchArray.getRowCount() === 1 ? result.column + 1 : result.row + 1;
-
-        return NumberValueObject.create(resultNumber);
-    }
-
-    /**
-     * Excel finds the match_type 1 position with a binary search, so unsorted numbers give its (arbitrary but
-     * deterministic) answer instead of the nearest smaller value. Only plain numeric data is handled here;
-     * returns undefined for anything else so the general search applies, and -1 when nothing is <= the value.
-     */
-    private _excelBinaryPosition(value: BaseValueObject, searchArray: ArrayValueObject): number | undefined {
-        if (!value.isNumber()) {
-            return undefined;
-        }
-
-        const items: number[] = [];
-        let plain = true;
-        searchArray.iterator((item) => {
-            if (item == null || !item.isNumber()) {
-                plain = false;
-                return false;
-            }
-            items.push(Number(item.getValue()));
-        });
-
-        if (!plain || items.length === 0) {
-            return undefined;
-        }
-
-        const target = Number(value.getValue());
-        let low = 0;
-        let high = items.length - 1;
-        let found = -1;
-        while (low <= high) {
-            const mid = Math.floor((low + high) / 2);
-            if (items[mid] <= target) {
-                found = mid;
-                low = mid + 1;
-            } else {
-                high = mid - 1;
-            }
-        }
-
         return found;
     }
 
-    private _getSearchModeValue(searchModeValue: number) {
-        switch (searchModeValue) {
-            case 1:
-                return ArrayOrderSearchType.MIN;
-            case 0:
-                return ArrayOrderSearchType.NORMAL;
-            case -1:
-                return ArrayOrderSearchType.MAX;
+    let first = 0;
+    let end = length;
+    while (first < end) {
+        const index = probe(first, end, comparable);
+        if (index === undefined) break;
+        const order = compare(at(index), key);
+        if (order > 0) {
+            end = index;
+        } else if (order < 0) {
+            found = index;
+            first = index + 1;
+        } else {
+            let last = index;
+            for (let position = index + 1; position < length; position++) {
+                if (!comparable(position)) continue;
+                if (compare(at(position), key) !== 0) break;
+                last = position;
+            }
+            return last;
         }
+    }
+    return found;
+}
+
+export class Match extends BaseFunction {
+    override minParams = 2;
+    override maxParams = 3;
+    override needsReferenceObject = true;
+    override lazyIfReferenceArrayArgumentIndexes = [1];
+
+    override calculate(keyInput: FunctionVariantType, sourceInput: FunctionVariantType, modeInput?: FunctionVariantType): BaseValueObject {
+        const key = readArgument(keyInput);
+        if (key.isError()) return key;
+        const source = readArgument(sourceInput, true);
+        if (source.isError()) return source;
+        const vector = asVector(source, false);
+        if (!vector) return ErrorValueObject.create(ErrorType.NA);
+        const mode = modeInput ? readArgument(modeInput) : NumberValueObject.create(1);
+        if (modeInput?.isReferenceObject() && mode.isError()) return ErrorValueObject.create(ErrorType.REF);
+        const compare = createComparison();
+        return mapFinancialScalars([key, mode], ([lookup, option]) => {
+            if (lookup.isError()) return lookup;
+            if (lookup.isString() && String(lookup.getValue()).length > 255) return ErrorValueObject.create(ErrorType.VALUE);
+            const value = lookup.isNull() ? NumberValueObject.create(0) : lookup;
+            const type = option.isError() ? option : option.convertToNumberObjectValue();
+            if (type.isError()) return type;
+            const sign = Number(type.getValue());
+            return result(sign === 0 ? exactPosition(vector, value, false, value.isString() && /[~*?]/.test(String(value.getValue()))) : legacyApproximate(vector, value, sign < 0, compare));
+        }, key.isArray());
     }
 }

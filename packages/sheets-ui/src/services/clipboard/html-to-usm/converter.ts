@@ -975,12 +975,6 @@ function parseColGroup(raw: string): IClipboardPropertyItem[] | null {
     return colProperties;
 }
 
-function childNodeToHTML(node: ChildNode) {
-    const serializer = new XMLSerializer();
-    const htmlString = serializer.serializeToString(node);
-    return htmlString;
-}
-
 function decodeHTMLEntities(input: string): string {
     const entities: { [key: string]: string } = {
         '&lt;': '<',

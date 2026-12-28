@@ -14,9 +14,10 @@
  * limitations under the License.
  */
 
-import { ContextService, CustomRangeType, IContextService, Injector, IUniverInstanceService } from '@univerjs/core';
+import { ContextService, CustomRangeType, ICommandService, IContextService, Injector, IUniverInstanceService } from '@univerjs/core';
 import { DocSelectionManagerService } from '@univerjs/docs';
 import { IRenderManagerService } from '@univerjs/engine-render';
+import { SetWorksheetActiveOperation } from '@univerjs/sheets';
 import { IEditorBridgeService, SheetCanvasPopManagerService } from '@univerjs/sheets-ui';
 import { IDialogService } from '@univerjs/ui';
 import { of } from 'rxjs';
@@ -117,6 +118,19 @@ class TestDialogService {
     }
 }
 
+class TestCommandService {
+    private readonly _listeners: Array<(commandInfo: { id: string }) => void> = [];
+
+    onCommandExecuted(listener: (commandInfo: { id: string }) => void) {
+        this._listeners.push(listener);
+        return { dispose: () => {} };
+    }
+
+    emit(commandInfo: { id: string }) {
+        this._listeners.forEach((listener) => listener(commandInfo));
+    }
+}
+
 function createService() {
     const injector = new Injector();
 
@@ -127,6 +141,7 @@ function createService() {
     injector.add([DocSelectionManagerService, { useClass: TestDocSelectionManagerService as never }]);
     injector.add([IRenderManagerService, { useClass: TestRenderManagerService as never }]);
     injector.add([IDialogService, { useClass: TestDialogService }]);
+    injector.add([ICommandService, { useClass: TestCommandService as never }]);
     injector.add([SheetsHyperLinkPopupService]);
 
     return {
@@ -135,6 +150,7 @@ function createService() {
         editorBridgeService: injector.get(IEditorBridgeService) as unknown as TestEditorBridgeService,
         textSelectionManagerService: injector.get(DocSelectionManagerService) as unknown as TestDocSelectionManagerService,
         univerInstanceService: injector.get(IUniverInstanceService) as unknown as TestUniverInstanceService,
+        commandService: injector.get(ICommandService) as unknown as TestCommandService,
     };
 }
 
@@ -175,6 +191,28 @@ describe('SheetsHyperLinkPopupService', () => {
         expect(sheetCanvasPopManagerService.cellPopups).toHaveLength(1);
 
         service.hideCurrentPopup();
+        expect(sheetCanvasPopManagerService.cellDisposable.disposeCount).toBe(1);
+        expect(service.currentPopup).toBeNull();
+    });
+
+    it('hides the link popup when the active sheet changes', () => {
+        const { service, sheetCanvasPopManagerService, commandService } = createService();
+
+        service.showPopup({
+            unitId: 'unit-1',
+            subUnitId: 'sheet-1',
+            row: 1,
+            col: 2,
+            showAll: true,
+            editPermission: true,
+            copyPermission: true,
+            type: HyperLinkEditSourceType.VIEWING,
+        });
+        expect(sheetCanvasPopManagerService.cellPopups).toHaveLength(1);
+        expect(service.currentPopup).not.toBeNull();
+
+        commandService.emit({ id: SetWorksheetActiveOperation.id });
+
         expect(sheetCanvasPopManagerService.cellDisposable.disposeCount).toBe(1);
         expect(service.currentPopup).toBeNull();
     });

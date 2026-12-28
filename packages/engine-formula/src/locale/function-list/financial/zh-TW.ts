@@ -18,8 +18,8 @@ import type enUS from './en-US';
 
 const locale: typeof enUS = {
     ACCRINT: {
-        description: '返回定期支付利息的債券的應計利息',
-        abstract: '返回定期支付利息的債券的應計利息',
+        description: '傳回定期支付利息的債券的應計利息',
+        abstract: '傳回定期支付利息的債券的應計利息',
         links: [
             {
                 title: '教導',
@@ -38,8 +38,8 @@ const locale: typeof enUS = {
         },
     },
     ACCRINTM: {
-        description: '返回在到期日支付利息的債券的應計利息',
-        abstract: '返回在到期日支付利息的債券的應計利息',
+        description: '傳回在到期日支付利息的債券的應計利息',
+        abstract: '傳回在到期日支付利息的債券的應計利息',
         links: [
             {
                 title: '教導',
@@ -141,8 +141,8 @@ const locale: typeof enUS = {
         },
     },
     COUPNCD: {
-        description: '返回結算日之後的下一個票息支付日',
-        abstract: '返回結算日之後的下一個票息支付日',
+        description: '傳回結算日之後的下一個票息支付日',
+        abstract: '傳回結算日之後的下一個票息支付日',
         links: [
             {
                 title: '教導',
@@ -157,8 +157,8 @@ const locale: typeof enUS = {
         },
     },
     COUPNUM: {
-        description: '返回結算日與到期日之間可支付的票息數',
-        abstract: '返回結算日與到期日之間可支付的票息數',
+        description: '傳回結算日與到期日之間可支付的票息數',
+        abstract: '傳回結算日與到期日之間可支付的票息數',
         links: [
             {
                 title: '教導',
@@ -173,8 +173,8 @@ const locale: typeof enUS = {
         },
     },
     COUPPCD: {
-        description: '返回結算日之前的上一票息支付日',
-        abstract: '返回結算日之前的上一票息支付日',
+        description: '傳回結算日之前的上一票息支付日',
+        abstract: '傳回結算日之前的上一票息支付日',
         links: [
             {
                 title: '教導',
@@ -190,7 +190,7 @@ const locale: typeof enUS = {
     },
     CUMIPMT: {
         description: '傳回兩個付款期間之間累積支付的利息',
-        abstract: '返回兩個付款期之間累積支付的利息',
+        abstract: '傳回兩個付款期之間累積支付的利息',
         links: [
             {
                 title: '教導',
@@ -207,8 +207,8 @@ const locale: typeof enUS = {
         },
     },
     CUMPRINC: {
-        description: '返回兩個付款期之間為貸款累積支付的本金',
-        abstract: '返回兩個付款期之間為貸款累積支付的本金',
+        description: '傳回兩個付款期之間為貸款累積支付的本金',
+        abstract: '傳回兩個付款期之間為貸款累積支付的本金',
         links: [
             {
                 title: '教導',
@@ -259,8 +259,8 @@ const locale: typeof enUS = {
         },
     },
     DISC: {
-        description: '返回債券的折現率',
-        abstract: '返回債券的折現率',
+        description: '傳回債券的折現率',
+        abstract: '傳回債券的折現率',
         links: [
             {
                 title: '教導',
@@ -304,8 +304,8 @@ const locale: typeof enUS = {
         },
     },
     DURATION: {
-        description: '返回定期支付利息的債券的每​​年期限',
-        abstract: '返回定期支付利息的債券的每​​年期限',
+        description: '傳回定期支付利息的債券的每年期限',
+        abstract: '傳回定期支付利息的債券的每年期限',
         links: [
             {
                 title: '教導',
@@ -322,8 +322,8 @@ const locale: typeof enUS = {
         },
     },
     EFFECT: {
-        description: '返回年度有效利率',
-        abstract: '返回年有效利率',
+        description: '傳回年度有效利率',
+        abstract: '傳回年有效利率',
         links: [
             {
                 title: '教導',
@@ -331,7 +331,7 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            nominalRate: { name: '名義利率', detail: '名義利率。' },
+            nominalRate: { name: '名目利率', detail: '名目利率。' },
             npery: { name: '期數', detail: '每年以複利計算之期數。' },
         },
     },
@@ -384,8 +384,8 @@ const locale: typeof enUS = {
         },
     },
     IPMT: {
-        description: '返回一筆投資在給定期間內支付的利息',
-        abstract: '返回一筆投資在給定期間內支付的利息',
+        description: '傳回一筆投資在給定期間內支付的利息',
+        abstract: '傳回一筆投資在給定期間內支付的利息',
         links: [
             {
                 title: '教導',
@@ -402,8 +402,8 @@ const locale: typeof enUS = {
         },
     },
     IRR: {
-        description: '返回一系列現金流的內部收益率',
-        abstract: '返回一系列現金流的內部收益率',
+        description: '傳回一系列現金流的內部報酬率',
+        abstract: '傳回一系列現金流的內部報酬率',
         links: [
             {
                 title: '教導',
@@ -432,8 +432,8 @@ const locale: typeof enUS = {
         },
     },
     MDURATION: {
-        description: '傳回假設面值為 ￥100 的有價證券的 Macauley 修正期限',
-        abstract: '傳回假設面值為 ￥100 的有價證券的 Macauley 修正期限',
+        description: '傳回假設面值為 $100 的有價證券的 Macauley 修正期限',
+        abstract: '傳回假設面值為 $100 的有價證券的 Macauley 修正期限',
         links: [
             {
                 title: '教導',
@@ -450,8 +450,8 @@ const locale: typeof enUS = {
         },
     },
     MIRR: {
-        description: '返回正和負現金流以不同利率進行計算的內部收益率',
-        abstract: '返回正和負現金流以不同利率進行計算的內部收益率',
+        description: '傳回正和負現金流以不同利率進行計算的內部報酬率',
+        abstract: '傳回正和負現金流以不同利率進行計算的內部報酬率',
         links: [
             {
                 title: '教導',
@@ -465,8 +465,8 @@ const locale: typeof enUS = {
         },
     },
     NOMINAL: {
-        description: '返回年度的名目利率',
-        abstract: '返回年度的名目利率',
+        description: '傳回年度的名目利率',
+        abstract: '傳回年度的名目利率',
         links: [
             {
                 title: '教導',
@@ -479,8 +479,8 @@ const locale: typeof enUS = {
         },
     },
     NPER: {
-        description: '返回投資的期數',
-        abstract: '返回投資的期數',
+        description: '傳回投資的期數',
+        abstract: '傳回投資的期數',
         links: [
             {
                 title: '教導',
@@ -511,8 +511,8 @@ const locale: typeof enUS = {
         },
     },
     ODDFPRICE: {
-        description: '返回每張票面為 ￥100 且第一期為奇數的債券的現價',
-        abstract: '返回每張票面為 ￥100 且第一期為奇數的債券的現價',
+        description: '傳回每張票面為 $100 且第一期為奇數的債券的現價',
+        abstract: '傳回每張票面為 $100 且第一期為奇數的債券的現價',
         links: [
             {
                 title: '教導',
@@ -533,7 +533,7 @@ const locale: typeof enUS = {
     },
     ODDFYIELD: {
         description: '傳回第一期為奇數的債券的收益',
-        abstract: '返回第一期為奇數的債券的收益',
+        abstract: '傳回第一期為奇數的債券的收益',
         links: [
             {
                 title: '教導',
@@ -553,8 +553,8 @@ const locale: typeof enUS = {
         },
     },
     ODDLPRICE: {
-        description: '返回每張票面為 ￥100 且最後一期為奇數的債券的現價',
-        abstract: '返回每張票面為 ￥100 且最後一期為奇數的債券的現價',
+        description: '傳回每張票面為 $100 且最後一期為奇數的債券的現價',
+        abstract: '傳回每張票面為 $100 且最後一期為奇數的債券的現價',
         links: [
             {
                 title: '教導',
@@ -574,7 +574,7 @@ const locale: typeof enUS = {
     },
     ODDLYIELD: {
         description: '傳回最後一期為奇數的債券的收益',
-        abstract: '返回最後一期為奇數的債券的收益',
+        abstract: '傳回最後一期為奇數的債券的收益',
         links: [
             {
                 title: '教導',
@@ -594,7 +594,7 @@ const locale: typeof enUS = {
     },
     PDURATION: {
         description: '傳回投資到達指定值所需的期數',
-        abstract: '返回投資到達指定值所需的期數',
+        abstract: '傳回投資到達指定值所需的期數',
         links: [
             {
                 title: '教導',
@@ -608,8 +608,8 @@ const locale: typeof enUS = {
         },
     },
     PMT: {
-        description: '返回年金的定期支付金額',
-        abstract: '返回年金的定期支付金額',
+        description: '傳回年金的定期支付金額',
+        abstract: '傳回年金的定期支付金額',
         links: [
             {
                 title: '教導',
@@ -625,8 +625,8 @@ const locale: typeof enUS = {
         },
     },
     PPMT: {
-        description: '返回一筆投資在給定期間內償還的本金',
-        abstract: '返回一筆投資在給定期間內償還的本金',
+        description: '傳回一筆投資在給定期間內償還的本金',
+        abstract: '傳回一筆投資在給定期間內償還的本金',
         links: [
             {
                 title: '教導',
@@ -643,8 +643,8 @@ const locale: typeof enUS = {
         },
     },
     PRICE: {
-        description: '返回每張票面為 ￥100 且定期支付利息的債券的現價',
-        abstract: '返回每張票面為 ￥100 且定期支付利息的債券的現價',
+        description: '傳回每張票面為 $100 且定期支付利息的債券的現價',
+        abstract: '傳回每張票面為 $100 且定期支付利息的債券的現價',
         links: [
             {
                 title: '教導',
@@ -662,8 +662,8 @@ const locale: typeof enUS = {
         },
     },
     PRICEDISC: {
-        description: '返回每張票面為 ￥100 的已折現債券的現價',
-        abstract: '返回每張票面為 ￥100 的已折現債券的現價',
+        description: '傳回每張票面為 $100 的已折現債券的現價',
+        abstract: '傳回每張票面為 $100 的已折現債券的現價',
         links: [
             {
                 title: '教導',
@@ -679,8 +679,8 @@ const locale: typeof enUS = {
         },
     },
     PRICEMAT: {
-        description: '返回每張票面為 ￥100 且在到期日支付利息的債券的現價',
-        abstract: '返回每張票面為 ￥100 且在到期日支付利息的債券的現價',
+        description: '傳回每張票面為 $100 且在到期日支付利息的債券的現價',
+        abstract: '傳回每張票面為 $100 且在到期日支付利息的債券的現價',
         links: [
             {
                 title: '教導',
@@ -697,8 +697,8 @@ const locale: typeof enUS = {
         },
     },
     PV: {
-        description: '返回投資的現值',
-        abstract: '返回投資的現值',
+        description: '傳回投資的現值',
+        abstract: '傳回投資的現值',
         links: [
             {
                 title: '教導',
@@ -714,8 +714,8 @@ const locale: typeof enUS = {
         },
     },
     RATE: {
-        description: '返回年金的各期利率',
-        abstract: '返回年金的各期利率',
+        description: '傳回年金的各期利率',
+        abstract: '傳回年金的各期利率',
         links: [
             {
                 title: '教導',
@@ -732,8 +732,8 @@ const locale: typeof enUS = {
         },
     },
     RECEIVED: {
-        description: '返回完全投資型債券在到期日收回的金額',
-        abstract: '返回完全投資型債券在到期日收回的金額',
+        description: '傳回完全投資型債券在到期日收回的金額',
+        abstract: '傳回完全投資型債券在到期日收回的金額',
         links: [
             {
                 title: '教導',
@@ -749,8 +749,8 @@ const locale: typeof enUS = {
         },
     },
     RRI: {
-        description: '返回某項投資成長的等效利率',
-        abstract: '返回某項投資成長的等效利率',
+        description: '傳回某項投資成長的等效利率',
+        abstract: '傳回某項投資成長的等效利率',
         links: [
             {
                 title: '教導',
@@ -765,7 +765,7 @@ const locale: typeof enUS = {
     },
     SLN: {
         description: '傳回固定資產的每期線性折舊費',
-        abstract: '返回固定資產的每期線性折舊費',
+        abstract: '傳回固定資產的每期線性折舊費',
         links: [
             {
                 title: '教導',
@@ -780,7 +780,7 @@ const locale: typeof enUS = {
     },
     SYD: {
         description: '傳回某項固定資產以年限總和折舊法計算的每期折舊金額',
-        abstract: '返回某項固定資產以年限總和折舊法計算的每期折舊金額',
+        abstract: '傳回某項固定資產以年限總和折舊法計算的每期折舊金額',
         links: [
             {
                 title: '教導',
@@ -795,8 +795,8 @@ const locale: typeof enUS = {
         },
     },
     TBILLEQ: {
-        description: '返回國庫券的等價債券收益',
-        abstract: '返回國庫券的等價債券收益',
+        description: '傳回國庫券的等價債券收益',
+        abstract: '傳回國庫券的等價債券收益',
         links: [
             {
                 title: '教導',
@@ -810,8 +810,8 @@ const locale: typeof enUS = {
         },
     },
     TBILLPRICE: {
-        description: '傳回面額 ￥100 的國庫券的價格',
-        abstract: '傳回面額 ￥100 的國庫券的價格',
+        description: '傳回面額 $100 的國庫券的價格',
+        abstract: '傳回面額 $100 的國庫券的價格',
         links: [
             {
                 title: '教導',
@@ -825,8 +825,8 @@ const locale: typeof enUS = {
         },
     },
     TBILLYIELD: {
-        description: '返回國庫券的收益率',
-        abstract: '返回國庫券的收益率',
+        description: '傳回國庫券的收益率',
+        abstract: '傳回國庫券的收益率',
         links: [
             {
                 title: '教導',
@@ -859,8 +859,8 @@ const locale: typeof enUS = {
         },
     },
     XIRR: {
-        description: '返回一組現金流的內部收益率，這些現金流不一定會定期發生',
-        abstract: '返回一組現金流的內部收益率，這些現金流不一定會定期發生',
+        description: '傳回一組現金流的內部報酬率，這些現金流不一定會定期發生',
+        abstract: '傳回一組現金流的內部報酬率，這些現金流不一定會定期發生',
         links: [
             {
                 title: '教導',
@@ -889,8 +889,8 @@ const locale: typeof enUS = {
         },
     },
     YIELD: {
-        description: '返回定期支付利息的債券的收益',
-        abstract: '返回定期支付利息的債券的收益',
+        description: '傳回定期支付利息的債券的收益',
+        abstract: '傳回定期支付利息的債券的收益',
         links: [{
             title: '教導',
             url: 'https://support.microsoft.com/zh-tw/excel/functions/yield-function',
@@ -906,8 +906,8 @@ const locale: typeof enUS = {
         },
     },
     YIELDDISC: {
-        description: '返回已折現債券的年收益；例如，短期國庫券',
-        abstract: '返回已折現債券的年收益；例如，短期國庫券',
+        description: '傳回已折現債券的年收益；例如，短期國庫券',
+        abstract: '傳回已折現債券的年收益；例如，短期國庫券',
         links: [
             {
                 title: '教導',
@@ -923,8 +923,8 @@ const locale: typeof enUS = {
         },
     },
     YIELDMAT: {
-        description: '返回在到期日支付利息的債券的年收益',
-        abstract: '返回在到期日支付利息的債券的年收益',
+        description: '傳回在到期日支付利息的債券的年收益',
+        abstract: '傳回在到期日支付利息的債券的年收益',
         links: [
             {
                 title: '教導',

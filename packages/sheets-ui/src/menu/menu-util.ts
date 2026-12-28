@@ -223,7 +223,8 @@ export function getCurrentRangeDisable$(accessor: IAccessor, permissionTypes: IP
 
                     return combineLatest([selectionChanged$, focusedOnDrawing$, permissionPointUpdate$]).pipe(
                         switchMap(([selection, focusOnDrawings]) => {
-                            if (focusOnDrawings && !focusingShapeTextEditor) {
+                            // Focus can change during sheet disposal, before this menu receives the disposal event.
+                            if ((focusOnDrawings && !focusingShapeTextEditor) || !workbook.getSheetBySheetId(subUnitId)) {
                                 return of(true);
                             }
 

@@ -19,7 +19,7 @@ import type enUS from './en-US';
 const locale: typeof enUS = {
     'sheets-crosshair-highlight': {
         button: {
-            tooltip: 'Destaque de Mira Cruzada',
+            tooltip: 'Destaque de mira cruzada',
         },
     },
 };

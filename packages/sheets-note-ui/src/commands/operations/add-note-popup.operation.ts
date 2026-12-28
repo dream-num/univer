@@ -47,8 +47,8 @@ export const AddNotePopupOperation: ICommand = {
         notePopupService.showPopup({
             unitId: workbook.getUnitId(),
             subUnitId: worksheet.getSheetId(),
-            row: primary.actualRow,
-            col: primary.actualColumn,
+            row: primary.startRow,
+            col: primary.startColumn,
             temp: false,
             trigger: params?.trigger ?? 'add-note',
         });

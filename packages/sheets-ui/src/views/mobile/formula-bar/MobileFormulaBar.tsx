@@ -355,7 +355,7 @@ function MobileFormulaBarEditor() {
             data-u-comp="mobile-formula-bar"
             data-expanded={expanded}
             className={clsx(`
-              univer-inset-x-0 univer-z-30 univer-bg-gray-0 univer-shadow-[0_-4px_16px_rgba(0,0,0,0.08)]
+              univer-inset-x-0 univer-z-30 univer-bg-gray-0 univer-shadow-md
               dark:!univer-bg-gray-800
             `, expanded ? 'univer-fixed univer-top-0 univer-z-50' : 'univer-absolute')}
             style={{

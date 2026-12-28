@@ -14,17 +14,22 @@
  * limitations under the License.
  */
 
-import { describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it } from 'vitest';
+import type { Xirr } from '../index';
+import { getRegisteredFunction } from '../../../__tests__/registered-function-case';
 import { ErrorType } from '../../../../basics/error-type';
 import { ArrayValueObject, transformToValueObject } from '../../../../engine/value-object/array-value-object';
 import { ErrorValueObject } from '../../../../engine/value-object/base-value-object';
 import { BooleanValueObject, NullValueObject, NumberValueObject, StringValueObject } from '../../../../engine/value-object/primitive-object';
 import { getObjectValue } from '../../../util';
 import { FUNCTION_NAMES_FINANCIAL } from '../../function-names';
-import { Xirr } from '../index';
 
 describe('Test xirr function', () => {
-    const testFunction = new Xirr(FUNCTION_NAMES_FINANCIAL.XIRR);
+    let testFunction: Xirr;
+
+    beforeEach(() => {
+        testFunction = getRegisteredFunction(FUNCTION_NAMES_FINANCIAL.XIRR);
+    });
 
     describe('Xirr', () => {
         it('Value is normal', () => {
@@ -32,7 +37,7 @@ describe('Test xirr function', () => {
             const dates = ArrayValueObject.create('{39448,39508,39751,39859,39904}');
             const guess = NumberValueObject.create(0.1);
             const result = testFunction.calculate(values, dates, guess);
-            expect(getObjectValue(result, true)).toBe(0.373362533519);
+            expect(getObjectValue(result, true)).toBe(0.373362535238);
         });
 
         it('Value is normal, but no positive and negative number', () => {
@@ -111,7 +116,7 @@ describe('Test xirr function', () => {
             const values2 = ArrayValueObject.create('{-10000,2750,4250,3250,2750}');
             const guess2 = NullValueObject.create();
             const result2 = testFunction.calculate(values2, dates, guess2);
-            expect(getObjectValue(result2, true)).toBe(0.373362533519);
+            expect(getObjectValue(result2, true)).toBe(0.373362535238);
         });
 
         it('Value is array', () => {

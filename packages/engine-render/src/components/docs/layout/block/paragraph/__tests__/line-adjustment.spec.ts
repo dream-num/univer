@@ -17,9 +17,11 @@
 import {
     BooleanNumber,
     characterSpacingControlType,
+    CustomRangeType,
     DataStreamTreeTokenType,
     DocStyleType,
     DocumentFlavor,
+    DocxBreakType,
     HorizontalAlign,
     SpacingRule,
     TabStopAlignment,
@@ -991,30 +993,54 @@ describe('line-adjustment', () => {
         expect(divide.glyphGroupWidth).toBe(40);
     });
 
-    it.each([HorizontalAlign.JUSTIFIED, HorizontalAlign.BOTH])('justifies wrapped CJK lines without stretching the paragraph ending (%s)', (horizontalAlign) => {
+    it.each([HorizontalAlign.JUSTIFIED, HorizontalAlign.BOTH].flatMap((horizontalAlign) => [
+        { horizontalAlign, breakType: DocxBreakType.TEXT_WRAPPING, doNotExpandShiftReturn: BooleanNumber.TRUE },
+        { horizontalAlign, breakType: DocxBreakType.TEXT_WRAPPING, doNotExpandShiftReturn: BooleanNumber.FALSE },
+        { horizontalAlign, breakType: DocxBreakType.COLUMN, doNotExpandShiftReturn: BooleanNumber.TRUE },
+    ]))('justifies wrapped CJK lines and respects Word line endings: %j', ({ horizontalAlign, breakType, doNotExpandShiftReturn }) => {
         const measure = vi.spyOn(FontCache, 'getMeasureText').mockImplementation((text: string) => ({
             width: text.length * 8,
             fontBoundingBoxAscent: 8,
             fontBoundingBoxDescent: 2,
         }) as TextMetrics);
-        const text = '公司产品市场持续增长'.repeat(12);
+        const question = '增长如何';
+        const text = question + DataStreamTreeTokenType.COLUMN_BREAK + '公司产品市场持续增长'.repeat(12);
         const { dataModel, viewModel, ctx, paragraphNode, sectionBreakConfig, curPage } = createParagraphLayoutTestBed(text, {
             body: {
                 paragraphs: [{ startIndex: text.length, paragraphStyle: { horizontalAlign, snapToGrid: BooleanNumber.FALSE } }],
+                customRanges: [{
+                    startIndex: question.length,
+                    endIndex: question.length,
+                    rangeId: 'break',
+                    rangeType: CustomRangeType.CUSTOM,
+                    wholeEntity: true,
+                    properties: { breakType },
+                }],
             },
-            documentStyle: { documentFlavor: DocumentFlavor.TRADITIONAL, pageSize: { width: 500, height: 1200 } },
+            documentStyle: {
+                documentFlavor: DocumentFlavor.TRADITIONAL,
+                compatibilityFlags: { doNotExpandShiftReturn },
+                pageSize: { width: 500, height: 1200 },
+            },
         });
         try {
             const shaped = shaping(ctx, paragraphNode.content!, viewModel, paragraphNode, sectionBreakConfig);
             const pages = lineBreaking(ctx, viewModel, shaped, curPage, paragraphNode, sectionBreakConfig, null);
             const divides = pages.flatMap((page) => page.sections.flatMap((section) => section.columns.flatMap((column) => column.lines.flatMap((line) => line.divides))));
-            expect(divides.length).toBeGreaterThan(1);
+            expect(divides.length).toBeGreaterThan(2);
+            const firstDivide = divides[0];
+            const firstWidths = firstDivide.glyphGroup.map((glyph) => glyph.width);
             const lastDivide = divides[divides.length - 1];
             const lastWidths = lastDivide.glyphGroup.map((glyph) => glyph.width);
 
             lineAdjustment(pages, viewModel, paragraphNode, sectionBreakConfig);
 
-            for (const divide of divides.slice(0, -1)) {
+            if (breakType === DocxBreakType.TEXT_WRAPPING && doNotExpandShiftReturn === BooleanNumber.TRUE) {
+                expect(firstDivide.glyphGroup.map((glyph) => glyph.width)).toEqual(firstWidths);
+            } else {
+                expect(firstDivide.glyphGroupWidth).toBeCloseTo(firstDivide.width, 5);
+            }
+            for (const divide of divides.slice(1, -1)) {
                 expect(divide.glyphGroupWidth).toBeCloseTo(divide.width, 5);
                 const lastGlyph = divide.glyphGroup[divide.glyphGroup.length - 1];
                 expect(lastGlyph.width).toBeCloseTo(lastGlyph.bBox.width, 5);

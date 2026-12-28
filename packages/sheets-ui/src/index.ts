@@ -88,6 +88,7 @@ export {
     MoveSelectionCommand,
     MoveSelectionEnterAndTabCommand,
     SelectAllCommand,
+    TAB_NAVIGATION,
 } from './commands/commands/set-selection.command';
 export { SetWorksheetColAutoWidthCommand } from './commands/commands/set-worksheet-auto-col-width.command';
 export { ChangeZoomRatioCommand, SetZoomRatioCommand } from './commands/commands/set-zoom-ratio.command';
@@ -168,7 +169,6 @@ export {
     getSheetObject,
     getTransformCoord,
 } from './controllers/utils/component-tools';
-export { virtualizeDiscreteRanges } from './controllers/utils/range-tools';
 export { matchedSelectionByRowColIndex as checkInHeaderRanges } from './controllers/utils/selections-tools';
 export { useHighlightRange } from './hooks/use-highlight-range';
 export {
@@ -182,6 +182,7 @@ export {
     getCurrentExclusiveRangeInterest$,
     getCurrentRangeDisable$,
     getObservableWithExclusiveRange$,
+    getWorkbookPermissionDisable$,
 } from './menu/menu-util';
 export { menuSchema as SheetsUIMenuSchema } from './menu/schema';
 export { UniverSheetsMobileUIPlugin } from './mobile-plugin';

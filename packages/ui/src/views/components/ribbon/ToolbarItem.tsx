@@ -15,9 +15,9 @@
  */
 
 import type { IDropdownMenuProps, IDropdownProps } from '@univerjs/design';
-import type { ComponentType } from 'react';
+import type { ComponentType, MouseEvent } from 'react';
 import { ICommandService, LocaleService } from '@univerjs/core';
-import { borderClassName, clsx, cva } from '@univerjs/design';
+import { borderClassName, clsx, cva, MobileActionRow } from '@univerjs/design';
 import { MoreDownIcon } from '@univerjs/icons';
 import { forwardRef, useMemo } from 'react';
 import { isObservable, Observable } from 'rxjs';
@@ -41,6 +41,7 @@ export type IToolbarItemProps = IDisplayMenuItem<IMenuItem> & {
     iconSize?: number;
     iconColor?: string;
     fullWidth?: boolean;
+    onMobileMenuSelect?: () => void;
     preserveStrokeWidth?: boolean;
     dropdownComponent?: ComponentType<IDropdownProps>;
     dropdownMenuComponent?: ComponentType<IDropdownMenuProps>;
@@ -207,7 +208,10 @@ export const ToolbarItem = forwardRef<ITooltipWrapperRef, IToolbarItemProps>((pr
     const { value, hidden, disabled, activated } = useToolbarItemStatus(props);
 
     const executeCommand = (commandId: string, params?: Record<string, unknown>) => {
-        layoutService.focus();
+        props.onMobileMenuSelect?.();
+        if (!props.keepFocusOnTrigger) {
+            layoutService.focus();
+        }
         return commandService.executeCommand(commandId, params);
     };
 
@@ -268,7 +272,7 @@ export const ToolbarItem = forwardRef<ITooltipWrapperRef, IToolbarItemProps>((pr
     }, [icon, options, value]);
 
     const iconToDisplay = useObservable(icon$, undefined, true);
-    const alignIconStart = alignStart && iconToDisplay && !label;
+    const isSingleRowGridIcon = grid && !large && !overflow && iconToDisplay && !label;
 
     function renderSelectorType(menuType: MenuItemType) {
         const selectionsCommandId = (props as IDisplayMenuItem<IMenuSelectorItem>).selectionsCommandId;
@@ -282,6 +286,7 @@ export const ToolbarItem = forwardRef<ITooltipWrapperRef, IToolbarItemProps>((pr
         if (overflow) {
             titleToDisplay = hasCustomLabel || (iconToDisplay && !showLabel) ? undefined : gridLabel;
         }
+        const alignIconStart = isSingleRowGridIcon && (titleToDisplay || alignStart);
         const selectorAriaLabel = tooltip
             ? localeService.t(tooltip)
             : typeof title === 'string'
@@ -323,7 +328,7 @@ export const ToolbarItem = forwardRef<ITooltipWrapperRef, IToolbarItemProps>((pr
                     className={clsx(toolbarButtonSelectorRootVariants({ disabled }), {
                         'univer-box-border univer-h-full univer-min-w-14 univer-flex-col univer-text-xs': grid && large,
                         'univer-box-border univer-h-full univer-text-xs': grid && !large,
-                        'univer-mx-auto !univer-w-max': grid && !large && !overflow && !alignStart && iconToDisplay && !label && !titleToDisplay,
+                        'univer-mx-auto !univer-w-max': grid && !large && !overflow && !fullWidth && !alignStart && iconToDisplay && !label && !titleToDisplay,
                         '!univer-h-auto univer-min-h-7 univer-w-full univer-text-xs': overflow,
                     })}
                 >
@@ -339,7 +344,9 @@ export const ToolbarItem = forwardRef<ITooltipWrapperRef, IToolbarItemProps>((pr
                             'univer-h-full univer-w-full univer-flex-col univer-justify-center univer-rounded univer-px-1 univer-pb-4 [&>svg]:univer-size-6': grid && large,
                             'univer-min-w-5 univer-flex-1 univer-px-0.5 [&>svg]:univer-size-4': grid && !large,
                             'univer-text-xs': grid,
-                            'univer-flex-none univer-justify-start univer-px-1': alignIconStart,
+                            'univer-justify-start univer-px-1': alignIconStart,
+                            'univer-flex-none': alignIconStart && !titleToDisplay,
+                            'univer-gap-1': alignIconStart && titleToDisplay,
                             'univer-min-h-7 univer-min-w-0 univer-flex-1 univer-gap-1.5 univer-whitespace-normal univer-px-1.5 univer-text-start': overflow,
                         })}
                         onClick={handleClick}
@@ -376,7 +383,7 @@ export const ToolbarItem = forwardRef<ITooltipWrapperRef, IToolbarItemProps>((pr
                             `, toolbarButtonSelectorTriggerVariants({ disabled, active: activated }), {
                                 'univer-absolute univer-bottom-0 univer-h-4 univer-w-full univer-justify-center univer-rounded-b univer-rounded-t-none': grid && large,
                                 'univer-h-full univer-w-4 univer-flex-none univer-justify-center': grid && !large,
-                                'univer-flex-1 univer-justify-start': alignIconStart,
+                                'univer-flex-1 univer-justify-start': alignIconStart && !titleToDisplay,
                             })}
                             data-disabled={disabled}
                         >
@@ -500,7 +507,7 @@ export const ToolbarItem = forwardRef<ITooltipWrapperRef, IToolbarItemProps>((pr
               !univer-h-auto univer-min-h-7 univer-w-full univer-justify-start univer-gap-1.5 univer-whitespace-normal
               univer-px-1.5 univer-py-1 univer-text-start univer-text-xs
               focus-visible:univer-ring-2 focus-visible:univer-ring-primary-600
-            `, alignIconStart && 'univer-justify-start univer-px-1');
+            `, isSingleRowGridIcon && ((showLabel && gridLabel) || alignStart) && 'univer-justify-start univer-px-1');
         const buttonStyle = grid && large ? { textAlign: 'center', whiteSpace: 'normal' } as const : undefined;
 
         if (isCustomComponent) {
@@ -533,25 +540,39 @@ export const ToolbarItem = forwardRef<ITooltipWrapperRef, IToolbarItemProps>((pr
             );
         }
 
+        const buttonProps = {
+            'data-u-command': id,
+            'aria-label': buttonAriaLabel,
+            'aria-pressed': props.activated$ ? activated : undefined,
+            disabled,
+            onClick: (event: MouseEvent<HTMLButtonElement>) => {
+                // A double-click upgrades the first click's action; do not execute its toggle twice.
+                if (props.subId && event.detail > 1) {
+                    return;
+                }
+                const commandParams = typeof params === 'function' ? params() : params;
+                return executeCommand(props.commandId ?? props.id, commandParams ?? (typeof value === 'undefined' ? undefined : { value }));
+            },
+            onDoubleClick: () => props.subId && executeCommand(props.subId),
+        };
+
+        if (props.onMobileMenuSelect) {
+            return (
+                <MobileActionRow
+                    {...buttonProps}
+                    icon={<CustomLabel icon={iconToDisplay} iconSize={iconSize} preserveStrokeWidth={preserveStrokeWidth} />}
+                    title={<CustomLabel title={gridLabel} />}
+                />
+            );
+        }
+
         return (
             <ToolbarButton
-                data-u-command={id}
-                aria-label={buttonAriaLabel}
+                {...buttonProps}
                 className={buttonClassName}
                 style={buttonStyle}
                 noIcon={!icon}
                 active={activated}
-                aria-pressed={props.activated$ ? activated : undefined}
-                disabled={disabled}
-                onClick={(event) => {
-                    // A double-click upgrades the first click's action; do not execute its toggle twice.
-                    if (props.subId && event.detail > 1) {
-                        return;
-                    }
-                    const commandParams = typeof params === 'function' ? params() : params;
-                    return executeCommand(props.commandId ?? props.id, commandParams ?? (typeof value === 'undefined' ? undefined : { value }));
-                }}
-                onDoubleClick={() => props.subId && executeCommand(props.subId)}
             >
                 {icon
                     ? (

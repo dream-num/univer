@@ -14,16 +14,17 @@
  * limitations under the License.
  */
 
-import type { LocaleKey } from '../../locale/types';
-import type { ByColorsModel, ByConditionsModel, ByValuesModel } from '../../services/sheets-filter-panel.service';
-import { ICommandService, LocaleService } from '@univerjs/core';
-import { Button, Segmented } from '@univerjs/design';
-import { FilterBy, SheetsFilterService } from '@univerjs/sheets-filter';
+import type { IPopup } from '@univerjs/ui';
+import { ICommandService, ILogService, LocaleService } from '@univerjs/core';
+import { borderClassName, Button, clsx, scrollbarClassName, Segmented } from '@univerjs/design';
+import { FilterBy } from '@univerjs/sheets-filter';
 import { SheetsUIPart } from '@univerjs/sheets-ui';
 import { ComponentContainer, useComponentsOfPart, useDependency, useObservable } from '@univerjs/ui';
 import { useCallback } from 'react';
 import { of } from 'rxjs';
-import { ChangeFilterByOperation, CloseFilterPanelOperation } from '../../commands/operations/sheets-filter.operation';
+import type { LocaleKey } from '../../locale/types';
+import type { ByColorsModel, ByConditionsModel, ByValuesModel } from '../../services/sheets-filter-panel.service';
+import { CloseFilterPanelOperation } from '../../commands/operations/sheets-filter.operation';
 import { ISheetsFilterPanelService } from '../../services/sheets-filter-panel.service';
 import { FilterByColor } from './SheetsFilterByColorsPanel';
 import { FilterByCondition } from './SheetsFilterByConditionsPanel';
@@ -41,10 +42,17 @@ const FILTER_BY_OPTIONS: Array<{ label: LocaleKey; value: FilterBy }> = [
  *
  * @returns React element
  */
-export function FilterPanel() {
+export interface IFilterPanelProps {
+    popup?: IPopup;
+    onClose?: () => void;
+    showSyncSwitch?: boolean;
+}
+
+export function FilterPanel({ popup, onClose, showSyncSwitch = true }: IFilterPanelProps = {}) {
     const sheetsFilterPanelService = useDependency(ISheetsFilterPanelService);
     const localeService = useDependency(LocaleService);
     const commandService = useDependency(ICommandService);
+    const logService = useDependency(ILogService);
 
     const filterBy = useObservable(sheetsFilterPanelService.filterBy$, undefined, true);
     const filterByModel = useObservable(sheetsFilterPanelService.filterByModel$, undefined, false);
@@ -55,76 +63,85 @@ export function FilterPanel() {
     const clearFilterDisabled = !useObservable(sheetsFilterPanelService.hasCriteria$);
 
     const onFilterByTypeChange = useCallback((value: FilterBy) => {
-        commandService.executeCommand(ChangeFilterByOperation.id, { filterBy: value });
-    }, [commandService]);
-
-    const onClearCriteria = useCallback(async () => {
-        await filterByModel?.clear();
-        commandService.executeCommand(CloseFilterPanelOperation.id);
-    }, [filterByModel, commandService]);
+        sheetsFilterPanelService.changeFilterBy(value);
+    }, [sheetsFilterPanelService]);
 
     const onCancel = useCallback(() => {
-        commandService.executeCommand(CloseFilterPanelOperation.id);
-    }, [commandService]);
+        if (onClose) {
+            onClose();
+            return;
+        }
+        return commandService.executeCommand(CloseFilterPanelOperation.id);
+    }, [commandService, onClose]);
+
+    const onClearCriteria = useCallback(async () => {
+        try {
+            if (await filterByModel?.clear() && sheetsFilterPanelService.filterByModel === filterByModel) {
+                await onCancel();
+            }
+        } catch (error) {
+            logService.error(error);
+        }
+    }, [filterByModel, sheetsFilterPanelService, onCancel, logService]);
 
     const onApply = useCallback(async () => {
-        await filterByModel?.apply();
-        commandService.executeCommand(CloseFilterPanelOperation.id);
-    }, [filterByModel, commandService]);
+        try {
+            if (await filterByModel?.apply() && sheetsFilterPanelService.filterByModel === filterByModel) {
+                await onCancel();
+            }
+        } catch (error) {
+            logService.error(error);
+        }
+    }, [filterByModel, sheetsFilterPanelService, onCancel, logService]);
 
-    const filterService = useDependency(SheetsFilterService);
-    const range = filterService.activeFilterModel?.getRange();
+    const filterModel = sheetsFilterPanelService.filterModel;
+    const range = filterModel?.getRange();
     const colIndex = sheetsFilterPanelService.col;
     const FilterPanelEmbedPointPart = useComponentsOfPart(SheetsUIPart.FILTER_PANEL_EMBED_POINT);
 
     return (
         <div
             data-u-comp="sheets-filter-panel"
-            className={`
-              univer-box-border univer-flex univer-max-h-[500px] univer-w-[400px] univer-flex-col univer-rounded-lg
-              univer-bg-gray-0 univer-p-4 univer-shadow-lg
-              dark:!univer-border-gray-600 dark:!univer-bg-gray-700
-            `}
+            className={clsx(`
+              univer-box-border univer-flex univer-max-h-[calc(100vh-1rem)] univer-w-96 univer-max-w-[calc(100vw-1rem)]
+              univer-flex-col univer-rounded-md univer-bg-gray-0 univer-p-3
+              dark:!univer-bg-gray-700
+            `, popup && [borderClassName, 'univer-shadow-md'])}
         >
-            <ComponentContainer
-                components={FilterPanelEmbedPointPart}
-                sharedProps={{ range, colIndex, onClose: onCancel }}
-            />
-            <div className="univer-mb-1 univer-flex-shrink-0 univer-flex-grow-0">
+            <div className={clsx('-univer-m-1 univer-min-h-0 univer-overflow-y-auto univer-p-1', scrollbarClassName)}>
+                <ComponentContainer
+                    components={FilterPanelEmbedPointPart}
+                    sharedProps={{ range, colIndex, unitId: filterModel?.unitId, subUnitId: filterModel?.subUnitId, onClose: onCancel }}
+                />
                 <Segmented
                     value={filterBy}
                     items={items}
                     onChange={(value) => onFilterByTypeChange(value as FilterBy)}
                 />
+                {filterByModel
+                    ? (
+                        <div data-u-comp="sheets-filter-panel-content" className="univer-mt-3">
+                            {filterBy === FilterBy.VALUES
+                                ? <FilterByValue model={filterByModel as ByValuesModel} />
+                                : filterBy === FilterBy.COLORS
+                                    ? <FilterByColor model={filterByModel as ByColorsModel} />
+                                    : <FilterByCondition model={filterByModel as ByConditionsModel} />}
+                        </div>
+                    )
+                    : null}
+                {showSyncSwitch && <FilterSyncSwitch />}
             </div>
-            {filterByModel
-                ? (
-                    <div
-                        data-u-comp="sheets-filter-panel-content"
-                        className="univer-flex-shrink univer-flex-grow univer-pt-2"
-                    >
-                        {filterBy === FilterBy.VALUES
-                            ? <FilterByValue model={filterByModel as ByValuesModel} />
-                            : filterBy === FilterBy.COLORS
-                                ? <FilterByColor model={filterByModel as ByColorsModel} />
-                                : <FilterByCondition model={filterByModel as ByConditionsModel} />}
-                    </div>
-                )
-                : (
-                    <div className="univer-flex-1" />
-                )}
-            <FilterSyncSwitch />
             <div
                 data-u-comp="sheets-filter-panel-footer"
                 className={`
-                  univer-mt-4 univer-inline-flex univer-flex-shrink-0 univer-flex-grow-0 univer-flex-nowrap
-                  univer-justify-between univer-overflow-hidden
+                  univer-mt-3 univer-flex univer-shrink-0 univer-flex-wrap univer-items-center univer-justify-between
+                  univer-gap-2
                 `}
             >
-                <Button variant="link" onClick={onClearCriteria} disabled={clearFilterDisabled}>
+                <Button variant="text" onClick={onClearCriteria} disabled={clearFilterDisabled}>
                     {localeService.t<LocaleKey>('sheets-filter-ui.panel.clear-filter')}
                 </Button>
-                <span className="univer-flex univer-gap-2">
+                <span className="univer-flex univer-flex-1 univer-justify-end univer-gap-2">
                     <Button variant="default" onClick={onCancel}>
                         {localeService.t<LocaleKey>('sheets-filter-ui.panel.cancel')}
                     </Button>

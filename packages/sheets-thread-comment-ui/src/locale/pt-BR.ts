@@ -25,9 +25,9 @@ const locale: typeof enUS = {
             commentErr: 'Você não tem permissão para usar comentários.',
         },
         menu: {
-            addComment: 'Adicionar Comentário',
+            addComment: 'Adicionar comentário',
             openComments: 'Abrir comentários',
-            commentManagement: 'Gerenciamento de Comentários',
+            commentManagement: 'Gerenciamento de comentários',
         },
     },
 };

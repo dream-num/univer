@@ -18,6 +18,7 @@ import type {
     DrawingTypeEnum,
     ICommandInfo,
     IDisposable,
+    IGroupBaseBound,
     INeedCheckDisposable,
     Injector,
     IPosition,
@@ -77,6 +78,8 @@ import { ISheetSelectionRenderService } from './selection/base-selection-render.
 import { SheetSkeletonManagerService } from './sheet-skeleton-manager.service';
 
 export interface ICanvasPopup extends Omit<IPopup, 'anchorRect' | 'anchorRect$' | 'unitId' | 'subUnitId' | 'canvasElement'> {
+    /** Close owner UI state when the anchor's rendering pane is removed. */
+    onAnchorDisposed?: () => void;
     mask?: boolean;
     extraProps?: Record<string, unknown>;
     showOnSelectionMoving?: boolean;
@@ -351,8 +354,8 @@ export class SheetCanvasPopManagerService extends Disposable {
         };
     }
 
-    private _getObjectPopupBound(targetObject: BaseObject): IBoundRectNoAngle {
-        const { left, top, width, height } = targetObject;
+    private _getObjectPopupBound(targetObject: BaseObject, bounds: IGroupBaseBound = targetObject): IBoundRectNoAngle {
+        const { left, top, width, height } = bounds;
 
         let offsetX = 0;
         let offsetY = 0;
@@ -377,12 +380,12 @@ export class SheetCanvasPopManagerService extends Disposable {
     /**
      * attach a popup to canvas object
      * @param targetObject target canvas object
-     * @param popup popup item
+     * @param popup Popup item with optional anchor bounds in sheet coordinates.
      * @returns disposable
      */
     attachPopupToObject(
         targetObject: BaseObject,
-        popup: ICanvasPopup,
+        popup: ICanvasPopup & { objectBounds?: IGroupBaseBound },
         renderedPosition$?: IRenderedPositionObservable
     ): INeedCheckDisposable {
         const workbook = this._univerInstanceService.getCurrentUnitOfType<Workbook>(UniverInstanceType.UNIVER_SHEET)!;
@@ -400,7 +403,7 @@ export class SheetCanvasPopManagerService extends Disposable {
             return createNoopCheckDisposable();
         }
         const gridObserver = skeleton && this._createPositionObserver(
-            this._getObjectPopupBound(targetObject),
+            this._getObjectPopupBound(targetObject, popup.objectBounds),
             currentRender,
             skeleton,
             worksheet
@@ -437,7 +440,7 @@ export class SheetCanvasPopManagerService extends Disposable {
             this._globalPopupManagerService.removePopup(id);
             gridObserver?.position$.complete();
         }));
-        const trackedDisposable = this._trackPopupDisposable(disposableCollection);
+        const trackedDisposable = this._trackPopupDisposable(disposableCollection, currentRender.renderId ?? unitId, popup);
 
         return {
             dispose: () => trackedDisposable.dispose(),
@@ -501,7 +504,7 @@ export class SheetCanvasPopManagerService extends Disposable {
             //@ts-ignore
             worksheet = null;
         }));
-        const trackedDisposable = this._trackPopupDisposable(disposableCollection);
+        const trackedDisposable = this._trackPopupDisposable(disposableCollection, currentRender.renderId ?? unitId, popup);
 
         return {
             dispose: () => trackedDisposable.dispose(),
@@ -578,7 +581,7 @@ export class SheetCanvasPopManagerService extends Disposable {
             this._globalPopupManagerService.removePopup(id);
             onDispose?.();
         }));
-        const trackedDisposable = this._trackPopupDisposable(disposableCollection);
+        const trackedDisposable = this._trackPopupDisposable(disposableCollection, currentRender.renderId ?? unitId, popup);
 
         return {
             dispose: () => trackedDisposable.dispose(),
@@ -600,7 +603,7 @@ export class SheetCanvasPopManagerService extends Disposable {
      * @param viewport
      * @returns A disposable that detaches the popup, or `null` if it cannot be attached.
      */
-    attachPopupToCell(row: number, col: number, popup: ICanvasPopup, _unitId?: string, _subUnitId?: string, viewport?: Viewport): Nullable<INeedCheckDisposable> {
+    attachPopupToCell(row: number, col: number, popup: ICanvasPopup, _unitId?: string, _subUnitId?: string, viewport?: Viewport, renderId?: string): Nullable<INeedCheckDisposable> {
         let workbook = _unitId
             ? this._univerInstanceService.getUnit<Workbook>(_unitId)
             : this._univerInstanceService.getCurrentUnitOfType<Workbook>(UniverInstanceType.UNIVER_SHEET);
@@ -613,11 +616,11 @@ export class SheetCanvasPopManagerService extends Disposable {
 
         const unitId = workbook.getUnitId();
         const subUnitId = worksheet.getSheetId();
-        const currentRender = this._renderManagerService.getRenderUnitById(unitId);
+        const currentRender = this._renderManagerService.getRenderUnitById(renderId ?? unitId);
         const skeleton = currentRender?.with(SheetSkeletonManagerService).ensureSkeleton(subUnitId);
         const sheetSelectionRenderService = currentRender?.with(ISheetSelectionRenderService);
 
-        if (!currentRender || !skeleton || !sheetSelectionRenderService) {
+        if (!currentRender || (renderId && currentRender.unitId !== unitId) || !skeleton || !sheetSelectionRenderService) {
             return null;
         }
 
@@ -659,7 +662,7 @@ export class SheetCanvasPopManagerService extends Disposable {
 
         // If the range changes, the popup should change with it. And if the range vanished, the popup should be removed.
         const watchedRange: IRange = { startRow: row, endRow: row, startColumn: col, endColumn: col };
-        const trackedDisposable = this._trackPopupDisposable(disposableCollection);
+        const trackedDisposable = this._trackPopupDisposable(disposableCollection, currentRender.renderId ?? unitId, popup);
         disposableCollection.add(this._refRangeService.watchRange(unitId, subUnitId, watchedRange, (_, after) => {
             if (!after) {
                 trackedDisposable.dispose();
@@ -749,7 +752,7 @@ export class SheetCanvasPopManagerService extends Disposable {
 
         // If the range changes, the popup should change with it. And if the range vanished, the popup should be removed.
         const watchedRange = { ...range };
-        const trackedDisposable = this._trackPopupDisposable(disposableCollection);
+        const trackedDisposable = this._trackPopupDisposable(disposableCollection, currentRender.renderId ?? unitId, popup);
         disposableCollection.add(this._refRangeService.watchRange(unitId, subUnitId, watchedRange, (_, after) => {
             if (!after) {
                 trackedDisposable.dispose();
@@ -772,7 +775,7 @@ export class SheetCanvasPopManagerService extends Disposable {
             : undefined;
     }
 
-    private _trackPopupDisposable(disposable: IDisposable): IDisposable {
+    private _trackPopupDisposable(disposable: DisposableCollection, renderId: string, popup: ICanvasPopup): IDisposable {
         let disposed = false;
         const trackedDisposables = this._popupDisposables;
         const trackedDisposable = {
@@ -788,6 +791,14 @@ export class SheetCanvasPopManagerService extends Disposable {
         };
 
         trackedDisposables.add(trackedDisposable);
+        disposable.add(this._renderManagerService.disposed$.subscribe((disposedRenderId) => {
+            if (disposedRenderId === renderId) {
+                trackedDisposable.dispose();
+                if (!this._commandService.disposed()) {
+                    popup.onAnchorDisposed?.();
+                }
+            }
+        }));
         return {
             dispose: () => trackedDisposable.dispose(),
         };

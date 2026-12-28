@@ -15,7 +15,12 @@
  */
 
 import './f-univer';
+import './f-enum';
+import './f-formula-reference';
+
+export type { IFFormulaReferenceEnumMixin } from './f-enum';
 
 export { FFormula } from './f-formula';
 
+export type { IFFormulaReferenceMixin } from './f-formula-reference';
 export type * from './f-univer';

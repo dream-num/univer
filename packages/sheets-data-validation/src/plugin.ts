@@ -42,6 +42,7 @@ import {
 } from './commands/commands/data-validation.command';
 import { DATA_VALIDATION_PLUGIN_NAME } from './common/const';
 import { defaultPluginConfig, SHEETS_DATA_VALIDATION_PLUGIN_CONFIG_KEY } from './config/config';
+import { DataValidationAutoFillController } from './controllers/dv-auto-fill.controller';
 import { DataValidationFormulaRefRangeController } from './controllers/dv-formula-ref-range.controller';
 import { DataValidationFormulaController } from './controllers/dv-formula.controller';
 import { DataValidationPermissionController } from './controllers/dv-permission.controller';
@@ -93,6 +94,7 @@ export class UniverSheetsDataValidationPlugin extends Plugin {
             [SheetsDataValidationValidatorService],
             [SheetDataValidationModel],
             [DataValidationController],
+            [DataValidationAutoFillController],
             [DataValidationPermissionController],
             [DataValidationFormulaController],
             [SheetDataValidationSheetController],
@@ -124,6 +126,7 @@ export class UniverSheetsDataValidationPlugin extends Plugin {
 
     override onReady(): void {
         this._injector.get(SheetDataValidationSheetController);
+        this._injector.get(DataValidationAutoFillController);
     }
 
     override onRendered(): void {

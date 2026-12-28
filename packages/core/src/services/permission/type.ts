@@ -37,6 +37,7 @@ export interface IPermissionTypes {
 }
 
 export interface IPermissionPoint<V = boolean> {
+    readonly unitId?: string;
     type: UnitObject;
     id: string;
     status: PermissionStatus;
@@ -61,6 +62,7 @@ export interface IPermissionService {
 
     composePermission$(permissionId: string[]): Observable<IPermissionPoint<unknown>[]>;
     composePermission(permissionId: string[]): IPermissionPoint<unknown>[];
+    hasPermissionPointForUnit?(unitId: string, type: UnitObject, action: UnitAction): boolean;
     getAllPermissionPoint(): Map<string, Observable<IPermissionPoint<unknown>>>;
 
     getShowComponents(): boolean;

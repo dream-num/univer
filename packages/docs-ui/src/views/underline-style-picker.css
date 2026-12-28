@@ -1,0 +1,6 @@
+/* Center the underline chevron inside the single-row ribbon's split button. */
+[data-u-comp='ribbon-toolbar']
+    [data-u-command='doc.command.set-inline-format-underline']
+    .univer-toolbar-button-selector-trigger {
+    justify-content: center;
+}

@@ -152,11 +152,14 @@ const locale: typeof enUS = {
             null: '未选中任何对象',
         },
         'image-text-wrap': {
+            title: '文字环绕',
             square: '四周型',
             topAndBottom: '上下型',
             inline: '嵌入型',
             behindText: '衬于文字下方',
             inFrontText: '浮于文字上方',
+            tight: '紧密型',
+            through: '穿越型',
         },
     },
 };

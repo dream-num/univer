@@ -61,6 +61,8 @@ export abstract class DocComponent extends RenderComponent<
 
     pageMarginTop: number = 0;
 
+    pageAlignmentWidth?: number;
+
     pageLayoutType: PageLayoutType = PageLayoutType.VERTICAL;
 
     readonly onTextFillImageLoaded: () => void;

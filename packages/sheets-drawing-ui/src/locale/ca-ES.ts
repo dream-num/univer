@@ -79,7 +79,7 @@ const locale: typeof enUS = {
         },
         permission: {
             dialog: {
-                editErr: 'L\'interval està protegit i no teniu permís d\'edició. Per editar, contacteu amb el creador.',
+                editErr: "No teniu permís per editar els objectes d'aquest full de càlcul. Si els heu d'editar, contacteu amb el creador.",
             },
         },
         shortcut: {

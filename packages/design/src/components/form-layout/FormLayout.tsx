@@ -14,7 +14,7 @@
  * limitations under the License.
  */
 
-import type { CSSProperties, PropsWithChildren, ReactNode } from 'react';
+import type { CSSProperties, ReactNode } from 'react';
 import { MoreUpIcon } from '@univerjs/icons';
 import { createContext, useState } from 'react';
 import { clsx } from '../../helper/clsx';
@@ -111,7 +111,9 @@ export const FormLayout = (props: IFormLayoutProps) => {
     );
 };
 
-export type IFormDualColumnLayoutProps = PropsWithChildren;
+export interface IFormDualColumnLayoutProps {
+    children?: ReactNode;
+}
 
 /**
  * A dual columns layout component for the form.

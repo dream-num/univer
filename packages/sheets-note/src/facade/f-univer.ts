@@ -212,7 +212,7 @@ export class FUniverSheetsNoteMixin extends FUniver {
                             const selection = injector.get(SheetsSelectionsService).getCurrentLastSelection();
                             if (!selection?.primary) return;
 
-                            ({ actualRow: row, actualColumn: col } = selection.primary);
+                            ({ startRow: row, startColumn: col } = selection.primary);
                         }
 
                         const oldNote = injector.get(SheetsNoteModel).getNote(unitId, subUnitId, { row, col });
@@ -280,7 +280,7 @@ export class FUniverSheetsNoteMixin extends FUniver {
                         if (!selection?.primary) return;
 
                         const { workbook, worksheet, unitId, subUnitId } = target;
-                        const { actualRow: row, actualColumn: col } = selection.primary;
+                        const { startRow: row, startColumn: col } = selection.primary;
 
                         const note = injector.get(SheetsNoteModel).getNote(unitId, subUnitId, { row, col });
                         if (!note || note.show) return;
@@ -313,7 +313,7 @@ export class FUniverSheetsNoteMixin extends FUniver {
                         if (!selection?.primary) return;
 
                         const { workbook, worksheet, unitId, subUnitId } = target;
-                        const { actualRow: row, actualColumn: col } = selection.primary;
+                        const { startRow: row, startColumn: col } = selection.primary;
 
                         const note = injector.get(SheetsNoteModel).getNote(unitId, subUnitId, { row, col });
                         if (!note || !note.show) return;

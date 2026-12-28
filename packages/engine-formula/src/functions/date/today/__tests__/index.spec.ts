@@ -16,20 +16,22 @@
 
 import { DateSystem } from '@univerjs/core';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { Today } from '../index';
+import { getRegisteredFunction } from '../../../__tests__/registered-function-case';
 import { FUNCTION_NAMES_DATE } from '../../function-names';
-import { Today } from '../index';
 
 describe('Test today function', () => {
+    let testFunction: Today;
+
     beforeEach(() => {
         vi.useFakeTimers();
         vi.setSystemTime(Date.UTC(2020, 0, 1));
+        testFunction = getRegisteredFunction(FUNCTION_NAMES_DATE.TODAY);
     });
 
     afterEach(() => {
         vi.useRealTimers();
     });
-
-    const testFunction = new Today(FUNCTION_NAMES_DATE.TODAY);
 
     describe('Today', () => {
         it('Normal', () => {

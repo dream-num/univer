@@ -20,14 +20,14 @@ const locale: typeof enUS = {
     'sheets-hyper-link-ui': {
         form: {
             tooltip: 'Texto de dica',
-            addTitle: 'Inserir Link',
+            addTitle: 'Inserir link',
             label: 'Rótulo',
             type: 'Tipo',
             link: 'Link',
             linkPlaceholder: 'Digite o link',
             range: 'Intervalo',
             worksheet: 'Planilha',
-            definedName: 'Nome Definido',
+            definedName: 'Nome definido',
             ok: 'Confirmar',
             cancel: 'Cancelar',
             labelPlaceholder: 'Digite o rótulo',
@@ -36,7 +36,7 @@ const locale: typeof enUS = {
             linkError: 'Por favor, digite um link válido',
         },
         menu: {
-            add: 'Inserir Link',
+            add: 'Inserir link',
         },
         permission: {
             editErr: 'O intervalo está protegido e você não tem permissão de edição. Para editar, entre em contato com o criador.',
@@ -49,10 +49,10 @@ const locale: typeof enUS = {
         },
         popup: {
             title: 'Hiperlink',
-            open: 'Abrir Link',
-            copy: 'Copiar Link',
-            edit: 'Editar Link',
-            cancel: 'Cancelar Link',
+            open: 'Abrir link',
+            copy: 'Copiar link',
+            edit: 'Editar link',
+            cancel: 'Cancelar link',
         },
     },
 };

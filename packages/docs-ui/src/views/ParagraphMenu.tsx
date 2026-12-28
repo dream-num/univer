@@ -180,13 +180,6 @@ export function createParagraphMenuHoverOpenScheduler(openMenu: () => void, dela
     };
 }
 
-export function setParagraphMenuInteractionActive(
-    docParagraphMenuService: Pick<DocParagraphMenuService, 'setParagraphMenuActive'> | null | undefined,
-    active: boolean
-): void {
-    docParagraphMenuService?.setParagraphMenuActive(active);
-}
-
 export function isEmptyParagraphMenuTarget(dataStream: string, paragraph?: IMutiPageParagraphBound | null | void): boolean {
     if (!paragraph) {
         return false;
@@ -398,10 +391,6 @@ export function getParagraphMenuCommandParams(
         unitId,
         blockRange: target.blockRange,
     };
-}
-
-export function shouldShowParagraphSettingMenu(target: IDocBlockMenuTarget | null | undefined): boolean {
-    return !target || target.kind === 'paragraph';
 }
 
 export function getParagraphMenuHiddenItemIds(

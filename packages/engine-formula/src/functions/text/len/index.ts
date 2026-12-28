@@ -14,38 +14,9 @@
  * limitations under the License.
  */
 
-import type { ArrayValueObject } from '../../../engine/value-object/array-value-object';
-import type { BaseValueObject } from '../../../engine/value-object/base-value-object';
-import { getTextValueOfNumberFormat } from '../../../basics/format';
+import type { Ctor } from '@univerjs/core';
+import type { BaseFunction } from '../../base-function';
 import { NumberValueObject } from '../../../engine/value-object/primitive-object';
-import { BaseFunction } from '../../base-function';
+import { asText, byteTextFunction } from '../excel-byte-text';
 
-export class Len extends BaseFunction {
-    override minParams = 1;
-
-    override maxParams = 1;
-
-    override calculate(text: BaseValueObject) {
-        if (text.isArray()) {
-            const resultArray = text.mapValue((textValue: BaseValueObject) => this._handleSingleText(textValue));
-
-            if ((resultArray as ArrayValueObject).getRowCount() === 1 && (resultArray as ArrayValueObject).getColumnCount() === 1) {
-                return (resultArray as ArrayValueObject).get(0, 0) as BaseValueObject;
-            }
-
-            return resultArray;
-        }
-
-        return this._handleSingleText(text);
-    }
-
-    private _handleSingleText(text: BaseValueObject) {
-        if (text.isError()) {
-            return text;
-        }
-
-        const textValue = getTextValueOfNumberFormat(text);
-
-        return NumberValueObject.create(textValue.length);
-    }
-}
+export const Len: Ctor<BaseFunction> = byteTextFunction(1, 1, ([value]) => NumberValueObject.create(asText(value).length));

@@ -14,103 +14,32 @@
  * limitations under the License.
  */
 
-import { describe, expect, it } from 'vitest';
+import { describe, it } from 'vitest';
+import type { IRegisteredFunctionCase } from '../../../__tests__/registered-function-case';
+import { expectRegisteredFunctionResult } from '../../../__tests__/registered-function-case';
 import { ErrorType } from '../../../../basics/error-type';
-import { ArrayValueObject, transformToValueObject } from '../../../../engine/value-object/array-value-object';
-import { ErrorValueObject } from '../../../../engine/value-object/base-value-object';
-import { BooleanValueObject, NullValueObject, NumberValueObject, StringValueObject } from '../../../../engine/value-object/primitive-object';
-import { getObjectValue } from '../../../util';
 import { FUNCTION_NAMES_STATISTICAL } from '../../function-names';
-import { Gammaln } from '../index';
 
-describe('Test gammaln function', () => {
-    const testFunction = new Gammaln(FUNCTION_NAMES_STATISTICAL.GAMMALN);
+const cases: IRegisteredFunctionCase[] = [
+    { label: 'More test', args: [2], expected: 0 },
+    { label: 'Value is 0 or negative integers', args: [0], expected: { error: ErrorType.NUM } },
+    { label: 'Value is 0 or negative integers', args: [-1], expected: { error: ErrorType.NUM } },
+    {
+        label: 'Value is array',
+        args: [[[1, ' ', 1.23, true, false, null], [0, 100, 2.34, 'test', -3, { error: ErrorType.NAME }]]],
+        expected: [[0, { error: ErrorType.VALUE }, -0.09348151082957568, 0, { error: ErrorType.NUM }, { error: ErrorType.NUM }], [{ error: ErrorType.NUM }, 359.1342053695754, 0.17862203839074242, { error: ErrorType.VALUE }, { error: ErrorType.NUM }, { error: ErrorType.NAME }]],
+    },
+    { label: 'Value is array', args: [[[0.123]]], expected: 2.036327503417766 },
+    { label: 'Value is boolean', args: [true], expected: 0 },
+    { label: 'Value is error', args: [{ error: ErrorType.NAME }], expected: { error: ErrorType.NAME } },
+    { label: 'Value is normal', args: [2.5], expected: 0.2846828704729183 },
+    { label: 'Value is normal string', args: ['test'], expected: { error: ErrorType.VALUE } },
+    { label: 'Value is null', args: [null], expected: { error: ErrorType.NUM } },
+    { label: 'Value is number string', args: ['4'], expected: 1.791759469228055 },
+];
 
-    describe('Gammaln', () => {
-        it('Value is normal', () => {
-            const x = NumberValueObject.create(2.5);
-            const result = testFunction.calculate(x);
-            expect(getObjectValue(result, true)).toBe(0.284682870473);
-        });
-
-        it('Value is 0 or negative integers', () => {
-            const x = NumberValueObject.create(0);
-            const result = testFunction.calculate(x);
-            expect(getObjectValue(result)).toBe(ErrorType.NUM);
-
-            const x2 = NumberValueObject.create(-1);
-            const result2 = testFunction.calculate(x2);
-            expect(getObjectValue(result2)).toBe(ErrorType.NUM);
-        });
-
-        it('Value is number string', () => {
-            const x = StringValueObject.create('4');
-            const result = testFunction.calculate(x);
-            expect(getObjectValue(result, true)).toBe(1.79175946923);
-        });
-
-        it('Value is normal string', () => {
-            const x = StringValueObject.create('test');
-            const result = testFunction.calculate(x);
-            expect(getObjectValue(result)).toBe(ErrorType.VALUE);
-        });
-
-        it('Value is boolean', () => {
-            const x = BooleanValueObject.create(true);
-            const result = testFunction.calculate(x);
-            expect(getObjectValue(result)).toBe(0);
-        });
-
-        it('Value is null', () => {
-            const x = NullValueObject.create();
-            const result = testFunction.calculate(x);
-            expect(getObjectValue(result)).toBe(ErrorType.NUM);
-        });
-
-        it('Value is error', () => {
-            const x = ErrorValueObject.create(ErrorType.NAME);
-            const result = testFunction.calculate(x);
-            expect(getObjectValue(result)).toBe(ErrorType.NAME);
-        });
-
-        it('Value is array', () => {
-            const x = ArrayValueObject.create({
-                calculateValueList: transformToValueObject([
-                    [1, ' ', 1.23, true, false, null],
-                    [0, '100', '2.34', 'test', -3, ErrorType.NAME],
-                ]),
-                rowCount: 2,
-                columnCount: 6,
-                unitId: '',
-                sheetId: '',
-                row: 0,
-                column: 0,
-            });
-            const result = testFunction.calculate(x);
-            expect(getObjectValue(result, true)).toStrictEqual([
-                [0, ErrorType.VALUE, -0.0934815108296, 0, ErrorType.NUM, ErrorType.NUM],
-                [ErrorType.NUM, 359.13420536968, 0.178622038391, ErrorType.VALUE, ErrorType.NUM, ErrorType.NAME],
-            ]);
-
-            const x2 = ArrayValueObject.create({
-                calculateValueList: transformToValueObject([
-                    [0.123],
-                ]),
-                rowCount: 1,
-                columnCount: 1,
-                unitId: '',
-                sheetId: '',
-                row: 0,
-                column: 0,
-            });
-            const result2 = testFunction.calculate(x2);
-            expect(getObjectValue(result2, true)).toBe(2.03632750342);
-        });
-
-        it('More test', () => {
-            const x = NumberValueObject.create(2);
-            const result = testFunction.calculate(x);
-            expect(getObjectValue(result)).toBe(0);
-        });
+describe('GAMMALN', () => {
+    it.each(cases)('$label', (testCase) => {
+        expectRegisteredFunctionResult(FUNCTION_NAMES_STATISTICAL.GAMMALN, testCase);
     });
 });

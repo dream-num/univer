@@ -14,20 +14,23 @@
  * limitations under the License.
  */
 
-import type { ICommand, IMutationInfo, IRange } from '@univerjs/core';
+import type { IAccessor, ICommand, ICommandInfo, IMutationInfo, IRange, Worksheet } from '@univerjs/core';
 import type { ISetSelectionsOperationParams } from '@univerjs/sheets';
 import {
+    cellToRange,
     CommandType,
+    createInterceptorKey,
     Direction,
     ICommandService,
     IConfigService,
+    Injector,
     IUniverInstanceService,
     RANGE_TYPE,
     Rectangle,
     sequenceExecute,
     Tools,
 } from '@univerjs/core';
-import { IRenderManagerService } from '@univerjs/engine-render';
+import { getFocusedRenderForUnit, IRenderManagerService } from '@univerjs/engine-render';
 import {
     expandToContinuousRange,
     getCellAtRowCol,
@@ -36,6 +39,7 @@ import {
     SelectionMoveType,
     SetSelectionsOperation,
     SheetInterceptorService,
+    SheetSkeletonService,
     SheetsSelectionsService,
 } from '@univerjs/sheets';
 import { KeyCode } from '@univerjs/ui';
@@ -76,8 +80,19 @@ export interface IMoveSelectionCommandParams {
 export interface IMoveSelectionEnterAndTabCommandParams {
     direction: Direction;
     keycode: KeyCode;
+    /** Keyboard navigation may enter a region that supports appending a row. */
+    navigateRegion?: boolean;
     extra?: string;
     fromCurrentSelection?: boolean;
+}
+
+function getDisplayContext(accessor: IAccessor, unitId: string, subUnitId: string) {
+    const injector = accessor.get(Injector);
+    const skeletons = injector.has(SheetSkeletonService) ? injector.get(SheetSkeletonService) : undefined;
+    return {
+        display: skeletons?.getDisplaySkeleton(unitId, subUnitId),
+        pending: skeletons?.isDisplayProjectionPending(unitId, subUnitId) ?? false,
+    };
 }
 
 /**
@@ -96,7 +111,7 @@ export const MoveSelectionCommand: ICommand<IMoveSelectionCommandParams> = {
             return false;
         }
 
-        const { workbook, worksheet } = target;
+        const { workbook, worksheet, unitId, subUnitId } = target;
         const selection = getSelectionsService(accessor, params.fromCurrentSelection).getCurrentLastSelection();
         if (!selection) {
             return false;
@@ -129,18 +144,21 @@ export const MoveSelectionCommand: ICommand<IMoveSelectionCommandParams> = {
         const startRange = getStartRange(range, primary, direction);
         const config = accessor.get(IConfigService).getConfig<IUniverSheetsUIConfig>(SHEETS_UI_PLUGIN_CONFIG_KEY);
         const allowWrap = config?.allowArrowKeyWrapOnSheetBoundary ?? true;
+        const { display, pending } = getDisplayContext(accessor, unitId, subUnitId);
+        if (pending) {
+            return false;
+        }
 
         // the start range is from the primary selection range
         const next =
             jumpOver === JumpOver.moveGap
-                ? findNextGapRange(startRange, direction, worksheet)
-                : findNextRange(startRange, direction, worksheet, undefined, true, 1, allowWrap);
+                ? findNextGapRange(startRange, direction, worksheet, display)
+                : findNextRange(startRange, direction, worksheet, undefined, true, 1, allowWrap, display);
         const destRange = getCellAtRowCol(next.startRow, next.startColumn, worksheet);
 
         if (Rectangle.equals(destRange, startRange)) {
             return false;
         }
-        const unitId = workbook.getUnitId();
         // If there are changes to the selection, clear the start position saved by the tab.
         // This function works in conjunction with the enter and tab shortcuts.
         accessor.get(ShortcutExperienceService).remove({
@@ -178,6 +196,35 @@ export const MoveSelectionCommand: ICommand<IMoveSelectionCommandParams> = {
     },
 };
 
+interface ITabContext {
+    unitId: string;
+    subUnitId: string;
+    origin: IRange;
+    /** Omitted when checking whether the edited cell is in a region before submitting. */
+    direction?: Direction;
+    defaultTarget?: IRange;
+    visibility?: Pick<Worksheet, 'getRowVisible'>;
+}
+
+interface ITabNavigation {
+    target: IRange;
+    enterColumn?: number;
+    /** Optional synchronous command that also selects the destination. */
+    command?: ICommandInfo;
+}
+
+/**
+ * Lets a region handle Tab and Shift+Tab for a single cell.
+ *
+ * Before submitting an edit, the editor omits `direction` to check membership. Return
+ * `{ target: origin }` if the cell already belongs to the region. This probe must have no side effects.
+ *
+ * During navigation, use `direction` and the sheet's `defaultTarget` to resolve the destination.
+ * Keyboard shortcuts can enter this phase directly. Return a target and, if needed, a synchronous
+ * command that also selects it. Call `next(value)` in either phase to defer to the next handler.
+ */
+export const TAB_NAVIGATION = createInterceptorKey<ITabNavigation, ITabContext>('tabNavigation');
+
 /**
  * Move selection for enter and tab.
  */
@@ -212,23 +259,26 @@ export const MoveSelectionEnterAndTabCommand: ICommand<IMoveSelectionEnterAndTab
 
         const unitId = workbook.getUnitId();
         const sheetId = worksheet.getSheetId();
-        if (!selection) {
-            return false;
-        }
+        const { display, pending } = getDisplayContext(accessor, unitId, sheetId);
+        if (pending) return false;
 
         const { range } = selection;
         const primary = selection.primary!;
         let startRange = getStartRange(range, primary, direction);
         const shortcutExperienceService = accessor.get(ShortcutExperienceService);
 
-        const shortcutExperienceParam = shortcutExperienceService.getCurrentBySearch({
-            unitId,
-            sheetId,
-            keycode: KeyCode.TAB,
-        });
+        const tabKey = { unitId, sheetId, keycode: KeyCode.TAB };
+        let shortcutExperienceParam = shortcutExperienceService.getCurrentBySearch(tabKey);
+        // A render refresh can rebuild the selection while keeping its destination unchanged.
+        if (shortcutExperienceParam?.tabDestination && !Rectangle.equals(shortcutExperienceParam.tabDestination, range)) {
+            shortcutExperienceService.remove(tabKey);
+            shortcutExperienceParam = null;
+        }
 
+        const refresh = () => getFocusedRenderForUnit(accessor.get(IRenderManagerService), unitId)
+            ?.with(ISheetSelectionRenderService)
+            ?.refreshSelectionMoveEnd();
         let resultRange;
-
         const { startRow, endRow, startColumn, endColumn } = range;
 
         // for the last cell in the selection, the next cell should be the next selection's start cell.
@@ -236,11 +286,7 @@ export const MoveSelectionEnterAndTabCommand: ICommand<IMoveSelectionEnterAndTab
         // not single cell should be handled by the move-selection active cell
         if (!Rectangle.equals(range, primary)) {
             // Handle the situation of moving the active cell within the selection area.
-            shortcutExperienceService.remove({
-                unitId,
-                sheetId,
-                keycode: KeyCode.TAB,
-            });
+            shortcutExperienceService.remove(tabKey);
 
             const newPrimary = Tools.deepClone(primary);
 
@@ -260,7 +306,11 @@ export const MoveSelectionEnterAndTabCommand: ICommand<IMoveSelectionEnterAndTab
                         endRow,
                         startColumn,
                         endColumn,
-                    }
+                    },
+                    true,
+                    1,
+                    true,
+                    display
                 );
 
             const useLeftTopAsDest = isLastCell && isReverse;
@@ -282,32 +332,50 @@ export const MoveSelectionEnterAndTabCommand: ICommand<IMoveSelectionEnterAndTab
                 style: isLastCell ? nextSelection.style : selection.style,
             };
         } else {
-            // Handle the regular situation of moving the selection area.
-            if (keycode === KeyCode.TAB) {
-                if (direction === Direction.RIGHT && shortcutExperienceParam == null) {
-                    shortcutExperienceService.addOrUpdate({
-                        unitId,
-                        sheetId,
-                        keycode: KeyCode.TAB,
-                        selection,
-                    });
-                }
-            } else {
-                const selectionRemain = shortcutExperienceParam?.selection;
-
-                if (selectionRemain != null) {
-                    const { range, primary } = selectionRemain;
-                    startRange = getStartRange(range, primary, direction);
-                }
-
-                shortcutExperienceService.remove({
-                    unitId,
-                    sheetId,
-                    keycode: KeyCode.TAB,
-                });
+            const anchor = shortcutExperienceParam?.selection;
+            if (keycode !== KeyCode.TAB) {
+                if (anchor) startRange = getStartRange(anchor.range, anchor.primary, direction);
+                shortcutExperienceService.remove(tabKey);
             }
 
-            const next = findNextRange(startRange, direction, worksheet, undefined, true, 1, false);
+            let next = findNextRange(startRange, direction, worksheet, undefined, true, 1, false, display);
+            if (keycode === KeyCode.TAB) {
+                const canNavigate = params.navigateRegion && selections.length === 1 && !primary.isMerged
+                    && (range.rangeType == null || range.rangeType === RANGE_TYPE.NORMAL)
+                    && startRow === endRow && startColumn === endColumn
+                    && (direction === Direction.LEFT || direction === Direction.RIGHT)
+                    && selectionsService === accessor.get(SheetsSelectionsService);
+                const navigation = canNavigate && accessor.get(SheetInterceptorService).fetchThroughInterceptors(TAB_NAVIGATION)(null, {
+                    unitId,
+                    subUnitId: sheetId,
+                    origin: range,
+                    direction,
+                    visibility: display,
+                    defaultTarget: next,
+                });
+                if (navigation) {
+                    const { command, target: destination } = navigation;
+                    if (Rectangle.equals(destination, range)) return false;
+                    if (command && !accessor.get(ICommandService).syncExecuteCommand(command.id, command.params)) return false;
+
+                    // Enter keeps the first Tab column but follows the row reached after wrapping.
+                    const column = navigation.enterColumn ?? anchor?.range.startColumn;
+                    if (!isReverse || column != null) {
+                        shortcutExperienceService.addOrUpdate({
+                            ...tabKey,
+                            selection: { range: cellToRange(destination.startRow, column ?? startColumn), primary: null },
+                            tabDestination: destination,
+                        });
+                    }
+                    if (command) {
+                        refresh();
+                        return true;
+                    }
+                    next = destination;
+                } else if (direction === Direction.RIGHT && !anchor) {
+                    shortcutExperienceService.addOrUpdate({ ...tabKey, selection });
+                }
+            }
             const destRange = getCellAtRowCol(next.startRow, next.startColumn, worksheet);
 
             if (Rectangle.equals(destRange, startRange)) {
@@ -331,7 +399,8 @@ export const MoveSelectionEnterAndTabCommand: ICommand<IMoveSelectionEnterAndTab
         }
 
         if (isLastCell) {
-            selections[currentSelectionIndex].primary = null;
+            // Keep the selection stored for redo intact.
+            selections[currentSelectionIndex] = { ...selection, primary: null };
             selections[nextSelectionIndex] = resultRange;
             // Keep the active range last for editing and permissions without changing the navigation cycle.
             selections = selections.slice(nextSelectionIndex + 1).concat(selections.slice(0, nextSelectionIndex + 1));
@@ -349,9 +418,7 @@ export const MoveSelectionEnterAndTabCommand: ICommand<IMoveSelectionEnterAndTab
             extra: params.extra,
             fromCurrentSelection: params.fromCurrentSelection,
         });
-        const renderManagerService = accessor.get(IRenderManagerService);
-        const selectionService = renderManagerService.getRenderUnitById(unitId)?.with(ISheetSelectionRenderService);
-        selectionService?.refreshSelectionMoveEnd();
+        refresh();
         return rs;
     },
 };
@@ -381,6 +448,10 @@ export const ExpandSelectionCommand: ICommand<IExpandSelectionCommandParams> = {
         }
 
         const { worksheet, unitId, subUnitId } = target;
+        const { display, pending } = getDisplayContext(accessor, unitId, subUnitId);
+        if (pending) {
+            return false;
+        }
 
         const selectionsService = getSelectionsService(accessor, params.fromCurrentSelection);
         const selection = selectionsService.getCurrentLastSelection();
@@ -434,13 +505,14 @@ export const ExpandSelectionCommand: ICommand<IExpandSelectionCommandParams> = {
                     startRange,
                     { ...Rectangle.clone(primary), rangeType: RANGE_TYPE.NORMAL },
                     direction,
-                    worksheet
+                    worksheet,
+                    display
                 )
-                : shrinkToNextCell(startRange, direction, worksheet);
+                : shrinkToNextCell(startRange, direction, worksheet, display);
         } else {
             destRange = jumpOver === JumpOver.moveGap
-                ? expandToNextGapRange(startRange, direction, worksheet)
-                : expandToNextCell(startRange, direction, worksheet);
+                ? expandToNextGapRange(startRange, direction, worksheet, display)
+                : expandToNextCell(startRange, direction, worksheet, display);
         }
         destRange.rangeType = startRange.rangeType;
 

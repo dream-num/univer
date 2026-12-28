@@ -40,7 +40,7 @@ export class Value extends BaseFunction {
         return this._handleSingleObject(text);
     }
 
-    private _handleSingleObject(text: BaseValueObject): BaseValueObject {
+    protected _handleSingleObject(text: BaseValueObject): BaseValueObject {
         if (text.isError()) {
             return text;
         }
@@ -62,5 +62,31 @@ export class Value extends BaseFunction {
         const textValue = +_text.getValue();
 
         return NumberValueObject.create(textValue);
+    }
+}
+
+function hasNumericGap(text: string): boolean {
+    return text.split(/\s+/u).some((left, index, parts) => {
+        const right = parts[index + 1];
+        return right !== undefined && /[0-9]$/u.test(left) && /^[0-9]/u.test(right) &&
+            !(right.includes(':') && /^\d{1,4}-\d{1,2}-\d{1,4}$/u.test(left));
+    });
+}
+
+function invalidValueText(raw: string): boolean {
+    const text = raw.trim();
+    return /[₩¥£￥０-９]/u.test(text) ||
+        /[$€]$/u.test(text) ||
+        /%(?!\s*\)?$)/u.test(text) ||
+        /[0-9][Ee][^,]*,/u.test(text) ||
+        (!text.includes('/') && hasNumericGap(text));
+}
+
+export class ExcelValue extends Value {
+    protected override _handleSingleObject(value: BaseValueObject): BaseValueObject {
+        if (value.isString() && invalidValueText(String(value.getValue()))) {
+            return ErrorValueObject.create(ErrorType.VALUE);
+        }
+        return super._handleSingleObject(value);
     }
 }

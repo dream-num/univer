@@ -14,178 +14,92 @@
  * limitations under the License.
  */
 
-import { CustomDecorationType } from '@univerjs/core';
+import type { Univer } from '@univerjs/core';
+import { CustomDecorationType, ICommandService } from '@univerjs/core';
 import { SetTextSelectionsOperation } from '@univerjs/docs';
 import { DEFAULT_DOC_SUBUNIT_ID } from '@univerjs/docs-thread-comment';
-import { SetActiveCommentOperation } from '@univerjs/thread-comment-ui';
-import { Subject } from 'rxjs';
-import { describe, expect, it, vi } from 'vitest';
+import { ThreadCommentPanelService } from '@univerjs/thread-comment-ui';
+import { ISidebarService } from '@univerjs/ui';
+import { afterEach, describe, expect, it } from 'vitest';
+import {
+    createDocCommentTestBed,
+    createDocData,
+    createThread,
+    DOC_ID,
+} from '../../__tests__/create-doc-comment-test-bed';
 import { ShowCommentPanelOperation } from '../../commands/operations/show-comment-panel.operation';
+import { DocThreadCommentService } from '../../services/doc-thread-comment.service';
 import { DocThreadCommentSelectionController } from '../doc-thread-comment-selection.controller';
 
 describe('DocThreadCommentSelectionController', () => {
-    it('should show comment panel when selection enters a comment decoration', () => {
-        const activeCommentId$ = new Subject<any>();
-        const threadCommentPanelService = {
-            activeCommentId: null,
-            activeCommentId$,
-        };
+    let univer: Univer;
 
-        const doc = {
-            getBody: () => ({
-                customDecorations: [
-                    { id: 'outer', type: CustomDecorationType.COMMENT, startIndex: 0, endIndex: 10 },
-                    { id: 'older', type: CustomDecorationType.COMMENT, startIndex: 0, endIndex: 5 },
-                    { id: 'not-comment', type: CustomDecorationType.DELETED, startIndex: 0, endIndex: 5 },
-                    { id: 'newest', type: CustomDecorationType.COMMENT, startIndex: 0, endIndex: 5 },
-                ],
-            }),
-        };
+    function setup(data = createDocData([])) {
+        const testBed = createDocCommentTestBed(data);
+        univer = testBed.univer;
+        const { get, injector, threadCommentModel } = testBed;
+        for (const { id } of data.body?.customDecorations ?? []) {
+            threadCommentModel.addComment(DOC_ID, DEFAULT_DOC_SUBUNIT_ID, createThread(id, id));
+        }
 
-        const univerInstanceService = {
-            getUnit: vi.fn(() => doc),
-        };
+        const commands = get(ICommandService);
+        commands.registerCommand(SetTextSelectionsOperation);
+        commands.registerCommand(ShowCommentPanelOperation);
+        injector.add([DocThreadCommentSelectionController]);
 
-        let onExecutedHandler: any;
-        const executeCommand = vi.fn();
-        const commandService = {
-            onCommandExecuted: vi.fn((fn) => {
-                onExecutedHandler = fn;
-                return { dispose: vi.fn() };
-            }),
-            executeCommand,
-        };
-
-        const docThreadCommentService = { addingComment: null, endAdd: vi.fn() };
-        const renderManagerService = { getRenderUnitById: vi.fn(() => null) };
-        const threadCommentModel = { getComment: vi.fn(() => ({ resolved: false })) };
-
-        const controller = new DocThreadCommentSelectionController(
-            threadCommentPanelService as any,
-            univerInstanceService as any,
-            commandService as any,
-            docThreadCommentService as any,
-            renderManagerService as any,
-            threadCommentModel as any
-        );
-
-        onExecutedHandler({
-            id: SetTextSelectionsOperation.id,
-            params: {
-                unitId: 'doc-1',
-                ranges: [{ startOffset: 1, endOffset: 2, collapsed: true }],
-            },
+        const moveCaret = (offset: number) => commands.executeCommand(SetTextSelectionsOperation.id, {
+            unitId: DOC_ID,
+            ranges: [{ startOffset: offset, endOffset: offset, collapsed: true }],
         });
 
-        expect(executeCommand).toHaveBeenCalledWith(ShowCommentPanelOperation.id, {
-            activeComment: { unitId: 'doc-1', subUnitId: DEFAULT_DOC_SUBUNIT_ID, commentId: 'newest' },
-        });
+        return { get, commands, moveCaret, panelService: get(ThreadCommentPanelService) };
+    }
 
-        controller.dispose();
+    afterEach(() => univer.dispose());
+
+    it('opens the innermost comment without requesting focus when the caret enters its range', async () => {
+        const data = createDocData([]);
+        data.body!.customDecorations = [
+            { id: 'outer', type: CustomDecorationType.COMMENT, startIndex: 0, endIndex: 10 },
+            { id: 'older', type: CustomDecorationType.COMMENT, startIndex: 0, endIndex: 5 },
+            { id: 'newest', type: CustomDecorationType.COMMENT, startIndex: 0, endIndex: 5 },
+            { id: 'not-comment', type: CustomDecorationType.DELETED, startIndex: 0, endIndex: 5 },
+        ];
+        const { get, commands, moveCaret, panelService } = setup(data);
+        get(DocThreadCommentSelectionController);
+        await moveCaret(1);
+
+        expect(panelService.activeCommentId?.commentId).toBe('newest');
+        const sidebar = get(ISidebarService);
+        expect(sidebar.visible).toBe(true);
+        expect(sidebar.options.autoFocus).toBe(false);
+
+        sidebar.close();
+        await commands.executeCommand(ShowCommentPanelOperation.id);
+        expect(sidebar.visible).toBe(true);
+        expect(sidebar.options.autoFocus).not.toBe(false);
     });
 
-    it('should reset active comment when selection moves out', () => {
-        const activeCommentId$ = new Subject<any>();
-        const threadCommentPanelService = {
-            activeCommentId: { unitId: 'doc-1', subUnitId: DEFAULT_DOC_SUBUNIT_ID, commentId: 'c1' },
-            activeCommentId$,
-        };
+    it('clears the active comment when the caret moves outside its range', async () => {
+        const { get, moveCaret, panelService } = setup(createDocData(['c1']));
+        get(DocThreadCommentSelectionController);
+        await moveCaret(1);
+        expect(panelService.activeCommentId?.commentId).toBe('c1');
 
-        const doc = {
-            getBody: () => ({ customDecorations: [{ id: 'c1', type: CustomDecorationType.COMMENT, startIndex: 0, endIndex: 5 }] }),
-        };
-
-        const univerInstanceService = { getUnit: vi.fn(() => doc) };
-
-        let onExecutedHandler: any;
-        const executeCommand = vi.fn();
-        const commandService = {
-            onCommandExecuted: vi.fn((fn) => {
-                onExecutedHandler = fn;
-                return { dispose: vi.fn() };
-            }),
-            executeCommand,
-        };
-
-        const docThreadCommentService = { addingComment: null, endAdd: vi.fn() };
-        const renderManagerService = { getRenderUnitById: vi.fn(() => null) };
-        const threadCommentModel = { getComment: vi.fn(() => ({ resolved: false })) };
-
-        const controller = new DocThreadCommentSelectionController(
-            threadCommentPanelService as any,
-            univerInstanceService as any,
-            commandService as any,
-            docThreadCommentService as any,
-            renderManagerService as any,
-            threadCommentModel as any
-        );
-
-        onExecutedHandler({
-            id: SetTextSelectionsOperation.id,
-            params: {
-                unitId: 'doc-1',
-                ranges: [{ startOffset: 10, endOffset: 10, collapsed: true }],
-            },
-        });
-
-        expect(executeCommand).toHaveBeenCalledWith(SetActiveCommentOperation.id);
-
-        controller.dispose();
+        await moveCaret(10);
+        expect(panelService.activeCommentId).toBeUndefined();
     });
 
-    it('should keep the temporary adding comment active when selection changes before the comment is saved', () => {
-        const activeCommentId$ = new Subject<any>();
-        const threadCommentPanelService = {
-            activeCommentId: { unitId: 'doc-1', subUnitId: DEFAULT_DOC_SUBUNIT_ID, commentId: '' },
-            activeCommentId$,
-        };
+    it('keeps the unsaved comment active when the caret moves', async () => {
+        const { get, moveCaret, panelService } = setup();
+        get(DocThreadCommentSelectionController);
+        const service = get(DocThreadCommentService);
+        const draft = { ...createThread('', 'Draft'), startOffset: 0, endOffset: 5, collapsed: false };
+        service.startAdd(draft);
+        panelService.setActiveComment({ unitId: DOC_ID, subUnitId: DEFAULT_DOC_SUBUNIT_ID, commentId: draft.id });
 
-        const doc = {
-            getBody: () => ({ customDecorations: [] }),
-        };
-
-        const univerInstanceService = { getUnit: vi.fn(() => doc) };
-
-        let onExecutedHandler: any;
-        const executeCommand = vi.fn();
-        const commandService = {
-            onCommandExecuted: vi.fn((fn) => {
-                onExecutedHandler = fn;
-                return { dispose: vi.fn() };
-            }),
-            executeCommand,
-        };
-
-        const docThreadCommentService = {
-            addingComment: {
-                unitId: 'doc-1',
-                subUnitId: DEFAULT_DOC_SUBUNIT_ID,
-                id: '',
-            },
-            endAdd: vi.fn(),
-        };
-        const renderManagerService = { getRenderUnitById: vi.fn(() => null) };
-        const threadCommentModel = { getComment: vi.fn(() => null) };
-
-        const controller = new DocThreadCommentSelectionController(
-            threadCommentPanelService as any,
-            univerInstanceService as any,
-            commandService as any,
-            docThreadCommentService as any,
-            renderManagerService as any,
-            threadCommentModel as any
-        );
-
-        onExecutedHandler({
-            id: SetTextSelectionsOperation.id,
-            params: {
-                unitId: 'doc-1',
-                ranges: [{ startOffset: 10, endOffset: 10, collapsed: true }],
-            },
-        });
-
-        expect(executeCommand).not.toHaveBeenCalledWith(SetActiveCommentOperation.id);
-
-        controller.dispose();
+        await moveCaret(10);
+        expect(panelService.activeCommentId?.commentId).toBe(draft.id);
+        expect(service.addingComment).toEqual(draft);
     });
 });

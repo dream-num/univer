@@ -22,6 +22,7 @@ const locale: typeof enUS = {
             title: 'コメント管理',
             addComment: 'コメントを追加',
             openComments: 'コメントを開く',
+            textUnavailable: '元のテキストはありません',
         },
     },
 };

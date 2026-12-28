@@ -15,7 +15,6 @@
  */
 
 import type { IDocDrawingPosition } from '@univerjs/core';
-import type { IDrawingAnchorInPage } from '../drawing-wrapping-position';
 import {
     AlignTypeH,
     AlignTypeV,
@@ -23,9 +22,10 @@ import {
     ObjectRelativeFromV,
     PositionedObjectLayoutType,
 } from '@univerjs/core';
-import { DocumentEditArea } from '@univerjs/engine-render';
+import { DocumentEditArea, DocumentSkeletonPageType, setDocsTableRenderViewportProvider } from '@univerjs/engine-render';
 import { describe, expect, it } from 'vitest';
-import { findDrawingAnchor, getDrawingWrappingPosition } from '../drawing-wrapping-position';
+import type { IDrawingAnchorInPage } from '../drawing-wrapping-position';
+import { findDrawingAnchor, findDrawingAnchorLookup, getDrawingWrappingPosition } from '../drawing-wrapping-position';
 
 const { INLINE, WRAP_NONE, WRAP_SQUARE, WRAP_TOP_AND_BOTTOM } = PositionedObjectLayoutType;
 
@@ -59,6 +59,7 @@ function anchor(layoutType = INLINE, marginLeft = 50, position?: Partial<IDocDra
 describe('getDrawingWrappingPosition', () => {
     it.each([false, true])('uses the indented column anchor, including traditional paragraph normalization: %s', (traditional) => {
         const source = anchor(WRAP_SQUARE);
+        source.skeDrawing.aLeft = 100;
         source.skeDrawing.columnLeft = 0;
         source.skeDrawing.blockAnchorLeft = 40;
         source.skeDrawing.normalizeTraditionalColumnAnchor = traditional;
@@ -132,7 +133,7 @@ describe('getDrawingWrappingPosition', () => {
         const result = getDrawingWrappingPosition(anchor(INLINE, 50, {
             positionH: { relativeFrom, posOffset: -20 },
         }), WRAP_SQUARE);
-        const origin = relativeFrom === ObjectRelativeFromH.MARGIN ? 50 : relativeFrom === ObjectRelativeFromH.COLUMN ? 24 : -50;
+        const origin = relativeFrom === ObjectRelativeFromH.MARGIN ? 0 : relativeFrom === ObjectRelativeFromH.COLUMN ? 24 : -50;
         expect(result.positionH.posOffset! + origin).toBe(150);
     });
 
@@ -144,16 +145,66 @@ describe('getDrawingWrappingPosition', () => {
         expect(result.positionV.posOffset! + origin).toBe(200);
     });
 
-    it('uses the complete nested cell offset while retaining cell-local margin anchors', () => {
-        const source = anchor(INLINE, 8);
-        source.pageMarginLeft = 170;
-        source.pageMarginTop = 310;
-        expect(getDrawingWrappingPosition(source, WRAP_NONE)).toMatchObject({
-            positionH: { posOffset: 320 },
-            positionV: { posOffset: 510 },
-        });
-        source.skeDrawing.drawingOrigin.docTransform.positionH.relativeFrom = ObjectRelativeFromH.MARGIN;
-        expect(getDrawingWrappingPosition(source, WRAP_SQUARE).positionH.posOffset).toBe(142);
+    it('keeps real table-cell drawings in cell-local coordinates including horizontal table scroll', () => {
+        const cellDrawing = anchor(INLINE, 8).skeDrawing;
+        cellDrawing.aLeft = 20;
+        cellDrawing.aTop = 30;
+        const cell = {
+            type: DocumentSkeletonPageType.CELL,
+            pageWidth: 200,
+            pageHeight: 120,
+            left: 30,
+            marginLeft: 8,
+            marginTop: 6,
+            skeDrawings: new Map([['image', cellDrawing]]),
+            skeTables: new Map(),
+        };
+        const page = {
+            type: DocumentSkeletonPageType.BODY,
+            pageWidth: 720,
+            pageHeight: 960,
+            marginLeft: 50,
+            marginTop: 64,
+            skeDrawings: new Map(),
+            skeTables: new Map([['scroll-table', {
+                tableId: 'scroll-table#-#0',
+                left: 15,
+                top: 25,
+                rows: [{ top: 7, cells: [cell] }],
+            }]]),
+        };
+        setDocsTableRenderViewportProvider((unitId, tableId) => (
+            unitId === 'doc' && tableId === 'scroll-table'
+                ? {
+                    contentWidth: 500,
+                    viewportWidth: 300,
+                    scrollLeft: 40,
+                }
+                : null
+        ));
+        try {
+            const skeleton = { pages: [page], skeHeaders: new Map(), skeFooters: new Map() } as Parameters<typeof findDrawingAnchor>[2];
+            const found = findDrawingAnchor('doc', 'image', skeleton, DocumentEditArea.BODY)!;
+            // pageMarginLeft = 50 + 15 + 30 - 40 + 8 = 63; pageMarginTop = 64 + 25 + 7 + 6 = 102.
+            expect(found.pageMarginLeft).toBe(63);
+            expect(found.pageMarginTop).toBe(102);
+
+            const pageAnchored = getDrawingWrappingPosition(found, WRAP_NONE);
+            // Cell-local PAGE origin is cell edge (marginLeft=8, marginTop=6 before content origin).
+            expect(pageAnchored).toMatchObject({
+                positionH: { relativeFrom: ObjectRelativeFromH.PAGE, posOffset: 28 },
+                positionV: { relativeFrom: ObjectRelativeFromV.PAGE, posOffset: 36 },
+            });
+
+            const marginAnchored = getDrawingWrappingPosition(found, WRAP_SQUARE, ObjectRelativeFromH.MARGIN, ObjectRelativeFromV.MARGIN);
+            // Cell-local MARGIN origin is cell content origin, without double-subtracting cell padding.
+            expect(marginAnchored).toMatchObject({
+                positionH: { relativeFrom: ObjectRelativeFromH.MARGIN, posOffset: 20 },
+                positionV: { relativeFrom: ObjectRelativeFromV.MARGIN, posOffset: 30 },
+            });
+        } finally {
+            setDocsTableRenderViewportProvider(null);
+        }
     });
 
     it('uses the outer page for a page-sized header background', () => {
@@ -171,10 +222,10 @@ describe('getDrawingWrappingPosition', () => {
         expect(result.positionV).toEqual({ relativeFrom: ObjectRelativeFromV.PAGE, align: AlignTypeV.BOTTOM });
     });
 
-    it('keeps a page-relative overlay fixed when the position panel selects margin or column', () => {
+    it('keeps a page-relative floating drawing fixed when the position panel selects margin or column', () => {
         const source = anchor(WRAP_NONE);
         for (const relativeFrom of [ObjectRelativeFromH.MARGIN, ObjectRelativeFromH.COLUMN]) {
-            const origin = relativeFrom === ObjectRelativeFromH.MARGIN ? 50 : 24;
+            const origin = relativeFrom === ObjectRelativeFromH.MARGIN ? 0 : 24;
             const result = getDrawingWrappingPosition(source, WRAP_NONE, relativeFrom);
             expect(result.positionH.posOffset! + origin + 50).toBe(150);
         }
@@ -226,9 +277,32 @@ describe('getDrawingWrappingPosition', () => {
         const skeleton = { pages: [page], skeHeaders: new Map(), skeFooters: new Map() } as Parameters<typeof findDrawingAnchor>[2];
         const found = findDrawingAnchor('doc', 'image', skeleton, DocumentEditArea.BODY, current)!;
         const result = getDrawingWrappingPosition(found, WRAP_NONE, ObjectRelativeFromH.MARGIN, ObjectRelativeFromV.MARGIN);
-        expect(result.positionH.posOffset).toBe(-120);
+        expect(result.positionH.posOffset).toBe(-70);
         expect(result.positionV.posOffset).toBe(-99);
         expect(cached.skeDrawing.drawingOrigin.docTransform.positionH.posOffset).toBe(150);
+    });
+
+    it('prefers materialized pages over placeholders and marks placeholder-only drawings as previewOnly', () => {
+        const drawing = anchor(WRAP_SQUARE).skeDrawing;
+        const placeholderPage = {
+            ...anchor(WRAP_SQUARE).page,
+            isLayoutPlaceholder: true,
+            skeDrawings: new Map([['image', drawing]]),
+            skeTables: new Map(),
+        };
+        const materializedPage = {
+            ...anchor(WRAP_SQUARE).page,
+            marginLeft: 80,
+            skeDrawings: new Map([['image', drawing]]),
+            skeTables: new Map(),
+        };
+        const previewOnlySkeleton = { pages: [placeholderPage], skeHeaders: new Map(), skeFooters: new Map() } as Parameters<typeof findDrawingAnchorLookup>[2];
+        expect(findDrawingAnchorLookup('doc', 'image', previewOnlySkeleton)).toEqual({ anchor: null, previewOnly: true });
+
+        const mixedSkeleton = { pages: [placeholderPage, materializedPage], skeHeaders: new Map(), skeFooters: new Map() } as Parameters<typeof findDrawingAnchorLookup>[2];
+        const lookup = findDrawingAnchorLookup('doc', 'image', mixedSkeleton);
+        expect(lookup.previewOnly).toBe(false);
+        expect(lookup.anchor?.page).toBe(materializedPage);
     });
 
     it('finds drawings in notes and nested column groups', () => {
@@ -244,6 +318,105 @@ describe('getDrawingWrappingPosition', () => {
         const found = findDrawingAnchor('doc', 'image', skeleton, DocumentEditArea.BODY)!;
         expect(found.pageMarginLeft).toBe(25);
         expect(found.pageMarginTop).toBe(518);
+    });
+
+    it('derives wrapped body reference changes from rendered skeleton geometry instead of model projection', () => {
+        const source = anchor(WRAP_SQUARE, 50, {
+            positionH: { relativeFrom: ObjectRelativeFromH.PAGE, align: AlignTypeH.RIGHT },
+            positionV: { relativeFrom: ObjectRelativeFromV.PAGE, align: AlignTypeV.BOTTOM },
+        });
+        source.skeDrawing.aLeft = 480;
+        source.skeDrawing.aTop = 700;
+        source.skeDrawing.columnLeft = 24;
+
+        const switchedH = getDrawingWrappingPosition(source, WRAP_SQUARE, ObjectRelativeFromH.COLUMN);
+        // Rendered left is aLeft + pageMarginLeft = 530; column origin is pageMarginLeft + columnLeft = 74.
+        expect(switchedH.positionH).toEqual({ relativeFrom: ObjectRelativeFromH.COLUMN, posOffset: 456 });
+
+        const nudged = getDrawingWrappingPosition(source, WRAP_SQUARE, undefined, undefined, { left: 2, top: -2 });
+        expect(nudged.positionH).toEqual({ relativeFrom: ObjectRelativeFromH.PAGE, posOffset: 532 });
+        expect(nudged.positionV).toEqual({ relativeFrom: ObjectRelativeFromV.PAGE, posOffset: 762 });
+
+        // Header/footer stories with a hostPage continue projecting against the host page geometry.
+        const headerSource = anchor(WRAP_SQUARE, 50, {
+            positionH: { relativeFrom: ObjectRelativeFromH.PAGE, align: AlignTypeH.RIGHT },
+            positionV: { relativeFrom: ObjectRelativeFromV.PAGE, align: AlignTypeV.BOTTOM },
+        });
+        headerSource.hostPage = { ...headerSource.page, pageWidth: 720, pageHeight: 960 } as IDrawingAnchorInPage['hostPage'];
+        headerSource.page.type = DocumentSkeletonPageType.HEADER;
+        headerSource.skeDrawing.aLeft = 10;
+        headerSource.skeDrawing.aTop = 10;
+        const headerNudged = getDrawingWrappingPosition(headerSource, WRAP_SQUARE, undefined, undefined, { left: -2, top: -2 });
+        expect(headerNudged.positionH).toEqual({ relativeFrom: ObjectRelativeFromH.PAGE, posOffset: 598 });
+        expect(headerNudged.positionV).toEqual({ relativeFrom: ObjectRelativeFromV.PAGE, posOffset: 898 });
+
+        // When the model switches WRAP_SQUARE -> WRAP_NONE before skeleton layout updates,
+        // findDrawingAnchor preserves the published skeleton layoutType so conversion reads rendered aLeft.
+        const pendingPage = { ...source.page, skeDrawings: new Map([['image', source.skeDrawing]]), skeTables: new Map() };
+        const pendingOverlay = {
+            ...source.skeDrawing.drawingOrigin,
+            layoutType: WRAP_NONE,
+        };
+        const pendingSkeleton = { pages: [pendingPage], skeHeaders: new Map(), skeFooters: new Map() } as Parameters<typeof findDrawingAnchor>[2];
+        const pendingFound = findDrawingAnchor('doc', 'image', pendingSkeleton, DocumentEditArea.BODY, pendingOverlay)!;
+        expect(pendingFound.skeletonLayoutType).toBe(WRAP_SQUARE);
+        const pendingSwitched = getDrawingWrappingPosition(pendingFound, WRAP_NONE, ObjectRelativeFromH.COLUMN);
+        expect(pendingSwitched.positionH).toEqual({ relativeFrom: ObjectRelativeFromH.COLUMN, posOffset: 456 });
+    });
+
+    it.each([
+        {
+            label: 'header',
+            pageType: DocumentSkeletonPageType.HEADER,
+            pageMarginLeft: 90,
+            pageMarginTop: 20,
+            aLeft: 75.79,
+            aTop: 0,
+            stalePositionH: { relativeFrom: ObjectRelativeFromH.PAGE, posOffset: 90 },
+            stalePositionV: { relativeFrom: ObjectRelativeFromV.PAGE, posOffset: 20 },
+            expectedLeft: 165.79,
+            expectedTop: 20,
+        },
+        {
+            label: 'footer',
+            pageType: DocumentSkeletonPageType.FOOTER,
+            pageMarginLeft: 90,
+            pageMarginTop: 1042.89,
+            aLeft: 75.79,
+            aTop: 0,
+            stalePositionH: { relativeFrom: ObjectRelativeFromH.PAGE, posOffset: 0 },
+            stalePositionV: { relativeFrom: ObjectRelativeFromV.PAGE, posOffset: 0 },
+            expectedLeft: 165.79,
+            expectedTop: 1042.89,
+        },
+    ])('preserves rendered inline skeleton coordinates when switching a $label inline drawing to floating wrap', ({
+        pageType,
+        pageMarginLeft,
+        pageMarginTop,
+        aLeft,
+        aTop,
+        stalePositionH,
+        stalePositionV,
+        expectedLeft,
+        expectedTop,
+    }) => {
+        const source = anchor(INLINE, pageMarginLeft, {
+            positionH: stalePositionH,
+            positionV: stalePositionV,
+        });
+        source.hostPage = { ...source.page, pageWidth: 794, pageHeight: 1123 } as IDrawingAnchorInPage['hostPage'];
+        source.page.type = pageType;
+        source.page.pageHeight = 60;
+        source.pageMarginLeft = pageMarginLeft;
+        source.pageMarginTop = pageMarginTop;
+        source.skeDrawing.aLeft = aLeft;
+        source.skeDrawing.aTop = aTop;
+
+        const switched = getDrawingWrappingPosition(source, WRAP_SQUARE, ObjectRelativeFromH.PAGE, ObjectRelativeFromV.PAGE);
+        expect(switched.positionH.relativeFrom).toBe(ObjectRelativeFromH.PAGE);
+        expect(switched.positionH.posOffset).toBeCloseTo(expectedLeft, 6);
+        expect(switched.positionV.relativeFrom).toBe(ObjectRelativeFromV.PAGE);
+        expect(switched.positionV.posOffset).toBeCloseTo(expectedTop, 6);
     });
 
     it('finds drawings in nested cells using the same accumulated offsets as rendering', () => {

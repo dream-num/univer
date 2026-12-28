@@ -16,6 +16,7 @@
 
 import type { CanvasIconName } from '@univerjs/icons-svg';
 
+const cellColors = { black: '#0493EE', '#E5E5E5': '#0493EE' };
 const progressColors = { black: '#7A7A7A', '#E5E5E5': 'transparent' };
 
 export const conditionalFormattingIconPresets = {
@@ -71,9 +72,9 @@ export const conditionalFormattingIconPresets = {
     indicateGreen: { name: 'indicate-double-icon', colors: { '#E5E5E5': '#59D01E' } },
     indicateGold: { name: 'indicate-double-icon', colors: { '#E5E5E5': '#FFBD37' } },
     indicateRed: { name: 'indicate-double-icon', colors: { '#E5E5E5': '#FE4B4B' } },
-    cell0: { name: 'cell-0-double-icon', colors: { white: '#0493EE', black: '#0493EE' } },
-    cell25: { name: 'cell-25-double-icon', colors: { white: '#0493EE', black: '#0493EE' } },
-    cell50: { name: 'cell-50-double-icon', colors: { white: '#0493EE', black: '#0493EE' } },
-    cell75: { name: 'cell-75-double-icon', colors: { white: '#0493EE', black: '#0493EE' } },
-    cell100: { name: 'cell-100-double-icon', colors: { white: '#0493EE', black: '#0493EE' } },
+    cell0: { name: 'cell-0-double-icon', colors: cellColors },
+    cell25: { name: 'cell-25-double-icon', colors: cellColors },
+    cell50: { name: 'cell-50-double-icon', colors: cellColors },
+    cell75: { name: 'cell-75-double-icon', colors: cellColors },
+    cell100: { name: 'cell-100-double-icon', colors: cellColors },
 } as const satisfies Record<string, { name: CanvasIconName; colors?: Record<string, string> }>;

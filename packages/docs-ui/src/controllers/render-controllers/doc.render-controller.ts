@@ -19,6 +19,7 @@ import type {
     EventState,
     ICommandInfo,
     IDocDrawingBase,
+    IDocumentData,
     IExecutionOptions,
     JSONXActions,
     Nullable,
@@ -69,7 +70,7 @@ import {
     ScrollBar,
     Viewport,
 } from '@univerjs/engine-render';
-import { combineLatest, fromEvent, merge, take, takeUntil } from 'rxjs';
+import { combineLatest, fromEvent, merge, Subject, take, takeUntil } from 'rxjs';
 import {
     DOCS_COMPONENT_BACKGROUND_LAYER_INDEX,
     DOCS_COMPONENT_DEFAULT_Z_INDEX,
@@ -81,7 +82,7 @@ import {
 import { DocPageRenderComponent } from '../../components/doc-page-render-component';
 import { DocLayoutCoordinatorService } from '../../services/doc-layout-coordinator.service';
 import { DocLayoutInteractionService } from '../../services/doc-layout-interaction.service';
-import { DocPageLayoutService } from '../../services/doc-page-layout.service';
+import { DOC_OFFSCREEN_POSITION, DocPageLayoutService } from '../../services/doc-page-layout.service';
 import { resolveDocRenderBackground } from '../../services/doc-render-background';
 import { DocViewScaleService } from '../../services/doc-view-scale';
 import { IEditorService } from '../../services/editor/editor-manager.service';
@@ -291,11 +292,12 @@ const MATERIALIZED_PAGE_WINDOW_SIZE = 5;
 function resolveMaterializedPageAxis(
     docsComponent: unknown,
     viewport: Nullable<Viewport>
-): { pageGap: number; vertical: boolean; viewportCenter: number } | null {
+): { pageGap: number; vertical: boolean; viewportCenter: number; drawEnd: number } | null {
     if (!(docsComponent instanceof Documents) || viewport == null) {
         return null;
     }
-    const viewBound = viewport.calcViewportInfo().viewBound;
+    const { viewBound, cacheBound } = viewport.calcViewportInfo();
+    const drawBound = cacheBound ?? viewBound;
     const {
         docsLeft,
         docsTop,
@@ -304,13 +306,36 @@ function resolveMaterializedPageAxis(
         pageMarginTop,
     } = docsComponent.getOffsetConfig();
     const vertical = pageLayoutType !== PageLayoutType.HORIZONTAL;
+    const pageGap = vertical ? pageMarginTop : pageMarginLeft;
+    const offset = vertical ? docsTop : docsLeft;
+    // Resize can notify the viewport before the document moves back onscreen.
+    // Use the page margin while the canvas is parked offscreen to avoid evicting the visible pages.
+    const pageOffset = offset === DOC_OFFSCREEN_POSITION ? pageGap : offset;
     return {
-        pageGap: vertical ? pageMarginTop : pageMarginLeft,
+        pageGap,
         vertical,
-        viewportCenter: vertical
-            ? (viewBound.top + viewBound.bottom) / 2 - docsTop
-            : (viewBound.left + viewBound.right) / 2 - docsLeft,
+        drawEnd: (vertical ? drawBound.bottom : drawBound.right) - pageOffset,
+        viewportCenter: (vertical ? viewBound.top + viewBound.bottom : viewBound.left + viewBound.right) / 2 - pageOffset,
     };
+}
+
+// At low zoom the canvas can extend beyond the materialized window. Walk only
+// from the center to the edge, including the first estimated page if visible.
+function getDrawEndPageIndex(
+    pages: IDocumentSkeletonPage[],
+    centerIndex: number,
+    centerStart: number,
+    axis: NonNullable<ReturnType<typeof resolveMaterializedPageAxis>>
+): number {
+    let start = centerStart;
+    for (let index = centerIndex; index < pages.length; index++) {
+        const page = pages[index];
+        start += (axis.vertical ? page.pageHeight : page.pageWidth) + axis.pageGap;
+        if (start > axis.drawEnd) {
+            return index;
+        }
+    }
+    return pages.length;
 }
 
 interface IDocLayoutViewportAnchor {
@@ -331,6 +356,7 @@ interface IDocLayoutWorkerEditBatch {
 }
 
 export interface IDocLayoutScheduleOptions {
+    headerFooterEdit?: { segmentId: string; pageIndex: number };
     deferForeground?: boolean;
     reuseMainBaseline?: boolean;
     allowMetadataOnlyStructuralTailReuse?: boolean;
@@ -386,15 +412,13 @@ function mergeDocumentLayoutInvalidations(
 function findContinuousLayoutEndOffset(
     page: IDocumentSkeletonPage,
     documentTop: number,
-    viewportTop: number,
     viewportBottom: number
 ): number | undefined {
-    const protectedBottom = viewportBottom + Math.max(0, viewportBottom - viewportTop);
     let endOffset: number | undefined;
 
     for (const section of page.sections) {
         for (const column of section.columns) {
-            const localBottom = protectedBottom - documentTop - page.marginTop - section.top;
+            const localBottom = viewportBottom - documentTop - page.marginTop - section.top;
             let low = 0;
             let high = column.lines.length;
             while (low < high) {
@@ -418,6 +442,38 @@ function findContinuousLayoutEndOffset(
 type DocLayoutCoordinatorCallbacks = Parameters<DocLayoutCoordinatorService['schedule']>[2];
 const DRAWING_METADATA_FIELDS = new Set(['title', 'description']);
 
+function isDrawingInNestedContainer(
+    drawingId: string,
+    snapshot: Pick<IDocumentData, 'body' | 'headers' | 'footers'> | undefined
+): boolean {
+    if (!snapshot) {
+        return false;
+    }
+
+    const bodies = [
+        snapshot.body,
+        ...Object.values(snapshot.headers ?? {}).map((header) => header.body),
+        ...Object.values(snapshot.footers ?? {}).map((footer) => footer.body),
+    ];
+
+    for (const body of bodies) {
+        const block = body?.customBlocks?.find((item) => item.blockId === drawingId);
+        if (!block) {
+            continue;
+        }
+        const index = block.startIndex;
+        if (body?.tables?.some((table) => index >= table.startIndex && index <= table.endIndex)) {
+            return true;
+        }
+        if (body?.columnGroups?.some((group) => index >= group.startIndex && index <= group.endIndex)) {
+            return true;
+        }
+        return false;
+    }
+
+    return false;
+}
+
 /**
  * Returns false only when a mutation is proven not to affect text layout.
  *
@@ -429,7 +485,8 @@ const DRAWING_METADATA_FIELDS = new Set(['title', 'description']);
  */
 export function doesDocMutationRequireLayout(
     actions: JSONXActions,
-    drawings: Record<string, IDocDrawingBase> | undefined
+    drawings: Record<string, IDocDrawingBase> | undefined,
+    snapshot?: Pick<IDocumentData, 'body' | 'headers' | 'footers'>
 ): boolean {
     if (actions == null || !Array.isArray(actions) || actions.length === 0) {
         return true;
@@ -495,10 +552,12 @@ export function doesDocMutationRequireLayout(
         ) {
             return true;
         }
-        // Only physical page coordinates are resolved directly from the current model by the drawing renderer.
-        // Other references still require a fresh skeleton position, even without text wrapping.
+        // Only physical page coordinates on non-nested containers are resolved directly
+        // from the current model by the drawing renderer. Cell and column-group drawings
+        // use container-local skeleton geometry and still require relayout.
         if (currentDrawing?.docTransform?.positionH.relativeFrom !== ObjectRelativeFromH.PAGE ||
-            currentDrawing?.docTransform?.positionV.relativeFrom !== ObjectRelativeFromV.PAGE) {
+            currentDrawing?.docTransform?.positionV.relativeFrom !== ObjectRelativeFromV.PAGE ||
+            isDrawingInNestedContainer(drawingId, snapshot)) {
             return true;
         }
     }
@@ -507,8 +566,18 @@ export function doesDocMutationRequireLayout(
 }
 
 export class DocRenderController extends RxDisposable implements IRenderModule {
+    private _continuousIdleId: number | null = null;
+    private _continuousLookahead: { viewportBottom: number; run: () => void } | null = null;
     private _changesetRenderScheduled = false;
     private _pendingChangesetLayoutRequest: IDocLayoutWorkerEditBatch | null = null;
+    private readonly _editLayoutProgress$ = new Subject<{
+        progress: IDocumentLayoutProgress;
+        requestId: number;
+        interactionPreview: boolean;
+    }>();
+
+    readonly editLayoutProgress$ = this._editLayoutProgress$.asObservable();
+
     private readonly _layoutCoordinator: DocLayoutCoordinatorService;
     private _layoutRequestId = 0;
     private _workerHandoffTimer: ReturnType<typeof setTimeout> | null = null;
@@ -615,7 +684,8 @@ export class DocRenderController extends RxDisposable implements IRenderModule {
         priorityAnchor?: number,
         refreshMainSelection = true,
         preserveInactiveViewportAnchor = false,
-        deferForeground = false
+        deferForeground = false,
+        headerFooterEdit?: IDocLayoutScheduleOptions['headerFooterEdit']
     ) {
         const docSkeletonManagerService = this._renderManagerService.getRenderUnitById(unitId)?.with(DocSkeletonManagerService);
         if (!docSkeletonManagerService) {
@@ -638,7 +708,7 @@ export class DocRenderController extends RxDisposable implements IRenderModule {
             return;
         }
 
-        const hasExplicitEditAnchor = anchor != null || priorityAnchor != null || invalidation != null;
+        const hasExplicitEditAnchor = anchor != null || priorityAnchor != null || invalidation != null || headerFooterEdit != null;
         const layoutOptions: IDocLayoutScheduleOptions = !skeleton.hasCompleteLayout() && !hasExplicitEditAnchor
             ? { reason: 'initial' }
             : {
@@ -646,6 +716,7 @@ export class DocRenderController extends RxDisposable implements IRenderModule {
                 anchor: anchor ?? 0,
                 priorityAnchor,
                 invalidation,
+                ...(headerFooterEdit ? { headerFooterEdit } : {}),
                 ...(deferForeground ? { deferForeground: true } : {}),
             };
         this._scheduleLayout(
@@ -659,6 +730,10 @@ export class DocRenderController extends RxDisposable implements IRenderModule {
 
     override dispose(): void {
         this._layoutRequestId++;
+        if (this._continuousIdleId != null) {
+            cancelIdleCallback(this._continuousIdleId);
+        }
+        this._continuousLookahead = null;
         if (this._workerHandoffTimer != null) {
             clearTimeout(this._workerHandoffTimer);
             this._workerHandoffTimer = null;
@@ -675,6 +750,7 @@ export class DocRenderController extends RxDisposable implements IRenderModule {
         this._pendingImeLayoutRestart = null;
         this._pendingMaterializedPageRange = null;
         this._recoveryViewportAnchor = null;
+        this._editLayoutProgress$.complete();
         super.dispose();
     }
 
@@ -840,6 +916,23 @@ export class DocRenderController extends RxDisposable implements IRenderModule {
         }
     }
 
+    private _getUnchangedCaretPage(
+        skeleton: DocumentSkeleton,
+        caret: number | undefined,
+        invalidation: IDocumentLayoutInvalidation | undefined
+    ): number | undefined {
+        if (caret == null || !invalidation || caret >= invalidation.oldStart ||
+            skeleton.getAppliedPaginatedLayoutVersion() == null) {
+            return undefined;
+        }
+        const pageIndex = skeleton.findNodePositionByCharIndex(caret)?.page;
+        const page = pageIndex == null ? undefined : skeleton.getSkeletonData()?.pages[pageIndex];
+        return page != null && !page.isLayoutPlaceholder && !page.isMaterializationPlaceholder &&
+            page.st <= caret && caret <= page.ed && page.ed < invalidation.oldStart
+            ? pageIndex
+            : undefined;
+    }
+
     private _scheduleMainInteractionWindow(
         layoutRequestId: number,
         unitId: string,
@@ -850,6 +943,42 @@ export class DocRenderController extends RxDisposable implements IRenderModule {
         refreshMainSelection: boolean,
         preserveInactiveViewportAnchor: boolean
     ): void {
+        const handoff = (getProtectedRange: () => IDocumentLayoutProtectedRange | undefined, preserveCompletedLayout = false) => {
+            this._queueWorkerHandoff(layoutRequestId, () => this._scheduleWorkerLayout(
+                layoutRequestId,
+                unitId,
+                skeleton,
+                options,
+                workerOptions,
+                getProtectedRange(),
+                mainThreadCallbacks,
+                preserveInactiveViewportAnchor,
+                true,
+                preserveCompletedLayout
+            ));
+        };
+        const story = options.headerFooterEdit;
+        if (story) this._layoutCoordinator.cancel();
+        if (story && skeleton.refreshHeaderFooterForInteraction(story.segmentId, story.pageIndex)) {
+            this._markDocumentRenderDirty();
+            if (refreshMainSelection) {
+                this._textSelectionManagerService.refreshSelection({ unitId, subUnitId: unitId }, true);
+            }
+            handoff(() => ({ mode: 'paginated', startPageIndex: story.pageIndex, endPageIndex: story.pageIndex }));
+            return;
+        }
+        const unchangedPage = this._getUnchangedCaretPage(skeleton, options.priorityAnchor, workerOptions.invalidation);
+        if (unchangedPage != null) {
+            // The accumulated edit excludes this page, even if a previous Worker edit is pending.
+            // Rebuilding it from the editable stream would paint the imported field result.
+            handoff(() => ({
+                mode: 'paginated',
+                startPageIndex: unchangedPage,
+                endPageIndex: unchangedPage,
+                releaseOnReferenceProjection: true,
+            }));
+            return;
+        }
         // A local post-edit caret stays inside the mutation's new range, so Main
         // must rebuild from the mutation start (notably when Enter splits a
         // paragraph). A transformed local caret outside that range identifies a
@@ -861,7 +990,9 @@ export class DocRenderController extends RxDisposable implements IRenderModule {
         const interactionAnchor = priorityAnchorBelongsToMutation
             ? options.anchor
             : options.priorityAnchor ?? options.anchor;
-        let interactionViewportAnchor = priorityAnchorBelongsToMutation
+        // An explicit local selection belongs to the incoming model. Its offset
+        // may address a different page in the preceding layout after a structural edit.
+        let interactionViewportAnchor = priorityAnchorBelongsToMutation || (!refreshMainSelection && !preserveInactiveViewportAnchor)
             ? null
             : this._captureViewportAnchor(
                 skeleton,
@@ -874,10 +1005,15 @@ export class DocRenderController extends RxDisposable implements IRenderModule {
         );
         const viewport = this._context.scene.getViewport(VIEWPORT_KEY.VIEW_MAIN);
         const docsComponent = this._context.mainComponent;
-        const minimumPublicationHeight = this._context.unit.documentStyle.documentFlavor === DocumentFlavor.MODERN &&
-            viewport != null && docsComponent instanceof Documents
-            ? Math.max(0, viewport.calcViewportInfo().viewBound.bottom - docsComponent.getOffsetConfig().docsTop)
+        const viewBound = this._context.unit.documentStyle.documentFlavor === DocumentFlavor.MODERN
+            ? viewport?.calcViewportInfo().viewBound
             : undefined;
+        const minimumPublicationHeight = viewBound && docsComponent instanceof Documents
+            ? Math.max(0, viewBound.bottom - docsComponent.getOffsetConfig().docsTop)
+            : undefined;
+        const page = skeleton.getSkeletonData()?.pages[0];
+        const completeTextFitsViewport = viewBound != null && page != null && !page.skeTables.size && !page.skeDrawings.size &&
+            page.height <= viewBound.bottom - viewBound.top && skeleton.hasCompleteLayout();
         this._layoutCoordinator.schedule(skeleton, {
             ...options,
             anchor: interactionAnchor,
@@ -886,11 +1022,9 @@ export class DocRenderController extends RxDisposable implements IRenderModule {
                 : {}),
             ...(foregroundEndOffset == null ? {} : { foregroundEndOffset }),
             preserveInteractionWindow: interactionAnchor != null && interactionAnchor !== options.anchor,
-            // The authoritative Worker recomputes the suffix after the protected
-            // interaction window. Deep-cloning and shifting the complete previous
-            // tail on Main would duplicate that work in the input task and turns a
-            // one-page edit into an O(document pages) operation.
-            reuseUnaffectedTail: false,
+            // Finish a screenful of plain text locally. For larger stories the
+            // Worker owns the suffix beyond the foreground interaction window.
+            reuseUnaffectedTail: completeTextFitsViewport,
         }, {
             onProgress: (progress, publication) => {
                 mainThreadCallbacks.onProgress(progress, publication);
@@ -904,25 +1038,30 @@ export class DocRenderController extends RxDisposable implements IRenderModule {
             },
             onForegroundReady: (progress) => {
                 this._refreshSelectionAfterForegroundLayout(unitId, refreshMainSelection);
-                const protectedRange = this._resolveProtectedRange(
+                let protectedRange = this._resolveProtectedRange(
                     skeleton,
                     options.priorityAnchor ?? options.anchor,
                     progress
                 );
-                this._queueWorkerHandoff(layoutRequestId, () => {
-                    this._scheduleWorkerLayout(
-                        layoutRequestId,
-                        unitId,
-                        skeleton,
-                        options,
-                        workerOptions,
-                        protectedRange,
-                        mainThreadCallbacks,
-                        preserveInactiveViewportAnchor,
-                        true,
-                        progress.mode === 'continuous' && progress.complete
-                    );
-                });
+                if (protectedRange?.mode === 'continuous' && minimumPublicationHeight != null && viewport) {
+                    const bounds = viewport.calcViewportInfo().viewBound;
+                    const height = minimumPublicationHeight + bounds.bottom - bounds.top;
+                    this._continuousLookahead = {
+                        viewportBottom: bounds.bottom,
+                        run: () => {
+                            if (layoutRequestId !== this._layoutRequestId) {
+                                return;
+                            }
+                            const end = skeleton.extendContinuousInteraction(progress.generation, height);
+                            if (end != null && protectedRange?.mode === 'continuous') {
+                                protectedRange = { ...protectedRange, endOffset: end };
+                                this._context.mainComponent?.makeDirty(true);
+                            }
+                        },
+                    };
+                    this._queueContinuousIdle(viewport);
+                }
+                handoff(() => protectedRange, progress.mode === 'continuous' && progress.complete);
             },
         });
     }
@@ -961,7 +1100,6 @@ export class DocRenderController extends RxDisposable implements IRenderModule {
         const previousEndOffset = findContinuousLayoutEndOffset(
             page,
             docsComponent.getOffsetConfig().docsTop,
-            viewBound.top,
             viewBound.bottom
         );
         return previousEndOffset == null
@@ -977,7 +1115,8 @@ export class DocRenderController extends RxDisposable implements IRenderModule {
         refreshCompleteSelection: boolean,
         preserveInactiveViewportAnchor: boolean,
         layoutRequestId: number | undefined,
-        deferCompleteDuringInteraction: boolean
+        deferCompleteDuringInteraction: boolean,
+        retryFullWorkerPublication?: () => void
     ): DocLayoutCoordinatorCallbacks {
         const isInitialLayout = options.reason === 'initial';
         return {
@@ -992,7 +1131,8 @@ export class DocRenderController extends RxDisposable implements IRenderModule {
                 refreshCompleteSelection,
                 preserveInactiveViewportAnchor,
                 layoutRequestId,
-                deferCompleteDuringInteraction
+                deferCompleteDuringInteraction,
+                retryFullWorkerPublication
             ),
         };
     }
@@ -1008,12 +1148,11 @@ export class DocRenderController extends RxDisposable implements IRenderModule {
         refreshCompleteSelection: boolean,
         preserveInactiveViewportAnchor: boolean,
         layoutRequestId: number | undefined,
-        deferCompleteDuringInteraction: boolean
+        deferCompleteDuringInteraction: boolean,
+        retryFullWorkerPublication?: () => void
     ): void {
-        if (!progress.didPublish) {
-            return;
-        }
         if (
+            progress.didPublish &&
             deferCompleteDuringInteraction &&
             progress.complete &&
             publication != null &&
@@ -1033,10 +1172,21 @@ export class DocRenderController extends RxDisposable implements IRenderModule {
                     refreshCompleteSelection,
                     preserveInactiveViewportAnchor,
                     layoutRequestId,
-                    false
+                    false,
+                    retryFullWorkerPublication
                 ),
                 true
             );
+            return;
+        }
+        if (progress.reason === 'edit' && (layoutRequestId == null || layoutRequestId === this._layoutRequestId)) {
+            this._editLayoutProgress$.next({
+                progress,
+                requestId: this._layoutRequestId,
+                interactionPreview: this._layoutCoordinator.isSchedulingInteractionWindow(),
+            });
+        }
+        if (!progress.didPublish) {
             return;
         }
         const completionViewportAnchor = this._captureCompletionViewportAnchor(
@@ -1046,6 +1196,10 @@ export class DocRenderController extends RxDisposable implements IRenderModule {
             preserveInactiveViewportAnchor
         );
         const applyResult = this._applyLayoutPublication(unitId, skeleton, publication, progress);
+        if (applyResult?.requiresFullPublication) {
+            retryFullWorkerPublication?.();
+            return;
+        }
 
         const editorRenderConfig = this._editorService.getEditorRenderConfig(unitId);
         if (editorRenderConfig && !editorRenderConfig.scrollBar) {
@@ -1053,7 +1207,8 @@ export class DocRenderController extends RxDisposable implements IRenderModule {
             return;
         }
 
-        this._recalculateSizeBySkeleton(skeleton, progress);
+        const sizeChange = this._recalculateSizeBySkeleton(skeleton, progress);
+        const shouldRedraw = applyResult == null || applyResult.shouldRedraw || sizeChange.widthChanged || sizeChange.heightChanged;
         if (progress.complete) {
             this._completeLayoutPresentation(
                 unitId,
@@ -1064,7 +1219,9 @@ export class DocRenderController extends RxDisposable implements IRenderModule {
                 applyResult?.didReplaceProtectedPages === true
             );
         } else if (isInitialLayout) {
-            this._refreshPagePosition();
+            if (shouldRedraw) {
+                this._refreshPagePosition();
+            }
         } else if ((progress.didPublishAnchor && (
             refreshIncompleteAnchorSelection || this._docSelectionRenderService.hasPendingSelection
         )) || (publication != null &&
@@ -1080,7 +1237,9 @@ export class DocRenderController extends RxDisposable implements IRenderModule {
         }
 
         // Size, translation and content belong to one visual publication.
-        this._markDocumentRenderDirty();
+        if (shouldRedraw) {
+            this._markDocumentRenderDirty();
+        }
     }
 
     private _applyLayoutPublication(
@@ -1088,17 +1247,26 @@ export class DocRenderController extends RxDisposable implements IRenderModule {
         skeleton: DocumentSkeleton,
         publication: Parameters<DocumentSkeleton['applyLayoutPublication']>[0] | null | undefined,
         progress: IDocumentLayoutProgress
-    ): ReturnType<DocumentSkeleton['applyLayoutPublication']> | null {
+    ): { requiresFullPublication?: boolean; didReplaceProtectedPages: boolean; shouldRedraw: boolean } | null {
         if (publication == null) {
             return null;
         }
 
         const hydrationStartedAt = Tools.now();
         try {
-            const materializedPageRange = progress.mode === 'paginated'
-                ? this._resolveMaterializedPageRange(skeleton, progress.publishedPageCount)
+            const viewport = progress.mode === 'paginated'
+                ? this._getPageViewport(skeleton, progress.publishedPageCount)
                 : undefined;
-            return skeleton.applyLayoutPublication(publication, progress, materializedPageRange);
+            const materializedPageRange = viewport?.range;
+            const result = skeleton.applyLayoutPublication(publication, progress, materializedPageRange);
+            if (result.requiresPageMaterialization && materializedPageRange) {
+                this._queueMaterializedPageRange(materializedPageRange);
+            }
+            // The first changed page keeps its starting position. Later pages may shift.
+            const { requiresFullPublication, didReplaceProtectedPages, firstChangedPageIndex } = result;
+            const shouldRedraw = result.didAffectVisibleGeometry === true || viewport == null ||
+                (firstChangedPageIndex != null && firstChangedPageIndex <= viewport.drawEndPageIndex);
+            return { requiresFullPublication, didReplaceProtectedPages, shouldRedraw };
         } finally {
             this._docLayoutExecutorService.recordHydrationDuration(
                 unitId,
@@ -1128,7 +1296,7 @@ export class DocRenderController extends RxDisposable implements IRenderModule {
         this._restoreRecoveryViewportAnchor(skeleton);
     }
 
-    private _scheduleWorkerLayout(
+    private async _scheduleWorkerLayout(
         layoutRequestId: number,
         unitId: string,
         skeleton: DocumentSkeleton,
@@ -1138,17 +1306,69 @@ export class DocRenderController extends RxDisposable implements IRenderModule {
         mainThreadCallbacks: DocLayoutCoordinatorCallbacks,
         preserveInactiveViewportAnchor: boolean,
         allowRecovery = true,
-        preserveCompletedLayout = false
-    ): void {
-        if (layoutRequestId !== this._layoutRequestId) {
+        preserveCompletedLayout = false,
+        forceFullPublication = false
+    ): Promise<void> {
+        // Publish the foreground window immediately. Only the handoff depends on the Worker provider.
+        const pending = this._docLayoutExecutorService.getPendingReferenceLayout(this._context.unit);
+        if (pending) {
+            try {
+                await pending;
+            } catch {
+                // Initialization reports its own failure and unregisters the executor.
+            }
+        }
+        if (this._disposed || layoutRequestId !== this._layoutRequestId) {
             return;
         }
 
+        if (!this._docLayoutExecutorService.supportsReferenceLayout(this._context.unit)) {
+            this._pendingWorkerEditBatch = null;
+            skeleton.makeDirty(true);
+            this._docSkeletonManagerService.recalculate();
+            this._docLayoutExecutorService.completeRecovery(unitId);
+            return;
+        }
+
+        const isModern = this._context.unit.documentStyle.documentFlavor === DocumentFlavor.MODERN;
+        const acknowledgedLayoutVersion = isModern
+            ? skeleton.getAppliedContinuousLayoutVersion()
+            : skeleton.getAppliedPaginatedLayoutVersion();
+        const canUseAppliedBase = !forceFullPublication;
+        let appliedPageCount: number | undefined;
+        if (!isModern) {
+            appliedPageCount = canUseAppliedBase ? skeleton.getAppliedPaginatedPageCount() : 0;
+        }
+        const retryFullWorkerPublication = () => {
+            this._layoutCoordinator.cancel();
+            this._queueWorkerHandoff(layoutRequestId, () => this._scheduleWorkerLayout(
+                layoutRequestId,
+                unitId,
+                skeleton,
+                options,
+                workerOptions,
+                protectedRange,
+                mainThreadCallbacks,
+                preserveInactiveViewportAnchor,
+                allowRecovery,
+                preserveCompletedLayout,
+                true
+            ));
+        };
         this._layoutCoordinator.scheduleWorker(
             unitId,
             skeleton,
             this._docLayoutExecutorService,
-            workerOptions,
+            {
+                ...workerOptions,
+                ...(appliedPageCount == null ? {} : { appliedPageCount }),
+                ...(acknowledgedLayoutVersion == null
+                    ? {}
+                    : {
+                        acknowledgedLayoutVersion,
+                        ...(canUseAppliedBase ? { appliedLayoutVersion: acknowledgedLayoutVersion } : {}),
+                    }),
+            },
             protectedRange,
             {
                 ...this._createLayoutCallbacks(
@@ -1159,11 +1379,16 @@ export class DocRenderController extends RxDisposable implements IRenderModule {
                     false,
                     preserveInactiveViewportAnchor,
                     layoutRequestId,
-                    true
+                    true,
+                    retryFullWorkerPublication
                 ),
+                getMaterializedPageRange: () => this._resolveWorkerPrefetchPageRange(skeleton),
                 onComplete: () => {
                     if (layoutRequestId === this._layoutRequestId) {
                         this._pendingWorkerEditBatch = null;
+                        if (preserveCompletedLayout) {
+                            this._docLayoutExecutorService.completeRecovery(unitId);
+                        }
                     }
                 },
             },
@@ -1201,8 +1426,15 @@ export class DocRenderController extends RxDisposable implements IRenderModule {
             return;
         }
 
-        if (!allowRecovery) {
-            this._logService.error('[DocRenderController]: Worker layout failed; using main-thread layout.', error);
+        if (!allowRecovery || this._docLayoutExecutorService.getExecutor() == null) {
+            // Without a registered executor there is nothing to recover: an earlier initialization
+            // failure already unregistered it, so retrying here only adds a misleading error.
+            this._logService.error(
+                allowRecovery
+                    ? '[DocRenderController]: document layout Worker is unavailable; using main-thread layout.'
+                    : '[DocRenderController]: Worker layout failed; using main-thread layout.',
+                error
+            );
             this._layoutCoordinator.schedule(skeleton, options, mainThreadCallbacks);
             return;
         }
@@ -1443,10 +1675,10 @@ export class DocRenderController extends RxDisposable implements IRenderModule {
         };
     }
 
-    private _resolveMaterializedPageRange(
+    private _resolveViewportPageWindow(
         skeleton: DocumentSkeleton,
         publishedPageCount?: number
-    ): IDocumentLayoutPageRange | undefined {
+    ): { startPageIndex: number; currentEndPageIndex: number; prefetchEndPageIndex: number; drawEndPageIndex: number } | undefined {
         if (this._context.unit.getSnapshot().documentStyle.documentFlavor !== DocumentFlavor.TRADITIONAL) {
             return undefined;
         }
@@ -1468,9 +1700,10 @@ export class DocRenderController extends RxDisposable implements IRenderModule {
             }
             pageStart += pageExtent + pageGap;
         }
+        const drawEndPageIndex = getDrawEndPageIndex(pages, pageIndex, pageStart, pageAxis);
         const availablePageCount = Math.max(pages.length, publishedPageCount ?? 0);
         if (pageIndex >= pages.length && availablePageCount > pages.length) {
-            const lastPage = pages.at(-1);
+            const lastPage = pages[pages.length - 1];
             const estimatedExtent = vertical ? lastPage?.pageHeight : lastPage?.pageWidth;
             if (estimatedExtent != null && estimatedExtent + pageGap > 0) {
                 pageIndex += Math.floor(Math.max(0, viewportCenter - pageStart) / (estimatedExtent + pageGap));
@@ -1478,13 +1711,44 @@ export class DocRenderController extends RxDisposable implements IRenderModule {
         }
         pageIndex = Math.max(0, Math.min(pageIndex, availablePageCount - 1));
         const preferredStart = Math.max(0, pageIndex - 1);
-        const endPageIndex = Math.min(
-            availablePageCount - 1,
-            preferredStart + MATERIALIZED_PAGE_WINDOW_SIZE - 1
-        );
+        const prefetchEndPageIndex = preferredStart + MATERIALIZED_PAGE_WINDOW_SIZE - 1;
         return {
-            startPageIndex: Math.max(0, endPageIndex - MATERIALIZED_PAGE_WINDOW_SIZE + 1),
-            endPageIndex,
+            // Include the same existing pages in the Worker packet that Main
+            // will need, even when the Worker can also publish new pages ahead.
+            startPageIndex: Math.min(preferredStart, Math.max(0, availablePageCount - MATERIALIZED_PAGE_WINDOW_SIZE)),
+            currentEndPageIndex: Math.min(prefetchEndPageIndex, availablePageCount - 1),
+            prefetchEndPageIndex,
+            drawEndPageIndex,
+        };
+    }
+
+    private _getPageViewport(
+        skeleton: DocumentSkeleton,
+        publishedPageCount?: number
+    ): { range: IDocumentLayoutPageRange; drawEndPageIndex: number } | undefined {
+        const window = this._resolveViewportPageWindow(skeleton, publishedPageCount);
+        if (window == null) {
+            return undefined;
+        }
+        return {
+            range: {
+                startPageIndex: window.startPageIndex,
+                endPageIndex: window.currentEndPageIndex,
+            },
+            drawEndPageIndex: window.drawEndPageIndex,
+        };
+    }
+
+    private _resolveWorkerPrefetchPageRange(
+        skeleton: DocumentSkeleton
+    ): IDocumentLayoutPageRange | undefined {
+        const window = this._resolveViewportPageWindow(skeleton);
+        if (window == null) {
+            return undefined;
+        }
+        return {
+            startPageIndex: window.startPageIndex,
+            endPageIndex: window.prefetchEndPageIndex,
         };
     }
 
@@ -1521,12 +1785,16 @@ export class DocRenderController extends RxDisposable implements IRenderModule {
                 if (requestId !== this._layoutRequestId || result == null) {
                     return;
                 }
+                const currentRange = this._pendingMaterializedPageRange ?? range;
+                if (pageIndex < currentRange.startPageIndex || pageIndex > currentRange.endPageIndex) {
+                    break;
+                }
                 if (result.page == null) {
                     continue;
                 }
                 const hydrationStartedAt = Tools.now();
                 try {
-                    skeleton.applyLayoutPagePublication(result.page, range);
+                    skeleton.applyLayoutPagePublication(result.page, currentRange);
                 } finally {
                     this._docLayoutExecutorService.recordHydrationDuration(
                         this._context.unitId,
@@ -1655,6 +1923,29 @@ export class DocRenderController extends RxDisposable implements IRenderModule {
         this._docSelectionRenderService.__attachScrollEvent();
     }
 
+    private _queueContinuousIdle(viewport: Viewport): void {
+        if (this._context.unit.documentStyle.documentFlavor !== DocumentFlavor.MODERN || this._continuousIdleId != null) {
+            return;
+        }
+        this._continuousIdleId = requestIdleCallback(() => {
+            this._continuousIdleId = null;
+            const pending = this._continuousLookahead;
+            if (pending) {
+                this._continuousLookahead = null;
+                pending.run();
+                return;
+            }
+            const range = this._getActiveRange(this._context.unitId);
+            const component = this._context.mainComponent;
+            if (range?.startOffset == null || range.startOffset !== range.endOffset || range.segmentId || !(component instanceof Documents)) {
+                return;
+            }
+            const bound = viewport.calcViewportInfo().viewBound;
+            const top = component.getOffsetConfig().docsTop;
+            this._docSkeletonManagerService.getSkeleton()?.warmContinuousInteraction(range.startOffset, bound.top - top, bound.bottom - top);
+        });
+    }
+
     private _initViewportInteraction(viewMain: Viewport): void {
         const { scene } = this._context;
 
@@ -1665,9 +1956,23 @@ export class DocRenderController extends RxDisposable implements IRenderModule {
         if (pointerDownSubscription != null) {
             this.disposeWithMe(pointerDownSubscription);
         }
+        if (this._context.unit.documentStyle.documentFlavor === DocumentFlavor.MODERN) {
+            this.disposeWithMe(this._textSelectionManagerService.textSelection$.subscribe(({ unitId }) => {
+                if (unitId === this._context.unitId) {
+                    this._queueContinuousIdle(viewMain);
+                }
+            }));
+        }
         this.disposeWithMe(viewMain.onScrollAfter$.subscribeEvent(() => {
+            const lookahead = this._continuousLookahead;
+            if (lookahead && viewMain.calcViewportInfo().viewBound.bottom > lookahead.viewportBottom) {
+                // Wheel input can arrive before the idle callback gets a turn.
+                this._continuousLookahead = null;
+                lookahead.run();
+            }
+            this._queueContinuousIdle(viewMain);
             const skeleton = this._docSkeletonManagerService.getSkeleton();
-            const range = skeleton == null ? undefined : this._resolveMaterializedPageRange(skeleton);
+            const range = skeleton == null ? undefined : this._getPageViewport(skeleton)?.range;
             if (range != null) {
                 this._queueMaterializedPageRange(range);
             }
@@ -1756,6 +2061,9 @@ export class DocRenderController extends RxDisposable implements IRenderModule {
     }
 
     private _initRenderRefresh() {
+        this._docSkeletonManagerService.layoutRequested$.pipe(takeUntil(this.dispose$)).subscribe(() => {
+            this._scheduleLayout(this._context.unitId, this._docSkeletonManagerService.getSkeleton(), { reason: 'initial' });
+        });
         this._docSkeletonManagerService.currentSkeletonBefore$.pipe(takeUntil(this.dispose$)).subscribe((param) => {
             this._create(param);
         });
@@ -1812,7 +2120,7 @@ export class DocRenderController extends RxDisposable implements IRenderModule {
             }
 
             const snapshot = this._context.unit.getSnapshot();
-            if (!doesDocMutationRequireLayout(params.actions, snapshot.drawings)) {
+            if (!doesDocMutationRequireLayout(params.actions, snapshot.drawings, snapshot)) {
                 return;
             }
             const bodyRanges = textRanges?.filter((range) => !(range.segmentId ?? params.segmentId)) ?? [];
@@ -1891,6 +2199,13 @@ export class DocRenderController extends RxDisposable implements IRenderModule {
                 }
             }
 
+            const story = params.segmentId;
+            const headerFooterEdit = !isRemoteMutation && story && Array.isArray(params.actions) &&
+                (params.actions[0] === 'headers' || params.actions[0] === 'footers') &&
+                params.actions[1] === story && getSingleBodyTextXActions(params.actions.slice(2)) != null &&
+                this._docSelectionRenderService.getSegment() === story
+                ? { segmentId: story, pageIndex: this._docSelectionRenderService.getSegmentPage() }
+                : undefined;
             this.reRender(
                 unitId,
                 anchor,
@@ -1898,7 +2213,8 @@ export class DocRenderController extends RxDisposable implements IRenderModule {
                 priorityAnchor,
                 !hasPendingLocalSelectionUpdate,
                 isRemoteMutation,
-                Array.isArray(params.actions) && params.actions.length > 0 && bodyRanges.length === 0 && invalidation == null
+                Array.isArray(params.actions) && params.actions.length > 0 && bodyRanges.length === 0 && invalidation == null,
+                headerFooterEdit
             );
         }));
     }
@@ -2025,7 +2341,7 @@ export class DocRenderController extends RxDisposable implements IRenderModule {
         const docBackground = components.get(DOCS_VIEW_KEY.BACKGROUND) as DocBackground;
         const pages = skeleton.getSkeletonData()?.pages;
         if (pages == null) {
-            return;
+            return { widthChanged: false, heightChanged: false };
         }
 
         const documentFlavor = this._context.unit.getSnapshot().documentStyle.documentFlavor;
@@ -2039,10 +2355,20 @@ export class DocRenderController extends RxDisposable implements IRenderModule {
             documentFlavor,
             layoutProgress
         );
+        // Page placement can make the scene wider than the document.
+        const widthChanged = docsComponent.width !== width || docBackground.width !== width;
+        const heightChanged = docsComponent.height !== height || docBackground.height !== height;
+        if (!widthChanged && !heightChanged) {
+            return { widthChanged, heightChanged };
+        }
         const sceneHeight = this._docPageLayoutService.resolveSceneHeight(height);
 
-        docsComponent.resize(width, height);
-        docBackground.resize(width, height);
+        if (docsComponent.width !== width || docsComponent.height !== height) {
+            docsComponent.resize(width, height);
+        }
+        if (docBackground.width !== width || docBackground.height !== height) {
+            docBackground.resize(width, height);
+        }
 
         const editorRenderConfig = this._editorService.getEditorRenderConfig(unitId);
         if (
@@ -2051,6 +2377,7 @@ export class DocRenderController extends RxDisposable implements IRenderModule {
         ) {
             scene.transformByState({ width, height: sceneHeight });
         }
+        return { widthChanged, heightChanged };
     }
 
     private _measureDocumentExtent(

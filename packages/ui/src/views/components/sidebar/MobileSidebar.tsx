@@ -78,7 +78,7 @@ export function MobileSidebar() {
                     aria-label={localeService.t<LocaleKey>('ui.sidebar.close')}
                     className="
                       univer-pointer-events-auto univer-absolute univer-inset-0 univer-m-0 univer-appearance-none
-                      univer-rounded-none univer-border-0 univer-bg-black/35 univer-p-0
+                      univer-rounded-none univer-border-0 univer-bg-gray-1000 univer-p-0 univer-opacity-[0.35]
                     "
                     onClick={close}
                 />
@@ -111,7 +111,7 @@ export function MobileSidebar() {
                             ref={closeButtonRef}
                             type="button"
                             className="
-                              univer-flex univer-size-10 univer-shrink-0 univer-items-center univer-justify-center
+                              univer-flex univer-size-11 univer-shrink-0 univer-items-center univer-justify-center
                               univer-rounded-full univer-border-0 univer-bg-transparent univer-text-xl
                               univer-text-gray-600 univer-outline-none
                               active:univer-bg-gray-100

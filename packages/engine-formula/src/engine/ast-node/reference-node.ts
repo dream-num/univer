@@ -15,6 +15,7 @@
  */
 
 import type { Nullable } from '@univerjs/core';
+import { UniverInstanceType } from '@univerjs/core';
 import type { BaseReferenceObject } from '../reference-object/base-reference-object';
 import { AstNodePromiseType } from '../../basics/common';
 import { ErrorType } from '../../basics/error-type';
@@ -79,6 +80,26 @@ export class ReferenceNode extends BaseAstNode {
         return NodeType.REFERENCE;
     }
 
+    private _findTable(unitId: string, tableName: string) {
+        const tables = this._superTableService.getTableMap(unitId);
+        if (!tables) {
+            return;
+        }
+
+        // Preserve the first case-insensitive match without materializing every entry per reference.
+        let normalizedName: string | undefined;
+        for (const [name, table] of tables) {
+            if (name === tableName) {
+                return table;
+            }
+
+            normalizedName ??= tableName.toLocaleLowerCase();
+            if (name.toLocaleLowerCase() === normalizedName) {
+                return table;
+            }
+        }
+    }
+
     override execute() {
         const currentConfigService = this._currentConfigService;
         const runtimeService = this._runtimeService;
@@ -96,18 +117,23 @@ export class ReferenceNode extends BaseAstNode {
                 this.setValue(ErrorValueObject.create(resolution));
                 return;
             }
-            const tableMap = this._superTableService.getTableMap(resolution.unitId);
-            const tableData = Array.from(tableMap?.entries() || []).find(([name]) => name.toLocaleLowerCase() === tableName.toLocaleLowerCase())?.[1];
+            const tableData = this._findTable(resolution.unitId, tableName);
             if (!tableData) {
                 this.setValue(ErrorValueObject.create(ErrorType.REF));
                 return;
             }
-            referenceObject = new TableReferenceObject(
+            const tableReference = new TableReferenceObject(
                 this.getToken(),
                 tableData,
                 columnStruct,
                 this._superTableService.getTableOptionMap()
             );
+            const error = tableReference.getReferenceError(runtimeService.currentRow, resolution.unitType === UniverInstanceType.UNIVER_BASE);
+            if (error) {
+                this.setValue(ErrorValueObject.create(error));
+                return;
+            }
+            referenceObject = tableReference;
             referenceObject.setUnitQualifier(unitQualifier);
             referenceObject.setForcedUnitIdDirect(resolution.unitId);
         } else {
@@ -324,8 +350,9 @@ export class ReferenceNodeFactory extends BaseAstNodeFactory {
 
         const tableMap = this._getTableMap();
         const isSuperTableDirect = tableMap?.has(tokenTrim) ?? false;
-        if (isSuperTableDirect) {
-            return this._getTableReferenceNode(tokenTrim, isPrepareMerge, true);
+        // A cell, row or column address cannot end in a closing bracket.
+        if (isSuperTableDirect || tokenTrim.endsWith(']')) {
+            return this._getTableReferenceNode(tokenTrim, isPrepareMerge, isSuperTableDirect);
         }
 
         const isCellRange = regexTestSingeRange(tokenTrim);
@@ -348,10 +375,9 @@ export class ReferenceNodeFactory extends BaseAstNodeFactory {
     }
 
     private _getTableReferenceNode(tokenTrim: string, isPrepareMerge: boolean, isSuperTableDirectly: boolean = false) {
-        if ((!tokenTrim.includes('[') || !this._checkTokenIsTableReference(tokenTrim)) && !isSuperTableDirectly) {
+        if (!isSuperTableDirectly && (!tokenTrim.includes('[') || !this._checkTokenIsTableReference(tokenTrim))) {
             return;
         }
-        const { unitQualifier, tableName, columnStruct } = splitTableStructuredRef(tokenTrim);
         return new ReferenceNode(
             this._currentConfigService,
             this._formulaRuntimeService,
@@ -361,7 +387,7 @@ export class ReferenceNodeFactory extends BaseAstNodeFactory {
             this._superTableService,
             this._externalReferenceDataLoader,
             isPrepareMerge,
-            { unitQualifier, tableName, columnStruct }
+            splitTableStructuredRef(tokenTrim)
         );
     }
 

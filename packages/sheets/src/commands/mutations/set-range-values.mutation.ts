@@ -202,8 +202,18 @@ function isStaleFormulaResult(cell: Nullable<ICellData>, source: Nullable<Pick<I
     return source != null && (source.f !== (cell?.f ?? '') || source.si !== (cell?.si ?? undefined));
 }
 
+function releaseSpillCache(cell: ICellData, patch: ICellData) {
+    // Replacing a cached result directly also releases it, even before the
+    // first calculation. Preserve explicit cache writes and formula metadata.
+    if (cell.ref && !cell.f && !isFormulaId(cell.si) && patch.ref === undefined &&
+        (patch.v !== undefined || patch.p != null)) {
+        delete cell.ref;
+    }
+}
+
 const overwriteCellPropertiesSet = new Set(['f', 'p', 'si', 'custom', 'ref', 'xf', 'ft', 'fd']);
 function mergeCellData(newValue: ICellData, oldValue: ICellData, styles: Styles, isOverrideStyle = false) {
+    releaseSpillCache(oldValue, newValue);
     const canPreserveValue = newValue.v === undefined && newValue.t === undefined && oldValue.t != null;
     const previousStyle = canPreserveValue ? styles.getStyleByCell(oldValue) : undefined;
     const type = canPreserveValue ? oldValue.t : getCellType(styles, newValue, oldValue);

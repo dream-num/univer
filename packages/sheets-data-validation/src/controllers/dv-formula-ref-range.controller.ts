@@ -15,27 +15,52 @@
  */
 
 import type { IDisposable, IMutationInfo, ISheetDataValidationRule } from '@univerjs/core';
-import type { IUpdateDataValidationMutationParams } from '@univerjs/data-validation';
-import { Disposable, generateRandomId, Inject, toDisposable } from '@univerjs/core';
-import { AddDataValidationMutation, DataValidatorRegistryService, RemoveDataValidationMutation, UpdateDataValidationMutation, UpdateRuleType } from '@univerjs/data-validation';
+import {
+    Disposable,
+    generateRandomId,
+    Inject,
+    IUniverInstanceService,
+    toDisposable,
+    UniverInstanceType,
+} from '@univerjs/core';
+import {
+    AddDataValidationMutation,
+    DataValidatorRegistryService,
+    RemoveDataValidationMutation,
+    UpdateDataValidationMutation,
+    UpdateRuleType,
+} from '@univerjs/data-validation';
 import { FormulaRefRangeService } from '@univerjs/sheets-formula';
 import { SheetDataValidationModel } from '../models/sheet-data-validation-model';
 import { shouldOffsetFormulaByRange } from '../utils/formula';
 
 export class DataValidationFormulaRefRangeController extends Disposable {
-    private _disposableMap: Map<string, IDisposable> = new Map();
+    private readonly _disposableMap = new Map<string, { unitId: string; disposable: IDisposable }>();
 
     constructor(
+        @IUniverInstanceService instanceService: IUniverInstanceService,
         @Inject(SheetDataValidationModel) private _dataValidationModel: SheetDataValidationModel,
         @Inject(FormulaRefRangeService) private _formulaRefRangeService: FormulaRefRangeService,
         @Inject(DataValidatorRegistryService) private _validatorRegistryService: DataValidatorRegistryService
     ) {
         super();
         this._initRefRange();
+        this.disposeWithMe(instanceService.getTypeOfUnitDisposed$(UniverInstanceType.UNIVER_SHEET).subscribe((unit) => {
+            for (const [key, registration] of this._disposableMap) {
+                if (registration.unitId === unit.getUnitId()) {
+                    this._unregister(key);
+                }
+            }
+        }));
     }
 
     private _getIdWithUnitId(unitID: string, subUnitId: string, ruleId: string) {
-        return `${unitID}_${subUnitId}_${ruleId}`;
+        return JSON.stringify([unitID, subUnitId, ruleId]);
+    }
+
+    private _unregister(key: string) {
+        this._disposableMap.get(key)?.disposable.dispose();
+        this._disposableMap.delete(key);
     }
 
     registerRule = (unitId: string, subUnitId: string, rule: ISheetDataValidationRule) => {
@@ -93,7 +118,7 @@ export class DataValidationFormulaRefRangeController extends Disposable {
                         },
                     },
                     source: 'patched',
-                } as IUpdateDataValidationMutationParams,
+                },
             });
             undos.push({
                 id: UpdateDataValidationMutation.id,
@@ -147,7 +172,7 @@ export class DataValidationFormulaRefRangeController extends Disposable {
             };
         });
         const id = this._getIdWithUnitId(unitId, subUnitId, rule.uid);
-        this._disposableMap.set(id, disposable);
+        this._disposableMap.set(id, { unitId, disposable });
     };
 
     private _initRefRange() {
@@ -161,38 +186,16 @@ export class DataValidationFormulaRefRangeController extends Disposable {
         }
 
         this.disposeWithMe(
-            this._dataValidationModel.ruleChange$.subscribe((option) => {
-                const { unitId, subUnitId, rule } = option;
-                switch (option.type) {
-                    case 'add': {
-                        const rule = option.rule!;
-                        this.registerRule(option.unitId, option.subUnitId, rule);
-                        break;
-                    }
-                    case 'remove': {
-                        const disposeSet = this._disposableMap.get(this._getIdWithUnitId(unitId, subUnitId, rule!.uid));
-                        if (disposeSet) {
-                            disposeSet.dispose();
-                        }
-                        break;
-                    }
-                    case 'update': {
-                        const rule = option.rule!;
-                        const disposeSet = this._disposableMap.get(this._getIdWithUnitId(unitId, subUnitId, rule!.uid));
-                        if (disposeSet) {
-                            disposeSet.dispose();
-                        }
-                        this.registerRule(option.unitId, option.subUnitId, rule);
-                        break;
-                    }
+            this._dataValidationModel.ruleChange$.subscribe(({ unitId, subUnitId, rule, type }) => {
+                this._unregister(this._getIdWithUnitId(unitId, subUnitId, rule.uid));
+                if (type !== 'remove') {
+                    this.registerRule(unitId, subUnitId, rule);
                 }
             })
         );
 
         this.disposeWithMe(toDisposable(() => {
-            this._disposableMap.forEach((item) => {
-                item.dispose();
-            });
+            this._disposableMap.forEach(({ disposable }) => disposable.dispose());
             this._disposableMap.clear();
         }));
     }

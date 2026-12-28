@@ -14,14 +14,19 @@
  * limitations under the License.
  */
 
-import { describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it } from 'vitest';
+import type { ExcelAnd } from '../index';
+import { getRegisteredFunction } from '../../../__tests__/registered-function-case';
 import { ArrayValueObject, transformToValueObject } from '../../../../engine/value-object/array-value-object';
 import { BooleanValueObject, NullValueObject, NumberValueObject, StringValueObject } from '../../../../engine/value-object/primitive-object';
 import { FUNCTION_NAMES_LOGICAL } from '../../function-names';
-import { And } from '../index';
 
 describe('Test and function', () => {
-    const testFunction = new And(FUNCTION_NAMES_LOGICAL.AND);
+    let testFunction: ExcelAnd;
+
+    beforeEach(() => {
+        testFunction = getRegisteredFunction(FUNCTION_NAMES_LOGICAL.AND);
+    });
 
     describe('And', () => {
         it('logical1 string', () => {

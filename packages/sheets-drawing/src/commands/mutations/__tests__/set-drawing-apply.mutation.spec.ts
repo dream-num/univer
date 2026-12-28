@@ -33,7 +33,7 @@ it.each([
     { source: 'snapshot replay', options: { fromChangeset: true } },
     { source: 'live peer', options: { fromCollab: true } },
     { source: 'live server', options: {} },
-])('only applies legacy edits during snapshot replay ($source)', ({ options }) => {
+])('normalizes legacy drawing edits across replay and live apply ($source)', ({ options }) => {
     const bed = createSheetsDrawingTestBed();
     onTestFinished(() => bed.univer.dispose());
     const unitId = 'test';
@@ -69,31 +69,6 @@ it.each([
     };
 
     const service = bed.get(ISheetDrawingService);
-    if (!options.fromChangeset) {
-        const manager = bed.get(IDrawingManagerService);
-        const legacyId = 'legacy-wire-image';
-        const draft = { ...image, drawingId: legacyId, sheetTransform: legacy };
-        const insert = {
-            ...params,
-            op: JSON1.type.compose(
-                JSON1.insertOp([unitId, subUnitId, 'data', legacyId], draft as unknown as JSON1.Doc),
-                JSON1.insertOp([unitId, subUnitId, 'order', 2], legacyId)
-            ),
-            objects: [draft],
-            type: DrawingApplyType.INSERT,
-        };
-        const read = () => Tools.deepClone({
-            sheet: service.getDrawingDataForUnit(unitId),
-            render: manager.getDrawingDataForUnit(unitId),
-        });
-        const before = read();
-        for (const edit of [params, insert]) {
-            expect(() => bed.commandService.syncExecuteCommand(SetDrawingApplyMutation.id, edit, options))
-                .toThrow('Live sheet drawing edits require the current anchor format.');
-            expect(read()).toEqual(before);
-        }
-        return;
-    }
     expect(bed.commandService.syncExecuteCommand(SetDrawingApplyMutation.id, params, options)).toBe(true);
 
     const result = service.getDrawingByParam(image)!;
@@ -102,9 +77,31 @@ it.each([
     expect(result).not.toHaveProperty('sheetTransform');
     expect(service.getDrawingByParam(other)).toMatchObject({ hidden: true, transform });
     expect(bed.get(IDrawingManagerService).getDrawingByParam(image)).toEqual(result);
+
+    const legacyId = 'legacy-wire-image';
+    const draft = { ...image, drawingId: legacyId, sheetTransform: legacy };
+    const insert = {
+        unitId,
+        subUnitId,
+        op: JSON1.type.compose(
+            JSON1.insertOp([unitId, subUnitId, 'data', legacyId], draft as unknown as JSON1.Doc),
+            JSON1.insertOp([unitId, subUnitId, 'order', 2], legacyId)
+        ),
+        objects: [draft],
+        type: DrawingApplyType.INSERT,
+    };
+    const insertOpBefore = Tools.deepClone(insert.op);
+    expect(bed.commandService.syncExecuteCommand(SetDrawingApplyMutation.id, insert, options)).toBe(true);
+    expect(insert.op).toEqual(insertOpBefore);
+    expect(draft.sheetTransform).toEqual(legacy);
+    const inserted = service.getDrawingByParam({ unitId, subUnitId, drawingId: legacyId })!;
+    expect(inserted).not.toHaveProperty('sheetTransform');
+    expect(bed.get(IDrawingManagerService).getDrawingByParam({ unitId, subUnitId, drawingId: legacyId })).toEqual(inserted);
+
     const saved = bed.get(IResourceLoaderService).saveUnit<IWorkbookData>(unitId)!;
     const resource = saved.resources!.find(({ name }) => name === SHEET_DRAWING_PLUGIN)!;
     expect(JSON.parse(resource.data)[subUnitId].data[image.drawingId]).toEqual(result);
+    expect(JSON.parse(resource.data)[subUnitId].data[legacyId]).toEqual(inserted);
 });
 
 it('restores a chart loaded from legacy two-cell markers after deleting it', async () => {

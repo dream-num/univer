@@ -34,7 +34,8 @@ export interface ICellContentInterceptor {
         col: number,
         effect: InterceptorEffectEnum,
         key?: string,
-        filter?: (interceptor: IInterceptor<any, any>) => boolean
+        filter?: (interceptor: IInterceptor<any, any>) => boolean,
+        displayValue?: Pick<ICellData, 'v' | 't'> | null
     ) => Nullable<ICellDataForSheetInterceptor>;
 }
 
@@ -43,6 +44,12 @@ export interface ICellContentInterceptor {
  */
 export interface IRowFilteredInterceptor {
     getRowFiltered(row: number): boolean;
+    /**
+     * Whether this interceptor may hide rows on the worksheet: return `false` only when
+     * `getRowFiltered` returns `false` for every row, so layout can skip the per-row chain.
+     * @internal
+     */
+    mayFilterRows?(): boolean;
 }
 
 export interface IRowFilteredInterceptor {}
@@ -89,6 +96,13 @@ export class SheetViewModel extends Disposable {
         return this.getRawCell(row, col);
     }
 
+    getCellForDisplay(row: number, col: number, displayValue: Pick<ICellData, 'v' | 't'> | null): Nullable<ICellDataForSheetInterceptor> {
+        if (this._cellContentInterceptor) {
+            return this._cellContentInterceptor.getCell(row, col, InterceptorEffectEnum.Value | InterceptorEffectEnum.Style, undefined, undefined, displayValue);
+        }
+        return { ...this.getRawCell(row, col), v: displayValue?.v, t: displayValue?.t };
+    }
+
     getCellStyleOnly(row: number, col: number): Nullable<ICellDataForSheetInterceptor> {
         if (this._cellContentInterceptor) {
             return this._cellContentInterceptor.getCell(row, col, InterceptorEffectEnum.Style);
@@ -99,6 +113,16 @@ export class SheetViewModel extends Disposable {
 
     getRowFiltered(row: number): boolean {
         return this._rowFilteredInterceptor?.getRowFiltered(row) ?? false;
+    }
+
+    /**
+     * Whether the registered row filter may hide any row. `false` lets layout skip the per-row
+     * interceptor chain; an interceptor without the hint stays on the per-row path.
+     * @internal
+     */
+    mayFilterRows(): boolean {
+        const interceptor = this._rowFilteredInterceptor;
+        return interceptor != null && (interceptor.mayFilterRows?.() ?? true);
     }
 
     registerCellContentInterceptor(interceptor: ICellContentInterceptor): IDisposable {

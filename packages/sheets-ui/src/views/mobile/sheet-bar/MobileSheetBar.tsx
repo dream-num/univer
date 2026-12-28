@@ -209,17 +209,23 @@ function MobileSheetBarImpl(props: { workbook: Workbook }) {
             setRenameError(localeService.t<LocaleKey>('sheets-ui.sheetConfig.sheetNameSpecCharError'));
             return;
         }
-        if (workbook.getSheets().some((sheet) => sheet.getSheetId() !== renameSheetId && sheet.getName() === name)) {
+        const normalizedName = name.toLowerCase();
+        const nameTaken = workbook.getSheets().some((sheet) =>
+            sheet.getSheetId() !== renameSheetId && sheet.getName().toLowerCase() === normalizedName
+        );
+        if (nameTaken) {
             setRenameError(localeService.t<LocaleKey>('sheets-ui.sheetConfig.sheetNameAlreadyExistsError'));
             return;
         }
 
-        commandService.executeCommand(SetWorksheetNameCommand.id, {
+        const renamed = commandService.syncExecuteCommand(SetWorksheetNameCommand.id, {
             unitId: workbook.getUnitId(),
             subUnitId: renameSheetId,
             name,
         });
-        setRenameSheetId(null);
+        if (renamed) {
+            setRenameSheetId(null);
+        }
     }, [commandService, localeService, renameDisabled, renameSheetId, renameValue, workbook]);
 
     useEffect(() => {
@@ -356,6 +362,7 @@ function MobileSheetBarImpl(props: { workbook: Workbook }) {
                 <div className="univer-grid univer-gap-2">
                     <Input
                         autoFocus
+                        aria-invalid={Boolean(renameError)}
                         disabled={renameDisabled}
                         size="small"
                         value={renameValue}
@@ -371,6 +378,7 @@ function MobileSheetBarImpl(props: { workbook: Workbook }) {
                     />
                     {renameError && (
                         <div
+                            role="alert"
                             className="
                               univer-text-sm univer-text-red-600
                               dark:!univer-text-red-400

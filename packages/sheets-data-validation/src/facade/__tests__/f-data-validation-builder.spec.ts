@@ -30,6 +30,21 @@ describe('Test FDataValidationBuilder', () => {
         univerAPI = testBed.univerAPI;
     });
 
+    it('clears numeric comparisons when a copied rule switches to a non-comparison criterion', () => {
+        const number = univerAPI.newDataValidation().requireNumberGreaterThan(0).build();
+        const source = univerAPI.getActiveWorkbook()!.getActiveSheet().getRange('B1:B2');
+        const rules = [
+            number.copy().requireValueInList(['Yes', 'No']),
+            number.copy().requireValueInRange(source),
+            number.copy().requireFormulaSatisfied('=B1>0'),
+            number.copy().requireCheckbox(),
+        ];
+        for (const rule of rules) {
+            expect(rule.getCriteriaValues()[0]).toBeUndefined();
+        }
+        expect(number.getCriteriaValues()[0]).toBe(DataValidationOperator.GREATER_THAN);
+    });
+
     it('should build checkbox', () => {
         const builder = new FDataValidationBuilder();
         builder.requireCheckbox('1', '2');
@@ -224,16 +239,11 @@ describe('Test FDataValidationBuilder', () => {
         expect(deserializeListOptions('1,2,3')).toEqual(['1', '2', '3']);
     });
 
-    it('should build value in range', () => {
-        const activeSheet = univerAPI.getActiveWorkbook()!.getActiveSheet();
-
-        // // A1 sets the number
-        const range1 = activeSheet!.getRange(0, 0, 1, 1)!;
-
-        const builder = new FDataValidationBuilder();
-        builder.requireValueInRange(range1);
+    it('builds a sheet-qualified list source without the internal workbook ID', () => {
+        const range = univerAPI.getActiveWorkbook()!.getActiveSheet().getRange('A1');
+        const builder = univerAPI.newDataValidation().requireValueInRange(range);
         expect(builder.build().getCriteriaType()).toEqual(DataValidationType.LIST);
-        expect(builder.getCriteriaValues()).toEqual([undefined, '=[test]sheet1!A1', undefined]);
+        expect(builder.getCriteriaValues()).toEqual([undefined, '=sheet1!A1', undefined]);
     });
 
     it('copies configured rules and keeps user-facing validation options', () => {

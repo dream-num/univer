@@ -106,6 +106,7 @@ const locale: typeof enUS = {
 
         rangeSelector: {
             title: 'تحديد نطاق بيانات',
+            removeRange: 'إزالة النطاق {0}',
             addAnotherRange: 'إضافة نطاق',
             buttonTooltip: 'تحديد نطاق بيانات',
             placeHolder: 'تحديد نطاق أو إدخاله.',

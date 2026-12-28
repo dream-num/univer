@@ -21,12 +21,10 @@ import type {
     IRange,
     ISheetDataValidationRule,
     IWorkbookData,
-    Workbook,
 } from '@univerjs/core';
 import type { ISelectionWithStyle } from '@univerjs/sheets';
 import type { Root } from 'react-dom/client';
 import {
-    createIdentifier,
     DataValidationErrorStyle,
     DataValidationOperator,
     DataValidationRenderMode,
@@ -42,45 +40,18 @@ import {
     Univer,
     UniverInstanceType,
 } from '@univerjs/core';
-import { AddDataValidationMutation, DataValidationModel, DataValidatorRegistryService, UniverDataValidationPlugin } from '@univerjs/data-validation';
-import { UniverFormulaEnginePlugin } from '@univerjs/engine-formula';
+import { AddDataValidationMutation } from '@univerjs/data-validation';
+import { IEditorService } from '@univerjs/docs-ui';
 import { CanvasColorService, ICanvasColorService, IRenderManagerService } from '@univerjs/engine-render';
-import {
-    RangeProtectionRuleModel,
-    RefRangeService,
-    serializeListOptions,
-    SheetInterceptorService,
-    SheetSkeletonService,
-    SheetsSelectionsService,
-    WorkbookPermissionService,
-    WorksheetPermissionService,
-    WorksheetProtectionPointModel,
-    WorksheetProtectionRuleModel,
-} from '@univerjs/sheets';
-import {
-    BASE_FORMULA_INPUT_NAME,
-    CheckboxValidator,
-    DataValidationCacheService,
-    DataValidationCustomFormulaService,
-    DataValidationFormulaController,
-    DataValidationFormulaService,
-    DataValidationListCacheService,
-    DateValidator,
-    LIST_FORMULA_INPUT_NAME,
-    ListMultipleValidator,
-    ListValidator,
-    RemoveSheetDataValidationCommand,
-    SheetDataValidationModel,
-    SheetsDataValidationValidatorService,
-    UpdateSheetDataValidationOptionsCommand,
-    UpdateSheetDataValidationRangeCommand,
-    UpdateSheetDataValidationSettingCommand,
-} from '@univerjs/sheets-data-validation';
+import { serializeListOptions, UniverSheetsPlugin } from '@univerjs/sheets';
+import { SheetDataValidationModel, UniverSheetsDataValidationPlugin } from '@univerjs/sheets-data-validation';
+import validationEnUS from '@univerjs/sheets-data-validation/locale/en-US';
 import { IMarkSelectionService } from '@univerjs/sheets-ui';
 import {
     ComponentManager,
     ContextMenuHostService,
     DesktopSidebarService,
+    IconManager,
     IContextMenuHostService,
     IDialogService,
     ILayoutService,
@@ -97,10 +68,11 @@ import { act } from 'react';
 import { createRoot } from 'react-dom/client';
 import { of, Subject } from 'rxjs';
 import { afterEach, describe, expect, it } from 'vitest';
+import { ComponentsController } from '../../../controllers/components.controller';
+import { SheetsDataValidationUIController } from '../../../controllers/ui.controller';
+import enUS from '../../../locale/en-US';
 import { DataValidationPanelService } from '../../../services/data-validation-panel.service';
 import { DataValidationDetail } from '../DataValidationDetail';
-import { DateShowTimeOption } from '../DateShowTimeOption';
-import { FORMULA_INPUTS } from '../formula-input';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -150,9 +122,6 @@ class TestRenderManagerService {
     }
 }
 
-class TestDescriptionService {
-}
-
 class TestDialogService {
     open(): IDisposable {
         return toDisposable(() => undefined);
@@ -166,9 +135,6 @@ class TestDialogService {
         return of([]);
     }
 }
-
-const IEditorService = createIdentifier<TestEditorService>('univer.editor.service');
-const IDescriptionService = createIdentifier<TestDescriptionService>('formula.description-service');
 
 class TestRangeEditor {
     readonly blur$ = new Subject<void>();
@@ -387,142 +353,40 @@ function createDetailTestBed(rule: ISheetDataValidationRule) {
     const univer = new Univer();
     const injector = univer.__getInjector();
 
-    class TestPlugin extends UniverFormulaEnginePlugin {
-        static override pluginName = 'sheets-data-validation-ui-detail-behavior-test-plugin';
-        static override type = UniverInstanceType.UNIVER_SHEET;
-
-        override onStarting(): void {
-            super.onStarting();
-            this._injector.replace([IDescriptionService, { useClass: TestDescriptionService }]);
-            ([
-                [SheetsSelectionsService],
-                [SheetInterceptorService],
-                [SheetSkeletonService],
-                [ComponentManager],
-                [IDialogService, { useClass: TestDialogService }],
-                [IEditorService, { useClass: TestEditorService }],
-                [ICanvasColorService, { useClass: CanvasColorService }],
-                [IRenderManagerService, { useClass: TestRenderManagerService as never }],
-                [IPlatformService, { useClass: PlatformService }],
-                [IUIRuntimeScopeService, { useClass: UIRuntimeScopeService }],
-                [IShortcutService, { useClass: ShortcutService }],
-                [ILayoutService, { useClass: TestLayoutService as never }],
-                [WorksheetPermissionService],
-                [WorkbookPermissionService],
-                [WorksheetProtectionPointModel],
-                [WorksheetProtectionRuleModel],
-                [RangeProtectionRuleModel],
-                [RefRangeService],
-                [DataValidationCacheService],
-                [DataValidationListCacheService],
-                [DataValidationFormulaService],
-                [DataValidationCustomFormulaService],
-                [DataValidationFormulaController],
-                [SheetsDataValidationValidatorService],
-                [SheetDataValidationModel],
-                [IMarkSelectionService, { useClass: TestMarkSelectionService as never }],
-                [IContextMenuHostService, { useClass: ContextMenuHostService }],
-                [ISidebarService, { useClass: DesktopSidebarService }],
-                [DataValidationPanelService],
-            ] as Dependency[]).forEach((dependency) => this._injector.add(dependency));
-
-            this._injector.get(WorkbookPermissionService);
-            this._injector.get(WorksheetPermissionService);
-        }
-
-        override onReady(): void {}
-    }
-
-    injector.get(LocaleService).load({
-        [LocaleType.EN_US]: {
-            'sheets-data-validation': {
-                checkbox: {
-                    title: 'Checkbox',
-                },
-                date: {
-                    title: 'Date',
-                },
-                list: {
-                    title: 'Dropdown',
-                },
-                listMultiple: {
-                    title: 'Dropdown multiple',
-                },
-                validFail: {
-                    date: 'Enter a valid date',
-                    list: 'Please input options',
-                    listIntersects: 'The selected range cannot intersect the rule range',
-                    listInvalid: 'Enter a valid range formula',
-                    number: 'Enter a valid number',
-                },
-            },
-            'sheets-data-validation-ui': {
-                list: {
-                    add: 'Add item',
-                    customOptions: 'Custom options',
-                    options: 'Options',
-                    refOptions: 'From range',
-                },
-                operators: {
-                    legal: 'Is valid',
-                },
-                panel: {
-                    allowBlank: 'Allow blank',
-                    done: 'Done',
-                    formulaAnd: 'and',
-                    formulaPlaceholder: 'Value or formula',
-                    invalid: 'Invalid data',
-                    messageInfo: 'Message',
-                    options: 'Options',
-                    range: 'Apply to range',
-                    rangeError: 'Select a range',
-                    rejectInput: 'Reject input',
-                    removeRule: 'Remove rule',
-                    showInfo: 'Show message',
-                    showWarning: 'Show warning',
-                    type: 'Criteria',
-                    operator: 'Condition',
-                },
-                showTime: {
-                    label: 'Show time',
-                },
-            },
-        },
-    });
+    const localeService = injector.get(LocaleService);
+    localeService.load({ [LocaleType.EN_US]: { ...validationEnUS, ...enUS } });
+    localeService.setLocale(LocaleType.EN_US);
+    localeService.setDirection('ltr');
 
     const themeService = injector.get(ThemeService);
     themeService.setTheme(set(themeService.getCurrentTheme(), 'gray.1000', '#35322b'));
 
-    univer.registerPlugin(UniverDataValidationPlugin);
-    univer.registerPlugin(TestPlugin, { notExecuteFormula: true });
-
-    const workbook = univer.createUnit<IWorkbookData, Workbook>(UniverInstanceType.UNIVER_SHEET, createWorkbookData());
+    univer.registerPlugin(UniverSheetsPlugin, { notExecuteFormula: true });
+    univer.registerPlugin(UniverSheetsDataValidationPlugin);
+    univer.createUnit(UniverInstanceType.UNIVER_SHEET, createWorkbookData());
     injector.get(ILogService).setLogLevel(LogLevel.SILENT);
-    injector.get(ComponentManager).register(DateShowTimeOption.componentKey, DateShowTimeOption);
-    FORMULA_INPUTS.forEach(([key, component]) => {
-        injector.get(ComponentManager).register(key, component);
-    });
+    ([
+        [ComponentManager],
+        [IconManager],
+        [ComponentsController],
+        [SheetsDataValidationUIController],
+        [IDialogService, { useClass: TestDialogService }],
+        [IEditorService, { useClass: TestEditorService as never }],
+        [ICanvasColorService, { useClass: CanvasColorService }],
+        [IRenderManagerService, { useClass: TestRenderManagerService as never }],
+        [IPlatformService, { useClass: PlatformService }],
+        [IUIRuntimeScopeService, { useClass: UIRuntimeScopeService }],
+        [IShortcutService, { useClass: ShortcutService }],
+        [ILayoutService, { useClass: TestLayoutService as never }],
+        [IMarkSelectionService, { useClass: TestMarkSelectionService as never }],
+        [IContextMenuHostService, { useClass: ContextMenuHostService }],
+        [ISidebarService, { useClass: DesktopSidebarService }],
+        [DataValidationPanelService],
+    ] as Dependency[]).forEach((dependency) => injector.add(dependency));
+    injector.get(ComponentsController);
+    injector.get(SheetsDataValidationUIController);
 
     const commandService = injector.get(ICommandService);
-    commandService.registerCommand(UpdateSheetDataValidationSettingCommand);
-    commandService.registerCommand(UpdateSheetDataValidationOptionsCommand);
-    commandService.registerCommand(UpdateSheetDataValidationRangeCommand);
-    commandService.registerCommand(RemoveSheetDataValidationCommand);
-
-    const localeService = injector.get(LocaleService);
-    const validatorRegistry = injector.get(DataValidatorRegistryService);
-    const dateValidator = new DateValidator(localeService, injector);
-    dateValidator.formulaInput = BASE_FORMULA_INPUT_NAME;
-    dateValidator.optionsInput = DateShowTimeOption.componentKey;
-    validatorRegistry.register(dateValidator);
-    validatorRegistry.register(injector.createInstance(CheckboxValidator));
-    const listValidator = injector.createInstance(ListValidator);
-    listValidator.formulaInput = LIST_FORMULA_INPUT_NAME;
-    const listMultipleValidator = injector.createInstance(ListMultipleValidator);
-    listMultipleValidator.formulaInput = LIST_FORMULA_INPUT_NAME;
-    validatorRegistry.register(listValidator);
-    validatorRegistry.register(listMultipleValidator);
-
     const sheetDataValidationModel = injector.get(SheetDataValidationModel);
     commandService.syncExecuteCommand(AddDataValidationMutation.id, {
         unitId: UNIT_ID,
@@ -540,9 +404,7 @@ function createDetailTestBed(rule: ISheetDataValidationRule) {
         univer,
         injector,
         commandService,
-        workbook,
         rule,
-        dataValidationModel: injector.get(DataValidationModel),
         panelService: injector.get(DataValidationPanelService),
         sheetDataValidationModel,
     };
@@ -566,13 +428,16 @@ async function clickElement(element: Element) {
     });
 }
 
-async function openSelect(element: HTMLElement) {
+async function selectOption(element: HTMLElement, name: string) {
+    // Let the previous popover restore focus before opening the next one.
     await act(async () => {
+        await new Promise((resolve) => setTimeout(resolve, 0));
         const PointerEventCtor = window.PointerEvent ?? MouseEvent;
         element.dispatchEvent(new PointerEventCtor('pointerdown', { bubbles: true, button: 0 }));
         element.dispatchEvent(new MouseEvent('click', { bubbles: true }));
-        await Promise.resolve();
     });
+    const options = Array.from(document.querySelectorAll<HTMLElement>('[role="menuitemradio"]'));
+    await clickElement(options.find((item) => item.textContent === name)!);
 }
 
 async function changeInputValue(input: HTMLInputElement, value: string) {
@@ -617,8 +482,8 @@ describe('DataValidationDetail rule editing', () => {
         currentTestBed = undefined;
     });
 
-    it('disposes command listeners when unmounted', async () => {
-        currentTestBed = createDetailTestBed(createDateRule());
+    it('commits the last date selection when closing the panel before the debounce finishes', async () => {
+        currentTestBed = createDetailTestBed(createDateBetweenRule());
         container = document.createElement('div');
         document.body.appendChild(container);
         root = createRoot(container);
@@ -627,11 +492,14 @@ describe('DataValidationDetail rule editing', () => {
         const initialListenerCount = commandListeners();
 
         await renderDetail(root, currentTestBed);
-        expect(commandListeners()).toBeGreaterThan(initialListenerCount);
+        await clickElement(container.querySelector('[data-u-comp="date-picker"]')!);
+        await clickElement(findButtonByText(document.querySelector<HTMLElement>('[data-u-comp="calendar"]')!, '15'));
 
         act(() => root?.unmount());
         root = undefined;
 
+        expect(currentTestBed.sheetDataValidationModel.getRuleById(UNIT_ID, SUB_UNIT_ID, currentTestBed.rule.uid)?.formula1)
+            .toBe('2024-01-15');
         expect(commandListeners()).toBe(initialListenerCount);
     });
 
@@ -653,51 +521,148 @@ describe('DataValidationDetail rule editing', () => {
         expect(currentTestBed.sheetDataValidationModel.getRuleById(UNIT_ID, SUB_UNIT_ID, currentTestBed.rule.uid)?.allowBlank).toBe(false);
     });
 
-    it('persists date show-time options through the detail options command', async () => {
-        currentTestBed = createDetailTestBed(createDateRule());
+    it.each([DataValidationType.DECIMAL, DataValidationType.WHOLE, DataValidationType.TEXT_LENGTH])(
+        'switches from %s to date bounds, flags empty dates and accepts a serial date',
+        async (type) => {
+            const rule = {
+                ...createDateRule(),
+                type,
+                operator: DataValidationOperator.EQUAL,
+                formula1: '100',
+            };
+            currentTestBed = createDetailTestBed(rule);
+            container = document.createElement('div');
+            document.body.appendChild(container);
+            root = createRoot(container);
+
+            await renderDetail(root, currentTestBed);
+            expect(container.querySelector<HTMLInputElement>('[data-u-comp="input"] input')?.value).toBe('100');
+            await selectOption(container.querySelector<HTMLElement>('[data-u-comp="select"]')!, 'Date');
+            await clickElement(findButtonByText(container, 'Done'));
+            expect(container.querySelectorAll('[data-u-comp="date-picker"][aria-invalid="true"]')).toHaveLength(2);
+
+            await clickElement(container.querySelector('button[aria-label="Please input value or formula"]')!);
+            await changeInputValue(container.querySelector<HTMLInputElement>('[data-u-comp="input"] input')!, '45293');
+            await clickElement(container.querySelector('button[aria-label="Date"]')!);
+            expect(container.querySelector('[data-u-comp="date-picker"]')?.textContent).toBe('2024-01-02');
+            await selectOption(container.querySelectorAll<HTMLElement>('[data-u-comp="select"]')[1], 'Equal');
+            await clickElement(findButtonByText(container, 'Done'));
+            expect(currentTestBed.sheetDataValidationModel.getRuleById(UNIT_ID, SUB_UNIT_ID, rule.uid)).toMatchObject({
+                type: DataValidationType.DATE,
+                operator: DataValidationOperator.EQUAL,
+                formula1: '2024-01-02',
+            });
+        }
+    );
+
+    it('saves the time option and the selected time when confirming immediately', async () => {
+        const rule = {
+            ...createDateRule(),
+            operator: DataValidationOperator.EQUAL,
+            formula1: '2024-02-01',
+        };
+        currentTestBed = createDetailTestBed(rule);
         container = document.createElement('div');
         document.body.appendChild(container);
         root = createRoot(container);
 
         await renderDetail(root, currentTestBed);
-        await clickElement(findElementByText(container, 'panel.options'));
+        await clickElement(findElementByText(container, 'Advance options'));
 
         const showTimeInput = container.querySelectorAll<HTMLInputElement>('[data-u-comp="checkbox"] input')[1];
 
         await clickElement(showTimeInput);
-        await waitForDebounce();
+        await clickElement(container.querySelector('[data-u-comp="date-picker"]')!);
+        const calendar = document.querySelector<HTMLElement>('[data-u-comp="calendar"]')!;
+        await changeInputValue(calendar.querySelector<HTMLInputElement>('input[type="time"]')!, '08:30:00');
+        await clickElement(findButtonByText(calendar, '29'));
+        await clickElement(findButtonByText(container, 'Done'));
 
-        expect(currentTestBed.sheetDataValidationModel.getRuleById(UNIT_ID, SUB_UNIT_ID, currentTestBed.rule.uid)?.bizInfo).toEqual({
-            showTime: true,
+        expect(currentTestBed.sheetDataValidationModel.getRuleById(UNIT_ID, SUB_UNIT_ID, rule.uid)).toMatchObject({
+            formula1: '2024-02-29 08:30:00',
+            bizInfo: { showTime: true },
         });
     });
 
-    it('persists both date bounds when editing a between-rule formula', async () => {
+    it('picks each date bound independently and keeps a formula on the other side', async () => {
         currentTestBed = createDetailTestBed(createDateBetweenRule());
         container = document.createElement('div');
         document.body.appendChild(container);
         root = createRoot(container);
 
         await renderDetail(root, currentTestBed);
+        const pickers = container.querySelectorAll<HTMLButtonElement>('[data-u-comp="date-picker"]');
+        expect(Array.from(pickers, (picker) => picker.textContent)).toEqual(['2024-01-01', '2024-01-31']);
 
-        const inputs = Array.from(container.querySelectorAll<HTMLInputElement>('[data-u-comp="input"] input'));
-
-        await changeInputValue(inputs[0], '2024-02-01');
+        await clickElement(pickers[0]);
+        const calendar = document.querySelector<HTMLElement>('[data-u-comp="calendar"]')!;
+        expect(calendar.querySelector('[aria-pressed="true"]')?.textContent).toBe('1');
+        await clickElement(findButtonByText(calendar, '15'));
         await waitForDebounce();
 
         expect(currentTestBed.sheetDataValidationModel.getRuleById(UNIT_ID, SUB_UNIT_ID, currentTestBed.rule.uid)).toMatchObject({
             operator: DataValidationOperator.BETWEEN,
-            formula1: '2024-02-01',
+            formula1: '2024-01-15',
             formula2: '2024-01-31',
         });
 
-        await changeInputValue(inputs[1], '2024-02-29');
+        await clickElement(container.querySelector('button[aria-label="Please input value or formula"]')!);
+        await changeInputValue(container.querySelector<HTMLInputElement>('[data-u-comp="input"] input')!, '=TODAY()');
+        await clickElement(pickers[1]);
+        await clickElement(findButtonByText(document.querySelector<HTMLElement>('[data-u-comp="calendar"]')!, '25'));
         await waitForDebounce();
 
         expect(currentTestBed.sheetDataValidationModel.getRuleById(UNIT_ID, SUB_UNIT_ID, currentTestBed.rule.uid)).toMatchObject({
-            operator: DataValidationOperator.BETWEEN,
-            formula1: '2024-02-01',
-            formula2: '2024-02-29',
+            formula1: '=TODAY()',
+            formula2: '2024-01-25',
+        });
+    });
+
+    it('opens a single date picker and preserves time when changing the day', async () => {
+        const rule = {
+            ...createDateRule(),
+            operator: DataValidationOperator.EQUAL,
+            formula1: '2024-02-01 12:00:00',
+            bizInfo: { showTime: true },
+        };
+        currentTestBed = createDetailTestBed(rule);
+        container = document.createElement('div');
+        document.body.appendChild(container);
+        root = createRoot(container);
+
+        await renderDetail(root, currentTestBed);
+        const pickers = container.querySelectorAll<HTMLButtonElement>('[data-u-comp="date-picker"]');
+        expect(pickers).toHaveLength(1);
+        await clickElement(pickers[0]);
+        const calendar = document.querySelector<HTMLElement>('[data-u-comp="calendar"]')!;
+        expect(calendar.querySelector<HTMLInputElement>('input[type="time"]')?.value).toBe('12:00:00');
+        await clickElement(findButtonByText(calendar, '29'));
+        await waitForDebounce();
+
+        expect(currentTestBed.sheetDataValidationModel.getRuleById(UNIT_ID, SUB_UNIT_ID, rule.uid)?.formula1)
+            .toBe('2024-02-29 12:00:00');
+    });
+
+    it('keeps a saved formula editable until a date is explicitly picked', async () => {
+        const rule = {
+            ...createDateBetweenRule(),
+            formula1: '=TODAY()',
+        };
+        currentTestBed = createDetailTestBed(rule);
+        container = document.createElement('div');
+        document.body.appendChild(container);
+        root = createRoot(container);
+
+        await renderDetail(root, currentTestBed);
+        expect(container.querySelector<HTMLInputElement>('[data-u-comp="input"] input')?.value).toBe('=TODAY()');
+        await clickElement(container.querySelector('button[aria-label="Date"]')!);
+        await clickElement(container.querySelector('[data-u-comp="date-picker"]')!);
+        await clickElement(findButtonByText(document.querySelector<HTMLElement>('[data-u-comp="calendar"]')!, '15'));
+        await clickElement(findButtonByText(container, 'Done'));
+
+        expect(currentTestBed.sheetDataValidationModel.getRuleById(UNIT_ID, SUB_UNIT_ID, rule.uid)).toMatchObject({
+            formula1: expect.stringMatching(/^\d{4}-\d{2}-15$/),
+            formula2: '2024-01-31',
         });
     });
 
@@ -725,28 +690,6 @@ describe('DataValidationDetail rule editing', () => {
         }]);
     });
 
-    it('clears date bounds and operator when switching the rule to checkbox validation', async () => {
-        currentTestBed = createDetailTestBed(createDateBetweenRule('rule-date-to-checkbox'));
-        container = document.createElement('div');
-        document.body.appendChild(container);
-        root = createRoot(container);
-
-        await renderDetail(root, currentTestBed);
-
-        await openSelect(container.querySelectorAll<HTMLElement>('[data-u-comp="select"]')[0]);
-        const options = Array.from(document.querySelectorAll<HTMLElement>('[data-slot="dropdown-menu-radio-item"], [role="menuitemradio"]'));
-        const checkboxOption = options.find((item) => item.textContent?.includes('sheets-data-validation.checkbox.title'))!;
-
-        await clickElement(checkboxOption);
-
-        expect(currentTestBed.sheetDataValidationModel.getRuleById(UNIT_ID, SUB_UNIT_ID, currentTestBed.rule.uid)).toMatchObject({
-            type: DataValidationType.CHECKBOX,
-            operator: undefined,
-            formula1: undefined,
-            formula2: undefined,
-        });
-    });
-
     it('preserves dropdown choices and colors when switching a list rule to multi-select', async () => {
         currentTestBed = createDetailTestBed(createListRule('rule-list-to-multiple'));
         container = document.createElement('div');
@@ -755,11 +698,9 @@ describe('DataValidationDetail rule editing', () => {
 
         await renderDetail(root, currentTestBed);
 
-        await openSelect(container.querySelectorAll<HTMLElement>('[data-u-comp="select"]')[0]);
-        const options = Array.from(document.querySelectorAll<HTMLElement>('[data-slot="dropdown-menu-radio-item"], [role="menuitemradio"]'));
-        const multipleListOption = options.find((item) => item.textContent?.includes('sheets-data-validation.listMultiple.title'))!;
-
-        await clickElement(multipleListOption);
+        await selectOption(container.querySelector<HTMLElement>('[data-u-comp="select"]')!, 'Dropdown-Multiple');
+        expect(Array.from(container.querySelectorAll<HTMLInputElement>('[data-u-comp="input"] input'), (input) => input.value))
+            .toEqual(['Pending', 'Approved']);
 
         expect(currentTestBed.sheetDataValidationModel.getRuleById(UNIT_ID, SUB_UNIT_ID, currentTestBed.rule.uid)).toMatchObject({
             type: DataValidationType.LIST_MULTIPLE,
@@ -777,17 +718,14 @@ describe('DataValidationDetail rule editing', () => {
 
         await renderDetail(root, currentTestBed);
 
-        const dateInputs = Array.from(container.querySelectorAll<HTMLInputElement>('[data-u-comp="input"] input'));
+        await clickElement(container.querySelector('[data-u-comp="date-picker"]')!);
+        await clickElement(findButtonByText(document.querySelector<HTMLElement>('[data-u-comp="calendar"]')!, '15'));
 
-        expect(dateInputs.map((input) => input.value)).toEqual(['2024-01-01', '2024-01-31']);
+        await selectOption(container.querySelector<HTMLElement>('[data-u-comp="select"]')!, 'Checkbox');
 
-        await openSelect(container.querySelectorAll<HTMLElement>('[data-u-comp="select"]')[0]);
-        const options = Array.from(document.querySelectorAll<HTMLElement>('[data-slot="dropdown-menu-radio-item"], [role="menuitemradio"]'));
-        const checkboxOption = options.find((item) => item.textContent?.includes('sheets-data-validation.checkbox.title'))!;
-
-        await clickElement(checkboxOption);
-
-        expect(Array.from(container.querySelectorAll<HTMLInputElement>('[data-u-comp="input"] input')).map((input) => input.value)).toEqual([]);
+        expect(container.querySelector('[data-u-comp="date-picker"]')).toBeNull();
+        expect(container.textContent).toContain('Use custom values within cells');
+        await waitForDebounce();
         expect(currentTestBed.sheetDataValidationModel.getRuleById(UNIT_ID, SUB_UNIT_ID, currentTestBed.rule.uid)).toMatchObject({
             type: DataValidationType.CHECKBOX,
             operator: undefined,
@@ -804,12 +742,8 @@ describe('DataValidationDetail rule editing', () => {
 
         await renderDetail(root, currentTestBed);
 
-        await openSelect(container.querySelectorAll<HTMLElement>('[data-u-comp="select"]')[0]);
-        const options = Array.from(document.querySelectorAll<HTMLElement>('[data-slot="dropdown-menu-radio-item"], [role="menuitemradio"]'));
-        const checkboxOption = options.find((item) => item.textContent?.includes('sheets-data-validation.checkbox.title'))!;
-
-        await clickElement(checkboxOption);
-        await clickElement(findElementByText(container, 'panel.options'));
+        await selectOption(container.querySelector<HTMLElement>('[data-u-comp="select"]')!, 'Checkbox');
+        await clickElement(findElementByText(container, 'Advance options'));
         await clickElement(container.querySelectorAll<HTMLInputElement>('[data-u-comp="radio"] input')[1]);
         await waitForDebounce();
 
@@ -832,7 +766,7 @@ describe('DataValidationDetail rule editing', () => {
 
         expect(currentTestBed.sheetDataValidationModel.getRuleById(UNIT_ID, SUB_UNIT_ID, currentTestBed.rule.uid)).toBeDefined();
 
-        await clickElement(findButtonByText(container, 'panel.removeRule'));
+        await clickElement(findButtonByText(container, 'Remove'));
 
         expect(currentTestBed.sheetDataValidationModel.getRuleById(UNIT_ID, SUB_UNIT_ID, currentTestBed.rule.uid)).toBeUndefined();
         expect(currentTestBed.panelService.activeRule).toBe(null);

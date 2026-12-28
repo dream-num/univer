@@ -22,12 +22,14 @@ import type { ISidebarService } from './sidebar.service';
 import { IContextMenuHostService } from '../contextmenu/contextmenu-host.service';
 
 export class DesktopSidebarService extends Disposable implements ISidebarService {
-    private _sidebarOptions: ISidebarMethodOptions = {};
-    readonly sidebarOptions$ = new Subject<ISidebarMethodOptions>();
+    private _sidebarOptions: Readonly<ISidebarMethodOptions> = Object.freeze({});
+    private readonly _sidebarOptions$ = new Subject<Readonly<ISidebarMethodOptions>>();
+    readonly sidebarOptions$ = this._sidebarOptions$.asObservable();
 
     readonly scrollEvent$ = new Subject<Event>();
 
     private _container?: HTMLElement;
+    private _activeHandle?: IDisposable;
     private _openAnimationFrameId: number | null = null;
     private _width?: number;
 
@@ -54,7 +56,7 @@ export class DesktopSidebarService extends Disposable implements ISidebarService
     override dispose(): void {
         super.dispose();
         this.close();
-        this.sidebarOptions$.complete();
+        this._sidebarOptions$.complete();
         this.scrollEvent$.complete();
     }
 
@@ -65,38 +67,51 @@ export class DesktopSidebarService extends Disposable implements ISidebarService
         }
     }
 
+    // Keep retained handles independent of the panel content captured by the open frame.
+    private _createHandle(): IDisposable {
+        const handle = toDisposable(() => {
+            if (this._activeHandle === handle) {
+                this.close();
+            }
+        });
+        return handle;
+    }
+
     open(params: ISidebarMethodOptions): IDisposable {
         this._menuHostService.closeAll();
-        this._sidebarOptions = {
-            ...params,
-            id: params.id,
-            visible: true,
-        };
-
-        this.sidebarOptions$.next(this._sidebarOptions);
         this._clearPendingOpenFrame();
+        const options = Object.freeze({
+            ...params,
+            header: params.header && Object.freeze({ ...params.header }),
+            children: params.children && Object.freeze({ ...params.children }),
+            footer: params.footer && Object.freeze({ ...params.footer }),
+            visible: true,
+        });
+
+        const handle = this._createHandle();
+        this._activeHandle = handle;
+        this._sidebarOptions = options;
         this._openAnimationFrameId = requestAnimationFrame(() => {
             this._openAnimationFrameId = null;
-            this._sidebarOptions.onOpen && this._sidebarOptions.onOpen();
+            options.onOpen?.();
         });
+        this._sidebarOptions$.next(options);
 
-        return toDisposable(() => {
-            this.close();
-        });
+        return handle;
     }
 
     close(id?: string) {
-        if (id && this._sidebarOptions.id !== id) {
+        const current = this._sidebarOptions;
+        if (!current.visible || (id !== undefined && current.id !== id)) {
             return;
         }
 
         this._clearPendingOpenFrame();
-        this._sidebarOptions = {
-            ...this._sidebarOptions,
-            visible: false,
-        };
-        this.sidebarOptions$.next(this._sidebarOptions);
-        this._sidebarOptions.onClose?.();
+        this._activeHandle = undefined;
+        // Release the panel content while retaining its id for close observers.
+        this._sidebarOptions = Object.freeze({ id: current.id, visible: false });
+        this._sidebarOptions$.next(this._sidebarOptions);
+        current.onClose?.();
     }
 
     getContainer() {

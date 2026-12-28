@@ -18,6 +18,42 @@ import type { DataValidationType, ICellData, Nullable } from '@univerjs/core';
 import type { DataValidatorRegistryService } from '@univerjs/data-validation';
 import { ERROR_TYPE_SET } from '@univerjs/engine-formula';
 
+type UnitId = string;
+type SubUnitId = string;
+type RuleId = string;
+export type RuleFormulaMap<T> = Map<UnitId, Map<SubUnitId, Map<RuleId, T>>>;
+
+export function setRuleFormula<T>(map: RuleFormulaMap<T>, unitId: string, sheetId: string, ruleId: string, value: T) {
+    let sheets = map.get(unitId);
+    if (!sheets) {
+        sheets = new Map();
+        map.set(unitId, sheets);
+    }
+    let rules = sheets.get(sheetId);
+    if (!rules) {
+        rules = new Map();
+        sheets.set(sheetId, rules);
+    }
+    rules.set(ruleId, value);
+}
+
+export function deleteRuleFormula<T>(map: RuleFormulaMap<T>, unitId: string, sheetId: string, ruleId: string) {
+    const sheets = map.get(unitId);
+    const rules = sheets?.get(sheetId);
+    if (!sheets || !rules) {
+        return;
+    }
+    const previous = rules.get(ruleId);
+    rules.delete(ruleId);
+    if (!rules.size) {
+        sheets.delete(sheetId);
+    }
+    if (!sheets.size) {
+        map.delete(unitId);
+    }
+    return previous;
+}
+
 export function getFormulaResult(result: Nullable<Nullable<ICellData>[][]>) {
     return result?.[0]?.[0]?.v;
 }

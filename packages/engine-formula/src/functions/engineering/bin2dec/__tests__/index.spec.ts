@@ -14,16 +14,22 @@
  * limitations under the License.
  */
 
-import { describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it } from 'vitest';
+import type { Bin2decFunction } from '../index';
+import { getRegisteredFunction } from '../../../__tests__/registered-function-case';
 import { ErrorType } from '../../../../basics/error-type';
 import { ArrayValueObject, transformToValueObject } from '../../../../engine/value-object/array-value-object';
 import { ErrorValueObject } from '../../../../engine/value-object/base-value-object';
 import { BooleanValueObject, NullValueObject, NumberValueObject, StringValueObject } from '../../../../engine/value-object/primitive-object';
+import { getObjectValue } from '../../../util';
 import { FUNCTION_NAMES_ENGINEERING } from '../../function-names';
-import { Bin2dec } from '../index';
 
 describe('Test bin2dec function', () => {
-    const testFunction = new Bin2dec(FUNCTION_NAMES_ENGINEERING.BIN2DEC);
+    let testFunction: InstanceType<typeof Bin2decFunction>;
+
+    beforeEach(() => {
+        testFunction = getRegisteredFunction(FUNCTION_NAMES_ENGINEERING.BIN2DEC);
+    });
 
     describe('Bin2dec', () => {
         it('Value is normal number', () => {
@@ -82,7 +88,10 @@ describe('Test bin2dec function', () => {
                 column: 0,
             });
             const result = testFunction.calculate(number);
-            expect(result.getValue()).toStrictEqual(ErrorType.VALUE);
+            expect(getObjectValue(result)).toStrictEqual([
+                [1, ErrorType.NUM, ErrorType.NUM, ErrorType.VALUE, ErrorType.VALUE, 0],
+                [0, 4, ErrorType.NUM, ErrorType.NUM, ErrorType.NUM, ErrorType.NAME],
+            ]);
         });
     });
 });

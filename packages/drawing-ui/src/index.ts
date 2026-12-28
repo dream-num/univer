@@ -36,6 +36,7 @@ export {
     OpenImageCropOperation,
 } from './commands/operations/image-crop.operation';
 export { ImageResetSizeOperation } from './commands/operations/image-reset-size.operation';
+export { setDrawingDefaultKeepRatio, syncDrawingKeepRatio } from './common/drawing-keep-ratio';
 export type { IUniverDrawingUIConfig } from './config/config';
 export {
     disposeDrawingRenderObject,
@@ -78,6 +79,7 @@ export {
     OBJECT_LIST_FLOATING_SECTION_ID,
 } from './views/object-list-panel/object-list-panel-layer';
 export type { ObjectListPanelSectionId } from './views/object-list-panel/object-list-panel-layer';
+export { ObjectListPanel } from './views/object-list-panel/ObjectListPanel';
 export {
     ObjectListPanelBase,
 } from './views/object-list-panel/ObjectListPanelBase';

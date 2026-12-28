@@ -14,13 +14,18 @@
  * limitations under the License.
  */
 
-import { describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it } from 'vitest';
+import type { Na } from '../index';
+import { getRegisteredFunction } from '../../../__tests__/registered-function-case';
 import { ErrorType } from '../../../../basics/error-type';
 import { FUNCTION_NAMES_INFORMATION } from '../../function-names';
-import { Na } from '../index';
 
 describe('Test na function', () => {
-    const testFunction = new Na(FUNCTION_NAMES_INFORMATION.NA);
+    let testFunction: Na;
+
+    beforeEach(() => {
+        testFunction = getRegisteredFunction(FUNCTION_NAMES_INFORMATION.NA);
+    });
 
     describe('Na', () => {
         it('function is normal', () => {

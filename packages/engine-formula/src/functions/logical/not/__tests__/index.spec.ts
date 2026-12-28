@@ -14,103 +14,34 @@
  * limitations under the License.
  */
 
-import { describe, expect, it } from 'vitest';
+import { describe, it } from 'vitest';
+import type { IRegisteredFunctionCase } from '../../../__tests__/registered-function-case';
+import { expectRegisteredFunctionResult } from '../../../__tests__/registered-function-case';
 import { ErrorType } from '../../../../basics/error-type';
-import { ArrayValueObject, transformToValue, transformToValueObject } from '../../../../engine/value-object/array-value-object';
-import { BooleanValueObject, NullValueObject, NumberValueObject, StringValueObject } from '../../../../engine/value-object/primitive-object';
 import { FUNCTION_NAMES_LOGICAL } from '../../function-names';
-import { Not } from '../index';
 
-describe('Test not function', () => {
-    const textFunction = new Not(FUNCTION_NAMES_LOGICAL.NOT);
+const cases: IRegisteredFunctionCase[] = [
+    { label: 'logical false', args: [false], expected: true },
+    { label: 'logical is array with logical values', args: [[[true], [false]]], expected: [[false], [true]] },
+    {
+        label: 'logical is array with mixed values',
+        args: [[[true], [1], ['a1']]],
+        expected: [[false], [false], [{ error: ErrorType.VALUE }]],
+    },
+    {
+        label: 'logical is array, no logical value',
+        args: [[['a1'], ['a2']]],
+        expected: [[{ error: ErrorType.VALUE }], [{ error: ErrorType.VALUE }]],
+    },
+    { label: 'logical null', args: [null], expected: true },
+    { label: 'logical number 0', args: [0], expected: true },
+    { label: 'logical number 1', args: [1], expected: false },
+    { label: 'logical string', args: ['a1'], expected: { error: ErrorType.VALUE } },
+    { label: 'logical true', args: [true], expected: false },
+];
 
-    describe('Not', () => {
-        it('logical string', () => {
-            const logical = StringValueObject.create('a1');
-            const result = textFunction.calculate(logical);
-            expect(result.getValue()).toBe(ErrorType.VALUE);
-        });
-
-        it('logical number 1', () => {
-            const logical = NumberValueObject.create(1);
-            const result = textFunction.calculate(logical);
-            expect(result.getValue()).toBe(false);
-        });
-
-        it('logical number 0', () => {
-            const logical = NumberValueObject.create(0);
-            const result = textFunction.calculate(logical);
-            expect(result.getValue()).toBe(true);
-        });
-
-        it('logical null', () => {
-            const logical = NullValueObject.create();
-            const result = textFunction.calculate(logical);
-            expect(result.getValue()).toBe(true);
-        });
-
-        it('logical true', () => {
-            const logical = BooleanValueObject.create(true);
-            const result = textFunction.calculate(logical);
-            expect(result.getValue()).toBe(false);
-        });
-
-        it('logical false', () => {
-            const logical = BooleanValueObject.create(false);
-            const result = textFunction.calculate(logical);
-            expect(result.getValue()).toBe(true);
-        });
-
-        it('logical is array, no logical value', () => {
-            const logical = ArrayValueObject.create({
-                calculateValueList: transformToValueObject([
-                    ['a1'],
-                    ['a2'],
-                ]),
-                rowCount: 2,
-                columnCount: 1,
-                unitId: '',
-                sheetId: '',
-                row: 0,
-                column: 0,
-            });
-            const result = textFunction.calculate(logical);
-            expect(transformToValue(result.getArrayValue())).toStrictEqual([[ErrorType.VALUE], [ErrorType.VALUE]]);
-        });
-
-        it('logical is array with logical values', () => {
-            const logical = ArrayValueObject.create({
-                calculateValueList: transformToValueObject([
-                    [true],
-                    [false],
-                ]),
-                rowCount: 2,
-                columnCount: 1,
-                unitId: '',
-                sheetId: '',
-                row: 0,
-                column: 0,
-            });
-            const result = textFunction.calculate(logical);
-            expect(transformToValue(result.getArrayValue())).toStrictEqual([[false], [true]]);
-        });
-
-        it('logical is array with mixed values', () => {
-            const logical = ArrayValueObject.create({
-                calculateValueList: transformToValueObject([
-                    [true],
-                    [1],
-                    ['a1'],
-                ]),
-                rowCount: 3,
-                columnCount: 1,
-                unitId: '',
-                sheetId: '',
-                row: 0,
-                column: 0,
-            });
-            const result = textFunction.calculate(logical);
-            expect(transformToValue(result.getArrayValue())).toStrictEqual([[false], [false], [ErrorType.VALUE]]);
-        });
+describe('NOT', () => {
+    it.each(cases)('$label', (testCase) => {
+        expectRegisteredFunctionResult(FUNCTION_NAMES_LOGICAL.NOT, testCase);
     });
 });

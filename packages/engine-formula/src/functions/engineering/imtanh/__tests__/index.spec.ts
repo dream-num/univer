@@ -14,16 +14,22 @@
  * limitations under the License.
  */
 
-import { describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it } from 'vitest';
+import type { Imtanh } from '../index';
+import { getRegisteredFunction } from '../../../__tests__/registered-function-case';
 import { ErrorType } from '../../../../basics/error-type';
 import { ArrayValueObject, transformToValueObject } from '../../../../engine/value-object/array-value-object';
 import { ErrorValueObject } from '../../../../engine/value-object/base-value-object';
 import { BooleanValueObject, NumberValueObject, StringValueObject } from '../../../../engine/value-object/primitive-object';
+import { getObjectValue } from '../../../util';
 import { FUNCTION_NAMES_ENGINEERING } from '../../function-names';
-import { Imtanh } from '../index';
 
 describe('Test imtanh function', () => {
-    const testFunction = new Imtanh(FUNCTION_NAMES_ENGINEERING.IMTANH);
+    let testFunction: Imtanh;
+
+    beforeEach(() => {
+        testFunction = getRegisteredFunction(FUNCTION_NAMES_ENGINEERING.IMTANH);
+    });
 
     describe('Imtanh', () => {
         it('Value is normal number', () => {
@@ -92,7 +98,10 @@ describe('Test imtanh function', () => {
                 column: 0,
             });
             const result = testFunction.calculate(inumber);
-            expect(result.getValue()).toStrictEqual(ErrorType.VALUE);
+            expect(getObjectValue(result)).toStrictEqual([
+                [0.761594155955765, ErrorType.NUM, 0.84257932565893, ErrorType.VALUE, ErrorType.VALUE, 0],
+                [0, 1, 0.981612589265424, ErrorType.NUM, -0.995054753686731, ErrorType.NAME],
+            ]);
         });
     });
 });

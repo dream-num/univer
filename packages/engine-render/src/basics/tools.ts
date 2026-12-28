@@ -271,7 +271,7 @@ export function fixLineWidthByScale(num: number, scale: number) {
 export function resolveDocumentDefaultFont(
     textStyle: ITextStyle,
     documentStyle: IDocumentStyle | undefined,
-    locale: LocaleType
+    locale: string
 ): ITextStyle {
     const group = documentStyle?.defaultFontTheme;
     if (textStyle.ff || !group) {
@@ -288,16 +288,23 @@ export function resolveDocumentDefaultFont(
     return { ...textStyle, ff: fallback[group] };
 }
 
-export function resolveTextStyleEastAsiaFont(
+// The final entry is the fallback for CJK content without a more specific script.
+const EAST_ASIAN_CONTENT_SCRIPTS: ReadonlyArray<{ script: string; pattern?: RegExp }> = [
+    { script: 'Jpan', pattern: /[\u3041-\u30FF\u31F0-\u31FF\uFF66-\uFF9F]/ },
+    { script: 'Hang', pattern: /[\u1100-\u11FF\u3131-\u318E\uA960-\uA97C\uAC00-\uD7FB\uFFA0-\uFFDC]/ },
+    { script: 'Hans' },
+];
+
+type EastAsianThemeFonts = string | Record<string, string> | undefined;
+
+function getEastAsianThemeFonts(
     textStyle: ITextStyle,
-    scheme?: IDocumentStyle['eastAsiaFontScheme'],
-    content?: string
-): ITextStyle {
-    const binding = textStyle.eastAsiaFontTheme;
-    const fonts = binding && scheme?.[binding];
-    if (!fonts) {
-        return textStyle;
-    }
+    scheme: IDocumentStyle['eastAsiaFontScheme'],
+    binding: ITextStyle['eastAsiaFontTheme']
+): EastAsianThemeFonts {
+    if (!scheme || !binding) return;
+    const fonts = scheme[binding];
+    if (!fonts || fonts.fontFamily) return fonts?.fontFamily;
     const language = (scheme.language ?? textStyle.altLang ?? '').toLowerCase();
     let script: string | undefined;
     if (/^zh(?:-|$)/.test(language)) {
@@ -309,17 +316,54 @@ export function resolveTextStyleEastAsiaFont(
     } else if (/^ko(?:-|$)/.test(language)) {
         script = 'Hang';
     }
-    if (!script && content && cjk.hasCJK(content)) {
-        if (/[\u3041-\u30FF\u31F0-\u31FF\uFF66-\uFF9F]/.test(content)) {
-            script = 'Jpan';
-        } else if (/[\u1100-\u11FF\u3131-\u318E\uA960-\uA97C\uAC00-\uD7FB\uFFA0-\uFFDC]/.test(content)) {
-            script = 'Hang';
-        } else {
-            script = 'Hans';
+    return script ? fonts.scriptFonts?.[script] : fonts.scriptFonts;
+}
+
+function getEastAsianFontForContent(fonts: EastAsianThemeFonts, content?: string): string | undefined {
+    if (typeof fonts !== 'object') return fonts;
+    if (content && cjk.hasCJK(content)) {
+        for (const { script, pattern } of EAST_ASIAN_CONTENT_SCRIPTS) {
+            if (!pattern || pattern.test(content)) return fonts[script];
         }
     }
-    const family = fonts.fontFamily || (script && fonts.scriptFonts?.[script]);
+}
+
+export function resolveTextStyleEastAsiaFont(
+    textStyle: ITextStyle,
+    scheme?: IDocumentStyle['eastAsiaFontScheme'],
+    content?: string
+): ITextStyle {
+    const fonts = getEastAsianThemeFonts(textStyle, scheme, textStyle.eastAsiaFontTheme);
+    const family = getEastAsianFontForContent(fonts, content);
     return family ? { ...textStyle, eastAsiaFontFamily: family } : textStyle;
+}
+
+function getEastAsianGlyphFontStack(textStyle: ITextStyle, baseFamily: string, fallback?: string): string | undefined {
+    const preferred = [textStyle.eastAsiaFontFamily?.trim(), fallback !== textStyle.eastAsiaFontFamily ? fallback : undefined].filter(Boolean);
+    return preferred.length ? [...preferred, baseFamily].join(', ') : undefined;
+}
+
+/** The CJK glyph uses its script font before the resolved paragraph font stack. */
+export function getEastAsianGlyphFontFamily(textStyle: ITextStyle, baseFamily: string, scheme?: IDocumentStyle['eastAsiaFontScheme'], content?: string): string | undefined {
+    const fonts = getEastAsianThemeFonts(textStyle, scheme, textStyle.eastAsiaFontTheme ?? 'minor');
+    return getEastAsianGlyphFontStack(textStyle, baseFamily, getEastAsianFontForContent(fonts, content));
+}
+
+/** Collect the stacks shaping can select, including the authored stack for hinted punctuation. */
+export function collectEastAsianGlyphFontFamilies(
+    textStyle: ITextStyle,
+    baseFamily: string,
+    scheme: IDocumentStyle['eastAsiaFontScheme'],
+    families: Set<string>
+): void {
+    const fonts = getEastAsianThemeFonts(textStyle, scheme, textStyle.eastAsiaFontTheme ?? 'minor');
+    const fallbacks = typeof fonts === 'object'
+        ? [undefined, ...EAST_ASIAN_CONTENT_SCRIPTS.map(({ script }) => fonts[script])]
+        : [fonts];
+    for (const fallback of fallbacks) {
+        const family = getEastAsianGlyphFontStack(textStyle, baseFamily, fallback);
+        if (family) families.add(family);
+    }
 }
 
 export function getFontStyleString(

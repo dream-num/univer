@@ -17,6 +17,7 @@
 import type { Injector, IWorkbookData, Univer, Workbook } from '@univerjs/core';
 import {
     BooleanNumber,
+    cellToRange,
     Direction,
     ICommandService,
     IConfigService,
@@ -25,6 +26,7 @@ import {
     RANGE_TYPE,
     UniverInstanceType,
 } from '@univerjs/core';
+import { IRenderManagerService, Spreadsheet } from '@univerjs/engine-render';
 import {
     IRefSelectionsService,
     REF_SELECTIONS_ENABLED,
@@ -37,6 +39,7 @@ import {
     SetSelectedColsVisibleCommand,
     SetSelectedRowsVisibleCommand,
     SheetInterceptorService,
+    SheetSkeletonService,
     SheetsSelectionsService,
 } from '@univerjs/sheets';
 import { KeyCode } from '@univerjs/ui';
@@ -55,6 +58,7 @@ import {
     MoveSelectionCommand,
     MoveSelectionEnterAndTabCommand,
     SelectAllCommand,
+    TAB_NAVIGATION,
 } from '../set-selection.command';
 import {
     createSelectionCommandTestBed,
@@ -206,6 +210,30 @@ describe('Test commands used for change selections', () => {
 
     describe('Simple movement to next cell', () => {
         beforeEach(() => prepareSelectionsTestBed());
+
+        it('skips projected rows for keyboard movement and range expansion', async () => {
+            const workbook = get(IUniverInstanceService).getCurrentUnitOfType<Workbook>(UniverInstanceType.UNIVER_SHEET)!;
+            const worksheet = workbook.getActiveSheet()!;
+            const injector = univer!.__getInjector();
+            injector.add([SheetSkeletonService]);
+            const skeleton = injector.get(SheetSkeletonService).createRenderSkeleton(worksheet, workbook.getStyles());
+            skeleton.setProjection({ isRowFiltered: (row) => row === 1, getCell: () => undefined });
+            const display = new Spreadsheet('test', skeleton);
+            const renders = get(IRenderManagerService).getRenderAll();
+            renders.set(workbook.getUnitId(), { mainComponent: display } as never);
+            try {
+                selectTopLeft();
+                expect(await commandService.executeCommand(MoveSelectionCommand.id, { direction: Direction.DOWN })).toBe(true);
+                expectSelectionToBe(2, 0, 2, 0);
+                selectTopLeft();
+                expect(await commandService.executeCommand(ExpandSelectionCommand.id, { direction: Direction.DOWN })).toBe(true);
+                expectSelectionToBe(0, 0, 2, 0);
+            } finally {
+                renders.delete(workbook.getUnitId());
+                display.dispose();
+                skeleton.dispose();
+            }
+        });
 
         it('Should move selection with command', async () => {
             selectTopLeft();
@@ -1056,6 +1084,46 @@ describe('Test commands used for change selections', () => {
         beforeEach(() => {
             prepareSelectionsTestBed();
             commandService.registerCommand(MoveSelectionEnterAndTabCommand);
+        });
+
+        it('wraps keyboard Tab inside a region and returns to the original column on the next row for Enter', async () => {
+            get(SheetInterceptorService).intercept(TAB_NAVIGATION, {
+                handler: (_, { origin }) => ({
+                    target: origin.startColumn === 3 ? cellToRange(3, 1) : cellToRange(2, 3),
+                }),
+            });
+            select(2, 2, 2, 2, 2, 2, false, false);
+            const tab = { keycode: KeyCode.TAB, direction: Direction.RIGHT, navigateRegion: true };
+            await commandService.executeCommand(MoveSelectionEnterAndTabCommand.id, tab);
+            await commandService.executeCommand(MoveSelectionEnterAndTabCommand.id, tab);
+            expect(selectionManagerService.getCurrentLastSelection()?.range).toMatchObject(cellToRange(3, 1));
+            // The renderer may re-emit the same selection with new object identities.
+            const wrapped = selectionManagerService.getCurrentLastSelection()!;
+            selectionManagerService.setSelections([{ range: { ...wrapped.range }, primary: { ...wrapped.primary } }]);
+            await commandService.executeCommand(MoveSelectionEnterAndTabCommand.id, {
+                keycode: KeyCode.ENTER,
+                direction: Direction.DOWN,
+            });
+            expectSelectionToBe(4, 2, 4, 2);
+        });
+
+        it('preserves programmatic navigation and uses the selected range before a region', async () => {
+            const range = { startRow: 1, endRow: 4, startColumn: 1, endColumn: 3 };
+            get(SheetInterceptorService).intercept(TAB_NAVIGATION, {
+                handler: () => ({ target: cellToRange(3, 1) }),
+            });
+            select(2, 3, 2, 3, 2, 3, false, false);
+            const tab = { keycode: KeyCode.TAB, direction: Direction.RIGHT };
+            await commandService.executeCommand(MoveSelectionEnterAndTabCommand.id, tab);
+            expectSelectionToBe(2, 4, 2, 4);
+            const selected = { ...range, startRow: 2, endRow: 2 };
+            selectionManagerService.setSelections([{
+                range: selected,
+                primary: { ...cellToRange(2, 3), actualRow: 2, actualColumn: 3, isMerged: false, isMergedMainCell: false },
+            }]);
+            await commandService.executeCommand(MoveSelectionEnterAndTabCommand.id, { ...tab, navigateRegion: true });
+            expect(selectionManagerService.getCurrentLastSelection()?.range).toEqual(selected);
+            expect(selectionManagerService.getCurrentLastSelection()?.primary).toMatchObject(cellToRange(2, 1));
         });
 
         it('should move a single-cell selection left for Shift+Tab', async () => {

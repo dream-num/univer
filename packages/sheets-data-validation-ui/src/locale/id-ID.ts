@@ -20,11 +20,11 @@ const locale: typeof enUS = {
     'sheets-data-validation-ui': {
         title: 'Validasi data',
         ribbon: {
-            setCheckbox: 'Atur Kotak Centang',
-            clearCheckbox: 'Hapus Kotak Centang',
+            setCheckbox: 'Atur kotak centang',
+            clearCheckbox: 'Hapus kotak centang',
             dropdownPresetTitle: 'Terapkan preset:',
             editDropdown: 'Edit opsi',
-            clearDropdown: 'Hapus Dropdown',
+            clearDropdown: 'Hapus dropdown',
             dateTime: 'Tanggal dan waktu',
             presets: {
                 yes: 'Ya',
@@ -37,7 +37,7 @@ const locale: typeof enUS = {
             },
         },
         operators: {
-            legal: 'tipe yang sah',
+            legal: 'Tipe yang sah',
         },
         validFail: {
             formulaError: 'Rentang referensi berisi data yang tidak terlihat, harap sesuaikan rentangnya',
@@ -46,7 +46,7 @@ const locale: typeof enUS = {
             title: 'Manajemen validasi data',
             addTitle: 'Buat validasi data baru',
             removeAll: 'Hapus Semua',
-            add: 'Tambah Aturan',
+            add: 'Tambah aturan',
             range: 'Rentang',
             type: 'Jenis',
             options: 'Opsi lanjutan',

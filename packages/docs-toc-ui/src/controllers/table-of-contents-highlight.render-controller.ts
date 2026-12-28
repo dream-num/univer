@@ -19,9 +19,9 @@ import type { Documents, IPoint, IRenderContext, IRenderModule } from '@univerjs
 import { ColorKit, generateRandomId, Inject, IUniverInstanceService, RxDisposable, ThemeService, UniverInstanceType } from '@univerjs/core';
 import { DocSelectionManagerService, DocSkeletonManagerService } from '@univerjs/docs';
 import { findTableOfContentsAtOffset } from '@univerjs/docs-toc';
-import { NodePositionConvertToCursor, TEXT_RANGE_LAYER_INDEX } from '@univerjs/docs-ui';
-import { Rect, RegularPolygon } from '@univerjs/engine-render';
-import { takeUntil } from 'rxjs';
+import { findDocRangeNodePositions, NodePositionConvertToCursor, TEXT_RANGE_LAYER_INDEX } from '@univerjs/docs-ui';
+import { Rect, RegularPolygon, TRANSFORM_CHANGE_OBSERVABLE_TYPE } from '@univerjs/engine-render';
+import { animationFrameScheduler, auditTime, EMPTY, filter, switchMap, takeUntil } from 'rxjs';
 
 const RANGE_PADDING = 4;
 
@@ -40,6 +40,12 @@ export class TableOfContentsHighlightRenderController extends RxDisposable imple
         super();
         this._selectionManager.textSelection$.pipe(takeUntil(this.dispose$)).subscribe(() => this._update());
         this._skeletonManager.currentSkeleton$.pipe(takeUntil(this.dispose$)).subscribe(() => this._update(true));
+        this._skeletonManager.currentSkeleton$.pipe(
+            switchMap((skeleton) => skeleton?.layoutPageMaterialized$ ?? EMPTY),
+            filter(() => this._rangeId != null),
+            auditTime(0, animationFrameScheduler),
+            takeUntil(this.dispose$)
+        ).subscribe(() => this._update(true));
         this._instanceService.getCurrentTypeOfUnit$<DocumentDataModel>(UniverInstanceType.UNIVER_DOC)
             .pipe(takeUntil(this.dispose$))
             .subscribe(() => this._update());
@@ -56,11 +62,12 @@ export class TableOfContentsHighlightRenderController extends RxDisposable imple
             this._clear();
             return;
         }
-        if (!force && toc.rangeId === this._rangeId) {
+        if (!force && this._range && toc.rangeId === this._rangeId) {
             return;
         }
 
         this._clear();
+        this._rangeId = toc.rangeId;
         const document = this._context.mainComponent as Documents | undefined;
         const endOffset = Math.max(toc.startIndex + 1, toc.endIndex - 1);
         if (!document) {
@@ -68,14 +75,13 @@ export class TableOfContentsHighlightRenderController extends RxDisposable imple
         }
         const primary = this._themeService.getColorFromTheme('primary.600');
         const skeleton = this._skeletonManager.getSkeleton();
-        const startPosition = skeleton.findNodePositionByCharIndex(toc.startIndex + 1, true, '', -1);
-        const endPosition = skeleton.findNodePositionByCharIndex(endOffset, true, '', -1);
-        if (!startPosition || !endPosition) {
+        const positions = findDocRangeNodePositions(skeleton, toc.startIndex + 1, endOffset);
+        if (!positions) {
             return;
         }
         const offsetConfig = document.getOffsetConfig();
         const { borderBoxPointGroup } = new NodePositionConvertToCursor(offsetConfig, skeleton)
-            .getRangePointData(startPosition, endPosition);
+            .getRangePointData(positions.startPosition, positions.endPosition);
         const bounds = getPointGroupBounds(borderBoxPointGroup);
         if (!bounds) {
             return;
@@ -103,9 +109,19 @@ export class TableOfContentsHighlightRenderController extends RxDisposable imple
         });
         this._context.scene.addObject(range, TEXT_RANGE_LAYER_INDEX);
         this._context.scene.addObject(outline, TEXT_RANGE_LAYER_INDEX);
+        range.disposeWithMe(document.onTransformChange$.subscribeEvent(({ type, preValue }) => {
+            if (type !== TRANSFORM_CHANGE_OBSERVABLE_TYPE.translate || !('left' in preValue)) {
+                return;
+            }
+            const dx = document.left - (preValue.left ?? 0);
+            const dy = document.top - (preValue.top ?? 0);
+            if (dx || dy) {
+                range.translate(range.left + dx, range.top + dy);
+                outline.translate(outline.left + dx, outline.top + dy);
+            }
+        }));
         this._range = range;
         this._outline = outline;
-        this._rangeId = toc.rangeId;
         this._context.scene.makeDirty();
     }
 

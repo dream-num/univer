@@ -14,89 +14,30 @@
  * limitations under the License.
  */
 
-import { describe, expect, it } from 'vitest';
+import { describe, it } from 'vitest';
+import type { IRegisteredFunctionCase } from '../../../__tests__/registered-function-case';
+import { expectRegisteredFunctionResult } from '../../../__tests__/registered-function-case';
 import { ErrorType } from '../../../../basics/error-type';
-import { ArrayValueObject, transformToValue, transformToValueObject } from '../../../../engine/value-object/array-value-object';
-import { ErrorValueObject } from '../../../../engine/value-object/base-value-object';
-import { BooleanValueObject, NullValueObject, NumberValueObject, StringValueObject } from '../../../../engine/value-object/primitive-object';
 import { FUNCTION_NAMES_ENGINEERING } from '../../function-names';
-import { Bitor } from '../index';
 
-describe('Test bitor function', () => {
-    const testFunction = new Bitor(FUNCTION_NAMES_ENGINEERING.BITOR);
+const cases: IRegisteredFunctionCase[] = [
+    {
+        label: 'Value is array',
+        args: [[[1, ' ', 1.23, true, false, null], [0, 100, 2.34, 'test', -3, { error: ErrorType.NAME }]], 10],
+        expected: [[11, { error: ErrorType.VALUE }, { error: ErrorType.NUM }, 11, 10, 10], [10, 110, { error: ErrorType.NUM }, { error: ErrorType.VALUE }, { error: ErrorType.NUM }, { error: ErrorType.NAME }]],
+    },
+    { label: 'Value is blank cell', args: [null, 10], expected: 10 },
+    { label: 'Value is boolean', args: [true, 10], expected: 11 },
+    { label: 'Value is error', args: [{ error: ErrorType.NAME }, 10], expected: { error: ErrorType.NAME } },
+    { label: 'Value is error', args: [23, { error: ErrorType.NAME }], expected: { error: ErrorType.NAME } },
+    { label: 'Value is normal number', args: [23, 10], expected: 31 },
+    { label: 'Value is normal string', args: ['test', 10], expected: { error: ErrorType.VALUE } },
+    { label: 'Value is normal string', args: [23, 'test'], expected: { error: ErrorType.VALUE } },
+    { label: 'Value is number string', args: ['1', 10], expected: 11 },
+];
 
-    describe('Bitor', () => {
-        it('Value is normal number', () => {
-            const number1 = NumberValueObject.create(23);
-            const number2 = NumberValueObject.create(10);
-            const result = testFunction.calculate(number1, number2);
-            expect(result.getValue()).toBe(31);
-        });
-
-        it('Value is number string', () => {
-            const number1 = StringValueObject.create('1');
-            const number2 = NumberValueObject.create(10);
-            const result = testFunction.calculate(number1, number2);
-            expect(result.getValue()).toBe(11);
-        });
-
-        it('Value is normal string', () => {
-            const number1 = StringValueObject.create('test');
-            const number2 = NumberValueObject.create(10);
-            const result = testFunction.calculate(number1, number2);
-            expect(result.getValue()).toBe(ErrorType.VALUE);
-
-            const number3 = NumberValueObject.create(23);
-            const number4 = StringValueObject.create('test');
-            const result2 = testFunction.calculate(number3, number4);
-            expect(result2.getValue()).toBe(ErrorType.VALUE);
-        });
-
-        it('Value is boolean', () => {
-            const number1 = BooleanValueObject.create(true);
-            const number2 = NumberValueObject.create(10);
-            const result = testFunction.calculate(number1, number2);
-            expect(result.getValue()).toBe(11);
-        });
-
-        it('Value is blank cell', () => {
-            const number1 = NullValueObject.create();
-            const number2 = NumberValueObject.create(10);
-            const result = testFunction.calculate(number1, number2);
-            expect(result.getValue()).toBe(10);
-        });
-
-        it('Value is error', () => {
-            const number1 = ErrorValueObject.create(ErrorType.NAME);
-            const number2 = NumberValueObject.create(10);
-            const result = testFunction.calculate(number1, number2);
-            expect(result.getValue()).toBe(ErrorType.NAME);
-
-            const number3 = NumberValueObject.create(23);
-            const number4 = ErrorValueObject.create(ErrorType.NAME);
-            const result2 = testFunction.calculate(number3, number4);
-            expect(result2.getValue()).toBe(ErrorType.NAME);
-        });
-
-        it('Value is array', () => {
-            const number1 = ArrayValueObject.create({
-                calculateValueList: transformToValueObject([
-                    [1, ' ', 1.23, true, false, null],
-                    [0, '100', '2.34', 'test', -3, ErrorType.NAME],
-                ]),
-                rowCount: 2,
-                columnCount: 6,
-                unitId: '',
-                sheetId: '',
-                row: 0,
-                column: 0,
-            });
-            const number2 = NumberValueObject.create(10);
-            const result = testFunction.calculate(number1, number2);
-            expect(transformToValue(result.getArrayValue())).toStrictEqual([
-                [11, ErrorType.VALUE, ErrorType.NUM, 11, 10, 10],
-                [10, 110, ErrorType.NUM, ErrorType.VALUE, ErrorType.NUM, ErrorType.NAME],
-            ]);
-        });
+describe('BITOR', () => {
+    it.each(cases)('$label', (testCase) => {
+        expectRegisteredFunctionResult(FUNCTION_NAMES_ENGINEERING.BITOR, testCase);
     });
 });

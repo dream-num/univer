@@ -14,19 +14,17 @@
  * limitations under the License.
  */
 
-import type { IComponent } from '@univerjs/ui';
-import type { defineComponent } from 'vue';
-import type { IUniverVue3AdapterConfig } from './config/config';
+import type { Component } from 'vue';
 import { IConfigService, Inject, Injector, merge, Plugin } from '@univerjs/core';
 import { ComponentManager } from '@univerjs/ui';
 import { h, render } from 'vue';
+import type { IUniverVue3AdapterConfig, VueRenderer } from './config/config';
 import pkg from '../package.json';
 import { defaultPluginConfig, UI_ADAPTER_VUE3_PLUGIN_CONFIG_KEY } from './config/config';
 
 /**
  * The plugin that allows Univer to use Vue 3 components as UI components.
  */
-
 export class UniverVue3AdapterPlugin extends Plugin {
     static override pluginName = 'UNIVER_UI_ADAPTER_VUE3_PLUGIN';
     static override packageName = pkg.name;
@@ -49,44 +47,70 @@ export class UniverVue3AdapterPlugin extends Plugin {
     }
 
     override onStarting(): void {
-        const { createElement, useEffect, useRef } = this._componentManager.reactUtils;
+        const { reactUtils } = this._componentManager;
+        let renderer: VueRenderer | undefined = this._config.host ?? render;
+        const targets = new Set<HTMLElement>();
+        const renderVue: VueRenderer = (vnode, target) => {
+            if (!renderer) {
+                return;
+            }
 
-        this._componentManager.setHandler('vue3', (component: IComponent['component']) => {
-            return (props: Record<string, unknown>) => createElement(VueComponentWrapper, {
-                component,
-                props: Object.keys(props).reduce<Record<string, unknown>>((acc, key) => {
-                    if (key !== 'key') {
-                        acc[key] = props[key];
-                    }
-                    return acc;
-                }, {}),
-                reactUtils: { createElement, useEffect, useRef },
-            });
+            if (vnode) {
+                targets.add(target);
+            } else {
+                targets.delete(target);
+            }
+            renderer(vnode, target);
+        };
+
+        this.disposeWithMe(() => {
+            // The manager can retain the handler after plugin disposal. Release the host and ignore late effects.
+            const unmount = renderer;
+            renderer = undefined;
+            targets.forEach((target) => unmount?.(null, target));
+            targets.clear();
+        });
+
+        // ComponentManager.get runs during React renders. Keep the component type stable across lookups.
+        const wrap = (component: Component) => (props: Record<string, unknown>) =>
+            reactUtils.createElement(VueComponentWrapper, { component, props, reactUtils, renderVue });
+        const wrappers = new WeakMap<Component, ReturnType<typeof wrap>>();
+        this._componentManager.setHandler('vue3', (component: Component) => {
+            let wrapper = wrappers.get(component);
+            if (!wrapper) {
+                wrapper = wrap(component);
+                wrappers.set(component, wrapper);
+            }
+            return wrapper;
         });
     }
 }
 
-export function VueComponentWrapper(options: {
-    component: ReturnType<typeof defineComponent>;
+function VueComponentWrapper(options: {
+    component: Component;
     props: Record<string, unknown>;
     reactUtils: typeof ComponentManager.prototype.reactUtils;
+    renderVue: VueRenderer;
 }) {
-    const { component, props, reactUtils } = options;
+    const { component, props, reactUtils, renderVue } = options;
     const { createElement, useEffect, useRef } = reactUtils;
-
     const domRef = useRef<HTMLDivElement>(null);
 
     useEffect(() => {
-        if (!domRef.current) return;
+        if (domRef.current) {
+            renderVue(h(component, { ...props }), domRef.current);
+        }
+    }, [component, props, renderVue]);
 
-        const vnode = h(component, props);
-
-        render(vnode, domRef.current);
-
+    // React clears the ref before passive cleanup. Only unmount Vue when the outlet goes away.
+    useEffect(() => {
+        const target = domRef.current;
         return () => {
-            domRef.current && render(null, domRef.current);
+            if (target) {
+                renderVue(null, target);
+            }
         };
-    }, [props]);
+    }, [renderVue]);
 
     return createElement('div', { ref: domRef });
 }

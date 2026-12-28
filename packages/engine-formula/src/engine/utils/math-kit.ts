@@ -234,6 +234,61 @@ export function stripErrorMargin(num: number, precision = 12, tolerance = 1e-10)
     return withinErrorMargin(num, stripResult, tolerance) ? stripResult : strip(num);
 }
 
+const comparisonBits = new DataView(new ArrayBuffer(8));
+const MIN_NORMAL = 2 ** -1022;
+
+// Excel rounds the scaled 15-digit significand through a 64-bit binary significand.
+// Only inputs very close to a decimal midpoint need exact rational arithmetic.
+function roundsUpAtMidpoint(value: number, whole: number, decimalShift: number): boolean {
+    comparisonBits.setFloat64(0, value);
+    const high = comparisonBits.getUint32(0);
+    const exponent = (high >>> 20) - 1023 - 52;
+    let numerator = BigInt((high & 0xFFFFF) + 0x100000) * BigInt(0x100000000) + BigInt(comparisonBits.getUint32(4));
+    let denominator = BigInt(1);
+    if (exponent >= 0) {
+        numerator <<= BigInt(exponent);
+    } else {
+        denominator <<= BigInt(-exponent);
+    }
+    if (decimalShift >= 0) {
+        numerator *= BigInt(10) ** BigInt(decimalShift);
+    } else {
+        denominator *= BigInt(10) ** BigInt(-decimalShift);
+    }
+    comparisonBits.setFloat64(0, whole);
+    const wholeExponent = (comparisonBits.getUint32(0) >>> 20) - 1023;
+    const halfUlpDenominator = BigInt(1) << BigInt(64 - wholeExponent);
+    // The exact halfway value has an even low bit at extended precision.
+    return (numerator - BigInt(whole) * denominator) * halfUlpDenominator >=
+        denominator * (halfUlpDenominator / BigInt(2) - BigInt(1));
+}
+
+export function numericComparisonKey(value: number): number {
+    const magnitude = Math.abs(value);
+    if ((Number.isInteger(value) && magnitude < 1e15) || magnitude < MIN_NORMAL || !Number.isFinite(value)) {
+        return value;
+    }
+    const decimal = magnitude.toExponential(19);
+    const whole = Number(decimal[0] + decimal.slice(2, 16));
+    const fraction = Number(decimal.slice(16, 21));
+    const decimalShift = 14 - Number(decimal.slice(22));
+    // Five guard digits isolate every midpoint affected by extended rounding.
+    const roundUp = fraction > 50000 || (fraction >= 49995 && roundsUpAtMidpoint(magnitude, whole, decimalShift));
+    return Math.sign(value) * Number(`${whole + Number(roundUp)}e${-decimalShift}`);
+}
+
+export function compareFiniteNumbers(left: number, right: number): number {
+    if (left === right) {
+        return 0;
+    }
+    // A 15-digit rounding interval is at most 1e-14 of the larger magnitude.
+    if (Math.abs(left - right) <= Math.max(Math.abs(left), Math.abs(right)) * 1.1e-14 &&
+        numericComparisonKey(left) === numericComparisonKey(right)) {
+        return 0;
+    }
+    return left < right ? -1 : 1;
+}
+
 /**
  * Get the fractional part of the number
  * @param num

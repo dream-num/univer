@@ -15,7 +15,6 @@
  */
 
 import type {
-    DocLayoutExecutorService,
     IDocLayoutMountIdentity,
     IDocLayoutPageResult,
     IDocLayoutStartOptions,
@@ -24,15 +23,14 @@ import type {
 import type {
     DocumentLayoutReason,
     DocumentSkeleton,
+    IDocumentLayoutPageRange,
     IDocumentLayoutProgress,
     IDocumentLayoutProtectedRange,
 } from '@univerjs/engine-render';
 import { Disposable } from '@univerjs/core';
-import { DocLayoutSessionStatus } from '@univerjs/docs';
+import { DocLayoutExecutorService, DocLayoutSessionStatus } from '@univerjs/docs';
 
 const FOREGROUND_BUDGET_MS = 8;
-const WORKER_FOREGROUND_BUDGET_MS = 32;
-const WORKER_BACKGROUND_BUDGET_MS = 128;
 const BACKGROUND_BUDGET_MS = 12;
 const BACKGROUND_YIELD_MS = 4;
 const BACKGROUND_RESUME_DELAY_MS = 4;
@@ -71,6 +69,7 @@ function hasPendingUserInput(): boolean {
 
 export interface IDocLayoutCoordinatorCallbacks {
     onProgress: (progress: IDocumentLayoutProgress, publication?: IDocLayoutStepResult['publication']) => void;
+    getMaterializedPageRange?: () => IDocumentLayoutPageRange | undefined;
     onComplete?: (progress: IDocumentLayoutProgress) => void;
     onForegroundReady?: (progress: IDocumentLayoutProgress) => void;
 }
@@ -233,7 +232,12 @@ export class DocLayoutCoordinatorService extends Disposable {
                 !this._scheduledLayout.anchorReady &&
                 synchronousStepCount < MAX_SYNCHRONOUS_EDIT_STEPS
             ) {
-                this._runSlice(0, false, false);
+                const layout = this._scheduledLayout;
+                const remaining = layout.foregroundBudgetMs - layout.foregroundElapsedMs;
+                if (layout.foregroundEndOffset != null && remaining <= 0) {
+                    break;
+                }
+                this._runSlice(layout.foregroundEndOffset == null ? 0 : Math.min(FOREGROUND_BUDGET_MS, remaining), false, false);
                 synchronousStepCount++;
             }
             const foregroundLayout = this._scheduledLayout;
@@ -326,6 +330,9 @@ export class DocLayoutCoordinatorService extends Disposable {
             });
         }
         const backgroundResumeDelayMs = getBackgroundResumeDelay(options.reason);
+        const protectedPageRange = protectedRange?.mode === 'paginated'
+            ? { startPageIndex: protectedRange.startPageIndex, endPageIndex: protectedRange.endPageIndex }
+            : undefined;
         this._scheduledLayout = {
             executor: 'worker',
             unitId,
@@ -335,7 +342,7 @@ export class DocLayoutCoordinatorService extends Disposable {
             skeleton,
             executorService,
             preserveCompletedLayout,
-            options,
+            options: protectedPageRange == null ? options : { ...options, protectedPageRange },
             generation: null,
             modelRevision: null,
             metricsRevision: null,
@@ -348,7 +355,7 @@ export class DocLayoutCoordinatorService extends Disposable {
         // Posting a Worker request is non-blocking, so start the synchronized
         // mutation + anchor-page transaction in the current command turn. Only
         // additional foreground slices cross task boundaries.
-        this._runSlice(WORKER_FOREGROUND_BUDGET_MS, false);
+        this._runSlice(DocLayoutExecutorService.workerForegroundBudgetMs, false);
     }
 
     async getWorkerPage(pageIndex: number): Promise<IDocLayoutPageResult | null> {
@@ -402,6 +409,11 @@ export class DocLayoutCoordinatorService extends Disposable {
         if (!paused) {
             this._pendingWorkerPresentation?.resume();
         }
+    }
+
+    isSchedulingInteractionWindow(): boolean {
+        const layout = this._scheduledLayout;
+        return layout?.executor === 'main-thread' && layout.callbacks.onForegroundReady != null;
     }
 
     hasScheduledLayout(): boolean {
@@ -462,7 +474,7 @@ export class DocLayoutCoordinatorService extends Disposable {
             // single visual frame.
             this._fallbackTimerId = setTimeout(() => {
                 this._fallbackTimerId = null;
-                this._runSlice(WORKER_FOREGROUND_BUDGET_MS, false);
+                this._runSlice(DocLayoutExecutorService.workerForegroundBudgetMs, false);
             }, 0);
             return;
         }
@@ -529,7 +541,7 @@ export class DocLayoutCoordinatorService extends Disposable {
                     this._scheduleBackground();
                     return;
                 }
-                this._runSlice(WORKER_BACKGROUND_BUDGET_MS, true);
+                this._runSlice(DocLayoutExecutorService.workerBackgroundBudgetMs, true);
                 return;
             }
 
@@ -759,6 +771,8 @@ export class DocLayoutCoordinatorService extends Disposable {
         const result = await scheduledLayout.executorService.stepLayout({
             ...this._getWorkerIdentity(scheduledLayout),
             generation: this._getWorkerGeneration(scheduledLayout),
+            ...this._getWorkerPageRange(scheduledLayout),
+            publicationLimits: DocLayoutExecutorService.workerPublicationLimits,
             budgetMs,
         });
         this._assertWorkerResultIdentity(scheduledLayout, result);
@@ -787,7 +801,11 @@ export class DocLayoutCoordinatorService extends Disposable {
     ): Promise<boolean> {
         const startResult = await scheduledLayout.executorService.startLayout(
             this._getWorkerIdentity(scheduledLayout),
-            scheduledLayout.options,
+            {
+                publicationLimits: DocLayoutExecutorService.workerPublicationLimits,
+                ...scheduledLayout.options,
+                ...this._getWorkerPageRange(scheduledLayout),
+            },
             budgetMs
         );
         if (this._scheduledLayout !== scheduledLayout) {
@@ -826,6 +844,11 @@ export class DocLayoutCoordinatorService extends Disposable {
         return false;
     }
 
+    private _getWorkerPageRange(scheduledLayout: IScheduledWorkerLayout): Pick<IDocLayoutStartOptions, 'materializedPageRange'> {
+        const materializedPageRange = scheduledLayout.callbacks.getMaterializedPageRange?.();
+        return materializedPageRange == null ? {} : { materializedPageRange };
+    }
+
     private async _publishWorkerBacklog(
         scheduledLayout: IScheduledWorkerLayout,
         publishOneBacklogPage: boolean
@@ -845,6 +868,8 @@ export class DocLayoutCoordinatorService extends Disposable {
         const backlogResult = await scheduledLayout.executorService.publishBacklog({
             ...this._getWorkerIdentity(scheduledLayout),
             generation: this._getWorkerGeneration(scheduledLayout),
+            ...this._getWorkerPageRange(scheduledLayout),
+            publicationLimits: DocLayoutExecutorService.workerPublicationLimits,
         });
         this._assertWorkerResultIdentity(scheduledLayout, backlogResult);
         this._assertWorkerResultRevisions(scheduledLayout, backlogResult, 'backlog');
@@ -906,7 +931,7 @@ export class DocLayoutCoordinatorService extends Disposable {
                     return;
                 }
 
-                cancelFrame = this._scheduleVisualFrame(() => {
+                const present = () => {
                     cancelFrame = null;
                     if (this._workerPresentationPaused) {
                         this._pendingWorkerPresentation = { cancel, resume: commit };
@@ -926,6 +951,10 @@ export class DocLayoutCoordinatorService extends Disposable {
                         if (!scheduledLayout.preserveCompletedLayout) {
                             scheduledLayout.callbacks.onProgress(result.progress, result.publication);
                         }
+                        if (this._scheduledLayout !== scheduledLayout) {
+                            settle(false);
+                            return;
+                        }
                         if (result.progress.complete) {
                             this._scheduledLayout = null;
                             scheduledLayout.callbacks.onComplete?.(result.progress);
@@ -937,8 +966,13 @@ export class DocLayoutCoordinatorService extends Disposable {
                             reject(error);
                         }
                     }
-                });
+                };
                 this._pendingWorkerPresentation = { cancel, resume: commit };
+                if (!result.progress.didPublish && !result.progress.complete && result.publication == null) {
+                    present();
+                } else {
+                    cancelFrame = this._scheduleVisualFrame(present);
+                }
             };
             commit();
         });

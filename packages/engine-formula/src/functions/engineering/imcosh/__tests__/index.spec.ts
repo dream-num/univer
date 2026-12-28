@@ -14,22 +14,28 @@
  * limitations under the License.
  */
 
-import { describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it } from 'vitest';
+import type { Imcosh } from '../index';
+import { getRegisteredFunction } from '../../../__tests__/registered-function-case';
 import { ErrorType } from '../../../../basics/error-type';
 import { ArrayValueObject, transformToValueObject } from '../../../../engine/value-object/array-value-object';
 import { ErrorValueObject } from '../../../../engine/value-object/base-value-object';
 import { BooleanValueObject, NumberValueObject, StringValueObject } from '../../../../engine/value-object/primitive-object';
+import { getObjectValue } from '../../../util';
 import { FUNCTION_NAMES_ENGINEERING } from '../../function-names';
-import { Imcosh } from '../index';
 
 describe('Test imcosh function', () => {
-    const testFunction = new Imcosh(FUNCTION_NAMES_ENGINEERING.IMCOSH);
+    let testFunction: Imcosh;
+
+    beforeEach(() => {
+        testFunction = getRegisteredFunction(FUNCTION_NAMES_ENGINEERING.IMCOSH);
+    });
 
     describe('Imcosh', () => {
         it('Value is normal number', () => {
             const inumber = StringValueObject.create('5+12i');
             const result = testFunction.calculate(inumber);
-            expect(result.getValue()).toBe('62.6223588399767-39.8154332247249i');
+            expect(result.getValue()).toBe('62.6223588399767-39.8154332247248i');
         });
 
         it('Value is large numbers', () => {
@@ -41,7 +47,7 @@ describe('Test imcosh function', () => {
         it('Value is number string', () => {
             const inumber = StringValueObject.create('1.5');
             const result = testFunction.calculate(inumber);
-            expect(result.getValue()).toBe(2.35240961524325);
+            expect(result.getValue()).toBe('2.35240961524325');
         });
 
         it('Value is normal string', () => {
@@ -69,7 +75,7 @@ describe('Test imcosh function', () => {
                 column: 0,
             });
             const result = testFunction.calculate(inumber);
-            expect(result.getValue()).toBe(1);
+            expect(result.getValue()).toBe('1');
         });
 
         it('Value is error', () => {
@@ -92,7 +98,10 @@ describe('Test imcosh function', () => {
                 column: 0,
             });
             const result = testFunction.calculate(inumber);
-            expect(result.getValue()).toStrictEqual(ErrorType.VALUE);
+            expect(getObjectValue(result)).toStrictEqual([
+                ['1.54308063481524', ErrorType.NUM, '1.85676105698527', ErrorType.VALUE, ErrorType.VALUE, '1'],
+                ['1', '1.34405857090807E+43', '5.23878210048117', ErrorType.NUM, '10.0676619957778', ErrorType.NAME],
+            ]);
         });
     });
 });

@@ -37,7 +37,7 @@ const locale: typeof enUS = {
             },
         },
         operators: {
-            legal: 'ist gültiger Typ',
+            legal: 'Ist gültiger Typ',
         },
         validFail: {
             formulaError: 'Der Referenzbereich enthält unsichtbare Daten, bitte passen Sie den Bereich an',

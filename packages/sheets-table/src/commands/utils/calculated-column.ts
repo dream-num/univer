@@ -16,11 +16,11 @@
 
 import type { ICellData, IMutationInfo, IObjectMatrixPrimitiveType } from '@univerjs/core';
 import type { LexerTreeBuilder } from '@univerjs/engine-formula';
-import type { Table } from '../../models/table';
-import type { ITableCalculatedColumnConfig } from '../../types/type';
 import { BooleanNumber, FormulaType } from '@univerjs/core';
 import { serializeRange } from '@univerjs/engine-formula';
 import { SetRangeValuesMutation } from '@univerjs/sheets';
+import type { Table } from '../../models/table';
+import type { ITableCalculatedColumnConfig } from '../../types/type';
 
 export function getCalculatedColumnFillMutation(
     table: Table,
@@ -49,7 +49,7 @@ export function getCalculatedColumnFillMutation(
             return;
         }
 
-        const baseFormula = normalizeCalculatedColumnFormula(formula.startsWith('=') ? formula : `=${formula}`, tableInfo.name);
+        const baseFormula = normalizeCalculatedColumnFormula(formula, tableInfo.name);
         const sheetColumn = tableInfo.range.startColumn + columnIndex;
         lexerTreeBuilder ??= getLexerTreeBuilder();
         for (let row = startRow; row <= endRow; row++) {
@@ -86,7 +86,8 @@ export function getCalculatedColumnFillMutation(
     };
 }
 
-function normalizeCalculatedColumnFormula(formula: string, tableName: string): string {
+export function normalizeCalculatedColumnFormula(input: string, tableName: string): string {
+    const formula = input.startsWith('=') ? input : `=${input}`;
     let result = '';
     for (let index = 0; index < formula.length; index++) {
         const start = index;
@@ -113,7 +114,7 @@ function normalizeCalculatedColumnFormula(formula: string, tableName: string): s
             if (depth === 0) {
                 const body = formula.slice(start + 1, index);
                 const previous = formula.slice(0, start).trimEnd().slice(-1);
-                const unqualified = !previous || /[=+\-*/^&(<>,;:{]/.test(previous);
+                const unqualified = /[=+\-*/^&(<>,;:{]/.test(previous);
                 // External workbook qualifiers are followed by a table/sheet name or '!'.
                 const next = formula.slice(index + 1).trimStart();
                 const qualifier = /^[^+\-*/^&=<>%),;}:\s]/.test(next);

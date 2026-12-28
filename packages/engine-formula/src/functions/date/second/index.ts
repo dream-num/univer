@@ -14,49 +14,7 @@
  * limitations under the License.
  */
 
-import type { BaseValueObject } from '../../../engine/value-object/base-value-object';
-import { excelSerialToDateTime } from '@univerjs/core';
-import { getDateSerialNumberByObject } from '../../../basics/date';
-import { NumberValueObject } from '../../../engine/value-object/primitive-object';
-import { BaseFunction } from '../../base-function';
+import { createTimePartFunction } from '../date-time';
+import { FUNCTION_NAMES_DATE } from '../function-names';
 
-export class Second extends BaseFunction {
-    override minParams = 1;
-
-    override maxParams = 1;
-
-    override calculate(serialNumber: BaseValueObject) {
-        if (serialNumber.isError()) {
-            return serialNumber;
-        }
-
-        if (serialNumber.isArray()) {
-            return serialNumber.map((serialNumberObject) => {
-                if (serialNumberObject.isError()) {
-                    return serialNumberObject;
-                }
-
-                return this._handleSingleObject(serialNumberObject);
-            });
-        }
-
-        return this._handleSingleObject(serialNumber);
-    }
-
-    private _handleSingleObject(serialNumberObject: BaseValueObject) {
-        const dateSerialNumber = getDateSerialNumberByObject(serialNumberObject, this.getDateSystem());
-
-        if (typeof dateSerialNumber !== 'number') {
-            return dateSerialNumber;
-        }
-
-        if (dateSerialNumber === 0) {
-            return NumberValueObject.create(0);
-        }
-
-        const date = excelSerialToDateTime(dateSerialNumber, this.getDateSystem());
-        const seconds = date.getUTCSeconds();
-
-        return NumberValueObject.create(seconds);
-    }
-}
+export const Second = createTimePartFunction(FUNCTION_NAMES_DATE.SECOND);

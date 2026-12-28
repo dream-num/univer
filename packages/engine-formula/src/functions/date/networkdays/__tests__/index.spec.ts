@@ -14,152 +14,73 @@
  * limitations under the License.
  */
 
-import { DateSystem } from '@univerjs/core';
+import { CellValueType, DateSystem } from '@univerjs/core';
 import { describe, expect, it } from 'vitest';
+import type { IRegisteredFunctionCase } from '../../../__tests__/registered-function-case';
+import { evaluateRegisteredFormula } from '../../../__tests__/evaluate-registered-formula';
+import { expectRegisteredFunctionResult } from '../../../__tests__/registered-function-case';
 import { ErrorType } from '../../../../basics/error-type';
-import { ArrayValueObject, transformToValueObject } from '../../../../engine/value-object/array-value-object';
-import { ErrorValueObject } from '../../../../engine/value-object/base-value-object';
-import { BooleanValueObject, NullValueObject, NumberValueObject, StringValueObject } from '../../../../engine/value-object/primitive-object';
 import { FUNCTION_NAMES_DATE } from '../../function-names';
-import { Networkdays } from '../index';
 
-describe('Test networkdays function', () => {
-    const testFunction = new Networkdays(FUNCTION_NAMES_DATE.NETWORKDAYS);
+const cases: IRegisteredFunctionCase[] = [
+    { label: 'Value is all date string', args: ['2012-10-1', '2013-3-1'], expected: 110 },
+    { label: 'Value is all date string', args: ['2012-10-1', '2013-3-1', '2012-11-22'], expected: 109 },
+    {
+        label: 'Value is all date string',
+        args: ['2012-10-1', '2013-3-1', [[{ number: 41235, format: 'yyyy-mm-dd' }], [{ number: 41247, format: 'yyyy-m-d' }], [{ number: 41295, format: 'yyyy-m-d' }]]],
+        expected: 107,
+    },
+    { label: 'Value is blank cell', args: [null, '2013-3-1'], expected: 29525 },
+    { label: 'Value is blank cell', args: ['2012-10-1', null], expected: -29416 },
+    { label: 'Value is blank cell', args: ['2012-10-1', '2013-3-1', null], expected: 110 },
+    { label: 'Value is boolean', args: [true, '2013-3-1'], expected: { error: ErrorType.VALUE } },
+    { label: 'Value is boolean', args: ['2012-10-1', false], expected: { error: ErrorType.VALUE } },
+    { label: 'Value is boolean', args: ['2012-10-1', '2013-3-1', true], expected: { error: ErrorType.VALUE } },
+    { label: 'Value is error', args: [{ error: ErrorType.NAME }, '2013-3-1'], expected: { error: ErrorType.NAME } },
+    { label: 'Value is error', args: ['2012-10-1', { error: ErrorType.NAME }], expected: { error: ErrorType.NAME } },
+    {
+        label: 'Value is error',
+        args: ['2012-10-1', '2013-3-1', { error: ErrorType.NAME }],
+        expected: { error: ErrorType.NAME },
+    },
+    { label: 'Value is not date string', args: ['test', '2013-3-1'], expected: { error: ErrorType.VALUE } },
+    { label: 'Value is not date string', args: ['2012-10-1', 'test'], expected: { error: ErrorType.VALUE } },
+    {
+        label: 'Value is not date string',
+        args: ['2012-10-1', '2013-3-1', 'test'],
+        expected: { error: ErrorType.VALUE },
+    },
+    { label: 'Value is number or date string', args: [45122, '2013-3-1'], expected: -2706 },
+    { label: 'Value is number or date string', args: [45122, '2013-3-1', 45001], expected: -2705 },
+    { label: 'checks the serial-zero boundary in both date systems', args: [0, 366], expected: 261 },
+    {
+        label: 'checks the serial-zero boundary in both date systems',
+        args: [0, 366],
+        expected: 261,
+        dateSystem: DateSystem.Date1904,
+    },
+    { label: 'uses the configured date system for serial zero', args: [0, 0], expected: 0 },
+    {
+        label: 'uses the configured date system for serial zero',
+        args: [0, 0],
+        expected: 1,
+        dateSystem: DateSystem.Date1904,
+    },
+];
 
-    describe('Networkdays', () => {
-        it('Value is all date string', () => {
-            const startDate = StringValueObject.create('2012-10-1');
-            const endDate = StringValueObject.create('2013-3-1');
-            const result = testFunction.calculate(startDate, endDate);
-            expect(result.getValue()).toStrictEqual(110);
-
-            const holidays2 = StringValueObject.create('2012-11-22');
-            const result2 = testFunction.calculate(startDate, endDate, holidays2);
-            expect(result2.getValue()).toStrictEqual(109);
-
-            const holidays3 = ArrayValueObject.create({
-                calculateValueList: transformToValueObject([
-                    ['2012-11-22'],
-                    ['2012-12-4'],
-                    ['2013-1-21'],
-                ]),
-                rowCount: 3,
-                columnCount: 1,
-                unitId: '',
-                sheetId: '',
-                row: 0,
-                column: 0,
-            });
-            const result3 = testFunction.calculate(startDate, endDate, holidays3);
-            expect(result3.getValue()).toStrictEqual(107);
+describe('NETWORKDAYS', () => {
+    it.each([
+        { v: 'abc', t: CellValueType.STRING },
+        { v: 1, t: CellValueType.BOOLEAN },
+    ])('returns #VALUE! for a non-date holiday before an invalid serial', async (holiday) => {
+        const result = await evaluateRegisteredFormula('=NETWORKDAYS(45292,45657,B1:B2)', {
+            0: { 1: holiday },
+            1: { 1: { v: -3.5 } },
         });
+        expect(result).toBe(ErrorType.VALUE);
+    });
 
-        it('uses the configured date system for serial zero', () => {
-            const startDate = NumberValueObject.create(0);
-            const endDate = NumberValueObject.create(0);
-
-            testFunction.setDateSystem(DateSystem.Date1900);
-            expect(testFunction.calculate(startDate, endDate).getValue()).toBe(0);
-
-            testFunction.setDateSystem(DateSystem.Date1904);
-            expect(testFunction.calculate(startDate, endDate).getValue()).toBe(1);
-
-            testFunction.setDateSystem(DateSystem.Date1900);
-        });
-
-        it('Value is number or date string', () => {
-            const startDate = NumberValueObject.create(45122);
-            const endDate = StringValueObject.create('2013-3-1');
-            const result = testFunction.calculate(startDate, endDate);
-            expect(result.getValue()).toStrictEqual(-2706);
-
-            const holidays2 = NumberValueObject.create(45001);
-            const result2 = testFunction.calculate(startDate, endDate, holidays2);
-            expect(result2.getValue()).toStrictEqual(-2705);
-        });
-
-        it('Value is not date string', () => {
-            const startDate = StringValueObject.create('test');
-            const endDate = StringValueObject.create('2013-3-1');
-            const result = testFunction.calculate(startDate, endDate);
-            expect(result.getValue()).toStrictEqual(ErrorType.VALUE);
-
-            const startDate2 = StringValueObject.create('2012-10-1');
-            const endDate2 = StringValueObject.create('test');
-            const result2 = testFunction.calculate(startDate2, endDate2);
-            expect(result2.getValue()).toStrictEqual(ErrorType.VALUE);
-
-            const startDate3 = StringValueObject.create('2012-10-1');
-            const endDate3 = StringValueObject.create('2013-3-1');
-            const holidays3 = StringValueObject.create('test');
-            const result3 = testFunction.calculate(startDate3, endDate3, holidays3);
-            expect(result3.getValue()).toStrictEqual(ErrorType.VALUE);
-        });
-
-        it('Value is blank cell', () => {
-            const startDate = NullValueObject.create();
-            const endDate = StringValueObject.create('2013-3-1');
-            const result = testFunction.calculate(startDate, endDate);
-            expect(result.getValue()).toStrictEqual(29525);
-
-            const startDate2 = StringValueObject.create('2012-10-1');
-            const endDate2 = NullValueObject.create();
-            const result2 = testFunction.calculate(startDate2, endDate2);
-            expect(result2.getValue()).toStrictEqual(-29416);
-
-            const startDate3 = StringValueObject.create('2012-10-1');
-            const endDate3 = StringValueObject.create('2013-3-1');
-            const holidays3 = NullValueObject.create();
-            const result3 = testFunction.calculate(startDate3, endDate3, holidays3);
-            expect(result3.getValue()).toStrictEqual(110);
-        });
-
-        it('Value is boolean', () => {
-            const startDate = BooleanValueObject.create(true);
-            const endDate = StringValueObject.create('2013-3-1');
-            const result = testFunction.calculate(startDate, endDate);
-            expect(result.getValue()).toStrictEqual(ErrorType.VALUE);
-
-            const startDate2 = StringValueObject.create('2012-10-1');
-            const endDate2 = BooleanValueObject.create(false);
-            const result2 = testFunction.calculate(startDate2, endDate2);
-            expect(result2.getValue()).toStrictEqual(ErrorType.VALUE);
-
-            const startDate3 = StringValueObject.create('2012-10-1');
-            const endDate3 = StringValueObject.create('2013-3-1');
-            const holidays3 = BooleanValueObject.create(true);
-            const result3 = testFunction.calculate(startDate3, endDate3, holidays3);
-            expect(result3.getValue()).toStrictEqual(ErrorType.VALUE);
-        });
-
-        it('Value is error', () => {
-            const startDate = ErrorValueObject.create(ErrorType.NAME);
-            const endDate = StringValueObject.create('2013-3-1');
-            const result = testFunction.calculate(startDate, endDate);
-            expect(result.getValue()).toStrictEqual(ErrorType.NAME);
-
-            const startDate2 = StringValueObject.create('2012-10-1');
-            const endDate2 = ErrorValueObject.create(ErrorType.NAME);
-            const result2 = testFunction.calculate(startDate2, endDate2);
-            expect(result2.getValue()).toStrictEqual(ErrorType.NAME);
-
-            const startDate3 = StringValueObject.create('2012-10-1');
-            const endDate3 = StringValueObject.create('2013-3-1');
-            const holidays3 = ErrorValueObject.create(ErrorType.NAME);
-            const result3 = testFunction.calculate(startDate3, endDate3, holidays3);
-            expect(result3.getValue()).toStrictEqual(ErrorType.NAME);
-        });
-        it('checks the serial-zero boundary in both date systems', () => {
-            const startDate = NumberValueObject.create(0);
-            const endDate = NumberValueObject.create(366);
-
-            testFunction.setDateSystem(DateSystem.Date1900);
-            expect(testFunction.calculate(startDate, endDate).getValue()).toBe(261);
-
-            testFunction.setDateSystem(DateSystem.Date1904);
-            expect(testFunction.calculate(startDate, endDate).getValue()).toBe(261);
-
-            testFunction.setDateSystem(DateSystem.Date1900);
-        });
+    it.each(cases)('$label', (testCase) => {
+        expectRegisteredFunctionResult(FUNCTION_NAMES_DATE.NETWORKDAYS, testCase);
     });
 });

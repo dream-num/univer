@@ -42,6 +42,7 @@ import {
     PositionedObjectLayoutType,
     RedoCommand,
     SliceBodyType,
+    ThemeColorType,
     Tools,
     UndoCommand,
     Univer,
@@ -1165,6 +1166,48 @@ describe('DocClipboardService table copy helpers', () => {
         expect(blockRanges[1].blockId).not.toBe('callout-1');
 
         testBed.univer.dispose();
+    });
+
+    it('copies a themed run between documents without replacing the destination color definitions', async () => {
+        const color = { th: ThemeColorType.ACCENT1, rgb: '#278452', themeRef: 'accent1' };
+        const resourcesFor = (rgb: string) => [{
+            name: 'DOC_WORD_STYLES_PLUGIN',
+            data: JSON.stringify({ textColors: { accent1: { name: 'accent1', rgb } } }),
+        }];
+        const testBed = createCommandTestBed({
+            id: 'theme-source',
+            body: { dataStream: 'Word\r\n', textRuns: [{ st: 0, ed: 4, ts: { cl: color } }], paragraphs: [{ startIndex: 4, paragraphId: 'source' }] },
+            documentStyle: {},
+            resources: resourcesFor(color.rgb),
+        }, [
+            [IClipboardInterfaceService, { useClass: TestClipboardInterfaceService }],
+            [IDocClipboardService, { useClass: DocClipboardService }],
+        ]);
+        try {
+            const commands = testBed.get(ICommandService);
+            [InnerPasteCommand, RichTextEditingMutation, SetTextSelectionsOperation].forEach((command) => commands.registerCommand(command));
+            const selection = testBed.get(DocSelectionManagerService);
+            selection.__TEST_ONLY_setCurrentSelection({ unitId: testBed.doc.getUnitId(), subUnitId: '' });
+            const clipboard = testBed.get(IDocClipboardService);
+            expect(await clipboard.copy(SliceBodyType.copy, [{ startOffset: 0, endOffset: 4, collapsed: false, segmentId: '' }])).toBe(true);
+
+            const targetResources = resourcesFor('#BB5500');
+            const target = testBed.univer.createUnit<IDocumentData, DocumentDataModel>(UniverInstanceType.UNIVER_DOC, {
+                id: 'theme-target',
+                body: { dataStream: 'X\r\n', paragraphs: [{ startIndex: 1, paragraphId: 'target' }] },
+                documentStyle: {},
+                resources: targetResources,
+            });
+            testBed.get(IUniverInstanceService).focusUnit(target.getUnitId());
+            selection.__TEST_ONLY_setCurrentSelection({ unitId: target.getUnitId(), subUnitId: '' });
+            selection.__TEST_ONLY_add([{ startOffset: 0, endOffset: 0, collapsed: true, isActive: true, segmentId: '' }]);
+            expect(await clipboard.paste()).toBe(true);
+            expect(target.getBody()?.dataStream).toBe('WordX\r\n');
+            expect(target.getBody()?.textRuns?.[0].ts?.cl).toEqual(color);
+            expect(target.getSnapshot().resources).toEqual(targetResources);
+        } finally {
+            testBed.univer.dispose();
+        }
     });
 
     it('pastes Univer internal clipboard data with document styles preserved', async () => {

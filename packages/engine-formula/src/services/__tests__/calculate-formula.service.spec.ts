@@ -45,6 +45,7 @@ import { If } from '../../functions/logical/if';
 import { Iferror } from '../../functions/logical/iferror';
 import { Ifna } from '../../functions/logical/ifna';
 import { Ifs } from '../../functions/logical/ifs';
+import { Map as MapFunction } from '../../functions/logical/map';
 import { Switch } from '../../functions/logical/switch';
 import { Choose } from '../../functions/lookup/choose';
 import { Column } from '../../functions/lookup/column';
@@ -52,6 +53,7 @@ import { Columns } from '../../functions/lookup/columns';
 import { Drop } from '../../functions/lookup/drop';
 import { Filter } from '../../functions/lookup/filter';
 import { Index } from '../../functions/lookup/index/index';
+import { ExcelLookup } from '../../functions/lookup/lookup';
 import { Match } from '../../functions/lookup/match';
 import { Offset } from '../../functions/lookup/offset';
 import { Row } from '../../functions/lookup/row';
@@ -1153,6 +1155,7 @@ function createOffsetCycleTestBed(f: string, dependentFormula = '=C4*2', initial
         injector.createInstance(Switch, 'SWITCH'),
         injector.createInstance(Today, 'TODAY'),
         injector.createInstance(Ifna, 'IFNA'),
+        injector.createInstance(ExcelLookup, 'LOOKUP'),
         injector.createInstance(Drop, 'DROP'),
         injector.createInstance(Take, 'TAKE'),
         injector.createInstance(Transpose, 'TRANSPOSE'),
@@ -1391,6 +1394,106 @@ describe.each([true, false])('OFFSET cycle detection with forceCalculate=%s', (f
     });
 
     it.each([
+        '=SUMIFS(C2:C4,A2:A4,"<"&TODAY())',
+        '=SUMIF(A2:A4,"<"&TODAY(),C2:C4)',
+        '=LOOKUP(TODAY(),A2:A4,C2:C4)',
+    ])('checks only selected cells during a single evaluation of %s', async (dependent) => {
+        const { univer, calculator, cells, edit, unitId, sheetId, config } = createOffsetCycleTestBed('=SUM(OFFSET(B2:B4,0,0))', dependent, 51, 1);
+        try {
+            cells.setValue(3, 0, { v: 2958465 });
+            cells.setValue(1, 2, { v: 0 });
+            cells.setValue(2, 2, { v: 1 });
+            await calculator.execute({ ...config, forceCalculate });
+            const edited = await edit(1, 1, 70);
+            expect(edited.circularReferences).toEqual([]);
+            expect(edited.unitData[unitId]?.[sheetId]?.getValue(3, 2)?.v).toBe(101);
+            expect((await edit(3, 0, 4)).circularReferences).toHaveLength(2);
+            const restored = await edit(3, 0, 2958465);
+            expect(restored.circularReferences).toEqual([]);
+            expect(restored.unitData[unitId]?.[sheetId]?.getValue(3, 2)?.v).toBe(101);
+        } finally {
+            univer.dispose();
+        }
+    });
+
+    it.each([
+        '=IF(B2>0,1,MAP(C4,LAMBDA(x,x)))',
+        '=IF(B2>0,1,SUM(RANDARRAY(2,1))+C4)',
+        '=IFERROR(IF(B2>0,1,NA()),SUM(RANDARRAY(2,1))+C4)',
+        '=IFNA(IF(B2>0,1,NA()),MAP(C4,LAMBDA(x,x)))',
+        '=CHOOSE(IF(B2>0,1,2),1,SUM(RANDARRAY(2,1))+C4)',
+    ])('does not probe an inactive array branch of %s', async (dependent) => {
+        const { univer, calculator, edit, unitId, sheetId, config } = createOffsetCycleTestBed('=SUM(OFFSET(B2:B4,0,0))', dependent, 51, 1);
+        const injector = univer.__getInjector();
+        const map = injector.createInstance(MapFunction, 'MAP');
+        const rand = injector.createInstance(Randarray, 'RANDARRAY');
+        const mapCalls = vi.spyOn(map, 'calculate');
+        const randCalls = vi.spyOn(rand, 'calculate');
+        injector.get(IFunctionService).registerExecutors(map, rand);
+        try {
+            await calculator.execute({ ...config, forceCalculate });
+            const edited = await edit(1, 1, 70);
+            expect(edited.circularReferences).toEqual([]);
+            expect(edited.unitData[unitId]?.[sheetId]?.getValue(3, 2)?.v).toBe(101);
+            expect(mapCalls).not.toHaveBeenCalled();
+            expect(randCalls).not.toHaveBeenCalled();
+            expect((await edit(1, 1, 0)).circularReferences).toHaveLength(2);
+            expect((await edit(1, 1, 70)).circularReferences).toEqual([]);
+        } finally {
+            univer.dispose();
+        }
+    });
+
+    it.each([
+        '=IF(A2<TODAY(),TAKE(C2:C4,2),1)',
+        '=IF(A2<TODAY(),TAKE(C2:C4+0,2),1)',
+        '=IF(A2<3,LET(v,C2:C4,TAKE(v,2)),1)',
+        '=IF(A2<TODAY(),IF(ISNUMBER(B2),C2:C3,C4),1)',
+    ])('does not commit a multi-cell branch of %s as a checked scalar', async (dependent) => {
+        const { univer, calculator, cells, edit, unitId, sheetId, config } = createOffsetCycleTestBed(
+            '=SUM(OFFSET(B2:B4,0,0))',
+            dependent,
+            51,
+            1
+        );
+        try {
+            cells.setValue(1, 2, { v: 1 });
+            cells.setValue(2, 2, { v: 2 });
+            await calculator.execute({ ...config, forceCalculate });
+            const array = await edit(1, 1, 70);
+            expect(array.circularReferences).toHaveLength(2);
+            expect(array.unitData[unitId]?.[sheetId]?.getValue(3, 2)?.v).toBeUndefined();
+            const scalar = await edit(1, 0, 2958465);
+            expect(scalar.circularReferences).toEqual([]);
+            expect(scalar.unitData[unitId]?.[sheetId]?.getValue(3, 2)?.v).toBe(101);
+        } finally {
+            univer.dispose();
+        }
+    });
+
+    it.each([
+        { dependent: '=LET(x,B2,IF(x>0,1,C4))', trigger: 0 },
+        { dependent: '=IF(B2>0,1,LET(z,C4,z*2))', trigger: 0 },
+        { dependent: '=IF(ISNUMBER(B2),1,C4-TODAY())', trigger: 'off' },
+        { dependent: '=IFERROR(IF(B2>0,C2:C3,C4),1+TODAY()*0)', trigger: 0 },
+        { dependent: '=IFNA(IF(B2>0,1,NA()),C4-TODAY())', trigger: 0 },
+    ])('tracks only the active branch of $dependent across source edits', async ({ dependent, trigger }) => {
+        const { univer, calculator, edit, unitId, sheetId, config } = createOffsetCycleTestBed('=SUM(OFFSET(A2:A4,0,1))', dependent, 51, 1);
+        try {
+            await calculator.execute({ ...config, forceCalculate });
+            const edited = await edit(1, 1, 70);
+            expect(edited.circularReferences).toEqual([]);
+            expect(edited.unitData[unitId]?.[sheetId]?.getValue(3, 2)?.v).toBe(101);
+            expect((await edit(1, 1, trigger)).circularReferences).toHaveLength(2);
+            const restored = await edit(1, 1, 80);
+            expect(restored.circularReferences).toEqual([]);
+            expect(restored.unitData[unitId]?.[sheetId]?.getValue(3, 2)?.v).toBe(111);
+        } finally {
+            univer.dispose();
+        }
+    });
+
+    it.each([
         ['=SUM(OFFSET(B2:B4,0,0))', '=IF(TODAY()>0,A1,C4*2)'],
         ['=SUM(OFFSET(B2,0,0,3*ROW(1:1),1))', '=IF(A1<3,A1,C4*2+TODAY())'],
     ])('retains the cached peers of a volatile branch in %s', async (total, dependent) => {
@@ -1436,10 +1539,14 @@ describe.each([true, false])('OFFSET cycle detection with forceCalculate=%s', (f
         }
     });
 
-    it('uses each volatile call once for the selected branch and the result', async () => {
-        const { univer, calculator, edit, config, unitId, sheetId } = createOffsetCycleTestBed(
+    it.each([
+        { dependent: '=IF(RAND()>=0,A1+RAND()*0,C4*2)', calls: 2 },
+        { dependent: '=IF(ISNUMBER(B2),A1+RAND()*0,C4+RAND())', calls: 1 },
+        { dependent: '=INDEX(IFERROR(C2:C4+RAND()*0,0),1)', calls: 1 },
+    ])('uses each selected volatile call once in $dependent', async ({ dependent, calls }) => {
+        const { univer, calculator, cells, edit, config, unitId, sheetId } = createOffsetCycleTestBed(
             '=SUM(OFFSET(B2:B4,0,0))',
-            '=IF(RAND()>=0,A1+RAND()*0,C4*2)',
+            dependent,
             51,
             1
         );
@@ -1448,12 +1555,13 @@ describe.each([true, false])('OFFSET cycle detection with forceCalculate=%s', (f
         const calculate = vi.spyOn(rand, 'calculate');
         injector.get(IFunctionService).registerExecutors(rand);
         try {
+            cells.setValue(1, 2, { v: 1 });
             await calculator.execute({ ...config, forceCalculate });
             calculate.mockClear();
             const result = await edit(1, 1, 70);
             expect(result.circularReferences).toEqual([]);
             expect(result.unitData[unitId]?.[sheetId]?.getValue(3, 2)?.v).toBe(101);
-            expect(calculate).toHaveBeenCalledTimes(2);
+            expect(calculate).toHaveBeenCalledTimes(calls);
         } finally {
             univer.dispose();
         }

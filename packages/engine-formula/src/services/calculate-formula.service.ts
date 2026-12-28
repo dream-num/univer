@@ -46,6 +46,7 @@ import type {
 import type { IUniverEngineFormulaConfig } from '../config/config';
 import type { LexerNode } from '../engine/analysis/lexer-node';
 import type { BaseAstNode } from '../engine/ast-node/base-ast-node';
+import type { LambdaNode } from '../engine/ast-node/lambda-node';
 import type { CalcNodeIndex, ICalculationOrderResult, IDynamicResolver } from '../engine/dependency-engine/types';
 import type {
     IFormulaDependencyTreeFullJson,
@@ -72,7 +73,7 @@ import { NodeType } from '../engine/ast-node/node-type';
 import { OperatorNode } from '../engine/ast-node/operator-node';
 import { createAddressDependencyResolver } from '../engine/dependency-engine/helpers';
 import { DIGIT_LEADING_SHEET_REFERENCE, IFormulaDependencyGenerator } from '../engine/dependency/formula-dependency';
-import { Interpreter } from '../engine/interpreter/interpreter';
+import { Interpreter, isLazyCycleSelector } from '../engine/interpreter/interpreter';
 import { BaseReferenceObject } from '../engine/reference-object/base-reference-object';
 import { generateAstNode } from '../engine/utils/generate-ast-node';
 import { objectValueToCellValue } from '../engine/utils/value-object';
@@ -137,7 +138,6 @@ interface ICycleFormula {
 interface ICycleScalarResult {
     value: FunctionVariantType;
     regionRead: boolean;
-    checkedRanges: boolean;
     references: Array<IUnitRange & { sheetName?: string }>;
 }
 
@@ -202,8 +202,13 @@ function usesBuiltinFunction(node: FunctionNode): boolean {
         (token === 'ISFORMULA' && node.usesExecutor(Isformula));
 }
 
-function canProbeRangeReads(node: BaseAstNode, allowVolatile = false): boolean {
-    if (node.isAsync() || node.nodeType === NodeType.LAMBDA || (node.isForcedCalculateFunction() && !allowVolatile)) {
+function canProbeRangeReads(node: BaseAstNode, singlePass = false): boolean {
+    if (node.isAsync() || (node.isForcedCalculateFunction() && !singlePass)) {
+        return false;
+    }
+    // Inline bindings may be evaluated once in a scalar context. Never
+    // speculate on a deferred lambda or retry its bindings.
+    if (node.nodeType === NodeType.LAMBDA && (!singlePass || (node as LambdaNode).isEmptyParamFunction())) {
         return false;
     }
     if (node instanceof OperatorNode && !BUILTIN_OPERATORS.some((executor) => node.usesExecutor(executor))) {
@@ -217,12 +222,26 @@ function canProbeRangeReads(node: BaseAstNode, allowVolatile = false): boolean {
         // dimensions are known to be scalar before the executor is called.
         if (node.getToken() === FUNCTION_NAMES_MATH.RANDARRAY) {
             const dimensions = node.getChildren().slice(0, 2);
-            if (!allowVolatile || !dimensions.every((arg) => arg.nodeType === NodeType.VALUE && arg.getToken() === '1')) {
+            if (!singlePass || !dimensions.every((arg) => arg.nodeType === NodeType.VALUE && arg.getToken() === '1')) {
                 return false;
             }
         }
+        // In a single pass the interpreter checks the chosen arm before executing it.
+        if (singlePass && isLazyCycleSelector(node)) {
+            return canProbeRangeReads(node.getChildren()[0], true);
+        }
     }
-    return node.getChildren().every((child) => canProbeRangeReads(child, allowVolatile));
+    return node.getChildren().every((child) => canProbeRangeReads(child, singlePass));
+}
+
+class UnsupportedCycleBranchError extends Error {}
+
+function validateCycleBranch(selected?: BaseAstNode): void {
+    // Abort before an unsafe arm or an eager retry can run. A formula error
+    // would be observable by an enclosing IFERROR and could select another arm.
+    if (!selected || !canProbeRangeReads(selected, true)) {
+        throw new UnsupportedCycleBranchError();
+    }
 }
 
 const DYNAMIC_DEPENDENCY_RESCHEDULE_LIMIT = 8;
@@ -271,11 +290,40 @@ export class CalculateFormulaService extends Disposable implements ICalculateFor
         return generateAstNode(unitId, formula, this._lexer, this._astTreeBuilder, this._currentConfigService, subUnitId, column - refOffsetX, row - refOffsetY);
     }
 
+    private _readCycleRange<T extends ICycleFormula>(
+        range: BaseReferenceObject | ArrayValueObject,
+        cache: FormulaCalculationCache,
+        members: ReadonlyMap<string, ReadonlyMap<string, ObjectMatrix<T>>>,
+        allowSpill: boolean
+    ): BaseValueObject | undefined {
+        const { startRow, endRow, startColumn, endColumn } = range.getRangePosition();
+        if (startRow !== endRow || startColumn !== endColumn) {
+            if (!allowSpill) {
+                return;
+            }
+            // A reference may span a whole column. Check only cycle members in the returned slice.
+            if (range.isReferenceObject()) {
+                const reference = range as BaseReferenceObject;
+                const unit = reference.getUnitId();
+                const sheet = reference.getSheetId();
+                members.get(unit)?.get(sheet)?.forValue((r, c) => {
+                    if (r >= startRow && r <= endRow && c >= startColumn && c <= endColumn) {
+                        cache.readCycleCell?.(unit, sheet, r, c);
+                    }
+                });
+            } else {
+                // A computed array can still have deferred reads after its anchor.
+                range.iterator(() => true);
+            }
+        }
+        return range.getFirstCell();
+    }
+
     private _evaluateCycleFormula<T extends ICycleFormula>(
         tree: T,
         cache: FormulaCalculationCache,
         members: ReadonlyMap<string, ReadonlyMap<string, ObjectMatrix<T>>>,
-        trackRangeReads: boolean,
+        singlePass: boolean,
         results?: Map<T, ICycleScalarResult>
     ): ICellData | undefined {
         const { unitId, subUnitId, row, column, rowCount, columnCount, refOffsetX, refOffsetY } = tree;
@@ -283,47 +331,26 @@ export class CalculateFormulaService extends Disposable implements ICalculateFor
         const node = this._getCycleNode(tree);
         const restoreRefInfo = this._runtimeService.setFunctionRefInfoOverride(1, 1);
         try {
-            if (!trackRangeReads && this._interpreter.checkAsyncNode(node)) {
+            if (!results && this._interpreter.checkAsyncNode(node)) {
                 return;
             }
-            cache.probingArrayReads = trackRangeReads;
+            cache.probingArrayReads = results != null;
+            cache.validateCycleBranch = singlePass ? validateCycleBranch : undefined;
             const before = results && this._currentConfigService.calculationRegionReadCount;
             const value = this._interpreter.execute({ node, refOffsetX, refOffsetY });
-            let scalar = value as BaseValueObject;
-            const isScalar = !value.isReferenceObject() && !scalar.isArray();
-            if (!isScalar) {
-                const range = value as BaseReferenceObject | ArrayValueObject;
-                const { startRow, endRow, startColumn, endColumn } = range.getRangePosition();
-                if (startRow !== endRow || startColumn !== endColumn) {
-                    if (!trackRangeReads) {
-                        return;
-                    }
-                    // Only the returned slice spills. A computed array can still have
-                    // deferred reads after its anchor, unlike a reference with known bounds.
-                    if (value.isReferenceObject()) {
-                        // A reference may span a whole column. Only cycle members
-                        // inside the returned bounds can block the calculation.
-                        const reference = value as BaseReferenceObject;
-                        const unit = reference.getUnitId();
-                        const sheet = reference.getSheetId();
-                        members.get(unit)?.get(sheet)?.forValue((r, c) => {
-                            if (r >= startRow && r <= endRow && c >= startColumn && c <= endColumn) {
-                                cache.readCycleCell?.(unit, sheet, r, c);
-                            }
-                        });
-                    } else {
-                        range.iterator(() => true);
-                    }
-                }
-                scalar = range.getFirstCell();
+            const isScalar = !value.isReferenceObject() && !value.isArray();
+            let scalar = isScalar
+                ? value as BaseValueObject
+                : this._readCycleRange(value as BaseReferenceObject | ArrayValueObject, cache, members, cache.probingArrayReads && !singlePass);
+            if (!scalar) {
+                return;
             }
             if (scalar.isNull()) scalar = NumberValueObject.create(0);
             if (!scalar.isCube() && !scalar.isHyperlink() && !scalar.isImage()) {
                 // Keep a volatile selector's original draw. For a checked scalar,
                 // reuse the same value and runtime references without a second scan.
-                if (results && this._canReuseCycleValue(tree, cache, isScalar)) {
+                if (results && (singlePass || this._canReuseCycleValue(tree, cache, isScalar))) {
                     results.set(tree, {
-                        checkedRanges: trackRangeReads,
                         value: scalar,
                         regionRead: before !== this._currentConfigService.calculationRegionReadCount,
                         references: tree.hasDynamicDeps ? this._collectAddressFunctionRuntimeReferences(node) : [],
@@ -331,8 +358,13 @@ export class CalculateFormulaService extends Disposable implements ICalculateFor
                 }
                 return objectValueToCellValue(scalar);
             }
+        } catch (error) {
+            if (!(error instanceof UnsupportedCycleBranchError)) {
+                throw error;
+            }
         } finally {
             cache.probingArrayReads = false;
+            cache.validateCycleBranch = undefined;
             cache.pendingRangeReads = undefined;
             restoreRefInfo();
             node.resetCalculationState();
@@ -340,7 +372,6 @@ export class CalculateFormulaService extends Disposable implements ICalculateFor
     }
 
     private _canReuseCycleValue(tree: ICycleFormula, cache: FormulaCalculationCache, isScalar: boolean): boolean {
-        if (!cache.probingArrayReads) return true;
         return isScalar && cache.pendingRangeReads != null && this._hasScalarCycleContext(tree);
     }
 
@@ -458,9 +489,8 @@ export class CalculateFormulaService extends Disposable implements ICalculateFor
                     cache.references.clear();
                     cache.invertedIndex.clear();
                     read.pending = undefined;
-                    const once = singlePass?.has(tree);
-                    const capture = once || trackRangeReads;
-                    const cell = this._evaluateCycleFormula(tree, cache, members, trackRangeReads && !once, capture ? results : undefined);
+                    const once = singlePass?.has(tree) ?? false;
+                    const cell = this._evaluateCycleFormula(tree, cache, members, once, trackRangeReads ? results : undefined);
 
                     // Retry once the first unfinished read has a value. Later reads
                     // may change when that value selects a different branch.
@@ -1448,7 +1478,7 @@ export class CalculateFormulaService extends Disposable implements ICalculateFor
         }));
         // Keep the entire dynamic range for future edits. Its bounds alone cannot
         // invalidate a scalar that finished without reading itself.
-        const hasSelfReference = tree.formulaId == null && !result?.checkedRanges && runtimeRanges.some(({ unitId, sheetId, range }) =>
+        const hasSelfReference = tree.formulaId == null && !result && runtimeRanges.some(({ unitId, sheetId, range }) =>
             unitId === tree.unitId &&
             sheetId === tree.subUnitId &&
             tree.row >= range.startRow &&

@@ -20,7 +20,7 @@
  * `alat` of the registry, the options are the `pilihan` of each parameter. The server decides what counts.
  */
 
-import type { IPilihanParameter, IParameterMetode, IPenetapanParameter, IWorkbookRingkas } from './api/tipe';
+import type { IParameterMetode, IPenetapanParameter, IPilihanParameter, IWorkbookRingkas } from './api/tipe';
 import type { HasilForm } from './penetapan-logika';
 import { STATUS_DISETUJUI, STATUS_MENUNGGU } from './penetapan-logika';
 

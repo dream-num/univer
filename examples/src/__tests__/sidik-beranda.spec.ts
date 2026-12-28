@@ -45,7 +45,10 @@ describe('Beranda counts', () => {
     it('gives null for a failed call, keeps the others, and reports the error', async () => {
         const galat = new Error('putus');
         const tangani = vi.fn(() => false);
-        const r = await bacaRingkasanBeranda(klien({ pelanggan: vi.fn(async () => { throw galat; }), parameterMetode: vi.fn(async () => { throw galat; }) }), tangani);
+        const gagal = vi.fn(async () => {
+            throw galat;
+        });
+        const r = await bacaRingkasanBeranda(klien({ pelanggan: gagal, parameterMetode: gagal }), tangani);
         expect(r.pelanggan).toBeNull();
         expect(r.penetapanMenunggu).toBeNull();
         expect(r.alat).toBe(120);
@@ -87,7 +90,9 @@ describe('Beranda certificate chart', () => {
     });
 
     it('gives null for a failed call and no bar when there is nothing', async () => {
-        const sesi = vi.fn(async () => { throw new Error('putus'); });
+        const sesi = vi.fn(async () => {
+            throw new Error('putus');
+        });
         const r = await bacaSertifikatBeranda({ sesi } as unknown as Parameters<typeof bacaSertifikatBeranda>[0]);
         expect(r).toEqual({ selesai: null, menunggu: null });
         expect(bagiBatang(r)).toBeNull();

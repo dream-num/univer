@@ -1,15 +1,29 @@
 import { describe, expect, it } from 'vitest';
-import type { IKemampuan } from '../sidik/api/tipe';
 import type { IStudioClient } from '../sidik/api/client';
+import type { IKemampuan } from '../sidik/api/tipe';
 import { parseKemampuan } from '../sidik/api/client';
 import { barisKemampuan, catatanPeringatan, cmcTidakDibaca, perluCatatanAcuan, SPEK_KEMAMPUAN, teksSumberCmc } from '../sidik/kelola-spek';
 
 function kemampuan(sebagian: Partial<IKemampuan> = {}): IKemampuan {
     return {
-        id: 7, kategori_kode: 'panjang', kategori_nama: 'Panjang', nama_alat: 'Micrometer', parameter: null,
-        range_min: '0', range_max: '25', range_note: null, satuan: 'mm', ketidakpastian_terbaik: '0.002',
-        satuan_ketidakpastian: 'mm', faktor_cakupan: '2', metode: null, keterangan: null, sumber: 'admin',
-        tanpa_cmc: false, dari_akreditasi: false, ...sebagian,
+        id: 7,
+        kategori_kode: 'panjang',
+        kategori_nama: 'Panjang',
+        nama_alat: 'Micrometer',
+        parameter: null,
+        range_min: '0',
+        range_max: '25',
+        range_note: null,
+        satuan: 'mm',
+        ketidakpastian_terbaik: '0.002',
+        satuan_ketidakpastian: 'mm',
+        faktor_cakupan: '2',
+        metode: null,
+        keterangan: null,
+        sumber: 'admin',
+        tanpa_cmc: false,
+        dari_akreditasi: false,
+        ...sebagian,
     };
 }
 
@@ -59,7 +73,10 @@ describe('sidik CMC source', () => {
     it('carries the warning after a save into the note of the row, and says nothing for a row that counts', async () => {
         const klien = (peringatan: string | null) => ({
             ubahKemampuan: async () => ({
-                pesan: 'ok', dampak: null, alat_ikut_diganti: 0, peringatan,
+                pesan: 'ok',
+                dampak: null,
+                alat_ikut_diganti: 0,
+                peringatan,
                 kemampuan: kemampuan({ sumber_cmc: peringatan === null ? 'kemampuan' : 'acuan', paket_acuan: 'micrometer' }),
             }),
         }) as unknown as IStudioClient;

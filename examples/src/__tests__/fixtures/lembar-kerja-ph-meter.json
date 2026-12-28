@@ -1,1568 +1,1568 @@
 {
- "detail": {
-  "profil": "ph_meter",
-  "nama": "pH Meter",
-  "bentuk": {
-   "kode_dokumen": "SIDIK-FM-CAL-0509_Rev.4",
-   "judul": "Calibration Worksheet - pH Meter",
-   "jumlah_pengulangan": 5,
-   "larutan_standar": [
-    4,
-    7,
-    10.01
-   ],
-   "satuan": "pH",
-   "satuan_suhu": "°C",
-   "semua_kolom_opsional": true,
-   "catatan_pengisian": "Kolom yang belum bisa diisi di lapangan boleh dikosongin — lembar kerja tetap bisa dikirim. Titik yang datanya belum cukup nggak ikut dihitung, dan sertifikatnya baru bisa terbit sesudah dilengkapi admin.",
-   "bagian": [
-    {
-     "kode": "identitas_alat",
-     "halaman": 1,
-     "judul": "EQUIPMENT IDENTITY AND CUSTOMER DATA",
-     "field": [
-      {
-       "kode": "tanggal_terima",
-       "label": "Received Date",
-       "tipe": "tanggal",
-       "wajib": false,
-       "sumber": null,
-       "satuan": null,
-       "pilihan": [],
-       "hanya_admin": false,
-       "tampil_kalau": null
-      },
-      {
-       "kode": "tanggal_kalibrasi",
-       "label": "Calibration Date",
-       "tipe": "tanggal",
-       "wajib": false,
-       "sumber": null,
-       "satuan": null,
-       "pilihan": [],
-       "hanya_admin": false,
-       "tampil_kalau": null
-      },
-      {
-       "kode": "equipment_id",
-       "label": "Equipment",
-       "tipe": "pilihan",
-       "wajib": false,
-       "sumber": "master_alat",
-       "satuan": null,
-       "pilihan": [],
-       "hanya_admin": false,
-       "tampil_kalau": null
-      },
-      {
-       "kode": "equipment.nama_alat",
-       "label": "1. Name",
-       "tipe": "teks",
-       "wajib": false,
-       "sumber": "otomatis",
-       "satuan": null,
-       "pilihan": [],
-       "hanya_admin": false,
-       "tampil_kalau": null
-      },
-      {
-       "kode": "equipment.range_resolusi",
-       "label": "2. Range/Resolution",
-       "tipe": "teks",
-       "wajib": false,
-       "sumber": "otomatis",
-       "satuan": "pH",
-       "pilihan": [],
-       "hanya_admin": false,
-       "tampil_kalau": null
-      },
-      {
-       "kode": "alat_model",
-       "label": "3. Type/Model",
-       "tipe": "teks",
-       "wajib": false,
-       "sumber": null,
-       "satuan": null,
-       "pilihan": [],
-       "hanya_admin": false,
-       "tampil_kalau": null
-      },
-      {
-       "kode": "alat_serial_number",
-       "label": "4. Serial Number/LPI",
-       "tipe": "teks",
-       "wajib": false,
-       "sumber": null,
-       "satuan": null,
-       "pilihan": [],
-       "hanya_admin": false,
-       "tampil_kalau": null
-      },
-      {
-       "kode": "alat_merk",
-       "label": "5. Merk/Manufacture",
-       "tipe": "teks",
-       "wajib": false,
-       "sumber": null,
-       "satuan": null,
-       "pilihan": [],
-       "hanya_admin": false,
-       "tampil_kalau": null
-      },
-      {
-       "kode": "thermohygro_standard_id",
-       "label": "6. Thermohygro used",
-       "tipe": "pilihan",
-       "wajib": false,
-       "sumber": "master_thermohygro",
-       "satuan": null,
-       "pilihan": [],
-       "hanya_admin": false,
-       "tampil_kalau": null
-      }
-     ]
+    "detail": {
+        "profil": "ph_meter",
+        "nama": "pH Meter",
+        "bentuk": {
+            "kode_dokumen": "SIDIK-FM-CAL-0509_Rev.4",
+            "judul": "Calibration Worksheet - pH Meter",
+            "jumlah_pengulangan": 5,
+            "larutan_standar": [
+                4,
+                7,
+                10.01
+            ],
+            "satuan": "pH",
+            "satuan_suhu": "°C",
+            "semua_kolom_opsional": true,
+            "catatan_pengisian": "Kolom yang belum bisa diisi di lapangan boleh dikosongin — lembar kerja tetap bisa dikirim. Titik yang datanya belum cukup nggak ikut dihitung, dan sertifikatnya baru bisa terbit sesudah dilengkapi admin.",
+            "bagian": [
+                {
+                    "kode": "identitas_alat",
+                    "halaman": 1,
+                    "judul": "EQUIPMENT IDENTITY AND CUSTOMER DATA",
+                    "field": [
+                        {
+                            "kode": "tanggal_terima",
+                            "label": "Received Date",
+                            "tipe": "tanggal",
+                            "wajib": false,
+                            "sumber": null,
+                            "satuan": null,
+                            "pilihan": [],
+                            "hanya_admin": false,
+                            "tampil_kalau": null
+                        },
+                        {
+                            "kode": "tanggal_kalibrasi",
+                            "label": "Calibration Date",
+                            "tipe": "tanggal",
+                            "wajib": false,
+                            "sumber": null,
+                            "satuan": null,
+                            "pilihan": [],
+                            "hanya_admin": false,
+                            "tampil_kalau": null
+                        },
+                        {
+                            "kode": "equipment_id",
+                            "label": "Equipment",
+                            "tipe": "pilihan",
+                            "wajib": false,
+                            "sumber": "master_alat",
+                            "satuan": null,
+                            "pilihan": [],
+                            "hanya_admin": false,
+                            "tampil_kalau": null
+                        },
+                        {
+                            "kode": "equipment.nama_alat",
+                            "label": "1. Name",
+                            "tipe": "teks",
+                            "wajib": false,
+                            "sumber": "otomatis",
+                            "satuan": null,
+                            "pilihan": [],
+                            "hanya_admin": false,
+                            "tampil_kalau": null
+                        },
+                        {
+                            "kode": "equipment.range_resolusi",
+                            "label": "2. Range/Resolution",
+                            "tipe": "teks",
+                            "wajib": false,
+                            "sumber": "otomatis",
+                            "satuan": "pH",
+                            "pilihan": [],
+                            "hanya_admin": false,
+                            "tampil_kalau": null
+                        },
+                        {
+                            "kode": "alat_model",
+                            "label": "3. Type/Model",
+                            "tipe": "teks",
+                            "wajib": false,
+                            "sumber": null,
+                            "satuan": null,
+                            "pilihan": [],
+                            "hanya_admin": false,
+                            "tampil_kalau": null
+                        },
+                        {
+                            "kode": "alat_serial_number",
+                            "label": "4. Serial Number/LPI",
+                            "tipe": "teks",
+                            "wajib": false,
+                            "sumber": null,
+                            "satuan": null,
+                            "pilihan": [],
+                            "hanya_admin": false,
+                            "tampil_kalau": null
+                        },
+                        {
+                            "kode": "alat_merk",
+                            "label": "5. Merk/Manufacture",
+                            "tipe": "teks",
+                            "wajib": false,
+                            "sumber": null,
+                            "satuan": null,
+                            "pilihan": [],
+                            "hanya_admin": false,
+                            "tampil_kalau": null
+                        },
+                        {
+                            "kode": "thermohygro_standard_id",
+                            "label": "6. Thermohygro used",
+                            "tipe": "pilihan",
+                            "wajib": false,
+                            "sumber": "master_thermohygro",
+                            "satuan": null,
+                            "pilihan": [],
+                            "hanya_admin": false,
+                            "tampil_kalau": null
+                        }
+                    ]
+                },
+                {
+                    "kode": "pemilik",
+                    "halaman": 1,
+                    "judul": "OWNER",
+                    "field": [
+                        {
+                            "kode": "pemilik_nama",
+                            "label": "1. Name",
+                            "tipe": "teks",
+                            "wajib": false,
+                            "sumber": null,
+                            "satuan": null,
+                            "pilihan": [],
+                            "hanya_admin": false,
+                            "tampil_kalau": null
+                        },
+                        {
+                            "kode": "pemilik_alamat",
+                            "label": "2. Address",
+                            "tipe": "teks_panjang",
+                            "wajib": false,
+                            "sumber": null,
+                            "satuan": null,
+                            "pilihan": [],
+                            "hanya_admin": false,
+                            "tampil_kalau": null
+                        }
+                    ]
+                },
+                {
+                    "kode": "usage_check",
+                    "halaman": 1,
+                    "judul": "Standar Used",
+                    "baris": [
+                        {
+                            "label": "pH Buffer Solutions 4",
+                            "standard_id": null,
+                            "serial_number": null,
+                            "no_sertifikat": null,
+                            "tertelusur_ke": null,
+                            "terdaftar": false
+                        },
+                        {
+                            "label": "pH Buffer Solutions 7",
+                            "standard_id": null,
+                            "serial_number": null,
+                            "no_sertifikat": null,
+                            "tertelusur_ke": null,
+                            "terdaftar": false
+                        },
+                        {
+                            "label": "pH Buffer Solutions 10",
+                            "standard_id": null,
+                            "serial_number": null,
+                            "no_sertifikat": null,
+                            "tertelusur_ke": null,
+                            "terdaftar": false
+                        },
+                        {
+                            "label": "RTD Sensor/SH1/20",
+                            "standard_id": null,
+                            "serial_number": null,
+                            "no_sertifikat": null,
+                            "tertelusur_ke": null,
+                            "terdaftar": false
+                        },
+                        {
+                            "label": "Victor 14+/992613877",
+                            "standard_id": null,
+                            "serial_number": null,
+                            "no_sertifikat": null,
+                            "tertelusur_ke": null,
+                            "terdaftar": false
+                        }
+                    ],
+                    "field": [
+                        {
+                            "kode": "standar_dicek.*.dipakai",
+                            "label": "Usage Check",
+                            "tipe": "centang",
+                            "wajib": false,
+                            "sumber": null,
+                            "satuan": null,
+                            "pilihan": [],
+                            "hanya_admin": false,
+                            "tampil_kalau": null
+                        },
+                        {
+                            "kode": "standar_dicek.*.keterangan",
+                            "label": "Keterangan",
+                            "tipe": "teks",
+                            "wajib": false,
+                            "sumber": null,
+                            "satuan": null,
+                            "pilihan": [],
+                            "hanya_admin": false,
+                            "tampil_kalau": null
+                        }
+                    ]
+                },
+                {
+                    "kode": "data_kalibrasi",
+                    "halaman": 1,
+                    "judul": "CALIBRATION DATA",
+                    "field": [
+                        {
+                            "kode": "lokasi",
+                            "label": "1. Location",
+                            "tipe": "pilihan",
+                            "wajib": false,
+                            "sumber": null,
+                            "satuan": null,
+                            "pilihan": [
+                                {
+                                    "nilai": "lab",
+                                    "label": "Inlab"
+                                },
+                                {
+                                    "nilai": "onsite",
+                                    "label": "Insitu"
+                                }
+                            ],
+                            "hanya_admin": false,
+                            "tampil_kalau": null
+                        },
+                        {
+                            "kode": "lokasi_nama",
+                            "label": "Nama Tempat (Insitu)",
+                            "tipe": "teks",
+                            "wajib": false,
+                            "sumber": null,
+                            "satuan": null,
+                            "pilihan": [],
+                            "hanya_admin": false,
+                            "tampil_kalau": {
+                                "kode": "lokasi",
+                                "nilai": [
+                                    "onsite"
+                                ]
+                            }
+                        },
+                        {
+                            "kode": "room_id",
+                            "label": "Ruangan (Inlab)",
+                            "tipe": "pilihan",
+                            "wajib": false,
+                            "sumber": "master_ruangan",
+                            "satuan": null,
+                            "pilihan": [],
+                            "hanya_admin": false,
+                            "tampil_kalau": {
+                                "kode": "lokasi",
+                                "nilai": [
+                                    "lab"
+                                ]
+                            }
+                        },
+                        {
+                            "kode": "calibration_method_id",
+                            "label": "2. Calibration Methode",
+                            "tipe": "pilihan",
+                            "wajib": false,
+                            "sumber": "master_metode",
+                            "satuan": null,
+                            "pilihan": [],
+                            "hanya_admin": false,
+                            "tampil_kalau": null
+                        }
+                    ]
+                },
+                {
+                    "kode": "hasil",
+                    "halaman": 2,
+                    "judul": "CALIBRATION RESULT",
+                    "field": [
+                        {
+                            "kode": "suhu_awal",
+                            "label": "Env. Condition — First",
+                            "tipe": "angka",
+                            "wajib": false,
+                            "sumber": null,
+                            "satuan": "°C",
+                            "pilihan": [],
+                            "hanya_admin": false,
+                            "tampil_kalau": null
+                        },
+                        {
+                            "kode": "kelembaban_awal",
+                            "label": "Env. Condition — First",
+                            "tipe": "angka",
+                            "wajib": false,
+                            "sumber": null,
+                            "satuan": "%RH",
+                            "pilihan": [],
+                            "hanya_admin": false,
+                            "tampil_kalau": null
+                        },
+                        {
+                            "kode": "suhu_akhir",
+                            "label": "Env. Condition — End",
+                            "tipe": "angka",
+                            "wajib": false,
+                            "sumber": null,
+                            "satuan": "°C",
+                            "pilihan": [],
+                            "hanya_admin": false,
+                            "tampil_kalau": null
+                        },
+                        {
+                            "kode": "kelembaban_akhir",
+                            "label": "Env. Condition — End",
+                            "tipe": "angka",
+                            "wajib": false,
+                            "sumber": null,
+                            "satuan": "%RH",
+                            "pilihan": [],
+                            "hanya_admin": false,
+                            "tampil_kalau": null
+                        }
+                    ],
+                    "tabel": [
+                        {
+                            "tahap": "sebelum_adjustment",
+                            "judul": "Before adjustment Reading",
+                            "baris": [
+                                {
+                                    "titik_ukur": 4,
+                                    "label": "4.00",
+                                    "standard_id": null,
+                                    "standard_nama": null
+                                },
+                                {
+                                    "titik_ukur": 7,
+                                    "label": "7.00",
+                                    "standard_id": null,
+                                    "standard_nama": null
+                                },
+                                {
+                                    "titik_ukur": 10.01,
+                                    "label": "10.01",
+                                    "standard_id": null,
+                                    "standard_nama": null
+                                }
+                            ],
+                            "kolom": [
+                                {
+                                    "kode": "pembacaan",
+                                    "label": "pH",
+                                    "tipe": "angka",
+                                    "satuan": "pH"
+                                },
+                                {
+                                    "kode": "suhu",
+                                    "label": "°C",
+                                    "tipe": "angka",
+                                    "satuan": "°C"
+                                }
+                            ],
+                            "pengulangan": [
+                                1,
+                                2,
+                                3,
+                                4,
+                                5
+                            ]
+                        },
+                        {
+                            "tahap": "sesudah_adjustment",
+                            "judul": "After adjustment Reading",
+                            "baris": [
+                                {
+                                    "titik_ukur": 4,
+                                    "label": "4.00",
+                                    "standard_id": null,
+                                    "standard_nama": null
+                                },
+                                {
+                                    "titik_ukur": 7,
+                                    "label": "7.00",
+                                    "standard_id": null,
+                                    "standard_nama": null
+                                },
+                                {
+                                    "titik_ukur": 10.01,
+                                    "label": "10.01",
+                                    "standard_id": null,
+                                    "standard_nama": null
+                                }
+                            ],
+                            "kolom": [
+                                {
+                                    "kode": "pembacaan",
+                                    "label": "pH",
+                                    "tipe": "angka",
+                                    "satuan": "pH"
+                                },
+                                {
+                                    "kode": "suhu",
+                                    "label": "°C",
+                                    "tipe": "angka",
+                                    "satuan": "°C"
+                                }
+                            ],
+                            "pengulangan": [
+                                1,
+                                2,
+                                3,
+                                4,
+                                5
+                            ]
+                        }
+                    ]
+                },
+                {
+                    "kode": "penutup",
+                    "halaman": 2,
+                    "judul": "Catatan & Tanda Tangan",
+                    "field": [
+                        {
+                            "kode": "catatan_teknisi",
+                            "label": "Catatan",
+                            "tipe": "teks_panjang",
+                            "wajib": false,
+                            "sumber": null,
+                            "satuan": null,
+                            "pilihan": [],
+                            "hanya_admin": false,
+                            "tampil_kalau": null
+                        },
+                        {
+                            "kode": "teknisi.nama",
+                            "label": "Calibrated by",
+                            "tipe": "teks",
+                            "wajib": false,
+                            "sumber": "otomatis",
+                            "satuan": null,
+                            "pilihan": [],
+                            "hanya_admin": false,
+                            "tampil_kalau": null
+                        },
+                        {
+                            "kode": "reviewer.nama",
+                            "label": "Checked by",
+                            "tipe": "teks",
+                            "wajib": false,
+                            "sumber": "otomatis",
+                            "satuan": null,
+                            "pilihan": [],
+                            "hanya_admin": false,
+                            "tampil_kalau": null
+                        }
+                    ]
+                }
+            ],
+            "untuk": "teknisi",
+            "alat_baru": {
+                "kategori": null,
+                "nama_alat_kemampuan": "pH Meter"
+            },
+            "pindai_foto": {
+                "kolom_suhu": true,
+                "standar_di_baris": false,
+                "didukung": true,
+                "lokal": true
+            },
+            "batas_titik": {
+                "didukung": true,
+                "alasan": null,
+                "tabel": [
+                    {
+                        "kode": "utama",
+                        "judul": "Before adjustment Reading",
+                        "min": 1,
+                        "maks": 3,
+                        "boleh_tambah": false,
+                        "boleh_nonaktif": true,
+                        "nominal": "dipatok",
+                        "bawaan": [
+                            4,
+                            7,
+                            10.01
+                        ],
+                        "fase": [
+                            "sebelum",
+                            "sesudah"
+                        ],
+                        "satuan": null,
+                        "pengulangan": {
+                            "min": 2,
+                            "maks": 10,
+                            "bawaan": 5
+                        }
+                    }
+                ]
+            },
+            "titik_sesi_bawaan": [
+                {
+                    "id": "profil-utama-1",
+                    "tabel": "utama",
+                    "nominal": 4,
+                    "satuan": null,
+                    "fase": [
+                        "sesudah"
+                    ],
+                    "aktif": true,
+                    "asal": "profil",
+                    "alasan": null,
+                    "justifikasi_cmc": null,
+                    "tambahan": false
+                },
+                {
+                    "id": "profil-utama-2",
+                    "tabel": "utama",
+                    "nominal": 7,
+                    "satuan": null,
+                    "fase": [
+                        "sesudah"
+                    ],
+                    "aktif": true,
+                    "asal": "profil",
+                    "alasan": null,
+                    "justifikasi_cmc": null,
+                    "tambahan": false
+                },
+                {
+                    "id": "profil-utama-3",
+                    "tabel": "utama",
+                    "nominal": 10.01,
+                    "satuan": null,
+                    "fase": [
+                        "sesudah"
+                    ],
+                    "aktif": true,
+                    "asal": "profil",
+                    "alasan": null,
+                    "justifikasi_cmc": null,
+                    "tambahan": false
+                }
+            ],
+            "versi_acuan": null
+        },
+        "asli": {
+            "kode_dokumen": "SIDIK-FM-CAL-0509_Rev.4",
+            "judul": "Calibration Worksheet - pH Meter",
+            "jumlah_pengulangan": 5,
+            "larutan_standar": [
+                4,
+                7,
+                10.01
+            ],
+            "satuan": "pH",
+            "satuan_suhu": "°C",
+            "semua_kolom_opsional": true,
+            "catatan_pengisian": "Kolom yang belum bisa diisi di lapangan boleh dikosongin — lembar kerja tetap bisa dikirim. Titik yang datanya belum cukup nggak ikut dihitung, dan sertifikatnya baru bisa terbit sesudah dilengkapi admin.",
+            "bagian": [
+                {
+                    "kode": "identitas_alat",
+                    "halaman": 1,
+                    "judul": "EQUIPMENT IDENTITY AND CUSTOMER DATA",
+                    "field": [
+                        {
+                            "kode": "tanggal_terima",
+                            "label": "Received Date",
+                            "tipe": "tanggal",
+                            "wajib": false,
+                            "sumber": null,
+                            "satuan": null,
+                            "pilihan": [],
+                            "hanya_admin": false,
+                            "tampil_kalau": null
+                        },
+                        {
+                            "kode": "tanggal_kalibrasi",
+                            "label": "Calibration Date",
+                            "tipe": "tanggal",
+                            "wajib": false,
+                            "sumber": null,
+                            "satuan": null,
+                            "pilihan": [],
+                            "hanya_admin": false,
+                            "tampil_kalau": null
+                        },
+                        {
+                            "kode": "equipment_id",
+                            "label": "Equipment",
+                            "tipe": "pilihan",
+                            "wajib": false,
+                            "sumber": "master_alat",
+                            "satuan": null,
+                            "pilihan": [],
+                            "hanya_admin": false,
+                            "tampil_kalau": null
+                        },
+                        {
+                            "kode": "equipment.nama_alat",
+                            "label": "1. Name",
+                            "tipe": "teks",
+                            "wajib": false,
+                            "sumber": "otomatis",
+                            "satuan": null,
+                            "pilihan": [],
+                            "hanya_admin": false,
+                            "tampil_kalau": null
+                        },
+                        {
+                            "kode": "equipment.range_resolusi",
+                            "label": "2. Range/Resolution",
+                            "tipe": "teks",
+                            "wajib": false,
+                            "sumber": "otomatis",
+                            "satuan": "pH",
+                            "pilihan": [],
+                            "hanya_admin": false,
+                            "tampil_kalau": null
+                        },
+                        {
+                            "kode": "alat_model",
+                            "label": "3. Type/Model",
+                            "tipe": "teks",
+                            "wajib": false,
+                            "sumber": null,
+                            "satuan": null,
+                            "pilihan": [],
+                            "hanya_admin": false,
+                            "tampil_kalau": null
+                        },
+                        {
+                            "kode": "alat_serial_number",
+                            "label": "4. Serial Number/LPI",
+                            "tipe": "teks",
+                            "wajib": false,
+                            "sumber": null,
+                            "satuan": null,
+                            "pilihan": [],
+                            "hanya_admin": false,
+                            "tampil_kalau": null
+                        },
+                        {
+                            "kode": "alat_merk",
+                            "label": "5. Merk/Manufacture",
+                            "tipe": "teks",
+                            "wajib": false,
+                            "sumber": null,
+                            "satuan": null,
+                            "pilihan": [],
+                            "hanya_admin": false,
+                            "tampil_kalau": null
+                        },
+                        {
+                            "kode": "thermohygro_standard_id",
+                            "label": "6. Thermohygro used",
+                            "tipe": "pilihan",
+                            "wajib": false,
+                            "sumber": "master_thermohygro",
+                            "satuan": null,
+                            "pilihan": [],
+                            "hanya_admin": false,
+                            "tampil_kalau": null
+                        }
+                    ]
+                },
+                {
+                    "kode": "pemilik",
+                    "halaman": 1,
+                    "judul": "OWNER",
+                    "field": [
+                        {
+                            "kode": "pemilik_nama",
+                            "label": "1. Name",
+                            "tipe": "teks",
+                            "wajib": false,
+                            "sumber": null,
+                            "satuan": null,
+                            "pilihan": [],
+                            "hanya_admin": false,
+                            "tampil_kalau": null
+                        },
+                        {
+                            "kode": "pemilik_alamat",
+                            "label": "2. Address",
+                            "tipe": "teks_panjang",
+                            "wajib": false,
+                            "sumber": null,
+                            "satuan": null,
+                            "pilihan": [],
+                            "hanya_admin": false,
+                            "tampil_kalau": null
+                        }
+                    ]
+                },
+                {
+                    "kode": "usage_check",
+                    "halaman": 1,
+                    "judul": "Standar Used",
+                    "baris": [
+                        {
+                            "label": "pH Buffer Solutions 4",
+                            "standard_id": null,
+                            "serial_number": null,
+                            "no_sertifikat": null,
+                            "tertelusur_ke": null,
+                            "terdaftar": false
+                        },
+                        {
+                            "label": "pH Buffer Solutions 7",
+                            "standard_id": null,
+                            "serial_number": null,
+                            "no_sertifikat": null,
+                            "tertelusur_ke": null,
+                            "terdaftar": false
+                        },
+                        {
+                            "label": "pH Buffer Solutions 10",
+                            "standard_id": null,
+                            "serial_number": null,
+                            "no_sertifikat": null,
+                            "tertelusur_ke": null,
+                            "terdaftar": false
+                        },
+                        {
+                            "label": "RTD Sensor/SH1/20",
+                            "standard_id": null,
+                            "serial_number": null,
+                            "no_sertifikat": null,
+                            "tertelusur_ke": null,
+                            "terdaftar": false
+                        },
+                        {
+                            "label": "Victor 14+/992613877",
+                            "standard_id": null,
+                            "serial_number": null,
+                            "no_sertifikat": null,
+                            "tertelusur_ke": null,
+                            "terdaftar": false
+                        }
+                    ],
+                    "field": [
+                        {
+                            "kode": "standar_dicek.*.dipakai",
+                            "label": "Usage Check",
+                            "tipe": "centang",
+                            "wajib": false,
+                            "sumber": null,
+                            "satuan": null,
+                            "pilihan": [],
+                            "hanya_admin": false,
+                            "tampil_kalau": null
+                        },
+                        {
+                            "kode": "standar_dicek.*.keterangan",
+                            "label": "Keterangan",
+                            "tipe": "teks",
+                            "wajib": false,
+                            "sumber": null,
+                            "satuan": null,
+                            "pilihan": [],
+                            "hanya_admin": false,
+                            "tampil_kalau": null
+                        }
+                    ]
+                },
+                {
+                    "kode": "data_kalibrasi",
+                    "halaman": 1,
+                    "judul": "CALIBRATION DATA",
+                    "field": [
+                        {
+                            "kode": "lokasi",
+                            "label": "1. Location",
+                            "tipe": "pilihan",
+                            "wajib": false,
+                            "sumber": null,
+                            "satuan": null,
+                            "pilihan": [
+                                {
+                                    "nilai": "lab",
+                                    "label": "Inlab"
+                                },
+                                {
+                                    "nilai": "onsite",
+                                    "label": "Insitu"
+                                }
+                            ],
+                            "hanya_admin": false,
+                            "tampil_kalau": null
+                        },
+                        {
+                            "kode": "lokasi_nama",
+                            "label": "Nama Tempat (Insitu)",
+                            "tipe": "teks",
+                            "wajib": false,
+                            "sumber": null,
+                            "satuan": null,
+                            "pilihan": [],
+                            "hanya_admin": false,
+                            "tampil_kalau": {
+                                "kode": "lokasi",
+                                "nilai": [
+                                    "onsite"
+                                ]
+                            }
+                        },
+                        {
+                            "kode": "room_id",
+                            "label": "Ruangan (Inlab)",
+                            "tipe": "pilihan",
+                            "wajib": false,
+                            "sumber": "master_ruangan",
+                            "satuan": null,
+                            "pilihan": [],
+                            "hanya_admin": false,
+                            "tampil_kalau": {
+                                "kode": "lokasi",
+                                "nilai": [
+                                    "lab"
+                                ]
+                            }
+                        },
+                        {
+                            "kode": "calibration_method_id",
+                            "label": "2. Calibration Methode",
+                            "tipe": "pilihan",
+                            "wajib": false,
+                            "sumber": "master_metode",
+                            "satuan": null,
+                            "pilihan": [],
+                            "hanya_admin": false,
+                            "tampil_kalau": null
+                        }
+                    ]
+                },
+                {
+                    "kode": "hasil",
+                    "halaman": 2,
+                    "judul": "CALIBRATION RESULT",
+                    "field": [
+                        {
+                            "kode": "suhu_awal",
+                            "label": "Env. Condition — First",
+                            "tipe": "angka",
+                            "wajib": false,
+                            "sumber": null,
+                            "satuan": "°C",
+                            "pilihan": [],
+                            "hanya_admin": false,
+                            "tampil_kalau": null
+                        },
+                        {
+                            "kode": "kelembaban_awal",
+                            "label": "Env. Condition — First",
+                            "tipe": "angka",
+                            "wajib": false,
+                            "sumber": null,
+                            "satuan": "%RH",
+                            "pilihan": [],
+                            "hanya_admin": false,
+                            "tampil_kalau": null
+                        },
+                        {
+                            "kode": "suhu_akhir",
+                            "label": "Env. Condition — End",
+                            "tipe": "angka",
+                            "wajib": false,
+                            "sumber": null,
+                            "satuan": "°C",
+                            "pilihan": [],
+                            "hanya_admin": false,
+                            "tampil_kalau": null
+                        },
+                        {
+                            "kode": "kelembaban_akhir",
+                            "label": "Env. Condition — End",
+                            "tipe": "angka",
+                            "wajib": false,
+                            "sumber": null,
+                            "satuan": "%RH",
+                            "pilihan": [],
+                            "hanya_admin": false,
+                            "tampil_kalau": null
+                        }
+                    ],
+                    "tabel": [
+                        {
+                            "tahap": "sebelum_adjustment",
+                            "judul": "Before adjustment Reading",
+                            "baris": [
+                                {
+                                    "titik_ukur": 4,
+                                    "label": "4.00",
+                                    "standard_id": null,
+                                    "standard_nama": null
+                                },
+                                {
+                                    "titik_ukur": 7,
+                                    "label": "7.00",
+                                    "standard_id": null,
+                                    "standard_nama": null
+                                },
+                                {
+                                    "titik_ukur": 10.01,
+                                    "label": "10.01",
+                                    "standard_id": null,
+                                    "standard_nama": null
+                                }
+                            ],
+                            "kolom": [
+                                {
+                                    "kode": "pembacaan",
+                                    "label": "pH",
+                                    "tipe": "angka",
+                                    "satuan": "pH"
+                                },
+                                {
+                                    "kode": "suhu",
+                                    "label": "°C",
+                                    "tipe": "angka",
+                                    "satuan": "°C"
+                                }
+                            ],
+                            "pengulangan": [
+                                1,
+                                2,
+                                3,
+                                4,
+                                5
+                            ]
+                        },
+                        {
+                            "tahap": "sesudah_adjustment",
+                            "judul": "After adjustment Reading",
+                            "baris": [
+                                {
+                                    "titik_ukur": 4,
+                                    "label": "4.00",
+                                    "standard_id": null,
+                                    "standard_nama": null
+                                },
+                                {
+                                    "titik_ukur": 7,
+                                    "label": "7.00",
+                                    "standard_id": null,
+                                    "standard_nama": null
+                                },
+                                {
+                                    "titik_ukur": 10.01,
+                                    "label": "10.01",
+                                    "standard_id": null,
+                                    "standard_nama": null
+                                }
+                            ],
+                            "kolom": [
+                                {
+                                    "kode": "pembacaan",
+                                    "label": "pH",
+                                    "tipe": "angka",
+                                    "satuan": "pH"
+                                },
+                                {
+                                    "kode": "suhu",
+                                    "label": "°C",
+                                    "tipe": "angka",
+                                    "satuan": "°C"
+                                }
+                            ],
+                            "pengulangan": [
+                                1,
+                                2,
+                                3,
+                                4,
+                                5
+                            ]
+                        }
+                    ]
+                },
+                {
+                    "kode": "penutup",
+                    "halaman": 2,
+                    "judul": "Catatan & Tanda Tangan",
+                    "field": [
+                        {
+                            "kode": "catatan_teknisi",
+                            "label": "Catatan",
+                            "tipe": "teks_panjang",
+                            "wajib": false,
+                            "sumber": null,
+                            "satuan": null,
+                            "pilihan": [],
+                            "hanya_admin": false,
+                            "tampil_kalau": null
+                        },
+                        {
+                            "kode": "teknisi.nama",
+                            "label": "Calibrated by",
+                            "tipe": "teks",
+                            "wajib": false,
+                            "sumber": "otomatis",
+                            "satuan": null,
+                            "pilihan": [],
+                            "hanya_admin": false,
+                            "tampil_kalau": null
+                        },
+                        {
+                            "kode": "reviewer.nama",
+                            "label": "Checked by",
+                            "tipe": "teks",
+                            "wajib": false,
+                            "sumber": "otomatis",
+                            "satuan": null,
+                            "pilihan": [],
+                            "hanya_admin": false,
+                            "tampil_kalau": null
+                        }
+                    ]
+                }
+            ],
+            "untuk": "teknisi",
+            "alat_baru": {
+                "kategori": null,
+                "nama_alat_kemampuan": "pH Meter"
+            },
+            "pindai_foto": {
+                "kolom_suhu": true,
+                "standar_di_baris": false,
+                "didukung": true,
+                "lokal": true
+            },
+            "batas_titik": {
+                "didukung": true,
+                "alasan": null,
+                "tabel": [
+                    {
+                        "kode": "utama",
+                        "judul": "Before adjustment Reading",
+                        "min": 1,
+                        "maks": 3,
+                        "boleh_tambah": false,
+                        "boleh_nonaktif": true,
+                        "nominal": "dipatok",
+                        "bawaan": [
+                            4,
+                            7,
+                            10.01
+                        ],
+                        "fase": [
+                            "sebelum",
+                            "sesudah"
+                        ],
+                        "satuan": null,
+                        "pengulangan": {
+                            "min": 2,
+                            "maks": 10,
+                            "bawaan": 5
+                        }
+                    }
+                ]
+            },
+            "titik_sesi_bawaan": [
+                {
+                    "id": "profil-utama-1",
+                    "tabel": "utama",
+                    "nominal": 4,
+                    "satuan": null,
+                    "fase": [
+                        "sesudah"
+                    ],
+                    "aktif": true,
+                    "asal": "profil",
+                    "alasan": null,
+                    "justifikasi_cmc": null,
+                    "tambahan": false
+                },
+                {
+                    "id": "profil-utama-2",
+                    "tabel": "utama",
+                    "nominal": 7,
+                    "satuan": null,
+                    "fase": [
+                        "sesudah"
+                    ],
+                    "aktif": true,
+                    "asal": "profil",
+                    "alasan": null,
+                    "justifikasi_cmc": null,
+                    "tambahan": false
+                },
+                {
+                    "id": "profil-utama-3",
+                    "tabel": "utama",
+                    "nominal": 10.01,
+                    "satuan": null,
+                    "fase": [
+                        "sesudah"
+                    ],
+                    "aktif": true,
+                    "asal": "profil",
+                    "alasan": null,
+                    "justifikasi_cmc": null,
+                    "tambahan": false
+                }
+            ],
+            "versi_acuan": null
+        },
+        "perubahan": [],
+        "bisa_diubah": {
+            "field_terkunci": [
+                "tanggal_terima",
+                "tanggal_kalibrasi",
+                "equipment_id",
+                "equipment.nama_alat",
+                "equipment.range_resolusi",
+                "alat_model",
+                "alat_serial_number",
+                "alat_merk",
+                "thermohygro_standard_id",
+                "pemilik_nama",
+                "pemilik_alamat",
+                "standar_dicek.*.dipakai",
+                "standar_dicek.*.keterangan",
+                "lokasi",
+                "lokasi_nama",
+                "room_id",
+                "calibration_method_id",
+                "suhu_awal",
+                "kelembaban_awal",
+                "suhu_akhir",
+                "kelembaban_akhir",
+                "catatan_teknisi",
+                "teknisi.nama",
+                "reviewer.nama"
+            ],
+            "titik": false,
+            "pengulangan": true,
+            "pengulangan_min": 2,
+            "pengulangan_maks": 10
+        },
+        "versi": null
     },
-    {
-     "kode": "pemilik",
-     "halaman": 1,
-     "judul": "OWNER",
-     "field": [
-      {
-       "kode": "pemilik_nama",
-       "label": "1. Name",
-       "tipe": "teks",
-       "wajib": false,
-       "sumber": null,
-       "satuan": null,
-       "pilihan": [],
-       "hanya_admin": false,
-       "tampil_kalau": null
-      },
-      {
-       "kode": "pemilik_alamat",
-       "label": "2. Address",
-       "tipe": "teks_panjang",
-       "wajib": false,
-       "sumber": null,
-       "satuan": null,
-       "pilihan": [],
-       "hanya_admin": false,
-       "tampil_kalau": null
-      }
-     ]
-    },
-    {
-     "kode": "usage_check",
-     "halaman": 1,
-     "judul": "Standar Used",
-     "baris": [
-      {
-       "label": "pH Buffer Solutions 4",
-       "standard_id": null,
-       "serial_number": null,
-       "no_sertifikat": null,
-       "tertelusur_ke": null,
-       "terdaftar": false
-      },
-      {
-       "label": "pH Buffer Solutions 7",
-       "standard_id": null,
-       "serial_number": null,
-       "no_sertifikat": null,
-       "tertelusur_ke": null,
-       "terdaftar": false
-      },
-      {
-       "label": "pH Buffer Solutions 10",
-       "standard_id": null,
-       "serial_number": null,
-       "no_sertifikat": null,
-       "tertelusur_ke": null,
-       "terdaftar": false
-      },
-      {
-       "label": "RTD Sensor/SH1/20",
-       "standard_id": null,
-       "serial_number": null,
-       "no_sertifikat": null,
-       "tertelusur_ke": null,
-       "terdaftar": false
-      },
-      {
-       "label": "Victor 14+/992613877",
-       "standard_id": null,
-       "serial_number": null,
-       "no_sertifikat": null,
-       "tertelusur_ke": null,
-       "terdaftar": false
-      }
-     ],
-     "field": [
-      {
-       "kode": "standar_dicek.*.dipakai",
-       "label": "Usage Check",
-       "tipe": "centang",
-       "wajib": false,
-       "sumber": null,
-       "satuan": null,
-       "pilihan": [],
-       "hanya_admin": false,
-       "tampil_kalau": null
-      },
-      {
-       "kode": "standar_dicek.*.keterangan",
-       "label": "Keterangan",
-       "tipe": "teks",
-       "wajib": false,
-       "sumber": null,
-       "satuan": null,
-       "pilihan": [],
-       "hanya_admin": false,
-       "tampil_kalau": null
-      }
-     ]
-    },
-    {
-     "kode": "data_kalibrasi",
-     "halaman": 1,
-     "judul": "CALIBRATION DATA",
-     "field": [
-      {
-       "kode": "lokasi",
-       "label": "1. Location",
-       "tipe": "pilihan",
-       "wajib": false,
-       "sumber": null,
-       "satuan": null,
-       "pilihan": [
+    "daftar": [
         {
-         "nilai": "lab",
-         "label": "Inlab"
+            "profil": "anak_timbangan",
+            "nama": "Anak Timbangan",
+            "kode_dokumen": "SIDIK-FM-CAL-0541_Rev.0",
+            "jumlah_perubahan": 0,
+            "diubah_pada": null,
+            "diubah_oleh": null
         },
         {
-         "nilai": "onsite",
-         "label": "Insitu"
+            "profil": "autoclave",
+            "nama": "Autoklaf",
+            "kode_dokumen": "SIDIK-FM-CAL-0539_Rev.4",
+            "jumlah_perubahan": 0,
+            "diubah_pada": null,
+            "diubah_oleh": null
+        },
+        {
+            "profil": "bath",
+            "nama": "Bath",
+            "kode_dokumen": "SIDIK-FM-CAL-0504_Rev.3",
+            "jumlah_perubahan": 0,
+            "diubah_pada": null,
+            "diubah_oleh": null
+        },
+        {
+            "profil": "buret",
+            "nama": "Buret",
+            "kode_dokumen": "SIDIK-FM-CAL-0514_Rev.4",
+            "jumlah_perubahan": 0,
+            "diubah_pada": null,
+            "diubah_oleh": null
+        },
+        {
+            "profil": "buret_digital",
+            "nama": "Buret Digital",
+            "kode_dokumen": "SIDIK-FM-CAL-0529_Rev.3",
+            "jumlah_perubahan": 0,
+            "diubah_pada": null,
+            "diubah_oleh": null
+        },
+        {
+            "profil": "centrifuge",
+            "nama": "Centrifuge",
+            "kode_dokumen": "SIDIK-FM-CAL-0515_Rev.4",
+            "jumlah_perubahan": 0,
+            "diubah_pada": null,
+            "diubah_oleh": null
+        },
+        {
+            "profil": "chlorine_meter",
+            "nama": "Chlorin Meter",
+            "kode_dokumen": "SIDIK-FM-CAL-0531_Rev.2",
+            "jumlah_perubahan": 0,
+            "diubah_pada": null,
+            "diubah_oleh": null
+        },
+        {
+            "profil": "conductivity_meter",
+            "nama": "Conductivitymeter",
+            "kode_dokumen": "SIDIK-FM-CAL-0510_Rev.5",
+            "jumlah_perubahan": 0,
+            "diubah_pada": null,
+            "diubah_oleh": null
+        },
+        {
+            "profil": "dial_indicator",
+            "nama": "Dial Indicator",
+            "kode_dokumen": "SIDIK-FM-CAL-0526_Rev.3",
+            "jumlah_perubahan": 0,
+            "diubah_pada": null,
+            "diubah_oleh": null
+        },
+        {
+            "profil": "differential_pressure",
+            "nama": "Differential Pressure",
+            "kode_dokumen": "SIDIK-FM-CAL-0507_Rev.5",
+            "jumlah_perubahan": 0,
+            "diubah_pada": null,
+            "diubah_oleh": null
+        },
+        {
+            "profil": "dispensett",
+            "nama": "Dispensett",
+            "kode_dokumen": "SIDIK-FM-CAL-0529_Rev.3",
+            "jumlah_perubahan": 0,
+            "diubah_pada": null,
+            "diubah_oleh": null
+        },
+        {
+            "profil": "do_meter",
+            "nama": "DO Meter",
+            "kode_dokumen": "SIDIK-FM-CAL-0532_Rev.2",
+            "jumlah_perubahan": 0,
+            "diubah_pada": null,
+            "diubah_oleh": null
+        },
+        {
+            "profil": "flowmeter_flowrate",
+            "nama": "Flow Meter Cairan (Flowrate)",
+            "kode_dokumen": "SIDIK-FM-CAL-0538.A_Rev.3",
+            "jumlah_perubahan": 0,
+            "diubah_pada": null,
+            "diubah_oleh": null
+        },
+        {
+            "profil": "flowmeter_totalizer",
+            "nama": "Flow Meter Cairan (Totalizer)",
+            "kode_dokumen": "SIDIK-FM-CAL-0538.B_Rev.3",
+            "jumlah_perubahan": 0,
+            "diubah_pada": null,
+            "diubah_oleh": null
+        },
+        {
+            "profil": "furnace",
+            "nama": "Furnace",
+            "kode_dokumen": "SIDIK-FM-CAL-0504_Rev.3",
+            "jumlah_perubahan": 0,
+            "diubah_pada": null,
+            "diubah_oleh": null
+        },
+        {
+            "profil": "gas_detector",
+            "nama": "Gas Detector",
+            "kode_dokumen": null,
+            "jumlah_perubahan": 0,
+            "diubah_pada": null,
+            "diubah_oleh": null
+        },
+        {
+            "profil": "gelas_ukur",
+            "nama": "Gelas Ukur",
+            "kode_dokumen": "SIDIK-FM-CAL-0514_Rev.4",
+            "jumlah_perubahan": 0,
+            "diubah_pada": null,
+            "diubah_oleh": null
+        },
+        {
+            "profil": "height_gauge",
+            "nama": "Height Gauge",
+            "kode_dokumen": null,
+            "jumlah_perubahan": 0,
+            "diubah_pada": null,
+            "diubah_oleh": null
+        },
+        {
+            "profil": "hydrometer",
+            "nama": "Hydrometer",
+            "kode_dokumen": "SIDIK-FM-CAL-0533_Rev.2",
+            "jumlah_perubahan": 0,
+            "diubah_pada": null,
+            "diubah_oleh": null
+        },
+        {
+            "profil": "tachometer",
+            "nama": "Infrared Tachometer",
+            "kode_dokumen": "SIDIK-FM-CAL-0515_Rev.4",
+            "jumlah_perubahan": 0,
+            "diubah_pada": null,
+            "diubah_oleh": null
+        },
+        {
+            "profil": "inkubator",
+            "nama": "Inkubator",
+            "kode_dokumen": "SIDIK-FM-CAL-0504_Rev.3",
+            "jumlah_perubahan": 0,
+            "diubah_pada": null,
+            "diubah_oleh": null
+        },
+        {
+            "profil": "labu_ukur",
+            "nama": "Labu Ukur",
+            "kode_dokumen": "SIDIK-FM-CAL-0513_Rev.4",
+            "jumlah_perubahan": 0,
+            "diubah_pada": null,
+            "diubah_oleh": null
+        },
+        {
+            "profil": "load_cell",
+            "nama": "Load Cell",
+            "kode_dokumen": "SIDIK-FM-CAL-0520_Rev.3",
+            "jumlah_perubahan": 0,
+            "diubah_pada": null,
+            "diubah_oleh": null
+        },
+        {
+            "profil": "utm",
+            "nama": "Mesin UTM",
+            "kode_dokumen": "SIDIK-FM-CAL-0519_Rev.3",
+            "jumlah_perubahan": 0,
+            "diubah_pada": null,
+            "diubah_oleh": null
+        },
+        {
+            "profil": "micrometer",
+            "nama": "Micrometer",
+            "kode_dokumen": null,
+            "jumlah_perubahan": 0,
+            "diubah_pada": null,
+            "diubah_oleh": null
+        },
+        {
+            "profil": "oven",
+            "nama": "Oven",
+            "kode_dokumen": "SIDIK-FM-CAL-0504_Rev.3",
+            "jumlah_perubahan": 0,
+            "diubah_pada": null,
+            "diubah_oleh": null
+        },
+        {
+            "profil": "ph_meter",
+            "nama": "pH Meter",
+            "kode_dokumen": "SIDIK-FM-CAL-0509_Rev.4",
+            "jumlah_perubahan": 0,
+            "diubah_pada": null,
+            "diubah_oleh": null
+        },
+        {
+            "profil": "picnometer",
+            "nama": "Picnometer",
+            "kode_dokumen": "SIDIK-FM-CAL-0513_Rev.4",
+            "jumlah_perubahan": 0,
+            "diubah_pada": null,
+            "diubah_oleh": null
+        },
+        {
+            "profil": "pipet_ukur",
+            "nama": "Pipet Ukur",
+            "kode_dokumen": "SIDIK-FM-CAL-0514_Rev.4",
+            "jumlah_perubahan": 0,
+            "diubah_pada": null,
+            "diubah_oleh": null
+        },
+        {
+            "profil": "pipet_volume",
+            "nama": "Pipet Volume",
+            "kode_dokumen": "SIDIK-FM-CAL-0513_Rev.4",
+            "jumlah_perubahan": 0,
+            "diubah_pada": null,
+            "diubah_oleh": null
+        },
+        {
+            "profil": "piston_pipette",
+            "nama": "Piston Pipette",
+            "kode_dokumen": "SIDIK-FM-CAL-0529_Rev.3",
+            "jumlah_perubahan": 0,
+            "diubah_pada": null,
+            "diubah_oleh": null
+        },
+        {
+            "profil": "pressure_gauge",
+            "nama": "Pressure Gauge",
+            "kode_dokumen": "SIDIK-FM-CAL-0507_Rev.5",
+            "jumlah_perubahan": 0,
+            "diubah_pada": null,
+            "diubah_oleh": null
+        },
+        {
+            "profil": "proving_ring",
+            "nama": "Proving Ring",
+            "kode_dokumen": "SIDIK-FM-CAL-0521_Rev.3",
+            "jumlah_perubahan": 0,
+            "diubah_pada": null,
+            "diubah_oleh": null
+        },
+        {
+            "profil": "refractometer",
+            "nama": "Refractometer",
+            "kode_dokumen": "SIDIK-FM-CAL-0523_Rev.2",
+            "jumlah_perubahan": 0,
+            "diubah_pada": null,
+            "diubah_oleh": null
+        },
+        {
+            "profil": "refrigerator",
+            "nama": "Refrigerator",
+            "kode_dokumen": "SIDIK-FM-CAL-0504_Rev.3",
+            "jumlah_perubahan": 0,
+            "diubah_pada": null,
+            "diubah_oleh": null
+        },
+        {
+            "profil": "sieve",
+            "nama": "Sieve",
+            "kode_dokumen": "SIDIK-FM-CAL-0536_Rev.2",
+            "jumlah_perubahan": 0,
+            "diubah_pada": null,
+            "diubah_oleh": null
+        },
+        {
+            "profil": "spectrophotometer",
+            "nama": "Spectrophotometer",
+            "kode_dokumen": "SIDIK-FM-CAL-0511_Rev.5",
+            "jumlah_perubahan": 0,
+            "diubah_pada": null,
+            "diubah_oleh": null
+        },
+        {
+            "profil": "tids",
+            "nama": "Temperatur Indikator dengan Sensor",
+            "kode_dokumen": "SIDIK-FM-CAL-0506_Rev.4",
+            "jumlah_perubahan": 0,
+            "diubah_pada": null,
+            "diubah_oleh": null
+        },
+        {
+            "profil": "tits",
+            "nama": "Temperature Indicator tanpa Sensor",
+            "kode_dokumen": "SIDIK-FM-CAL-0505_Rev.3",
+            "jumlah_perubahan": 0,
+            "diubah_pada": null,
+            "diubah_oleh": null
+        },
+        {
+            "profil": "thermometer_glass",
+            "nama": "Termometer Gelas",
+            "kode_dokumen": "SIDIK-FM-CAL-0537_Rev.2",
+            "jumlah_perubahan": 0,
+            "diubah_pada": null,
+            "diubah_oleh": null
+        },
+        {
+            "profil": "thermocouple",
+            "nama": "Thermocouple",
+            "kode_dokumen": "SIDIK-FM-CAL-0535_Rev.2",
+            "jumlah_perubahan": 0,
+            "diubah_pada": null,
+            "diubah_oleh": null
+        },
+        {
+            "profil": "thermohygro",
+            "nama": "Thermohygrometer",
+            "kode_dokumen": "SIDIK-FM-CAL-0525_Rev.2",
+            "jumlah_perubahan": 0,
+            "diubah_pada": null,
+            "diubah_oleh": null
+        },
+        {
+            "profil": "timbangan",
+            "nama": "Timbangan (Elektronik, mekanik)",
+            "kode_dokumen": "SIDIK-FM-CAL-0508_Rev.6",
+            "jumlah_perubahan": 0,
+            "diubah_pada": null,
+            "diubah_oleh": null
+        },
+        {
+            "profil": "timer_stopwatch",
+            "nama": "Timer/Stopwatch",
+            "kode_dokumen": "SIDIK-FM-CAL-0512_Rev.4",
+            "jumlah_perubahan": 0,
+            "diubah_pada": null,
+            "diubah_oleh": null
+        },
+        {
+            "profil": "turbidimeter",
+            "nama": "Turbidimeter",
+            "kode_dokumen": "SIDIK-FM-CAL-0530_Rev.2",
+            "jumlah_perubahan": 0,
+            "diubah_pada": null,
+            "diubah_oleh": null
+        },
+        {
+            "profil": "vacuum_gauge",
+            "nama": "Vacuum Gauge",
+            "kode_dokumen": "SIDIK-FM-CAL-0507_Rev.5",
+            "jumlah_perubahan": 0,
+            "diubah_pada": null,
+            "diubah_oleh": null
+        },
+        {
+            "profil": "jangka_sorong",
+            "nama": "Vernier Caliper",
+            "kode_dokumen": "SIDIK-FM-CAL-0527_Rev.2",
+            "jumlah_perubahan": 0,
+            "diubah_pada": null,
+            "diubah_oleh": null
+        },
+        {
+            "profil": "viscometer",
+            "nama": "Viscometer",
+            "kode_dokumen": "SIDIK-FM-CAL-0524_Rev.3",
+            "jumlah_perubahan": 0,
+            "diubah_pada": null,
+            "diubah_oleh": null
         }
-       ],
-       "hanya_admin": false,
-       "tampil_kalau": null
-      },
-      {
-       "kode": "lokasi_nama",
-       "label": "Nama Tempat (Insitu)",
-       "tipe": "teks",
-       "wajib": false,
-       "sumber": null,
-       "satuan": null,
-       "pilihan": [],
-       "hanya_admin": false,
-       "tampil_kalau": {
-        "kode": "lokasi",
-        "nilai": [
-         "onsite"
-        ]
-       }
-      },
-      {
-       "kode": "room_id",
-       "label": "Ruangan (Inlab)",
-       "tipe": "pilihan",
-       "wajib": false,
-       "sumber": "master_ruangan",
-       "satuan": null,
-       "pilihan": [],
-       "hanya_admin": false,
-       "tampil_kalau": {
-        "kode": "lokasi",
-        "nilai": [
-         "lab"
-        ]
-       }
-      },
-      {
-       "kode": "calibration_method_id",
-       "label": "2. Calibration Methode",
-       "tipe": "pilihan",
-       "wajib": false,
-       "sumber": "master_metode",
-       "satuan": null,
-       "pilihan": [],
-       "hanya_admin": false,
-       "tampil_kalau": null
-      }
-     ]
-    },
-    {
-     "kode": "hasil",
-     "halaman": 2,
-     "judul": "CALIBRATION RESULT",
-     "field": [
-      {
-       "kode": "suhu_awal",
-       "label": "Env. Condition — First",
-       "tipe": "angka",
-       "wajib": false,
-       "sumber": null,
-       "satuan": "°C",
-       "pilihan": [],
-       "hanya_admin": false,
-       "tampil_kalau": null
-      },
-      {
-       "kode": "kelembaban_awal",
-       "label": "Env. Condition — First",
-       "tipe": "angka",
-       "wajib": false,
-       "sumber": null,
-       "satuan": "%RH",
-       "pilihan": [],
-       "hanya_admin": false,
-       "tampil_kalau": null
-      },
-      {
-       "kode": "suhu_akhir",
-       "label": "Env. Condition — End",
-       "tipe": "angka",
-       "wajib": false,
-       "sumber": null,
-       "satuan": "°C",
-       "pilihan": [],
-       "hanya_admin": false,
-       "tampil_kalau": null
-      },
-      {
-       "kode": "kelembaban_akhir",
-       "label": "Env. Condition — End",
-       "tipe": "angka",
-       "wajib": false,
-       "sumber": null,
-       "satuan": "%RH",
-       "pilihan": [],
-       "hanya_admin": false,
-       "tampil_kalau": null
-      }
-     ],
-     "tabel": [
-      {
-       "tahap": "sebelum_adjustment",
-       "judul": "Before adjustment Reading",
-       "baris": [
+    ],
+    "riwayat": [
         {
-         "titik_ukur": 4,
-         "label": "4.00",
-         "standard_id": null,
-         "standard_nama": null
-        },
-        {
-         "titik_ukur": 7,
-         "label": "7.00",
-         "standard_id": null,
-         "standard_nama": null
-        },
-        {
-         "titik_ukur": 10.01,
-         "label": "10.01",
-         "standard_id": null,
-         "standard_nama": null
+            "versi": 1,
+            "diubah_pada": "2026-12-16T05:49:03+07:00",
+            "diubah_oleh": "Mr. Oda Barton",
+            "catatan": "x",
+            "ringkas": [
+                "Judul lembar: \"Calibration Worksheet - pH Meter\" menjadi \"Baru\"",
+                "Jumlah ulangan: 5 menjadi 3"
+            ]
         }
-       ],
-       "kolom": [
-        {
-         "kode": "pembacaan",
-         "label": "pH",
-         "tipe": "angka",
-         "satuan": "pH"
-        },
-        {
-         "kode": "suhu",
-         "label": "°C",
-         "tipe": "angka",
-         "satuan": "°C"
+    ],
+    "galat_titik": {
+        "message": "Lembar ini tidak mengizinkan perubahan titik ukur.",
+        "errors": {
+            "perubahan.titik": [
+                "Lembar ini tidak mengizinkan perubahan titik ukur."
+            ]
         }
-       ],
-       "pengulangan": [
-        1,
-        2,
-        3,
-        4,
-        5
-       ]
-      },
-      {
-       "tahap": "sesudah_adjustment",
-       "judul": "After adjustment Reading",
-       "baris": [
-        {
-         "titik_ukur": 4,
-         "label": "4.00",
-         "standard_id": null,
-         "standard_nama": null
-        },
-        {
-         "titik_ukur": 7,
-         "label": "7.00",
-         "standard_id": null,
-         "standard_nama": null
-        },
-        {
-         "titik_ukur": 10.01,
-         "label": "10.01",
-         "standard_id": null,
-         "standard_nama": null
-        }
-       ],
-       "kolom": [
-        {
-         "kode": "pembacaan",
-         "label": "pH",
-         "tipe": "angka",
-         "satuan": "pH"
-        },
-        {
-         "kode": "suhu",
-         "label": "°C",
-         "tipe": "angka",
-         "satuan": "°C"
-        }
-       ],
-       "pengulangan": [
-        1,
-        2,
-        3,
-        4,
-        5
-       ]
-      }
-     ]
-    },
-    {
-     "kode": "penutup",
-     "halaman": 2,
-     "judul": "Catatan & Tanda Tangan",
-     "field": [
-      {
-       "kode": "catatan_teknisi",
-       "label": "Catatan",
-       "tipe": "teks_panjang",
-       "wajib": false,
-       "sumber": null,
-       "satuan": null,
-       "pilihan": [],
-       "hanya_admin": false,
-       "tampil_kalau": null
-      },
-      {
-       "kode": "teknisi.nama",
-       "label": "Calibrated by",
-       "tipe": "teks",
-       "wajib": false,
-       "sumber": "otomatis",
-       "satuan": null,
-       "pilihan": [],
-       "hanya_admin": false,
-       "tampil_kalau": null
-      },
-      {
-       "kode": "reviewer.nama",
-       "label": "Checked by",
-       "tipe": "teks",
-       "wajib": false,
-       "sumber": "otomatis",
-       "satuan": null,
-       "pilihan": [],
-       "hanya_admin": false,
-       "tampil_kalau": null
-      }
-     ]
     }
-   ],
-   "untuk": "teknisi",
-   "alat_baru": {
-    "kategori": null,
-    "nama_alat_kemampuan": "pH Meter"
-   },
-   "pindai_foto": {
-    "kolom_suhu": true,
-    "standar_di_baris": false,
-    "didukung": true,
-    "lokal": true
-   },
-   "batas_titik": {
-    "didukung": true,
-    "alasan": null,
-    "tabel": [
-     {
-      "kode": "utama",
-      "judul": "Before adjustment Reading",
-      "min": 1,
-      "maks": 3,
-      "boleh_tambah": false,
-      "boleh_nonaktif": true,
-      "nominal": "dipatok",
-      "bawaan": [
-       4,
-       7,
-       10.01
-      ],
-      "fase": [
-       "sebelum",
-       "sesudah"
-      ],
-      "satuan": null,
-      "pengulangan": {
-       "min": 2,
-       "maks": 10,
-       "bawaan": 5
-      }
-     }
-    ]
-   },
-   "titik_sesi_bawaan": [
-    {
-     "id": "profil-utama-1",
-     "tabel": "utama",
-     "nominal": 4,
-     "satuan": null,
-     "fase": [
-      "sesudah"
-     ],
-     "aktif": true,
-     "asal": "profil",
-     "alasan": null,
-     "justifikasi_cmc": null,
-     "tambahan": false
-    },
-    {
-     "id": "profil-utama-2",
-     "tabel": "utama",
-     "nominal": 7,
-     "satuan": null,
-     "fase": [
-      "sesudah"
-     ],
-     "aktif": true,
-     "asal": "profil",
-     "alasan": null,
-     "justifikasi_cmc": null,
-     "tambahan": false
-    },
-    {
-     "id": "profil-utama-3",
-     "tabel": "utama",
-     "nominal": 10.01,
-     "satuan": null,
-     "fase": [
-      "sesudah"
-     ],
-     "aktif": true,
-     "asal": "profil",
-     "alasan": null,
-     "justifikasi_cmc": null,
-     "tambahan": false
-    }
-   ],
-   "versi_acuan": null
-  },
-  "asli": {
-   "kode_dokumen": "SIDIK-FM-CAL-0509_Rev.4",
-   "judul": "Calibration Worksheet - pH Meter",
-   "jumlah_pengulangan": 5,
-   "larutan_standar": [
-    4,
-    7,
-    10.01
-   ],
-   "satuan": "pH",
-   "satuan_suhu": "°C",
-   "semua_kolom_opsional": true,
-   "catatan_pengisian": "Kolom yang belum bisa diisi di lapangan boleh dikosongin — lembar kerja tetap bisa dikirim. Titik yang datanya belum cukup nggak ikut dihitung, dan sertifikatnya baru bisa terbit sesudah dilengkapi admin.",
-   "bagian": [
-    {
-     "kode": "identitas_alat",
-     "halaman": 1,
-     "judul": "EQUIPMENT IDENTITY AND CUSTOMER DATA",
-     "field": [
-      {
-       "kode": "tanggal_terima",
-       "label": "Received Date",
-       "tipe": "tanggal",
-       "wajib": false,
-       "sumber": null,
-       "satuan": null,
-       "pilihan": [],
-       "hanya_admin": false,
-       "tampil_kalau": null
-      },
-      {
-       "kode": "tanggal_kalibrasi",
-       "label": "Calibration Date",
-       "tipe": "tanggal",
-       "wajib": false,
-       "sumber": null,
-       "satuan": null,
-       "pilihan": [],
-       "hanya_admin": false,
-       "tampil_kalau": null
-      },
-      {
-       "kode": "equipment_id",
-       "label": "Equipment",
-       "tipe": "pilihan",
-       "wajib": false,
-       "sumber": "master_alat",
-       "satuan": null,
-       "pilihan": [],
-       "hanya_admin": false,
-       "tampil_kalau": null
-      },
-      {
-       "kode": "equipment.nama_alat",
-       "label": "1. Name",
-       "tipe": "teks",
-       "wajib": false,
-       "sumber": "otomatis",
-       "satuan": null,
-       "pilihan": [],
-       "hanya_admin": false,
-       "tampil_kalau": null
-      },
-      {
-       "kode": "equipment.range_resolusi",
-       "label": "2. Range/Resolution",
-       "tipe": "teks",
-       "wajib": false,
-       "sumber": "otomatis",
-       "satuan": "pH",
-       "pilihan": [],
-       "hanya_admin": false,
-       "tampil_kalau": null
-      },
-      {
-       "kode": "alat_model",
-       "label": "3. Type/Model",
-       "tipe": "teks",
-       "wajib": false,
-       "sumber": null,
-       "satuan": null,
-       "pilihan": [],
-       "hanya_admin": false,
-       "tampil_kalau": null
-      },
-      {
-       "kode": "alat_serial_number",
-       "label": "4. Serial Number/LPI",
-       "tipe": "teks",
-       "wajib": false,
-       "sumber": null,
-       "satuan": null,
-       "pilihan": [],
-       "hanya_admin": false,
-       "tampil_kalau": null
-      },
-      {
-       "kode": "alat_merk",
-       "label": "5. Merk/Manufacture",
-       "tipe": "teks",
-       "wajib": false,
-       "sumber": null,
-       "satuan": null,
-       "pilihan": [],
-       "hanya_admin": false,
-       "tampil_kalau": null
-      },
-      {
-       "kode": "thermohygro_standard_id",
-       "label": "6. Thermohygro used",
-       "tipe": "pilihan",
-       "wajib": false,
-       "sumber": "master_thermohygro",
-       "satuan": null,
-       "pilihan": [],
-       "hanya_admin": false,
-       "tampil_kalau": null
-      }
-     ]
-    },
-    {
-     "kode": "pemilik",
-     "halaman": 1,
-     "judul": "OWNER",
-     "field": [
-      {
-       "kode": "pemilik_nama",
-       "label": "1. Name",
-       "tipe": "teks",
-       "wajib": false,
-       "sumber": null,
-       "satuan": null,
-       "pilihan": [],
-       "hanya_admin": false,
-       "tampil_kalau": null
-      },
-      {
-       "kode": "pemilik_alamat",
-       "label": "2. Address",
-       "tipe": "teks_panjang",
-       "wajib": false,
-       "sumber": null,
-       "satuan": null,
-       "pilihan": [],
-       "hanya_admin": false,
-       "tampil_kalau": null
-      }
-     ]
-    },
-    {
-     "kode": "usage_check",
-     "halaman": 1,
-     "judul": "Standar Used",
-     "baris": [
-      {
-       "label": "pH Buffer Solutions 4",
-       "standard_id": null,
-       "serial_number": null,
-       "no_sertifikat": null,
-       "tertelusur_ke": null,
-       "terdaftar": false
-      },
-      {
-       "label": "pH Buffer Solutions 7",
-       "standard_id": null,
-       "serial_number": null,
-       "no_sertifikat": null,
-       "tertelusur_ke": null,
-       "terdaftar": false
-      },
-      {
-       "label": "pH Buffer Solutions 10",
-       "standard_id": null,
-       "serial_number": null,
-       "no_sertifikat": null,
-       "tertelusur_ke": null,
-       "terdaftar": false
-      },
-      {
-       "label": "RTD Sensor/SH1/20",
-       "standard_id": null,
-       "serial_number": null,
-       "no_sertifikat": null,
-       "tertelusur_ke": null,
-       "terdaftar": false
-      },
-      {
-       "label": "Victor 14+/992613877",
-       "standard_id": null,
-       "serial_number": null,
-       "no_sertifikat": null,
-       "tertelusur_ke": null,
-       "terdaftar": false
-      }
-     ],
-     "field": [
-      {
-       "kode": "standar_dicek.*.dipakai",
-       "label": "Usage Check",
-       "tipe": "centang",
-       "wajib": false,
-       "sumber": null,
-       "satuan": null,
-       "pilihan": [],
-       "hanya_admin": false,
-       "tampil_kalau": null
-      },
-      {
-       "kode": "standar_dicek.*.keterangan",
-       "label": "Keterangan",
-       "tipe": "teks",
-       "wajib": false,
-       "sumber": null,
-       "satuan": null,
-       "pilihan": [],
-       "hanya_admin": false,
-       "tampil_kalau": null
-      }
-     ]
-    },
-    {
-     "kode": "data_kalibrasi",
-     "halaman": 1,
-     "judul": "CALIBRATION DATA",
-     "field": [
-      {
-       "kode": "lokasi",
-       "label": "1. Location",
-       "tipe": "pilihan",
-       "wajib": false,
-       "sumber": null,
-       "satuan": null,
-       "pilihan": [
-        {
-         "nilai": "lab",
-         "label": "Inlab"
-        },
-        {
-         "nilai": "onsite",
-         "label": "Insitu"
-        }
-       ],
-       "hanya_admin": false,
-       "tampil_kalau": null
-      },
-      {
-       "kode": "lokasi_nama",
-       "label": "Nama Tempat (Insitu)",
-       "tipe": "teks",
-       "wajib": false,
-       "sumber": null,
-       "satuan": null,
-       "pilihan": [],
-       "hanya_admin": false,
-       "tampil_kalau": {
-        "kode": "lokasi",
-        "nilai": [
-         "onsite"
-        ]
-       }
-      },
-      {
-       "kode": "room_id",
-       "label": "Ruangan (Inlab)",
-       "tipe": "pilihan",
-       "wajib": false,
-       "sumber": "master_ruangan",
-       "satuan": null,
-       "pilihan": [],
-       "hanya_admin": false,
-       "tampil_kalau": {
-        "kode": "lokasi",
-        "nilai": [
-         "lab"
-        ]
-       }
-      },
-      {
-       "kode": "calibration_method_id",
-       "label": "2. Calibration Methode",
-       "tipe": "pilihan",
-       "wajib": false,
-       "sumber": "master_metode",
-       "satuan": null,
-       "pilihan": [],
-       "hanya_admin": false,
-       "tampil_kalau": null
-      }
-     ]
-    },
-    {
-     "kode": "hasil",
-     "halaman": 2,
-     "judul": "CALIBRATION RESULT",
-     "field": [
-      {
-       "kode": "suhu_awal",
-       "label": "Env. Condition — First",
-       "tipe": "angka",
-       "wajib": false,
-       "sumber": null,
-       "satuan": "°C",
-       "pilihan": [],
-       "hanya_admin": false,
-       "tampil_kalau": null
-      },
-      {
-       "kode": "kelembaban_awal",
-       "label": "Env. Condition — First",
-       "tipe": "angka",
-       "wajib": false,
-       "sumber": null,
-       "satuan": "%RH",
-       "pilihan": [],
-       "hanya_admin": false,
-       "tampil_kalau": null
-      },
-      {
-       "kode": "suhu_akhir",
-       "label": "Env. Condition — End",
-       "tipe": "angka",
-       "wajib": false,
-       "sumber": null,
-       "satuan": "°C",
-       "pilihan": [],
-       "hanya_admin": false,
-       "tampil_kalau": null
-      },
-      {
-       "kode": "kelembaban_akhir",
-       "label": "Env. Condition — End",
-       "tipe": "angka",
-       "wajib": false,
-       "sumber": null,
-       "satuan": "%RH",
-       "pilihan": [],
-       "hanya_admin": false,
-       "tampil_kalau": null
-      }
-     ],
-     "tabel": [
-      {
-       "tahap": "sebelum_adjustment",
-       "judul": "Before adjustment Reading",
-       "baris": [
-        {
-         "titik_ukur": 4,
-         "label": "4.00",
-         "standard_id": null,
-         "standard_nama": null
-        },
-        {
-         "titik_ukur": 7,
-         "label": "7.00",
-         "standard_id": null,
-         "standard_nama": null
-        },
-        {
-         "titik_ukur": 10.01,
-         "label": "10.01",
-         "standard_id": null,
-         "standard_nama": null
-        }
-       ],
-       "kolom": [
-        {
-         "kode": "pembacaan",
-         "label": "pH",
-         "tipe": "angka",
-         "satuan": "pH"
-        },
-        {
-         "kode": "suhu",
-         "label": "°C",
-         "tipe": "angka",
-         "satuan": "°C"
-        }
-       ],
-       "pengulangan": [
-        1,
-        2,
-        3,
-        4,
-        5
-       ]
-      },
-      {
-       "tahap": "sesudah_adjustment",
-       "judul": "After adjustment Reading",
-       "baris": [
-        {
-         "titik_ukur": 4,
-         "label": "4.00",
-         "standard_id": null,
-         "standard_nama": null
-        },
-        {
-         "titik_ukur": 7,
-         "label": "7.00",
-         "standard_id": null,
-         "standard_nama": null
-        },
-        {
-         "titik_ukur": 10.01,
-         "label": "10.01",
-         "standard_id": null,
-         "standard_nama": null
-        }
-       ],
-       "kolom": [
-        {
-         "kode": "pembacaan",
-         "label": "pH",
-         "tipe": "angka",
-         "satuan": "pH"
-        },
-        {
-         "kode": "suhu",
-         "label": "°C",
-         "tipe": "angka",
-         "satuan": "°C"
-        }
-       ],
-       "pengulangan": [
-        1,
-        2,
-        3,
-        4,
-        5
-       ]
-      }
-     ]
-    },
-    {
-     "kode": "penutup",
-     "halaman": 2,
-     "judul": "Catatan & Tanda Tangan",
-     "field": [
-      {
-       "kode": "catatan_teknisi",
-       "label": "Catatan",
-       "tipe": "teks_panjang",
-       "wajib": false,
-       "sumber": null,
-       "satuan": null,
-       "pilihan": [],
-       "hanya_admin": false,
-       "tampil_kalau": null
-      },
-      {
-       "kode": "teknisi.nama",
-       "label": "Calibrated by",
-       "tipe": "teks",
-       "wajib": false,
-       "sumber": "otomatis",
-       "satuan": null,
-       "pilihan": [],
-       "hanya_admin": false,
-       "tampil_kalau": null
-      },
-      {
-       "kode": "reviewer.nama",
-       "label": "Checked by",
-       "tipe": "teks",
-       "wajib": false,
-       "sumber": "otomatis",
-       "satuan": null,
-       "pilihan": [],
-       "hanya_admin": false,
-       "tampil_kalau": null
-      }
-     ]
-    }
-   ],
-   "untuk": "teknisi",
-   "alat_baru": {
-    "kategori": null,
-    "nama_alat_kemampuan": "pH Meter"
-   },
-   "pindai_foto": {
-    "kolom_suhu": true,
-    "standar_di_baris": false,
-    "didukung": true,
-    "lokal": true
-   },
-   "batas_titik": {
-    "didukung": true,
-    "alasan": null,
-    "tabel": [
-     {
-      "kode": "utama",
-      "judul": "Before adjustment Reading",
-      "min": 1,
-      "maks": 3,
-      "boleh_tambah": false,
-      "boleh_nonaktif": true,
-      "nominal": "dipatok",
-      "bawaan": [
-       4,
-       7,
-       10.01
-      ],
-      "fase": [
-       "sebelum",
-       "sesudah"
-      ],
-      "satuan": null,
-      "pengulangan": {
-       "min": 2,
-       "maks": 10,
-       "bawaan": 5
-      }
-     }
-    ]
-   },
-   "titik_sesi_bawaan": [
-    {
-     "id": "profil-utama-1",
-     "tabel": "utama",
-     "nominal": 4,
-     "satuan": null,
-     "fase": [
-      "sesudah"
-     ],
-     "aktif": true,
-     "asal": "profil",
-     "alasan": null,
-     "justifikasi_cmc": null,
-     "tambahan": false
-    },
-    {
-     "id": "profil-utama-2",
-     "tabel": "utama",
-     "nominal": 7,
-     "satuan": null,
-     "fase": [
-      "sesudah"
-     ],
-     "aktif": true,
-     "asal": "profil",
-     "alasan": null,
-     "justifikasi_cmc": null,
-     "tambahan": false
-    },
-    {
-     "id": "profil-utama-3",
-     "tabel": "utama",
-     "nominal": 10.01,
-     "satuan": null,
-     "fase": [
-      "sesudah"
-     ],
-     "aktif": true,
-     "asal": "profil",
-     "alasan": null,
-     "justifikasi_cmc": null,
-     "tambahan": false
-    }
-   ],
-   "versi_acuan": null
-  },
-  "perubahan": [],
-  "bisa_diubah": {
-   "field_terkunci": [
-    "tanggal_terima",
-    "tanggal_kalibrasi",
-    "equipment_id",
-    "equipment.nama_alat",
-    "equipment.range_resolusi",
-    "alat_model",
-    "alat_serial_number",
-    "alat_merk",
-    "thermohygro_standard_id",
-    "pemilik_nama",
-    "pemilik_alamat",
-    "standar_dicek.*.dipakai",
-    "standar_dicek.*.keterangan",
-    "lokasi",
-    "lokasi_nama",
-    "room_id",
-    "calibration_method_id",
-    "suhu_awal",
-    "kelembaban_awal",
-    "suhu_akhir",
-    "kelembaban_akhir",
-    "catatan_teknisi",
-    "teknisi.nama",
-    "reviewer.nama"
-   ],
-   "titik": false,
-   "pengulangan": true,
-   "pengulangan_min": 2,
-   "pengulangan_maks": 10
-  },
-  "versi": null
- },
- "daftar": [
-  {
-   "profil": "anak_timbangan",
-   "nama": "Anak Timbangan",
-   "kode_dokumen": "SIDIK-FM-CAL-0541_Rev.0",
-   "jumlah_perubahan": 0,
-   "diubah_pada": null,
-   "diubah_oleh": null
-  },
-  {
-   "profil": "autoclave",
-   "nama": "Autoklaf",
-   "kode_dokumen": "SIDIK-FM-CAL-0539_Rev.4",
-   "jumlah_perubahan": 0,
-   "diubah_pada": null,
-   "diubah_oleh": null
-  },
-  {
-   "profil": "bath",
-   "nama": "Bath",
-   "kode_dokumen": "SIDIK-FM-CAL-0504_Rev.3",
-   "jumlah_perubahan": 0,
-   "diubah_pada": null,
-   "diubah_oleh": null
-  },
-  {
-   "profil": "buret",
-   "nama": "Buret",
-   "kode_dokumen": "SIDIK-FM-CAL-0514_Rev.4",
-   "jumlah_perubahan": 0,
-   "diubah_pada": null,
-   "diubah_oleh": null
-  },
-  {
-   "profil": "buret_digital",
-   "nama": "Buret Digital",
-   "kode_dokumen": "SIDIK-FM-CAL-0529_Rev.3",
-   "jumlah_perubahan": 0,
-   "diubah_pada": null,
-   "diubah_oleh": null
-  },
-  {
-   "profil": "centrifuge",
-   "nama": "Centrifuge",
-   "kode_dokumen": "SIDIK-FM-CAL-0515_Rev.4",
-   "jumlah_perubahan": 0,
-   "diubah_pada": null,
-   "diubah_oleh": null
-  },
-  {
-   "profil": "chlorine_meter",
-   "nama": "Chlorin Meter",
-   "kode_dokumen": "SIDIK-FM-CAL-0531_Rev.2",
-   "jumlah_perubahan": 0,
-   "diubah_pada": null,
-   "diubah_oleh": null
-  },
-  {
-   "profil": "conductivity_meter",
-   "nama": "Conductivitymeter",
-   "kode_dokumen": "SIDIK-FM-CAL-0510_Rev.5",
-   "jumlah_perubahan": 0,
-   "diubah_pada": null,
-   "diubah_oleh": null
-  },
-  {
-   "profil": "dial_indicator",
-   "nama": "Dial Indicator",
-   "kode_dokumen": "SIDIK-FM-CAL-0526_Rev.3",
-   "jumlah_perubahan": 0,
-   "diubah_pada": null,
-   "diubah_oleh": null
-  },
-  {
-   "profil": "differential_pressure",
-   "nama": "Differential Pressure",
-   "kode_dokumen": "SIDIK-FM-CAL-0507_Rev.5",
-   "jumlah_perubahan": 0,
-   "diubah_pada": null,
-   "diubah_oleh": null
-  },
-  {
-   "profil": "dispensett",
-   "nama": "Dispensett",
-   "kode_dokumen": "SIDIK-FM-CAL-0529_Rev.3",
-   "jumlah_perubahan": 0,
-   "diubah_pada": null,
-   "diubah_oleh": null
-  },
-  {
-   "profil": "do_meter",
-   "nama": "DO Meter",
-   "kode_dokumen": "SIDIK-FM-CAL-0532_Rev.2",
-   "jumlah_perubahan": 0,
-   "diubah_pada": null,
-   "diubah_oleh": null
-  },
-  {
-   "profil": "flowmeter_flowrate",
-   "nama": "Flow Meter Cairan (Flowrate)",
-   "kode_dokumen": "SIDIK-FM-CAL-0538.A_Rev.3",
-   "jumlah_perubahan": 0,
-   "diubah_pada": null,
-   "diubah_oleh": null
-  },
-  {
-   "profil": "flowmeter_totalizer",
-   "nama": "Flow Meter Cairan (Totalizer)",
-   "kode_dokumen": "SIDIK-FM-CAL-0538.B_Rev.3",
-   "jumlah_perubahan": 0,
-   "diubah_pada": null,
-   "diubah_oleh": null
-  },
-  {
-   "profil": "furnace",
-   "nama": "Furnace",
-   "kode_dokumen": "SIDIK-FM-CAL-0504_Rev.3",
-   "jumlah_perubahan": 0,
-   "diubah_pada": null,
-   "diubah_oleh": null
-  },
-  {
-   "profil": "gas_detector",
-   "nama": "Gas Detector",
-   "kode_dokumen": null,
-   "jumlah_perubahan": 0,
-   "diubah_pada": null,
-   "diubah_oleh": null
-  },
-  {
-   "profil": "gelas_ukur",
-   "nama": "Gelas Ukur",
-   "kode_dokumen": "SIDIK-FM-CAL-0514_Rev.4",
-   "jumlah_perubahan": 0,
-   "diubah_pada": null,
-   "diubah_oleh": null
-  },
-  {
-   "profil": "height_gauge",
-   "nama": "Height Gauge",
-   "kode_dokumen": null,
-   "jumlah_perubahan": 0,
-   "diubah_pada": null,
-   "diubah_oleh": null
-  },
-  {
-   "profil": "hydrometer",
-   "nama": "Hydrometer",
-   "kode_dokumen": "SIDIK-FM-CAL-0533_Rev.2",
-   "jumlah_perubahan": 0,
-   "diubah_pada": null,
-   "diubah_oleh": null
-  },
-  {
-   "profil": "tachometer",
-   "nama": "Infrared Tachometer",
-   "kode_dokumen": "SIDIK-FM-CAL-0515_Rev.4",
-   "jumlah_perubahan": 0,
-   "diubah_pada": null,
-   "diubah_oleh": null
-  },
-  {
-   "profil": "inkubator",
-   "nama": "Inkubator",
-   "kode_dokumen": "SIDIK-FM-CAL-0504_Rev.3",
-   "jumlah_perubahan": 0,
-   "diubah_pada": null,
-   "diubah_oleh": null
-  },
-  {
-   "profil": "labu_ukur",
-   "nama": "Labu Ukur",
-   "kode_dokumen": "SIDIK-FM-CAL-0513_Rev.4",
-   "jumlah_perubahan": 0,
-   "diubah_pada": null,
-   "diubah_oleh": null
-  },
-  {
-   "profil": "load_cell",
-   "nama": "Load Cell",
-   "kode_dokumen": "SIDIK-FM-CAL-0520_Rev.3",
-   "jumlah_perubahan": 0,
-   "diubah_pada": null,
-   "diubah_oleh": null
-  },
-  {
-   "profil": "utm",
-   "nama": "Mesin UTM",
-   "kode_dokumen": "SIDIK-FM-CAL-0519_Rev.3",
-   "jumlah_perubahan": 0,
-   "diubah_pada": null,
-   "diubah_oleh": null
-  },
-  {
-   "profil": "micrometer",
-   "nama": "Micrometer",
-   "kode_dokumen": null,
-   "jumlah_perubahan": 0,
-   "diubah_pada": null,
-   "diubah_oleh": null
-  },
-  {
-   "profil": "oven",
-   "nama": "Oven",
-   "kode_dokumen": "SIDIK-FM-CAL-0504_Rev.3",
-   "jumlah_perubahan": 0,
-   "diubah_pada": null,
-   "diubah_oleh": null
-  },
-  {
-   "profil": "ph_meter",
-   "nama": "pH Meter",
-   "kode_dokumen": "SIDIK-FM-CAL-0509_Rev.4",
-   "jumlah_perubahan": 0,
-   "diubah_pada": null,
-   "diubah_oleh": null
-  },
-  {
-   "profil": "picnometer",
-   "nama": "Picnometer",
-   "kode_dokumen": "SIDIK-FM-CAL-0513_Rev.4",
-   "jumlah_perubahan": 0,
-   "diubah_pada": null,
-   "diubah_oleh": null
-  },
-  {
-   "profil": "pipet_ukur",
-   "nama": "Pipet Ukur",
-   "kode_dokumen": "SIDIK-FM-CAL-0514_Rev.4",
-   "jumlah_perubahan": 0,
-   "diubah_pada": null,
-   "diubah_oleh": null
-  },
-  {
-   "profil": "pipet_volume",
-   "nama": "Pipet Volume",
-   "kode_dokumen": "SIDIK-FM-CAL-0513_Rev.4",
-   "jumlah_perubahan": 0,
-   "diubah_pada": null,
-   "diubah_oleh": null
-  },
-  {
-   "profil": "piston_pipette",
-   "nama": "Piston Pipette",
-   "kode_dokumen": "SIDIK-FM-CAL-0529_Rev.3",
-   "jumlah_perubahan": 0,
-   "diubah_pada": null,
-   "diubah_oleh": null
-  },
-  {
-   "profil": "pressure_gauge",
-   "nama": "Pressure Gauge",
-   "kode_dokumen": "SIDIK-FM-CAL-0507_Rev.5",
-   "jumlah_perubahan": 0,
-   "diubah_pada": null,
-   "diubah_oleh": null
-  },
-  {
-   "profil": "proving_ring",
-   "nama": "Proving Ring",
-   "kode_dokumen": "SIDIK-FM-CAL-0521_Rev.3",
-   "jumlah_perubahan": 0,
-   "diubah_pada": null,
-   "diubah_oleh": null
-  },
-  {
-   "profil": "refractometer",
-   "nama": "Refractometer",
-   "kode_dokumen": "SIDIK-FM-CAL-0523_Rev.2",
-   "jumlah_perubahan": 0,
-   "diubah_pada": null,
-   "diubah_oleh": null
-  },
-  {
-   "profil": "refrigerator",
-   "nama": "Refrigerator",
-   "kode_dokumen": "SIDIK-FM-CAL-0504_Rev.3",
-   "jumlah_perubahan": 0,
-   "diubah_pada": null,
-   "diubah_oleh": null
-  },
-  {
-   "profil": "sieve",
-   "nama": "Sieve",
-   "kode_dokumen": "SIDIK-FM-CAL-0536_Rev.2",
-   "jumlah_perubahan": 0,
-   "diubah_pada": null,
-   "diubah_oleh": null
-  },
-  {
-   "profil": "spectrophotometer",
-   "nama": "Spectrophotometer",
-   "kode_dokumen": "SIDIK-FM-CAL-0511_Rev.5",
-   "jumlah_perubahan": 0,
-   "diubah_pada": null,
-   "diubah_oleh": null
-  },
-  {
-   "profil": "tids",
-   "nama": "Temperatur Indikator dengan Sensor",
-   "kode_dokumen": "SIDIK-FM-CAL-0506_Rev.4",
-   "jumlah_perubahan": 0,
-   "diubah_pada": null,
-   "diubah_oleh": null
-  },
-  {
-   "profil": "tits",
-   "nama": "Temperature Indicator tanpa Sensor",
-   "kode_dokumen": "SIDIK-FM-CAL-0505_Rev.3",
-   "jumlah_perubahan": 0,
-   "diubah_pada": null,
-   "diubah_oleh": null
-  },
-  {
-   "profil": "thermometer_glass",
-   "nama": "Termometer Gelas",
-   "kode_dokumen": "SIDIK-FM-CAL-0537_Rev.2",
-   "jumlah_perubahan": 0,
-   "diubah_pada": null,
-   "diubah_oleh": null
-  },
-  {
-   "profil": "thermocouple",
-   "nama": "Thermocouple",
-   "kode_dokumen": "SIDIK-FM-CAL-0535_Rev.2",
-   "jumlah_perubahan": 0,
-   "diubah_pada": null,
-   "diubah_oleh": null
-  },
-  {
-   "profil": "thermohygro",
-   "nama": "Thermohygrometer",
-   "kode_dokumen": "SIDIK-FM-CAL-0525_Rev.2",
-   "jumlah_perubahan": 0,
-   "diubah_pada": null,
-   "diubah_oleh": null
-  },
-  {
-   "profil": "timbangan",
-   "nama": "Timbangan (Elektronik, mekanik)",
-   "kode_dokumen": "SIDIK-FM-CAL-0508_Rev.6",
-   "jumlah_perubahan": 0,
-   "diubah_pada": null,
-   "diubah_oleh": null
-  },
-  {
-   "profil": "timer_stopwatch",
-   "nama": "Timer/Stopwatch",
-   "kode_dokumen": "SIDIK-FM-CAL-0512_Rev.4",
-   "jumlah_perubahan": 0,
-   "diubah_pada": null,
-   "diubah_oleh": null
-  },
-  {
-   "profil": "turbidimeter",
-   "nama": "Turbidimeter",
-   "kode_dokumen": "SIDIK-FM-CAL-0530_Rev.2",
-   "jumlah_perubahan": 0,
-   "diubah_pada": null,
-   "diubah_oleh": null
-  },
-  {
-   "profil": "vacuum_gauge",
-   "nama": "Vacuum Gauge",
-   "kode_dokumen": "SIDIK-FM-CAL-0507_Rev.5",
-   "jumlah_perubahan": 0,
-   "diubah_pada": null,
-   "diubah_oleh": null
-  },
-  {
-   "profil": "jangka_sorong",
-   "nama": "Vernier Caliper",
-   "kode_dokumen": "SIDIK-FM-CAL-0527_Rev.2",
-   "jumlah_perubahan": 0,
-   "diubah_pada": null,
-   "diubah_oleh": null
-  },
-  {
-   "profil": "viscometer",
-   "nama": "Viscometer",
-   "kode_dokumen": "SIDIK-FM-CAL-0524_Rev.3",
-   "jumlah_perubahan": 0,
-   "diubah_pada": null,
-   "diubah_oleh": null
-  }
- ],
- "riwayat": [
-  {
-   "versi": 1,
-   "diubah_pada": "2026-12-16T05:49:03+07:00",
-   "diubah_oleh": "Mr. Oda Barton",
-   "catatan": "x",
-   "ringkas": [
-    "Judul lembar: \"Calibration Worksheet - pH Meter\" menjadi \"Baru\"",
-    "Jumlah ulangan: 5 menjadi 3"
-   ]
-  }
- ],
- "galat_titik": {
-  "message": "Lembar ini tidak mengizinkan perubahan titik ukur.",
-  "errors": {
-   "perubahan.titik": [
-    "Lembar ini tidak mengizinkan perubahan titik ukur."
-   ]
-  }
- }
 }

@@ -205,9 +205,28 @@ const POLA_ANGKA = /^[+-]?\d+(\.\d+)?([eE][+-]?\d+)?$/;
 
 /** Members that are text even when what is typed looks like a number (a serial number, a note). */
 const KUNCI_TEKS = new Set([
-    'alat_serial_number', 'alat_model', 'alat_merk', 'nomor_order', 'catatan_teknisi', 'pemilik_nama', 'pemilik_alamat',
-    'lokasi_nama', 'lokasi', 'mode_kalibrasi', 'tipe_sensor', 'alat_bantu', 'tipe_pencelupan', 'waktu_awal', 'waktu_akhir',
-    'tanggal_kalibrasi', 'tanggal_terima', 'input_method', 'status', 'spindle', 'parameter', 'satuan',
+    'alat_serial_number',
+    'alat_model',
+    'alat_merk',
+    'nomor_order',
+    'catatan_teknisi',
+    'pemilik_nama',
+    'pemilik_alamat',
+    'lokasi_nama',
+    'lokasi',
+    'mode_kalibrasi',
+    'tipe_sensor',
+    'alat_bantu',
+    'tipe_pencelupan',
+    'waktu_awal',
+    'waktu_akhir',
+    'tanggal_kalibrasi',
+    'tanggal_terima',
+    'input_method',
+    'status',
+    'spindle',
+    'parameter',
+    'satuan',
 ]);
 
 export interface INilaiDiketik {

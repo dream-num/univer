@@ -16,8 +16,8 @@
 
 import { describe, expect, it, vi } from 'vitest';
 import { ApiError } from '../sidik/api/galat';
-import { adalahBerkasMaster, galatKunciJenis, hasilGalatImporBaru, normalkanKunciJenis, susunOpsiImporBaru, TEKS_JENIS_TIDAK_DIKENAL } from '../sidik/impor-jenis-logika';
 import { bacaBeranda } from '../sidik/beranda-logika';
+import { adalahBerkasMaster, galatKunciJenis, hasilGalatImporBaru, normalkanKunciJenis, susunOpsiImporBaru, TEKS_JENIS_TIDAK_DIKENAL } from '../sidik/impor-jenis-logika';
 
 const galat = (status: number, kode: string | null = null, message = 'x') => new ApiError({ status, kind: 'http', message, kode });
 const halaman = (total: number) => ({ data: [], halaman: 1, terakhir: 1, total, perHalaman: 1, adaBerikut: false });
@@ -116,7 +116,10 @@ describe('Beranda: one call', () => {
 
     it('falls back to the old calls on 404', async () => {
         const lama = klienLama();
-        const k = { ...lama, ringkasan: vi.fn(async () => { throw galat(404); }) } as unknown as Parameters<typeof bacaBeranda>[0];
+        const ringkasan404 = vi.fn(async () => {
+            throw galat(404);
+        });
+        const k = { ...lama, ringkasan: ringkasan404 } as unknown as Parameters<typeof bacaBeranda>[0];
         const h = await bacaBeranda(k);
         expect(h.ringkasan.alat).toBe(80);
         expect(h.sertifikat).toEqual({ selesai: 7, menunggu: 7 });
@@ -126,7 +129,10 @@ describe('Beranda: one call', () => {
     it('gives null counts and reports other errors without the old calls', async () => {
         const lama = klienLama();
         const tangani = vi.fn(() => false);
-        const k = { ...lama, ringkasan: vi.fn(async () => { throw galat(500); }) } as unknown as Parameters<typeof bacaBeranda>[0];
+        const ringkasan500 = vi.fn(async () => {
+            throw galat(500);
+        });
+        const k = { ...lama, ringkasan: ringkasan500 } as unknown as Parameters<typeof bacaBeranda>[0];
         const h = await bacaBeranda(k, tangani);
         expect(h.ringkasan.pengguna).toBeNull();
         expect(h.sertifikat.selesai).toBeNull();

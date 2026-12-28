@@ -380,7 +380,7 @@ const locale: typeof enUS = {
             maturity: { name: '到期日', detail: '必填。 有价证券的到期日。 到期日是有价证券有效期截止时的日期。' },
             investment: { name: '投资额', detail: '必填。 有价证券的投资额。' },
             redemption: { name: '清偿价', detail: '必填。 有价证券到期时的兑换值。' },
-            basis: { name: '基准', detail: '选。 要使用的日计数基准类型。' },
+            basis: { name: '基准', detail: '可选。 要使用的日计数基准类型。' },
         },
     },
     IPMT: {
@@ -459,7 +459,7 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            values: { name: '现金流', detail: '数组或对包含数字的单元格的引用。 这些数值代表一系列定期支出（负值）和收益（正值）。\n1.Values 必须至少包含一个正值和一个负值，才能计算修改后的内部回报率。 否则，MIRR 返回 #DIV/0！ 。\n2.如果数组或引用参数包含文本、逻辑值或空白单元格，则这些值将被忽略；但包含零值的单元格将计算在内。' },
+            values: { name: '现金流', detail: '数组或对包含数字的单元格的引用。 这些数值代表一系列定期支出（负值）和收益（正值）。\n1.Values 必须至少包含一个正值和一个负值，才能计算修改后的内部回报率。 否则，MIRR 返回 #DIV/0! 错误值。\n2.如果数组或引用参数包含文本、逻辑值或空白单元格，则这些值将被忽略；但包含零值的单元格将计算在内。' },
             financeRate: { name: '融资利率', detail: '现金流中使用的资金支付的利率。' },
             reinvestRate: { name: '再投资收益率', detail: '将现金流再投资的收益率。' },
         },

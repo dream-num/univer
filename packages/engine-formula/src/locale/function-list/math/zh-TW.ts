@@ -68,7 +68,7 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            number: { name: '數值', detail: '數字是需要的角度的正切值。 這必須是實數。 ' },
+            number: { name: '數值', detail: '數字是需要的角度的餘切值。 這必須是實數。' },
         },
     },
     ACOTH: {

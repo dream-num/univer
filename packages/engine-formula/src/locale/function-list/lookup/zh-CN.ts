@@ -211,8 +211,8 @@ const locale: typeof enUS = {
         functionParameter: {
             lookupValue: { name: '查找值', detail: '必填。 要在表格的第一行中查找的值。 Lookup_value 可以是数值、引用或文本字符串。' },
             tableArray: { name: '范围', detail: '必填。 在其中查找数据的信息表。 使用对区域或区域名称的引用。 Table_array 的第一行的数值可以为文本、数字或逻辑值。 如果 range_lookup 为 TRUE，则 table_array 的第一行的数值必须按升序排列：...-2、-1、0、1、2、...、A-Z、FALSE、TRUE；否则，HLOOKUP 将不能给出正确的数值。 如果 range_lookup 为 FALSE，则 table_array 不必进行排序。 文本不区分大小写。 将数值从左到右按升序排序。 有关详细信息，请参阅 对区域或表中的数据排序 。' },
-            rowIndexNum: { name: '行号', detail: '必填。 将从中返回匹配值的table_array中的行号。 row_index_num 1 返回table_array中的第一行值，row_index_num 2 返回table_array中的第二行值，依此以类。 如果row_index_num小于 1，HLOOKUP 将返回 #VALUE！ error 值;如果row_index_num大于table_array上的行数，HLOOKUP 将返回 #REF！ 错误值。' },
-            rangeLookup: { name: '查询类型', detail: '选。 一个逻辑值，指定希望 HLOOKUP 查找精确匹配值还是近似匹配值。 如果为 TRUE 或省略，则返回近似匹配值。 换言之，如果找不到精确匹配值，则返回小于 lookup_value 的最大值。 如果为 False，则 HLOOKUP 将查找精确匹配值。 如果找不到精确匹配值，则返回错误值 #N/A。' },
+            rowIndexNum: { name: '行号', detail: '必填。 将从中返回匹配值的 table_array 中的行号。 row_index_num 1 返回 table_array 中的第一行值，row_index_num 2 返回 table_array 中的第二行值，以此类推。 如果 row_index_num 小于 1，HLOOKUP 将返回 #VALUE! 错误值；如果 row_index_num 大于 table_array 的行数，HLOOKUP 将返回 #REF! 错误值。' },
+            rangeLookup: { name: '查询类型', detail: '可选。 一个逻辑值，指定希望 HLOOKUP 查找精确匹配值还是近似匹配值。 如果为 TRUE 或省略，则返回近似匹配值。 换言之，如果找不到精确匹配值，则返回小于 lookup_value 的最大值。 如果为 False，则 HLOOKUP 将查找精确匹配值。 如果找不到精确匹配值，则返回错误值 #N/A。' },
         },
     },
     HSTACK: {

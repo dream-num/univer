@@ -1671,8 +1671,8 @@ const locale: typeof enUS = {
         },
     },
     VARPA: {
-        description: '基于样本总体（包括数字、文本和逻辑值）计算标准偏差',
-        abstract: '基于样本总体（包括数字、文本和逻辑值）计算标准偏差',
+        description: '基于样本总体（包括数字、文本和逻辑值）计算方差',
+        abstract: '基于样本总体（包括数字、文本和逻辑值）计算方差',
         links: [
             {
                 title: '教学',

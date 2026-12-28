@@ -774,7 +774,7 @@ describe('lembar Excel-like: satu sel salah tidak menahan sel lain', () => {
 
     it('hasil kirim membawa sel yang ditolak supaya sel itu merah', async () => {
         const rencana = rencanaBaris(SPEK_STANDAR, selUbah(dasar, { [KOLOM_STANDAR.merk]: 'Hart', [KOLOM_STANDAR.u]: 'abc' }), dasar);
-        const ubah = vi.fn(async (_c: IStudioClient, b: IBaris) => b);
+        const ubah = vi.fn(async (_c: IStudioClient, b: IBaris, _isi: Record<string, unknown>) => b);
         const hasil = await jalankanRencana({ ...SPEK_STANDAR, ubah }, {} as IStudioClient, rencana, dasar);
         expect(hasil.status).toBe('ok');
         expect(hasil.kolom).toEqual([KOLOM_STANDAR.merk]);

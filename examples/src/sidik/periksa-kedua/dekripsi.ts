@@ -15,7 +15,7 @@ export type HasilDekripsi = { ok: true; bytes: Uint8Array } | { ok: false; pesan
 const SEKTOR_AKHIR = 0xFFFFFFFE;
 
 /** Pembaca minimal Compound File Binary (OLE): hanya untuk mengambil aliran bernama. */
-function bacaAliran(bytes: Uint8Array, nama: string): Uint8Array | null {
+function bacaAliran(bytes: Uint8Array, nama: string): Buffer | null {
     const b = Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength);
     const ukSektor = 1 << b.readUInt16LE(30);
     const ukMini = 1 << b.readUInt16LE(32);

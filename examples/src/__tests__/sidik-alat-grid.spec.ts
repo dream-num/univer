@@ -62,7 +62,7 @@ function alatServer(id: number, ubah: Record<string, unknown> = {}): Record<stri
 }
 
 function alat(id: number, ubah: Record<string, unknown> = {}): IAlat {
-    return parseAlat(alatServer(id, ubah));
+    return parseAlat(alatServer(id, ubah), 'data');
 }
 
 function halaman(data: IAlat[], ubah: Partial<IHalamanAlat> = {}): IHalamanAlat {

@@ -37,7 +37,7 @@ const locale: typeof enUS = {
             },
         },
         operators: {
-            legal: 'Es tipo legal',
+            legal: 'Es tipo válido',
         },
         validFail: {
             formulaError: 'El rango de referencia contiene datos invisibles, ajusta el rango',

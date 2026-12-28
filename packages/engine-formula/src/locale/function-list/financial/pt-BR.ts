@@ -304,8 +304,8 @@ const locale: typeof enUS = {
         },
     },
     DURATION: {
-        description: 'A função DURAÇÃO , uma das funções Financeiras , devolve a duração de Macauley para um valor nominal assumido de 100 $. A duração é definida como a média ponderada do valor atual dos fluxos monetários e é utilizada como medida da resposta do preço de uma obrigação às alterações no rendimento.',
-        abstract: 'A função DURAÇÃO , uma das funções Financeiras , devolve a duração de Macauley para um valor nominal assumido de 100 $. A duração é definida como a média ponderada do valor atual dos fluxos monetários e é utilizada como medida da resposta do preço de uma obrigação às alterações no rendimento.',
+        description: 'A função DURAÇÃO , uma das funções Financeiras , retorna a duração de Macauley para um valor nominal assumido de 100 $. A duração é definida como a média ponderada do valor atual dos fluxos monetários e é utilizada como medida da resposta do preço de uma obrigação às alterações no rendimento.',
+        abstract: 'A função DURAÇÃO , uma das funções Financeiras , retorna a duração de Macauley para um valor nominal assumido de 100 $. A duração é definida como a média ponderada do valor atual dos fluxos monetários e é utilizada como medida da resposta do preço de uma obrigação às alterações no rendimento.',
         links: [
             {
                 title: 'Instruções',
@@ -459,7 +459,7 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            values: { name: 'values', detail: 'Obrigatório. Uma matriz ou referência a células que contêm números. Estes números representam uma série de pagamentos (valores negativos) e receitas (valores positivos) que ocorrem em períodos regulares. Os valores têm de conter pelo menos um valor positivo e um valor negativo para calcular a taxa interna de retorno modificada. Caso contrário, o MIRR devolve o #DIV/0! valor de erro. Se uma matriz ou argumento de referência contiver texto, valores lógicos ou células vazias, estes valores serão ignorados; no entanto, células com valor zero serão incluídas.' },
+            values: { name: 'values', detail: 'Obrigatório. Uma matriz ou referência a células que contêm números. Estes números representam uma série de pagamentos (valores negativos) e receitas (valores positivos) que ocorrem em períodos regulares. Os valores devem conter pelo menos um valor positivo e um valor negativo para calcular a taxa interna de retorno modificada. Caso contrário, o MIRR retorna o #DIV/0! valor de erro. Se uma matriz ou argumento de referência contiver texto, valores lógicos ou células vazias, estes valores serão ignorados; no entanto, células com valor zero serão incluídas.' },
             financeRate: { name: 'finance_rate', detail: 'Obrigatório. A taxa de juros paga sobre o dinheiro usado nos fluxos de caixa.' },
             reinvestRate: { name: 'reinvest_rate', detail: 'Obrigatório. A taxa de juros recebida nos fluxos de caixa ao reinvesti-los.' },
         },

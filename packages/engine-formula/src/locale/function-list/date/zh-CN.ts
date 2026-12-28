@@ -44,7 +44,7 @@ const locale: typeof enUS = {
         functionParameter: {
             startDate: { name: '开始日期', detail: '表示给定时间段的第一个或开始日期的日期。 日期值有多种输入方式：带引号的文本字符串（例如 "2001/1/30"）、序列号（例如 36921，在商用 1900 日期系统时表示 2001 年 1 月 30 日）或其他公式或函数的结果（例如 DATEVALUE("2001/1/30")）。' },
             endDate: { name: '结束日期', detail: '用于表示时间段的最后一个（即结束）日期的日期。' },
-            unit: { name: 'Unit', detail: '要返回的信息类型，其中： Unit****返回 “ Y ”期间内的完整年数。” M “期间内的完整月数。 D “时间段中的天数”。 MD “start_date和end_date中的天数差异。 忽略日期中的月份和年份。 重要： 我们不建议使用“MD”参数，因为存在已知的限制。 请参阅下面的已知问题部分。” YM “start_date和end_date月份之间的差异。 忽略日期的天数和年份“ YD ”start_date和end_date的天数之差。 忽略日期中的年份。' },
+            unit: { name: 'Unit', detail: '要返回的信息类型："Y"：时间段中的完整年数。"M"：时间段中的完整月数。"D"：时间段中的天数。"MD"：start_date 与 end_date 日期中天数的差（忽略月和年；存在已知限制，不建议使用）。"YM"：start_date 与 end_date 日期中月数的差（忽略日和年）。"YD"：start_date 与 end_date 日期中天数的差（忽略年）。' },
         },
     },
     DATEVALUE: {
@@ -57,7 +57,7 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            dateText: { name: '日期文本', detail: '表示 Excel 日期格式的日期的文本，或对包含表示 Excel 日期格式的日期的文本的单元格的引用。 例如，“1/30/2008”或“30-Jan-2008”是表示日期的引号内的文本字符串。\n使用 Microsoft Excel for Windows 中的默认日期系统， date_text 参数必须表示 1900 年 1 月 1 日至 9999 年 12 月 31 日的日期。 DATEVALUE 函数返回 #VALUE！ 如果 date_text 参数的值超出此范围，则为 error 值。\n如果省略参数 date_text 中的年份部分，则 DATEVALUE 函数会使用计算机内置时钟的当前年份。 参数 date_text 中的时间信息将被忽略。' },
+            dateText: { name: '日期文本', detail: '表示 Excel 日期格式的日期的文本，或对包含表示 Excel 日期格式的日期的文本的单元格的引用。 例如，“1/30/2008”或“30-Jan-2008”是表示日期的引号内的文本字符串。\n使用 Microsoft Excel for Windows 中的默认日期系统，date_text 参数必须表示 1900 年 1 月 1 日至 9999 年 12 月 31 日的日期。 如果 date_text 参数的值超出此范围，DATEVALUE 函数将返回 #VALUE! 错误值。\n如果省略参数 date_text 中的年份部分，则 DATEVALUE 函数会使用计算机内置时钟的当前年份。 参数 date_text 中的时间信息将被忽略。' },
         },
     },
     DAY: {
@@ -140,7 +140,7 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            timestamp: { name: '时间戳', detail: '：Unix 纪元时间戳（以秒、毫秒或微秒为单位）。' },
+            timestamp: { name: '时间戳', detail: 'Unix 纪元时间戳（以秒、毫秒或微秒为单位）。' },
             unit: { name: '时间单位', detail: '[可选：默认情况为 – 1 ]：表示时间戳的时间单位。' },
         },
     },
@@ -208,7 +208,7 @@ const locale: typeof enUS = {
         functionParameter: {
             startDate: { name: '开始日期', detail: '必填。 一个代表开始日期的日期。' },
             endDate: { name: '终止日期', detail: '必填。 一个代表终止日期的日期。' },
-            holidays: { name: '假期', detail: '选。 不在工作日历中的一个或多个日期所构成的可选区域，例如：省/市/自治区和国家/地区的法定假日以及其他非法定假日。 该列表可以是包含日期的单元格区域，或是表示日期的序列号的数组常量。' },
+            holidays: { name: '假期', detail: '可选。 不在工作日历中的一个或多个日期所构成的可选区域，例如：省/市/自治区和国家/地区的法定假日以及其他非法定假日。 该列表可以是包含日期的单元格区域，或是表示日期的序列号的数组常量。' },
         },
     },
     NETWORKDAYS_INTL: {
@@ -263,7 +263,7 @@ const locale: typeof enUS = {
         ],
         functionParameter: {
             hour: { name: '小时', detail: '0（零）到 32767 之间的数字，代表小时。 任何大于 23 的值都会除以 24，余数将作为小时值。 例如，TIME(27,0,0) = TIME(3,0,0) = .125 或 3:00 AM。' },
-            minute: { name: '分钟', detail: ' 0 到 32767 之间的数字，代表分钟。 任何大于 59 的值将转换为小时和分钟。 例如，TIME(0,750,0) = TIME(12,30,0) = .520833 或 12:30 PM。' },
+            minute: { name: '分钟', detail: '0 到 32767 之间的数字，代表分钟。 任何大于 59 的值将转换为小时和分钟。 例如，TIME(0,750,0) = TIME(12,30,0) = .520833 或 12:30 PM。' },
             second: { name: '秒', detail: '0 到 32767 之间的数字，代表秒。 任何大于 59 的值将转换为小时、分钟和秒。 例如，TIME(0,0,2000) = TIME(0,33,22) = .023148 或 12:33:20 AM。' },
         },
     },
@@ -290,7 +290,7 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            value: { name: '值', detail: 'TO_DATE(A2)' },
+            value: { name: '值', detail: '要转换为日期的数值参数或单元格引用。' },
         },
     },
     TODAY: {

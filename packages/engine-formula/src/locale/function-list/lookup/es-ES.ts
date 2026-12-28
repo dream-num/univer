@@ -193,8 +193,8 @@ const locale: typeof enUS = {
         },
     },
     GETPIVOTDATA: {
-        description: 'La captura de pantalla siguiente muestra el diseño de tabla dinámica que se usa en las siguientes secciones. En este ejemplo, =IMPORTARDATOSDINAMICOS("Ventas",A3) devuelve el importe total de ventas:',
-        abstract: 'La captura de pantalla siguiente muestra el diseño de tabla dinámica que se usa en las siguientes secciones. En este ejemplo, =IMPORTARDATOSDINAMICOS("Ventas",A3) devuelve el importe total de ventas:',
+        description: 'Devuelve datos almacenados en un informe de tabla dinámica.',
+        abstract: 'Devuelve datos almacenados en un informe de tabla dinámica.',
         links: [
             {
                 title: 'Instrucción',

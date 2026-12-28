@@ -336,11 +336,11 @@ const locale: typeof enUS = {
         functionParameter: {
             value1: {
                 name: 'value1',
-                detail: 'الرقم الأول أو مرجع الخلية أو النطاق الذي تريد حساب متوسطه.',
+                detail: 'العنصر الأول أو مرجع الخلية أو النطاق الذي تريد حساب عدد قيمه غير الفارغة.',
             },
             value2: {
                 name: 'value2',
-                detail: 'أرقام أو مراجع خلايا أو نطاقات إضافية تريد حساب متوسطها، بحد أقصى 255.',
+                detail: 'عناصر أو مراجع خلايا أو نطاقات إضافية تريد حساب عدد قيمها غير الفارغة، بحد أقصى 255.',
             },
         },
     },
@@ -555,9 +555,9 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            x: { name: 'x', detail: 'نعم نقطة البيانات التي تريد توقع قيمة لها.' },
-            knownYs: { name: 'known_y\'s', detail: 'نعم الصفيف أو نطاق البيانات التابع.' },
-            knownXs: { name: 'known_x\'s', detail: 'نعم الصفيف أو نطاق البيانات المستقل.' },
+            x: { name: 'x', detail: 'نقطة البيانات التي تريد توقع قيمة لها.' },
+            knownYs: { name: 'known_y\'s', detail: 'الصفيف أو نطاق البيانات التابع.' },
+            knownXs: { name: 'known_x\'s', detail: 'الصفيف أو نطاق البيانات المستقل.' },
         },
     },
     FORECAST_ETS: {
@@ -641,9 +641,9 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            x: { name: 'x', detail: 'نعم نقطة البيانات التي تريد توقع قيمة لها.' },
-            knownYs: { name: 'known_y\'s', detail: 'نعم الصفيف أو نطاق البيانات التابع.' },
-            knownXs: { name: 'known_x\'s', detail: 'نعم الصفيف أو نطاق البيانات المستقل.' },
+            x: { name: 'x', detail: 'نقطة البيانات التي تريد توقع قيمة لها.' },
+            knownYs: { name: 'known_y\'s', detail: 'الصفيف أو نطاق البيانات التابع.' },
+            knownXs: { name: 'known_x\'s', detail: 'الصفيف أو نطاق البيانات المستقل.' },
         },
     },
     FREQUENCY: {
@@ -863,8 +863,8 @@ const locale: typeof enUS = {
         },
     },
     LOGEST: {
-        description: 'إن معادلة المنحنى هي:',
-        abstract: 'إن معادلة المنحنى هي:',
+        description: 'تُرجع معلمات الاتجاه الأسي.',
+        abstract: 'تُرجع معلمات الاتجاه الأسي',
         links: [
             {
                 title: 'التعليمات',

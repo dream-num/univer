@@ -405,8 +405,8 @@ const locale: typeof enUS = {
         },
     },
     IMARGUMENT: {
-        description: 'Restituisce l\'argomento ), un angolo espresso in radianti, in base al quale:',
-        abstract: 'Restituisce l\'argomento ), un angolo espresso in radianti, in base al quale:',
+        description: 'Restituisce l\'argomento θ (theta), un angolo espresso in radianti.',
+        abstract: 'Restituisce l\'argomento θ (theta), un angolo espresso in radianti',
         links: [
             {
                 title: 'Istruzioni',
@@ -414,7 +414,7 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            inumber: { name: 'inumber', detail: 'Obbligatorio. Numero complesso del quale si desidera l\'argomento .' },
+            inumber: { name: 'inumber', detail: 'Obbligatorio. Numero complesso del quale si desidera l\'argomento.' },
         },
     },
     IMCONJUGATE: {

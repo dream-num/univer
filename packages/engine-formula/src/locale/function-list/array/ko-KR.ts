@@ -27,7 +27,7 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            inputRange: { name: 'input_range', detail: 'ARRAY_CONSTRAIN(SORT(A1:F100, 1, TRUE), 10, 6)' },
+            inputRange: { name: 'input_range', detail: '크기를 제한할 범위입니다.' },
             numRows: { name: 'num_rows', detail: '결과에 포함할 행의 수입니다.' },
             numCols: { name: 'num_cols', detail: '결과에 포함할 열의 수입니다.' },
         },

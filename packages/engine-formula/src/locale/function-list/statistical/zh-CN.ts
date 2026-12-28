@@ -349,11 +349,11 @@ const locale: typeof enUS = {
         functionParameter: {
             value1: {
                 name: '值 1',
-                detail: '要计算平均值的第一个数字、单元格引用或单元格区域。',
+                detail: '要计算非空值个数的第一个参数、单元格引用或单元格区域。',
             },
             value2: {
                 name: '值 2',
-                detail: '要计算平均值的其他数字、单元格引用或单元格区域，最多可包含 255 个。',
+                detail: '要计算非空值个数的其他参数、单元格引用或单元格区域，最多可包含 255 个。',
             },
         },
     },
@@ -932,7 +932,7 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            range: { name: '范围', detail: 'MARGINOFERROR(A1:C3, 0.99)' },
+            range: { name: '范围', detail: '用于计算误差范围的数值区域。' },
             confidence: { name: '置信度', detail: '所需的置信度介于 0 与 1 之间。' },
         },
     },
@@ -1671,8 +1671,8 @@ const locale: typeof enUS = {
         },
     },
     VARPA: {
-        description: '基于样本总体（包括数字、文本和逻辑值）计算标准偏差',
-        abstract: '基于样本总体（包括数字、文本和逻辑值）计算标准偏差',
+        description: '基于样本总体（包括数字、文本和逻辑值）计算方差',
+        abstract: '基于样本总体（包括数字、文本和逻辑值）计算方差',
         links: [
             {
                 title: '教学',

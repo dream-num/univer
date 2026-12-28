@@ -44,7 +44,7 @@ const locale: typeof enUS = {
         functionParameter: {
             startDate: { name: 'start_date', detail: 'Uma data que representa a primeira ou a data de início de um determinado período. As datas podem ser inseridas como cadeias de texto entre aspas (por exemplo, "30/1/2001"), como números de série (por exemplo, 36921, que representa 30 de janeiro de 2001, se você estiver usando o sistema de data 1900) ou como resultado de outras fórmulas ou funções (por exemplo, DATA.VALOR("30/1/2001")).' },
             endDate: { name: 'end_date', detail: 'Uma data que representa a última data, ou final, do período.' },
-            unit: { name: 'Unidade', detail: 'O tipo de informação que pretende que sejam devolvidas, em que: Unidade****Devolve " Y "O número de anos completos no período.". M "O número de meses completos no período." D "O número de dias no período." MD : a diferença entre os dias em start_date e end_date. Os meses e os anos das datas são ignorados. Importante: Não recomendamos a utilização do argumento "MD", uma vez que existem limitações conhecidas com o mesmo. Veja a secção de problemas conhecidos abaixo." YM "A diferença entre os meses em start_date e end_date. Os dias e anos das datas são ignorados" YD "A diferença entre os dias de start_date e end_date. Os anos das datas são ignorados.' },
+            unit: { name: 'Unidade', detail: 'O tipo de informação a retornar: "Y": número de anos completos no período. "M": número de meses completos no período. "D": número de dias no período. "MD": diferença entre os dias de start_date e end_date ignorando meses e anos (não recomendado devido a limitações conhecidas). "YM": diferença entre os meses de start_date e end_date ignorando dias e anos. "YD": diferença entre os dias de start_date e end_date ignorando os anos.' },
         },
     },
     DATEVALUE: {
@@ -57,7 +57,7 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            dateText: { name: 'date_text', detail: 'Obrigatório. Texto que representa uma data em um formato de data do Excel ou uma referência a uma célula que contém texto representando uma data em um formato de data do Excel. Por exemplo "1/30/2008" ou "30-Jan-2008" são cadeias de texto entre aspas que representam datas. Utilizando o sistema de datas predefinido no Microsoft Excel para Windows, o argumento date_text tem de representar uma data entre 1 de janeiro de 1900 e 31 de dezembro de 9999. A função DATA.VALOR retornará o valor de erro #VALOR! se o valor do argumento date_text estiver fora deste intervalo. Se a parte do ano do argumento date_text for omitida, a função DATA.VALOR utiliza o ano atual do relógio incorporado do computador. As informações de tempo no argumento date_text são ignoradas.' },
+            dateText: { name: 'date_text', detail: 'Obrigatório. Texto que representa uma data em um formato de data do Excel ou uma referência a uma célula que contém texto representando uma data em um formato de data do Excel. Por exemplo "1/30/2008" ou "30-Jan-2008" são cadeias de texto entre aspas que representam datas. Utilizando o sistema de datas padrão no Microsoft Excel para Windows, o argumento date_text deve representar uma data entre 1 de janeiro de 1900 e 31 de dezembro de 9999. A função DATA.VALOR retornará o valor de erro #VALOR! se o valor do argumento date_text estiver fora deste intervalo. Se a parte do ano do argumento date_text for omitida, a função DATA.VALOR utiliza o ano atual do relógio incorporado do computador. As informações de tempo no argumento date_text são ignoradas.' },
         },
     },
     DAY: {
@@ -294,8 +294,8 @@ const locale: typeof enUS = {
         },
     },
     TODAY: {
-        description: 'A função HOJE devolve o número de série da data atual. O número de série é o código de data/hora usado pelo Excel para cálculos de data e hora. Se o formato da célula era Geral antes de a função ser inserida, o Excel irá transformar o formato da célula em Data . Se quiser exibir o número de série, será necessário alterar o formato das células para Geral ou Número .',
-        abstract: 'A função HOJE devolve o número de série da data atual. O número de série é o código de data/hora usado pelo Excel para cálculos de data e hora. Se o formato da célula era Geral antes de a função ser inserida, o Excel irá transformar o formato da célula em Data . Se quiser exibir o número de série, será necessário alterar o formato das células para Geral ou Número .',
+        description: 'A função HOJE retorna o número de série da data atual. O número de série é o código de data/hora usado pelo Excel para cálculos de data e hora. Se o formato da célula era Geral antes de a função ser inserida, o Excel irá transformar o formato da célula em Data . Se quiser exibir o número de série, será necessário alterar o formato das células para Geral ou Número .',
+        abstract: 'A função HOJE retorna o número de série da data atual. O número de série é o código de data/hora usado pelo Excel para cálculos de data e hora. Se o formato da célula era Geral antes de a função ser inserida, o Excel irá transformar o formato da célula em Data . Se quiser exibir o número de série, será necessário alterar o formato das células para Geral ou Número .',
         links: [
             {
                 title: 'Instruções',

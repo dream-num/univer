@@ -27,7 +27,7 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            inputRange: { name: 'массив', detail: 'ARRAY_CONSTRAIN(SORT(A1:F100, 1, TRUE), 10, 6)' },
+            inputRange: { name: 'массив', detail: 'Ограничиваемый диапазон.' },
             numRows: { name: 'количество строк', detail: 'Количество строк, которое должен содержать результат.' },
             numCols: { name: 'количество столбцов', detail: 'Количество столбцов, которое должен содержать результат.' },
         },

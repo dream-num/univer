@@ -300,7 +300,7 @@ const locale: typeof enUS = {
         ],
         functionParameter: {
             number1: { name: '数值 1', detail: '必填。 要计算其众数的第一个数字参数。' },
-            number2: { name: '数值 2', detail: '选。 要计算其众数的 2 到 255 个数字参数。 也可以用单一数组或对某个数组的引用来代替用逗号分隔的参数。' },
+            number2: { name: '数值 2', detail: '可选。 要计算其众数的 2 到 255 个数字参数。 也可以用单一数组或对某个数组的引用来代替用逗号分隔的参数。' },
         },
     },
     NEGBINOMDIST: {
@@ -401,7 +401,7 @@ const locale: typeof enUS = {
         functionParameter: {
             array: { name: '数组', detail: '必填。 (或预定义数组的数据范围) 确定百分比秩的数值。' },
             x: { name: 'x', detail: '必需。 想要了解数组中排名的值。' },
-            significance: { name: '有效位数', detail: '选。 用于标识返回的百分比值的有效位数的值。 如果省略，则 PERCENTRANK 使用 3 位小数 (0.xxx)。' },
+            significance: { name: '有效位数', detail: '可选。 用于标识返回的百分比值的有效位数的值。 如果省略，则 PERCENTRANK 使用 3 位小数 (0.xxx)。' },
         },
     },
     POISSON: {
@@ -445,7 +445,7 @@ const locale: typeof enUS = {
         functionParameter: {
             number: { name: '数值', detail: '必填。 要找到其排位的数字。' },
             ref: { name: '数字列表', detail: '必填。 对数字列表的引用。 Ref 中的非数字值会被忽略。' },
-            order: { name: '排位方式', detail: '选。 一个指定数字排位方式的数字。 如果 order 为 0（零）或省略，Microsoft Excel 对数字的排位是基于 ref 为按照降序排列的列表。 如果 order 不为零，Microsoft Excel 对数字的排位是基于 ref 为按照升序排列的列表。' },
+            order: { name: '排位方式', detail: '可选。 一个指定数字排位方式的数字。 如果 order 为 0（零）或省略，Microsoft Excel 对数字的排位是基于 ref 为按照降序排列的列表。 如果 order 不为零，Microsoft Excel 对数字的排位是基于 ref 为按照升序排列的列表。' },
         },
     },
     STDEV: {
@@ -459,7 +459,7 @@ const locale: typeof enUS = {
         ],
         functionParameter: {
             number1: { name: '数值 1', detail: '必填。 对应于总体样本的第一个数值参数。' },
-            number2: { name: '数值 2', detail: '选。 对应于总体样本的 2 到 255 个数值参数。 也可以用单一数组或对某个数组的引用来代替用逗号分隔的参数。' },
+            number2: { name: '数值 2', detail: '可选。 对应于总体样本的 2 到 255 个数值参数。 也可以用单一数组或对某个数组的引用来代替用逗号分隔的参数。' },
         },
     },
     STDEVP: {
@@ -473,7 +473,7 @@ const locale: typeof enUS = {
         ],
         functionParameter: {
             number1: { name: '数值 1', detail: '必填。 对应于总体的第一个数值参数。' },
-            number2: { name: '数值 2', detail: '选。 对应于总体的 2 到 255 个数值参数。 也可以用单一数组或对某个数组的引用来代替用逗号分隔的参数。' },
+            number2: { name: '数值 2', detail: '可选。 对应于总体的 2 到 255 个数值参数。 也可以用单一数组或对某个数组的引用来代替用逗号分隔的参数。' },
         },
     },
     TDIST: {
@@ -532,7 +532,7 @@ const locale: typeof enUS = {
         ],
         functionParameter: {
             number1: { name: '数值 1', detail: '必填。 对应于总体样本的第一个数值参数。' },
-            number2: { name: '数值 2', detail: '选。 对应于总体样本的 2 到 255 个数值参数。' },
+            number2: { name: '数值 2', detail: '可选。 对应于总体样本的 2 到 255 个数值参数。' },
         },
     },
     VARP: {
@@ -546,7 +546,7 @@ const locale: typeof enUS = {
         ],
         functionParameter: {
             number1: { name: '数值 1', detail: '必填。 对应于总体的第一个数值参数。' },
-            number2: { name: '数值 2', detail: '选。 对应于总体的 2 到 255 个数值参数。' },
+            number2: { name: '数值 2', detail: '可选。 对应于总体的 2 到 255 个数值参数。' },
         },
     },
     WEIBULL: {
@@ -577,7 +577,7 @@ const locale: typeof enUS = {
         functionParameter: {
             array: { name: '数组', detail: '必填。 用来检验 x 的数组或数据区域。' },
             x: { name: 'x', detail: '必需。 要测试的值。' },
-            sigma: { name: '标准偏差', detail: '选。 总体（已知）标准偏差。 如果省略，则使用样本标准偏差。' },
+            sigma: { name: '标准偏差', detail: '可选。 总体（已知）标准偏差。 如果省略，则使用样本标准偏差。' },
         },
     },
 };

@@ -322,8 +322,8 @@ const locale: typeof enUS = {
         },
     },
     EFFECT: {
-        description: 'Devuelve la tasa de interés anual efectiva',
-        abstract: 'Devuelve la tasa de interés anual efectiva',
+        description: 'Retorna el tipus d’interès anual efectiu.',
+        abstract: 'Retorna el tipus d’interès anual efectiu.',
         links: [
             {
                 title: 'Instrucciones',
@@ -331,8 +331,8 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            nominalRate: { name: 'tasa_nominal', detail: 'La tasa de interés nominal.' },
-            npery: { name: 'núm_per_año', detail: 'El número de periodos de composición por año.' },
+            nominalRate: { name: 'taxa_nominal', detail: 'El tipus d’interès nominal.' },
+            npery: { name: 'núm_per_any', detail: 'El nombre de períodes de composició per any.' },
         },
     },
     FV: {
@@ -367,8 +367,8 @@ const locale: typeof enUS = {
         },
     },
     INTRATE: {
-        description: 'Devuelve la tasa de interés para la inversión total en un valor bursátil.',
-        abstract: 'Devuelve la tasa de interés para la inversión total en un valor bursátil.',
+        description: 'Retorna el tipus d’interès per a la inversió total en un valor borsari.',
+        abstract: 'Retorna el tipus d’interès per a la inversió total en un valor borsari.',
         links: [
             {
                 title: 'Instrucciones',
@@ -376,16 +376,16 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            settlement: { name: 'liquidación', detail: 'Obligatorio. La fecha de liquidación del valor bursátil. La fecha de liquidación del valor bursátil es la fecha posterior a la fecha de emisión en la que el comprador adquiere el valor bursátil.' },
-            maturity: { name: 'vencimiento', detail: 'Obligatorio. La fecha de vencimiento del valor bursátil. La fecha de vencimiento es aquella en la que expira el valor bursátil.' },
-            investment: { name: 'inversión', detail: 'Obligatorio. Es la cantidad de dinero invertido en el valor bursátil.' },
-            redemption: { name: 'rescate', detail: 'Obligatorio. Es el valor que se recibirá en la fecha de vencimiento.' },
-            basis: { name: 'base', detail: 'Opcional. Determina en qué tipo de base deben contarse los días.' },
+            settlement: { name: 'liquidació', detail: 'Obligatori. La data de liquidació del valor borsari, que és la data posterior a la data d’emissió en què el comprador adquireix el valor.' },
+            maturity: { name: 'venciment', detail: 'Obligatori. La data de venciment del valor borsari, quan expira el valor.' },
+            investment: { name: 'inversió', detail: 'Obligatori. La quantitat de diners invertida en el valor borsari.' },
+            redemption: { name: 'rescat', detail: 'Obligatori. El valor que es rebrà en la data de venciment.' },
+            basis: { name: 'base', detail: 'Opcional. Determina amb quin tipus de base s’han de comptar els dies.' },
         },
     },
     IPMT: {
-        description: 'Devuelve el pago de intereses de una inversión durante un periodo determinado',
-        abstract: 'Devuelve el pago de intereses de una inversión durante un periodo determinado',
+        description: 'Retorna el pagament d’interessos d’una inversió durant un període determinat.',
+        abstract: 'Retorna el pagament d’interessos d’una inversió durant un període determinat.',
         links: [
             {
                 title: 'Instrucciones',
@@ -393,12 +393,12 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            rate: { name: 'tasa', detail: 'La tasa de interés por periodo.' },
-            per: { name: 'periodo', detail: 'El periodo para el cual desea buscar el interés y debe estar en el rango de 1 a núm_pagos.' },
-            nper: { name: 'núm_pagos', detail: 'El número total de periodos de pago en una anualidad.' },
-            pv: { name: 'va', detail: 'El valor actual, o la cantidad total que vale ahora una serie de pagos futuros.' },
-            fv: { name: 'vf', detail: 'El valor futuro, o un saldo en efectivo que desea lograr después de realizar el último pago.' },
-            type: { name: 'tipo', detail: 'El número 0 o 1 e indica cuándo vencen los pagos.' },
+            rate: { name: 'taxa', detail: 'El tipus d’interès per període.' },
+            per: { name: 'per', detail: 'El període pel qual voleu trobar l’interès; ha d’estar entre 1 i núm_per.' },
+            nper: { name: 'núm_per', detail: 'El nombre total de períodes de pagament d’una anualitat.' },
+            pv: { name: 'va', detail: 'El valor actual o la quantitat total que val ara una sèrie de pagaments futurs.' },
+            fv: { name: 'vf', detail: 'El valor futur o un saldo en efectiu que voleu assolir després d’efectuar l’últim pagament.' },
+            type: { name: 'tipus', detail: 'El nombre 0 o 1 que indica quan vencen els pagaments.' },
         },
     },
     IRR: {

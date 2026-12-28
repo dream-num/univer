@@ -335,8 +335,8 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            value1: { name: 'Giá trị 1', detail: 'Giá trị đầu tiên, tham chiếu ô hoặc phạm vi cần tính giá trị trung bình.' },
-            value2: { name: 'Giá trị 2', detail: 'Các giá trị khác, tham chiếu ô hoặc phạm vi cần tính giá trị trung bình, tối đa là 255.' },
+            value1: { name: 'Giá trị 1', detail: 'Giá trị đầu tiên, tham chiếu ô hoặc phạm vi cần đếm các giá trị không trống.' },
+            value2: { name: 'Giá trị 2', detail: 'Các giá trị khác, tham chiếu ô hoặc phạm vi cần đếm các giá trị không trống, tối đa là 255.' },
         },
     },
     COUNTBLANK: {
@@ -556,8 +556,8 @@ const locale: typeof enUS = {
         },
     },
     FORECAST_ETS: {
-        description: 'Bạn luôn có thể yêu cầu chuyên gia trong Cộng đồng Kỹ thuật Excel hoặc nhận hỗ trợ trong Cộng đồng .',
-        abstract: 'Bạn luôn có thể yêu cầu chuyên gia trong Cộng đồng Kỹ thuật Excel hoặc nhận hỗ trợ trong Cộng đồng .',
+        description: 'Trả về giá trị tương lai dựa trên các giá trị hiện có (lịch sử) bằng phiên bản AAA của thuật toán Làm mịn Hàm mũ (ETS).',
+        abstract: 'Trả về giá trị tương lai dựa trên các giá trị hiện có (lịch sử) bằng phiên bản AAA của thuật toán Làm mịn Hàm mũ (ETS).',
         links: [
             {
                 title: 'Instruction',
@@ -574,8 +574,8 @@ const locale: typeof enUS = {
         },
     },
     FORECAST_ETS_CONFINT: {
-        description: 'Bạn luôn có thể yêu cầu chuyên gia trong Cộng đồng Kỹ thuật Excel hoặc nhận hỗ trợ trong Cộng đồng .',
-        abstract: 'Bạn luôn có thể yêu cầu chuyên gia trong Cộng đồng Kỹ thuật Excel hoặc nhận hỗ trợ trong Cộng đồng .',
+        description: 'Trả về khoảng tin cậy cho giá trị dự báo tại ngày đích được chỉ định.',
+        abstract: 'Trả về khoảng tin cậy cho giá trị dự báo tại ngày đích được chỉ định.',
         links: [
             {
                 title: 'Instruction',
@@ -593,8 +593,8 @@ const locale: typeof enUS = {
         },
     },
     FORECAST_ETS_SEASONALITY: {
-        description: 'Bạn luôn có thể yêu cầu chuyên gia trong Cộng đồng Kỹ thuật Excel hoặc nhận hỗ trợ trong Cộng đồng .',
-        abstract: 'Bạn luôn có thể yêu cầu chuyên gia trong Cộng đồng Kỹ thuật Excel hoặc nhận hỗ trợ trong Cộng đồng .',
+        description: 'Trả về độ dài của mẫu lặp lại được phát hiện cho chuỗi thời gian đã chỉ định.',
+        abstract: 'Trả về độ dài của mẫu lặp lại được phát hiện cho chuỗi thời gian đã chỉ định.',
         links: [
             {
                 title: 'Instruction',
@@ -609,8 +609,8 @@ const locale: typeof enUS = {
         },
     },
     FORECAST_ETS_STAT: {
-        description: 'Bạn luôn có thể yêu cầu chuyên gia trong Cộng đồng Kỹ thuật Excel hoặc nhận hỗ trợ trong Cộng đồng .',
-        abstract: 'Bạn luôn có thể yêu cầu chuyên gia trong Cộng đồng Kỹ thuật Excel hoặc nhận hỗ trợ trong Cộng đồng .',
+        description: 'Trả về một giá trị thống kê từ kết quả dự báo chuỗi thời gian.',
+        abstract: 'Trả về một giá trị thống kê từ kết quả dự báo chuỗi thời gian.',
         links: [
             {
                 title: 'Instruction',
@@ -914,7 +914,7 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            range: { name: 'dải_ô', detail: 'MARGINOFERROR(A1:C3; 0.99)' },
+            range: { name: 'dải_ô', detail: 'Phạm vi giá trị dùng để tính biên độ sai số.' },
             confidence: { name: 'mức_tin_cậy', detail: 'Mức tin cậy mong muốn trong khoảng (0, 1).' },
         },
     },
@@ -1340,7 +1340,7 @@ const locale: typeof enUS = {
     },
     RSQ: {
         description: 'Trả về bình phương của hệ số tương quan thời điểm sản phẩm Pearson',
-        abstract: 'Trả về hệ số tương quan mô-men tích Pearson',
+        abstract: 'Trả về bình phương của hệ số tương quan mô-men tích Pearson',
         links: [
             {
                 title: 'Hướng dẫn',
@@ -1348,8 +1348,8 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            knownYs: { name: 'mảng _y', detail: 'Mảng phụ thuộc của mảng hoặc phạm vi dữ liệu.' },
-            knownXs: { name: 'mảng _x', detail: 'Mảng độc lập của mảng hoặc phạm vi dữ liệu.' },
+            knownYs: { name: 'mảng_y', detail: 'Mảng phụ thuộc của mảng hoặc phạm vi dữ liệu.' },
+            knownXs: { name: 'mảng_x', detail: 'Mảng độc lập của mảng hoặc phạm vi dữ liệu.' },
         },
     },
     SKEW: {
@@ -1390,8 +1390,8 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            knownYs: { name: 'mảng _y', detail: 'Mảng phụ thuộc của mảng hoặc phạm vi dữ liệu.' },
-            knownXs: { name: 'mảng _x', detail: 'Mảng độc lập của mảng hoặc phạm vi dữ liệu.' },
+            knownYs: { name: 'mảng_y', detail: 'Mảng phụ thuộc của mảng hoặc phạm vi dữ liệu.' },
+            knownXs: { name: 'mảng_x', detail: 'Mảng độc lập của mảng hoặc phạm vi dữ liệu.' },
         },
     },
     SMALL: {

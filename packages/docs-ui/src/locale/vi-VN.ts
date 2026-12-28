@@ -206,7 +206,7 @@ const locale: typeof enUS = {
                 left: 'Trái',
                 right: 'Phải',
                 firstLine: 'Dòng đầu',
-                hanging: 'Treo',
+                hanging: 'Thụt lề treo',
                 spacing: 'Khoảng cách',
                 before: 'Trước',
                 after: 'Sau',
@@ -246,7 +246,7 @@ const locale: typeof enUS = {
             bulletList: 'Danh sách không thứ tự',
             orderList: 'Danh sách có thứ tự',
             checkList: 'Danh sách công việc',
-            insertBellow: 'Chèn dưới',
+            insertBelow: 'Chèn dưới',
         },
         paragraphMenu: {
             alignAndIndent: 'Căn chỉnh và thụt lề',

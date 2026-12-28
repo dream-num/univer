@@ -303,8 +303,8 @@ const locale: typeof enUS = {
         },
     },
     COTH: {
-        description: 'Devolver a cotangente hiperbólica de um ângulo hiperbólico.',
-        abstract: 'Devolver a cotangente hiperbólica de um ângulo hiperbólico.',
+        description: 'Retornar a cotangente hiperbólica de um ângulo hiperbólico.',
+        abstract: 'Retornar a cotangente hiperbólica de um ângulo hiperbólico.',
         links: [
             {
                 title: 'Instruction',
@@ -312,7 +312,7 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            number: { name: 'number', detail: 'Obrigatório.' },
+            number: { name: 'number', detail: 'Obrigatório. Qualquer número real para o qual você deseja encontrar a cotangente hiperbólica.' },
         },
     },
     CSC: {
@@ -325,7 +325,7 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            number: { name: 'number', detail: 'Obrigatório.' },
+            number: { name: 'number', detail: 'Obrigatório. O ângulo em radianos para o qual você deseja calcular a cossecante.' },
         },
     },
     CSCH: {
@@ -338,7 +338,7 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            number: { name: 'number', detail: 'Obrigatório.' },
+            number: { name: 'number', detail: 'Obrigatório. O ângulo em radianos para o qual você deseja calcular a cossecante hiperbólica.' },
         },
     },
     DECIMAL: {
@@ -351,7 +351,7 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            text: { name: 'text', detail: 'Obrigatório.' },
+            text: { name: 'text', detail: 'Obrigatório. O comprimento da cadeia de texto deve ser menor ou igual a 255 caracteres.' },
             radix: { name: 'radix', detail: 'Necessário. O radix deve ser um número inteiro.' },
         },
     },
@@ -572,8 +572,8 @@ const locale: typeof enUS = {
         },
     },
     MINVERSE: {
-        description: 'A função MINVERSE devolve a matriz inversa de uma matriz armazenada numa matriz.',
-        abstract: 'A função MINVERSE devolve a matriz inversa de uma matriz armazenada numa matriz.',
+        description: 'A função MINVERSE retorna a matriz inversa de uma matriz armazenada numa matriz.',
+        abstract: 'A função MINVERSE retorna a matriz inversa de uma matriz armazenada numa matriz.',
         links: [
             {
                 title: 'Instruction',
@@ -613,8 +613,8 @@ const locale: typeof enUS = {
         },
     },
     MROUND: {
-        description: 'MROUND devolve um número arredondado para o múltiplo pretendido.',
-        abstract: 'MROUND devolve um número arredondado para o múltiplo pretendido.',
+        description: 'MROUND retorna um número arredondado para o múltiplo desejado.',
+        abstract: 'MROUND retorna um número arredondado para o múltiplo desejado.',
         links: [
             {
                 title: 'Instruction',
@@ -641,8 +641,8 @@ const locale: typeof enUS = {
         },
     },
     MUNIT: {
-        description: 'A função MUNIT devolve a matriz de unidades para a dimensão especificada.',
-        abstract: 'A função MUNIT devolve a matriz de unidades para a dimensão especificada.',
+        description: 'A função MUNIT retorna a matriz de unidades para a dimensão especificada.',
+        abstract: 'A função MUNIT retorna a matriz de unidades para a dimensão especificada.',
         links: [
             {
                 title: 'Instruction',
@@ -1054,13 +1054,13 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            number1: { name: 'number1', detail: 'Núm1 é obrigatório. Os números subsequentes são opcionais. Podem existir até 255 argumentos para os quais pretende obter a soma dos quadrados.' },
-            number2: { name: 'number2', detail: 'Núm1 é obrigatório. Os números subsequentes são opcionais. Podem existir até 255 argumentos para os quais pretende obter a soma dos quadrados.' },
+            number1: { name: 'number1', detail: 'Núm1 é obrigatório. Os números subsequentes são opcionais. Podem existir até 255 argumentos para os quais deseja obter a soma dos quadrados.' },
+            number2: { name: 'number2', detail: 'Núm1 é obrigatório. Os números subsequentes são opcionais. Podem existir até 255 argumentos para os quais deseja obter a soma dos quadrados.' },
         },
     },
     SUMX2MY2: {
-        description: 'Esta função do Excel devolve a soma da diferença dos quadrados dos valores correspondentes em duas matrizes.',
-        abstract: 'Esta função do Excel devolve a soma da diferença dos quadrados dos valores correspondentes em duas matrizes.',
+        description: 'Esta função do Excel retorna a soma da diferença dos quadrados dos valores correspondentes em duas matrizes.',
+        abstract: 'Esta função do Excel retorna a soma da diferença dos quadrados dos valores correspondentes em duas matrizes.',
         links: [
             {
                 title: 'Instruções',
@@ -1087,8 +1087,8 @@ const locale: typeof enUS = {
         },
     },
     SUMXMY2: {
-        description: 'A função SUMXMY2 devolve a soma de quadrados de diferenças dos valores correspondentes em duas matrizes.',
-        abstract: 'A função SUMXMY2 devolve a soma de quadrados de diferenças dos valores correspondentes em duas matrizes.',
+        description: 'A função SUMXMY2 retorna a soma de quadrados de diferenças dos valores correspondentes em duas matrizes.',
+        abstract: 'A função SUMXMY2 retorna a soma de quadrados de diferenças dos valores correspondentes em duas matrizes.',
         links: [
             {
                 title: 'Instruction',

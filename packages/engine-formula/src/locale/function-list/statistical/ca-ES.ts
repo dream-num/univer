@@ -337,8 +337,7 @@ const locale: typeof enUS = {
         },
     },
     COUNTA: {
-        description: `Compta les cel·les que contenen qualsevol tipus d'informació, incloent-hi valors d'error i text buit ("")
-        Si no necessiteu comptar valors lògics, text o valors d'error`,
+        description: 'Compta les cel·les que contenen qualsevol tipus d’informació, incloent-hi valors d’error i text buit (""). Si no necessiteu comptar valors lògics, text o valors d’error, utilitzeu la funció COUNT.',
         abstract: 'Compta quants valors hi ha a la llista d\'arguments',
         links: [
             {
@@ -349,11 +348,11 @@ const locale: typeof enUS = {
         functionParameter: {
             value1: {
                 name: 'valor1',
-                detail: 'El primer nombre, referència de cel·la o rang del qual voleu la mitjana.',
+                detail: 'El primer element, referència de cel·la o rang del qual voleu comptar els valors no buits.',
             },
             value2: {
                 name: 'valor2',
-                detail: 'Nombres addicionals, referències de cel·la o rangs dels quals voleu la mitjana, fins a un màxim de 255.',
+                detail: 'Elements addicionals, referències de cel·la o rangs dels quals voleu comptar els valors no buits, fins a un màxim de 255.',
             },
         },
     },
@@ -932,7 +931,7 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            range: { name: 'rang', detail: 'MARGINOFERROR(A1:C3; 0,99)' },
+            range: { name: 'rang', detail: 'El rang de valors utilitzat per calcular el marge d’error.' },
             confidence: { name: 'confiança', detail: 'El nivell de confiança desitjat entre (0, 1).' },
         },
     },

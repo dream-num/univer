@@ -32,8 +32,8 @@ const locale: typeof enUS = {
         },
     },
     BYCOL: {
-        description: 'Aplica um LAMBDA a cada coluna e devolve uma matriz dos resultados. Por exemplo, se a matriz original é 3 colunas por 2 linhas, a matriz retornada é 3 colunas por 1 linha.',
-        abstract: 'Aplica um LAMBDA a cada coluna e devolve uma matriz dos resultados. Por exemplo, se a matriz original é 3 colunas por 2 linhas, a matriz retornada é 3 colunas por 1 linha.',
+        description: 'Aplica um LAMBDA a cada coluna e retorna uma matriz dos resultados. Por exemplo, se a matriz original é 3 colunas por 2 linhas, a matriz retornada é 3 colunas por 1 linha.',
+        abstract: 'Aplica um LAMBDA a cada coluna e retorna uma matriz dos resultados. Por exemplo, se a matriz original é 3 colunas por 2 linhas, a matriz retornada é 3 colunas por 1 linha.',
         links: [
             {
                 title: 'Instruções',
@@ -46,8 +46,8 @@ const locale: typeof enUS = {
         },
     },
     BYROW: {
-        description: 'Aplica um LAMBDA a cada linha e retorna uma matriz dos resultados. Por exemplo, se a matriz original é de 3 colunas por 2 linhas, a matriz devolvida é de 1 coluna por 2 linhas.',
-        abstract: 'Aplica um LAMBDA a cada linha e retorna uma matriz dos resultados. Por exemplo, se a matriz original é de 3 colunas por 2 linhas, a matriz devolvida é de 1 coluna por 2 linhas.',
+        description: 'Aplica um LAMBDA a cada linha e retorna uma matriz dos resultados. Por exemplo, se a matriz original é de 3 colunas por 2 linhas, a matriz retornada é de 1 coluna por 2 linhas.',
+        abstract: 'Aplica um LAMBDA a cada linha e retorna uma matriz dos resultados. Por exemplo, se a matriz original é de 3 colunas por 2 linhas, a matriz retornada é de 1 coluna por 2 linhas.',
         links: [
             {
                 title: 'Instruções',
@@ -177,8 +177,8 @@ const locale: typeof enUS = {
         },
     },
     MAP: {
-        description: 'Devolve uma matriz formada ao mapear cada valor nas matrizes para um novo valor ao aplicar um LAMBDA para criar um novo valor.',
-        abstract: 'Devolve uma matriz formada ao mapear cada valor nas matrizes para um novo valor ao aplicar um LAMBDA para criar um novo valor.',
+        description: 'Retorna uma matriz formada ao mapear cada valor nas matrizes para um novo valor ao aplicar um LAMBDA para criar um novo valor.',
+        abstract: 'Retorna uma matriz formada ao mapear cada valor nas matrizes para um novo valor ao aplicar um LAMBDA para criar um novo valor.',
         links: [
             {
                 title: 'Instruções',
@@ -266,8 +266,8 @@ const locale: typeof enUS = {
         },
     },
     TRUE: {
-        description: 'Retorna o valor lógico VERDADEIRO. Pode utilizar esta função quando pretender devolver o valor VERDADEIRO com base numa condição. Por exemplo:',
-        abstract: 'Retorna o valor lógico VERDADEIRO. Pode utilizar esta função quando pretender devolver o valor VERDADEIRO com base numa condição. Por exemplo:',
+        description: 'Retorna o valor lógico VERDADEIRO. Você pode usar esta função quando quiser retornar o valor VERDADEIRO com base numa condição. Por exemplo:',
+        abstract: 'Retorna o valor lógico VERDADEIRO. Você pode usar esta função quando quiser retornar o valor VERDADEIRO com base numa condição. Por exemplo:',
         links: [
             {
                 title: 'Instruções',
@@ -278,8 +278,8 @@ const locale: typeof enUS = {
         },
     },
     XOR: {
-        description: 'A função XOR devolve um Exclusivo lógico Ou de todos os argumentos.',
-        abstract: 'A função XOR devolve um Exclusivo lógico Ou de todos os argumentos.',
+        description: 'A função XOR retorna um Exclusivo lógico Ou de todos os argumentos.',
+        abstract: 'A função XOR retorna um Exclusivo lógico Ou de todos os argumentos.',
         links: [
             {
                 title: 'Instruções',

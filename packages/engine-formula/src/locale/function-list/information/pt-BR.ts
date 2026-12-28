@@ -114,8 +114,8 @@ const locale: typeof enUS = {
         },
     },
     ISERR: {
-        description: 'Cada uma dessas funções, chamada coletivamente de funções É , verifica o valor especificado e retorna VERDADEIRO ou FALSO, dependendo do resultado. Por exemplo, a função ÉCÉL.VAZIA retornará o valor lógico VERDADEIRO se o argumento de valor for uma referência a uma célula vazia; caso contrário, ele retornará FALSO.',
-        abstract: 'Cada uma dessas funções, chamada coletivamente de funções É , verifica o valor especificado e retorna VERDADEIRO ou FALSO, dependendo do resultado. Por exemplo, a função ÉCÉL.VAZIA retornará o valor lógico VERDADEIRO se o argumento de valor for uma referência a uma célula vazia; caso contrário, ele retornará FALSO.',
+        description: 'Retorna VERDADEIRO se o valor for qualquer valor de erro, exceto #N/D.',
+        abstract: 'Retorna VERDADEIRO se o valor for qualquer valor de erro, exceto #N/D.',
         links: [
             {
                 title: 'Instruções',
@@ -127,8 +127,8 @@ const locale: typeof enUS = {
         },
     },
     ISERROR: {
-        description: 'Cada uma dessas funções, chamada coletivamente de funções É , verifica o valor especificado e retorna VERDADEIRO ou FALSO, dependendo do resultado. Por exemplo, a função ÉCÉL.VAZIA retornará o valor lógico VERDADEIRO se o argumento de valor for uma referência a uma célula vazia; caso contrário, ele retornará FALSO.',
-        abstract: 'Cada uma dessas funções, chamada coletivamente de funções É , verifica o valor especificado e retorna VERDADEIRO ou FALSO, dependendo do resultado. Por exemplo, a função ÉCÉL.VAZIA retornará o valor lógico VERDADEIRO se o argumento de valor for uma referência a uma célula vazia; caso contrário, ele retornará FALSO.',
+        description: 'Retorna VERDADEIRO se o valor for qualquer valor de erro.',
+        abstract: 'Retorna VERDADEIRO se o valor for qualquer valor de erro.',
         links: [
             {
                 title: 'Instruções',
@@ -166,8 +166,8 @@ const locale: typeof enUS = {
         },
     },
     ISLOGICAL: {
-        description: 'Cada uma dessas funções, chamada coletivamente de funções É , verifica o valor especificado e retorna VERDADEIRO ou FALSO, dependendo do resultado. Por exemplo, a função ÉCÉL.VAZIA retornará o valor lógico VERDADEIRO se o argumento de valor for uma referência a uma célula vazia; caso contrário, ele retornará FALSO.',
-        abstract: 'Cada uma dessas funções, chamada coletivamente de funções É , verifica o valor especificado e retorna VERDADEIRO ou FALSO, dependendo do resultado. Por exemplo, a função ÉCÉL.VAZIA retornará o valor lógico VERDADEIRO se o argumento de valor for uma referência a uma célula vazia; caso contrário, ele retornará FALSO.',
+        description: 'Retorna VERDADEIRO se o valor for um valor lógico.',
+        abstract: 'Retorna VERDADEIRO se o valor for um valor lógico.',
         links: [
             {
                 title: 'Instruções',
@@ -179,8 +179,8 @@ const locale: typeof enUS = {
         },
     },
     ISNA: {
-        description: 'Cada uma dessas funções, chamada coletivamente de funções É , verifica o valor especificado e retorna VERDADEIRO ou FALSO, dependendo do resultado. Por exemplo, a função ÉCÉL.VAZIA retornará o valor lógico VERDADEIRO se o argumento de valor for uma referência a uma célula vazia; caso contrário, ele retornará FALSO.',
-        abstract: 'Cada uma dessas funções, chamada coletivamente de funções É , verifica o valor especificado e retorna VERDADEIRO ou FALSO, dependendo do resultado. Por exemplo, a função ÉCÉL.VAZIA retornará o valor lógico VERDADEIRO se o argumento de valor for uma referência a uma célula vazia; caso contrário, ele retornará FALSO.',
+        description: 'Retorna VERDADEIRO se o valor for o valor de erro #N/D.',
+        abstract: 'Retorna VERDADEIRO se o valor for o valor de erro #N/D.',
         links: [
             {
                 title: 'Instruções',
@@ -192,8 +192,8 @@ const locale: typeof enUS = {
         },
     },
     ISNONTEXT: {
-        description: 'Cada uma dessas funções, chamada coletivamente de funções É , verifica o valor especificado e retorna VERDADEIRO ou FALSO, dependendo do resultado. Por exemplo, a função ÉCÉL.VAZIA retornará o valor lógico VERDADEIRO se o argumento de valor for uma referência a uma célula vazia; caso contrário, ele retornará FALSO.',
-        abstract: 'Cada uma dessas funções, chamada coletivamente de funções É , verifica o valor especificado e retorna VERDADEIRO ou FALSO, dependendo do resultado. Por exemplo, a função ÉCÉL.VAZIA retornará o valor lógico VERDADEIRO se o argumento de valor for uma referência a uma célula vazia; caso contrário, ele retornará FALSO.',
+        description: 'Retorna VERDADEIRO se o valor não for texto.',
+        abstract: 'Retorna VERDADEIRO se o valor não for texto.',
         links: [
             {
                 title: 'Instruções',
@@ -205,8 +205,8 @@ const locale: typeof enUS = {
         },
     },
     ISNUMBER: {
-        description: 'Cada uma dessas funções, chamada coletivamente de funções É , verifica o valor especificado e retorna VERDADEIRO ou FALSO, dependendo do resultado. Por exemplo, a função ÉCÉL.VAZIA retornará o valor lógico VERDADEIRO se o argumento de valor for uma referência a uma célula vazia; caso contrário, ele retornará FALSO.',
-        abstract: 'Cada uma dessas funções, chamada coletivamente de funções É , verifica o valor especificado e retorna VERDADEIRO ou FALSO, dependendo do resultado. Por exemplo, a função ÉCÉL.VAZIA retornará o valor lógico VERDADEIRO se o argumento de valor for uma referência a uma célula vazia; caso contrário, ele retornará FALSO.',
+        description: 'Retorna VERDADEIRO se o valor for um número.',
+        abstract: 'Retorna VERDADEIRO se o valor for um número.',
         links: [
             {
                 title: 'Instruções',
@@ -244,8 +244,8 @@ const locale: typeof enUS = {
         },
     },
     ISREF: {
-        description: 'Cada uma dessas funções, chamada coletivamente de funções É , verifica o valor especificado e retorna VERDADEIRO ou FALSO, dependendo do resultado. Por exemplo, a função ÉCÉL.VAZIA retornará o valor lógico VERDADEIRO se o argumento de valor for uma referência a uma célula vazia; caso contrário, ele retornará FALSO.',
-        abstract: 'Cada uma dessas funções, chamada coletivamente de funções É , verifica o valor especificado e retorna VERDADEIRO ou FALSO, dependendo do resultado. Por exemplo, a função ÉCÉL.VAZIA retornará o valor lógico VERDADEIRO se o argumento de valor for uma referência a uma célula vazia; caso contrário, ele retornará FALSO.',
+        description: 'Retorna VERDADEIRO se o valor for uma referência.',
+        abstract: 'Retorna VERDADEIRO se o valor for uma referência.',
         links: [
             {
                 title: 'Instruções',
@@ -257,8 +257,8 @@ const locale: typeof enUS = {
         },
     },
     ISTEXT: {
-        description: 'Cada uma dessas funções, chamada coletivamente de funções É , verifica o valor especificado e retorna VERDADEIRO ou FALSO, dependendo do resultado. Por exemplo, a função ÉCÉL.VAZIA retornará o valor lógico VERDADEIRO se o argumento de valor for uma referência a uma célula vazia; caso contrário, ele retornará FALSO.',
-        abstract: 'Cada uma dessas funções, chamada coletivamente de funções É , verifica o valor especificado e retorna VERDADEIRO ou FALSO, dependendo do resultado. Por exemplo, a função ÉCÉL.VAZIA retornará o valor lógico VERDADEIRO se o argumento de valor for uma referência a uma célula vazia; caso contrário, ele retornará FALSO.',
+        description: 'Retorna VERDADEIRO se o valor for texto.',
+        abstract: 'Retorna VERDADEIRO se o valor for texto.',
         links: [
             {
                 title: 'Instruções',

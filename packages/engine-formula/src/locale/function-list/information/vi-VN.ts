@@ -70,7 +70,7 @@ const locale: typeof enUS = {
             valueToCompare: { name: 'giá_trị_muốn_so_sánh', detail: 'Giá trị muốn kiểm tra khi nằm trong khoảng từ `giới_hạn_dưới` đến `giới_hạn_trên`.' },
             lowerValue: { name: 'giới_hạn_dưới', detail: 'Cận dưới của miền giá trị mà `giá_trị_muốn_so_sánh` có thể thuộc miền đó.' },
             upperValue: { name: 'giới_hạn_trên', detail: 'Cận trên của miền giá trị mà `giá_trị_muốn_so_sánh` có thể thuộc miền đó.' },
-            lowerValueIsInclusive: { name: 'bao_gồm_cả_giới_hạn_dưới', detail: 'Liệu miền giá trị có bao gồm `giới_hạn_trên` hay không. Theo mặc định, hàm sẽ trả về TRUE' },
+            lowerValueIsInclusive: { name: 'bao_gồm_cả_giới_hạn_dưới', detail: 'Liệu miền giá trị có bao gồm `giới_hạn_dưới` hay không. Theo mặc định, hàm sẽ trả về TRUE' },
             upperValueIsInclusive: { name: 'bao_gồm_cả_giới_hạn_trên', detail: 'Liệu miền giá trị có bao gồm `giới_hạn_trên` hay không. Theo mặc định, hàm sẽ trả về TRUE' },
         },
     },
@@ -110,7 +110,7 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            value: { name: 'Giá trị', detail: 'Hàm ISEMAIL("johndoe@yourname.com")' },
+            value: { name: 'Giá trị', detail: 'Giá trị cần kiểm tra xem có phải là địa chỉ email hợp lệ hay không.' },
         },
     },
     ISERR: {
@@ -279,7 +279,7 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            value: { name: 'Giá trị', detail: 'ISURL("www.google.com")' },
+            value: { name: 'Giá trị', detail: 'Giá trị cần kiểm tra xem có phải là URL hợp lệ hay không.' },
         },
     },
     N: {

@@ -110,7 +110,7 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            value: { name: 'valor', detail: 'ISEMAIL("juangarcia@tunombre.com")' },
+            value: { name: 'valor', detail: 'El valor que se comprobará como dirección de correo electrónico.' },
         },
     },
     ISERR: {
@@ -231,8 +231,8 @@ const locale: typeof enUS = {
         },
     },
     ISOMITTED: {
-        description: 'Comprueba si falta el valor en una LAMBDA y devuelve VERDADERO o FALSO',
-        abstract: 'Comprueba si falta el valor en una LAMBDA y devuelve VERDADERO o FALSO',
+        description: 'Comprueba si falta el valor en una LAMBDA y devuelve VERDADERO o FALSO',
+        abstract: 'Comprueba si falta el valor en una LAMBDA y devuelve VERDADERO o FALSO',
         links: [
             {
                 title: 'Instrucción',
@@ -279,7 +279,7 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            value: { name: 'valor', detail: 'ISURL("www.google.com")' },
+            value: { name: 'valor', detail: 'El valor que se comprobará como URL.' },
         },
     },
     N: {

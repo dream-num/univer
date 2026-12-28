@@ -37,7 +37,7 @@ const locale: typeof enUS = {
             equal: '{2} es igual a {0}',
             notEqual: '{2} no es igual a {0}',
             notBetween: '{2} no está entre {0} y {1}',
-            legal: 'Es un {0} legal',
+            legal: 'Es un {0} válido',
         },
         errorMsg: {
             between: 'El valor debe estar entre {0} y {1}',
@@ -48,7 +48,7 @@ const locale: typeof enUS = {
             equal: 'El valor debe ser igual a {0}',
             notEqual: 'El valor no debe ser igual a {0}',
             notBetween: 'El valor no debe estar entre {0} y {1}',
-            legal: 'El valor debe ser un {0} legal',
+            legal: 'El valor debe ser un {0} válido',
         },
     },
 };

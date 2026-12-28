@@ -114,8 +114,8 @@ const locale: typeof enUS = {
         },
     },
     ISERR: {
-        description: 'Każda z tych funkcji, określanych zbiorczo mianem funkcji CZY , sprawdza typ wartości i zwraca wartość PRAWDA lub FAŁSZ w zależności od wyniku. Na przykład funkcja CZY.PUSTA zwraca wartość logiczną PRAWDA, jeśli wartość jest odwołaniem do pustej komórki; w innym przypadku zwraca wartość logiczną FAŁSZ.',
-        abstract: 'Każda z tych funkcji, określanych zbiorczo mianem funkcji CZY , sprawdza typ wartości i zwraca wartość PRAWDA lub FAŁSZ w zależności od wyniku. Na przykład funkcja CZY.PUSTA zwraca wartość logiczną PRAWDA, jeśli wartość jest odwołaniem do pustej komórki; w innym przypadku zwraca wartość logiczną FAŁSZ.',
+        description: 'Zwraca wartość PRAWDA, jeśli wartość jest dowolną wartością błędu inną niż #N/D!.',
+        abstract: 'Zwraca wartość PRAWDA, jeśli wartość jest dowolną wartością błędu inną niż #N/D!.',
         links: [
             {
                 title: 'Instruction',
@@ -127,8 +127,8 @@ const locale: typeof enUS = {
         },
     },
     ISERROR: {
-        description: 'Każda z tych funkcji, określanych zbiorczo mianem funkcji CZY , sprawdza typ wartości i zwraca wartość PRAWDA lub FAŁSZ w zależności od wyniku. Na przykład funkcja CZY.PUSTA zwraca wartość logiczną PRAWDA, jeśli wartość jest odwołaniem do pustej komórki; w innym przypadku zwraca wartość logiczną FAŁSZ.',
-        abstract: 'Każda z tych funkcji, określanych zbiorczo mianem funkcji CZY , sprawdza typ wartości i zwraca wartość PRAWDA lub FAŁSZ w zależności od wyniku. Na przykład funkcja CZY.PUSTA zwraca wartość logiczną PRAWDA, jeśli wartość jest odwołaniem do pustej komórki; w innym przypadku zwraca wartość logiczną FAŁSZ.',
+        description: 'Zwraca wartość PRAWDA, jeśli wartość jest dowolną wartością błędu.',
+        abstract: 'Zwraca wartość PRAWDA, jeśli wartość jest dowolną wartością błędu.',
         links: [
             {
                 title: 'Instrukcje',
@@ -166,8 +166,8 @@ const locale: typeof enUS = {
         },
     },
     ISLOGICAL: {
-        description: 'Każda z tych funkcji, określanych zbiorczo mianem funkcji CZY , sprawdza typ wartości i zwraca wartość PRAWDA lub FAŁSZ w zależności od wyniku. Na przykład funkcja CZY.PUSTA zwraca wartość logiczną PRAWDA, jeśli wartość jest odwołaniem do pustej komórki; w innym przypadku zwraca wartość logiczną FAŁSZ.',
-        abstract: 'Każda z tych funkcji, określanych zbiorczo mianem funkcji CZY , sprawdza typ wartości i zwraca wartość PRAWDA lub FAŁSZ w zależności od wyniku. Na przykład funkcja CZY.PUSTA zwraca wartość logiczną PRAWDA, jeśli wartość jest odwołaniem do pustej komórki; w innym przypadku zwraca wartość logiczną FAŁSZ.',
+        description: 'Zwraca wartość PRAWDA, jeśli wartość jest wartością logiczną.',
+        abstract: 'Zwraca wartość PRAWDA, jeśli wartość jest wartością logiczną.',
         links: [
             {
                 title: 'Instrukcje',
@@ -179,8 +179,8 @@ const locale: typeof enUS = {
         },
     },
     ISNA: {
-        description: 'Każda z tych funkcji, określanych zbiorczo mianem funkcji CZY , sprawdza typ wartości i zwraca wartość PRAWDA lub FAŁSZ w zależności od wyniku. Na przykład funkcja CZY.PUSTA zwraca wartość logiczną PRAWDA, jeśli wartość jest odwołaniem do pustej komórki; w innym przypadku zwraca wartość logiczną FAŁSZ.',
-        abstract: 'Każda z tych funkcji, określanych zbiorczo mianem funkcji CZY , sprawdza typ wartości i zwraca wartość PRAWDA lub FAŁSZ w zależności od wyniku. Na przykład funkcja CZY.PUSTA zwraca wartość logiczną PRAWDA, jeśli wartość jest odwołaniem do pustej komórki; w innym przypadku zwraca wartość logiczną FAŁSZ.',
+        description: 'Zwraca wartość PRAWDA, jeśli wartość jest wartością błędu #N/D!.',
+        abstract: 'Zwraca wartość PRAWDA, jeśli wartość jest wartością błędu #N/D!.',
         links: [
             {
                 title: 'Instrukcje',
@@ -192,8 +192,8 @@ const locale: typeof enUS = {
         },
     },
     ISNONTEXT: {
-        description: 'Każda z tych funkcji, określanych zbiorczo mianem funkcji CZY , sprawdza typ wartości i zwraca wartość PRAWDA lub FAŁSZ w zależności od wyniku. Na przykład funkcja CZY.PUSTA zwraca wartość logiczną PRAWDA, jeśli wartość jest odwołaniem do pustej komórki; w innym przypadku zwraca wartość logiczną FAŁSZ.',
-        abstract: 'Każda z tych funkcji, określanych zbiorczo mianem funkcji CZY , sprawdza typ wartości i zwraca wartość PRAWDA lub FAŁSZ w zależności od wyniku. Na przykład funkcja CZY.PUSTA zwraca wartość logiczną PRAWDA, jeśli wartość jest odwołaniem do pustej komórki; w innym przypadku zwraca wartość logiczną FAŁSZ.',
+        description: 'Zwraca wartość PRAWDA, jeśli wartość nie jest tekstem.',
+        abstract: 'Zwraca wartość PRAWDA, jeśli wartość nie jest tekstem.',
         links: [
             {
                 title: 'Instrukcje',
@@ -205,8 +205,8 @@ const locale: typeof enUS = {
         },
     },
     ISNUMBER: {
-        description: 'Każda z tych funkcji, określanych zbiorczo mianem funkcji CZY , sprawdza typ wartości i zwraca wartość PRAWDA lub FAŁSZ w zależności od wyniku. Na przykład funkcja CZY.PUSTA zwraca wartość logiczną PRAWDA, jeśli wartość jest odwołaniem do pustej komórki; w innym przypadku zwraca wartość logiczną FAŁSZ.',
-        abstract: 'Każda z tych funkcji, określanych zbiorczo mianem funkcji CZY , sprawdza typ wartości i zwraca wartość PRAWDA lub FAŁSZ w zależności od wyniku. Na przykład funkcja CZY.PUSTA zwraca wartość logiczną PRAWDA, jeśli wartość jest odwołaniem do pustej komórki; w innym przypadku zwraca wartość logiczną FAŁSZ.',
+        description: 'Zwraca wartość PRAWDA, jeśli wartość jest liczbą.',
+        abstract: 'Zwraca wartość PRAWDA, jeśli wartość jest liczbą.',
         links: [
             {
                 title: 'Instrukcje',
@@ -244,8 +244,8 @@ const locale: typeof enUS = {
         },
     },
     ISREF: {
-        description: 'Każda z tych funkcji, określanych zbiorczo mianem funkcji CZY , sprawdza typ wartości i zwraca wartość PRAWDA lub FAŁSZ w zależności od wyniku. Na przykład funkcja CZY.PUSTA zwraca wartość logiczną PRAWDA, jeśli wartość jest odwołaniem do pustej komórki; w innym przypadku zwraca wartość logiczną FAŁSZ.',
-        abstract: 'Każda z tych funkcji, określanych zbiorczo mianem funkcji CZY , sprawdza typ wartości i zwraca wartość PRAWDA lub FAŁSZ w zależności od wyniku. Na przykład funkcja CZY.PUSTA zwraca wartość logiczną PRAWDA, jeśli wartość jest odwołaniem do pustej komórki; w innym przypadku zwraca wartość logiczną FAŁSZ.',
+        description: 'Zwraca wartość PRAWDA, jeśli wartość jest odwołaniem.',
+        abstract: 'Zwraca wartość PRAWDA, jeśli wartość jest odwołaniem.',
         links: [
             {
                 title: 'Instrukcje',
@@ -257,8 +257,8 @@ const locale: typeof enUS = {
         },
     },
     ISTEXT: {
-        description: 'Każda z tych funkcji, określanych zbiorczo mianem funkcji CZY , sprawdza typ wartości i zwraca wartość PRAWDA lub FAŁSZ w zależności od wyniku. Na przykład funkcja CZY.PUSTA zwraca wartość logiczną PRAWDA, jeśli wartość jest odwołaniem do pustej komórki; w innym przypadku zwraca wartość logiczną FAŁSZ.',
-        abstract: 'Każda z tych funkcji, określanych zbiorczo mianem funkcji CZY , sprawdza typ wartości i zwraca wartość PRAWDA lub FAŁSZ w zależności od wyniku. Na przykład funkcja CZY.PUSTA zwraca wartość logiczną PRAWDA, jeśli wartość jest odwołaniem do pustej komórki; w innym przypadku zwraca wartość logiczną FAŁSZ.',
+        description: 'Zwraca wartość PRAWDA, jeśli wartość jest tekstem.',
+        abstract: 'Zwraca wartość PRAWDA, jeśli wartość jest tekstem.',
         links: [
             {
                 title: 'Instrukcje',

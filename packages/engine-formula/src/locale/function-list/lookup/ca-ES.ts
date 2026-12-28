@@ -274,11 +274,11 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            source: { name: 'origen', detail: 'La ruta de acceso URL, mediante un protocolo "https", del archivo de imagen.' },
-            altText: { name: 'texto_alternativo', detail: 'Texto alternativo que describe la imagen para accesibilidad.' },
-            sizing: { name: 'dimensiones', detail: 'Especifica las dimensiones de la imagen.' },
-            height: { name: 'alto', detail: 'La altura personalizada de la imagen en píxeles.' },
-            width: { name: 'ancho', detail: 'La anchura personalizada de la imagen en píxeles.' },
+            source: { name: 'origen', detail: 'El camí URL, mitjançant el protocol "https", del fitxer d’imatge.' },
+            altText: { name: 'text_alternatiu', detail: 'Text alternatiu que descriu la imatge per a l’accessibilitat.' },
+            sizing: { name: 'mida', detail: 'Especifica les dimensions de la imatge.' },
+            height: { name: 'alçada', detail: 'L’alçada personalitzada de la imatge en píxels.' },
+            width: { name: 'amplada', detail: 'L’amplada personalitzada de la imatge en píxels.' },
         },
     },
     INDEX: {

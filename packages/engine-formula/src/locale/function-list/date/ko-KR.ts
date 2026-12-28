@@ -44,7 +44,7 @@ const locale: typeof enUS = {
         functionParameter: {
             startDate: { name: 'start_date', detail: '특정 기간의 첫 번째 날짜 또는 시작 날짜를 나타내는 날짜입니다. 날짜는 따옴표로 묶인 텍스트 문자열(예: "2001-01-30"), 일련 번호(예: 1900 날짜 체계를 사용할 경우 2001년 1월 30일을 나타내는 값인 36921), 다른 수식 또는 함수의 결과(예: DATEVALUE("2001-01-30"))로 입력할 수 있습니다.' },
             endDate: { name: 'end_date', detail: '기간의 마지막 날짜나 종료 날짜를 나타내는 날짜입니다.' },
-            unit: { name: 'Unit', detail: '반환하려는 정보의 유형입니다. 여기서: Unit****Returns " Y "기간의 완료 연도 수입니다." M "기간의 완료 월 수입니다." D "기간의 일 수입니다." MD "start_date 일과 end_date 간의 차이입니다. 두 날짜의 월이나 연도는 무시됩니다. 중요: 알려진 제한 사항이 있으므로 "MD" 인수를 사용하지 않는 것이 좋습니다. 아래의 알려진 문제 섹션을 참조하세요." YM "start_date 월과 end_date 간의 차이입니다. 날짜의 일과 연도는 무시됩니다" YD "start_date 일과 end_date 사이의 차이입니다. 두 날짜의 연도는 무시됩니다.' },
+            unit: { name: 'Unit', detail: '반환할 정보의 유형입니다. "Y": 기간의 전체 연 수. "M": 기간의 전체 개월 수. "D": 기간의 일 수. "MD": 월과 연도를 무시한 start_date와 end_date 사이의 일 수 차이(알려진 제한 사항으로 인해 권장되지 않음). "YM": 일과 연도를 무시한 start_date와 end_date 사이의 개월 수 차이. "YD": 연도를 무시한 start_date와 end_date 사이의 일 수 차이.' },
         },
     },
     DATEVALUE: {
@@ -140,8 +140,8 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            timestamp: { name: 'timestamp', detail: 'EPOCHTODATE(1655908429662,2)' },
-            unit: { name: 'unit', detail: 'EPOCHTODATE(1655906710)' },
+            timestamp: { name: 'timestamp', detail: '초, 밀리초 또는 마이크로초 단위의 Unix epoch 타임스탬프입니다.' },
+            unit: { name: 'unit', detail: '[선택 사항 – 기본값 1]: 타임스탬프를 표시하는 시간 단위입니다.' },
         },
     },
     HOUR: {
@@ -290,7 +290,7 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            value: { name: 'value', detail: 'TO_DATE(A2)' },
+            value: { name: 'value', detail: '날짜로 변환할 인수 또는 셀 참조입니다.' },
         },
     },
     TODAY: {

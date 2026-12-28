@@ -64,7 +64,7 @@ const locale: typeof enUS = {
             vertical: 'Vertikal',
             absolutePosition: 'Absolute Position (px)',
             toTheRightOf: 'rechts von',
-            bellow: 'unterhalb',
+            below: 'unterhalb',
             options: 'Optionen',
             moveObjectWithText: 'Objekt mit Text verschieben',
             column: 'Spalte',

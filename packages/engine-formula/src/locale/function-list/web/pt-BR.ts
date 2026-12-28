@@ -31,8 +31,8 @@ const locale: typeof enUS = {
         },
     },
     FILTERXML: {
-        description: 'A função FILTERXML devolve dados específicos do conteúdo XML com o xpath especificado.',
-        abstract: 'A função FILTERXML devolve dados específicos do conteúdo XML com o xpath especificado.',
+        description: 'A função FILTERXML retorna dados específicos do conteúdo XML com o xpath especificado.',
+        abstract: 'A função FILTERXML retorna dados específicos do conteúdo XML com o xpath especificado.',
         links: [
             {
                 title: 'Instruções',

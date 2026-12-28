@@ -18,8 +18,8 @@ import type enUS from './en-US';
 
 const locale: typeof enUS = {
     BESSELI: {
-        description: 'Mengembalikan fungsi Bessel yang dimodifikasi, yang setara dengan fungsi Bessel yang dievaluasi untuk argumen imajiner murni.',
-        abstract: 'Mengembalikan fungsi Bessel yang dimodifikasi, yang setara dengan fungsi Bessel yang dievaluasi untuk argumen imajiner murni.',
+        description: 'Mengembalikan fungsi Bessel yang dimodifikasi In(x), yang setara dengan fungsi Bessel yang dievaluasi untuk argumen imajiner murni.',
+        abstract: 'Mengembalikan fungsi Bessel yang dimodifikasi In(x), yang setara dengan fungsi Bessel yang dievaluasi untuk argumen imajiner murni.',
         links: [
             {
                 title: 'Petunjuk',
@@ -46,8 +46,8 @@ const locale: typeof enUS = {
         },
     },
     BESSELK: {
-        description: 'Mengembalikan fungsi Bessel yang dimodifikasi, yang setara dengan fungsi Bessel yang dievaluasi untuk argumen imajiner murni.',
-        abstract: 'Mengembalikan fungsi Bessel yang dimodifikasi, yang setara dengan fungsi Bessel yang dievaluasi untuk argumen imajiner murni.',
+        description: 'Mengembalikan fungsi Bessel yang dimodifikasi Kn(x), yang setara dengan fungsi Bessel yang dievaluasi untuk argumen imajiner murni.',
+        abstract: 'Mengembalikan fungsi Bessel yang dimodifikasi Kn(x), yang setara dengan fungsi Bessel yang dievaluasi untuk argumen imajiner murni.',
         links: [
             {
                 title: 'Petunjuk',

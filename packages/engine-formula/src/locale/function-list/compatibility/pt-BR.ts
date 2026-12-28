@@ -125,8 +125,8 @@ const locale: typeof enUS = {
         },
     },
     COVAR: {
-        description: 'Devolve covariância, a média dos produtos de desvios para cada par de pontos de dados em dois conjuntos de dados.',
-        abstract: 'Devolve covariância, a média dos produtos de desvios para cada par de pontos de dados em dois conjuntos de dados.',
+        description: 'Retorna covariância, a média dos produtos de desvios para cada par de pontos de dados em dois conjuntos de dados.',
+        abstract: 'Retorna covariância, a média dos produtos de desvios para cada par de pontos de dados em dois conjuntos de dados.',
         links: [
             {
                 title: 'Instruções',
@@ -199,8 +199,8 @@ const locale: typeof enUS = {
         },
     },
     FTEST: {
-        description: 'Devolve o resultado de um teste F. Um teste F devolve a probabilidade bicaudal de que as variâncias na matriz1 e na matriz2 não são significativamente diferentes. Use esta função para determinar se duas amostras possuem variações diferentes. Por exemplo, a partir de resultados de testes fornecidos por escolas públicas e particulares, você pode verificar se essas escolas têm diferentes níveis de diversidade da pontuação de teste.',
-        abstract: 'Devolve o resultado de um teste F. Um teste F devolve a probabilidade bicaudal de que as variâncias na matriz1 e na matriz2 não são significativamente diferentes. Use esta função para determinar se duas amostras possuem variações diferentes. Por exemplo, a partir de resultados de testes fornecidos por escolas públicas e particulares, você pode verificar se essas escolas têm diferentes níveis de diversidade da pontuação de teste.',
+        description: 'Retorna o resultado de um teste F. Um teste F retorna a probabilidade bicaudal de que as variâncias na matriz1 e na matriz2 não são significativamente diferentes. Use esta função para determinar se duas amostras possuem variações diferentes. Por exemplo, a partir de resultados de testes fornecidos por escolas públicas e particulares, você pode verificar se essas escolas têm diferentes níveis de diversidade da pontuação de teste.',
+        abstract: 'Retorna o resultado de um teste F. Um teste F retorna a probabilidade bicaudal de que as variâncias na matriz1 e na matriz2 não são significativamente diferentes. Use esta função para determinar se duas amostras possuem variações diferentes. Por exemplo, a partir de resultados de testes fornecidos por escolas públicas e particulares, você pode verificar se essas escolas têm diferentes níveis de diversidade da pontuação de teste.',
         links: [
             {
                 title: 'Instruções',

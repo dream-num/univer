@@ -305,7 +305,7 @@ const locale: typeof enUS = {
             confirm: '确认',
             cancel: '取消',
             scopeWorkbook: '工作簿',
-            inputNamePlaceholder: '请输入名称（必填）',
+            inputNamePlaceholder: '请输入名称（请勿包含空格）',
             inputCommentPlaceholder: '请输入备注',
             formulaOrRefStringInvalid: '公式或引用字符串无效',
             defaultName: '定义名称',

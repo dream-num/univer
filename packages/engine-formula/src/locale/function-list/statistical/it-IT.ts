@@ -328,8 +328,8 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            value1: { name: 'value1', detail: 'Val1 è obbligatorio, i valori successivi sono facoltativi. Da 1 a 255 celle, intervalli di celle o valori di cui si desidera calcolare la media.' },
-            value2: { name: 'value2', detail: 'Val1 è obbligatorio, i valori successivi sono facoltativi. Da 1 a 255 celle, intervalli di celle o valori di cui si desidera calcolare la media.' },
+            value1: { name: 'value1', detail: 'Obbligatorio. Il primo elemento, riferimento di cella o intervallo di cui si desidera contare i valori non vuoti.' },
+            value2: { name: 'value2', detail: 'Facoltativo. Fino a 255 elementi, riferimenti di cella o intervalli aggiuntivi di cui si desidera contare i valori non vuoti.' },
         },
     },
     COUNTBLANK: {
@@ -543,9 +543,9 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            x: { name: 'x', detail: 'sì Coordinata di cui si desidera prevedere un valore.' },
-            knownYs: { name: 'known_y\'s', detail: 'sì Matrice o intervallo di dati dipendente.' },
-            knownXs: { name: 'known_x\'s', detail: 'sì Matrice o intervallo di dati indipendente.' },
+            x: { name: 'x', detail: 'Coordinata di cui si desidera prevedere un valore.' },
+            knownYs: { name: 'known_y\'s', detail: 'Matrice o intervallo di dati dipendente.' },
+            knownXs: { name: 'known_x\'s', detail: 'Matrice o intervallo di dati indipendente.' },
         },
     },
     FORECAST_ETS: {
@@ -629,9 +629,9 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            x: { name: 'x', detail: 'sì Coordinata di cui si desidera prevedere un valore.' },
-            knownYs: { name: 'known_y\'s', detail: 'sì Matrice o intervallo di dati dipendente.' },
-            knownXs: { name: 'known_x\'s', detail: 'sì Matrice o intervallo di dati indipendente.' },
+            x: { name: 'x', detail: 'Coordinata di cui si desidera prevedere un valore.' },
+            knownYs: { name: 'known_y\'s', detail: 'Matrice o intervallo di dati dipendente.' },
+            knownXs: { name: 'known_x\'s', detail: 'Matrice o intervallo di dati indipendente.' },
         },
     },
     FREQUENCY: {
@@ -851,8 +851,8 @@ const locale: typeof enUS = {
         },
     },
     LOGEST: {
-        description: 'L\'equazione della curva è:',
-        abstract: 'L\'equazione della curva è:',
+        description: 'Restituisce i parametri di una tendenza esponenziale.',
+        abstract: 'Restituisce i parametri di una tendenza esponenziale',
         links: [
             {
                 title: 'Istruzioni',

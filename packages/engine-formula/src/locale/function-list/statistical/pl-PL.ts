@@ -121,7 +121,7 @@ const locale: typeof enUS = {
             alpha: { name: 'alpha', detail: 'Wymagane. Parametr rozkładu.' },
             beta: { name: 'beta', detail: 'Wymagane. Parametr rozkładu.' },
             cumulative: { name: 'cumulative', detail: 'Wymagane. Wartość logiczna, która określa postać funkcji. Jeśli wartością argumentu „skumulowany” jest PRAWDA, funkcja ROZKŁ.BETA zwraca funkcję rozkładu skumulowanego, a jeśli FAŁSZ, funkcja zwraca funkcję gęstości prawdopodobieństwa.' },
-            A: { name: 'A', detail: 'opcjonalny. Dolne ograniczenie interwału wartości x.' },
+            A: { name: 'A', detail: 'Opcjonalny. Dolne ograniczenie interwału wartości x.' },
             B: { name: 'B', detail: 'Argument opcjonalny. Górne ograniczenie interwału wartości x.' },
         },
     },
@@ -138,7 +138,7 @@ const locale: typeof enUS = {
             probability: { name: 'probability', detail: 'Wymagane. Prawdopodobieństwo skojarzone z rozkładem beta.' },
             alpha: { name: 'alpha', detail: 'Wymagane. Parametr rozkładu.' },
             beta: { name: 'beta', detail: 'Wymagane. Parametr rozkładu.' },
-            A: { name: 'A', detail: 'opcjonalny. Dolne ograniczenie interwału wartości x.' },
+            A: { name: 'A', detail: 'Opcjonalny. Dolne ograniczenie interwału wartości x.' },
             B: { name: 'B', detail: 'Argument opcjonalny. Górne ograniczenie interwału wartości x.' },
         },
     },
@@ -328,8 +328,8 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            value1: { name: 'value1', detail: 'Argument wartość1 jest wymagany, pozostałe są opcjonalne. Od 1 do 255 komórek, zakresów komórek lub wartości, dla których należy wyznaczyć średnią.' },
-            value2: { name: 'value2', detail: 'Argument wartość1 jest wymagany, pozostałe są opcjonalne. Od 1 do 255 komórek, zakresów komórek lub wartości, dla których należy wyznaczyć średnią.' },
+            value1: { name: 'value1', detail: 'Argument wartość1 jest wymagany, pozostałe są opcjonalne. Pierwsza komórka, zakres lub wartość do zliczenia niepustych elementów.' },
+            value2: { name: 'value2', detail: 'Opcjonalne. Dodatkowe komórki, zakresy lub wartości (do 255), dla których należy zliczyć niepuste elementy.' },
         },
     },
     COUNTBLANK: {
@@ -543,9 +543,9 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            x: { name: 'x', detail: 'tak Punkt danych, dla którego ma zostać określona prognoza wartości.' },
-            knownYs: { name: 'known_y\'s', detail: 'tak Tablica lub zakres danych zależnych.' },
-            knownXs: { name: 'known_x\'s', detail: 'tak Tablica lub zakres danych niezależnych.' },
+            x: { name: 'x', detail: 'Punkt danych, dla którego ma zostać określona prognoza wartości.' },
+            knownYs: { name: 'known_y\'s', detail: 'Tablica lub zakres danych zależnych.' },
+            knownXs: { name: 'known_x\'s', detail: 'Tablica lub zakres danych niezależnych.' },
         },
     },
     FORECAST_ETS: {
@@ -629,9 +629,9 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            x: { name: 'x', detail: 'tak Punkt danych, dla którego ma zostać określona prognoza wartości.' },
-            knownYs: { name: 'known_y\'s', detail: 'tak Tablica lub zakres danych zależnych.' },
-            knownXs: { name: 'known_x\'s', detail: 'tak Tablica lub zakres danych niezależnych.' },
+            x: { name: 'x', detail: 'Punkt danych, dla którego ma zostać określona prognoza wartości.' },
+            knownYs: { name: 'known_y\'s', detail: 'Tablica lub zakres danych zależnych.' },
+            knownXs: { name: 'known_x\'s', detail: 'Tablica lub zakres danych niezależnych.' },
         },
     },
     FREQUENCY: {
@@ -851,8 +851,8 @@ const locale: typeof enUS = {
         },
     },
     LOGEST: {
-        description: 'Poniżej przedstawiono równanie krzywej:',
-        abstract: 'Poniżej przedstawiono równanie krzywej:',
+        description: 'Zwraca parametry trendu wykładniczego.',
+        abstract: 'Zwraca parametry trendu wykładniczego',
         links: [
             {
                 title: 'Instrukcje',
@@ -980,8 +980,8 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            number1: { name: 'number1', detail: 'Argument liczba1 jest opcjonalny, pozostałe są opcjonalne. Od 1 do 255 argumentów, dla których należy wyznaczyć wartość minimalną.' },
-            number2: { name: 'number2', detail: 'Argument liczba1 jest opcjonalny, pozostałe są opcjonalne. Od 1 do 255 argumentów, dla których należy wyznaczyć wartość minimalną.' },
+            number1: { name: 'number1', detail: 'Argument liczba1 jest wymagany, pozostałe są opcjonalne. Od 1 do 255 argumentów, dla których należy wyznaczyć wartość minimalną.' },
+            number2: { name: 'number2', detail: 'Dodatkowe liczby, odwołania do komórek lub zakresy, dla których należy wyznaczyć wartość minimalną (maksymalnie 255).' },
         },
     },
     MINA: {

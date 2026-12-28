@@ -44,7 +44,7 @@ const locale: typeof enUS = {
         functionParameter: {
             startDate: { name: 'fecha_inicial', detail: 'Es una fecha que representa la primera o la fecha inicial de un período determinado. Las fechas pueden escribirse como cadenas de texto entre comillas (por ejemplo, "30/01/2001") como números de serie (por ejemplo, 36921, que representa el 30 de junio de 2001, si usa el sistema de fechas de 1900), o bien como resultado de otras fórmulas o funciones (por ejemplo FECHANUMERO("30/01/2001")).' },
             endDate: { name: 'fecha_final', detail: 'Una fecha que representa la última del período o al fecha de finalización.' },
-            unit: { name: 'Unidad', detail: 'El tipo de información que desea devolver, donde: Unidad***Devuelve " Y "El número de años completos en el período." M "El número de meses completos en el período". D "El número de días del período". MD "La diferencia entre los días de start_date y end_date. Los meses y años de las fechas se pasan por alto. Importante: No se recomienda usar el argumento "MD", ya que existen limitaciones conocidas con él. Consulta la sección de problemas conocidos que viene a continuación". YM "La diferencia entre los meses de start_date y end_date. Los días y años de las fechas se pasan por alto" YD "La diferencia entre los días de start_date y end_date. Los años de las fechas se pasan por alto.' },
+            unit: { name: 'Unidad', detail: 'El tipo de información que desea devolver: "Y": el número de años completos en el período. "M": el número de meses completos en el período. "D": el número de días del período. "MD": la diferencia entre los días de start_date y end_date (se omiten los meses y los años; no recomendado por limitaciones conocidas). "YM": la diferencia entre los meses de start_date y end_date (se omiten los días y los años). "YD": la diferencia entre los días de start_date y end_date (se omiten los años).' },
         },
     },
     DATEVALUE: {
@@ -140,8 +140,8 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            timestamp: { name: 'marca_tiempo', detail: 'EPOCHTODATE(1655908429662;2)' },
-            unit: { name: 'unidad', detail: 'EPOCHTODATE(1655906710)' },
+            timestamp: { name: 'marca_tiempo', detail: 'Marca de tiempo de época de Unix en segundos, milisegundos o microsegundos.' },
+            unit: { name: 'unidad', detail: '[OPCIONAL – 1 de forma predeterminada]: la unidad de tiempo en la que se expresa la marca de tiempo.' },
         },
     },
     HOUR: {
@@ -290,7 +290,7 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            value: { name: 'valor', detail: 'TO_DATE(A2)' },
+            value: { name: 'valor', detail: 'El argumento o referencia a una celda que se convertirá en una fecha.' },
         },
     },
     TODAY: {

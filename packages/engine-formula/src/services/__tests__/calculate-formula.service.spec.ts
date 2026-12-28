@@ -74,6 +74,7 @@ import { Sum } from '../../functions/math/sum';
 import { Sumif } from '../../functions/math/sumif';
 import { Sumifs } from '../../functions/math/sumifs';
 import { Averageif } from '../../functions/statistical/averageif';
+import { Countifs } from '../../functions/statistical/countifs';
 import { ExcelConcatenate } from '../../functions/text/concatenate';
 import { FormulaDataModel } from '../../models/formula-data.model';
 import { CalculateFormulaService, ICalculateFormulaService } from '../calculate-formula.service';
@@ -1169,6 +1170,8 @@ function createOffsetCycleTestBed(f: string, dependentFormula = '=C4*2', initial
         injector.createInstance(Rows, 'ROWS'),
         injector.createInstance(N, 'N'),
         injector.createInstance(Sumif, 'SUMIF'),
+        injector.createInstance(Sumifs, 'SUMIFS'),
+        injector.createInstance(Countifs, 'COUNTIFS'),
         injector.createInstance(Averageif, 'AVERAGEIF'),
         injector.createInstance(If, 'IF'),
         injector.createInstance(Index, 'INDEX'),
@@ -1220,6 +1223,41 @@ function createOffsetCycleTestBed(f: string, dependentFormula = '=C4*2', initial
 }
 
 describe.each([true, false])('OFFSET cycle detection with forceCalculate=%s', (forceCalculate) => {
+    it.each([
+        { formula: '=SUMIFS(F2:F4,A2:A4,2,OFFSET(B2:B4,0,1),">0")', expected: 20 },
+        { formula: '=COUNTIFS(A2:A4,2,OFFSET(B2:B4,0,1),">0")', expected: 1 },
+    ])('tracks later criteria only for rows matching earlier criteria in $formula', async ({ formula, expected }) => {
+        const { univer, calculator, cells, edit, unitId, sheetId, config } = createOffsetCycleTestBed(formula, '=C4*2', expected);
+        try {
+            cells.setValue(3, 0, { v: 4 });
+            cells.setValue(1, 2, { v: 12 });
+            cells.setValue(1, 5, { v: 20 });
+            await calculator.execute({ ...config, forceCalculate });
+            const edited = await edit(1, 2, 0);
+            expect(edited.circularReferences).toEqual([]);
+            expect(edited.unitData[unitId]?.[sheetId]?.getValue(3, 2)?.v).toBe(0);
+            expect(edited.unitData[unitId]?.[sheetId]?.getValue(3, 1)?.v).toBe(0);
+            expect((await edit(3, 0, 2)).circularReferences).toHaveLength(1);
+            expect((await edit(3, 0, 4)).circularReferences).toEqual([]);
+            const restored = await edit(1, 2, 12);
+            expect(restored.unitData[unitId]?.[sheetId]?.getValue(3, 2)?.v).toBe(expected);
+            expect(restored.unitData[unitId]?.[sheetId]?.getValue(3, 1)?.v).toBe(expected * 2);
+        } finally {
+            univer.dispose();
+        }
+    });
+
+    it('keeps the first criterion circular even when a later one excludes the row', async () => {
+        const { univer, calculator, cells, edit, config } = createOffsetCycleTestBed('=COUNTIFS(OFFSET(B2:B4,0,1),">0",A2:A4,2)');
+        try {
+            cells.setValue(3, 0, { v: 4 });
+            await calculator.execute({ ...config, forceCalculate });
+            expect((await edit(1, 2, 12)).circularReferences).toHaveLength(1);
+        } finally {
+            univer.dispose();
+        }
+    });
+
     it.each([
         '=SUM(OFFSET(B2:B4,0,0))',
         '=SUM(OFFSET(B2,0,0,3*ROW(1:1),1))',

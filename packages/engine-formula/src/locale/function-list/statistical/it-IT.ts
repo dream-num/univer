@@ -328,8 +328,8 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            value1: { name: 'value1', detail: 'Val1 è obbligatorio, i valori successivi sono facoltativi. Da 1 a 255 celle, intervalli di celle o valori di cui si desidera calcolare la media.' },
-            value2: { name: 'value2', detail: 'Val1 è obbligatorio, i valori successivi sono facoltativi. Da 1 a 255 celle, intervalli di celle o valori di cui si desidera calcolare la media.' },
+            value1: { name: 'value1', detail: 'Obbligatorio. Il primo elemento, riferimento di cella o intervallo di cui si desidera contare i valori non vuoti.' },
+            value2: { name: 'value2', detail: 'Facoltativo. Fino a 255 elementi, riferimenti di cella o intervalli aggiuntivi di cui si desidera contare i valori non vuoti.' },
         },
     },
     COUNTBLANK: {

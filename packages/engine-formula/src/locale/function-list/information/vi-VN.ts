@@ -110,7 +110,7 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            value: { name: 'Giá trị', detail: 'Hàm ISEMAIL("johndoe@yourname.com")' },
+            value: { name: 'Giá trị', detail: 'Giá trị cần kiểm tra xem có phải là địa chỉ email hợp lệ hay không.' },
         },
     },
     ISERR: {
@@ -279,7 +279,7 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            value: { name: 'Giá trị', detail: 'ISURL("www.google.com")' },
+            value: { name: 'Giá trị', detail: 'Giá trị cần kiểm tra xem có phải là URL hợp lệ hay không.' },
         },
     },
     N: {

@@ -312,7 +312,7 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            number: { name: 'number', detail: 'مطلوبة.' },
+            number: { name: 'number', detail: 'أي رقم حقيقي تريد إيجاد ظل التمام الزائدي له.' },
         },
     },
     CSC: {
@@ -325,7 +325,7 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            number: { name: 'number', detail: 'مطلوبة.' },
+            number: { name: 'number', detail: 'الزاوية بالتقدير الدائري التي تريد إيجاد قاطع تمامها.' },
         },
     },
     CSCH: {
@@ -338,7 +338,7 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            number: { name: 'number', detail: 'مطلوبة.' },
+            number: { name: 'number', detail: 'الزاوية بالتقدير الدائري التي تريد إيجاد قاطع تمامها الزائدي.' },
         },
     },
     DECIMAL: {

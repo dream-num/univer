@@ -246,7 +246,7 @@ const locale: typeof enUS = {
             bulletList: 'Lista de viñetas',
             orderList: 'Lista ordenada',
             checkList: 'Lista de tareas',
-            insertBellow: 'Insertar debajo',
+            insertBelow: 'Insertar debajo',
         },
         paragraphMenu: {
             alignAndIndent: 'Alineación y sangría',

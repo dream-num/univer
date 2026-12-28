@@ -53,7 +53,7 @@ const locale: typeof enUS = {
         functionParameter: {
             startDate: { name: 'ngày bắt đầu', detail: 'Ngày đại diện cho ngày đầu tiên hoặc ngày bắt đầu của một khoảng thời gian đã cho. Ngày tháng có thể được nhập ở dạng chuỗi văn bản trong dấu ngoặc kép (ví dụ, "30/1/2001" ), dưới dạng số sê-ri (ví dụ, 36921, biểu thị cho ngày 30 tháng 1 năm 2001, nếu bạn đang sử dụng hệ thống ngày tháng 1900), hoặc là kết quả của các công thức hoặc hàm khác (ví dụ, hàm DATEVALUE("30/1/2001")).' },
             endDate: { name: 'ngày kết thúc', detail: 'Ngày đại diện cho ngày cuối cùng hoặc ngày kết thúc khoảng thời gian.' },
-            unit: { name: 'Unit', detail: 'Kiểu thông tin mà bạn muốn trả về, trong đó: Unit****Returns " Y "Số năm hoàn thành trong kỳ." M "Số tháng hoàn tất trong kỳ." D "Số ngày trong khoảng thời gian." MD "Sự khác biệt giữa các ngày trong start_date và end_date. Đã bỏ qua tháng và năm của ngày. Quan trọng: Chúng tôi khuyên bạn không nên sử dụng tham đối "MD", vì có những giới hạn đã biết kèm theo. Hãy xem phần sự cố đã biết bên dưới." YM "Sự khác biệt giữa các tháng trong start_date và end_date. Ngày và năm của ngày được bỏ qua" YD "Sự khác biệt giữa các ngày trong ngày start_date ngày end_date. Đã bỏ qua năm của ngày.' },
+            unit: { name: 'Unit', detail: 'Kiểu thông tin cần trả về: "Y": số năm hoàn chỉnh trong kỳ. "M": số tháng hoàn chỉnh trong kỳ. "D": số ngày trong kỳ. "MD": chênh lệch số ngày giữa start_date và end_date, bỏ qua tháng và năm (không khuyến nghị do hạn chế đã biết). "YM": chênh lệch số tháng giữa start_date và end_date, bỏ qua ngày và năm. "YD": chênh lệch số ngày giữa start_date và end_date, bỏ qua năm.' },
         },
     },
     DATEVALUE: {
@@ -167,8 +167,8 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            timestamp: { name: 'dấu thời gian', detail: 'EPOCHTODATE(1655908429662,2)' },
-            unit: { name: 'đơn vị thời gian', detail: 'EPOCHTODATE(1655906710)' },
+            timestamp: { name: 'dấu thời gian', detail: 'Dấu thời gian Unix epoch tính bằng giây, mili giây hoặc micro giây.' },
+            unit: { name: 'đơn vị thời gian', detail: '[TÙY CHỌN – mặc định là 1]: đơn vị thời gian biểu thị dấu thời gian.' },
         },
     },
     HOUR: {
@@ -329,7 +329,7 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            value: { name: 'giá trị', detail: 'TO_DATE(A2)' },
+            value: { name: 'giá trị', detail: 'Đối số hoặc tham chiếu ô cần chuyển đổi thành ngày.' },
         },
     },
     TODAY: {

@@ -44,7 +44,7 @@ const locale: typeof enUS = {
         functionParameter: {
             startDate: { name: '开始日期', detail: '表示给定时间段的第一个或开始日期的日期。 日期值有多种输入方式：带引号的文本字符串（例如 "2001/1/30"）、序列号（例如 36921，在商用 1900 日期系统时表示 2001 年 1 月 30 日）或其他公式或函数的结果（例如 DATEVALUE("2001/1/30")）。' },
             endDate: { name: '结束日期', detail: '用于表示时间段的最后一个（即结束）日期的日期。' },
-            unit: { name: 'Unit', detail: '要返回的信息类型，其中： Unit****返回 “ Y ”期间内的完整年数。” M “期间内的完整月数。 D “时间段中的天数”。 MD “start_date和end_date中的天数差异。 忽略日期中的月份和年份。 重要： 我们不建议使用“MD”参数，因为存在已知的限制。 请参阅下面的已知问题部分。” YM “start_date和end_date月份之间的差异。 忽略日期的天数和年份“ YD ”start_date和end_date的天数之差。 忽略日期中的年份。' },
+            unit: { name: 'Unit', detail: '要返回的信息类型："Y"：时间段中的完整年数。"M"：时间段中的完整月数。"D"：时间段中的天数。"MD"：start_date 与 end_date 日期中天数的差（忽略月和年；存在已知限制，不建议使用）。"YM"：start_date 与 end_date 日期中月数的差（忽略日和年）。"YD"：start_date 与 end_date 日期中天数的差（忽略年）。' },
         },
     },
     DATEVALUE: {
@@ -140,7 +140,7 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            timestamp: { name: '时间戳', detail: '：Unix 纪元时间戳（以秒、毫秒或微秒为单位）。' },
+            timestamp: { name: '时间戳', detail: 'Unix 纪元时间戳（以秒、毫秒或微秒为单位）。' },
             unit: { name: '时间单位', detail: '[可选：默认情况为 – 1 ]：表示时间戳的时间单位。' },
         },
     },
@@ -290,7 +290,7 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            value: { name: '值', detail: 'TO_DATE(A2)' },
+            value: { name: '值', detail: '要转换为日期的数值参数或单元格引用。' },
         },
     },
     TODAY: {

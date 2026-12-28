@@ -479,7 +479,7 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            inumber: { name: 'số phức', detail: 'IMCOTH(4)' },
+            inumber: { name: 'số phức', detail: 'Số phức mà bạn muốn tìm cotang hyperbol.' },
         },
     },
     IMCSC: {

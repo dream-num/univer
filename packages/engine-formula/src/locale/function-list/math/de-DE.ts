@@ -312,7 +312,7 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            number: { name: 'number', detail: 'Erforderlich.' },
+            number: { name: 'number', detail: 'Erforderlich. Eine beliebige reelle Zahl, für die der hyperbolische Kotangens berechnet werden soll.' },
         },
     },
     CSC: {
@@ -325,7 +325,7 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            number: { name: 'number', detail: 'Erforderlich.' },
+            number: { name: 'number', detail: 'Erforderlich. Der Winkel im Bogenmaß, für den der Kosekans berechnet werden soll.' },
         },
     },
     CSCH: {
@@ -338,7 +338,7 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            number: { name: 'number', detail: 'Erforderlich.' },
+            number: { name: 'number', detail: 'Erforderlich. Der Winkel im Bogenmaß, für den der hyperbolische Kosekans berechnet werden soll.' },
         },
     },
     DECIMAL: {

@@ -95,10 +95,10 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            functionNum: { name: 'núm_función', detail: 'Un número de 1 a 19 que especifica la función que se usará.' },
-            options: { name: 'opciones', detail: 'Un valor numérico que determina qué valores del rango de evaluación de la función se omitirán.' },
-            ref1: { name: 'ref1', detail: 'El primer argumento numérico para las funciones que tienen varios argumentos numéricos de los que desea obtener el valor agregado.' },
-            ref2: { name: 'ref2', detail: 'Argumentos numéricos 2 a 252 cuyo valor agregado desea obtener.' },
+            functionNum: { name: 'núm_funció', detail: 'Un nombre de l’1 al 19 que especifica la funció que s’utilitzarà.' },
+            options: { name: 'opcions', detail: 'Un valor numèric que determina quins valors de l’interval d’avaluació de la funció s’ometran.' },
+            ref1: { name: 'ref1', detail: 'El primer argument numèric per a les funcions que tenen diversos arguments numèrics dels quals voleu obtenir el valor agregat.' },
+            ref2: { name: 'ref2', detail: 'Arguments numèrics del 2 al 252 dels quals voleu obtenir el valor agregat.' },
         },
     },
     ARABIC: {

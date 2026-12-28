@@ -44,7 +44,7 @@ const locale: typeof enUS = {
         functionParameter: {
             startDate: { name: '開始日', detail: '指定した期間の最初の日付または開始日を表す日付。 日付は、引用符 ("2001/1/30" など) 内のテキスト文字列として、シリアル番号 (たとえば、1900 年 1 月 30 日を表す 36921 など) として、または他の数式または関数の結果として入力できます (例: DATEVALUE("2001/1/30")。' },
             endDate: { name: '終了日', detail: '期間の最後の日付または終了日を表す日付。' },
-            unit: { name: '単位', detail: '返される情報の種類。ここで: Unit****Returns " Y "期間の完全な年数。 M "期間の完了した月の数" D "期間の日数" MD "start_dateとend_dateの日数の違い。 日付の月数および年数は無視されます。 大事な： "MD" 引数には既知の制限があるため、使用することはお勧めしません。 以下の既知の問題に関するセクションを参照してください。 YM "start_dateとend_dateの月の違い。 日付の日数と年は無視されます" YD "start_date日とend_date日の違い。 日付の年数は無視されます。' },
+            unit: { name: '単位', detail: '返される情報の種類を指定します。"Y"：期間内の満年数。"M"：期間内の満月数。"D"：期間内の日数。"MD"：start_date と end_date の日数の差（月と年は無視。既知の制限があるため推奨されません）。"YM"：start_date と end_date の月数の差（日と年は無視）。"YD"：start_date と end_date の日数の差（年は無視）。' },
         },
     },
     DATEVALUE: {
@@ -140,8 +140,8 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            timestamp: { name: 'タイムスタンプ', detail: 'EPOCHTODATE(1655908429662,2)' },
-            unit: { name: '時間の単位', detail: 'EPOCHTODATE(1655906710)' },
+            timestamp: { name: 'タイムスタンプ', detail: 'Unix エポック タイムスタンプ（秒、ミリ秒、またはマイクロ秒単位）。' },
+            unit: { name: '時間の単位', detail: '[省略可能 – 既定値は 1]: タイムスタンプを表す時間単位を指定します。' },
         },
     },
     HOUR: {
@@ -290,7 +290,7 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            value: { name: '値', detail: 'TO_DATE(A2)' },
+            value: { name: '値', detail: '日付に変換する値またはセル参照を指定します。' },
         },
     },
     TODAY: {

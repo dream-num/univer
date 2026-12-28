@@ -190,8 +190,8 @@ const locale: typeof enUS = {
         },
     },
     CHISQ_DIST: {
-        description: '누적 베타 확률 밀도 함수를 반환합니다',
-        abstract: '누적 베타 확률 밀도 함수를 반환합니다',
+        description: '카이 제곱 분포의 왼쪽 꼬리 확률을 반환합니다.',
+        abstract: '카이 제곱 분포의 왼쪽 꼬리 확률을 반환합니다.',
         links: [
             {
                 title: '사용법',
@@ -219,8 +219,8 @@ const locale: typeof enUS = {
         },
     },
     CHISQ_INV: {
-        description: '누적 베타 확률 밀도 함수를 반환합니다',
-        abstract: '누적 베타 확률 밀도 함수를 반환합니다',
+        description: '카이 제곱 분포의 왼쪽 꼬리 확률에 대한 역함수 값을 반환합니다.',
+        abstract: '카이 제곱 분포의 왼쪽 꼬리 확률에 대한 역함수 값을 반환합니다.',
         links: [
             {
                 title: '사용법',
@@ -328,8 +328,8 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            value1: { name: 'value1', detail: '평균을 구하려는 첫 번째 인수입니다.' },
-            value2: { name: 'value2', detail: '평균을 구하려는 2에서 255개의 추가 인수입니다.' },
+            value1: { name: 'value1', detail: '비어 있지 않은 값의 개수를 구하려는 첫 번째 인수입니다.' },
+            value2: { name: 'value2', detail: '비어 있지 않은 값의 개수를 구하려는 2에서 255개의 추가 인수입니다.' },
         },
     },
     COUNTBLANK: {
@@ -549,8 +549,8 @@ const locale: typeof enUS = {
         },
     },
     FORECAST_ETS: {
-        description: '언제든지 Excel Tech Community 의 전문가에게 문의하거나 커뮤니티에서 지원을 받을 수 있습니다 .',
-        abstract: '언제든지 Excel Tech Community 의 전문가에게 문의하거나 커뮤니티에서 지원을 받을 수 있습니다 .',
+        description: '지수 평활(ETS) 알고리즘의 AAA 버전을 사용하여 기존(기록) 값을 기반으로 미래 값을 반환합니다.',
+        abstract: '지수 평활(ETS) 알고리즘의 AAA 버전을 사용하여 기존(기록) 값을 기반으로 미래 값을 반환합니다.',
         links: [
             {
                 title: 'Instruction',
@@ -567,8 +567,8 @@ const locale: typeof enUS = {
         },
     },
     FORECAST_ETS_CONFINT: {
-        description: '언제든지 Excel Tech Community 의 전문가에게 문의하거나 커뮤니티에서 지원을 받을 수 있습니다 .',
-        abstract: '언제든지 Excel Tech Community 의 전문가에게 문의하거나 커뮤니티에서 지원을 받을 수 있습니다 .',
+        description: '지정된 대상 날짜의 예측 값에 대한 신뢰 구간을 반환합니다.',
+        abstract: '지정된 대상 날짜의 예측 값에 대한 신뢰 구간을 반환합니다.',
         links: [
             {
                 title: 'Instruction',
@@ -586,8 +586,8 @@ const locale: typeof enUS = {
         },
     },
     FORECAST_ETS_SEASONALITY: {
-        description: '언제든지 Excel Tech Community 의 전문가에게 문의하거나 커뮤니티에서 지원을 받을 수 있습니다 .',
-        abstract: '언제든지 Excel Tech Community 의 전문가에게 문의하거나 커뮤니티에서 지원을 받을 수 있습니다 .',
+        description: '지정된 시계열에서 감지된 반복 패턴의 길이를 반환합니다.',
+        abstract: '지정된 시계열에서 감지된 반복 패턴의 길이를 반환합니다.',
         links: [
             {
                 title: 'Instruction',
@@ -602,8 +602,8 @@ const locale: typeof enUS = {
         },
     },
     FORECAST_ETS_STAT: {
-        description: '언제든지 Excel Tech Community 의 전문가에게 문의하거나 커뮤니티에서 지원을 받을 수 있습니다 .',
-        abstract: '언제든지 Excel Tech Community 의 전문가에게 문의하거나 커뮤니티에서 지원을 받을 수 있습니다 .',
+        description: '시계열 예측 결과의 통계 값을 반환합니다.',
+        abstract: '시계열 예측 결과의 통계 값을 반환합니다.',
         links: [
             {
                 title: 'Instruction',
@@ -907,7 +907,7 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            range: { name: 'range', detail: 'MARGINOFERROR(A1:C3, 0.99)' },
+            range: { name: 'range', detail: '오차 한계를 계산하는 데 사용되는 값의 범위입니다.' },
             confidence: { name: '신뢰도', detail: '(0, 1) 범위에서 원하는 신뢰 수준입니다.' },
         },
     },

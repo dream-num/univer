@@ -64,7 +64,7 @@ const locale: typeof enUS = {
             vertical: '垂直',
             absolutePosition: '絕對位置（px）',
             toTheRightOf: '右側',
-            bellow: '下方',
+            below: '下方',
             options: '選項',
             moveObjectWithText: '物件隨文字移動',
             column: '欄',

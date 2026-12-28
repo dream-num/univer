@@ -312,7 +312,7 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            number: { name: 'number', detail: 'Obligatoire.' },
+            number: { name: 'number', detail: 'Obligatoire. Tout nombre réel dont vous voulez trouver la cotangente hyperbolique.' },
         },
     },
     CSC: {
@@ -325,7 +325,7 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            number: { name: 'number', detail: 'Obligatoire.' },
+            number: { name: 'number', detail: 'Obligatoire. Angle exprimé en radians dont vous voulez trouver la cosécante.' },
         },
     },
     CSCH: {
@@ -338,7 +338,7 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            number: { name: 'number', detail: 'Obligatoire.' },
+            number: { name: 'number', detail: 'Obligatoire. Angle exprimé en radians dont vous voulez trouver la cosécante hyperbolique.' },
         },
     },
     DECIMAL: {

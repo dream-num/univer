@@ -496,8 +496,8 @@ const locale: typeof enUS = {
         },
     },
     IMCSCH: {
-        description: 'Devolve a cossecante hiperbólica de um número complexo no formato de texto x+yi ou x+yj.',
-        abstract: 'Devolve a cossecante hiperbólica de um número complexo no formato de texto x+yi ou x+yj.',
+        description: 'Retorna a cossecante hiperbólica de um número complexo no formato de texto x+yi ou x+yj.',
+        abstract: 'Retorna a cossecante hiperbólica de um número complexo no formato de texto x+yi ou x+yj.',
         links: [
             {
                 title: 'Instruções',
@@ -669,8 +669,8 @@ const locale: typeof enUS = {
         },
     },
     IMSINH: {
-        description: 'A função IMSINH devolve o seno hiperbólico de um número complexo no formato de texto x+yi ou x+yj.',
-        abstract: 'A função IMSINH devolve o seno hiperbólico de um número complexo no formato de texto x+yi ou x+yj.',
+        description: 'A função IMSINH retorna o seno hiperbólico de um número complexo no formato de texto x+yi ou x+yj.',
+        abstract: 'A função IMSINH retorna o seno hiperbólico de um número complexo no formato de texto x+yi ou x+yj.',
         links: [
             {
                 title: 'Instruction',

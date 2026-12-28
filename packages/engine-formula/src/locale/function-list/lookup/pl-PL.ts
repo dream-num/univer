@@ -18,8 +18,8 @@ import type enUS from './en-US';
 
 const locale: typeof enUS = {
     ADDRESS: {
-        description: 'Za pomocą funkcji ADRES można uzyskać adres komórki w arkuszu, podając określony numer wiersza i kolumny. Na przykład funkcja ADRES(2;3) zwraca wartość $C$2 . W innym przykładzie funkcja ADRES(77;300) zwraca wartość $KN 77 zł . Za pomocą innych funkcji, takich jak WIERSZ i NR.KOLUMNY , można uzyskać argumenty numeru wiersza i numeru kolumny dla funkcji ADRES .',
-        abstract: 'Za pomocą funkcji ADRES można uzyskać adres komórki w arkuszu, podając określony numer wiersza i kolumny. Na przykład funkcja ADRES(2;3) zwraca wartość $C$2 . W innym przykładzie funkcja ADRES(77;300) zwraca wartość $KN 77 zł . Za pomocą innych funkcji, takich jak WIERSZ i NR.KOLUMNY , można uzyskać argumenty numeru wiersza i numeru kolumny dla funkcji ADRES .',
+        description: 'Za pomocą funkcji ADRES można uzyskać adres komórki w arkuszu, podając określony numer wiersza i kolumny. Na przykład funkcja ADRES(2;3) zwraca wartość $C$2 . W innym przykładzie funkcja ADRES(77;300) zwraca wartość $KN$77 . Za pomocą innych funkcji, takich jak WIERSZ i NR.KOLUMNY , można uzyskać argumenty numeru wiersza i numeru kolumny dla funkcji ADRES .',
+        abstract: 'Za pomocą funkcji ADRES można uzyskać adres komórki w arkuszu, podając określony numer wiersza i kolumny. Na przykład funkcja ADRES(2;3) zwraca wartość $C$2 . W innym przykładzie funkcja ADRES(77;300) zwraca wartość $KN$77 . Za pomocą innych funkcji, takich jak WIERSZ i NR.KOLUMNY , można uzyskać argumenty numeru wiersza i numeru kolumny dla funkcji ADRES .',
         links: [
             {
                 title: 'Instrukcje',
@@ -309,9 +309,9 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            lookupValue: { name: 'lookup_value', detail: 'Funkcja PODAJ.POZYCJĘ znajduje największą wartość, która jest mniejsza niż lub równa lookup_value . Wartości argumentu lookup_array muszą być umieszczone w kolejności rosnącej, na przykład: ...-2, -1, 0, 1, 2, ..., A-Z, FAŁSZ, PRAWDA.' },
-            lookupArray: { name: 'lookup_array', detail: 'Funkcja PODAJ.POZYCJĘ znajduje pierwszą wartość, która jest dokładnie równa lookup_value . Wartości argumentu lookup_array mogą być w dowolnej kolejności.' },
-            matchType: { name: 'match_type', detail: 'Funkcja PODAJ.POZYCJĘ znajduje najmniejszą wartość, która jest większa niż lub równa lookup_value . Wartości argumentu lookup_array muszą być umieszczone w kolejności malejącej, na przykład: PRAWDA, FAŁSZ, Z-A, ... 2, 1, 0, -1, -2, ...i tak dalej.' },
+            lookupValue: { name: 'lookup_value', detail: 'Wartość, którą chcesz dopasować w lookup_array.' },
+            lookupArray: { name: 'lookup_array', detail: 'Przeszukiwany zakres komórek.' },
+            matchType: { name: 'match_type', detail: 'Liczba -1, 0 lub 1 określająca sposób dopasowywania wartości lookup_value (1: największa wartość <= lookup_value w kolejności rosnącej; 0: dokładne dopasowanie; -1: najmniejsza wartość >= lookup_value w kolejności malejącej).' },
         },
     },
     OFFSET: {
@@ -496,8 +496,8 @@ const locale: typeof enUS = {
         },
     },
     VSTACK: {
-        description: 'Dołącza tablice w poziomie i w sekwencji, aby zwrócić większą tablicę.',
-        abstract: 'Dołącza tablice w poziomie i w sekwencji, aby zwrócić większą tablicę.',
+        description: 'Dołącza tablice w pionie i w sekwencji, aby zwrócić większą tablicę.',
+        abstract: 'Dołącza tablice w pionie i w sekwencji, aby zwrócić większą tablicę.',
         links: [
             {
                 title: 'Instrukcje',

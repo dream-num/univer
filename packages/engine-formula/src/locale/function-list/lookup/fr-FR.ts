@@ -178,8 +178,8 @@ const locale: typeof enUS = {
         },
     },
     GETPIVOTDATA: {
-        description: 'La capture d’écran ci-dessous montre la disposition de tableau croisé dynamique utilisée dans les sections suivantes. Dans cet exemple, =LIREDONNEESTABCROISDYNAMIQUE("Ventes";A3) retourne le montant total des ventes :',
-        abstract: 'La capture d’écran ci-dessous montre la disposition de tableau croisé dynamique utilisée dans les sections suivantes. Dans cet exemple, =LIREDONNEESTABCROISDYNAMIQUE("Ventes";A3) retourne le montant total des ventes :',
+        description: 'Renvoie des données stockées dans un rapport de tableau croisé dynamique.',
+        abstract: 'Renvoie des données stockées dans un rapport de tableau croisé dynamique.',
         links: [
             {
                 title: 'Instruction',

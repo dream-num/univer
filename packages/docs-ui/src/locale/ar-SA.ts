@@ -246,7 +246,7 @@ const locale: typeof enUS = {
             bulletList: 'قائمة نقطية',
             orderList: 'قائمة مرقمة',
             checkList: 'قائمة مهام',
-            insertBellow: 'إدراج أدناه',
+            insertBelow: 'إدراج أدناه',
         },
         paragraphMenu: {
             alignAndIndent: 'المحاذاة والمسافة البادئة',

@@ -64,7 +64,7 @@ const locale: typeof enUS = {
             vertical: 'Dọc',
             absolutePosition: 'Vị trí tuyệt đối (px)',
             toTheRightOf: 'ở bên phải',
-            bellow: 'bên dưới',
+            below: 'bên dưới',
             options: 'Tùy chọn',
             moveObjectWithText: 'Di chuyển đối tượng cùng văn bản',
             column: 'Cột',

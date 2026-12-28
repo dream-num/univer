@@ -312,7 +312,7 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            number: { name: 'number', detail: 'Obbligatorio.' },
+            number: { name: 'number', detail: 'Obbligatorio. Qualsiasi numero reale di cui si desidera calcolare la cotangente iperbolica.' },
         },
     },
     CSC: {
@@ -325,7 +325,7 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            number: { name: 'number', detail: 'Obbligatorio.' },
+            number: { name: 'number', detail: 'Obbligatorio. L’angolo in radianti di cui si desidera calcolare la cosecante.' },
         },
     },
     CSCH: {
@@ -338,7 +338,7 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            number: { name: 'number', detail: 'Obbligatorio.' },
+            number: { name: 'number', detail: 'Obbligatorio. L’angolo in radianti di cui si desidera calcolare la cosecante iperbolica.' },
         },
     },
     DECIMAL: {

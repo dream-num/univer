@@ -27,7 +27,7 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            inputRange: { name: 'rango_entrada', detail: 'ARRAY_CONSTRAIN(SORT(A1:F100, 1, TRUE), 10, 6)' },
+            inputRange: { name: 'rango_entrada', detail: 'El rango que se va a restringir.' },
             numRows: { name: 'num_filas', detail: 'El número de filas que debe contener el resultado.' },
             numCols: { name: 'num_columnas', detail: 'El número de columnas que debe contener el resultado' },
         },

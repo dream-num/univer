@@ -87,14 +87,14 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            array: { name: 'array', detail: 'A matriz que contém as colunas a devolver na nova matriz. Obrigatório.' },
-            rowNum1: { name: 'row_num1', detail: 'O número da primeira linha a ser devolvido. Obrigatório.' },
-            rowNum2: { name: 'row_num2', detail: 'Números de linha adicionais a serem devolvidos. Opcional.' },
+            array: { name: 'array', detail: 'A matriz que contém as colunas a retornar na nova matriz. Obrigatório.' },
+            rowNum1: { name: 'row_num1', detail: 'O número da primeira linha a ser retornado. Obrigatório.' },
+            rowNum2: { name: 'row_num2', detail: 'Números de linha adicionais a serem retornados. Opcional.' },
         },
     },
     COLUMN: {
-        description: 'A função COLUMN devolve o número de coluna da referência de célula especificada. Por exemplo, a fórmula =COLUNA(D10) devolve 4, porque a coluna D é a quarta coluna.',
-        abstract: 'A função COLUMN devolve o número de coluna da referência de célula especificada. Por exemplo, a fórmula =COLUNA(D10) devolve 4, porque a coluna D é a quarta coluna.',
+        description: 'A função COLUMN retorna o número de coluna da referência de célula especificada. Por exemplo, a fórmula =COLUNA(D10) retorna 4, porque a coluna D é a quarta coluna.',
+        abstract: 'A função COLUMN retorna o número de coluna da referência de célula especificada. Por exemplo, a fórmula =COLUNA(D10) retorna 4, porque a coluna D é a quarta coluna.',
         links: [
             {
                 title: 'Instruções',
@@ -187,7 +187,7 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            dataField: { name: 'dataField', detail: 'O nome do campo da Tabela Dinâmica que contém os dados que você deseja recuperar. Isso precisa estar entre aspas. Exemplo: =GETPIVOTDATA("Vendas", A3). Aqui, "Vendas" é o campo Valores que queremos obter. Uma vez que nenhum outro campo é especificado, GETPIVOTDATA devolve o valor total de vendas.' },
+            dataField: { name: 'dataField', detail: 'O nome do campo da Tabela Dinâmica que contém os dados que você deseja recuperar. Isso precisa estar entre aspas. Exemplo: =GETPIVOTDATA("Vendas", A3). Aqui, "Vendas" é o campo Valores que queremos obter. Uma vez que nenhum outro campo é especificado, GETPIVOTDATA retorna o valor total de vendas.' },
             pivotTable: { name: 'pivotTable', detail: 'Uma referência a qualquer célula, intervalo de células ou intervalo nomeado de células em uma Tabela Dinâmica. Essas informações são usadas para determinar qual Tabela Dinâmica contém os dados que você deseja recuperar. Exemplo: =GETPIVOTDATA("Vendas", A3). Aqui, a A3 é uma referência dentro da Tabela Dinâmica e indica à fórmula que tabela dinâmica deve utilizar.' },
             field1: { name: 'field1', detail: 'De 1 a 126 pares de nomes de campo e item que descrevem os dados que você deseja recuperar. Os pares podem estar em qualquer ordem. Nomes de campos e nomes para itens diferentes de datas e números devem ser colocados entre aspas. Exemplo: =GETPIVOTDATA("Vendas", A3, "Mês", "Mar"). Aqui, "Mês" é o campo e "Mar" é o item. Para especificar múltiplos itens para um campo, coloque-os entre chavetas (por exemplo: {"Mar", "Abr"}). Para Tabelas Dinâmicas OLAP , os itens podem conter o nome da fonte da dimensão e também o nome da fonte do item. Um par de campo e item de uma tabela dinâmica de OLAP poderia ter esta aparência: "[Produto]","[Produto].[Todos produtos].[Alimentos].[Confeitaria]"' },
             item1: { name: 'item1', detail: 'De 1 a 126 pares de nomes de campo e item que descrevem os dados que você deseja recuperar. Os pares podem estar em qualquer ordem. Nomes de campos e nomes para itens diferentes de datas e números devem ser colocados entre aspas. Exemplo: =GETPIVOTDATA("Vendas", A3, "Mês", "Mar"). Aqui, "Mês" é o campo e "Mar" é o item. Para especificar múltiplos itens para um campo, coloque-os entre chavetas (por exemplo: {"Mar", "Abr"}). Para Tabelas Dinâmicas OLAP , os itens podem conter o nome da fonte da dimensão e também o nome da fonte do item. Um par de campo e item de uma tabela dinâmica de OLAP poderia ter esta aparência: "[Produto]","[Produto].[Todos produtos].[Alimentos].[Confeitaria]"' },
@@ -341,7 +341,7 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            reference: { name: 'reference', detail: 'Opcional. A célula ou intervalo de células cujo número da linha você deseja obter. Se ref for omitido, será equivalente à referência da célula na qual a função LIN aparecer. Se referência for um intervalo de células e se LIN for introduzido como uma matriz vertical, LIN devolve os números de linha de referência como uma matriz vertical. Ref não pode se referir a áreas múltiplas.' },
+            reference: { name: 'reference', detail: 'Opcional. A célula ou intervalo de células cujo número da linha você deseja obter. Se ref for omitido, será equivalente à referência da célula na qual a função LIN aparecer. Se referência for um intervalo de células e se LIN for introduzido como uma matriz vertical, LIN retorna os números de linha de referência como uma matriz vertical. Ref não pode se referir a áreas múltiplas.' },
         },
     },
     ROWS: {
@@ -549,7 +549,7 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            lookupValue: { name: 'lookup_value', detail: 'O valor a procurar *Se for omitido, PROCX devolve células em branco que encontra no lookup_array .' },
+            lookupValue: { name: 'lookup_value', detail: 'O valor a procurar *Se for omitido, PROCX retorna células em branco que encontra no lookup_array .' },
             lookupArray: { name: 'lookup_array', detail: 'A matriz ou intervalo a classificar' },
             returnArray: { name: 'return_array', detail: 'A matriz ou intervalo a retornar' },
             ifNotFound: { name: 'if_not_found', detail: 'Quando uma coincidência válida não é encontrada, retorna o texto [if_not_found] que você fornece. Se uma correspondência válida não for encontrada e [if_not_found] estiver ausente, #N/A será retornado.' },

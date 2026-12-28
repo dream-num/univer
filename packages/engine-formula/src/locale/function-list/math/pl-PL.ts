@@ -312,7 +312,7 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            number: { name: 'number', detail: 'Argument wymagany.' },
+            number: { name: 'number', detail: 'Argument wymagany. Dowolna liczba rzeczywista, dla której ma zostać obliczony cotangens hiperboliczny.' },
         },
     },
     CSC: {
@@ -325,7 +325,7 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            number: { name: 'number', detail: 'Argument wymagany.' },
+            number: { name: 'number', detail: 'Argument wymagany. Kąt w radianach, dla którego ma zostać obliczony cosecans.' },
         },
     },
     CSCH: {
@@ -338,7 +338,7 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            number: { name: 'number', detail: 'Argument wymagany.' },
+            number: { name: 'number', detail: 'Argument wymagany. Kąt w radianach, dla którego ma zostać obliczony cosecans hiperboliczny.' },
         },
     },
     DECIMAL: {

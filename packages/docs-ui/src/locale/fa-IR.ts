@@ -246,7 +246,7 @@ const locale: typeof enUS = {
             bulletList: 'لیست بدون شماره',
             orderList: 'لیست شماره‌دار',
             checkList: 'لیست وظیفه',
-            insertBellow: 'درج در پایین',
+            insertBelow: 'درج در پایین',
         },
         paragraphMenu: {
             alignAndIndent: 'تراز و تورفتگی',

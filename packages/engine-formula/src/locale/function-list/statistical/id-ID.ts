@@ -328,8 +328,8 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            value1: { name: 'value1', detail: 'Value1 diperlukan, nilai berikutnya opsional. Sel 1 hingga 255, rentang sel, atau nilai yang ingin Anda ketahui rata-ratanya.' },
-            value2: { name: 'value2', detail: 'Value1 diperlukan, nilai berikutnya opsional. Sel 1 hingga 255, rentang sel, atau nilai yang ingin Anda ketahui rata-ratanya.' },
+            value1: { name: 'value1', detail: 'Diperlukan. Elemen pertama, referensi sel, atau rentang yang ingin Anda hitung jumlah nilai tidak kosongnya.' },
+            value2: { name: 'value2', detail: 'Opsional. Hingga 255 elemen, referensi sel, atau rentang tambahan yang ingin Anda hitung jumlah nilai tidak kosongnya.' },
         },
     },
     COUNTBLANK: {
@@ -543,14 +543,14 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            x: { name: 'x', detail: 'ya Poin data yang ingin Anda prediksikan nilainya.' },
-            knownYs: { name: 'known_y\'s', detail: 'ya Array atau rentang data terikat.' },
-            knownXs: { name: 'known_x\'s', detail: 'ya Array atau rentang data bebas.' },
+            x: { name: 'x', detail: 'Poin data yang ingin Anda prediksikan nilainya.' },
+            knownYs: { name: 'known_y\'s', detail: 'Array atau rentang data terikat.' },
+            knownXs: { name: 'known_x\'s', detail: 'Array atau rentang data bebas.' },
         },
     },
     FORECAST_ETS: {
-        description: 'Anda selalu dapat bertanya kepada pakar dalam Komunitas Teknologi Excel atau mendapatkan dukungan di Komunitas .',
-        abstract: 'Anda selalu dapat bertanya kepada pakar dalam Komunitas Teknologi Excel atau mendapatkan dukungan di Komunitas .',
+        description: 'Mengembalikan nilai masa mendatang berdasarkan nilai historis yang ada menggunakan versi AAA dari algoritme Pemulusan Eksponensial (ETS).',
+        abstract: 'Mengembalikan nilai masa mendatang berdasarkan nilai historis yang ada menggunakan versi AAA dari algoritme Pemulusan Eksponensial (ETS).',
         links: [
             {
                 title: 'Petunjuk',
@@ -567,8 +567,8 @@ const locale: typeof enUS = {
         },
     },
     FORECAST_ETS_CONFINT: {
-        description: 'Anda selalu dapat bertanya kepada pakar dalam Komunitas Teknologi Excel atau mendapatkan dukungan di Komunitas .',
-        abstract: 'Anda selalu dapat bertanya kepada pakar dalam Komunitas Teknologi Excel atau mendapatkan dukungan di Komunitas .',
+        description: 'Mengembalikan interval keyakinan untuk nilai prakiraan pada tanggal target tertentu.',
+        abstract: 'Mengembalikan interval keyakinan untuk nilai prakiraan pada tanggal target tertentu.',
         links: [
             {
                 title: 'Petunjuk',
@@ -586,8 +586,8 @@ const locale: typeof enUS = {
         },
     },
     FORECAST_ETS_SEASONALITY: {
-        description: 'Anda selalu dapat bertanya kepada pakar dalam Komunitas Teknologi Excel atau mendapatkan dukungan di Komunitas .',
-        abstract: 'Anda selalu dapat bertanya kepada pakar dalam Komunitas Teknologi Excel atau mendapatkan dukungan di Komunitas .',
+        description: 'Mengembalikan panjang pola berulang yang terdeteksi untuk rangkaian waktu yang ditentukan.',
+        abstract: 'Mengembalikan panjang pola berulang yang terdeteksi untuk rangkaian waktu yang ditentukan.',
         links: [
             {
                 title: 'Petunjuk',
@@ -602,8 +602,8 @@ const locale: typeof enUS = {
         },
     },
     FORECAST_ETS_STAT: {
-        description: 'Anda selalu dapat bertanya kepada pakar dalam Komunitas Teknologi Excel atau mendapatkan dukungan di Komunitas .',
-        abstract: 'Anda selalu dapat bertanya kepada pakar dalam Komunitas Teknologi Excel atau mendapatkan dukungan di Komunitas .',
+        description: 'Mengembalikan nilai statistik sebagai hasil dari prakiraan rangkaian waktu.',
+        abstract: 'Mengembalikan nilai statistik sebagai hasil dari prakiraan rangkaian waktu.',
         links: [
             {
                 title: 'Petunjuk',
@@ -629,9 +629,9 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            x: { name: 'x', detail: 'ya Poin data yang ingin Anda prediksikan nilainya.' },
-            knownYs: { name: 'known_y\'s', detail: 'ya Array atau rentang data terikat.' },
-            knownXs: { name: 'known_x\'s', detail: 'ya Array atau rentang data bebas.' },
+            x: { name: 'x', detail: 'Poin data yang ingin Anda prediksikan nilainya.' },
+            knownYs: { name: 'known_y\'s', detail: 'Array atau rentang data terikat.' },
+            knownXs: { name: 'known_x\'s', detail: 'Array atau rentang data bebas.' },
         },
     },
     FREQUENCY: {

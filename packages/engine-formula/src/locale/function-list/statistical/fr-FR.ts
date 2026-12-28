@@ -55,8 +55,8 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            values: { name: 'valeurs', detail: 'AVERAGE.WEIGHTED(A1:A2; B1:B2)' },
-            weights: { name: 'pondérations', detail: 'AVERAGE.WEIGHTED(A1:A2; B1:B2; C1; C2)' },
+            values: { name: 'valeurs', detail: 'Valeurs à moyenner. Il peut s’agir d’une plage de cellules ou de valeurs directes.' },
+            weights: { name: 'pondérations', detail: 'Liste correspondante de pondérations à appliquer. Les pondérations peuvent être nulles mais pas négatives, et au moins une doit être positive.' },
             additionalValues: { name: 'valeurs_supplémentaires', detail: 'Valeurs supplémentaires dont calculer la moyenne. Ces valeurs sont facultatives.' },
             additionalWeights: { name: 'pondérations_supplémentaires', detail: 'Pondérations supplémentaires à appliquer. Elles sont facultatives, mais chaque valeur_supplémentaire doit être suivie d’exactement une pondération_supplémentaire.' },
         },
@@ -328,8 +328,8 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            value1: { name: 'value1', detail: 'Value1 est obligatoire, les valeurs suivantes sont facultatives. Il s’agit des 1 à 255 cellules, plages de cellules ou valeurs dont vous voulez calculer la moyenne.' },
-            value2: { name: 'value2', detail: 'Value1 est obligatoire, les valeurs suivantes sont facultatives. Il s’agit des 1 à 255 cellules, plages de cellules ou valeurs dont vous voulez calculer la moyenne.' },
+            value1: { name: 'value1', detail: 'Obligatoire. Le premier élément, la première référence de cellule ou plage dont vous voulez compter les valeurs non vides.' },
+            value2: { name: 'value2', detail: 'Facultatif. Jusqu’à 255 éléments, références de cellule ou plages supplémentaires dont vous voulez compter les valeurs non vides.' },
         },
     },
     COUNTBLANK: {
@@ -907,7 +907,7 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            range: { name: 'range', detail: 'MARGINOFERROR(A1:C3, 0.99)' },
+            range: { name: 'range', detail: 'Plage de valeurs utilisée pour calculer la marge d’erreur.' },
             confidence: { name: 'confidence', detail: 'Confidence – Niveau de confiance souhaité entre 0 et 1.' },
         },
     },

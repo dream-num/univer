@@ -88,10 +88,10 @@ const locale: typeof enUS = {
         textLength: {
             errorMsg: {
                 between: 'Dĺžka textu musí byť medzi {0} a {1}',
-                greaterThan: 'Dĺžka textu musí byť po {0}',
-                greaterThanOrEqual: 'Dĺžka textu musí byť v alebo po {0}',
-                lessThan: 'Dĺžka textu musí byť pred {0}',
-                lessThanOrEqual: 'Dĺžka textu musí byť v alebo pred {0}',
+                greaterThan: 'Dĺžka textu musí byť väčšia ako {0}',
+                greaterThanOrEqual: 'Dĺžka textu musí byť väčšia alebo rovná {0}',
+                lessThan: 'Dĺžka textu musí byť menšia ako {0}',
+                lessThanOrEqual: 'Dĺžka textu musí byť menšia alebo rovná {0}',
                 equal: 'Dĺžka textu musí byť {0}',
                 notEqual: 'Dĺžka textu nesmie byť {0}',
                 notBetween: 'Dĺžka textu nesmie byť medzi {0} a {1}',

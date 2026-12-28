@@ -140,8 +140,8 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            timestamp: { name: 'marca_tiempo', detail: 'EPOCHTODATE(1655908429662;2)' },
-            unit: { name: 'unidad', detail: 'EPOCHTODATE(1655906710)' },
+            timestamp: { name: 'marca_tiempo', detail: 'Marca de tiempo de época de Unix en segundos, milisegundos o microsegundos.' },
+            unit: { name: 'unidad', detail: '[OPCIONAL – 1 de forma predeterminada]: la unidad de tiempo en la que se expresa la marca de tiempo.' },
         },
     },
     HOUR: {
@@ -290,7 +290,7 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            value: { name: 'valor', detail: 'TO_DATE(A2)' },
+            value: { name: 'valor', detail: 'El argumento o referencia a una celda que se convertirá en una fecha.' },
         },
     },
     TODAY: {

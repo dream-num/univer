@@ -246,7 +246,7 @@ const locale: typeof enUS = {
             bulletList: 'Daftar poin',
             orderList: 'Daftar berurut',
             checkList: 'Daftar tugas',
-            insertBellow: 'Sisipkan di bawah',
+            insertBelow: 'Sisipkan di bawah',
         },
         paragraphMenu: {
             alignAndIndent: 'Perataan dan inden',

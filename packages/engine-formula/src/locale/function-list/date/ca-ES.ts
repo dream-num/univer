@@ -290,7 +290,7 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            value: { name: 'valor', detail: 'TO_DATE(A2)' },
+            value: { name: 'valor', detail: 'El valor o referència a una cel·la que es convertirà en una data.' },
         },
     },
     TODAY: {

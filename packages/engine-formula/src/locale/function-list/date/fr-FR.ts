@@ -44,7 +44,7 @@ const locale: typeof enUS = {
         functionParameter: {
             startDate: { name: 'start_date', detail: 'Date qui représente la première ou la date de début d’une période donnée. Les dates doivent être entrées sous forme de chaînes de texte placées entre guillemets (par exemple, « 30/01/2001 »), comme numéros de série (par exemple, 36921, qui représente le 30 janvier 2001, si vous utilisez le calendrier depuis 1900) ou sous forme de résultat d’autres formules ou fonctions (par exemple, DATEVAL("30/01/2001")).' },
             endDate: { name: 'end_date', detail: 'Date qui représente la dernière date ou la date de fin de la période.' },
-            unit: { name: 'unité', detail: 'Type d’informations que vous souhaitez renvoyer, où : Unit****Returns " Y "Le nombre d’années complètes dans la période. » M « Nombre de mois complets dans la période . » D « Nombre de jours de la période ». MD : différence entre les jours en start_date et en end_date. Les mois et les années des dates sont ignorés. Important: Nous vous déconseillons d’utiliser l’argument « MD », car il comporte des limitations connues. Consultez la section problèmes connus ci-dessous. » YM "Différence entre les mois en start_date et end_date. Les jours et les années des dates sont ignorés" YD "Différence entre les jours de start_date et end_date. Les années des dates sont ignorées.' },
+            unit: { name: 'unité', detail: 'Type d’informations à renvoyer : « Y » : nombre d’années complètes dans la période. « M » : nombre de mois complets dans la période. « D » : nombre de jours dans la période. « MD » : différence entre les jours de start_date et end_date sans tenir compte des mois ni des années (déconseillé en raison de limitations connues). « YM » : différence entre les mois de start_date et end_date sans tenir compte des jours ni des années. « YD » : différence entre les jours de start_date et end_date sans tenir compte des années.' },
         },
     },
     DATEVALUE: {
@@ -290,7 +290,7 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            value: { name: 'value', detail: 'TO_DATE(A2)' },
+            value: { name: 'value', detail: 'L’argument ou la référence à une cellule à convertir en date.' },
         },
     },
     TODAY: {

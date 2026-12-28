@@ -294,7 +294,7 @@ const locale = {
             },
         },
         definedName: {
-            managerTitle: 'Manager named',
+            managerTitle: 'Name Manager',
             managerDescription: 'Create a defined name by selecting cells or formulas, and entering the desired name into the text box.',
             addButton: 'Add a defined name',
             featureTitle: 'Defined names',
@@ -303,7 +303,7 @@ const locale = {
             confirm: 'Confirm',
             cancel: 'Cancel',
             scopeWorkbook: 'Workbook',
-            inputNamePlaceholder: 'Please enter a name(No space allowed)',
+            inputNamePlaceholder: 'Please enter a name (no space allowed)',
             inputCommentPlaceholder: 'Please enter a comment',
             formulaOrRefStringInvalid: 'Invalid formula or reference string',
             defaultName: 'DefinedName',

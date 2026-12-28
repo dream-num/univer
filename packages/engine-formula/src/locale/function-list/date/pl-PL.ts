@@ -44,7 +44,7 @@ const locale: typeof enUS = {
         functionParameter: {
             startDate: { name: 'start_date', detail: 'Data reprezentująca pierwszą lub początkową datę danego okresu. Daty mogą być wprowadzane jako ciąg tekstowy w cudzysłowie (na przykład "2001-1-30"), jako numery kolejne (na przykład wartość 36921 reprezentuje datę 30 stycznia 2001, jeśli używasz systemu daty 1900) lub jako wynik innych formuł bądź funkcji (na przykład DATA.WARTOŚĆ("2001-1-30")).' },
             endDate: { name: 'end_date', detail: '— data reprezentująca ostatnią lub końcową datę okresu.' },
-            unit: { name: 'Jednostka', detail: 'Typ informacji, które mają zostać zwrócone, gdzie: Jednostka****Zwraca " Y "Liczba pełnych lat w okresie". M "Liczba pełnych miesięcy w okresie". D "Liczba dni w okresie". MD "Różnica między dniami w start_date a end_date. Miesiące i lata dat są ignorowane. Ważne: Nie zalecamy używania argumentu "MD", ponieważ istnieją znane ograniczenia. Zobacz sekcję znanych problemów poniżej". YM "Różnica między miesiącami w start_date a end_date. Dni i lata dat są ignorowane" YD "Różnica między dniami start_date a end_date. Lata dat są ignorowane.' },
+            unit: { name: 'Jednostka', detail: 'Typ informacji do zwrócenia: "Y": liczba pełnych lat w okresie. "M": liczba pełnych miesięcy w okresie. "D": liczba dni w okresie. "MD": różnica między dniami dat start_date i end_date z pominięciem miesięcy i lat (niezalecane z powodu znanych ograniczeń). "YM": różnica między miesiącami dat start_date i end_date z pominięciem dni i lat. "YD": różnica między dniami dat start_date i end_date z pominięciem lat.' },
         },
     },
     DATEVALUE: {

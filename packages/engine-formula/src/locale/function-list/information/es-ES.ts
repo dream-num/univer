@@ -110,7 +110,7 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            value: { name: 'valor', detail: 'ISEMAIL("juangarcia@tunombre.com")' },
+            value: { name: 'valor', detail: 'El valor que se comprobará como dirección de correo electrónico.' },
         },
     },
     ISERR: {
@@ -279,7 +279,7 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            value: { name: 'valor', detail: 'ISURL("www.google.com")' },
+            value: { name: 'valor', detail: 'El valor que se comprobará como URL.' },
         },
     },
     N: {

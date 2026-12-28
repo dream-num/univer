@@ -178,8 +178,8 @@ const locale: typeof enUS = {
         },
     },
     GETPIVOTDATA: {
-        description: 'Cuplikan layar di bawah ini memperlihatkan tata letak PivotTable yang digunakan di bagian berikutnya. Dalam contoh ini, =GETPIVOTDATA("Sales",A3) mengembalikan jumlah total penjualan:',
-        abstract: 'Cuplikan layar di bawah ini memperlihatkan tata letak PivotTable yang digunakan di bagian berikutnya. Dalam contoh ini, =GETPIVOTDATA("Sales",A3) mengembalikan jumlah total penjualan:',
+        description: 'Mengembalikan data yang disimpan dalam laporan PivotTable.',
+        abstract: 'Mengembalikan data yang disimpan dalam laporan PivotTable.',
         links: [
             {
                 title: 'Petunjuk',
@@ -553,13 +553,13 @@ const locale: typeof enUS = {
             lookupArray: { name: 'lookup_array', detail: 'Array atau rentang untuk dicari' },
             returnArray: { name: 'return_array', detail: 'Array atau rentang yang akan dikembalikan' },
             ifNotFound: { name: 'if_not_found', detail: 'Jika kecocokan valid tidak ditemukan, kembalikan teks [if_not_found] yang Anda masukkan. Jika kecocokan valid tidak ditemukan, dan [if_not_found] hilang, #N/A dikembalikan.' },
-            matchMode: { name: 'match_mode', detail: 'Tentukan tipe yang cocok: 0 - Persis cocok. Jika tidak ditemukan, kembalikan #N/A. Ini adalah pengaturan default. -1 - Persis cocok. Jika tidak ada yang ditemukan, kembalikan item berikutnya yang lebih kecil. 1 - Persis sama. Jika tidak ditemukan, kembalikan item berikutnya yang lebih besar. 2 - A wildcard match where *, ?, and ~ have special meaning .' },
+            matchMode: { name: 'match_mode', detail: 'Tentukan tipe pencocokan: 0 - Kecocokan persis. Jika tidak ditemukan, kembalikan #N/A (default). -1 - Kecocokan persis, atau jika tidak ditemukan, item berikutnya yang lebih kecil. 1 - Kecocokan persis, atau jika tidak ditemukan, item berikutnya yang lebih besar. 2 - Pencocokan karakter pengganti di mana *, ?, dan ~ memiliki arti khusus.' },
             searchMode: { name: 'search_mode', detail: 'Tentukan mode pencarian yang akan digunakan: 1 - Melakukan pencarian dimulai dari item pertama. Ini adalah pengaturan default. -1 - Melakukan pencarian terbalik dimulai dari item terakhir. 2 - Melakukan pencarian biner yang bergantung pada lookup_array diurutkan dalam urutan naik . Jika tidak diurutkan, hasil yang tidak valid akan dikembalikan. -2 - Melakukan pencarian biner yang mengandalkan lookup_array diurutkan dalam urutan menurun . Jika tidak diurutkan, hasil yang tidak valid akan dikembalikan.' },
         },
     },
     XMATCH: {
-        description: 'Asumsikan kami memiliki daftar produk di sel C3 hingga C7 dan kami ingin menentukan di mana dalam daftar produk dari sel E3 berada. Di sini, kami akan menggunakan XMATCH untuk menentukan posisi item dalam daftar.',
-        abstract: 'Asumsikan kami memiliki daftar produk di sel C3 hingga C7 dan kami ingin menentukan di mana dalam daftar produk dari sel E3 berada. Di sini, kami akan menggunakan XMATCH untuk menentukan posisi item dalam daftar.',
+        description: 'Mencari item tertentu dalam array atau rentang sel, lalu mengembalikan posisi relatif item tersebut.',
+        abstract: 'Mengembalikan posisi relatif item dalam array atau rentang sel.',
         links: [
             {
                 title: 'Petunjuk',
@@ -569,8 +569,8 @@ const locale: typeof enUS = {
         functionParameter: {
             lookupValue: { name: 'lookup_value', detail: 'Nilai pencarian' },
             lookupArray: { name: 'lookup_array', detail: 'Array atau rentang untuk dicari' },
-            matchMode: { name: 'match_mode', detail: 'Tentukan tipe yang cocok: 0 - Kecocokan persis (default) -1 - Sama persis atau item terkecil berikutnya 1 - Kecocokan persis atau item terbesar berikutnya 2 - A wildcard match where *, ?, and ~ have special meaning .' },
-            searchMode: { name: 'search_mode', detail: 'Tentukan tipe pencarian: 1 - Cari dari awal hingga akhir (default) -1 - Cari last-to-first (reverse search). 2 - Melakukan pencarian biner yang bergantung pada lookup_array diurutkan dalam urutan naik . Jika tidak diurutkan, hasil yang tidak valid akan dikembalikan. -2 - Melakukan pencarian biner yang mengandalkan lookup_array diurutkan dalam urutan menurun . Jika tidak diurutkan, hasil yang tidak valid akan dikembalikan.' },
+            matchMode: { name: 'match_mode', detail: 'Tentukan tipe pencocokan: 0 - Kecocokan persis (default). -1 - Kecocokan persis atau item berikutnya yang lebih kecil. 1 - Kecocokan persis atau item berikutnya yang lebih besar. 2 - Pencocokan karakter pengganti di mana *, ?, dan ~ memiliki arti khusus.' },
+            searchMode: { name: 'search_mode', detail: 'Tentukan mode pencarian: 1 - Cari dari awal ke akhir (default). -1 - Cari terbalik dari akhir ke awal. 2 - Pencarian biner pada lookup_array yang diurutkan naik. -2 - Pencarian biner pada lookup_array yang diurutkan turun.' },
         },
     },
 };

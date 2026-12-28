@@ -328,8 +328,8 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            value1: { name: 'value1', detail: 'Wert1 ist erforderlich, nachfolgende Werte sind optional. 1 bis 255 Zellen, Zellbereiche oder Werte, für die Sie den Durchschnitt verwenden möchten.' },
-            value2: { name: 'value2', detail: 'Wert1 ist erforderlich, nachfolgende Werte sind optional. 1 bis 255 Zellen, Zellbereiche oder Werte, für die Sie den Durchschnitt verwenden möchten.' },
+            value1: { name: 'value1', detail: 'Erforderlich. Das erste Element, der erste Zellbezug oder Bereich, in dem Sie nicht leere Werte zählen möchten.' },
+            value2: { name: 'value2', detail: 'Optional. Bis zu 255 zusätzliche Elemente, Zellbezüge oder Bereiche, in denen Sie nicht leere Werte zählen möchten.' },
         },
     },
     COUNTBLANK: {

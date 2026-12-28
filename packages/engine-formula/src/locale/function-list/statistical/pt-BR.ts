@@ -291,8 +291,8 @@ const locale: typeof enUS = {
         },
     },
     CORREL: {
-        description: 'A função CORREL devolve o coeficiente de correlação de dois intervalos de células. Use o coeficiente de correlação para determinar a relação entre duas propriedades. Por exemplo, você pode examinar a relação entre a temperatura média de um local e o uso de aparelhos de ar condicionado.',
-        abstract: 'A função CORREL devolve o coeficiente de correlação de dois intervalos de células. Use o coeficiente de correlação para determinar a relação entre duas propriedades. Por exemplo, você pode examinar a relação entre a temperatura média de um local e o uso de aparelhos de ar condicionado.',
+        description: 'A função CORREL retorna o coeficiente de correlação de dois intervalos de células. Use o coeficiente de correlação para determinar a relação entre duas propriedades. Por exemplo, você pode examinar a relação entre a temperatura média de um local e o uso de aparelhos de ar condicionado.',
+        abstract: 'A função CORREL retorna o coeficiente de correlação de dois intervalos de células. Use o coeficiente de correlação para determinar a relação entre duas propriedades. Por exemplo, você pode examinar a relação entre a temperatura média de um local e o uso de aparelhos de ar condicionado.',
         links: [
             {
                 title: 'Instruções',
@@ -328,8 +328,8 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            value1: { name: 'value1', detail: 'Valor1 é obrigatório, os valores subsequentes são opcionais. De 1 a 255 células, intervalos de células ou valores cuja média você deseja obter.' },
-            value2: { name: 'value2', detail: 'Valor1 é obrigatório, os valores subsequentes são opcionais. De 1 a 255 células, intervalos de células ou valores cuja média você deseja obter.' },
+            value1: { name: 'value1', detail: 'Obrigatório. O primeiro item, referência de célula ou intervalo cujos valores não vazios você deseja contar.' },
+            value2: { name: 'value2', detail: 'Opcional. Até 255 itens, referências de célula ou intervalos adicionais cujos valores não vazios você deseja contar.' },
         },
     },
     COUNTBLANK: {
@@ -464,8 +464,8 @@ const locale: typeof enUS = {
         },
     },
     F_INV: {
-        description: 'Devolve o inverso da distribuição da probabilidade F. Se p = DIST.F(x,...), INV.F(p,...) = x. A distribuição F pode ser usada em um teste F que compara o grau de variabilidade em dois conjuntos de dados. Por exemplo, você pode analisar as distribuições de renda nos Estados Unidos e Canadá para determinar se os dois países têm um grau de diversidade de renda semelhante.',
-        abstract: 'Devolve o inverso da distribuição da probabilidade F. Se p = DIST.F(x,...), INV.F(p,...) = x. A distribuição F pode ser usada em um teste F que compara o grau de variabilidade em dois conjuntos de dados. Por exemplo, você pode analisar as distribuições de renda nos Estados Unidos e Canadá para determinar se os dois países têm um grau de diversidade de renda semelhante.',
+        description: 'Retorna o inverso da distribuição da probabilidade F. Se p = DIST.F(x,...), INV.F(p,...) = x. A distribuição F pode ser usada em um teste F que compara o grau de variabilidade em dois conjuntos de dados. Por exemplo, você pode analisar as distribuições de renda nos Estados Unidos e Canadá para determinar se os dois países têm um grau de diversidade de renda semelhante.',
+        abstract: 'Retorna o inverso da distribuição da probabilidade F. Se p = DIST.F(x,...), INV.F(p,...) = x. A distribuição F pode ser usada em um teste F que compara o grau de variabilidade em dois conjuntos de dados. Por exemplo, você pode analisar as distribuições de renda nos Estados Unidos e Canadá para determinar se os dois países têm um grau de diversidade de renda semelhante.',
         links: [
             {
                 title: 'Instruções',
@@ -755,7 +755,7 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            knownYs: { name: 'known_y\'s', detail: 'Obrigatório. O conjunto de valores y que você já conhece na relação y = b*m^x. Se a matriz val_conhecidos_y estiver em uma única coluna, cada coluna de val_conhecidos_x será interpretada como uma variável separada. Se a matriz val_conhecidos_y for uma única linha, cada linha de val_conhecidos_x será interpretada como uma variável separada. Se algum dos números em known_y for 0 ou negativo, CRESCIMENTO devolve o #NUM! valor de erro.' },
+            knownYs: { name: 'known_y\'s', detail: 'Obrigatório. O conjunto de valores y que você já conhece na relação y = b*m^x. Se a matriz val_conhecidos_y estiver em uma única coluna, cada coluna de val_conhecidos_x será interpretada como uma variável separada. Se a matriz val_conhecidos_y for uma única linha, cada linha de val_conhecidos_x será interpretada como uma variável separada. Se algum dos números em known_y for 0 ou negativo, CRESCIMENTO retorna o #NUM! valor de erro.' },
             knownXs: { name: 'known_x\'s', detail: 'Opcional. Um conjunto opcional de valores x que você talvez conheça na relação y = b*m^x. A matriz val_conhecidos_x pode incluir um ou mais conjuntos de variáveis. Se apenas uma variável for usada, val_conhecidos_y e val_conhecidos_x podem ser intervalos de qualquer formato, desde que tenham dimensões iguais. Se mais de uma variável for usada, val_conhecidos_y deve ser um vetor (ou seja, um intervalo com altura de uma linha ou largura de uma coluna). Se val_conhecidos_x for omitido, pressupõe-se que a matriz {1,2,3....} é do mesmo tamanho que val_conhecidos_y.' },
             newXs: { name: 'new_x\'s', detail: 'Opcional. São novos valores x para os quais você deseja que CRESCIMENTO retorne valores y correspondentes. Novos_valores_x deve incluir uma coluna (ou linha) para cada variável independente, da mesma forma que val_conhecidos_x. Portanto, se val_conhecidos_y estiver em uma única coluna, val_conhecidos_x e novos_valores_x devem ter o mesmo número de colunas. Se val_conhecidos_y estiver em uma única linha, val_conhecidos_x e novos_valores_x devem ter o mesmo número de linhas. Se novos_valores_x for omitido, será considerado como equivalente a val_conhecidos_x. Se val_conhecidos_x e novos_valores_x forem omitidos, serão considerados como equivalentes à matriz {1,2,3,...} que é do mesmo tamanho de val_conhecidos_y.' },
             constb: { name: 'const', detail: 'Opcional. Um valor lógico que força ou não a constante b a se igualar a 1. Se constante for VERDADEIRO ou omitida, b será calculado normalmente. Se constante for FALSO, b será definido como 1 e os valores m serão ajustados para que y = m^x.' },
@@ -1072,7 +1072,7 @@ const locale: typeof enUS = {
             x: { name: 'x', detail: 'Obrigatório. O valor cuja distribuição você deseja obter.' },
             mean: { name: 'mean', detail: 'Obrigatório. A média aritmética da distribuição.' },
             standardDev: { name: 'standard_dev', detail: 'Obrigatório. O desvio padrão da distribuição.' },
-            cumulative: { name: 'cumulative', detail: 'Obrigatório. Um valor lógico que determina a forma da função. Se cumulativo for VERDADEIRO, NORM. DIST devolve a função de distribuição cumulativa; se FOR FALSO, devolve a função de densidade de probabilidade.' },
+            cumulative: { name: 'cumulative', detail: 'Obrigatório. Um valor lógico que determina a forma da função. Se cumulativo for VERDADEIRO, NORM. DIST retorna a função de distribuição cumulativa; se FOR FALSO, retorna a função de densidade de probabilidade.' },
         },
     },
     NORM_INV: {
@@ -1091,8 +1091,8 @@ const locale: typeof enUS = {
         },
     },
     NORM_S_DIST: {
-        description: 'A NORMA. A função DIST.S no Excel devolve a distribuição normal padrão ( ou seja, tem uma média de zero e um desvio padrão de um ). Pode utilizar esta função em vez de utilizar uma tabela de áreas curvas normais padrão.',
-        abstract: 'A NORMA. A função DIST.S no Excel devolve a distribuição normal padrão ( ou seja, tem uma média de zero e um desvio padrão de um ). Pode utilizar esta função em vez de utilizar uma tabela de áreas curvas normais padrão.',
+        description: 'A NORMA. A função DIST.S no Excel retorna a distribuição normal padrão ( ou seja, tem uma média de zero e um desvio padrão de um ). Você pode usar esta função em vez de utilizar uma tabela de áreas curvas normais padrão.',
+        abstract: 'A NORMA. A função DIST.S no Excel retorna a distribuição normal padrão ( ou seja, tem uma média de zero e um desvio padrão de um ). Você pode usar esta função em vez de utilizar uma tabela de áreas curvas normais padrão.',
         links: [
             {
                 title: 'Instruções',
@@ -1100,8 +1100,8 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            z: { name: 'z', detail: 'Obrigatório. Este é o valor para o qual pretende obter a distribuição.' },
-            cumulative: { name: 'cumulative', detail: 'Obrigatório. O argumento cumulativo pode ser VERDADEIRO ou FALSO . Este valor lógico determina a forma da função. Se cumulativo for VERDADEIRO, NORM. DIST.S devolve a função de distribuição cumulativa . Se for FALSO, devolve a função de densidade de probabilidade .' },
+            z: { name: 'z', detail: 'Obrigatório. Este é o valor para o qual deseja obter a distribuição.' },
+            cumulative: { name: 'cumulative', detail: 'Obrigatório. O argumento cumulativo pode ser VERDADEIRO ou FALSO . Este valor lógico determina a forma da função. Se cumulativo for VERDADEIRO, NORM. DIST.S retorna a função de distribuição cumulativa . Se for FALSO, retorna a função de densidade de probabilidade .' },
         },
     },
     NORM_S_INV: {
@@ -1132,8 +1132,8 @@ const locale: typeof enUS = {
         },
     },
     PERCENTILE_EXC: {
-        description: 'O PERCENTIL. A função EXC devolve o percentil k de valores num intervalo, em que k está no intervalo 0..1, exclusivo.',
-        abstract: 'O PERCENTIL. A função EXC devolve o percentil k de valores num intervalo, em que k está no intervalo 0..1, exclusivo.',
+        description: 'O PERCENTIL. A função EXC retorna o percentil k de valores num intervalo, em que k está no intervalo 0..1, exclusivo.',
+        abstract: 'O PERCENTIL. A função EXC retorna o percentil k de valores num intervalo, em que k está no intervalo 0..1, exclusivo.',
         links: [
             {
                 title: 'Instruction',
@@ -1146,8 +1146,8 @@ const locale: typeof enUS = {
         },
     },
     PERCENTILE_INC: {
-        description: 'Devolve o n-ésimo percentil de valores num intervalo, em que k está no intervalo de 0 a 1, inclusive.',
-        abstract: 'Devolve o n-ésimo percentil de valores num intervalo, em que k está no intervalo de 0 a 1, inclusive.',
+        description: 'Retorna o n-ésimo percentil de valores num intervalo, em que k está no intervalo de 0 a 1, inclusive.',
+        abstract: 'Retorna o n-ésimo percentil de valores num intervalo, em que k está no intervalo de 0 a 1, inclusive.',
         links: [
             {
                 title: 'Instruction',
@@ -1262,8 +1262,8 @@ const locale: typeof enUS = {
         },
     },
     QUARTILE_EXC: {
-        description: 'Devolve o quartil do conjunto de dados, com base em valores de percentil de 0 a 1, exclusivos.',
-        abstract: 'Devolve o quartil do conjunto de dados, com base em valores de percentil de 0 a 1, exclusivos.',
+        description: 'Retorna o quartil do conjunto de dados, com base em valores de percentil de 0 a 1, exclusivos.',
+        abstract: 'Retorna o quartil do conjunto de dados, com base em valores de percentil de 0 a 1, exclusivos.',
         links: [
             {
                 title: 'Instruções',
@@ -1290,8 +1290,8 @@ const locale: typeof enUS = {
         },
     },
     RANK_AVG: {
-        description: 'Devolve a classificação de um número numa lista de números: o respetivo tamanho em relação a outros valores na lista. Se mais do que um valor tiver a mesma classificação, é devolvida a classificação média.',
-        abstract: 'Devolve a classificação de um número numa lista de números: o respetivo tamanho em relação a outros valores na lista. Se mais do que um valor tiver a mesma classificação, é devolvida a classificação média.',
+        description: 'Retorna a classificação de um número numa lista de números: o respectivo tamanho em relação a outros valores na lista. Se mais do que um valor tiver a mesma classificação, é retornada a classificação média.',
+        abstract: 'Retorna a classificação de um número numa lista de números: o respectivo tamanho em relação a outros valores na lista. Se mais do que um valor tiver a mesma classificação, é retornada a classificação média.',
         links: [
             {
                 title: 'Instruction',

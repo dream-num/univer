@@ -768,20 +768,9 @@ export class BaseReferenceObject extends ObjectClassType {
 
             arrayValueList[row][column] = valueObject;
         };
+        let pending: Array<{ row: number; column: number }> | undefined;
         if (cache?.probingArrayReads) {
-            // Array materialization is not a lookup. Only reading the selected
-            // element should make an unfinished formula a precedent.
-            const pending: Array<{ row: number; column: number; read: () => void }> = [];
-            const previous = cache.deferCycleRead;
-            cache.deferCycleRead = (r, c, read) => pending.push({ row: r - startRow, column: c - startColumn, read });
-            try {
-                this.iterator(collect);
-            } finally {
-                cache.deferCycleRead = previous;
-            }
-            for (const { row, column, read } of pending) {
-                deferCycleValue(cache, arrayValueList, row, column, read);
-            }
+            pending = this._collectCycleValues(cache, arrayValueList, collect);
         } else {
             this.iterator(collect);
         }
@@ -799,11 +788,37 @@ export class BaseReferenceObject extends ObjectClassType {
 
         const arrayValueObject = ArrayValueObject[createOwnedArray](arrayValueObjectData, this._dateSystem).withCalculationCache(this._calculationCache);
 
+        if (cache && pending) {
+            cache.pendingRangeReads ??= new WeakMap();
+            cache.pendingRangeReads.set(arrayValueObject, pending);
+        }
         if (useCache && cache && !cache.closed) {
             cache.references.set(key, arrayValueObject);
         }
 
         return arrayValueObject;
+    }
+
+    private _collectCycleValues(
+        cache: FormulaCalculationCache,
+        values: BaseValueObject[][],
+        collect: (value: Nullable<BaseValueObject>, row: number, column: number) => void
+    ) {
+        // Array materialization is not a lookup. Only reading the selected
+        // element should make an unfinished formula a precedent.
+        const { startRow, startColumn } = this.getRangePosition();
+        const pending: Array<{ row: number; column: number; read: () => void }> = [];
+        const previous = cache.deferCycleRead;
+        cache.deferCycleRead = (r, c, read) => pending.push({ row: r - startRow, column: c - startColumn, read });
+        try {
+            this.iterator(collect);
+        } finally {
+            cache.deferCycleRead = previous;
+        }
+        for (const { row, column, read } of pending) {
+            deferCycleValue(cache, values, row, column, read);
+        }
+        return pending.length ? pending : undefined;
     }
 
     toUnitRange() {

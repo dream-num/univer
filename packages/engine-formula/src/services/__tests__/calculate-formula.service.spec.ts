@@ -1223,6 +1223,65 @@ function createOffsetCycleTestBed(f: string, dependentFormula = '=C4*2', initial
 }
 
 describe.each([true, false])('OFFSET cycle detection with forceCalculate=%s', (forceCalculate) => {
+    it.each(['H2:H3', '{12,22}'])('checks indexed criteria in order and updates dependents for %s', async (criteria) => {
+        const formula = `=SUM(SUMIFS(F2:F4,A2:A4,2,OFFSET(B2:B4,0,1),${criteria}))`;
+        const { univer, calculator, cells, edit, unitId, sheetId, config } = createOffsetCycleTestBed(formula, '=C4*2', 20, 40);
+        try {
+            cells.setValue(3, 0, { v: 4 });
+            cells.setValue(1, 2, { v: 12 });
+            cells.setValue(2, 2, { v: 22 });
+            cells.setValue(1, 5, { v: 20 });
+            cells.setValue(1, 7, { v: 12 });
+            cells.setValue(2, 7, { v: 22 });
+            await calculator.execute({ ...config, forceCalculate });
+            const edited = await edit(1, 5, 45);
+            expect(edited.circularReferences).toEqual([]);
+            expect(edited.unitData[unitId]?.[sheetId]?.getValue(3, 2)?.v).toBe(45);
+            expect(edited.unitData[unitId]?.[sheetId]?.getValue(3, 1)?.v).toBe(90);
+            expect((await edit(3, 0, 2)).circularReferences).toHaveLength(1);
+            expect((await edit(3, 0, 4)).circularReferences).toEqual([]);
+            const restored = await edit(1, 2, 5);
+            expect(restored.unitData[unitId]?.[sheetId]?.getValue(3, 2)?.v).toBe(0);
+            expect(restored.unitData[unitId]?.[sheetId]?.getValue(3, 1)?.v).toBe(0);
+        } finally {
+            univer.dispose();
+        }
+    });
+
+    it.each([
+        '=F2+SUMIF(A2:A4,2,OFFSET(B2:B4,0,1))',
+        '=F2+SUM(SUMIFS(OFFSET(B2:B4,0,1),A2:A4,2,A2:A4,{2,3}))',
+    ])('writes a checked scalar when the target range overlaps its cell in %s', async (formula) => {
+        const { univer, calculator, cells, edit, unitId, sheetId, config } = createOffsetCycleTestBed(formula, '=C4*2', 32);
+        try {
+            cells.setValue(3, 0, { v: 4 });
+            cells.setValue(1, 2, { v: 12 });
+            cells.setValue(1, 5, { v: 20 });
+            await calculator.execute({ ...config, forceCalculate });
+            const edited = await edit(1, 5, 45);
+            expect(edited.circularReferences).toEqual([]);
+            expect(edited.unitData[unitId]?.[sheetId]?.getValue(3, 2)?.v).toBe(57);
+            expect(edited.unitData[unitId]?.[sheetId]?.getValue(3, 1)?.v).toBe(114);
+            expect((await edit(3, 0, 2)).circularReferences).toHaveLength(1);
+        } finally {
+            univer.dispose();
+        }
+    });
+
+    it('keeps an earlier read circular when later indexed criteria exclude it', async () => {
+        const formula = '=SUM(COUNTIFS(OFFSET(B2:B4,0,1),">0",A2:A4,H2:H3))';
+        const { univer, calculator, cells, edit, config } = createOffsetCycleTestBed(formula);
+        try {
+            cells.setValue(3, 0, { v: 4 });
+            cells.setValue(1, 7, { v: 2 });
+            cells.setValue(2, 7, { v: 3 });
+            await calculator.execute({ ...config, forceCalculate });
+            expect((await edit(1, 2, 12)).circularReferences).toHaveLength(1);
+        } finally {
+            univer.dispose();
+        }
+    });
+
     it.each([
         { formula: '=SUMIFS(F2:F4,A2:A4,2,OFFSET(B2:B4,0,1),">0")', expected: 20 },
         { formula: '=COUNTIFS(A2:A4,2,OFFSET(B2:B4,0,1),">0")', expected: 1 },

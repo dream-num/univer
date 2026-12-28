@@ -137,6 +137,7 @@ interface ICycleFormula {
 interface ICycleScalarResult {
     value: FunctionVariantType;
     regionRead: boolean;
+    checkedRanges: boolean;
     references: Array<IUnitRange & { sheetName?: string }>;
 }
 
@@ -289,7 +290,8 @@ export class CalculateFormulaService extends Disposable implements ICalculateFor
             const before = results && this._currentConfigService.calculationRegionReadCount;
             const value = this._interpreter.execute({ node, refOffsetX, refOffsetY });
             let scalar = value as BaseValueObject;
-            if (value.isReferenceObject() || scalar.isArray()) {
+            const isScalar = !value.isReferenceObject() && !scalar.isArray();
+            if (!isScalar) {
                 const range = value as BaseReferenceObject | ArrayValueObject;
                 const { startRow, endRow, startColumn, endColumn } = range.getRangePosition();
                 if (startRow !== endRow || startColumn !== endColumn) {
@@ -317,31 +319,38 @@ export class CalculateFormulaService extends Disposable implements ICalculateFor
             }
             if (scalar.isNull()) scalar = NumberValueObject.create(0);
             if (!scalar.isCube() && !scalar.isHyperlink() && !scalar.isImage()) {
-                // A volatile selector must use the same draw for its branch and final value.
-                results?.set(tree, {
-                    value: scalar,
-                    regionRead: before !== this._currentConfigService.calculationRegionReadCount,
-                    references: tree.hasDynamicDeps ? this._collectAddressFunctionRuntimeReferences(node) : [],
-                });
+                // Keep a volatile selector's original draw. For a checked scalar,
+                // reuse the same value and runtime references without a second scan.
+                if (results && this._canReuseCycleValue(tree, cache, isScalar)) {
+                    results.set(tree, {
+                        checkedRanges: trackRangeReads,
+                        value: scalar,
+                        regionRead: before !== this._currentConfigService.calculationRegionReadCount,
+                        references: tree.hasDynamicDeps ? this._collectAddressFunctionRuntimeReferences(node) : [],
+                    });
+                }
                 return objectValueToCellValue(scalar);
             }
         } finally {
             cache.probingArrayReads = false;
+            cache.pendingRangeReads = undefined;
             restoreRefInfo();
             node.resetCalculationState();
         }
     }
 
-    private _canEvaluateCycleScalar(tree: ICycleFormula, node: BaseAstNode): boolean {
+    private _canReuseCycleValue(tree: ICycleFormula, cache: FormulaCalculationCache, isScalar: boolean): boolean {
+        if (!cache.probingArrayReads) return true;
+        return isScalar && cache.pendingRangeReads != null && this._hasScalarCycleContext(tree);
+    }
+
+    private _hasScalarCycleContext(tree: ICycleFormula): boolean {
         const { unitId, subUnitId, row, column } = tree;
         if (this._getCalculationSettings(unitId).iterativeCalculation) {
             return false;
         }
         const range = this._currentConfigService.getArrayFormulaRange()[unitId]?.[subUnitId]?.[row]?.[column];
-        if (range && (range.startRow !== range.endRow || range.startColumn !== range.endColumn)) {
-            return false;
-        }
-        return canProbeRangeReads(node, true);
+        return !range || (range.startRow === range.endRow && range.startColumn === range.endColumn);
     }
 
     private _getCycleOrder<T extends ICycleFormula>(
@@ -377,7 +386,7 @@ export class CalculateFormulaService extends Disposable implements ICalculateFor
             if (canProbeRangeReads(node)) {
                 continue;
             }
-            if (this._canEvaluateCycleScalar(tree, node)) {
+            if (this._hasScalarCycleContext(tree) && canProbeRangeReads(node, true)) {
                 singlePass.add(tree);
             } else {
                 blocked.add(tree);
@@ -450,12 +459,13 @@ export class CalculateFormulaService extends Disposable implements ICalculateFor
                     cache.invertedIndex.clear();
                     read.pending = undefined;
                     const once = singlePass?.has(tree);
-                    const cell = this._evaluateCycleFormula(tree, cache, members, trackRangeReads && !once, once ? results : undefined);
+                    const capture = once || trackRangeReads;
+                    const cell = this._evaluateCycleFormula(tree, cache, members, trackRangeReads && !once, capture ? results : undefined);
 
                     // Retry once the first unfinished read has a value. Later reads
                     // may change when that value selects a different branch.
                     const precedent = read.pending;
-                    if (precedent && once) {
+                    if (precedent) {
                         results.delete(tree);
                     }
                     if (!once && precedent && !resolving.has(precedent) && !blocked.has(precedent)) {
@@ -1406,7 +1416,8 @@ export class CalculateFormulaService extends Disposable implements ICalculateFor
         formulaDependencyGenerator: FormulaDependencyGenerator,
         nodeIndex: CalcNodeIndex,
         tree: IFormulaCalculationTree,
-        source: BaseAstNode | Array<IUnitRange & { sheetName?: string }>
+        node: BaseAstNode,
+        result?: ICycleScalarResult
     ): Promise<{ dynamicChanged: boolean; hasSelfReference: boolean }> {
         if (tree.hasDynamicDeps === false) {
             return { dynamicChanged: false, hasSelfReference: false };
@@ -1416,7 +1427,7 @@ export class CalculateFormulaService extends Disposable implements ICalculateFor
             return { dynamicChanged: false, hasSelfReference: false };
         }
 
-        const runtimeReferences = Array.isArray(source) ? source : this._collectAddressFunctionRuntimeReferences(source);
+        const runtimeReferences = result?.references ?? this._collectAddressFunctionRuntimeReferences(node);
         if (runtimeReferences.length === 0) {
             return { dynamicChanged: false, hasSelfReference: false };
         }
@@ -1435,7 +1446,9 @@ export class CalculateFormulaService extends Disposable implements ICalculateFor
             sheetId,
             range,
         }));
-        const hasSelfReference = tree.formulaId == null && runtimeRanges.some(({ unitId, sheetId, range }) =>
+        // Keep the entire dynamic range for future edits. Its bounds alone cannot
+        // invalidate a scalar that finished without reading itself.
+        const hasSelfReference = tree.formulaId == null && !result?.checkedRanges && runtimeRanges.some(({ unitId, sheetId, range }) =>
             unitId === tree.unitId &&
             sheetId === tree.subUnitId &&
             tree.row >= range.startRow &&
@@ -1589,7 +1602,8 @@ export class CalculateFormulaService extends Disposable implements ICalculateFor
                 formulaDependencyGenerator,
                 nodeIndex,
                 tree,
-                result?.references ?? node
+                node,
+                result
             );
             if (this._disposed) {
                 return false;

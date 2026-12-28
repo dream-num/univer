@@ -91,6 +91,12 @@ export function rebaseTextFormatDecision(
         return;
     }
     const pending = peers.find((u) => u.revisionId === revisionId);
+    // Rejecting a predecessor can retire a reset to the original value. Its
+    // concurrent decision must not restore the already rejected predecessor.
+    if (pending?.revision === null && peers[0].decision === 'reject' &&
+        original.properties.every((p) => p.previousRevisionId === peers[0].revisionId)) {
+        return appendFormatDecision([], own, original, peers[0].revisionId);
+    }
     const revision = pending ? pending.revision : original;
     if (revision?.kind !== 'format') return;
 
@@ -98,6 +104,10 @@ export function rebaseTextFormatDecision(
     if (!projectRuns(body, first, 'oldBody') || !projectRuns(body, second, 'body')) return;
     const shared = revision.properties.some((p) => other.properties.some((q) => sameProperty(p, q)));
     const replayRuns = !shared || (!pending && canReplayDecision(revisionId, revision, other));
+    // A decision without a run edit leaves the original slices and their inverse intact.
+    if (replayRuns && !second.some((action) => action.t === TextXActionType.RETAIN && action.body)) {
+        return appendFormatDecision(withoutRevisionUpdates(first), own, revision, peers[0].revisionId);
+    }
     // For two competing accepts the first committed value owns the overlap.
     let actions: TextXAction[] = [];
     if (replayRuns || (decision === 'accept' && priority && peers[0].decision === 'accept')) {
@@ -105,18 +115,29 @@ export function rebaseTextFormatDecision(
     } else if (decision === 'reject') {
         actions = restoreFormatActions(body, revision);
     }
+    if (!updateDecisionRuns(body, actions, revision, own[0], replayRuns ? other : undefined)) return;
+    return appendFormatDecision(actions, own, revision, peers[0].revisionId);
+}
+
+function updateDecisionRuns(
+    body: IDocumentBody,
+    actions: TextXAction[],
+    revision: IDocumentFormatRevision,
+    { revisionId, decision }: IDocumentRevisionUpdate,
+    replayAgainst: IDocumentFormatRevision | undefined
+): boolean {
     let offset = 0;
     for (const action of actions) {
-        if (action.t !== TextXActionType.RETAIN) return;
+        if (action.t !== TextXActionType.RETAIN) return false;
         if (action.body) {
             const runs = getTextRunSlice(body, offset, offset + action.len);
-            if (replayRuns && action.body.textRuns) {
+            if (replayAgainst && action.body.textRuns) {
                 const span = revision.spans.find((s) => s.start <= offset && offset < s.end);
-                if (!span) return;
+                if (!span) return false;
                 const properties = propertiesForSpan(revision, span);
                 // A later suggestion with multiple predecessors has no unique
                 // owner. Only restore the baseline for an explicit link.
-                const linked = properties.filter((p) => other.properties.some((q) =>
+                const linked = properties.filter((p) => replayAgainst.properties.some((q) =>
                     q.previousRevisionId === revisionId && sameProperty(p, q)));
                 const independent = properties.filter((p) => !linked.includes(p));
                 action.body.textRuns = mergeFormatDecisionRuns(
@@ -130,7 +151,7 @@ export function rebaseTextFormatDecision(
         }
         offset += action.len;
     }
-    return appendFormatDecision(actions, own, revision, peers[0].revisionId);
+    return true;
 }
 
 function appendFormatDecision(

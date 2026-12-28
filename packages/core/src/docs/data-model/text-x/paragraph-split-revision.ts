@@ -165,10 +165,23 @@ function splitOrigin(body: IDocumentBody, id: string, split: IDocumentInsertRevi
         return body.paragraphs?.find((p) => p.startIndex === start);
     }
     for (const revision of Object.values(body.revisions!)) {
-        if (revision.kind === 'deleteParagraphMark' && revision.sourceSpans?.some((span) => span.revisionId === id)) {
-            return { startIndex: revision.at.offset, paragraphId: revision.fragment.paragraphs?.[0]?.paragraphId };
-        }
+        if (revision.kind !== 'deleteParagraphMark') continue;
+        if (!revision.sourceSpans?.some((span) => span.revisionId === id)) continue;
+        const paragraphId = revision.fragment.paragraphs?.[0]?.paragraphId;
+        if (!paragraphId) return;
+        const owner = body.paragraphs?.find((p) => p.paragraphId === paragraphId);
+        if (!owner) return { startIndex: revision.at.offset, paragraphId };
+
+        // A peer replaced the hidden break. The live left paragraph still owns
+        // its ID. Only a pending replacement has a new ID to pass to the right.
+        const replacement = findReplacementSplit(body, paragraphId, owner.startIndex);
+        return { startIndex: owner.startIndex, paragraphId: replacement?.createdParagraphId };
     }
+}
+
+function findReplacementSplit(body: IDocumentBody, source: string, offset: number) {
+    return Object.values(body.revisions ?? {}).find((peer): peer is IDocumentInsertRevision =>
+        peer.kind === 'insertParagraphMark' && peer.splitParagraphId === source && peer.spans[0]?.start === offset);
 }
 
 // Resolve only surviving endpoints. A single range can withdraw several
@@ -300,10 +313,7 @@ function getReplacementJoinTargets(body: IDocumentBody, actions: TextXAction[], 
         const index = paragraphs.findIndex((p) => p.paragraphId === source);
         const next = index < 0 ? undefined : paragraphs[index + 1];
         if (!next?.paragraphId) continue;
-        const replacement = Object.values(body.revisions ?? {}).some((peer) =>
-            peer.kind === 'insertParagraphMark' && peer.splitParagraphId === source &&
-            peer.spans[0]?.start === next.startIndex);
-        if (replacement) {
+        if (findReplacementSplit(body, source, next.startIndex)) {
             targets.set(next.paragraphId, { startIndex: paragraphs[index].startIndex, paragraphId: source });
         }
     }

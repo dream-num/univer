@@ -425,6 +425,31 @@ describe('tracked document text', () => {
         expect(converge(body, size, accept, 'left')).toEqual(TextX.apply(serial, canonical));
     });
 
+    it.each(['accept', 'reject'] as const)('rejects a size as a peer selects %s on a local reset', (decision) => {
+        const body: IDocumentBody = {
+            dataStream: 'ABCD\r\n',
+            textRuns: [{ st: 0, ed: 4, ts: { fs: 12 } }],
+        };
+        for (const [id, start, len, fs] of [['whole', 0, 4, 16], ['reset', 1, 2, 12]] as const) {
+            TextX.apply(body, track(body, [
+                { t: TextXActionType.RETAIN, len: start },
+                {
+                    t: TextXActionType.RETAIN,
+                    len,
+                    body: { dataStream: '', textRuns: [{ st: 0, ed: len, ts: { fs } }] },
+                },
+            ], id));
+        }
+        const reject = buildDocumentRevisionDecision(body, 'whole1', 'reject');
+        const reset = buildDocumentRevisionDecision(body, 'reset1', decision);
+        const serial = TextX.apply(structuredClone(body), reset);
+        const canonical = buildDocumentRevisionDecision(serial, 'whole1', 'reject');
+        expect(TextX.transform(reject, reset, 'right')).toEqual(canonical);
+        const result = converge(body, reset, reject, 'left');
+        expect(result).toEqual(TextX.apply(serial, canonical));
+        expect(result.textRuns).toEqual([{ st: 0, ed: 4, ts: { fs: 12 } }]);
+    });
+
     it.each([[1, 3], [0, 4], [0, 3]])('preserves a duplicate size over [%i, %i) when rejecting two other formats', (start, end) => {
         const pair = concurrentFormats({ fs: 16, bl: 1 }, { fs: 16 }, start, end);
         const body = TextX.apply(pair, track(pair, [

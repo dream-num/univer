@@ -131,7 +131,7 @@ describe('FDocument', () => {
         expect(document.getReviewedText('original')).toBe('ABCDE\r\n');
     });
 
-    async function replaceSuggestedSplit() {
+    async function createSuggestedSplit() {
         univer.dispose();
         createDocumentFacade(createDocumentData('replace-split', {
             dataStream: 'ABCDE\r\n',
@@ -143,9 +143,33 @@ describe('FDocument', () => {
         await document.getPermission().setPoint(UnitAction.ReviewChanges, true);
         document.setWriteMode('suggest');
         expect(document.insertText(2, '\n')).toBe(true);
+        return users;
+    }
+
+    async function replaceSuggestedSplit() {
+        const users = await createSuggestedSplit();
         expect(document.getTextRange(1, 3).setText('\n')).toBe(true);
         return users;
     }
+
+    it.each(['\n', 'X\nY'])('keeps the peer replacement when rejecting the original break under %j', async (text) => {
+        const users = await createSuggestedSplit();
+        const original = document.getAllTrackedChanges()[0].revisionId;
+        users.setCurrentUser({ ...users.getCurrentUser(), userID: 'bob', name: 'Bob' });
+        expect(document.getTextRange(1, 4).setText(text)).toBe(true);
+        expect(document.getTrackedChangeById(original)?.reject()).toBe(true);
+
+        const ids = document.getBody().paragraphs!.map((p) => p.paragraphId);
+        expect(ids[0]).toBe('para_source');
+        expect(ids[1]).toBeTruthy();
+        expect(ids[1]).not.toBe(ids[0]);
+        expect(document.undo()).toBe(true);
+        expect(document.redo()).toBe(true);
+        expect(document.getBody().paragraphs!.map((p) => p.paragraphId)).toEqual(ids);
+        for (const change of document.getAllTrackedChanges()) expect(change.reject()).toBe(true);
+        expect(document.getBody().dataStream).toBe('ABCDE\r\n');
+        expect(document.getBody().paragraphs!.map((p) => p.paragraphId)).toEqual(['para_source']);
+    });
 
     it('keeps distinct paragraph identities after accepting and reopening a replacement break', async () => {
         await replaceSuggestedSplit();

@@ -59,29 +59,6 @@ export function getDocCommentPanelSubUnitId(draft: { unitId: string; subUnitId: 
     return draft && draft.unitId === unitId ? draft.subUnitId : DEFAULT_DOC_SUBUNIT_ID;
 }
 
-function getAnchoredCommentOffsets(doc: DocumentDataModel) {
-    // A cut moves the decoration but can leave the thread's segmentId pointing to its old location.
-    // Visit the body first and sort within each segment because offsets are local to that segment.
-    const offsets = new Map<string, number>();
-    const collect = (segment: DocumentDataModel) => {
-        const comments = segment.getCustomDecorations()?.filter((range) => range.type === CustomDecorationType.COMMENT);
-        if (!comments?.length) {
-            return;
-        }
-        comments.sort((a, b) => a.startIndex - b.startIndex);
-        for (const comment of comments) {
-            if (!offsets.has(comment.id)) {
-                offsets.set(comment.id, segment === doc ? comment.startIndex : Infinity);
-            }
-        }
-    };
-    collect(doc);
-    doc.headerModelMap.forEach(collect);
-    doc.footerModelMap.forEach(collect);
-    doc.noteModelMap.forEach(collect);
-    return offsets;
-}
-
 function RevisionReplyEditor({ unitId, revisionId, draft, replyTo, onChange, onSubmit, onCancel }: IDocReviewReplyEditorProps) {
     const locale = useDependency(LocaleService);
     const [initial] = useState(() => {
@@ -181,7 +158,26 @@ export const DocThreadCommentPanel = ({ RevisionList, initialDocument }: IDocRev
     }
 
     const unitId = doc.getUnitId();
-    const offsets = getAnchoredCommentOffsets(doc);
+    // A cut moves the decoration but can leave the thread's segmentId pointing to its old location.
+    // Visit the body first and sort within each segment because offsets are local to that segment.
+    const offsets = new Map<string, number>();
+    const collectCommentOffsets = (segment: DocumentDataModel) => {
+        const comments = segment.getCustomDecorations()?.filter((range) => range.type === CustomDecorationType.COMMENT);
+        if (!comments?.length) {
+            return;
+        }
+        comments.sort((a, b) => a.startIndex - b.startIndex);
+        for (const comment of comments) {
+            if (!offsets.has(comment.id)) {
+                offsets.set(comment.id, segment === doc ? comment.startIndex : Infinity);
+            }
+        }
+    };
+    collectCommentOffsets(doc);
+    doc.headerModelMap.forEach(collectCommentOffsets);
+    doc.footerModelMap.forEach(collectCommentOffsets);
+    doc.noteModelMap.forEach(collectCommentOffsets);
+
     const drawingCommentIds: string[] = [];
     const detachedIds: string[] = [];
     for (const { root, subUnitId } of threadCommentModel.getUnit(unitId)) {

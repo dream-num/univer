@@ -136,6 +136,31 @@ describe('tracked document text', () => {
             }
         }
     });
+    it('restores a replaced paragraph mark without sharing its identity with the replacement', () => {
+        const body: IDocumentBody = {
+            dataStream: 'AB\rCD\r\n',
+            paragraphs: [{ startIndex: 2, paragraphId: 'para_first' }, { startIndex: 5, paragraphId: 'para_last' }],
+        };
+        const replace = track(body, [...split(1, 'para_new'), { t: TextXActionType.DELETE, len: 3 }], 'alice');
+        const pending = TextX.apply(body, replace);
+        const mark = Object.keys(pending.revisions!).find((id) => pending.revisions![id].kind === 'deleteParagraphMark')!;
+        const reject = buildDocumentRevisionDecision(pending, mark, 'reject');
+        const restored = TextX.apply(structuredClone(pending), JSON.parse(JSON.stringify(reject)));
+        expect(restored.dataStream).toBe('A\r\rD\r\n');
+        const ids = restored.paragraphs!.map((p) => p.paragraphId);
+        expect(new Set(ids).size).toBe(3);
+        expect([ids[0], ids[2]]).toEqual(['para_first', 'para_last']);
+        const undo = TextX.invert(TextX.makeInvertible(structuredClone(reject), pending));
+        const undone = TextX.apply(structuredClone(restored), undo);
+        expect(undone.dataStream).toBe(pending.dataStream);
+        expect(undone.paragraphs).toEqual(pending.paragraphs);
+        expect(undone.revisions).toEqual(pending.revisions);
+        const redo = TextX.invert(undo);
+        const replayed = TextX.apply(undone, JSON.parse(JSON.stringify(redo)));
+        expect(replayed.paragraphs).toEqual(restored.paragraphs);
+        expect(replayed.revisions).toEqual(restored.revisions);
+    });
+
     it('restores the same paragraph identities on independent replays of a rejected paragraph deletion', () => {
         const pending: IDocumentBody = {
             dataStream: 'AB\rC\r\n',
@@ -314,7 +339,7 @@ describe('tracked document text', () => {
         expect(merged.revisions).toEqual(afterAlice.revisions);
     });
 
-    function concurrentFormats(whole: { fs?: number; bl?: 1; it?: 1 }, middle: typeof whole) {
+    function concurrentFormats(whole: { fs?: number; bl?: 1; it?: 1 }, middle: typeof whole, from = 1, to = 3) {
         const body: IDocumentBody = {
             dataStream: 'ABCD\r\n',
             textRuns: [{ st: 0, ed: 4, ts: { fs: 12 } }],
@@ -325,8 +350,8 @@ describe('tracked document text', () => {
             body: { dataStream: '', textRuns: [{ st: 0, ed: 4, ts: whole }] },
         }], 'alice');
         const bob = track(body, [
-            { t: TextXActionType.RETAIN, len: 1 },
-            { t: TextXActionType.RETAIN, len: 2, body: { dataStream: '', textRuns: [{ st: 0, ed: 2, ts: middle }] } },
+            { t: TextXActionType.RETAIN, len: from },
+            { t: TextXActionType.RETAIN, len: to - from, body: { dataStream: '', textRuns: [{ st: 0, ed: to - from, ts: middle }] } },
         ], 'bob');
         return converge(body, alice, bob, 'left');
     }
@@ -381,6 +406,40 @@ describe('tracked document text', () => {
                 { st: 0, ed: 1, ts: { fs } },
                 { st: 1, ed: 3, ts: { fs, bl: 1 } },
                 { st: 3, ed: 4, ts: { fs } },
+            ]);
+        }
+    });
+
+    it.each(['accept', 'reject'] as const)('rebases acceptance with a remaining bold dependency after size %s', (decision) => {
+        const pair = concurrentFormats({ fs: 16, bl: 1 }, { bl: 1 });
+        const body = TextX.apply(pair, track(pair, [{
+            t: TextXActionType.RETAIN,
+            len: 4,
+            body: { dataStream: '', textRuns: [{ st: 0, ed: 4, ts: { fs: 18 } }] },
+        }], 'size'));
+        const accept = buildDocumentRevisionDecision(body, 'alice1', 'accept');
+        const size = buildDocumentRevisionDecision(body, 'size1', decision);
+        const serial = TextX.apply(structuredClone(body), size);
+        const canonical = buildDocumentRevisionDecision(serial, 'alice1', 'accept');
+        expect(TextX.transform(accept, size, 'right')).toEqual(canonical);
+        expect(converge(body, size, accept, 'left')).toEqual(TextX.apply(serial, canonical));
+    });
+
+    it.each([[1, 3], [0, 4], [0, 3]])('preserves a duplicate size over [%i, %i) when rejecting two other formats', (start, end) => {
+        const pair = concurrentFormats({ fs: 16, bl: 1 }, { fs: 16 }, start, end);
+        const body = TextX.apply(pair, track(pair, [
+            { t: TextXActionType.RETAIN, len: 1 },
+            { t: TextXActionType.RETAIN, len: 2, body: { dataStream: '', textRuns: [{ st: 0, ed: 2, ts: { fs: 18 } }] } },
+        ], 'size'));
+        const reject = buildDocumentRevisionDecision(body, 'alice1', 'reject');
+        const size = buildDocumentRevisionDecision(body, 'size1', 'reject');
+        for (const priority of ['left', 'right'] as const) {
+            const result = converge(body, reject, size, priority);
+            expect(Object.keys(result.revisions!)).toEqual(['bob1']);
+            expect(result.textRuns).toEqual([
+                ...(start ? [{ st: 0, ed: start, ts: { fs: 12 } }] : []),
+                { st: start, ed: end, ts: { fs: 16 } },
+                ...(end < 4 ? [{ st: end, ed: 4, ts: { fs: 12 } }] : []),
             ]);
         }
     });

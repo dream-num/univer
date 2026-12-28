@@ -102,17 +102,42 @@ function diffProperties(target: FormatTarget, before: PropertyBag, after: Proper
     return changes;
 }
 
-/** Partition two sorted run lists at every boundary, including inherited (unformatted) gaps. */
-function visitRuns(before: ITextRun[], after: ITextRun[], length: number, visit: (start: number, end: number, oldRun?: ITextRun, newRun?: ITextRun) => void): void {
+function nextRunBoundary(run: ITextRun | undefined, start: number, length: number): number {
+    if (!run) return length;
+    return run.st > start ? run.st : run.ed;
+}
+
+/** Partition sorted run lists at every boundary, including inherited (unformatted) gaps. */
+function visitRuns(
+    before: ITextRun[],
+    after: ITextRun[],
+    length: number,
+    visit: (start: number, end: number, oldRun?: ITextRun, newRun?: ITextRun, baseRun?: ITextRun) => void,
+    base: ITextRun[] = []
+): void {
     let a = 0;
     let b = 0;
+    let c = 0;
     for (let start = 0; start < length;) {
         while (a < before.length && before[a].ed <= start) a++;
         while (b < after.length && after[b].ed <= start) b++;
+        while (c < base.length && base[c].ed <= start) c++;
         const left = before[a];
         const right = after[b];
-        const end = Math.min(length, left ? left.st > start ? left.st : left.ed : length, right ? right.st > start ? right.st : right.ed : length);
-        visit(start, end, left?.st <= start ? left : undefined, right?.st <= start ? right : undefined);
+        const original = base[c];
+        const end = Math.min(
+            length,
+            nextRunBoundary(left, start, length),
+            nextRunBoundary(right, start, length),
+            nextRunBoundary(original, start, length)
+        );
+        visit(
+            start,
+            end,
+            left?.st <= start ? left : undefined,
+            right?.st <= start ? right : undefined,
+            original?.st <= start ? original : undefined
+        );
         start = end;
     }
 }
@@ -420,19 +445,20 @@ export function decideCompetingTextFormats(
 // decision for independent ones, which may still be covered by another proposal.
 export function mergeFormatDecisionRuns(
     current: ITextRun[],
-    decided: ITextRun[],
-    length: number,
+    decision: IRetainAction,
     independent: Property[],
     shared: Property[]
 ): ITextRun[] {
     const runs: ITextRun[] = [];
-    visitRuns(current, decided, length, (st, ed, active, result) => {
+    // A full run can carry an unchanged value from a third proposal. Replay
+    // only the decision's own delta, even if the peer changed the run boundaries.
+    visitRuns(current, decision.body?.textRuns ?? [], decision.len, (st, ed, active, result, original) => {
         const style = restoreProperties(runStyle(active), shared);
-        const changes = diffProperties('textRun', runStyle(result), style)
+        const changes = diffProperties('textRun', runStyle(result), runStyle(original))
             .filter((change) => independent.some((property) => sameProperty(change, property)));
         const merged = restoreProperties(style, changes);
         if (merged.ts !== undefined || merged.sId !== undefined) runs.push({ ...merged, st, ed });
-    });
+    }, decision.oldBody?.textRuns);
     return normalizeTextRuns(runs);
 }
 

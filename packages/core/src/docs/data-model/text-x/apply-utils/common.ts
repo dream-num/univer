@@ -199,8 +199,10 @@ export function insertParagraphs(
         normalizeInsertedParagraphIdsForDocument(paragraphs, insertParagraphs, currentIndex, {
             freshenSplitParagraph: true,
             preserveExplicitSplitParagraphIds: Boolean((insertBody as unknown as Record<string, unknown>)[RESTORE_INSERTED_PARAGRAPH_IDS]),
-            // Invertible preparation may see a boundary after OT moved an interior split.
-            preserveExplicitParagraphIds: !trackedSplit && Boolean(Reflect.get(insertBody, PRESERVE_INSERTED_PARAGRAPH_IDS)),
+            // A tracked split normally transfers its new ID to the remainder.
+            // A restored separator already owns the source ID, including on redo.
+            preserveExplicitParagraphIds: (!trackedSplit || trackedSplit.paragraphId === insertParagraphs?.[0]?.paragraphId) &&
+                Boolean(Reflect.get(insertBody, PRESERVE_INSERTED_PARAGRAPH_IDS)),
             dataStream: originalDataStream,
             trackedSplit,
         });

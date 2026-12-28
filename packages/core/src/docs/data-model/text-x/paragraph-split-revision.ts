@@ -102,6 +102,17 @@ export function getTrackedSplitTarget(
 ): IParagraph | undefined {
     const mark = insert.paragraphs?.[0];
     if (!body.paragraphs || !mark?.paragraphId) return;
+    // Restoring the separator next to its replacement is a split even at
+    // the paragraph end. Both marks would otherwise keep the source ID.
+    const restoring = changes.some(({ revisionId, revision }) => {
+        const pending = body.revisions?.[revisionId];
+        return !revision && pending?.kind === 'deleteParagraphMark' &&
+            pending.fragment.paragraphs?.[0]?.paragraphId === mark.paragraphId;
+    });
+    if (restoring) {
+        const boundary = body.paragraphs.find((p) => p.startIndex === offset && p.paragraphId === mark.paragraphId);
+        if (boundary) return boundary;
+    }
     const split = changes.find(({ revision }) => revision?.kind === 'insertParagraphMark' &&
         revision.createdParagraphId === mark.paragraphId &&
         revision.spans[0]?.start === offset + mark.startIndex)?.revision;
@@ -283,7 +294,7 @@ function getReplacementJoinTargets(body: IDocumentBody, actions: TextXAction[], 
         const source = action.body.paragraphs?.[0]?.paragraphId;
         if (!source) continue;
         const held = changes.some(({ revision }) => revision?.kind === 'deleteParagraphMark' &&
-            revision.sourceSpans?.length && revision.fragment.paragraphs?.[0]?.paragraphId === source);
+            revision.fragment.paragraphs?.[0]?.paragraphId === source);
         if (!held) continue;
         const paragraphs = body.paragraphs ?? [];
         const index = paragraphs.findIndex((p) => p.paragraphId === source);

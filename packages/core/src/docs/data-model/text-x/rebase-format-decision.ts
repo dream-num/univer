@@ -27,10 +27,20 @@ import { getTextRunSlice } from './utils';
 function originalFormat(
     updates: IDocumentRevisionUpdate[],
     actions: TextXAction[],
-    peerId: string
+    peers: IDocumentRevisionUpdate[]
 ): IDocumentFormatRevision | undefined {
     const [change, ...dependencies] = updates;
-    if (!change.decision || change.compoundDecision || dependencies.some((u) => u.revisionId !== peerId)) return;
+    if (!change.decision || change.compoundDecision) return;
+    if (dependencies.some((u) => u.revisionId !== peers[0].revisionId)) {
+        // Only carry unrelated text formats through a decision on a dependency.
+        // Concurrent edits to the same dependent revision need fresh ranges.
+        if (!dependencies.some((u) => u.revisionId === peers[0].revisionId)) return;
+        const touched = new Set(peers.slice(1).map((u) => u.revisionId));
+        for (const { revisionId, revision } of change.decisionDependencies ?? []) {
+            if (revision?.kind !== 'format' || revision.target !== 'textRun' || revision.source) return;
+            if (touched.has(revisionId)) return;
+        }
+    }
     const original = getRevisionUpdates(actions, true).find((u) => u.revisionId === change.revisionId)?.revision;
     if (original?.kind === 'format' && original.target === 'textRun' && !original.source) return original;
 }
@@ -55,13 +65,14 @@ function projectRuns(body: IDocumentBody, actions: TextXAction[], direction: 'bo
 
 // A later change to one attribute does not own the run boundaries of other
 // attributes. A competing proposal or a trimmed revision needs fresh ranges.
-function canReplayRejection(
+function canReplayDecision(
     revisionId: string,
     revision: IDocumentFormatRevision,
     other: IDocumentFormatRevision
 ) {
     return revision.properties.every((p) => other.properties.every((q) =>
-        !sameProperty(p, q) || q.previousRevisionId === revisionId));
+        !sameProperty(p, q) || q.previousRevisionId === revisionId ||
+        (!q.previousRevisionId && Tools.diffValue(p.after, q.before))));
 }
 
 // A format decision writes complete runs, even when it decides just one property.
@@ -74,8 +85,8 @@ export function rebaseTextFormatDecision(
     const own = getRevisionUpdates(first);
     const peers = getRevisionUpdates(second);
     const { revisionId, decision } = own[0];
-    const original = originalFormat(own, first, peers[0].revisionId);
-    const other = originalFormat(peers, second, revisionId);
+    const original = originalFormat(own, first, peers);
+    const other = originalFormat(peers, second, own);
     if (!original || !other || !original.spans.some((a) => other.spans.some((b) => a.start < b.end && b.start < a.end))) {
         return;
     }
@@ -85,9 +96,8 @@ export function rebaseTextFormatDecision(
 
     const body: IDocumentBody = { dataStream: '', textRuns: [] };
     if (!projectRuns(body, first, 'oldBody') || !projectRuns(body, second, 'body')) return;
-    const shared = revision.properties.filter((p) => other.properties.some((q) => sameProperty(p, q)));
-    const replayRuns = !shared.length ||
-        (decision === 'reject' && !pending && canReplayRejection(revisionId, revision, other));
+    const shared = revision.properties.some((p) => other.properties.some((q) => sameProperty(p, q)));
+    const replayRuns = !shared || (!pending && canReplayDecision(revisionId, revision, other));
     // For two competing accepts the first committed value owns the overlap.
     let actions: TextXAction[] = [];
     if (replayRuns || (decision === 'accept' && priority && peers[0].decision === 'accept')) {
@@ -104,19 +114,37 @@ export function rebaseTextFormatDecision(
                 const span = revision.spans.find((s) => s.start <= offset && offset < s.end);
                 if (!span) return;
                 const properties = propertiesForSpan(revision, span);
-                const independent = properties.filter((p) => !shared.includes(p));
-                const restore = properties.filter((p) => shared.includes(p));
+                // A later suggestion with multiple predecessors has no unique
+                // owner. Only restore the baseline for an explicit link.
+                const linked = properties.filter((p) => other.properties.some((q) =>
+                    q.previousRevisionId === revisionId && sameProperty(p, q)));
+                const independent = properties.filter((p) => !linked.includes(p));
                 action.body.textRuns = mergeFormatDecisionRuns(
                     runs ?? [],
-                    action.body.textRuns,
-                    action.len,
+                    action,
                     independent,
-                    restore
+                    decision === 'reject' ? linked : []
                 );
             }
             action.oldBody = { dataStream: '', textRuns: runs };
         }
         offset += action.len;
     }
-    return appendRevisionUpdates(actions, [{ revisionId, revision: null, decision }], [{ revisionId, revision }]);
+    return appendFormatDecision(actions, own, revision, peers[0].revisionId);
+}
+
+function appendFormatDecision(
+    actions: TextXAction[],
+    own: IDocumentRevisionUpdate[],
+    revision: IDocumentFormatRevision,
+    peerId: string
+) {
+    const { revisionId, decision } = own[0];
+    // A decision may retire several proposals. Keep its remaining dependencies
+    // and their inverse in sync when the peer has already decided one of them.
+    const remaining = own.slice(1).filter((u) => u.revisionId !== peerId);
+    const dependencies = own[0].decisionDependencies?.filter((u) => u.revisionId !== peerId) ?? [];
+    const change: IDocumentRevisionUpdate = { revisionId, revision: null, decision };
+    if (dependencies.length) change.decisionDependencies = dependencies;
+    return appendRevisionUpdates(actions, [change, ...remaining], [{ revisionId, revision }, ...dependencies]);
 }

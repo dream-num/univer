@@ -351,7 +351,7 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            text: { name: 'text', detail: 'Obbligatorio.' },
+            text: { name: 'text', detail: 'Obbligatorio. La lunghezza della stringa di testo deve essere minore o uguale a 255 caratteri.' },
             radix: { name: 'radix', detail: 'Obbligatorio. La radice deve essere un numero intero.' },
         },
     },

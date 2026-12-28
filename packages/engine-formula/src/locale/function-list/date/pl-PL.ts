@@ -97,8 +97,8 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            startDate: { name: 'start_date', detail: 'start_date i end_date to dwie daty, między którymi chcesz poznać liczbę dni.' },
-            endDate: { name: 'end_date', detail: 'start_date i end_date to dwie daty, między którymi chcesz poznać liczbę dni.' },
+            startDate: { name: 'start_date', detail: 'Start_date i end_date to dwie daty, między którymi chcesz poznać liczbę dni.' },
+            endDate: { name: 'end_date', detail: 'Start_date i end_date to dwie daty, między którymi chcesz poznać liczbę dni.' },
             method: { name: 'method', detail: 'Wartość logiczna określająca, czy w obliczeniu ma zostać użyta metoda amerykańska czy europejska.' },
         },
     },

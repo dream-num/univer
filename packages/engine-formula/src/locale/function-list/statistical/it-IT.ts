@@ -543,9 +543,9 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            x: { name: 'x', detail: 'sì Coordinata di cui si desidera prevedere un valore.' },
-            knownYs: { name: 'known_y\'s', detail: 'sì Matrice o intervallo di dati dipendente.' },
-            knownXs: { name: 'known_x\'s', detail: 'sì Matrice o intervallo di dati indipendente.' },
+            x: { name: 'x', detail: 'Coordinata di cui si desidera prevedere un valore.' },
+            knownYs: { name: 'known_y\'s', detail: 'Matrice o intervallo di dati dipendente.' },
+            knownXs: { name: 'known_x\'s', detail: 'Matrice o intervallo di dati indipendente.' },
         },
     },
     FORECAST_ETS: {
@@ -629,9 +629,9 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            x: { name: 'x', detail: 'sì Coordinata di cui si desidera prevedere un valore.' },
-            knownYs: { name: 'known_y\'s', detail: 'sì Matrice o intervallo di dati dipendente.' },
-            knownXs: { name: 'known_x\'s', detail: 'sì Matrice o intervallo di dati indipendente.' },
+            x: { name: 'x', detail: 'Coordinata di cui si desidera prevedere un valore.' },
+            knownYs: { name: 'known_y\'s', detail: 'Matrice o intervallo di dati dipendente.' },
+            knownXs: { name: 'known_x\'s', detail: 'Matrice o intervallo di dati indipendente.' },
         },
     },
     FREQUENCY: {
@@ -851,8 +851,8 @@ const locale: typeof enUS = {
         },
     },
     LOGEST: {
-        description: 'L\'equazione della curva è:',
-        abstract: 'L\'equazione della curva è:',
+        description: 'Restituisce i parametri di una tendenza esponenziale.',
+        abstract: 'Restituisce i parametri di una tendenza esponenziale',
         links: [
             {
                 title: 'Istruzioni',

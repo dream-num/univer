@@ -543,9 +543,9 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            x: { name: 'x', detail: 'sim O ponto de dados cujo valor você deseja prever.' },
-            knownYs: { name: 'known_y\'s', detail: 'sim O intervalo de dados ou matriz dependente.' },
-            knownXs: { name: 'known_x\'s', detail: 'sim O intervalo de dados ou matriz independente.' },
+            x: { name: 'x', detail: 'O ponto de dados cujo valor você deseja prever.' },
+            knownYs: { name: 'known_y\'s', detail: 'O intervalo de dados ou matriz dependente.' },
+            knownXs: { name: 'known_x\'s', detail: 'O intervalo de dados ou matriz independente.' },
         },
     },
     FORECAST_ETS: {
@@ -629,9 +629,9 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            x: { name: 'x', detail: 'sim O ponto de dados cujo valor você deseja prever.' },
-            knownYs: { name: 'known_y\'s', detail: 'sim O intervalo de dados ou matriz dependente.' },
-            knownXs: { name: 'known_x\'s', detail: 'sim O intervalo de dados ou matriz independente.' },
+            x: { name: 'x', detail: 'O ponto de dados cujo valor você deseja prever.' },
+            knownYs: { name: 'known_y\'s', detail: 'O intervalo de dados ou matriz dependente.' },
+            knownXs: { name: 'known_x\'s', detail: 'O intervalo de dados ou matriz independente.' },
         },
     },
     FREQUENCY: {
@@ -851,8 +851,8 @@ const locale: typeof enUS = {
         },
     },
     LOGEST: {
-        description: 'A equação para a curva é:',
-        abstract: 'A equação para a curva é:',
+        description: 'Retorna os parâmetros de uma tendência exponencial.',
+        abstract: 'Retorna os parâmetros de uma tendência exponencial',
         links: [
             {
                 title: 'Instruções',
@@ -1405,8 +1405,8 @@ const locale: typeof enUS = {
         },
     },
     STDEV_P: {
-        description: 'O desvio padrão é uma medida do grau de dispersão dos valores em relação ao valor médio (a média).',
-        abstract: 'O desvio padrão é uma medida do grau de dispersão dos valores em relação ao valor médio (a média).',
+        description: 'Calcula o desvio padrão com base na população inteira. O desvio padrão é uma medida do grau de dispersão dos valores em relação ao valor médio (a média).',
+        abstract: 'Calcula o desvio padrão com base na população inteira.',
         links: [
             {
                 title: 'Instruções',
@@ -1419,8 +1419,8 @@ const locale: typeof enUS = {
         },
     },
     STDEV_S: {
-        description: 'O desvio padrão é uma medida do grau de dispersão dos valores em relação ao valor médio (a média).',
-        abstract: 'O desvio padrão é uma medida do grau de dispersão dos valores em relação ao valor médio (a média).',
+        description: 'Estima o desvio padrão com base em uma amostra. O desvio padrão é uma medida do grau de dispersão dos valores em relação ao valor médio (a média).',
+        abstract: 'Estima o desvio padrão com base em uma amostra.',
         links: [
             {
                 title: 'Instruções',

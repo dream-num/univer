@@ -123,7 +123,7 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            number: { name: '数值', detail: ' 所求角度的正弦值，必须介于 -1 到 1 之间。' },
+            number: { name: '数值', detail: '所求角度的正弦值，必须介于 -1 到 1 之间。' },
         },
     },
     ASINH: {

@@ -543,9 +543,9 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            x: { name: 'x', detail: 'oui Représente le point de données dont vous voulez prévoir la valeur.' },
-            knownYs: { name: 'known_y\'s', detail: 'oui Représente la matrice ou la plage de données dépendante.' },
-            knownXs: { name: 'known_x\'s', detail: 'oui Représente la matrice ou la plage de données indépendante.' },
+            x: { name: 'x', detail: 'Représente le point de données dont vous voulez prévoir la valeur.' },
+            knownYs: { name: 'known_y\'s', detail: 'Représente la matrice ou la plage de données dépendante.' },
+            knownXs: { name: 'known_x\'s', detail: 'Représente la matrice ou la plage de données indépendante.' },
         },
     },
     FORECAST_ETS: {
@@ -629,9 +629,9 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            x: { name: 'x', detail: 'oui Représente le point de données dont vous voulez prévoir la valeur.' },
-            knownYs: { name: 'known_y\'s', detail: 'oui Représente la matrice ou la plage de données dépendante.' },
-            knownXs: { name: 'known_x\'s', detail: 'oui Représente la matrice ou la plage de données indépendante.' },
+            x: { name: 'x', detail: 'Représente le point de données dont vous voulez prévoir la valeur.' },
+            knownYs: { name: 'known_y\'s', detail: 'Représente la matrice ou la plage de données dépendante.' },
+            knownXs: { name: 'known_x\'s', detail: 'Représente la matrice ou la plage de données indépendante.' },
         },
     },
     FREQUENCY: {
@@ -851,8 +851,8 @@ const locale: typeof enUS = {
         },
     },
     LOGEST: {
-        description: 'L’équation de la courbe est la suivante :',
-        abstract: 'L’équation de la courbe est la suivante :',
+        description: 'Renvoie les paramètres d’une tendance exponentielle.',
+        abstract: 'Renvoie les paramètres d’une tendance exponentielle',
         links: [
             {
                 title: 'Instruction',
@@ -1405,8 +1405,8 @@ const locale: typeof enUS = {
         },
     },
     STDEV_P: {
-        description: 'L’écart type mesure la dispersion des valeurs par rapport à la moyenne (valeur moyenne).',
-        abstract: 'L’écart type mesure la dispersion des valeurs par rapport à la moyenne (valeur moyenne).',
+        description: 'Calcule l’écart type d’une population en prenant en compte toute la population. L’écart type mesure la dispersion des valeurs par rapport à la moyenne (valeur moyenne).',
+        abstract: 'Calcule l’écart type sur la base de l’ensemble de la population.',
         links: [
             {
                 title: 'Instruction',
@@ -1419,8 +1419,8 @@ const locale: typeof enUS = {
         },
     },
     STDEV_S: {
-        description: 'L’écart type mesure la dispersion des valeurs par rapport à la moyenne (valeur moyenne).',
-        abstract: 'L’écart type mesure la dispersion des valeurs par rapport à la moyenne (valeur moyenne).',
+        description: 'Évalue l’écart type d’une population en se basant sur un échantillon. L’écart type mesure la dispersion des valeurs par rapport à la moyenne (valeur moyenne).',
+        abstract: 'Évalue l’écart type sur la base d’un échantillon.',
         links: [
             {
                 title: 'Instruction',

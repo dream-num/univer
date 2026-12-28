@@ -161,7 +161,7 @@ const locale: typeof enUS = {
             array: { name: 'pole', detail: 'Pole, ktoré sa má rozšíriť.' },
             rows: { name: 'riadky', detail: 'Počet riadkov v rozšírenom poli. Ak chýba, riadky sa nerozšíria.' },
             columns: { name: 'stĺpce', detail: 'Počet stĺpcov v rozšírenom poli. Ak chýba, stĺpce sa nerozšíria.' },
-            padWith: { name: 'doplnit_s', detail: 'Hodnota, ktorou sa má doplniť. Predvolene je #N/A.' },
+            padWith: { name: 'doplniť_s', detail: 'Hodnota, ktorou sa má doplniť. Predvolene je #N/A.' },
         },
     },
     FILTER: {
@@ -557,7 +557,7 @@ const locale: typeof enUS = {
         functionParameter: {
             vector: { name: 'vektor', detail: 'Vektor alebo odkaz, ktorý sa má zalomiť.' },
             wrapCount: { name: 'počet_na_stĺpec', detail: 'Maximálny počet hodnôt v každom stĺpci.' },
-            padWith: { name: 'doplnit_s', detail: 'Hodnota, ktorou sa má doplniť. Predvolene je #N/A.' },
+            padWith: { name: 'doplniť_s', detail: 'Hodnota, ktorou sa má doplniť. Predvolene je #N/A.' },
         },
     },
     WRAPROWS: {
@@ -572,7 +572,7 @@ const locale: typeof enUS = {
         functionParameter: {
             vector: { name: 'vektor', detail: 'Vektor alebo odkaz, ktorý sa má zalomiť.' },
             wrapCount: { name: 'počet_na_riadok', detail: 'Maximálny počet hodnôt v každom riadku.' },
-            padWith: { name: 'doplnit_s', detail: 'Hodnota, ktorou sa má doplniť. Predvolene je #N/A.' },
+            padWith: { name: 'doplniť_s', detail: 'Hodnota, ktorou sa má doplniť. Predvolene je #N/A.' },
         },
     },
     XLOOKUP: {

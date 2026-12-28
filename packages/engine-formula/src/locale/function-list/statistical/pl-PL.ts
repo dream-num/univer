@@ -121,7 +121,7 @@ const locale: typeof enUS = {
             alpha: { name: 'alpha', detail: 'Wymagane. Parametr rozkładu.' },
             beta: { name: 'beta', detail: 'Wymagane. Parametr rozkładu.' },
             cumulative: { name: 'cumulative', detail: 'Wymagane. Wartość logiczna, która określa postać funkcji. Jeśli wartością argumentu „skumulowany” jest PRAWDA, funkcja ROZKŁ.BETA zwraca funkcję rozkładu skumulowanego, a jeśli FAŁSZ, funkcja zwraca funkcję gęstości prawdopodobieństwa.' },
-            A: { name: 'A', detail: 'opcjonalny. Dolne ograniczenie interwału wartości x.' },
+            A: { name: 'A', detail: 'Opcjonalny. Dolne ograniczenie interwału wartości x.' },
             B: { name: 'B', detail: 'Argument opcjonalny. Górne ograniczenie interwału wartości x.' },
         },
     },
@@ -138,7 +138,7 @@ const locale: typeof enUS = {
             probability: { name: 'probability', detail: 'Wymagane. Prawdopodobieństwo skojarzone z rozkładem beta.' },
             alpha: { name: 'alpha', detail: 'Wymagane. Parametr rozkładu.' },
             beta: { name: 'beta', detail: 'Wymagane. Parametr rozkładu.' },
-            A: { name: 'A', detail: 'opcjonalny. Dolne ograniczenie interwału wartości x.' },
+            A: { name: 'A', detail: 'Opcjonalny. Dolne ograniczenie interwału wartości x.' },
             B: { name: 'B', detail: 'Argument opcjonalny. Górne ograniczenie interwału wartości x.' },
         },
     },
@@ -851,8 +851,8 @@ const locale: typeof enUS = {
         },
     },
     LOGEST: {
-        description: 'Poniżej przedstawiono równanie krzywej:',
-        abstract: 'Poniżej przedstawiono równanie krzywej:',
+        description: 'Zwraca parametry trendu wykładniczego.',
+        abstract: 'Zwraca parametry trendu wykładniczego',
         links: [
             {
                 title: 'Instrukcje',

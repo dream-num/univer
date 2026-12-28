@@ -543,9 +543,9 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            x: { name: 'x', detail: 'Ja Der Datenpunkt, dessen Wert Sie schätzen möchten.' },
-            knownYs: { name: 'known_y\'s', detail: 'Ja Eine abhängige Matrix oder ein abhängiger Datenbereich.' },
-            knownXs: { name: 'known_x\'s', detail: 'Ja Eine unabhängige Matrix oder ein unabhängiger Datenbereich.' },
+            x: { name: 'x', detail: 'Der Datenpunkt, dessen Wert Sie schätzen möchten.' },
+            knownYs: { name: 'known_y\'s', detail: 'Eine abhängige Matrix oder ein abhängiger Datenbereich.' },
+            knownXs: { name: 'known_x\'s', detail: 'Eine unabhängige Matrix oder ein unabhängiger Datenbereich.' },
         },
     },
     FORECAST_ETS: {
@@ -629,9 +629,9 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            x: { name: 'x', detail: 'Ja Der Datenpunkt, dessen Wert Sie schätzen möchten.' },
-            knownYs: { name: 'known_y\'s', detail: 'Ja Eine abhängige Matrix oder ein abhängiger Datenbereich.' },
-            knownXs: { name: 'known_x\'s', detail: 'Ja Eine unabhängige Matrix oder ein unabhängiger Datenbereich.' },
+            x: { name: 'x', detail: 'Der Datenpunkt, dessen Wert Sie schätzen möchten.' },
+            knownYs: { name: 'known_y\'s', detail: 'Eine abhängige Matrix oder ein abhängiger Datenbereich.' },
+            knownXs: { name: 'known_x\'s', detail: 'Eine unabhängige Matrix oder ein unabhängiger Datenbereich.' },
         },
     },
     FREQUENCY: {
@@ -1405,8 +1405,8 @@ const locale: typeof enUS = {
         },
     },
     STDEV_P: {
-        description: 'Die Standardabweichung ist ein Maß für die Streuung von Werten bezüglich ihres Mittelwerts (dem Durchschnitt).',
-        abstract: 'Die Standardabweichung ist ein Maß für die Streuung von Werten bezüglich ihres Mittelwerts (dem Durchschnitt).',
+        description: 'Berechnet die Standardabweichung ausgehend von der Grundgesamtheit. Die Standardabweichung ist ein Maß dafür, wie weit die jeweiligen Werte um den Mittelwert (dem Durchschnitt) streuen.',
+        abstract: 'Berechnet die Standardabweichung ausgehend von der Grundgesamtheit.',
         links: [
             {
                 title: 'Anleitung',
@@ -1419,8 +1419,8 @@ const locale: typeof enUS = {
         },
     },
     STDEV_S: {
-        description: 'Die Standardabweichung ist ein Maß für die Streuung von Werten bezüglich ihres Mittelwerts (dem Durchschnitt).',
-        abstract: 'Die Standardabweichung ist ein Maß für die Streuung von Werten bezüglich ihres Mittelwerts (dem Durchschnitt).',
+        description: 'Schätzt die Standardabweichung ausgehend von einer Stichprobe. Die Standardabweichung ist ein Maß dafür, wie weit die jeweiligen Werte um den Mittelwert (dem Durchschnitt) streuen.',
+        abstract: 'Schätzt die Standardabweichung ausgehend von einer Stichprobe.',
         links: [
             {
                 title: 'Anleitung',

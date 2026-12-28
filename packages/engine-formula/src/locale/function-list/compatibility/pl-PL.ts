@@ -30,7 +30,7 @@ const locale: typeof enUS = {
             x: { name: 'x', detail: 'Argument wymagany. Wartość między A a B, dla której określa się funkcję.' },
             alpha: { name: 'alpha', detail: 'Wymagane. Parametr rozkładu.' },
             beta: { name: 'beta', detail: 'Wymagane. Parametr rozkładu.' },
-            A: { name: 'A', detail: 'opcjonalny. Dolne ograniczenie interwału wartości x.' },
+            A: { name: 'A', detail: 'Opcjonalny. Dolne ograniczenie interwału wartości x.' },
             B: { name: 'B', detail: 'Argument opcjonalny. Górne ograniczenie interwału wartości x.' },
         },
     },
@@ -47,7 +47,7 @@ const locale: typeof enUS = {
             probability: { name: 'probability', detail: 'Wymagane. Prawdopodobieństwo skojarzone z rozkładem beta.' },
             alpha: { name: 'alpha', detail: 'Wymagane. Parametr rozkładu.' },
             beta: { name: 'beta', detail: 'Wymagane. Parametr rozkładu.' },
-            A: { name: 'A', detail: 'opcjonalny. Dolne ograniczenie interwału wartości x.' },
+            A: { name: 'A', detail: 'Opcjonalny. Dolne ograniczenie interwału wartości x.' },
             B: { name: 'B', detail: 'Argument opcjonalny. Górne ograniczenie interwału wartości x.' },
         },
     },
@@ -86,7 +86,7 @@ const locale: typeof enUS = {
         abstract: 'Zwraca odwrotność prawostronnego prawdopodobieństwa rozkładu chi-kwadrat. Jeśli prawdopodobieństwo = ROZKŁAD.CHI(x;...), to ROZKŁAD.CHI.ODW(prawdopodobieństwo;...) = x. Ta funkcja służy do porównywania wyników obserwowanych z wynikami spodziewanymi w celu określenia, czy hipoteza jest prawidłowa.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Instrukcje',
                 url: 'https://support.microsoft.com/pl-pl/excel/functions/chiinv-function',
             },
         ],

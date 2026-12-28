@@ -351,7 +351,7 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            text: { name: 'text', detail: 'Diperlukan.' },
+            text: { name: 'text', detail: 'Diperlukan. Panjang string teks harus kurang dari atau sama dengan 255 karakter.' },
             radix: { name: 'radix', detail: 'Diperlukan. Bilangan pokok harus berupa bilangan bulat.' },
         },
     },

@@ -18,8 +18,8 @@ import type enUS from './en-US';
 
 const locale: typeof enUS = {
     ADDRESS: {
-        description: 'Você pode usar a função ENDEREÇO para obter o endereço de uma célula em uma planilha, com base em números de linha e de coluna. Por exemplo, ADDRESS(2,3) retorna $C$2 . Como outro exemplo, ADDRESS(77.300) retorna $KN US$ 77 . Você pode usar outras funções, como as funções LIN e COL , para fornecer os argumentos de número de linha e de coluna para a função ENDEREÇO .',
-        abstract: 'Você pode usar a função ENDEREÇO para obter o endereço de uma célula em uma planilha, com base em números de linha e de coluna. Por exemplo, ADDRESS(2,3) retorna $C$2 . Como outro exemplo, ADDRESS(77.300) retorna $KN US$ 77 . Você pode usar outras funções, como as funções LIN e COL , para fornecer os argumentos de número de linha e de coluna para a função ENDEREÇO .',
+        description: 'Você pode usar a função ENDEREÇO para obter o endereço de uma célula em uma planilha, com base em números de linha e de coluna. Por exemplo, ADDRESS(2;3) retorna $C$2. Como outro exemplo, ADDRESS(77;300) retorna $KN$77. Você pode usar outras funções, como as funções LIN e COL, para fornecer os argumentos de número de linha e de coluna para a função ENDEREÇO.',
+        abstract: 'Você pode usar a função ENDEREÇO para obter o endereço de uma célula em uma planilha, com base em números de linha e de coluna. Por exemplo, ADDRESS(2;3) retorna $C$2. Como outro exemplo, ADDRESS(77;300) retorna $KN$77. Você pode usar outras funções, como as funções LIN e COL, para fornecer os argumentos de número de linha e de coluna para a função ENDEREÇO.',
         links: [
             {
                 title: 'Instruções',

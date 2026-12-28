@@ -30,9 +30,9 @@ const locale: typeof enUS = {
         menu: {
             title: 'Zaznamenať akcie',
             record: 'Zaznamenať akcie...',
-            'replay-local': 'Nahradiť miestny záznam...',
-            'replay-local-name': 'Nahradiť miestny záznam podľa podjednotky...',
-            'replay-local-active': 'Nahradiť miestny záznam podľa aktuálnej podjednotky...',
+            'replay-local': 'Prehrať miestny záznam...',
+            'replay-local-name': 'Prehrať miestny záznam podľa podjednotky...',
+            'replay-local-active': 'Prehrať miestny záznam podľa aktuálnej podjednotky...',
         },
     },
 };

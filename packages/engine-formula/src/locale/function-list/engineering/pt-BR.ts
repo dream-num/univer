@@ -405,8 +405,8 @@ const locale: typeof enUS = {
         },
     },
     IMARGUMENT: {
-        description: 'Retorna o argumento ), um ângulo expresso em radianos, de modo que:',
-        abstract: 'Retorna o argumento ), um ângulo expresso em radianos, de modo que:',
+        description: 'Retorna o argumento θ (theta), um ângulo expresso em radianos.',
+        abstract: 'Retorna o argumento θ (theta), um ângulo expresso em radianos',
         links: [
             {
                 title: 'Instruções',
@@ -414,7 +414,7 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            inumber: { name: 'inumber', detail: 'Necessário. Um número complexo para o qual você deseja o argumento .' },
+            inumber: { name: 'inumber', detail: 'Necessário. Um número complexo para o qual você deseja o argumento.' },
         },
     },
     IMCONJUGATE: {

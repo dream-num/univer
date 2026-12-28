@@ -351,7 +351,7 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            text: { name: 'text', detail: 'Argument wymagany.' },
+            text: { name: 'text', detail: 'Argument wymagany. Długość ciągu tekstowego musi być mniejsza lub równa 255 znakom.' },
             radix: { name: 'radix', detail: 'Wymagane. Argument podstawa musi być liczbą całkowitą.' },
         },
     },

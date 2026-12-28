@@ -96,7 +96,7 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            value: { name: '值', detail: ' 檢查是否有錯誤的參數。 ' },
+            value: { name: '值', detail: '檢查是否有錯誤的參數。' },
             valueIfError: { name: '錯誤時傳回值', detail: '公式計算結果為錯誤時要傳回的值。 評估以下錯誤類型：#N/A、#VALUE!、#REF!、#DIV/0!、#NUM!、#NAME? 或 #NULL!。 ' },
         },
     },

@@ -100,7 +100,7 @@ const locale: typeof enUS = {
         },
         custom: {
             ruleName: 'فرمول سفارشی {0}',
-            title: 'فرمول سفارشی ',
+            title: 'فرمول سفارشی',
             error: 'محتوای این سلول با قانون اعتبارسنجی آن نقض می‌شود',
         },
         validFail: {

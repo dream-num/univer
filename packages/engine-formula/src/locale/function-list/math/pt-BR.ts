@@ -351,7 +351,7 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            text: { name: 'text', detail: 'Obrigatório.' },
+            text: { name: 'text', detail: 'Obrigatório. O comprimento da cadeia de texto deve ser menor ou igual a 255 caracteres.' },
             radix: { name: 'radix', detail: 'Necessário. O radix deve ser um número inteiro.' },
         },
     },

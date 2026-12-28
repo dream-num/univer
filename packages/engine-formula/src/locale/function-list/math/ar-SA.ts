@@ -351,7 +351,7 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            text: { name: 'text', detail: 'مطلوبة.' },
+            text: { name: 'text', detail: 'مطلوبة. يجب أن يكون طول سلسلة النص أقل من أو يساوي 255 حرفًا.' },
             radix: { name: 'radix', detail: 'مطلوب. يجب أن تكون قيمة الوسيطة Radix عدد صحيح.' },
         },
     },

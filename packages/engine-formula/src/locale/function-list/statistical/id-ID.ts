@@ -851,8 +851,8 @@ const locale: typeof enUS = {
         },
     },
     LOGEST: {
-        description: 'Persamaan untuk kurva adalah:',
-        abstract: 'Persamaan untuk kurva adalah:',
+        description: 'Mengembalikan parameter tren eksponensial.',
+        abstract: 'Mengembalikan parameter tren eksponensial',
         links: [
             {
                 title: 'Petunjuk',
@@ -1405,8 +1405,8 @@ const locale: typeof enUS = {
         },
     },
     STDEV_P: {
-        description: 'Simpangan baku adalah pengukuran seberapa lebar suatu nilai tersebar dari nilai rata-rata (nilai tengahnya).',
-        abstract: 'Simpangan baku adalah pengukuran seberapa lebar suatu nilai tersebar dari nilai rata-rata (nilai tengahnya).',
+        description: 'Menghitung simpangan baku berdasarkan seluruh populasi. Simpangan baku adalah pengukuran seberapa lebar suatu nilai tersebar dari nilai rata-rata (nilai tengahnya).',
+        abstract: 'Menghitung simpangan baku berdasarkan seluruh populasi.',
         links: [
             {
                 title: 'Petunjuk',
@@ -1419,8 +1419,8 @@ const locale: typeof enUS = {
         },
     },
     STDEV_S: {
-        description: 'Simpangan baku adalah pengukuran seberapa lebar suatu nilai tersebar dari nilai rata-rata (nilai tengahnya).',
-        abstract: 'Simpangan baku adalah pengukuran seberapa lebar suatu nilai tersebar dari nilai rata-rata (nilai tengahnya).',
+        description: 'Memperkirakan simpangan baku berdasarkan satu sampel. Simpangan baku adalah pengukuran seberapa lebar suatu nilai tersebar dari nilai rata-rata (nilai tengahnya).',
+        abstract: 'Memperkirakan simpangan baku berdasarkan satu sampel.',
         links: [
             {
                 title: 'Petunjuk',

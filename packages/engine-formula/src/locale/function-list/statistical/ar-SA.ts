@@ -555,9 +555,9 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            x: { name: 'x', detail: 'نعم نقطة البيانات التي تريد توقع قيمة لها.' },
-            knownYs: { name: 'known_y\'s', detail: 'نعم الصفيف أو نطاق البيانات التابع.' },
-            knownXs: { name: 'known_x\'s', detail: 'نعم الصفيف أو نطاق البيانات المستقل.' },
+            x: { name: 'x', detail: 'نقطة البيانات التي تريد توقع قيمة لها.' },
+            knownYs: { name: 'known_y\'s', detail: 'الصفيف أو نطاق البيانات التابع.' },
+            knownXs: { name: 'known_x\'s', detail: 'الصفيف أو نطاق البيانات المستقل.' },
         },
     },
     FORECAST_ETS: {
@@ -641,9 +641,9 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            x: { name: 'x', detail: 'نعم نقطة البيانات التي تريد توقع قيمة لها.' },
-            knownYs: { name: 'known_y\'s', detail: 'نعم الصفيف أو نطاق البيانات التابع.' },
-            knownXs: { name: 'known_x\'s', detail: 'نعم الصفيف أو نطاق البيانات المستقل.' },
+            x: { name: 'x', detail: 'نقطة البيانات التي تريد توقع قيمة لها.' },
+            knownYs: { name: 'known_y\'s', detail: 'الصفيف أو نطاق البيانات التابع.' },
+            knownXs: { name: 'known_x\'s', detail: 'الصفيف أو نطاق البيانات المستقل.' },
         },
     },
     FREQUENCY: {
@@ -863,8 +863,8 @@ const locale: typeof enUS = {
         },
     },
     LOGEST: {
-        description: 'إن معادلة المنحنى هي:',
-        abstract: 'إن معادلة المنحنى هي:',
+        description: 'تُرجع معلمات الاتجاه الأسي.',
+        abstract: 'تُرجع معلمات الاتجاه الأسي',
         links: [
             {
                 title: 'التعليمات',

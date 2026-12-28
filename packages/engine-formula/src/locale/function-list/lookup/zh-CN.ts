@@ -307,7 +307,7 @@ const locale: typeof enUS = {
             lookupVectorOrArray: { name: '查询范围或数组', detail: '只包含一行或一列的区域。' },
             resultVector: {
                 name: '结果范围',
-                detail: ' 只包含一行或一列的区域。参数必须与 lookup_vector 参数大小相同。 其大小必须相同。',
+                detail: '只包含一行或一列的区域。参数必须与 lookup_vector 参数大小相同。',
             },
         },
     },

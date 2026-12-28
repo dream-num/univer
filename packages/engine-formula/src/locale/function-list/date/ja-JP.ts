@@ -330,7 +330,7 @@ const locale: typeof enUS = {
         ],
         functionParameter: {
             serialNumber: { name: 'シリアル値', detail: '日付を指定します。' },
-            returnType: { name: '週の基準', detail: ' 週の始まりを何曜日とするかを数値で指定します。 既定値は 1 です。' },
+            returnType: { name: '週の基準', detail: '週の始まりを何曜日とするかを数値で指定します。 既定値は 1 です。' },
         },
     },
     WORKDAY: {

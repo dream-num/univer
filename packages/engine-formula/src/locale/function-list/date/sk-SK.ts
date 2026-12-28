@@ -47,7 +47,7 @@ const locale: typeof enUS = {
         functionParameter: {
             startDate: { name: 'začiatočný_dátum', detail: 'Dátum, ktorý predstavuje prvý alebo počiatočný dátum daného obdobia. Dátumy možno zadať ako textové reťazce v úvodzovkách (napríklad "30.1.2001"), ako poradové čísla (napríklad 36921, čo predstavuje 30. január 2001, ak používate kalendárny systém 1900) alebo ako výsledok iných vzorcov alebo funkcií (napríklad DATEVALUE("30.1.2001")).' },
             endDate: { name: 'koncový_dátum', detail: 'Dátum, ktorý predstavuje koncový dátum príslušného obdobia.' },
-            unit: { name: 'jednotka', detail: 'Typ informácie, ktorá sa má vrátiť: "Y": počet celých rokov v období. "M": počet celých mesiacov v období. "D": počet dní v období. "MD": rozdiel dní medzi start_date a end_date bez ohľadu na mesiace a roky (neodporúča sa pre známe obmedzenia). "YM": rozdiel mesiacov medzi start_date a end_date bez ohľadu na dni a roky. "YD": rozdiel dní medzi start_date a end_date bez ohľadu na roky.' },
+            unit: { name: 'Jednotka', detail: 'Typ informácie, ktorá sa má vrátiť: "Y": počet celých rokov v období. "M": počet celých mesiacov v období. "D": počet dní v období. "MD": rozdiel dní medzi start_date a end_date bez ohľadu na mesiace a roky (neodporúča sa pre známe obmedzenia). "YM": rozdiel mesiacov medzi start_date a end_date bez ohľadu na dni a roky. "YD": rozdiel dní medzi start_date a end_date bez ohľadu na roky.' },
         },
     },
     DATEVALUE: {

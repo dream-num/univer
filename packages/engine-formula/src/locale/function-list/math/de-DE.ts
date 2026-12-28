@@ -351,7 +351,7 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            text: { name: 'text', detail: 'Erforderlich.' },
+            text: { name: 'text', detail: 'Erforderlich. Die Zeichenfolgenlänge von Text muss kleiner oder gleich 255 Zeichen sein.' },
             radix: { name: 'radix', detail: 'Erforderlich. Die Basis muss eine ganze Zahl sein.' },
         },
     },

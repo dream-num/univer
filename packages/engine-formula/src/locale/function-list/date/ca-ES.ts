@@ -44,7 +44,7 @@ const locale: typeof enUS = {
         functionParameter: {
             startDate: { name: 'data_inicial', detail: 'Una data que representa la primera data, o data d\'inici d\'un període determinat.' },
             endDate: { name: 'data_final', detail: 'Una data que representa l\'última data, o data de finalització del període.' },
-            unit: { name: 'Unitat', detail: 'La unitat de temps que voleu que es retorni.' },
+            unit: { name: 'Unitat', detail: 'El tipus d\'informació que voleu que es retorni: "Y": nombre d\'anys complets del període. "M": nombre de mesos complets del període. "D": nombre de dies del període. "MD": diferència entre els dies de start_date i end_date (s\'ignoren mesos i anys; no es recomana per limitacions conegudes). "YM": diferència entre els mesos de start_date i end_date (s\'ignoren dies i anys). "YD": diferència entre els dies de start_date i end_date (s\'ignoren els anys).' },
         },
     },
     DATEVALUE: {

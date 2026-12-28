@@ -1340,7 +1340,7 @@ const locale: typeof enUS = {
     },
     RSQ: {
         description: 'Trả về bình phương của hệ số tương quan thời điểm sản phẩm Pearson',
-        abstract: 'Trả về hệ số tương quan mô-men tích Pearson',
+        abstract: 'Trả về bình phương của hệ số tương quan mô-men tích Pearson',
         links: [
             {
                 title: 'Hướng dẫn',
@@ -1348,8 +1348,8 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            knownYs: { name: 'mảng _y', detail: 'Mảng phụ thuộc của mảng hoặc phạm vi dữ liệu.' },
-            knownXs: { name: 'mảng _x', detail: 'Mảng độc lập của mảng hoặc phạm vi dữ liệu.' },
+            knownYs: { name: 'mảng_y', detail: 'Mảng phụ thuộc của mảng hoặc phạm vi dữ liệu.' },
+            knownXs: { name: 'mảng_x', detail: 'Mảng độc lập của mảng hoặc phạm vi dữ liệu.' },
         },
     },
     SKEW: {
@@ -1390,8 +1390,8 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            knownYs: { name: 'mảng _y', detail: 'Mảng phụ thuộc của mảng hoặc phạm vi dữ liệu.' },
-            knownXs: { name: 'mảng _x', detail: 'Mảng độc lập của mảng hoặc phạm vi dữ liệu.' },
+            knownYs: { name: 'mảng_y', detail: 'Mảng phụ thuộc của mảng hoặc phạm vi dữ liệu.' },
+            knownXs: { name: 'mảng_x', detail: 'Mảng độc lập của mảng hoặc phạm vi dữ liệu.' },
         },
     },
     SMALL: {

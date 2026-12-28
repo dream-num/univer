@@ -211,7 +211,7 @@ const locale = {
             clearContent: 'Clear contents',
             clearFormat: 'Clear formats',
             clearAll: 'Clear all',
-            fitContent: 'Fit for data',
+            fitContent: 'Fit to data',
             freeze: 'Freeze',
             freezeCell: 'Freeze to active cell ({0} row {1} column)',
             freezeCol: 'Freeze to column {0}',

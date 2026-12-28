@@ -18,8 +18,8 @@ import type enUS from './en-US';
 
 const locale: typeof enUS = {
     BESSELI: {
-        description: '순허수 인수를 사용하여 계산된 Bessel 함수인 수정된 Bessel 함수를 반환합니다.',
-        abstract: '순허수 인수를 사용하여 계산된 Bessel 함수인 수정된 Bessel 함수를 반환합니다.',
+        description: '순허수 인수를 사용하여 계산된 Bessel 함수인 수정된 Bessel 함수 In(x)를 반환합니다.',
+        abstract: '순허수 인수를 사용하여 계산된 Bessel 함수인 수정된 Bessel 함수 In(x)를 반환합니다.',
         links: [
             {
                 title: 'Instruction',
@@ -46,8 +46,8 @@ const locale: typeof enUS = {
         },
     },
     BESSELK: {
-        description: '순허수 인수를 사용하여 계산된 Bessel 함수인 수정된 Bessel 함수를 반환합니다.',
-        abstract: '순허수 인수를 사용하여 계산된 Bessel 함수인 수정된 Bessel 함수를 반환합니다.',
+        description: '순허수 인수를 사용하여 계산된 Bessel 함수인 수정된 Bessel 함수 Kn(x)를 반환합니다.',
+        abstract: '순허수 인수를 사용하여 계산된 Bessel 함수인 수정된 Bessel 함수 Kn(x)를 반환합니다.',
         links: [
             {
                 title: 'Instruction',

@@ -231,8 +231,8 @@ const locale: typeof enUS = {
         },
     },
     ISOMITTED: {
-        description: 'Comprueba si falta el valor en una LAMBDA y devuelve VERDADERO o FALSO',
-        abstract: 'Comprueba si falta el valor en una LAMBDA y devuelve VERDADERO o FALSO',
+        description: 'Comprueba si falta el valor en una LAMBDA y devuelve VERDADERO o FALSO',
+        abstract: 'Comprueba si falta el valor en una LAMBDA y devuelve VERDADERO o FALSO',
         links: [
             {
                 title: 'Instrucción',

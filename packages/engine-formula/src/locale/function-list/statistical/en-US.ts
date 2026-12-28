@@ -435,7 +435,7 @@ const locale = {
             },
         ],
         functionParameter: {
-            number1: { name: 'number1', detail: 'The fist argument for which you want to calculate the sum of squared deviations.' },
+            number1: { name: 'number1', detail: 'The first argument for which you want to calculate the sum of squared deviations.' },
             number2: { name: 'number2', detail: 'The 2 to 255 arguments for which you want to calculate the sum of squared deviations.' },
         },
     },

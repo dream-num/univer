@@ -206,7 +206,7 @@ const locale: typeof enUS = {
                 left: 'چپ',
                 right: 'راست',
                 firstLine: 'خط اول',
-                hanging: 'آویز',
+                hanging: 'تورفتگی آویزان',
                 spacing: 'فاصله‌گذاری',
                 before: 'قبل',
                 after: 'بعد',

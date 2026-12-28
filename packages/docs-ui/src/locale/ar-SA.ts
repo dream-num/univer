@@ -206,7 +206,7 @@ const locale: typeof enUS = {
                 left: 'يسار',
                 right: 'يمين',
                 firstLine: 'السطر الأول',
-                hanging: 'معلق',
+                hanging: 'معلقة',
                 spacing: 'تباعد',
                 before: 'قبل',
                 after: 'بعد',

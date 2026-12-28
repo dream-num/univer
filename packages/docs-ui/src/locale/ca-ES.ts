@@ -206,7 +206,7 @@ const locale: typeof enUS = {
                 left: 'Esquerra',
                 right: 'Dreta',
                 firstLine: 'Primera línia',
-                hanging: 'Penjant',
+                hanging: 'Sagnat francès',
                 spacing: 'Espaiat',
                 before: 'Abans',
                 after: 'Després',

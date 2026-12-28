@@ -37,7 +37,7 @@ const locale: typeof enUS = {
             },
         },
         operators: {
-            legal: 'نوع قانوني',
+            legal: 'نوع صالح',
         },
         validFail: {
             formulaError: 'يحتوي نطاق المرجع على بيانات غير مرئية، يُرجى إعادة ضبط النطاق',
@@ -61,7 +61,7 @@ const locale: typeof enUS = {
             rejectInput: 'رفض الإدخال',
             messageInfo: 'رسالة مساعدة',
             showInfo: 'إظهار نص المساعدة للخلية المحددة',
-            rangeError: 'النطاقات غير قانونية',
+            rangeError: 'النطاقات غير صالحة',
             allowBlank: 'السماح بالقيم الفارغة',
         },
         date: {
@@ -90,7 +90,7 @@ const locale: typeof enUS = {
         },
         renderMode: {
             arrow: 'سهم',
-            chip: 'رقاقة',
+            chip: 'شريحة',
             text: 'نص عادي',
             label: 'نمط العرض',
         },

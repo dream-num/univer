@@ -206,7 +206,7 @@ const locale: typeof enUS = {
                 left: 'Izquierda',
                 right: 'Derecha',
                 firstLine: 'Primera línea',
-                hanging: 'Colgante',
+                hanging: 'Sangría francesa',
                 spacing: 'Espaciado',
                 before: 'Antes',
                 after: 'Después',

@@ -206,7 +206,7 @@ const locale: typeof enUS = {
                 left: 'Gauche',
                 right: 'Droite',
                 firstLine: 'Première ligne',
-                hanging: 'Retrait',
+                hanging: 'Retrait négatif',
                 spacing: 'Espacement',
                 before: 'Avant',
                 after: 'Après',

@@ -206,7 +206,7 @@ const locale: typeof enUS = {
                 left: 'Trái',
                 right: 'Phải',
                 firstLine: 'Dòng đầu',
-                hanging: 'Treo',
+                hanging: 'Thụt lề treo',
                 spacing: 'Khoảng cách',
                 before: 'Trước',
                 after: 'Sau',

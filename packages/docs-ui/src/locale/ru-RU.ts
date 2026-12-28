@@ -206,7 +206,7 @@ const locale: typeof enUS = {
                 left: 'Левый',
                 right: 'Правый',
                 firstLine: 'Первая строка',
-                hanging: 'Висит',
+                hanging: 'Выступ',
                 spacing: 'Расстояние',
                 before: 'До',
                 after: 'После',

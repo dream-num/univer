@@ -30,7 +30,7 @@ import {
     resolveHeaderFooterTarget,
 } from '@univerjs/docs';
 import { DocumentEditArea } from '@univerjs/engine-render';
-import { BehaviorSubject } from 'rxjs';
+import { BehaviorSubject, distinctUntilChanged, map } from 'rxjs';
 
 export interface ISwitchDocSegmentOptions {
     /** Whether to clear selected drawings/objects when segment or edit area changes. Defaults to `true`. */
@@ -79,8 +79,10 @@ export interface IDocSegment {
  */
 export class DocSegment extends Disposable implements IDocSegment {
     private _state: IDocSegmentState = DOC_BODY_SEGMENT_STATE;
-    private readonly _state$ = new BehaviorSubject<IDocSegmentState>(DOC_BODY_SEGMENT_STATE);
-    readonly state$ = this._state$.asObservable();
+    // A synchronous subscriber can switch segments during delivery. Each observer
+    // must read the latest immutable state, even for a notification already in flight.
+    private readonly _stateChanged$ = new BehaviorSubject<void>(undefined);
+    readonly state$ = this._stateChanged$.pipe(map(() => this._state), distinctUntilChanged());
     private _isDisposed = false;
     private _commitVersion = 0;
 
@@ -257,11 +259,10 @@ export class DocSegment extends Disposable implements IDocSegment {
                 return { state: this._state, committed: false };
             }
         }
-        if (stateChanged) {
-            this._state$.next(nextState);
-            if (this._isDisposed || this._commitVersion !== version) {
-                return { state: this._state, committed: false };
-            }
+        // A nested commit may finish the view model update for an outer state change.
+        this._stateChanged$.next();
+        if (this._isDisposed || this._commitVersion !== version) {
+            return { state: this._state, committed: false };
         }
 
         return { state: this._state, committed: true };
@@ -273,6 +274,6 @@ export class DocSegment extends Disposable implements IDocSegment {
         }
         this._isDisposed = true;
         super.dispose();
-        this._state$.complete();
+        this._stateChanged$.complete();
     }
 }

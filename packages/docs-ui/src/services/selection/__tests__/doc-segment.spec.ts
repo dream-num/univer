@@ -268,6 +268,37 @@ describe('DocSegment (via DocSelectionRenderService.currentSegment)', () => {
         expect(skeletonManager.getViewModel().getEditArea()).toBe(DocumentEditArea.FOOTER);
     });
 
+    it('publishes a header when transformer cleanup completes the same switch re-entrantly', () => {
+        const { skeletonManager, selectionRenderService, clearSelectedObjects } = createRenderSetup();
+        skeletonManager.getSkeleton().calculate();
+        const segment = selectionRenderService.currentSegment;
+        const observed: string[] = [];
+        const sub = segment.state$.subscribe((state) => observed.push(state.id));
+        cleanups.push(() => sub.unsubscribe());
+        clearSelectedObjects.mockImplementationOnce(() => segment.switchToSegment('header-1', 0));
+
+        segment.switchToSegment('header-1', 0);
+        expect(observed).toEqual(['', 'header-1']);
+        expect(skeletonManager.getViewModel().getEditArea()).toBe(DocumentEditArea.HEADER);
+    });
+
+    it('reads the latest state when subscribing during a view model change', () => {
+        const { skeletonManager, selectionRenderService } = createRenderSetup();
+        skeletonManager.getSkeleton().calculate();
+        const segment = selectionRenderService.currentSegment;
+        const observed: IDocSegmentState[] = [];
+        const listener = skeletonManager.getViewModel().editAreaChange$.subscribe((area) => {
+            if (area === DocumentEditArea.HEADER) {
+                const sub = segment.state$.subscribe((state) => observed.push(state));
+                cleanups.push(() => sub.unsubscribe());
+            }
+        });
+        cleanups.push(() => listener.unsubscribe());
+
+        const header = segment.switchToSegment('header-1', 0);
+        expect(observed).toEqual([header]);
+    });
+
     it('keeps state, viewModel and state$ converged under synchronous re-entrancy (F3)', () => {
         const { skeletonManager, selectionRenderService } = createRenderSetup({ includeFooter: true });
         skeletonManager.getSkeleton().calculate();
@@ -307,8 +338,11 @@ describe('DocSegment (via DocSelectionRenderService.currentSegment)', () => {
                 segment.switchToSegment('footer-1', 0);
             }
         }));
+        const laterEvents: IDocSegmentState[] = [];
+        subs.push(segment.state$.subscribe((s) => laterEvents.push(s)));
         const footerReturn = segment.switchToSegment('header-1', 0);
         expect(footerReturn.id).toBe('footer-1');
+        expect(laterEvents[laterEvents.length - 1]).toBe(footerReturn);
         expect(segment.id).toBe('footer-1');
         expect(viewModel.getEditArea()).toBe(DocumentEditArea.FOOTER);
         expect(stateEvents[stateEvents.length - 1]?.id).toBe('footer-1');

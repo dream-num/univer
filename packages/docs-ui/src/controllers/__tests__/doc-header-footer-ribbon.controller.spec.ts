@@ -54,7 +54,7 @@ afterEach(() => {
     vi.useRealTimers();
 });
 
-function createTestBed() {
+function createTestBed(exitBeforeRibbon = false) {
     vi.useFakeTimers();
     const univer = new Univer();
     cleanups.push(() => univer.dispose());
@@ -90,9 +90,18 @@ function createTestBed() {
     const instances = injector.get(IUniverInstanceService);
     const render = injector.get(IRenderManagerService).createRender(model.getUnitId()) as RenderUnit;
     render.deactivate();
-    render.addRenderDependencies([[DocSkeletonManagerService], [DocSelectionRenderService], [DocHeaderFooterRibbonController]]);
-    const controller = render.with(DocHeaderFooterRibbonController);
+    render.addRenderDependencies([[DocSkeletonManagerService], [DocSelectionRenderService]]);
     const currentSegment = render.with(DocSelectionRenderService).currentSegment;
+    if (exitBeforeRibbon) {
+        const subscription = currentSegment.state$.subscribe(() => {
+            if (currentSegment.isHeader) {
+                currentSegment.switchToBody();
+            }
+        });
+        cleanups.push(() => subscription.unsubscribe());
+    }
+    render.addRenderDependencies([[DocHeaderFooterRibbonController]]);
+    const controller = render.with(DocHeaderFooterRibbonController);
     const ribbon = injector.get(IRibbonService);
     const state = { active: '', tabs: [] as string[] };
     const active = ribbon.activatedTab$.subscribe((tab) => state.active = tab);
@@ -106,6 +115,14 @@ function createTestBed() {
 }
 
 describe('DocHeaderFooterRibbonController', () => {
+    it('keeps the tab hidden when an earlier subscriber exits the header synchronously', () => {
+        const { currentSegment, state } = createTestBed(true);
+        currentSegment.switchToSegment('ribbon-header', 0);
+        expect(currentSegment.isBody).toBe(true);
+        expect(state.tabs).not.toContain(DOC_HEADER_FOOTER_RIBBON_TAB);
+        expect(state.active).not.toBe(DOC_HEADER_FOOTER_RIBBON_TAB);
+    });
+
     it('keeps the tab visible when focus moves between editing documents in either registration order', () => {
         const { univer, injector, instances, currentSegment, state } = createTestBed();
         const second = univer.createUnit<IDocumentData, DocumentDataModel>(UniverInstanceType.UNIVER_DOC, {

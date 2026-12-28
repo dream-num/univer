@@ -86,8 +86,8 @@ function HeaderFooterRibbonControl({ kind, unitId }: IHeaderFooterRibbonControlP
     const permissionService = useDependency(IPermissionService);
     useObservable(permissionService.permissionPointUpdate$);
     const instances = useDependency(IUniverInstanceService);
-    const disabled = Boolean(instances.getUnit<DocumentDataModel>(unitId)?.getSnapshot().disabled) || !getDocumentPermissionValue(permissionService, unitId, unitId, UnitAction.Edit);
     const {
+        targetUnavailable,
         editArea: area,
         canLinkToPrevious,
         linkedToPrevious,
@@ -97,6 +97,8 @@ function HeaderFooterRibbonControl({ kind, unitId }: IHeaderFooterRibbonControlP
         handleMarginChange,
     } = useHeaderFooterOptions(unitId);
 
+    const disabled = targetUnavailable || Boolean(instances.getUnit<DocumentDataModel>(unitId)?.getSnapshot().disabled) ||
+        !getDocumentPermissionValue(permissionService, unitId, unitId, UnitAction.Edit);
     if (kind === 'insertion') {
         return <DocHeaderFooterFields unitId={unitId} disabled={disabled} />;
     }

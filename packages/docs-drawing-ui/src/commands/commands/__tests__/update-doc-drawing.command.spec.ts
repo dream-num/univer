@@ -70,7 +70,7 @@ import {
     setupDrawingTestBed,
 } from './drawing-test-bed';
 
-function createEditor(inline: boolean, disabled = false) {
+function createEditor(inline: boolean, disabled = false, deferLayout = false) {
     const canvas = vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(new Proxy({
         font: '',
         webkitBackingStorePixelRatio: 1,
@@ -166,15 +166,27 @@ function createEditor(inline: boolean, disabled = false) {
             selection.replaceDocRanges(event.docRanges, event.isEditing, event.options);
         }
     });
+    const target = { unitId, subUnitId: unitId };
+    const rendered = selection.textSelectionInner$.subscribe((params) => {
+        if (params) {
+            selections.__replaceTextRangesWithNoRefresh(params, target);
+        }
+    });
     const relayout = commands.onCommandExecuted(({ id }) => {
         if (id === RichTextEditingMutation.id) {
-            skeletonManager.requestLayout();
+            if (deferLayout) {
+                skeleton.beginExternalLayout({ reason: 'edit' });
+            } else {
+                skeletonManager.requestLayout();
+            }
         }
     });
     onTestFinished(() => {
+        rendered.unsubscribe();
         subscription.unsubscribe();
         relayout.dispose();
     });
+    skeleton.calculate();
     selection.currentSegment.switchToSegment('b', 3);
 
     const move = (segmentId: string, segmentPage: number) => commands.executeCommand(
@@ -186,10 +198,63 @@ function createEditor(inline: boolean, disabled = false) {
         const section = getDocPageSectionContext(model.getSnapshot(), skeleton.getSkeletonData()?.pages[page]);
         return { id, page, section: section.sectionId, text: model.getSnapshot().headers?.[id].body?.dataStream };
     };
-    return { commands, move, getTarget, history: injector.get(IUndoRedoService) };
+    const finishLayout = () => {
+        skeleton.calculate();
+        if (selection.hasPendingSelection) {
+            selections.refreshSelection(target);
+        }
+    };
+    return { commands, move, getTarget, history: injector.get(IUndoRedoService), selections, selection, target, finishLayout, model };
 }
 
 describe.each([true, false])('cross-section drawing move (inline=%s)', (inline) => {
+    it.each([true, false])('waits for edited geometry before committing the canvas (previous selection=%s)', async (hasSelection) => {
+        const { move, selection, selections, target, finishLayout, model } = createEditor(inline, false, true);
+        if (hasSelection) {
+            selections.replaceDocRanges([{ segmentId: 'b', segmentPage: 3, startOffset: 1, endOffset: 2 }], target);
+            expect(selection.getActiveTextRange()?.segmentId).toBe('b');
+        }
+
+        expect(await move('a', 0)).toBe(true);
+        expect(model.getSnapshot().headers?.a.body?.customBlocks?.[0].blockId).toBe('image');
+        expect(selection.currentSegment.id).toBe('b');
+        expect(selection.getActiveTextRange()?.segmentId).toBe(hasSelection ? 'b' : undefined);
+        expect(selection.hasPendingSelection).toBe(true);
+        expect(selections.getSelectionInfo(target)).toMatchObject({ segmentId: 'a', segmentPage: 0 });
+
+        finishLayout();
+        expect(selection.currentSegment.state).toMatchObject({ id: 'a', page: 0 });
+        expect(selection.getActiveTextRange()?.segmentId).toBe('a');
+        expect(selection.hasPendingSelection).toBe(false);
+    });
+
+    it('allows a new selection to supersede a pending first move', async () => {
+        const { move, selection, selections, target, finishLayout } = createEditor(inline, false, true);
+        expect(await move('a', 0)).toBe(true);
+        expect(selection.hasPendingSelection).toBe(true);
+
+        selections.replaceDocRanges([{ segmentId: '', startOffset: 0, endOffset: 0 }], target);
+        expect(selection.hasPendingSelection).toBe(false);
+        finishLayout();
+        expect(selection.currentSegment.isBody).toBe(true);
+        expect(selections.getSelectionInfo(target)?.segmentId).toBe('');
+    });
+
+    it('uses the latest anchor and page for another move and undo before layout completes', async () => {
+        const { commands, move, selection, selections, target, finishLayout, getTarget } = createEditor(inline, false, true);
+        selections.replaceDocRanges([{ segmentId: 'b', segmentPage: 3, startOffset: 1, endOffset: 2 }], target);
+        expect(await move('a', 0)).toBe(true);
+        expect(await move('', -1)).toBe(true);
+        expect(selections.getSelectionInfo(target)?.segmentId).toBe('');
+        expect(await commands.executeCommand(UndoCommand.id)).toBe(true);
+        finishLayout();
+        expect(getTarget()).toMatchObject({ id: 'a', page: 0, text: 'A\b\r\n' });
+        expect(selection.getActiveTextRange()?.segmentId).toBe('a');
+        expect(await commands.executeCommand(UndoCommand.id)).toBe(true);
+        finishLayout();
+        expect(getTarget()).toMatchObject({ id: 'b', page: 3, text: 'B\b\r\n' });
+    });
+
     it('keeps the header settings target on the selected drawing through moves and history', async () => {
         const { commands, move, getTarget } = createEditor(inline);
         const first = { id: 'a', page: 0, section: 'first', text: 'A\b\r\n' };
@@ -203,6 +268,15 @@ describe.each([true, false])('cross-section drawing move (inline=%s)', (inline) 
         expect(getTarget()).toEqual(first);
         expect(await move('b', 3)).toBe(true);
         expect(getTarget()).toEqual(second);
+    });
+
+    it('refuses a drop on a page displaying a different header before writing either stream', async () => {
+        const { move, getTarget, history, model } = createEditor(inline);
+        const before = getTarget();
+        expect(await move('a', 3)).toBe(false);
+        expect(getTarget()).toEqual(before);
+        expect(model.getSnapshot().headers?.a.body?.customBlocks ?? []).toEqual([]);
+        expect(history.pitchTopUndoElement()).toBeFalsy();
     });
 
     it('leaves the active header and undo stack untouched when the document rejects the move', async () => {
@@ -578,9 +652,9 @@ describe('update-doc-drawing.command', () => {
 
     it('moves an inline drawing from the document body into a header segment', async () => {
         const testBed = setupDrawingTestBed(createInlineMoveDocData());
-        const skeletonManager = testBed.injector.get(DocSkeletonManagerService);
-        vi.spyOn(skeletonManager, 'getSkeleton').mockReturnValue({} as never);
-
+        vi.spyOn(testBed.get(DocSkeletonManagerService), 'getSkeleton').mockReturnValue({
+            getSkeletonData: () => ({ pages: [{}, { headerId: 'header-1' }] }),
+        } as never);
         expect(await testBed.commandService.executeCommand(IMoveInlineDrawingCommand.id, {
             unitId: 'test-doc',
             subUnitId: 'test-doc',

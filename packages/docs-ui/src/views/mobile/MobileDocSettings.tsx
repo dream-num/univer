@@ -107,7 +107,7 @@ export function MobileHeaderFooterPanel() {
 
 function MobileHeaderFooterOptions({ unitId }: { unitId: string }) {
     const localeService = useDependency(LocaleService);
-    const { canLinkToPrevious, linkedToPrevious, options, handleLinkToPreviousChange, handleCheckboxChange, handleMarginChange, closeHeaderFooter } = useHeaderFooterOptions(unitId);
+    const { targetUnavailable, canLinkToPrevious, linkedToPrevious, options, handleLinkToPreviousChange, handleCheckboxChange, handleMarginChange, closeHeaderFooter } = useHeaderFooterOptions(unitId);
     return (
         <div className="univer-grid univer-gap-4">
             {canLinkToPrevious && (
@@ -120,6 +120,7 @@ function MobileHeaderFooterOptions({ unitId }: { unitId: string }) {
             <div className="univer-grid univer-gap-2">
                 <div className="univer-flex univer-min-h-12 univer-items-center">
                     <Checkbox
+                        disabled={targetUnavailable}
                         checked={options.useFirstPageHeaderFooter === BooleanNumber.TRUE}
                         onChange={(val) => { handleCheckboxChange(Boolean(val), 'useFirstPageHeaderFooter'); }}
                     >
@@ -128,6 +129,7 @@ function MobileHeaderFooterOptions({ unitId }: { unitId: string }) {
                 </div>
                 <div className="univer-flex univer-min-h-12 univer-items-center">
                     <Checkbox
+                        disabled={targetUnavailable}
                         checked={options.evenAndOddHeaders === BooleanNumber.TRUE}
                         onChange={(val) => { handleCheckboxChange(Boolean(val), 'evenAndOddHeaders'); }}
                     >
@@ -141,6 +143,7 @@ function MobileHeaderFooterOptions({ unitId }: { unitId: string }) {
                     <span>{localeService.t<LocaleKey>('docs-ui.headerFooter.headerTopMargin')}</span>
                     <MobileSettingNumber
                         className="univer-h-12 univer-w-full"
+                        disabled={targetUnavailable}
                         min={0}
                         max={200}
                         precision={1}
@@ -152,6 +155,7 @@ function MobileHeaderFooterOptions({ unitId }: { unitId: string }) {
                     <span>{localeService.t<LocaleKey>('docs-ui.headerFooter.footerBottomMargin')}</span>
                     <MobileSettingNumber
                         className="univer-h-12 univer-w-full"
+                        disabled={targetUnavailable}
                         min={0}
                         max={200}
                         precision={1}

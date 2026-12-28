@@ -26,9 +26,10 @@ import {
     UniverInstanceType,
 } from '@univerjs/core';
 import {
-    DocSegmentKind,
+    DocSelectionManagerService,
     DocSkeletonManagerService,
     getDocPageSectionContext,
+    resolveDocSegmentContext,
     resolveHeaderFooterTargetFromConfig,
     resolveHeaderFooterVariant,
     RichTextEditingMutation,
@@ -37,6 +38,7 @@ import {
 import { DocumentEditArea, IRenderManagerService } from '@univerjs/engine-render';
 import { ILayoutService, useDependency } from '@univerjs/ui';
 import { useEffect, useReducer } from 'react';
+import { merge } from 'rxjs';
 import {
     CloseHeaderFooterCommand,
     CoreHeaderFooterCommandId,
@@ -49,16 +51,34 @@ export function useHeaderFooterOptions(unitId: string) {
     const commandService = useDependency(ICommandService);
 
     const layoutService = useDependency(ILayoutService);
+    const selections = useDependency(DocSelectionManagerService);
 
     const docSelectionRenderService = renderManagerService.getRenderUnitById(unitId)!.with(DocSelectionRenderService)!;
     const docDataModel = univerInstanceService.getUnit<DocumentDataModel>(unitId, UniverInstanceType.UNIVER_DOC);
 
     const getCurrentSectionContext = () => {
         const snapshot = docDataModel?.getSnapshot();
-        const docSkeletonManagerService = renderManagerService.getRenderUnitById(unitId)?.with(DocSkeletonManagerService);
-        const pageIndex = docSelectionRenderService.currentSegment.page;
-        const page = docSkeletonManagerService?.getSkeleton?.()?.getSkeletonData()?.pages[pageIndex];
-        return snapshot == null ? undefined : { ...getDocPageSectionContext(snapshot, page), page };
+        if (snapshot == null) {
+            return;
+        }
+        const skeleton = renderManagerService.getRenderUnitById(unitId)?.with(DocSkeletonManagerService).getSkeleton();
+        const current = docSelectionRenderService.currentSegment;
+        const pending = docSelectionRenderService.hasPendingSelection
+            ? selections.getSelectionInfo({ unitId, subUnitId: unitId })
+            : null;
+        const segmentId = pending?.segmentId ?? current.id;
+        const segmentPage = pending?.segmentPage ?? current.page;
+        const page = skeleton?.getSkeletonData()?.pages[segmentPage];
+        const context = getDocPageSectionContext(snapshot, page);
+        const editArea = pending ? resolveDocSegmentContext(snapshot, null, pending).editArea : current.editArea;
+        // A shared header can appear in several sections. A missing page must
+        // never turn a pending section edit into a document-wide change.
+        if (pending && (!page || page.isLayoutPlaceholder || page.isMaterializationPlaceholder ||
+            (context.sections.length > 0 && !context.sectionId) ||
+            resolveHeaderFooterTargetFromConfig(context.config, editArea, segmentPage, page).headerFooterId !== segmentId)) {
+            return;
+        }
+        return { ...context, page, segmentPage, segmentId, editArea };
     };
     const [, refresh] = useReducer((revision: number) => revision + 1, 0);
     useEffect(() => {
@@ -68,12 +88,22 @@ export function useHeaderFooterOptions(unitId: string) {
             }
         });
         const segmentListener = docSelectionRenderService.currentSegment.state$.subscribe(() => refresh());
+        let wasPending = docSelectionRenderService.hasPendingSelection;
+        const selectionListener = merge(selections.refreshSelection$, selections.textSelection$).subscribe((event) => {
+            if (event?.unitId === unitId && event.subUnitId === unitId) {
+                const pending = docSelectionRenderService.hasPendingSelection;
+                if (pending || wasPending) {
+                    refresh();
+                }
+                wasPending = pending;
+            }
+        });
         return () => {
+            selectionListener.unsubscribe();
             commandListener.dispose();
             segmentListener.unsubscribe();
         };
-    }, [commandService, docSelectionRenderService, unitId]);
-    const segmentState = docSelectionRenderService.currentSegment.state;
+    }, [commandService, docSelectionRenderService, selections, unitId]);
     const sectionContext = getCurrentSectionContext();
     const config = sectionContext?.config;
     const options: IHeaderFooterProps = {
@@ -82,11 +112,11 @@ export function useHeaderFooterOptions(unitId: string) {
         useFirstPageHeaderFooter: config?.useFirstPageHeaderFooter ?? BooleanNumber.FALSE,
         evenAndOddHeaders: config?.evenAndOddHeaders ?? BooleanNumber.FALSE,
     };
-    const editArea = segmentState.editArea;
-    const headerFooterKind = segmentState.kind === DocSegmentKind.FOOTER ? 'footer' : 'header';
+    const editArea = sectionContext?.editArea ?? docSelectionRenderService.currentSegment.editArea;
+    const headerFooterKind = editArea === DocumentEditArea.FOOTER ? 'footer' : 'header';
     const variant = resolveHeaderFooterVariant(
         sectionContext?.config ?? {},
-        segmentState.page,
+        sectionContext?.segmentPage ?? docSelectionRenderService.currentSegment.page,
         sectionContext?.page
     );
     const referenceKey = getSectionHeaderFooterReferenceKey(headerFooterKind, variant);
@@ -95,16 +125,10 @@ export function useHeaderFooterOptions(unitId: string) {
 
     const handleCheckboxChange = async (val: boolean, type: 'useFirstPageHeaderFooter' | 'evenAndOddHeaders') => {
         const sectionContext = getCurrentSectionContext();
-        const documentStyle = sectionContext?.config;
-        const {
-            editArea: currentEditArea,
-            page: segmentPage,
-            id: prevSegmentId,
-        } = docSelectionRenderService.currentSegment;
-
-        if (documentStyle == null || currentEditArea === DocumentEditArea.BODY) {
+        if (!sectionContext || sectionContext.editArea === DocumentEditArea.BODY) {
             return;
         }
+        const { config: documentStyle, editArea: currentEditArea, segmentPage, segmentId: prevSegmentId } = sectionContext;
 
         const nextValue = val ? BooleanNumber.TRUE : BooleanNumber.FALSE;
         const nextConfig = {
@@ -121,8 +145,8 @@ export function useHeaderFooterOptions(unitId: string) {
             nextConfig,
             currentEditArea,
             segmentPage,
-            sectionContext?.page,
-            sectionContext?.sectionId
+            sectionContext.page,
+            sectionContext.sectionId
         );
         const segmentId = needsCreate ? generateRandomId(6) : undefined;
         const targetSegmentId = nextTarget.headerFooterId ?? (
@@ -139,20 +163,24 @@ export function useHeaderFooterOptions(unitId: string) {
             headerFooterProps: {
                 [type]: nextValue,
             },
-            sectionId: sectionContext?.sectionId,
+            sectionId: sectionContext.sectionId,
         });
 
         layoutService.focus();
     };
 
     const handleMarginChange = async (val: number, type: 'marginHeader' | 'marginFooter') => {
+        const context = getCurrentSectionContext();
+        if (!context || context.editArea === DocumentEditArea.BODY) {
+            return;
+        }
         await commandService.executeCommand(CoreHeaderFooterCommandId, {
             unitId,
-            editArea: docSelectionRenderService.currentSegment.editArea,
+            editArea: context.editArea,
             headerFooterProps: {
                 [type]: val,
             },
-            sectionId: getCurrentSectionContext()?.sectionId,
+            sectionId: context.sectionId,
         });
 
         // To make sure input always has focus.
@@ -170,7 +198,7 @@ export function useHeaderFooterOptions(unitId: string) {
         if (!context?.sectionId || context.sectionIndex <= 0 || !docDataModel) {
             return;
         }
-        const { editArea: currentEditArea, page: segmentPage } = docSelectionRenderService.currentSegment;
+        const { editArea: currentEditArea, segmentPage } = context;
         const kind = currentEditArea === DocumentEditArea.FOOTER ? 'footer' : 'header';
         const currentVariant = resolveHeaderFooterVariant(context.config, segmentPage, context.page);
         const key = getSectionHeaderFooterReferenceKey(kind, currentVariant);
@@ -198,5 +226,5 @@ export function useHeaderFooterOptions(unitId: string) {
         layoutService.focus();
     };
 
-    return { editArea, canLinkToPrevious, linkedToPrevious, options, handleLinkToPreviousChange, handleCheckboxChange, handleMarginChange, closeHeaderFooter };
+    return { editArea, targetUnavailable: !sectionContext, canLinkToPrevious, linkedToPrevious, options, handleLinkToPreviousChange, handleCheckboxChange, handleMarginChange, closeHeaderFooter };
 }

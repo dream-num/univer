@@ -248,6 +248,27 @@ describe('DocHeaderFooterOptions', () => {
         }
     });
 
+    it.each([0, 4])('checks the pending physical page before writing a margin (page %s)', async (page) => {
+        const { container, injector, model, selection, skeletonManager } = await renderHeaderFooterOptions();
+        // Both sections share this header. Only the physical page identifies the settings target.
+        const range = { startOffset: 0, endOffset: 1, collapsed: false, isActive: true, segmentId: 'default-header' };
+        await act(async () => {
+            injector.get(DocSelectionManagerService).replaceDocRanges([{ ...range, segmentPage: 3 }]);
+            skeletonManager.getSkeleton().beginExternalLayout({ reason: 'edit' });
+            injector.get(DocStateEmitService).emitSelectionUpdate(UNIT_ID, [{ ...range, segmentPage: page }], true);
+        });
+        expect(selection.hasPendingSelection).toBe(true);
+        expect(selection.currentSegment.page).toBe(3);
+
+        const input = container.querySelector<HTMLInputElement>('input[type="text"]')!;
+        expect(input.disabled).toBe(page === 4);
+        await act(async () => changeInput(input, '25.5'));
+        const snapshot = model.getSnapshot();
+        expect(snapshot.body!.sectionBreaks![0].marginHeader).toBe(page === 0 ? 25.5 : undefined);
+        expect(snapshot.body!.sectionBreaks![1].marginHeader).toBeUndefined();
+        expect(snapshot.documentStyle.marginHeader).toBe(12);
+    });
+
     it('persists section margin edits and returns the caret to the body when closed', async () => {
         const rendered = await renderHeaderFooterOptions();
         const { container } = rendered;

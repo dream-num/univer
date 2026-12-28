@@ -26,6 +26,7 @@ import type {
 } from '@univerjs/core';
 import type { IRichTextEditingMutationParams } from '@univerjs/docs';
 import type { IDocDrawing } from '@univerjs/docs-drawing';
+import type { DocumentSkeleton } from '@univerjs/engine-render';
 import {
     CommandType,
     getRichTextEditPath,
@@ -37,7 +38,12 @@ import {
     Tools,
     UniverInstanceType,
 } from '@univerjs/core';
-import { DocSkeletonManagerService, RichTextEditingMutation } from '@univerjs/docs';
+import {
+    DOC_BODY_SEGMENT_STATE,
+    DocSelectionManagerService,
+    DocSkeletonManagerService,
+    RichTextEditingMutation,
+} from '@univerjs/docs';
 import { findDocDrawing } from '@univerjs/docs-drawing';
 import { DocSelectionRenderService } from '@univerjs/docs-ui';
 import { IRenderManagerService } from '@univerjs/engine-render';
@@ -50,30 +56,67 @@ import {
 } from '../../utils/doc-drawing-text-wrap';
 import { getDrawingTextRanges } from '../../utils/drawing-text-anchor';
 
-// eslint-disable-next-line max-lines-per-function
-function prepareDrawingMove(
-    segmentId: string,
-    segmentPage: number,
-    current: DocSelectionRenderService['currentSegment'],
-    requestedOffset: number,
+function didRichTextMutationApply(result: IRichTextEditingMutationParams | boolean | undefined): boolean {
+    return Boolean(result && typeof result === 'object' && Array.isArray(result.actions) && result.actions.length > 0);
+}
+
+function getDrawingMoveSource(
+    documentDataModel: DocumentDataModel,
     drawingId: string,
-    documentDataModel: DocumentDataModel
+    current: DocSelectionRenderService['currentSegment'],
+    selections: DocSelectionManagerService
 ) {
-    const oldSegmentId = current.id;
+    // Layout can still show the previous page after a successful move. The object
+    // character owns the source stream and offset, the matching selection owns its page.
+    const [anchor] = getDrawingTextRanges(documentDataModel.getSnapshot(), [drawingId]);
+    if (anchor?.segmentId == null) {
+        return;
+    }
+    const { segmentId } = anchor;
+    if (!segmentId) {
+        return { ...anchor, segmentId, segmentPage: DOC_BODY_SEGMENT_STATE.page };
+    }
+    const unitId = documentDataModel.getUnitId();
+    const selection = selections.getSelectionInfo({ unitId, subUnitId: unitId });
+    if (selection?.segmentId === segmentId && selection.segmentPage >= 0 && selection.textRanges.some((range) =>
+        range.startOffset === anchor.startOffset && range.endOffset === anchor.endOffset
+    )) {
+        return { ...anchor, segmentId, segmentPage: selection.segmentPage };
+    }
+    if (current.id === segmentId) {
+        return { ...anchor, segmentId, segmentPage: current.page };
+    }
+}
+
+// eslint-disable-next-line max-lines-per-function -- prepare both text streams and their selection in one move
+function prepareDrawingMove(
+    params: IMoveInlineDrawingParams | ITransformNonInlineDrawingParams,
+    documentDataModel: DocumentDataModel,
+    skeleton: DocumentSkeleton,
+    current: DocSelectionRenderService['currentSegment'],
+    selections: DocSelectionManagerService
+) {
+    const { segmentId, segmentPage, offset: requestedOffset, drawing: { drawingId } } = params;
+    // A repeated segment can have a layout cached for another page of the same width.
+    // Only the header/footer mounted on the actual drop page can own this edit.
+    const snapshot = documentDataModel.getSnapshot();
+    if (segmentId && (snapshot.headers?.[segmentId] || snapshot.footers?.[segmentId])) {
+        const page = skeleton.getSkeletonData()?.pages[segmentPage];
+        if (page && page.headerId !== segmentId && page.footerId !== segmentId) {
+            return;
+        }
+    }
+    const anchor = getDrawingMoveSource(documentDataModel, drawingId, current, selections);
+    if (!anchor) {
+        return;
+    }
+    const { segmentId: oldSegmentId, startOffset: oldOffset, segmentPage: oldPage } = anchor;
     const textX = new TextX();
     const jsonX = JSONX.getInstance();
     const rawActions: JSONXActions = [];
 
-    const oldBody = documentDataModel.getSelfOrHeaderFooterModel(oldSegmentId)?.getBody();
     const body = documentDataModel.getSelfOrHeaderFooterModel(segmentId)?.getBody();
-
-    if (oldBody == null || body == null) {
-        return;
-    }
-
-    const oldOffset = oldBody.customBlocks?.find((block) => block.blockId === drawingId)?.startIndex;
-
-    if (oldOffset == null) {
+    if (body == null) {
         return;
     }
 
@@ -193,26 +236,22 @@ function prepareDrawingMove(
         rawActions.push(action!);
     }
 
-    if (segmentId === oldSegmentId && (!segmentId || segmentPage === current.page)) {
+    if (segmentId === oldSegmentId && (!segmentId || segmentPage === oldPage)) {
         return { actions: rawActions, textRanges: null };
     }
 
     // Anchor ranges preserve both physical page and drawing selection through undo and redo.
-    const [anchor] = getDrawingTextRanges(documentDataModel.getSnapshot(), [drawingId]);
-    if (!anchor || anchor.segmentId !== oldSegmentId) {
-        return;
-    }
     const startOffset = segmentId === oldSegmentId && offset > oldOffset ? offset - 1 : offset;
     return {
         actions: rawActions,
-        prevTextRanges: [{ ...anchor, collapsed: false, segmentPage: current.page }],
+        prevTextRanges: [{ ...anchor, collapsed: false }],
         textRanges: [{
             ...anchor,
             startOffset,
             endOffset: startOffset + 1,
             collapsed: false,
             segmentId,
-            segmentPage: segmentId ? segmentPage : -1,
+            segmentPage: segmentId ? segmentPage : DOC_BODY_SEGMENT_STATE.page,
         }],
         options: { clearTransformer: false },
     };
@@ -439,7 +478,7 @@ export const IMoveInlineDrawingCommand: ICommand = {
             return false;
         }
 
-        const { drawing, unitId, offset, segmentId: newSegmentId, segmentPage, needRefreshDrawings } = params;
+        const { unitId, needRefreshDrawings } = params;
 
         const renderManagerService = accessor.get(IRenderManagerService);
         const docSelectionRenderService = renderManagerService.getRenderUnitById(unitId)?.with(DocSelectionRenderService);
@@ -448,7 +487,7 @@ export const IMoveInlineDrawingCommand: ICommand = {
         const renderObject = renderManagerService.getRenderUnitById(unitId);
         const scene = renderObject?.scene;
         const skeleton = renderObject?.with(DocSkeletonManagerService).getSkeleton();
-        if (scene == null || docSelectionRenderService == null) {
+        if (scene == null || docSelectionRenderService == null || !skeleton) {
             return false;
         }
 
@@ -469,9 +508,13 @@ export const IMoveInlineDrawingCommand: ICommand = {
             return true;
         }
 
-        const { drawingId } = drawing;
-        const { currentSegment } = docSelectionRenderService;
-        const move = prepareDrawingMove(newSegmentId, segmentPage, currentSegment, offset, drawingId, documentDataModel);
+        const move = prepareDrawingMove(
+            params,
+            documentDataModel,
+            skeleton,
+            docSelectionRenderService.currentSegment,
+            accessor.get(DocSelectionManagerService)
+        );
 
         if (move == null || !move.actions.length) {
             docRefreshDrawingsService.refreshDrawings(skeleton);
@@ -487,9 +530,9 @@ export const IMoveInlineDrawingCommand: ICommand = {
             unitId,
             actions: move.actions.reduce((acc, cur) => JSONX.compose(acc, cur as JSONXActions), null as JSONXActions),
         });
-        const moved = Boolean(result && Array.isArray(result.actions) && result.actions.length > 0);
-        if (moved && move.textRanges) {
-            currentSegment.switchToSegment(newSegmentId, segmentPage, { clearTransformer: false });
+        const moved = didRichTextMutationApply(result);
+        if (!moved) {
+            docRefreshDrawingsService.refreshDrawings(skeleton);
         }
 
         transformer.refreshControls();
@@ -522,7 +565,7 @@ export const ITransformNonInlineDrawingCommand: ICommand = {
             return false;
         }
 
-        const { drawing, unitId, offset, docTransform, segmentId: newSegmentId, segmentPage } = params;
+        const { drawing, unitId, docTransform } = params;
 
         const renderManagerService = accessor.get(IRenderManagerService);
         const docSelectionRenderService = renderManagerService.getRenderUnitById(unitId)?.with(DocSelectionRenderService);
@@ -544,9 +587,14 @@ export const ITransformNonInlineDrawingCommand: ICommand = {
         }
 
         const { drawingId } = drawing;
-
-        const { currentSegment } = docSelectionRenderService;
-        const move = prepareDrawingMove(newSegmentId, segmentPage, currentSegment, offset, drawingId, documentDataModel);
+        const skeleton = renderObject.with(DocSkeletonManagerService).getSkeleton();
+        const move = prepareDrawingMove(
+            params,
+            documentDataModel,
+            skeleton,
+            docSelectionRenderService.currentSegment,
+            accessor.get(DocSelectionManagerService)
+        );
 
         if (move == null) {
             return false;
@@ -599,12 +647,8 @@ export const ITransformNonInlineDrawingCommand: ICommand = {
             debounce: !move.textRanges,
             actions: move.actions.reduce((acc, cur) => JSONX.compose(acc, cur as JSONXActions), null as JSONXActions),
         });
-        const moved = Boolean(result && Array.isArray(result.actions) && result.actions.length > 0);
-        if (moved && move.textRanges) {
-            currentSegment.switchToSegment(newSegmentId, segmentPage, { clearTransformer: false });
-        }
+        const moved = didRichTextMutationApply(result);
 
-        const skeleton = renderObject.with(DocSkeletonManagerService).getSkeleton();
         accessor.get(DocRefreshDrawingsService).refreshDrawings(skeleton);
         transformer.refreshControls();
 

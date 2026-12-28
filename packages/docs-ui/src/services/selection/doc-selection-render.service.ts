@@ -315,25 +315,30 @@ export class DocSelectionRenderService extends RxDisposable implements IRenderMo
 
         const { unitId } = this._context;
         const selectionTarget = { unitId, subUnitId: unitId };
+        const skeleton = this._docSkeletonManagerService.getSkeleton();
         let currentLogicalSelection: Nullable<IDocSelectionInnerParam> = null;
+        let waitingForEdit = false;
         if (ranges.length > 0) {
             const selection = this._docSelectionManagerService.getSelectionInfo(selectionTarget);
             const logicalRanges = selection != null ? [...selection.textRanges, ...selection.rectRanges] : null;
-            // Only a refresh of the current logical selection belongs to this
-            // publication. A new pointer/programmatic selection takes over.
             if (selection != null && logicalRanges != null && ranges.length === logicalRanges.length &&
                 ranges.every((range, index) => range === logicalRanges[index])) {
                 currentLogicalSelection = selection;
-                const progress = this._docSkeletonManagerService.getSkeleton().getLayoutProgress();
-                if (progress?.reason === 'edit' && !progress.anchorReady && !progress.complete && !progress.cancelled) {
-                    this._pendingSelection = currentLogicalSelection;
-                    return false;
-                }
+            }
+            // A first selection has no prior logical ranges to compare. Register it
+            // below while the skeleton still describes the document before the edit.
+            // A new selection replacing an existing one can take over immediately.
+            if (selection == null || currentLogicalSelection != null) {
+                const progress = skeleton.getLayoutProgress();
+                waitingForEdit = progress?.reason === 'edit' && !progress.anchorReady && !progress.complete && !progress.cancelled;
+            }
+            if (waitingForEdit && currentLogicalSelection) {
+                this._pendingSelection = currentLogicalSelection;
+                return false;
             }
         }
 
         const snapshot = this._context.unit.getSnapshot();
-        const skeleton = this._docSkeletonManagerService.getSkeleton();
 
         if (ranges.length === 0) {
             this._pendingSelection = null;
@@ -362,7 +367,7 @@ export class DocSelectionRenderService extends RxDisposable implements IRenderMo
         const { resolved, effectiveRanges, activeIndex } = plan;
         const { scene, mainComponent } = this._context;
         const document = mainComponent as Documents;
-        if (effectiveRanges.length > 0 && !canResolveDocRanges(
+        if (effectiveRanges.length > 0 && (waitingForEdit || !canResolveDocRanges(
             effectiveRanges,
             scene,
             document,
@@ -370,7 +375,7 @@ export class DocSelectionRenderService extends RxDisposable implements IRenderMo
             resolved.segmentId,
             resolved.segmentPage,
             this._selectionStyle
-        )) {
+        ))) {
             this._pendingSelection = this._registerPendingSelection(
                 currentLogicalSelection,
                 effectiveRanges,

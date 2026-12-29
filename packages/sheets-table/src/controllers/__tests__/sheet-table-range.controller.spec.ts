@@ -14,63 +14,190 @@
  * limitations under the License.
  */
 
-import { Subject } from 'rxjs';
-import { describe, expect, it, vi } from 'vitest';
+import type { IWorkbookData, Workbook } from '@univerjs/core';
+import { ICommandService, LocaleService, LocaleType, Univer, UniverInstanceType } from '@univerjs/core';
+import {
+    IExclusiveRangeService,
+    InsertColMutation,
+    InsertRowMutation,
+    MoveColsMutation,
+    MoveRowsMutation,
+    RefRangeService,
+    RemoveColMutation,
+    RemoveRowMutation,
+    RemoveSheetMutation,
+} from '@univerjs/sheets';
+import { describe, expect, it, onTestFinished, vi } from 'vitest';
 import { FEATURE_TABLE_ID } from '../../const';
-import { SheetTableRangeController } from '../sheet-table-range.controller';
+import enUS from '../../locale/en-US';
+import { TableManager } from '../../models/table-manager';
+import { UniverSheetsTablePlugin } from '../../plugin';
+import { IRangeOperationTypeEnum, IRowColTypeEnum } from '../../types/type';
 
 describe('SheetTableRangeController', () => {
-    it('should sync exclusive ranges on table add/range change/delete', () => {
-        const tableRangeChanged$ = new Subject<any>();
-        const tableAdd$ = new Subject<any>();
-        const tableDelete$ = new Subject<any>();
+    function setup() {
+        const univer = new Univer();
+        onTestFinished(() => univer.dispose());
+        univer.registerPlugin(UniverSheetsTablePlugin);
+        univer.createUnit<IWorkbookData, Workbook>(UniverInstanceType.UNIVER_SHEET, {
+            id: 'u1',
+            name: 'Test',
+            appVersion: 'test',
+            locale: LocaleType.EN_US,
+            styles: {},
+            sheetOrder: ['s1', 's2'],
+            sheets: {
+                s1: { id: 's1', name: 'Data', rowCount: 10, columnCount: 10, cellData: {} },
+                s2: { id: 's2', name: 'Other', rowCount: 10, columnCount: 10, cellData: {} },
+            },
+        });
+        const injector = univer.__getInjector();
+        const locale = injector.get(LocaleService);
+        locale.load({ [LocaleType.EN_US]: enUS });
+        locale.setLocale(LocaleType.EN_US);
+        const manager = injector.get(TableManager);
+        const refs = injector.get(RefRangeService);
+        const exclusive = injector.get(IExclusiveRangeService);
+        return { manager, refs, exclusive, commands: injector.get(ICommandService) };
+    }
 
-        const tableManager = {
-            tableRangeChanged$,
-            tableAdd$,
-            tableDelete$,
-        };
+    it('synchronizes exclusive and watched ranges on add, move and delete', () => {
+        const { manager, refs, exclusive } = setup();
+        const ranges = () => exclusive.getExclusiveRanges('u1', 's1', FEATURE_TABLE_ID);
+        const range = { startRow: 1, endRow: 3, startColumn: 0, endColumn: 2 };
+        const moved = { startRow: 2, endRow: 4, startColumn: 1, endColumn: 3 };
+        const changed = vi.fn();
+        const watcher = refs.watchTableRange('u1', 's1', range, changed);
+        onTestFinished(() => watcher.dispose());
 
-        const exclusiveRangeService = {
-            clearExclusiveRangesByGroupId: vi.fn(),
-            addExclusiveRange: vi.fn(),
-        };
+        manager.addTable('u1', 's1', 'Orders', range, ['A', 'B', 'C'], 't1');
+        expect(ranges()).toMatchObject([{ range, groupId: 't1' }]);
+        expect(refs.getTableRange('u1', 's1', range)).toEqual({ range, hasHeader: true, headerVisible: true, dataEndRow: range.endRow });
+        manager.moveTable('u1', 't1', 's1', moved);
+        expect(ranges()).toMatchObject([{ range: moved, groupId: 't1' }]);
+        expect(changed).toHaveBeenLastCalledWith(range, moved, expect.objectContaining({ subUnitId: 's1', hasHeader: true }));
+        manager.deleteTable('u1', 't1');
+        expect(ranges()).toEqual([]);
+        expect(changed).toHaveBeenLastCalledWith(moved, moved, { before: moved, after: moved, subUnitId: 's1' });
+        expect(refs.getTableRange('u1', 's1', moved)).toBeUndefined();
+    });
 
-        const controller = new SheetTableRangeController(tableManager as any, exclusiveRangeService as any);
+    it.each([
+        [MoveRowsMutation, { startRow: 0, endRow: 0, startColumn: 0, endColumn: 9 }, { startRow: 8, endRow: 8, startColumn: 0, endColumn: 9 }],
+        [MoveColsMutation, { startRow: 0, endRow: 9, startColumn: 0, endColumn: 0 }, { startRow: 0, endRow: 9, startColumn: 8, endColumn: 8 }],
+    ] as const)('uses the same worksheet geometry as watchRange for $0.id', (mutation, sourceRange, targetRange) => {
+        const { manager, refs, commands } = setup();
+        const range = { startRow: 2, endRow: 5, startColumn: 2, endColumn: 4 };
+        manager.addTable('u1', 's1', 'Orders', range, ['A', 'B', 'C'], 't1');
+        const ordinary = vi.fn();
+        const changed = vi.fn();
+        refs.watchRange('u1', 's1', range, ordinary);
+        refs.watchTableRange('u1', 's1', range, changed);
+        expect(commands.syncExecuteCommand(mutation.id, { unitId: 'u1', subUnitId: 's1', sourceRange, targetRange })).toBe(true);
+        expect(ordinary).toHaveBeenCalledOnce();
+        expect(changed.mock.calls).toEqual(ordinary.mock.calls);
+    });
 
-        tableAdd$.next({
+    it('rebinds the worksheet watch after a Table move and stops on sheet removal', () => {
+        const { manager, refs, commands } = setup();
+        const range = { startRow: 2, endRow: 5, startColumn: 2, endColumn: 4 };
+        manager.addTable('u1', 's1', 'Orders', range, ['A', 'B', 'C'], 't1');
+        const changed = vi.fn();
+        refs.watchTableRange('u1', 's1', range, changed);
+        const expanded = { ...range, endRow: 6 };
+        manager.moveTable('u1', 't1', 's2', expanded);
+        expect(changed).toHaveBeenLastCalledWith(range, expanded, expect.objectContaining({ subUnitId: 's2', hasHeader: true }));
+        expect(commands.syncExecuteCommand(RemoveSheetMutation.id, { unitId: 'u1', subUnitId: 's2' })).toBe(true);
+        expect(changed).toHaveBeenLastCalledWith(expanded, null);
+        manager.updateTableRange('u1', 't1', { newRange: range });
+        expect(changed).toHaveBeenCalledTimes(2);
+    });
+
+    it('shifts a Table and an ordinary reference exactly once on worksheet insertion and removal', () => {
+        const { manager, refs, commands } = setup();
+        const range = { startRow: 1, endRow: 4, startColumn: 1, endColumn: 3 };
+        manager.addTable('u1', 's1', 'Orders', range, ['A', 'B', 'C'], 't1');
+        const ordinary = vi.fn();
+        const changed = vi.fn();
+        refs.watchTableRange('u1', 's1', range, changed);
+        refs.watchRange('u1', 's1', range, ordinary);
+        const row = { startRow: 0, endRow: 0, startColumn: 0, endColumn: 9 };
+        const column = { startRow: 0, endRow: 9, startColumn: 0, endColumn: 0 };
+        for (const [mutation, target] of [[InsertRowMutation, row], [InsertColMutation, column], [RemoveRowMutation, row], [RemoveColMutation, column]] as const) {
+            expect(commands.syncExecuteCommand(mutation.id, { unitId: 'u1', subUnitId: 's1', range: target })).toBe(true);
+            expect(changed.mock.calls).toEqual(ordinary.mock.calls);
+        }
+        expect(changed).toHaveBeenCalledTimes(4);
+        manager.updateTableRange('u1', 't1', { newRange: { ...range, endRow: 5 } });
+        expect(changed).toHaveBeenLastCalledWith(range, { ...range, endRow: 5 }, expect.objectContaining({ subUnitId: 's1', hasHeader: true }));
+    });
+
+    it('tracks consecutive Table and worksheet changes without waiting between commands', () => {
+        const { manager, refs, commands } = setup();
+        const range = { startRow: 1, endRow: 4, startColumn: 1, endColumn: 3 };
+        manager.addTable('u1', 's1', 'Orders', range, ['A', 'B', 'C'], 't1');
+        const changed = vi.fn();
+        refs.watchTableRange('u1', 's1', range, changed);
+        const expanded = { ...range, endRow: 5 };
+        manager.updateTableRange('u1', 't1', { newRange: expanded });
+        expect(commands.syncExecuteCommand(InsertRowMutation.id, {
             unitId: 'u1',
             subUnitId: 's1',
-            tableId: 't1',
-            range: { startRow: 1, endRow: 3, startColumn: 0, endColumn: 2 },
-        });
+            range: { startRow: 0, endRow: 0, startColumn: 0, endColumn: 9 },
+        })).toBe(true);
+        const shifted = { ...expanded, startRow: 2, endRow: 6 };
+        const wider = { ...shifted, endColumn: 4 };
+        manager.updateTableRange('u1', 't1', { newRange: wider });
+        expect(changed.mock.calls).toEqual([
+            [range, expanded, expect.objectContaining({ subUnitId: 's1', hasHeader: true })],
+            [expanded, shifted],
+            [shifted, wider, expect.objectContaining({ subUnitId: 's1', hasHeader: true })],
+        ]);
+    });
 
-        expect(exclusiveRangeService.addExclusiveRange).toHaveBeenCalledWith('u1', 's1', FEATURE_TABLE_ID, [{
-            range: { startRow: 1, endRow: 3, startColumn: 0, endColumn: 2 },
-            groupId: 't1',
-        }]);
+    it('matches a retained data-only reference when the Table grows to contain it again', () => {
+        const { manager, refs } = setup();
+        const range = { startRow: 1, endRow: 3, startColumn: 0, endColumn: 2 };
+        const data = { ...range, startRow: 2 };
+        manager.addTable('u1', 's1', 'Orders', { ...range, endColumn: 1 }, ['A', 'B'], 't1');
+        const changed = vi.fn();
+        refs.watchTableRange('u1', 's1', data, changed);
+        manager.updateTableRange('u1', 't1', { newRange: range });
+        expect(refs.getTableRange('u1', 's1', data)).toMatchObject({ hasHeader: false, headerVisible: true });
+        expect(changed).toHaveBeenLastCalledWith(data, data, expect.objectContaining({ hasHeader: false }));
+        const taller = { ...range, endRow: 4 };
+        manager.updateTableRange('u1', 't1', { newRange: taller });
+        expect(changed).toHaveBeenLastCalledWith(data, taller, expect.objectContaining({ hasHeader: true }));
+    });
 
-        tableRangeChanged$.next({
-            unitId: 'u1',
-            subUnitId: 's1',
-            tableId: 't1',
-            range: { startRow: 2, endRow: 4, startColumn: 1, endColumn: 3 },
-        });
-
-        expect(exclusiveRangeService.clearExclusiveRangesByGroupId).toHaveBeenCalledWith('u1', 's1', FEATURE_TABLE_ID, 't1');
-        expect(exclusiveRangeService.addExclusiveRange).toHaveBeenLastCalledWith('u1', 's1', FEATURE_TABLE_ID, [{
-            range: { startRow: 2, endRow: 4, startColumn: 1, endColumn: 3 },
-            groupId: 't1',
-        }]);
-
-        tableDelete$.next({
-            unitId: 'u1',
-            subUnitId: 's1',
-            tableId: 't1',
-        });
-
-        expect(exclusiveRangeService.clearExclusiveRangesByGroupId).toHaveBeenLastCalledWith('u1', 's1', FEATURE_TABLE_ID, 't1');
-
-        controller.dispose();
+    it('keeps selected columns through insertion, deletion and cross-sheet movement', () => {
+        const { manager, refs } = setup();
+        const range = { startRow: 2, endRow: 6, startColumn: 2, endColumn: 5 };
+        const selected = { ...range, startColumn: 3, endColumn: 4 };
+        manager.addTable('u1', 's1', 'Orders', range, ['A', 'B', 'C', 'D'], 't1');
+        const changed = vi.fn();
+        const ignored = vi.fn();
+        const watcher = refs.watchTableRange('u1', 's1', selected, changed);
+        refs.watchTableRange('u1', 's1', { ...range, endRow: 4 }, ignored);
+        refs.watchTableRange('u1', 's2', range, ignored);
+        refs.watchTableRange('other', 's1', range, ignored);
+        refs.watchRange('u1', 's1', selected, ignored);
+        const operate = (index: number, operationType: IRangeOperationTypeEnum) =>
+            manager.operationTableRowCol('u1', 't1', { operationType, rowColType: IRowColTypeEnum.Col, index, count: 1 });
+        operate(3, IRangeOperationTypeEnum.Insert);
+        const shifted = { ...selected, startColumn: 4, endColumn: 5 };
+        expect(changed).toHaveBeenLastCalledWith(selected, shifted, expect.objectContaining({ subUnitId: 's1', hasHeader: true }));
+        operate(3, IRangeOperationTypeEnum.Delete);
+        expect(changed).toHaveBeenLastCalledWith(shifted, selected, expect.objectContaining({ subUnitId: 's1', hasHeader: true }));
+        operate(4, IRangeOperationTypeEnum.Insert);
+        const widened = { ...selected, endColumn: 5 };
+        expect(changed).toHaveBeenLastCalledWith(selected, widened, expect.objectContaining({ columnIndex: 4, isFullWidth: false, hasHeader: true }));
+        const moved = { startRow: 0, endRow: 4, startColumn: 0, endColumn: 4 };
+        manager.moveTable('u1', 't1', 's2', moved);
+        expect(changed).toHaveBeenLastCalledWith(widened, { ...moved, startColumn: 1, endColumn: 3 }, expect.objectContaining({ subUnitId: 's2', hasHeader: true }));
+        watcher.dispose();
+        manager.moveTable('u1', 't1', 's1', range);
+        expect(changed).toHaveBeenCalledTimes(4);
+        expect(ignored).not.toHaveBeenCalled();
     });
 });

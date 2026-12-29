@@ -36,6 +36,7 @@ import {
     MoveRangeCommand,
     MoveRangeMutation,
     RangeProtectionRuleModel,
+    RefRangeService,
     SetSelectionsOperation,
     SheetInterceptorService,
     SheetRangeThemeModel,
@@ -78,6 +79,7 @@ describe('SheetTableMoveController', () => {
         injector.add([WorkbookPermissionService]);
         injector.add([WorksheetPermissionService]);
         injector.add([SheetTableMoveController]);
+        injector.add([RefRangeService]);
         injector.add([SheetTableRangeController]);
         injector.add([IExclusiveRangeService, { useClass: ExclusiveRangeService }]);
         injector.add([SheetRangeThemeModel]);

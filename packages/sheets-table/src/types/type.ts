@@ -210,6 +210,12 @@ export interface ITableNameChangedEvent extends ITableBaseEvent {
 }
 
 export interface ITableRangeChangedEvent extends ITableBaseEvent {
+    /** The worksheet mutation already moves cell references along with this Table. */
+    fromWorksheet?: boolean;
+    /** Absolute worksheet row of an insertion or deletion inside the range. */
+    rowIndex?: number;
+    /** Absolute worksheet column of an insertion or deletion inside the range. */
+    columnIndex?: number;
     range: ITableRange;
     oldRange: ITableRange;
     oldSubUnitId?: string;

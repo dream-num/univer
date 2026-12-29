@@ -15,16 +15,19 @@
  */
 
 import { Disposable, Inject } from '@univerjs/core';
-import { IExclusiveRangeService } from '@univerjs/sheets';
+import { IExclusiveRangeService, RefRangeService } from '@univerjs/sheets';
 import { FEATURE_TABLE_ID } from '../const';
 import { TableManager } from '../models/table-manager';
+import { createTableRangeProvider } from '../services/table-range-provider';
 
 export class SheetTableRangeController extends Disposable {
     constructor(
         @Inject(TableManager) private _tableManager: TableManager,
-        @Inject(IExclusiveRangeService) private _exclusiveRangeService: IExclusiveRangeService
+        @Inject(IExclusiveRangeService) private _exclusiveRangeService: IExclusiveRangeService,
+        @Inject(RefRangeService) refRangeService: RefRangeService
     ) {
         super();
+        this.disposeWithMe(refRangeService.registerTableRangeProvider(createTableRangeProvider(this._tableManager)));
         this._initRangeListener();
     }
 

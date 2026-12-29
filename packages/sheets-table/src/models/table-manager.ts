@@ -41,6 +41,7 @@ import type {
 } from '../types/type';
 import {
     IRangeOperationTypeEnum,
+    IRowColTypeEnum,
 } from '../types/type';
 import { convertCellDataToString, getColumnName } from '../util';
 import { Table } from './table';
@@ -297,9 +298,9 @@ export class TableManager extends Disposable {
         const oldRange = table.getRange();
         const newRange = { ...oldRange };
         if (operationType === IRangeOperationTypeEnum.Insert) {
-            if (rowColType === 'row') {
+            if (rowColType === IRowColTypeEnum.Row) {
                 newRange.endRow += count;
-            } else if (rowColType === 'column') {
+            } else if (rowColType === IRowColTypeEnum.Col) {
                 newRange.endColumn += count;
 
                 for (let i = 0; i < count; i++) {
@@ -320,9 +321,9 @@ export class TableManager extends Disposable {
                 }
             }
         } else {
-            if (rowColType === 'row') {
+            if (rowColType === IRowColTypeEnum.Row) {
                 newRange.endRow -= count;
-            } else if (rowColType === 'column') {
+            } else if (rowColType === IRowColTypeEnum.Col) {
                 newRange.endColumn -= count;
                 // Remove columns from the end to avoid index shifting
                 for (let i = count - 1; i >= 0; i--) {
@@ -339,10 +340,11 @@ export class TableManager extends Disposable {
             tableId,
             range: newRange,
             oldRange,
+            ...(rowColType === IRowColTypeEnum.Row ? { rowIndex: index } : { columnIndex: index }),
         });
     }
 
-    updateTableRange(unitId: string, tableId: string, config: ITableRangeUpdate) {
+    updateTableRange(unitId: string, tableId: string, config: ITableRangeUpdate, options?: Pick<ITableRangeChangedEvent, 'fromWorksheet'>) {
         const table = this.getTableById(unitId, tableId);
         if (!table) return;
         const oldRange = table.getRange();
@@ -382,10 +384,11 @@ export class TableManager extends Disposable {
             tableId,
             range: newRange,
             oldRange,
+            ...(options?.fromWorksheet && { fromWorksheet: true }),
         });
     }
 
-    moveTable(unitId: string, tableId: string, subUnitId: string, range: ITableRange) {
+    moveTable(unitId: string, tableId: string, subUnitId: string, range: ITableRange, options?: Pick<ITableRangeChangedEvent, 'fromWorksheet'>) {
         const table = this.getTableById(unitId, tableId);
         if (!table) {
             return;
@@ -401,6 +404,7 @@ export class TableManager extends Disposable {
             tableId,
             range: { ...range },
             oldRange,
+            ...(options?.fromWorksheet && { fromWorksheet: true }),
         });
         this._tableFilterChanged$.next({ unitId, subUnitId, oldSubUnitId, tableId });
     }

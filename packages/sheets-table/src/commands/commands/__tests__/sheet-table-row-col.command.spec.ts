@@ -18,6 +18,7 @@ import type { ICellData, IRange, IWorkbookData, Workbook } from '@univerjs/core'
 import {
     CanceledError,
     cellToRange,
+    Direction,
     ICommandService,
     IPermissionService,
     IUndoRedoService,
@@ -33,9 +34,12 @@ import {
 import {
     AddRangeProtectionMutation,
     EditStateEnum,
+    InsertRowCommand,
     MoveRangeCommand,
     MoveRangeMutation,
     RangeProtectionPermissionEditPoint,
+    RefRangeService,
+    RemoveRowCommand,
     SetColHiddenMutation,
     SetRangeValuesMutation,
     SetWorksheetColumnCountMutation,
@@ -45,7 +49,7 @@ import {
     ViewStateEnum,
     WorksheetEditPermission,
 } from '@univerjs/sheets';
-import { describe, expect, it, onTestFinished } from 'vitest';
+import { describe, expect, it, onTestFinished, vi } from 'vitest';
 import enUS from '../../../locale/en-US';
 import { TableManager } from '../../../models/table-manager';
 import { UniverSheetsTablePlugin } from '../../../plugin';
@@ -112,6 +116,40 @@ function setup(range = original, mergeData: IRange[] = []) {
 }
 
 describe('table insertion', () => {
+    it.each([SheetTableInsertRowAtCommand, InsertRowCommand])('reports one absolute row position per insert, removal and history step for $id', async ({ id }) => {
+        const { commands, injector, run, select } = setup();
+        const range = { ...original, startRow: 2, startColumn: 2, endColumn: 2 };
+        const expanded = { ...range, endRow: 5 };
+        const changed = vi.fn();
+        const watcher = injector.get(RefRangeService).watchTableRange(sheet.unitId, sheet.subUnitId, range, changed);
+        const position = expect.objectContaining({ rowIndex: 3, isFullWidth: false });
+        const rows = { startRow: 3, endRow: 4, startColumn: 0, endColumn: 9 };
+        const worksheet = id === InsertRowCommand.id;
+        const params = worksheet ? { ...sheet, range: { ...rows }, direction: Direction.UP } : { ...target, index: 3, count: 2 };
+        expect(await commands.executeCommand(id, params)).toBe(true);
+        await Promise.resolve();
+        expect(changed).toHaveBeenCalledExactlyOnceWith(range, expanded, position);
+        expect(changed.mock.calls[0][2].columnIndex).toBeUndefined();
+        expect(run(UndoCommand.id)).toBe(true);
+        await Promise.resolve();
+        expect(changed).toHaveBeenLastCalledWith(expanded, range, position);
+        expect(run(RedoCommand.id)).toBe(true);
+        await Promise.resolve();
+        expect(changed).toHaveBeenLastCalledWith(range, expanded, position);
+        select({ ...original, startRow: 3, endRow: 4 });
+        const removed = worksheet
+            ? await commands.executeCommand(RemoveRowCommand.id, { ...sheet, range: rows })
+            : run(SheetTableRemoveRowCommand.id, target);
+        expect(removed).toBe(true);
+        await Promise.resolve();
+        expect(changed).toHaveBeenLastCalledWith(expanded, range, position);
+        expect(run(UndoCommand.id)).toBe(true);
+        await Promise.resolve();
+        expect(changed).toHaveBeenLastCalledWith(range, expanded, position);
+        expect(changed).toHaveBeenCalledTimes(5);
+        watcher.dispose();
+    });
+
     it.each([
         { command: SheetTableInsertRowCommand, row: true },
         { command: SheetTableInsertRowAtCommand, row: true },

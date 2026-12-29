@@ -49,7 +49,7 @@ import {
     SheetInterceptorService,
     SheetsSelectionsService,
 } from '@univerjs/sheets';
-import type { ITableColumnJson, ITableSetConfig } from '../../types/type';
+import type { ITableColumnJson, ITableRangeRowColOperation } from '../../types/type';
 import type { IMoveSheetTableMutationParams } from '../mutations/move-sheet-table.mutation';
 import { SheetsTableController } from '../../controllers/sheets-table.controller';
 import { TableManager } from '../../models/table-manager';
@@ -176,7 +176,7 @@ function resolveInsertion(accessor: IAccessor, axis: IRowColTypeEnum, params: IS
     }
 
     const size = isRow ? worksheet.getRowCount() : worksheet.getColumnCount();
-    return { table, worksheet, range, end, last, size, required, isRow };
+    return { table, worksheet, range, last, size, required, isRow };
 }
 
 function getInsertionMoves(mutations: IMutationInfo[], target: ISheetTableRowColOperationCommandParams, mergeId: string) {
@@ -199,13 +199,21 @@ function getInsertionMoves(mutations: IMutationInfo[], target: ISheetTableRowCol
     });
 }
 
+function getTableRowColMutation(target: ISheetTableRowColOperationCommandParams, rowColOperation: ITableRangeRowColOperation) {
+    const { unitId, subUnitId, tableId } = target;
+    return {
+        id: SetSheetTableMutation.id,
+        params: { unitId, subUnitId, tableId, config: { rowColOperation } },
+    };
+}
+
 function insertTableCells(accessor: IAccessor, axis: IRowColTypeEnum, params?: ISheetTableInsertRowAtCommandParams) {
     if (!params) return false;
     const insertion = resolveInsertion(accessor, axis, params);
     if (!insertion) return false;
 
-    const { table, worksheet, range, end, last, size, required, isRow } = insertion;
-    const { unitId, subUnitId, tableId, index, count = 1 } = params;
+    const { table, worksheet, range, last, size, required, isRow } = insertion;
+    const { unitId, subUnitId, index, count = 1 } = params;
     const redos: IMutationInfo[] = [];
     const undos: IMutationInfo[] = [];
     if (required > size) {
@@ -216,24 +224,13 @@ function insertTableCells(accessor: IAccessor, axis: IRowColTypeEnum, params?: I
         undos.push(resize(size));
     }
 
-    const updateTable = (config: ITableSetConfig) => ({
-        id: SetSheetTableMutation.id,
-        params: { unitId, subUnitId, tableId, config },
-    });
-    if (isRow) {
-        redos.push(updateTable({ updateRange: { newRange: { ...range, endRow: end + count } } }));
-        undos.unshift(updateTable({ updateRange: { newRange: range } }));
-    } else {
-        const operation = { rowColType: axis, index, count };
-        redos.push(updateTable({
-            rowColOperation: {
-                ...operation,
-                operationType: IRangeOperationTypeEnum.Insert,
-                columnsJson: accessor.get(TableManager).createInsertedColumns(table, count),
-            },
-        }));
-        undos.unshift(updateTable({ rowColOperation: { ...operation, operationType: IRangeOperationTypeEnum.Delete } }));
-    }
+    const operation = { rowColType: axis, index, count };
+    redos.push(getTableRowColMutation(params, {
+        ...operation,
+        operationType: IRangeOperationTypeEnum.Insert,
+        ...(isRow ? {} : { columnsJson: accessor.get(TableManager).createInsertedColumns(table, count) }),
+    }));
+    undos.unshift(getTableRowColMutation(params, { ...operation, operationType: IRangeOperationTypeEnum.Delete }));
 
     if (last >= index) {
         const fromRange = isRow
@@ -495,35 +492,10 @@ export const SheetTableRemoveRowCommand: ICommand<ISheetTableRowColOperationComm
         const undos: IMutationInfo[] = [];
 
         const oldRange = table.getRange();
-        redos.push({
-            id: SetSheetTableMutation.id,
-            params: {
-                unitId,
-                subUnitId,
-                tableId: table.getId(),
-                config: {
-                    updateRange: {
-                        newRange: {
-                            ...oldRange,
-                            endRow: oldRange.endRow - removeRowCount,
-                        },
-                    },
-                },
-            },
-        });
-        undos.push({
-            id: SetSheetTableMutation.id,
-            params: {
-                unitId,
-                subUnitId,
-                tableId: table.getId(),
-                config: {
-                    updateRange: {
-                        newRange: { ...oldRange },
-                    },
-                },
-            },
-        });
+        const tableTarget = { unitId, subUnitId, tableId: table.getId() };
+        const operation = { rowColType: IRowColTypeEnum.Row, index: range.startRow, count: removeRowCount };
+        redos.push(getTableRowColMutation(tableTarget, { ...operation, operationType: IRangeOperationTypeEnum.Delete }));
+        undos.push(getTableRowColMutation(tableTarget, { ...operation, operationType: IRangeOperationTypeEnum.Insert }));
 
         const worksheet = target.worksheet;
         const rowContentIndex = worksheet.getCellMatrix().getDataRange().endRow;

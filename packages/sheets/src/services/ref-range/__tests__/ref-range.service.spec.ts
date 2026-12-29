@@ -39,10 +39,11 @@ import {
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { IInsertColMutationParams } from '../../../basics';
 import type { IMoveRangeCommandParams } from '../../../commands/commands/move-range.command';
+import type { ITableRangeChange } from '../ref-range.service';
 import { createTestBase, TEST_WORKBOOK_DATA_DEMO } from '../../__tests__/util';
 import { MoveRangeCommand } from '../../../commands/commands/move-range.command';
 import { ReorderRangeCommand } from '../../../commands/commands/reorder-range.command';
-import { InsertColMutation } from '../../../commands/mutations/insert-row-col.mutation';
+import { InsertColMutation, InsertRowMutation } from '../../../commands/mutations/insert-row-col.mutation';
 import { MoveRangeMutation } from '../../../commands/mutations/move-range.mutation';
 import { SetSelectionsOperation } from '../../../commands/operations/selection.operation';
 import { SheetsSelectionsService } from '../../selections/selection.service';
@@ -105,6 +106,7 @@ export function createRefRangeTestBed() {
 
     ([
         InsertColMutation,
+        InsertRowMutation,
     ] as ICommand[]).forEach((command) => commandService.registerCommand(command));
 
     univer.registerPlugin(TestPlugin);
@@ -175,6 +177,69 @@ describe('test "RefRangeService"', () => {
 
         afterEach(() => {
             univer.dispose();
+        });
+
+        it('forwards the Table row position and avoids counting the same worksheet insertion twice', async () => {
+            const before = { startRow: 1, endRow: 4, startColumn: 1, endColumn: 3 };
+            const after = { ...before, endRow: 5 };
+            const change = { before, after, subUnitId: 'sheet1', rowIndex: 3 };
+            const changed = vi.fn();
+            let notify: (event: ITableRangeChange) => void;
+            const provider = refRangeService.registerTableRangeProvider({
+                resolve: (_unitId, _sheetId, range) => ({ range, hasHeader: true, headerVisible: true, dataEndRow: range.endRow }),
+                watch: (_unitId, _sheetId, _range, callback) => {
+                    notify = callback;
+                    return { dispose: vi.fn() };
+                },
+            });
+            const watcher = refRangeService.watchTableRange('test', 'sheet1', before, changed);
+            const insert = () => commandService.syncExecuteCommand(InsertRowMutation.id, {
+                unitId: 'test',
+                subUnitId: 'sheet1',
+                range: { startRow: 3, endRow: 3, startColumn: 0, endColumn: 9 },
+            });
+            notify!(change);
+            expect(insert()).toBe(true);
+            await Promise.resolve();
+            expect(changed).toHaveBeenCalledExactlyOnceWith(before, after, change);
+            expect(insert()).toBe(true);
+            await Promise.resolve();
+            expect(changed).toHaveBeenLastCalledWith(after, { ...after, endRow: 6 });
+            watcher.dispose();
+            provider.dispose();
+        });
+
+        it('keeps ordinary reference tracking active while a Table provider loads and unloads', async () => {
+            const range = { startRow: 0, startColumn: 1, endColumn: 3, endRow: 2 };
+            const changed = vi.fn();
+            const ordinary = vi.fn();
+            const insert = () => commandService.syncExecuteCommand(InsertColMutation.id, {
+                unitId: 'test',
+                subUnitId: 'sheet1',
+                range: { startRow: 0, endRow: 9, startColumn: 2, endColumn: 2 },
+            });
+            const watcher = refRangeService.watchTableRange('test', 'sheet1', range, changed);
+            refRangeService.watchRange('test', 'sheet1', range, ordinary);
+            expect(insert()).toBeTruthy();
+            const expanded = { ...range, endColumn: 4 };
+            const dispose = vi.fn();
+            const watch = vi.fn(() => ({ dispose }));
+            const provider = refRangeService.registerTableRangeProvider({ resolve: () => undefined, watch });
+            expect(watch).toHaveBeenCalledWith('test', 'sheet1', expanded, expect.any(Function));
+            expect(insert()).toBeTruthy();
+            const wider = { ...expanded, endColumn: 5 };
+            expect(changed).toHaveBeenLastCalledWith(expanded, wider);
+            await Promise.resolve();
+            expect(watch).toHaveBeenLastCalledWith('test', 'sheet1', wider, expect.any(Function));
+            expect(ordinary).toHaveBeenCalledTimes(2);
+            provider.dispose();
+            expect(dispose).toHaveBeenCalledTimes(2);
+            expect(insert()).toBeTruthy();
+            expect(changed).toHaveBeenLastCalledWith(wider, { ...wider, endColumn: 6 });
+            watcher.dispose();
+            expect(insert()).toBeTruthy();
+            expect(changed).toHaveBeenCalledTimes(3);
+            expect(ordinary).toHaveBeenCalledTimes(4);
         });
 
         it('should emit updated range when a mutation happens', () => {

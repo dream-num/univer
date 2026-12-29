@@ -58,6 +58,36 @@ type RefRangCallback = (params: EffectRefRangeParams) => IUndoRedoCommandInfosBy
 
 export type WatchRangeCallback = (before: IRange, after: Nullable<IRange>) => void;
 
+/** The stored source can include a totals row beyond the last observation. */
+export interface ITableRangeReference {
+    range: IRange;
+    /** The Table may show a header even when the reference starts at its first data row. */
+    headerVisible: boolean;
+    hasHeader: boolean;
+    dataEndRow: number;
+}
+
+export interface ITableRangeChange {
+    before: IRange;
+    after: IRange;
+    subUnitId: string;
+    hasHeader?: boolean;
+    previousHasHeader?: boolean;
+    /** Whether the watched source covered every column before the change. */
+    isFullWidth?: boolean;
+    /** Absolute position of an inserted or removed Table row, if any. */
+    rowIndex?: number;
+    /** Absolute position of an inserted or removed Table column, if any. */
+    columnIndex?: number;
+}
+
+export interface ITableRangeProvider {
+    resolve(unitId: string, subUnitId: string, range: IRange): ITableRangeReference | undefined;
+    watch(unitId: string, subUnitId: string, range: IRange, callback: (change: ITableRangeChange) => void): IDisposable;
+}
+
+type TableRangeCallback = (before: IRange, after: Nullable<IRange>, change?: ITableRangeChange) => void;
+
 const MERGE_REDO = createInterceptorKey<IMutationInfo[], null>('MERGE_REDO');
 const MERGE_UNDO = createInterceptorKey<IMutationInfo[], null>('MERGE_UNDO');
 
@@ -172,6 +202,111 @@ export class RefRangeService extends Disposable {
             registerToService.dispose();
             teardownWatching.dispose();
         });
+    }
+
+    private _tableRangeProvider?: ITableRangeProvider;
+    private readonly _tableRangeBindings = new Set<() => void>();
+
+    registerTableRangeProvider(provider: ITableRangeProvider): IDisposable {
+        this._tableRangeProvider = provider;
+        this._tableRangeBindings.forEach((bind) => bind());
+        return toDisposable(() => {
+            if (this._tableRangeProvider !== provider) return;
+            this._tableRangeProvider = undefined;
+            if (!this._disposed) this._tableRangeBindings.forEach((bind) => bind());
+        });
+    }
+
+    getTableRange(unitId: string, subUnitId: string, range: IRange): ITableRangeReference | undefined {
+        return this._tableRangeProvider?.resolve(unitId, subUnitId, range);
+    }
+
+    // A worksheet resize inside a Table can be followed by a Table mutation carrying the
+    // insertion or removal position. Ordinary references and translations stay synchronous.
+    private _isTableResize(unitId: string, sheetId: string, before: IRange, after: IRange): boolean {
+        const resized = after.endRow - after.startRow !== before.endRow - before.startRow
+            || after.endColumn - after.startColumn !== before.endColumn - before.startColumn;
+        return resized && !!this.getTableRange(unitId, sheetId, before);
+    }
+
+    /** Worksheet edits always use watchRange. Table notifications supplement it for opted-in references. */
+    watchTableRange(unitId: string, subUnitId: string, range: IRange, callback: TableRangeCallback): IDisposable {
+        let sheetId = subUnitId;
+        let current = range;
+        let sheetWatch: IDisposable;
+        let tableWatch: IDisposable | undefined;
+        let disposed = false;
+        let pending = false;
+        let pendingResize: IRange | undefined;
+
+        // A single insertion can move cells and resize a Table in either order. Let both
+        // observers apply that edit to the original coordinates before rebinding the other.
+        const bindings = {
+            flushResize: () => {
+                const before = pendingResize;
+                pendingResize = undefined;
+                if (before) callback(before, current);
+            },
+            scheduleSync: () => {
+                if (pending) return;
+                pending = true;
+                queueMicrotask(() => {
+                    pending = false;
+                    if (!disposed) bindings.flushResize();
+                    if (disposed) return;
+                    bindings.bindSheet();
+                    bindings.bindTable();
+                });
+            },
+            bindSheet: () => {
+                sheetWatch?.dispose();
+                sheetWatch = this.watchRange(unitId, sheetId, current, (before, after) => {
+                    bindings.flushResize();
+                    if (disposed) return;
+                    if (!after) {
+                        bindings.dispose();
+                        callback(current, after);
+                        return;
+                    }
+                    if (!Rectangle.equals(before, current)) return;
+                    current = after;
+                    if (tableWatch) bindings.scheduleSync();
+                    if (tableWatch && this._isTableResize(unitId, sheetId, before, after)) pendingResize = before;
+                    else callback(before, after);
+                });
+            },
+            bindTable: () => {
+                tableWatch?.dispose();
+                tableWatch = this._tableRangeProvider?.watch(unitId, sheetId, current, (change) => {
+                    const { before, after, subUnitId: targetSheet, rowIndex, columnIndex } = change;
+                    const sameTarget = sheetId === targetSheet && Rectangle.equals(current, after);
+                    if (pendingResize && Rectangle.equals(pendingResize, before)) {
+                        pendingResize = undefined;
+                    } else {
+                        bindings.flushResize();
+                        if (disposed || (sameTarget && !Rectangle.equals(before, after))) return;
+                    }
+                    if (!sameTarget) {
+                        current = after;
+                        sheetId = targetSheet;
+                        if (rowIndex !== undefined || columnIndex !== undefined) bindings.scheduleSync();
+                        else bindings.bindSheet();
+                    }
+                    callback(before, after, change);
+                });
+            },
+            dispose: () => {
+                disposed = true;
+                this._tableRangeBindings.delete(bindings.bindTable);
+                tableWatch?.dispose();
+                sheetWatch.dispose();
+            },
+        };
+
+        bindings.bindSheet();
+        this._tableRangeBindings.add(bindings.bindTable);
+        bindings.bindTable();
+        return this.disposeWithMe(bindings.dispose);
     }
 
     private _refRangeManagerMap = new Map<string, Map<string, Set<RefRangCallback>>>();

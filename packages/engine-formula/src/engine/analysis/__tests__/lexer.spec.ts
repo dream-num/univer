@@ -24,6 +24,7 @@ import { FUNCTION_NAMES_MATH } from '../../../functions/math/function-names';
 import { Sum } from '../../../functions/math/sum';
 import { Divided } from '../../../functions/meta/divided';
 import { FUNCTION_NAMES_META } from '../../../functions/meta/function-names';
+import { Minus } from '../../../functions/meta/minus';
 import { Multiply } from '../../../functions/meta/multiply';
 import { Plus } from '../../../functions/meta/plus';
 import { IFormulaCurrentConfigService } from '../../../services/current-data.service';
@@ -565,6 +566,199 @@ describe('lexer test', () => {
                 st: -1,
                 token: 'R_1',
             });
+        });
+
+        it('parenthesizes compound defined name expressions to preserve operator precedence', () => {
+            const parser = get(AstTreeBuilder);
+            const interpreter = get(Interpreter);
+            const injector = univer.__getInjector();
+            functionService.registerExecutors(
+                injector.createInstance(Sum, FUNCTION_NAMES_MATH.SUM),
+                injector.createInstance(Plus, FUNCTION_NAMES_META.PLUS),
+                injector.createInstance(Minus, FUNCTION_NAMES_META.MINUS),
+                injector.createInstance(Multiply, FUNCTION_NAMES_META.MULTIPLY),
+                injector.createInstance(Divided, FUNCTION_NAMES_META.DIVIDED)
+            );
+
+            const calculate = (formula: string) => {
+                const node = lexer.treeBuilder(formula);
+                if (!(node instanceof LexerNode)) {
+                    throw new TypeError(`Expected a formula lexer tree for ${formula}`);
+                }
+                const value = interpreter.execute({ node: parser.parse(node), refOffsetX: 0, refOffsetY: 0 }) as BaseValueObject;
+                return value.getValue();
+            };
+
+            definedNamesService.registerDefinedName('test', {
+                id: 'net-factor',
+                name: 'NetFactor',
+                formulaOrRefString: '=1-0.15',
+            });
+            definedNamesService.registerDefinedName('test', {
+                id: 'margin',
+                name: 'Margin',
+                formulaOrRefString: '=2+3',
+            });
+
+            const mulNode = lexer.treeBuilder('=1000*NetFactor') as LexerNode;
+            expect(mulNode.getChildren()).toEqual(['1000', '1', '0.15', '-', '*']);
+            const mulCellNode = lexer.treeBuilder('=A1*NetFactor') as LexerNode;
+            expect(mulCellNode.getChildren()).toEqual(['A1', '1', '0.15', '-', '*']);
+            expect(calculate('=1000*NetFactor')).toBe(850);
+            expect(calculate('=10/Margin')).toBe(2);
+
+            const powNode = lexer.treeBuilder('=NetFactor^2') as LexerNode;
+            expect(powNode.getChildren()).toEqual(['1', '0.15', '-', '2', '^']);
+        });
+
+        it('preserves precedence across nested and aliased defined names', () => {
+            const parser = get(AstTreeBuilder);
+            const interpreter = get(Interpreter);
+            const injector = univer.__getInjector();
+            functionService.registerExecutors(
+                injector.createInstance(Plus, FUNCTION_NAMES_META.PLUS),
+                injector.createInstance(Multiply, FUNCTION_NAMES_META.MULTIPLY),
+                injector.createInstance(Divided, FUNCTION_NAMES_META.DIVIDED)
+            );
+
+            const calculate = (formula: string) => {
+                const node = lexer.treeBuilder(formula);
+                if (!(node instanceof LexerNode)) {
+                    throw new TypeError(`Expected a formula lexer tree for ${formula}`);
+                }
+                const value = interpreter.execute({ node: parser.parse(node), refOffsetX: 0, refOffsetY: 0 }) as BaseValueObject;
+                return value.getValue();
+            };
+
+            definedNamesService.registerDefinedName('test', {
+                id: 'base-name',
+                name: 'Base',
+                formulaOrRefString: '=10+5',
+            });
+            definedNamesService.registerDefinedName('test', {
+                id: 'scaled-name',
+                name: 'Scaled',
+                formulaOrRefString: '=Base*2',
+            });
+            definedNamesService.registerDefinedName('test', {
+                id: 'alias-base-name',
+                name: 'AliasBase',
+                formulaOrRefString: '=Base',
+            });
+
+            expect(calculate('=Scaled+1')).toBe(31);
+            expect(calculate('=100/Base')).toBeCloseTo(100 / 15);
+            expect(calculate('=100/Scaled')).toBeCloseTo(100 / 30);
+            expect(calculate('=10*AliasBase')).toBe(150);
+        });
+
+        it('distinguishes single outer parentheses from adjacent parenthesized groups', () => {
+            const parser = get(AstTreeBuilder);
+            const interpreter = get(Interpreter);
+            const injector = univer.__getInjector();
+            functionService.registerExecutors(
+                injector.createInstance(Plus, FUNCTION_NAMES_META.PLUS),
+                injector.createInstance(Minus, FUNCTION_NAMES_META.MINUS),
+                injector.createInstance(Multiply, FUNCTION_NAMES_META.MULTIPLY)
+            );
+
+            const calculate = (formula: string) => {
+                const node = lexer.treeBuilder(formula);
+                if (!(node instanceof LexerNode)) {
+                    throw new TypeError(`Expected a formula lexer tree for ${formula}`);
+                }
+                const value = interpreter.execute({ node: parser.parse(node), refOffsetX: 0, refOffsetY: 0 }) as BaseValueObject;
+                return value.getValue();
+            };
+
+            definedNamesService.registerDefinedName('test', {
+                id: 'sum-pair',
+                name: 'SumPair',
+                formulaOrRefString: '=(1+2)+(3+4)',
+            });
+            definedNamesService.registerDefinedName('test', {
+                id: 'already-wrapped',
+                name: 'AlreadyWrapped',
+                formulaOrRefString: '=(1-0.15)',
+            });
+
+            expect(calculate('=10*SumPair')).toBe(100);
+            expect(calculate('=1000*AlreadyWrapped')).toBe(850);
+
+            const rawAlreadyWrapped = lexer.treeBuilder('=1000*AlreadyWrapped', false) as LexerNode;
+            expect(rawAlreadyWrapped.getChildren()).toEqual(['1000', '*', '(', '1', '-', '0.15', ')']);
+        });
+
+        it('does not wrap pure cell or range references in parentheses', () => {
+            definedNamesService.registerDefinedName('test', {
+                id: 'sales-range',
+                name: 'Sales',
+                formulaOrRefString: '=sheetName1!$A$1:$A$4',
+            });
+            definedNamesService.registerDefinedName('test', {
+                id: 'start-cell',
+                name: 'StartCell',
+                formulaOrRefString: '=A1',
+            });
+            definedNamesService.registerDefinedName('test', {
+                id: 'end-cell',
+                name: 'EndCell',
+                formulaOrRefString: '=A4',
+            });
+
+            const rawSumSales = lexer.treeBuilder('=SUM(Sales)', false) as LexerNode;
+            const serializedSumSales = JSON.stringify(rawSumSales.serialize());
+            expect(serializedSumSales).toContain('sheetName1!$A$1');
+            expect(serializedSumSales).toContain('$A$4');
+            expect(serializedSumSales).not.toContain('"("');
+
+            const rawSumJoin = lexer.treeBuilder('=SUM(StartCell:EndCell)', false) as LexerNode;
+            const serializedSumJoin = JSON.stringify(rawSumJoin.serialize());
+            expect(serializedSumJoin).toContain('"A1"');
+            expect(serializedSumJoin).toContain('"A4"');
+            expect(serializedSumJoin).not.toContain('"("');
+
+            const rawRangeJoin = lexer.treeBuilder('=StartCell:EndCell', false) as LexerNode;
+            const serializedRangeJoin = JSON.stringify(rawRangeJoin.serialize());
+            expect(serializedRangeJoin).toContain('":"');
+            expect(serializedRangeJoin).toContain('"A1"');
+            expect(serializedRangeJoin).toContain('"A4"');
+            expect(serializedRangeJoin).not.toContain('"("');
+        });
+
+        it('wraps unary minus defined names when embedded in compound expressions', () => {
+            const parser = get(AstTreeBuilder);
+            const interpreter = get(Interpreter);
+            const injector = univer.__getInjector();
+            functionService.registerExecutors(
+                injector.createInstance(Minus, FUNCTION_NAMES_META.MINUS),
+                injector.createInstance(Multiply, FUNCTION_NAMES_META.MULTIPLY)
+            );
+
+            const calculate = (formula: string) => {
+                const node = lexer.treeBuilder(formula);
+                if (!(node instanceof LexerNode)) {
+                    throw new TypeError(`Expected a formula lexer tree for ${formula}`);
+                }
+                const value = interpreter.execute({ node: parser.parse(node), refOffsetX: 0, refOffsetY: 0 }) as BaseValueObject;
+                return value.getValue();
+            };
+
+            definedNamesService.registerDefinedName('test', {
+                id: 'neg-val',
+                name: 'Neg',
+                formulaOrRefString: '=-5',
+            });
+
+            expect(calculate('=10*Neg')).toBe(-50);
+            expect(calculate('=10-Neg')).toBe(15);
+            expect(calculate('=-Neg')).toBe(5);
+
+            const rawPowBase = lexer.treeBuilder('=Neg^2', false) as LexerNode;
+            expect(rawPowBase.getChildren()).toEqual(['(', '-5', ')', '^', '2']);
+
+            const rawPowExp = lexer.treeBuilder('=2^Neg', false) as LexerNode;
+            expect(rawPowExp.getChildren()).toEqual(['2', '^', '(', '-5', ')']);
         });
     });
 });

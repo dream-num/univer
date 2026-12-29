@@ -788,6 +788,7 @@ export class LexerTreeBuilder extends Disposable {
         sequenceString: string;
         hasDefinedName: boolean;
         definedNames: string[];
+        needsParentheses: boolean;
     } {
         const { unitId, sheetId, hasFunction, getValueByName } = param;
 
@@ -796,12 +797,17 @@ export class LexerTreeBuilder extends Disposable {
                 sequenceString: '',
                 hasDefinedName: false,
                 definedNames: [],
+                needsParentheses: false,
             };
         }
 
         const sequenceNodes = this.getSequenceNode(sequenceArray);
+        const nonEmptyNodeCount = sequenceNodes.reduce((count, item) => (
+            typeof item === 'string' && item.trim() === '' ? count : count + 1
+        ), 0);
         let sequenceString = '';
         let hasDefinedName = false;
+        let needsParentheses = false;
         const definedNames: string[] = [];
 
         for (let i = 0, len = sequenceNodes.length; i < len; i++) {
@@ -841,8 +847,20 @@ export class LexerTreeBuilder extends Disposable {
                         sequenceString += nestedDefinedNameParam || ErrorType.NAME;
                         hasDefinedName = true;
                     } else {
-                        const { sequenceString: nestedSequenceString, definedNames: nestedDefinedNames } = nestedDefinedNameParam;
-                        sequenceString += nestedSequenceString;
+                        const {
+                            sequenceString: nestedSequenceString,
+                            definedNames: nestedDefinedNames,
+                            needsParentheses: nestedNeedsParentheses,
+                        } = nestedDefinedNameParam;
+                        const isStandalone = nonEmptyNodeCount === 1 && intersection.length === 0;
+                        if (nestedNeedsParentheses && !isStandalone) {
+                            sequenceString += `(${nestedSequenceString})`;
+                        } else {
+                            sequenceString += nestedSequenceString;
+                            if (nestedNeedsParentheses && isStandalone) {
+                                needsParentheses = true;
+                            }
+                        }
                         nestedDefinedNames.forEach((name) => {
                             definedNames.push(name);
                         });
@@ -864,6 +882,7 @@ export class LexerTreeBuilder extends Disposable {
             sequenceString,
             hasDefinedName,
             definedNames,
+            needsParentheses,
         };
     }
 
@@ -932,6 +951,47 @@ export class LexerTreeBuilder extends Disposable {
         return tokenRaw;
     }
 
+    private _isWrappedInOuterParentheses(children: Array<string | LexerNode>): boolean {
+        if (children.length < 2 || children[0] !== matchToken.OPEN_BRACKET || children[children.length - 1] !== matchToken.CLOSE_BRACKET) {
+            return false;
+        }
+
+        let depth = 0;
+        for (let index = 0; index < children.length; index++) {
+            if (children[index] === matchToken.OPEN_BRACKET) {
+                depth++;
+            } else if (children[index] === matchToken.CLOSE_BRACKET && --depth === 0) {
+                return index === children.length - 1;
+            }
+        }
+
+        return false;
+    }
+
+    private _needsParenthesesForDefinedName(root: Nullable<LexerNode>): boolean {
+        const rawChildren = root?.getChildren();
+        if (!rawChildren || rawChildren.length === 0) {
+            return false;
+        }
+
+        const children = rawChildren.filter((child) => child instanceof LexerNode || child.trim() !== '');
+        if (children.length === 0) {
+            return false;
+        }
+
+        if (children.length === 1) {
+            const onlyChild = children[0];
+            if (onlyChild instanceof LexerNode) {
+                const token = onlyChild.getToken().trim();
+                return token === prefixToken.MINUS || token === prefixToken.PLUS;
+            }
+            const trimmed = onlyChild.trim();
+            return trimmed.startsWith(prefixToken.MINUS) || trimmed.startsWith(prefixToken.PLUS);
+        }
+
+        return !this._isWrappedInOuterParentheses(children);
+    }
+
     private _handleNestedDefinedName(definedContent: IDefinedNamesServiceParam, param: IInjectDefinedNameParam, resolvingNames: Set<string>) {
         const refOffsetX = definedContent.localSheetId === 'AllDefaultWorkbook'
             ? param.refOffsetX - 1
@@ -951,12 +1011,16 @@ export class LexerTreeBuilder extends Disposable {
         const hasReferenceUnion = root?.getChildren().some((child) =>
             child instanceof LexerNode && child.getToken() === DEFAULT_TOKEN_TYPE_PARAMETER
         );
+        const selfNeedsParentheses = this._needsParenthesesForDefinedName(root);
         resolvingNames.add(definedContent.id);
         try {
             const resolved = this._handleDefinedName(sequenceArray, param, resolvingNames);
             if (hasReferenceUnion) {
                 // Keep the comma in the name's reference expression when inserting it into a function argument.
                 resolved.sequenceString = `(${resolved.sequenceString})`;
+                resolved.needsParentheses = false;
+            } else if (selfNeedsParentheses) {
+                resolved.needsParentheses = true;
             }
             return resolved;
         } finally {

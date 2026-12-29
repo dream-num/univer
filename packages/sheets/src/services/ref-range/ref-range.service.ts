@@ -72,6 +72,7 @@ export interface ITableRangeChange {
     after: IRange;
     subUnitId: string;
     hasHeader?: boolean;
+    /** Defined for edits to an existing binding, absent when attaching or detaching a Table. */
     previousHasHeader?: boolean;
     /** Whether the watched source covered every column before the change. */
     isFullWidth?: boolean;
@@ -83,7 +84,14 @@ export interface ITableRangeChange {
 
 export interface ITableRangeProvider {
     resolve(unitId: string, subUnitId: string, range: IRange): ITableRangeReference | undefined;
-    watch(unitId: string, subUnitId: string, range: IRange, callback: (change: ITableRangeChange) => void): IDisposable;
+    watch(
+        unitId: string,
+        subUnitId: string,
+        range: IRange,
+        callback: (change: ITableRangeChange) => void,
+        /** Read the latest worksheet coordinates when matching an unbound reference. */
+        getCurrentRange?: () => IRange
+    ): IDisposable;
 }
 
 type TableRangeCallback = (before: IRange, after: Nullable<IRange>, change?: ITableRangeChange) => void;
@@ -293,7 +301,7 @@ export class RefRangeService extends Disposable {
                         else bindings.bindSheet();
                     }
                     callback(before, after, change);
-                });
+                }, () => current);
             },
             dispose: () => {
                 disposed = true;

@@ -39,7 +39,7 @@ import {
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { IInsertColMutationParams } from '../../../basics';
 import type { IMoveRangeCommandParams } from '../../../commands/commands/move-range.command';
-import type { ITableRangeChange } from '../ref-range.service';
+import type { ITableRangeChange, ITableRangeProvider } from '../ref-range.service';
 import { createTestBase, TEST_WORKBOOK_DATA_DEMO } from '../../__tests__/util';
 import { MoveRangeCommand } from '../../../commands/commands/move-range.command';
 import { ReorderRangeCommand } from '../../../commands/commands/reorder-range.command';
@@ -223,14 +223,16 @@ describe('test "RefRangeService"', () => {
             expect(insert()).toBeTruthy();
             const expanded = { ...range, endColumn: 4 };
             const dispose = vi.fn();
-            const watch = vi.fn(() => ({ dispose }));
+            const watch = vi.fn<ITableRangeProvider['watch']>(() => ({ dispose }));
             const provider = refRangeService.registerTableRangeProvider({ resolve: () => undefined, watch });
-            expect(watch).toHaveBeenCalledWith('test', 'sheet1', expanded, expect.any(Function));
+            const getCurrentRange = watch.mock.lastCall?.[4];
+            expect(getCurrentRange?.()).toEqual(expanded);
             expect(insert()).toBeTruthy();
             const wider = { ...expanded, endColumn: 5 };
+            expect(getCurrentRange?.()).toEqual(wider);
             expect(changed).toHaveBeenLastCalledWith(expanded, wider);
             await Promise.resolve();
-            expect(watch).toHaveBeenLastCalledWith('test', 'sheet1', wider, expect.any(Function));
+            expect(watch).toHaveBeenLastCalledWith('test', 'sheet1', wider, expect.any(Function), expect.any(Function));
             expect(ordinary).toHaveBeenCalledTimes(2);
             provider.dispose();
             expect(dispose).toHaveBeenCalledTimes(2);

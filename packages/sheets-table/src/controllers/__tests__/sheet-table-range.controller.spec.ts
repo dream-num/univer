@@ -15,7 +15,16 @@
  */
 
 import type { IWorkbookData, Workbook } from '@univerjs/core';
-import { ICommandService, LocaleService, LocaleType, Univer, UniverInstanceType } from '@univerjs/core';
+import {
+    ICommandService,
+    IUniverInstanceService,
+    LocaleService,
+    LocaleType,
+    RedoCommand,
+    UndoCommand,
+    Univer,
+    UniverInstanceType,
+} from '@univerjs/core';
 import {
     IExclusiveRangeService,
     InsertColMutation,
@@ -23,6 +32,7 @@ import {
     MoveColsMutation,
     MoveRowsMutation,
     RefRangeService,
+    RemoveColCommand,
     RemoveColMutation,
     RemoveRowMutation,
     RemoveSheetMutation,
@@ -52,6 +62,7 @@ describe('SheetTableRangeController', () => {
             },
         });
         const injector = univer.__getInjector();
+        injector.get(IUniverInstanceService).focusUnit('u1');
         const locale = injector.get(LocaleService);
         locale.load({ [LocaleType.EN_US]: enUS });
         locale.setLocale(LocaleType.EN_US);
@@ -168,6 +179,101 @@ describe('SheetTableRangeController', () => {
         const taller = { ...range, endRow: 4 };
         manager.updateTableRange('u1', 't1', { newRange: taller });
         expect(changed).toHaveBeenLastCalledWith(data, taller, expect.objectContaining({ hasHeader: true }));
+    });
+
+    it('keeps a selected column in place on left-edge resizes and translates it on a same-sheet move', () => {
+        const { manager, refs } = setup();
+        const range = { startRow: 0, endRow: 2, startColumn: 1, endColumn: 3 };
+        const selected = { ...range, startColumn: 2, endColumn: 2 };
+        manager.addTable('u1', 's1', 'Orders', range, ['Sales', 'Cost', 'Profit'], 't1');
+        const subset = vi.fn();
+        const full = vi.fn();
+        refs.watchTableRange('u1', 's1', selected, subset);
+        refs.watchTableRange('u1', 's1', range, full);
+        for (const startColumn of [0, 1, 2]) {
+            const newRange = { ...range, startColumn };
+            manager.updateTableRange('u1', 't1', { newRange });
+            expect(subset).toHaveBeenLastCalledWith(selected, selected, expect.objectContaining({ isFullWidth: false }));
+            expect(full.mock.lastCall?.[1]).toEqual(newRange);
+        }
+        manager.moveTable('u1', 't1', 's1', { ...range, startColumn: 5, endColumn: 6 });
+        expect(subset.mock.lastCall?.[1]).toEqual({ ...selected, startColumn: 5, endColumn: 5 });
+    });
+
+    it('tracks excluded cells as ordinary references until the Table covers the shifted cells again', () => {
+        const { manager, refs, commands } = setup();
+        const range = { startRow: 0, endRow: 2, startColumn: 1, endColumn: 3 };
+        const selected = { ...range, endColumn: 1 };
+        manager.addTable('u1', 's1', 'Orders', range, ['Sales', 'Cost', 'Profit'], 't1');
+        const changed = vi.fn();
+        refs.watchTableRange('u1', 's1', selected, changed);
+        manager.updateTableRange('u1', 't1', { newRange: { ...range, startColumn: 2, endRow: 3 } });
+        expect(changed.mock.lastCall?.[1]).toEqual(selected);
+        expect(commands.syncExecuteCommand(InsertColMutation.id, {
+            unitId: 'u1',
+            subUnitId: 's1',
+            range: { startRow: 0, endRow: 9, startColumn: 0, endColumn: 0 },
+        })).toBe(true);
+        const shifted = { ...selected, startColumn: 2, endColumn: 2 };
+        expect(changed).toHaveBeenLastCalledWith(selected, shifted);
+        const restored = { ...range, startColumn: 2, endColumn: 4 };
+        manager.updateTableRange('u1', 't1', { newRange: restored });
+        manager.updateTableRange('u1', 't1', { newRange: { ...restored, endRow: 4 } });
+        expect(changed.mock.lastCall?.[1]).toEqual({ ...shifted, endRow: 4 });
+    });
+
+    it.each([0, 1, 2])('restores full width when undo recreates a Table after deleting worksheet column %i', async (column) => {
+        const { manager, refs, commands } = setup();
+        const range = { startRow: 0, endRow: 2, startColumn: 0, endColumn: 2 };
+        manager.addTable('u1', 's1', 'Orders', range, ['Month', 'Sales', 'Cost'], 't1');
+        const ordinary = vi.fn();
+        const changed = vi.fn();
+        refs.watchRange('u1', 's1', range, ordinary);
+        refs.watchTableRange('u1', 's1', range, changed);
+        const removed = { ...range, endColumn: 1 };
+        // Ordinary references do not expand when the restored column is just outside either edge.
+        const restored = [{ ...range, startColumn: 1 }, range, removed][column];
+        const check = (deleted: boolean) => {
+            expect(ordinary.mock.lastCall?.[1]).toEqual(deleted ? removed : restored);
+            expect(changed.mock.lastCall?.[1]).toEqual(deleted ? removed : range);
+        };
+        expect(await commands.executeCommand(RemoveColCommand.id, {
+            unitId: 'u1',
+            subUnitId: 's1',
+            range: { startRow: 0, endRow: 9, startColumn: column, endColumn: column },
+        })).toBe(true);
+        check(true);
+        expect(changed).toHaveBeenCalledExactlyOnceWith(range, removed, expect.objectContaining({ columnIndex: column }));
+        expect(await commands.executeCommand(UndoCommand.id)).toBe(true);
+        check(false);
+        expect(await commands.executeCommand(RedoCommand.id)).toBe(true);
+        check(true);
+        expect(await commands.executeCommand(UndoCommand.id)).toBe(true);
+        check(false);
+        const wider = { ...range, endColumn: 3 };
+        manager.updateTableRange('u1', 't1', { newRange: wider });
+        expect(changed.mock.lastCall?.[1]).toEqual(wider);
+        expect(ordinary.mock.lastCall?.[1]).toEqual(restored);
+    });
+
+    it('does not widen subsets or retain a full-width binding after conversion to an ordinary range', async () => {
+        const { manager, refs } = setup();
+        const range = { startRow: 0, endRow: 2, startColumn: 0, endColumn: 1 };
+        const subset = { ...range, endColumn: 0 };
+        const wider = { ...range, endColumn: 2 };
+        const full = vi.fn();
+        const selected = vi.fn();
+        manager.addTable('u1', 's1', 'Orders', range, ['A', 'B'], 't1');
+        refs.watchTableRange('u1', 's1', range, full);
+        refs.watchTableRange('u1', 's1', subset, selected);
+        manager.deleteTable('u1', 't1');
+        manager.addTable('u1', 's1', 'Orders', wider, ['A', 'B', 'C'], 't1');
+        expect(full.mock.lastCall?.[1]).toEqual(wider);
+        expect(selected.mock.lastCall?.[1]).toEqual(subset);
+        manager.deleteTable('u1', 't1');
+        await Promise.resolve();
+        manager.addTable('u1', 's1', 'Orders', { ...wider, endColumn: 3 }, ['A', 'B', 'C', 'D'], 't1');
+        expect(full.mock.lastCall?.[1]).toEqual(wider);
     });
 
     it('keeps selected columns through insertion, deletion and cross-sheet movement', () => {

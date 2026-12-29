@@ -22,14 +22,14 @@ const locale: typeof enUS = {
         abstract: 'Gibt die kumulierte Beta-Wahrscheinlichkeitsdichtefunktion zurück. Die Betaverteilung wird i. d. R. verwendet, um die Streuung bei mehreren Stichproben zu bestimmten Vorgängen zu untersuchen. Beispielsweise kann prozentual ermittelt werden, wie viel Zeit am Tag Personen vor dem Fernsehgerät verbringen.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Anleitung',
                 url: 'https://support.microsoft.com/de-de/excel/functions/betadist-function',
             },
         ],
         functionParameter: {
             x: { name: 'x', detail: 'Erforderlich. Der Wert, an dem die Funktion im Intervall zwischen A und B ausgewertet werden soll.' },
-            alpha: { name: 'alpha', detail: 'Erforderlich. Ein Parameter der Verteilung.' },
-            beta: { name: 'beta', detail: 'Erforderlich. Ein Parameter der Verteilung.' },
+            alpha: { name: 'Alpha', detail: 'Erforderlich. Ein Parameter der Verteilung.' },
+            beta: { name: 'Beta', detail: 'Erforderlich. Ein Parameter der Verteilung.' },
             A: { name: 'A', detail: 'Eine untere Grenze des Intervalls für X.' },
             B: { name: 'B', detail: 'Optional. Eine obere Grenze des Intervalls für X.' },
         },
@@ -44,9 +44,9 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            probability: { name: 'probability', detail: 'Erforderlich. Die zur Betaverteilung gehörende Wahrscheinlichkeit.' },
-            alpha: { name: 'alpha', detail: 'Erforderlich. Ein Parameter der Verteilung.' },
-            beta: { name: 'beta', detail: 'Erforderlich. Ein Parameter der Verteilung.' },
+            probability: { name: 'Wahrsch', detail: 'Erforderlich. Die zur Betaverteilung gehörende Wahrscheinlichkeit.' },
+            alpha: { name: 'Alpha', detail: 'Erforderlich. Ein Parameter der Verteilung.' },
+            beta: { name: 'Beta', detail: 'Erforderlich. Ein Parameter der Verteilung.' },
             A: { name: 'A', detail: 'Eine untere Grenze des Intervalls für X.' },
             B: { name: 'B', detail: 'Optional. Eine obere Grenze des Intervalls für X.' },
         },
@@ -61,10 +61,10 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            numberS: { name: 'number_s', detail: 'Erforderlich. Die Anzahl der Erfolge in einer Versuchsreihe.' },
-            trials: { name: 'trials', detail: 'Erforderlich. Die Anzahl der voneinander unabhängigen Versuche.' },
-            probabilityS: { name: 'probability_s', detail: 'Erforderlich. Die Wahrscheinlichkeit eines Erfolgs für jeden Versuch.' },
-            cumulative: { name: 'cumulative', detail: 'Erforderlich. Ein logischer Wert, der die Form der Funktion bestimmt. Wenn kumulativ TRUE ist, gibt BINOMDIST die kumulierte Verteilungsfunktion zurück. Dies ist die Wahrscheinlichkeit, dass es höchstens number_s Erfolge gibt; False gibt die Wahrscheinlichkeits-Massenfunktion zurück, d. h. die Wahrscheinlichkeit, dass es number_s Erfolge gibt.' },
+            numberS: { name: 'Zahl_Erfolge', detail: 'Erforderlich. Die Anzahl der Erfolge in einer Versuchsreihe.' },
+            trials: { name: 'Versuche', detail: 'Erforderlich. Die Anzahl der voneinander unabhängigen Versuche.' },
+            probabilityS: { name: 'Erfolgswahrsch', detail: 'Erforderlich. Die Wahrscheinlichkeit eines Erfolgs für jeden Versuch.' },
+            cumulative: { name: 'Kumuliert', detail: 'Erforderlich. Ein logischer Wert, der die Form der Funktion bestimmt. Wenn kumulativ TRUE ist, gibt BINOMDIST die kumulierte Verteilungsfunktion zurück. Dies ist die Wahrscheinlichkeit, dass es höchstens number_s Erfolge gibt; False gibt die Wahrscheinlichkeits-Massenfunktion zurück, d. h. die Wahrscheinlichkeit, dass es number_s Erfolge gibt.' },
         },
     },
     CHIDIST: {
@@ -78,7 +78,7 @@ const locale: typeof enUS = {
         ],
         functionParameter: {
             x: { name: 'x', detail: 'Erforderlich. Der Wert, dessen Wahrscheinlichkeit berechnet werden soll.' },
-            degFreedom: { name: 'deg_freedom', detail: 'Erforderlich. Die Anzahl der Freiheitsgrade.' },
+            degFreedom: { name: 'Freiheitsgrade', detail: 'Erforderlich. Die Anzahl der Freiheitsgrade.' },
         },
     },
     CHIINV: {
@@ -91,8 +91,8 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            probability: { name: 'probability', detail: 'Erforderlich. Die zur Chi-Quadrat-Verteilung gehörende Wahrscheinlichkeit.' },
-            degFreedom: { name: 'deg_freedom', detail: 'Erforderlich. Die Anzahl der Freiheitsgrade.' },
+            probability: { name: 'Wahrsch', detail: 'Erforderlich. Die zur Chi-Quadrat-Verteilung gehörende Wahrscheinlichkeit.' },
+            degFreedom: { name: 'Freiheitsgrade', detail: 'Erforderlich. Die Anzahl der Freiheitsgrade.' },
         },
     },
     CHITEST: {
@@ -105,8 +105,8 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            actualRange: { name: 'actual_range', detail: 'Erforderlich. Der Bereich beobachteter Daten, mit dem Sie die erwarteten Werte testen möchten.' },
-            expectedRange: { name: 'expected_range', detail: 'Erforderlich. Der Bereich erwarteter Beobachtungen, die sich aus der Division der miteinander multiplizierten Rangsummen und der Gesamtsumme berechnen lassen.' },
+            actualRange: { name: 'Beob_Meßwerte', detail: 'Erforderlich. Der Bereich beobachteter Daten, mit dem Sie die erwarteten Werte testen möchten.' },
+            expectedRange: { name: 'Erwart_Werte', detail: 'Erforderlich. Der Bereich erwarteter Beobachtungen, die sich aus der Division der miteinander multiplizierten Rangsummen und der Gesamtsumme berechnen lassen.' },
         },
     },
     CONFIDENCE: {
@@ -119,9 +119,9 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            alpha: { name: 'alpha', detail: 'Erforderlich. Die Irrtumswahrscheinlichkeit bei der Berechnung des Konfidenzintervalls. Das Konfidenzintervall ist gleich 100*(1 - Alpha)%, was bedeutet, dass ein Wert für Alpha von 0,05 einem Konfidenzniveau von 95% entspricht.' },
-            standardDev: { name: 'standard_dev', detail: 'Erforderlich. Die als bekannt angenommene Standardabweichung der Grundgesamtheit.' },
-            size: { name: 'size', detail: 'Erforderlich. Der Umfang der Stichprobe.' },
+            alpha: { name: 'Alpha', detail: 'Erforderlich. Die Irrtumswahrscheinlichkeit bei der Berechnung des Konfidenzintervalls. Das Konfidenzintervall ist gleich 100*(1 - Alpha)%, was bedeutet, dass ein Wert für Alpha von 0,05 einem Konfidenzniveau von 95% entspricht.' },
+            standardDev: { name: 'Standardabwn', detail: 'Erforderlich. Die als bekannt angenommene Standardabweichung der Grundgesamtheit.' },
+            size: { name: 'Umfang', detail: 'Erforderlich. Der Umfang der Stichprobe.' },
         },
     },
     COVAR: {
@@ -134,8 +134,8 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            array1: { name: 'array1', detail: 'Erforderlich. Der erste Zellbereich, dessen Zellen mit ganzen Zahlen belegt sind.' },
-            array2: { name: 'array2', detail: 'Erforderlich. Der zweite Zellbereich, dessen Zellen mit ganzen Zahlen belegt sind.' },
+            array1: { name: 'Matrix1', detail: 'Erforderlich. Der erste Zellbereich, dessen Zellen mit ganzen Zahlen belegt sind.' },
+            array2: { name: 'Matrix2', detail: 'Erforderlich. Der zweite Zellbereich, dessen Zellen mit ganzen Zahlen belegt sind.' },
         },
     },
     CRITBINOM: {
@@ -148,9 +148,9 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            trials: { name: 'trials', detail: 'Erforderlich. Die Anzahl der Bernoulliexperimente.' },
-            probabilityS: { name: 'probability_s', detail: 'Erforderlich. Die Wahrscheinlichkeit eines Erfolgs für jeden Versuch.' },
-            alpha: { name: 'alpha', detail: 'Erforderlich. Die Grenzwahrscheinlichkeit.' },
+            trials: { name: 'Versuche', detail: 'Erforderlich. Die Anzahl der Bernoulliexperimente.' },
+            probabilityS: { name: 'Erfolgswahrsch', detail: 'Erforderlich. Die Wahrscheinlichkeit eines Erfolgs für jeden Versuch.' },
+            alpha: { name: 'Alpha', detail: 'Erforderlich. Die Grenzwahrscheinlichkeit.' },
         },
     },
     EXPONDIST: {
@@ -164,8 +164,8 @@ const locale: typeof enUS = {
         ],
         functionParameter: {
             x: { name: 'x', detail: 'Erforderlich. Der Wert für die Funktion' },
-            lambda: { name: 'lambda', detail: 'Erforderlich. Der übergebene Wert' },
-            cumulative: { name: 'cumulative', detail: 'Erforderlich. Ein logischer Wert, der angibt, welche Form der exponentiellen Funktion bereitgestellt werden soll. Wenn kumulativ TRUE ist, gibt EXPONDIST die kumulierte Verteilungsfunktion zurück. Wenn FALSE, wird die Wahrscheinlichkeitsdichtefunktion zurückgegeben.' },
+            lambda: { name: 'Lambda', detail: 'Erforderlich. Der übergebene Wert' },
+            cumulative: { name: 'Kumuliert', detail: 'Erforderlich. Ein logischer Wert, der angibt, welche Form der exponentiellen Funktion bereitgestellt werden soll. Wenn kumulativ TRUE ist, gibt EXPONDIST die kumulierte Verteilungsfunktion zurück. Wenn FALSE, wird die Wahrscheinlichkeitsdichtefunktion zurückgegeben.' },
         },
     },
     FDIST: {
@@ -179,8 +179,8 @@ const locale: typeof enUS = {
         ],
         functionParameter: {
             x: { name: 'x', detail: 'Erforderlich. Der Wert, für den die Funktion ausgewertet werden soll' },
-            degFreedom1: { name: 'deg_freedom1', detail: 'Erforderlich. Die Anzahl der Freiheitsgrade im Zähler' },
-            degFreedom2: { name: 'deg_freedom2', detail: 'Erforderlich. Die Anzahl der Freiheitsgrade im Nenner' },
+            degFreedom1: { name: 'Freiheitsgrade1', detail: 'Erforderlich. Die Anzahl der Freiheitsgrade im Zähler' },
+            degFreedom2: { name: 'Freiheitsgrade2', detail: 'Erforderlich. Die Anzahl der Freiheitsgrade im Nenner' },
         },
     },
     FINV: {
@@ -193,9 +193,9 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            probability: { name: 'probability', detail: 'Erforderlich. Die zur F-Verteilung gehörige Wahrscheinlichkeit' },
-            degFreedom1: { name: 'deg_freedom1', detail: 'Erforderlich. Die Anzahl der Freiheitsgrade im Zähler' },
-            degFreedom2: { name: 'deg_freedom2', detail: 'Erforderlich. Die Anzahl der Freiheitsgrade im Nenner' },
+            probability: { name: 'Wahrsch', detail: 'Erforderlich. Die zur F-Verteilung gehörige Wahrscheinlichkeit' },
+            degFreedom1: { name: 'Freiheitsgrade1', detail: 'Erforderlich. Die Anzahl der Freiheitsgrade im Zähler' },
+            degFreedom2: { name: 'Freiheitsgrade2', detail: 'Erforderlich. Die Anzahl der Freiheitsgrade im Nenner' },
         },
     },
     FTEST: {
@@ -208,8 +208,8 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            array1: { name: 'array1', detail: 'Erforderlich. Die erste Matrix oder der erste Wertebereich.' },
-            array2: { name: 'array2', detail: 'Erforderlich. Die zweite Matrix oder der zweite Wertebereich.' },
+            array1: { name: 'Matrix1', detail: 'Erforderlich. Die erste Matrix oder der erste Wertebereich.' },
+            array2: { name: 'Matrix2', detail: 'Erforderlich. Die zweite Matrix oder der zweite Wertebereich.' },
         },
     },
     GAMMADIST: {
@@ -223,9 +223,9 @@ const locale: typeof enUS = {
         ],
         functionParameter: {
             x: { name: 'x', detail: 'Erforderlich. Der Wert, dessen Wahrscheinlichkeit berechnet werden soll.' },
-            alpha: { name: 'alpha', detail: 'Erforderlich. Ein Parameter der Verteilung' },
-            beta: { name: 'beta', detail: 'Erforderlich. Ein Parameter der Verteilung. Wenn Beta = 1, gibt GAMMAVERT die Standard-Gammaverteilung zurück.' },
-            cumulative: { name: 'cumulative', detail: 'Erforderlich. Ein logischer Wert, der die Form der Funktion bestimmt. Wenn kumuliert TRUE ist, gibt GAMMADIST die kumulierte Verteilungsfunktion zurück. Wenn FALSE, wird die Wahrscheinlichkeitsdichtefunktion zurückgegeben.' },
+            alpha: { name: 'Alpha', detail: 'Erforderlich. Ein Parameter der Verteilung' },
+            beta: { name: 'Beta', detail: 'Erforderlich. Ein Parameter der Verteilung. Wenn Beta = 1, gibt GAMMAVERT die Standard-Gammaverteilung zurück.' },
+            cumulative: { name: 'Kumuliert', detail: 'Erforderlich. Ein logischer Wert, der die Form der Funktion bestimmt. Wenn kumuliert TRUE ist, gibt GAMMADIST die kumulierte Verteilungsfunktion zurück. Wenn FALSE, wird die Wahrscheinlichkeitsdichtefunktion zurückgegeben.' },
         },
     },
     GAMMAINV: {
@@ -238,9 +238,9 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            probability: { name: 'probability', detail: 'Erforderlich. Die zur Gammaverteilung gehörige Wahrscheinlichkeit' },
-            alpha: { name: 'alpha', detail: 'Erforderlich. Ein Parameter der Verteilung' },
-            beta: { name: 'beta', detail: 'Erforderlich. Ein Parameter der Verteilung. Wenn Beta = 1, gibt GAMMAINV die Standard-Gammaverteilung zurück.' },
+            probability: { name: 'Wahrsch', detail: 'Erforderlich. Die zur Gammaverteilung gehörige Wahrscheinlichkeit' },
+            alpha: { name: 'Alpha', detail: 'Erforderlich. Ein Parameter der Verteilung' },
+            beta: { name: 'Beta', detail: 'Erforderlich. Ein Parameter der Verteilung. Wenn Beta = 1, gibt GAMMAINV die Standard-Gammaverteilung zurück.' },
         },
     },
     HYPGEOMDIST: {
@@ -248,15 +248,15 @@ const locale: typeof enUS = {
         abstract: 'Gibt die hypergeometrische Verteilung zurück. HYPGEOMDIST gibt die Wahrscheinlichkeit einer bestimmten Anzahl von Stichprobenerfolgen in Anbetracht der Stichprobengröße, der Populationserfolge und der Populationsgröße zurück. Verwenden Sie HYPGEOMDIST für Probleme mit einer endlichen Grundgesamtheit, bei der jede Beobachtung entweder ein Erfolg oder ein Fehler ist und bei denen jede Teilmenge einer bestimmten Größe mit gleicher Wahrscheinlichkeit ausgewählt wird.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Anleitung',
                 url: 'https://support.microsoft.com/de-de/excel/functions/hypgeomdist-function',
             },
         ],
         functionParameter: {
-            sampleS: { name: 'sample_s', detail: 'Erforderlich. Die Anzahl der in der Stichprobe erzielten Erfolge' },
-            numberSample: { name: 'number_sample', detail: 'Erforderlich. Der Umfang (Größe) der Stichprobe' },
-            populationS: { name: 'population_s', detail: 'Erforderlich. Die Anzahl der in der Grundgesamtheit möglichen Erfolge' },
-            numberPop: { name: 'number_pop', detail: 'Erforderlich. Der Umfang (Größe) der Grundgesamtheit' },
+            sampleS: { name: 'Erfolge_S', detail: 'Erforderlich. Die Anzahl der in der Stichprobe erzielten Erfolge' },
+            numberSample: { name: 'Umfang_S', detail: 'Erforderlich. Der Umfang (Größe) der Stichprobe' },
+            populationS: { name: 'Erfolge_G', detail: 'Erforderlich. Die Anzahl der in der Grundgesamtheit möglichen Erfolge' },
+            numberPop: { name: 'Umfang_G', detail: 'Erforderlich. Der Umfang (Größe) der Grundgesamtheit' },
         },
     },
     LOGINV: {
@@ -269,9 +269,9 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            probability: { name: 'probability', detail: 'Erforderlich. Die zur Lognormalverteilung gehörige Wahrscheinlichkeit' },
-            mean: { name: 'mean', detail: 'Erforderlich. Der Mittelwert der Lognormalverteilung' },
-            standardDev: { name: 'standard_dev', detail: 'Erforderlich. Die Standardabweichung der Lognormalverteilung' },
+            probability: { name: 'Wahrsch', detail: 'Erforderlich. Die zur Lognormalverteilung gehörige Wahrscheinlichkeit' },
+            mean: { name: 'Mittelwert', detail: 'Erforderlich. Der Mittelwert der Lognormalverteilung' },
+            standardDev: { name: 'Standabwn', detail: 'Erforderlich. Die Standardabweichung der Lognormalverteilung' },
         },
     },
     LOGNORMDIST: {
@@ -285,8 +285,8 @@ const locale: typeof enUS = {
         ],
         functionParameter: {
             x: { name: 'x', detail: 'Erforderlich. Der Wert, für den die Funktion ausgewertet werden soll' },
-            mean: { name: 'mean', detail: 'Erforderlich. Der Mittelwert der Lognormalverteilung' },
-            standardDev: { name: 'standard_dev', detail: 'Erforderlich. Die Standardabweichung der Lognormalverteilung' },
+            mean: { name: 'Mittelwert', detail: 'Erforderlich. Der Mittelwert der Lognormalverteilung' },
+            standardDev: { name: 'Standabwn', detail: 'Erforderlich. Die Standardabweichung der Lognormalverteilung' },
         },
     },
     MODE: {
@@ -299,8 +299,8 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            number1: { name: 'number1', detail: 'Erforderlich. Das erste numerische Argument, für das der Modalwert (Modus) berechnet werden soll' },
-            number2: { name: 'number2', detail: 'Optional. 2 bis 255 numerische Argumente, für die Sie den Modalwert (Modus) berechnen möchten. An Stelle der durch Semikolons getrennten Argumente können Sie auch eine Matrix oder einen Bezug auf eine Matrix verwenden.' },
+            number1: { name: 'Zahl1', detail: 'Erforderlich. Das erste numerische Argument, für das der Modalwert (Modus) berechnet werden soll' },
+            number2: { name: 'Zahl2', detail: 'Optional. 2 bis 255 numerische Argumente, für die Sie den Modalwert (Modus) berechnen möchten. An Stelle der durch Semikolons getrennten Argumente können Sie auch eine Matrix oder einen Bezug auf eine Matrix verwenden.' },
         },
     },
     NEGBINOMDIST: {
@@ -313,9 +313,9 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            numberF: { name: 'number_f', detail: 'Erforderlich. Die Zahl der ungünstigen Ereignisse' },
-            numberS: { name: 'number_s', detail: 'Erforderlich. Die Zahl der günstigen Ereignisse' },
-            probabilityS: { name: 'probability_s', detail: 'Erforderlich. Die Wahrscheinlichkeit für den günstigen Ausgang des Experiments' },
+            numberF: { name: 'Zahl_Mißerfolge', detail: 'Erforderlich. Die Zahl der ungünstigen Ereignisse' },
+            numberS: { name: 'Zahl_Erfolge', detail: 'Erforderlich. Die Zahl der günstigen Ereignisse' },
+            probabilityS: { name: 'Erfolgswahrsch', detail: 'Erforderlich. Die Wahrscheinlichkeit für den günstigen Ausgang des Experiments' },
         },
     },
     NORMDIST: {
@@ -329,9 +329,9 @@ const locale: typeof enUS = {
         ],
         functionParameter: {
             x: { name: 'x', detail: 'Erforderlich. Der Wert, dessen Verteilung Sie verwenden möchten.' },
-            mean: { name: 'mean', detail: 'Erforderlich. Das arithmetische Mittel der Verteilung' },
-            standardDev: { name: 'standard_dev', detail: 'Erforderlich. Die Standardabweichung der Verteilung' },
-            cumulative: { name: 'cumulative', detail: 'Erforderlich. Ein logischer Wert, der die Form der Funktion bestimmt. Wenn kumulativ TRUE ist, gibt NORMDIST die kumulierte Verteilungsfunktion zurück. Wenn kumulativ FALSE ist, wird die Wahrscheinlichkeits-Massenfunktion zurückgegeben.' },
+            mean: { name: 'Mittelwert', detail: 'Erforderlich. Das arithmetische Mittel der Verteilung' },
+            standardDev: { name: 'Standabwn', detail: 'Erforderlich. Die Standardabweichung der Verteilung' },
+            cumulative: { name: 'Kumuliert', detail: 'Erforderlich. Ein logischer Wert, der die Form der Funktion bestimmt. Wenn kumulativ TRUE ist, gibt NORMDIST die kumulierte Verteilungsfunktion zurück. Wenn kumulativ FALSE ist, wird die Wahrscheinlichkeits-Massenfunktion zurückgegeben.' },
         },
     },
     NORMINV: {
@@ -339,14 +339,14 @@ const locale: typeof enUS = {
         abstract: 'Gibt Perzentile der Normalverteilung für den angegebenen Mittelwert und die angegebene Standardabweichung zurück.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Anleitung',
                 url: 'https://support.microsoft.com/de-de/excel/functions/norminv-function',
             },
         ],
         functionParameter: {
-            probability: { name: 'probability', detail: 'Erforderlich. Die zur Standardnormalverteilung gehörige Wahrscheinlichkeit' },
-            mean: { name: 'mean', detail: 'Erforderlich. Das arithmetische Mittel der Verteilung' },
-            standardDev: { name: 'standard_dev', detail: 'Erforderlich. Die Standardabweichung der Verteilung' },
+            probability: { name: 'Wahrsch', detail: 'Erforderlich. Die zur Standardnormalverteilung gehörige Wahrscheinlichkeit' },
+            mean: { name: 'Mittelwert', detail: 'Erforderlich. Das arithmetische Mittel der Verteilung' },
+            standardDev: { name: 'Standabwn', detail: 'Erforderlich. Die Standardabweichung der Verteilung' },
         },
     },
     NORMSDIST: {
@@ -354,7 +354,7 @@ const locale: typeof enUS = {
         abstract: 'Gibt Werte der Verteilungsfunktion einer standardnormalverteilten Zufallsvariablen zurück. Die Standardnormalverteilung hat einen Mittelwert von 0 und eine Standardabweichung von 1. Sie können diese Funktion an Stelle einer Tabelle verwenden, in der Werte der Verteilungsfunktion der Standardnormalverteilung zusammengestellt sind.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Anleitung',
                 url: 'https://support.microsoft.com/de-de/excel/functions/normsdist-function',
             },
         ],
@@ -372,7 +372,7 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            probability: { name: 'probability', detail: 'Erforderlich. Die zur Standardnormalverteilung gehörige Wahrscheinlichkeit' },
+            probability: { name: 'Wahrsch', detail: 'Erforderlich. Die zur Standardnormalverteilung gehörige Wahrscheinlichkeit' },
         },
     },
     PERCENTILE: {
@@ -385,7 +385,7 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            array: { name: 'array', detail: 'Erforderlich. Ein Array oder ein Datenbereich, das/der die relative Lage der Daten beschreibt' },
+            array: { name: 'Matrix', detail: 'Erforderlich. Ein Array oder ein Datenbereich, das/der die relative Lage der Daten beschreibt' },
             k: { name: 'k', detail: 'Erforderlich. Der Quantilwert aus dem geschlossenen Intervall von 0 bis 1.' },
         },
     },
@@ -399,9 +399,9 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            array: { name: 'array', detail: 'Erforderlich. Der Datenbereich (oder ein vordefiniertes Array) numerischer Werte, in dem der Prozentwert bestimmt wird.' },
+            array: { name: 'Matrix', detail: 'Erforderlich. Der Datenbereich (oder ein vordefiniertes Array) numerischer Werte, in dem der Prozentwert bestimmt wird.' },
             x: { name: 'x', detail: 'Erforderlich. Der Wert, für den Sie den Rang innerhalb des Arrays kennen möchten.' },
-            significance: { name: 'significance', detail: 'Optional. Ein Wert, der die Anzahl der Nachkommastellen des zurückgegebenen Quantilsrangs festlegt. Fehlt dieses Argument, verwendet QUANTILSRANG drei Dezimalstellen (0,xxx).' },
+            significance: { name: 'Genauigkeit', detail: 'Optional. Ein Wert, der die Anzahl der Nachkommastellen des zurückgegebenen Quantilsrangs festlegt. Fehlt dieses Argument, verwendet QUANTILSRANG drei Dezimalstellen (0,xxx).' },
         },
     },
     POISSON: {
@@ -415,8 +415,8 @@ const locale: typeof enUS = {
         ],
         functionParameter: {
             x: { name: 'x', detail: 'Erforderlich. Die Zahl der Fälle' },
-            mean: { name: 'mean', detail: 'Erforderlich. Der erwartete Zahlenwert' },
-            cumulative: { name: 'cumulative', detail: 'Erforderlich. Ein logischer Wert, der die Form der zurückgegebenen Wahrscheinlichkeitsverteilung bestimmt. Wenn kumulativ TRUE ist, gibt POISSON die kumulative Poisson-Wahrscheinlichkeit zurück, dass die Anzahl der zufälligen Ereignisse zwischen null und x einschließlich liegt; False gibt die Poisson-Wahrscheinlichkeits-Massenfunktion zurück, dass die Anzahl der ereignisse genau x ist.' },
+            mean: { name: 'Mittelwert', detail: 'Erforderlich. Der erwartete Zahlenwert' },
+            cumulative: { name: 'Kumuliert', detail: 'Erforderlich. Ein logischer Wert, der die Form der zurückgegebenen Wahrscheinlichkeitsverteilung bestimmt. Wenn kumulativ TRUE ist, gibt POISSON die kumulative Poisson-Wahrscheinlichkeit zurück, dass die Anzahl der zufälligen Ereignisse zwischen null und x einschließlich liegt; False gibt die Poisson-Wahrscheinlichkeits-Massenfunktion zurück, dass die Anzahl der ereignisse genau x ist.' },
         },
     },
     QUARTILE: {
@@ -429,8 +429,8 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            array: { name: 'array', detail: 'Erforderlich. Ein Array oder ein Zellbereich numerischer Werte, deren Quartile Sie bestimmen möchten' },
-            quart: { name: 'quart', detail: 'Erforderlich. Gibt an, welcher Wert ausgegeben werden soll' },
+            array: { name: 'Matrix', detail: 'Erforderlich. Ein Array oder ein Zellbereich numerischer Werte, deren Quartile Sie bestimmen möchten' },
+            quart: { name: 'Quartile', detail: 'Erforderlich. Gibt an, welcher Wert ausgegeben werden soll' },
         },
     },
     RANK: {
@@ -443,9 +443,9 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            number: { name: 'number', detail: 'Erforderlich. Die Zahl, für die der Rang ermittelt werden soll' },
-            ref: { name: 'ref', detail: 'Erforderlich. Ein Verweis auf eine Liste von Zahlen. Nicht numerische Werte im Bezug werden ignoriert.' },
-            order: { name: 'order', detail: 'Optional. Eine Zahl, die angibt, wie der Rang von "Zahl" bestimmt werden soll Ist Reihenfolge mit 0 (Null) belegt oder nicht angegeben, bestimmt Microsoft Excel den Rang von Zahl so, als wäre Bezug eine in absteigender Reihenfolge sortierte Liste. Ist Reihenfolge mit einem Wert ungleich 0 belegt, bestimmt Microsoft Excel den Rang von Zahl so, als wäre Bezug eine in aufsteigender Reihenfolge sortierte Liste.' },
+            number: { name: 'Zahl', detail: 'Erforderlich. Die Zahl, für die der Rang ermittelt werden soll' },
+            ref: { name: 'Bezug', detail: 'Erforderlich. Ein Verweis auf eine Liste von Zahlen. Nicht numerische Werte im Bezug werden ignoriert.' },
+            order: { name: 'Reihenfolge', detail: 'Optional. Eine Zahl, die angibt, wie der Rang von "Zahl" bestimmt werden soll Ist Reihenfolge mit 0 (Null) belegt oder nicht angegeben, bestimmt Microsoft Excel den Rang von Zahl so, als wäre Bezug eine in absteigender Reihenfolge sortierte Liste. Ist Reihenfolge mit einem Wert ungleich 0 belegt, bestimmt Microsoft Excel den Rang von Zahl so, als wäre Bezug eine in aufsteigender Reihenfolge sortierte Liste.' },
         },
     },
     STDEV: {
@@ -458,8 +458,8 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            number1: { name: 'number1', detail: 'Erforderlich. Das erste numerische Argument, das einer Stichprobe einer Grundgesamtheit entspricht.' },
-            number2: { name: 'number2', detail: 'Optional. 2 bis 255 numerische Argumente, die einer Stichprobe einer Grundgesamtheit entsprechen. Anstelle der durch Semikolons voneinander getrennten Argumente können Sie auch eine Matrix oder einen Bezug auf eine Matrix angeben.' },
+            number1: { name: 'Zahl1', detail: 'Erforderlich. Das erste numerische Argument, das einer Stichprobe einer Grundgesamtheit entspricht.' },
+            number2: { name: 'Zahl2', detail: 'Optional. 2 bis 255 numerische Argumente, die einer Stichprobe einer Grundgesamtheit entsprechen. Anstelle der durch Semikolons voneinander getrennten Argumente können Sie auch eine Matrix oder einen Bezug auf eine Matrix angeben.' },
         },
     },
     STDEVP: {
@@ -472,8 +472,8 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            number1: { name: 'number1', detail: 'Erforderlich. Das erste numerische Argument, das einer Grundgesamtheit entspricht' },
-            number2: { name: 'number2', detail: 'Optional. 1 bis 255 numerische Argumente, die einer Grundgesamtheit entsprechen. Anstelle der durch Semikolons voneinander getrennten Argumente können Sie auch eine Matrix oder einen Bezug auf eine Matrix angeben.' },
+            number1: { name: 'Zahl1', detail: 'Erforderlich. Das erste numerische Argument, das einer Grundgesamtheit entspricht' },
+            number2: { name: 'Zahl2', detail: 'Optional. 1 bis 255 numerische Argumente, die einer Grundgesamtheit entsprechen. Anstelle der durch Semikolons voneinander getrennten Argumente können Sie auch eine Matrix oder einen Bezug auf eine Matrix angeben.' },
         },
     },
     TDIST: {
@@ -487,8 +487,8 @@ const locale: typeof enUS = {
         ],
         functionParameter: {
             x: { name: 'x', detail: 'Erforderlich. Der numerische Wert, für den die Verteilung ausgewertet werden soll' },
-            degFreedom: { name: 'degFreedom', detail: 'Erforderlich. Eine ganze Zahl, mit der die Anzahl der Freiheitsgrade angegeben wird' },
-            tails: { name: 'tails', detail: 'Erforderlich. Gibt die Anzahl der zurückzugebenden Verteilungsfragmente an. Wenn Tails = 1 ist, gibt TDIST die einseitige Verteilung zurück. Wenn Tails = 2 ist, gibt TDIST die zweiseitige Verteilung zurück.' },
+            degFreedom: { name: 'Freiheitsgrade', detail: 'Erforderlich. Eine ganze Zahl, mit der die Anzahl der Freiheitsgrade angegeben wird' },
+            tails: { name: 'Seiten', detail: 'Erforderlich. Gibt die Anzahl der zurückzugebenden Verteilungsfragmente an. Wenn Tails = 1 ist, gibt TDIST die einseitige Verteilung zurück. Wenn Tails = 2 ist, gibt TDIST die zweiseitige Verteilung zurück.' },
         },
     },
     TINV: {
@@ -496,13 +496,13 @@ const locale: typeof enUS = {
         abstract: 'Gibt zweiseitige Quantile der (Student) t-Verteilung zurück.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Anleitung',
                 url: 'https://support.microsoft.com/de-de/excel/functions/tinv-function',
             },
         ],
         functionParameter: {
-            probability: { name: 'probability', detail: 'Erforderlich. Die zur t-Verteilung gehörige Wahrscheinlichkeit (zweiseitig)' },
-            degFreedom: { name: 'degFreedom', detail: 'Erforderlich. Die Anzahl der Freiheitsgrade, durch die die Verteilung bestimmt ist' },
+            probability: { name: 'Wahrsch', detail: 'Erforderlich. Die zur t-Verteilung gehörige Wahrscheinlichkeit (zweiseitig)' },
+            degFreedom: { name: 'Freiheitsgrade', detail: 'Erforderlich. Die Anzahl der Freiheitsgrade, durch die die Verteilung bestimmt ist' },
         },
     },
     TTEST: {
@@ -510,15 +510,15 @@ const locale: typeof enUS = {
         abstract: 'Gibt die Teststatistik eines Student\'schen t-Tests zurück. Mithilfe von TTEST können Sie testen, ob zwei Stichproben aus zwei Grundgesamtheiten mit demselben Mittelwert stammen.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Anleitung',
                 url: 'https://support.microsoft.com/de-de/excel/functions/ttest-function',
             },
         ],
         functionParameter: {
-            array1: { name: 'array1', detail: 'Erforderlich. Das erste Dataset' },
-            array2: { name: 'array2', detail: 'Erforderlich. Das zweite Dataset' },
-            tails: { name: 'tails', detail: 'Erforderlich. Gibt die Anzahl der Verteilungsfragmente an. Wenn Tails = 1 ist, verwendet TTEST die einseitige Verteilung. Wenn Tails = 2 ist, verwendet TTEST die zweiseitige Verteilung.' },
-            type: { name: 'type', detail: 'Erforderlich. Der Typ des durchzuführenden t-Tests' },
+            array1: { name: 'Matrix1', detail: 'Erforderlich. Das erste Dataset' },
+            array2: { name: 'Matrix2', detail: 'Erforderlich. Das zweite Dataset' },
+            tails: { name: 'Seiten', detail: 'Erforderlich. Gibt die Anzahl der Verteilungsfragmente an. Wenn Tails = 1 ist, verwendet TTEST die einseitige Verteilung. Wenn Tails = 2 ist, verwendet TTEST die zweiseitige Verteilung.' },
+            type: { name: 'Typ', detail: 'Erforderlich. Der Typ des durchzuführenden t-Tests' },
         },
     },
     VAR: {
@@ -531,8 +531,8 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            number1: { name: 'number1', detail: 'Erforderlich. Das erste numerische Argument, das einer Stichprobe einer Grundgesamtheit entspricht.' },
-            number2: { name: 'number2', detail: 'Optional. 2 bis 255 numerische Argumente, die einer Stichprobe einer Grundgesamtheit entsprechen' },
+            number1: { name: 'Zahl1', detail: 'Erforderlich. Das erste numerische Argument, das einer Stichprobe einer Grundgesamtheit entspricht.' },
+            number2: { name: 'Zahl2', detail: 'Optional. 2 bis 255 numerische Argumente, die einer Stichprobe einer Grundgesamtheit entsprechen' },
         },
     },
     VARP: {
@@ -540,13 +540,13 @@ const locale: typeof enUS = {
         abstract: 'Berechnet die Varianz ausgehend von der Grundgesamtheit.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Anleitung',
                 url: 'https://support.microsoft.com/de-de/excel/functions/varp-function',
             },
         ],
         functionParameter: {
-            number1: { name: 'number1', detail: 'Erforderlich. Das erste numerische Argument, das einer Grundgesamtheit entspricht' },
-            number2: { name: 'number2', detail: 'Optional. 2 bis 255 numerische Argumente, die einer Grundgesamtheit entsprechen' },
+            number1: { name: 'Zahl1', detail: 'Erforderlich. Das erste numerische Argument, das einer Grundgesamtheit entspricht' },
+            number2: { name: 'Zahl2', detail: 'Optional. 2 bis 255 numerische Argumente, die einer Grundgesamtheit entsprechen' },
         },
     },
     WEIBULL: {
@@ -554,15 +554,15 @@ const locale: typeof enUS = {
         abstract: 'Gibt Wahrscheinlichkeiten einer weibullverteilten Zufallsvariablen zurück. Diese Verteilung können Sie bei Zuverlässigkeitsanalysen verwenden, also beispielsweise dazu, die mittlere Lebensdauer eines Gerätes zu berechnen.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Anleitung',
                 url: 'https://support.microsoft.com/de-de/excel/functions/weibull-function',
             },
         ],
         functionParameter: {
             x: { name: 'x', detail: 'Erforderlich. Der Wert, für den die Funktion ausgewertet werden soll' },
-            alpha: { name: 'alpha', detail: 'Erforderlich. Ein Parameter der Verteilung' },
-            beta: { name: 'beta', detail: 'Erforderlich. Ein Parameter der Verteilung' },
-            cumulative: { name: 'cumulative', detail: 'Erforderlich. Bestimmt den Typ der Funktion' },
+            alpha: { name: 'Alpha', detail: 'Erforderlich. Ein Parameter der Verteilung' },
+            beta: { name: 'Beta', detail: 'Erforderlich. Ein Parameter der Verteilung' },
+            cumulative: { name: 'Kumuliert', detail: 'Erforderlich. Bestimmt den Typ der Funktion' },
         },
     },
     ZTEST: {
@@ -575,9 +575,9 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            array: { name: 'array', detail: 'Erforderlich. Die Matrix (Array) oder der Datenbereich, gegen die/den Sie x testen möchten.' },
+            array: { name: 'Matrix', detail: 'Erforderlich. Die Matrix (Array) oder der Datenbereich, gegen die/den Sie x testen möchten.' },
             x: { name: 'x', detail: 'Erforderlich. Der zu testende Wert' },
-            sigma: { name: 'sigma', detail: 'Optional. Die bekannte Standardabweichung der Grundgesamtheit. Ohne Angabe wird die Beispielstandardabweichung verwendet.' },
+            sigma: { name: 'Sigma', detail: 'Optional. Die bekannte Standardabweichung der Grundgesamtheit. Ohne Angabe wird die Beispielstandardabweichung verwendet.' },
         },
     },
 };

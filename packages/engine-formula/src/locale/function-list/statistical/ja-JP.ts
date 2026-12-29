@@ -328,8 +328,8 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            value1: { name: '値 1', detail: '平均を求める 1 つ目の数値、セル参照、またはセル範囲を指定します。' },
-            value2: { name: '値 2', detail: '平均を求める追加の数値、セル参照、または範囲 (最大 255)。' },
+            value1: { name: '値 1', detail: 'データの個数を求める 1 つ目の値、セル参照、またはセル範囲を指定します。' },
+            value2: { name: '値 2', detail: 'データの個数を求める追加の値、セル参照、または範囲 (最大 255)。' },
         },
     },
     COUNTBLANK: {
@@ -907,7 +907,7 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            range: { name: '範囲', detail: 'MARGINOFERROR(A1:C3, 0.99)' },
+            range: { name: '範囲', detail: '誤差範囲の計算に使用する値の範囲を指定します。' },
             confidence: { name: '信頼レベル', detail: '0 ～ 1 の信頼レベル。' },
         },
     },

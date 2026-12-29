@@ -76,7 +76,7 @@ const locale: typeof enUS = {
             information: '資訊',
             engineering: '工程',
             cube: '多維資料集',
-            compatibility: '兼容性',
+            compatibility: '相容性',
             web: 'Web',
             array: '陣列',
             univer: 'Univer',

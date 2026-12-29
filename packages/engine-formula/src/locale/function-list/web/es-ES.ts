@@ -22,7 +22,7 @@ const locale: typeof enUS = {
         abstract: 'La función URLCODIF devuelve una cadena con codificación URL que reemplaza ciertos caracteres no alfanuméricos por el símbolo de porcentaje (%) y un número hexadecimal.',
         links: [
             {
-                title: 'Instrucción',
+                title: 'Instrucciones',
                 url: 'https://support.microsoft.com/es-es/excel/functions/encodeurl-function',
             },
         ],
@@ -35,7 +35,7 @@ const locale: typeof enUS = {
         abstract: 'La función XMLFILTRO devuelve datos específicos del contenido XML mediante la ruta x especificada.',
         links: [
             {
-                title: 'Instrucción',
+                title: 'Instrucciones',
                 url: 'https://support.microsoft.com/es-es/excel/functions/filterxml-function',
             },
         ],
@@ -49,7 +49,7 @@ const locale: typeof enUS = {
         abstract: 'La función SERVICIOWEB devuelve datos de un servicio web en Internet o en la Intranet.',
         links: [
             {
-                title: 'Instrucción',
+                title: 'Instrucciones',
                 url: 'https://support.microsoft.com/es-es/excel/functions/webservice-function',
             },
         ],

@@ -30,9 +30,9 @@ const locale: typeof enUS = {
         menu: {
             title: 'Grabar acciones',
             record: 'Grabar acciones...',
-            'replay-local': 'Reemplazar grabación local...',
-            'replay-local-name': 'Reemplazar grabación local por subunidad...',
-            'replay-local-active': 'Reemplazar grabación local por subunidad actual...',
+            'replay-local': 'Reproducir grabación local...',
+            'replay-local-name': 'Reproducir grabación local por subunidad...',
+            'replay-local-active': 'Reproducir grabación local por subunidad actual...',
         },
     },
 };

@@ -22,12 +22,12 @@ const locale: typeof enUS = {
         abstract: 'Restringeix un resultat de matriu a una mida especificada.',
         links: [
             {
-                title: 'Instrucció',
+                title: 'Instruccions',
                 url: 'https://support.google.com/docs/answer/3267036?hl=ca',
             },
         ],
         functionParameter: {
-            inputRange: { name: 'interval_entrada', detail: 'ARRAY_CONSTRAIN(SORT(A1:F100; 1; TRUE); 10; 6)' },
+            inputRange: { name: 'interval_entrada', detail: 'El rang a restringir.' },
             numRows: { name: 'num_files', detail: 'El nombre de files que ha de contenir el resultat.' },
             numCols: { name: 'num_columnes', detail: 'El nombre de columnes que ha de contenir el resultat' },
         },
@@ -37,7 +37,7 @@ const locale: typeof enUS = {
         abstract: 'Aplana tots els valors d’un o més intervals en una sola columna.',
         links: [
             {
-                title: 'Instrucció',
+                title: 'Instruccions',
                 url: 'https://support.google.com/docs/answer/10307761?hl=ca',
             },
         ],

@@ -685,7 +685,7 @@ const locale: typeof enUS = {
                 name: 'režim_zhody',
                 detail: 'Hľadá zhodu oddeľovača v texte. Predvolene sa rozlišuje veľkosť písmen.',
             },
-            padWith: { name: 'doplnit_s', detail: 'Hodnota použitá na doplnenie. Predvolene sa použije #N/A.' },
+            padWith: { name: 'doplniť_s', detail: 'Hodnota použitá na doplnenie. Predvolene sa použije #N/A.' },
         },
     },
     TRIM: {

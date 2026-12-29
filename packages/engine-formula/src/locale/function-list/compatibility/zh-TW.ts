@@ -22,7 +22,7 @@ const locale: typeof enUS = {
         abstract: '傳回累加 beta 機率密度函數。 beta 分配常用來研究不同樣本之間的變異程度百分比，例如研究大眾每日花在看電視的部分時間。',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://support.microsoft.com/zh-tw/excel/functions/betadist-function',
             },
         ],
@@ -39,7 +39,7 @@ const locale: typeof enUS = {
         abstract: '傳回指定 beta 分配之累加 beta 機率密度函數的反函數值。 也就是說，若 probability = BETADIST(x,...)，則 BETAINV(probability,...) = x。 在專案規劃中可使用 beta 分配，以特定的預期完成時間及變化來模擬可能的完成時間。',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://support.microsoft.com/zh-tw/excel/functions/betainv-function',
             },
         ],
@@ -56,7 +56,7 @@ const locale: typeof enUS = {
         abstract: '傳回在特定次數的二項分配實驗中，實驗成功的機率。 若實驗的結果不是成功就是失敗，並且任何實驗都是獨立的，同時在整個實驗中，成功的機率是常數，便可使用 BINOMDIST 函數來解決固定實驗次數的問題。 例如，BINOMDIST 可以計算下三胎中有兩男的機率。',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://support.microsoft.com/zh-tw/excel/functions/binomdist-function',
             },
         ],
@@ -72,7 +72,7 @@ const locale: typeof enUS = {
         abstract: '傳回卡方分配的右尾機率值。 χ2 分配與 χ2 檢定相關聯。 使用 χ2 檢定可以比較觀察值與預期值。 例如，遺傳學實驗可能會假設植物的下一代會顯出一組特定的顏色。 藉由比較觀察結果與預期結果，您可以判定原先的假設是否有效。',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://support.microsoft.com/zh-tw/excel/functions/chidist-function',
             },
         ],
@@ -86,7 +86,7 @@ const locale: typeof enUS = {
         abstract: '傳回卡方分配之右尾機率的反函數值。 若 probability = CHIDIST(x,...)，則 CHIINV(probability,...) = x。 使用此函數比較觀察結果和預期結果，用以判斷原始的假設是否有效。',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://support.microsoft.com/zh-tw/excel/functions/chiinv-function',
             },
         ],
@@ -100,7 +100,7 @@ const locale: typeof enUS = {
         abstract: '傳回獨立性檢定的結果。 CHITEST 會根據統計量及適當的自由度傳回卡方 (χ2) 分配的值。 您可以使用 χ2 檢定來判斷實驗結果是否符合原先的假設。',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://support.microsoft.com/zh-tw/excel/functions/chitest-function',
             },
         ],
@@ -114,7 +114,7 @@ const locale: typeof enUS = {
         abstract: '使用常態分配，傳回母體平均數的信賴區間。',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://support.microsoft.com/zh-tw/excel/functions/confidence-function',
             },
         ],
@@ -129,7 +129,7 @@ const locale: typeof enUS = {
         abstract: '傳回共變異數，即兩組資料中每個資料點對偏差乘積的平均值。',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://support.microsoft.com/zh-tw/excel/functions/covar-function',
             },
         ],
@@ -143,7 +143,7 @@ const locale: typeof enUS = {
         abstract: '傳回累加二項分配函數大於或等於臨界值的最小數值。 此函數可用於品質保證應用程式中。 例如，使用 CRITBINOM 來決定我們在無需放棄整批產品的條件下，允許生產線上生產瑕疵品的最大數目。',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://support.microsoft.com/zh-tw/excel/functions/critbinom-function',
             },
         ],
@@ -158,7 +158,7 @@ const locale: typeof enUS = {
         abstract: '傳回指數分配函數。 使用 EXPONDIST 來建立兩事件間的時間模式，例如銀行自動櫃員機在提款時所花費的時間。 例如，您可以使用 EXPONDIST 來判定該程序最多花一分鐘的機率。',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://support.microsoft.com/zh-tw/excel/functions/expondist-function',
             },
         ],
@@ -173,7 +173,7 @@ const locale: typeof enUS = {
         abstract: '會傳回兩組資料的 (右尾) F 機率分配 (散佈程度)。 您也可以使用此函數來判定兩組資料的散佈程度是否不同。 例如，您可以檢查男生和女生的高中入學考試成績，以判斷女生成績的變異性是否與男生不同。',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://support.microsoft.com/zh-tw/excel/functions/fdist-function',
             },
         ],
@@ -188,7 +188,7 @@ const locale: typeof enUS = {
         abstract: '傳回 (右尾) F 機率分配的反函數值。 如果 p = FDIST(x,...)，則 FINV(p,...) = x。',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://support.microsoft.com/zh-tw/excel/functions/finv-function',
             },
         ],
@@ -203,7 +203,7 @@ const locale: typeof enUS = {
         abstract: '傳回 F 檢定的結果。 F 檢定會傳回 array1 及 array2 中變異數沒有顯著差異的雙尾機率值。 使用此函數來判斷兩個樣本是否有不同的變異數。 例如，對特定的公私立學校的測驗成績，您可以測試這些學校的測試成績是否具有不同的變異程度。',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://support.microsoft.com/zh-tw/excel/functions/ftest-function',
             },
         ],
@@ -217,7 +217,7 @@ const locale: typeof enUS = {
         abstract: '傳回伽瑪分配。 您可使用此函數來研究可能有偏態分配的變數。 伽瑪分配通常用於佇列分析。',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://support.microsoft.com/zh-tw/excel/functions/gammadist-function',
             },
         ],
@@ -233,7 +233,7 @@ const locale: typeof enUS = {
         abstract: '傳回伽瑪累加分配的反函數值。 如果 p = GAMMADIST(x,...)，則 GAMMAINV(p,...) = x。 您可以使用此函數來研究可能是偏態分配的變數。',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://support.microsoft.com/zh-tw/excel/functions/gammainv-function',
             },
         ],
@@ -248,7 +248,7 @@ const locale: typeof enUS = {
         abstract: '傳回超幾何分配。 HYPGEOMDIST 會傳回指定之樣本成功個數、樣本大小、母體成功個數及母體大小等的機率。 HYPGEOMDIST 可用以解決有限母體的問題，例如每次觀察成功或失敗，和每一個有同樣大小的子集合發生機會均等時適用。',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://support.microsoft.com/zh-tw/excel/functions/hypgeomdist-function',
             },
         ],
@@ -264,7 +264,7 @@ const locale: typeof enUS = {
         abstract: '傳回 x 的對數常態累加分配函數的反函數，其中 ln(x) 以 mean 和 standard_dev 參數進行常態分配。 如果 p = LOGNORMDIST(x,...)，則 LOGINV(p,...) = x。',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://support.microsoft.com/zh-tw/excel/functions/loginv-function',
             },
         ],
@@ -279,7 +279,7 @@ const locale: typeof enUS = {
         abstract: '傳回 x 的累加對數常態分配，其中 ln(x) 以 mean 和 standard_dev 參數進行常態分配。 請使用此函數來分析對數轉換的資料。',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://support.microsoft.com/zh-tw/excel/functions/lognormdist-function',
             },
         ],
@@ -294,7 +294,7 @@ const locale: typeof enUS = {
         abstract: '假設你想知道在關鍵濕地30年期間，鳥類普查樣本中最常見的鳥類數量，或想知道非尖峰時段電話支援中心最常接到的電話數量。 要計算一組數字的眾數，請使用 MODE 函數。',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://support.microsoft.com/zh-tw/excel/functions/mode-function',
             },
         ],
@@ -308,7 +308,7 @@ const locale: typeof enUS = {
         abstract: '傳回負二項分配。 當成功常數機率為 probability_s 時，NEGBINOMDIST 會傳回 number_s 成功之前有 number_f 次失敗的機率。 此函數類似於二項分配，不過成功次數是固定的，而試驗的次數是變動的。 如同二項分配，也會假定每次試驗都是獨立的。',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://support.microsoft.com/zh-tw/excel/functions/negbinomdist-function',
             },
         ],
@@ -323,7 +323,7 @@ const locale: typeof enUS = {
         abstract: 'NORMDIST 函數傳回指定平均值與標準差的常態分配。 此函數在統計學中有廣泛的應用，包括假設檢定。',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://support.microsoft.com/zh-tw/excel/functions/normdist-function',
             },
         ],
@@ -339,7 +339,7 @@ const locale: typeof enUS = {
         abstract: '傳回指定之平均值和標準差的常態累加分配之反函數值。',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://support.microsoft.com/zh-tw/excel/functions/norminv-function',
             },
         ],
@@ -354,7 +354,7 @@ const locale: typeof enUS = {
         abstract: '傳回標準常態累加分配函數。 此分配的平均值為 0 (零)，標準差為 1。 使用此函數可代替標準常態曲線區域的表格。',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://support.microsoft.com/zh-tw/excel/functions/normsdist-function',
             },
         ],
@@ -367,7 +367,7 @@ const locale: typeof enUS = {
         abstract: '傳回標準常態累加分配的反函數值。 此分配的平均值為 0，標準差為 1。',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://support.microsoft.com/zh-tw/excel/functions/normsinv-function',
             },
         ],
@@ -380,7 +380,7 @@ const locale: typeof enUS = {
         abstract: '傳回範圍中第 K 個百分位數的值。 您可以使用這個函數來建立可接受的臨界值。 例如，只接受分數在百分之九十以上的候選者。',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://support.microsoft.com/zh-tw/excel/functions/percentile-function',
             },
         ],
@@ -394,7 +394,7 @@ const locale: typeof enUS = {
         abstract: 'PERCENTRANK 函數傳回資料集中某個值的排名，作為該數值在整個資料集中的百分比——本質上，就是該值在整個資料集中的相對地位。 例如，您可以使用 PERCENTRANK 來判斷個人在所有測驗分數中的排名。',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://support.microsoft.com/zh-tw/excel/functions/percentrank-function',
             },
         ],
@@ -409,7 +409,7 @@ const locale: typeof enUS = {
         abstract: '傳回波氏分配。 波氏分配的一般應用，在於預測特定時間內事件發生的次數，例如，一分鐘內經過收費站的汽車數。',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://support.microsoft.com/zh-tw/excel/functions/poisson-function',
             },
         ],
@@ -424,7 +424,7 @@ const locale: typeof enUS = {
         abstract: '傳回資料集的四分位數。 四分位數通常用於銷售和市場調查資料中，將母體分成不同的群組。 例如，您可以使用 QUARTILE 來找出母體中前 25% 的收入。',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://support.microsoft.com/zh-tw/excel/functions/quartile-function',
             },
         ],
@@ -438,7 +438,7 @@ const locale: typeof enUS = {
         abstract: '傳回數字在一數列中的排名。 數字的排名是它相對於清單中其他值的大小。 (如果你要排序這個清單，該數字的排名就是它的位置。)',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://support.microsoft.com/zh-tw/excel/functions/rank-function',
             },
         ],
@@ -453,7 +453,7 @@ const locale: typeof enUS = {
         abstract: '根據樣本來估算標準差。 標準差是用來衡量值與平均值 (平均數) 之間的離散程度。',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://support.microsoft.com/zh-tw/excel/functions/stdev-function',
             },
         ],
@@ -467,7 +467,7 @@ const locale: typeof enUS = {
         abstract: '根據指定為引數的整個母體來計算標準差。 標準差是用來衡量值與平均值 (平均數) 之間的離散程度。',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://support.microsoft.com/zh-tw/excel/functions/stdevp-function',
             },
         ],
@@ -481,7 +481,7 @@ const locale: typeof enUS = {
         abstract: '傳回 Student T 分配的「百分比點」(機率)，其中數值 (x) 為 T 的計算結果值，該值是以「百分比點」來計算。 T 分配用於小樣本資料集的假設檢定。 使用此函數可取代 T 分配的臨界值表格。',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://support.microsoft.com/zh-tw/excel/functions/tdist-function',
             },
         ],
@@ -496,7 +496,7 @@ const locale: typeof enUS = {
         abstract: '傳回 Student t 分配的雙尾反函數。',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://support.microsoft.com/zh-tw/excel/functions/tinv-function',
             },
         ],
@@ -510,7 +510,7 @@ const locale: typeof enUS = {
         abstract: '傳回與 Student 氏 T 檢定相關的機率。 使用 TTEST 可以判斷兩個樣本是否可能來自平均值相同的兩個相同基礎母體。',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://support.microsoft.com/zh-tw/excel/functions/ttest-function',
             },
         ],
@@ -526,7 +526,7 @@ const locale: typeof enUS = {
         abstract: '根據樣本來估計變異數。',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://support.microsoft.com/zh-tw/excel/functions/var-function',
             },
         ],
@@ -540,7 +540,7 @@ const locale: typeof enUS = {
         abstract: '根據整個母體來計算變異數。',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://support.microsoft.com/zh-tw/excel/functions/varp-function',
             },
         ],
@@ -554,7 +554,7 @@ const locale: typeof enUS = {
         abstract: '傳回 Weibull 分配。 您可以使用此分配進行信賴度分析，例如，用以計算設備損壞的平均時間。',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://support.microsoft.com/zh-tw/excel/functions/weibull-function',
             },
         ],
@@ -570,7 +570,7 @@ const locale: typeof enUS = {
         abstract: '傳回 Z 檢定的單尾機率值。 對於特定的假設母體平均值 μ0，ZTEST 會傳回樣本平均值可能大於資料集 (陣列) 之觀察平均值 (也就是觀察的樣本平均值) 的機率。',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://support.microsoft.com/zh-tw/excel/functions/ztest-function',
             },
         ],

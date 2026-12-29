@@ -342,11 +342,11 @@ const locale: typeof enUS = {
         functionParameter: {
             value1: {
                 name: 'hodnota1',
-                detail: 'Prvé číslo, odkaz na bunku alebo rozsah, pre ktorý chcete priemer.',
+                detail: 'Prvá hodnota, odkaz na bunku alebo rozsah, pre ktorý chcete spočítať neprázdne hodnoty.',
             },
             value2: {
                 name: 'hodnota2',
-                detail: 'Ďalšie čísla, odkazy na bunky alebo rozsahy, pre ktoré chcete priemer, maximálne 255.',
+                detail: 'Ďalšie hodnoty, odkazy na bunky alebo rozsahy, pre ktoré chcete spočítať neprázdne hodnoty (maximálne 255).',
             },
         },
     },

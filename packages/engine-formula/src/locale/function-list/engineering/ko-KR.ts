@@ -18,11 +18,11 @@ import type enUS from './en-US';
 
 const locale: typeof enUS = {
     BESSELI: {
-        description: '순허수 인수를 사용하여 계산된 Bessel 함수인 수정된 Bessel 함수를 반환합니다.',
-        abstract: '순허수 인수를 사용하여 계산된 Bessel 함수인 수정된 Bessel 함수를 반환합니다.',
+        description: '순허수 인수를 사용하여 계산된 Bessel 함수인 수정된 Bessel 함수 In(x)를 반환합니다.',
+        abstract: '순허수 인수를 사용하여 계산된 Bessel 함수인 수정된 Bessel 함수 In(x)를 반환합니다.',
         links: [
             {
-                title: 'Instruction',
+                title: '사용법',
                 url: 'https://support.microsoft.com/ko-kr/excel/functions/besseli-function',
             },
         ],
@@ -36,7 +36,7 @@ const locale: typeof enUS = {
         abstract: 'Bessel 함수를 반환합니다.',
         links: [
             {
-                title: 'Instruction',
+                title: '사용법',
                 url: 'https://support.microsoft.com/ko-kr/excel/functions/besselj-function',
             },
         ],
@@ -46,11 +46,11 @@ const locale: typeof enUS = {
         },
     },
     BESSELK: {
-        description: '순허수 인수를 사용하여 계산된 Bessel 함수인 수정된 Bessel 함수를 반환합니다.',
-        abstract: '순허수 인수를 사용하여 계산된 Bessel 함수인 수정된 Bessel 함수를 반환합니다.',
+        description: '순허수 인수를 사용하여 계산된 Bessel 함수인 수정된 Bessel 함수 Kn(x)를 반환합니다.',
+        abstract: '순허수 인수를 사용하여 계산된 Bessel 함수인 수정된 Bessel 함수 Kn(x)를 반환합니다.',
         links: [
             {
-                title: 'Instruction',
+                title: '사용법',
                 url: 'https://support.microsoft.com/ko-kr/excel/functions/besselk-function',
             },
         ],
@@ -64,7 +64,7 @@ const locale: typeof enUS = {
         abstract: 'Weber 함수 또는 Neumann 함수라고도 하는 Bessel 함수를 반환합니다.',
         links: [
             {
-                title: 'Instruction',
+                title: '사용법',
                 url: 'https://support.microsoft.com/ko-kr/excel/functions/bessely-function',
             },
         ],
@@ -78,7 +78,7 @@ const locale: typeof enUS = {
         abstract: '2진수를 10진수로 변환합니다.',
         links: [
             {
-                title: 'Instruction',
+                title: '사용법',
                 url: 'https://support.microsoft.com/ko-kr/excel/functions/bin2dec-function',
             },
         ],
@@ -91,7 +91,7 @@ const locale: typeof enUS = {
         abstract: '2진수를 16진수로 변환합니다.',
         links: [
             {
-                title: 'Instruction',
+                title: '사용법',
                 url: 'https://support.microsoft.com/ko-kr/excel/functions/bin2hex-function',
             },
         ],
@@ -105,7 +105,7 @@ const locale: typeof enUS = {
         abstract: '2진수를 8진수로 변환합니다.',
         links: [
             {
-                title: 'Instruction',
+                title: '사용법',
                 url: 'https://support.microsoft.com/ko-kr/excel/functions/bin2oct-function',
             },
         ],
@@ -119,7 +119,7 @@ const locale: typeof enUS = {
         abstract: '두 숫자의 비트 단위 \'AND\'를 반환합니다.',
         links: [
             {
-                title: 'Instruction',
+                title: '사용법',
                 url: 'https://support.microsoft.com/ko-kr/excel/functions/bitand-function',
             },
         ],
@@ -133,7 +133,7 @@ const locale: typeof enUS = {
         abstract: '지정된 비트만큼 왼쪽으로 이동한 숫자를 반환합니다.',
         links: [
             {
-                title: 'Instruction',
+                title: '사용법',
                 url: 'https://support.microsoft.com/ko-kr/excel/functions/bitlshift-function',
             },
         ],
@@ -147,7 +147,7 @@ const locale: typeof enUS = {
         abstract: '두 숫자의 비트 단위 \'OR\'를 반환합니다.',
         links: [
             {
-                title: 'Instruction',
+                title: '사용법',
                 url: 'https://support.microsoft.com/ko-kr/excel/functions/bitor-function',
             },
         ],
@@ -161,7 +161,7 @@ const locale: typeof enUS = {
         abstract: '지정된 비트만큼 오른쪽으로 이동한 숫자를 반환합니다.',
         links: [
             {
-                title: 'Instruction',
+                title: '사용법',
                 url: 'https://support.microsoft.com/ko-kr/excel/functions/bitrshift-function',
             },
         ],
@@ -175,7 +175,7 @@ const locale: typeof enUS = {
         abstract: '두 숫자의 비트 단위 \'XOR\'를 반환합니다.',
         links: [
             {
-                title: 'Instruction',
+                title: '사용법',
                 url: 'https://support.microsoft.com/ko-kr/excel/functions/bitxor-function',
             },
         ],
@@ -189,7 +189,7 @@ const locale: typeof enUS = {
         abstract: '실수와 허수 계수를 x + yi 또는 x + yj 형태의 복소수로 변환합니다.',
         links: [
             {
-                title: 'Instruction',
+                title: '사용법',
                 url: 'https://support.microsoft.com/ko-kr/excel/functions/complex-function',
             },
         ],
@@ -204,7 +204,7 @@ const locale: typeof enUS = {
         abstract: '다른 단위 체계의 숫자로 변환합니다. 예를 들면 CONVERT 함수를 사용하여 마일 단위의 거리를 킬로미터 단위로 변환할 수 있습니다.',
         links: [
             {
-                title: 'Instruction',
+                title: '사용법',
                 url: 'https://support.microsoft.com/ko-kr/excel/functions/convert-function',
             },
         ],
@@ -219,7 +219,7 @@ const locale: typeof enUS = {
         abstract: '10진수를 2진수로 변환합니다.',
         links: [
             {
-                title: 'Instruction',
+                title: '사용법',
                 url: 'https://support.microsoft.com/ko-kr/excel/functions/dec2bin-function',
             },
         ],
@@ -233,7 +233,7 @@ const locale: typeof enUS = {
         abstract: '10진수를 16진수로 변환합니다.',
         links: [
             {
-                title: 'Instruction',
+                title: '사용법',
                 url: 'https://support.microsoft.com/ko-kr/excel/functions/dec2hex-function',
             },
         ],
@@ -247,7 +247,7 @@ const locale: typeof enUS = {
         abstract: '10진수를 8진수로 변환합니다.',
         links: [
             {
-                title: 'Instruction',
+                title: '사용법',
                 url: 'https://support.microsoft.com/ko-kr/excel/functions/dec2oct-function',
             },
         ],
@@ -261,7 +261,7 @@ const locale: typeof enUS = {
         abstract: '두 값이 같은지 여부를 검사합니다. number1 = number2이면 1을 반환하고, 그렇지 않으면 0을 반환합니다. 이 함수를 사용하면 값 집합을 필터링할 수 있습니다. 예를 들어 DELTA 함수 몇 개의 합을 구하여 값이 같은 쌍의 개수를 계산할 수 있습니다. 이 함수는 Kronecker Delta 함수라고도 합니다.',
         links: [
             {
-                title: 'Instruction',
+                title: '사용법',
                 url: 'https://support.microsoft.com/ko-kr/excel/functions/delta-function',
             },
         ],
@@ -275,7 +275,7 @@ const locale: typeof enUS = {
         abstract: 'lower_limit에서 upper_limit까지 적분된 오차 함수를 반환합니다.',
         links: [
             {
-                title: 'Instruction',
+                title: '사용법',
                 url: 'https://support.microsoft.com/ko-kr/excel/functions/erf-function',
             },
         ],
@@ -289,7 +289,7 @@ const locale: typeof enUS = {
         abstract: '오차 함수를 반환합니다.',
         links: [
             {
-                title: 'Instruction',
+                title: '사용법',
                 url: 'https://support.microsoft.com/ko-kr/excel/functions/erf-precise-function',
             },
         ],
@@ -302,7 +302,7 @@ const locale: typeof enUS = {
         abstract: 'x에서 무한대까지 적분된 ERF 함수의 여값을 반환합니다.',
         links: [
             {
-                title: 'Instruction',
+                title: '사용법',
                 url: 'https://support.microsoft.com/ko-kr/excel/functions/erfc-function',
             },
         ],
@@ -315,7 +315,7 @@ const locale: typeof enUS = {
         abstract: 'x에서 무한대까지 적분된 ERF 함수의 여값을 반환합니다.',
         links: [
             {
-                title: 'Instruction',
+                title: '사용법',
                 url: 'https://support.microsoft.com/ko-kr/excel/functions/erfc-precise-function',
             },
         ],
@@ -328,7 +328,7 @@ const locale: typeof enUS = {
         abstract: 'number ≥ step이면 1을 반환하고 그렇지 않으면 0을 반환합니다. 이 함수를 사용하면 값 집합을 필터링할 수 있습니다. 예를 들어 GESTEP 함수 몇 개를 더하여 임계값을 초과하는 값의 개수를 계산합니다.',
         links: [
             {
-                title: 'Instruction',
+                title: '사용법',
                 url: 'https://support.microsoft.com/ko-kr/excel/functions/gestep-function',
             },
         ],
@@ -342,7 +342,7 @@ const locale: typeof enUS = {
         abstract: '16진수를 2진수로 변환합니다.',
         links: [
             {
-                title: 'Instruction',
+                title: '사용법',
                 url: 'https://support.microsoft.com/ko-kr/excel/functions/hex2bin-function',
             },
         ],
@@ -356,7 +356,7 @@ const locale: typeof enUS = {
         abstract: '16진수를 10진수로 변환합니다.',
         links: [
             {
-                title: 'Instruction',
+                title: '사용법',
                 url: 'https://support.microsoft.com/ko-kr/excel/functions/hex2dec-function',
             },
         ],
@@ -369,7 +369,7 @@ const locale: typeof enUS = {
         abstract: '16진수를 8진수로 변환합니다.',
         links: [
             {
-                title: 'Instruction',
+                title: '사용법',
                 url: 'https://support.microsoft.com/ko-kr/excel/functions/hex2oct-function',
             },
         ],
@@ -383,7 +383,7 @@ const locale: typeof enUS = {
         abstract: 'x + yi 또는 x + yj 텍스트 형식인 복소수의 절대값을 반환합니다.',
         links: [
             {
-                title: 'Instruction',
+                title: '사용법',
                 url: 'https://support.microsoft.com/ko-kr/excel/functions/imabs-function',
             },
         ],
@@ -396,7 +396,7 @@ const locale: typeof enUS = {
         abstract: 'x + yi 또는 x + yj 텍스트 형식인 복소수의 허수부 계수를 반환합니다.',
         links: [
             {
-                title: 'Instruction',
+                title: '사용법',
                 url: 'https://support.microsoft.com/ko-kr/excel/functions/imaginary-function',
             },
         ],
@@ -409,7 +409,7 @@ const locale: typeof enUS = {
         abstract: '다음과 같이 라디안으로 표현된 각도인 (theta) 인수를 반환합니다.',
         links: [
             {
-                title: 'Instruction',
+                title: '사용법',
                 url: 'https://support.microsoft.com/ko-kr/excel/functions/imargument-function',
             },
         ],
@@ -422,7 +422,7 @@ const locale: typeof enUS = {
         abstract: 'x + yi 또는 x + yj 텍스트 형식인 복소수의 켤레 복소수를 반환합니다.',
         links: [
             {
-                title: 'Instruction',
+                title: '사용법',
                 url: 'https://support.microsoft.com/ko-kr/excel/functions/imconjugate-function',
             },
         ],
@@ -435,7 +435,7 @@ const locale: typeof enUS = {
         abstract: 'x + yi 또는 x + yj 텍스트 형식인 복소수의 코사인 값을 반환합니다.',
         links: [
             {
-                title: 'Instruction',
+                title: '사용법',
                 url: 'https://support.microsoft.com/ko-kr/excel/functions/imcos-function',
             },
         ],
@@ -448,7 +448,7 @@ const locale: typeof enUS = {
         abstract: 'x + yi 또는 x + yj 텍스트 형식인 복소수의 하이퍼볼릭 코사인 값을 반환합니다.',
         links: [
             {
-                title: 'Instruction',
+                title: '사용법',
                 url: 'https://support.microsoft.com/ko-kr/excel/functions/imcosh-function',
             },
         ],
@@ -461,7 +461,7 @@ const locale: typeof enUS = {
         abstract: 'x + yi 또는 x + yj 텍스트 형식인 복소수의 코탄젠트 값을 반환합니다.',
         links: [
             {
-                title: 'Instruction',
+                title: '사용법',
                 url: 'https://support.microsoft.com/ko-kr/excel/functions/imcot-function',
             },
         ],
@@ -474,7 +474,7 @@ const locale: typeof enUS = {
         abstract: 'IMCOTH 함수는 주어진 복소수의 쌍곡선 코탄젠트값을 반환합니다. 예를 들어 복소수 \'x+yi\'가 주어지면 \'coth(x+yi)\'가 반환됩니다.',
         links: [
             {
-                title: 'Instruction',
+                title: '사용법',
                 url: 'https://support.google.com/docs/answer/9366256?hl=ko',
             },
         ],
@@ -487,7 +487,7 @@ const locale: typeof enUS = {
         abstract: 'x + yi 또는 x + yj 텍스트 형식인 복소수의 코시컨트 값을 반환합니다.',
         links: [
             {
-                title: 'Instruction',
+                title: '사용법',
                 url: 'https://support.microsoft.com/ko-kr/excel/functions/imcsc-function',
             },
         ],
@@ -500,7 +500,7 @@ const locale: typeof enUS = {
         abstract: 'x+yi 또는 x+yj 텍스트 형식으로 복소수의 하이퍼볼릭 코시컨트를 반환합니다.',
         links: [
             {
-                title: 'Instruction',
+                title: '사용법',
                 url: 'https://support.microsoft.com/ko-kr/excel/functions/imcsch-function',
             },
         ],
@@ -513,7 +513,7 @@ const locale: typeof enUS = {
         abstract: '두 복소수의 나눗셈 몫을 반환합니다.',
         links: [
             {
-                title: 'Instruction',
+                title: '사용법',
                 url: 'https://support.microsoft.com/ko-kr/excel/functions/imdiv-function',
             },
         ],
@@ -527,7 +527,7 @@ const locale: typeof enUS = {
         abstract: 'x + yi 또는 x + yj 텍스트 형식인 복소수의 지수를 계산합니다.',
         links: [
             {
-                title: 'Instruction',
+                title: '사용법',
                 url: 'https://support.microsoft.com/ko-kr/excel/functions/imexp-function',
             },
         ],
@@ -540,7 +540,7 @@ const locale: typeof enUS = {
         abstract: 'x + yi 또는 x + yj 텍스트 형식인 복소수의 자연 로그값을 반환합니다.',
         links: [
             {
-                title: 'Instruction',
+                title: '사용법',
                 url: 'https://support.microsoft.com/ko-kr/excel/functions/imln-function',
             },
         ],
@@ -553,7 +553,7 @@ const locale: typeof enUS = {
         abstract: 'IMLOG 함수는 지정된 값을 밑으로 하는 복소수의 로그 값을 반환합니다.',
         links: [
             {
-                title: 'Instruction',
+                title: '사용법',
                 url: 'https://support.google.com/docs/answer/9366486?hl=ko',
             },
         ],
@@ -567,7 +567,7 @@ const locale: typeof enUS = {
         abstract: 'x + yi 또는 x + yj 텍스트 형식인 복소수의 상용 로그값(밑이 10)을 반환합니다.',
         links: [
             {
-                title: 'Instruction',
+                title: '사용법',
                 url: 'https://support.microsoft.com/ko-kr/excel/functions/imlog10-function',
             },
         ],
@@ -580,7 +580,7 @@ const locale: typeof enUS = {
         abstract: 'x + yi 또는 x + yj 텍스트 형식인 복소수의 밑이 2인 로그값을 반환합니다.',
         links: [
             {
-                title: 'Instruction',
+                title: '사용법',
                 url: 'https://support.microsoft.com/ko-kr/excel/functions/imlog2-function',
             },
         ],
@@ -593,7 +593,7 @@ const locale: typeof enUS = {
         abstract: 'x + yi 또는 x + yj 텍스트 형식인 복소수의 멱을 반환합니다.',
         links: [
             {
-                title: 'Instruction',
+                title: '사용법',
                 url: 'https://support.microsoft.com/ko-kr/excel/functions/impower-function',
             },
         ],
@@ -607,7 +607,7 @@ const locale: typeof enUS = {
         abstract: 'x + yi 또는 x + yj 텍스트 형식인 복소수를 1개에서 255개까지 곱한 결과를 반환합니다.',
         links: [
             {
-                title: 'Instruction',
+                title: '사용법',
                 url: 'https://support.microsoft.com/ko-kr/excel/functions/improduct-function',
             },
         ],
@@ -621,7 +621,7 @@ const locale: typeof enUS = {
         abstract: 'x + yi 또는 x + yj 텍스트 형식인 복소수의 실수부 계수를 반환합니다.',
         links: [
             {
-                title: 'Instruction',
+                title: '사용법',
                 url: 'https://support.microsoft.com/ko-kr/excel/functions/imreal-function',
             },
         ],
@@ -634,7 +634,7 @@ const locale: typeof enUS = {
         abstract: 'x+yi 또는 x+yj 텍스트 형식인 복소수의 시컨트 값을 반환합니다.',
         links: [
             {
-                title: 'Instruction',
+                title: '사용법',
                 url: 'https://support.microsoft.com/ko-kr/excel/functions/imsec-function',
             },
         ],
@@ -647,7 +647,7 @@ const locale: typeof enUS = {
         abstract: 'x+yi 또는 x+yj 텍스트 형식인 복소수의 하이퍼볼릭 시컨트 값을 반환합니다.',
         links: [
             {
-                title: 'Instruction',
+                title: '사용법',
                 url: 'https://support.microsoft.com/ko-kr/excel/functions/imsech-function',
             },
         ],
@@ -660,7 +660,7 @@ const locale: typeof enUS = {
         abstract: 'x + yi 또는 x + yj 텍스트 형식인 복소수의 사인 값을 반환합니다.',
         links: [
             {
-                title: 'Instruction',
+                title: '사용법',
                 url: 'https://support.microsoft.com/ko-kr/excel/functions/imsin-function',
             },
         ],
@@ -673,7 +673,7 @@ const locale: typeof enUS = {
         abstract: 'x+yi 또는 x+yj 텍스트 형식인 복소수의 하이퍼볼릭 사인 값을 반환합니다.',
         links: [
             {
-                title: 'Instruction',
+                title: '사용법',
                 url: 'https://support.microsoft.com/ko-kr/excel/functions/imsinh-function',
             },
         ],
@@ -686,7 +686,7 @@ const locale: typeof enUS = {
         abstract: 'x + yi 또는 x + yj 텍스트 형식인 복소수의 제곱근을 반환합니다.',
         links: [
             {
-                title: 'Instruction',
+                title: '사용법',
                 url: 'https://support.microsoft.com/ko-kr/excel/functions/imsqrt-function',
             },
         ],
@@ -699,7 +699,7 @@ const locale: typeof enUS = {
         abstract: 'x + yi 또는 x + yj 텍스트 형식인 두 복소수의 차를 반환합니다.',
         links: [
             {
-                title: 'Instruction',
+                title: '사용법',
                 url: 'https://support.microsoft.com/ko-kr/excel/functions/imsub-function',
             },
         ],
@@ -713,7 +713,7 @@ const locale: typeof enUS = {
         abstract: 'x + yi 또는 x + yj 텍스트 형식인 두 개 이상의 복소수의 합을 반환합니다.',
         links: [
             {
-                title: 'Instruction',
+                title: '사용법',
                 url: 'https://support.microsoft.com/ko-kr/excel/functions/imsum-function',
             },
         ],
@@ -727,7 +727,7 @@ const locale: typeof enUS = {
         abstract: 'x + yi 또는 x + yj 텍스트 형식인 복소수의 탄젠트 값을 반환합니다.',
         links: [
             {
-                title: 'Instruction',
+                title: '사용법',
                 url: 'https://support.microsoft.com/ko-kr/excel/functions/imtan-function',
             },
         ],
@@ -740,7 +740,7 @@ const locale: typeof enUS = {
         abstract: 'IMTANH 함수는 주어진 복소수의 쌍곡선 탄젠트값을 반환합니다. 예를 들어 복소수 \'x+yi\'가 주어지면 \'tanh(x+yi)\'가 반환됩니다.',
         links: [
             {
-                title: 'Instruction',
+                title: '사용법',
                 url: 'https://support.google.com/docs/answer/9366655?hl=ko',
             },
         ],
@@ -753,7 +753,7 @@ const locale: typeof enUS = {
         abstract: '8진수를 2진수로 변환합니다.',
         links: [
             {
-                title: 'Instruction',
+                title: '사용법',
                 url: 'https://support.microsoft.com/ko-kr/excel/functions/oct2bin-function',
             },
         ],
@@ -767,7 +767,7 @@ const locale: typeof enUS = {
         abstract: '8진수를 10진수로 변환합니다.',
         links: [
             {
-                title: 'Instruction',
+                title: '사용법',
                 url: 'https://support.microsoft.com/ko-kr/excel/functions/oct2dec-function',
             },
         ],
@@ -780,7 +780,7 @@ const locale: typeof enUS = {
         abstract: '8진수를 16진수로 변환합니다.',
         links: [
             {
-                title: 'Instruction',
+                title: '사용법',
                 url: 'https://support.microsoft.com/ko-kr/excel/functions/oct2hex-function',
             },
         ],

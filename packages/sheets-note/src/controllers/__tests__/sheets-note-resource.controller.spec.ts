@@ -17,6 +17,7 @@
 import type { Dependency, IWorkbookData, Workbook } from '@univerjs/core';
 import type { ICopySheetCommandParams, IRemoveSheetCommandParams } from '@univerjs/sheets';
 import {
+    CommandType,
     Dimension,
     ICommandService,
     IConfirmService,
@@ -66,6 +67,7 @@ import {
 import enUS from '@univerjs/sheets/locale/en-US';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ISheetNote } from '../../models/sheets-note.model';
+import { SheetDeleteNoteCommand, SheetUpdateNoteCommand } from '../../commands/commands/note.command';
 import { PLUGIN_NAME } from '../../const';
 import { SheetsNoteModel } from '../../models/sheets-note.model';
 import { SheetsNoteResourceController } from '../sheets-note-resource.controller';
@@ -208,6 +210,111 @@ describe('SheetsNoteResourceController', () => {
 
         const model = get(SheetsNoteModel);
         expect(model.getNote(unitId, subUnitId, { row: 1, col: 1 })?.note).toBe('from snapshot');
+    });
+
+    it('assigns deterministic note ids on load so replaying edits and deletes after reload converges', async () => {
+        const legacyResources = [{
+            name: PLUGIN_NAME,
+            data: JSON.stringify({
+                [subUnitId]: {
+                    1: { 1: { width: 160, height: 79, note: 'note-B2' } },
+                    2: { 1: { width: 160, height: 79, note: 'note-B3' } },
+                },
+            }),
+        }];
+
+        // First load: edit B2 and delete B3 while capturing emitted mutations.
+        univer.dispose();
+        const first = createTestBed(legacyResources);
+        univer = first.univer;
+        get = first.get;
+        commandService = first.commandService;
+
+        const firstModel = get(SheetsNoteModel);
+        const loadedB2 = firstModel.getNote(unitId, subUnitId, { row: 1, col: 1 });
+        const loadedB3 = firstModel.getNote(unitId, subUnitId, { row: 2, col: 1 });
+        expect(loadedB2?.id).toBeTruthy();
+        expect(loadedB3?.id).toBeTruthy();
+        expect(loadedB2?.id).not.toBe(loadedB3?.id);
+
+        const mutations: Array<{ id: string; params: unknown }> = [];
+        const disposable = commandService.onCommandExecuted((cmd) => {
+            if (cmd.type === CommandType.MUTATION) {
+                mutations.push({ id: cmd.id, params: structuredClone(cmd.params) });
+            }
+        });
+
+        await commandService.executeCommand(SheetUpdateNoteCommand.id, {
+            unitId,
+            sheetId: subUnitId,
+            row: 1,
+            col: 1,
+            note: { ...loadedB2!, note: 'edited-B2', show: true },
+        });
+        await commandService.executeCommand(SheetDeleteNoteCommand.id, {
+            unitId,
+            sheetId: subUnitId,
+            row: 2,
+            col: 1,
+        });
+        disposable.dispose();
+
+        // Reload the same base snapshot in a fresh instance and replay captured mutations.
+        univer.dispose();
+        const second = createTestBed(legacyResources);
+        univer = second.univer;
+        get = second.get;
+        commandService = second.commandService;
+
+        const secondModel = get(SheetsNoteModel);
+        expect(secondModel.getNote(unitId, subUnitId, { row: 1, col: 1 })?.id).toBe(loadedB2?.id);
+        expect(secondModel.getNote(unitId, subUnitId, { row: 2, col: 1 })?.id).toBe(loadedB3?.id);
+
+        for (const mutation of mutations) {
+            await commandService.executeCommand(mutation.id, mutation.params as object);
+        }
+
+        const remainingNotes = Array.from(secondModel.getSheetNotes(unitId, subUnitId)?.values() ?? []);
+        expect(remainingNotes).toHaveLength(1);
+        expect(remainingNotes[0]).toMatchObject({
+            id: loadedB2?.id,
+            row: 1,
+            col: 1,
+            note: 'edited-B2',
+            show: true,
+        });
+        expect(secondModel.getNote(unitId, subUnitId, { row: 1, col: 1 })?.note).toBe('edited-B2');
+        expect(secondModel.getNote(unitId, subUnitId, { row: 2, col: 1 })).toBeUndefined();
+    });
+
+    it('derives distinct deterministic hash ids for id-less notes in merges without clobbering explicit ids', async () => {
+        const ranges = [{ startRow: 1, endRow: 3, startColumn: 1, endColumn: 3 }];
+        await commandService.executeCommand(AddWorksheetMergeCommand.id, { unitId, subUnitId, selections: ranges });
+
+        const resources = [{
+            name: PLUGIN_NAME,
+            data: JSON.stringify({
+                [subUnitId]: {
+                    2: { 2: { width: 160, height: 72, note: 'merge-first' } },
+                    3: { 2: { width: 160, height: 72, note: 'merge-second' } },
+                    5: { 1: { id: 'explicit-note', row: 5, col: 1, width: 160, height: 72, note: 'explicit-id' } },
+                },
+            }),
+        }];
+
+        get(IResourceManagerService).loadResources(unitId, resources);
+        const model = get(SheetsNoteModel);
+
+        const firstMergeNote = model.getNote(unitId, subUnitId, { row: 1, col: 1 });
+        const secondMergeNote = model.getNote(unitId, subUnitId, { row: 3, col: 2 });
+        const explicitNote = model.getNote(unitId, subUnitId, { row: 5, col: 1 });
+
+        expect(firstMergeNote?.note).toBe('merge-first');
+        expect(firstMergeNote?.id).toBe('note_37d9e0fb0cd34a7c');
+        expect(secondMergeNote?.note).toBe('merge-second');
+        expect(secondMergeNote?.id).toBe('note_cc8fc0b5d2dcd899');
+        expect(explicitNote?.id).toBe('explicit-note');
+        expect(model.getSheetNotes(unitId, subUnitId)?.size).toBe(3);
     });
 
     it('recovers a note saved inside a merge without overwriting another note', async () => {

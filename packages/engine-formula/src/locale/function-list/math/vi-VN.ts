@@ -495,7 +495,7 @@ const locale: typeof enUS = {
         abstract: 'Trả về một số được làm tròn lên tới số nguyên gần nhất hoặc tới bội số có nghĩa gần nhất. Bất chấp dấu của số, số sẽ được làm tròn lên. Tuy nhiên, nếu đối số số hoặc đối số số có nghĩa là không, thì kết quả là không.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Hướng dẫn',
                 url: 'https://support.microsoft.com/vi-vn/excel/functions/iso-ceiling-function',
             },
         ],

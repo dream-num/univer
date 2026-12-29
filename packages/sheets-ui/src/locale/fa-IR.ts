@@ -296,7 +296,7 @@ const locale: typeof enUS = {
             },
         },
         definedName: {
-            managerTitle: 'مدیر نامگذاری شده',
+            managerTitle: 'مدیریت نام‌ها',
             managerDescription: 'با انتخاب سلول‌ها یا فرمول‌ها و وارد کردن نام دلخواه در کادر متن، یک نام تعریف شده ایجاد کنید.',
             addButton: 'اضافه کردن نام تعریف شده',
             featureTitle: 'نام‌های تعریف شده',

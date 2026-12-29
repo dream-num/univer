@@ -265,7 +265,7 @@ const locale: typeof enUS = {
                 left: 'يسار',
                 right: 'يمين',
                 firstLine: 'السطر الأول',
-                hanging: 'معلق',
+                hanging: 'معلقة',
                 spacing: 'تباعد',
                 before: 'قبل',
                 after: 'بعد',
@@ -305,7 +305,7 @@ const locale: typeof enUS = {
             bulletList: 'قائمة نقطية',
             orderList: 'قائمة مرقمة',
             checkList: 'قائمة مهام',
-            insertBellow: 'إدراج أدناه',
+            insertBelow: 'إدراج أدناه',
         },
         paragraphMenu: {
             alignAndIndent: 'المحاذاة والمسافة البادئة',

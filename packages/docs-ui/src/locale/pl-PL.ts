@@ -265,7 +265,7 @@ const locale: typeof enUS = {
                 left: 'Lewe',
                 right: 'Prawe',
                 firstLine: 'Pierwszy wiersz',
-                hanging: 'Wiszące',
+                hanging: 'Wysunięcie',
                 spacing: 'Odstępy',
                 before: 'Przed',
                 after: 'Po',
@@ -305,7 +305,7 @@ const locale: typeof enUS = {
             bulletList: 'Lista punktowana',
             orderList: 'Lista numerowana',
             checkList: 'Lista zadań',
-            insertBellow: 'Wstaw poniżej',
+            insertBelow: 'Wstaw poniżej',
         },
         paragraphMenu: {
             alignAndIndent: 'Wyrównanie i wcięcie',

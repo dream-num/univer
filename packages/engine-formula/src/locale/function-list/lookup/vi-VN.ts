@@ -194,7 +194,7 @@ const locale: typeof enUS = {
         abstract: 'Hàm GETPIVOTDATA trả về dữ liệu hiển thị từ PivotTable.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Hướng dẫn',
                 url: 'https://support.microsoft.com/vi-vn/excel/functions/getpivotdata-function',
             },
         ],
@@ -380,7 +380,7 @@ const locale: typeof enUS = {
         abstract: 'Truy xuất dữ liệu thời gian thực từ một chương trình có hỗ trợ tự động hóa COM.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Hướng dẫn',
                 url: 'https://support.microsoft.com/vi-vn/excel/functions/rtd-function',
             },
         ],

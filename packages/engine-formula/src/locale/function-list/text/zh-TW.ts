@@ -22,7 +22,7 @@ const locale: typeof enUS = {
         abstract: '將字串中的全形（雙位元組）英文字母或片假名更改為半形（單位元組）字元',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://support.microsoft.com/zh-tw/excel/functions/asc-function',
             },
         ],
@@ -35,7 +35,7 @@ const locale: typeof enUS = {
         abstract: 'ARRAYTOTEXT 函數傳回任意指定區域內的文字值的陣列。 ',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://support.microsoft.com/zh-tw/excel/functions/arraytotext-function',
             },
         ],
@@ -49,7 +49,7 @@ const locale: typeof enUS = {
         abstract: '使用 ß（泰銖）貨幣格式將數字轉換為文字',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://support.microsoft.com/zh-tw/excel/functions/bahttext-function',
             },
         ],
@@ -62,7 +62,7 @@ const locale: typeof enUS = {
         abstract: '傳回由代碼數字指定的字元',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://support.microsoft.com/zh-tw/excel/functions/char-function',
             },
         ],
@@ -75,7 +75,7 @@ const locale: typeof enUS = {
         abstract: '刪除文字中所有非列印字元',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://support.microsoft.com/zh-tw/excel/functions/clean-function',
             },
         ],
@@ -88,7 +88,7 @@ const locale: typeof enUS = {
         abstract: '傳回文字字串中第一個字元的數字代碼',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://support.microsoft.com/zh-tw/excel/functions/code-function',
             },
         ],
@@ -101,7 +101,7 @@ const locale: typeof enUS = {
         abstract: '將多個區域和/或字串的文字組合起來，但不提供分隔符號或 IgnoreEmpty 參數',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://support.microsoft.com/zh-tw/excel/functions/concat-function',
             },
         ],
@@ -115,7 +115,7 @@ const locale: typeof enUS = {
         abstract: '將多個文字項目合併為一個文字項目',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://support.microsoft.com/zh-tw/excel/functions/concatenate-function',
             },
         ],
@@ -129,7 +129,7 @@ const locale: typeof enUS = {
         abstract: '將字串中的半形（單位元組）英文字母或片假名更改為全形（雙位元組）字元',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://support.microsoft.com/zh-tw/excel/functions/dbcs-function',
             },
         ],
@@ -142,7 +142,7 @@ const locale: typeof enUS = {
         abstract: '使用貨幣格式將數字轉換為文字',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://support.microsoft.com/zh-tw/excel/functions/dollar-function',
             },
         ],
@@ -156,7 +156,7 @@ const locale: typeof enUS = {
         abstract: '檢查兩個文字值是否相同',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://support.microsoft.com/zh-tw/excel/functions/exact-function',
             },
         ],
@@ -170,7 +170,7 @@ const locale: typeof enUS = {
         abstract: '在一個文字值中找另一個文字值（區分大小寫）',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://support.microsoft.com/zh-tw/excel/functions/this-article-has-been-retired',
             },
         ],
@@ -185,7 +185,7 @@ const locale: typeof enUS = {
         abstract: '在一個文字值中找另一個文字值（區分大小寫）',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://support.microsoft.com/zh-tw/excel/functions/this-article-has-been-retired',
             },
         ],
@@ -200,7 +200,7 @@ const locale: typeof enUS = {
         abstract: '將數字格式設定為具有固定小數位數的文字',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://support.microsoft.com/zh-tw/excel/functions/fixed-function',
             },
         ],
@@ -215,7 +215,7 @@ const locale: typeof enUS = {
         abstract: '傳回文字值中最左邊的字元',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://support.microsoft.com/zh-tw/excel/functions/left-function',
             },
         ],
@@ -229,7 +229,7 @@ const locale: typeof enUS = {
         abstract: '傳回文字值中最左邊的字元',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://support.microsoft.com/zh-tw/excel/functions/left-function',
             },
         ],
@@ -243,7 +243,7 @@ const locale: typeof enUS = {
         abstract: '傳回文字字串中的字元數',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://support.microsoft.com/zh-tw/excel/functions/len-function',
             },
         ],
@@ -256,7 +256,7 @@ const locale: typeof enUS = {
         abstract: '傳回文字字串中用於代表字元的位元組數',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://support.microsoft.com/zh-tw/excel/functions/len-function',
             },
         ],
@@ -269,7 +269,7 @@ const locale: typeof enUS = {
         abstract: '將文字轉換為小寫',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://support.microsoft.com/zh-tw/excel/functions/lower-function',
             },
         ],
@@ -282,7 +282,7 @@ const locale: typeof enUS = {
         abstract: '從文字字串中的指定位置起傳回特定個數的字元',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://support.microsoft.com/zh-tw/excel/functions/mid-function',
             },
         ],
@@ -297,7 +297,7 @@ const locale: typeof enUS = {
         abstract: '從文字字串中的指定位置起傳回特定個數的字元',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://support.microsoft.com/zh-tw/excel/functions/mid-function',
             },
         ],
@@ -312,7 +312,7 @@ const locale: typeof enUS = {
         abstract: '將數字轉換為中文字串',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://www.wps.cn/learning/course/detail/id/340.html?chan=pc_kdocs_function',
             },
         ],
@@ -326,7 +326,7 @@ const locale: typeof enUS = {
         abstract: '以與區域設定無關的方式將文字轉換為數字',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://support.microsoft.com/zh-tw/excel/functions/numbervalue-function',
             },
         ],
@@ -341,7 +341,7 @@ const locale: typeof enUS = {
         abstract: '擷取文字字串中的拼音（漢字注音）字元',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://support.microsoft.com/zh-tw/excel/functions/phonetic-function',
             },
         ],
@@ -354,7 +354,7 @@ const locale: typeof enUS = {
         abstract: '將文字值的每個字的首字母大寫',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://support.microsoft.com/zh-tw/excel/functions/proper-function',
             },
         ],
@@ -367,7 +367,7 @@ const locale: typeof enUS = {
         abstract: '根據規則運算式擷取第一個符合規則的子字串。',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://support.google.com/docs/answer/3098244?hl=zh-Hant',
             },
         ],
@@ -381,7 +381,7 @@ const locale: typeof enUS = {
         abstract: '某段文字是否符合規則運算式。',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://support.google.com/docs/answer/3098292?hl=zh-Hant',
             },
         ],
@@ -395,7 +395,7 @@ const locale: typeof enUS = {
         abstract: '利用規則運算式將文字字串的一部分取代成其他文字字串。',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://support.google.com/docs/answer/3098245?hl=zh-Hant',
             },
         ],
@@ -410,7 +410,7 @@ const locale: typeof enUS = {
         abstract: '取代文字中的字元',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://support.microsoft.com/zh-tw/excel/functions/replace-function',
             },
         ],
@@ -426,7 +426,7 @@ const locale: typeof enUS = {
         abstract: '取代文字中的字元',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://support.microsoft.com/zh-tw/excel/functions/replace-function',
             },
         ],
@@ -442,7 +442,7 @@ const locale: typeof enUS = {
         abstract: '按給定次數重複文字',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://support.microsoft.com/zh-tw/excel/functions/rept-function',
             },
         ],
@@ -456,7 +456,7 @@ const locale: typeof enUS = {
         abstract: '傳回文字值中最右邊的字元',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://support.microsoft.com/zh-tw/excel/functions/right-function',
             },
         ],
@@ -470,7 +470,7 @@ const locale: typeof enUS = {
         abstract: '傳回文字值中最右邊的字元',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://support.microsoft.com/zh-tw/excel/functions/right-function',
             },
         ],
@@ -484,7 +484,7 @@ const locale: typeof enUS = {
         abstract: '在一個文字值中找另一個文字值（不區分大小寫）',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://support.microsoft.com/zh-tw/excel/functions/search-function',
             },
         ],
@@ -499,7 +499,7 @@ const locale: typeof enUS = {
         abstract: '在一個文字值中找另一個文字值（不區分大小寫）',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://support.microsoft.com/zh-tw/excel/functions/search-function',
             },
         ],
@@ -514,7 +514,7 @@ const locale: typeof enUS = {
         abstract: '在文字字串中用新文字取代舊文字',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://support.microsoft.com/zh-tw/excel/functions/substitute-function',
             },
         ],
@@ -530,7 +530,7 @@ const locale: typeof enUS = {
         abstract: '將參數轉換為文字',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://support.microsoft.com/zh-tw/excel/functions/t-function',
             },
         ],
@@ -543,7 +543,7 @@ const locale: typeof enUS = {
         abstract: '設定數字格式並將其轉換為文字',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://support.microsoft.com/zh-tw/excel/functions/text-function',
             },
         ],
@@ -557,7 +557,7 @@ const locale: typeof enUS = {
         abstract: '傳回給定字元或字串之後出現的文字',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://support.microsoft.com/zh-tw/excel/functions/textafter-function',
             },
         ],
@@ -575,7 +575,7 @@ const locale: typeof enUS = {
         abstract: '傳回出現在給定字元或字串之前的文字',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://support.microsoft.com/zh-tw/excel/functions/textbefore-function',
             },
         ],
@@ -593,7 +593,7 @@ const locale: typeof enUS = {
         abstract: '合併來自多個區域和/或字串的文字',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://support.microsoft.com/zh-tw/excel/functions/textjoin-function',
             },
         ],
@@ -609,7 +609,7 @@ const locale: typeof enUS = {
         abstract: '使用欄分隔符號和列分隔符號分割文字字串',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://support.microsoft.com/zh-tw/excel/functions/textsplit-function',
             },
         ],
@@ -627,7 +627,7 @@ const locale: typeof enUS = {
         abstract: '刪除文字中的空格',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://support.microsoft.com/zh-tw/excel/functions/trim-function',
             },
         ],
@@ -640,7 +640,7 @@ const locale: typeof enUS = {
         abstract: '傳回給定數值所參照的 Unicode 字元',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://support.microsoft.com/zh-tw/excel/functions/unichar-function',
             },
         ],
@@ -653,7 +653,7 @@ const locale: typeof enUS = {
         abstract: '傳回對應於文字的第一個字元的數字（代碼點）',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://support.microsoft.com/zh-tw/excel/functions/unicode-function',
             },
         ],
@@ -666,7 +666,7 @@ const locale: typeof enUS = {
         abstract: '將文字轉換為大寫形式',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://support.microsoft.com/zh-tw/excel/functions/upper-function',
             },
         ],
@@ -679,7 +679,7 @@ const locale: typeof enUS = {
         abstract: '將文字參數轉換為數字',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://support.microsoft.com/zh-tw/excel/functions/value-function',
             },
         ],
@@ -692,7 +692,7 @@ const locale: typeof enUS = {
         abstract: '從任意指定值傳回文字',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://support.microsoft.com/zh-tw/excel/functions/valuetotext-function',
             },
         ],
@@ -706,7 +706,7 @@ const locale: typeof enUS = {
         abstract: '呼叫動態連結程式庫或程式碼來源中的程序',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://support.microsoft.com/zh-tw/excel/functions/call-function',
             },
         ],
@@ -724,7 +724,7 @@ const locale: typeof enUS = {
             '用於將數字轉換為歐元形式，將數字由歐元形式轉換為歐元成員國貨幣形式，或利用歐元作為中間貨幣將數字由某一歐元成員國貨幣轉化為另一歐元成員國貨幣形式（三角轉換關係）',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://support.microsoft.com/zh-tw/excel/functions/euroconvert-function',
             },
         ],
@@ -741,7 +741,7 @@ const locale: typeof enUS = {
         abstract: '傳回已註冊的指定動態連結程式庫 (DLL) 或程式碼來源的註冊號碼',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://support.microsoft.com/zh-tw/excel/functions/register-id-function',
             },
         ],

@@ -27,8 +27,8 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            logical1: { name: 'logical1', detail: 'Die erste Bedingung, die Sie testen möchten und die WAHR oder FALSCH ergeben kann.' },
-            logical2: { name: 'logical2', detail: 'Weitere Bedingungen, die Sie testen möchten und die WAHR oder FALSCH ergeben können, bis zu maximal 255 Bedingungen.' },
+            logical1: { name: 'Wahrheitswert1', detail: 'Die erste Bedingung, die Sie testen möchten und die WAHR oder FALSCH ergeben kann.' },
+            logical2: { name: 'Wahrheitswert2', detail: 'Weitere Bedingungen, die Sie testen möchten und die WAHR oder FALSCH ergeben können, bis zu maximal 255 Bedingungen.' },
         },
     },
     BYCOL: {
@@ -41,8 +41,8 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            array: { name: 'array', detail: 'Eine Matrix, die nach Spalten aufgeteilt wird.' },
-            lambda: { name: 'lambda', detail: 'Ein LAMBDA, das eine Spalte als einzelnen Parameter annimmt und ein Ergebnis berechnet. LAMBDA übernimmt einen einzelnen Parameter: eine Spalte aus array.' },
+            array: { name: 'Matrix', detail: 'Eine Matrix, die nach Spalten aufgeteilt wird.' },
+            lambda: { name: 'Lambda', detail: 'Ein LAMBDA, das eine Spalte als einzelnen Parameter annimmt und ein Ergebnis berechnet. LAMBDA übernimmt einen einzelnen Parameter: eine Spalte aus array.' },
         },
     },
     BYROW: {
@@ -55,8 +55,8 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            array: { name: 'array', detail: 'Eine Matrix, die nach Zeilen aufgeteilt wird.' },
-            lambda: { name: 'lambda', detail: 'Ein LAMBDA, das eine Zeile als einzelnen Parameter annimmt und ein Ergebnis berechnet. LAMBDA übernimmt einen einzelnen Parameter: eine Zeile aus array.' },
+            array: { name: 'Matrix', detail: 'Eine Matrix, die nach Zeilen aufgeteilt wird.' },
+            lambda: { name: 'Lambda', detail: 'Ein LAMBDA, das eine Zeile als einzelnen Parameter annimmt und ein Ergebnis berechnet. LAMBDA übernimmt einen einzelnen Parameter: eine Zeile aus array.' },
         },
     },
     FALSE: {
@@ -81,9 +81,9 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            logicalTest: { name: 'logical_test', detail: 'Die zu prüfende Bedingung.' },
-            valueIfTrue: { name: 'value_if_true', detail: 'Der Wert, der zurückgegeben werden soll, wenn das Ergebnis von logical_test TRUE ist.' },
-            valueIfFalse: { name: 'value_if_false', detail: 'Der Wert, der zurückgegeben werden soll, wenn das Ergebnis von logical_test FALSE ist.' },
+            logicalTest: { name: 'Wahrheitstest', detail: 'Die zu prüfende Bedingung.' },
+            valueIfTrue: { name: 'Wert_wenn_wahr', detail: 'Der Wert, der zurückgegeben werden soll, wenn das Ergebnis von logical_test TRUE ist.' },
+            valueIfFalse: { name: 'Wert_wenn_falsch', detail: 'Der Wert, der zurückgegeben werden soll, wenn das Ergebnis von logical_test FALSE ist.' },
         },
     },
     IFERROR: {
@@ -91,13 +91,13 @@ const locale: typeof enUS = {
         abstract: 'Sie können die Funktion WENNFEHLER verwenden, um Fehler in einer Formel zu behandeln. WENNFEHLER gibt einen Wert zurück, den Sie angeben, wenn eine Formel einen Fehler auswertet. Andernfalls wird das Ergebnis der Formel zurückgegeben.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Anleitung',
                 url: 'https://support.microsoft.com/de-de/excel/functions/iferror-function',
             },
         ],
         functionParameter: {
-            value: { name: 'value', detail: 'Erforderlich. Das Argument, das auf einen Fehler geprüft wird' },
-            valueIfError: { name: 'value_if_error', detail: 'Erforderlich. Der zurückzugebende Wert, wenn die Formel als Fehler ausgewertet wird. Die folgenden Fehlertypen werden ausgewertet: #N/V, #WERT!, #BEZUG!, #DIV/0!, #ZAHL!, #NAME?, oder #NULL!.' },
+            value: { name: 'Wert', detail: 'Erforderlich. Das Argument, das auf einen Fehler geprüft wird' },
+            valueIfError: { name: 'Wert_falls_Fehler', detail: 'Erforderlich. Der zurückzugebende Wert, wenn die Formel als Fehler ausgewertet wird. Die folgenden Fehlertypen werden ausgewertet: #N/V, #WERT!, #BEZUG!, #DIV/0!, #ZAHL!, #NAME?, oder #NULL!.' },
         },
     },
     IFNA: {
@@ -110,8 +110,8 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            value: { name: 'value', detail: 'Das Argument, das auf den Fehlerwert "#N/V" geprüft wird.' },
-            valueIfNa: { name: 'value_if_na', detail: 'Der zurückzugebende Wert, wenn die Formel zum Fehlerwert "#N/V" ausgewertet wird.' },
+            value: { name: 'Wert', detail: 'Das Argument, das auf den Fehlerwert "#N/V" geprüft wird.' },
+            valueIfNa: { name: 'Wert_bei_NV', detail: 'Der zurückzugebende Wert, wenn die Formel zum Fehlerwert "#N/V" ausgewertet wird.' },
         },
     },
     IFS: {
@@ -124,10 +124,10 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            logicalTest1: { name: 'logical_test1', detail: 'Eine Bedingung, die WAHR oder FALSCH ergibt.' },
-            valueIfTrue1: { name: 'value_if_true1', detail: 'Ergebnis, das zurückgegeben wird, wenn logical_test1 WAHR ergibt. Kann leer sein.' },
-            logicalTest2: { name: 'logical_test2', detail: 'Eine Bedingung, die WAHR oder FALSCH ergibt.' },
-            valueIfTrue2: { name: 'value_if_true2', detail: 'Ergebnis, das zurückgegeben wird, wenn logical_testN WAHR ergibt. Jedes value_if_trueN entspricht einer Bedingung logical_testN. Kann leer sein.' },
+            logicalTest1: { name: 'Wahrheitstest1', detail: 'Eine Bedingung, die WAHR oder FALSCH ergibt.' },
+            valueIfTrue1: { name: 'Wert_wenn_wahr1', detail: 'Ergebnis, das zurückgegeben wird, wenn logical_test1 WAHR ergibt. Kann leer sein.' },
+            logicalTest2: { name: 'Wahrheitstest2', detail: 'Eine Bedingung, die WAHR oder FALSCH ergibt.' },
+            valueIfTrue2: { name: 'Wert_wenn_wahr2', detail: 'Ergebnis, das zurückgegeben wird, wenn logical_testN WAHR ergibt. Jedes value_if_trueN entspricht einer Bedingung logical_testN. Kann leer sein.' },
         },
     },
     LAMBDA: {
@@ -141,7 +141,7 @@ const locale: typeof enUS = {
         ],
         functionParameter: {
             parameter: { name: 'parameter', detail: 'Ein Wert, der an die Funktion übergeben werden soll, z. B. ein Zellbezug, eine Zeichenfolge oder eine Zahl. Sie können bis zu 253 Parameter eingeben. Dieses Argument ist optional.' },
-            calculation: { name: 'calculation', detail: 'Die Formel, die ausgeführt und als Ergebnis der Funktion zurückgegeben werden soll. Dies muss das letzte Argument sein und es muss ein Ergebnis zurückgeben. Dieses Argument ist erforderlich.' },
+            calculation: { name: 'Berechnung', detail: 'Die Formel, die ausgeführt und als Ergebnis der Funktion zurückgegeben werden soll. Dies muss das letzte Argument sein und es muss ein Ergebnis zurückgeben. Dieses Argument ist erforderlich.' },
         },
     },
     LET: {
@@ -155,9 +155,9 @@ const locale: typeof enUS = {
         ],
         functionParameter: {
             name1: { name: 'name1', detail: 'Der erste zuzuweisende Name. Muss mit einem Buchstaben beginnen. Darf nicht das Ergebnis einer Formel sein oder mit der Bereichssyntax kollidieren.' },
-            nameValue1: { name: 'name_value1', detail: 'Der Wert, der name1 zugewiesen wird.' },
-            calculationOrName2: { name: 'calculation_or_name2', detail: 'Eines der Folgenden:\n1. Eine Berechnung, die alle Namen innerhalb der LET-Funktion verwendet. Dies muss das letzte Argument der LET-Funktion sein.\n2. Ein zweiter Name, dem ein zweiter name_value zugewiesen wird. Wenn ein Name angegeben wird, sind name_value2 und calculation_or_name3 erforderlich.' },
-            nameValue2: { name: 'name_value2', detail: 'Der Wert, der calculation_or_name2 zugewiesen wird.' },
+            nameValue1: { name: 'Name_Wert1', detail: 'Der Wert, der name1 zugewiesen wird.' },
+            calculationOrName2: { name: 'Berechnung_oder_Name2', detail: 'Eines der Folgenden:\n1. Eine Berechnung, die alle Namen innerhalb der LET-Funktion verwendet. Dies muss das letzte Argument der LET-Funktion sein.\n2. Ein zweiter Name, dem ein zweiter name_value zugewiesen wird. Wenn ein Name angegeben wird, sind name_value2 und calculation_or_name3 erforderlich.' },
+            nameValue2: { name: 'Name_Wert2', detail: 'Der Wert, der calculation_or_name2 zugewiesen wird.' },
             calculationOrName3: { name: 'calculation_or_name3', detail: 'Eines der Folgenden:\n1. Eine Berechnung, die alle Namen innerhalb der LET-Funktion verwendet. Das letzte Argument der LET-Funktion muss eine Berechnung sein.\n2. Ein dritter Name, dem ein dritter name_value zugewiesen wird. Wenn ein Name angegeben wird, sind name_value3 und calculation_or_name4 erforderlich.' },
         },
     },
@@ -171,9 +171,9 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            number1: { name: 'rows', detail: 'Die Anzahl der Zeilen in der Matrix. Muss größer als null sein.' },
-            number2: { name: 'cols', detail: 'Die Anzahl der Spalten in der Matrix. Muss größer als null sein.' },
-            value3: { name: 'lambda', detail: 'Ein LAMBDA, das zum Erstellen der Matrix aufgerufen wird. LAMBDA übernimmt zwei Parameter: row (den Zeilenindex der Matrix) und col (den Spaltenindex der Matrix).' },
+            number1: { name: 'Zeilen', detail: 'Die Anzahl der Zeilen in der Matrix. Muss größer als null sein.' },
+            number2: { name: 'Spalten', detail: 'Die Anzahl der Spalten in der Matrix. Muss größer als null sein.' },
+            value3: { name: 'Lambda', detail: 'Ein LAMBDA, das zum Erstellen der Matrix aufgerufen wird. LAMBDA übernimmt zwei Parameter: row (den Zeilenindex der Matrix) und col (den Spaltenindex der Matrix).' },
         },
     },
     MAP: {
@@ -186,9 +186,9 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            array1: { name: 'array1', detail: 'Eine zuzuordnende Matrix array1.' },
-            array2: { name: 'array2', detail: 'Eine zuzuordnende Matrix array2.' },
-            lambda: { name: 'lambda', detail: 'Ein LAMBDA, das das letzte Argument sein muss und für jede übergebene Matrix einen Parameter haben muss.' },
+            array1: { name: 'Matrix1', detail: 'Eine zuzuordnende Matrix array1.' },
+            array2: { name: 'Matrix2', detail: 'Eine zuzuordnende Matrix array2.' },
+            lambda: { name: 'Lambda', detail: 'Ein LAMBDA, das das letzte Argument sein muss und für jede übergebene Matrix einen Parameter haben muss.' },
         },
     },
     NOT: {
@@ -201,7 +201,7 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            logical: { name: 'logical', detail: 'Die Bedingung, deren Logik Sie umkehren möchten und die WAHR oder FALSCH ergeben kann.' },
+            logical: { name: 'Wahrheitswert', detail: 'Die Bedingung, deren Logik Sie umkehren möchten und die WAHR oder FALSCH ergeben kann.' },
         },
     },
     OR: {
@@ -214,8 +214,8 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            logical1: { name: 'logical1', detail: 'Die erste Bedingung, die Sie testen möchten und die WAHR oder FALSCH ergeben kann.' },
-            logical2: { name: 'logical2', detail: 'Weitere Bedingungen, die Sie testen möchten und die WAHR oder FALSCH ergeben können, bis zu maximal 255 Bedingungen.' },
+            logical1: { name: 'Wahrheitswert1', detail: 'Die erste Bedingung, die Sie testen möchten und die WAHR oder FALSCH ergeben kann.' },
+            logical2: { name: 'Wahrheitswert2', detail: 'Weitere Bedingungen, die Sie testen möchten und die WAHR oder FALSCH ergeben können, bis zu maximal 255 Bedingungen.' },
         },
     },
     REDUCE: {
@@ -228,9 +228,9 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            initialValue: { name: 'initial_value', detail: 'Legt den Anfangswert für den Akkumulator fest.' },
-            array: { name: 'array', detail: 'Eine zu reduzierende Matrix.' },
-            lambda: { name: 'lambda', detail: 'Ein LAMBDA, das zum Reduzieren der Matrix aufgerufen wird. LAMBDA übernimmt drei Parameter: 1. den aufsummierten und als Endergebnis zurückgegebenen Wert, 2. den aktuellen Wert aus der Matrix und 3. die auf jedes Element der Matrix angewendete Berechnung.' },
+            initialValue: { name: 'anfangs_wert', detail: 'Legt den Anfangswert für den Akkumulator fest.' },
+            array: { name: 'Matrix', detail: 'Eine zu reduzierende Matrix.' },
+            lambda: { name: 'Lambda', detail: 'Ein LAMBDA, das zum Reduzieren der Matrix aufgerufen wird. LAMBDA übernimmt drei Parameter: 1. den aufsummierten und als Endergebnis zurückgegebenen Wert, 2. den aktuellen Wert aus der Matrix und 3. die auf jedes Element der Matrix angewendete Berechnung.' },
         },
     },
     SCAN: {
@@ -238,14 +238,14 @@ const locale: typeof enUS = {
         abstract: 'Scannt ein Array, indem ein LAMBDA-Wert auf jeden Wert angewendet wird, und gibt ein Array zurück, das über jeden Zwischenwert verfügt.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Anleitung',
                 url: 'https://support.microsoft.com/de-de/excel/functions/scan-function',
             },
         ],
         functionParameter: {
-            initialValue: { name: 'initial_value', detail: 'Legt den Startwert für den Akkumulator fest.' },
-            array: { name: 'array', detail: 'Ein zu überprüfende Array.' },
-            lambda: { name: 'lambda', detail: 'Ein LAMBDA-Wert, der aufgerufen wird, um das Array zu reduzieren. Der LAMBDA-Parameter akzeptiert drei Parameter: Akku Der Wert, der sich summiert hat und als Endergebnis zurückgegeben wird. Wert Der aktuelle Wert aus dem Array. Körper Die Berechnung, die auf jedes Element im Array angewendet wird.' },
+            initialValue: { name: 'anfangs_wert', detail: 'Legt den Startwert für den Akkumulator fest.' },
+            array: { name: 'Matrix', detail: 'Ein zu überprüfende Array.' },
+            lambda: { name: 'Lambda', detail: 'Ein LAMBDA-Wert, der aufgerufen wird, um das Array zu reduzieren. Der LAMBDA-Parameter akzeptiert drei Parameter: Akku Der Wert, der sich summiert hat und als Endergebnis zurückgegeben wird. Wert Der aktuelle Wert aus dem Array. Körper Die Berechnung, die auf jedes Element im Array angewendet wird.' },
         },
     },
     SWITCH: {
@@ -258,16 +258,16 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            expression: { name: 'expression', detail: 'Expression ist der Wert (etwa eine Zahl, ein Datum oder Text), der mit value1 bis value126 verglichen wird.' },
-            value1: { name: 'value1', detail: 'ValueN ist ein Wert, der mit expression verglichen wird.' },
-            result1: { name: 'result1', detail: 'ResultN ist der Wert, der zurückgegeben wird, wenn das entsprechende Argument valueN mit expression übereinstimmt. Für jedes entsprechende Argument valueN muss ein ResultN angegeben werden.' },
+            expression: { name: 'Ausdruck', detail: 'Expression ist der Wert (etwa eine Zahl, ein Datum oder Text), der mit value1 bis value126 verglichen wird.' },
+            value1: { name: 'Wert1', detail: 'ValueN ist ein Wert, der mit expression verglichen wird.' },
+            result1: { name: 'Ergebnis1', detail: 'ResultN ist der Wert, der zurückgegeben wird, wenn das entsprechende Argument valueN mit expression übereinstimmt. Für jedes entsprechende Argument valueN muss ein ResultN angegeben werden.' },
             defaultOrValue2: { name: 'default_or_value2', detail: 'Default ist der Wert, der zurückgegeben wird, wenn in den Ausdrücken valueN keine Übereinstimmung gefunden wird. Das Argument Default ist daran erkennbar, dass kein entsprechender Ausdruck resultN vorhanden ist. Default muss das letzte Argument der Funktion sein.' },
-            result2: { name: 'result2', detail: 'ResultN ist der Wert, der zurückgegeben wird, wenn das entsprechende Argument valueN mit expression übereinstimmt. Für jedes entsprechende Argument valueN muss ein ResultN angegeben werden.' },
+            result2: { name: 'Ergebnis2', detail: 'ResultN ist der Wert, der zurückgegeben wird, wenn das entsprechende Argument valueN mit expression übereinstimmt. Für jedes entsprechende Argument valueN muss ein ResultN angegeben werden.' },
         },
     },
     TRUE: {
-        description: 'Gibt den Wahrheitswert WAHR zurück. Sie können diese Funktion verwenden, wenn Sie den Wert TRUE basierend auf einer Bedingung zurückgeben möchten. Beispiel:',
-        abstract: 'Gibt den Wahrheitswert WAHR zurück. Sie können diese Funktion verwenden, wenn Sie den Wert TRUE basierend auf einer Bedingung zurückgeben möchten. Beispiel:',
+        description: 'Gibt den Wahrheitswert WAHR zurück.',
+        abstract: 'Gibt den Wahrheitswert WAHR zurück.',
         links: [
             {
                 title: 'Anleitung',
@@ -287,8 +287,8 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            logical1: { name: 'logical1', detail: 'Die erste Bedingung, die Sie testen möchten und die WAHR oder FALSCH ergeben kann.' },
-            logical2: { name: 'logical2', detail: 'Weitere Bedingungen, die Sie testen möchten und die WAHR oder FALSCH ergeben können, bis zu maximal 255 Bedingungen.' },
+            logical1: { name: 'Wahrheitswert1', detail: 'Die erste Bedingung, die Sie testen möchten und die WAHR oder FALSCH ergeben kann.' },
+            logical2: { name: 'Wahrheitswert2', detail: 'Weitere Bedingungen, die Sie testen möchten und die WAHR oder FALSCH ergeben können, bis zu maximal 255 Bedingungen.' },
         },
     },
 };

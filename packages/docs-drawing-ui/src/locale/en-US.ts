@@ -62,7 +62,7 @@ const locale = {
             vertical: 'Vertical',
             absolutePosition: 'Absolute Position(px)',
             toTheRightOf: 'to the right of',
-            bellow: 'bellow',
+            below: 'below',
             options: 'Options',
             moveObjectWithText: 'Move object with text',
             column: 'Column',

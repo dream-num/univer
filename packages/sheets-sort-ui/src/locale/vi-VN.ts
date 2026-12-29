@@ -46,7 +46,7 @@ const locale: typeof enUS = {
             confirm: 'Xác nhận',
         },
         info: {
-            tooltip: 'Tooltip',
+            tooltip: 'Chú giải công cụ',
         },
     },
 

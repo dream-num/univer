@@ -83,7 +83,7 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            number: { name: 'number', detail: 'Erforderlich. Die binäre Zahl, die Sie konvertieren möchten. Die Zahl darf nicht mehr als 10 Zeichen (10 Bits) enthalten. Das wichtigste Bit der Zahl ist das Vorzeichenbit. Die verbleibenden 9 Bits sind Magnitude-Bits. Negative Zahlen werden mit der Komplementnotation von zwei dargestellt.' },
+            number: { name: 'Zahl', detail: 'Erforderlich. Die binäre Zahl, die Sie konvertieren möchten. Die Zahl darf nicht mehr als 10 Zeichen (10 Bits) enthalten. Das wichtigste Bit der Zahl ist das Vorzeichenbit. Die verbleibenden 9 Bits sind Magnitude-Bits. Negative Zahlen werden mit der Komplementnotation von zwei dargestellt.' },
         },
     },
     BIN2HEX: {
@@ -91,13 +91,13 @@ const locale: typeof enUS = {
         abstract: 'Wandelt eine binäre Zahl (Dualzahl) in eine hexadezimale Zahl um.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Anleitung',
                 url: 'https://support.microsoft.com/de-de/excel/functions/bin2hex-function',
             },
         ],
         functionParameter: {
-            number: { name: 'number', detail: 'Erforderlich. Die binäre Zahl, die Sie konvertieren möchten. Die Zahl darf nicht mehr als 10 Zeichen (10 Bits) enthalten. Das wichtigste Bit der Zahl ist das Vorzeichenbit. Die verbleibenden 9 Bits sind Magnitude-Bits. Negative Zahlen werden mit der Komplementnotation von zwei dargestellt.' },
-            places: { name: 'places', detail: 'Optional. Gibt an, wie viele Zeichen angezeigt werden sollen. Wenn Orte weggelassen werden, verwendet BIN2HEX die erforderliche Mindestanzahl von Zeichen. Das Argument Stellen ist speziell dann hilfreich, wenn der jeweilige Rückgabewert mit führenden Nullen aufgefüllt werden soll.' },
+            number: { name: 'Zahl', detail: 'Erforderlich. Die binäre Zahl, die Sie konvertieren möchten. Die Zahl darf nicht mehr als 10 Zeichen (10 Bits) enthalten. Das wichtigste Bit der Zahl ist das Vorzeichenbit. Die verbleibenden 9 Bits sind Magnitude-Bits. Negative Zahlen werden mit der Komplementnotation von zwei dargestellt.' },
+            places: { name: 'Stellen', detail: 'Optional. Gibt an, wie viele Zeichen angezeigt werden sollen. Wenn Orte weggelassen werden, verwendet BIN2HEX die erforderliche Mindestanzahl von Zeichen. Das Argument Stellen ist speziell dann hilfreich, wenn der jeweilige Rückgabewert mit führenden Nullen aufgefüllt werden soll.' },
         },
     },
     BIN2OCT: {
@@ -110,8 +110,8 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            number: { name: 'number', detail: 'Erforderlich. Die binäre Zahl, die Sie konvertieren möchten. Die Zahl darf nicht mehr als 10 Zeichen (10 Bits) enthalten. Das wichtigste Bit der Zahl ist das Vorzeichenbit. Die verbleibenden 9 Bits sind Magnitude-Bits. Negative Zahlen werden mit der Komplementnotation von zwei dargestellt.' },
-            places: { name: 'places', detail: 'Optional. Gibt an, wie viele Zeichen angezeigt werden sollen. Wenn Orte weggelassen werden, verwendet BIN2OCT die erforderliche Mindestanzahl von Zeichen. Das Argument Stellen ist speziell dann hilfreich, wenn der jeweilige Rückgabewert mit führenden Nullen aufgefüllt werden soll.' },
+            number: { name: 'Zahl', detail: 'Erforderlich. Die binäre Zahl, die Sie konvertieren möchten. Die Zahl darf nicht mehr als 10 Zeichen (10 Bits) enthalten. Das wichtigste Bit der Zahl ist das Vorzeichenbit. Die verbleibenden 9 Bits sind Magnitude-Bits. Negative Zahlen werden mit der Komplementnotation von zwei dargestellt.' },
+            places: { name: 'Stellen', detail: 'Optional. Gibt an, wie viele Zeichen angezeigt werden sollen. Wenn Orte weggelassen werden, verwendet BIN2OCT die erforderliche Mindestanzahl von Zeichen. Das Argument Stellen ist speziell dann hilfreich, wenn der jeweilige Rückgabewert mit führenden Nullen aufgefüllt werden soll.' },
         },
     },
     BITAND: {
@@ -124,8 +124,8 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            number1: { name: 'number1', detail: 'Erforderlich. Muss in dezimaler Form vorliegen und größer gleich 0 sein.' },
-            number2: { name: 'number2', detail: 'Erforderlich. Muss in dezimaler Form vorliegen und größer gleich 0 sein.' },
+            number1: { name: 'Zahl1', detail: 'Erforderlich. Muss in dezimaler Form vorliegen und größer gleich 0 sein.' },
+            number2: { name: 'Zahl2', detail: 'Erforderlich. Muss in dezimaler Form vorliegen und größer gleich 0 sein.' },
         },
     },
     BITLSHIFT: {
@@ -138,8 +138,8 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            number: { name: 'number', detail: 'Erforderlich. "Zahl" muss eine ganze Zahl sein, die größer gleich 0 ist.' },
-            shiftAmount: { name: 'shift_amount', detail: 'Erforderlich. "Verschiebebetrag" muss eine ganze Zahl sein.' },
+            number: { name: 'Zahl', detail: 'Erforderlich. "Zahl" muss eine ganze Zahl sein, die größer gleich 0 ist.' },
+            shiftAmount: { name: 'Verschiebebetrag', detail: 'Erforderlich. "Verschiebebetrag" muss eine ganze Zahl sein.' },
         },
     },
     BITOR: {
@@ -152,8 +152,8 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            number1: { name: 'number1', detail: 'Erforderlich. Muss in dezimaler Form vorliegen und größer gleich 0 sein.' },
-            number2: { name: 'number2', detail: 'Erforderlich. Muss in dezimaler Form vorliegen und größer gleich 0 sein.' },
+            number1: { name: 'Zahl1', detail: 'Erforderlich. Muss in dezimaler Form vorliegen und größer gleich 0 sein.' },
+            number2: { name: 'Zahl2', detail: 'Erforderlich. Muss in dezimaler Form vorliegen und größer gleich 0 sein.' },
         },
     },
     BITRSHIFT: {
@@ -161,13 +161,13 @@ const locale: typeof enUS = {
         abstract: 'Gibt die Zahl zurück, die sich ergibt, nachdem die angegebene Zahl um die angegebene Anzahl von Bits nach rechts verschoben wurde.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Anleitung',
                 url: 'https://support.microsoft.com/de-de/excel/functions/bitrshift-function',
             },
         ],
         functionParameter: {
-            number: { name: 'number', detail: 'Erforderlich. Muss eine ganze Zahl sein, die größer gleich 0 ist.' },
-            shiftAmount: { name: 'shift_amount', detail: 'Erforderlich. Muss eine ganze Zahl sein.' },
+            number: { name: 'Zahl', detail: 'Erforderlich. Muss eine ganze Zahl sein, die größer gleich 0 ist.' },
+            shiftAmount: { name: 'Verschiebebetrag', detail: 'Erforderlich. Muss eine ganze Zahl sein.' },
         },
     },
     BITXOR: {
@@ -175,13 +175,13 @@ const locale: typeof enUS = {
         abstract: 'Gibt ein bitweises XODER zweier Zahlen zurück.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Anleitung',
                 url: 'https://support.microsoft.com/de-de/excel/functions/bitxor-function',
             },
         ],
         functionParameter: {
-            number1: { name: 'number1', detail: 'Erforderlich. Muss größer gleich 0 sein.' },
-            number2: { name: 'number2', detail: 'Erforderlich. Muss größer gleich 0 sein.' },
+            number1: { name: 'Zahl1', detail: 'Erforderlich. Muss größer gleich 0 sein.' },
+            number2: { name: 'Zahl2', detail: 'Erforderlich. Muss größer gleich 0 sein.' },
         },
     },
     COMPLEX: {
@@ -189,14 +189,14 @@ const locale: typeof enUS = {
         abstract: 'Wandelt den Real- und Imaginärteil in eine komplexe Zahl um (x + yi oder x + yj).',
         links: [
             {
-                title: 'Instruction',
+                title: 'Anleitung',
                 url: 'https://support.microsoft.com/de-de/excel/functions/complex-function',
             },
         ],
         functionParameter: {
-            realNum: { name: 'real_num', detail: 'Erforderlich. Der Realteil der komplexen Zahl.' },
-            iNum: { name: 'i_num', detail: 'Erforderlich. Der Imaginärteil der komplexen Zahl.' },
-            suffix: { name: 'suffix', detail: 'Optional. Der Buchstabe, der für die imaginäre Einheit der komplexen Zahl verwendet werden soll. Fehlt das Argument "Suffix", wird es als "i" angenommen.' },
+            realNum: { name: 'Realteil', detail: 'Erforderlich. Der Realteil der komplexen Zahl.' },
+            iNum: { name: 'Imaginärteil', detail: 'Erforderlich. Der Imaginärteil der komplexen Zahl.' },
+            suffix: { name: 'Suffix', detail: 'Optional. Der Buchstabe, der für die imaginäre Einheit der komplexen Zahl verwendet werden soll. Fehlt das Argument "Suffix", wird es als "i" angenommen.' },
         },
     },
     CONVERT: {
@@ -209,9 +209,9 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            number: { name: 'number', detail: 'Der Wert in from_unit, der umgewandelt werden soll.' },
-            fromUnit: { name: 'from_unit', detail: 'Die Einheit für number.' },
-            toUnit: { name: 'to_unit', detail: 'Die Einheit für das Ergebnis.' },
+            number: { name: 'Zahl', detail: 'Der Wert in from_unit, der umgewandelt werden soll.' },
+            fromUnit: { name: 'Von_Maßeinheit', detail: 'Die Einheit für number.' },
+            toUnit: { name: 'In_Maßeinheit', detail: 'Die Einheit für das Ergebnis.' },
         },
     },
     DEC2BIN: {
@@ -224,8 +224,8 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            number: { name: 'number', detail: 'Erforderlich. Die dezimale ganzzahlige Zahl, die Sie konvertieren möchten. Wenn number negativ ist, werden gültige Ortswerte ignoriert, und DEC2BIN gibt eine 10-stellige Binärzahl (10 Bit) zurück, bei der das wichtigste Bit das Vorzeichenbit ist. Die verbleibenden 9 Bits sind Magnitude-Bits. Negative Zahlen werden mit der Komplementnotation von zwei dargestellt.' },
-            places: { name: 'places', detail: 'Optional. Gibt an, wie viele Zeichen angezeigt werden sollen. Wenn Orte weggelassen werden, verwendet DEC2BIN die erforderliche Mindestanzahl von Zeichen. Das Argument Stellen ist speziell dann hilfreich, wenn der jeweilige Rückgabewert mit führenden Nullen aufgefüllt werden soll.' },
+            number: { name: 'Zahl', detail: 'Erforderlich. Die dezimale ganzzahlige Zahl, die Sie konvertieren möchten. Wenn number negativ ist, werden gültige Ortswerte ignoriert, und DEC2BIN gibt eine 10-stellige Binärzahl (10 Bit) zurück, bei der das wichtigste Bit das Vorzeichenbit ist. Die verbleibenden 9 Bits sind Magnitude-Bits. Negative Zahlen werden mit der Komplementnotation von zwei dargestellt.' },
+            places: { name: 'Stellen', detail: 'Optional. Gibt an, wie viele Zeichen angezeigt werden sollen. Wenn Orte weggelassen werden, verwendet DEC2BIN die erforderliche Mindestanzahl von Zeichen. Das Argument Stellen ist speziell dann hilfreich, wenn der jeweilige Rückgabewert mit führenden Nullen aufgefüllt werden soll.' },
         },
     },
     DEC2HEX: {
@@ -238,8 +238,8 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            number: { name: 'number', detail: 'Erforderlich. Die dezimale ganzzahlige Zahl, die Sie konvertieren möchten. Wenn number negativ ist, werden Orte ignoriert, und DEC2HEX gibt eine hexadezimale Zahl mit 10 Zeichen (40 Bit) zurück, bei der das signifikanteste Bit das Vorzeichenbit ist. Die verbleibenden 39 Bits sind Magnitude-Bits. Negative Zahlen werden mit der Komplementnotation von zwei dargestellt.' },
-            places: { name: 'places', detail: 'Optional. Gibt an, wie viele Zeichen angezeigt werden sollen. Wenn Orte weggelassen werden, verwendet DEC2HEX die erforderliche Mindestanzahl von Zeichen. Das Argument Stellen ist speziell dann hilfreich, wenn der jeweilige Rückgabewert mit führenden Nullen aufgefüllt werden soll.' },
+            number: { name: 'Zahl', detail: 'Erforderlich. Die dezimale ganzzahlige Zahl, die Sie konvertieren möchten. Wenn number negativ ist, werden Orte ignoriert, und DEC2HEX gibt eine hexadezimale Zahl mit 10 Zeichen (40 Bit) zurück, bei der das signifikanteste Bit das Vorzeichenbit ist. Die verbleibenden 39 Bits sind Magnitude-Bits. Negative Zahlen werden mit der Komplementnotation von zwei dargestellt.' },
+            places: { name: 'Stellen', detail: 'Optional. Gibt an, wie viele Zeichen angezeigt werden sollen. Wenn Orte weggelassen werden, verwendet DEC2HEX die erforderliche Mindestanzahl von Zeichen. Das Argument Stellen ist speziell dann hilfreich, wenn der jeweilige Rückgabewert mit führenden Nullen aufgefüllt werden soll.' },
         },
     },
     DEC2OCT: {
@@ -252,8 +252,8 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            number: { name: 'number', detail: 'Erforderlich. Die dezimale ganzzahlige Zahl, die Sie konvertieren möchten. Wenn number negativ ist, werden Orte ignoriert, und DEC2OCT gibt eine 10-stellige (30-Bit)-Oktalzahl zurück, bei der das wichtigste Bit das Vorzeichenbit ist. Die verbleibenden 29 Bits sind Magnitude-Bits. Negative Zahlen werden mit der Komplementnotation von zwei dargestellt.' },
-            places: { name: 'places', detail: 'Optional. Gibt an, wie viele Zeichen angezeigt werden sollen. Fehlt das Argument "Stellen", verwendet DEZINOKT nicht mehr Zeichen, als unbedingt erforderlich sind. Das Argument Stellen ist speziell dann hilfreich, wenn der jeweilige Rückgabewert mit führenden Nullen aufgefüllt werden soll.' },
+            number: { name: 'Zahl', detail: 'Erforderlich. Die dezimale ganzzahlige Zahl, die Sie konvertieren möchten. Wenn number negativ ist, werden Orte ignoriert, und DEC2OCT gibt eine 10-stellige (30-Bit)-Oktalzahl zurück, bei der das wichtigste Bit das Vorzeichenbit ist. Die verbleibenden 29 Bits sind Magnitude-Bits. Negative Zahlen werden mit der Komplementnotation von zwei dargestellt.' },
+            places: { name: 'Stellen', detail: 'Optional. Gibt an, wie viele Zeichen angezeigt werden sollen. Fehlt das Argument "Stellen", verwendet DEZINOKT nicht mehr Zeichen, als unbedingt erforderlich sind. Das Argument Stellen ist speziell dann hilfreich, wenn der jeweilige Rückgabewert mit führenden Nullen aufgefüllt werden soll.' },
         },
     },
     DELTA: {
@@ -266,8 +266,8 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            number1: { name: 'number1', detail: 'Erforderlich. Die erste Zahl.' },
-            number2: { name: 'number2', detail: 'Optional. Die zweite Zahl. Fehlt das Argument "Zahl2", wird es als 0 angenommen.' },
+            number1: { name: 'Zahl1', detail: 'Erforderlich. Die erste Zahl.' },
+            number2: { name: 'Zahl2', detail: 'Optional. Die zweite Zahl. Fehlt das Argument "Zahl2", wird es als 0 angenommen.' },
         },
     },
     ERF: {
@@ -280,8 +280,8 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            lowerLimit: { name: 'lower_limit', detail: 'Erforderlich. Die untere Grenze für die Integration in GAUSSFEHLER.' },
-            upperLimit: { name: 'upper_limit', detail: 'Optional. Die obere Grenze für die Integration in GAUSSFEHLER. Fehlt dieses Argument, integriert GAUSSFEHLER von 0 (Null) bis "Untere_Grenze".' },
+            lowerLimit: { name: 'Untergrenze', detail: 'Erforderlich. Die untere Grenze für die Integration in GAUSSFEHLER.' },
+            upperLimit: { name: 'Obergrenze', detail: 'Optional. Die obere Grenze für die Integration in GAUSSFEHLER. Fehlt dieses Argument, integriert GAUSSFEHLER von 0 (Null) bis "Untere_Grenze".' },
         },
     },
     ERF_PRECISE: {
@@ -333,8 +333,8 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            number: { name: 'number', detail: 'Erforderlich. Der Wert, der gegen "Schritt" geprüft werden soll.' },
-            step: { name: 'step', detail: 'Optional. Der Schwellenwert. Wenn Sie für "Schritt" keinen Wert angeben, arbeitet GGANZZAHL mit 0.' },
+            number: { name: 'Zahl', detail: 'Erforderlich. Der Wert, der gegen "Schritt" geprüft werden soll.' },
+            step: { name: 'Schritt', detail: 'Optional. Der Schwellenwert. Wenn Sie für "Schritt" keinen Wert angeben, arbeitet GGANZZAHL mit 0.' },
         },
     },
     HEX2BIN: {
@@ -347,8 +347,8 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            number: { name: 'number', detail: 'Erforderlich. Die hexadezimale Zahl, die Sie konvertieren möchten. Die Zahl darf nicht mehr als 10 Zeichen enthalten. Das wichtigste Bit der Zahl ist das Vorzeichenbit (40. Bit von rechts). Die verbleibenden 9 Bits sind Magnitude-Bits. Negative Zahlen werden mit der Komplementnotation von zwei dargestellt.' },
-            places: { name: 'places', detail: 'Optional. Gibt an, wie viele Zeichen angezeigt werden sollen. Wenn Orte weggelassen werden, verwendet HEX2BIN die erforderliche Mindestanzahl von Zeichen. Das Argument Stellen ist speziell dann hilfreich, wenn der jeweilige Rückgabewert mit führenden Nullen aufgefüllt werden soll.' },
+            number: { name: 'Zahl', detail: 'Erforderlich. Die hexadezimale Zahl, die Sie konvertieren möchten. Die Zahl darf nicht mehr als 10 Zeichen enthalten. Das wichtigste Bit der Zahl ist das Vorzeichenbit (40. Bit von rechts). Die verbleibenden 9 Bits sind Magnitude-Bits. Negative Zahlen werden mit der Komplementnotation von zwei dargestellt.' },
+            places: { name: 'Stellen', detail: 'Optional. Gibt an, wie viele Zeichen angezeigt werden sollen. Wenn Orte weggelassen werden, verwendet HEX2BIN die erforderliche Mindestanzahl von Zeichen. Das Argument Stellen ist speziell dann hilfreich, wenn der jeweilige Rückgabewert mit führenden Nullen aufgefüllt werden soll.' },
         },
     },
     HEX2DEC: {
@@ -361,7 +361,7 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            number: { name: 'number', detail: 'Erforderlich. Die hexadezimale Zahl, die Sie konvertieren möchten. Die Zahl darf nicht mehr als 10 Zeichen (40 Bits) enthalten. Das wichtigste Bit der Zahl ist das Vorzeichenbit. Die verbleibenden 39 Bits sind Magnitude-Bits. Negative Zahlen werden mit der Komplementnotation von zwei dargestellt.' },
+            number: { name: 'Zahl', detail: 'Erforderlich. Die hexadezimale Zahl, die Sie konvertieren möchten. Die Zahl darf nicht mehr als 10 Zeichen (40 Bits) enthalten. Das wichtigste Bit der Zahl ist das Vorzeichenbit. Die verbleibenden 39 Bits sind Magnitude-Bits. Negative Zahlen werden mit der Komplementnotation von zwei dargestellt.' },
         },
     },
     HEX2OCT: {
@@ -374,8 +374,8 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            number: { name: 'number', detail: 'Erforderlich. Die hexadezimale Zahl, die Sie konvertieren möchten. Die Zahl darf nicht mehr als 10 Zeichen enthalten. Das wichtigste Bit der Zahl ist das Vorzeichenbit. Die verbleibenden 39 Bits sind Magnitude-Bits. Negative Zahlen werden mit der Komplementnotation von zwei dargestellt.' },
-            places: { name: 'places', detail: 'Optional. Gibt an, wie viele Zeichen angezeigt werden sollen. Wenn Orte weggelassen werden, verwendet HEX2OCT die erforderliche Mindestanzahl von Zeichen. Das Argument Stellen ist speziell dann hilfreich, wenn der jeweilige Rückgabewert mit führenden Nullen aufgefüllt werden soll.' },
+            number: { name: 'Zahl', detail: 'Erforderlich. Die hexadezimale Zahl, die Sie konvertieren möchten. Die Zahl darf nicht mehr als 10 Zeichen enthalten. Das wichtigste Bit der Zahl ist das Vorzeichenbit. Die verbleibenden 39 Bits sind Magnitude-Bits. Negative Zahlen werden mit der Komplementnotation von zwei dargestellt.' },
+            places: { name: 'Stellen', detail: 'Optional. Gibt an, wie viele Zeichen angezeigt werden sollen. Wenn Orte weggelassen werden, verwendet HEX2OCT die erforderliche Mindestanzahl von Zeichen. Das Argument Stellen ist speziell dann hilfreich, wenn der jeweilige Rückgabewert mit führenden Nullen aufgefüllt werden soll.' },
         },
     },
     IMABS: {
@@ -388,7 +388,7 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            inumber: { name: 'inumber', detail: 'Erforderlich. Die komplexe Zahl, deren Absolutwert Sie berechnen möchten.' },
+            inumber: { name: 'Komplexe_Zahl', detail: 'Erforderlich. Die komplexe Zahl, deren Absolutwert Sie berechnen möchten.' },
         },
     },
     IMAGINARY: {
@@ -401,12 +401,12 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            inumber: { name: 'inumber', detail: 'Erforderlich. Die komplexe Zahl, deren Imaginärteil Sie ermitteln möchten.' },
+            inumber: { name: 'Komplexe_Zahl', detail: 'Erforderlich. Die komplexe Zahl, deren Imaginärteil Sie ermitteln möchten.' },
         },
     },
     IMARGUMENT: {
-        description: 'Gibt das Argument (Theta) zurück, ein im Bogenmaß ausgedrückter Winkel, sodass:',
-        abstract: 'Gibt das Argument (Theta) zurück, ein im Bogenmaß ausgedrückter Winkel, sodass:',
+        description: 'Gibt das Argument (Theta) zurück, ein im Bogenmaß ausgedrückter Winkel.',
+        abstract: 'Gibt das Argument (Theta) zurück, ein im Bogenmaß ausgedrückter Winkel.',
         links: [
             {
                 title: 'Anleitung',
@@ -414,7 +414,7 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            inumber: { name: 'inumber', detail: 'Erforderlich. Eine komplexe Zahl, für die das Argument soll.' },
+            inumber: { name: 'Komplexe_Zahl', detail: 'Erforderlich. Eine komplexe Zahl, für die das Argument soll.' },
         },
     },
     IMCONJUGATE: {
@@ -427,7 +427,7 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            inumber: { name: 'inumber', detail: 'Erforderlich. Die komplexe Zahl, deren konjugierte komplexe Zahl Sie erzeugen möchten' },
+            inumber: { name: 'Komplexe_Zahl', detail: 'Erforderlich. Die komplexe Zahl, deren konjugierte komplexe Zahl Sie erzeugen möchten' },
         },
     },
     IMCOS: {
@@ -440,7 +440,7 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            inumber: { name: 'inumber', detail: 'Erforderlich. Die komplexe Zahl, deren Kosinus Sie berechnen möchten' },
+            inumber: { name: 'Komplexe_Zahl', detail: 'Erforderlich. Die komplexe Zahl, deren Kosinus Sie berechnen möchten' },
         },
     },
     IMCOSH: {
@@ -453,7 +453,7 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            inumber: { name: 'inumber', detail: 'Erforderlich. Die komplexe Zahl, deren hyperbolischen Kosinus Sie berechnen möchten.' },
+            inumber: { name: 'Zahl', detail: 'Erforderlich. Die komplexe Zahl, deren hyperbolischen Kosinus Sie berechnen möchten.' },
         },
     },
     IMCOT: {
@@ -461,12 +461,12 @@ const locale: typeof enUS = {
         abstract: 'Gibt den Kotangens einer komplexen Zahl im Textformat x+yi oder x+yj zurück.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Anleitung',
                 url: 'https://support.microsoft.com/de-de/excel/functions/imcot-function',
             },
         ],
         functionParameter: {
-            inumber: { name: 'inumber', detail: 'Eine komplexe Zahl, deren Kotangens Sie berechnen möchten.' },
+            inumber: { name: 'Zahl', detail: 'Eine komplexe Zahl, deren Kotangens Sie berechnen möchten.' },
         },
     },
     IMCOTH: {
@@ -474,12 +474,12 @@ const locale: typeof enUS = {
         abstract: 'Die Funktion IMCOTH gibt den hyperbolischen Kotangens der angegebenen komplexen Zahl zurück. Beispielsweise gibt die komplexe Zahl „x+yi“ den Wert „coth(x+yi)“ zurück.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Anleitung',
                 url: 'https://support.google.com/docs/answer/9366256?hl=de',
             },
         ],
         functionParameter: {
-            inumber: { name: 'inumber', detail: 'Die komplexe Zahl, deren hyperbolischen Kotangens Sie berechnen möchten. Dies kann das Ergebnis der Funktion COMPLEX, eine als komplexe Zahl mit dem Imaginärteil 0 interpretierte reelle Zahl oder eine Zeichenfolge im Format „x+yi“ sein, wobei x und y Zahlen sind.' },
+            inumber: { name: 'Komplexe_Zahl', detail: 'Die komplexe Zahl, deren hyperbolischen Kotangens Sie berechnen möchten. Dies kann das Ergebnis der Funktion COMPLEX, eine als komplexe Zahl mit dem Imaginärteil 0 interpretierte reelle Zahl oder eine Zeichenfolge im Format „x+yi“ sein, wobei x und y Zahlen sind.' },
         },
     },
     IMCSC: {
@@ -492,7 +492,7 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            inumber: { name: 'inumber', detail: 'Erforderlich. Die komplexe Zahl, deren Kosekans Sie berechnen möchten' },
+            inumber: { name: 'Zahl', detail: 'Erforderlich. Die komplexe Zahl, deren Kosekans Sie berechnen möchten' },
         },
     },
     IMCSCH: {
@@ -505,7 +505,7 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            inumber: { name: 'inumber', detail: 'Erforderlich. Die komplexe Zahl, deren hyperbolischen Kosekans Sie berechnen möchten' },
+            inumber: { name: 'Zahl', detail: 'Erforderlich. Die komplexe Zahl, deren hyperbolischen Kosekans Sie berechnen möchten' },
         },
     },
     IMDIV: {
@@ -518,8 +518,8 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            inumber1: { name: 'inumber1', detail: 'Erforderlich. Der komplexe Zähler oder Dividend' },
-            inumber2: { name: 'inumber2', detail: 'Erforderlich. Der komplexe Nenner oder Divisor' },
+            inumber1: { name: 'Komplexe_Zahl1', detail: 'Erforderlich. Der komplexe Zähler oder Dividend' },
+            inumber2: { name: 'Komplexe_Zahl2', detail: 'Erforderlich. Der komplexe Nenner oder Divisor' },
         },
     },
     IMEXP: {
@@ -532,7 +532,7 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            inumber: { name: 'inumber', detail: 'Erforderlich. Die komplexe Zahl, die den Exponent der in exponentieller Form vorliegenden komplexen Zahl angibt' },
+            inumber: { name: 'Komplexe_Zahl', detail: 'Erforderlich. Die komplexe Zahl, die den Exponent der in exponentieller Form vorliegenden komplexen Zahl angibt' },
         },
     },
     IMLN: {
@@ -545,7 +545,7 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            inumber: { name: 'inumber', detail: 'Erforderlich. Die komplexe Zahl, deren natürlichen Logarithmus Sie berechnen möchten' },
+            inumber: { name: 'Komplexe_Zahl', detail: 'Erforderlich. Die komplexe Zahl, deren natürlichen Logarithmus Sie berechnen möchten' },
         },
     },
     IMLOG: {
@@ -553,13 +553,13 @@ const locale: typeof enUS = {
         abstract: 'Die Funktion IMLOG gibt den Logarithmus einer komplexen Zahl zu einer angegebenen Basis zurück.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Anleitung',
                 url: 'https://support.google.com/docs/answer/9366486?hl=de',
             },
         ],
         functionParameter: {
-            inumber: { name: 'inumber', detail: 'Der Eingabewert der Logarithmusfunktion. Die Zahl kann als einfache Zahl, z. B. 1, geschrieben werden und wird dann als reelle Zahl interpretiert. Sie kann auch als Text in Anführungszeichen geschrieben werden, um Real- und Imaginärteil anzugeben.' },
-            base: { name: 'base', detail: 'Die Basis für die Berechnung des Logarithmus. Sie muss eine positive reelle Zahl sein.' },
+            inumber: { name: 'Komplexe_Zahl', detail: 'Der Eingabewert der Logarithmusfunktion. Die Zahl kann als einfache Zahl, z. B. 1, geschrieben werden und wird dann als reelle Zahl interpretiert. Sie kann auch als Text in Anführungszeichen geschrieben werden, um Real- und Imaginärteil anzugeben.' },
+            base: { name: 'Basis', detail: 'Die Basis für die Berechnung des Logarithmus. Sie muss eine positive reelle Zahl sein.' },
         },
     },
     IMLOG10: {
@@ -572,7 +572,7 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            inumber: { name: 'inumber', detail: 'Erforderlich. Die komplexe Zahl, deren gewöhnlichen (dekadischen) Logarithmus Sie berechnen möchten' },
+            inumber: { name: 'Komplexe_Zahl', detail: 'Erforderlich. Die komplexe Zahl, deren gewöhnlichen (dekadischen) Logarithmus Sie berechnen möchten' },
         },
     },
     IMLOG2: {
@@ -585,7 +585,7 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            inumber: { name: 'inumber', detail: 'Erforderlich. Die komplexe Zahl, deren Zweierlogarithmus Sie berechnen möchten' },
+            inumber: { name: 'Komplexe_Zahl', detail: 'Erforderlich. Die komplexe Zahl, deren Zweierlogarithmus Sie berechnen möchten' },
         },
     },
     IMPOWER: {
@@ -598,8 +598,8 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            inumber: { name: 'inumber', detail: 'Erforderlich. Die komplexe Zahl, die Sie in eine Potenz erheben möchten' },
-            number: { name: 'number', detail: 'Erforderlich. Der Exponent, mit dem Sie die komplexe Zahl potenzieren möchten' },
+            inumber: { name: 'Komplexe_Zahl', detail: 'Erforderlich. Die komplexe Zahl, die Sie in eine Potenz erheben möchten' },
+            number: { name: 'Potenz', detail: 'Erforderlich. Der Exponent, mit dem Sie die komplexe Zahl potenzieren möchten' },
         },
     },
     IMPRODUCT: {
@@ -612,8 +612,8 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            inumber1: { name: 'inumber1', detail: '"Komplexe_Zahl1" ist erforderlich, die weiteren nicht. 1 bis 255 komplexe Zahlen, die multipliziert werden sollen.' },
-            inumber2: { name: 'inumber2', detail: '"Komplexe_Zahl1" ist erforderlich, die weiteren nicht. 1 bis 255 komplexe Zahlen, die multipliziert werden sollen.' },
+            inumber1: { name: 'Komplexe_Zahl1', detail: '"Komplexe_Zahl1" ist erforderlich, die weiteren nicht. 1 bis 255 komplexe Zahlen, die multipliziert werden sollen.' },
+            inumber2: { name: 'Komplexe_Zahl2', detail: '"Komplexe_Zahl1" ist erforderlich, die weiteren nicht. 1 bis 255 komplexe Zahlen, die multipliziert werden sollen.' },
         },
     },
     IMREAL: {
@@ -626,7 +626,7 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            inumber: { name: 'inumber', detail: 'Erforderlich. Die komplexe Zahl, deren Realteil Sie ermitteln möchten' },
+            inumber: { name: 'Komplexe_Zahl', detail: 'Erforderlich. Die komplexe Zahl, deren Realteil Sie ermitteln möchten' },
         },
     },
     IMSEC: {
@@ -639,7 +639,7 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            inumber: { name: 'inumber', detail: 'Erforderlich. Die komplexe Zahl, deren Sekans Sie berechnen möchten' },
+            inumber: { name: 'Zahl', detail: 'Erforderlich. Die komplexe Zahl, deren Sekans Sie berechnen möchten' },
         },
     },
     IMSECH: {
@@ -652,7 +652,7 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            inumber: { name: 'inumber', detail: 'Erforderlich. Die komplexe Zahl, deren hyperbolischen Sekans Sie berechnen möchten' },
+            inumber: { name: 'Zahl', detail: 'Erforderlich. Die komplexe Zahl, deren hyperbolischen Sekans Sie berechnen möchten' },
         },
     },
     IMSIN: {
@@ -660,12 +660,12 @@ const locale: typeof enUS = {
         abstract: 'Diese Funktion gibt den Sinus einer komplexen Zahl zurück, die als Zeichenfolge der Form x + yi oder x + yj eingegeben wird.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Anleitung',
                 url: 'https://support.microsoft.com/de-de/excel/functions/imsin-function',
             },
         ],
         functionParameter: {
-            inumber: { name: 'inumber', detail: 'Erforderlich. Die komplexe Zahl, deren Sinus Sie berechnen möchten' },
+            inumber: { name: 'Komplexe_Zahl', detail: 'Erforderlich. Die komplexe Zahl, deren Sinus Sie berechnen möchten' },
         },
     },
     IMSINH: {
@@ -673,12 +673,12 @@ const locale: typeof enUS = {
         abstract: 'Die FUNKTION IMSINH gibt den hyperbolischen Sinus einer komplexen Zahl im Textformat x+yi oder x+yj zurück.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Anleitung',
                 url: 'https://support.microsoft.com/de-de/excel/functions/imsinh-function',
             },
         ],
         functionParameter: {
-            inumber: { name: 'inumber', detail: 'Erforderlich. Die komplexe Zahl, deren hyperbolischen Sinus Sie berechnen möchten' },
+            inumber: { name: 'Zahl', detail: 'Erforderlich. Die komplexe Zahl, deren hyperbolischen Sinus Sie berechnen möchten' },
         },
     },
     IMSQRT: {
@@ -686,12 +686,12 @@ const locale: typeof enUS = {
         abstract: 'Gibt die Quadratwurzel einer komplexen Zahl zurück, die als Zeichenfolge der Form x + yi oder x + yj eingegeben wird.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Anleitung',
                 url: 'https://support.microsoft.com/de-de/excel/functions/imsqrt-function',
             },
         ],
         functionParameter: {
-            inumber: { name: 'inumber', detail: 'Erforderlich. Die komplexe Zahl, deren Quadratwurzel Sie berechnen möchten' },
+            inumber: { name: 'Komplexe_Zahl', detail: 'Erforderlich. Die komplexe Zahl, deren Quadratwurzel Sie berechnen möchten' },
         },
     },
     IMSUB: {
@@ -704,8 +704,8 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            inumber1: { name: 'inumber1', detail: 'Erforderlich. Die komplexe Zahl, von der "Komplexe_Zahl2" subtrahiert werden soll.' },
-            inumber2: { name: 'inumber2', detail: 'Erforderlich. Die komplexe Zahl, die von "Komplexe_Zahl1" subtrahiert werden soll.' },
+            inumber1: { name: 'Komplexe_Zahl1', detail: 'Erforderlich. Die komplexe Zahl, von der "Komplexe_Zahl2" subtrahiert werden soll.' },
+            inumber2: { name: 'Komplexe_Zahl2', detail: 'Erforderlich. Die komplexe Zahl, die von "Komplexe_Zahl1" subtrahiert werden soll.' },
         },
     },
     IMSUM: {
@@ -718,8 +718,8 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            inumber1: { name: 'inumber1', detail: 'Inumber1 ist erforderlich, nachfolgende Zahlen nicht. 1 bis 255 komplexe Zahlen, die addiert werden sollen.' },
-            inumber2: { name: 'inumber2', detail: 'Inumber1 ist erforderlich, nachfolgende Zahlen nicht. 1 bis 255 komplexe Zahlen, die addiert werden sollen.' },
+            inumber1: { name: 'Komplexe_Zahl1', detail: 'Inumber1 ist erforderlich, nachfolgende Zahlen nicht. 1 bis 255 komplexe Zahlen, die addiert werden sollen.' },
+            inumber2: { name: 'Komplexe_Zahl2', detail: 'Inumber1 ist erforderlich, nachfolgende Zahlen nicht. 1 bis 255 komplexe Zahlen, die addiert werden sollen.' },
         },
     },
     IMTAN: {
@@ -732,7 +732,7 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            inumber: { name: 'inumber', detail: 'Erforderlich. Die komplexe Zahl, deren Tangens Sie berechnen möchten' },
+            inumber: { name: 'Zahl', detail: 'Erforderlich. Die komplexe Zahl, deren Tangens Sie berechnen möchten' },
         },
     },
     IMTANH: {
@@ -740,12 +740,12 @@ const locale: typeof enUS = {
         abstract: 'Die Funktion IMTANH gibt den hyperbolischen Tangens der angegebenen komplexen Zahl zurück. Beispielsweise gibt die komplexe Zahl „x+yi“ den Wert „tanh(x+yi)“ zurück.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Anleitung',
                 url: 'https://support.google.com/docs/answer/9366655?hl=de',
             },
         ],
         functionParameter: {
-            inumber: { name: 'inumber', detail: 'Die komplexe Zahl, deren hyperbolischen Tangens Sie berechnen möchten. Dies kann das Ergebnis der Funktion COMPLEX, eine als komplexe Zahl mit dem Imaginärteil 0 interpretierte reelle Zahl oder eine Zeichenfolge im Format „x+yi“ sein, wobei x und y Zahlen sind.' },
+            inumber: { name: 'Komplexe_Zahl', detail: 'Die komplexe Zahl, deren hyperbolischen Tangens Sie berechnen möchten. Dies kann das Ergebnis der Funktion COMPLEX, eine als komplexe Zahl mit dem Imaginärteil 0 interpretierte reelle Zahl oder eine Zeichenfolge im Format „x+yi“ sein, wobei x und y Zahlen sind.' },
         },
     },
     OCT2BIN: {
@@ -758,8 +758,8 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            number: { name: 'number', detail: 'Erforderlich. Die oktale Zahl, die Sie konvertieren möchten. Die Zahl darf nicht mehr als 10 Zeichen enthalten. Das wichtigste Bit der Zahl ist das Vorzeichenbit. Die verbleibenden 29 Bits sind Magnitude-Bits. Negative Zahlen werden mit der Komplementnotation von zwei dargestellt.' },
-            places: { name: 'places', detail: 'Optional. Gibt an, wie viele Zeichen angezeigt werden sollen. Wenn Orte weggelassen werden, verwendet OCT2BIN die erforderliche Mindestanzahl von Zeichen. Das Argument Stellen ist speziell dann hilfreich, wenn der jeweilige Rückgabewert mit führenden Nullen aufgefüllt werden soll.' },
+            number: { name: 'Zahl', detail: 'Erforderlich. Die oktale Zahl, die Sie konvertieren möchten. Die Zahl darf nicht mehr als 10 Zeichen enthalten. Das wichtigste Bit der Zahl ist das Vorzeichenbit. Die verbleibenden 29 Bits sind Magnitude-Bits. Negative Zahlen werden mit der Komplementnotation von zwei dargestellt.' },
+            places: { name: 'Stellen', detail: 'Optional. Gibt an, wie viele Zeichen angezeigt werden sollen. Wenn Orte weggelassen werden, verwendet OCT2BIN die erforderliche Mindestanzahl von Zeichen. Das Argument Stellen ist speziell dann hilfreich, wenn der jeweilige Rückgabewert mit führenden Nullen aufgefüllt werden soll.' },
         },
     },
     OCT2DEC: {
@@ -772,7 +772,7 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            number: { name: 'number', detail: 'Erforderlich. Die oktale Zahl, die Sie konvertieren möchten. Die Zahl darf nicht mehr als 10 oktale Zeichen (30 Bits) enthalten. Das wichtigste Bit der Zahl ist das Vorzeichenbit. Die verbleibenden 29 Bits sind Magnitude-Bits. Negative Zahlen werden mit der Komplementnotation von zwei dargestellt.' },
+            number: { name: 'Zahl', detail: 'Erforderlich. Die oktale Zahl, die Sie konvertieren möchten. Die Zahl darf nicht mehr als 10 oktale Zeichen (30 Bits) enthalten. Das wichtigste Bit der Zahl ist das Vorzeichenbit. Die verbleibenden 29 Bits sind Magnitude-Bits. Negative Zahlen werden mit der Komplementnotation von zwei dargestellt.' },
         },
     },
     OCT2HEX: {
@@ -785,8 +785,8 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            number: { name: 'number', detail: 'Erforderlich. Die oktale Zahl, die Sie konvertieren möchten. Die Zahl darf nicht mehr als 10 oktale Zeichen (30 Bits) enthalten. Das wichtigste Bit der Zahl ist das Vorzeichenbit. Die verbleibenden 29 Bits sind Magnitude-Bits. Negative Zahlen werden mit der Komplementnotation von zwei dargestellt.' },
-            places: { name: 'places', detail: 'Optional. Gibt an, wie viele Zeichen angezeigt werden sollen. Wenn Orte weggelassen werden, verwendet OCT2HEX die erforderliche Mindestanzahl von Zeichen. Das Argument Stellen ist speziell dann hilfreich, wenn der jeweilige Rückgabewert mit führenden Nullen aufgefüllt werden soll.' },
+            number: { name: 'Zahl', detail: 'Erforderlich. Die oktale Zahl, die Sie konvertieren möchten. Die Zahl darf nicht mehr als 10 oktale Zeichen (30 Bits) enthalten. Das wichtigste Bit der Zahl ist das Vorzeichenbit. Die verbleibenden 29 Bits sind Magnitude-Bits. Negative Zahlen werden mit der Komplementnotation von zwei dargestellt.' },
+            places: { name: 'Stellen', detail: 'Optional. Gibt an, wie viele Zeichen angezeigt werden sollen. Wenn Orte weggelassen werden, verwendet OCT2HEX die erforderliche Mindestanzahl von Zeichen. Das Argument Stellen ist speziell dann hilfreich, wenn der jeweilige Rückgabewert mit führenden Nullen aufgefüllt werden soll.' },
         },
     },
 };

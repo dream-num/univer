@@ -19,20 +19,10 @@ import type { IRange } from '../../univer/range';
 import type { ITableInfo } from '../../univer/snapshot';
 import type { ISheetBlockMeta } from '../../univer/workbook';
 
-export enum responseDataMode {
-    /** none - no data, default */
-    none = 0,
-    /** all - all data */
-    all = 1,
-    /** sample - sample data */
-    sample = 2,
-    UNRECOGNIZED = -1,
-}
-
 export interface IGetPreprocessRangesRequest {
     unitId: string;
     rev: number;
-    /** use string, see responseDataMode enum, default is "none" */
+    /** Accepts "none", "all", or "sample". Defaults to "none". */
     responseDataMode?: string | undefined;
 }
 

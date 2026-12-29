@@ -265,7 +265,7 @@ const locale: typeof enUS = {
                 left: 'چپ',
                 right: 'راست',
                 firstLine: 'خط اول',
-                hanging: 'آویز',
+                hanging: 'تورفتگی آویزان',
                 spacing: 'فاصله‌گذاری',
                 before: 'قبل',
                 after: 'بعد',
@@ -305,7 +305,7 @@ const locale: typeof enUS = {
             bulletList: 'لیست بدون شماره',
             orderList: 'لیست شماره‌دار',
             checkList: 'لیست وظیفه',
-            insertBellow: 'درج در پایین',
+            insertBelow: 'درج در پایین',
         },
         paragraphMenu: {
             alignAndIndent: 'تراز و تورفتگی',

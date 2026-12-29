@@ -22,7 +22,7 @@ const locale: typeof enUS = {
         abstract: 'Devuelve una referencia como texto a una celda única en una hoja de cálculo',
         links: [
             {
-                title: 'Instrucción',
+                title: 'Instrucciones',
                 url: 'https://support.microsoft.com/es-es/excel/functions/address-function',
             },
         ],
@@ -54,7 +54,7 @@ const locale: typeof enUS = {
         abstract: 'Devuelve el número de áreas en una referencia',
         links: [
             {
-                title: 'Instrucción',
+                title: 'Instrucciones',
                 url: 'https://support.microsoft.com/es-es/excel/functions/areas-function',
             },
         ],
@@ -67,7 +67,7 @@ const locale: typeof enUS = {
         abstract: 'Elige un valor de una lista de valores',
         links: [
             {
-                title: 'Instrucción',
+                title: 'Instrucciones',
                 url: 'https://support.microsoft.com/es-es/excel/functions/choose-function',
             },
         ],
@@ -82,7 +82,7 @@ const locale: typeof enUS = {
         abstract: 'Devuelve las columnas especificadas de una matriz',
         links: [
             {
-                title: 'Instrucción',
+                title: 'Instrucciones',
                 url: 'https://support.microsoft.com/es-es/excel/functions/choosecols-function',
             },
         ],
@@ -97,7 +97,7 @@ const locale: typeof enUS = {
         abstract: 'Devuelve las filas especificadas de una matriz',
         links: [
             {
-                title: 'Instrucción',
+                title: 'Instrucciones',
                 url: 'https://support.microsoft.com/es-es/excel/functions/chooserows-function',
             },
         ],
@@ -112,7 +112,7 @@ const locale: typeof enUS = {
         abstract: 'Devuelve el número de columna de una referencia',
         links: [
             {
-                title: 'Instrucción',
+                title: 'Instrucciones',
                 url: 'https://support.microsoft.com/es-es/excel/functions/column-function',
             },
         ],
@@ -125,7 +125,7 @@ const locale: typeof enUS = {
         abstract: 'Devuelve el número de columnas en una referencia',
         links: [
             {
-                title: 'Instrucción',
+                title: 'Instrucciones',
                 url: 'https://support.microsoft.com/es-es/excel/functions/columns-function',
             },
         ],
@@ -138,7 +138,7 @@ const locale: typeof enUS = {
         abstract: 'Excluye un número especificado de filas o columnas desde el inicio o el final de una matriz',
         links: [
             {
-                title: 'Instrucción',
+                title: 'Instrucciones',
                 url: 'https://support.microsoft.com/es-es/excel/functions/drop-function',
             },
         ],
@@ -153,7 +153,7 @@ const locale: typeof enUS = {
         abstract: 'Expande o rellena una matriz a las dimensiones de fila y columna especificadas',
         links: [
             {
-                title: 'Instrucción',
+                title: 'Instrucciones',
                 url: 'https://support.microsoft.com/es-es/excel/functions/expand-function',
             },
         ],
@@ -169,7 +169,7 @@ const locale: typeof enUS = {
         abstract: 'Filtra un rango de datos en función de los criterios que defina',
         links: [
             {
-                title: 'Instrucción',
+                title: 'Instrucciones',
                 url: 'https://support.microsoft.com/es-es/excel/functions/filter-function',
             },
         ],
@@ -184,7 +184,7 @@ const locale: typeof enUS = {
         abstract: 'Devuelve la fórmula en la referencia dada como texto',
         links: [
             {
-                title: 'Instrucción',
+                title: 'Instrucciones',
                 url: 'https://support.microsoft.com/es-es/excel/functions/formulatext-function',
             },
         ],
@@ -193,11 +193,11 @@ const locale: typeof enUS = {
         },
     },
     GETPIVOTDATA: {
-        description: 'La captura de pantalla siguiente muestra el diseño de tabla dinámica que se usa en las siguientes secciones. En este ejemplo, =IMPORTARDATOSDINAMICOS("Ventas",A3) devuelve el importe total de ventas:',
-        abstract: 'La captura de pantalla siguiente muestra el diseño de tabla dinámica que se usa en las siguientes secciones. En este ejemplo, =IMPORTARDATOSDINAMICOS("Ventas",A3) devuelve el importe total de ventas:',
+        description: 'Devuelve datos almacenados en un informe de tabla dinámica.',
+        abstract: 'Devuelve datos almacenados en un informe de tabla dinámica.',
         links: [
             {
-                title: 'Instrucción',
+                title: 'Instrucciones',
                 url: 'https://support.microsoft.com/es-es/excel/functions/getpivotdata-function',
             },
         ],
@@ -213,7 +213,7 @@ const locale: typeof enUS = {
         abstract: 'Busca un valor en la fila superior de una tabla o una matriz de valores y, después, devuelve un valor en la misma columna de una fila especificada en la tabla o matriz. Use BUSCARH cuando los valores de comparación se encuentren en una fila en la parte superior de una tabla de datos y desee encontrar información que se halle dentro de un número especificado de filas. Use BUSCARV cuando los valores de comparación se encuentren en una columna a la izquierda de los datos que desea encontrar.',
         links: [
             {
-                title: 'Instrucción',
+                title: 'Instrucciones',
                 url: 'https://support.microsoft.com/es-es/excel/functions/hlookup-function',
             },
         ],
@@ -229,7 +229,7 @@ const locale: typeof enUS = {
         abstract: 'Anexa matrices horizontalmente y en secuencia para devolver una matriz más grande',
         links: [
             {
-                title: 'Instrucción',
+                title: 'Instrucciones',
                 url: 'https://support.microsoft.com/es-es/excel/functions/hstack-function',
             },
         ],
@@ -243,7 +243,7 @@ const locale: typeof enUS = {
         abstract: 'Crea un hiperenlace en una celda.',
         links: [
             {
-                title: 'Instrucción',
+                title: 'Instrucciones',
                 url: 'https://support.google.com/docs/answer/3093313?hl=es',
             },
         ],
@@ -257,7 +257,7 @@ const locale: typeof enUS = {
         abstract: 'La función IMAGEN inserta imágenes en celdas desde una ubicación de origen junto con texto alternativo. Después, puede mover y cambiar el tamaño de las celdas, ordenar y filtrar, y trabajar con imágenes dentro de una tabla de Excel. Use esta función para mejorar visualmente listas de datos, como inventarios, juegos, empleados y conceptos matemáticos.',
         links: [
             {
-                title: 'Instrucción',
+                title: 'Instrucciones',
                 url: 'https://support.microsoft.com/es-es/excel/functions/image-function',
             },
         ],
@@ -274,7 +274,7 @@ const locale: typeof enUS = {
         abstract: 'Usa un índice para elegir un valor de una referencia o matriz',
         links: [
             {
-                title: 'Instrucción',
+                title: 'Instrucciones',
                 url: 'https://support.microsoft.com/es-es/excel/functions/index-function',
             },
         ],
@@ -290,7 +290,7 @@ const locale: typeof enUS = {
         abstract: 'Devuelve una referencia indicada por un valor de texto',
         links: [
             {
-                title: 'Instrucción',
+                title: 'Instrucciones',
                 url: 'https://support.microsoft.com/es-es/excel/functions/indirect-function',
             },
         ],
@@ -304,7 +304,7 @@ const locale: typeof enUS = {
         abstract: 'Busca valores en un vector o matriz',
         links: [
             {
-                title: 'Instrucción',
+                title: 'Instrucciones',
                 url: 'https://support.microsoft.com/es-es/excel/functions/lookup-function',
             },
         ],
@@ -328,7 +328,7 @@ const locale: typeof enUS = {
         abstract: 'Busca valores en una referencia o matriz',
         links: [
             {
-                title: 'Instrucción',
+                title: 'Instrucciones',
                 url: 'https://support.microsoft.com/es-es/excel/functions/match-function',
             },
         ],
@@ -343,7 +343,7 @@ const locale: typeof enUS = {
         abstract: 'Devuelve una referencia desplazada desde una referencia dada',
         links: [
             {
-                title: 'Instrucción',
+                title: 'Instrucciones',
                 url: 'https://support.microsoft.com/es-es/excel/functions/offset-function',
             },
         ],
@@ -360,7 +360,7 @@ const locale: typeof enUS = {
         abstract: 'Devuelve el número de fila de una referencia',
         links: [
             {
-                title: 'Instrucción',
+                title: 'Instrucciones',
                 url: 'https://support.microsoft.com/es-es/excel/functions/row-function',
             },
         ],
@@ -373,7 +373,7 @@ const locale: typeof enUS = {
         abstract: 'Devuelve el número de filas en una referencia',
         links: [
             {
-                title: 'Instrucción',
+                title: 'Instrucciones',
                 url: 'https://support.microsoft.com/es-es/excel/functions/rows-function',
             },
         ],
@@ -386,7 +386,7 @@ const locale: typeof enUS = {
         abstract: 'Recupera datos en tiempo real de un programa que admite la automatización COM',
         links: [
             {
-                title: 'Instrucción',
+                title: 'Instrucciones',
                 url: 'https://support.microsoft.com/es-es/excel/functions/rtd-function',
             },
         ],
@@ -402,7 +402,7 @@ const locale: typeof enUS = {
         abstract: 'Ordena el contenido de un rango o matriz',
         links: [
             {
-                title: 'Instrucción',
+                title: 'Instrucciones',
                 url: 'https://support.microsoft.com/es-es/excel/functions/sort-function',
             },
         ],
@@ -418,7 +418,7 @@ const locale: typeof enUS = {
         abstract: 'Ordena el contenido de un rango o matriz en función de los valores en un rango o matriz correspondiente',
         links: [
             {
-                title: 'Instrucción',
+                title: 'Instrucciones',
                 url: 'https://support.microsoft.com/es-es/excel/functions/sortby-function',
             },
         ],
@@ -435,7 +435,7 @@ const locale: typeof enUS = {
         abstract: 'Devuelve un número especificado de filas o columnas contiguas desde el inicio o el final de una matriz',
         links: [
             {
-                title: 'Instrucción',
+                title: 'Instrucciones',
                 url: 'https://support.microsoft.com/es-es/excel/functions/take-function',
             },
         ],
@@ -450,7 +450,7 @@ const locale: typeof enUS = {
         abstract: 'Devuelve la matriz en una sola columna',
         links: [
             {
-                title: 'Instrucción',
+                title: 'Instrucciones',
                 url: 'https://support.microsoft.com/es-es/excel/functions/tocol-function',
             },
         ],
@@ -465,7 +465,7 @@ const locale: typeof enUS = {
         abstract: 'Devuelve la matriz en una sola fila',
         links: [
             {
-                title: 'Instrucción',
+                title: 'Instrucciones',
                 url: 'https://support.microsoft.com/es-es/excel/functions/torow-function',
             },
         ],
@@ -480,7 +480,7 @@ const locale: typeof enUS = {
         abstract: 'Devuelve la transpuesta de una matriz',
         links: [
             {
-                title: 'Instrucción',
+                title: 'Instrucciones',
                 url: 'https://support.microsoft.com/es-es/excel/functions/transpose-function',
             },
         ],
@@ -493,7 +493,7 @@ const locale: typeof enUS = {
         abstract: 'Devuelve una lista de valores únicos en una lista o rango',
         links: [
             {
-                title: 'Instrucción',
+                title: 'Instrucciones',
                 url: 'https://support.microsoft.com/es-es/excel/functions/unique-function',
             },
         ],
@@ -508,7 +508,7 @@ const locale: typeof enUS = {
         abstract: 'Busca en la primera columna de una matriz y se mueve a través de la fila para devolver el valor de una celda',
         links: [
             {
-                title: 'Instrucción',
+                title: 'Instrucciones',
                 url: 'https://support.microsoft.com/es-es/excel/functions/vlookup-function',
             },
         ],
@@ -536,7 +536,7 @@ const locale: typeof enUS = {
         abstract: 'Anexa matrices verticalmente y en secuencia para devolver una matriz más grande',
         links: [
             {
-                title: 'Instrucción',
+                title: 'Instrucciones',
                 url: 'https://support.microsoft.com/es-es/excel/functions/vstack-function',
             },
         ],
@@ -550,7 +550,7 @@ const locale: typeof enUS = {
         abstract: 'Envuelve la fila o columna de valores proporcionada por columnas después de un número específico de elementos',
         links: [
             {
-                title: 'Instrucción',
+                title: 'Instrucciones',
                 url: 'https://support.microsoft.com/es-es/excel/functions/wrapcols-function',
             },
         ],
@@ -565,7 +565,7 @@ const locale: typeof enUS = {
         abstract: 'Envuelve la fila o columna de valores proporcionada por filas después de un número específico de elementos',
         links: [
             {
-                title: 'Instrucción',
+                title: 'Instrucciones',
                 url: 'https://support.microsoft.com/es-es/excel/functions/wraprows-function',
             },
         ],
@@ -580,7 +580,7 @@ const locale: typeof enUS = {
         abstract: 'Busca un rango o una matriz, y devuelve un elemento correspondiente a la primera coincidencia que encuentra. Si no existe una coincidencia, entonces BUSCARX puede devolver la coincidencia más cercana (aproximada).',
         links: [
             {
-                title: 'Instrucción',
+                title: 'Instrucciones',
                 url: 'https://support.microsoft.com/es-es/excel/functions/xlookup-function',
             },
         ],
@@ -610,7 +610,7 @@ const locale: typeof enUS = {
         abstract: 'Devuelve la posición relativa de un elemento en una matriz o rango de celdas.',
         links: [
             {
-                title: 'Instrucción',
+                title: 'Instrucciones',
                 url: 'https://support.microsoft.com/es-es/excel/functions/xmatch-function',
             },
         ],

@@ -305,7 +305,7 @@ const locale: typeof enUS = {
             bulletList: '글머리 기호 목록',
             orderList: '번호 매기기 목록',
             checkList: '할 일 목록',
-            insertBellow: '아래에 삽입',
+            insertBelow: '아래에 삽입',
         },
         paragraphMenu: {
             alignAndIndent: '정렬 및 들여쓰기',

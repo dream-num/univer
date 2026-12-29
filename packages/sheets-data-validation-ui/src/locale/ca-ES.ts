@@ -37,7 +37,7 @@ const locale: typeof enUS = {
             },
         },
         operators: {
-            legal: 'És tipus legal',
+            legal: 'És tipus vàlid',
         },
         validFail: {
             formulaError: 'L’interval de referència conté dades invisibles, ajusta l’interval',

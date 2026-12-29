@@ -22,7 +22,7 @@ const locale: typeof enUS = {
         abstract: 'Trả về hàm mật độ xác suất beta lũy tích. Phân bố beta thường được dùng để nghiên cứu sự biến thiên theo tỷ lệ phần trăm của một số thứ qua các mẫu, chẳng hạn như thời gian trong ngày mà người ta dành để xem ti vi.',
         links: [
             {
-                title: 'Giảng dạy',
+                title: 'Hướng dẫn',
                 url: 'https://support.microsoft.com/vi-vn/excel/functions/betadist-function',
             },
         ],
@@ -39,7 +39,7 @@ const locale: typeof enUS = {
         abstract: 'Trả về giá trị nghịch đảo của hàm mật độ xác suất beta lũy tích cho một phân bố beta đã xác định. Tức là, nếu xác suất = BETADIST(x,...) thì BETAINV(xác suất,...) = x. Có thể dùng phân bố beta trong lập kế hoạch dự án để làm mẫu thời gian có thể hoàn thành trên cơ sở thời gian dự kiến và khả năng có sự thay đổi.',
         links: [
             {
-                title: 'Giảng dạy',
+                title: 'Hướng dẫn',
                 url: 'https://support.microsoft.com/vi-vn/excel/functions/betainv-function',
             },
         ],
@@ -56,7 +56,7 @@ const locale: typeof enUS = {
         abstract: 'Trả về xác suất phân bố nhị thức của thuật ngữ riêng lẻ. Hãy dùng BINOMDIST trong các vấn đề có số lượng kiểm định hoặc phép thử ấn định khi kết quả của bất kỳ phép thử nào chỉ là thành công hay thất bại, khi các phép thử là độc lập và khi xác suất thành công không đổi trong suốt quá trình thử nghiệm. Ví dụ, BINOMDIST có thể tính toán xác suất rằng hai trong số ba em bé tiếp theo là bé trai.',
         links: [
             {
-                title: 'Giảng dạy',
+                title: 'Hướng dẫn',
                 url: 'https://support.microsoft.com/vi-vn/excel/functions/binomdist-function',
             },
         ],
@@ -72,7 +72,7 @@ const locale: typeof enUS = {
         abstract: 'Trả về xác suất đầu bên phải của phân bố khi bình phương. Phân bố χ2 gắn với kiểm thử χ2. Hãy dùng kiểm thử χ2 để so sánh các giá trị quan sát được và dự kiến. Ví dụ, thí nghiệm di truyền có thể đưa ra giả thuyết rằng thế hệ tiếp theo của cây trồng sẽ có một bộ màu nhất định. Bằng cách so sánh kết quả quan sát được với kết quả dự kiến, bạn có thể xác định giả thuyết ban đầu của mình có hợp lệ hay không.',
         links: [
             {
-                title: 'Giảng dạy',
+                title: 'Hướng dẫn',
                 url: 'https://support.microsoft.com/vi-vn/excel/functions/chidist-function',
             },
         ],
@@ -86,7 +86,7 @@ const locale: typeof enUS = {
         abstract: 'Trả về giá trị nghịch đảo của xác suất đầu bên phải của phân bố khi bình phương. Nếu xác suất = CHIDIST(x,...) thì CHIINV(xác suất,...) = x. Hãy dùng hàm này để so sánh kết quả quan sát được với kết quả dự kiến để xác định giả thuyết ban đầu của bạn có hợp lệ hay không.',
         links: [
             {
-                title: 'Giảng dạy',
+                title: 'Hướng dẫn',
                 url: 'https://support.microsoft.com/vi-vn/excel/functions/chiinv-function',
             },
         ],
@@ -100,7 +100,7 @@ const locale: typeof enUS = {
         abstract: 'Trả về kiểm định tính độc lập. CHITEST trả về giá trị từ phân bố (χ2) khi bình phương cho thống kê và bậc tự do phù hợp. Bạn có thể dùng kiểm định χ2 để xác định kết quả được giả thuyết có được thí nghiệm xác nhận hay không.',
         links: [
             {
-                title: 'Giảng dạy',
+                title: 'Hướng dẫn',
                 url: 'https://support.microsoft.com/vi-vn/excel/functions/chitest-function',
             },
         ],
@@ -114,7 +114,7 @@ const locale: typeof enUS = {
         abstract: 'Trả về khoảng tin cậy của trung bình tổng thể, bằng cách dùng phân bố chuẩn hóa.',
         links: [
             {
-                title: 'Giảng dạy',
+                title: 'Hướng dẫn',
                 url: 'https://support.microsoft.com/vi-vn/excel/functions/confidence-function',
             },
         ],
@@ -129,7 +129,7 @@ const locale: typeof enUS = {
         abstract: 'Trả về hiệp phương sai, trung bình tích của các độ lệch cho mỗi cặp điểm dữ liệu trong hai tập dữ liệu.',
         links: [
             {
-                title: 'Giảng dạy',
+                title: 'Hướng dẫn',
                 url: 'https://support.microsoft.com/vi-vn/excel/functions/covar-function',
             },
         ],
@@ -143,7 +143,7 @@ const locale: typeof enUS = {
         abstract: 'Trả về giá trị nhỏ nhất sao cho phân bố nhị thức lũy tích lớn hơn hoặc bằng một giá trị tiêu chí. Dùng hàm này cho các ứng dụng bảo đảm chất lượng. Ví dụ, dùng hàm CRITBINOM để xác định số lượng bộ phận bị hỏng lớn nhất được cho phép để chạy dây chuyền lắp ráp mà không từ chối toàn bộ lô hàng.',
         links: [
             {
-                title: 'Giảng dạy',
+                title: 'Hướng dẫn',
                 url: 'https://support.microsoft.com/vi-vn/excel/functions/critbinom-function',
             },
         ],
@@ -158,7 +158,7 @@ const locale: typeof enUS = {
         abstract: 'Trả về phân bố hàm mũ. Dùng hàm EXPONDIST để làm mẫu thời gian giữa các sự kiện, chẳng hạn như máy rút tiền tự động cần bao nhiêu thời gian để giao tiền mặt. Ví dụ, bạn có thể dùng hàm EXPONDIST để xác định xác suất quá trình này diễn ra trong nhiều nhất là 1 phút.',
         links: [
             {
-                title: 'Giảng dạy',
+                title: 'Hướng dẫn',
                 url: 'https://support.microsoft.com/vi-vn/excel/functions/expondist-function',
             },
         ],
@@ -173,7 +173,7 @@ const locale: typeof enUS = {
         abstract: 'Trả về phân bố xác suất (mức đa dạng) F (bên phải) cho hai tập dữ liệu. Bạn có thể dùng hàm này để xác định hai tập dữ liệu có mức đa dạng khác nhau hay không. Ví dụ, bạn có thể xem xét điểm kiểm tra của học sinh nam và học sinh nữ tại trường trung học và xác định mức biến đổi trong học sinh nữ có khác với mức đó trong học sinh nam không.',
         links: [
             {
-                title: 'Giảng dạy',
+                title: 'Hướng dẫn',
                 url: 'https://support.microsoft.com/vi-vn/excel/functions/fdist-function',
             },
         ],
@@ -188,7 +188,7 @@ const locale: typeof enUS = {
         abstract: 'Trả về nghịch đảo của phân bố xác suất F (đầu bên phải). Nếu p = FDIST(x,...), thì FINV(p,...) = x.',
         links: [
             {
-                title: 'Giảng dạy',
+                title: 'Hướng dẫn',
                 url: 'https://support.microsoft.com/vi-vn/excel/functions/finv-function',
             },
         ],
@@ -203,7 +203,7 @@ const locale: typeof enUS = {
         abstract: 'Trả về kết quả của kiểm tra F-test. Một kiểm tra F-test trả về xác suất hai đầu mà phương sai trong array1 và array1 khác nhau không đáng kể. Dùng hàm này để xác định xem hai mẫu có các phương sai khác nhau không. Ví dụ, biết điểm kiểm tra của các trường công lập và trường tư thục, bạn có thể kiểm tra xem những trường này có các mức điểm số kiểm tra khác nhau hay không.',
         links: [
             {
-                title: 'Giảng dạy',
+                title: 'Hướng dẫn',
                 url: 'https://support.microsoft.com/vi-vn/excel/functions/ftest-function',
             },
         ],
@@ -217,7 +217,7 @@ const locale: typeof enUS = {
         abstract: 'Trả về phân bố gamma. Bạn có thể dùng hàm này để nghiên cứu các biến số có thể có phân bố lệch. Phân bố gamma thường được dùng trong phân tích hàng đợi.',
         links: [
             {
-                title: 'Giảng dạy',
+                title: 'Hướng dẫn',
                 url: 'https://support.microsoft.com/vi-vn/excel/functions/gammadist-function',
             },
         ],
@@ -233,7 +233,7 @@ const locale: typeof enUS = {
         abstract: 'Trả về giá trị đảo của phân bố lũy tích gamma. Nếu p = GAMMADIST(x,...), thì GAMMAINV(p,...) = x. Bạn có thể dùng hàm này để nghiên cứu các biến số mà phân bố của chúng có thể là đối xứng lệch.',
         links: [
             {
-                title: 'Giảng dạy',
+                title: 'Hướng dẫn',
                 url: 'https://support.microsoft.com/vi-vn/excel/functions/gammainv-function',
             },
         ],
@@ -248,7 +248,7 @@ const locale: typeof enUS = {
         abstract: 'Trả về phân bố siêu bội. Hàm HYPGEOMDIST trả về xác suất của số lần thành công mẫu đã biết, biết trước kích thước mẫu, thành công của tập hợp và kích cỡ của tập hợp. Dùng hàm HYPGEOMDIST cho các vấn đề về tập hợp hữu hạn, trong đó mỗi quan sát có thể là thành công hoặc thất bại và trong đó mỗi tập con có kích thước đã biết được chọn với khả năng như nhau.',
         links: [
             {
-                title: 'Giảng dạy',
+                title: 'Hướng dẫn',
                 url: 'https://support.microsoft.com/vi-vn/excel/functions/hypgeomdist-function',
             },
         ],
@@ -264,7 +264,7 @@ const locale: typeof enUS = {
         abstract: 'Trả về nghịch đảo của hàm phân phối lô-ga-rit chuẩn lũy tích của x, trong đó ln(x) thường được phân bố với tham số trung bình và độ lệch chuẩn. Nếu p = LOGNORMDIST(x,...), khi đó LOGINV(p,...) = x.',
         links: [
             {
-                title: 'Giảng dạy',
+                title: 'Hướng dẫn',
                 url: 'https://support.microsoft.com/vi-vn/excel/functions/loginv-function',
             },
         ],
@@ -279,7 +279,7 @@ const locale: typeof enUS = {
         abstract: 'Trả về phân bố chuẩn lô-ga-rít lũy tích của x, trong đó ln(x) thường được phân bố với trung bình tham số và độ lệch chuẩn. Dùng hàm này để phân tích những dữ liệu đã được biến đổi theo lô-ga-rit.',
         links: [
             {
-                title: 'Giảng dạy',
+                title: 'Hướng dẫn',
                 url: 'https://support.microsoft.com/vi-vn/excel/functions/lognormdist-function',
             },
         ],
@@ -294,7 +294,7 @@ const locale: typeof enUS = {
         abstract: 'Giả sử bạn muốn tìm hiểu số lượng loài chim phổ biến nhất bị nhìn thấy trong một mẫu số lượng chim tại một vùng ngập nước quan trọng trong khoảng thời gian 30 năm, hoặc bạn muốn tìm số lượng cuộc gọi điện thoại thường xuyên nhất tại một trung tâm hỗ trợ qua điện thoại trong giờ thấp điểm. Để tính toán chế độ của một nhóm số, hãy sử dụng hàm MODE .',
         links: [
             {
-                title: 'Giảng dạy',
+                title: 'Hướng dẫn',
                 url: 'https://support.microsoft.com/vi-vn/excel/functions/mode-function',
             },
         ],
@@ -308,7 +308,7 @@ const locale: typeof enUS = {
         abstract: 'Trả về phân bố nhị thức âm. Hàm NEGBINOMDIST trả về xác suất sẽ có number_f lần thất bại trước thành công thứ number_s, khi xác suất không đổi của một lần thành công là probability_s. Hàm này tương tự như phân bố nhị thức, ngoại trừ việc số lần thành công được cố định và số lần thử biến đổi. Giống như phân bố nhị thức, số lần thử được giả định là độc lập.',
         links: [
             {
-                title: 'Giảng dạy',
+                title: 'Hướng dẫn',
                 url: 'https://support.microsoft.com/vi-vn/excel/functions/negbinomdist-function',
             },
         ],
@@ -323,7 +323,7 @@ const locale: typeof enUS = {
         abstract: 'Hàm NORMDIST trả về phân bố chuẩn cho độ lệch chuẩn và giá trị trung độ đã xác định. Hàm này có một loạt các ứng dụng trong thống kê, bao gồm kiểm tra giả thuyết.',
         links: [
             {
-                title: 'Giảng dạy',
+                title: 'Hướng dẫn',
                 url: 'https://support.microsoft.com/vi-vn/excel/functions/normdist-function',
             },
         ],
@@ -339,7 +339,7 @@ const locale: typeof enUS = {
         abstract: 'Trả về nghịch đảo của phân bố lũy tích chuẩn với độ lệch chuẩn và giá trị trung độ đã xác định.',
         links: [
             {
-                title: 'Giảng dạy',
+                title: 'Hướng dẫn',
                 url: 'https://support.microsoft.com/vi-vn/excel/functions/norminv-function',
             },
         ],
@@ -354,7 +354,7 @@ const locale: typeof enUS = {
         abstract: 'Trả về hàm phân bố lũy tích chuẩn chuẩn hóa. Phân bố có giá trị trung độ bằng 0 (không) và độ lệch chuẩn là một. Dùng hàm này thay cho bảng chứa các vùng đường cong chuẩn chuẩn hóa.',
         links: [
             {
-                title: 'Giảng dạy',
+                title: 'Hướng dẫn',
                 url: 'https://support.microsoft.com/vi-vn/excel/functions/normsdist-function',
             },
         ],

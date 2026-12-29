@@ -305,7 +305,7 @@ const locale: typeof enUS = {
             bulletList: 'Elenco puntato',
             orderList: 'Elenco ordinato',
             checkList: 'Elenco attività',
-            insertBellow: 'Inserisci sotto',
+            insertBelow: 'Inserisci sotto',
         },
         paragraphMenu: {
             alignAndIndent: 'Allineamento e rientro',

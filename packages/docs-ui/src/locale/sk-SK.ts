@@ -305,7 +305,7 @@ const locale: typeof enUS = {
             bulletList: 'Odrážkový zoznam',
             orderList: 'Číslovaný zoznam',
             checkList: 'Zoznam úloh',
-            insertBellow: 'Vložiť pod',
+            insertBelow: 'Vložiť pod',
         },
         paragraphMenu: {
             alignAndIndent: 'Zarovnanie a odsadenie',

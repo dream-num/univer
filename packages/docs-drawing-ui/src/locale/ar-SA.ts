@@ -64,7 +64,7 @@ const locale: typeof enUS = {
             vertical: 'عمودي',
             absolutePosition: 'موضع مطلق(بكسل)',
             toTheRightOf: 'إلى يمين',
-            bellow: 'أسفل',
+            below: 'أسفل',
             options: 'خيارات',
             moveObjectWithText: 'نقل الكائن مع النص',
             column: 'عمود',

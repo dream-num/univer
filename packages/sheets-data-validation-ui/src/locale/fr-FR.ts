@@ -37,7 +37,7 @@ const locale: typeof enUS = {
             },
         },
         operators: {
-            legal: 'Est de type légal',
+            legal: 'Est de type valide',
         },
         validFail: {
             formulaError: 'La plage de référence contient des données invisibles, veuillez réajuster la plage',
@@ -61,7 +61,7 @@ const locale: typeof enUS = {
             rejectInput: 'Rejeter l\'entrée',
             messageInfo: 'Message d\'aide',
             showInfo: 'Afficher le texte d\'aide pour une cellule sélectionnée',
-            rangeError: 'Les plages ne sont pas légales',
+            rangeError: 'Les plages ne sont pas valides',
             allowBlank: 'Autoriser les valeurs vides',
         },
         date: {

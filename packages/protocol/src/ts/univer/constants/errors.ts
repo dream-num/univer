@@ -79,40 +79,6 @@ export enum ErrorCode {
     LICENSE_DOMAIN_REJECTED = 9018,
     /** PY_RUNTIME_SCRIPT_ERROR - py-runtime */
     PY_RUNTIME_SCRIPT_ERROR = 11001,
-    /** INVITE_CODE_HAS_BEEN_UES - invite-code */
-    INVITE_CODE_HAS_BEEN_UES = 12001,
-    INVALID_INVITE_CODE = 12002,
-    INVITE_CODE_REQUIRED = 12003,
-    USER_NOT_INVITED_CODE = 12004,
-    INVITE_CODE_ALREADY_BOUND = 12005,
-    /** WECHAT_HAS_BEEN_BOUND - user profile */
-    WECHAT_HAS_BEEN_BOUND = 13001,
-    MOBILE_HAS_BEEN_BOUND = 13002,
-    EMAIL_HAS_BEEN_BOUND = 13003,
-    /** ENTITLE_CAN_NOT_BUY_LOWER_OTP - entitlement domain errors */
-    ENTITLE_CAN_NOT_BUY_LOWER_OTP = 14001,
-    /** ENTITLE_UPDOWN_GRADE_NOT_SUPPORT - subscription upgrade/downgrade is not supported */
-    ENTITLE_UPDOWN_GRADE_NOT_SUPPORT = 14002,
-    /** ENTITLE_DUP_SUBSCRIPTION - duplicate subscription */
-    ENTITLE_DUP_SUBSCRIPTION = 14003,
-    /** PAYMENT_CHANNEL_NOT_SUPPORT - payment channel is not supported */
-    PAYMENT_CHANNEL_NOT_SUPPORT = 14004,
-    /** ENTITLE_INVALID_COUPON_CODE - invalid coupon code */
-    ENTITLE_INVALID_COUPON_CODE = 14005,
-    /** ENTITLE_COUPON_EXPIRED - coupon expired */
-    ENTITLE_COUPON_EXPIRED = 14006,
-    /** ENTITLE_COUPON_USED_UP - coupon used up */
-    ENTITLE_COUPON_USED_UP = 14007,
-    /** ENTITLE_USE_COUPON_NOT_1ST_TRADE - not the first purchase, cannot use coupon */
-    ENTITLE_USE_COUPON_NOT_1ST_TRADE = 14008,
-    /** ENTITLE_CHAT_LIMIT_EXCEED - chat rate limit exceeded */
-    ENTITLE_CHAT_LIMIT_EXCEED = 14101,
-    /** ENTITLE_REPORT_LIMIT_EXCEED - report rate limit exceeded */
-    ENTITLE_REPORT_LIMIT_EXCEED = 14102,
-    /** ENTITLE_INSUFFICIENT_QUOTA - insufficient quota */
-    ENTITLE_INSUFFICIENT_QUOTA = 14103,
-    /** ENTITLE_NEED_BILLING_ADDRESS - billing address required */
-    ENTITLE_NEED_BILLING_ADDRESS = 14301,
     /** DATA_SOURCE_TOO_LARGE - data source errors */
     DATA_SOURCE_TOO_LARGE = 16001,
     UNRECOGNIZED = -1,

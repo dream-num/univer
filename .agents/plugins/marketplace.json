@@ -1,0 +1,20 @@
+{
+    "name": "univer",
+    "interface": {
+        "displayName": "Univer"
+    },
+    "plugins": [
+        {
+            "name": "univer",
+            "source": {
+                "source": "local",
+                "path": "./plugins/univer"
+            },
+            "policy": {
+                "installation": "AVAILABLE",
+                "authentication": "ON_INSTALL"
+            },
+            "category": "Developer Tools"
+        }
+    ]
+}

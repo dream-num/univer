@@ -15,8 +15,6 @@
  */
 
 import type { BaseValueObject } from '../../../engine/value-object/base-value-object';
-import { ErrorType } from '../../../basics/error-type';
-import { ErrorValueObject } from '../../../engine/value-object/base-value-object';
 import { BaseFunction } from '../../base-function';
 
 export class Divided extends BaseFunction {
@@ -31,10 +29,6 @@ export class Divided extends BaseFunction {
 
         if (variant2.isError()) {
             return variant2;
-        }
-
-        if (!variant2.isArray() && variant2.getValue() === 0) {
-            return ErrorValueObject.create(ErrorType.DIV_BY_ZERO);
         }
 
         return variant1.divided(variant2);

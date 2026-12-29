@@ -14,9 +14,16 @@
  * limitations under the License.
  */
 
-import type { Nullable } from '@univerjs/core';
+import type { Nullable, Workbook } from '@univerjs/core';
 import type { IDefinedNamesServiceParam, ISetDefinedNameMutationParam } from '@univerjs/engine-formula';
-import { generateRandomId, ICommandService, IPermissionService, LocaleService } from '@univerjs/core';
+import {
+    generateRandomId,
+    ICommandService,
+    IPermissionService,
+    IUniverInstanceService,
+    LocaleService,
+    UniverInstanceType,
+} from '@univerjs/core';
 import { Button, clsx, Confirm, scrollbarClassName, Tooltip } from '@univerjs/design';
 import { IDefinedNamesService, serializeRangeWithSheet } from '@univerjs/engine-formula';
 import { DeleteIcon, IncreaseIcon, PenIcon } from '@univerjs/icons';
@@ -32,7 +39,7 @@ import {
     WorksheetEditPermission,
 } from '@univerjs/sheets';
 import { useDependency, useObservable, useVirtualList } from '@univerjs/ui';
-import { useRef, useState } from 'react';
+import { useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { map, startWith } from 'rxjs';
 import type { LocaleKey } from '../../locale/types';
 import { useActiveWorkbook, useVisibleDefinedNames } from '../hook';
@@ -43,24 +50,46 @@ export interface IDefinedNameContainerProps {
     DefinedNameInputComponent?: typeof DefinedNameInput;
 }
 
-export const DefinedNameContainer = ({
+export const DefinedNameContainer = (props: IDefinedNameContainerProps = {}) => {
+    const workbook = useActiveWorkbook();
+    // A snapshot reload can replace the workbook in one render while reusing its unit ID.
+    const workbookKey = useMemo(() => workbook && generateRandomId(10), [workbook]);
+    if (!workbook) return null;
+
+    return <DefinedNameContainerContent key={workbookKey} {...props} workbook={workbook} />;
+};
+
+function DefinedNameContainerContent({
+    workbook,
     ConfirmComponent = Confirm,
     DefinedNameInputComponent = DefinedNameInput,
-}: IDefinedNameContainerProps = {}) => {
+}: IDefinedNameContainerProps & { workbook: Workbook }) {
     const commandService = useDependency(ICommandService);
+    const instanceService = useDependency(IUniverInstanceService);
     const localeService = useDependency(LocaleService);
     const definedNamesService = useDependency(IDefinedNamesService);
     const selectionManagerService = useDependency(SheetsSelectionsService);
     const permissionService = useDependency(IPermissionService);
     const sheetPermissionCheckController = useDependency(SheetPermissionCheckController);
 
-    const workbook = useActiveWorkbook();
-    const unitId = workbook?.getUnitId();
+    const unitId = workbook.getUnitId();
     const definedNames = useVisibleDefinedNames(unitId);
+
+    // A delayed confirmation from a previous mount must stay invalid even after switching back.
+    const mountedRef = useRef(false);
+    useLayoutEffect(() => {
+        mountedRef.current = true;
+        return () => {
+            mountedRef.current = false;
+        };
+    }, []);
+
+    const canConfirm = () => mountedRef.current &&
+        instanceService.getCurrentUnitOfType(UniverInstanceType.UNIVER_SHEET) === workbook;
 
     const [editState, setEditState] = useState(false);
     const [editorKey, setEditorKey] = useState<Nullable<string>>(null);
-    const [deleteConformKey, setDeleteConformKey] = useState<Nullable<string>>();
+    const [deleteConfirmKey, setDeleteConfirmKey] = useState<Nullable<string>>();
 
     const listContainerRef = useRef<HTMLDivElement>(undefined!);
     const [virtualDefinedNames, virtualActions] = useVirtualList(definedNames, {
@@ -75,10 +104,6 @@ export const DefinedNameContainer = ({
     });
 
     const resolvePermissionState = () => {
-        if (!unitId) {
-            return { workbook: false, worksheets: new Map<string, boolean>() };
-        }
-
         return {
             workbook: sheetPermissionCheckController.permissionCheckWithoutRange(
                 { workbookTypes: [WorkbookEditablePermission] },
@@ -109,10 +134,6 @@ export const DefinedNameContainer = ({
         [definedNames, permissionService, sheetPermissionCheckController, unitId]
     );
 
-    if (!workbook || !unitId) {
-        return;
-    }
-
     // check defined name permission
     const checkWorkbookPermission = permissionState.workbook;
     const checkDefinedNamePermission = (definedName: IDefinedNamesServiceParam): boolean => {
@@ -120,6 +141,8 @@ export const DefinedNameContainer = ({
     };
 
     const insertConfirm = (param: IDefinedNamesServiceParam) => {
+        if (!canConfirm()) return;
+
         const { name, formulaOrRefString, comment, localSheetId, hidden } = param;
 
         let id = param.id;
@@ -135,18 +158,19 @@ export const DefinedNameContainer = ({
     };
 
     const deleteDefinedName = (id: string) => {
-        setDeleteConformKey(id);
+        setDeleteConfirmKey(id);
     };
 
     function handleDeleteClose() {
-        setDeleteConformKey(null);
+        setDeleteConfirmKey(null);
     }
 
     function handleDeleteConfirm(id: string) {
-        if (!unitId) return;
+        if (!canConfirm()) return;
         const item = definedNamesService.getValueById(unitId, id);
+        if (!item) return;
         commandService.executeCommand(RemoveDefinedNameCommand.id, { ...item, unitId });
-        setDeleteConformKey(null);
+        setDeleteConfirmKey(null);
     }
 
     const focusDefinedName = async (definedName: IDefinedNamesServiceParam) => {
@@ -264,10 +288,10 @@ export const DefinedNameContainer = ({
                 {...virtualActions.containerProps}
             >
                 <div className="univer-box-content univer-pb-4" style={virtualActions.wrapperStyle}>
-                    {virtualDefinedNames.map(({ data: definedName, index }) => {
+                    {virtualDefinedNames.map(({ data: definedName }) => {
                         return (
                             <div
-                                key={index}
+                                key={definedName.id}
                                 className={`
                                   univer-relative univer-w-full univer-divide-x-0 univer-divide-y univer-divide-solid
                                   univer-divide-gray-200
@@ -358,7 +382,7 @@ export const DefinedNameContainer = ({
                                 </div>
 
                                 <ConfirmComponent
-                                    visible={deleteConformKey === definedName.id}
+                                    visible={deleteConfirmKey === definedName.id}
                                     onClose={handleDeleteClose}
                                     onConfirm={() => { handleDeleteConfirm(definedName.id); }}
                                 >
@@ -371,7 +395,7 @@ export const DefinedNameContainer = ({
                                         cancel={closeInput}
                                         state={definedName.id === editorKey}
                                         id={definedName.id}
-                                        inputId={definedName.id + index}
+                                        inputId={definedName.id}
                                         name={definedName.name}
                                         formulaOrRefString={definedName.formulaOrRefString}
                                         comment={definedName.comment}
@@ -385,4 +409,4 @@ export const DefinedNameContainer = ({
             </div>
         </div>
     );
-};
+}

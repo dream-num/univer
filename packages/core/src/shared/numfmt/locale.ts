@@ -158,6 +158,8 @@ export function parseLocale(locale: string): LocaleToken {
         };
     }
 
+    // Fallback for valid BCP 47 tags that `re_locale` cannot parse (such as tags with
+    // a script subtag like `sr-Latn-RS` / `zh-Hant-HK` or BCP 47 extensions).
     const bcp47 = parseBcp47Tag(locale);
     const parsed = bcp47 ? getRegionLocale(bcp47) : undefined;
     if (parsed) {

@@ -114,8 +114,8 @@ const locale: typeof enUS = {
         },
     },
     ISERR: {
-        description: 'Masing-masing fungsi ini, secara kolektif disebut fungsi IS , memeriksa nilai tertentu dan mengembalikan TRUE atau FALSE bergantung pada hasilnya. Misalnya, fungsi ISBLANK mengembalikan nilai logika TRUE jika argumen nilainya merupakan referensi ke sel kosong; jika tidak maka fungsi ini mengembalikan FALSE.',
-        abstract: 'Masing-masing fungsi ini, secara kolektif disebut fungsi IS , memeriksa nilai tertentu dan mengembalikan TRUE atau FALSE bergantung pada hasilnya. Misalnya, fungsi ISBLANK mengembalikan nilai logika TRUE jika argumen nilainya merupakan referensi ke sel kosong; jika tidak maka fungsi ini mengembalikan FALSE.',
+        description: 'Mengembalikan TRUE jika nilainya adalah nilai kesalahan apa pun selain #N/A.',
+        abstract: 'Mengembalikan TRUE jika nilainya adalah nilai kesalahan apa pun selain #N/A.',
         links: [
             {
                 title: 'Instruction',
@@ -127,8 +127,8 @@ const locale: typeof enUS = {
         },
     },
     ISERROR: {
-        description: 'Masing-masing fungsi ini, secara kolektif disebut fungsi IS , memeriksa nilai tertentu dan mengembalikan TRUE atau FALSE bergantung pada hasilnya. Misalnya, fungsi ISBLANK mengembalikan nilai logika TRUE jika argumen nilainya merupakan referensi ke sel kosong; jika tidak maka fungsi ini mengembalikan FALSE.',
-        abstract: 'Masing-masing fungsi ini, secara kolektif disebut fungsi IS , memeriksa nilai tertentu dan mengembalikan TRUE atau FALSE bergantung pada hasilnya. Misalnya, fungsi ISBLANK mengembalikan nilai logika TRUE jika argumen nilainya merupakan referensi ke sel kosong; jika tidak maka fungsi ini mengembalikan FALSE.',
+        description: 'Mengembalikan TRUE jika nilainya adalah nilai kesalahan apa pun.',
+        abstract: 'Mengembalikan TRUE jika nilainya adalah nilai kesalahan apa pun.',
         links: [
             {
                 title: 'Instruction',
@@ -166,8 +166,8 @@ const locale: typeof enUS = {
         },
     },
     ISLOGICAL: {
-        description: 'Masing-masing fungsi ini, secara kolektif disebut fungsi IS , memeriksa nilai tertentu dan mengembalikan TRUE atau FALSE bergantung pada hasilnya. Misalnya, fungsi ISBLANK mengembalikan nilai logika TRUE jika argumen nilainya merupakan referensi ke sel kosong; jika tidak maka fungsi ini mengembalikan FALSE.',
-        abstract: 'Masing-masing fungsi ini, secara kolektif disebut fungsi IS , memeriksa nilai tertentu dan mengembalikan TRUE atau FALSE bergantung pada hasilnya. Misalnya, fungsi ISBLANK mengembalikan nilai logika TRUE jika argumen nilainya merupakan referensi ke sel kosong; jika tidak maka fungsi ini mengembalikan FALSE.',
+        description: 'Mengembalikan TRUE jika nilainya adalah nilai logika.',
+        abstract: 'Mengembalikan TRUE jika nilainya adalah nilai logika.',
         links: [
             {
                 title: 'Petunjuk',
@@ -179,8 +179,8 @@ const locale: typeof enUS = {
         },
     },
     ISNA: {
-        description: 'Masing-masing fungsi ini, secara kolektif disebut fungsi IS , memeriksa nilai tertentu dan mengembalikan TRUE atau FALSE bergantung pada hasilnya. Misalnya, fungsi ISBLANK mengembalikan nilai logika TRUE jika argumen nilainya merupakan referensi ke sel kosong; jika tidak maka fungsi ini mengembalikan FALSE.',
-        abstract: 'Masing-masing fungsi ini, secara kolektif disebut fungsi IS , memeriksa nilai tertentu dan mengembalikan TRUE atau FALSE bergantung pada hasilnya. Misalnya, fungsi ISBLANK mengembalikan nilai logika TRUE jika argumen nilainya merupakan referensi ke sel kosong; jika tidak maka fungsi ini mengembalikan FALSE.',
+        description: 'Mengembalikan TRUE jika nilainya adalah nilai kesalahan #N/A.',
+        abstract: 'Mengembalikan TRUE jika nilainya adalah nilai kesalahan #N/A.',
         links: [
             {
                 title: 'Petunjuk',
@@ -192,8 +192,8 @@ const locale: typeof enUS = {
         },
     },
     ISNONTEXT: {
-        description: 'Masing-masing fungsi ini, secara kolektif disebut fungsi IS , memeriksa nilai tertentu dan mengembalikan TRUE atau FALSE bergantung pada hasilnya. Misalnya, fungsi ISBLANK mengembalikan nilai logika TRUE jika argumen nilainya merupakan referensi ke sel kosong; jika tidak maka fungsi ini mengembalikan FALSE.',
-        abstract: 'Masing-masing fungsi ini, secara kolektif disebut fungsi IS , memeriksa nilai tertentu dan mengembalikan TRUE atau FALSE bergantung pada hasilnya. Misalnya, fungsi ISBLANK mengembalikan nilai logika TRUE jika argumen nilainya merupakan referensi ke sel kosong; jika tidak maka fungsi ini mengembalikan FALSE.',
+        description: 'Mengembalikan TRUE jika nilainya bukan teks.',
+        abstract: 'Mengembalikan TRUE jika nilainya bukan teks.',
         links: [
             {
                 title: 'Petunjuk',
@@ -205,8 +205,8 @@ const locale: typeof enUS = {
         },
     },
     ISNUMBER: {
-        description: 'Masing-masing fungsi ini, secara kolektif disebut fungsi IS , memeriksa nilai tertentu dan mengembalikan TRUE atau FALSE bergantung pada hasilnya. Misalnya, fungsi ISBLANK mengembalikan nilai logika TRUE jika argumen nilainya merupakan referensi ke sel kosong; jika tidak maka fungsi ini mengembalikan FALSE.',
-        abstract: 'Masing-masing fungsi ini, secara kolektif disebut fungsi IS , memeriksa nilai tertentu dan mengembalikan TRUE atau FALSE bergantung pada hasilnya. Misalnya, fungsi ISBLANK mengembalikan nilai logika TRUE jika argumen nilainya merupakan referensi ke sel kosong; jika tidak maka fungsi ini mengembalikan FALSE.',
+        description: 'Mengembalikan TRUE jika nilainya adalah angka.',
+        abstract: 'Mengembalikan TRUE jika nilainya adalah angka.',
         links: [
             {
                 title: 'Petunjuk',
@@ -244,8 +244,8 @@ const locale: typeof enUS = {
         },
     },
     ISREF: {
-        description: 'Masing-masing fungsi ini, secara kolektif disebut fungsi IS , memeriksa nilai tertentu dan mengembalikan TRUE atau FALSE bergantung pada hasilnya. Misalnya, fungsi ISBLANK mengembalikan nilai logika TRUE jika argumen nilainya merupakan referensi ke sel kosong; jika tidak maka fungsi ini mengembalikan FALSE.',
-        abstract: 'Masing-masing fungsi ini, secara kolektif disebut fungsi IS , memeriksa nilai tertentu dan mengembalikan TRUE atau FALSE bergantung pada hasilnya. Misalnya, fungsi ISBLANK mengembalikan nilai logika TRUE jika argumen nilainya merupakan referensi ke sel kosong; jika tidak maka fungsi ini mengembalikan FALSE.',
+        description: 'Mengembalikan TRUE jika nilainya adalah referensi.',
+        abstract: 'Mengembalikan TRUE jika nilainya adalah referensi.',
         links: [
             {
                 title: 'Petunjuk',
@@ -257,8 +257,8 @@ const locale: typeof enUS = {
         },
     },
     ISTEXT: {
-        description: 'Masing-masing fungsi ini, secara kolektif disebut fungsi IS , memeriksa nilai tertentu dan mengembalikan TRUE atau FALSE bergantung pada hasilnya. Misalnya, fungsi ISBLANK mengembalikan nilai logika TRUE jika argumen nilainya merupakan referensi ke sel kosong; jika tidak maka fungsi ini mengembalikan FALSE.',
-        abstract: 'Masing-masing fungsi ini, secara kolektif disebut fungsi IS , memeriksa nilai tertentu dan mengembalikan TRUE atau FALSE bergantung pada hasilnya. Misalnya, fungsi ISBLANK mengembalikan nilai logika TRUE jika argumen nilainya merupakan referensi ke sel kosong; jika tidak maka fungsi ini mengembalikan FALSE.',
+        description: 'Mengembalikan TRUE jika nilainya adalah teks.',
+        abstract: 'Mengembalikan TRUE jika nilainya adalah teks.',
         links: [
             {
                 title: 'Petunjuk',

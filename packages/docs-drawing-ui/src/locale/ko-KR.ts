@@ -64,7 +64,7 @@ const locale: typeof enUS = {
             vertical: '수직',
             absolutePosition: '절대 위치(px)',
             toTheRightOf: '우측에',
-            bellow: '아래에',
+            below: '아래에',
             options: '옵션',
             moveObjectWithText: '텍스트와 함께 객체 이동',
             column: '열',

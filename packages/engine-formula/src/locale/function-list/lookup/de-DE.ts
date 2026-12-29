@@ -18,8 +18,8 @@ import type enUS from './en-US';
 
 const locale: typeof enUS = {
     ADDRESS: {
-        description: 'Sie können die Funktion ADRESSE verwenden, um die Adresse einer Zelle eines Arbeitsblatts anhand bestimmter Zeilen- und Spaltennummern abzurufen. Address (2,3) gibt beispielsweise $C$ 2 zurück. Als weiteres Beispiel gibt ADDRESS(77.300) $KN$77 zurück. Sie können andere Funktionen verwenden, z. B. die Funktionen ZEILE und SPALTE , um die Argumente für die Zeilen- und Spaltennummer für die Funktion ADRESSE bereitzustellen.',
-        abstract: 'Sie können die Funktion ADRESSE verwenden, um die Adresse einer Zelle eines Arbeitsblatts anhand bestimmter Zeilen- und Spaltennummern abzurufen. Address (2,3) gibt beispielsweise $C$ 2 zurück. Als weiteres Beispiel gibt ADDRESS(77.300) $KN$77 zurück. Sie können andere Funktionen verwenden, z. B. die Funktionen ZEILE und SPALTE , um die Argumente für die Zeilen- und Spaltennummer für die Funktion ADRESSE bereitzustellen.',
+        description: 'Sie können die Funktion ADRESSE verwenden, um die Adresse einer Zelle eines Arbeitsblatts anhand bestimmter Zeilen- und Spaltennummern abzurufen. ADDRESS(2;3) gibt beispielsweise $C$2 zurück. Als weiteres Beispiel gibt ADDRESS(77;300) $KN$77 zurück. Sie können andere Funktionen verwenden, z. B. die Funktionen ZEILE und SPALTE, um die Argumente für die Zeilen- und Spaltennummer für die Funktion ADRESSE bereitzustellen.',
+        abstract: 'Sie können die Funktion ADRESSE verwenden, um die Adresse einer Zelle eines Arbeitsblatts anhand bestimmter Zeilen- und Spaltennummern abzurufen. ADDRESS(2;3) gibt beispielsweise $C$2 zurück. Als weiteres Beispiel gibt ADDRESS(77;300) $KN$77 zurück. Sie können andere Funktionen verwenden, z. B. die Funktionen ZEILE und SPALTE, um die Argumente für die Zeilen- und Spaltennummer für die Funktion ADRESSE bereitzustellen.',
         links: [
             {
                 title: 'Anleitung',

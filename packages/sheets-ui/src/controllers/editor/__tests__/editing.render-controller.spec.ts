@@ -17,6 +17,7 @@
 import type { Dependency, ICellData, IDocumentBody, IDocumentData } from '@univerjs/core';
 import {
     BooleanNumber,
+    CanceledError,
     CellValueType,
     CommandService,
     ConfigService,
@@ -58,9 +59,13 @@ import {
     SheetsSelectionsService,
 } from '@univerjs/sheets';
 import { KeyCode } from '@univerjs/ui';
-import { BehaviorSubject, Subject } from 'rxjs';
+import { BehaviorSubject, EMPTY, Subject } from 'rxjs';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { MoveSelectionCommand, MoveSelectionEnterAndTabCommand } from '../../../commands/commands/set-selection.command';
+import {
+    MoveSelectionCommand,
+    MoveSelectionEnterAndTabCommand,
+    TAB_NAVIGATION,
+} from '../../../commands/commands/set-selection.command';
 import { IEditorBridgeService } from '../../../services/editor-bridge.service';
 import { ICellEditorManagerService } from '../../../services/editor/cell-editor-manager.service';
 import { SheetCellEditorResizeService } from '../../../services/editor/cell-editor-resize.service';
@@ -390,11 +395,9 @@ function createController(initialDataStream = 'new value\r\n', isPercentFormat =
         refreshEditCellPosition: vi.fn(),
         changeEditorDirty: vi.fn(),
     };
-    const sheetInterceptorService = {
-        onWriteCell: vi.fn((_workbook, _worksheet, _row, _column, cellData) => cellData),
-        onValidateCell: vi.fn(() => true),
-    };
     const univerInstanceService = {
+        getTypeOfUnitAdded$: () => EMPTY,
+        getTypeOfUnitDisposed$: () => EMPTY,
         getCurrentTypeOfUnit$: vi.fn((type) => new BehaviorSubject(type === UniverInstanceType.UNIVER_DOC ? docModel : workbook)),
         getUnit: vi.fn((unitId: string) => {
             if (unitId === DOCS_NORMAL_EDITOR_UNIT_ID_KEY) {
@@ -415,6 +418,7 @@ function createController(initialDataStream = 'new value\r\n', isPercentFormat =
     };
     const selectionManagerService = {
         getWorkbookSelections: vi.fn(() => workbookSelections),
+        getCurrentLastSelection: vi.fn(() => ({ primary: { startRow: 2, startColumn: 3 } })),
     };
     const skeleton = { calculate: vi.fn(), resetInitialWidth: vi.fn() };
     const viewModel = { reset: vi.fn() };
@@ -451,7 +455,7 @@ function createController(initialDataStream = 'new value\r\n', isPercentFormat =
         [IFunctionService, { useValue: functionService }],
         [IEditorService, { useValue: editorService }],
         [IUniverInstanceService, { useValue: univerInstanceService }],
-        [SheetInterceptorService, { useValue: sheetInterceptorService }],
+        [SheetInterceptorService],
         [SheetCellEditorResizeService, { useValue: sheetCellEditorResizeService }],
         [SheetsSelectionsService, { useValue: selectionManagerService }],
         [DocStateChangeManagerService, { useValue: docStateChangeManagerService }],
@@ -488,6 +492,9 @@ function createController(initialDataStream = 'new value\r\n', isPercentFormat =
             }, selection);
         }
     });
+    const interceptors = injector.get(SheetInterceptorService);
+    vi.spyOn(interceptors, 'onWriteCell');
+    vi.spyOn(interceptors, 'onValidateCell');
     injector.add([EditingRenderController]);
     const controller = injector.get(EditingRenderController) as any;
     controller._editingUnit = 'unit-1';
@@ -495,6 +502,8 @@ function createController(initialDataStream = 'new value\r\n', isPercentFormat =
     return {
         controller,
         commandService,
+        interceptors,
+        selectionManagerService,
         selectionManager,
         docModel,
         docStateEmitService: injector.get(DocStateEmitService),
@@ -699,6 +708,34 @@ describe('EditingRenderController business methods', () => {
             keycode,
             direction,
         });
+    });
+
+    it('skips Tab navigation when the write is cancelled', async () => {
+        const { controller, commandService } = createController();
+        commandService.registerCommand(SetRangeValuesCommand);
+        commandService.beforeCommandExecuted(({ id }) => {
+            if (id === SetRangeValuesCommand.id) throw new CanceledError();
+        });
+
+        await controller._handleEditorInvisible({ keycode: KeyCode.TAB });
+
+        expect(commandService.syncExecuteCommand).toHaveReturnedWith(false);
+        expect(commandService.executeCommand).not.toHaveBeenCalledWith(MoveSelectionEnterAndTabCommand.id, expect.anything());
+    });
+
+    it.each(['cell', 'sheet'])('skips region Tab if the active %s changes during submission', async (change) => {
+        const { controller, commandService, interceptors, selectionManagerService, workbook, worksheet } = createController();
+        interceptors.intercept(TAB_NAVIGATION, { handler: (_, { origin }) => ({ target: origin }) });
+
+        const pending = controller._handleEditorInvisible({ keycode: KeyCode.TAB });
+        if (change === 'cell') {
+            selectionManagerService.getCurrentLastSelection.mockReturnValue({ primary: { startRow: 3, startColumn: 8 } });
+        } else {
+            workbook.getActiveSheet.mockReturnValue({ ...worksheet, getSheetId: vi.fn(() => 'sheet-2') });
+        }
+        await pending;
+
+        expect(commandService.executeCommand).not.toHaveBeenCalledWith(MoveSelectionEnterAndTabCommand.id, expect.anything());
     });
 
     it('refreshes editor content when Esc cancels editing', async () => {

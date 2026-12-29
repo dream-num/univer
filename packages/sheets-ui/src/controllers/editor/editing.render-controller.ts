@@ -38,6 +38,7 @@ import type {
 } from '@univerjs/sheets';
 import {
     BooleanNumber,
+    cellToRange,
     CellValueType,
     createParagraphId,
     DEFAULT_EMPTY_DOCUMENT_VALUE,
@@ -96,6 +97,7 @@ import {
     COMMAND_LISTENER_SKELETON_CHANGE,
     getCellType,
     getCellValue,
+    getSheetCommandTarget,
     InsertColMutation,
     InsertRowMutation,
     isCellImage,
@@ -117,7 +119,11 @@ import type { IDocObjectParam } from '../../basics/editor/get-editor-object';
 import type { IUniverSheetsUIConfig } from '../../config/config';
 import type { ICellEditorState, IEditorBridgeServiceVisibleParam } from '../../services/editor-bridge.service';
 import { getEditorObject } from '../../basics/editor/get-editor-object';
-import { MoveSelectionCommand, MoveSelectionEnterAndTabCommand } from '../../commands/commands/set-selection.command';
+import {
+    MoveSelectionCommand,
+    MoveSelectionEnterAndTabCommand,
+    TAB_NAVIGATION,
+} from '../../commands/commands/set-selection.command';
 import {
     SetCellEditVisibleArrowOperation,
     SetCellEditVisibleOperation,
@@ -767,7 +773,7 @@ export class EditingRenderController extends Disposable {
         const workbookId = workbook.getUnitId();
         const worksheetId = worksheet.getSheetId();
 
-        const { unitId, sheetId } = editCellState;
+        const { unitId, sheetId, row, column } = editCellState;
         /**
          * When closing the editor, switch to the current tab of the editor.
          */
@@ -789,6 +795,12 @@ export class EditingRenderController extends Disposable {
             return;
         }
 
+        // Committing the edit can expand a region over the cell where Tab was pressed.
+        const navigateRegion = keycode === KeyCode.TAB && !!this._sheetInterceptorService.fetchThroughInterceptors(TAB_NAVIGATION)(null, {
+            unitId,
+            subUnitId: sheetId,
+            origin: cellToRange(row, column),
+        });
         const isEmpty = snapshot?.body?.dataStream.length === 2;
         const cellImage = editCellState.documentLayoutObject.documentModel
             ? isCellImage(editCellState.documentLayoutObject.documentModel.getSnapshot())
@@ -799,9 +811,16 @@ export class EditingRenderController extends Disposable {
             if (res === false) return; // if the submit was rejected, don't move selection
         }
 
+        // A write listener or async validation can move focus to another table before Tab runs.
+        if (navigateRegion) {
+            if (getSheetCommandTarget(this._univerInstanceService)?.worksheet !== editWorksheet) return;
+            const primary = this._selectionManagerService.getCurrentLastSelection()?.primary;
+            if (primary?.startRow !== row || primary.startColumn !== column) return;
+        }
+
         // moveSelection need to put behind of SetRangeValuesCommand, fix https://github.com/dream-num/univer/issues/1155
         if (keycode !== undefined) {
-            this._moveSelection(keycode, currentUnitId, worksheetId, isShift);
+            return this._moveSelection(keycode, currentUnitId, worksheetId, isShift, navigateRegion);
         }
     }
 
@@ -900,7 +919,7 @@ export class EditingRenderController extends Disposable {
             }
         }
 
-        return true;
+        return res;
     }
 
     private _removeComposedCellStyleInCellData(cellData: ICellData, composedStyle: IStyleData) {
@@ -952,7 +971,13 @@ export class EditingRenderController extends Disposable {
         this._docStateChangeManagerService.clearHistory(DOCS_FORMULA_BAR_EDITOR_UNIT_ID_KEY);
     }
 
-    private _moveSelection(keycode: KeyCode | undefined, currentUnitId: string, worksheetId: string, isShift = false) {
+    private _moveSelection(
+        keycode: KeyCode | undefined,
+        currentUnitId: string,
+        worksheetId: string,
+        isShift = false,
+        navigateRegion = false
+    ) {
         if (keycode == null || !MOVE_SELECTION_KEYCODE_LIST.includes(keycode)) {
             this._refreshCurrentSelections(worksheetId);
             return;
@@ -986,12 +1011,13 @@ export class EditingRenderController extends Disposable {
         }
 
         if (keycode === KeyCode.ENTER || keycode === KeyCode.TAB) {
-            this._commandService.executeCommand(MoveSelectionEnterAndTabCommand.id, {
+            return this._commandService.executeCommand(MoveSelectionEnterAndTabCommand.id, {
                 keycode,
                 direction,
+                ...(navigateRegion && { navigateRegion }),
             });
         } else {
-            this._commandService.executeCommand(MoveSelectionCommand.id, {
+            return this._commandService.executeCommand(MoveSelectionCommand.id, {
                 direction,
             });
         }

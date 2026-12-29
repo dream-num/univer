@@ -249,7 +249,7 @@ describe('DefinedNameInput', () => {
         const currentContainer = rendered.container;
 
         await act(async () => {
-            setInputText(getInput(currentContainer, 'input[placeholder="Please enter a name(No space allowed)"]'), 'RevenueRange');
+            setInputText(getInput(currentContainer, 'input[placeholder="Please enter a name (no space allowed)"]'), 'RevenueRange');
             setInputText(getInput(currentContainer, 'input[aria-label="defined-name-range"]'), 'C3:D4');
             setInputText(getInput(currentContainer, 'input[placeholder="Please enter a comment"]'), 'quarterly revenue');
             getByText(currentContainer, 'Confirm').click();

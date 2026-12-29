@@ -312,7 +312,7 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            number: { name: 'number', detail: 'مطلوبة.' },
+            number: { name: 'number', detail: 'أي رقم حقيقي تريد إيجاد ظل التمام الزائدي له.' },
         },
     },
     CSC: {
@@ -325,7 +325,7 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            number: { name: 'number', detail: 'مطلوبة.' },
+            number: { name: 'number', detail: 'الزاوية بالتقدير الدائري التي تريد إيجاد قاطع تمامها.' },
         },
     },
     CSCH: {
@@ -338,7 +338,7 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            number: { name: 'number', detail: 'مطلوبة.' },
+            number: { name: 'number', detail: 'الزاوية بالتقدير الدائري التي تريد إيجاد قاطع تمامها الزائدي.' },
         },
     },
     DECIMAL: {
@@ -351,7 +351,7 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            text: { name: 'text', detail: 'مطلوبة.' },
+            text: { name: 'text', detail: 'مطلوبة. يجب أن يكون طول سلسلة النص أقل من أو يساوي 255 حرفًا.' },
             radix: { name: 'radix', detail: 'مطلوب. يجب أن تكون قيمة الوسيطة Radix عدد صحيح.' },
         },
     },

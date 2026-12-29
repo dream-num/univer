@@ -18,8 +18,8 @@ import type enUS from './en-US';
 
 const locale: typeof enUS = {
     ADDRESS: {
-        description: 'Vous pouvez utiliser la fonction ADRESSE pour obtenir l’adresse d’une cellule dans une feuille de calcul, selon des numéros de lignes et de colonnes spécifiés. Par exemple, ADDRESS(2,3) retourne $C$2 . Autre exemple, ADDRESS(77 300) renvoie $KN 77 $ . D’autres fonctions, telles que les fonctions LIGNE et COLONNE , permettent de fournir les arguments des numéros de lignes et de colonnes pour la fonction ADRESSE .',
-        abstract: 'Vous pouvez utiliser la fonction ADRESSE pour obtenir l’adresse d’une cellule dans une feuille de calcul, selon des numéros de lignes et de colonnes spécifiés. Par exemple, ADDRESS(2,3) retourne $C$2 . Autre exemple, ADDRESS(77 300) renvoie $KN 77 $ . D’autres fonctions, telles que les fonctions LIGNE et COLONNE , permettent de fournir les arguments des numéros de lignes et de colonnes pour la fonction ADRESSE .',
+        description: 'Vous pouvez utiliser la fonction ADRESSE pour obtenir l’adresse d’une cellule dans une feuille de calcul, selon des numéros de lignes et de colonnes spécifiés. Par exemple, ADDRESS(2;3) retourne $C$2. Autre exemple, ADDRESS(77;300) renvoie $KN$77. D’autres fonctions, telles que les fonctions LIGNE et COLONNE, permettent de fournir les arguments des numéros de lignes et de colonnes pour la fonction ADRESSE.',
+        abstract: 'Vous pouvez utiliser la fonction ADRESSE pour obtenir l’adresse d’une cellule dans une feuille de calcul, selon des numéros de lignes et de colonnes spécifiés. Par exemple, ADDRESS(2;3) retourne $C$2. Autre exemple, ADDRESS(77;300) renvoie $KN$77. D’autres fonctions, telles que les fonctions LIGNE et COLONNE, permettent de fournir les arguments des numéros de lignes et de colonnes pour la fonction ADRESSE.',
         links: [
             {
                 title: 'Instruction',
@@ -178,8 +178,8 @@ const locale: typeof enUS = {
         },
     },
     GETPIVOTDATA: {
-        description: 'La capture d’écran ci-dessous montre la disposition de tableau croisé dynamique utilisée dans les sections suivantes. Dans cet exemple, =LIREDONNEESTABCROISDYNAMIQUE("Ventes";A3) retourne le montant total des ventes :',
-        abstract: 'La capture d’écran ci-dessous montre la disposition de tableau croisé dynamique utilisée dans les sections suivantes. Dans cet exemple, =LIREDONNEESTABCROISDYNAMIQUE("Ventes";A3) retourne le montant total des ventes :',
+        description: 'Renvoie des données stockées dans un rapport de tableau croisé dynamique.',
+        abstract: 'Renvoie des données stockées dans un rapport de tableau croisé dynamique.',
         links: [
             {
                 title: 'Instruction',

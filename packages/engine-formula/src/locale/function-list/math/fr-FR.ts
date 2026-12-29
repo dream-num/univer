@@ -312,7 +312,7 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            number: { name: 'number', detail: 'Obligatoire.' },
+            number: { name: 'number', detail: 'Obligatoire. Tout nombre réel dont vous voulez trouver la cotangente hyperbolique.' },
         },
     },
     CSC: {
@@ -325,7 +325,7 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            number: { name: 'number', detail: 'Obligatoire.' },
+            number: { name: 'number', detail: 'Obligatoire. Angle exprimé en radians dont vous voulez trouver la cosécante.' },
         },
     },
     CSCH: {
@@ -338,7 +338,7 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            number: { name: 'number', detail: 'Obligatoire.' },
+            number: { name: 'number', detail: 'Obligatoire. Angle exprimé en radians dont vous voulez trouver la cosécante hyperbolique.' },
         },
     },
     DECIMAL: {
@@ -351,7 +351,7 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            text: { name: 'text', detail: 'Obligatoire.' },
+            text: { name: 'text', detail: 'Obligatoire. La longueur de la chaîne de texte doit être inférieure ou égale à 255 caractères.' },
             radix: { name: 'radix', detail: 'Obligatoire. La base doit être un entier.' },
         },
     },
@@ -873,8 +873,8 @@ const locale: typeof enUS = {
         },
     },
     SERIESSUM: {
-        description: 'Renvoie la somme d’une série géométrique en s’appuyant sur la formule suivante :',
-        abstract: 'Renvoie la somme d’une série géométrique en s’appuyant sur la formule suivante :',
+        description: 'Renvoie la somme d’une série entière basée sur la formule.',
+        abstract: 'Renvoie la somme d’une série entière basée sur la formule',
         links: [
             {
                 title: 'Instruction',

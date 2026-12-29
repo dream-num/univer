@@ -59,6 +59,7 @@ import {
     LocaleService,
     ObjectMatrix,
     sequenceExecute,
+    sequenceExecuteAsync,
     SheetTypes,
     ThemeService,
     toDisposable,
@@ -264,9 +265,11 @@ interface ICapturedPasteView {
 
 interface ICapturedPasteOptions {
     location: ISheetRangeLocation | undefined;
-    undoItem: IUndoRedoItem;
-    undoMutations: IMutationInfo[];
-    redoMutations: IMutationInfo[];
+    history: Array<ReturnType<typeof capturePasteEntry>>;
+}
+
+function capturePasteEntry(item: IUndoRedoItem) {
+    return { item, undo: item.undoMutations.slice(), redo: item.redoMutations.slice() };
 }
 
 export class SheetClipboardService extends Disposable implements ISheetClipboardService {
@@ -584,51 +587,56 @@ export class SheetClipboardService extends Disposable implements ISheetClipboard
             return false;
         }
 
-        const undoRedoService = this._injector.get(IUndoRedoService);
-        const element = undoRedoService.pitchTopUndoElement();
-        // History groups can append to or replace mutations on the same entry.
-        if (element !== captured.undoItem || element.unitID !== target.unitId ||
-            element.undoMutations.length !== captured.undoMutations.length ||
-            element.redoMutations.length !== captured.redoMutations.length ||
-            !element.undoMutations.every((mutation, index) => mutation === captured.undoMutations[index]) ||
-            !element.redoMutations.every((mutation, index) => mutation === captured.redoMutations[index])) {
-            return false;
-        }
-        const result = sequenceExecute(element.undoMutations, this._commandService);
-        if (!result.result) return false;
-        undoRedoService.popUndoToRedo();
-
         const { cellMatrix, rowProperties = [], colProperties = [], source } = pasteOptionsCache;
-
+        const removed: IUndoRedoItem[] = [];
         let replaced = false;
         try {
-            // Undo invalidates this display for recalculation, but the validated logical target stays the same.
-            replaced = this._pasteUSM({
-                cellMatrix,
-                colProperties,
-                rowProperties,
-            }, target, PREDEFINED_HOOK_NAME_PASTE[type], source, location, view);
+            if (!this._undoPaste(captured, removed)) return false;
+            // Undo invalidates display projections, but the validated logical target stays the same.
+            replaced = this._pasteUSM({ cellMatrix, colProperties, rowProperties }, target, PREDEFINED_HOOK_NAME_PASTE[type], source, location, view);
             return replaced;
         } finally {
-            if (!replaced) {
-                const replacement = this._pasteOptionViews.get(target.pastedRange);
-                if (replacement && replacement !== captured && undoRedoService.pitchTopUndoElement() === replacement.undoItem) {
-                    const reverted = sequenceExecute(replacement.undoItem.undoMutations, this._commandService);
-                    if (reverted.result) undoRedoService.popUndoToRedo();
-                }
-                const restored = sequenceExecute(element.redoMutations, this._commandService);
-                if (restored.result) {
-                    if (undoRedoService.pitchTopRedoElement() === element) {
-                        undoRedoService.popRedoToUndo();
-                    } else {
-                        undoRedoService.pushUndoRedo(element);
-                    }
-                    this._pasteOptionViews.set(target.pastedRange, captured);
-                    this.updatePasteOptionsCache(pasteOptionsCache);
-                    this.setShowMenu(false);
-                }
+            if (!replaced && removed.length) {
+                this._restorePaste(pasteOptionsCache, captured, removed);
             }
         }
+    }
+
+    private _undoPaste(captured: ICapturedPasteOptions, removed: IUndoRedoItem[]) {
+        const history = this._undoRedoService;
+        // User undo takes one entry. Changing an option replaces all entries from this paste.
+        for (let i = captured.history.length - 1; i >= 0; i--) {
+            const { item, undo, redo } = captured.history[i];
+            if (history.pitchTopUndoElement() !== item ||
+                item.undoMutations.length !== undo.length || item.redoMutations.length !== redo.length ||
+                !undo.every((step, index) => step === item.undoMutations[index]) ||
+                !redo.every((step, index) => step === item.redoMutations[index])) {
+                return false;
+            }
+            const result = sequenceExecute(undo, this._commandService);
+            if (!result.result || history.pitchTopUndoElement() !== item) return false;
+            history.popUndoToRedo();
+            removed.push(item);
+        }
+        return true;
+    }
+
+    private _restorePaste(cache: IPasteOptionCache, captured: ICapturedPasteOptions, removed: IUndoRedoItem[]) {
+        const history = this._undoRedoService;
+        const range = cache.target.pastedRange;
+        const replacement = this._pasteOptionViews.get(range);
+        if (replacement && replacement !== captured && !this._undoPaste(replacement, [])) {
+            throw new Error('Cannot undo the replacement paste');
+        }
+        for (const item of removed.reverse()) {
+            const result = sequenceExecute(item.redoMutations, this._commandService);
+            if (!result.result) throw result.error ?? new Error(`Cannot restore paste step ${result.index}`);
+            if (history.pitchTopRedoElement() === item) history.popRedoToUndo();
+            else history.pushUndoRedo(item);
+        }
+        this._pasteOptionViews.set(range, captured);
+        this.updatePasteOptionsCache(cache);
+        this.setShowMenu(false);
     }
 
     updatePasteOptionsCache(cache: IPasteOptionCache | null): void {
@@ -926,7 +934,7 @@ export class SheetClipboardService extends Disposable implements ISheetClipboard
         unitId: string;
         subUnitId: string;
         range: IDiscreteRange;
-    }) => undefined | ({ undos: IMutationInfo[]; redos: IMutationInfo[] }), location: ISheetRangeLocation, pastePayload: ICopyPastePayload): Promise<boolean> {
+    }) => undefined | ({ undos: IMutationInfo[]; redos: IMutationInfo[] }), location: ISheetRangeLocation, pastePayload: ICopyPastePayload, plainText = false): Promise<boolean> {
         const view = this._getPasteView(location);
         if (!view) {
             return false;
@@ -965,17 +973,25 @@ export class SheetClipboardService extends Disposable implements ISheetClipboard
                 undoMutationsInfo.push(...contentReturn.undos);
             }
         });
-        const result = redoMutationsInfo.every((m) => this._commandService.executeCommand(m.id, m.params));
-        if (result) {
-            // add to undo redo services
-            this._undoRedoService.pushUndoRedo({
-                unitID: unitId,
-                undoMutations: undoMutationsInfo,
-                redoMutations: redoMutationsInfo,
-            });
+        if (!redoMutationsInfo.length) return true;
+        const { result } = await sequenceExecuteAsync(redoMutationsInfo, this._commandService);
+        if (!result) {
+            enabledHooks.forEach((hook) => hook.onAfterPaste?.(false));
+            return false;
         }
-
-        return result;
+        const pasteId = generateRandomId();
+        this._undoRedoService.pushUndoRedo({
+            id: pasteId,
+            unitID: unitId,
+            undoMutations: undoMutationsInfo,
+            redoMutations: redoMutationsInfo,
+        });
+        if (plainText) {
+            const cell = { rows: [range.rows[0]], cols: [range.cols[0]] };
+            const paste = view.hasMultipleSelections ? undefined : { unitId, subUnitId, range: cell, pasteId };
+            enabledHooks.forEach((hook) => hook.onAfterPaste?.(true, paste));
+        }
+        return true;
     }
 
     private async _pasteFiles(files: File[], pasteType: IPasteHookValueType, target: ISheetRangeLocation): Promise<boolean> {
@@ -993,7 +1009,7 @@ export class SheetClipboardService extends Disposable implements ISheetClipboard
         }
         return this._executePaste((h, payload) => {
             return h.onPastePlainText?.(payload, text, { pasteType });
-        }, target, { pasteType });
+        }, target, { pasteType }, true);
     }
 
     private _pasteUnrecognized(target: ISheetRangeLocation) {
@@ -1430,7 +1446,7 @@ export class SheetClipboardService extends Disposable implements ISheetClipboard
                 redoMutationsInfo,
             });
 
-            const result = redoMutationsInfo.every((m) => this._commandService.syncExecuteCommand(m.id, m.params));
+            const { result } = sequenceExecute(redoMutationsInfo, this._commandService);
             if (result) {
                 // handle auto row height for pasted range
                 const autoHeightMutation = objectOnly
@@ -1440,26 +1456,23 @@ export class SheetClipboardService extends Disposable implements ISheetClipboard
                         subUnitId,
                         pastedRange
                     );
-                if (autoHeightMutation) {
-                    this._commandService.syncExecuteCommand(autoHeightMutation.redo.id, autoHeightMutation.redo.params);
+                if (autoHeightMutation && this._commandService.syncExecuteCommand(autoHeightMutation.redo.id, autoHeightMutation.redo.params)) {
                     redoMutationsInfo.push(autoHeightMutation.redo);
                     undoMutationsInfo.unshift(autoHeightMutation.undo);
                 }
 
                 // add to undo redo services
+                const pasteId = generateRandomId();
                 const undoItem: IUndoRedoItem = {
+                    id: pasteId,
                     unitID: unitId,
                     undoMutations: undoMutationsInfo,
                     redoMutations: redoMutationsInfo,
                 };
                 this._undoRedoService.pushUndoRedo(undoItem);
 
-                this._pasteOptionViews.set(pastedRange, {
-                    location,
-                    undoItem,
-                    undoMutations: undoMutationsInfo.slice(),
-                    redoMutations: redoMutationsInfo.slice(),
-                });
+                const history = [capturePasteEntry(undoItem)];
+                this._pasteOptionViews.set(pastedRange, { location, history });
                 this.updatePasteOptionsCache({
                     target: {
                         pastedRange,
@@ -1475,10 +1488,16 @@ export class SheetClipboardService extends Disposable implements ISheetClipboard
                 const currentWorkbook = this._univerInstanceService.getCurrentUnitOfType<Workbook>(UniverInstanceType.UNIVER_SHEET);
                 this.setShowMenu(currentWorkbook?.getUnitId() === unitId && currentWorkbook.getActiveSheet()?.getSheetId() === subUnitId &&
                     (!location || view?.render === getFocusedRenderForUnit(this._renderManagerService, unitId)));
-            }
-
-            if (!objectOnly) {
-                filteredHooks.forEach((h) => h.onAfterPaste?.(result));
+                if (!objectOnly) {
+                    const content = !view?.hasMultipleSelections && pasteType !== PREDEFINED_HOOK_NAME_PASTE.SPECIAL_PASTE_FORMAT
+                        && pasteType !== PREDEFINED_HOOK_NAME_PASTE.SPECIAL_PASTE_COL_WIDTH;
+                    const paste = content ? { unitId, subUnitId, range: pastedRange, pasteId } : undefined;
+                    filteredHooks.forEach((hook) => hook.onAfterPaste?.(true, paste));
+                    const followUp = this._undoRedoService.pitchTopUndoElement();
+                    if (followUp !== undoItem && followUp?.id === pasteId) history.push(capturePasteEntry(followUp));
+                }
+            } else if (!objectOnly) {
+                filteredHooks.forEach((hook) => hook.onAfterPaste?.(false));
             }
             return result;
         };

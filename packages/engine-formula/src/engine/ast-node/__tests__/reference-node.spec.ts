@@ -21,6 +21,7 @@ import { createFunctionTestBed } from '../../../functions/__tests__/create-funct
 import { IFormulaCurrentConfigService } from '../../../services/current-data.service';
 import { IFormulaRuntimeService } from '../../../services/runtime.service';
 import { ISuperTableService } from '../../../services/super-table.service';
+import { TableReferenceObject } from '../../reference-object/table-reference-object';
 import { ReferenceObjectType } from '../../utils/value-object';
 import { ErrorValueObject } from '../../value-object/base-value-object';
 import { BaseAstNode } from '../base-ast-node';
@@ -84,6 +85,32 @@ describe('ReferenceNode external range loading', () => {
         expect(load).toHaveBeenCalledWith(expect.objectContaining({
             token: "'[Sales]Data'!A1:B2",
         }));
+    });
+
+    it('uses the first case-insensitive table match and observes its removal on recalculation', () => {
+        const tables = testBed.get(ISuperTableService);
+        const factory = testBed.get(ReferenceNodeFactory);
+        tables.registerTable(testBed.unitId, 'Sales', {
+            sheetId: testBed.sheetId,
+            titleMap: { Amount: 0 },
+            range: { startRow: 0, endRow: 2, startColumn: 0, endColumn: 0 },
+        });
+        tables.registerTable(testBed.unitId, 'SALES', {
+            sheetId: testBed.sheetId,
+            titleMap: { Amount: 0 },
+            range: { startRow: 4, endRow: 7, startColumn: 0, endColumn: 0 },
+        });
+
+        const node = factory.checkAndCreateNodeType('SALES[Amount]');
+        const calculateRange = () => {
+            node?.execute();
+            const value = node?.getValue();
+            return value instanceof TableReferenceObject ? value.getRangeData() : undefined;
+        };
+
+        expect(calculateRange()).toMatchObject({ startRow: 1, endRow: 2 });
+        tables.remove(testBed.unitId, 'Sales');
+        expect(calculateRange()).toMatchObject({ startRow: 5, endRow: 7 });
     });
 
     it('returns REF for a missing local structured table reference', () => {

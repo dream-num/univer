@@ -14,7 +14,7 @@
  * limitations under the License.
  */
 
-import type { IDisposable, ISelection, ITextRangeParam, Nullable } from '@univerjs/core';
+import type { IDisposable, IRange, ISelection, ITextRangeParam, Nullable } from '@univerjs/core';
 import type { KeyCode } from '@univerjs/ui';
 import { Inject, IUniverInstanceService, LocaleService } from '@univerjs/core';
 
@@ -26,6 +26,7 @@ export interface IShortcutExperienceSearch {
 
 export interface IShortcutExperienceParam extends IShortcutExperienceSearch {
     selection?: ISelection;
+    tabDestination?: IRange;
     textSelection?: ITextRangeParam;
 }
 

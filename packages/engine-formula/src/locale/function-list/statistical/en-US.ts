@@ -335,8 +335,7 @@ const locale = {
         },
     },
     COUNTA: {
-        description: `Counts cells containing any type of information, including error values and empty text ("")
-        If you do not need to count logical values, text, or error values`,
+        description: 'Counts cells containing any type of information, including error values and empty text (""). If you do not need to count logical values, text, or error values, use the COUNT function.',
         abstract: 'Counts how many values are in the list of arguments',
         links: [
             {
@@ -347,11 +346,11 @@ const locale = {
         functionParameter: {
             value1: {
                 name: 'value1',
-                detail: 'The first number, cell reference, or range for which you want the average.',
+                detail: 'The first argument, cell reference, or range for which you want to count non-empty values.',
             },
             value2: {
                 name: 'value2',
-                detail: 'Additional numbers, cell references or ranges for which you want the average, up to a maximum of 255.',
+                detail: 'Additional arguments, cell references, or ranges for which you want to count non-empty values, up to a maximum of 255.',
             },
         },
     },
@@ -436,7 +435,7 @@ const locale = {
             },
         ],
         functionParameter: {
-            number1: { name: 'number1', detail: 'The fist argument for which you want to calculate the sum of squared deviations.' },
+            number1: { name: 'number1', detail: 'The first argument for which you want to calculate the sum of squared deviations.' },
             number2: { name: 'number2', detail: 'The 2 to 255 arguments for which you want to calculate the sum of squared deviations.' },
         },
     },

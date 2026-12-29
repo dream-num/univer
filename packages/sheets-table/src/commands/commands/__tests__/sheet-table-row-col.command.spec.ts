@@ -17,6 +17,7 @@
 import type { ICellData, IRange, IWorkbookData, Workbook } from '@univerjs/core';
 import {
     CanceledError,
+    cellToRange,
     ICommandService,
     IPermissionService,
     IUndoRedoService,
@@ -35,6 +36,7 @@ import {
     MoveRangeCommand,
     MoveRangeMutation,
     RangeProtectionPermissionEditPoint,
+    SetColHiddenMutation,
     SetRangeValuesMutation,
     SetWorksheetColumnCountMutation,
     SetWorksheetRowCountMutation,
@@ -49,6 +51,7 @@ import { TableManager } from '../../../models/table-manager';
 import { UniverSheetsTablePlugin } from '../../../plugin';
 import { AddSheetTableMutation } from '../../mutations/add-sheet-table.mutation';
 import { SetSheetTableMutation } from '../../mutations/set-sheet-table.mutation';
+import { SetSheetTableCommand } from '../set-sheet-table.command';
 import {
     SheetTableInsertColCommand,
     SheetTableInsertColumnAtCommand,
@@ -294,6 +297,56 @@ describe('table insertion', () => {
         expect(cell(3, 3)?.v).toBe(8);
     });
 
+    it('uses the visible table edges for Tab and leaves the selection alone for manual insertion', () => {
+        const merge = { startRow: 4, endRow: 4, startColumn: 2, endColumn: 3 };
+        const { injector, run, select } = setup(original, [merge]);
+        expect(run(SetColHiddenMutation.id, { ...sheet, ranges: [cellToRange(0, 1), cellToRange(0, 3)] })).toBe(true);
+        const selections = injector.get(SheetsSelectionsService);
+        const origin = cellToRange(3, 2);
+        select(origin);
+        expect(run(SheetTableInsertRowAtCommand.id, { ...target, index: 4, fromTab: true })).toBe(true);
+        expect(selections.getCurrentLastSelection()?.primary).toMatchObject({ ...cellToRange(4, 2), isMerged: false });
+        expect(run(UndoCommand.id)).toBe(true);
+        expect(selections.getCurrentLastSelection()?.range).toMatchObject(origin);
+        expect(run(SheetTableInsertRowAtCommand.id, { ...target, index: 4 })).toBe(true);
+        expect(selections.getCurrentLastSelection()?.range).toMatchObject(origin);
+    });
+
+    it.each([true, false])('uses the same calculated columns when appending with fromTab=%s', (fromTab) => {
+        const { table, seed, cell, run, worksheet } = setup();
+        expect(run(SetSheetTableCommand.id, {
+            ...target,
+            calculatedColumn: { columnId: table.getTableColumnByIndex(2)!.id, formula: '=C3*2' },
+        })).toBe(true);
+        seed(2, 2, { f: '=1', s: { n: { pattern: '0.00' } } });
+        seed(3, 2, { f: '=1', s: { n: { pattern: '0.00' } } });
+        seed(4, 0, { v: 'outside' });
+        seed(6, 1, { v: 'below' });
+        expect(run(SheetTableInsertRowAtCommand.id, { ...target, index: 4, fromTab })).toBe(true);
+        expect(table.getRange().endRow).toBe(4);
+        expect(cell(4, 3)?.f).toBe('=C5*2');
+        expect(cell(4, 2)?.f).toBeFalsy();
+        expect(worksheet.getComposedCellStyle(4, 2).n).toBeUndefined();
+        expect(cell(4, 0)?.v).toBe('outside');
+        expect(cell(fromTab ? 6 : 7, 1)?.v).toBe('below');
+        expect(run(UndoCommand.id)).toBe(true);
+        expect(table.getRange()).toEqual(original);
+        expect(cell(6, 1)?.v).toBe('below');
+        expect(run(RedoCommand.id)).toBe(true);
+        expect(cell(4, 3)?.f).toBe('=C5*2');
+    });
+
+    it.each([{ v: 0 }, { f: '=""' }])('shifts the entire strip when the next row contains %o', (value) => {
+        const { seed, run, cell } = setup();
+        seed(4, 3, value);
+        seed(6, 1, { v: 'below' });
+        expect(run(SheetTableInsertRowAtCommand.id, { ...target, index: 4, fromTab: true })).toBe(true);
+        expect(cell(5, 3)).toMatchObject(value);
+        expect(cell(7, 1)?.v).toBe('below');
+        expect(run(UndoCommand.id)).toBe(true);
+        expect(cell(4, 3)).toMatchObject(value);
+    });
+
     it('inserts after the last table row and moves a formula beyond a gap on the targeted sheet', () => {
         const { book, worksheet, run, seed, cell } = setup();
         seed(9, 3, { f: '=""' });
@@ -344,6 +397,8 @@ describe('table insertion', () => {
             }
         }
         expect(run(SheetTableInsertRowAtCommand.id, { ...target, index: 1 })).toBe(false);
+        expect(run(SheetTableInsertRowAtCommand.id, { ...target, index: 3, fromTab: true })).toBe(false);
+        expect(run(SheetTableInsertRowAtCommand.id, { ...target, index: 4, count: 2, fromTab: true })).toBe(false);
         expect(run(SheetTableInsertRowAtCommand.id, { ...target, index: 2, count: MAX_ROW_COUNT })).toBe(false);
         expect(run(SheetTableInsertColumnAtCommand.id, { ...target, index: 2, count: MAX_COLUMN_COUNT })).toBe(false);
         expect(history.pitchTopUndoElement()).toBeFalsy();

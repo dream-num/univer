@@ -231,8 +231,8 @@ const locale: typeof enUS = {
         },
     },
     ISOMITTED: {
-        description: 'Comprova si falta el valor en una&nbsp;LAMBDA&nbsp;i retorna CERT o FALS',
-        abstract: 'Comprova si falta el valor en una&nbsp;LAMBDA&nbsp;i retorna CERT o FALS',
+        description: 'Comprova si falta el valor en una LAMBDA i retorna CERT o FALS',
+        abstract: 'Comprova si falta el valor en una LAMBDA i retorna CERT o FALS',
         links: [
             {
                 title: 'Instrucció',
@@ -279,7 +279,7 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            value: { name: 'valor', detail: 'ISURL("www.google.com")' },
+            value: { name: 'valor', detail: 'El valor que es comprovarà com a URL.' },
         },
     },
     N: {

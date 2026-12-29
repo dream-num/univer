@@ -114,8 +114,8 @@ const locale: typeof enUS = {
         },
     },
     ISERR: {
-        description: 'Ognuna di queste funzioni, definite collettivamente funzioni VAL , esamina il valore specificato e restituisce VERO o FALSO a seconda dell\'esito. La funzione VAL.VUOTO ad esempio restituirà il valore logico VERO se l\'argomento val è un riferimento a una cella vuota e il valore logico FALSO in caso contrario.',
-        abstract: 'Ognuna di queste funzioni, definite collettivamente funzioni VAL , esamina il valore specificato e restituisce VERO o FALSO a seconda dell\'esito. La funzione VAL.VUOTO ad esempio restituirà il valore logico VERO se l\'argomento val è un riferimento a una cella vuota e il valore logico FALSO in caso contrario.',
+        description: 'Restituisce VERO se il valore è un valore di errore diverso da #N/D.',
+        abstract: 'Restituisce VERO se il valore è un valore di errore diverso da #N/D.',
         links: [
             {
                 title: 'Istruzioni',
@@ -127,8 +127,8 @@ const locale: typeof enUS = {
         },
     },
     ISERROR: {
-        description: 'Ognuna di queste funzioni, definite collettivamente funzioni VAL , esamina il valore specificato e restituisce VERO o FALSO a seconda dell\'esito. La funzione VAL.VUOTO ad esempio restituirà il valore logico VERO se l\'argomento val è un riferimento a una cella vuota e il valore logico FALSO in caso contrario.',
-        abstract: 'Ognuna di queste funzioni, definite collettivamente funzioni VAL , esamina il valore specificato e restituisce VERO o FALSO a seconda dell\'esito. La funzione VAL.VUOTO ad esempio restituirà il valore logico VERO se l\'argomento val è un riferimento a una cella vuota e il valore logico FALSO in caso contrario.',
+        description: 'Restituisce VERO se il valore è un valore di errore qualsiasi.',
+        abstract: 'Restituisce VERO se il valore è un valore di errore qualsiasi.',
         links: [
             {
                 title: 'Istruzioni',
@@ -166,8 +166,8 @@ const locale: typeof enUS = {
         },
     },
     ISLOGICAL: {
-        description: 'Ognuna di queste funzioni, definite collettivamente funzioni VAL , esamina il valore specificato e restituisce VERO o FALSO a seconda dell\'esito. La funzione VAL.VUOTO ad esempio restituirà il valore logico VERO se l\'argomento val è un riferimento a una cella vuota e il valore logico FALSO in caso contrario.',
-        abstract: 'Ognuna di queste funzioni, definite collettivamente funzioni VAL , esamina il valore specificato e restituisce VERO o FALSO a seconda dell\'esito. La funzione VAL.VUOTO ad esempio restituirà il valore logico VERO se l\'argomento val è un riferimento a una cella vuota e il valore logico FALSO in caso contrario.',
+        description: 'Restituisce VERO se il valore è un valore logico.',
+        abstract: 'Restituisce VERO se il valore è un valore logico.',
         links: [
             {
                 title: 'Istruzioni',
@@ -179,8 +179,8 @@ const locale: typeof enUS = {
         },
     },
     ISNA: {
-        description: 'Ognuna di queste funzioni, definite collettivamente funzioni VAL , esamina il valore specificato e restituisce VERO o FALSO a seconda dell\'esito. La funzione VAL.VUOTO ad esempio restituirà il valore logico VERO se l\'argomento val è un riferimento a una cella vuota e il valore logico FALSO in caso contrario.',
-        abstract: 'Ognuna di queste funzioni, definite collettivamente funzioni VAL , esamina il valore specificato e restituisce VERO o FALSO a seconda dell\'esito. La funzione VAL.VUOTO ad esempio restituirà il valore logico VERO se l\'argomento val è un riferimento a una cella vuota e il valore logico FALSO in caso contrario.',
+        description: 'Restituisce VERO se il valore è il valore di errore #N/D.',
+        abstract: 'Restituisce VERO se il valore è il valore di errore #N/D.',
         links: [
             {
                 title: 'Istruzioni',
@@ -192,8 +192,8 @@ const locale: typeof enUS = {
         },
     },
     ISNONTEXT: {
-        description: 'Ognuna di queste funzioni, definite collettivamente funzioni VAL , esamina il valore specificato e restituisce VERO o FALSO a seconda dell\'esito. La funzione VAL.VUOTO ad esempio restituirà il valore logico VERO se l\'argomento val è un riferimento a una cella vuota e il valore logico FALSO in caso contrario.',
-        abstract: 'Ognuna di queste funzioni, definite collettivamente funzioni VAL , esamina il valore specificato e restituisce VERO o FALSO a seconda dell\'esito. La funzione VAL.VUOTO ad esempio restituirà il valore logico VERO se l\'argomento val è un riferimento a una cella vuota e il valore logico FALSO in caso contrario.',
+        description: 'Restituisce VERO se il valore non è testo.',
+        abstract: 'Restituisce VERO se il valore non è testo.',
         links: [
             {
                 title: 'Istruzioni',
@@ -205,8 +205,8 @@ const locale: typeof enUS = {
         },
     },
     ISNUMBER: {
-        description: 'Ognuna di queste funzioni, definite collettivamente funzioni VAL , esamina il valore specificato e restituisce VERO o FALSO a seconda dell\'esito. La funzione VAL.VUOTO ad esempio restituirà il valore logico VERO se l\'argomento val è un riferimento a una cella vuota e il valore logico FALSO in caso contrario.',
-        abstract: 'Ognuna di queste funzioni, definite collettivamente funzioni VAL , esamina il valore specificato e restituisce VERO o FALSO a seconda dell\'esito. La funzione VAL.VUOTO ad esempio restituirà il valore logico VERO se l\'argomento val è un riferimento a una cella vuota e il valore logico FALSO in caso contrario.',
+        description: 'Restituisce VERO se il valore è un numero.',
+        abstract: 'Restituisce VERO se il valore è un numero.',
         links: [
             {
                 title: 'Istruzioni',
@@ -244,8 +244,8 @@ const locale: typeof enUS = {
         },
     },
     ISREF: {
-        description: 'Ognuna di queste funzioni, definite collettivamente funzioni VAL , esamina il valore specificato e restituisce VERO o FALSO a seconda dell\'esito. La funzione VAL.VUOTO ad esempio restituirà il valore logico VERO se l\'argomento val è un riferimento a una cella vuota e il valore logico FALSO in caso contrario.',
-        abstract: 'Ognuna di queste funzioni, definite collettivamente funzioni VAL , esamina il valore specificato e restituisce VERO o FALSO a seconda dell\'esito. La funzione VAL.VUOTO ad esempio restituirà il valore logico VERO se l\'argomento val è un riferimento a una cella vuota e il valore logico FALSO in caso contrario.',
+        description: 'Restituisce VERO se il valore è un riferimento.',
+        abstract: 'Restituisce VERO se il valore è un riferimento.',
         links: [
             {
                 title: 'Istruzioni',
@@ -257,8 +257,8 @@ const locale: typeof enUS = {
         },
     },
     ISTEXT: {
-        description: 'Ognuna di queste funzioni, definite collettivamente funzioni VAL , esamina il valore specificato e restituisce VERO o FALSO a seconda dell\'esito. La funzione VAL.VUOTO ad esempio restituirà il valore logico VERO se l\'argomento val è un riferimento a una cella vuota e il valore logico FALSO in caso contrario.',
-        abstract: 'Ognuna di queste funzioni, definite collettivamente funzioni VAL , esamina il valore specificato e restituisce VERO o FALSO a seconda dell\'esito. La funzione VAL.VUOTO ad esempio restituirà il valore logico VERO se l\'argomento val è un riferimento a una cella vuota e il valore logico FALSO in caso contrario.',
+        description: 'Restituisce VERO se il valore è testo.',
+        abstract: 'Restituisce VERO se il valore è testo.',
         links: [
             {
                 title: 'Istruzioni',

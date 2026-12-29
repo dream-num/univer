@@ -312,7 +312,7 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            number: { name: 'number', detail: 'Diperlukan.' },
+            number: { name: 'number', detail: 'Diperlukan. Bilangan riil apa pun yang ingin Anda cari kotangen hiperboliknya.' },
         },
     },
     CSC: {
@@ -325,7 +325,7 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            number: { name: 'number', detail: 'Diperlukan.' },
+            number: { name: 'number', detail: 'Diperlukan. Sudut dalam radian yang ingin Anda cari kosekannya.' },
         },
     },
     CSCH: {
@@ -338,7 +338,7 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            number: { name: 'number', detail: 'Diperlukan.' },
+            number: { name: 'number', detail: 'Diperlukan. Sudut dalam radian yang ingin Anda cari kosekan hiperboliknya.' },
         },
     },
     DECIMAL: {
@@ -351,7 +351,7 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            text: { name: 'text', detail: 'Diperlukan.' },
+            text: { name: 'text', detail: 'Diperlukan. Panjang string teks harus kurang dari atau sama dengan 255 karakter.' },
             radix: { name: 'radix', detail: 'Diperlukan. Bilangan pokok harus berupa bilangan bulat.' },
         },
     },

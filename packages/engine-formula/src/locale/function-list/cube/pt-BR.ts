@@ -49,8 +49,8 @@ const locale: typeof enUS = {
         },
     },
     CUBEMEMBERPROPERTY: {
-        description: 'A função PROPRIEDADEMEMBROCUBO , uma das funções Cubo no Excel, devolve o valor de uma propriedade membro de um cubo. Use-a para validar a existência do nome do membro no cubo e para retornar a propriedade especificada para esse membro.',
-        abstract: 'A função PROPRIEDADEMEMBROCUBO , uma das funções Cubo no Excel, devolve o valor de uma propriedade membro de um cubo. Use-a para validar a existência do nome do membro no cubo e para retornar a propriedade especificada para esse membro.',
+        description: 'A função PROPRIEDADEMEMBROCUBO , uma das funções Cubo no Excel, retorna o valor de uma propriedade membro de um cubo. Use-a para validar a existência do nome do membro no cubo e para retornar a propriedade especificada para esse membro.',
+        abstract: 'A função PROPRIEDADEMEMBROCUBO , uma das funções Cubo no Excel, retorna o valor de uma propriedade membro de um cubo. Use-a para validar a existência do nome do membro no cubo e para retornar a propriedade especificada para esse membro.',
         links: [
             {
                 title: 'Instruções',

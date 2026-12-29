@@ -170,23 +170,54 @@ function snapshotContent(sheet: Worksheet, row: number, col: number): ICellData 
     };
 }
 
-function prepareFormulas(accessor: IAccessor, table: Table, sheet: Worksheet, edit: ISheetLocationBase, owner: ITableRowInheritance) {
-    const { unitId, subUnitId, row } = edit;
+interface IInheritanceSource {
+    formulas: Map<number, string>;
+    patterns: Map<number, string>;
+}
+
+/** Resolve each column once, before any of the new rows exist. */
+export function getInheritanceSource(
+    accessor: IAccessor,
+    table: Table,
+    sheet: Worksheet,
+    changed: ReadonlySet<number> = new Set()
+): IInheritanceSource {
     const source = table.getTableFilterRange();
     const lexer = accessor.get(LexerTreeBuilder);
     const model = accessor.get(FormulaDataModel);
-    const cells: Record<number, ICellData> = {};
-    const before: Record<number, ICellData> = {};
-    const cols: number[] = [];
+    const formulas = new Map<number, string>();
+    const patterns = new Map<number, string>();
     for (let col = source.startColumn; col <= source.endColumn; col++) {
-        if (col === edit.col) continue;
         const column = table.getTableColumnByIndex(col - source.startColumn);
+        const pattern = column?.style?.n?.pattern || getNumberFormat(sheet, col, source);
+        if (pattern) patterns.set(col, pattern);
         if (!column || column.formulaIsArray) continue;
         const stored = column.formula?.trim();
         const anchor = stored
             ? normalizeCalculatedColumnFormula(stored, table.getDisplayName())
-            : inferFormula(sheet, col, source, model, lexer);
-        if (!anchor || !canFillFormula(lexer, anchor)) continue;
+            : !changed.has(col) && inferFormula(sheet, col, source, model, lexer);
+        if (anchor && canFillFormula(lexer, anchor)) formulas.set(col, anchor);
+    }
+    return { formulas, patterns };
+}
+
+function prepareFormulas(
+    accessor: IAccessor,
+    table: Table,
+    sheet: Worksheet,
+    edit: ISheetLocationBase,
+    owner: ITableRowInheritance,
+    formulas: Map<number, string>,
+    isWritten: (col: number) => boolean
+) {
+    const { unitId, subUnitId, row } = edit;
+    const source = table.getTableFilterRange();
+    const lexer = accessor.get(LexerTreeBuilder);
+    const cells: Record<number, ICellData> = {};
+    const before: Record<number, ICellData> = {};
+    const cols: number[] = [];
+    for (const [col, anchor] of formulas) {
+        if (isWritten(col)) continue;
         const f = lexer.moveFormulaRefOffset(anchor, 0, row - source.startRow);
         if (!f || f.includes(ErrorType.REF)) continue;
         before[col] = snapshotContent(sheet, row, col);
@@ -213,16 +244,17 @@ export function getRowInheritanceMutations(
     table: Table,
     sheet: Worksheet,
     edit: ISheetLocationBase,
-    written: ICellData,
-    tableRow: ITableRowInheritance
+    tableRow: ITableRowInheritance,
+    source: IInheritanceSource,
+    isWritten: (col: number) => boolean,
+    hasFormat: (col: number) => boolean
 ): IUndoRedoCommandInfos {
     const { unitId, subUnitId, row } = edit;
-    const source = table.getTableFilterRange();
     const redos: IMutationInfo[] = [];
     const undos: IMutationInfo[] = [];
     const permissions = accessor.get(IPermissionService);
     if (permissions.getPermissionPoint(new WorksheetSetCellValuePermission(unitId, subUnitId).id)?.value) {
-        const formulas = prepareFormulas(accessor, table, sheet, edit, tableRow);
+        const formulas = prepareFormulas(accessor, table, sheet, edit, tableRow, source.formulas, isWritten);
         if (formulas) {
             redos.push(formulas.redo);
             undos.push(formulas.undo);
@@ -230,12 +262,9 @@ export function getRowInheritanceMutations(
     }
     if (permissions.getPermissionPoint(new WorksheetSetCellStylePermission(unitId, subUnitId).id)?.value) {
         const formats: ISetCellsNumfmt = [];
-        for (let col = source.startColumn; col <= source.endColumn; col++) {
-            if (col === edit.col && written.s && typeof written.s !== 'string' && written.s.n !== undefined) continue;
-            if (sheet.getComposedCellStyleByCellData(row, col, sheet.getCellRaw(row, col)).n) continue;
-            const column = table.getTableColumnByIndex(col - source.startColumn);
-            const pattern = column?.style?.n?.pattern || getNumberFormat(sheet, col, source);
-            if (pattern) formats.push({ row, col, pattern });
+        for (const [col, pattern] of source.patterns) {
+            if (hasFormat(col) || sheet.getComposedCellStyleByCellData(row, col, sheet.getCellRaw(row, col)).n) continue;
+            formats.push({ row, col, pattern });
         }
         if (formats.length) {
             const params = transformCellsToRange(unitId, subUnitId, formats);

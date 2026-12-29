@@ -206,7 +206,7 @@ const locale: typeof enUS = {
                 left: 'Esquerra',
                 right: 'Dreta',
                 firstLine: 'Primera línia',
-                hanging: 'Penjant',
+                hanging: 'Sagnat francès',
                 spacing: 'Espaiat',
                 before: 'Abans',
                 after: 'Després',
@@ -246,7 +246,7 @@ const locale: typeof enUS = {
             bulletList: 'Llista de pics',
             orderList: 'Llista ordenada',
             checkList: 'Llista de tasques',
-            insertBellow: 'Insereix a sota',
+            insertBelow: 'Insereix a sota',
         },
         paragraphMenu: {
             alignAndIndent: 'Alineació i sagnat',

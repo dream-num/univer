@@ -287,6 +287,16 @@ export class RuleMatrix {
         );
     }
 
+    hasRuleInRange(range: IRange): boolean {
+        this._buildTree();
+        return this._tree.collides({
+            minX: range.startRow,
+            maxX: range.endRow,
+            minY: range.startColumn,
+            maxY: range.endColumn,
+        });
+    }
+
     getValue(row: number, col: number): string | undefined {
         if (this._dirty) {
             this._buildTree();

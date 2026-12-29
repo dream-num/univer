@@ -251,8 +251,8 @@ const locale = {
         },
     },
     IMAGE: {
-        description: 'Current Channel',
-        abstract: 'Current Channel',
+        description: 'Inserts images into cells from a source location along with alternative text.',
+        abstract: 'Returns an image from a given source.',
         links: [
             {
                 title: 'Instruction',

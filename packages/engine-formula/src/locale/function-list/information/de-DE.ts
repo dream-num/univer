@@ -114,8 +114,8 @@ const locale: typeof enUS = {
         },
     },
     ISERR: {
-        description: 'Mit jeder dieser Funktionen, die zusammen als IST -Funktionen bezeichnet werden, wird der angegebene Wert überprüft und je nach Ergebnis WAHR oder FALSCH zurückgegeben. Beispielsweise gibt die Funktion ISTLEER den Wahrheitswert WAHR zurück, wenn das Argument für den Wert einen Bezug auf eine leere Zelle darstellt. Andernfalls wird FALSCH zurückgegeben.',
-        abstract: 'Mit jeder dieser Funktionen, die zusammen als IST -Funktionen bezeichnet werden, wird der angegebene Wert überprüft und je nach Ergebnis WAHR oder FALSCH zurückgegeben. Beispielsweise gibt die Funktion ISTLEER den Wahrheitswert WAHR zurück, wenn das Argument für den Wert einen Bezug auf eine leere Zelle darstellt. Andernfalls wird FALSCH zurückgegeben.',
+        description: 'Gibt WAHR zurück, wenn der Wert ein beliebiger Fehlerwert außer #NV ist.',
+        abstract: 'Gibt WAHR zurück, wenn der Wert ein beliebiger Fehlerwert außer #NV ist.',
         links: [
             {
                 title: 'Anleitung',
@@ -127,8 +127,8 @@ const locale: typeof enUS = {
         },
     },
     ISERROR: {
-        description: 'Mit jeder dieser Funktionen, die zusammen als IST -Funktionen bezeichnet werden, wird der angegebene Wert überprüft und je nach Ergebnis WAHR oder FALSCH zurückgegeben. Beispielsweise gibt die Funktion ISTLEER den Wahrheitswert WAHR zurück, wenn das Argument für den Wert einen Bezug auf eine leere Zelle darstellt. Andernfalls wird FALSCH zurückgegeben.',
-        abstract: 'Mit jeder dieser Funktionen, die zusammen als IST -Funktionen bezeichnet werden, wird der angegebene Wert überprüft und je nach Ergebnis WAHR oder FALSCH zurückgegeben. Beispielsweise gibt die Funktion ISTLEER den Wahrheitswert WAHR zurück, wenn das Argument für den Wert einen Bezug auf eine leere Zelle darstellt. Andernfalls wird FALSCH zurückgegeben.',
+        description: 'Gibt WAHR zurück, wenn der Wert ein beliebiger Fehlerwert ist.',
+        abstract: 'Gibt WAHR zurück, wenn der Wert ein beliebiger Fehlerwert ist.',
         links: [
             {
                 title: 'Anleitung',
@@ -166,8 +166,8 @@ const locale: typeof enUS = {
         },
     },
     ISLOGICAL: {
-        description: 'Mit jeder dieser Funktionen, die zusammen als IST -Funktionen bezeichnet werden, wird der angegebene Wert überprüft und je nach Ergebnis WAHR oder FALSCH zurückgegeben. Beispielsweise gibt die Funktion ISTLEER den Wahrheitswert WAHR zurück, wenn das Argument für den Wert einen Bezug auf eine leere Zelle darstellt. Andernfalls wird FALSCH zurückgegeben.',
-        abstract: 'Mit jeder dieser Funktionen, die zusammen als IST -Funktionen bezeichnet werden, wird der angegebene Wert überprüft und je nach Ergebnis WAHR oder FALSCH zurückgegeben. Beispielsweise gibt die Funktion ISTLEER den Wahrheitswert WAHR zurück, wenn das Argument für den Wert einen Bezug auf eine leere Zelle darstellt. Andernfalls wird FALSCH zurückgegeben.',
+        description: 'Gibt WAHR zurück, wenn der Wert ein Wahrheitswert ist.',
+        abstract: 'Gibt WAHR zurück, wenn der Wert ein Wahrheitswert ist.',
         links: [
             {
                 title: 'Anleitung',
@@ -179,8 +179,8 @@ const locale: typeof enUS = {
         },
     },
     ISNA: {
-        description: 'Mit jeder dieser Funktionen, die zusammen als IST -Funktionen bezeichnet werden, wird der angegebene Wert überprüft und je nach Ergebnis WAHR oder FALSCH zurückgegeben. Beispielsweise gibt die Funktion ISTLEER den Wahrheitswert WAHR zurück, wenn das Argument für den Wert einen Bezug auf eine leere Zelle darstellt. Andernfalls wird FALSCH zurückgegeben.',
-        abstract: 'Mit jeder dieser Funktionen, die zusammen als IST -Funktionen bezeichnet werden, wird der angegebene Wert überprüft und je nach Ergebnis WAHR oder FALSCH zurückgegeben. Beispielsweise gibt die Funktion ISTLEER den Wahrheitswert WAHR zurück, wenn das Argument für den Wert einen Bezug auf eine leere Zelle darstellt. Andernfalls wird FALSCH zurückgegeben.',
+        description: 'Gibt WAHR zurück, wenn der Wert der Fehlerwert #NV ist.',
+        abstract: 'Gibt WAHR zurück, wenn der Wert der Fehlerwert #NV ist.',
         links: [
             {
                 title: 'Anleitung',
@@ -192,8 +192,8 @@ const locale: typeof enUS = {
         },
     },
     ISNONTEXT: {
-        description: 'Mit jeder dieser Funktionen, die zusammen als IST -Funktionen bezeichnet werden, wird der angegebene Wert überprüft und je nach Ergebnis WAHR oder FALSCH zurückgegeben. Beispielsweise gibt die Funktion ISTLEER den Wahrheitswert WAHR zurück, wenn das Argument für den Wert einen Bezug auf eine leere Zelle darstellt. Andernfalls wird FALSCH zurückgegeben.',
-        abstract: 'Mit jeder dieser Funktionen, die zusammen als IST -Funktionen bezeichnet werden, wird der angegebene Wert überprüft und je nach Ergebnis WAHR oder FALSCH zurückgegeben. Beispielsweise gibt die Funktion ISTLEER den Wahrheitswert WAHR zurück, wenn das Argument für den Wert einen Bezug auf eine leere Zelle darstellt. Andernfalls wird FALSCH zurückgegeben.',
+        description: 'Gibt WAHR zurück, wenn der Wert kein Text ist.',
+        abstract: 'Gibt WAHR zurück, wenn der Wert kein Text ist.',
         links: [
             {
                 title: 'Anleitung',
@@ -205,8 +205,8 @@ const locale: typeof enUS = {
         },
     },
     ISNUMBER: {
-        description: 'Mit jeder dieser Funktionen, die zusammen als IST -Funktionen bezeichnet werden, wird der angegebene Wert überprüft und je nach Ergebnis WAHR oder FALSCH zurückgegeben. Beispielsweise gibt die Funktion ISTLEER den Wahrheitswert WAHR zurück, wenn das Argument für den Wert einen Bezug auf eine leere Zelle darstellt. Andernfalls wird FALSCH zurückgegeben.',
-        abstract: 'Mit jeder dieser Funktionen, die zusammen als IST -Funktionen bezeichnet werden, wird der angegebene Wert überprüft und je nach Ergebnis WAHR oder FALSCH zurückgegeben. Beispielsweise gibt die Funktion ISTLEER den Wahrheitswert WAHR zurück, wenn das Argument für den Wert einen Bezug auf eine leere Zelle darstellt. Andernfalls wird FALSCH zurückgegeben.',
+        description: 'Gibt WAHR zurück, wenn der Wert eine Zahl ist.',
+        abstract: 'Gibt WAHR zurück, wenn der Wert eine Zahl ist.',
         links: [
             {
                 title: 'Anleitung',
@@ -244,8 +244,8 @@ const locale: typeof enUS = {
         },
     },
     ISREF: {
-        description: 'Mit jeder dieser Funktionen, die zusammen als IST -Funktionen bezeichnet werden, wird der angegebene Wert überprüft und je nach Ergebnis WAHR oder FALSCH zurückgegeben. Beispielsweise gibt die Funktion ISTLEER den Wahrheitswert WAHR zurück, wenn das Argument für den Wert einen Bezug auf eine leere Zelle darstellt. Andernfalls wird FALSCH zurückgegeben.',
-        abstract: 'Mit jeder dieser Funktionen, die zusammen als IST -Funktionen bezeichnet werden, wird der angegebene Wert überprüft und je nach Ergebnis WAHR oder FALSCH zurückgegeben. Beispielsweise gibt die Funktion ISTLEER den Wahrheitswert WAHR zurück, wenn das Argument für den Wert einen Bezug auf eine leere Zelle darstellt. Andernfalls wird FALSCH zurückgegeben.',
+        description: 'Gibt WAHR zurück, wenn der Wert ein Bezug ist.',
+        abstract: 'Gibt WAHR zurück, wenn der Wert ein Bezug ist.',
         links: [
             {
                 title: 'Anleitung',
@@ -257,8 +257,8 @@ const locale: typeof enUS = {
         },
     },
     ISTEXT: {
-        description: 'Mit jeder dieser Funktionen, die zusammen als IST -Funktionen bezeichnet werden, wird der angegebene Wert überprüft und je nach Ergebnis WAHR oder FALSCH zurückgegeben. Beispielsweise gibt die Funktion ISTLEER den Wahrheitswert WAHR zurück, wenn das Argument für den Wert einen Bezug auf eine leere Zelle darstellt. Andernfalls wird FALSCH zurückgegeben.',
-        abstract: 'Mit jeder dieser Funktionen, die zusammen als IST -Funktionen bezeichnet werden, wird der angegebene Wert überprüft und je nach Ergebnis WAHR oder FALSCH zurückgegeben. Beispielsweise gibt die Funktion ISTLEER den Wahrheitswert WAHR zurück, wenn das Argument für den Wert einen Bezug auf eine leere Zelle darstellt. Andernfalls wird FALSCH zurückgegeben.',
+        description: 'Gibt WAHR zurück, wenn der Wert Text ist.',
+        abstract: 'Gibt WAHR zurück, wenn der Wert Text ist.',
         links: [
             {
                 title: 'Anleitung',

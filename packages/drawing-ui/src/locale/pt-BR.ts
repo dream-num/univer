@@ -111,8 +111,8 @@ const locale: typeof enUS = {
         'image-panel': {
             arrange: {
                 title: 'Organizar',
-                forward: 'Trazer para frente',
-                backward: 'Enviar para trás',
+                forward: 'Avançar',
+                backward: 'Recuar',
                 front: 'Trazer para a frente',
                 back: 'Enviar para trás',
             },

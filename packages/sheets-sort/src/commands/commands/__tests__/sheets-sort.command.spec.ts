@@ -15,11 +15,12 @@
  */
 
 import type { ICellData, Workbook } from '@univerjs/core';
-import { CellValueType, ICommandService, IUniverInstanceService, LocaleType, RegionService } from '@univerjs/core';
-import { ReorderRangeCommand, ReorderRangeMutation, SetSelectionsOperation } from '@univerjs/sheets';
-import { describe, expect, it } from 'vitest';
+import { CellValueType, ICommandService, IConfigService, IUndoRedoService, IUniverInstanceService, LocaleType, RegionService } from '@univerjs/core';
+import { ReorderRangeCommand, ReorderRangeMutation, SetSelectionsOperation, SheetInterceptorService } from '@univerjs/sheets';
+import { describe, expect, it, vi } from 'vitest';
 import type { IOrderRule } from '../../../services/interface';
 import type { ISortRangeCommandParams } from '../sheets-sort.command';
+import { SHEETS_SORT_PLUGIN_CONFIG_KEY } from '../../../config/config';
 import { SortType } from '../../../services/interface';
 import { SheetsSortService } from '../../../services/sheets-sort.service';
 import { SortRangeCommand } from '../sheets-sort.command';
@@ -120,6 +121,94 @@ describe('SortRangeCommand with text', () => {
         expect(await sortText(values, SortType.ASC, LocaleType.EN_US)).toEqual(['ñu', 'nube', 'oso']);
         expect(await sortText(['北京', '上海', '广州'], SortType.ASC, LocaleType.ZH_CN)).toEqual(['北京', '广州', '上海']);
     });
+});
+
+it('skips unchanged reorder work only when configured', () => {
+    const { get, sheet, univer } = createCommandTestBed();
+    try {
+        const commands = get(ICommandService);
+        const undoRedo = get(IUndoRedoService);
+        commands.registerCommand(SetSelectionsOperation);
+        commands.registerCommand(ReorderRangeCommand);
+        commands.registerCommand(ReorderRangeMutation);
+
+        const worksheet = sheet.getSheetBySheetId('sheet1')!;
+        const interceptorService = get(SheetInterceptorService);
+        const onCommandExecute = vi.spyOn(interceptorService, 'onCommandExecute');
+        const afterCommandExecute = vi.spyOn(interceptorService, 'afterCommandExecute');
+        const autoHeight = vi.spyOn(interceptorService, 'generateMutationsOfAutoHeight');
+        const executed = vi.fn();
+        commands.onCommandExecuted(executed);
+        const params: ISortRangeCommandParams = {
+            unitId: 'test',
+            subUnitId: 'sheet1',
+            hasTitle: false,
+            range: { startRow: 0, endRow: 5, startColumn: 0, endColumn: 2 },
+            orderRules: [{ colIndex: 1, type: SortType.DESC }],
+        };
+
+        expect(commands.syncExecuteCommand(SortRangeCommand.id, params)).toBe(true);
+        expect(onCommandExecute).toHaveBeenCalledOnce();
+        expect(undoRedo.getUndoRedoStatus('test').undos).toBe(1);
+
+        get(IConfigService).setConfig(SHEETS_SORT_PLUGIN_CONFIG_KEY, { skipUnchangedSort: true });
+        executed.mockClear();
+        expect(commands.syncExecuteCommand(SortRangeCommand.id, params)).toBe(true);
+        expect(onCommandExecute).toHaveBeenCalledOnce();
+        expect(afterCommandExecute).toHaveBeenCalledOnce();
+        expect(autoHeight).toHaveBeenCalledOnce();
+        expect(undoRedo.getUndoRedoStatus('test').undos).toBe(1);
+        expect(executed.mock.calls.map(([command]) => command.id)).toEqual([ReorderRangeCommand.id, SortRangeCommand.id]);
+
+        expect(commands.syncExecuteCommand(SortRangeCommand.id, {
+            ...params,
+            orderRules: [{ colIndex: 1, type: SortType.ASC }],
+        })).toBe(true);
+        expect(onCommandExecute).toHaveBeenCalledTimes(2);
+        expect(undoRedo.getUndoRedoStatus('test').undos).toBe(2);
+        expect(worksheet.getCellRaw(0, 1)?.v).toBe(15);
+
+        get(IConfigService).setConfig(SHEETS_SORT_PLUGIN_CONFIG_KEY, { skipUnchangedSort: false });
+        expect(commands.syncExecuteCommand(SortRangeCommand.id, {
+            ...params,
+            orderRules: [{ colIndex: 1, type: SortType.ASC }],
+        })).toBe(true);
+        expect(onCommandExecute).toHaveBeenCalledTimes(3);
+        expect(undoRedo.getUndoRedoStatus('test').undos).toBe(3);
+    } finally {
+        univer.dispose();
+    }
+});
+
+it('skips an unchanged sort of visible rows with a title and preserves formula cells', () => {
+    const { get, sheet, univer } = createCommandTestBed();
+    try {
+        const commands = get(ICommandService);
+        commands.registerCommand(ReorderRangeCommand);
+        get(IConfigService).setConfig(SHEETS_SORT_PLUGIN_CONFIG_KEY, { skipUnchangedSort: true });
+        const worksheet = sheet.getSheetBySheetId('sheet1')!;
+        worksheet.getCellMatrix().setValue(0, 1, { v: -100 });
+        worksheet.getCellMatrix().setValue(1, 1, { v: 0 });
+        worksheet.getCellMatrix().setValue(3, 1, { v: 1000 });
+        const formula = { f: '=B3*2', v: 36, t: CellValueType.NUMBER };
+        worksheet.getCellMatrix().setValue(2, 2, formula);
+        vi.spyOn(worksheet, 'getRowRawVisible').mockImplementation((row) => row !== 1);
+        vi.spyOn(worksheet, 'getRowFiltered').mockImplementation((row) => row === 3);
+        const onCommandExecute = vi.spyOn(get(SheetInterceptorService), 'onCommandExecute');
+
+        expect(commands.syncExecuteCommand(SortRangeCommand.id, {
+            unitId: 'test',
+            subUnitId: 'sheet1',
+            hasTitle: true,
+            range: { startRow: 0, endRow: 5, startColumn: 0, endColumn: 2 },
+            orderRules: [{ colIndex: 1, type: SortType.DESC }],
+        })).toBe(true);
+        expect(onCommandExecute).not.toHaveBeenCalled();
+        expect(worksheet.getCellRaw(2, 2)).toBe(formula);
+        expect(get(IUndoRedoService).getUndoRedoStatus('test').undos).toBe(0);
+    } finally {
+        univer.dispose();
+    }
 });
 
 describe('SortRangeCommand with mixed cell types', () => {

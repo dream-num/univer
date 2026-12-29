@@ -311,14 +311,14 @@ describe('SheetPermissionCheckController sheet commands', () => {
         }
     });
 
-    it('blocks reordering a range when the sort permission is denied', async () => {
+    it.each([false, true])('checks the sort permission before reordering (skipIdentityReorder=%s)', async (skipIdentityReorder) => {
         const testBed = createPermissionTestBed();
         const commandService = testBed.get(ICommandService);
         const permissionService = testBed.get(IPermissionService);
         const unitId = testBed.sheet.getUnitId();
         const subUnitId = testBed.sheet.getActiveSheet().getSheetId();
         const range: IRange = { startRow: 0, endRow: 1, startColumn: 0, endColumn: 0 };
-        const order = { 0: 1, 1: 0 };
+        const order = skipIdentityReorder ? { 0: 0, 1: 1 } : { 0: 1, 1: 0 };
 
         [
             ReorderRangeCommand,
@@ -334,6 +334,7 @@ describe('SheetPermissionCheckController sheet commands', () => {
                 subUnitId,
                 range,
                 order,
+                skipIdentityReorder,
             })).resolves.toBe(false);
 
             setPoint(permissionService, sortPoint, true);
@@ -342,6 +343,7 @@ describe('SheetPermissionCheckController sheet commands', () => {
                 subUnitId,
                 range,
                 order,
+                skipIdentityReorder,
             })).resolves.toBe(true);
         } finally {
             testBed.univer.dispose();

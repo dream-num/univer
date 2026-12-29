@@ -15,9 +15,9 @@
  */
 
 import type { IAccessor, ICommand, IRange } from '@univerjs/core';
+import { CommandType, ICommandService, IUndoRedoService, sequenceExecute } from '@univerjs/core';
 import type { IReorderRangeMutationParams } from '../mutations/reorder-range.mutation';
 import type { ISheetCommandSharedParams } from '../utils/interface';
-import { CommandType, ICommandService, IUndoRedoService, sequenceExecute } from '@univerjs/core';
 import { SheetInterceptorService } from '../../services/sheet-interceptor/sheet-interceptor.service';
 import { SheetSkeletonService } from '../../skeleton/skeleton.service';
 import { ReorderRangeMutation, ReorderRangeUndoMutationFactory } from '../mutations/reorder-range.mutation';
@@ -26,6 +26,8 @@ import { getSuitableRangesInView } from './util';
 export interface IReorderRangeCommandParams extends ISheetCommandSharedParams {
     range: IRange;
     order: { [key: number]: number };
+    /** Skip reorder mutation side effects when the row mapping is unchanged. */
+    skipIdentityReorder?: boolean;
 }
 
 export const ReorderRangeCommandId = 'sheet.command.reorder-range' as const;
@@ -35,6 +37,12 @@ export const ReorderRangeCommand: ICommand<IReorderRangeCommandParams> = {
     type: CommandType.COMMAND,
     handler: (accessor: IAccessor, params: IReorderRangeCommandParams) => {
         const { subUnitId, unitId, range, order } = params;
+
+        // Keep the command boundary so permission checks and command events still run.
+        if (params.skipIdentityReorder && Object.entries(order).every(([row, targetRow]) => Number(row) === targetRow)) {
+            return true;
+        }
+
         const commandService = accessor.get(ICommandService);
 
         const reorderMutation = {

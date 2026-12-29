@@ -581,6 +581,13 @@ export class FunctionNode extends BaseAstNode {
             return false;
         }
         let parent = this.getParent();
+        // INDEX selects the condition from its array argument. Its row and column selectors
+        // still use normal implicit intersection, even during a cycle check.
+        if (parent instanceof FunctionNode && parent.getToken() === FUNCTION_NAMES_LOOKUP.INDEX &&
+            parent.getNestedArgumentArrayContext(this, false) === 'array' &&
+            this._runtimeService.getCalculationCache?.()?.probingArrayReads) {
+            return true;
+        }
         while (parent != null && parent.nodeType !== NodeType.FUNCTION) {
             parent = parent.getParent();
         }

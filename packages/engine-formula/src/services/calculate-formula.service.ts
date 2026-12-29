@@ -76,7 +76,7 @@ import { DIGIT_LEADING_SHEET_REFERENCE, IFormulaDependencyGenerator } from '../e
 import { Interpreter, isLazyCycleSelector } from '../engine/interpreter/interpreter';
 import { BaseReferenceObject } from '../engine/reference-object/base-reference-object';
 import { generateAstNode } from '../engine/utils/generate-ast-node';
-import { objectValueToCellValue } from '../engine/utils/value-object';
+import { isSingleValueObject, objectValueToCellValue } from '../engine/utils/value-object';
 import { NumberValueObject } from '../engine/value-object/primitive-object';
 import { ALL_IMPLEMENTED_FUNCTIONS } from '../functions';
 import { Isformula } from '../functions/information/isformula';
@@ -349,9 +349,10 @@ export class CalculateFormulaService extends Disposable implements ICalculateFor
             if (!scalar.isCube() && !scalar.isHyperlink() && !scalar.isImage()) {
                 // Keep a volatile selector's original draw. For a checked scalar,
                 // reuse the same value and runtime references without a second scan.
-                if (results && (singlePass || this._canReuseCycleValue(tree, cache, isScalar))) {
+                const checked = singlePass ? scalar : this._getReusableCycleValue(tree, cache, value, scalar);
+                if (results && checked) {
                     results.set(tree, {
-                        value: scalar,
+                        value: checked,
                         regionRead: before !== this._currentConfigService.calculationRegionReadCount,
                         references: tree.hasDynamicDeps ? this._collectAddressFunctionRuntimeReferences(node) : [],
                     });
@@ -371,8 +372,13 @@ export class CalculateFormulaService extends Disposable implements ICalculateFor
         }
     }
 
-    private _canReuseCycleValue(tree: ICycleFormula, cache: FormulaCalculationCache, isScalar: boolean): boolean {
-        return isScalar && cache.pendingRangeReads != null && this._hasScalarCycleContext(tree);
+    private _getReusableCycleValue(tree: ICycleFormula, cache: FormulaCalculationCache, value: FunctionVariantType, scalar: BaseValueObject) {
+        if (!cache.pendingRangeReads || value.isReferenceObject() || !isSingleValueObject(value) || !this._hasScalarCycleContext(tree)) {
+            return;
+        }
+        // Re-evaluating an indexed 1x1 slice can intersect its condition at the formula row.
+        // Keep the checked array shape while retaining scalar blank-to-zero conversion.
+        return value.isArray() ? value : scalar;
     }
 
     private _hasScalarCycleContext(tree: ICycleFormula): boolean {

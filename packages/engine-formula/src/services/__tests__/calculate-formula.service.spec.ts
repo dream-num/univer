@@ -58,6 +58,7 @@ import { Match } from '../../functions/lookup/match';
 import { Offset } from '../../functions/lookup/offset';
 import { Row } from '../../functions/lookup/row';
 import { Rows } from '../../functions/lookup/rows';
+import { Sortby } from '../../functions/lookup/sortby';
 import { Take } from '../../functions/lookup/take';
 import { Transpose } from '../../functions/lookup/transpose';
 import { Vlookup } from '../../functions/lookup/vlookup';
@@ -1157,6 +1158,7 @@ function createOffsetCycleTestBed(f: string, dependentFormula = '=C4*2', initial
         injector.createInstance(Ifna, 'IFNA'),
         injector.createInstance(ExcelLookup, 'LOOKUP'),
         injector.createInstance(Drop, 'DROP'),
+        injector.createInstance(Sortby, 'SORTBY'),
         injector.createInstance(Take, 'TAKE'),
         injector.createInstance(Transpose, 'TRANSPOSE'),
         injector.createInstance(Mod, 'MOD'),
@@ -1226,6 +1228,60 @@ function createOffsetCycleTestBed(f: string, dependentFormula = '=C4*2', initial
 }
 
 describe.each([true, false])('OFFSET cycle detection with forceCalculate=%s', (forceCalculate) => {
+    it.each([
+        '=INDEX(SORTBY(OFFSET(B2:B4,0,0),A1:A3),1)',
+        '=INDEX(SORTBY(OFFSET(B2:B4,0,0),A1:A3&"!"),1)',
+        '=INDEX(SORTBY(TRANSPOSE(OFFSET(B2:B4,0,0)),TRANSPOSE(A1:A3)),1,1)',
+    ])('tracks the selected value and all sort keys for %s', async (formula) => {
+        const { univer, calculator, edit, unitId, sheetId, config } = createOffsetCycleTestBed(formula);
+        try {
+            await calculator.execute({ ...config, forceCalculate });
+            const edited = await edit(1, 1, 70);
+            expect(edited.circularReferences).toEqual([]);
+            expect(edited.unitData[unitId]?.[sheetId]?.getValue(3, 2)?.v).toBe(70);
+            expect(edited.unitData[unitId]?.[sheetId]?.getValue(3, 1)?.v).toBe(140);
+            expect((await edit(0, 0, 4)).unitData[unitId]?.[sheetId]?.getValue(3, 2)?.v).toBe(30);
+            expect((await edit(2, 1, 35)).unitData[unitId]?.[sheetId]?.getValue(3, 2)?.v).toBe(35);
+            expect((await edit(2, 0, 0)).circularReferences).toHaveLength(2);
+            const restored = await edit(2, 0, 3);
+            expect(restored.circularReferences).toEqual([]);
+            expect(restored.unitData[unitId]?.[sheetId]?.getValue(3, 1)?.v).toBe(70);
+        } finally {
+            univer.dispose();
+        }
+    });
+
+    it.each([
+        '=INDEX(IF(OFFSET(B2:B4,0,0)<0,0,B2),1)',
+        '=INDEX(IF(OFFSET(B2:B4,0,0)<0,0,B2),1,1)',
+    ])('uses the indexed IF condition instead of the formula row in %s', async (formula) => {
+        const { univer, calculator, edit, unitId, sheetId, config } = createOffsetCycleTestBed(formula);
+        try {
+            await calculator.execute({ ...config, forceCalculate });
+            const edited = await edit(1, 1, 70);
+            expect(edited.circularReferences).toEqual([]);
+            expect(edited.unitData[unitId]?.[sheetId]?.getValue(3, 2)?.v).toBe(70);
+            expect(edited.unitData[unitId]?.[sheetId]?.getValue(3, 1)?.v).toBe(140);
+            expect((await edit(1, 1, -5)).unitData[unitId]?.[sheetId]?.getValue(3, 1)?.v).toBe(0);
+            expect((await edit(1, 1, 80)).unitData[unitId]?.[sheetId]?.getValue(3, 1)?.v).toBe(160);
+        } finally {
+            univer.dispose();
+        }
+    });
+
+    it.each([
+        '=INDEX(SORTBY(A1:A3,OFFSET(B2:B4,0,0)),1)',
+        '=INDEX(IF(OFFSET(B2:B4,0,0)<0,0,B2),3)',
+    ])('keeps the cycle when a sort key or selected condition reads the dependent in %s', async (formula) => {
+        const { univer, calculator, edit, config } = createOffsetCycleTestBed(formula);
+        try {
+            await calculator.execute({ ...config, forceCalculate });
+            expect((await edit(1, 1, 70)).circularReferences).toHaveLength(2);
+        } finally {
+            univer.dispose();
+        }
+    });
+
     it.each(['H2:H3', '{12,22}'])('checks indexed criteria in order and updates dependents for %s', async (criteria) => {
         const formula = `=SUM(SUMIFS(F2:F4,A2:A4,2,OFFSET(B2:B4,0,1),${criteria}))`;
         const { univer, calculator, cells, edit, unitId, sheetId, config } = createOffsetCycleTestBed(formula, '=C4*2', 20, 40);

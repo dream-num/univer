@@ -53,7 +53,6 @@ import {
     RangeThemeStyle,
     RegisterWorksheetRangeThemeStyleCommand,
     RemoveSheetCommand,
-    SetDefinedNameCommand,
     SetSelectionsOperation,
     SetWorkbookCalculationSettingsCommand,
     SetWorkbookNameCommand,
@@ -65,7 +64,7 @@ import {
     WorkbookEditablePermission,
 } from '@univerjs/sheets';
 import { SHEETS_CUSTOM_FIELD_WARNING_MESSAGE } from './const';
-import { FDefinedName, FDefinedNameBuilder } from './f-defined-name';
+import { applyDefinedName, FDefinedName, FDefinedNameBuilder } from './f-defined-name';
 import { FRange } from './f-range';
 import { FWorksheet } from './f-worksheet';
 import { FWorkbookPermission } from './permission/f-workbook-permission';
@@ -903,7 +902,7 @@ export class FWorkbook extends FBaseInitialable {
      * ```
      */
     insertDefinedNameBuilder(param: ISetDefinedNameMutationParam): void {
-        this._commandService.syncExecuteCommand<ISetDefinedNameMutationParam>(SetDefinedNameCommand.id, param);
+        applyDefinedName(this._injector, param);
     }
 
     /**
@@ -927,7 +926,7 @@ export class FWorkbook extends FBaseInitialable {
      * ```
      */
     updateDefinedNameBuilder(param: ISetDefinedNameMutationParam): void {
-        this._commandService.syncExecuteCommand<ISetDefinedNameMutationParam>(SetDefinedNameCommand.id, param);
+        applyDefinedName(this._injector, param);
     }
 
     /**

@@ -21,7 +21,8 @@ import {
     ICommandService,
     IUndoRedoService,
 } from '@univerjs/core';
-import { RemoveDefinedNameMutation, SetDefinedNameMutation } from '@univerjs/engine-formula';
+import { IDefinedNamesService, RemoveDefinedNameMutation, SetDefinedNameMutation } from '@univerjs/engine-formula';
+import { hasDefinedNameConflict } from '../../basics/defined-name-utils';
 
 /**
  * The command to insert new defined name
@@ -33,7 +34,9 @@ export const InsertDefinedNameCommand: ICommand = {
         const commandService = accessor.get(ICommandService);
         const undoRedoService = accessor.get(IUndoRedoService);
 
-        if (!params) return false;
+        if (!params || hasDefinedNameConflict(accessor.get(IDefinedNamesService), params)) {
+            return false;
+        }
 
         // prepare do mutations
         const insertSheetMutationParams: ISetDefinedNameMutationParam = {

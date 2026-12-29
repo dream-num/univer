@@ -20,14 +20,53 @@ import { Tools, UniverInstanceType } from '@univerjs/core';
 import { isReferenceStringWithEffectiveColumn } from '@univerjs/engine-formula';
 import { cjk } from '@univerjs/engine-render';
 
-interface IValidateDefinedNameOptions {
+export const SCOPE_WORKBOOK_VALUE_DEFINED_NAME = 'AllDefaultWorkbook';
+
+interface IDefinedNameCandidate {
     unitId: string;
+    name: string;
+    id?: string;
+    localSheetId?: string;
+}
+
+interface IValidateDefinedNameOptions extends Omit<IDefinedNameCandidate, 'name'> {
     formulaOrRefString: string;
     univerInstanceService: IUniverInstanceService;
     definedNamesService: IDefinedNamesService;
     superTableService: ISuperTableService;
     functionService: IFunctionService;
-    id?: string;
+}
+
+export function hasDefinedNameConflict(
+    definedNamesService: IDefinedNamesService,
+    { unitId, name, localSheetId, id }: IDefinedNameCandidate
+): boolean {
+    const scope = localSheetId ?? SCOPE_WORKBOOK_VALUE_DEFINED_NAME;
+    const sheetId = scope === SCOPE_WORKBOOK_VALUE_DEFINED_NAME ? undefined : scope;
+    const trimmedName = name.trim();
+    const match = definedNamesService.getValueByName(unitId, trimmedName, sheetId);
+    if (!match) {
+        return false;
+    }
+
+    if ((match.localSheetId ?? SCOPE_WORKBOOK_VALUE_DEFINED_NAME) === scope && match.id !== id) {
+        return true;
+    }
+
+    // A lookup can fall back to another scope or return the record being edited.
+    const names = definedNamesService.getDefinedNameMap(unitId);
+    const normalizedName = trimmedName.toLowerCase();
+    for (const key in names) {
+        const item = names[key];
+        if (
+            item.id !== id &&
+            (item.localSheetId ?? SCOPE_WORKBOOK_VALUE_DEFINED_NAME) === scope &&
+            item.name.toLowerCase() === normalizedName
+        ) {
+            return true;
+        }
+    }
+    return false;
 }
 
 export function validateDefinedName(name: string, options: IValidateDefinedNameOptions): true | string {
@@ -35,19 +74,12 @@ export function validateDefinedName(name: string, options: IValidateDefinedNameO
         return 'sheets.definedName.nameEmpty';
     }
 
-    const { unitId, formulaOrRefString, univerInstanceService, definedNamesService, superTableService, functionService, id } = options;
-
-    /**
-     * The defined name can't be duplicate with existing defined names.
-     * If id is provided, it means we are updating an existing defined name. We should allow the name to be the same as itself.
-     */
-    const existingDefinedName = definedNamesService.getValueByName(unitId, name);
-    if (
-        existingDefinedName &&
-        (id === null || id === undefined || id.length === 0 || existingDefinedName.id !== id)
-    ) {
+    const { unitId, localSheetId, id, definedNamesService } = options;
+    if (hasDefinedNameConflict(definedNamesService, { unitId, name, localSheetId, id })) {
         return 'sheets.definedName.nameDuplicate';
     }
+
+    const { formulaOrRefString, univerInstanceService, superTableService, functionService } = options;
 
     // The defined name can't be duplicate with existing table names.
     if (superTableService.hasTable(unitId, name)) {

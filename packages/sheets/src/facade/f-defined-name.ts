@@ -15,7 +15,6 @@
  */
 
 import type { ISetDefinedNameMutationParam } from '@univerjs/engine-formula';
-import type { FWorksheet } from './f-worksheet';
 import {
     generateRandomId,
     IAuthzIoService,
@@ -29,6 +28,7 @@ import {
 import { FBase } from '@univerjs/core/facade';
 import { IDefinedNamesService, IFunctionService, ISuperTableService, serializeRange } from '@univerjs/engine-formula';
 import {
+    hasDefinedNameConflict,
     RangeProtectionRuleModel,
     RemoveDefinedNameCommand,
     SCOPE_WORKBOOK_VALUE_DEFINED_NAME,
@@ -37,6 +37,15 @@ import {
     WorksheetProtectionPointModel,
     WorksheetProtectionRuleModel,
 } from '@univerjs/sheets';
+import type { FWorksheet } from './f-worksheet';
+
+export function applyDefinedName(injector: Injector, param: ISetDefinedNameMutationParam): boolean {
+    const success = injector.get(ICommandService).syncExecuteCommand(SetDefinedNameCommand.id, param);
+    if (!success && hasDefinedNameConflict(injector.get(IDefinedNamesService), param)) {
+        throw new TypeError(injector.get(LocaleService).t('sheets.definedName.nameDuplicate'));
+    }
+    return success;
+}
 
 /**
  * Get defined name field name
@@ -269,15 +278,12 @@ export class FDefinedNameBuilder {
      * ```
      */
     build(): ISetDefinedNameMutationParam {
-        const { unitId, name, formulaOrRefString, id } = this._definedNameParam;
-        const validationResult = validateDefinedName(name, {
-            unitId,
-            formulaOrRefString,
+        const validationResult = validateDefinedName(this._definedNameParam.name, {
+            ...this._definedNameParam,
             univerInstanceService: this._injector.get(IUniverInstanceService),
             definedNamesService: this._injector.get(IDefinedNamesService),
             superTableService: this._injector.get(ISuperTableService),
             functionService: this._injector.get(IFunctionService),
-            id,
         });
 
         if (typeof validationResult === 'string') {
@@ -332,11 +338,14 @@ export class FDefinedName extends FBase {
         super();
     }
 
-    private _apply(): void {
-        if (this._definedNameParam.name === '') {
-            this._definedNameParam.name = getDefinedNameFieldName(this._definedNameParam.unitId, this._localeService, this._definedNamesService);
+    private _apply(changes: Partial<ISetDefinedNameMutationParam>): void {
+        const param = { ...this._definedNameParam, ...changes };
+        param.name = param.name === ''
+            ? getDefinedNameFieldName(param.unitId, this._localeService, this._definedNamesService)
+            : param.name.trim();
+        if (applyDefinedName(this._injector, param)) {
+            this._definedNameParam = param;
         }
-        this._commandService.syncExecuteCommand(SetDefinedNameCommand.id, this._definedNameParam);
     }
 
     /**
@@ -364,8 +373,7 @@ export class FDefinedName extends FBase {
      * ```
      */
     setName(name: string): void {
-        this._definedNameParam.name = name;
-        this._apply();
+        this._apply({ name });
     }
 
     /**
@@ -379,8 +387,7 @@ export class FDefinedName extends FBase {
      * ```
      */
     setFormula(formula: string): void {
-        this._definedNameParam.formulaOrRefString = `=${formula}`;
-        this._apply();
+        this._apply({ formulaOrRefString: `=${formula}` });
     }
 
     /**
@@ -394,8 +401,7 @@ export class FDefinedName extends FBase {
      * ```
      */
     setRef(refString: string): void {
-        this._definedNameParam.formulaOrRefString = refString;
-        this._apply();
+        this._apply({ formulaOrRefString: refString });
     }
 
     /**
@@ -426,13 +432,14 @@ export class FDefinedName extends FBase {
      * ```
      */
     setRefByRange(row: number, column: number, numRows: number, numColumns: number): void {
-        this._definedNameParam.formulaOrRefString = serializeRange({
-            startRow: row,
-            endRow: row + (numRows ?? 1) - 1,
-            startColumn: column,
-            endColumn: column + (numColumns ?? 1) - 1,
+        this._apply({
+            formulaOrRefString: serializeRange({
+                startRow: row,
+                endRow: row + (numRows ?? 1) - 1,
+                startColumn: column,
+                endColumn: column + (numColumns ?? 1) - 1,
+            }),
         });
-        this._apply();
     }
 
     /**
@@ -460,8 +467,7 @@ export class FDefinedName extends FBase {
      * ```
      */
     setComment(comment: string): void {
-        this._definedNameParam.comment = comment;
-        this._apply();
+        this._apply({ comment });
     }
 
     /**
@@ -478,8 +484,7 @@ export class FDefinedName extends FBase {
      * ```
      */
     setScopeToWorksheet(worksheet: FWorksheet): void {
-        this._definedNameParam.localSheetId = worksheet.getSheetId();
-        this._apply();
+        this._apply({ localSheetId: worksheet.getSheetId() });
     }
 
     /**
@@ -492,8 +497,7 @@ export class FDefinedName extends FBase {
      * ```
      */
     setScopeToWorkbook(): void {
-        this._definedNameParam.localSheetId = SCOPE_WORKBOOK_VALUE_DEFINED_NAME;
-        this._apply();
+        this._apply({ localSheetId: SCOPE_WORKBOOK_VALUE_DEFINED_NAME });
     }
 
     /**
@@ -507,8 +511,7 @@ export class FDefinedName extends FBase {
      * ```
      */
     setHidden(hidden: boolean): void {
-        this._definedNameParam.hidden = hidden;
-        this._apply();
+        this._apply({ hidden });
     }
 
     /**

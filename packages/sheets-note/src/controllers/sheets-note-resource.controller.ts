@@ -64,17 +64,11 @@ function hashNoteId(sheetId: string, row: number, col: number): string {
     return `note_${Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('')}`;
 }
 
-function ensureNoteId(
-    note: ISheetNote,
-    sheetId: string,
-    row: number,
-    col: number,
-    existingNoteId?: string
-): ISheetNote {
+function ensureNoteId(note: ISheetNote, sheetId: string, row: number, col: number): ISheetNote {
     if (note.id) {
         return note;
     }
-    return { ...note, id: existingNoteId || hashNoteId(sheetId, row, col) };
+    return { ...note, id: hashNoteId(sheetId, row, col) };
 }
 
 export class SheetsNoteResourceController extends Disposable {
@@ -165,50 +159,32 @@ export class SheetsNoteResourceController extends Disposable {
                     // Clear all notes for this unit
                     this._sheetsNoteModel.deleteUnitNotes(unitId);
                 },
-                onLoad: (unitId, value) => this._loadSnapshot(unitId, value),
+                onLoad: (unitId, value) => {
+                    const workbook = this._univerInstanceService.getUnit<Workbook>(unitId, UniverInstanceType.UNIVER_SHEET);
+                    Object.entries(value).forEach(([sheetId, sheetNotes]) => {
+                        const worksheet = workbook?.getSheetBySheetId(sheetId);
+                        const occupiedMerges = new Set<IRange>();
+                        Object.entries(sheetNotes).forEach(([row, colNotes]) => {
+                            Object.entries(colNotes).forEach(([col, note]) => {
+                                const rawRow = Number(row);
+                                const rawCol = Number(col);
+                                let noteRow = rawRow;
+                                let noteCol = rawCol;
+                                const merge = worksheet?.getMergedCell(noteRow, noteCol);
+                                // Keep the first saved note visible and preserve every additional note for unmerge.
+                                if (merge && !occupiedMerges.has(merge)) {
+                                    occupiedMerges.add(merge);
+                                    noteRow = merge.startRow;
+                                    noteCol = merge.startColumn;
+                                }
+                                const normalizedNote = ensureNoteId(note, sheetId, rawRow, rawCol);
+                                this._sheetsNoteModel.updateNote(unitId, sheetId, noteRow, noteCol, normalizedNote);
+                            });
+                        });
+                    });
+                },
             })
         );
-    }
-
-    private _loadSnapshot(unitId: string, value: INoteData) {
-        if (!value || typeof value !== 'object') {
-            return;
-        }
-        const workbook = this._univerInstanceService.getUnit<Workbook>(unitId, UniverInstanceType.UNIVER_SHEET);
-        Object.entries(value).forEach(([sheetId, sheetNotes]) => {
-            if (!sheetNotes || typeof sheetNotes !== 'object') {
-                return;
-            }
-            const worksheet = workbook?.getSheetBySheetId(sheetId);
-            const occupiedMerges = new Set<IRange>();
-            Object.entries(sheetNotes).forEach(([row, colNotes]) => {
-                if (!colNotes || typeof colNotes !== 'object') {
-                    return;
-                }
-                Object.entries(colNotes).forEach(([col, note]) => {
-                    if (!note || typeof note !== 'object') {
-                        return;
-                    }
-                    const rawRow = Number(row);
-                    const rawCol = Number(col);
-                    let noteRow = rawRow;
-                    let noteCol = rawCol;
-                    const merge = worksheet?.getMergedCell(noteRow, noteCol);
-                    // Keep the first saved note visible and preserve every additional note for unmerge.
-                    if (merge && !occupiedMerges.has(merge)) {
-                        occupiedMerges.add(merge);
-                        noteRow = merge.startRow;
-                        noteCol = merge.startColumn;
-                    }
-                    let existingNoteId: string | undefined;
-                    if (!note.id) {
-                        existingNoteId = this._sheetsNoteModel.getNote(unitId, sheetId, { row: noteRow, col: noteCol })?.id;
-                    }
-                    const normalizedNote = ensureNoteId(note, sheetId, rawRow, rawCol, existingNoteId);
-                    this._sheetsNoteModel.updateNote(unitId, sheetId, noteRow, noteCol, normalizedNote);
-                });
-            });
-        });
     }
 
     // eslint-disable-next-line max-lines-per-function

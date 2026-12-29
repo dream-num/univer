@@ -317,28 +317,6 @@ describe('SheetsNoteResourceController', () => {
         expect(model.getSheetNotes(unitId, subUnitId)?.size).toBe(3);
     });
 
-    it('updates an existing note in place and ignores malformed entries when loading id-less resources', () => {
-        const model = get(SheetsNoteModel);
-        model.updateNote(unitId, subUnitId, 1, 1, { id: 'existing', row: 1, col: 1, width: 160, height: 72, note: 'old' });
-
-        get(IResourceManagerService).loadResources(unitId, [{
-            name: PLUGIN_NAME,
-            data: JSON.stringify({
-                [subUnitId]: {
-                    1: { 1: { width: 160, height: 72, note: 'new' } },
-                    2: { 1: { width: 160, height: 72, note: 'fresh' } },
-                    3: null,
-                    4: { 1: null },
-                },
-            }),
-        }]);
-
-        expect(model.getSheetNotes(unitId, subUnitId)?.size).toBe(2);
-        expect(model.getNote(unitId, subUnitId, { row: 1, col: 1 })).toMatchObject({ id: 'existing', note: 'new' });
-        expect(model.getNote(unitId, subUnitId, { row: 2, col: 1 })?.note).toBe('fresh');
-        expect(model.getNote(unitId, subUnitId, { row: 2, col: 1 })?.id).toMatch(/^note_[0-9a-f]{16}$/);
-    });
-
     it('recovers a note saved inside a merge without overwriting another note', async () => {
         const sheet = get(IUniverInstanceService).getCurrentUnitOfType<Workbook>(UniverInstanceType.UNIVER_SHEET)!.getActiveSheet();
         const ranges = [{ startRow: 1, endRow: 3, startColumn: 1, endColumn: 3 }];

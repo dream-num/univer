@@ -19,7 +19,10 @@
 
 // @vitest-environment node
 
-import { addLocale, format, parseDate } from '../api';
+import { describe, expect, it } from 'vitest';
+import { format } from '../api';
+import { addLocale, getLocale, listLocales, parseLocale, resolveEffectiveLocale, resolveLocale } from '../locale';
+import { parseDate } from '../parse-value';
 import { numfmtTest } from './test-utils';
 
 const date = 3290.1278435; // 1909-01-02 03:04:05.678
@@ -46,11 +49,9 @@ numfmtTest('locale options', (t) => {
     t.format('General', 0.0001, '0,0001', { locale: 'de' });
     t.format('General', 10000000000, '10000000000', { locale: 'de' });
     t.format('General', 1.1, '1,1', { locale: 'de' });
-    t.format('General', 1.1, '1,1', { locale: 'de' });
     t.format('General', 1000000000.1, '1000000000', { locale: 'de' });
     t.format('General', 1.1111111111, '1,111111111', { locale: 'de' });
     t.format('General', 1.1e-9, '1,1E-09', { locale: 'de' });
-    t.format('General', 1.1e-10, '1,1E-10', { locale: 'de' });
     t.format('General', 1.1e-10, '1,1E-10', { locale: 'de' });
 
     // #59
@@ -60,8 +61,6 @@ numfmtTest('locale options', (t) => {
 
     // different locale address modes (both is-IS and is_IS are supported)
     t.format('[$-is]dddd, dd. mmmm yyy', date, 'laugardagur, 02. janúar 1909');
-    t.format('[$-is_IS]dddd, dd. mmmm yyy', date, 'laugardagur, 02. janúar 1909');
-    t.format('[$-is_IS]dddd, dd. mmmm yyy', date, 'laugardagur, 02. janúar 1909');
     t.format('[$-is_IS]dddd, dd. mmmm yyy', date, 'laugardagur, 02. janúar 1909');
     t.format('[$-is-IS]dddd, dd. mmmm yyy', date, 'laugardagur, 02. janúar 1909');
     t.format('[$-040F]dddd, dd. mmmm yyy', date, 'laugardagur, 02. janúar 1909');
@@ -111,7 +110,8 @@ numfmtTest('locale options', (t) => {
     t.format('[$-060409]mmmm', 43295, 'Dhuʻl-Qiʻdah');
     t.format('[$-060409]mmmm', 43324, 'Dhuʻl-Hijjah');
 
-    t.format('[$Fr.-807] #,##0.00', 12345.67, 'Fr. 12\'345.67');
+    t.format('[$Fr.-807] #,##0.00', 12345.67, 'Fr. 12,345.67');
+    t.format('[$Fr.-807] #,##0.00', 12345.67, "Fr. 12'345.67", { locale: 'de-CH' });
 
     // TODO: names for hijri months
     // Next test is known to be incorrect, Excel emits "1439 محرم 1"
@@ -133,14 +133,106 @@ numfmtTest('locale options', (t) => {
     t.format('General', false, 'ONWAAR', { locale: 'nl' });
 
     // Swiss French separators and BCP 47 script/Intl fallback locales
-    t.format('[$-100C]#,##0.00', 12345.67, "12'345.67");
-    t.format('[$-fr-CH]#,##0.00', 12345.67, "12'345.67");
+    t.format('[$-100C]#,##0.00', 12345.67, '12,345.67');
+    t.format('[$-fr-CH]#,##0.00', 12345.67, '12,345.67');
+    t.format('[$-en-US]#,##0.00', 12345.67, "12'345.67", { locale: 'fr-CH' });
+    t.format('[$-fr-CH]#,##0.00', 12345.67, '12.345,67', { locale: 'de' });
     t.format('[$-sr-Latn-RS]d mmmm yyyy', date, '2 januar 1909');
     t.format('[$-sr-Cyrl-RS]d mmmm yyyy', date, '2 јануар 1909');
-    t.format('[$-zh-Hant-HK]d mmmm yyyy', date, '2 1月 1909');
+    t.format('[$-zh-Hant-HK]d mmmm yyyy', date, '2 一月 1909');
     t.format('[$-zh-Hans-HK]d mmmm yyyy', date, '2 一月 1909');
 
     const formattedMalay = format('[$-ms-MY]d mmmm yyyy', date);
     t.equal(formattedMalay, '2 Januari 1909');
     t.deepEqual(parseDate(formattedMalay, { locale: 'ms-MY' }), { v: 3290, z: 'd mmmm yyyy' });
+});
+
+describe('numfmt locale registry', () => {
+    it('parses BCP 47 tags and Excel LCIDs', () => {
+        expect(parseLocale('zh-CN')).toEqual({
+            lang: 'zh_CN',
+            language: 'zh',
+            territory: 'CN',
+        });
+        expect(resolveLocale(0x0409)).toBe('en_US');
+        expect(resolveLocale('[$-409]')).toBeNull();
+    });
+
+    it('registers a partial locale over defaults', () => {
+        const locale = addLocale({ decimal: '·', group: '~' }, 'xy');
+        expect(locale.decimal).toBe('·');
+        expect(locale.group).toBe('~');
+        expect(getLocale('xy')).toBe(locale);
+        expect(listLocales()).toContain('xy');
+    });
+
+    it('rejects malformed locale tags', () => {
+        expect(() => parseLocale('not a locale!')).toThrow(SyntaxError);
+    });
+
+    it.each([
+        ['ms-MY', '43E', 'Ogo Ogos Sel Selasa'],
+        ['fa-IR', '429', 'اوت اوت سه\u00A0شنبه سه\u00A0شنبه'],
+        ['et-EE', '425', 'aug august T teisipäev'],
+        ['sr-Latn-RS', '241A', 'avg avgust uto utorak'],
+        ['sr-Cyrl-RS', '281A', 'авг август уто уторак'],
+        ['zh-Hant-HK', 'C04', '八月 八月 週二 星期二'],
+        ['zh-Hant', '7C04', '8月 8月 週二 星期二'],
+        ['zh-Hans-CN', '804', '8月 八月 周二 星期二'],
+        ['es-419', '580A', 'ago agosto mar martes'],
+    ])('renders %s and its Excel locale code with the same month and weekday names', (tag, code, expected) => {
+        expect(format(`[$-${tag}]mmm mmmm ddd dddd`, 11175)).toBe(expected);
+        expect(format(`[$-${code}]mmm mmmm ddd dddd`, 11175)).toBe(expected);
+    });
+
+    it.each([
+        ['zh-yue-HK', 'zh-TW', '5 8月 1930'],
+        ['zh-cmn-Hans-CN', 'zh-CN', '5 八月 1930'],
+        ['en-GB-oed', 'en', '5 August 1930'],
+        ['sgn-BE-FR', 'en', '5 August 1930'],
+    ])(
+        'keeps dates usable when Intl cannot represent %s',
+        (locale, fallback, expected) => {
+            expect(format(`[$-${locale}]d mmmm yyyy`, 11175)).toBe(expected);
+            expect(format('d mmmm yyyy', 11175, { locale, throws: false })).toBe(expected);
+            expect(parseDate('03/04/2023', { locale })).toEqual(parseDate('03/04/2023', { locale: fallback }));
+        }
+    );
+
+    it('resolves three-subtag BCP 47 tags and case-insensitive regional tags', () => {
+        expect(resolveLocale('sr-Latn-RS')).toBe('sr-Latn-RS');
+        expect(resolveLocale('zh-Hant-HK')).toBe('zh-Hant-HK');
+        expect(parseLocale('sr-Latn-RS')).toEqual({
+            lang: 'sr_Latn_RS',
+            language: 'sr',
+            territory: 'RS',
+        });
+
+        expect(getLocale('en-gb')?.preferMDY).toBe(false);
+        expect(getLocale('fr-ch')).toMatchObject({ group: "'", decimal: '.' });
+        expect(getLocale('sr-Latn-RS')?.mmmm[0]).toBe('januar');
+        expect(getLocale('sr-Cyrl-RS')?.mmmm[0]).toBe('јануар');
+        expect(getLocale('zh-Hant')?.nan).toBe('非數值');
+        expect(getLocale('zh-Hant-HK')?.mmmm[0]).toBe('一月');
+        expect(getLocale('zh-Hans-HK')?.mmmm[0]).toBe('一月');
+    });
+
+    it('falls back to cached Intl metadata for unregistered BCP 47 tags without changing getLocale', () => {
+        expect(getLocale('fo')).toBeNull();
+        expect(resolveEffectiveLocale('fo')).toBeNull();
+        expect(getLocale('x-univer')).toBeNull();
+        expect(resolveEffectiveLocale('x-univer')).toBeNull();
+        expect(resolveEffectiveLocale('jn-ZZ')).toBeNull();
+
+        expect(getLocale('ms-MY')).toBeNull();
+        const malay = resolveEffectiveLocale('ms-MY');
+        expect(malay).not.toBeNull();
+        expect(resolveEffectiveLocale('ms-my')).toBe(malay);
+        expect(malay?.mmmm[7]).toBe('Ogos');
+        expect(malay?.preferMDY).toBe(false);
+
+        // Explicit addLocale registrations must take precedence over cached Intl fallbacks.
+        const custom = addLocale({ decimal: ',', group: '.', mmmm: Array.from({ length: 12 }, () => 'CustomMonth') }, 'sw-KE');
+        expect(resolveEffectiveLocale('sw-KE')).toBe(custom);
+    });
 });

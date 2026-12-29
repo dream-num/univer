@@ -107,7 +107,7 @@ export function formatValue(
     options: ResolvedFormatOptions
 ): string {
     const parts = pattern.partitions;
-    const locale = resolveEffectiveLocale(pattern.locale || options.locale);
+    const locale = resolveEffectiveLocale(options.locale);
     let renderValue = value;
     // not a number?
     const textPart = parts[3] ? parts[3] : defaultText;
@@ -132,12 +132,10 @@ export function formatValue(
     }
     // find and run the pattern part that applies to this number
     const part = getValueFormatSection(value as number | bigint, parts);
-    const decimalValue =
-        part && typeof value === 'number' && Number.isFinite(value)
-            ? decimalFromNumber(value)
-            : null;
-
     if (!part) return options.overflow;
+    const decimalValue = typeof value === 'number' ? decimalFromNumber(value) : null;
 
-    return runPart(value, part, options, locale, decimalValue);
+    // Excel localizes date names per section, but numeric separators follow the active settings.
+    const dateLocale = isParsedSection(part) && part.date && part.locale ? resolveEffectiveLocale(part.locale) : null;
+    return runPart(value, part, options, dateLocale ?? locale, decimalValue);
 }

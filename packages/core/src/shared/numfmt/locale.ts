@@ -189,7 +189,19 @@ export function resolveLocale(locale: string | number): string | null {
     if (re_locale.test(locale)) {
         return locale;
     }
-    return parseBcp47Tag(locale);
+    // A valid tag can be unsupported by Intl (e.g. en-GB-oed). Do not pass it to parseLocale.
+    const tag = parseBcp47Tag(locale);
+    if (!tag || getRegionLocale(tag)) {
+        return tag;
+    }
+    // Excel falls back to the Chinese script for legacy extlang tags such as zh-yue-HK.
+    if (/^zh-[a-z]{3}-/i.test(tag)) {
+        const chinese = getRegionLocale(tag.replace(/^zh-[a-z]{3}-/i, 'zh-'));
+        if (chinese) {
+            return chinese.maximize().script === 'Hant' ? 'zh_TW' : 'zh_CN';
+        }
+    }
+    return null;
 }
 
 /**
@@ -275,8 +287,10 @@ function buildIntlLocaleData(canonicalTag: string): LocaleData | null {
         // 2024-01-07 UTC is Sunday.
         const weekdayLong = new Intl.DateTimeFormat(canonicalTag, { weekday: 'long', calendar: 'gregory', timeZone: 'UTC' });
         const weekdayShort = new Intl.DateTimeFormat(canonicalTag, { weekday: 'short', calendar: 'gregory', timeZone: 'UTC' });
-        const dddd = Array.from({ length: 7 }, (_, index) => weekdayLong.format(new Date(Date.UTC(2024, 0, 7 + index))));
-        const ddd = Array.from({ length: 7 }, (_, index) => weekdayShort.format(new Date(Date.UTC(2024, 0, 7 + index))));
+        // Excel's Persian weekdays use Arabic yeh on Sunday and a non-breaking space on Tuesday.
+        const excelWeekdays = canonicalTag === 'fa-IR' ? _('يكشنبه;دوشنبه;سه\u00A0شنبه;چهارشنبه;پنجشنبه;جمعه;شنبه') : undefined;
+        const dddd = excelWeekdays ?? Array.from({ length: 7 }, (_, index) => weekdayLong.format(new Date(Date.UTC(2024, 0, 7 + index))));
+        const ddd = excelWeekdays ?? Array.from({ length: 7 }, (_, index) => weekdayShort.format(new Date(Date.UTC(2024, 0, 7 + index))));
 
         const clock = new Intl.DateTimeFormat(canonicalTag, { hour: 'numeric', hour12: true, calendar: 'gregory', timeZone: 'UTC' });
         const am = clock.formatToParts(new Date(Date.UTC(2024, 0, 15, 9))).find((part) => part.type === 'dayPeriod')?.value;
@@ -404,30 +418,28 @@ export function listLocales(): string[] {
 export const defaultLocale = createLocale({ group: ',', preferMDY: true });
 defaultLocale.isDefault = true;
 
-addLocale({
-    group: ',',
-    ampm: _('上午;下午'),
-    mmmm: _('一月;二月;三月;四月;五月;六月;七月;八月;九月;十月;十一月;十二月'),
-    mmm: _('1月;2月;3月;4月;5月;6月;7月;8月;9月;10月;11月;12月'),
-    dddd: _('~日;~一;~二;~三;~四;~五;~六', '星期'),
-    ddd: _('周日;周一;周二;周三;周四;周五;周六'),
-}, 'zh_CN');
+const chineseMonthNames = _('一月;二月;三月;四月;五月;六月;七月;八月;九月;十月;十一月;十二月');
+const chineseMonthNumbers = _('1月;2月;3月;4月;5月;6月;7月;8月;9月;10月;11月;12月');
 const _zh = {
     group: ',',
     ampm: _('上午;下午'),
-    mmmm: _('1月;2月;3月;4月;5月;6月;7月;8月;9月;10月;11月;12月'),
-    mmm: _('1月;2月;3月;4月;5月;6月;7月;8月;9月;10月;11月;12月'),
+    mmmm: chineseMonthNames,
+    mmm: chineseMonthNumbers,
     dddd: _('~日;~一;~二;~三;~四;~五;~六', '星期'),
-    ddd: _('周日;周一;周二;周三;周四;周五;周六'),
+    ddd: _('週日;週一;週二;週三;週四;週五;週六'),
 };
 addLocale({
     ..._zh,
+    ddd: _('周日;周一;周二;周三;周四;周五;周六'),
+}, 'zh_CN');
+addLocale({
+    ..._zh,
     nan: '非數值',
-    dddd: _('~日;~一;~二;~三;~四;~五;~六', '星期'),
+    mmmm: chineseMonthNumbers,
 }, 'zh_TW');
 addLocale({
     ..._zh,
-    dddd: _('~日;~一;~二;~三;~四;~五;~六', '星期'),
+    mmm: chineseMonthNames,
 }, 'zh_HK');
 
 addLocale({

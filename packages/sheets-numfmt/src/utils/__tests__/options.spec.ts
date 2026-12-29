@@ -14,7 +14,7 @@
  * limitations under the License.
  */
 
-import { LocaleType, numfmt } from '@univerjs/core';
+import { getNumfmtLocaleTag, LocaleType, numfmt } from '@univerjs/core';
 import { describe, expect, it } from 'vitest';
 import { DATEFMTLISG } from '../../base/const/formatdetail';
 import { getCurrencyFormatOptions, getCurrencyOptions, getDateFormatOptions, getNumberFormatOptions } from '../options';
@@ -80,6 +80,18 @@ describe('getDateFormatOptions', () => {
         const options = getDateFormatOptions('unsupported' as LocaleType);
         expect(options.some((option) => option.label === '1930-08-05')).toBe(true);
         expect(options.some((option) => /[年月日]|上午|下午/.test(option.label))).toBe(false);
+    });
+
+    it('keeps the selected month and day period when the region follows an unregistered workbook locale', () => {
+        const locale = 'ms-MY';
+        const options = getDateFormatOptions(locale);
+        for (const label of ['5 Ogos', '1:30 PTG']) {
+            const option = options.find((item) => item.label === label);
+            expect(option).toBeDefined();
+            const displayed = numfmt.format(option!.value, 11175.5625, { locale: getNumfmtLocaleTag(locale) });
+            expect(displayed).toBe(label);
+        }
+        expect(getDateFormatOptions(locale, 'd mmmm')[0]).toEqual({ label: '5 August', value: 'd mmmm' });
     });
 
     it('formats explicit three-subtag and unregistered BCP 47 regional date presets', () => {

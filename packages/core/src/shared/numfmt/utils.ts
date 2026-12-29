@@ -114,15 +114,20 @@ function isNumfmtLocaleTag(tag: string): tag is INumfmtLocaleTag {
     return NUMFMT_LOCALE_TAG_SET.has(tag);
 }
 
+// The same workbook tag is resolved for every formatted cell. Only cache the immutable built-in mapping.
+let lastWorkbookLocale: string | undefined;
+let lastNumfmtTag: INumfmtLocaleTag = 'en';
+
 export function getNumfmtLocaleTag(locale: string): INumfmtLocaleTag {
-    // Compatibility: remove compact-tag conversion when legacy workbook snapshots are retired.
-    const stored = getStoredLocaleTag(locale);
-    if (!stored) {
-        return 'en';
+    if (lastWorkbookLocale === locale) {
+        return lastNumfmtTag;
     }
 
-    const key = resolveNormalizedLocaleKey(stored, (candidate) => isNumfmtLocaleTag(candidate.replace(/_/g, '-')));
-    return key ? (key.replace(/_/g, '-') as INumfmtLocaleTag) : 'en';
+    const stored = getStoredLocaleTag(locale);
+    const key = stored && resolveNormalizedLocaleKey(stored, (candidate) => isNumfmtLocaleTag(candidate.replace(/_/g, '-')));
+    lastWorkbookLocale = locale;
+    lastNumfmtTag = key ? (key.replace(/_/g, '-') as INumfmtLocaleTag) : 'en';
+    return lastNumfmtTag;
 }
 
 /**

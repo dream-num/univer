@@ -28,8 +28,8 @@ const locale: typeof enUS = {
         ],
         functionParameter: {
             connection: { name: 'Conexão', detail: 'Necessário. Uma cadeia de texto do nome da conexão com o cubo.' },
-            kpiName: { name: 'Kpi_name', detail: 'Necessário. Uma cadeia de texto do nome do KPI no cubo.' },
-            kpiProperty: { name: 'Kpi_property', detail: 'Necessário. O componente KPI retornado e pode ser uma das seguintes opções:' },
+            kpiName: { name: 'nome_kpi', detail: 'Necessário. Uma cadeia de texto do nome do KPI no cubo.' },
+            kpiProperty: { name: 'propriedade_kpi', detail: 'Necessário. O componente KPI retornado e pode ser uma das seguintes opções:' },
             caption: { name: 'Legenda', detail: 'Opcional. Uma cadeia de texto alternativa exibida na célula em vez de kpi_name e kpi_property.' },
         },
     },
@@ -44,7 +44,7 @@ const locale: typeof enUS = {
         ],
         functionParameter: {
             connection: { name: 'Conexão', detail: 'Necessário. Uma cadeia de texto do nome da conexão com o cubo.' },
-            memberExpression: { name: 'Member_expression', detail: 'Necessário. Uma cadeia de texto de uma expressão multidimensional (MDX) que resulta em um único membro no cubo. De modo alternativo, expressão_membro pode ser uma tupla, especificada como um intervalo de células ou uma constante de matriz.' },
+            memberExpression: { name: 'expressão_membro', detail: 'Necessário. Uma cadeia de texto de uma expressão multidimensional (MDX) que resulta em um único membro no cubo. De modo alternativo, expressão_membro pode ser uma tupla, especificada como um intervalo de células ou uma constante de matriz.' },
             caption: { name: 'Legenda', detail: 'Opcional. Uma cadeia de texto exibida na célula em vez da legenda do cubo, se uma estiver definida. Quando uma tupla é retornada, a legenda usada é aquela do último membro da tupla.' },
         },
     },
@@ -58,8 +58,8 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            connection: { name: 'Ligação', detail: 'Obrigatório. Uma cadeia de texto do nome da conexão com o cubo.' },
-            memberExpression: { name: 'Member_expression', detail: 'Obrigatório. Uma cadeia de texto de uma expressão multidimensional (MDX) de um membro no cubo.' },
+            connection: { name: 'conexão', detail: 'Obrigatório. Uma cadeia de texto do nome da conexão com o cubo.' },
+            memberExpression: { name: 'expressão_membro', detail: 'Obrigatório. Uma cadeia de texto de uma expressão multidimensional (MDX) de um membro no cubo.' },
             property: { name: 'Propriedade', detail: 'Obrigatório. Uma cadeia de texto do nome da propriedade retornado ou uma referência a uma célula que contém o nome da propriedade.' },
         },
     },
@@ -73,8 +73,8 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            connection: { name: 'Ligação', detail: 'Obrigatório. Uma cadeia de texto do nome da conexão com o cubo.' },
-            setExpression: { name: 'Set_expression', detail: 'Obrigatório. Uma cadeia de texto de uma expressão de um conjunto, como "{[Item1].children}". Expressão_conjunto também pode ser a função CONJUNTOCUBO ou uma referência a uma célula que contém a função CONJUNTOCUBO.' },
+            connection: { name: 'conexão', detail: 'Obrigatório. Uma cadeia de texto do nome da conexão com o cubo.' },
+            setExpression: { name: 'expressão_conjunto', detail: 'Obrigatório. Uma cadeia de texto de uma expressão de um conjunto, como "{[Item1].children}". Expressão_conjunto também pode ser a função CONJUNTOCUBO ou uma referência a uma célula que contém a função CONJUNTOCUBO.' },
             rank: { name: 'Classificação', detail: 'Obrigatório. Um valor inteiro que especifica o valor superior a retornar. Se a classificação for um valor 1, ela retornará o valor superior, se for um valor 2, retornará o segundo valor mais superior, e assim por diante. Para retornar os cinco valores superiores, use a função MEMBROCLASSIFICADOCUBO cinco vezes, especificando uma classificação diferente, de 1 a 5, por vez.' },
             caption: { name: 'Legenda', detail: 'Opcional. Uma cadeia de texto exibida na célula em vez da legenda do cubo, se uma estiver definida.' },
         },
@@ -90,10 +90,10 @@ const locale: typeof enUS = {
         ],
         functionParameter: {
             connection: { name: 'Conexão', detail: 'Necessário. Uma cadeia de texto do nome da conexão com o cubo.' },
-            setExpression: { name: 'Set_expression', detail: 'Necessário. Uma cadeia de texto de uma expressão de um conjunto que resulta em um conjunto de membros ou tuplas. Expressão_conjunto também pode ser uma referência de célula para um intervalo do Excel que contém um ou mais membros, tuplas ou conjuntos incluídos no conjunto.' },
+            setExpression: { name: 'expressão_conjunto', detail: 'Necessário. Uma cadeia de texto de uma expressão de um conjunto que resulta em um conjunto de membros ou tuplas. Expressão_conjunto também pode ser uma referência de célula para um intervalo do Excel que contém um ou mais membros, tuplas ou conjuntos incluídos no conjunto.' },
             caption: { name: 'Legenda', detail: 'Opcional. Uma cadeia de texto exibida na célula ao invés da legenda do cubo, se houver uma definida.' },
-            sortOrder: { name: 'Sort_order', detail: 'Opcional. O tipo de classificação, se houver, a ser executada e pode corresponder a uma das seguintes opções:' },
-            sortBy: { name: 'Sort_by', detail: 'Opcional. Uma cadeia de texto do valor pelo qual classificar. Por exemplo, para obter a cidade com as vendas mais altas, set_expression seria um conjunto de cidades, e sort_by seria a medida de vendas. Ou, para obter a cidade com a maior população, set_expression seria um conjunto de cidades, e sort_by seria a medida populacional. Se sort_order exigir sort_by e sort_by for omitido, o CUBESET retornará o #VALUE! mensagem de erro.' },
+            sortOrder: { name: 'ordem_classificação', detail: 'Opcional. O tipo de classificação, se houver, a ser executada e pode corresponder a uma das seguintes opções:' },
+            sortBy: { name: 'classificar_por', detail: 'Opcional. Uma cadeia de texto do valor pelo qual classificar. Por exemplo, para obter a cidade com as vendas mais altas, set_expression seria um conjunto de cidades, e sort_by seria a medida de vendas. Ou, para obter a cidade com a maior população, set_expression seria um conjunto de cidades, e sort_by seria a medida populacional. Se sort_order exigir sort_by e sort_by for omitido, o CUBESET retornará o #VALUE! mensagem de erro.' },
         },
     },
     CUBESETCOUNT: {
@@ -120,7 +120,7 @@ const locale: typeof enUS = {
         ],
         functionParameter: {
             connection: { name: 'Conexão', detail: 'Necessário. Uma cadeia de texto do nome da conexão com o cubo.' },
-            memberExpression: { name: 'Member_expression', detail: 'Opcional. Uma cadeia de texto de uma expressão multidimensional (MDX) que resulta em um membro ou em uma tupla no cubo. De maneira alternativa, expressão_membro pode ser um conjunto definido com a função CONJUNTOCUBO. Use expressão_membro como um slicer para definir a porção do cubo para a qual o valor agregado é retornado. Se nenhuma medida for especificada na expressão_membro, será usada a medida padrão para esse cubo.' },
+            memberExpression: { name: 'expressão_membro', detail: 'Opcional. Uma cadeia de texto de uma expressão multidimensional (MDX) que resulta em um membro ou em uma tupla no cubo. De maneira alternativa, expressão_membro pode ser um conjunto definido com a função CONJUNTOCUBO. Use expressão_membro como um slicer para definir a porção do cubo para a qual o valor agregado é retornado. Se nenhuma medida for especificada na expressão_membro, será usada a medida padrão para esse cubo.' },
         },
     },
 };

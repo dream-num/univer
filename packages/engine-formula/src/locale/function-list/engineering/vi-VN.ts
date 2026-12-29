@@ -22,7 +22,7 @@ const locale: typeof enUS = {
         abstract: 'Trả về hàm Bessel sửa đổi In(x)',
         links: [
             {
-                title: 'Giảng dạy',
+                title: 'Hướng dẫn',
                 url: 'https://support.microsoft.com/vi-vn/excel/functions/besseli-function',
             },
         ],
@@ -36,7 +36,7 @@ const locale: typeof enUS = {
         abstract: 'Trả về hàm Bessel Jn(x)',
         links: [
             {
-                title: 'Giảng dạy',
+                title: 'Hướng dẫn',
                 url: 'https://support.microsoft.com/vi-vn/excel/functions/besselj-function',
             },
         ],
@@ -50,7 +50,7 @@ const locale: typeof enUS = {
         abstract: 'Trả về hàm Bessel sửa đổi Kn(x)',
         links: [
             {
-                title: 'Giảng dạy',
+                title: 'Hướng dẫn',
                 url: 'https://support.microsoft.com/vi-vn/excel/functions/besselk-function',
             },
         ],
@@ -64,7 +64,7 @@ const locale: typeof enUS = {
         abstract: 'Trả về hàm Bessel Yn(x)',
         links: [
             {
-                title: 'Giảng dạy',
+                title: 'Hướng dẫn',
                 url: 'https://support.microsoft.com/vi-vn/excel/functions/bessely-function',
             },
         ],
@@ -78,7 +78,7 @@ const locale: typeof enUS = {
         abstract: 'Chuyển đổi số nhị phân thành số thập phân',
         links: [
             {
-                title: 'Giảng dạy',
+                title: 'Hướng dẫn',
                 url: 'https://support.microsoft.com/vi-vn/excel/functions/bin2dec-function',
             },
         ],
@@ -91,7 +91,7 @@ const locale: typeof enUS = {
         abstract: 'Chuyển đổi số nhị phân thành số thập lục phân',
         links: [
             {
-                title: 'Giảng dạy',
+                title: 'Hướng dẫn',
                 url: 'https://support.microsoft.com/vi-vn/excel/functions/bin2hex-function',
             },
         ],
@@ -105,7 +105,7 @@ const locale: typeof enUS = {
         abstract: 'Chuyển đổi số nhị phân sang bát phân.',
         links: [
             {
-                title: 'Giảng dạy',
+                title: 'Hướng dẫn',
                 url: 'https://support.microsoft.com/vi-vn/excel/functions/bin2oct-function',
             },
         ],
@@ -119,7 +119,7 @@ const locale: typeof enUS = {
         abstract: "Trả về phép 'và' theo bit của hai số",
         links: [
             {
-                title: 'Giảng dạy',
+                title: 'Hướng dẫn',
                 url: 'https://support.microsoft.com/vi-vn/excel/functions/bitand-function',
             },
         ],
@@ -133,7 +133,7 @@ const locale: typeof enUS = {
         abstract: 'Trả về giá trị tính toán của số nhận được bằng cách dịch chuyển sang trái shift_amount bit',
         links: [
             {
-                title: 'Giảng dạy',
+                title: 'Hướng dẫn',
                 url: 'https://support.microsoft.com/vi-vn/excel/functions/bitlshift-function',
             },
         ],
@@ -147,7 +147,7 @@ const locale: typeof enUS = {
         abstract: "Trả về phép 'hoặc' theo bit của hai số",
         links: [
             {
-                title: 'Giảng dạy',
+                title: 'Hướng dẫn',
                 url: 'https://support.microsoft.com/vi-vn/excel/functions/bitor-function',
             },
         ],
@@ -161,7 +161,7 @@ const locale: typeof enUS = {
         abstract: 'Trả về giá trị tính toán của số nhận được bằng cách dịch chuyển sang phải shift_amount bit',
         links: [
             {
-                title: 'Giảng dạy',
+                title: 'Hướng dẫn',
                 url: 'https://support.microsoft.com/vi-vn/excel/functions/bitrshift-function',
             },
         ],
@@ -175,7 +175,7 @@ const locale: typeof enUS = {
         abstract: "Trả về phép 'xor' theo bit của hai số",
         links: [
             {
-                title: 'Giảng dạy',
+                title: 'Hướng dẫn',
                 url: 'https://support.microsoft.com/vi-vn/excel/functions/bitxor-function',
             },
         ],
@@ -189,7 +189,7 @@ const locale: typeof enUS = {
         abstract: 'Chuyển đổi hệ số thực và hệ số ảo thành số phức',
         links: [
             {
-                title: 'Giảng dạy',
+                title: 'Hướng dẫn',
                 url: 'https://support.microsoft.com/vi-vn/excel/functions/complex-function',
             },
         ],
@@ -204,7 +204,7 @@ const locale: typeof enUS = {
         abstract: 'Chuyển đổi số từ hệ đo lường này sang hệ đo lường khác',
         links: [
             {
-                title: 'Giảng dạy',
+                title: 'Hướng dẫn',
                 url: 'https://support.microsoft.com/vi-vn/excel/functions/convert-function',
             },
         ],
@@ -219,7 +219,7 @@ const locale: typeof enUS = {
         abstract: 'Chuyển đổi số thập phân thành số nhị phân',
         links: [
             {
-                title: 'Giảng dạy',
+                title: 'Hướng dẫn',
                 url: 'https://support.microsoft.com/vi-vn/excel/functions/dec2bin-function',
             },
         ],
@@ -233,7 +233,7 @@ const locale: typeof enUS = {
         abstract: 'Chuyển đổi số thập phân thành số thập lục phân',
         links: [
             {
-                title: 'Giảng dạy',
+                title: 'Hướng dẫn',
                 url: 'https://support.microsoft.com/vi-vn/excel/functions/dec2hex-function',
             },
         ],
@@ -247,7 +247,7 @@ const locale: typeof enUS = {
         abstract: 'Chuyển đổi số thập phân thành số bát phân',
         links: [
             {
-                title: 'Giảng dạy',
+                title: 'Hướng dẫn',
                 url: 'https://support.microsoft.com/vi-vn/excel/functions/dec2oct-function',
             },
         ],
@@ -261,7 +261,7 @@ const locale: typeof enUS = {
         abstract: 'Kiểm tra hai giá trị có bằng nhau không',
         links: [
             {
-                title: 'Giảng dạy',
+                title: 'Hướng dẫn',
                 url: 'https://support.microsoft.com/vi-vn/excel/functions/delta-function',
             },
         ],
@@ -275,7 +275,7 @@ const locale: typeof enUS = {
         abstract: 'Trả về hàm lỗi',
         links: [
             {
-                title: 'Giảng dạy',
+                title: 'Hướng dẫn',
                 url: 'https://support.microsoft.com/vi-vn/excel/functions/erf-function',
             },
         ],
@@ -289,7 +289,7 @@ const locale: typeof enUS = {
         abstract: 'Trả về hàm lỗi',
         links: [
             {
-                title: 'Giảng dạy',
+                title: 'Hướng dẫn',
                 url: 'https://support.microsoft.com/vi-vn/excel/functions/erf-precise-function',
             },
         ],
@@ -302,7 +302,7 @@ const locale: typeof enUS = {
         abstract: 'Trả về hàm lỗi bổ sung',
         links: [
             {
-                title: 'Giảng dạy',
+                title: 'Hướng dẫn',
                 url: 'https://support.microsoft.com/vi-vn/excel/functions/erfc-function',
             },
         ],
@@ -315,7 +315,7 @@ const locale: typeof enUS = {
         abstract: 'Trả về hàm ERF bổ sung từ x đến vô cực',
         links: [
             {
-                title: 'Giảng dạy',
+                title: 'Hướng dẫn',
                 url: 'https://support.microsoft.com/vi-vn/excel/functions/erfc-precise-function',
             },
         ],
@@ -328,7 +328,7 @@ const locale: typeof enUS = {
         abstract: 'Kiểm tra số có lớn hơn ngưỡng không',
         links: [
             {
-                title: 'Giảng dạy',
+                title: 'Hướng dẫn',
                 url: 'https://support.microsoft.com/vi-vn/excel/functions/gestep-function',
             },
         ],
@@ -342,7 +342,7 @@ const locale: typeof enUS = {
         abstract: 'Chuyển đổi số thập lục phân thành số nhị phân',
         links: [
             {
-                title: 'Giảng dạy',
+                title: 'Hướng dẫn',
                 url: 'https://support.microsoft.com/vi-vn/excel/functions/hex2bin-function',
             },
         ],
@@ -356,7 +356,7 @@ const locale: typeof enUS = {
         abstract: 'Chuyển đổi số thập lục phân thành số thập phân',
         links: [
             {
-                title: 'Giảng dạy',
+                title: 'Hướng dẫn',
                 url: 'https://support.microsoft.com/vi-vn/excel/functions/hex2dec-function',
             },
         ],
@@ -369,7 +369,7 @@ const locale: typeof enUS = {
         abstract: 'Chuyển đổi số thập lục phân thành số bát phân',
         links: [
             {
-                title: 'Giảng dạy',
+                title: 'Hướng dẫn',
                 url: 'https://support.microsoft.com/vi-vn/excel/functions/hex2oct-function',
             },
         ],
@@ -383,7 +383,7 @@ const locale: typeof enUS = {
         abstract: 'Trả về giá trị tuyệt đối (môđun) của số phức',
         links: [
             {
-                title: 'Giảng dạy',
+                title: 'Hướng dẫn',
                 url: 'https://support.microsoft.com/vi-vn/excel/functions/imabs-function',
             },
         ],
@@ -396,7 +396,7 @@ const locale: typeof enUS = {
         abstract: 'Trả về hệ số ảo của một số phức trong định dạng văn bản x + yi hoặc x + yj.',
         links: [
             {
-                title: 'Giảng dạy',
+                title: 'Hướng dẫn',
                 url: 'https://support.microsoft.com/vi-vn/excel/functions/imaginary-function',
             },
         ],
@@ -409,7 +409,7 @@ const locale: typeof enUS = {
         abstract: 'Trả về tham số theta, tức là góc được biểu diễn bằng radian',
         links: [
             {
-                title: 'Giảng dạy',
+                title: 'Hướng dẫn',
                 url: 'https://support.microsoft.com/vi-vn/excel/functions/imargument-function',
             },
         ],
@@ -422,7 +422,7 @@ const locale: typeof enUS = {
         abstract: 'Trả về số phức liên hợp của số phức',
         links: [
             {
-                title: 'Giảng dạy',
+                title: 'Hướng dẫn',
                 url: 'https://support.microsoft.com/vi-vn/excel/functions/imconjugate-function',
             },
         ],
@@ -435,7 +435,7 @@ const locale: typeof enUS = {
         abstract: 'Trả về cosine của số phức',
         links: [
             {
-                title: 'Giảng dạy',
+                title: 'Hướng dẫn',
                 url: 'https://support.microsoft.com/vi-vn/excel/functions/imcos-function',
             },
         ],
@@ -448,7 +448,7 @@ const locale: typeof enUS = {
         abstract: 'Trả về hyperbolic cosine của số phức',
         links: [
             {
-                title: 'Giảng dạy',
+                title: 'Hướng dẫn',
                 url: 'https://support.microsoft.com/vi-vn/excel/functions/imcosh-function',
             },
         ],
@@ -461,7 +461,7 @@ const locale: typeof enUS = {
         abstract: 'Trả về cotangent của số phức',
         links: [
             {
-                title: 'Giảng dạy',
+                title: 'Hướng dẫn',
                 url: 'https://support.microsoft.com/vi-vn/excel/functions/imcot-function',
             },
         ],
@@ -474,7 +474,7 @@ const locale: typeof enUS = {
         abstract: 'Hàm IMCOTH trả về cotang hyperbol của một số phức đã cho. Ví dụ: một số phức đã cho "x+yi" trả về "coth(x+yi)".',
         links: [
             {
-                title: 'Giảng dạy',
+                title: 'Hướng dẫn',
                 url: 'https://support.google.com/docs/answer/9366256?hl=vi',
             },
         ],
@@ -487,7 +487,7 @@ const locale: typeof enUS = {
         abstract: 'Trả về cosecant của số phức',
         links: [
             {
-                title: 'Giảng dạy',
+                title: 'Hướng dẫn',
                 url: 'https://support.microsoft.com/vi-vn/excel/functions/imcsc-function',
             },
         ],
@@ -500,7 +500,7 @@ const locale: typeof enUS = {
         abstract: 'Trả về hyperbolic cosecant của số phức',
         links: [
             {
-                title: 'Giảng dạy',
+                title: 'Hướng dẫn',
                 url: 'https://support.microsoft.com/vi-vn/excel/functions/imcsch-function',
             },
         ],
@@ -513,7 +513,7 @@ const locale: typeof enUS = {
         abstract: 'Trả về thương của hai số phức',
         links: [
             {
-                title: 'Giảng dạy',
+                title: 'Hướng dẫn',
                 url: 'https://support.microsoft.com/vi-vn/excel/functions/imdiv-function',
             },
         ],
@@ -527,7 +527,7 @@ const locale: typeof enUS = {
         abstract: 'Trả về exponent của số phức',
         links: [
             {
-                title: 'Giảng dạy',
+                title: 'Hướng dẫn',
                 url: 'https://support.microsoft.com/vi-vn/excel/functions/imexp-function',
             },
         ],
@@ -540,7 +540,7 @@ const locale: typeof enUS = {
         abstract: 'Trả về logarithm tự nhiên của số phức',
         links: [
             {
-                title: 'Giảng dạy',
+                title: 'Hướng dẫn',
                 url: 'https://support.microsoft.com/vi-vn/excel/functions/imln-function',
             },
         ],
@@ -553,7 +553,7 @@ const locale: typeof enUS = {
         abstract: 'Hàm IMLOG trả về lôgarit của một số phức với cơ số xác định.',
         links: [
             {
-                title: 'Giảng dạy',
+                title: 'Hướng dẫn',
                 url: 'https://support.google.com/docs/answer/9366486?hl=vi',
             },
         ],
@@ -567,7 +567,7 @@ const locale: typeof enUS = {
         abstract: 'Trả về logarithm cơ số 10 của số phức',
         links: [
             {
-                title: 'Giảng dạy',
+                title: 'Hướng dẫn',
                 url: 'https://support.microsoft.com/vi-vn/excel/functions/imlog10-function',
             },
         ],
@@ -580,7 +580,7 @@ const locale: typeof enUS = {
         abstract: 'Trả về logarithm cơ số 2 của số phức',
         links: [
             {
-                title: 'Giảng dạy',
+                title: 'Hướng dẫn',
                 url: 'https://support.microsoft.com/vi-vn/excel/functions/imlog2-function',
             },
         ],
@@ -593,7 +593,7 @@ const locale: typeof enUS = {
         abstract: 'Trả về lũy thừa của một số phức với số nguyên',
         links: [
             {
-                title: 'Giảng dạy',
+                title: 'Hướng dẫn',
                 url: 'https://support.microsoft.com/vi-vn/excel/functions/impower-function',
             },
         ],
@@ -607,7 +607,7 @@ const locale: typeof enUS = {
         abstract: 'Trả về tích của nhiều số phức',
         links: [
             {
-                title: 'Giảng dạy',
+                title: 'Hướng dẫn',
                 url: 'https://support.microsoft.com/vi-vn/excel/functions/improduct-function',
             },
         ],
@@ -621,7 +621,7 @@ const locale: typeof enUS = {
         abstract: 'Trả về phần thực của số phức',
         links: [
             {
-                title: 'Giảng dạy',
+                title: 'Hướng dẫn',
                 url: 'https://support.microsoft.com/vi-vn/excel/functions/imreal-function',
             },
         ],
@@ -634,7 +634,7 @@ const locale: typeof enUS = {
         abstract: 'Trả về giá trị sec của số phức',
         links: [
             {
-                title: 'Giảng dạy',
+                title: 'Hướng dẫn',
                 url: 'https://support.microsoft.com/vi-vn/excel/functions/imsec-function',
             },
         ],
@@ -647,7 +647,7 @@ const locale: typeof enUS = {
         abstract: 'Trả về giá trị sech của số phức',
         links: [
             {
-                title: 'Giảng dạy',
+                title: 'Hướng dẫn',
                 url: 'https://support.microsoft.com/vi-vn/excel/functions/imsech-function',
             },
         ],
@@ -660,7 +660,7 @@ const locale: typeof enUS = {
         abstract: 'Trả về sin của số phức',
         links: [
             {
-                title: 'Giảng dạy',
+                title: 'Hướng dẫn',
                 url: 'https://support.microsoft.com/vi-vn/excel/functions/imsin-function',
             },
         ],
@@ -673,7 +673,7 @@ const locale: typeof enUS = {
         abstract: 'Trả về giá trị sinh của số phức',
         links: [
             {
-                title: 'Giảng dạy',
+                title: 'Hướng dẫn',
                 url: 'https://support.microsoft.com/vi-vn/excel/functions/imsinh-function',
             },
         ],
@@ -686,7 +686,7 @@ const locale: typeof enUS = {
         abstract: 'Trả về căn bậc hai của số phức',
         links: [
             {
-                title: 'Giảng dạy',
+                title: 'Hướng dẫn',
                 url: 'https://support.microsoft.com/vi-vn/excel/functions/imsqrt-function',
             },
         ],
@@ -699,7 +699,7 @@ const locale: typeof enUS = {
         abstract: 'Trả về hiệu của hai số phức',
         links: [
             {
-                title: 'Giảng dạy',
+                title: 'Hướng dẫn',
                 url: 'https://support.microsoft.com/vi-vn/excel/functions/imsub-function',
             },
         ],
@@ -713,7 +713,7 @@ const locale: typeof enUS = {
         abstract: 'Trả về tổng của nhiều số phức',
         links: [
             {
-                title: 'Giảng dạy',
+                title: 'Hướng dẫn',
                 url: 'https://support.microsoft.com/vi-vn/excel/functions/imsum-function',
             },
         ],
@@ -727,7 +727,7 @@ const locale: typeof enUS = {
         abstract: 'Trả về tan của số phức',
         links: [
             {
-                title: 'Giảng dạy',
+                title: 'Hướng dẫn',
                 url: 'https://support.microsoft.com/vi-vn/excel/functions/imtan-function',
             },
         ],
@@ -740,7 +740,7 @@ const locale: typeof enUS = {
         abstract: 'Hàm IMTANH trả về tang hyperbol của một số phức đã cho. Ví dụ: một số phức đã cho "x+yi" trả về "tanh(x+yi)".',
         links: [
             {
-                title: 'Giảng dạy',
+                title: 'Hướng dẫn',
                 url: 'https://support.google.com/docs/answer/9366655?hl=vi',
             },
         ],
@@ -753,7 +753,7 @@ const locale: typeof enUS = {
         abstract: 'Chuyển đổi số bát phân thành số nhị phân',
         links: [
             {
-                title: 'Giảng dạy',
+                title: 'Hướng dẫn',
                 url: 'https://support.microsoft.com/vi-vn/excel/functions/oct2bin-function',
             },
         ],
@@ -767,7 +767,7 @@ const locale: typeof enUS = {
         abstract: 'Chuyển đổi số bát phân thành số thập phân',
         links: [
             {
-                title: 'Giảng dạy',
+                title: 'Hướng dẫn',
                 url: 'https://support.microsoft.com/vi-vn/excel/functions/oct2dec-function',
             },
         ],
@@ -780,7 +780,7 @@ const locale: typeof enUS = {
         abstract: 'Chuyển đổi số bát phân thành số mười lăm phân',
         links: [
             {
-                title: 'Giảng dạy',
+                title: 'Hướng dẫn',
                 url: 'https://support.microsoft.com/vi-vn/excel/functions/oct2hex-function',
             },
         ],

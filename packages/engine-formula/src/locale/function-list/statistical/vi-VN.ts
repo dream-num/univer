@@ -265,7 +265,7 @@ const locale: typeof enUS = {
         abstract: 'Trả về khoảng tin cậy của trung bình tổng thể, bằng cách dùng phân bố chuẩn hóa.',
         links: [
             {
-                title: 'Dạy học',
+                title: 'Hướng dẫn',
                 url: 'https://support.microsoft.com/vi-vn/excel/functions/confidence-norm-function',
             },
         ],
@@ -560,7 +560,7 @@ const locale: typeof enUS = {
         abstract: 'Trả về giá trị tương lai dựa trên các giá trị hiện có (lịch sử) bằng phiên bản AAA của thuật toán Làm mịn Hàm mũ (ETS).',
         links: [
             {
-                title: 'Instruction',
+                title: 'Hướng dẫn',
                 url: 'https://support.microsoft.com/vi-vn/excel/functions/forecast-ets-function',
             },
         ],
@@ -578,7 +578,7 @@ const locale: typeof enUS = {
         abstract: 'Trả về khoảng tin cậy cho giá trị dự báo tại ngày đích được chỉ định.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Hướng dẫn',
                 url: 'https://support.microsoft.com/vi-vn/excel/functions/forecast-ets-confint-function',
             },
         ],
@@ -597,7 +597,7 @@ const locale: typeof enUS = {
         abstract: 'Trả về độ dài của mẫu lặp lại được phát hiện cho chuỗi thời gian đã chỉ định.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Hướng dẫn',
                 url: 'https://support.microsoft.com/vi-vn/excel/functions/forecast-ets-seasonality-function',
             },
         ],
@@ -613,7 +613,7 @@ const locale: typeof enUS = {
         abstract: 'Trả về một giá trị thống kê từ kết quả dự báo chuỗi thời gian.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Hướng dẫn',
                 url: 'https://support.microsoft.com/vi-vn/excel/functions/forecast-ets-stat-function',
             },
         ],
@@ -1452,8 +1452,8 @@ const locale: typeof enUS = {
         },
     },
     STDEVA: {
-        description: 'Ước tính độ lệch chuẩn dựa trên một mẫu. Độ lệch chuẩn là số đo độ phân tán của các giá trị so với giá trị trung bình (trung độ).',
-        abstract: 'Ước tính độ lệch chuẩn dựa trên một mẫu.',
+        description: 'Ước tính độ lệch chuẩn dựa trên một mẫu, bao gồm số, văn bản và giá trị lô-gic.',
+        abstract: 'Ước tính độ lệch chuẩn dựa trên một mẫu, bao gồm số, văn bản và giá trị lô-gic.',
         links: [
             {
                 title: 'Hướng dẫn',
@@ -1639,8 +1639,8 @@ const locale: typeof enUS = {
         },
     },
     VARA: {
-        description: 'Ước tính phương sai dựa trên mẫu.',
-        abstract: 'Ước tính phương sai dựa trên mẫu.',
+        description: 'Ước tính phương sai dựa trên mẫu, bao gồm số, văn bản và giá trị lô-gic.',
+        abstract: 'Ước tính phương sai dựa trên mẫu, bao gồm số, văn bản và giá trị lô-gic.',
         links: [
             {
                 title: 'Hướng dẫn',
@@ -1653,8 +1653,8 @@ const locale: typeof enUS = {
         },
     },
     VARPA: {
-        description: 'Tính toán phương sai dựa trên toàn bộ tập hợp.',
-        abstract: 'Tính toán phương sai dựa trên toàn bộ tập hợp.',
+        description: 'Tính toán phương sai dựa trên toàn bộ tập hợp, bao gồm số, văn bản và giá trị lô-gic.',
+        abstract: 'Tính toán phương sai dựa trên toàn bộ tập hợp, bao gồm số, văn bản và giá trị lô-gic.',
         links: [
             {
                 title: 'Hướng dẫn',

@@ -22,7 +22,7 @@ const locale: typeof enUS = {
         abstract: 'Mengembalikan fungsi kerapatan probabilitas beta kumulatif. Distribusi beta umumnya digunakan untuk mengkaji variasi dalam persentase sesuatu lintas sampel, seperti pecahan hari yang dihabiskan orang untuk menonton televisi.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Petunjuk',
                 url: 'https://support.microsoft.com/id-id/excel/functions/betadist-function',
             },
         ],
@@ -526,7 +526,7 @@ const locale: typeof enUS = {
         abstract: 'Memperkirakan varians berdasarkan sampel.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Petunjuk',
                 url: 'https://support.microsoft.com/id-id/excel/functions/var-function',
             },
         ],

@@ -27,9 +27,9 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            database: { name: 'database', detail: 'ist der Zellbereich, aus dem die Liste oder Datenbank besteht. Eine Datenbank ist eine Liste verwandter Daten, in der Zeilen mit verwandten Informationen Datensätze und Datenspalten Felder bilden. Die erste Zeile der Liste enthält Beschriftungen für die einzelnen Spalten.' },
-            field: { name: 'field', detail: 'gibt an, welche Spalte in der Funktion verwendet wird. Geben Sie die Spaltenbeschriftung zwischen Anführungszeichen ein, z. B. als "Alter" oder "Ertrag", oder eine Zahl (ohne Anführungszeichen), die die Position der Spalte in der Liste darstellt: 1 für die erste Spalte, 2 für die zweite Spalte usw.' },
-            criteria: { name: 'criteria', detail: 'ist der Zellbereich, der die von Ihnen angegebenen Bedingungen enthält. Sie können jeden Bereich verwenden, der mindestens eine Spaltenbeschriftung und eine Zelle unter der Beschriftung zum Angeben der Bedingung enthält.' },
+            database: { name: 'Datenbank', detail: 'ist der Zellbereich, aus dem die Liste oder Datenbank besteht. Eine Datenbank ist eine Liste verwandter Daten, in der Zeilen mit verwandten Informationen Datensätze und Datenspalten Felder bilden. Die erste Zeile der Liste enthält Beschriftungen für die einzelnen Spalten.' },
+            field: { name: 'Datenbankfeld', detail: 'gibt an, welche Spalte in der Funktion verwendet wird. Geben Sie die Spaltenbeschriftung zwischen Anführungszeichen ein, z. B. als "Alter" oder "Ertrag", oder eine Zahl (ohne Anführungszeichen), die die Position der Spalte in der Liste darstellt: 1 für die erste Spalte, 2 für die zweite Spalte usw.' },
+            criteria: { name: 'Suchkriterien', detail: 'ist der Zellbereich, der die von Ihnen angegebenen Bedingungen enthält. Sie können jeden Bereich verwenden, der mindestens eine Spaltenbeschriftung und eine Zelle unter der Beschriftung zum Angeben der Bedingung enthält.' },
         },
     },
     DCOUNT: {
@@ -42,9 +42,9 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            database: { name: 'database', detail: 'Erforderlich. Der Zellbereich, aus dem die Liste oder Datenbank besteht. Eine Datenbank ist eine Liste verwandter Daten, in der Zeilen mit verwandten Informationen Datensätze und Datenspalten Felder bilden. Die erste Zeile der Liste enthält Beschriftungen für die einzelnen Spalten.' },
-            field: { name: 'field', detail: 'Erforderlich. Gibt an, welche Spalte in der Funktion verwendet wird. Geben Sie die Spaltenbeschriftung zwischen Anführungszeichen ein, z. B. als "Alter" oder "Ertrag", oder eine Zahl (ohne Anführungszeichen), die die Position der Spalte in der Liste darstellt: 1 für die erste Spalte, 2 für die zweite Spalte usw.' },
-            criteria: { name: 'criteria', detail: 'Erforderlich. Der Zellbereich, der die angegebenen Bedingungen enthält. Sie können jeden Bereich verwenden, der mindestens eine Spaltenbeschriftung und eine Zelle unter der Beschriftung zum Angeben der Bedingung enthält.' },
+            database: { name: 'Datenbank', detail: 'Erforderlich. Der Zellbereich, aus dem die Liste oder Datenbank besteht. Eine Datenbank ist eine Liste verwandter Daten, in der Zeilen mit verwandten Informationen Datensätze und Datenspalten Felder bilden. Die erste Zeile der Liste enthält Beschriftungen für die einzelnen Spalten.' },
+            field: { name: 'Datenbankfeld', detail: 'Erforderlich. Gibt an, welche Spalte in der Funktion verwendet wird. Geben Sie die Spaltenbeschriftung zwischen Anführungszeichen ein, z. B. als "Alter" oder "Ertrag", oder eine Zahl (ohne Anführungszeichen), die die Position der Spalte in der Liste darstellt: 1 für die erste Spalte, 2 für die zweite Spalte usw.' },
+            criteria: { name: 'Suchkriterien', detail: 'Erforderlich. Der Zellbereich, der die angegebenen Bedingungen enthält. Sie können jeden Bereich verwenden, der mindestens eine Spaltenbeschriftung und eine Zelle unter der Beschriftung zum Angeben der Bedingung enthält.' },
         },
     },
     DCOUNTA: {
@@ -57,9 +57,9 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            database: { name: 'database', detail: 'Erforderlich. Der Zellbereich, aus dem die Liste oder Datenbank besteht. Eine Datenbank ist eine Liste verwandter Daten, in der Zeilen mit verwandten Informationen Datensätze und Datenspalten Felder bilden. Die erste Zeile der Liste enthält Beschriftungen für die einzelnen Spalten.' },
-            field: { name: 'field', detail: 'Optional. Gibt an, welche Spalte in der Funktion verwendet wird. Geben Sie die Spaltenbeschriftung zwischen Anführungszeichen ein, z. B. als "Alter" oder "Ertrag", oder eine Zahl (ohne Anführungszeichen), die die Position der Spalte in der Liste darstellt: 1 für die erste Spalte, 2 für die zweite Spalte usw.' },
-            criteria: { name: 'criteria', detail: 'Erforderlich. Der Zellbereich, der die angegebenen Bedingungen enthält. Sie können jeden Bereich verwenden, der mindestens eine Spaltenbeschriftung und eine Zelle unter der Beschriftung zum Angeben der Bedingung enthält.' },
+            database: { name: 'Datenbank', detail: 'Erforderlich. Der Zellbereich, aus dem die Liste oder Datenbank besteht. Eine Datenbank ist eine Liste verwandter Daten, in der Zeilen mit verwandten Informationen Datensätze und Datenspalten Felder bilden. Die erste Zeile der Liste enthält Beschriftungen für die einzelnen Spalten.' },
+            field: { name: 'Datenbankfeld', detail: 'Optional. Gibt an, welche Spalte in der Funktion verwendet wird. Geben Sie die Spaltenbeschriftung zwischen Anführungszeichen ein, z. B. als "Alter" oder "Ertrag", oder eine Zahl (ohne Anführungszeichen), die die Position der Spalte in der Liste darstellt: 1 für die erste Spalte, 2 für die zweite Spalte usw.' },
+            criteria: { name: 'Suchkriterien', detail: 'Erforderlich. Der Zellbereich, der die angegebenen Bedingungen enthält. Sie können jeden Bereich verwenden, der mindestens eine Spaltenbeschriftung und eine Zelle unter der Beschriftung zum Angeben der Bedingung enthält.' },
         },
     },
     DGET: {
@@ -72,9 +72,9 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            database: { name: 'database', detail: 'Erforderlich. Der Zellbereich, aus dem die Liste oder Datenbank besteht. Eine Datenbank ist eine Liste verwandter Daten, in der Zeilen mit verwandten Informationen Datensätze und Datenspalten Felder bilden. Die erste Zeile der Liste enthält Beschriftungen für die einzelnen Spalten.' },
-            field: { name: 'field', detail: 'Erforderlich. Gibt an, welche Spalte in der Funktion verwendet wird. Geben Sie die Spaltenbeschriftung zwischen Anführungszeichen ein, z. B. als "Alter" oder "Ertrag", oder eine Zahl (ohne Anführungszeichen), die die Position der Spalte in der Liste darstellt: 1 für die erste Spalte, 2 für die zweite Spalte usw.' },
-            criteria: { name: 'criteria', detail: 'Erforderlich. Der Zellbereich, der die angegebenen Bedingungen enthält. Sie können jeden Bereich verwenden, der mindestens eine Spaltenbeschriftung und eine Zelle unter der Beschriftung zum Angeben der Bedingung enthält.' },
+            database: { name: 'Datenbank', detail: 'Erforderlich. Der Zellbereich, aus dem die Liste oder Datenbank besteht. Eine Datenbank ist eine Liste verwandter Daten, in der Zeilen mit verwandten Informationen Datensätze und Datenspalten Felder bilden. Die erste Zeile der Liste enthält Beschriftungen für die einzelnen Spalten.' },
+            field: { name: 'Datenbankfeld', detail: 'Erforderlich. Gibt an, welche Spalte in der Funktion verwendet wird. Geben Sie die Spaltenbeschriftung zwischen Anführungszeichen ein, z. B. als "Alter" oder "Ertrag", oder eine Zahl (ohne Anführungszeichen), die die Position der Spalte in der Liste darstellt: 1 für die erste Spalte, 2 für die zweite Spalte usw.' },
+            criteria: { name: 'Suchkriterien', detail: 'Erforderlich. Der Zellbereich, der die angegebenen Bedingungen enthält. Sie können jeden Bereich verwenden, der mindestens eine Spaltenbeschriftung und eine Zelle unter der Beschriftung zum Angeben der Bedingung enthält.' },
         },
     },
     DMAX: {
@@ -87,9 +87,9 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            database: { name: 'database', detail: 'Erforderlich. Der Zellbereich, aus dem die Liste oder Datenbank besteht. Eine Datenbank ist eine Liste verwandter Daten, in der Zeilen mit verwandten Informationen Datensätze und Datenspalten Felder bilden. Die erste Zeile der Liste enthält Beschriftungen für die einzelnen Spalten.' },
-            field: { name: 'field', detail: 'Erforderlich. Gibt an, welche Spalte in der Funktion verwendet wird. Geben Sie die Spaltenbeschriftung zwischen Anführungszeichen ein, z. B. als "Alter" oder "Ertrag", oder eine Zahl (ohne Anführungszeichen), die die Position der Spalte in der Liste darstellt: 1 für die erste Spalte, 2 für die zweite Spalte usw.' },
-            criteria: { name: 'criteria', detail: 'Erforderlich. Der Zellbereich, der die angegebenen Bedingungen enthält. Sie können jeden Bereich verwenden, der mindestens eine Spaltenbeschriftung und eine Zelle unter der Beschriftung zum Angeben der Bedingung enthält.' },
+            database: { name: 'Datenbank', detail: 'Erforderlich. Der Zellbereich, aus dem die Liste oder Datenbank besteht. Eine Datenbank ist eine Liste verwandter Daten, in der Zeilen mit verwandten Informationen Datensätze und Datenspalten Felder bilden. Die erste Zeile der Liste enthält Beschriftungen für die einzelnen Spalten.' },
+            field: { name: 'Datenbankfeld', detail: 'Erforderlich. Gibt an, welche Spalte in der Funktion verwendet wird. Geben Sie die Spaltenbeschriftung zwischen Anführungszeichen ein, z. B. als "Alter" oder "Ertrag", oder eine Zahl (ohne Anführungszeichen), die die Position der Spalte in der Liste darstellt: 1 für die erste Spalte, 2 für die zweite Spalte usw.' },
+            criteria: { name: 'Suchkriterien', detail: 'Erforderlich. Der Zellbereich, der die angegebenen Bedingungen enthält. Sie können jeden Bereich verwenden, der mindestens eine Spaltenbeschriftung und eine Zelle unter der Beschriftung zum Angeben der Bedingung enthält.' },
         },
     },
     DMIN: {
@@ -102,9 +102,9 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            database: { name: 'database', detail: 'Erforderlich. Der Zellbereich, aus dem die Liste oder Datenbank besteht. Eine Datenbank ist eine Liste verwandter Daten, in der Zeilen mit verwandten Informationen Datensätze und Datenspalten Felder bilden. Die erste Zeile der Liste enthält Beschriftungen für die einzelnen Spalten.' },
-            field: { name: 'field', detail: 'Erforderlich. Gibt an, welche Spalte in der Funktion verwendet wird. Geben Sie die Spaltenbeschriftung zwischen Anführungszeichen ein, z. B. als "Alter" oder "Ertrag", oder eine Zahl (ohne Anführungszeichen), die die Position der Spalte in der Liste darstellt: 1 für die erste Spalte, 2 für die zweite Spalte usw.' },
-            criteria: { name: 'criteria', detail: 'Erforderlich. Der Zellbereich, der die angegebenen Bedingungen enthält. Sie können jeden Bereich verwenden, der mindestens eine Spaltenbeschriftung und eine Zelle unter der Beschriftung zum Angeben der Bedingung enthält.' },
+            database: { name: 'Datenbank', detail: 'Erforderlich. Der Zellbereich, aus dem die Liste oder Datenbank besteht. Eine Datenbank ist eine Liste verwandter Daten, in der Zeilen mit verwandten Informationen Datensätze und Datenspalten Felder bilden. Die erste Zeile der Liste enthält Beschriftungen für die einzelnen Spalten.' },
+            field: { name: 'Datenbankfeld', detail: 'Erforderlich. Gibt an, welche Spalte in der Funktion verwendet wird. Geben Sie die Spaltenbeschriftung zwischen Anführungszeichen ein, z. B. als "Alter" oder "Ertrag", oder eine Zahl (ohne Anführungszeichen), die die Position der Spalte in der Liste darstellt: 1 für die erste Spalte, 2 für die zweite Spalte usw.' },
+            criteria: { name: 'Suchkriterien', detail: 'Erforderlich. Der Zellbereich, der die angegebenen Bedingungen enthält. Sie können jeden Bereich verwenden, der mindestens eine Spaltenbeschriftung und eine Zelle unter der Beschriftung zum Angeben der Bedingung enthält.' },
         },
     },
     DPRODUCT: {
@@ -117,9 +117,9 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            database: { name: 'database', detail: 'Erforderlich. Der Zellbereich, aus dem die Liste oder Datenbank besteht. Eine Datenbank ist eine Liste verwandter Daten, in der Zeilen mit verwandten Informationen Datensätze und Datenspalten Felder bilden. Die erste Zeile der Liste enthält Beschriftungen für die einzelnen Spalten.' },
-            field: { name: 'field', detail: 'Erforderlich. Gibt an, welche Spalte in der Funktion verwendet wird. Geben Sie die Spaltenbeschriftung zwischen Anführungszeichen ein, z. B. als "Alter" oder "Ertrag", oder eine Zahl (ohne Anführungszeichen), die die Position der Spalte in der Liste darstellt: 1 für die erste Spalte, 2 für die zweite Spalte usw.' },
-            criteria: { name: 'criteria', detail: 'Erforderlich. Der Zellbereich, der die angegebenen Bedingungen enthält. Sie können jeden Bereich verwenden, der mindestens eine Spaltenbeschriftung und eine Zelle unter der Beschriftung zum Angeben der Bedingung enthält.' },
+            database: { name: 'Datenbank', detail: 'Erforderlich. Der Zellbereich, aus dem die Liste oder Datenbank besteht. Eine Datenbank ist eine Liste verwandter Daten, in der Zeilen mit verwandten Informationen Datensätze und Datenspalten Felder bilden. Die erste Zeile der Liste enthält Beschriftungen für die einzelnen Spalten.' },
+            field: { name: 'Datenbankfeld', detail: 'Erforderlich. Gibt an, welche Spalte in der Funktion verwendet wird. Geben Sie die Spaltenbeschriftung zwischen Anführungszeichen ein, z. B. als "Alter" oder "Ertrag", oder eine Zahl (ohne Anführungszeichen), die die Position der Spalte in der Liste darstellt: 1 für die erste Spalte, 2 für die zweite Spalte usw.' },
+            criteria: { name: 'Suchkriterien', detail: 'Erforderlich. Der Zellbereich, der die angegebenen Bedingungen enthält. Sie können jeden Bereich verwenden, der mindestens eine Spaltenbeschriftung und eine Zelle unter der Beschriftung zum Angeben der Bedingung enthält.' },
         },
     },
     DSTDEV: {
@@ -132,9 +132,9 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            database: { name: 'database', detail: 'Erforderlich. Der Zellbereich, aus dem die Liste oder Datenbank besteht. Eine Datenbank ist eine Liste verwandter Daten, in der Zeilen mit verwandten Informationen Datensätze und Datenspalten Felder bilden. Die erste Zeile der Liste enthält Beschriftungen für die einzelnen Spalten.' },
-            field: { name: 'field', detail: 'Erforderlich. Gibt an, welche Spalte in der Funktion verwendet wird. Geben Sie die Spaltenbeschriftung zwischen Anführungszeichen ein, z. B. als "Alter" oder "Ertrag", oder eine Zahl (ohne Anführungszeichen), die die Position der Spalte in der Liste darstellt: 1 für die erste Spalte, 2 für die zweite Spalte usw.' },
-            criteria: { name: 'criteria', detail: 'Erforderlich. Der Zellbereich, der die angegebenen Bedingungen enthält. Sie können jeden Bereich verwenden, der mindestens eine Spaltenbeschriftung und eine Zelle unter der Beschriftung zum Angeben der Bedingung enthält.' },
+            database: { name: 'Datenbank', detail: 'Erforderlich. Der Zellbereich, aus dem die Liste oder Datenbank besteht. Eine Datenbank ist eine Liste verwandter Daten, in der Zeilen mit verwandten Informationen Datensätze und Datenspalten Felder bilden. Die erste Zeile der Liste enthält Beschriftungen für die einzelnen Spalten.' },
+            field: { name: 'Datenbankfeld', detail: 'Erforderlich. Gibt an, welche Spalte in der Funktion verwendet wird. Geben Sie die Spaltenbeschriftung zwischen Anführungszeichen ein, z. B. als "Alter" oder "Ertrag", oder eine Zahl (ohne Anführungszeichen), die die Position der Spalte in der Liste darstellt: 1 für die erste Spalte, 2 für die zweite Spalte usw.' },
+            criteria: { name: 'Suchkriterien', detail: 'Erforderlich. Der Zellbereich, der die angegebenen Bedingungen enthält. Sie können jeden Bereich verwenden, der mindestens eine Spaltenbeschriftung und eine Zelle unter der Beschriftung zum Angeben der Bedingung enthält.' },
         },
     },
     DSTDEVP: {
@@ -142,14 +142,14 @@ const locale: typeof enUS = {
         abstract: 'Berechnet die Standardabweichung auf der Grundlage der Grundgesamtheit, mithilfe der Werte in einem Feld (einer Spalte) mit Datensätzen in einer Liste oder Datenbank, die den von Ihnen angegebenen Bedingungen entsprechen.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Anleitung',
                 url: 'https://support.microsoft.com/de-de/excel/functions/dstdevp-function',
             },
         ],
         functionParameter: {
-            database: { name: 'database', detail: 'Erforderlich. Der Zellbereich, aus dem die Liste oder Datenbank besteht. Eine Datenbank ist eine Liste verwandter Daten, in der Zeilen mit verwandten Informationen Datensätze und Datenspalten Felder bilden. Die erste Zeile der Liste enthält Beschriftungen für die einzelnen Spalten.' },
-            field: { name: 'field', detail: 'Erforderlich. Gibt an, welche Spalte in der Funktion verwendet wird. Geben Sie die Spaltenbeschriftung zwischen Anführungszeichen ein, z. B. als "Alter" oder "Ertrag", oder eine Zahl (ohne Anführungszeichen), die die Position der Spalte in der Liste darstellt: 1 für die erste Spalte, 2 für die zweite Spalte usw.' },
-            criteria: { name: 'criteria', detail: 'Erforderlich. Der Zellbereich, der die angegebenen Bedingungen enthält. Sie können jeden Bereich verwenden, der mindestens eine Spaltenbeschriftung und eine Zelle unter der Beschriftung zum Angeben der Bedingung enthält.' },
+            database: { name: 'Datenbank', detail: 'Erforderlich. Der Zellbereich, aus dem die Liste oder Datenbank besteht. Eine Datenbank ist eine Liste verwandter Daten, in der Zeilen mit verwandten Informationen Datensätze und Datenspalten Felder bilden. Die erste Zeile der Liste enthält Beschriftungen für die einzelnen Spalten.' },
+            field: { name: 'Datenbankfeld', detail: 'Erforderlich. Gibt an, welche Spalte in der Funktion verwendet wird. Geben Sie die Spaltenbeschriftung zwischen Anführungszeichen ein, z. B. als "Alter" oder "Ertrag", oder eine Zahl (ohne Anführungszeichen), die die Position der Spalte in der Liste darstellt: 1 für die erste Spalte, 2 für die zweite Spalte usw.' },
+            criteria: { name: 'Suchkriterien', detail: 'Erforderlich. Der Zellbereich, der die angegebenen Bedingungen enthält. Sie können jeden Bereich verwenden, der mindestens eine Spaltenbeschriftung und eine Zelle unter der Beschriftung zum Angeben der Bedingung enthält.' },
         },
     },
     DSUM: {
@@ -162,9 +162,9 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            database: { name: 'database', detail: 'Erforderlich. Dies ist der Zellbereich, aus dem die Liste oder Datenbank besteht. Eine Datenbank ist eine Liste verwandter Daten, in denen Zeilen verwandter Informationen Datensätze und Datenspalten Felder sind. Die erste Zeile einer Liste enthält Bezeichnungen für jede Spalte darin.' },
-            field: { name: 'field', detail: 'Erforderlich. Dies gibt an, welche Spalte in der Funktion verwendet wird. Geben Sie die Spaltenbezeichnung an, die in doppelte Anführungszeichen eingeschlossen ist, z. B. "Age" oder "Yield". Alternativ können Sie eine Zahl (ohne Anführungszeichen) angeben, die die Position der Spalte innerhalb der Liste darstellt: z. B. 1 für die erste Spalte, 2 für die zweite Spalte usw.' },
-            criteria: { name: 'criteria', detail: 'Erforderlich. Dies ist der Zellbereich, der die von Ihnen angegebenen Bedingungen enthält. Sie können jeden Bereich verwenden, der mindestens eine Spaltenbeschriftung und eine Zelle unter der Beschriftung zum Angeben der Bedingung enthält.' },
+            database: { name: 'Datenbank', detail: 'Erforderlich. Dies ist der Zellbereich, aus dem die Liste oder Datenbank besteht. Eine Datenbank ist eine Liste verwandter Daten, in denen Zeilen verwandter Informationen Datensätze und Datenspalten Felder sind. Die erste Zeile einer Liste enthält Bezeichnungen für jede Spalte darin.' },
+            field: { name: 'Datenbankfeld', detail: 'Erforderlich. Dies gibt an, welche Spalte in der Funktion verwendet wird. Geben Sie die Spaltenbezeichnung an, die in doppelte Anführungszeichen eingeschlossen ist, z. B. "Age" oder "Yield". Alternativ können Sie eine Zahl (ohne Anführungszeichen) angeben, die die Position der Spalte innerhalb der Liste darstellt: z. B. 1 für die erste Spalte, 2 für die zweite Spalte usw.' },
+            criteria: { name: 'Suchkriterien', detail: 'Erforderlich. Dies ist der Zellbereich, der die von Ihnen angegebenen Bedingungen enthält. Sie können jeden Bereich verwenden, der mindestens eine Spaltenbeschriftung und eine Zelle unter der Beschriftung zum Angeben der Bedingung enthält.' },
         },
     },
     DVAR: {
@@ -177,9 +177,9 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            database: { name: 'database', detail: 'Erforderlich. Der Zellbereich, aus dem die Liste oder Datenbank besteht. Eine Datenbank ist eine Liste verwandter Daten, in der Zeilen mit verwandten Informationen Datensätze und Datenspalten Felder bilden. Die erste Zeile der Liste enthält Beschriftungen für die einzelnen Spalten.' },
-            field: { name: 'field', detail: 'Erforderlich. Gibt an, welche Spalte in der Funktion verwendet wird. Geben Sie die Spaltenbeschriftung zwischen Anführungszeichen ein, z. B. als "Alter" oder "Ertrag", oder eine Zahl (ohne Anführungszeichen), die die Position der Spalte in der Liste darstellt: 1 für die erste Spalte, 2 für die zweite Spalte usw.' },
-            criteria: { name: 'criteria', detail: 'Erforderlich. Der Zellbereich, der die angegebenen Bedingungen enthält. Sie können jeden Bereich verwenden, der mindestens eine Spaltenbeschriftung und eine Zelle unter der Beschriftung zum Angeben der Bedingung enthält.' },
+            database: { name: 'Datenbank', detail: 'Erforderlich. Der Zellbereich, aus dem die Liste oder Datenbank besteht. Eine Datenbank ist eine Liste verwandter Daten, in der Zeilen mit verwandten Informationen Datensätze und Datenspalten Felder bilden. Die erste Zeile der Liste enthält Beschriftungen für die einzelnen Spalten.' },
+            field: { name: 'Datenbankfeld', detail: 'Erforderlich. Gibt an, welche Spalte in der Funktion verwendet wird. Geben Sie die Spaltenbeschriftung zwischen Anführungszeichen ein, z. B. als "Alter" oder "Ertrag", oder eine Zahl (ohne Anführungszeichen), die die Position der Spalte in der Liste darstellt: 1 für die erste Spalte, 2 für die zweite Spalte usw.' },
+            criteria: { name: 'Suchkriterien', detail: 'Erforderlich. Der Zellbereich, der die angegebenen Bedingungen enthält. Sie können jeden Bereich verwenden, der mindestens eine Spaltenbeschriftung und eine Zelle unter der Beschriftung zum Angeben der Bedingung enthält.' },
         },
     },
     DVARP: {
@@ -192,9 +192,9 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            database: { name: 'database', detail: 'Erforderlich. Der Zellbereich, aus dem die Liste oder Datenbank besteht. Eine Datenbank ist eine Liste verwandter Daten, in der Zeilen mit verwandten Informationen Datensätze und Datenspalten Felder bilden. Die erste Zeile der Liste enthält Beschriftungen für die einzelnen Spalten.' },
-            field: { name: 'field', detail: 'Erforderlich. Gibt an, welche Spalte in der Funktion verwendet wird. Geben Sie die Spaltenbeschriftung zwischen Anführungszeichen ein, z. B. als "Alter" oder "Ertrag", oder eine Zahl (ohne Anführungszeichen), die die Position der Spalte in der Liste darstellt: 1 für die erste Spalte, 2 für die zweite Spalte usw.' },
-            criteria: { name: 'criteria', detail: 'Erforderlich. Der Zellbereich, der die angegebenen Bedingungen enthält. Sie können jeden Bereich verwenden, der mindestens eine Spaltenbeschriftung und eine Zelle unter der Beschriftung zum Angeben der Bedingung enthält.' },
+            database: { name: 'Datenbank', detail: 'Erforderlich. Der Zellbereich, aus dem die Liste oder Datenbank besteht. Eine Datenbank ist eine Liste verwandter Daten, in der Zeilen mit verwandten Informationen Datensätze und Datenspalten Felder bilden. Die erste Zeile der Liste enthält Beschriftungen für die einzelnen Spalten.' },
+            field: { name: 'Datenbankfeld', detail: 'Erforderlich. Gibt an, welche Spalte in der Funktion verwendet wird. Geben Sie die Spaltenbeschriftung zwischen Anführungszeichen ein, z. B. als "Alter" oder "Ertrag", oder eine Zahl (ohne Anführungszeichen), die die Position der Spalte in der Liste darstellt: 1 für die erste Spalte, 2 für die zweite Spalte usw.' },
+            criteria: { name: 'Suchkriterien', detail: 'Erforderlich. Der Zellbereich, der die angegebenen Bedingungen enthält. Sie können jeden Bereich verwenden, der mindestens eine Spaltenbeschriftung und eine Zelle unter der Beschriftung zum Angeben der Bedingung enthält.' },
         },
     },
 };

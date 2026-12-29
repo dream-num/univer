@@ -76,7 +76,7 @@ const locale: typeof enUS = {
         abstract: 'Sebagai contoh, =IF(C2=”Ya”,1,2) artinya JIKA(C2 = Ya, maka berikan 1, jika tidak berikan 2).',
         links: [
             {
-                title: 'Instruction',
+                title: 'Petunjuk',
                 url: 'https://support.microsoft.com/id-id/excel/functions/if-function',
             },
         ],
@@ -238,7 +238,7 @@ const locale: typeof enUS = {
         abstract: 'Memindai array dengan menerapkan LAMBDA ke setiap nilai dan mengembalikan array yang memiliki setiap nilai menengah.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Petunjuk',
                 url: 'https://support.microsoft.com/id-id/excel/functions/scan-function',
             },
         ],
@@ -253,7 +253,7 @@ const locale: typeof enUS = {
         abstract: 'Fungsi SWITCH mengevaluasi satu nilai (disebut ekspresi ) terhadap daftar nilai, dan mengembalikan hasil yang terkait dengan nilai cocok pertama. Jika tidak terdapat kecocokan, nilai default opsional mungkin akan dikembalikan.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Petunjuk',
                 url: 'https://support.microsoft.com/id-id/excel/functions/switch-function',
             },
         ],
@@ -266,8 +266,8 @@ const locale: typeof enUS = {
         },
     },
     TRUE: {
-        description: 'Mengembalikan nilai logika TRUE. Anda bisa menggunakan fungsi ini saat Anda ingin mengembalikan nilai TRUE berdasarkan kondisi. Misalnya:',
-        abstract: 'Mengembalikan nilai logika TRUE. Anda bisa menggunakan fungsi ini saat Anda ingin mengembalikan nilai TRUE berdasarkan kondisi. Misalnya:',
+        description: 'Mengembalikan nilai logika TRUE.',
+        abstract: 'Mengembalikan nilai logika TRUE.',
         links: [
             {
                 title: 'Petunjuk',

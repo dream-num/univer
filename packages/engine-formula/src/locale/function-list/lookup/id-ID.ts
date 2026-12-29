@@ -39,7 +39,7 @@ const locale: typeof enUS = {
         abstract: 'Mengembalikan jumlah area dalam sebuah referensi. Area adalah rentang sel berdekatan atau sel tunggal.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Petunjuk',
                 url: 'https://support.microsoft.com/id-id/excel/functions/areas-function',
             },
         ],
@@ -228,7 +228,7 @@ const locale: typeof enUS = {
         abstract: 'Membuat hyperlink di dalam sel.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Petunjuk',
                 url: 'https://support.google.com/docs/answer/3093313?hl=id',
             },
         ],

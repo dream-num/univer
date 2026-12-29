@@ -22,7 +22,7 @@ const locale: typeof enUS = {
         abstract: 'تُرجع دالة كثافة احتمال بيتا التراكمية. يتم بشكلٍ عام استخدام توزيع بيتا لدراسة التباين في النسبة المئوية لشيء ما عبر عينات، مثل فترات اليوم التي يقضيها الأشخاص في مشاهدة التلفزيون.',
         links: [
             {
-                title: 'Instruction',
+                title: 'التعليمات',
                 url: 'https://support.microsoft.com/ar-sa/excel/functions/betadist-function',
             },
         ],
@@ -510,7 +510,7 @@ const locale: typeof enUS = {
         abstract: 'تُرجع هذه الدالة الاحتمال المقترن باختبار t للطالب. استخدم TTEST لتحديد ما إذا كان من المحتمل وجود عينتين من محتويين مماثلين أساسيين لهما الوسط نفسه.',
         links: [
             {
-                title: 'Instruction',
+                title: 'التعليمات',
                 url: 'https://support.microsoft.com/ar-sa/excel/functions/ttest-function',
             },
         ],
@@ -526,7 +526,7 @@ const locale: typeof enUS = {
         abstract: 'تقوم هذه الدالة بتقدير التباين استناداً إلى عينة.',
         links: [
             {
-                title: 'Instruction',
+                title: 'التعليمات',
                 url: 'https://support.microsoft.com/ar-sa/excel/functions/var-function',
             },
         ],
@@ -540,7 +540,7 @@ const locale: typeof enUS = {
         abstract: 'تحسب هذه الدالة التباين استناداً إلى المحتوى بأكمله.',
         links: [
             {
-                title: 'Instruction',
+                title: 'التعليمات',
                 url: 'https://support.microsoft.com/ar-sa/excel/functions/varp-function',
             },
         ],
@@ -554,7 +554,7 @@ const locale: typeof enUS = {
         abstract: 'تُرجع هذه الدالة توزيع Weibull. استخدم هذا التوزيع في تحليل ثبات النظام، كحساب متوسط وقت حدوث فشل في أحد الأجهزة.',
         links: [
             {
-                title: 'Instruction',
+                title: 'التعليمات',
                 url: 'https://support.microsoft.com/ar-sa/excel/functions/weibull-function',
             },
         ],

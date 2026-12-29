@@ -22,7 +22,7 @@ const locale: typeof enUS = {
         abstract: '傳回有關儲存格格式、位置或內容的資訊',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://support.microsoft.com/zh-tw/excel/functions/cell-function',
             },
         ],
@@ -36,7 +36,7 @@ const locale: typeof enUS = {
         abstract: '傳回對應於錯誤類型的數字',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://support.microsoft.com/zh-tw/excel/functions/error-type-function',
             },
         ],
@@ -49,7 +49,7 @@ const locale: typeof enUS = {
         abstract: '傳回目前操作環境的資訊',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://support.microsoft.com/zh-tw/excel/functions/info-function',
             },
         ],
@@ -62,7 +62,7 @@ const locale: typeof enUS = {
         abstract: '檢查提供的數字是否介於另外兩個值之間 (無論是否包含這兩個值)。',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://support.google.com/docs/answer/10538337?hl=zh-Hant',
             },
         ],
@@ -79,7 +79,7 @@ const locale: typeof enUS = {
         abstract: '如果值為空白，則傳回 TRUE',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://support.microsoft.com/zh-tw/excel/functions/is-functions',
             },
         ],
@@ -92,7 +92,7 @@ const locale: typeof enUS = {
         abstract: 'ISDATE 函數會針對特定值是否可轉換為日期傳回結果。',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://support.google.com/docs/answer/9061381?hl=zh-Hant',
             },
         ],
@@ -105,7 +105,7 @@ const locale: typeof enUS = {
         abstract: '如要檢查值是否為有效的電子郵件位址，請使用 ISEMAIL 函數。這項檢查會確認值是否符合一般接受的電子郵件位址格式，但不會驗證該位址是否存在。',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://support.google.com/docs/answer/3256503?hl=zh-Hant',
             },
         ],
@@ -118,7 +118,7 @@ const locale: typeof enUS = {
         abstract: '如果值為 #N/A 以外的任何錯誤值，則傳回 TRUE',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://support.microsoft.com/zh-tw/excel/functions/is-functions',
             },
         ],
@@ -131,7 +131,7 @@ const locale: typeof enUS = {
         abstract: '如果值為任何錯誤值，則傳回 TRUE',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://support.microsoft.com/zh-tw/excel/functions/is-functions',
             },
         ],
@@ -144,7 +144,7 @@ const locale: typeof enUS = {
         abstract: '若數字為偶數，則傳回 TRUE',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://support.microsoft.com/zh-tw/excel/functions/iseven-function',
             },
         ],
@@ -157,7 +157,7 @@ const locale: typeof enUS = {
         abstract: '檢查是否有參照包含公式的儲存格，並傳回 TRUE 或 FALSE。',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://support.microsoft.com/zh-tw/excel/functions/isformula-function',
             },
         ],
@@ -170,7 +170,7 @@ const locale: typeof enUS = {
         abstract: '如果值為邏輯值，則傳回 TRUE',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://support.microsoft.com/zh-tw/excel/functions/is-functions',
             },
         ],
@@ -183,7 +183,7 @@ const locale: typeof enUS = {
         abstract: '如果值為 #N/A 錯誤值，則傳回 TRUE',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://support.microsoft.com/zh-tw/excel/functions/is-functions',
             },
         ],
@@ -196,7 +196,7 @@ const locale: typeof enUS = {
         abstract: '如果值不是文字，則傳回 TRUE',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://support.microsoft.com/zh-tw/excel/functions/is-functions',
             },
         ],
@@ -209,7 +209,7 @@ const locale: typeof enUS = {
         abstract: '如果值為數字，則傳回 TRUE',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://support.microsoft.com/zh-tw/excel/functions/is-functions',
             },
         ],
@@ -222,7 +222,7 @@ const locale: typeof enUS = {
         abstract: '若數字為奇數，則傳回 TRUE',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://support.microsoft.com/zh-tw/excel/functions/isodd-function',
             },
         ],
@@ -235,7 +235,7 @@ const locale: typeof enUS = {
         abstract: '檢查 LAMBDA 中的值是否缺失，並傳回 TRUE 或 FALSE',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://support.microsoft.com/zh-tw/excel/functions/isomitted-function',
             },
         ],
@@ -248,7 +248,7 @@ const locale: typeof enUS = {
         abstract: '如果值為參照，則傳回 TRUE',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://support.microsoft.com/zh-tw/excel/functions/is-functions',
             },
         ],
@@ -261,7 +261,7 @@ const locale: typeof enUS = {
         abstract: '如果值為文字，則傳回 TRUE',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://support.microsoft.com/zh-tw/excel/functions/is-functions',
             },
         ],
@@ -274,7 +274,7 @@ const locale: typeof enUS = {
         abstract: '檢查特定值是否為有效的網址。',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://support.google.com/docs/answer/3256501?hl=zh-Hant',
             },
         ],
@@ -287,7 +287,7 @@ const locale: typeof enUS = {
         abstract: '傳回轉換為數字的值',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://support.microsoft.com/zh-tw/excel/functions/n-function',
             },
         ],
@@ -300,7 +300,7 @@ const locale: typeof enUS = {
         abstract: '傳回錯誤值 #N/A',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://support.microsoft.com/zh-tw/excel/functions/na-function',
             },
         ],
@@ -312,7 +312,7 @@ const locale: typeof enUS = {
         abstract: '傳回所參照工作表的工作表編號',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://support.microsoft.com/zh-tw/excel/functions/sheet-function',
             },
         ],
@@ -325,7 +325,7 @@ const locale: typeof enUS = {
         abstract: '傳回活頁簿中的工作表數',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://support.microsoft.com/zh-tw/excel/functions/sheets-function',
             },
         ],
@@ -337,7 +337,7 @@ const locale: typeof enUS = {
         abstract: '傳回表示值的資料型別的數字',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://support.microsoft.com/zh-tw/excel/functions/type-function',
             },
         ],

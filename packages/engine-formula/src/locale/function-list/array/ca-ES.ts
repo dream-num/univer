@@ -22,7 +22,7 @@ const locale: typeof enUS = {
         abstract: 'Restringeix un resultat de matriu a una mida especificada.',
         links: [
             {
-                title: 'Instrucció',
+                title: 'Instruccions',
                 url: 'https://support.google.com/docs/answer/3267036?hl=ca',
             },
         ],
@@ -37,7 +37,7 @@ const locale: typeof enUS = {
         abstract: 'Aplana tots els valors d’un o més intervals en una sola columna.',
         links: [
             {
-                title: 'Instrucció',
+                title: 'Instruccions',
                 url: 'https://support.google.com/docs/answer/10307761?hl=ca',
             },
         ],

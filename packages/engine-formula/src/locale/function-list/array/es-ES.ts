@@ -22,7 +22,7 @@ const locale: typeof enUS = {
         abstract: 'Restringe un resultado de matriz a un tamaño especificado.',
         links: [
             {
-                title: 'Instrucción',
+                title: 'Instrucciones',
                 url: 'https://support.google.com/docs/answer/3267036?hl=es',
             },
         ],
@@ -37,7 +37,7 @@ const locale: typeof enUS = {
         abstract: 'Combina todos los valores de uno o varios intervalos en una sola columna.',
         links: [
             {
-                title: 'Instrucción',
+                title: 'Instrucciones',
                 url: 'https://support.google.com/docs/answer/10307761?hl=es',
             },
         ],

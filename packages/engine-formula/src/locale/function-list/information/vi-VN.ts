@@ -49,7 +49,7 @@ const locale: typeof enUS = {
         abstract: 'Trả về thông tin về môi trường điều hành hiện thời.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Hướng dẫn',
                 url: 'https://support.microsoft.com/vi-vn/excel/functions/info-function',
             },
         ],
@@ -235,7 +235,7 @@ const locale: typeof enUS = {
         abstract: 'Kiểm tra xem giá trị trong LAMBDA bị thiếu hay không và trả về TRUE hoặc FALSE.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Hướng dẫn',
                 url: 'https://support.microsoft.com/vi-vn/excel/functions/isomitted-function',
             },
         ],

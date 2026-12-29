@@ -83,7 +83,7 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            number: { name: 'number', detail: 'Obbligatorio. Numero binario che si desidera convertire. Num non può essere costituito da più di 10 caratteri, ovvero 10 bit. Il bit più significativo di num è il bit del segno. I rimanenti 9 bit sono i bit del valore da convertire. I numeri negativi vengono rappresentati sotto forma di notazione in complemento a due.' },
+            number: { name: 'num', detail: 'Obbligatorio. Numero binario che si desidera convertire. Num non può essere costituito da più di 10 caratteri, ovvero 10 bit. Il bit più significativo di num è il bit del segno. I rimanenti 9 bit sono i bit del valore da convertire. I numeri negativi vengono rappresentati sotto forma di notazione in complemento a due.' },
         },
     },
     BIN2HEX: {
@@ -96,8 +96,8 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            number: { name: 'number', detail: 'Obbligatorio. Numero binario che si desidera convertire. Num non può essere costituito da più di 10 caratteri, ovvero 10 bit. Il bit più significativo di num è il bit del segno. I rimanenti 9 bit sono i bit del valore da convertire. I numeri negativi vengono rappresentati sotto forma di notazione in complemento a due.' },
-            places: { name: 'places', detail: 'Opzionale. Numero di caratteri da utilizzare. Se cifre viene omesso, BINARIO.HEX utilizzerà il minor numero di caratteri necessario. Cifre è utile per aggiungere zeri iniziali al valore restituito.' },
+            number: { name: 'num', detail: 'Obbligatorio. Numero binario che si desidera convertire. Num non può essere costituito da più di 10 caratteri, ovvero 10 bit. Il bit più significativo di num è il bit del segno. I rimanenti 9 bit sono i bit del valore da convertire. I numeri negativi vengono rappresentati sotto forma di notazione in complemento a due.' },
+            places: { name: 'cifre', detail: 'Opzionale. Numero di caratteri da utilizzare. Se cifre viene omesso, BINARIO.HEX utilizzerà il minor numero di caratteri necessario. Cifre è utile per aggiungere zeri iniziali al valore restituito.' },
         },
     },
     BIN2OCT: {
@@ -105,13 +105,13 @@ const locale: typeof enUS = {
         abstract: 'Converte un numero binario in ottale.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Istruzioni',
                 url: 'https://support.microsoft.com/it-it/excel/functions/bin2oct-function',
             },
         ],
         functionParameter: {
-            number: { name: 'number', detail: 'Obbligatorio. Numero binario che si desidera convertire. Num non può essere costituito da più di 10 caratteri, ovvero 10 bit. Il bit più significativo di num è il bit del segno. I rimanenti 9 bit sono i bit del valore da convertire. I numeri negativi vengono rappresentati sotto forma di notazione in complemento a due.' },
-            places: { name: 'places', detail: 'Opzionale. Numero di caratteri da utilizzare. Se cifre viene omesso, BINARIO.OCT utilizzerà il minor numero di caratteri necessario. Cifre è utile per aggiungere zeri iniziali al valore restituito.' },
+            number: { name: 'num', detail: 'Obbligatorio. Numero binario che si desidera convertire. Num non può essere costituito da più di 10 caratteri, ovvero 10 bit. Il bit più significativo di num è il bit del segno. I rimanenti 9 bit sono i bit del valore da convertire. I numeri negativi vengono rappresentati sotto forma di notazione in complemento a due.' },
+            places: { name: 'cifre', detail: 'Opzionale. Numero di caratteri da utilizzare. Se cifre viene omesso, BINARIO.OCT utilizzerà il minor numero di caratteri necessario. Cifre è utile per aggiungere zeri iniziali al valore restituito.' },
         },
     },
     BITAND: {
@@ -124,8 +124,8 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            number1: { name: 'number1', detail: 'Obbligatorio. Deve essere in formato decimale e maggiore o uguale a 0.' },
-            number2: { name: 'number2', detail: 'Obbligatorio. Deve essere in formato decimale e maggiore o uguale a 0.' },
+            number1: { name: 'num1', detail: 'Obbligatorio. Deve essere in formato decimale e maggiore o uguale a 0.' },
+            number2: { name: 'num2', detail: 'Obbligatorio. Deve essere in formato decimale e maggiore o uguale a 0.' },
         },
     },
     BITLSHIFT: {
@@ -138,8 +138,8 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            number: { name: 'number', detail: 'Obbligatorio. Deve essere un numero intero maggiore o uguale a 0.' },
-            shiftAmount: { name: 'shift_amount', detail: 'Obbligatorio. Deve essere un numero intero.' },
+            number: { name: 'num', detail: 'Obbligatorio. Deve essere un numero intero maggiore o uguale a 0.' },
+            shiftAmount: { name: 'bit_spostamento', detail: 'Obbligatorio. Deve essere un numero intero.' },
         },
     },
     BITOR: {
@@ -152,8 +152,8 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            number1: { name: 'number1', detail: 'Obbligatorio. Deve essere in formato decimale e maggiore o uguale a 0.' },
-            number2: { name: 'number2', detail: 'Obbligatorio. Deve essere in formato decimale e maggiore o uguale a 0.' },
+            number1: { name: 'num1', detail: 'Obbligatorio. Deve essere in formato decimale e maggiore o uguale a 0.' },
+            number2: { name: 'num2', detail: 'Obbligatorio. Deve essere in formato decimale e maggiore o uguale a 0.' },
         },
     },
     BITRSHIFT: {
@@ -161,13 +161,13 @@ const locale: typeof enUS = {
         abstract: 'Restituisce un numero spostato a destra del numero di bit specificato.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Istruzioni',
                 url: 'https://support.microsoft.com/it-it/excel/functions/bitrshift-function',
             },
         ],
         functionParameter: {
-            number: { name: 'number', detail: 'Obbligatorio. Deve essere un numero intero maggiore o uguale a 0.' },
-            shiftAmount: { name: 'shift_amount', detail: 'Obbligatorio. Deve essere un numero intero.' },
+            number: { name: 'num', detail: 'Obbligatorio. Deve essere un numero intero maggiore o uguale a 0.' },
+            shiftAmount: { name: 'bit_spostamento', detail: 'Obbligatorio. Deve essere un numero intero.' },
         },
     },
     BITXOR: {
@@ -180,8 +180,8 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            number1: { name: 'number1', detail: 'Obbligatorio. Deve essere maggiore di o uguale a 0.' },
-            number2: { name: 'number2', detail: 'Obbligatorio. Deve essere maggiore di o uguale a 0.' },
+            number1: { name: 'num1', detail: 'Obbligatorio. Deve essere maggiore di o uguale a 0.' },
+            number2: { name: 'num2', detail: 'Obbligatorio. Deve essere maggiore di o uguale a 0.' },
         },
     },
     COMPLEX: {
@@ -189,14 +189,14 @@ const locale: typeof enUS = {
         abstract: 'Converte la parte reale e il coefficiente dell\'immaginario in un numero complesso di tipo x + yi o x + yj.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Istruzioni',
                 url: 'https://support.microsoft.com/it-it/excel/functions/complex-function',
             },
         ],
         functionParameter: {
-            realNum: { name: 'real_num', detail: 'Obbligatorio. Parte reale del numero complesso.' },
-            iNum: { name: 'i_num', detail: 'Obbligatorio. Coefficiente immaginario del numero complesso.' },
-            suffix: { name: 'suffix', detail: 'Opzionale. Suffisso per la componente immaginaria del numero complesso. Se suffisso viene omesso, verrà considerato uguale a "i".' },
+            realNum: { name: 'parte_reale', detail: 'Obbligatorio. Parte reale del numero complesso.' },
+            iNum: { name: 'coeff_imm', detail: 'Obbligatorio. Coefficiente immaginario del numero complesso.' },
+            suffix: { name: 'suffisso', detail: 'Opzionale. Suffisso per la componente immaginaria del numero complesso. Se suffisso viene omesso, verrà considerato uguale a "i".' },
         },
     },
     CONVERT: {
@@ -209,9 +209,9 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            number: { name: 'number', detail: 'Valore in from_unit da convertire.' },
-            fromUnit: { name: 'from_unit', detail: 'Unità di misura del numero.' },
-            toUnit: { name: 'to_unit', detail: 'Unità di misura del risultato.' },
+            number: { name: 'num', detail: 'Valore in from_unit da convertire.' },
+            fromUnit: { name: 'da_misura', detail: 'Unità di misura del numero.' },
+            toUnit: { name: 'a_misura', detail: 'Unità di misura del risultato.' },
         },
     },
     DEC2BIN: {
@@ -224,8 +224,8 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            number: { name: 'number', detail: 'Obbligatorio. L’intero decimale da convertire. Se num è negativo, i valori di posizione validi vengono ignorati e DEC2BIN restituisce un numero binario di 10 caratteri (10 bit) in cui il bit più significativo è il bit del segno. I rimanenti 9 bit sono i bit del valore da convertire. I numeri negativi vengono rappresentati sotto forma di notazione in complemento a due.' },
-            places: { name: 'places', detail: 'Facoltativo. Numero di caratteri da utilizzare. Se cifre viene omesso, DECIMALE.BINARIO utilizzerà il minor numero di caratteri necessario. Cifre è utile per aggiungere gli zeri iniziali al valore restituito.' },
+            number: { name: 'num', detail: 'Obbligatorio. L’intero decimale da convertire. Se num è negativo, i valori di posizione validi vengono ignorati e DEC2BIN restituisce un numero binario di 10 caratteri (10 bit) in cui il bit più significativo è il bit del segno. I rimanenti 9 bit sono i bit del valore da convertire. I numeri negativi vengono rappresentati sotto forma di notazione in complemento a due.' },
+            places: { name: 'cifre', detail: 'Facoltativo. Numero di caratteri da utilizzare. Se cifre viene omesso, DECIMALE.BINARIO utilizzerà il minor numero di caratteri necessario. Cifre è utile per aggiungere gli zeri iniziali al valore restituito.' },
         },
     },
     DEC2HEX: {
@@ -238,8 +238,8 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            number: { name: 'number', detail: 'Obbligatorio. L’intero decimale da convertire. Se num è negativo, cifre verrà ignorato e DEC2HEX restituirà un numero esadecimale di 10 caratteri (40 bit) in cui il bit più significativo è il bit del segno. I rimanenti 39 bit sono i bit del valore da convertire. I numeri negativi vengono rappresentati sotto forma di notazione in complemento a due.' },
-            places: { name: 'places', detail: 'Opzionale. Numero di caratteri da utilizzare. Se cifre viene omesso, DECIMALE.HEX utilizzerà il minor numero di caratteri necessario. Cifre è utile per aggiungere gli zeri iniziali al valore restituito.' },
+            number: { name: 'num', detail: 'Obbligatorio. L’intero decimale da convertire. Se num è negativo, cifre verrà ignorato e DEC2HEX restituirà un numero esadecimale di 10 caratteri (40 bit) in cui il bit più significativo è il bit del segno. I rimanenti 39 bit sono i bit del valore da convertire. I numeri negativi vengono rappresentati sotto forma di notazione in complemento a due.' },
+            places: { name: 'cifre', detail: 'Opzionale. Numero di caratteri da utilizzare. Se cifre viene omesso, DECIMALE.HEX utilizzerà il minor numero di caratteri necessario. Cifre è utile per aggiungere gli zeri iniziali al valore restituito.' },
         },
     },
     DEC2OCT: {
@@ -252,8 +252,8 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            number: { name: 'number', detail: 'Obbligatorio. L’intero decimale da convertire. Se num è negativo, le cifre verranno ignorate e DECIMALE.OCT restituirà un numero ottale (30 bit) di 10 caratteri in cui il bit più significativo è il bit sign. I rimanenti 29 bit sono i bit del valore da convertire. I numeri negativi vengono rappresentati sotto forma di notazione in complemento a due.' },
-            places: { name: 'places', detail: 'Facoltativo. Numero di caratteri da utilizzare. Se cifre viene omesso, DECIMALE.OCT utilizzerà il minor numero di caratteri necessario. Cifre è utile per aggiungere gli zeri iniziali al valore restituito.' },
+            number: { name: 'num', detail: 'Obbligatorio. L’intero decimale da convertire. Se num è negativo, le cifre verranno ignorate e DECIMALE.OCT restituirà un numero ottale (30 bit) di 10 caratteri in cui il bit più significativo è il bit sign. I rimanenti 29 bit sono i bit del valore da convertire. I numeri negativi vengono rappresentati sotto forma di notazione in complemento a due.' },
+            places: { name: 'cifre', detail: 'Facoltativo. Numero di caratteri da utilizzare. Se cifre viene omesso, DECIMALE.OCT utilizzerà il minor numero di caratteri necessario. Cifre è utile per aggiungere gli zeri iniziali al valore restituito.' },
         },
     },
     DELTA: {
@@ -266,8 +266,8 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            number1: { name: 'number1', detail: 'Obbligatorio. Primo numero.' },
-            number2: { name: 'number2', detail: 'Opzionale. Secondo numero. Se num2 viene omesso, verrà considerato uguale a zero.' },
+            number1: { name: 'num1', detail: 'Obbligatorio. Primo numero.' },
+            number2: { name: 'num2', detail: 'Opzionale. Secondo numero. Se num2 viene omesso, verrà considerato uguale a zero.' },
         },
     },
     ERF: {
@@ -280,8 +280,8 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            lowerLimit: { name: 'lower_limit', detail: 'Obbligatorio. Limite inferiore di integrazione per FUNZ.ERRORE.' },
-            upperLimit: { name: 'upper_limit', detail: 'Opzionale. Limite superiore di integrazione per FUNZ.ERRORE. Se viene omesso, FUNZ.ERRORE effettuerà l\'integrazione tra zero e limite_inf.' },
+            lowerLimit: { name: 'limite_inf', detail: 'Obbligatorio. Limite inferiore di integrazione per FUNZ.ERRORE.' },
+            upperLimit: { name: 'limite_sup', detail: 'Opzionale. Limite superiore di integrazione per FUNZ.ERRORE. Se viene omesso, FUNZ.ERRORE effettuerà l\'integrazione tra zero e limite_inf.' },
         },
     },
     ERF_PRECISE: {
@@ -333,8 +333,8 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            number: { name: 'number', detail: 'Obbligatorio. Valore da confrontare con val_soglia.' },
-            step: { name: 'step', detail: 'Opzionale. Valore di soglia. Se si omette, SOGLIA userà il valore zero.' },
+            number: { name: 'num', detail: 'Obbligatorio. Valore da confrontare con val_soglia.' },
+            step: { name: 'val_soglia', detail: 'Opzionale. Valore di soglia. Se si omette, SOGLIA userà il valore zero.' },
         },
     },
     HEX2BIN: {
@@ -347,8 +347,8 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            number: { name: 'number', detail: 'Obbligatorio. Numero esadecimale che si desidera convertire. Num non può essere costituito da più di 10 caratteri. Il bit più significativo di num è il bit del segno, ovvero il 40° bit da destra. I rimanenti 9 bit sono i bit del valore da convertire. I numeri negativi vengono rappresentati sotto forma di notazione in complemento a due.' },
-            places: { name: 'places', detail: 'Facoltativo. Numero di caratteri da utilizzare. Se cifre viene omesso, HEX.BINARIO utilizzerà il minor numero di caratteri necessario. Cifre è utile per aggiungere gli zeri iniziali al valore restituito.' },
+            number: { name: 'num', detail: 'Obbligatorio. Numero esadecimale che si desidera convertire. Num non può essere costituito da più di 10 caratteri. Il bit più significativo di num è il bit del segno, ovvero il 40° bit da destra. I rimanenti 9 bit sono i bit del valore da convertire. I numeri negativi vengono rappresentati sotto forma di notazione in complemento a due.' },
+            places: { name: 'cifre', detail: 'Facoltativo. Numero di caratteri da utilizzare. Se cifre viene omesso, HEX.BINARIO utilizzerà il minor numero di caratteri necessario. Cifre è utile per aggiungere gli zeri iniziali al valore restituito.' },
         },
     },
     HEX2DEC: {
@@ -361,7 +361,7 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            number: { name: 'number', detail: 'Obbligatorio. Numero esadecimale che si desidera convertire. Num non può essere costituito da più di 10 caratteri, ovvero 40 bit. Il bit più significativo di num è il bit del segno. I rimanenti 39 bit sono i bit del valore da convertire. I numeri negativi vengono rappresentati sotto forma di notazione in complemento a due.' },
+            number: { name: 'num', detail: 'Obbligatorio. Numero esadecimale che si desidera convertire. Num non può essere costituito da più di 10 caratteri, ovvero 40 bit. Il bit più significativo di num è il bit del segno. I rimanenti 39 bit sono i bit del valore da convertire. I numeri negativi vengono rappresentati sotto forma di notazione in complemento a due.' },
         },
     },
     HEX2OCT: {
@@ -374,8 +374,8 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            number: { name: 'number', detail: 'Obbligatorio. Numero esadecimale che si desidera convertire. Num non può essere costituito da più di 10 caratteri. Il bit più significativo di num è il bit del segno. I rimanenti 39 bit sono i bit del valore da convertire. I numeri negativi vengono rappresentati sotto forma di notazione in complemento a due.' },
-            places: { name: 'places', detail: 'Facoltativo. Numero di caratteri da utilizzare. Se cifre viene omesso, HEX.OCT utilizzerà il minor numero di caratteri necessario. Cifre è utile per aggiungere gli zeri iniziali al valore restituito.' },
+            number: { name: 'num', detail: 'Obbligatorio. Numero esadecimale che si desidera convertire. Num non può essere costituito da più di 10 caratteri. Il bit più significativo di num è il bit del segno. I rimanenti 39 bit sono i bit del valore da convertire. I numeri negativi vengono rappresentati sotto forma di notazione in complemento a due.' },
+            places: { name: 'cifre', detail: 'Facoltativo. Numero di caratteri da utilizzare. Se cifre viene omesso, HEX.OCT utilizzerà il minor numero di caratteri necessario. Cifre è utile per aggiungere gli zeri iniziali al valore restituito.' },
         },
     },
     IMABS: {
@@ -388,7 +388,7 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            inumber: { name: 'inumber', detail: 'Obbligatorio. Numero complesso del quale si desidera il valore assoluto.' },
+            inumber: { name: 'num_comp', detail: 'Obbligatorio. Numero complesso del quale si desidera il valore assoluto.' },
         },
     },
     IMAGINARY: {
@@ -401,7 +401,7 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            inumber: { name: 'inumber', detail: 'Obbligatorio. Numero complesso del quale si desidera il coefficiente dell\'immaginario.' },
+            inumber: { name: 'num_comp', detail: 'Obbligatorio. Numero complesso del quale si desidera il coefficiente dell\'immaginario.' },
         },
     },
     IMARGUMENT: {
@@ -414,7 +414,7 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            inumber: { name: 'inumber', detail: 'Obbligatorio. Numero complesso del quale si desidera l\'argomento.' },
+            inumber: { name: 'num_comp', detail: 'Obbligatorio. Numero complesso del quale si desidera l\'argomento.' },
         },
     },
     IMCONJUGATE: {
@@ -427,7 +427,7 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            inumber: { name: 'inumber', detail: 'Obbligatorio. Numero complesso del quale si desidera il coniugato.' },
+            inumber: { name: 'num_comp', detail: 'Obbligatorio. Numero complesso del quale si desidera il coniugato.' },
         },
     },
     IMCOS: {
@@ -440,7 +440,7 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            inumber: { name: 'inumber', detail: 'Obbligatorio. Numero complesso del quale si desidera il coseno.' },
+            inumber: { name: 'num_comp', detail: 'Obbligatorio. Numero complesso del quale si desidera il coseno.' },
         },
     },
     IMCOSH: {
@@ -453,7 +453,7 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            inumber: { name: 'inumber', detail: 'Obbligatorio. Numero complesso del quale si vuole calcolare il coseno iperbolico.' },
+            inumber: { name: 'num_comp', detail: 'Obbligatorio. Numero complesso del quale si vuole calcolare il coseno iperbolico.' },
         },
     },
     IMCOT: {
@@ -466,7 +466,7 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            inumber: { name: 'inumber', detail: 'Numero complesso di cui si desidera ottenere la cotangente.' },
+            inumber: { name: 'num_comp', detail: 'Numero complesso di cui si desidera ottenere la cotangente.' },
         },
     },
     IMCOTH: {
@@ -474,12 +474,12 @@ const locale: typeof enUS = {
         abstract: 'La funzione IMCOTH restituisce la cotangente iperbolica del numero complesso specificato. Ad esempio, per il numero complesso "x+yi" restituisce "coth(x+yi)".',
         links: [
             {
-                title: 'Instruction',
+                title: 'Istruzioni',
                 url: 'https://support.google.com/docs/answer/9366256?hl=it',
             },
         ],
         functionParameter: {
-            inumber: { name: 'inumber', detail: 'Numero complesso di cui si desidera ottenere la cotangente iperbolica. Può essere il risultato di COMPLESSO, un numero reale interpretato come complesso con parte immaginaria 0 o testo nel formato “x+yi”, in cui x e y sono numerici.' },
+            inumber: { name: 'num_comp', detail: 'Numero complesso di cui si desidera ottenere la cotangente iperbolica. Può essere il risultato di COMPLESSO, un numero reale interpretato come complesso con parte immaginaria 0 o testo nel formato “x+yi”, in cui x e y sono numerici.' },
         },
     },
     IMCSC: {
@@ -492,7 +492,7 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            inumber: { name: 'inumber', detail: 'Obbligatorio. Numero complesso del quale si vuole calcolare la cosecante.' },
+            inumber: { name: 'num_comp', detail: 'Obbligatorio. Numero complesso del quale si vuole calcolare la cosecante.' },
         },
     },
     IMCSCH: {
@@ -505,7 +505,7 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            inumber: { name: 'inumber', detail: 'Obbligatorio. Numero complesso del quale si vuole calcolare la cosecante iperbolica.' },
+            inumber: { name: 'num_comp', detail: 'Obbligatorio. Numero complesso del quale si vuole calcolare la cosecante iperbolica.' },
         },
     },
     IMDIV: {
@@ -518,8 +518,8 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            inumber1: { name: 'inumber1', detail: 'Obbligatorio. Numeratore o dividendo complesso.' },
-            inumber2: { name: 'inumber2', detail: 'Obbligatorio. Denominatore o divisore complesso.' },
+            inumber1: { name: 'num_comp1', detail: 'Obbligatorio. Numeratore o dividendo complesso.' },
+            inumber2: { name: 'num_comp2', detail: 'Obbligatorio. Denominatore o divisore complesso.' },
         },
     },
     IMEXP: {
@@ -532,7 +532,7 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            inumber: { name: 'inumber', detail: 'Obbligatorio. Numero complesso del quale si desidera l\'esponenziale.' },
+            inumber: { name: 'num_comp', detail: 'Obbligatorio. Numero complesso del quale si desidera l\'esponenziale.' },
         },
     },
     IMLN: {
@@ -545,7 +545,7 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            inumber: { name: 'inumber', detail: 'Obbligatorio. Numero complesso del quale si desidera il logaritmo naturale.' },
+            inumber: { name: 'num_comp', detail: 'Obbligatorio. Numero complesso del quale si desidera il logaritmo naturale.' },
         },
     },
     IMLOG: {
@@ -553,12 +553,12 @@ const locale: typeof enUS = {
         abstract: 'La funzione IMLOG restituisce il logaritmo di un numero complesso per una base specificata.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Istruzioni',
                 url: 'https://support.google.com/docs/answer/9366486?hl=it',
             },
         ],
         functionParameter: {
-            inumber: { name: 'inumber', detail: 'Valore di input della funzione logaritmo. Può essere scritto come numero semplice, ad esempio 1, interpretato come reale, oppure come testo tra virgolette che specifichi i coefficienti reale e immaginario.' },
+            inumber: { name: 'num_comp', detail: 'Valore di input della funzione logaritmo. Può essere scritto come numero semplice, ad esempio 1, interpretato come reale, oppure come testo tra virgolette che specifichi i coefficienti reale e immaginario.' },
             base: { name: 'base', detail: 'Base da usare per calcolare il logaritmo. Deve essere un numero reale positivo.' },
         },
     },
@@ -572,7 +572,7 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            inumber: { name: 'inumber', detail: 'Obbligatorio. Numero complesso del quale si desidera il logaritmo.' },
+            inumber: { name: 'num_comp', detail: 'Obbligatorio. Numero complesso del quale si desidera il logaritmo.' },
         },
     },
     IMLOG2: {
@@ -585,7 +585,7 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            inumber: { name: 'inumber', detail: 'Obbligatorio. Numero complesso del quale si desidera il logaritmo in base 2.' },
+            inumber: { name: 'num_comp', detail: 'Obbligatorio. Numero complesso del quale si desidera il logaritmo in base 2.' },
         },
     },
     IMPOWER: {
@@ -598,8 +598,8 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            inumber: { name: 'inumber', detail: 'Obbligatorio. Numero complesso che si desidera elevare a potenza.' },
-            number: { name: 'number', detail: 'Obbligatorio. Potenza alla quale si desidera elevare il numero complesso.' },
+            inumber: { name: 'num_comp', detail: 'Obbligatorio. Numero complesso che si desidera elevare a potenza.' },
+            number: { name: 'num', detail: 'Obbligatorio. Potenza alla quale si desidera elevare il numero complesso.' },
         },
     },
     IMPRODUCT: {
@@ -612,8 +612,8 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            inumber1: { name: 'inumber1', detail: 'Da 1 a 255 numeri complessi da moltiplicare.' },
-            inumber2: { name: 'inumber2', detail: 'Da 1 a 255 numeri complessi da moltiplicare.' },
+            inumber1: { name: 'num_comp1', detail: 'Da 1 a 255 numeri complessi da moltiplicare.' },
+            inumber2: { name: 'num_comp2', detail: 'Da 1 a 255 numeri complessi da moltiplicare.' },
         },
     },
     IMREAL: {
@@ -626,7 +626,7 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            inumber: { name: 'inumber', detail: 'Obbligatorio. Numero complesso del quale si desidera la parte reale.' },
+            inumber: { name: 'num_comp', detail: 'Obbligatorio. Numero complesso del quale si desidera la parte reale.' },
         },
     },
     IMSEC: {
@@ -639,7 +639,7 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            inumber: { name: 'inumber', detail: 'Obbligatorio. Numero complesso del quale si vuole calcolare la secante.' },
+            inumber: { name: 'num_comp', detail: 'Obbligatorio. Numero complesso del quale si vuole calcolare la secante.' },
         },
     },
     IMSECH: {
@@ -652,7 +652,7 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            inumber: { name: 'inumber', detail: 'Obbligatorio. Numero complesso del quale si vuole calcolare la secante iperbolica.' },
+            inumber: { name: 'num_comp', detail: 'Obbligatorio. Numero complesso del quale si vuole calcolare la secante iperbolica.' },
         },
     },
     IMSIN: {
@@ -660,12 +660,12 @@ const locale: typeof enUS = {
         abstract: 'Restituisce il seno di un numero complesso in formato testo x + yi o x + yj.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Istruzioni',
                 url: 'https://support.microsoft.com/it-it/excel/functions/imsin-function',
             },
         ],
         functionParameter: {
-            inumber: { name: 'inumber', detail: 'Obbligatorio. Numero complesso del quale si desidera il seno.' },
+            inumber: { name: 'num_comp', detail: 'Obbligatorio. Numero complesso del quale si desidera il seno.' },
         },
     },
     IMSINH: {
@@ -673,12 +673,12 @@ const locale: typeof enUS = {
         abstract: 'La funzione COMP.SENH restituisce il seno iperbolico di un numero complesso in formato testo x+yi o x+yj.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Istruzioni',
                 url: 'https://support.microsoft.com/it-it/excel/functions/imsinh-function',
             },
         ],
         functionParameter: {
-            inumber: { name: 'inumber', detail: 'Obbligatorio. Numero complesso del quale si vuole calcolare il seno iperbolico.' },
+            inumber: { name: 'num_comp', detail: 'Obbligatorio. Numero complesso del quale si vuole calcolare il seno iperbolico.' },
         },
     },
     IMSQRT: {
@@ -691,7 +691,7 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            inumber: { name: 'inumber', detail: 'Obbligatorio. Numero complesso del quale si desidera la radice quadrata.' },
+            inumber: { name: 'num_comp', detail: 'Obbligatorio. Numero complesso del quale si desidera la radice quadrata.' },
         },
     },
     IMSUB: {
@@ -704,8 +704,8 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            inumber1: { name: 'inumber1', detail: 'Obbligatorio. Numero complesso da cui si desidera sottrarre num_comp2.' },
-            inumber2: { name: 'inumber2', detail: 'Obbligatorio. Numero complesso da sottrarre da num_comp1.' },
+            inumber1: { name: 'num_comp1', detail: 'Obbligatorio. Numero complesso da cui si desidera sottrarre num_comp2.' },
+            inumber2: { name: 'num_comp2', detail: 'Obbligatorio. Numero complesso da sottrarre da num_comp1.' },
         },
     },
     IMSUM: {
@@ -713,13 +713,13 @@ const locale: typeof enUS = {
         abstract: 'Restituisce la somma di due o più numeri complessi in formato testo x + yi o x + yj.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Istruzioni',
                 url: 'https://support.microsoft.com/it-it/excel/functions/imsum-function',
             },
         ],
         functionParameter: {
-            inumber1: { name: 'inumber1', detail: 'Num_comp1 è obbligatorio, i numeri successivi no. Da 1 a 255 numeri complessi da addizionare.' },
-            inumber2: { name: 'inumber2', detail: 'Num_comp1 è obbligatorio, i numeri successivi no. Da 1 a 255 numeri complessi da addizionare.' },
+            inumber1: { name: 'num_comp1', detail: 'Num_comp1 è obbligatorio, i numeri successivi no. Da 1 a 255 numeri complessi da addizionare.' },
+            inumber2: { name: 'num_comp2', detail: 'Num_comp1 è obbligatorio, i numeri successivi no. Da 1 a 255 numeri complessi da addizionare.' },
         },
     },
     IMTAN: {
@@ -732,7 +732,7 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            inumber: { name: 'inumber', detail: 'Obbligatorio. Numero complesso del quale si vuole calcolare la tangente.' },
+            inumber: { name: 'num_comp', detail: 'Obbligatorio. Numero complesso del quale si vuole calcolare la tangente.' },
         },
     },
     IMTANH: {
@@ -740,12 +740,12 @@ const locale: typeof enUS = {
         abstract: 'La funzione IMTANH restituisce la tangente iperbolica del numero complesso specificato. Ad esempio, per il numero complesso "x+yi" restituisce "tanh(x+yi)".',
         links: [
             {
-                title: 'Instruction',
+                title: 'Istruzioni',
                 url: 'https://support.google.com/docs/answer/9366655?hl=it',
             },
         ],
         functionParameter: {
-            inumber: { name: 'inumber', detail: 'Numero complesso di cui si desidera ottenere la tangente iperbolica. Può essere il risultato di COMPLESSO, un numero reale interpretato come complesso con parte immaginaria 0 o testo nel formato “x+yi”, in cui x e y sono numerici.' },
+            inumber: { name: 'num_comp', detail: 'Numero complesso di cui si desidera ottenere la tangente iperbolica. Può essere il risultato di COMPLESSO, un numero reale interpretato come complesso con parte immaginaria 0 o testo nel formato “x+yi”, in cui x e y sono numerici.' },
         },
     },
     OCT2BIN: {
@@ -758,8 +758,8 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            number: { name: 'number', detail: 'Obbligatorio. Numero ottale che si desidera convertire. Num non può essere costituito da più di 10 caratteri. Il bit più significativo di num è il bit del segno. I rimanenti 29 bit sono i bit del valore da convertire. I numeri negativi vengono rappresentati sotto forma di notazione in complemento a due.' },
-            places: { name: 'places', detail: 'Opzionale. Numero di caratteri da usare. Se cifre viene omesso, OCT.BINARIO userà il minor numero di caratteri necessario. Cifre è utile per aggiungere zeri iniziali al valore restituito.' },
+            number: { name: 'num', detail: 'Obbligatorio. Numero ottale che si desidera convertire. Num non può essere costituito da più di 10 caratteri. Il bit più significativo di num è il bit del segno. I rimanenti 29 bit sono i bit del valore da convertire. I numeri negativi vengono rappresentati sotto forma di notazione in complemento a due.' },
+            places: { name: 'cifre', detail: 'Opzionale. Numero di caratteri da usare. Se cifre viene omesso, OCT.BINARIO userà il minor numero di caratteri necessario. Cifre è utile per aggiungere zeri iniziali al valore restituito.' },
         },
     },
     OCT2DEC: {
@@ -772,7 +772,7 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            number: { name: 'number', detail: 'Obbligatorio. Numero ottale che si desidera convertire. Num non può essere costituito da più di 10 caratteri ottali, ovvero 30 bit. Il bit più significativo di num è il bit del segno. I rimanenti 29 bit sono i bit del valore da convertire. I numeri negativi vengono rappresentati sotto forma di notazione in complemento a due.' },
+            number: { name: 'num', detail: 'Obbligatorio. Numero ottale che si desidera convertire. Num non può essere costituito da più di 10 caratteri ottali, ovvero 30 bit. Il bit più significativo di num è il bit del segno. I rimanenti 29 bit sono i bit del valore da convertire. I numeri negativi vengono rappresentati sotto forma di notazione in complemento a due.' },
         },
     },
     OCT2HEX: {
@@ -785,8 +785,8 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            number: { name: 'number', detail: 'Obbligatorio. Numero ottale che si desidera convertire. Num non può essere costituito da più di 10 caratteri ottali, ovvero 30 bit. Il bit più significativo di num è il bit del segno. I rimanenti 29 bit sono i bit del valore da convertire. I numeri negativi vengono rappresentati sotto forma di notazione in complemento a due.' },
-            places: { name: 'places', detail: 'Facoltativo. Numero di caratteri da utilizzare. Se cifre viene omesso, OCT.HEX utilizzerà il minor numero di caratteri necessario. Cifre è utile per aggiungere gli zeri iniziali al valore restituito.' },
+            number: { name: 'num', detail: 'Obbligatorio. Numero ottale che si desidera convertire. Num non può essere costituito da più di 10 caratteri ottali, ovvero 30 bit. Il bit più significativo di num è il bit del segno. I rimanenti 29 bit sono i bit del valore da convertire. I numeri negativi vengono rappresentati sotto forma di notazione in complemento a due.' },
+            places: { name: 'cifre', detail: 'Facoltativo. Numero di caratteri da utilizzare. Se cifre viene omesso, OCT.HEX utilizzerà il minor numero di caratteri necessario. Cifre è utile per aggiungere gli zeri iniziali al valore restituito.' },
         },
     },
 };

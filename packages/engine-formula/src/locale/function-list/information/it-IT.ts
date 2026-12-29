@@ -18,8 +18,8 @@ import type enUS from './en-US';
 
 const locale: typeof enUS = {
     CELL: {
-        description: 'La funzione CELLA restituisce informazioni sulla formattazione, la posizione o il contenuto di una cella. Se ad esempio si desidera verificare che in una cella sia contenuto un valore numerico anziché testo prima di eseguire un calcolo basato su tale cella, è possibile utilizzare la formula seguente:',
-        abstract: 'La funzione CELLA restituisce informazioni sulla formattazione, la posizione o il contenuto di una cella. Se ad esempio si desidera verificare che in una cella sia contenuto un valore numerico anziché testo prima di eseguire un calcolo basato su tale cella, è possibile utilizzare la formula seguente:',
+        description: 'La funzione CELLA restituisce informazioni sulla formattazione, la posizione o il contenuto di una cella.',
+        abstract: 'La funzione CELLA restituisce informazioni sulla formattazione, la posizione o il contenuto di una cella.',
         links: [
             {
                 title: 'Istruzioni',
@@ -27,8 +27,8 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            infoType: { name: 'info_type', detail: 'Valore di testo che indica il tipo di dati della cella che devono essere restituiti. Nell\'elenco seguente vengono illustrati i possibili valori dell\'argomento Info e i risultati corrispondenti.' },
-            reference: { name: 'reference', detail: 'Cella di cui si desidera ottenere informazioni. Se omesso, le informazioni specificate nell\'argomento info_type vengono restituite per la cella selezionata al momento del calcolo. Se l\'argomento rif è un intervallo di celle, la funzione CELLA restituirà le informazioni per la cella attiva nell\'intervallo selezionato. Importante: Anche se tecnicamente il riferimento è facoltativo, è consigliabile includerlo nella formula, a meno che non si capisca l\'effetto della sua assenza sul risultato della formula e non si voglia applicare tale effetto. Se si omette l\'argomento rif, le informazioni su una cella specifica non vengono produrrà in modo affidabile per i motivi seguenti: In modalità di calcolo automatico, quando una cella viene modificata da un utente, il calcolo può essere attivato prima o dopo l\'avanzamento della selezione, a seconda della piattaforma in uso per Excel. Ad esempio, Excel per Windows attiva attualmente il calcolo prima delle modifiche alla selezione, ma Excel per il web lo attiva in un secondo momento. Quando Co-Authoring con un altro utente che apporta una modifica, questa funzione segnala la cella attiva anziché quella dell\'editor. Qualsiasi ricalcolo, ad esempio premendo F9, farà sì che la funzione restituisca un nuovo risultato anche se non si è verificata alcuna modifica della cella.' },
+            infoType: { name: 'info', detail: 'Valore di testo che indica il tipo di dati della cella che devono essere restituiti. Nell\'elenco seguente vengono illustrati i possibili valori dell\'argomento Info e i risultati corrispondenti.' },
+            reference: { name: 'rif', detail: 'Cella di cui si desidera ottenere informazioni. Se omesso, le informazioni specificate nell\'argomento info_type vengono restituite per la cella selezionata al momento del calcolo. Se l\'argomento rif è un intervallo di celle, la funzione CELLA restituirà le informazioni per la cella attiva nell\'intervallo selezionato. Importante: Anche se tecnicamente il riferimento è facoltativo, è consigliabile includerlo nella formula, a meno che non si capisca l\'effetto della sua assenza sul risultato della formula e non si voglia applicare tale effetto. Se si omette l\'argomento rif, le informazioni su una cella specifica non vengono produrrà in modo affidabile per i motivi seguenti: In modalità di calcolo automatico, quando una cella viene modificata da un utente, il calcolo può essere attivato prima o dopo l\'avanzamento della selezione, a seconda della piattaforma in uso per Excel. Ad esempio, Excel per Windows attiva attualmente il calcolo prima delle modifiche alla selezione, ma Excel per il web lo attiva in un secondo momento. Quando Co-Authoring con un altro utente che apporta una modifica, questa funzione segnala la cella attiva anziché quella dell\'editor. Qualsiasi ricalcolo, ad esempio premendo F9, farà sì che la funzione restituisca un nuovo risultato anche se non si è verificata alcuna modifica della cella.' },
         },
     },
     ERROR_TYPE: {
@@ -41,7 +41,7 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            errorVal: { name: 'error_val', detail: 'Obbligatorio. Valore di errore di cui si desidera trovare il numero di identificazione. Sebbene errore possa essere il valore di errore stesso, si tratta in genere di un riferimento a una cella contenente una formula che si desidera verificare.' },
+            errorVal: { name: 'errore', detail: 'Obbligatorio. Valore di errore di cui si desidera trovare il numero di identificazione. Sebbene errore possa essere il valore di errore stesso, si tratta in genere di un riferimento a una cella contenente una formula che si desidera verificare.' },
         },
     },
     INFO: {
@@ -49,12 +49,12 @@ const locale: typeof enUS = {
         abstract: 'Restituisce informazioni sull\'ambiente operativo corrente.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Istruzioni',
                 url: 'https://support.microsoft.com/it-it/excel/functions/info-function',
             },
         ],
         functionParameter: {
-            typeText: { name: 'Type_text', detail: 'Obbligatorio. Testo che specifica il tipo di informazioni che si desidera venga restituito.' },
+            typeText: { name: 'tipo', detail: 'Obbligatorio. Testo che specifica il tipo di informazioni che si desidera venga restituito.' },
         },
     },
     ISBETWEEN: {
@@ -62,7 +62,7 @@ const locale: typeof enUS = {
         abstract: 'Verifica se un numero specificato è compreso tra altri due numeri, includendo o escludendo gli estremi.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Istruzioni',
                 url: 'https://support.google.com/docs/answer/10538337?hl=it',
             },
         ],
@@ -84,7 +84,7 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            value: { name: 'value', detail: 'Obbligatorio. Valore da esaminare. L\'argomento val può essere una cella vuota, un valore logico, numerico, di errore, di testo o di riferimento oppure un nome che si riferisce a uno di questi valori.' },
+            value: { name: 'valore', detail: 'Obbligatorio. Valore da esaminare. L\'argomento val può essere una cella vuota, un valore logico, numerico, di errore, di testo o di riferimento oppure un nome che si riferisce a uno di questi valori.' },
         },
     },
     ISDATE: {
@@ -92,12 +92,12 @@ const locale: typeof enUS = {
         abstract: 'La funzione ISDATE indica se un valore è una data.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Istruzioni',
                 url: 'https://support.google.com/docs/answer/9061381?hl=it',
             },
         ],
         functionParameter: {
-            value: { name: 'value', detail: 'Valore da verificare come data.' },
+            value: { name: 'valore', detail: 'Valore da verificare come data.' },
         },
     },
     ISEMAIL: {
@@ -105,12 +105,12 @@ const locale: typeof enUS = {
         abstract: 'La funzione ISEMAIL verifica se un valore è un indirizzo e-mail valido. Controlla che il valore rispetti un formato comunemente accettato per gli indirizzi e-mail, ma non verifica che l\'indirizzo esista.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Istruzioni',
                 url: 'https://support.google.com/docs/answer/3256503?hl=it',
             },
         ],
         functionParameter: {
-            value: { name: 'value', detail: 'Valore da verificare come indirizzo e-mail.' },
+            value: { name: 'valore', detail: 'Valore da verificare come indirizzo e-mail.' },
         },
     },
     ISERR: {
@@ -123,7 +123,7 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            value: { name: 'value', detail: 'Obbligatorio. Valore da esaminare. L\'argomento val può essere una cella vuota, un valore logico, numerico, di errore, di testo o di riferimento oppure un nome che si riferisce a uno di questi valori.' },
+            value: { name: 'valore', detail: 'Obbligatorio. Valore da esaminare. L\'argomento val può essere una cella vuota, un valore logico, numerico, di errore, di testo o di riferimento oppure un nome che si riferisce a uno di questi valori.' },
         },
     },
     ISERROR: {
@@ -136,7 +136,7 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            value: { name: 'value', detail: 'Obbligatorio. Valore da esaminare. L\'argomento val può essere una cella vuota, un valore logico, numerico, di errore, di testo o di riferimento oppure un nome che si riferisce a uno di questi valori.' },
+            value: { name: 'valore', detail: 'Obbligatorio. Valore da esaminare. L\'argomento val può essere una cella vuota, un valore logico, numerico, di errore, di testo o di riferimento oppure un nome che si riferisce a uno di questi valori.' },
         },
     },
     ISEVEN: {
@@ -149,7 +149,7 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            value: { name: 'value', detail: 'Obbligatorio. Valore da esaminare. Se num non è un numero intero, la parte decimale verrà troncata.' },
+            value: { name: 'valore', detail: 'Obbligatorio. Valore da esaminare. Se num non è un numero intero, la parte decimale verrà troncata.' },
         },
     },
     ISFORMULA: {
@@ -162,7 +162,7 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            reference: { name: 'reference', detail: 'Obbligatorio. L\'argomento è un riferimento alla cella che si vuole verificare. Il valore può essere un riferimento di cella, una formula o un nome che fa riferimento a una cella.' },
+            reference: { name: 'rif', detail: 'Obbligatorio. L\'argomento è un riferimento alla cella che si vuole verificare. Il valore può essere un riferimento di cella, una formula o un nome che fa riferimento a una cella.' },
         },
     },
     ISLOGICAL: {
@@ -175,7 +175,7 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            value: { name: 'value', detail: 'Obbligatorio. Valore da esaminare. L\'argomento val può essere una cella vuota, un valore logico, numerico, di errore, di testo o di riferimento oppure un nome che si riferisce a uno di questi valori.' },
+            value: { name: 'valore', detail: 'Obbligatorio. Valore da esaminare. L\'argomento val può essere una cella vuota, un valore logico, numerico, di errore, di testo o di riferimento oppure un nome che si riferisce a uno di questi valori.' },
         },
     },
     ISNA: {
@@ -188,7 +188,7 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            value: { name: 'value', detail: 'Obbligatorio. Valore da esaminare. L\'argomento val può essere una cella vuota, un valore logico, numerico, di errore, di testo o di riferimento oppure un nome che si riferisce a uno di questi valori.' },
+            value: { name: 'valore', detail: 'Obbligatorio. Valore da esaminare. L\'argomento val può essere una cella vuota, un valore logico, numerico, di errore, di testo o di riferimento oppure un nome che si riferisce a uno di questi valori.' },
         },
     },
     ISNONTEXT: {
@@ -201,7 +201,7 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            value: { name: 'value', detail: 'Obbligatorio. Valore da esaminare. L\'argomento val può essere una cella vuota, un valore logico, numerico, di errore, di testo o di riferimento oppure un nome che si riferisce a uno di questi valori.' },
+            value: { name: 'valore', detail: 'Obbligatorio. Valore da esaminare. L\'argomento val può essere una cella vuota, un valore logico, numerico, di errore, di testo o di riferimento oppure un nome che si riferisce a uno di questi valori.' },
         },
     },
     ISNUMBER: {
@@ -214,7 +214,7 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            value: { name: 'value', detail: 'Obbligatorio. Valore da esaminare. L\'argomento val può essere una cella vuota, un valore logico, numerico, di errore, di testo o di riferimento oppure un nome che si riferisce a uno di questi valori.' },
+            value: { name: 'valore', detail: 'Obbligatorio. Valore da esaminare. L\'argomento val può essere una cella vuota, un valore logico, numerico, di errore, di testo o di riferimento oppure un nome che si riferisce a uno di questi valori.' },
         },
     },
     ISODD: {
@@ -227,7 +227,7 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            value: { name: 'value', detail: 'Obbligatorio. Valore da esaminare. Se num non è un numero intero, la parte decimale verrà troncata.' },
+            value: { name: 'valore', detail: 'Obbligatorio. Valore da esaminare. Se num non è un numero intero, la parte decimale verrà troncata.' },
         },
     },
     ISOMITTED: {
@@ -253,7 +253,7 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            value: { name: 'value', detail: 'Obbligatorio. Valore da esaminare. L\'argomento val può essere una cella vuota, un valore logico, numerico, di errore, di testo o di riferimento oppure un nome che si riferisce a uno di questi valori.' },
+            value: { name: 'valore', detail: 'Obbligatorio. Valore da esaminare. L\'argomento val può essere una cella vuota, un valore logico, numerico, di errore, di testo o di riferimento oppure un nome che si riferisce a uno di questi valori.' },
         },
     },
     ISTEXT: {
@@ -266,7 +266,7 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            value: { name: 'value', detail: 'Obbligatorio. Valore da esaminare. L\'argomento val può essere una cella vuota, un valore logico, numerico, di errore, di testo o di riferimento oppure un nome che si riferisce a uno di questi valori.' },
+            value: { name: 'valore', detail: 'Obbligatorio. Valore da esaminare. L\'argomento val può essere una cella vuota, un valore logico, numerico, di errore, di testo o di riferimento oppure un nome che si riferisce a uno di questi valori.' },
         },
     },
     ISURL: {
@@ -274,12 +274,12 @@ const locale: typeof enUS = {
         abstract: 'Verifica se un valore è un URL valido.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Istruzioni',
                 url: 'https://support.google.com/docs/answer/3256501?hl=it',
             },
         ],
         functionParameter: {
-            value: { name: 'value', detail: 'Valore da verificare come URL.' },
+            value: { name: 'valore', detail: 'Valore da verificare come URL.' },
         },
     },
     N: {
@@ -292,7 +292,7 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            value: { name: 'value', detail: 'Obbligatorio. Valore che si desidera convertire. NUM converte i valori elencati nella tabella seguente.' },
+            value: { name: 'valore', detail: 'Obbligatorio. Valore che si desidera convertire. NUM converte i valori elencati nella tabella seguente.' },
         },
     },
     NA: {
@@ -317,7 +317,7 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            value: { name: 'value', detail: 'Argomento facoltativo. Consente di specificare il nome di un foglio o di un riferimento per il quale si desidera ottenere il numero del foglio. In caso contrario, la funzione restituirà il numero del foglio contenente la funzione FOGLIO.' },
+            value: { name: 'valore', detail: 'Argomento facoltativo. Consente di specificare il nome di un foglio o di un riferimento per il quale si desidera ottenere il numero del foglio. In caso contrario, la funzione restituirà il numero del foglio contenente la funzione FOGLIO.' },
         },
     },
     SHEETS: {
@@ -325,7 +325,7 @@ const locale: typeof enUS = {
         abstract: 'Restituisce il numero di fogli in un riferimento.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Istruzioni',
                 url: 'https://support.microsoft.com/it-it/excel/functions/sheets-function',
             },
         ],
@@ -337,12 +337,12 @@ const locale: typeof enUS = {
         abstract: 'Restituisce un numero indicante il tipo di dati di un valore. Utilizzare la funzione TIPO quando il comportamento di un\'altra funzione dipende dal tipo di valore contenuto in una determinata cella.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Istruzioni',
                 url: 'https://support.microsoft.com/it-it/excel/functions/type-function',
             },
         ],
         functionParameter: {
-            value: { name: 'value', detail: 'Obbligatorio. Qualsiasi valore di Microsoft Excel, ad esempio un numero, del testo, un valore logico e così via.' },
+            value: { name: 'valore', detail: 'Obbligatorio. Qualsiasi valore di Microsoft Excel, ad esempio un numero, del testo, un valore logico e così via.' },
         },
     },
 };

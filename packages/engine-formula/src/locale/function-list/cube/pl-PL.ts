@@ -28,8 +28,8 @@ const locale: typeof enUS = {
         ],
         functionParameter: {
             connection: { name: 'Połączenia', detail: 'Wymagane. Jest to ciąg tekstowy określający nazwę połączenia z modułem.' },
-            kpiName: { name: 'Kpi_name', detail: 'Wymagane. Jest to ciąg tekstowy określający nazwę wskaźnika KPI w module.' },
-            kpiProperty: { name: 'Kpi_property', detail: 'Wymagane. Jest to zwracany składnik wskaźnika KPI, który może mieć jedną z następujących postaci:' },
+            kpiName: { name: 'nazwa_kpi', detail: 'Wymagane. Jest to ciąg tekstowy określający nazwę wskaźnika KPI w module.' },
+            kpiProperty: { name: 'współczynnik_kpi', detail: 'Wymagane. Jest to zwracany składnik wskaźnika KPI, który może mieć jedną z następujących postaci:' },
             caption: { name: 'Podpis', detail: 'Opcjonalne. Jest to alternatywny ciąg tekstowy, który jest wyświetlany w komórce zamiast parametrów kpi_nazwa oraz kpi_właściwość.' },
         },
     },
@@ -44,7 +44,7 @@ const locale: typeof enUS = {
         ],
         functionParameter: {
             connection: { name: 'Połączenia', detail: 'Wymagane. Jest to ciąg tekstowy określający nazwę połączenia z modułem.' },
-            memberExpression: { name: 'Member_expression', detail: 'Wymagane. Jest to ciąg tekstowy określający wyrażenie wielowymiarowe (MDX), którego wartością jest unikatowy element modułu. Ten argument może być również krotką podaną jako zakres komórek lub stała tablicowa.' },
+            memberExpression: { name: 'wyrażenie_elementu', detail: 'Wymagane. Jest to ciąg tekstowy określający wyrażenie wielowymiarowe (MDX), którego wartością jest unikatowy element modułu. Ten argument może być również krotką podaną jako zakres komórek lub stała tablicowa.' },
             caption: { name: 'Podpis', detail: 'Opcjonalne. Jest to ciąg tekstowy wyświetlany w komórce zamiast podpisu modułu (jeśli zdefiniowano podpis modułu). Jeśli jest zwracana krotka, program używa podpisu ujętego w ostatnim elemencie krotki.' },
         },
     },
@@ -59,7 +59,7 @@ const locale: typeof enUS = {
         ],
         functionParameter: {
             connection: { name: 'Połączenia', detail: 'Wymagane. Jest to ciąg tekstowy określający nazwę połączenia z modułem.' },
-            memberExpression: { name: 'Member_expression', detail: 'Wymagane. Jest to ciąg tekstowy określający wyrażenie wielowymiarowe (MDX) dla elementu w module.' },
+            memberExpression: { name: 'wyrażenie_elementu', detail: 'Wymagane. Jest to ciąg tekstowy określający wyrażenie wielowymiarowe (MDX) dla elementu w module.' },
             property: { name: 'Właściwość', detail: 'Wymagane. Jest to ciąg tekstowy nazwy zwróconej właściwości lub odwołania do komórki, która zawiera nazwę właściwości.' },
         },
     },
@@ -74,8 +74,8 @@ const locale: typeof enUS = {
         ],
         functionParameter: {
             connection: { name: 'Połączenia', detail: 'Wymagane. Jest to ciąg tekstowy określający nazwę połączenia z modułem.' },
-            setExpression: { name: 'Wyrażenie_docelowe', detail: 'Wymagane. Jest to ciąg tekstowy wyrażenia zestawu, na przykład „{[Element1].dzieci}”. Może to być również funkcja ZESTAW.MODUŁÓW lub odwołanie do komórki zawierającej tę funkcję.' },
-            rank: { name: 'Rank', detail: 'Wymagane. Jest to liczba całkowita określająca najwyższą wartość, jaka ma zostać zwrócona. Jeśli argument pozycja ma wartość 1, funkcja zwraca najwyższą wartość, jeśli 2 — drugą wartość itd. Aby zwrócić 5 najwyższych wartości, należy pięć razy użyć funkcji USZEREGOWANY.ELEMENT.MODUŁU, określając pozycje od 1 do 5.' },
+            setExpression: { name: 'wyrażenie_zestawu', detail: 'Wymagane. Jest to ciąg tekstowy wyrażenia zestawu, na przykład „{[Element1].dzieci}”. Może to być również funkcja ZESTAW.MODUŁÓW lub odwołanie do komórki zawierającej tę funkcję.' },
+            rank: { name: 'pozycja', detail: 'Wymagane. Jest to liczba całkowita określająca najwyższą wartość, jaka ma zostać zwrócona. Jeśli argument pozycja ma wartość 1, funkcja zwraca najwyższą wartość, jeśli 2 — drugą wartość itd. Aby zwrócić 5 najwyższych wartości, należy pięć razy użyć funkcji USZEREGOWANY.ELEMENT.MODUŁU, określając pozycje od 1 do 5.' },
             caption: { name: 'Podpis', detail: 'Opcjonalne. Jest to ciąg tekstowy wyświetlany w komórce zamiast podpisu modułu (jeśli zdefiniowano podpis modułu).' },
         },
     },
@@ -92,8 +92,8 @@ const locale: typeof enUS = {
             connection: { name: 'Połączenia', detail: 'Wymagane. Jest to ciąg tekstowy określający nazwę połączenia z modułem.' },
             setExpression: { name: 'Wyrażenie_docelowe', detail: 'Wymagane. Jest to ciąg tekstowy wyrażenia zestawu, którego wartością jest zestaw elementów lub krotek. Może to być również odwołanie do zakresu komórek programu Excel zawierającego pewną liczbę elementów, krotek lub zestawów należących do zestawu.' },
             caption: { name: 'Podpis', detail: 'Opcjonalne. Jest to ciąg tekstowy, który jest wyświetlany w komórce zamiast podpisu modułu (jeśli taki podpis został zdefiniowany).' },
-            sortOrder: { name: 'Sort_order', detail: 'Opcjonalne. Określa typ sortowania, jakie należy wykonać, i (o ile argument jest podawany) może przybierać następujące wartości:' },
-            sortBy: { name: 'Sort_by', detail: 'Opcjonalne. Jest to ciąg tekstowy wartości do posortowania. Na przykład, aby uzyskać miasto o największej sprzedaży, set_expression będzie zestaw miast, a sort_by będzie miarą sprzedaży. Lub, aby uzyskać miasto o największej liczbie ludności, set_expression będzie zestawem miast, a sort_by będzie miarą populacji. Jeśli sort_order wymaga sort_by, a sort_by zostanie pominięty, funkcja ZESTAW.MODUŁÓW zwraca #VALUE! Komunikat o błędzie.' },
+            sortOrder: { name: 'kolejność_sortowania', detail: 'Opcjonalne. Określa typ sortowania, jakie należy wykonać, i (o ile argument jest podawany) może przybierać następujące wartości:' },
+            sortBy: { name: 'sortowanie_według', detail: 'Opcjonalne. Jest to ciąg tekstowy wartości do posortowania. Na przykład, aby uzyskać miasto o największej sprzedaży, set_expression będzie zestaw miast, a sort_by będzie miarą sprzedaży. Lub, aby uzyskać miasto o największej liczbie ludności, set_expression będzie zestawem miast, a sort_by będzie miarą populacji. Jeśli sort_order wymaga sort_by, a sort_by zostanie pominięty, funkcja ZESTAW.MODUŁÓW zwraca #VALUE! Komunikat o błędzie.' },
         },
     },
     CUBESETCOUNT: {
@@ -120,7 +120,7 @@ const locale: typeof enUS = {
         ],
         functionParameter: {
             connection: { name: 'Połączenia', detail: 'Wymagane. Jest to ciąg tekstowy określający nazwę połączenia z modułem.' },
-            memberExpression: { name: 'Member_expression', detail: 'Opcjonalne. Jest to ciąg tekstowy określający wyrażenie wielowymiarowe (MDX), którego wartością jest unikatowy element modułu. Ten argument może również być zestawem zdefiniowanym przy użyciu funkcji ZESTAW.MODUŁÓW. Argument wyrażenie_elementu ma zastosowanie jako wyrażenie określające część modułu, dla której funkcja ma zwrócić zagregowaną wartość. Jeśli w argumencie wyrażenie_elementu nie zostanie podana miara, program użyje domyślnej miary modułu.' },
+            memberExpression: { name: 'wyrażenie_elementu', detail: 'Opcjonalne. Jest to ciąg tekstowy określający wyrażenie wielowymiarowe (MDX), którego wartością jest unikatowy element modułu. Ten argument może również być zestawem zdefiniowanym przy użyciu funkcji ZESTAW.MODUŁÓW. Argument wyrażenie_elementu ma zastosowanie jako wyrażenie określające część modułu, dla której funkcja ma zwrócić zagregowaną wartość. Jeśli w argumencie wyrażenie_elementu nie zostanie podana miara, program użyje domyślnej miary modułu.' },
         },
     },
 };

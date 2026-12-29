@@ -22,7 +22,7 @@ const locale: typeof enUS = {
         abstract: 'Hàm AND trả về TRUE nếu tất cả các tham đối của hàm là TRUE, trả về FALSE nếu một hoặc nhiều tham đối là FALSE.',
         links: [
             {
-                title: 'Giảng dạy',
+                title: 'Hướng dẫn',
                 url: 'https://support.microsoft.com/vi-vn/excel/functions/and-function',
             },
         ],
@@ -36,7 +36,7 @@ const locale: typeof enUS = {
         abstract: 'Áp dụng LAMBDA cho mỗi cột và trả về một mảng kết quả',
         links: [
             {
-                title: 'Giảng dạy',
+                title: 'Hướng dẫn',
                 url: 'https://support.microsoft.com/vi-vn/excel/functions/bycol-function',
             },
         ],
@@ -50,7 +50,7 @@ const locale: typeof enUS = {
         abstract: 'Áp dụng LAMBDA cho mỗi hàng và trả về một mảng kết quả',
         links: [
             {
-                title: 'Giảng dạy',
+                title: 'Hướng dẫn',
                 url: 'https://support.microsoft.com/vi-vn/excel/functions/byrow-function',
             },
         ],
@@ -64,7 +64,7 @@ const locale: typeof enUS = {
         abstract: 'Trả về giá trị logic FALSE',
         links: [
             {
-                title: 'Giảng dạy',
+                title: 'Hướng dẫn',
                 url: 'https://support.microsoft.com/vi-vn/excel/functions/false-function',
             },
         ],
@@ -76,7 +76,7 @@ const locale: typeof enUS = {
         abstract: 'Xác định kiểm tra logic để thực hiện',
         links: [
             {
-                title: 'Giảng dạy',
+                title: 'Hướng dẫn',
                 url: 'https://support.microsoft.com/vi-vn/excel/functions/if-function',
             },
         ],
@@ -91,7 +91,7 @@ const locale: typeof enUS = {
         abstract: 'Nếu kết quả tính toán của công thức là lỗi, trả về giá trị bạn chỉ định; nếu không, trả về kết quả của công thức',
         links: [
             {
-                title: 'Giảng dạy',
+                title: 'Hướng dẫn',
                 url: 'https://support.microsoft.com/vi-vn/excel/functions/iferror-function',
             },
         ],
@@ -105,7 +105,7 @@ const locale: typeof enUS = {
         abstract: 'Nếu biểu thức này giải mã là #N/A, trả về giá trị được chỉ định; nếu không, trả về kết quả của biểu thức đó',
         links: [
             {
-                title: 'Giảng dạy',
+                title: 'Hướng dẫn',
                 url: 'https://support.microsoft.com/vi-vn/excel/functions/ifna-function',
             },
         ],
@@ -119,7 +119,7 @@ const locale: typeof enUS = {
         abstract: 'Kiểm tra nếu một hoặc nhiều điều kiện được đáp ứng và trả về giá trị tương ứng với điều kiện TRUE đầu tiên.',
         links: [
             {
-                title: 'Giảng dạy',
+                title: 'Hướng dẫn',
                 url: 'https://support.microsoft.com/vi-vn/excel/functions/ifs-function',
             },
         ],
@@ -135,7 +135,7 @@ const locale: typeof enUS = {
         abstract: 'Tạo các hàm tùy chỉnh, có thể tái sử dụng và gọi chúng bằng tên thân thiện',
         links: [
             {
-                title: 'Giảng dạy',
+                title: 'Hướng dẫn',
                 url: 'https://support.microsoft.com/vi-vn/excel/functions/lambda-function',
             },
         ],
@@ -155,7 +155,7 @@ const locale: typeof enUS = {
         abstract: 'Hàm LET gán tên cho kết quả tính toán. Hàm này cho phép lưu trữ các phép tính trung gian, giá trị hoặc xác định các tên bên trong công thức. Những tên này chỉ áp dụng trong phạm vi của LET hàm. Tương tự như các biến trong lập trình, được LET thực hiện thông qua cú pháp công thức gốc của Excel.',
         links: [
             {
-                title: 'Giảng dạy',
+                title: 'Hướng dẫn',
                 url: 'https://support.microsoft.com/vi-vn/excel/functions/let-function',
             },
         ],
@@ -172,7 +172,7 @@ const locale: typeof enUS = {
         abstract: 'Trả về một mảng có kích thước hàng và cột chỉ định bằng cách áp dụng LAMBDA',
         links: [
             {
-                title: 'Giảng dạy',
+                title: 'Hướng dẫn',
                 url: 'https://support.microsoft.com/vi-vn/excel/functions/makearray-function',
             },
         ],
@@ -190,7 +190,7 @@ const locale: typeof enUS = {
         abstract: 'Trả về một mảng được hình thành bằng cách ánh xạ mỗi giá trị trong (các) mảng với một giá trị mới bằng cách áp dụng lambda để tạo một giá trị mới.',
         links: [
             {
-                title: 'Giảng dạy',
+                title: 'Hướng dẫn',
                 url: 'https://support.microsoft.com/vi-vn/excel/functions/map-function',
             },
         ],
@@ -205,7 +205,7 @@ const locale: typeof enUS = {
         abstract: 'Lấy giá trị logic ngược lại của tham số',
         links: [
             {
-                title: 'Giảng dạy',
+                title: 'Hướng dẫn',
                 url: 'https://support.microsoft.com/vi-vn/excel/functions/not-function',
             },
         ],
@@ -218,7 +218,7 @@ const locale: typeof enUS = {
         abstract: 'Nếu bất kỳ tham số nào là TRUE, trả về TRUE',
         links: [
             {
-                title: 'Giảng dạy',
+                title: 'Hướng dẫn',
                 url: 'https://support.microsoft.com/vi-vn/excel/functions/or-function',
             },
         ],
@@ -232,7 +232,7 @@ const locale: typeof enUS = {
         abstract: 'Giảm mảng thành giá trị tích lũy bằng cách áp dụng LAMBDA cho mỗi giá trị và trả về tổng trong bộ tích lũy',
         links: [
             {
-                title: 'Giảng dạy',
+                title: 'Hướng dẫn',
                 url: 'https://support.microsoft.com/vi-vn/excel/functions/reduce-function',
             },
         ],
@@ -247,7 +247,7 @@ const locale: typeof enUS = {
         abstract: 'Quét mảng bằng cách áp dụng LAMBDA cho mỗi giá trị và trả về một mảng chứa các giá trị trung gian',
         links: [
             {
-                title: 'Giảng dạy',
+                title: 'Hướng dẫn',
                 url: 'https://support.microsoft.com/vi-vn/excel/functions/scan-function',
             },
         ],
@@ -262,7 +262,7 @@ const locale: typeof enUS = {
         abstract: 'Đánh giá một biểu thức dựa trên danh sách các giá trị và trả về kết quả tương ứng với giá trị đầu tiên khớp. Nếu không khớp, có thể trả về giá trị mặc định tùy chọn.',
         links: [
             {
-                title: 'Giảng dạy',
+                title: 'Hướng dẫn',
                 url: 'https://support.microsoft.com/vi-vn/excel/functions/switch-function',
             },
         ],
@@ -279,7 +279,7 @@ const locale: typeof enUS = {
         abstract: 'Trả về giá trị logic TRUE',
         links: [
             {
-                title: 'Giảng dạy',
+                title: 'Hướng dẫn',
                 url: 'https://support.microsoft.com/vi-vn/excel/functions/true-function',
             },
         ],
@@ -291,7 +291,7 @@ const locale: typeof enUS = {
         abstract: 'Trả về giá trị logic XOR của tất cả các tham số',
         links: [
             {
-                title: 'Giảng dạy',
+                title: 'Hướng dẫn',
                 url: 'https://support.microsoft.com/vi-vn/excel/functions/xor-function',
             },
         ],

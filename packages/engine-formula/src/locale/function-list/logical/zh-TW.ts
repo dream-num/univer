@@ -22,7 +22,7 @@ const locale: typeof enUS = {
         abstract: '如果其所有參數均為 TRUE，則傳回 TRUE',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://support.microsoft.com/zh-tw/excel/functions/and-function',
             },
         ],
@@ -36,7 +36,7 @@ const locale: typeof enUS = {
         abstract: '將 LAMBDA 套用至每一欄並傳回結果陣列',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://support.microsoft.com/zh-tw/excel/functions/bycol-function',
             },
         ],
@@ -50,7 +50,7 @@ const locale: typeof enUS = {
         abstract: '將 LAMBDA 套用到每一列，並傳回結果陣列。',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://support.microsoft.com/zh-tw/excel/functions/byrow-function',
             },
         ],
@@ -64,7 +64,7 @@ const locale: typeof enUS = {
         abstract: '傳回邏輯值 FALSE',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://support.microsoft.com/zh-tw/excel/functions/false-function',
             },
         ],
@@ -76,7 +76,7 @@ const locale: typeof enUS = {
         abstract: '指定要執行的邏輯測試',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://support.microsoft.com/zh-tw/excel/functions/if-function',
             },
         ],
@@ -91,7 +91,7 @@ const locale: typeof enUS = {
         abstract: '如果公式的計算結果錯誤，則傳回指定的值；否則傳回公式的結果',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://support.microsoft.com/zh-tw/excel/functions/iferror-function',
             },
         ],
@@ -105,7 +105,7 @@ const locale: typeof enUS = {
         abstract: '如果該運算式解析為 #N/A，則傳回指定值；否則傳回該運算式的結果',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://support.microsoft.com/zh-tw/excel/functions/ifna-function',
             },
         ],
@@ -119,7 +119,7 @@ const locale: typeof enUS = {
         abstract: '檢查是否符合一個或多個條件，並傳回與第一個 TRUE 條件對應的值。',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://support.microsoft.com/zh-tw/excel/functions/ifs-function',
             },
         ],
@@ -136,7 +136,7 @@ const locale: typeof enUS = {
         abstract: '建立自訂、可重複使用的函數，並透過易記名稱呼叫它們',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://support.microsoft.com/zh-tw/excel/functions/lambda-function',
             },
         ],
@@ -156,7 +156,7 @@ const locale: typeof enUS = {
         abstract: '將名稱分配給計算結果',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://support.microsoft.com/zh-tw/excel/functions/let-function',
             },
         ],
@@ -173,7 +173,7 @@ const locale: typeof enUS = {
         abstract: '透過應用 LAMBDA 傳回指定列和欄大小的計算陣列',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://support.microsoft.com/zh-tw/excel/functions/makearray-function',
             },
         ],
@@ -191,7 +191,7 @@ const locale: typeof enUS = {
         abstract: '透過套用 LAMBDA 建立新值，傳回將陣列中每個值對應到新值所形成的陣列。',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://support.microsoft.com/zh-tw/excel/functions/map-function',
             },
         ],
@@ -206,7 +206,7 @@ const locale: typeof enUS = {
         abstract: '對其參數的邏輯求反',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://support.microsoft.com/zh-tw/excel/functions/not-function',
             },
         ],
@@ -219,7 +219,7 @@ const locale: typeof enUS = {
         abstract: '若任一參數為 TRUE，則傳回 TRUE',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://support.microsoft.com/zh-tw/excel/functions/or-function',
             },
         ],
@@ -233,7 +233,7 @@ const locale: typeof enUS = {
         abstract: '透過將 LAMBDA 套用至每個值並傳回累加器中的總值，將陣列減少為累積值',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://support.microsoft.com/zh-tw/excel/functions/reduce-function',
             },
         ],
@@ -248,7 +248,7 @@ const locale: typeof enUS = {
         abstract: '透過將 LAMBDA 套用至每個值來掃描陣列，並傳回具有每個中間值的陣列',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://support.microsoft.com/zh-tw/excel/functions/scan-function',
             },
         ],
@@ -263,7 +263,7 @@ const locale: typeof enUS = {
         abstract: '根據值清單計算運算式，並傳回與第一個相符值對應的結果。 如果沒有相符項目，則可傳回選用的預設值。',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://support.microsoft.com/zh-tw/excel/functions/switch-function',
             },
         ],
@@ -280,7 +280,7 @@ const locale: typeof enUS = {
         abstract: '傳回邏輯值 TRUE',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://support.microsoft.com/zh-tw/excel/functions/true-function',
             },
         ],
@@ -292,7 +292,7 @@ const locale: typeof enUS = {
         abstract: '傳回所有參數的邏輯「互斥或」值',
         links: [
             {
-                title: '教導',
+                title: '教學',
                 url: 'https://support.microsoft.com/zh-tw/excel/functions/xor-function',
             },
         ],

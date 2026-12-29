@@ -22,7 +22,7 @@ const locale: typeof enUS = {
         abstract: 'Limite le résultat d\'un tableau à une taille donnée.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Instructions',
                 url: 'https://support.google.com/docs/answer/3267036?hl=fr',
             },
         ],
@@ -37,13 +37,13 @@ const locale: typeof enUS = {
         abstract: 'Agrège toutes les valeurs d\'une ou de plusieurs plages en une seule colonne.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Instructions',
                 url: 'https://support.google.com/docs/answer/10307761?hl=fr',
             },
         ],
         functionParameter: {
-            range1: { name: 'range1', detail: 'Première plage à agréger.' },
-            range2: { name: 'range2', detail: '[facultatif] répétable Autres plages à agréger.' },
+            range1: { name: 'plage1', detail: 'Première plage à agréger.' },
+            range2: { name: 'plage2', detail: '[facultatif] répétable Autres plages à agréger.' },
         },
     },
 };

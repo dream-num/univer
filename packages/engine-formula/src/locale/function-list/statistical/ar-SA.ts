@@ -22,7 +22,7 @@ const locale: typeof enUS = {
         abstract: 'تُرجع متوسط الانحرافات المطلقة لنقاط البيانات من الوسط الخاص بها. تُعد الدالة AVEDEV مقياساً لقابلية التغير في مجموعة بيانات.',
         links: [
             {
-                title: 'Instruction',
+                title: 'التعليمات',
                 url: 'https://support.microsoft.com/ar-sa/excel/functions/avedev-function',
             },
         ],
@@ -50,7 +50,7 @@ const locale: typeof enUS = {
         abstract: 'تحسب الدالة AVERAGE.WEIGHTED المتوسط المرجح لمجموعة من القيم باستخدام القيم والأوزان المقابلة لها.',
         links: [
             {
-                title: 'Instruction',
+                title: 'التعليمات',
                 url: 'https://support.google.com/docs/answer/9084098?hl=ar',
             },
         ],
@@ -66,7 +66,7 @@ const locale: typeof enUS = {
         abstract: 'ترجع متوسط وسيطاتها، بما في ذلك الأرقام والنصوص والقيم المنطقية.',
         links: [
             {
-                title: 'Instruction',
+                title: 'التعليمات',
                 url: 'https://support.microsoft.com/ar-sa/excel/functions/averagea-function',
             },
         ],
@@ -86,7 +86,7 @@ const locale: typeof enUS = {
         abstract: 'ترجع هذه الدالة المتوسط (الوسط الحسابي) لكافة الخلايا الموجودة في نطاق يفي بمعايير معينة.',
         links: [
             {
-                title: 'Instruction',
+                title: 'التعليمات',
                 url: 'https://support.microsoft.com/ar-sa/excel/functions/averageif-function',
             },
         ],
@@ -215,7 +215,7 @@ const locale: typeof enUS = {
         abstract: 'يقترن توزيع χ2 باختبار χ2. استخدم اختبار χ2 لمقارنة القيم التي تمت ملاحظتها بالقيم المتوقعة. على سبيل المثال، قد تفترض إحدى التجارب الجينية أن الجيل التالي من النباتات سيحمل مجموعة معينة من الألوان. يمكنك تحديد ما إذا كانت فرضيتك الأصلية صحيحة من خلال مقارنة النتائج التي تمت ملاحظتها بالنتائج المتوقعة.',
         links: [
             {
-                title: 'Instruction',
+                title: 'التعليمات',
                 url: 'https://support.microsoft.com/ar-sa/excel/functions/chisq-dist-rt-function',
             },
         ],
@@ -229,7 +229,7 @@ const locale: typeof enUS = {
         abstract: 'يتم بشكلٍ عام استخدام توزيع كاي تربيع لدراسة التباين في النسبة المئوية لشيء ما عبر عينات، مثل الفترات التي يقضيها الأشخاص في اليوم في مشاهدة التلفزيون.',
         links: [
             {
-                title: 'Instruction',
+                title: 'التعليمات',
                 url: 'https://support.microsoft.com/ar-sa/excel/functions/chisq-inv-function',
             },
         ],
@@ -243,7 +243,7 @@ const locale: typeof enUS = {
         abstract: 'تُرجع عكس الاحتمال ذي الطرف الأيمن لتوزيع كاي تربيع.',
         links: [
             {
-                title: 'Instruction',
+                title: 'التعليمات',
                 url: 'https://support.microsoft.com/ar-sa/excel/functions/chisq-inv-rt-function',
             },
         ],
@@ -257,7 +257,7 @@ const locale: typeof enUS = {
         abstract: 'ترجع اختبار الاستقلالية.',
         links: [
             {
-                title: 'Instruction',
+                title: 'التعليمات',
                 url: 'https://support.microsoft.com/ar-sa/excel/functions/chisq-test-function',
             },
         ],
@@ -362,7 +362,7 @@ const locale: typeof enUS = {
         abstract: 'يمكنك استخدام COUNTIF، وهي إحدى الدالات الإحصائية ، لحساب عدد الخلايا التي تفي بمعيار معين؛ على سبيل المثال، لحساب عدد المرات التي تظهر فيها مدينة معينة في قائمة عملاء.',
         links: [
             {
-                title: 'Instruction',
+                title: 'التعليمات',
                 url: 'https://support.microsoft.com/ar-sa/excel/functions/use-the-countif-function-in-microsoft-excel',
             },
         ],
@@ -376,7 +376,7 @@ const locale: typeof enUS = {
         abstract: 'تطبق الدالة COUNTIFS المعايير على الخلايا عبر نطاقات متعددة وتحسب عدد المرات التي يتم فيها استيفاء جميع المعايير.',
         links: [
             {
-                title: 'Instruction',
+                title: 'التعليمات',
                 url: 'https://support.microsoft.com/ar-sa/excel/functions/countifs-function',
             },
         ],
@@ -392,7 +392,7 @@ const locale: typeof enUS = {
         abstract: 'تُرجع التباين المشترك للمحتوى، وهو معدل ضرب الانحرافات لكل زوج من نقاط البيانات في مجموعتين من البيانات. استخدم التباين المشترك لتحديد العلاقة بين مجموعتين من البيانات. على سبيل المثال، يمكنك معرفة ما إذا كانت زيادة الدخل ترتبط بارتفاع مستوى التعليم.',
         links: [
             {
-                title: 'Instruction',
+                title: 'التعليمات',
                 url: 'https://support.microsoft.com/ar-sa/excel/functions/covariance-p-function',
             },
         ],
@@ -406,7 +406,7 @@ const locale: typeof enUS = {
         abstract: 'تُرجع التباين المشترك للعينة، وهو معدل ضرب الانحرافات لكل زوج من نقاط البيانات في مجموعتين من البيانات.',
         links: [
             {
-                title: 'Instruction',
+                title: 'التعليمات',
                 url: 'https://support.microsoft.com/ar-sa/excel/functions/covariance-s-function',
             },
         ],
@@ -420,7 +420,7 @@ const locale: typeof enUS = {
         abstract: 'تُرجع هذه الدالة مجموع مربعات انحرافات نقاط البيانات من وسطها النموذجي.',
         links: [
             {
-                title: 'Instruction',
+                title: 'التعليمات',
                 url: 'https://support.microsoft.com/ar-sa/excel/functions/devsq-function',
             },
         ],
@@ -434,7 +434,7 @@ const locale: typeof enUS = {
         abstract: 'تُرجع هذه الدالة التوزيع الأسي. استخدم الدالة EXPON.DIST لتحديد الوقت بين الأحداث، مثل المدة التي يحتاج إليها صرّاف المصرف الآلي لتسليم النقود. على سبيل المثال، يمكنك استخدام الدالة EXPON.DIST لتحديد احتمال أن تستغرق العملية دقيقة واحدة على الأكثر.',
         links: [
             {
-                title: 'Instruction',
+                title: 'التعليمات',
                 url: 'https://support.microsoft.com/ar-sa/excel/functions/expon-dist-function',
             },
         ],
@@ -449,7 +449,7 @@ const locale: typeof enUS = {
         abstract: 'إرجاع توزيع الاحتمال F. يمكنك استخدام هذه الدالة لتحديد ما إذا كانت درجات الاختلاف بين مجموعتان من البيانات مختلفة. على سبيل المثال، يمكنك فحص درجات الاختبار للرجال والنساء الذين يدخلون المدرسة الثانوية، وتحديد ما إذا كان التباين في الإناث مختلفا عن ذلك الموجود في الذكور.',
         links: [
             {
-                title: 'Instruction',
+                title: 'التعليمات',
                 url: 'https://support.microsoft.com/ar-sa/excel/functions/f-dist-function',
             },
         ],
@@ -524,7 +524,7 @@ const locale: typeof enUS = {
         abstract: 'تُرجع هذه الدالة تحويل Fisher عند x. ينتج عن هذا التحويل دالة يتم في العادة توزيعها بدلاً من أن تكون منحرفة. استخدم هذه الدالة لتنفيذ اختبار افتراضي على معامل الارتباط.',
         links: [
             {
-                title: 'Instruction',
+                title: 'التعليمات',
                 url: 'https://support.microsoft.com/ar-sa/excel/functions/fisher-function',
             },
         ],
@@ -550,7 +550,7 @@ const locale: typeof enUS = {
         abstract: 'حساب قيمة مستقبلية أو التنبؤ بها باستخدام القيم الموجودة. القيمة المستقبلية هي قيمة ص لقيمة x معينة. القيم الموجودة هي قيم س وقيم ص معروفة، ويتم التنبؤ بالقيمة المستقبلية باستخدام الانحدار الخطي. يمكنك استخدام هذه الدالات للتنبؤ بالمبيعات المستقبلية أو متطلبات المخزون أو اتجاهات المستهلكين.',
         links: [
             {
-                title: 'Instruction',
+                title: 'التعليمات',
                 url: 'https://support.microsoft.com/ar-sa/excel/functions/forecast-and-forecast-linear-functions',
             },
         ],
@@ -636,7 +636,7 @@ const locale: typeof enUS = {
         abstract: 'حساب قيمة مستقبلية أو التنبؤ بها باستخدام القيم الموجودة. القيمة المستقبلية هي قيمة ص لقيمة x معينة. القيم الموجودة هي قيم س وقيم ص معروفة، ويتم التنبؤ بالقيمة المستقبلية باستخدام الانحدار الخطي. يمكنك استخدام هذه الدالات للتنبؤ بالمبيعات المستقبلية أو متطلبات المخزون أو اتجاهات المستهلكين.',
         links: [
             {
-                title: 'Instruction',
+                title: 'التعليمات',
                 url: 'https://support.microsoft.com/ar-sa/excel/functions/forecast-and-forecast-linear-functions',
             },
         ],
@@ -651,7 +651,7 @@ const locale: typeof enUS = {
         abstract: 'تحسب الدالة تكرار مدى تكرار قيم معينة داخل نطاق من القيم، ثم تُرجع صفيفًا عموديًا من الأرقام. على سبيل المثال، استخدم FREQUENCY لحساب عدد نقاط الاختبار التي تقع ضمن نطاقات من النقاط. ونظراً إلى أن FREQUENCY تُرجع صفيفاً، يجب إدخالها كصيغة صفيف.',
         links: [
             {
-                title: 'Instruction',
+                title: 'التعليمات',
                 url: 'https://support.microsoft.com/ar-sa/excel/functions/frequency-function',
             },
         ],
@@ -735,7 +735,7 @@ const locale: typeof enUS = {
         abstract: 'تحسب احتمال وقوع عنصر من محتوى عادي قياسي بين الوسط والعدد z من الانحرافات المعيارية عن الوسط.',
         links: [
             {
-                title: 'Instruction',
+                title: 'التعليمات',
                 url: 'https://support.microsoft.com/ar-sa/excel/functions/gauss-function',
             },
         ],
@@ -762,7 +762,7 @@ const locale: typeof enUS = {
         abstract: 'تحسب هذه الدالة التزايد الأسي المتوقع باستخدام البيانات الموجودة. تُرجع الدالة GROWTH قيم y لسلسة من قيم x الجديدة التي تعينها باستخدام قيم x وقيم y الموجودة. يمكنك أيضاً استخدام دالة ورقة العمل GROWTH لملاءمة منحنى أسي مع قيم x وقيم y الموجودة.',
         links: [
             {
-                title: 'Instruction',
+                title: 'التعليمات',
                 url: 'https://support.microsoft.com/ar-sa/excel/functions/growth-function',
             },
         ],
@@ -778,7 +778,7 @@ const locale: typeof enUS = {
         abstract: 'تُرجع هذه الدالة الوسط التوافقي لمجموعة بيانات. إن الوسط التوافقي هو معكوس الوسط الحسابي لمقلوب الأرقام.',
         links: [
             {
-                title: 'Instruction',
+                title: 'التعليمات',
                 url: 'https://support.microsoft.com/ar-sa/excel/functions/harmean-function',
             },
         ],
@@ -792,7 +792,7 @@ const locale: typeof enUS = {
         abstract: 'تُرجع هذه الدالة توزيع الهندسة الفوقية. تُرجع الدالة HYPGEOM.DIST احتمال عدد معين لمرات النجاح في العينة، بالنسبة إلى حجم العينة وعدد مرات نجاح المحتوى وحجمه. استخدم HYPGEOM.DIST لحل المشاكل التي تتعلق بمحتوى محدود، حيث تكون كل عملية مراقبة عبارة عن نجاح أو فشل، وحيث يتم اختيار كل مجموعة فرعية ذات حجم معيّن باحتمالية متساوية.',
         links: [
             {
-                title: 'Instruction',
+                title: 'التعليمات',
                 url: 'https://support.microsoft.com/ar-sa/excel/functions/hypgeom-dist-function',
             },
         ],
@@ -809,7 +809,7 @@ const locale: typeof enUS = {
         abstract: 'تحسب هذه الدالة النقطة التي يتقاطع عندها خط مع محور ص باستخدام قيم س وقيم ص الموجودة. تستند نقطة التقاطع إلى أقرب خط انحدار مرسوم بواسطة قيم س وقيم ص المعروفة. استخدم الدالة INTERCEPT عندما تريد تحديد قيمة المتغير التابع عندما تكون قيمة المتغير المستقل 0 (صفر). على سبيل المثال، يمكنك استخدام الدالة INTERCEPT لتوقع مقدار المقاومة الكهربائية لمعدن عند 0 درجة مئوية عند أخذ نقاط البيانات في درجة حرارة الغرفة أو أعلى.',
         links: [
             {
-                title: 'Instruction',
+                title: 'التعليمات',
                 url: 'https://support.microsoft.com/ar-sa/excel/functions/intercept-function',
             },
         ],
@@ -823,7 +823,7 @@ const locale: typeof enUS = {
         abstract: 'تُرجع هذه الدالة التفرطح لمجموعة بيانات. يميز التفرطح الذروة النسبية أو التسطح النسبي للتوزيع مقارنةً بالتوزيع العادي. يشير التفرطح الموجب إلى توزيع ذروة نسبي. ويشير التفرطح السالب إلى توزيع تسطح نسبي.',
         links: [
             {
-                title: 'Instruction',
+                title: 'التعليمات',
                 url: 'https://support.microsoft.com/ar-sa/excel/functions/kurt-function',
             },
         ],
@@ -837,7 +837,7 @@ const locale: typeof enUS = {
         abstract: 'تُرجع هذه الدالة ترتيب القيمة الكبرى في مجموعة بيانات. يمكنك استخدام هذه الدالة لتحديد قيمة استناداً إلى موقعها النسبي. فيمكنك على سبيل المثال استخدام الدالة LARGE لإرجاع أكبر تقدير، أو التقدير الذي يليه، أو التقدير الثالث.',
         links: [
             {
-                title: 'Instruction',
+                title: 'التعليمات',
                 url: 'https://support.microsoft.com/ar-sa/excel/functions/large-function',
             },
         ],
@@ -914,7 +914,7 @@ const locale: typeof enUS = {
         abstract: 'تحسب هذه الدالة هامش الخطأ من نطاق قيم ومستوى ثقة.',
         links: [
             {
-                title: 'Instruction',
+                title: 'التعليمات',
                 url: 'https://support.google.com/docs/answer/12487850?hl=ar',
             },
         ],
@@ -928,7 +928,7 @@ const locale: typeof enUS = {
         abstract: 'ترجع أكبر قيمة في مجموعة قيم.',
         links: [
             {
-                title: 'Instruction',
+                title: 'التعليمات',
                 url: 'https://support.microsoft.com/ar-sa/excel/functions/max-function',
             },
         ],
@@ -948,7 +948,7 @@ const locale: typeof enUS = {
         abstract: 'ترجع أكبر قيمة في قائمة من الوسيطات، بما في ذلك الأرقام والنصوص والقيم المنطقية.',
         links: [
             {
-                title: 'Instruction',
+                title: 'التعليمات',
                 url: 'https://support.microsoft.com/ar-sa/excel/functions/maxa-function',
             },
         ],
@@ -962,7 +962,7 @@ const locale: typeof enUS = {
         abstract: 'ترجع دالة MAXIFS قيمة الحد الأقصى لخلايا محددة بمجموعة معينة من الشروط أو المعايير.',
         links: [
             {
-                title: 'Instruction',
+                title: 'التعليمات',
                 url: 'https://support.microsoft.com/ar-sa/excel/functions/maxifs-function',
             },
         ],
@@ -993,7 +993,7 @@ const locale: typeof enUS = {
         abstract: 'تُرجع هذه الدالة أصغر رقم في مجموعة من القيم.',
         links: [
             {
-                title: 'Instruction',
+                title: 'التعليمات',
                 url: 'https://support.microsoft.com/ar-sa/excel/functions/min-function',
             },
         ],
@@ -1007,7 +1007,7 @@ const locale: typeof enUS = {
         abstract: 'ترجع أصغر قيمة في قائمة من الوسيطات، بما في ذلك الأرقام والنصوص والقيم المنطقية.',
         links: [
             {
-                title: 'Instruction',
+                title: 'التعليمات',
                 url: 'https://support.microsoft.com/ar-sa/excel/functions/mina-function',
             },
         ],
@@ -1127,7 +1127,7 @@ const locale: typeof enUS = {
         abstract: 'تُرجع هذه الدالة عكس التوزيع التراكمي القياسي العادي. يحتوي التوزيع على وسط من صفر وانحراف معياري من واحد.',
         links: [
             {
-                title: 'Instruction',
+                title: 'التعليمات',
                 url: 'https://support.microsoft.com/ar-sa/excel/functions/norm-s-inv-function',
             },
         ],
@@ -1154,7 +1154,7 @@ const locale: typeof enUS = {
         abstract: 'ترجع المئين k لقيم مجموعة بيانات (باستثناء 0 و1).',
         links: [
             {
-                title: 'Instruction',
+                title: 'التعليمات',
                 url: 'https://support.microsoft.com/ar-sa/excel/functions/percentile-exc-function',
             },
         ],
@@ -1182,7 +1182,7 @@ const locale: typeof enUS = {
         abstract: 'ترجع الرتبة المئوية لقيمة في مجموعة بيانات (باستثناء 0 و1).',
         links: [
             {
-                title: 'Instruction',
+                title: 'التعليمات',
                 url: 'https://support.microsoft.com/ar-sa/excel/functions/percentrank-exc-function',
             },
         ],
@@ -1197,7 +1197,7 @@ const locale: typeof enUS = {
         abstract: 'تُرجع هذه الدالة مرتبة إحدى القيم في مجموعة بيانات كنسبة مئوية (0..1 ضمناً) من مجموعة البيانات.',
         links: [
             {
-                title: 'Instruction',
+                title: 'التعليمات',
                 url: 'https://support.microsoft.com/ar-sa/excel/functions/percentrank-inc-function',
             },
         ],
@@ -1212,7 +1212,7 @@ const locale: typeof enUS = {
         abstract: 'ترجع عدد التباديل لعدد معين من الكائنات.',
         links: [
             {
-                title: 'Instruction',
+                title: 'التعليمات',
                 url: 'https://support.microsoft.com/ar-sa/excel/functions/permut-function',
             },
         ],
@@ -1226,7 +1226,7 @@ const locale: typeof enUS = {
         abstract: 'ترجع عدد التباديل لعدد معين من الكائنات، مع التكرار، التي يمكن اختيارها من إجمالي الكائنات.',
         links: [
             {
-                title: 'Instruction',
+                title: 'التعليمات',
                 url: 'https://support.microsoft.com/ar-sa/excel/functions/permutationa-function',
             },
         ],
@@ -1312,7 +1312,7 @@ const locale: typeof enUS = {
         abstract: 'إرجاع ترتيب رقم في قائمة أرقام: حجمه بالنسبة إلى القيم الأخرى في القائمة. إذا كانت أكثر من قيمة واحدة لها نفس الترتيب، يتم إرجاع متوسط الرتبة.',
         links: [
             {
-                title: 'Instruction',
+                title: 'التعليمات',
                 url: 'https://support.microsoft.com/ar-sa/excel/functions/rank-avg-function',
             },
         ],
@@ -1327,7 +1327,7 @@ const locale: typeof enUS = {
         abstract: 'تُرجع هذه الدالة مرتبة رقم في قائمة من الأرقام. تمثّل مرتبة الرقم حجمه بالنسبة إلى أحجام القيم الأخرى في القائمة؛ عند وجود أكثر من قيمة تحمل المرتبة نفسها، يتم إرجاع متوسط المرتبة.',
         links: [
             {
-                title: 'Instruction',
+                title: 'التعليمات',
                 url: 'https://support.microsoft.com/ar-sa/excel/functions/rank-eq-function',
             },
         ],
@@ -1342,7 +1342,7 @@ const locale: typeof enUS = {
         abstract: 'تُرجع مربع معامل الارتباط العزومي لحواصل الضرب من خلال نقاط البيانات في known_y\'s وknown_x\'s. للحصول على مزيد من المعلومات، انظر الدالة PEARSON‏ . يمكن تفسير قيمة الجذر التربيعي كمعدل التباين في قيم y بالنسبة للتباين في قيم x.',
         links: [
             {
-                title: 'Instruction',
+                title: 'التعليمات',
                 url: 'https://support.microsoft.com/ar-sa/excel/functions/rsq-function',
             },
         ],
@@ -1356,7 +1356,7 @@ const locale: typeof enUS = {
         abstract: 'تُرجع هذه الدالة تخالف التوزيع. يصف التخالف درجة اللاتماثل لتوزيع حول وسطه. يشير التخالف الموجب إلى توزيع مع طرف غير متماثل يمتد باتجاه المزيد من القيم الموجبة. ويشير التخالف السالب إلى توزيع مع طرف غير متماثل يمتد باتجاه المزيد من القيم السالبة.',
         links: [
             {
-                title: 'Instruction',
+                title: 'التعليمات',
                 url: 'https://support.microsoft.com/ar-sa/excel/functions/skew-function',
             },
         ],
@@ -1370,7 +1370,7 @@ const locale: typeof enUS = {
         abstract: 'تُرجع هذه الدالة تخالف توزيع استناداً إلى محتوى: وصف لدرجة اللا تماثل لتوزيع حول وسطه.',
         links: [
             {
-                title: 'Instruction',
+                title: 'التعليمات',
                 url: 'https://support.microsoft.com/ar-sa/excel/functions/skew-p-function',
             },
         ],
@@ -1384,7 +1384,7 @@ const locale: typeof enUS = {
         abstract: 'تُرجع هذه الدالة ميل الانحدار الخطي عبر نقاط البيانات في known_y\'s وknown_x\'s. الميل هو المسافة العمودية المقسومة على المسافة الأفقية بين أي نقطتين على الخط، وهو معدل التغيير على طول الانحدار الخطي.',
         links: [
             {
-                title: 'Instruction',
+                title: 'التعليمات',
                 url: 'https://support.microsoft.com/ar-sa/excel/functions/slope-function',
             },
         ],
@@ -1398,7 +1398,7 @@ const locale: typeof enUS = {
         abstract: 'تُرجع هذه الدالة أصغر قيمة من القيم بالموضع K في مجموعة بيانات. استخدم هذه الدالة لإرجاع القيم بواسطة حالة نسبية محددة في مجموعة البيانات.',
         links: [
             {
-                title: 'Instruction',
+                title: 'التعليمات',
                 url: 'https://support.microsoft.com/ar-sa/excel/functions/small-function',
             },
         ],
@@ -1451,8 +1451,8 @@ const locale: typeof enUS = {
         },
     },
     STDEVA: {
-        description: 'تقدّر هذه الدالة الانحراف المعياري استناداً إلى عينة. الانحراف المعياري هو مقياس مدى بُعد القيم عن القيمة المتوسطة (الوسط).',
-        abstract: 'تقدّر هذه الدالة الانحراف المعياري استناداً إلى عينة. الانحراف المعياري هو مقياس مدى بُعد القيم عن القيمة المتوسطة (الوسط).',
+        description: 'تقدير الانحراف المعياري استناداً إلى نموذج، متضمناً القيم المنطقية والنصوص. تأخذ النصوص والقيمة المنطقية FALSE القيمة 0؛ تأخذ القيمة المنطقية TRUE القيمة 1.',
+        abstract: 'تقدير الانحراف المعياري استناداً إلى نموذج، متضمناً القيم المنطقية والنصوص.',
         links: [
             {
                 title: 'التعليمات',
@@ -1483,7 +1483,7 @@ const locale: typeof enUS = {
         abstract: 'تُرجع هذه الدالة الخطأ القياسي لقيمة y المتوقعة لكل قيمة x في خط الانحدار. الخطأ القياسي عبارة عن مقياس لمقدار الخطأ في توقع قيمة y لقيمة x فردية.',
         links: [
             {
-                title: 'Instruction',
+                title: 'التعليمات',
                 url: 'https://support.microsoft.com/ar-sa/excel/functions/steyx-function',
             },
         ],
@@ -1497,7 +1497,7 @@ const locale: typeof enUS = {
         abstract: 'إرجاع توزيع t للطالب ذي الطرف الأيسر. يتم استخدام توزيع t في الاختبار الفرضي لمجموعات صغيرة من عينات البيانات. استخدم هذه الدالة بدلاً من جدول القيم الهامة لتوزيع t.',
         links: [
             {
-                title: 'Instruction',
+                title: 'التعليمات',
                 url: 'https://support.microsoft.com/ar-sa/excel/functions/t-dist-function',
             },
         ],
@@ -1512,7 +1512,7 @@ const locale: typeof enUS = {
         abstract: 'ترجع احتمال توزيع t للطالب (ثنائي الطرف).',
         links: [
             {
-                title: 'Instruction',
+                title: 'التعليمات',
                 url: 'https://support.microsoft.com/ar-sa/excel/functions/t-dist-2t-function',
             },
         ],
@@ -1526,7 +1526,7 @@ const locale: typeof enUS = {
         abstract: 'يتم استخدام توزيع t في الاختبار الفرضي لمجموعات صغيرة من عينات البيانات. استخدم هذه الدالة بدلاً من جدول القيم الهامة لتوزيع t.',
         links: [
             {
-                title: 'Instruction',
+                title: 'التعليمات',
                 url: 'https://support.microsoft.com/ar-sa/excel/functions/t-dist-rt-function',
             },
         ],
@@ -1540,7 +1540,7 @@ const locale: typeof enUS = {
         abstract: 'تُرجع هذه الدالة عكس توزيع t للطالب ذي الطرف الأيسر.',
         links: [
             {
-                title: 'Instruction',
+                title: 'التعليمات',
                 url: 'https://support.microsoft.com/ar-sa/excel/functions/t-inv-function',
             },
         ],
@@ -1554,7 +1554,7 @@ const locale: typeof enUS = {
         abstract: 'إرجاع عكس توزيع t للطالب ثنائي الطرف.',
         links: [
             {
-                title: 'Instruction',
+                title: 'التعليمات',
                 url: 'https://support.microsoft.com/ar-sa/excel/functions/t-inv-2t-function',
             },
         ],
@@ -1568,7 +1568,7 @@ const locale: typeof enUS = {
         abstract: 'تُرجع هذه الدالة الاحتمال المقترن باختبار t للطالب. استخدم T.TEST لتحديد ما إذا كان من المحتمل وجود عينتين من محتويين مماثلين أساسيين لهما الوسط نفسه.',
         links: [
             {
-                title: 'Instruction',
+                title: 'التعليمات',
                 url: 'https://support.microsoft.com/ar-sa/excel/functions/t-test-function',
             },
         ],
@@ -1638,8 +1638,8 @@ const locale: typeof enUS = {
         },
     },
     VARA: {
-        description: 'تقوم هذه الدالة بتقدير التباين استناداً إلى عينة.',
-        abstract: 'تقوم هذه الدالة بتقدير التباين استناداً إلى عينة.',
+        description: 'تقدير التباين استناداً إلى نموذج، متضمناً القيم المنطقية والنصوص. تأخذ النصوص والقيمة المنطقية FALSE القيمة 0؛ تأخذ القيمة المنطقية TRUE القيمة 1.',
+        abstract: 'تقدير التباين استناداً إلى نموذج، متضمناً القيم المنطقية والنصوص.',
         links: [
             {
                 title: 'التعليمات',
@@ -1652,8 +1652,8 @@ const locale: typeof enUS = {
         },
     },
     VARPA: {
-        description: 'تحسب هذه الدالة التباين استناداً إلى المحتوى بأكمله.',
-        abstract: 'تحسب هذه الدالة التباين استناداً إلى المحتوى بأكمله.',
+        description: 'حساب التباين استناداً إلى المحتوى بأكمله، متضمناً القيم المنطقية والنصوص. تأخذ النصوص والقيمة المنطقية FALSE القيمة 0؛ تأخذ القيمة المنطقية TRUE القيمة 1.',
+        abstract: 'حساب التباين استناداً إلى المحتوى بأكمله، متضمناً القيم المنطقية والنصوص.',
         links: [
             {
                 title: 'التعليمات',
@@ -1670,7 +1670,7 @@ const locale: typeof enUS = {
         abstract: 'تُرجع هذه الدالة توزيع Weibull. استخدم هذا التوزيع في تحليل ثبات النظام، كحساب متوسط وقت حدوث فشل في أحد الأجهزة.',
         links: [
             {
-                title: 'Instruction',
+                title: 'التعليمات',
                 url: 'https://support.microsoft.com/ar-sa/excel/functions/weibull-dist-function',
             },
         ],
@@ -1686,7 +1686,7 @@ const locale: typeof enUS = {
         abstract: 'تُرجع قيمة الاحتمال أحادية الطرف لاختبار Z.',
         links: [
             {
-                title: 'Instruction',
+                title: 'التعليمات',
                 url: 'https://support.microsoft.com/ar-sa/excel/functions/z-test-function',
             },
         ],

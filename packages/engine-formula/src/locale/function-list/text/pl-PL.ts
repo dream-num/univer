@@ -27,7 +27,7 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            text: { name: 'text', detail: 'Argument wymagany. Tekst lub odwołanie do komórki zawierającej tekst, który ma zostać zmieniony. Jeśli tekst nie zawiera żadnych znaków o pełnej szerokości, nie zostanie zmieniony.' },
+            text: { name: 'tekst', detail: 'Argument wymagany. Tekst lub odwołanie do komórki zawierającej tekst, który ma zostać zmieniony. Jeśli tekst nie zawiera żadnych znaków o pełnej szerokości, nie zostanie zmieniony.' },
         },
     },
     ARRAYTOTEXT: {
@@ -40,7 +40,7 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            array: { name: 'array', detail: 'Tablica do wyświetlenia jako tekst. Argument wymagany.' },
+            array: { name: 'tablica', detail: 'Tablica do wyświetlenia jako tekst. Argument wymagany.' },
             format: { name: 'format', detail: 'Format zwracanych danych. Argument opcjonalny. Może to być jedna z dwóch wartości: 0 Domyślne. Zwięzły format, który jest łatwy do odczytania. Zwracany tekst będzie taki sam jak tekst odwzorowany w komórce, w której zastosowano ogólne formatowanie. 1 Format ścisły, który zawiera znaki ucieczki i ograniczniki wierszy. Generuje ciąg, który może zostać przeanalizowany po wprowadzeniu na pasku formuły. Zwracane ciągi umieszcza w cudzysłowie, z wyjątkiem wartości logicznych, liczb i błędów.' },
         },
     },
@@ -54,7 +54,7 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            number: { name: 'number', detail: 'Argument wymagany. Liczba konwertowana na tekst, odwołanie do komórki zawierającej liczbę lub formuła dająca w wyniku liczbę.' },
+            number: { name: 'liczba', detail: 'Argument wymagany. Liczba konwertowana na tekst, odwołanie do komórki zawierającej liczbę lub formuła dająca w wyniku liczbę.' },
         },
     },
     CHAR: {
@@ -67,7 +67,7 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            number: { name: 'number', detail: 'Argument wymagany. Liczba od 1 do 255 określająca żądany znak. Znak pochodzi z zestawu znaków używanego na danym komputerze. Uwaga Program Excel dla sieci Web obsługuje tylko ZNAKI(9), ZNAK(10), ZNAK(13) i ZNAK(32) i nowsze.' },
+            number: { name: 'liczba', detail: 'Argument wymagany. Liczba od 1 do 255 określająca żądany znak. Znak pochodzi z zestawu znaków używanego na danym komputerze. Uwaga Program Excel dla sieci Web obsługuje tylko ZNAKI(9), ZNAK(10), ZNAK(13) i ZNAK(32) i nowsze.' },
         },
     },
     CLEAN: {
@@ -80,7 +80,7 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            text: { name: 'text', detail: 'Argument wymagany. Dowolne informacje arkusza, z których mają zostać usunięte znaki niedrukowane.' },
+            text: { name: 'tekst', detail: 'Argument wymagany. Dowolne informacje arkusza, z których mają zostać usunięte znaki niedrukowane.' },
         },
     },
     CODE: {
@@ -93,7 +93,7 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            text: { name: 'text', detail: 'Argument wymagany. Tekst, dla którego ma zostać zwrócony kod pierwszego znaku.' },
+            text: { name: 'tekst', detail: 'Argument wymagany. Tekst, dla którego ma zostać zwrócony kod pierwszego znaku.' },
         },
     },
     CONCAT: {
@@ -101,13 +101,13 @@ const locale: typeof enUS = {
         abstract: 'Funkcja ZŁĄCZ.TEKST łączy tekst z wielu zakresów i(lub ciągów), ale nie udostępnia argumentów ignorowania ani ogranicznika.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Instrukcje',
                 url: 'https://support.microsoft.com/pl-pl/excel/functions/concat-function',
             },
         ],
         functionParameter: {
-            text1: { name: 'text1', detail: 'Element tekstowy do połączenia. Ciąg lub tablica ciągów, na przykład zakres komórek.' },
-            text2: { name: 'text2', detail: 'Dodatkowe elementy tekstowe do połączenia. Elementy tekstowe można podać w maksymalnie 253 argumentach tekstowych. Każdy z nich może być ciągiem lub tablicą ciągów, na przykład zakresem komórek.' },
+            text1: { name: 'tekst1', detail: 'Element tekstowy do połączenia. Ciąg lub tablica ciągów, na przykład zakres komórek.' },
+            text2: { name: 'tekst2', detail: 'Dodatkowe elementy tekstowe do połączenia. Elementy tekstowe można podać w maksymalnie 253 argumentach tekstowych. Każdy z nich może być ciągiem lub tablicą ciągów, na przykład zakresem komórek.' },
         },
     },
     CONCATENATE: {
@@ -120,8 +120,8 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            text1: { name: 'text1', detail: 'Pierwszy element do połączenia. Może to być wartość tekstowa, liczba lub odwołanie do komórki.' },
-            text2: { name: 'text2', detail: 'Dodatkowe elementy tekstowe do połączenia. Można podać maksymalnie 255 elementów, o łącznej długości do 8192 znaków.' },
+            text1: { name: 'tekst1', detail: 'Pierwszy element do połączenia. Może to być wartość tekstowa, liczba lub odwołanie do komórki.' },
+            text2: { name: 'tekst2', detail: 'Dodatkowe elementy tekstowe do połączenia. Można podać maksymalnie 255 elementów, o łącznej długości do 8192 znaków.' },
         },
     },
     DBCS: {
@@ -134,7 +134,7 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            text: { name: 'text', detail: 'Argument wymagany. Tekst lub odwołanie do komórki zawierającej tekst, który należy zmienić. Jeśli tekst nie zawiera angielskich liter lub katakany połówkowej szerokości, nie zostanie zmieniony.' },
+            text: { name: 'tekst', detail: 'Argument wymagany. Tekst lub odwołanie do komórki zawierającej tekst, który należy zmienić. Jeśli tekst nie zawiera angielskich liter lub katakany połówkowej szerokości, nie zostanie zmieniony.' },
         },
     },
     DOLLAR: {
@@ -147,8 +147,8 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            number: { name: 'number', detail: 'Argument wymagany. Liczba lub odwołanie do komórki zawierającej liczbę albo formułę dającą w wyniku liczbę.' },
-            decimals: { name: 'decimals', detail: 'Opcjonalne. Liczba cyfr po prawej stronie separatora dziesiętnego. Jeśli jest to wartość ujemna, liczba jest zaokrąglana w lewo od separatora dziesiętnego. Jeśli argument miejsca_dziesiętne nie zostanie określony, domyślnie przyjmowana jest wartość 2.' },
+            number: { name: 'liczba', detail: 'Argument wymagany. Liczba lub odwołanie do komórki zawierającej liczbę albo formułę dającą w wyniku liczbę.' },
+            decimals: { name: 'miejsca_dziesiętne', detail: 'Opcjonalne. Liczba cyfr po prawej stronie separatora dziesiętnego. Jeśli jest to wartość ujemna, liczba jest zaokrąglana w lewo od separatora dziesiętnego. Jeśli argument miejsca_dziesiętne nie zostanie określony, domyślnie przyjmowana jest wartość 2.' },
         },
     },
     EXACT: {
@@ -161,8 +161,8 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            text1: { name: 'text1', detail: 'Wymagane. Pierwszy ciąg tekstowy.' },
-            text2: { name: 'text2', detail: 'Wymagane. Drugi ciąg tekstowy.' },
+            text1: { name: 'tekst1', detail: 'Wymagane. Pierwszy ciąg tekstowy.' },
+            text2: { name: 'tekst2', detail: 'Wymagane. Drugi ciąg tekstowy.' },
         },
     },
     FIND: {
@@ -170,14 +170,14 @@ const locale: typeof enUS = {
         abstract: 'Znajduje jedną wartość tekstową w innej (z rozróżnianiem wielkości liter).',
         links: [
             {
-                title: 'Instruction',
+                title: 'Instrukcje',
                 url: 'https://support.microsoft.com/pl-pl/excel/functions/this-article-has-been-retired',
             },
         ],
         functionParameter: {
-            findText: { name: 'find_text', detail: 'Tekst, który chcesz znaleźć.' },
-            withinText: { name: 'within_text', detail: 'Tekst zawierający tekst, który chcesz znaleźć.' },
-            startNum: { name: 'start_num', detail: 'Określa znak, od którego ma się rozpocząć wyszukiwanie. Jeśli pominiesz argument start_num, przyjmowana jest wartość 1.' },
+            findText: { name: 'szukany_tekst', detail: 'Tekst, który chcesz znaleźć.' },
+            withinText: { name: 'w_tekście', detail: 'Tekst zawierający tekst, który chcesz znaleźć.' },
+            startNum: { name: 'liczba_początkowa', detail: 'Określa znak, od którego ma się rozpocząć wyszukiwanie. Jeśli pominiesz argument start_num, przyjmowana jest wartość 1.' },
         },
     },
     FINDB: {
@@ -185,14 +185,14 @@ const locale: typeof enUS = {
         abstract: 'Znajduje jedną wartość tekstową w innej (z rozróżnianiem wielkości liter).',
         links: [
             {
-                title: 'Instruction',
+                title: 'Instrukcje',
                 url: 'https://support.microsoft.com/pl-pl/excel/functions/this-article-has-been-retired',
             },
         ],
         functionParameter: {
-            findText: { name: 'find_text', detail: 'Tekst, który chcesz znaleźć.' },
-            withinText: { name: 'within_text', detail: 'Tekst zawierający tekst, który chcesz znaleźć.' },
-            startNum: { name: 'start_num', detail: 'Określa znak, od którego ma się rozpocząć wyszukiwanie. Jeśli pominiesz argument start_num, przyjmowana jest wartość 1.' },
+            findText: { name: 'szukany_tekst', detail: 'Tekst, który chcesz znaleźć.' },
+            withinText: { name: 'w_tekście', detail: 'Tekst zawierający tekst, który chcesz znaleźć.' },
+            startNum: { name: 'liczba_początkowa', detail: 'Określa znak, od którego ma się rozpocząć wyszukiwanie. Jeśli pominiesz argument start_num, przyjmowana jest wartość 1.' },
         },
     },
     FIXED: {
@@ -205,9 +205,9 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            number: { name: 'number', detail: 'Argument wymagany. Liczba, która ma zostać zaokrąglona i przekonwertowana na tekst.' },
-            decimals: { name: 'decimals', detail: 'Opcjonalne. Liczba cyfr po prawej stronie separatora dziesiętnego.' },
-            noCommas: { name: 'no_commas', detail: 'Opcjonalne. Wartość logiczna, która, jeśli ma wartość PRAWDA, zapobiega umieszczaniu przez funkcję ZAOKR.DO.TEKST separatorów tysięcy w zwróconym tekście.' },
+            number: { name: 'liczba', detail: 'Argument wymagany. Liczba, która ma zostać zaokrąglona i przekonwertowana na tekst.' },
+            decimals: { name: 'miejsca_dziesiętne', detail: 'Opcjonalne. Liczba cyfr po prawej stronie separatora dziesiętnego.' },
+            noCommas: { name: 'bez_przecinka', detail: 'Opcjonalne. Wartość logiczna, która, jeśli ma wartość PRAWDA, zapobiega umieszczaniu przez funkcję ZAOKR.DO.TEKST separatorów tysięcy w zwróconym tekście.' },
         },
     },
     LEFT: {
@@ -215,13 +215,13 @@ const locale: typeof enUS = {
         abstract: 'Zwraca skrajnie lewe znaki wartości tekstowej.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Instrukcje',
                 url: 'https://support.microsoft.com/pl-pl/excel/functions/left-function',
             },
         ],
         functionParameter: {
-            text: { name: 'text', detail: 'Ciąg tekstowy zawierający znaki, które chcesz wyodrębnić.' },
-            numChars: { name: 'num_chars', detail: 'Określa liczbę znaków, które funkcja LEFT ma wyodrębnić.' },
+            text: { name: 'tekst', detail: 'Ciąg tekstowy zawierający znaki, które chcesz wyodrębnić.' },
+            numChars: { name: 'liczba_znaków', detail: 'Określa liczbę znaków, które funkcja LEFT ma wyodrębnić.' },
         },
     },
     LEFTB: {
@@ -229,13 +229,13 @@ const locale: typeof enUS = {
         abstract: 'Zwraca skrajnie lewe znaki wartości tekstowej.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Instrukcje',
                 url: 'https://support.microsoft.com/pl-pl/excel/functions/left-function',
             },
         ],
         functionParameter: {
-            text: { name: 'text', detail: 'Ciąg tekstowy zawierający znaki, które chcesz wyodrębnić.' },
-            numBytes: { name: 'num_bytes', detail: 'Określa liczbę bajtów, które funkcja LEFTB ma wyodrębnić.' },
+            text: { name: 'tekst', detail: 'Ciąg tekstowy zawierający znaki, które chcesz wyodrębnić.' },
+            numBytes: { name: 'liczba_bajtów', detail: 'Określa liczbę bajtów, które funkcja LEFTB ma wyodrębnić.' },
         },
     },
     LEN: {
@@ -243,12 +243,12 @@ const locale: typeof enUS = {
         abstract: 'Zwraca liczbę znaków w ciągu tekstowym.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Instrukcje',
                 url: 'https://support.microsoft.com/pl-pl/excel/functions/len-function',
             },
         ],
         functionParameter: {
-            text: { name: 'text', detail: 'Tekst, którego długość chcesz znaleźć. Spacje są liczone jako znaki.' },
+            text: { name: 'tekst', detail: 'Tekst, którego długość chcesz znaleźć. Spacje są liczone jako znaki.' },
         },
     },
     LENB: {
@@ -256,12 +256,12 @@ const locale: typeof enUS = {
         abstract: 'Zwraca liczbę bajtów użytych do reprezentowania znaków w ciągu tekstowym.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Instrukcje',
                 url: 'https://support.microsoft.com/pl-pl/excel/functions/len-function',
             },
         ],
         functionParameter: {
-            text: { name: 'text', detail: 'Tekst, którego długość chcesz znaleźć. Spacje są liczone jako znaki.' },
+            text: { name: 'tekst', detail: 'Tekst, którego długość chcesz znaleźć. Spacje są liczone jako znaki.' },
         },
     },
     LOWER: {
@@ -269,12 +269,12 @@ const locale: typeof enUS = {
         abstract: 'Konwertuje wszystkie duże litery w ciągu tekstowym na małe.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Instrukcje',
                 url: 'https://support.microsoft.com/pl-pl/excel/functions/lower-function',
             },
         ],
         functionParameter: {
-            text: { name: 'text', detail: 'Argument wymagany. Tekst, który należy przekonwertować na małe litery. Funkcja LITERY.MAŁE nie zmienia tych znaków w tekście, które nie są literami.' },
+            text: { name: 'tekst', detail: 'Argument wymagany. Tekst, który należy przekonwertować na małe litery. Funkcja LITERY.MAŁE nie zmienia tych znaków w tekście, które nie są literami.' },
         },
     },
     MID: {
@@ -282,14 +282,14 @@ const locale: typeof enUS = {
         abstract: 'Zwraca określoną liczbę znaków z ciągu tekstowego, zaczynając od wskazanej pozycji.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Instrukcje',
                 url: 'https://support.microsoft.com/pl-pl/excel/functions/mid-function',
             },
         ],
         functionParameter: {
-            text: { name: 'text', detail: 'Ciąg tekstowy zawierający znaki, które chcesz wyodrębnić.' },
-            startNum: { name: 'start_num', detail: 'Pozycja pierwszego znaku, który chcesz wyodrębnić z tekstu.' },
-            numChars: { name: 'num_chars', detail: 'Określa liczbę znaków, które funkcja MID ma wyodrębnić.' },
+            text: { name: 'tekst', detail: 'Ciąg tekstowy zawierający znaki, które chcesz wyodrębnić.' },
+            startNum: { name: 'liczba_początkowa', detail: 'Pozycja pierwszego znaku, który chcesz wyodrębnić z tekstu.' },
+            numChars: { name: 'liczba_znaków', detail: 'Określa liczbę znaków, które funkcja MID ma wyodrębnić.' },
         },
     },
     MIDB: {
@@ -297,14 +297,14 @@ const locale: typeof enUS = {
         abstract: 'Zwraca określoną liczbę znaków z ciągu tekstowego, zaczynając od wskazanej pozycji.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Instrukcje',
                 url: 'https://support.microsoft.com/pl-pl/excel/functions/mid-function',
             },
         ],
         functionParameter: {
-            text: { name: 'text', detail: 'Ciąg tekstowy zawierający znaki, które chcesz wyodrębnić.' },
-            startNum: { name: 'start_num', detail: 'Pozycja pierwszego znaku, który chcesz wyodrębnić z tekstu.' },
-            numBytes: { name: 'num_bytes', detail: 'Określa liczbę bajtów, które funkcja MIDB ma wyodrębnić.' },
+            text: { name: 'tekst', detail: 'Ciąg tekstowy zawierający znaki, które chcesz wyodrębnić.' },
+            startNum: { name: 'liczba_początkowa', detail: 'Pozycja pierwszego znaku, który chcesz wyodrębnić z tekstu.' },
+            numBytes: { name: 'liczba_bajtów', detail: 'Określa liczbę bajtów, które funkcja MIDB ma wyodrębnić.' },
         },
     },
     NUMBERSTRING: {
@@ -312,12 +312,12 @@ const locale: typeof enUS = {
         abstract: 'Konwertuje liczby na chińskie ciągi tekstowe.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Instrukcje',
                 url: 'https://www.wps.cn/learning/course/detail/id/340.html?chan=pc_kdocs_function',
             },
         ],
         functionParameter: {
-            number: { name: 'number', detail: 'Wartość konwertowana na chiński ciąg tekstowy.' },
+            number: { name: 'liczba', detail: 'Wartość konwertowana na chiński ciąg tekstowy.' },
             type: { name: 'type', detail: 'Typ zwracanego wyniku. \n1. Chińskie małe litery \n2. Chińskie wielkie litery \n3. Odczytywanie i zapisywanie chińskich znaków' },
         },
     },
@@ -331,9 +331,9 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            text: { name: 'text', detail: 'Argument wymagany. Tekst, który ma zostać przekonwertowany na liczbę.' },
-            decimalSeparator: { name: 'decimal_separator', detail: 'Opcjonalne. Znak używany do oddzielenia części całkowitej i ułamkowej wyniku.' },
-            groupSeparator: { name: 'group_separator', detail: 'Opcjonalne. Znak używany do oddzielenia grup liczb, na przykład tysięcy od setek oraz milionów od tysięcy.' },
+            text: { name: 'tekst', detail: 'Argument wymagany. Tekst, który ma zostać przekonwertowany na liczbę.' },
+            decimalSeparator: { name: 'separator_dziesiętny', detail: 'Opcjonalne. Znak używany do oddzielenia części całkowitej i ułamkowej wyniku.' },
+            groupSeparator: { name: 'separator_grup', detail: 'Opcjonalne. Znak używany do oddzielenia grup liczb, na przykład tysięcy od setek oraz milionów od tysięcy.' },
         },
     },
     PHONETIC: {
@@ -341,7 +341,7 @@ const locale: typeof enUS = {
         abstract: 'Wybiera znaki fonetyczne (furigana) z ciągu tekstowego.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Instrukcje',
                 url: 'https://support.microsoft.com/pl-pl/excel/functions/phonetic-function',
             },
         ],
@@ -359,7 +359,7 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            text: { name: 'text', detail: 'Argument wymagany. Tekst ujęty w cudzysłów, formuła, której wynikiem jest tekst, lub odwołanie do komórki zawierającej tekst do częściowego przekształcenia w tekst pisany wielkimi literami.' },
+            text: { name: 'tekst', detail: 'Argument wymagany. Tekst ujęty w cudzysłów, formuła, której wynikiem jest tekst, lub odwołanie do komórki zawierającej tekst do częściowego przekształcenia w tekst pisany wielkimi literami.' },
         },
     },
     REGEXEXTRACT: {
@@ -367,12 +367,12 @@ const locale: typeof enUS = {
         abstract: 'Wyodrębnia pierwszy pasujący podciąg zgodnie z wyrażeniem regularnym.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Instrukcje',
                 url: 'https://support.google.com/docs/answer/3098244?hl=pl',
             },
         ],
         functionParameter: {
-            text: { name: 'text', detail: 'Tekst wejściowy.' },
+            text: { name: 'tekst', detail: 'Tekst wejściowy.' },
             regularExpression: { name: 'regular_expression', detail: 'Zwracana jest pierwsza część tekstu pasująca do tego wyrażenia.' },
         },
     },
@@ -381,12 +381,12 @@ const locale: typeof enUS = {
         abstract: 'Sprawdza, czy fragment tekstu pasuje do wyrażenia regularnego.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Instrukcje',
                 url: 'https://support.google.com/docs/answer/3098292?hl=pl',
             },
         ],
         functionParameter: {
-            text: { name: 'text', detail: 'Tekst, który ma zostać sprawdzony względem wyrażenia regularnego.' },
+            text: { name: 'tekst', detail: 'Tekst, który ma zostać sprawdzony względem wyrażenia regularnego.' },
             regularExpression: { name: 'regular_expression', detail: 'Wyrażenie regularne używane do sprawdzenia tekstu.' },
         },
     },
@@ -395,14 +395,14 @@ const locale: typeof enUS = {
         abstract: 'Zastępuje część ciągu tekstowego innym ciągiem tekstowym przy użyciu wyrażeń regularnych.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Instrukcje',
                 url: 'https://support.google.com/docs/answer/3098245?hl=pl',
             },
         ],
         functionParameter: {
-            text: { name: 'text', detail: 'Tekst, którego część zostanie zastąpiona.' },
+            text: { name: 'tekst', detail: 'Tekst, którego część zostanie zastąpiona.' },
             regularExpression: { name: 'regular_expression', detail: 'Wyrażenie regularne. Wszystkie pasujące wystąpienia w tekście zostaną zastąpione.' },
-            replacement: { name: 'replacement', detail: 'Tekst, który zostanie wstawiony do tekstu oryginalnego.' },
+            replacement: { name: 'zastąpienie', detail: 'Tekst, który zostanie wstawiony do tekstu oryginalnego.' },
         },
     },
     REPLACE: {
@@ -410,15 +410,15 @@ const locale: typeof enUS = {
         abstract: 'Zastępuje znaki w tekście.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Instrukcje',
                 url: 'https://support.microsoft.com/pl-pl/excel/functions/replace-function',
             },
         ],
         functionParameter: {
-            oldText: { name: 'old_text', detail: 'Tekst, w którym chcesz zastąpić znaki.' },
-            startNum: { name: 'start_num', detail: 'Pozycja znaku w old_text, który chcesz zastąpić tekstem new_text.' },
-            numChars: { name: 'num_chars', detail: 'Liczba znaków w old_text, które funkcja REPLACE ma zastąpić tekstem new_text.' },
-            newText: { name: 'new_text', detail: 'Tekst, który zastąpi znaki w old_text.' },
+            oldText: { name: 'stary_tekst', detail: 'Tekst, w którym chcesz zastąpić znaki.' },
+            startNum: { name: 'liczba_początkowa', detail: 'Pozycja znaku w old_text, który chcesz zastąpić tekstem new_text.' },
+            numChars: { name: 'liczba_znaków', detail: 'Liczba znaków w old_text, które funkcja REPLACE ma zastąpić tekstem new_text.' },
+            newText: { name: 'nowy_tekst', detail: 'Tekst, który zastąpi znaki w old_text.' },
         },
     },
     REPLACEB: {
@@ -426,15 +426,15 @@ const locale: typeof enUS = {
         abstract: 'Zastępuje znaki w tekście.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Instrukcje',
                 url: 'https://support.microsoft.com/pl-pl/excel/functions/replace-function',
             },
         ],
         functionParameter: {
-            oldText: { name: 'old_text', detail: 'Tekst, w którym chcesz zastąpić znaki.' },
-            startNum: { name: 'start_num', detail: 'Pozycja znaku w old_text, który chcesz zastąpić tekstem new_text.' },
-            numBytes: { name: 'num_bytes', detail: 'Liczba bajtów w old_text, które funkcja REPLACEB ma zastąpić tekstem new_text.' },
-            newText: { name: 'new_text', detail: 'Tekst, który zastąpi znaki w old_text.' },
+            oldText: { name: 'stary_tekst', detail: 'Tekst, w którym chcesz zastąpić znaki.' },
+            startNum: { name: 'liczba_początkowa', detail: 'Pozycja znaku w old_text, który chcesz zastąpić tekstem new_text.' },
+            numBytes: { name: 'liczba_bajtów', detail: 'Liczba bajtów w old_text, które funkcja REPLACEB ma zastąpić tekstem new_text.' },
+            newText: { name: 'nowy_tekst', detail: 'Tekst, który zastąpi znaki w old_text.' },
         },
     },
     REPT: {
@@ -442,13 +442,13 @@ const locale: typeof enUS = {
         abstract: 'Wykonuje określoną liczbę powtórzeń tekstu. Użyj funkcji POWT, aby wypełnić komórkę konkretną liczbą ciągów tekstowych.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Instrukcje',
                 url: 'https://support.microsoft.com/pl-pl/excel/functions/rept-function',
             },
         ],
         functionParameter: {
-            text: { name: 'text', detail: 'Argument wymagany. Tekst, który ma być powtarzany.' },
-            numberTimes: { name: 'number_times', detail: 'Wymagane. Liczba dodatnia określająca liczbę powtórzeń tekstu.' },
+            text: { name: 'tekst', detail: 'Argument wymagany. Tekst, który ma być powtarzany.' },
+            numberTimes: { name: 'ile_razy', detail: 'Wymagane. Liczba dodatnia określająca liczbę powtórzeń tekstu.' },
         },
     },
     RIGHT: {
@@ -456,13 +456,13 @@ const locale: typeof enUS = {
         abstract: 'Zwraca skrajnie prawe znaki wartości tekstowej.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Instrukcje',
                 url: 'https://support.microsoft.com/pl-pl/excel/functions/right-function',
             },
         ],
         functionParameter: {
-            text: { name: 'text', detail: 'Ciąg tekstowy zawierający znaki, które chcesz wyodrębnić.' },
-            numChars: { name: 'num_chars', detail: 'Określa liczbę znaków, które funkcja RIGHT ma wyodrębnić.' },
+            text: { name: 'tekst', detail: 'Ciąg tekstowy zawierający znaki, które chcesz wyodrębnić.' },
+            numChars: { name: 'liczba_znaków', detail: 'Określa liczbę znaków, które funkcja RIGHT ma wyodrębnić.' },
         },
     },
     RIGHTB: {
@@ -470,13 +470,13 @@ const locale: typeof enUS = {
         abstract: 'Zwraca skrajnie prawe znaki wartości tekstowej.',
         links: [
             {
-                title: 'Instruction',
+                title: 'Instrukcje',
                 url: 'https://support.microsoft.com/pl-pl/excel/functions/right-function',
             },
         ],
         functionParameter: {
-            text: { name: 'text', detail: 'Ciąg tekstowy zawierający znaki, które chcesz wyodrębnić.' },
-            numBytes: { name: 'num_bytes', detail: 'Określa liczbę bajtów, które funkcja RIGHTB ma wyodrębnić.' },
+            text: { name: 'tekst', detail: 'Ciąg tekstowy zawierający znaki, które chcesz wyodrębnić.' },
+            numBytes: { name: 'liczba_bajtów', detail: 'Określa liczbę bajtów, które funkcja RIGHTB ma wyodrębnić.' },
         },
     },
     SEARCH: {
@@ -484,14 +484,14 @@ const locale: typeof enUS = {
         abstract: 'Znajduje jedną wartość tekstową w innej (bez rozróżniania wielkości liter).',
         links: [
             {
-                title: 'Instruction',
+                title: 'Instrukcje',
                 url: 'https://support.microsoft.com/pl-pl/excel/functions/search-function',
             },
         ],
         functionParameter: {
-            findText: { name: 'find_text', detail: 'Tekst, który chcesz znaleźć.' },
-            withinText: { name: 'within_text', detail: 'Tekst zawierający tekst, który chcesz znaleźć.' },
-            startNum: { name: 'start_num', detail: 'Określa znak, od którego ma się rozpocząć wyszukiwanie. Jeśli pominiesz argument start_num, przyjmowana jest wartość 1.' },
+            findText: { name: 'szukany_tekst', detail: 'Tekst, który chcesz znaleźć.' },
+            withinText: { name: 'obejmujący_tekst', detail: 'Tekst zawierający tekst, który chcesz znaleźć.' },
+            startNum: { name: 'liczba_początkowa', detail: 'Określa znak, od którego ma się rozpocząć wyszukiwanie. Jeśli pominiesz argument start_num, przyjmowana jest wartość 1.' },
         },
     },
     SEARCHB: {
@@ -499,14 +499,14 @@ const locale: typeof enUS = {
         abstract: 'Znajduje jedną wartość tekstową w innej (bez rozróżniania wielkości liter).',
         links: [
             {
-                title: 'Instruction',
+                title: 'Instrukcje',
                 url: 'https://support.microsoft.com/pl-pl/excel/functions/search-function',
             },
         ],
         functionParameter: {
-            findText: { name: 'find_text', detail: 'Tekst, który chcesz znaleźć.' },
-            withinText: { name: 'within_text', detail: 'Tekst zawierający tekst, który chcesz znaleźć.' },
-            startNum: { name: 'start_num', detail: 'Określa znak, od którego ma się rozpocząć wyszukiwanie. Jeśli pominiesz argument start_num, przyjmowana jest wartość 1.' },
+            findText: { name: 'szukany_tekst', detail: 'Tekst, który chcesz znaleźć.' },
+            withinText: { name: 'obejmujący_tekst', detail: 'Tekst zawierający tekst, który chcesz znaleźć.' },
+            startNum: { name: 'liczba_początkowa', detail: 'Określa znak, od którego ma się rozpocząć wyszukiwanie. Jeśli pominiesz argument start_num, przyjmowana jest wartość 1.' },
         },
     },
     SUBSTITUTE: {
@@ -519,10 +519,10 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            text: { name: 'text', detail: 'Argument wymagany. Tekst lub odwołanie do komórki zawierającej tekst, w którym zostaną zastąpione znaki.' },
-            oldText: { name: 'old_text', detail: 'Wymagane. Tekst, który zostanie zastąpiony.' },
-            newText: { name: 'new_text', detail: 'Wymagane. Tekst, którym zostanie zastąpiony tekst określony przez argument stary_tekst.' },
-            instanceNum: { name: 'instance_num', detail: 'Opcjonalne. Określa, które wystąpienie argumentu stary_tekst zostanie zastąpione przez argument nowy_tekst. Jeśli argument wystąpienie_liczba jest podany, to tylko to konkretne wystąpienie argumentu stary_tekst zostanie zastąpione. W innym przypadku każde pojawienie się w tekście argumentu stary_tekst jest zamieniane na argument nowy_tekst.' },
+            text: { name: 'tekst', detail: 'Argument wymagany. Tekst lub odwołanie do komórki zawierającej tekst, w którym zostaną zastąpione znaki.' },
+            oldText: { name: 'stary_tekst', detail: 'Wymagane. Tekst, który zostanie zastąpiony.' },
+            newText: { name: 'nowy_tekst', detail: 'Wymagane. Tekst, którym zostanie zastąpiony tekst określony przez argument stary_tekst.' },
+            instanceNum: { name: 'numer_wystąpienia', detail: 'Opcjonalne. Określa, które wystąpienie argumentu stary_tekst zostanie zastąpione przez argument nowy_tekst. Jeśli argument wystąpienie_liczba jest podany, to tylko to konkretne wystąpienie argumentu stary_tekst zostanie zastąpione. W innym przypadku każde pojawienie się w tekście argumentu stary_tekst jest zamieniane na argument nowy_tekst.' },
         },
     },
     T: {
@@ -535,7 +535,7 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            value: { name: 'value', detail: 'Wymagane. Wartość, którą należy przetestować.' },
+            value: { name: 'wartość', detail: 'Wymagane. Wartość, którą należy przetestować.' },
         },
     },
     TEXT: {
@@ -548,8 +548,8 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            value: { name: 'value', detail: 'Wartość liczbowa, którą chcesz przekonwertować na tekst.' },
-            formatText: { name: 'format_text', detail: 'Ciąg tekstowy określający formatowanie, które ma zostać zastosowane do podanej wartości.' },
+            value: { name: 'wartość', detail: 'Wartość liczbowa, którą chcesz przekonwertować na tekst.' },
+            formatText: { name: 'format_tekst', detail: 'Ciąg tekstowy określający formatowanie, które ma zostać zastosowane do podanej wartości.' },
         },
     },
     TEXTAFTER: {
@@ -562,12 +562,12 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            text: { name: 'text', detail: 'Tekst, w którym odbywa się wyszukiwanie. Znaki wieloznaczne nie są dozwolone.' },
-            delimiter: { name: 'delimiter', detail: 'Tekst oznaczający punkt, po którym chcesz wyodrębnić tekst.' },
-            instanceNum: { name: 'instance_num', detail: 'Wystąpienie ogranicznika, po którym chcesz wyodrębnić tekst.' },
-            matchMode: { name: 'match_mode', detail: 'Określa, czy przy wyszukiwaniu tekstu jest rozróżniana wielkość liter. Domyślnie jest rozróżniana.' },
-            matchEnd: { name: 'match_end', detail: 'Traktuje koniec tekstu jako ogranicznik. Domyślnie tekst musi być dokładnie dopasowany.' },
-            ifNotFound: { name: 'if_not_found', detail: 'Wartość zwracana, jeśli nie znaleziono dopasowania. Domyślnie zwracany jest błąd #N/A.' },
+            text: { name: 'tekst', detail: 'Tekst, w którym odbywa się wyszukiwanie. Znaki wieloznaczne nie są dozwolone.' },
+            delimiter: { name: 'ogranicznik', detail: 'Tekst oznaczający punkt, po którym chcesz wyodrębnić tekst.' },
+            instanceNum: { name: 'numer_wystąpienia', detail: 'Wystąpienie ogranicznika, po którym chcesz wyodrębnić tekst.' },
+            matchMode: { name: 'tryb_dopasowywania', detail: 'Określa, czy przy wyszukiwaniu tekstu jest rozróżniana wielkość liter. Domyślnie jest rozróżniana.' },
+            matchEnd: { name: 'dopasowywanie_do_końca', detail: 'Traktuje koniec tekstu jako ogranicznik. Domyślnie tekst musi być dokładnie dopasowany.' },
+            ifNotFound: { name: 'jeżeli_nie_znaleziono', detail: 'Wartość zwracana, jeśli nie znaleziono dopasowania. Domyślnie zwracany jest błąd #N/A.' },
         },
     },
     TEXTBEFORE: {
@@ -575,17 +575,17 @@ const locale: typeof enUS = {
         abstract: 'Zwraca tekst występujący przed danym znakiem lub ciągiem. Jest to przeciwieństwo funkcji TEKST.PO .',
         links: [
             {
-                title: 'Instruction',
+                title: 'Instrukcje',
                 url: 'https://support.microsoft.com/pl-pl/excel/functions/textbefore-function',
             },
         ],
         functionParameter: {
-            text: { name: 'text', detail: 'Tekst, w którym odbywa się wyszukiwanie. Znaki wieloznaczne nie są dozwolone.' },
-            delimiter: { name: 'delimiter', detail: 'Tekst oznaczający punkt, przed którym chcesz wyodrębnić tekst.' },
-            instanceNum: { name: 'instance_num', detail: 'Wystąpienie ogranicznika, przed którym chcesz wyodrębnić tekst.' },
-            matchMode: { name: 'match_mode', detail: 'Określa, czy przy wyszukiwaniu tekstu jest rozróżniana wielkość liter. Domyślnie jest rozróżniana.' },
-            matchEnd: { name: 'match_end', detail: 'Traktuje koniec tekstu jako ogranicznik. Domyślnie tekst musi być dokładnie dopasowany.' },
-            ifNotFound: { name: 'if_not_found', detail: 'Wartość zwracana, jeśli nie znaleziono dopasowania. Domyślnie zwracany jest błąd #N/A.' },
+            text: { name: 'tekst', detail: 'Tekst, w którym odbywa się wyszukiwanie. Znaki wieloznaczne nie są dozwolone.' },
+            delimiter: { name: 'ogranicznik', detail: 'Tekst oznaczający punkt, przed którym chcesz wyodrębnić tekst.' },
+            instanceNum: { name: 'numer_wystąpienia', detail: 'Wystąpienie ogranicznika, przed którym chcesz wyodrębnić tekst.' },
+            matchMode: { name: 'tryb_dopasowywania', detail: 'Określa, czy przy wyszukiwaniu tekstu jest rozróżniana wielkość liter. Domyślnie jest rozróżniana.' },
+            matchEnd: { name: 'dopasowywanie_do_końca', detail: 'Traktuje koniec tekstu jako ogranicznik. Domyślnie tekst musi być dokładnie dopasowany.' },
+            ifNotFound: { name: 'jeżeli_nie_znaleziono', detail: 'Wartość zwracana, jeśli nie znaleziono dopasowania. Domyślnie zwracany jest błąd #N/A.' },
         },
     },
     TEXTJOIN: {
@@ -598,10 +598,10 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            delimiter: { name: 'delimiter', detail: 'Ciąg tekstowy, pusty lub zawierający co najmniej jeden znak w cudzysłowach podwójnych, albo odwołanie do prawidłowego ciągu tekstowego. W razie podania liczby będzie ona traktowana jak tekst.' },
-            ignoreEmpty: { name: 'ignore_empty', detail: 'Jeśli ten argument ma wartość PRAWDA, komórki puste są ignorowane.' },
-            text1: { name: 'text1', detail: 'Element tekstowy do połączenia. Ciąg tekstowy lub tablica ciągów, na przykład zakres komórek.' },
-            text2: { name: 'text2', detail: 'Dodatkowe elementy tekstowe do połączenia. Elementy tekstowe można podać w maksymalnie 252 argumentach tekstowych, z argumentem tekst1 włącznie. Każdy z nich może być ciągiem tekstowym lub tablicą ciągów, na przykład zakresem komórek.' },
+            delimiter: { name: 'ogranicznik', detail: 'Ciąg tekstowy, pusty lub zawierający co najmniej jeden znak w cudzysłowach podwójnych, albo odwołanie do prawidłowego ciągu tekstowego. W razie podania liczby będzie ona traktowana jak tekst.' },
+            ignoreEmpty: { name: 'ignoruj_puste', detail: 'Jeśli ten argument ma wartość PRAWDA, komórki puste są ignorowane.' },
+            text1: { name: 'tekst1', detail: 'Element tekstowy do połączenia. Ciąg tekstowy lub tablica ciągów, na przykład zakres komórek.' },
+            text2: { name: 'tekst2', detail: 'Dodatkowe elementy tekstowe do połączenia. Elementy tekstowe można podać w maksymalnie 252 argumentach tekstowych, z argumentem tekst1 włącznie. Każdy z nich może być ciągiem tekstowym lub tablicą ciągów, na przykład zakresem komórek.' },
         },
     },
     TEXTSPLIT: {
@@ -609,17 +609,17 @@ const locale: typeof enUS = {
         abstract: 'Funkcja PODZIEL.TEKST działa tak samo jak Kreator Tekst na kolumny , ale w formie formuły. Umożliwia dzielenie między kolumny lub w dół według wierszy. Jest to przeciwieństwo funkcji TEXTJOIN .',
         links: [
             {
-                title: 'Instruction',
+                title: 'Instrukcje',
                 url: 'https://support.microsoft.com/pl-pl/excel/functions/textsplit-function',
             },
         ],
         functionParameter: {
-            text: { name: 'text', detail: 'Tekst, który chcesz podzielić. Argument wymagany.' },
-            colDelimiter: { name: 'col_delimiter', detail: 'Tekst oznaczający punkt rozlania tekstu między kolumny.' },
-            rowDelimiter: { name: 'row_delimiter', detail: 'Tekst oznaczający punkt rozlania tekstu w dół wierszy. Argument opcjonalny.' },
-            ignoreEmpty: { name: 'ignore_empty', detail: 'Określ wartość PRAWDA, aby zignorować następujące po sobie ograniczniki. Wartość domyślna to PRAWDA, co powoduje utworzenie pustej komórki. Argument opcjonalny.' },
-            matchMode: { name: 'match_mode', detail: 'Określ 1, aby dopasować bez uwzględniania wielkości liter. Wartość domyślna to 0, co powoduje dopasowanie z uwzględnieniem wielkości liter. Argument opcjonalny.' },
-            padWith: { name: 'pad_with', detail: 'Wartość, której wyniki mają zostać wypełnione. Wartość domyślna to #N/D.' },
+            text: { name: 'tekst', detail: 'Tekst, który chcesz podzielić. Argument wymagany.' },
+            colDelimiter: { name: 'ogranicznik_kolumn', detail: 'Tekst oznaczający punkt rozlania tekstu między kolumny.' },
+            rowDelimiter: { name: 'ogranicznik_wierszy', detail: 'Tekst oznaczający punkt rozlania tekstu w dół wierszy. Argument opcjonalny.' },
+            ignoreEmpty: { name: 'ignoruj_puste', detail: 'Określ wartość PRAWDA, aby zignorować następujące po sobie ograniczniki. Wartość domyślna to PRAWDA, co powoduje utworzenie pustej komórki. Argument opcjonalny.' },
+            matchMode: { name: 'tryb_dopasowywania', detail: 'Określ 1, aby dopasować bez uwzględniania wielkości liter. Wartość domyślna to 0, co powoduje dopasowanie z uwzględnieniem wielkości liter. Argument opcjonalny.' },
+            padWith: { name: 'wartość_do_dopełniania', detail: 'Wartość, której wyniki mają zostać wypełnione. Wartość domyślna to #N/D.' },
         },
     },
     TRIM: {
@@ -632,7 +632,7 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            text: { name: 'text', detail: 'Tekst, z którego chcesz usunąć spacje. Tekst musi być zawarty w cudzysłowie.' },
+            text: { name: 'tekst', detail: 'Tekst, z którego chcesz usunąć spacje. Tekst musi być zawarty w cudzysłowie.' },
         },
     },
     UNICHAR: {
@@ -645,7 +645,7 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            number: { name: 'number', detail: 'Argument wymagany. Numer znaku Unicode odpowiadający określonemu znakowi.' },
+            number: { name: 'liczba', detail: 'Argument wymagany. Numer znaku Unicode odpowiadający określonemu znakowi.' },
         },
     },
     UNICODE: {
@@ -658,7 +658,7 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            text: { name: 'text', detail: 'Argument wymagany. Tekst jest znakiem, dla którego ma zostać zwrócona wartość Unicode.' },
+            text: { name: 'tekst', detail: 'Argument wymagany. Tekst jest znakiem, dla którego ma zostać zwrócona wartość Unicode.' },
         },
     },
     UPPER: {
@@ -671,7 +671,7 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            text: { name: 'text', detail: 'Argument wymagany. Tekst, który należy przekonwertować na wielkie litery. Tekst może być odwołaniem lub ciągiem tekstowym.' },
+            text: { name: 'tekst', detail: 'Argument wymagany. Tekst, który należy przekonwertować na wielkie litery. Tekst może być odwołaniem lub ciągiem tekstowym.' },
         },
     },
     VALUE: {
@@ -684,7 +684,7 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            text: { name: 'text', detail: 'Argument wymagany. Tekst zamknięty znakami cudzysłowu lub odwołanie do komórki zawierającej tekst, który należy przekonwertować.' },
+            text: { name: 'tekst', detail: 'Argument wymagany. Tekst zamknięty znakami cudzysłowu lub odwołanie do komórki zawierającej tekst, który należy przekonwertować.' },
         },
     },
     VALUETOTEXT: {
@@ -697,7 +697,7 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            value: { name: 'value', detail: 'Wartość do wyświetlenia jako tekst. Argument wymagany.' },
+            value: { name: 'wartość', detail: 'Wartość do wyświetlenia jako tekst. Argument wymagany.' },
             format: { name: 'format', detail: 'Format zwracanych danych. Argument opcjonalny. Może to być jedna z dwóch wartości: 0 Domyślne. Zwięzły format, który jest łatwy do odczytania. Zwracany tekst będzie taki sam jak tekst odwzorowany w komórce, w której zastosowano ogólne formatowanie. 1 Format ścisły, który zawiera znaki ucieczki i ograniczniki wierszy. Generuje ciąg, który może zostać przeanalizowany po wprowadzeniu na pasku formuły. Zwracane ciągi umieszcza w cudzysłowie, z wyjątkiem wartości logicznych, liczb i błędów.' },
         },
     },
@@ -711,10 +711,10 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            moduleText: { name: 'Module_text', detail: 'Wymagane. Tekst umieszczony w cudzysłowie, określający nazwę biblioteki dołączanej dynamicznie (DLL) zawierającej procedurę w programie Microsoft Excel dla Windows.' },
+            moduleText: { name: 'moduł_tekst', detail: 'Wymagane. Tekst umieszczony w cudzysłowie, określający nazwę biblioteki dołączanej dynamicznie (DLL) zawierającej procedurę w programie Microsoft Excel dla Windows.' },
             procedure: { name: 'Procedura', detail: 'Wymagane. Tekst określający nazwę funkcji w bibliotece DLL w programie Microsoft Excel dla Windows. Można także używać wartości porządkowej funkcji otrzymanej z instrukcji EXPORTS w pliku definicji modułów (DEF). Wartość porządkowa nie może występować w postaci tekstu.' },
             typeText: { name: 'Typ_tekst', detail: 'Wymagane. Tekst określający typ danych zwróconej wartości oraz typy danych wszystkich argumentów do biblioteki DLL lub zasobu kodów. Pierwsza litera argumentu typ_tekst określa zwróconą wartość. Kody używane dla argumentu typ_tekst opisano szczegółowo w temacie Korzystanie z funkcji WYWOŁAJ i REJESTRUJ . Argument ten można pominąć w przypadku autonomicznych bibliotek DLL oraz zasobów kodów (XLL).' },
-            argument1: { name: 'Argument1,...', detail: 'Opcjonalne. Argumenty przekazywane do procedury.' },
+            argument1: { name: 'argument1', detail: 'Opcjonalne. Argumenty przekazywane do procedury.' },
         },
     },
     EUROCONVERT: {
@@ -744,7 +744,7 @@ const locale: typeof enUS = {
             },
         ],
         functionParameter: {
-            moduleText: { name: 'Module_text', detail: 'Wymagane. Tekst określający nazwę biblioteki DLL zawierającej funkcje w programie Microsoft Excel dla Windows.' },
+            moduleText: { name: 'moduł_tekst', detail: 'Wymagane. Tekst określający nazwę biblioteki DLL zawierającej funkcje w programie Microsoft Excel dla Windows.' },
             procedure: { name: 'Procedura', detail: 'Wymagane. Tekst określający nazwę funkcji w bibliotece DLL w programie Microsoft Excel dla Windows. Można także używać wartości porządkowej funkcji uzyskanej za pomocą instrukcji EXPORTS w pliku definicji modułów (DEF). Wartość porządkowa lub identyfikator zasobu nie mogą występować w postaci tekstu.' },
             typeText: { name: 'Typ_tekst', detail: 'Opcjonalne. Tekst określający typ danych wartości zwróconej oraz typy danych wszystkich argumentów biblioteki DLL. Pierwsza litera argumentu typ_tekst określa wartość zwróconą. Jeśli funkcja lub zasób kodów są już zarejestrowane, ten argument można pominąć.' },
         },

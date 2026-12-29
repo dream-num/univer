@@ -56,36 +56,15 @@ function isCoveredByMerge(note: ISheetNote, range: IRange) {
         Rectangle.contains(range, cellToRange(note.row, note.col));
 }
 
-function ensureNoteId(
-    note: ISheetNote,
-    sheetId: string,
-    row: number,
-    col: number,
-    usedIds: Set<string>,
-    existingNoteId?: string
-): ISheetNote {
-    if (note.id) {
-        return note;
-    }
-
-    if (existingNoteId) {
-        return { ...note, id: existingNoteId };
-    }
-
-    const baseId = `note_${sheetId}_${row}_${col}`;
-    let id = baseId;
-    let suffix = 1;
-    while (usedIds.has(id)) {
-        id = `${baseId}_${suffix++}`;
-    }
-    usedIds.add(id);
-    return { ...note, id };
+interface INoteFallbackIdState {
+    nextIndex: number;
+    usedIds: Set<string>;
 }
 
-function collectExistingNoteIds(
+function createNoteFallbackIdState(
     sheetNotes: INoteData[string],
     existingNotes?: Map<string, ISheetNote>
-): Set<string> {
+): INoteFallbackIdState {
     const usedIds = new Set<string>();
     existingNotes?.forEach((note) => {
         if (note.id) {
@@ -102,7 +81,29 @@ function collectExistingNoteIds(
             }
         });
     });
-    return usedIds;
+    return { nextIndex: 0, usedIds };
+}
+
+function ensureNoteId(
+    note: ISheetNote,
+    sheetId: string,
+    state: INoteFallbackIdState,
+    existingNoteId?: string
+): ISheetNote {
+    if (note.id) {
+        return note;
+    }
+
+    if (existingNoteId) {
+        return { ...note, id: existingNoteId };
+    }
+
+    let id = `note_${sheetId}_${state.nextIndex++}`;
+    while (state.usedIds.has(id)) {
+        id = `note_${sheetId}_${state.nextIndex++}`;
+    }
+    state.usedIds.add(id);
+    return { ...note, id };
 }
 
 export class SheetsNoteResourceController extends Disposable {
@@ -209,7 +210,7 @@ export class SheetsNoteResourceController extends Disposable {
             }
             const worksheet = workbook?.getSheetBySheetId(sheetId);
             const occupiedMerges = new Set<IRange>();
-            const usedIds = collectExistingNoteIds(
+            const fallbackIdState = createNoteFallbackIdState(
                 sheetNotes,
                 this._sheetsNoteModel.getSheetNotes(unitId, sheetId)
             );
@@ -221,10 +222,8 @@ export class SheetsNoteResourceController extends Disposable {
                     if (!note || typeof note !== 'object') {
                         return;
                     }
-                    const rawRow = Number(row);
-                    const rawCol = Number(col);
-                    let noteRow = rawRow;
-                    let noteCol = rawCol;
+                    let noteRow = Number(row);
+                    let noteCol = Number(col);
                     const merge = worksheet?.getMergedCell(noteRow, noteCol);
                     // Keep the first saved note visible and preserve every additional note for unmerge.
                     if (merge && !occupiedMerges.has(merge)) {
@@ -236,7 +235,7 @@ export class SheetsNoteResourceController extends Disposable {
                     if (!note.id) {
                         existingNoteId = this._sheetsNoteModel.getNote(unitId, sheetId, { row: noteRow, col: noteCol })?.id;
                     }
-                    const normalizedNote = ensureNoteId(note, sheetId, rawRow, rawCol, usedIds, existingNoteId);
+                    const normalizedNote = ensureNoteId(note, sheetId, fallbackIdState, existingNoteId);
                     this._sheetsNoteModel.updateNote(unitId, sheetId, noteRow, noteCol, normalizedNote);
                 });
             });

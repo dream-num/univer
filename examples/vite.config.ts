@@ -24,6 +24,7 @@ const DEV_LOCALE_TAGS = new Set([
     'pt-BR',
     'ru-RU',
     'sk-SK',
+    'th-TH',
     'vi-VN',
     'zh-CN',
     'zh-HK',

@@ -97,8 +97,7 @@ export class DocDrawingAnchorRenderController extends Disposable implements IRen
                 const stroke = this._stroke;
                 if (!marker) {
                     marker = new CanvasIconShape(`__DocDrawingAnchor__${drawingId}`, 'document-anchor-icon', {
-                        width: 16,
-                        height: 16,
+                        size: 16,
                         fill: stroke,
                         evented: false,
                         debounceParentDirty: false,

@@ -20,13 +20,16 @@ import type { UniverRenderingContext } from '../context';
 import type { IShapeProps } from './shape';
 import { Shape } from './shape';
 
+interface ICanvasIconShapeProps extends Omit<IShapeProps, 'width' | 'height'> {
+    size: number;
+}
+
 export class CanvasIconShape extends Shape<IShapeProps> {
-    constructor(key: string, private readonly _icon: CanvasIconName, props: IShapeProps) {
-        super(key, props);
+    constructor(key: string, private readonly _icon: CanvasIconName, { size, ...props }: ICanvasIconShapeProps) {
+        super(key, { ...props, width: size, height: size });
     }
 
     protected override _draw(ctx: UniverRenderingContext): void {
-        const size = Math.min(this.width, this.height);
-        drawCanvasIcon(ctx, this._icon, (this.width - size) / 2, (this.height - size) / 2, size, this.fill ? { black: this.fill } : undefined);
+        drawCanvasIcon(ctx, this._icon, 0, 0, this.width, this.fill ? { black: this.fill } : undefined);
     }
 }

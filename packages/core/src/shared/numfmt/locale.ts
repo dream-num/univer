@@ -251,10 +251,10 @@ export function resolveNormalizedLocaleKey(tag: string, hasKey: (key: string) =>
  */
 export function getLocale(locale: string | number): LocaleData | null {
     const tag = resolveLocale(locale);
-    if (!tag) {
-        return null;
-    }
+    return tag ? getRegisteredLocale(tag) : null;
+}
 
+function getRegisteredLocale(tag: string): LocaleData | null {
     const c = parseLocale(tag);
     if (locales[c.lang]) {
         return locales[c.lang];
@@ -316,21 +316,22 @@ function buildIntlLocaleData(canonicalTag: string): LocaleData | null {
 }
 
 /**
- * Resolve a registered locale first, and fall back to a cached Intl synthesis only for
- * explicit non-private BCP 47 regional/script tags that are not in the built-in registry.
+ * Prefer registered locales. Normalize LCID registry keys and locale tags to BCP 47
+ * before using the cached Intl fallback for regional or script variants.
  * @internal
  */
 export function resolveEffectiveLocale(locale: string | number): LocaleData | null {
-    const registered = getLocale(locale);
+    const tag = resolveLocale(locale);
+    if (!tag) {
+        return null;
+    }
+
+    const registered = getRegisteredLocale(tag);
     if (registered) {
         return registered;
     }
 
-    if (typeof locale !== 'string' || !locale.includes('-')) {
-        return null;
-    }
-
-    const canonical = parseBcp47Tag(locale);
+    const canonical = parseBcp47Tag(tag);
     if (!canonical || !canonical.includes('-')) {
         return null;
     }

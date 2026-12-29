@@ -172,6 +172,7 @@ describe('numfmt locale registry', () => {
 
     it.each([
         ['ms-MY', '43E', 'Ogo Ogos Sel Selasa'],
+        ['ms-BN', '83E', 'Ogo Ogos Sel Selasa'],
         ['fa-IR', '429', 'اوت اوت سه\u00A0شنبه سه\u00A0شنبه'],
         ['et-EE', '425', 'aug august T teisipäev'],
         ['sr-Latn-RS', '241A', 'avg avgust uto utorak'],
@@ -183,6 +184,12 @@ describe('numfmt locale registry', () => {
     ])('renders %s and its Excel locale code with the same month and weekday names', (tag, code, expected) => {
         expect(format(`[$-${tag}]mmm mmmm ddd dddd`, 11175)).toBe(expected);
         expect(format(`[$-${code}]mmm mmmm ddd dddd`, 11175)).toBe(expected);
+    });
+
+    it.each(['ms_MY', '43E', 'ms_BN', '83E'])('round-trips a Malay date using locale %s', (locale) => {
+        const display = format('d mmmm yyyy', 11175, { locale });
+        expect(display).toBe('5 Ogos 1930');
+        expect(parseDate(display, { locale })).toEqual({ v: 11175, z: 'd mmmm yyyy' });
     });
 
     it.each([
@@ -228,6 +235,7 @@ describe('numfmt locale registry', () => {
         const malay = resolveEffectiveLocale('ms-MY');
         expect(malay).not.toBeNull();
         expect(resolveEffectiveLocale('ms-my')).toBe(malay);
+        expect(resolveEffectiveLocale(0x043E)).toBe(malay);
         expect(malay?.mmmm[7]).toBe('Ogos');
         expect(malay?.preferMDY).toBe(false);
 

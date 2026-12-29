@@ -236,10 +236,10 @@ function canProbeRangeReads(node: BaseAstNode, singlePass = false): boolean {
 
 class UnsupportedCycleBranchError extends Error {}
 
-function validateCycleBranch(selected?: BaseAstNode): void {
+function validateCycleBranch(selected?: BaseAstNode, retry = false): void {
     // Abort before an unsafe arm or an eager retry can run. A formula error
     // would be observable by an enclosing IFERROR and could select another arm.
-    if (!selected || !canProbeRangeReads(selected, true)) {
+    if (!selected || !canProbeRangeReads(selected, !retry)) {
         throw new UnsupportedCycleBranchError();
     }
 }

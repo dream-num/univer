@@ -852,6 +852,22 @@ export class ArrayValueObject extends BaseValueObject {
         return result;
     }
 
+    private _sliceCycleValues(rowStart: number, rowStop: number, rowStep: number, columnStart: number, columnStop: number, columnStep: number) {
+        const probe = this._calculationCache;
+        if (!probe?.pendingRangeReads || rowStep !== 1 || columnStep !== 1 ||
+            rowStart < 0 || rowStart >= rowStop || rowStop > this._rowCount ||
+            columnStart < 0 || columnStart >= columnStop || columnStop > this._columnCount) {
+            return;
+        }
+        // Preserve reads by output position. Never cache a probe-specific slice.
+        const rows = rowStop - rowStart;
+        const columns = columnStop - columnStart;
+        const values = mapCycleValues(probe, rows, columns, (r, c) => this.get(rowStart + r, columnStart + c) ?? NullValueObject.create());
+        const slice = this._createNewArray(values, rows, columns, rowStart + this._currentRow, columnStart + this._currentColumn);
+        slice.setDefaultValue(this._defaultValue);
+        return slice;
+    }
+
     /**
      * I'm looking to perform slicing operations on 2D arrays, similar to the functionality provided by NumPy.
      * https://numpy.org/doc/stable/user/basics.indexing.html
@@ -882,6 +898,11 @@ export class ArrayValueObject extends BaseValueObject {
 
         if (rowStart >= this._rowCount || columnStart >= this._columnCount) {
             return;
+        }
+
+        if (this._calculationCache?.deferCycleSlices) {
+            const slice = this._sliceCycleValues(rowStart, rowStop, rowStep, columnStart, columnStop, columnStep);
+            if (slice) return slice;
         }
 
         const cacheKey = `${rowStart}_${rowStop}_${rowStep}_${columnStart}_${columnStop}_${columnStep}`;

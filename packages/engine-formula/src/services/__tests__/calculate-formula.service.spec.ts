@@ -48,6 +48,8 @@ import { Ifs } from '../../functions/logical/ifs';
 import { Map as MapFunction } from '../../functions/logical/map';
 import { Switch } from '../../functions/logical/switch';
 import { Choose } from '../../functions/lookup/choose';
+import { Choosecols } from '../../functions/lookup/choosecols';
+import { Chooserows } from '../../functions/lookup/chooserows';
 import { Column } from '../../functions/lookup/column';
 import { Columns } from '../../functions/lookup/columns';
 import { Drop } from '../../functions/lookup/drop';
@@ -58,9 +60,11 @@ import { Match } from '../../functions/lookup/match';
 import { Offset } from '../../functions/lookup/offset';
 import { Row } from '../../functions/lookup/row';
 import { Rows } from '../../functions/lookup/rows';
+import { Sort } from '../../functions/lookup/sort';
 import { Sortby } from '../../functions/lookup/sortby';
 import { Take } from '../../functions/lookup/take';
 import { Transpose } from '../../functions/lookup/transpose';
+import { Unique } from '../../functions/lookup/unique';
 import { Vlookup } from '../../functions/lookup/vlookup';
 import { Xlookup } from '../../functions/lookup/xlookup';
 import { Xmatch } from '../../functions/lookup/xmatch';
@@ -71,6 +75,7 @@ import { Mod } from '../../functions/math/mod';
 import { Power } from '../../functions/math/power';
 import { Rand } from '../../functions/math/rand';
 import { Randarray } from '../../functions/math/randarray';
+import { Round } from '../../functions/math/round';
 import { Sequence } from '../../functions/math/sequence';
 import { Subtotal } from '../../functions/math/subtotal';
 import { Sum } from '../../functions/math/sum';
@@ -1141,7 +1146,7 @@ describe.each([true, false])('cross-sheet cycle detection with forceCalculate=%s
     });
 });
 
-function createOffsetCycleTestBed(f: string, dependentFormula = '=C4*2', initialValue = 20, dependentValue = initialValue * 2) {
+function createOffsetCycleTestBed(f: string, dependentFormula = '=C4*2', initialValue = 20, dependentValue = initialValue * 2, totalRow = 3) {
     const { univer, get, unitId, sheetId, sheetData } = createIndexedFormulaTestBed();
     const calculator = get(ICalculateFormulaService);
     const injector = univer.__getInjector();
@@ -1157,6 +1162,11 @@ function createOffsetCycleTestBed(f: string, dependentFormula = '=C4*2', initial
         injector.createInstance(Today, 'TODAY'),
         injector.createInstance(Ifna, 'IFNA'),
         injector.createInstance(ExcelLookup, 'LOOKUP'),
+        injector.createInstance(Choosecols, 'CHOOSECOLS'),
+        injector.createInstance(Chooserows, 'CHOOSEROWS'),
+        injector.createInstance(Sort, 'SORT'),
+        injector.createInstance(Unique, 'UNIQUE'),
+        injector.createInstance(Round, 'ROUND'),
         injector.createInstance(Drop, 'DROP'),
         injector.createInstance(Sortby, 'SORTBY'),
         injector.createInstance(Take, 'TAKE'),
@@ -1194,9 +1204,10 @@ function createOffsetCycleTestBed(f: string, dependentFormula = '=C4*2', initial
     cells.setValue(1, 1, { v: 20 });
     cells.setValue(2, 1, { v: 30 });
     cells.setValue(3, 1, dependent);
-    cells.setValue(3, 2, total);
+    cells.setValue(totalRow, 2, total);
+    const totals = { [totalRow]: { 2: total } };
     const config: IFormulaDatasetConfig = {
-        formulaData: { [unitId]: { [sheetId]: { 3: { 1: dependent, 2: total } } } },
+        formulaData: { [unitId]: { [sheetId]: { ...totals, 3: { ...totals[3], 1: dependent } } } },
         allUnitData: { [unitId]: sheetData },
         unitSheetNameMap: { [unitId]: { Sheet1: sheetId } },
         unitStylesData: {},
@@ -1254,6 +1265,7 @@ describe.each([true, false])('OFFSET cycle detection with forceCalculate=%s', (f
     it.each([
         '=INDEX(IF(OFFSET(B2:B4,0,0)<0,0,B2),1)',
         '=INDEX(IF(OFFSET(B2:B4,0,0)<0,0,B2),1,1)',
+        '=INDEX(ROUND(IF(OFFSET(B2:B4,0,0)<0,0,B2),0),1)',
     ])('uses the indexed IF condition instead of the formula row in %s', async (formula) => {
         const { univer, calculator, edit, unitId, sheetId, config } = createOffsetCycleTestBed(formula);
         try {
@@ -1270,9 +1282,99 @@ describe.each([true, false])('OFFSET cycle detection with forceCalculate=%s', (f
     });
 
     it.each([
+        { f: '=MATCH(D1,INDEX(ROUND(OFFSET(B1:C3,1,0),2),0,1),0)', first: 1, second: 2 },
+        { f: '=B2+COLUMNS(IF(A1:A3>0,OFFSET(B2:B4,0,0),0))', first: 21, second: 21 },
+    ])('updates a selected range and its dependent in $f', async ({ f, first, second }) => {
+        const { univer, calculator, cells, edit, config, unitId, sheetId } = createOffsetCycleTestBed(f, '=IF(A1=1,B2/10,C4*2)', first, 2);
+        try {
+            cells.setValue(0, 3, { v: 20 });
+            await calculator.execute({ ...config, forceCalculate });
+            await edit(0, 3, 30);
+            const updated = await edit(0, 0, 2);
+            expect(updated.circularReferences).toEqual([]);
+            expect(updated.unitData[unitId]?.[sheetId]?.getValue(3, 2)?.v).toBe(second);
+            expect(updated.unitData[unitId]?.[sheetId]?.getValue(3, 1)?.v).toBe(second * 2);
+            expect((await edit(0, 0, 1)).unitData[unitId]?.[sheetId]?.getValue(3, 1)?.v).toBe(2);
+        } finally {
+            univer.dispose();
+        }
+    });
+
+    it.each([
+        '=INDEX(IF(A2:A4>0,OFFSET(B2,0,0,3),0)*A1:A3,D1)',
+        '=XLOOKUP(D1,A1:A3,IF(A2:A4>0,OFFSET(B2,0,0,3),0)*A1:A3)',
+    ])('detects feedback outside the formula row and recovers after the next edit in %s', async (formula) => {
+        const { univer, calculator, cells, edit, config, unitId, sheetId } = createOffsetCycleTestBed(formula, '=C2+10', 20, 30, 1);
+        try {
+            cells.setValue(3, 0, { v: 4 });
+            await calculator.execute({ ...config, forceCalculate });
+            expect((await edit(0, 3, 2)).unitData[unitId]?.[sheetId]?.getValue(1, 2)?.v).toBe(60);
+            const changed = await edit(2, 1, 90);
+            expect(changed.circularReferences).toEqual([]);
+            expect(changed.unitData[unitId]?.[sheetId]?.getValue(3, 1)?.v).toBe(190);
+            expect((await edit(0, 3, 3)).circularReferences).toHaveLength(2);
+            const restored = await edit(0, 3, 1);
+            expect(restored.circularReferences).toEqual([]);
+            expect(restored.unitData[unitId]?.[sheetId]?.getValue(3, 1)?.v).toBe(30);
+        } finally {
+            univer.dispose();
+        }
+    });
+
+    it.each([
+        '=INDEX(IF(A1:A3>0,OFFSET(B2,0,0,3),0)*A1:A3,D1)',
+        '=INDEX(CHOOSECOLS(ROUND(OFFSET(A1:B3,1,0),2),2)*A1:A3,D1)',
+        '=INDEX(CHOOSEROWS(TRANSPOSE(OFFSET(A1:B3,1,0)),2)*TRANSPOSE(A1:A3),1,D1)',
+        '=INDEX(SORT(TRANSPOSE(OFFSET(A1:B3,1,0)),1,1,TRUE),2,D1)*D1',
+        '=INDEX(UNIQUE(TRANSPOSE(OFFSET(A1:B3,1,0)),TRUE),2,D1)*D1',
+    ])('enters and leaves a cycle when the selected position changes in %s', async (formula) => {
+        const { univer, calculator, cells, edit, config, unitId, sheetId } = createOffsetCycleTestBed(formula);
+        try {
+            cells.setValue(3, 0, { v: 4 });
+            await calculator.execute({ ...config, forceCalculate });
+            const second = await edit(0, 3, 2);
+            expect(second.circularReferences).toEqual([]);
+            expect(second.unitData[unitId]?.[sheetId]?.getValue(3, 2)?.v).toBe(60);
+            expect(second.unitData[unitId]?.[sheetId]?.getValue(3, 1)?.v).toBe(120);
+            expect((await edit(0, 3, 3)).circularReferences).toHaveLength(2);
+            const first = await edit(0, 3, 1);
+            expect(first.circularReferences).toEqual([]);
+            expect(first.unitData[unitId]?.[sheetId]?.getValue(3, 1)?.v).toBe(40);
+        } finally {
+            univer.dispose();
+        }
+    });
+
+    it.each([
+        { f: '=INDEX(IF(OFFSET(B2:B4,0,0)<0,0,B2)*1.2,1)', expected: 84, calls: 0 },
+        { f: '=IF(A1=1,INDEX(IF(OFFSET(B2:B4,0,0)<0,0,B2),1),SUM(RANDARRAY(2,1,1,1,TRUE)))', expected: 70, calls: 0 },
+        { f: '=INDEX(IF(OFFSET(B2:B4,0,0)<0,0,B2),1)+SUM(RANDARRAY(1,1,1,1,TRUE))', expected: 71, calls: 1 },
+    ])('recalculates the indexed condition without replaying volatile calls in $f', async ({ f, expected, calls }) => {
+        const { univer, calculator, edit, config, unitId, sheetId } = createOffsetCycleTestBed(f);
+        const injector = univer.__getInjector();
+        const rand = injector.createInstance(Randarray, 'RANDARRAY');
+        const calculate = vi.spyOn(rand, 'calculate');
+        injector.get(IFunctionService).registerExecutors(rand);
+        try {
+            await calculator.execute({ ...config, forceCalculate });
+            calculate.mockClear();
+            const result = await edit(1, 1, 70);
+            expect(result.circularReferences).toEqual([]);
+            expect(result.unitData[unitId]?.[sheetId]?.getValue(3, 2)?.v).toBe(expected);
+            expect(result.unitData[unitId]?.[sheetId]?.getValue(3, 1)?.v).toBe(expected * 2);
+            expect(calculate).toHaveBeenCalledTimes(calls);
+        } finally {
+            univer.dispose();
+        }
+    });
+
+    it.each([
         '=INDEX(SORTBY(A1:A3,OFFSET(B2:B4,0,0)),1)',
+        '=INDEX(CHOOSECOLS(OFFSET(A1:B3,1,0),2),1)',
+        '=IFERROR(INDEX(ROUND(OFFSET(B2:B4,0,0),2),1),B4)',
+        '=SUMIFS(IF(A1:A3>0,OFFSET(B2:B4,0,0),0),A1:A3,1)',
         '=INDEX(IF(OFFSET(B2:B4,0,0)<0,0,B2),3)',
-    ])('keeps the cycle when a sort key or selected condition reads the dependent in %s', async (formula) => {
+    ])('keeps the cycle when the calculation consumes the dependent in %s', async (formula) => {
         const { univer, calculator, edit, config } = createOffsetCycleTestBed(formula);
         try {
             await calculator.execute({ ...config, forceCalculate });

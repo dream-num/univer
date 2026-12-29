@@ -34,7 +34,7 @@ import { ErrorType } from '../../basics/error-type';
 import { normalizeFunctionToken } from '../../basics/function';
 import { matchToken } from '../../basics/token';
 import { COLUMN_LIKE_FUNCTION_NAMES } from '../../functions/column-like-functions';
-import { excelArgumentAcceptsRange, getNestedArgumentArrayContext } from '../../functions/implicit-intersection-arguments';
+import { excelArgumentAcceptsRange, getCycleArgumentArrayContext, getNestedArgumentArrayContext } from '../../functions/implicit-intersection-arguments';
 import { If } from '../../functions/logical/if';
 import { FUNCTION_NAMES_LOOKUP } from '../../functions/lookup/function-names';
 import { Indirect } from '../../functions/lookup/indirect';
@@ -500,9 +500,28 @@ export class FunctionNode extends BaseAstNode {
         } else {
             this._handleAddressFunction();
             const cache = getCycleExpansionCache(variants);
+            if (cache?.pendingRangeReads) {
+                // A range argument consumes the whole computed expression, even
+                // when the executor only inspects its shape. Keep references lazy.
+                for (let i = 0; i < variants.length; i++) {
+                    const value = variants[i];
+                    if (value instanceof ArrayValueObject && !cache.pendingRangeReads.has(value) &&
+                        this._getCycleArgumentContext(i, variants.length) === 'reference') {
+                        value.iterator(() => true);
+                    }
+                }
+            }
             resultVariant = cache
-                ? withCycleArrayExpansion(cache, variants, () => this._functionExecutor.calculate(...variants))
+                ? withCycleArrayExpansion(cache, variants, () => this._functionExecutor.calculate(...variants), this._getCycleArrayContext() === 'array')
                 : this._functionExecutor.calculate(...variants);
+            // A function can create a fresh result matrix. Carry the probe through
+            // metadata propagation and subsequent transforms of its deferred cells.
+            if (resultVariant instanceof ArrayValueObject && this._runtimeService.hasFunctionRefInfoOverride()) {
+                const probe = this._runtimeService.getCalculationCache?.();
+                if (probe?.probingArrayReads && probe.pendingRangeReads && !resultVariant.getCalculationCache()) {
+                    resultVariant.withCalculationCache(probe);
+                }
+            }
         }
 
         return resultVariant;
@@ -576,18 +595,35 @@ export class FunctionNode extends BaseAstNode {
         }
     }
 
+    private _getCycleArgumentContext(index: number, count: number): ArgumentArrayContext | 'reference' {
+        const executor = this._functionExecutor;
+        const context = getCycleArgumentArrayContext(executor.name, index, count);
+        return context === 'scalar' && executor.lazyIfReferenceArrayArgumentIndexes.includes(index) ? 'reference' : context;
+    }
+
+    // Follow element-wise transforms to the argument consuming the result.
+    // Scalar selectors such as INDEX's row and column stop inheritance.
+    private _getCycleArrayContext(): 'array' | 'reference' | 'scalar' {
+        let child: BaseAstNode | undefined;
+        for (let parent = this.getParent(); parent; parent = parent.getParent()) {
+            if (parent instanceof FunctionNode) {
+                const args = parent.getChildren();
+                const context = parent._getCycleArgumentContext(args.indexOf(child ?? this), args.length);
+                if (context !== 'inherit') return context;
+            }
+            child = parent;
+        }
+        return 'scalar';
+    }
+
     private _isArrayIfArgument(): boolean {
         if (this.getToken() !== 'IF') {
             return false;
         }
-        let parent = this.getParent();
-        // INDEX selects the condition from its array argument. Its row and column selectors
-        // still use normal implicit intersection, even during a cycle check.
-        if (parent instanceof FunctionNode && parent.getToken() === FUNCTION_NAMES_LOOKUP.INDEX &&
-            parent.getNestedArgumentArrayContext(this, false) === 'array' &&
-            this._runtimeService.getCalculationCache?.()?.probingArrayReads) {
+        if (this._runtimeService.getCalculationCache?.()?.probingArrayReads && this._getCycleArrayContext() !== 'scalar') {
             return true;
         }
+        let parent = this.getParent();
         while (parent != null && parent.nodeType !== NodeType.FUNCTION) {
             parent = parent.getParent();
         }

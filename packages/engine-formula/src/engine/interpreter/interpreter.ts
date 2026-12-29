@@ -16,6 +16,7 @@
 
 import type { DateSystem, Nullable } from '@univerjs/core';
 import { Disposable } from '@univerjs/core';
+import type { FormulaCalculationCache } from '../../services/formula-cache.service';
 import type { BaseAstNode } from '../ast-node/base-ast-node';
 import type { LambdaNode } from '../ast-node/lambda-node';
 import type { ReferenceNode } from '../ast-node/reference-node';
@@ -371,7 +372,9 @@ export class Interpreter extends Disposable {
         this._execute(children[0], dateSystem, refOffsetX, refOffsetY);
         const condition = this._getLazyIfCondition(children[0].getValue());
         if (condition == null) {
-            this._runtimeService.getCalculationCache?.()?.validateCycleBranch?.();
+            // Array IF falls back to eager evaluation, including a second evaluation
+            // of the condition. Only a repeatable subtree is safe to execute here.
+            this._runtimeService.getCalculationCache?.()?.validateCycleBranch?.(node, true);
             return false;
         }
         if (condition.isError()) {
@@ -449,6 +452,13 @@ export class Interpreter extends Disposable {
         return true;
     }
 
+    private _usesArrayErrorHandler(selector: BaseAstNode, cache?: FormulaCalculationCache): boolean {
+        // INDEX over a computed matrix uses the array form of the error handler.
+        // Single-pass probes must never speculate on an unselected volatile arm.
+        if (!cache?.probingArrayReads || !cache.pendingRangeReads || cache.validateCycleBranch) return false;
+        return selector.getToken() === 'INDEX' && !!selector.getChildren()[0]?.getValue()?.isArray() && !selector.getValue()?.isReferenceObject();
+    }
+
     private _executeLazyIfError(
         node: BaseAstNode,
         dateSystem: DateSystem,
@@ -465,16 +475,16 @@ export class Interpreter extends Disposable {
         const rawValue = children[0].getValue();
         let value = this._toLazyIfErrorValue(rawValue);
         const cache = this._runtimeService.getCalculationCache?.();
-        if (value?.isArray() && cache?.probingArrayReads) {
+        if (cache?.probingArrayReads) {
             value = this._unwrapCycleScalar(value);
         }
-        if (value == null || value.isArray()) {
-            if (!cache?.validateCycleBranch) {
+        const arrayHandler = this._usesArrayErrorHandler(children[0], cache);
+        if (value == null || value.isArray() || arrayHandler) {
+            if (!arrayHandler && !cache?.validateCycleBranch) {
                 return false;
             }
-            // The array executor selects per element. Reuse its first argument
-            // instead of running the selector again in the eager fallback.
-            cache.validateCycleBranch(children[1]);
+            // Reuse the selector instead of running it again in the eager fallback.
+            cache?.validateCycleBranch?.(children[1]);
             this._execute(children[1], dateSystem, refOffsetX, refOffsetY);
             node.execute(dateSystem, this._readRegion);
             return true;

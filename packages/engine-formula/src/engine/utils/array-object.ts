@@ -41,9 +41,8 @@ export function getFixedArrayResultRange(config: IFormulaCurrentConfigService, u
 }
 
 export function getCycleExpansionCache(args: BaseValueObject[]) {
-    // A leading array already carries its own context. Do not allocate a
-    // calculation cache for ordinary function calls or scalar arguments.
-    for (let i = 1; i < args.length; i++) {
+    // Include the leading array so a fresh result can inherit its probe.
+    for (let i = 0; i < args.length; i++) {
         const value = args[i];
         if (value instanceof ArrayValueObject) {
             const cache = value.getCalculationCache();
@@ -54,18 +53,32 @@ export function getCycleExpansionCache(args: BaseValueObject[]) {
     }
 }
 
+// Selecting rows or columns of a direct reference consumes the selected
+// range. Computed matrices carry reads separately for each output position.
+export function getCycleProjectionCache(value: BaseValueObject) {
+    if (value instanceof ArrayValueObject) {
+        const cache = value.getCalculationCache();
+        if (cache?.deferCycleSlices && cache.pendingRangeReads && !cache.pendingRangeReads.has(value)) {
+            return cache;
+        }
+    }
+}
+
 // A scalar argument can drive the element-wise map while the pending read is
 // in another argument. Scope the association to this synchronous call only.
 // Never mutate scalar values, which can be shared by unrelated calculations.
 let expansion: { args: BaseValueObject[]; cache: FormulaCalculationCache } | undefined;
 
-export function withCycleArrayExpansion<T>(cache: FormulaCalculationCache, args: BaseValueObject[], calculate: () => T): T {
+export function withCycleArrayExpansion<T>(cache: FormulaCalculationCache, args: BaseValueObject[], calculate: () => T, deferSlices = false): T {
     const previous = expansion;
+    const previousSlices = cache.deferCycleSlices;
+    cache.deferCycleSlices = deferSlices;
     expansion = { args, cache };
     try {
         return calculate();
     } finally {
         expansion = previous;
+        cache.deferCycleSlices = previousSlices;
     }
 }
 

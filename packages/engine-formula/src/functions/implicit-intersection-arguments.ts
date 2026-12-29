@@ -729,6 +729,27 @@ registerNestedContext(['XLOOKUP'], 'scalar', 'array', 'array', 'scalar');
 registerNestedContext(['REDUCE', 'SCAN'], 'scalar', 'array', 'scalar');
 registerNestedContext(['XIRR'], 'scalar', 'scalar', 'inherit');
 
+// Dependency probes must preserve element positions through wrappers, including
+// legacy lookup arguments that normally accept a reference in scalar context.
+export function getCycleArgumentArrayContext(name: IFunctionNames, index: number, count: number): ArgumentArrayContext {
+    switch (name) {
+        case 'IFERROR':
+        case 'IFNA':
+        case 'TRANSPOSE':
+            return 'inherit';
+        case 'CHOOSE':
+            return index === 0 ? 'scalar' : 'inherit';
+        case 'MATCH':
+        case 'VLOOKUP':
+        case 'HLOOKUP':
+            if (index === 1) return 'array';
+            break;
+        case 'ISREF':
+            return 'array';
+    }
+    return getNestedArgumentArrayContext(name, index, count);
+}
+
 export function getNestedArgumentArrayContext(name: IFunctionNames, index: number, count: number): ArgumentArrayContext {
     if (name === 'SORTBY') return index === 0 || index % 2 === 1 ? 'array' : 'scalar';
     const positions = nestedContexts.get(name);

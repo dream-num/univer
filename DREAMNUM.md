@@ -17,6 +17,7 @@ The repository does not own Univer Pro's commercial collaboration, import/export
 ## Provides
 
 - `@univerjs/core`, `@univerjs/engine-formula`, and `@univerjs/engine-render` — Core runtime and data models, Facade APIs, formula calculation, and shared rendering. Contract: [package manifests](packages/core/package.json) and [API reference](https://docs.univer.ai/reference/classes/univer).
+- `@univerjs/protocol` — Shared SDK data contracts. When syncing [ErrorCode](packages/protocol/src/ts/univer/constants/errors.ts), keep only the codes used by SDK integrations and preserve their numeric wire values.
 - `@univerjs/sheets`, `@univerjs/docs`, and their UI and feature packages — Composable office models, plugins, and editing interfaces. Contract: [package directory](packages) and [API stability rules](docs/API_STABILITY.md).
 - `@univerjs/presets` and `@univerjs/preset-*` — Curated plugin collections for browser and Node.js integrations. Contract: [preset packages](presets/packages) and [preset-mode guide](README.md#-quick-start).
 - `@univerjs/ui-adapter-vue3` and `@univerjs/ui-adapter-web-component` — Framework adapters for integrating Univer UI services. Contract: [Vue 3 adapter](packages/ui-adapter-vue3/README.md) and [Web Component adapter](packages/ui-adapter-web-component/README.md).

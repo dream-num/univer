@@ -1,10 +1,10 @@
 import type { PathLike } from 'node:fs';
+import { discoverUniverUiLocales } from '@univerjs-infra/shared/locale';
 import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import process from 'node:process';
 import { fileURLToPath } from 'node:url';
-import { discoverUniverUiLocales } from '@univerjs-infra/shared/locale';
 
 interface IEmojiVariant {
     emoji: string;
@@ -86,6 +86,7 @@ const cldrLocaleMap: Record<string, string> = {
     'pt-BR': 'pt',
     'ru-RU': 'ru',
     'sk-SK': 'sk',
+    'th-TH': 'th',
     'vi-VN': 'vi',
     'zh-CN': 'zh',
     'zh-HK': 'zh-Hant-HK',

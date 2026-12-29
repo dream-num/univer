@@ -78,6 +78,7 @@ const DATE_FORMAT_PROFILES: Record<LocaleType, IDateFormatProfile> = {
         dates: ['dd/mm/yyyy', 'd/m/yyyy', 'dd/mm'],
         shortDate: 'dd/mm',
     },
+    [LocaleType.TH_TH]: DMY_DATE_PROFILE,
 };
 
 const builtInRegions = new Map(Object.values(LocaleType).map((locale) => [getRegionTag(locale).toLowerCase(), locale]));

@@ -37,6 +37,7 @@ export enum LocaleType {
     ID_ID = 'id-ID',
     PL_PL = 'pl-PL',
     AR_SA = 'ar-SA',
+    TH_TH = 'th-TH',
 }
 
 type LocaleDirection = 'ltr' | 'rtl';
@@ -145,6 +146,11 @@ export const LOCALE_META: Record<LocaleType, ILocaleMeta> = {
         tag: 'ar-SA',
         direction: 'rtl',
         numberingSystem: 'arab',
+    },
+    [LocaleType.TH_TH]: {
+        name: 'ไทย',
+        tag: 'th-TH',
+        direction: 'ltr',
     },
 };
 

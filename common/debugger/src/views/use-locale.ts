@@ -1,7 +1,7 @@
-import type { IUniverDebuggerConfig } from '../config/config';
 import { IConfigService, LocaleService, LocaleType } from '@univerjs/core';
 import { useDependency } from '@univerjs/ui';
 import { useCallback, useEffect } from 'react';
+import type { IUniverDebuggerConfig } from '../config/config';
 import { DEBUGGER_PLUGIN_CONFIG_KEY } from '../config/config';
 
 const localeLabels: Record<LocaleType, string> = {
@@ -20,6 +20,7 @@ const localeLabels: Record<LocaleType, string> = {
     [LocaleType.PT_BR]: 'Português (Brasil)',
     [LocaleType.RU_RU]: 'Русский',
     [LocaleType.SK_SK]: 'Slovenčina',
+    [LocaleType.TH_TH]: 'ไทย',
     [LocaleType.VI_VN]: 'Tiếng Việt',
     [LocaleType.ZH_CN]: '简体中文',
     [LocaleType.ZH_HK]: '繁體中文（香港）',

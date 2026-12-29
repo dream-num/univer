@@ -14,7 +14,7 @@
  * limitations under the License.
  */
 
-import type { IDisposable, IDrawingParam, IDrawingSearch, Workbook } from '@univerjs/core';
+import type { IDisposable, IDrawingParam, IDrawingSearch, ITransformState, Nullable, Workbook } from '@univerjs/core';
 import type { IDocFloatDomData, IImageData } from '@univerjs/drawing';
 import type { BaseObject, IImageProps, IRectProps, Scene } from '@univerjs/engine-render';
 import {
@@ -88,15 +88,74 @@ export type DrawingImageEffectProcessor = (
 
 export type DrawingImageDoubleClickInterceptor = (drawing: IDrawingParam) => boolean;
 
-interface IRenderingImageIdentity {
-    appliedIdentity?: string;
-    hasEffect: boolean;
-    pendingGeneration: number;
+interface IEffectiveBitmapSpec {
+    readonly imageSourceType: ImageSourceType;
+    readonly source: string;
+    readonly hasEffectInput: boolean;
+    readonly bright: number | undefined;
+    readonly contrast: number | undefined;
+    readonly processorVersion: number | undefined;
 }
 
-function getImageRenderIdentity(imageParam: IImageData): string {
+interface IRenderedImageState {
+    appliedBitmapSpec?: IEffectiveBitmapSpec;
+    hasEffect: boolean;
+    invalidationVersion: number;
+}
+
+type IPreparedImageAsset =
+    | { kind: 'ole' }
+    | {
+        kind: 'bitmap';
+        image: HTMLImageElement;
+        effectRequested: boolean;
+        effectApplied: boolean;
+        shouldBeCache: boolean;
+    }
+    | {
+        kind: 'url';
+        url: string;
+        effectRequested: boolean;
+        effectApplied: false;
+        shouldBeCache: boolean;
+    }
+    | {
+        kind: 'failed';
+        effectRequested: boolean;
+    };
+
+function hasImageEffectInput(imageParam: IImageData): boolean {
+    return imageParam.luminance != null;
+}
+
+function createEffectiveBitmapSpec(imageParam: IImageData, processorVersion: number): IEffectiveBitmapSpec {
+    const hasEffectInput = hasImageEffectInput(imageParam);
     const lum = imageParam.luminance;
-    return `${imageParam.imageSourceType}\u001F${imageParam.source}\u001F${lum?.bright ?? ''}\u001F${lum?.contrast ?? ''}`;
+    return {
+        imageSourceType: imageParam.imageSourceType,
+        source: imageParam.source,
+        hasEffectInput,
+        bright: lum?.bright,
+        contrast: lum?.contrast,
+        processorVersion: hasEffectInput ? processorVersion : undefined,
+    };
+}
+
+function isSameEffectiveBitmapSpec(a: IEffectiveBitmapSpec | undefined, b: IEffectiveBitmapSpec): boolean {
+    return a != null
+        && a.imageSourceType === b.imageSourceType
+        && a.source === b.source
+        && a.hasEffectInput === b.hasEffectInput
+        && Object.is(a.bright, b.bright)
+        && Object.is(a.contrast, b.contrast)
+        && a.processorVersion === b.processorVersion;
+}
+
+function getDrawingTransforms(imageParam: IImageData): Array<Nullable<ITransformState>> {
+    if (imageParam.isMultiTransform && imageParam.transforms) {
+        return imageParam.transforms;
+    }
+    return imageParam.transform == null ? [] : [imageParam.transform];
 }
 
 function isSceneDisposed(scene: Scene): boolean {
@@ -118,10 +177,11 @@ function loadHtmlImage(url: string): Promise<HTMLImageElement | null> {
 }
 
 export class DrawingRenderService extends Disposable {
+    private _imageEffectProcessorVersion = 0;
     private readonly _imageEffectProcessors = new Set<DrawingImageEffectProcessor>();
     private readonly _imageDoubleClickInterceptors = new Set<DrawingImageDoubleClickInterceptor>();
-    private readonly _renderedImageIdentities = new WeakMap<Image, IRenderingImageIdentity>();
-    private readonly _pendingCreateGenerations = new WeakMap<Scene, Map<string, number>>();
+    private readonly _renderedImageStates = new WeakMap<Image, IRenderedImageState>();
+    private readonly _renderGenerations = new WeakMap<Scene, Map<string, number>>();
 
     constructor(
         @IDrawingManagerService private readonly _drawingManagerService: IDrawingManagerService,
@@ -136,7 +196,10 @@ export class DrawingRenderService extends Disposable {
     }
 
     override dispose(): void {
-        this._imageEffectProcessors.clear();
+        if (this._imageEffectProcessors.size > 0) {
+            this._imageEffectProcessors.clear();
+            this._imageEffectProcessorVersion += 1;
+        }
         this._imageDoubleClickInterceptors.clear();
         super.dispose();
     }
@@ -146,9 +209,14 @@ export class DrawingRenderService extends Disposable {
      * @returns A function that removes this processor from subsequent renders.
      */
     registerImageEffectProcessor(processor: DrawingImageEffectProcessor): () => void {
-        this._imageEffectProcessors.add(processor);
+        if (!this._imageEffectProcessors.has(processor)) {
+            this._imageEffectProcessors.add(processor);
+            this._imageEffectProcessorVersion += 1;
+        }
         return () => {
-            this._imageEffectProcessors.delete(processor);
+            if (this._imageEffectProcessors.delete(processor)) {
+                this._imageEffectProcessorVersion += 1;
+            }
         };
     }
 
@@ -179,17 +247,17 @@ export class DrawingRenderService extends Disposable {
 
     /** Returns whether the given rendered image currently holds a processor-derived effect bitmap. */
     hasTrackedImageEffect(image: Image): boolean {
-        return this._renderedImageIdentities.get(image)?.hasEffect === true;
+        return this._renderedImageStates.get(image)?.hasEffect === true;
     }
 
     /** Clears the applied render identity after an external direct bitmap mutation so future renders re-evaluate. */
     invalidateImageRenderIdentity(image: Image): void {
-        const tracked = this._renderedImageIdentities.get(image);
+        const tracked = this._renderedImageStates.get(image);
         if (tracked) {
-            this._renderedImageIdentities.set(image, {
-                appliedIdentity: undefined,
+            this._renderedImageStates.set(image, {
+                appliedBitmapSpec: undefined,
                 hasEffect: false,
-                pendingGeneration: tracked.pendingGeneration + 1,
+                invalidationVersion: tracked.invalidationVersion + 1,
             });
         }
     }
@@ -251,61 +319,184 @@ export class DrawingRenderService extends Disposable {
         if (!original) {
             return null;
         }
-        if (imageParam.luminance == null || this._imageEffectProcessors.size === 0) {
+        if (!hasImageEffectInput(imageParam) || this._imageEffectProcessors.size === 0) {
             return { image: original, effectApplied: false };
         }
         return this._applyImageEffects(imageParam, original);
     }
 
-    private _beginPendingCreate(scene: Scene, imageShapeKey: string): number {
-        let sceneGenerations = this._pendingCreateGenerations.get(scene);
+    private _beginDrawingRender(scene: Scene, drawingRenderKey: string): number {
+        let sceneGenerations = this._renderGenerations.get(scene);
         if (!sceneGenerations) {
             sceneGenerations = new Map();
-            this._pendingCreateGenerations.set(scene, sceneGenerations);
+            this._renderGenerations.set(scene, sceneGenerations);
         }
-        const generation = (sceneGenerations.get(imageShapeKey) ?? 0) + 1;
-        sceneGenerations.set(imageShapeKey, generation);
+        const generation = (sceneGenerations.get(drawingRenderKey) ?? 0) + 1;
+        sceneGenerations.set(drawingRenderKey, generation);
         return generation;
     }
 
-    private _isLatestPendingCreate(scene: Scene, imageShapeKey: string, generation: number): boolean {
-        return this._pendingCreateGenerations.get(scene)?.get(imageShapeKey) === generation;
+    private _isLatestDrawingRender(scene: Scene, drawingRenderKey: string, generation: number): boolean {
+        return this._renderGenerations.get(scene)?.get(drawingRenderKey) === generation;
     }
 
-    private _finishPendingCreate(scene: Scene, imageShapeKey: string, generation: number): void {
-        const sceneGenerations = this._pendingCreateGenerations.get(scene);
-        if (sceneGenerations?.get(imageShapeKey) === generation) {
-            sceneGenerations.delete(imageShapeKey);
-        }
-    }
-
-    private _isInteractiveDrawingStillCurrent(
-        imageParam: IImageData,
-        renderIdentity: string,
-        index: number,
-        options?: { allowInactiveSheet?: boolean; interactive?: boolean }
-    ): boolean {
-        if (options?.interactive === false) {
-            return true;
-        }
+    private _getLiveInteractiveDrawing(imageParam: IImageData): IImageData | null {
         if (!this._drawingManagerService.getDrawingVisible()) {
-            return false;
+            return null;
         }
-        const { unitId, subUnitId, drawingId, drawingType, isMultiTransform } = imageParam;
+        const { unitId, subUnitId, drawingId, drawingType } = imageParam;
         const current = this._drawingManagerService.getDrawingByParam({ unitId, subUnitId, drawingId }) as IImageData | undefined;
-        if (!current || current.drawingType !== drawingType || getImageRenderIdentity(current) !== renderIdentity) {
-            return false;
+        if (!current || current.drawingType !== drawingType || current.transform == null) {
+            return null;
         }
-        if (isMultiTransform && current.isMultiTransform && current.transforms && index >= current.transforms.length) {
-            return false;
-        }
-        return true;
+        return current;
     }
 
-    // eslint-disable-next-line max-lines-per-function, complexity
-    async renderImages(imageParam: IImageData, scene: Scene, options?: { allowInactiveSheet?: boolean; interactive?: boolean }) {
+    private _hasMissingSceneInstances(imageParam: IImageData, scene: Scene): boolean {
+        const { unitId, subUnitId, drawingId, isMultiTransform } = imageParam;
+        const transforms = getDrawingTransforms(imageParam);
+        for (let index = 0; index < transforms.length; index++) {
+            if (transforms[index] == null) {
+                continue;
+            }
+            const imageShapeKey = getDrawingShapeKeyByDrawingSearch({ unitId, subUnitId, drawingId }, isMultiTransform ? index : undefined);
+            if (scene.getObject(imageShapeKey) == null) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private _prepareImageRenderAsset(
+        imageParam: IImageData,
+        requirements: { needsCreate: boolean; needsBitmapSync: boolean }
+    ): IPreparedImageAsset | Promise<IPreparedImageAsset> {
+        const { drawingType, source, imageSourceType } = imageParam;
+        if (drawingType === DrawingTypeEnum.DRAWING_OLE) {
+            return { kind: 'ole' };
+        }
+
+        const effectRequested = hasImageEffectInput(imageParam) && this._imageEffectProcessors.size > 0;
+        if (requirements.needsBitmapSync || (requirements.needsCreate && effectRequested)) {
+            return this._prepareEffectOrFallbackAsset(imageParam, requirements.needsCreate, effectRequested);
+        }
+
+        const imageNativeCache = this._imageIoService.getImageSourceCache(source, imageSourceType);
+        if (isRenderableImageCache(imageNativeCache)) {
+            return {
+                kind: 'bitmap',
+                image: imageNativeCache,
+                effectRequested: false,
+                effectApplied: false,
+                shouldBeCache: false,
+            };
+        }
+
+        return this._resolveImageUrl(source, imageSourceType).then((resolved): IPreparedImageAsset => {
+            if (!resolved.url) {
+                return { kind: 'failed', effectRequested: false };
+            }
+            return {
+                kind: 'url',
+                url: resolved.url,
+                effectRequested: false,
+                effectApplied: false,
+                shouldBeCache: resolved.shouldCache,
+            };
+        });
+    }
+
+    private async _prepareEffectOrFallbackAsset(
+        imageParam: IImageData,
+        needsCreate: boolean,
+        effectRequested: boolean
+    ): Promise<IPreparedImageAsset> {
+        const loaded = await this._loadImageForEffect(imageParam);
+        if (loaded) {
+            return {
+                kind: 'bitmap',
+                image: loaded.image,
+                effectRequested,
+                effectApplied: loaded.effectApplied,
+                shouldBeCache: false,
+            };
+        }
+        if (!needsCreate) {
+            return { kind: 'failed', effectRequested };
+        }
+        const resolved = await this._resolveImageUrl(imageParam.source, imageParam.imageSourceType);
+        if (!resolved.url) {
+            return { kind: 'failed', effectRequested };
+        }
+        return {
+            kind: 'url',
+            url: resolved.url,
+            effectRequested,
+            effectApplied: false,
+            shouldBeCache: resolved.shouldCache,
+        };
+    }
+
+    private _commitExistingImageInstance(
+        imageShape: BaseObject,
+        imageParam: IImageData,
+        transform: ITransformState,
+        scene: Scene,
+        targetBitmapSpec: IEffectiveBitmapSpec,
+        asset: IPreparedImageAsset | undefined,
+        expectedInvalidationVersions: Map<Image, number>
+    ): void {
+        const { drawingType, unitId, hidden, opacity } = imageParam;
+        const { left, top, width, height, angle, flipX, flipY, skewX, skewY } = transform;
+
+        imageShape.transformByState({ left, top, width, height, angle, flipX, flipY, skewX, skewY });
+        syncDrawingKeepRatio(imageShape, imageParam);
+        if (drawingType === DrawingTypeEnum.DRAWING_OLE) {
+            imageShape.transformerConfig = { ...imageShape.transformerConfig, rotateEnabled: false };
+        }
+        (imageShape as Image).setClipBounds?.((transform as IDrawingTransformStateWithClipBounds).clipBounds);
+        if (this._univerInstanceService.getUnitType(unitId) === UniverInstanceType.UNIVER_SHEET || opacity !== undefined) {
+            (imageShape as Image).setOpacity(normalizeImageOpacity(opacity));
+        }
+        if ('hidden' in imageParam) {
+            hidden ? imageShape.hide() : imageShape.show();
+        }
+        ensureDrawingRenderLayer(scene, imageShape, imageParam as IDrawingParamWithBehindText);
+
+        if (drawingType === DrawingTypeEnum.DRAWING_IMAGE && imageShape instanceof Image && asset?.kind === 'bitmap') {
+            const tracked = this._renderedImageStates.get(imageShape);
+            const expectedVersion = expectedInvalidationVersions.get(imageShape);
+            if (
+                tracked &&
+                !isSameEffectiveBitmapSpec(tracked.appliedBitmapSpec, targetBitmapSpec) &&
+                (expectedVersion === undefined || tracked.invalidationVersion === expectedVersion)
+            ) {
+                imageShape.setNative(asset.image);
+                this._renderedImageStates.set(imageShape, {
+                    appliedBitmapSpec: asset.effectRequested && !asset.effectApplied ? undefined : targetBitmapSpec,
+                    hasEffect: asset.effectApplied,
+                    invalidationVersion: tracked.invalidationVersion,
+                });
+            }
+        }
+    }
+
+    // eslint-disable-next-line max-lines-per-function, complexity -- cohesive image/OLE instantiation and scene attachment
+    private _createImageInstance(
+        imageShapeKey: string,
+        index: number,
+        imageParam: IImageData,
+        transform: ITransformState,
+        scene: Scene,
+        targetBitmapSpec: IEffectiveBitmapSpec,
+        asset: IPreparedImageAsset,
+        options?: { allowInactiveSheet?: boolean; interactive?: boolean }
+    ): Image | null {
+        if (asset.kind === 'failed' || scene.getObject(imageShapeKey) != null) {
+            return null;
+        }
+
         const {
-            transform: singleTransform,
             drawingType,
             source,
             imageSourceType,
@@ -316,7 +507,6 @@ export class DrawingRenderService extends Disposable {
             subUnitId,
             drawingId,
             isMultiTransform,
-            transforms: multiTransforms,
             adjustValues,
             hidden,
             opacity,
@@ -326,7 +516,104 @@ export class DrawingRenderService extends Disposable {
             layoutType?: PositionedObjectLayoutType;
         };
 
-        if (drawingType !== DrawingTypeEnum.DRAWING_IMAGE && drawingType !== DrawingTypeEnum.DRAWING_OLE) {
+        const orders = this._drawingManagerService.getDrawingOrder(unitId, subUnitId);
+        const zIndex = orders.indexOf(drawingId);
+        const imageConfig: IImageProps = {
+            ...transform,
+            opacity: normalizeImageOpacity(opacity),
+            zIndex: zIndex === -1 ? (orders.length - 1) : zIndex,
+            printable: true,
+        };
+        if (asset.kind === 'bitmap') {
+            imageConfig.image = asset.image;
+        } else if (asset.kind === 'url') {
+            imageConfig.url = asset.url;
+        }
+
+        const shouldWaitForInlineTransform =
+            options?.interactive !== false && docxHeaderFooterDrawing === true && layoutType === PositionedObjectLayoutType.INLINE;
+        if (hidden || shouldWaitForInlineTransform) {
+            imageConfig.visible = false;
+        }
+
+        const image = drawingType === DrawingTypeEnum.DRAWING_OLE
+            ? new OleObject(imageShapeKey, imageConfig)
+            : new Image(imageShapeKey, imageConfig);
+        if (drawingType === DrawingTypeEnum.DRAWING_IMAGE && (asset.kind === 'bitmap' || asset.kind === 'url')) {
+            this._renderedImageStates.set(image, {
+                appliedBitmapSpec: asset.effectRequested && !asset.effectApplied ? undefined : targetBitmapSpec,
+                hasEffect: asset.effectApplied,
+                invalidationVersion: 0,
+            });
+        }
+        syncDrawingKeepRatio(image, imageParam);
+        image.setClipService(this._drawingImageClipService);
+        if ((asset.kind === 'bitmap' || asset.kind === 'url') && asset.shouldBeCache) {
+            this._imageIoService.addImageSourceCache(source, imageSourceType, image.getNative());
+        }
+
+        scene.addObject(image, getDrawingRenderLayerIndex(imageParam as IDrawingParamWithBehindText));
+        this._oleUI.bindObject(image, imageParam, options?.interactive !== false);
+        if (this._drawingManagerService.getDrawingEditable() && !isDrawingTransformLocked(imageParam)) {
+            scene.attachTransformerTo(image);
+        }
+
+        groupId && insertGroupObject({ drawingId: groupId, unitId, subUnitId }, image, scene, this._drawingManagerService, isMultiTransform ? index : undefined);
+
+        if (prstGeom != null) {
+            image.setPrstGeom(prstGeom);
+        }
+        if (adjustValues != null) {
+            image.setPrstGeomAdjValues(adjustValues);
+        }
+        if (srcRect != null) {
+            image.setSrcRect(srcRect);
+        }
+
+        return image;
+    }
+
+    private _commitExistingInstances(
+        imageParam: IImageData,
+        scene: Scene,
+        targetBitmapSpec: IEffectiveBitmapSpec,
+        asset: IPreparedImageAsset | undefined,
+        expectedInvalidationVersions: Map<Image, number>
+    ): void {
+        const { unitId, subUnitId, drawingId, isMultiTransform } = imageParam;
+        const transforms = getDrawingTransforms(imageParam);
+        for (let index = 0; index < transforms.length; index++) {
+            const transform = transforms[index];
+            if (transform == null) {
+                continue;
+            }
+            const imageShapeKey = getDrawingShapeKeyByDrawingSearch({ unitId, subUnitId, drawingId }, isMultiTransform ? index : undefined);
+            const imageShape = scene.getObject(imageShapeKey);
+            if (imageShape != null) {
+                this._commitExistingImageInstance(
+                    imageShape,
+                    imageParam,
+                    transform,
+                    scene,
+                    targetBitmapSpec,
+                    asset,
+                    expectedInvalidationVersions
+                );
+            }
+        }
+    }
+
+    // eslint-disable-next-line max-lines-per-function, complexity
+    async renderImages(imageParam: IImageData, scene: Scene, options?: { allowInactiveSheet?: boolean; interactive?: boolean }) {
+        const {
+            transform: initialTransform,
+            drawingType: initialDrawingType,
+            unitId,
+            subUnitId,
+            drawingId,
+        } = imageParam;
+
+        if (initialDrawingType !== DrawingTypeEnum.DRAWING_IMAGE && initialDrawingType !== DrawingTypeEnum.DRAWING_OLE) {
             return;
         }
 
@@ -339,178 +626,244 @@ export class DrawingRenderService extends Disposable {
             return;
         }
 
-        if (singleTransform == null) {
+        if (initialTransform == null) {
             return;
         }
 
-        const transforms = isMultiTransform && multiTransforms ? multiTransforms : [singleTransform];
-        const images = [];
+        const drawingRenderKey = getDrawingShapeKeyByDrawingSearch({ unitId, subUnitId, drawingId });
+        const renderGeneration = this._beginDrawingRender(scene, drawingRenderKey);
+        const createdImages: Image[] = [];
+        let activeParam = imageParam;
 
-        for (const transform of transforms) {
-            const { left, top, width, height, angle, flipX, flipY, skewX, skewY } = transform;
-            const index = transforms.indexOf(transform);
-            const imageShapeKey = getDrawingShapeKeyByDrawingSearch({ unitId, subUnitId, drawingId }, isMultiTransform ? index : undefined);
+        while (true) {
+            if (this._disposed || isSceneDisposed(scene) || !this._isLatestDrawingRender(scene, drawingRenderKey, renderGeneration)) {
+                return createdImages;
+            }
 
-            const imageShape = scene.getObject(imageShapeKey);
-            const renderIdentity = getImageRenderIdentity(imageParam);
-            if (imageShape != null) {
-                imageShape.transformByState({ left, top, width, height, angle, flipX, flipY, skewX, skewY });
-                syncDrawingKeepRatio(imageShape, imageParam);
-                if (drawingType === DrawingTypeEnum.DRAWING_OLE) {
-                    imageShape.transformerConfig = { ...imageShape.transformerConfig, rotateEnabled: false };
+            const transforms = getDrawingTransforms(activeParam);
+            if (transforms.length === 0) {
+                return createdImages;
+            }
+
+            const targetBitmapSpec = createEffectiveBitmapSpec(activeParam, this._imageEffectProcessorVersion);
+            const hadManagerRecordAtStart = options?.interactive !== false
+                && this._drawingManagerService.getDrawingByParam({ unitId, subUnitId, drawingId }) != null;
+
+            let needsCreate = false;
+            let needsBitmapSync = false;
+            let hasTrackedExistingShape = false;
+            const expectedInvalidationVersions = new Map<Image, number>();
+
+            for (let index = 0; index < transforms.length; index++) {
+                if (transforms[index] == null) {
+                    continue;
                 }
-                (imageShape as Image).setClipBounds?.((transform as IDrawingTransformStateWithClipBounds).clipBounds);
-                if (this._univerInstanceService.getUnitType(unitId) === UniverInstanceType.UNIVER_SHEET || opacity !== undefined) {
-                    (imageShape as Image).setOpacity(normalizeImageOpacity(opacity));
+                const imageShapeKey = getDrawingShapeKeyByDrawingSearch(
+                    { unitId, subUnitId, drawingId },
+                    activeParam.isMultiTransform ? index : undefined
+                );
+                const imageShape = scene.getObject(imageShapeKey);
+                if (imageShape == null) {
+                    needsCreate = true;
+                    continue;
                 }
-                if ('hidden' in imageParam) {
-                    hidden ? imageShape.hide() : imageShape.show();
+                if (activeParam.drawingType === DrawingTypeEnum.DRAWING_IMAGE && imageShape instanceof Image) {
+                    const tracked = this._renderedImageStates.get(imageShape);
+                    if (tracked) {
+                        hasTrackedExistingShape = true;
+                        expectedInvalidationVersions.set(imageShape, tracked.invalidationVersion);
+                        if (!isSameEffectiveBitmapSpec(tracked.appliedBitmapSpec, targetBitmapSpec)) {
+                            needsBitmapSync = true;
+                        }
+                    }
                 }
-                ensureDrawingRenderLayer(scene, imageShape, imageParam as IDrawingParamWithBehindText);
-                if (drawingType === DrawingTypeEnum.DRAWING_IMAGE && imageShape instanceof Image) {
-                    const tracked = this._renderedImageIdentities.get(imageShape);
-                    if (tracked && tracked.appliedIdentity !== renderIdentity) {
-                        const generation = tracked.pendingGeneration + 1;
-                        this._renderedImageIdentities.set(imageShape, {
-                            ...tracked,
-                            pendingGeneration: generation,
-                        });
-                        const effectRequested = imageParam.luminance != null && this._imageEffectProcessors.size > 0;
-                        const loaded = await this._loadImageForEffect(imageParam);
-                        const latest = this._renderedImageIdentities.get(imageShape);
+            }
+
+            const requireLiveModel = options?.interactive !== false && (needsCreate || hadManagerRecordAtStart || hasTrackedExistingShape);
+
+            // Existing-only path: sync fast-path or two-phase atomic bitmap + geometry commit with zero mid-loop awaits.
+            if (!needsCreate) {
+                if (!needsBitmapSync) {
+                    if (requireLiveModel) {
+                        const liveDrawing = this._getLiveInteractiveDrawing(activeParam);
+                        if (!liveDrawing || !isSameEffectiveBitmapSpec(createEffectiveBitmapSpec(liveDrawing, this._imageEffectProcessorVersion), targetBitmapSpec)) {
+                            return createdImages;
+                        }
+                    }
+                    this._commitExistingInstances(activeParam, scene, targetBitmapSpec, undefined, expectedInvalidationVersions);
+                    return createdImages;
+                }
+
+                const prepared = this._prepareImageRenderAsset(activeParam, { needsCreate: false, needsBitmapSync: true });
+                const asset = prepared instanceof Promise ? await prepared : prepared;
+
+                if (this._disposed || isSceneDisposed(scene) || !this._isLatestDrawingRender(scene, drawingRenderKey, renderGeneration)) {
+                    return createdImages;
+                }
+
+                let commitParam = activeParam;
+                if (requireLiveModel) {
+                    const liveDrawing = this._getLiveInteractiveDrawing(activeParam);
+                    if (!liveDrawing || !isSameEffectiveBitmapSpec(createEffectiveBitmapSpec(liveDrawing, this._imageEffectProcessorVersion), targetBitmapSpec)) {
+                        return createdImages;
+                    }
+                    if (this._hasMissingSceneInstances(liveDrawing, scene)) {
+                        activeParam = liveDrawing;
+                        continue;
+                    }
+                    commitParam = liveDrawing;
+                } else if (!isSameEffectiveBitmapSpec(createEffectiveBitmapSpec(activeParam, this._imageEffectProcessorVersion), targetBitmapSpec)) {
+                    return createdImages;
+                }
+
+                this._commitExistingInstances(commitParam, scene, targetBitmapSpec, asset, expectedInvalidationVersions);
+                return createdImages;
+            }
+
+            // Creation path: supports synchronous cached/OLE creation, staggered per-instance URL resolution, and live-model restart.
+            let sharedEffectAsset: IPreparedImageAsset | undefined;
+            let shouldRestart = false;
+
+            for (let index = 0; index < transforms.length; index++) {
+                const transform = transforms[index];
+                if (transform == null) {
+                    continue;
+                }
+
+                if (this._disposed || isSceneDisposed(scene) || !this._isLatestDrawingRender(scene, drawingRenderKey, renderGeneration)) {
+                    return createdImages;
+                }
+
+                const imageShapeKey = getDrawingShapeKeyByDrawingSearch(
+                    { unitId, subUnitId, drawingId },
+                    activeParam.isMultiTransform ? index : undefined
+                );
+                const existingShape = scene.getObject(imageShapeKey);
+                if (existingShape != null) {
+                    let existingAsset: IPreparedImageAsset | undefined;
+                    if (activeParam.drawingType === DrawingTypeEnum.DRAWING_IMAGE && existingShape instanceof Image) {
+                        const tracked = this._renderedImageStates.get(existingShape);
+                        if (tracked && !isSameEffectiveBitmapSpec(tracked.appliedBitmapSpec, targetBitmapSpec)) {
+                            if (sharedEffectAsset === undefined) {
+                                const prepared = this._prepareImageRenderAsset(activeParam, { needsCreate: true, needsBitmapSync: true });
+                                sharedEffectAsset = prepared instanceof Promise ? await prepared : prepared;
+                            }
+                            existingAsset = sharedEffectAsset;
+                            if (this._disposed || isSceneDisposed(scene) || !this._isLatestDrawingRender(scene, drawingRenderKey, renderGeneration)) {
+                                return createdImages;
+                            }
+                        }
+                    }
+
+                    let commitParam = activeParam;
+                    if (options?.interactive !== false) {
+                        const liveDrawing = this._getLiveInteractiveDrawing(activeParam);
+                        if (!liveDrawing) {
+                            return createdImages;
+                        }
                         if (
-                            loaded &&
-                            !this._disposed &&
-                            !isSceneDisposed(scene) &&
-                            latest?.pendingGeneration === generation &&
-                            scene.getObject(imageShapeKey) === imageShape &&
-                            this._isInteractiveDrawingStillCurrent(imageParam, renderIdentity, index, options)
+                            !isSameEffectiveBitmapSpec(createEffectiveBitmapSpec(liveDrawing, this._imageEffectProcessorVersion), targetBitmapSpec) ||
+                            index >= getDrawingTransforms(liveDrawing).length
                         ) {
-                            imageShape.setNative(loaded.image);
-                            this._renderedImageIdentities.set(imageShape, {
-                                appliedIdentity: effectRequested && !loaded.effectApplied ? undefined : renderIdentity,
-                                hasEffect: loaded.effectApplied,
-                                pendingGeneration: generation,
-                            });
+                            activeParam = liveDrawing;
+                            shouldRestart = true;
+                            break;
                         }
+                        commitParam = liveDrawing;
+                    } else if (!isSameEffectiveBitmapSpec(createEffectiveBitmapSpec(activeParam, this._imageEffectProcessorVersion), targetBitmapSpec)) {
+                        shouldRestart = true;
+                        break;
                     }
-                }
-                continue;
-            }
 
-            if (
-                this._disposed ||
-                isSceneDisposed(scene) ||
-                !this._isInteractiveDrawingStillCurrent(imageParam, renderIdentity, index, options)
-            ) {
-                continue;
-            }
-
-            const orders = this._drawingManagerService.getDrawingOrder(unitId, subUnitId);
-            const zIndex = orders.indexOf(drawingId);
-            const imageConfig: IImageProps = {
-                ...transform,
-                opacity: normalizeImageOpacity(opacity),
-                zIndex: zIndex === -1 ? (orders.length - 1) : zIndex,
-            };
-            let shouldBeCache = false;
-            let effectRequested = false;
-            let effectApplied = false;
-            const createGeneration = this._beginPendingCreate(scene, imageShapeKey);
-            try {
-                if (drawingType !== DrawingTypeEnum.DRAWING_OLE) {
-                    if (this._imageEffectProcessors.size > 0 && imageParam.luminance != null) {
-                        effectRequested = true;
-                        const loaded = await this._loadImageForEffect(imageParam);
-                        if (loaded) {
-                            imageConfig.image = loaded.image;
-                            effectApplied = loaded.effectApplied;
-                        } else {
-                            const resolved = await this._resolveImageUrl(source, imageSourceType);
-                            if (!resolved.url) {
-                                continue;
-                            }
-                            imageConfig.url = resolved.url;
-                            shouldBeCache = resolved.shouldCache;
-                        }
-                    } else {
-                        const imageNativeCache = this._imageIoService.getImageSourceCache(source, imageSourceType);
-
-                        if (isRenderableImageCache(imageNativeCache)) {
-                            imageConfig.image = imageNativeCache;
-                        } else {
-                            const resolved = await this._resolveImageUrl(source, imageSourceType);
-                            if (!resolved.url) {
-                                continue;
-                            }
-                            imageConfig.url = resolved.url;
-                            shouldBeCache = resolved.shouldCache;
-                        }
-                    }
-                }
-
-                if (
-                    this._disposed ||
-                    isSceneDisposed(scene) ||
-                    !this._isLatestPendingCreate(scene, imageShapeKey, createGeneration) ||
-                    !this._isInteractiveDrawingStillCurrent(imageParam, renderIdentity, index, options)
-                ) {
+                    const liveTransform = getDrawingTransforms(commitParam)[index] ?? transform;
+                    this._commitExistingImageInstance(
+                        existingShape,
+                        commitParam,
+                        liveTransform,
+                        scene,
+                        targetBitmapSpec,
+                        existingAsset,
+                        expectedInvalidationVersions
+                    );
                     continue;
                 }
 
-                const shouldWaitForInlineTransform =
-                    options?.interactive !== false && docxHeaderFooterDrawing === true && layoutType === PositionedObjectLayoutType.INLINE;
-                if (hidden || shouldWaitForInlineTransform) {
-                    imageConfig.visible = false;
+                if (options?.interactive !== false) {
+                    const liveDrawing = this._getLiveInteractiveDrawing(activeParam);
+                    if (!liveDrawing) {
+                        return createdImages;
+                    }
+                    const liveBitmapSpec = createEffectiveBitmapSpec(liveDrawing, this._imageEffectProcessorVersion);
+                    const liveTransforms = getDrawingTransforms(liveDrawing);
+                    if (!isSameEffectiveBitmapSpec(liveBitmapSpec, targetBitmapSpec) || index >= liveTransforms.length) {
+                        activeParam = liveDrawing;
+                        shouldRestart = true;
+                        break;
+                    }
                 }
 
-                if (scene.getObject(imageShapeKey)) {
-                    // The image maybe already added  in the time we are getting  the source of the image
+                const useSharedEffect = hasImageEffectInput(activeParam) && this._imageEffectProcessors.size > 0;
+                let asset: IPreparedImageAsset;
+                if (useSharedEffect && sharedEffectAsset !== undefined) {
+                    asset = sharedEffectAsset;
+                } else {
+                    const prepared = this._prepareImageRenderAsset(activeParam, { needsCreate: true, needsBitmapSync: false });
+                    asset = prepared instanceof Promise ? await prepared : prepared;
+                    if (useSharedEffect) {
+                        sharedEffectAsset = asset;
+                    }
+                }
+
+                if (this._disposed || isSceneDisposed(scene) || !this._isLatestDrawingRender(scene, drawingRenderKey, renderGeneration)) {
+                    return createdImages;
+                }
+
+                let commitParam = activeParam;
+                if (options?.interactive === false) {
+                    if (!isSameEffectiveBitmapSpec(createEffectiveBitmapSpec(activeParam, this._imageEffectProcessorVersion), targetBitmapSpec)) {
+                        shouldRestart = true;
+                        break;
+                    }
+                } else {
+                    const liveDrawing = this._getLiveInteractiveDrawing(activeParam);
+                    if (!liveDrawing) {
+                        return createdImages;
+                    }
+                    const liveBitmapSpec = createEffectiveBitmapSpec(liveDrawing, this._imageEffectProcessorVersion);
+                    const isSpecCurrent = isSameEffectiveBitmapSpec(liveBitmapSpec, targetBitmapSpec);
+                    const liveTransforms = getDrawingTransforms(liveDrawing);
+                    if (!isSpecCurrent || (asset.kind === 'failed' && liveTransforms.length !== transforms.length) || index >= liveTransforms.length) {
+                        activeParam = liveDrawing;
+                        shouldRestart = true;
+                        break;
+                    }
+                    commitParam = liveDrawing;
+                }
+
+                const commitTransform = getDrawingTransforms(commitParam)[index];
+                if (commitTransform == null) {
                     continue;
                 }
 
-                imageConfig.printable = true;
-                const image = drawingType === DrawingTypeEnum.DRAWING_OLE
-                    ? new OleObject(imageShapeKey, imageConfig)
-                    : new Image(imageShapeKey, imageConfig);
-                if (drawingType === DrawingTypeEnum.DRAWING_IMAGE) {
-                    this._renderedImageIdentities.set(image, {
-                        appliedIdentity: effectRequested && !effectApplied ? undefined : renderIdentity,
-                        hasEffect: effectApplied,
-                        pendingGeneration: 1,
-                    });
+                const created = this._createImageInstance(
+                    imageShapeKey,
+                    index,
+                    commitParam,
+                    commitTransform,
+                    scene,
+                    targetBitmapSpec,
+                    asset,
+                    options
+                );
+                if (created) {
+                    createdImages.push(created);
                 }
-                syncDrawingKeepRatio(image, imageParam);
-                image.setClipService(this._drawingImageClipService);
-                if (shouldBeCache) {
-                    this._imageIoService.addImageSourceCache(source, imageSourceType, image.getNative());
-                }
+            }
 
-                scene.addObject(image, getDrawingRenderLayerIndex(imageParam as IDrawingParamWithBehindText));
-                this._oleUI.bindObject(image, imageParam, options?.interactive !== false);
-                if (this._drawingManagerService.getDrawingEditable() && !isDrawingTransformLocked(imageParam)) {
-                    scene.attachTransformerTo(image);
-                }
-
-                groupId && insertGroupObject({ drawingId: groupId, unitId, subUnitId }, image, scene, this._drawingManagerService, isMultiTransform ? index : undefined);
-
-                if (prstGeom != null) {
-                    image.setPrstGeom(prstGeom);
-                }
-                if (adjustValues != null) {
-                    image.setPrstGeomAdjValues(adjustValues);
-                }
-                if (srcRect != null) {
-                    image.setSrcRect(srcRect);
-                }
-
-                images.push(image);
-            } finally {
-                this._finishPendingCreate(scene, imageShapeKey, createGeneration);
+            if (!shouldRestart) {
+                return createdImages;
             }
         }
-
-        return images;
     }
 
     private _getActiveSheetId(): string | undefined {

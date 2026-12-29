@@ -15,15 +15,16 @@
  */
 
 import type { IDrawingParam } from '@univerjs/core';
-import type { LocaleKey } from '../../locale/types';
-import { DrawingTypeEnum, ICommandService, LocaleService } from '@univerjs/core';
+import { ICommandService, LocaleService } from '@univerjs/core';
 import { Button, clsx } from '@univerjs/design';
 import { IDrawingManagerService } from '@univerjs/drawing';
 import { IRenderManagerService } from '@univerjs/engine-render';
 import { IconManager, useDependency, useObservable } from '@univerjs/ui';
 import { filter, map, merge } from 'rxjs';
+import type { LocaleKey } from '../../locale/types';
 import {
     CancelDrawingGroupOperation,
+    canUngroupSelectedDrawings,
     SetDrawingGroupOperation,
 } from '../../commands/operations/drawing-group.operation';
 import { getUpdateParams } from '../../utils/get-update-params';
@@ -58,7 +59,7 @@ export const DrawingGroup = (props: IDrawingGroupProps) => {
                 transformer.changeStart$.pipe(map((state) => {
                     const params = getUpdateParams(state.objects, drawingManagerService);
                     const groupBtnShow = params.length > 1;
-                    const ungroupBtnShow = params.some((item) => item?.drawingType === DrawingTypeEnum.DRAWING_GROUP);
+                    const ungroupBtnShow = canUngroupSelectedDrawings(params, drawingManagerService);
                     return {
                         groupShow: groupBtnShow || ungroupBtnShow,
                         groupBtnShow,

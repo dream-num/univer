@@ -282,4 +282,74 @@ describe('DrawingGroup behavior', () => {
         expect(buttonIsAvailable(container, 0)).toBe(true);
         expect(buttonIsAvailable(container, 1)).toBe(false);
     });
+
+    it('hides the ungroup button when any selected group or its child has allowTransform=false', () => {
+        const editableGroup = createGroup('group-editable');
+        const editableChild = createDrawing('child-editable', 0, editableGroup.drawingId);
+        const groupWithLockedChild = createGroup('group-locked-child');
+        const lockedChild = { ...createDrawing('child-locked', 20, groupWithLockedChild.drawingId), allowTransform: false };
+        const lockedGroup = { ...createGroup('group-self-locked'), allowTransform: false };
+        const lockedGroupChild = createDrawing('child-in-locked-group', 40, lockedGroup.drawingId);
+
+        drawingManagerService.registerDrawingData(unitId, {
+            [subUnitId]: {
+                data: {
+                    [editableGroup.drawingId]: editableGroup,
+                    [editableChild.drawingId]: editableChild,
+                    [groupWithLockedChild.drawingId]: groupWithLockedChild,
+                    [lockedChild.drawingId]: lockedChild,
+                    [lockedGroup.drawingId]: lockedGroup,
+                    [lockedGroupChild.drawingId]: lockedGroupChild,
+                },
+                order: [
+                    editableGroup.drawingId,
+                    editableChild.drawingId,
+                    groupWithLockedChild.drawingId,
+                    lockedChild.drawingId,
+                    lockedGroup.drawingId,
+                    lockedGroupChild.drawingId,
+                ],
+            },
+        });
+
+        const rendered = renderWithRediContext(
+            univer.__getInjector(),
+            <DrawingGroup hasGroup drawings={[editableGroup, groupWithLockedChild]} />
+        );
+        root = rendered.root;
+        container = rendered.container;
+
+        const editableKey = getDrawingShapeKeyByDrawingSearch({ unitId, subUnitId, drawingId: editableGroup.drawingId });
+        const lockedChildGroupKey = getDrawingShapeKeyByDrawingSearch({ unitId, subUnitId, drawingId: groupWithLockedChild.drawingId });
+        const selfLockedGroupKey = getDrawingShapeKeyByDrawingSearch({ unitId, subUnitId, drawingId: lockedGroup.drawingId });
+        const renderManager = univer.__getInjector().get(IRenderManagerService) as unknown as TestRenderManagerService;
+
+        act(() => {
+            renderManager.changeStart$.next({
+                objects: new Map([
+                    [editableKey, { oKey: editableKey, left: 0, top: 10, width: 20, height: 30, angle: 0 }],
+                    [lockedChildGroupKey, { oKey: lockedChildGroupKey, left: 30, top: 10, width: 20, height: 30, angle: 0 }],
+                ]),
+            });
+        });
+        expect(buttonIsAvailable(container, 1)).toBe(false);
+
+        act(() => {
+            renderManager.changeStart$.next({
+                objects: new Map([
+                    [selfLockedGroupKey, { oKey: selfLockedGroupKey, left: 60, top: 10, width: 20, height: 30, angle: 0 }],
+                ]),
+            });
+        });
+        expect(buttonIsAvailable(container, 1)).toBe(false);
+
+        act(() => {
+            renderManager.changeStart$.next({
+                objects: new Map([
+                    [editableKey, { oKey: editableKey, left: 0, top: 10, width: 20, height: 30, angle: 0 }],
+                ]),
+            });
+        });
+        expect(buttonIsAvailable(container, 1)).toBe(true);
+    });
 });

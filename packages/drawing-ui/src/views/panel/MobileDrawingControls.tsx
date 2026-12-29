@@ -19,7 +19,6 @@ import type { IChangeObserverConfig, Scene } from '@univerjs/engine-render';
 import type { ComponentProps } from 'react';
 import {
     debounce,
-    DrawingTypeEnum,
     ICommandService,
     LocaleService,
 } from '@univerjs/core';
@@ -33,6 +32,7 @@ import type { LocaleKey } from '../../locale/types';
 import { AlignType, SetDrawingAlignOperation } from '../../commands/operations/drawing-align.operation';
 import {
     CancelDrawingGroupOperation,
+    canUngroupSelectedDrawings,
     SetDrawingGroupOperation,
 } from '../../commands/operations/drawing-group.operation';
 import { MIN_DRAWING_HEIGHT_LIMIT, MIN_DRAWING_WIDTH_LIMIT, RANGE_DRAWING_ROTATION_LIMIT } from '../../utils/config';
@@ -430,7 +430,7 @@ export function MobileDrawingGroup(props: IMobileDrawingGroupProps) {
                 transformer.changeStart$.pipe(map((state) => {
                     const params = getUpdateParams(state.objects, drawingManagerService);
                     const groupBtnShow = params.length > 1;
-                    const ungroupBtnShow = params.some((item) => item?.drawingType === DrawingTypeEnum.DRAWING_GROUP);
+                    const ungroupBtnShow = canUngroupSelectedDrawings(params, drawingManagerService);
                     return {
                         groupShow: groupBtnShow || ungroupBtnShow,
                         groupBtnShow,

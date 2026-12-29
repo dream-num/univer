@@ -877,7 +877,7 @@ describe('DrawingRenderService', () => {
         expect(uuidCase.scene.addedObjects).toEqual([]);
         expect(uuidCase.imageIoService.cacheWrites).toEqual([]);
 
-        // 3. Replaced with a different luminance identity while initial effect is pending.
+        // 3. Clearing luminance while initial effect is pending restarts creation with the live model.
         const replaceCase = createHarness();
         const oldDrawing = replaceCase.registerDrawing(imageParam({
             luminance: { bright: 70000, contrast: -70000 },
@@ -891,8 +891,11 @@ describe('DrawingRenderService', () => {
         await Promise.resolve();
         replaceCase.registerDrawing(imageParam({ luminance: undefined }));
         releaseStaleEffect(processedImg);
-        expect(await staleRender).toEqual([]);
-        expect(replaceCase.scene.addedObjects).toEqual([]);
+        const recoveredImages = await staleRender;
+        expect(recoveredImages).toHaveLength(1);
+        expect(replaceCase.scene.addedObjects).toHaveLength(1);
+        expect(recoveredImages![0].getNative()).toBe(cachedSource);
+        expect(replaceCase.service.hasTrackedImageEffect(recoveredImages![0])).toBe(false);
 
         // 4. Service or scene disposed while async loading is pending.
         const disposedSceneCase = createHarness();
@@ -972,6 +975,267 @@ describe('DrawingRenderService', () => {
         await harness.service.renderImages(unwashedDrawing, harness.scene as unknown as Scene);
         expect(created![0].getNative()).toBe(cachedSource);
         expect(harness.service.hasTrackedImageEffect(created![0])).toBe(false);
+
+        harness.service.dispose();
+    });
+
+    it('restarts initial creation for source changes and applies live non-bitmap updates during async loads', async () => {
+        const makeReadyImage = (src: string) => {
+            const img = document.createElement('img');
+            Object.defineProperties(img, {
+                complete: { value: true },
+                naturalWidth: { value: 32 },
+                naturalHeight: { value: 16 },
+                src: { value: src, configurable: true },
+            });
+            return img;
+        };
+
+        // 1. Delayed UUID load in Sheets where source changes before the first request settles (including when the old UUID fails).
+        const uuidCase = createHarness();
+        uuidCase.univerInstanceService.unitType = UniverInstanceType.UNIVER_SHEET;
+        const oldUuidDrawing = uuidCase.registerDrawing(imageParam({
+            source: 'slow-uuid-1',
+            imageSourceType: ImageSourceType.UUID,
+        }));
+        let releaseFirstUuid!: (url: string) => void;
+        let uuidCalls = 0;
+        vi.spyOn(uuidCase.imageIoService, 'getImage').mockImplementation((imageId: string) => {
+            uuidCalls += 1;
+            if (imageId === 'slow-uuid-1') {
+                return new Promise<string>((resolve) => {
+                    releaseFirstUuid = resolve;
+                });
+            }
+            return Promise.resolve(`resolved:${imageId}`);
+        });
+
+        const pendingUuidRender = uuidCase.service.renderImages(oldUuidDrawing, uuidCase.scene as unknown as Scene);
+        await Promise.resolve();
+        uuidCase.registerDrawing(imageParam({
+            source: 'fresh-uuid-2',
+            imageSourceType: ImageSourceType.UUID,
+        }));
+        releaseFirstUuid('');
+
+        const uuidResult = await pendingUuidRender;
+        expect(uuidCalls).toBe(2);
+        expect(uuidResult).toHaveLength(1);
+        expect(uuidCase.scene.addedObjects).toHaveLength(1);
+        expect(uuidResult![0].getProps().url).toBe('resolved:fresh-uuid-2');
+
+        // 2. Non-bitmap updates (transform/opacity/srcRect/allowTransform) during pending load commit latest live model without reloading.
+        const propCase = createHarness();
+        const cachedSource = makeReadyImage('data:image/png;base64,orig');
+        const processedImg = makeReadyImage('data:image/png;base64,washed');
+        propCase.imageIoService.cache.set(cacheKey('data:image/png;base64,orig', ImageSourceType.BASE64), cachedSource);
+        let releaseEffect!: (img: HTMLImageElement) => void;
+        let processorCalls = 0;
+        propCase.service.registerImageEffectProcessor(() => {
+            processorCalls += 1;
+            return new Promise((resolve) => {
+                releaseEffect = resolve;
+            });
+        });
+
+        const initialDrawing = propCase.registerDrawing(imageParam({
+            source: 'data:image/png;base64,orig',
+            imageSourceType: ImageSourceType.BASE64,
+            luminance: { bright: 70000, contrast: -70000 },
+            transform: BASE_TRANSFORM,
+            opacity: 1,
+            allowTransform: true,
+        }));
+
+        const pendingPropRender = propCase.service.renderImages(initialDrawing, propCase.scene as unknown as Scene);
+        await Promise.resolve();
+        const updatedSrcRect = { left: 1, top: 2, right: 3, bottom: 4 };
+        propCase.registerDrawing(imageParam({
+            source: 'data:image/png;base64,orig',
+            imageSourceType: ImageSourceType.BASE64,
+            luminance: { bright: 70000, contrast: -70000 },
+            transform: SECOND_TRANSFORM,
+            opacity: 0.4,
+            srcRect: updatedSrcRect,
+            prstGeom: 'ellipse',
+            allowTransform: false,
+        }));
+        releaseEffect(processedImg);
+
+        const propResult = await pendingPropRender;
+        expect(processorCalls).toBe(1);
+        expect(propResult).toHaveLength(1);
+        expect(propResult![0].getNative()).toBe(processedImg);
+        expect(propResult![0].left).toBe(SECOND_TRANSFORM.left);
+        expect(propResult![0].opacity).toBe(0.4);
+        expect(propResult![0].srcRect).toEqual(updatedSrcRect);
+        expect(propResult![0].prstGeom).toBe('ellipse');
+        expect(propCase.scene.transformerObjects).toEqual([]);
+    });
+
+    it('keeps repeated header image positions and bitmaps intact when an earlier delayed effect render is superseded', async () => {
+        const harness = createHarness();
+        const cachedSource = document.createElement('img');
+        Object.defineProperties(cachedSource, {
+            complete: { value: true },
+            naturalWidth: { value: 40 },
+            naturalHeight: { value: 20 },
+            src: { value: 'data:image/png;base64,header-orig', configurable: true },
+        });
+        const washedImg = document.createElement('img');
+        Object.defineProperties(washedImg, {
+            complete: { value: true },
+            naturalWidth: { value: 40 },
+            naturalHeight: { value: 20 },
+            src: { value: 'data:image/png;base64,header-washed', configurable: true },
+        });
+        harness.imageIoService.cache.set(cacheKey('data:image/png;base64,header-orig', ImageSourceType.BASE64), cachedSource);
+
+        let releaseDelayedEffect!: (img: HTMLImageElement) => void;
+        harness.service.registerImageEffectProcessor(() => new Promise((resolve) => {
+            releaseDelayedEffect = resolve;
+        }));
+
+        const initialTransforms = [
+            { ...BASE_TRANSFORM, left: 10 },
+            { ...BASE_TRANSFORM, left: 50 },
+        ];
+        const movedTransforms = [
+            { ...BASE_TRANSFORM, left: 80 },
+            { ...BASE_TRANSFORM, left: 120 },
+        ];
+
+        const initialDrawing = harness.registerDrawing(imageParam({
+            source: 'data:image/png;base64,header-orig',
+            imageSourceType: ImageSourceType.BASE64,
+            isMultiTransform: 1,
+            transform: initialTransforms[0],
+            transforms: initialTransforms,
+            luminance: undefined,
+        }));
+        const created = await harness.service.renderImages(initialDrawing, harness.scene as unknown as Scene);
+        expect(created).toHaveLength(2);
+        const [firstImage, secondImage] = created!;
+        expect([firstImage.left, secondImage.left]).toEqual([10, 50]);
+
+        // Request [80, 120] with a delayed effect, then revert to [10, 50] before the effect resolves.
+        const movedDrawing = harness.registerDrawing(imageParam({
+            source: 'data:image/png;base64,header-orig',
+            imageSourceType: ImageSourceType.BASE64,
+            isMultiTransform: 1,
+            transform: movedTransforms[0],
+            transforms: movedTransforms,
+            luminance: { bright: 70000, contrast: -70000 },
+        }));
+        const supersededRender = harness.service.renderImages(movedDrawing, harness.scene as unknown as Scene);
+        await Promise.resolve();
+
+        const revertedDrawing = harness.registerDrawing(imageParam({
+            source: 'data:image/png;base64,header-orig',
+            imageSourceType: ImageSourceType.BASE64,
+            isMultiTransform: 1,
+            transform: initialTransforms[0],
+            transforms: initialTransforms,
+            luminance: undefined,
+        }));
+        await harness.service.renderImages(revertedDrawing, harness.scene as unknown as Scene);
+
+        releaseDelayedEffect(washedImg);
+        await supersededRender;
+
+        expect([firstImage.left, secondImage.left]).toEqual([10, 50]);
+        expect(firstImage.getNative()).toBe(cachedSource);
+        expect(secondImage.getNative()).toBe(cachedSource);
+        expect(harness.service.hasTrackedImageEffect(firstImage)).toBe(false);
+        expect(harness.service.hasTrackedImageEffect(secondImage)).toBe(false);
+
+        // Also guard when the live model reverts without issuing a second renderImages call.
+        const movedAgain = harness.registerDrawing(movedDrawing);
+        const staleWithoutSecondRender = harness.service.renderImages(movedAgain, harness.scene as unknown as Scene);
+        await Promise.resolve();
+        harness.registerDrawing(revertedDrawing);
+        releaseDelayedEffect(washedImg);
+        await staleWithoutSecondRender;
+
+        expect([firstImage.left, secondImage.left]).toEqual([10, 50]);
+        expect(firstImage.getNative()).toBe(cachedSource);
+        expect(secondImage.getNative()).toBe(cachedSource);
+
+        harness.service.dispose();
+    });
+
+    it('invalidates cached and in-flight image effects when processors are removed or re-registered', async () => {
+        const harness = createHarness();
+        const makeReadyImage = (src: string) => {
+            const img = document.createElement('img');
+            Object.defineProperties(img, {
+                complete: { value: true },
+                naturalWidth: { value: 40 },
+                naturalHeight: { value: 20 },
+                src: { value: src, configurable: true },
+            });
+            return img;
+        };
+
+        const originalImg = makeReadyImage('data:image/png;base64,orig');
+        const effectImgA = makeReadyImage('data:image/png;base64,effect-a');
+        const effectImgB = makeReadyImage('data:image/png;base64,effect-b');
+        const staleEffectImg = makeReadyImage('data:image/png;base64,effect-stale');
+        harness.imageIoService.cache.set(cacheKey('data:image/png;base64,orig', ImageSourceType.BASE64), originalImg);
+
+        const drawing = harness.registerDrawing(imageParam({
+            source: 'data:image/png;base64,orig',
+            imageSourceType: ImageSourceType.BASE64,
+            luminance: { bright: 70000, contrast: -70000 },
+        }));
+
+        // 1. Render with processor A, then remove processor A and redraw with the same source + luminance.
+        const disposeA = harness.service.registerImageEffectProcessor(() => effectImgA);
+        const created = await harness.service.renderImages(drawing, harness.scene as unknown as Scene);
+        const image = created![0];
+        expect(image.getNative()).toBe(effectImgA);
+        expect(harness.service.hasTrackedImageEffect(image)).toBe(true);
+
+        disposeA();
+        await harness.service.renderImages(drawing, harness.scene as unknown as Scene);
+        expect(image.getNative()).toBe(originalImg);
+        expect(harness.service.hasTrackedImageEffect(image)).toBe(false);
+
+        // 2. Re-register a delayed processor C, remove it while in flight, register processor B, and ensure late C cannot overwrite B.
+        let releaseStaleC!: (img: HTMLImageElement) => void;
+        const disposeC = harness.service.registerImageEffectProcessor(() => new Promise((resolve) => {
+            releaseStaleC = resolve;
+        }));
+        const pendingC = harness.service.renderImages(drawing, harness.scene as unknown as Scene);
+        await Promise.resolve();
+
+        disposeC();
+        const disposeB = harness.service.registerImageEffectProcessor(() => effectImgB);
+        await harness.service.renderImages(drawing, harness.scene as unknown as Scene);
+        expect(image.getNative()).toBe(effectImgB);
+        expect(harness.service.hasTrackedImageEffect(image)).toBe(true);
+
+        releaseStaleC(staleEffectImg);
+        await pendingC;
+        expect(image.getNative()).toBe(effectImgB);
+        expect(harness.service.hasTrackedImageEffect(image)).toBe(true);
+
+        // 3. Removing processor B while a pending render of B is in flight cannot overwrite the restored original.
+        disposeB();
+        await harness.service.renderImages(drawing, harness.scene as unknown as Scene);
+        expect(image.getNative()).toBe(originalImg);
+
+        let releaseLateB!: (img: HTMLImageElement) => void;
+        const disposeLateB = harness.service.registerImageEffectProcessor(() => new Promise((resolve) => {
+            releaseLateB = resolve;
+        }));
+        const pendingLateB = harness.service.renderImages(drawing, harness.scene as unknown as Scene);
+        await Promise.resolve();
+        disposeLateB();
+        releaseLateB(staleEffectImg);
+        await pendingLateB;
+        expect(image.getNative()).toBe(originalImg);
+        expect(harness.service.hasTrackedImageEffect(image)).toBe(false);
 
         harness.service.dispose();
     });

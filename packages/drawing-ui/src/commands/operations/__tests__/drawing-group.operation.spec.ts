@@ -19,6 +19,7 @@ import type { IDrawingGroupUpdateParam } from '@univerjs/drawing';
 import { DrawingTypeEnum, ICommandService, Univer } from '@univerjs/core';
 import { DrawingManagerService, IDrawingManagerService } from '@univerjs/drawing';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { CancelDrawingGroupMenuItemFactory } from '../../../menu/group.menu';
 import { resolveDrawingUIRotateEnabled } from '../../../utils/rotate-enabled';
 import { CancelDrawingGroupOperation, SetDrawingGroupOperation } from '../drawing-group.operation';
 import { createDrawing, subUnitId, unitId } from './drawing-test-bed';
@@ -307,5 +308,79 @@ describe('drawing-group operations', () => {
         expect(await commandService.executeCommand(CancelDrawingGroupOperation.id, { drawings: [lockedGroup] })).toBe(false);
         expect(await commandService.executeCommand(CancelDrawingGroupOperation.id, { drawings: [freeGroup] })).toBe(false);
         expect(ungroupUpdates).toHaveLength(0);
+    });
+
+    it('preflights all selected groups and descendants atomically in CancelDrawingGroupOperation and its menu state', async () => {
+        const ungroupUpdates: IDrawingGroupUpdateParam[][] = [];
+        drawingManagerService.featurePluginUngroupUpdate$.subscribe((update) => ungroupUpdates.push(update));
+
+        const editableGroupA = createGroupDrawing('group-a', 0);
+        const editableGroupB = createGroupDrawing('group-b', 60);
+        const groupWithLockedChild = createGroupDrawing('group-locked-child', 120);
+        const groupWithNestedLocked = createGroupDrawing('group-nested-outer', 180);
+        const nestedInnerGroup = { ...createGroupDrawing('group-nested-inner', 190), groupId: 'group-nested-outer' };
+        const freeImage = createDrawing('free-img', 240);
+
+        drawingManagerService.registerDrawingData(unitId, {
+            [subUnitId]: {
+                data: {
+                    'group-a': editableGroupA,
+                    'child-a1': { ...createDrawing('child-a1', 5), groupId: 'group-a' },
+                    'group-b': editableGroupB,
+                    'child-b1': { ...createDrawing('child-b1', 65), groupId: 'group-b' },
+                    'group-locked-child': groupWithLockedChild,
+                    'child-locked-1': { ...createDrawing('child-locked-1', 125), groupId: 'group-locked-child', allowTransform: false },
+                    'group-nested-outer': groupWithNestedLocked,
+                    'group-nested-inner': nestedInnerGroup,
+                    'child-nested-locked': { ...createDrawing('child-nested-locked', 195), groupId: 'group-nested-inner', allowTransform: false },
+                    'free-img': freeImage,
+                },
+                order: [
+                    'group-a',
+                    'child-a1',
+                    'group-b',
+                    'child-b1',
+                    'group-locked-child',
+                    'child-locked-1',
+                    'group-nested-outer',
+                    'group-nested-inner',
+                    'child-nested-locked',
+                    'free-img',
+                ],
+            },
+        });
+
+        const menuItem = CancelDrawingGroupMenuItemFactory(univer.__getInjector());
+        const disabledStates: boolean[] = [];
+        const menuSub = menuItem.disabled$!.subscribe((disabled) => disabledStates.push(disabled));
+        try {
+            // Selecting an editable group alongside a group with a locked child blocks both menu and operation without touching group A.
+            drawingManagerService.focusDrawing([editableGroupA, groupWithLockedChild]);
+            expect(disabledStates[disabledStates.length - 1]).toBe(true);
+            expect(await commandService.executeCommand(CancelDrawingGroupOperation.id, {})).toBe(false);
+            expect(ungroupUpdates).toEqual([]);
+
+            // Selecting an editable group alongside a group with a nested locked descendant also blocks atomically.
+            drawingManagerService.focusDrawing([editableGroupA, groupWithNestedLocked]);
+            expect(disabledStates[disabledStates.length - 1]).toBe(true);
+            expect(await commandService.executeCommand(CancelDrawingGroupOperation.id, {})).toBe(false);
+            expect(ungroupUpdates).toEqual([]);
+
+            // Selecting two editable groups enables the menu and ungroups both in one notification.
+            drawingManagerService.focusDrawing([editableGroupA, editableGroupB]);
+            expect(disabledStates[disabledStates.length - 1]).toBe(false);
+            expect(await commandService.executeCommand(CancelDrawingGroupOperation.id, {})).toBe(true);
+            expect(ungroupUpdates).toHaveLength(1);
+            expect(ungroupUpdates[0].map((item) => item.parent.drawingId)).toEqual(['group-a', 'group-b']);
+
+            // Selecting an editable group alongside an ungrouped regular drawing still ungroups the group.
+            drawingManagerService.focusDrawing([editableGroupA, freeImage]);
+            expect(disabledStates[disabledStates.length - 1]).toBe(false);
+            expect(await commandService.executeCommand(CancelDrawingGroupOperation.id, {})).toBe(true);
+            expect(ungroupUpdates).toHaveLength(2);
+            expect(ungroupUpdates[1].map((item) => item.parent.drawingId)).toEqual(['group-a']);
+        } finally {
+            menuSub.unsubscribe();
+        }
     });
 });

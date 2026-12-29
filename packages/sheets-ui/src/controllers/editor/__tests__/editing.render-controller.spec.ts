@@ -104,6 +104,31 @@ describe('imported formula metadata when editing', () => {
     });
 });
 
+describe('full-width cell input', () => {
+    it.each(['ja-JP', 'ko-KR', 'zh-HK'])('preserves literal text while recognizing formulas in %s', (locale) => {
+        const testBed = createTestBed();
+        try {
+            const service = testBed.get(LocaleService);
+            service.load({ [locale]: {} });
+            service.setLocale(locale);
+            service.setDirection('ltr');
+            const read = (input: string, pattern: string) => getCellDataByInput(
+                { s: { n: { pattern } } },
+                { id: 'editor', body: { dataStream: `${input}\r\n` }, documentStyle: {} },
+                testBed.get(LexerTreeBuilder),
+                service,
+                testBed.get(IFunctionService),
+                testBed.sheet.getStyles()
+            );
+            expect(read('００１２３', '@')).toMatchObject({ v: '００１２３', t: CellValueType.STRING });
+            expect(read('＝１＋２', '@')).toMatchObject({ v: '＝１＋２', f: null });
+            expect(read('＝１＋２', 'General')?.f).toBe('=1+2');
+        } finally {
+            testBed.univer.dispose();
+        }
+    });
+});
+
 describe('clearing cell editor content', () => {
     const cases: Array<{ name: string; cell: ICellData; body?: IDocumentBody }> = [
         { name: 'number', cell: { v: 1, t: CellValueType.NUMBER } },

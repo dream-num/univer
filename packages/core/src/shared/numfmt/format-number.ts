@@ -135,7 +135,6 @@ export function formatValue(
     if (!part) return options.overflow;
     const decimalValue = typeof value === 'number' ? decimalFromNumber(value) : null;
 
-    // Excel localizes date names per section, but numeric separators follow the active settings.
-    const dateLocale = isParsedSection(part) && part.date && part.locale ? resolveEffectiveLocale(part.locale) : null;
-    return runPart(value, part, options, dateLocale ?? locale, decimalValue);
+    const dateLocale = isParsedSection(part) && part.date && pattern.locale ? resolveEffectiveLocale(pattern.locale) : null;
+    return runPart(value, part, options, locale, decimalValue, dateLocale);
 }

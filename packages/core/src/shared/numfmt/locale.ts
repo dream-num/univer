@@ -220,7 +220,7 @@ export function resolveNormalizedLocaleKey(tag: string, hasKey: (key: string) =>
     if (language === 'zh') {
         const maximized = parsed.maximize();
         const key = maximized.script === 'Hant'
-            ? (maximized.region === 'HK' || maximized.region === 'MO' ? 'zh_HK' : 'zh_TW')
+            ? (maximized.region === 'HK' ? 'zh_HK' : 'zh_TW')
             : 'zh_CN';
         return hasKey(key) ? key : null;
     }
@@ -269,10 +269,49 @@ function getRegisteredLocale(tag: string): LocaleData | null {
     );
 }
 
+// Excel's Gregorian names differ from the host ICU in these regional formats.
+// Apply these only to synthesized data so explicit registrations still take priority.
+const persianMonths = _('ژانويه;فوريه;مارس;آوريل;مه;ژوئن;ژوئيه;اوت;سپتامبر;اُكتبر;نوامبر;دسامبر');
+const persianWeekdays = _('يكشنبه;دوشنبه;سه\u00A0شنبه;چهارشنبه;پنجشنبه;جمعه;شنبه');
+const uzbekCyrillic = {
+    mmm: _('янв;фев;мар;апр;май;июн;июл;авг;сен;окт;ноя;дек'),
+    mmmm: _('январ;феврал;март;апрел;май;июн;июл;август;сентябр;октябр;ноябр;декабр'),
+    ddd: _('якш;душ;сеш;чор;пай;жум;шан'),
+    dddd: _('якшанба;душанба;сешанба;чоршанба;пайшанба;жума;шанба'),
+};
+const excelDateNames: Record<string, LocaleSettings> = {
+    'uz-Cyrl-UZ': { ...uzbekCyrillic, ampm: _('ТО;ТК') },
+    'uz-UZ': { ...uzbekCyrillic, ampm: _('TO;TK') },
+    'uz-Latn-UZ': {
+        mmm: _('Yan;Fev;Mar;Apr;May;Iyn;Iyl;Avg;Sen;Okt;Noy;Dek'),
+        mmmm: _('Yanvar;Fevral;Mart;Aprel;May;Iyun;Iyul;Avgust;Sentabr;Oktabr;Noyabr;Dekabr'),
+        ddd: _('Yak;Dush;Sesh;Chor;Pay;Jum;Shan'),
+        dddd: _('yakshanba;dushanba;seshanba;chorshanba;payshanba;juma;shanba'),
+        ampm: _('TO;TK'),
+    },
+    'et-EE': { mmm: _('jaan;veebr;märts;apr;mai;juuni;juuli;aug;sept;okt;nov;dets') },
+    'fa-IR': {
+        mmm: persianMonths,
+        mmmm: persianMonths,
+        ddd: persianWeekdays,
+        dddd: persianWeekdays,
+        ampm: _('ق.ظ.;ب.ظ.'),
+    },
+    'ms-BN': { ddd: _('Ahad;Isnin;Sel;Rabu;Khamis;Jumaat;Sabtu') },
+    'ig-NG': {
+        ampm: _('N’ụtụtụ;N’abalị'),
+        mmm: _('Jen;Feb;Mac;Epr;Mey;Jun;Jul;Ọgọ;Sep;Ọkt;Nọv;Dis'),
+        mmmm: _('Jenụwarị;Febụwarị;Machị;Eprelu;Mey;Juun;Julaị;Ọgọst;Septemba;Ọcktọba;Nọvemba;Disemba'),
+        ddd: _('Ụka;Mọn;Tiu;Wen;Tọọ;Fraị;Sat'),
+        dddd: _('Ụbọchị Ụka;Mọnde;Tiuzdee;Wenezdee;Tọọzdee;Fraịdee;Satọdee'),
+    },
+};
+
 function buildIntlLocaleData(canonicalTag: string): LocaleData | null {
     try {
+        const names = excelDateNames[getRegionLocale(canonicalTag)?.baseName ?? canonicalTag];
         if (!Intl.DateTimeFormat.supportedLocalesOf(canonicalTag).length) {
-            return null;
+            return names?.mmmm && names.dddd && names.ampm ? createLocale(names) : null;
         }
 
         const numberParts = new Intl.NumberFormat(canonicalTag, { numberingSystem: 'latn' }).formatToParts(12345.6);
@@ -287,10 +326,8 @@ function buildIntlLocaleData(canonicalTag: string): LocaleData | null {
         // 2024-01-07 UTC is Sunday.
         const weekdayLong = new Intl.DateTimeFormat(canonicalTag, { weekday: 'long', calendar: 'gregory', timeZone: 'UTC' });
         const weekdayShort = new Intl.DateTimeFormat(canonicalTag, { weekday: 'short', calendar: 'gregory', timeZone: 'UTC' });
-        // Excel's Persian weekdays use Arabic yeh on Sunday and a non-breaking space on Tuesday.
-        const excelWeekdays = canonicalTag === 'fa-IR' ? _('يكشنبه;دوشنبه;سه\u00A0شنبه;چهارشنبه;پنجشنبه;جمعه;شنبه') : undefined;
-        const dddd = excelWeekdays ?? Array.from({ length: 7 }, (_, index) => weekdayLong.format(new Date(Date.UTC(2024, 0, 7 + index))));
-        const ddd = excelWeekdays ?? Array.from({ length: 7 }, (_, index) => weekdayShort.format(new Date(Date.UTC(2024, 0, 7 + index))));
+        const dddd = Array.from({ length: 7 }, (_, index) => weekdayLong.format(new Date(Date.UTC(2024, 0, 7 + index))));
+        const ddd = Array.from({ length: 7 }, (_, index) => weekdayShort.format(new Date(Date.UTC(2024, 0, 7 + index))));
 
         const clock = new Intl.DateTimeFormat(canonicalTag, { hour: 'numeric', hour12: true, calendar: 'gregory', timeZone: 'UTC' });
         const am = clock.formatToParts(new Date(Date.UTC(2024, 0, 15, 9))).find((part) => part.type === 'dayPeriod')?.value;
@@ -309,6 +346,7 @@ function buildIntlLocaleData(canonicalTag: string): LocaleData | null {
             dddd,
             ddd,
             preferMDY: firstDatePart === 'month',
+            ...names,
         });
     } catch {
         return null;
@@ -445,6 +483,7 @@ addLocale({
 
 addLocale({
     ..._zh,
+    mmmm: chineseMonthNumbers,
     ampm: _('午前;午後'),
     dddd: _('日~;月~;火~;水~;木~;金~;土~', '曜日'),
     ddd: _('日;月;火;水;木;金;土'),
@@ -632,15 +671,22 @@ const _es = {
     ddd: _('dom;lun;mar;mié;jue;vie;sáb'),
     bool: _('VERDADERO;FALSO'),
 };
-const _esM3 = _('ene;feb;mar;abr;may;jun;jul;ago;sep;oct;nov;dic');
 const _esM13 = _('ene.;feb.;mar.;abr.;may.;jun.;jul.;ago.;sept.;oct.;nov.;dic.');
 addLocale({ ..._es }, 'es');
+addLocale({ ..._es, decimal: '.', group: ',', ampm: _('a.m.;p.m.') }, 'es_419');
 addLocale({ ..._es }, 'es_AR');
 addLocale({ ..._es }, 'es_BO');
 addLocale({ ..._es }, 'es_CL');
 addLocale({ ..._es }, 'es_CO');
 addLocale({ ..._es }, 'es_EC');
-addLocale({ ..._es, mmm: _esM3, ampm: _('a.m.;p.m.') }, 'es_MX');
+addLocale({
+    ..._es,
+    group: ',',
+    decimal: '.',
+    mmm: _('ene.;feb.;mar.;abr.;may.;jun.;jul.;ago.;sep.;oct.;nov.;dic.'),
+    ddd: _('dom.;lun.;mar.;mié.;jue.;vie.;sáb.'),
+    ampm: _('a. m.;p. m.'),
+}, 'es_MX');
 addLocale({ ..._es, mmm: _esM13 }, 'es_PY');
 addLocale({ ..._es, mmm: _esM13 }, 'es_UY');
 addLocale({ ..._es, mmm: _esM13, mmmm: _('enero;febrero;marzo;abril;mayo;junio;julio;agosto;setiembre;octubre;noviembre;diciembre') }, 'es_VE');

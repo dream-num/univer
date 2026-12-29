@@ -19,6 +19,8 @@
 
 // @vitest-environment node
 
+import { readFileSync } from 'node:fs';
+import { gunzipSync } from 'node:zlib';
 import { describe, expect, it } from 'vitest';
 import { format } from '../api';
 import { addLocale, getLocale, listLocales, parseLocale, resolveEffectiveLocale, resolveLocale } from '../locale';
@@ -147,6 +149,28 @@ numfmtTest('locale options', (t) => {
     t.deepEqual(parseDate(formattedMalay, { locale: 'ms-MY' }), { v: 3290, z: 'd mmmm yyyy' });
 });
 
+describe('Excel locale formats', () => {
+    // Excel for Mac 16.115.2, 1900 date system, US separators. The fixture records the original
+    // format, numeric serial and unmodified Range.Text, including non-breaking spaces.
+    it('matches Excel across localized dates, time, numbers, currencies and conditional sections', () => {
+        const file = new URL('./fixtures/excel-locales.tsv.gz', import.meta.url);
+        const rows = gunzipSync(readFileSync(file)).toString('utf8').replace(/\n$/, '').split('\n');
+        for (const row of rows) {
+            const [pattern, serial, expected] = row.split('\t');
+            expect.soft(format(pattern, Number(serial), { locale: 'en' }), `${pattern} at ${serial}`).toBe(expected);
+        }
+    });
+
+    it('uses the date language of the first section even when the value matches another section', () => {
+        expect(format('[>=1][$-fr-FR]mmmm;[$-de-DE]mmmm', 0, { locale: 'en' })).toBe('janvier');
+        expect(format('[>=1]mmmm;[$-fr-FR]mmmm', 0, { locale: 'en' })).toBe('January');
+    });
+
+    it('uses the active decimal separator for fractional seconds alongside localized names', () => {
+        expect(format('[$-ms-MY]mmmm hh:mm:ss.000', 11175.56250625, { locale: 'de' })).toBe('Ogos 13:30:00,540');
+    });
+});
+
 describe('numfmt locale registry', () => {
     it('parses BCP 47 tags and Excel LCIDs', () => {
         expect(parseLocale('zh-CN')).toEqual({
@@ -181,6 +205,10 @@ describe('numfmt locale registry', () => {
         ['zh-Hant', '7C04', '8月 8月 週二 星期二'],
         ['zh-Hans-CN', '804', '8月 八月 周二 星期二'],
         ['es-419', '580A', 'ago agosto mar martes'],
+        ['es-MX', '80A', 'ago. agosto mar. martes'],
+        ['ja-JP', '411', '8月 8月 火 火曜日'],
+        ['uz-Latn-UZ', '443', 'Avg Avgust Sesh seshanba'],
+        ['uz-Cyrl-UZ', '843', 'авг август сеш сешанба'],
     ])('renders %s and its Excel locale code with the same month and weekday names', (tag, code, expected) => {
         expect(format(`[$-${tag}]mmm mmmm ddd dddd`, 11175)).toBe(expected);
         expect(format(`[$-${code}]mmm mmmm ddd dddd`, 11175)).toBe(expected);

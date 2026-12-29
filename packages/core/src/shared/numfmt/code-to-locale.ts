@@ -202,8 +202,8 @@ export const codeToLocale = Object.freeze<Record<number, string>>({
     1090: 'tk', // Turkmen
     1058: 'uk', // Ukrainian
     1056: 'ur', // Urdu
-    2115: 'uz_UZ', // Uzbek - Cyrillic
-    1091: 'uz_UZ', // Uzbek - Latin
+    2115: 'uz_Cyrl_UZ', // Uzbek - Cyrillic
+    1091: 'uz_Latn_UZ', // Uzbek - Latin
     1075: 've', // Venda
     1066: 'vi', // Vietnamese
     1106: 'cy', // Welsh

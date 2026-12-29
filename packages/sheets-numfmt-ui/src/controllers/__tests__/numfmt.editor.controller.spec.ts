@@ -16,6 +16,9 @@
 
 import type { ICellData, IWorkbookData, Workbook } from '@univerjs/core';
 import {
+    CellModeEnum,
+    CellValueType,
+    excelDateSerial,
     ICommandService,
     IUniverInstanceService,
     LocaleService,
@@ -28,6 +31,7 @@ import {
 } from '@univerjs/core';
 import {
     AFTER_CELL_EDIT,
+    BEFORE_CELL_EDIT,
     INumfmtService,
     NumfmtService,
     RemoveNumfmtMutation,
@@ -40,8 +44,10 @@ import {
     SheetsSelectionsService,
 } from '@univerjs/sheets';
 import { SheetsNumfmtCellContentController } from '@univerjs/sheets-numfmt';
+import { getMatrixPlainText, IEditorBridgeService } from '@univerjs/sheets-ui';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { NumfmtEditorController } from '../numfmt.editor.controller';
+import { createTestBed } from './test.util';
 
 describe('NumfmtEditorController explicit command targets', () => {
     let univer: Univer;
@@ -195,3 +201,142 @@ function workbookData(id: string): IWorkbookData {
         },
     };
 }
+
+describe('NumfmtEditorController cell input', () => {
+    let testBed: ReturnType<typeof createTestBed>;
+
+    afterEach(() => testBed.univer.dispose());
+
+    function setup(locale = 'en-US', v = 0, pattern?: string) {
+        const data = { ...workbookData('test'), locale };
+        testBed = createTestBed(data, [
+            [NumfmtEditorController],
+            [SheetsNumfmtCellContentController],
+            [IEditorBridgeService, { useValue: {} }],
+        ]);
+        const { get, unitId, subUnitId } = testBed;
+        const service = get(LocaleService);
+        service.load({ [locale]: {} });
+        service.setLocale(locale);
+        service.setDirection('ltr');
+        get(NumfmtEditorController);
+        const workbook = get(IUniverInstanceService).getUnit<Workbook>(unitId)!;
+        const worksheet = workbook.getSheetBySheetId(subUnitId)!;
+        worksheet.getCellMatrix().setValue(0, 0, { v, t: CellValueType.NUMBER });
+        if (pattern) {
+            get(INumfmtService).setValues(unitId, subUnitId, [{
+                ranges: [{ startRow: 0, endRow: 0, startColumn: 0, endColumn: 0 }],
+                pattern,
+            }]);
+        }
+        const origin = worksheet.getCellRaw(0, 0);
+        const context = { workbook, worksheet, unitId, subUnitId, row: 0, col: 0, origin };
+        const interceptor = get(SheetInterceptorService).writeCellInterceptor;
+        return {
+            worksheet,
+            start: () => interceptor.fetchThroughInterceptors(BEFORE_CELL_EDIT)(worksheet.getCell(0, 0), context),
+            finish: (value: ICellData) => interceptor.fetchThroughInterceptors(AFTER_CELL_EDIT)(value, context),
+        };
+    }
+
+    it.each([
+        ['nl-NL', '#,##0.00', 12.5, '12,5', '12,6', 12.6],
+        ['fr-CA', '0.00', 12.5, '12,5', '12,6', 12.6],
+        ['nl-NL', undefined, 12.5, '12,5', '12,6', 12.6],
+        ['nl-NL', 'General', 12.5, '12,5', '12,6', 12.6],
+        ['nl-NL', '0.0%', 0.125, '12,5%', '12,6%', 0.126],
+    ])('keeps the decimal separator consistent during a %s edit of %s', (locale, pattern, v, shown, edit, expected) => {
+        const { start, finish } = setup(locale, v, pattern);
+        expect(start()?.v).toBe(shown);
+        expect(finish({ v: edit })?.v).toBe(expected);
+    });
+
+    it.each([
+        ['$#,##0;(#,##0)', 0, '$0', 0],
+        ['[>0]"A";[<0]"B";"B"', 1, 'A', 1],
+        ['h:mm', 0, '0:00', '0:00:00'],
+        ['0.00%', 1.001234567, '100.12%', '100.1234567%'],
+    ])('edits the underlying value of %s without display rounding', (pattern, v, display, expected) => {
+        const { worksheet, start } = setup('en-US', v, pattern);
+        expect(worksheet.getCell(0, 0)).toMatchObject({ v: display, t: CellValueType.NUMBER });
+        const editor = start();
+        expect(editor).toMatchObject({ v: expected, t: CellValueType.NUMBER });
+        if (pattern === '0.00%') expect(editor?.isPercentFormat).toBe(true);
+    });
+
+    it.each([
+        ['0.00%', 1.001234567, '35%', 0.35],
+        ['0.00%', 1.001234567, '0.35%', 0.0035],
+        ['h:mm', 2, '12:33:22', 2.523171296296296],
+    ])('applies %s edits without losing hidden components', (pattern, original, content, expected) => {
+        const { finish } = setup('en-US', original, pattern);
+        expect(finish({ v: content, t: CellValueType.NUMBER })?.v).toBe(expected);
+    });
+
+    it.each([
+        ['123456789123456789', '123456789123456789', CellValueType.FORCE_STRING],
+        ['1212121212121212.2345', '1212121212121212.2345', CellValueType.FORCE_STRING],
+        ['1212121212121212', 1212121212121212, CellValueType.NUMBER],
+        ['1e3', 1000, CellValueType.NUMBER],
+        ['001', 1, CellValueType.NUMBER],
+        ['+123.', 123, CellValueType.NUMBER],
+        ['5 A', 0.2083333333333333, CellValueType.NUMBER],
+        ['2/3', excelDateSerial(new Date(Date.UTC(new Date().getUTCFullYear(), 1, 3))), CellValueType.NUMBER],
+        ['$1000', 1000, CellValueType.NUMBER],
+    ])('preserves the value and precision of %s', (v, expected, t) => {
+        const { finish } = setup();
+        expect(finish({ v })).toMatchObject({ v: expected, t });
+    });
+
+    it.each(['5A', '1 23', '1000,', '1000,1.00'])('keeps malformed numeric input %s as text', (v) => {
+        const { finish } = setup();
+        expect(finish({ v })?.v).toBe(v);
+    });
+
+    it('converts a styled date to a serial and retains list formatting on numeric text', () => {
+        const { finish } = setup();
+        const date = finish({ p: {
+            id: 'date',
+            documentStyle: {},
+            body: {
+                dataStream: '2022-11-11\r\n',
+                textRuns: [{ st: 0, ed: 2, ts: { fs: 11 } }, { st: 2, ed: 10, ts: { fs: 11, bl: 1 } }],
+                paragraphs: [{ startIndex: 10, paragraphId: 'date' }],
+            },
+        } });
+        expect(date?.v).toBe(44876);
+        expect(date?.s).toBeFalsy();
+        expect(date?.p).toBeFalsy();
+        const p = {
+            id: 'list',
+            documentStyle: {},
+            body: {
+                dataStream: '123123123\r\n',
+                textRuns: [{ st: 0, ed: 9, ts: { fs: 11 } }],
+                paragraphs: [{
+                    startIndex: 9,
+                    paragraphId: 'item',
+                    bullet: { nestingLevel: 0, textStyle: { fs: 20 }, listType: 'CHECK_LIST', listId: 'list' },
+                }],
+            },
+        };
+        const list = finish({ p, v: null });
+        expect(list?.p).toEqual(p);
+        expect(list?.v).toBeFalsy();
+    });
+
+    it('exposes the formatted date to the clipboard and the full date to the editor', () => {
+        const { worksheet, start } = setup('en-US', 44876, 'yyyy-mm-dd');
+        worksheet.getCellMatrix().setValue(0, 1, { p: {
+            id: 'rich',
+            documentStyle: {},
+            body: {
+                dataStream: 'univer\r\n',
+                textRuns: [{ st: 0, ed: 1, ts: { fs: 11 } }, { st: 1, ed: 4, ts: { fs: 28 } }, { st: 4, ed: 6, ts: { fs: 11 } }],
+                paragraphs: [{ startIndex: 6, paragraphId: 'rich' }],
+            },
+        } });
+        expect(getMatrixPlainText(worksheet.getMatrixWithMergedCells(0, 0, 0, 1, CellModeEnum.Both))).toBe('2022-11-11\tuniver');
+        expect(start()?.v).toBe('2022-11-11');
+    });
+});

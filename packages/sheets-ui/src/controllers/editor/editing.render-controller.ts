@@ -1122,8 +1122,11 @@ export function getCellDataByInput(
     const lastString = data.substring(data.length - 2, data.length);
     let newDataStream = lastString === DEFAULT_EMPTY_DOCUMENT_VALUE ? data.substring(0, data.length - 2) : data;
 
-    const currentLocale = localeService.getCurrentLocale();
-    newDataStream = normalizeString(newDataStream, lexerTreeBuilder, currentLocale, functionService);
+    // Text-formatted cells must retain the exact input, including full-width identifiers.
+    const textFormat = cellData.s && isTextFormat(styles?.get(cellData.s)?.n?.pattern);
+    if (!textFormat) {
+        newDataStream = normalizeString(newDataStream, lexerTreeBuilder, localeService.getCurrentLocale(), functionService);
+    }
 
     if (isCellImage(snapshot)) {
         cellData.v = '';
@@ -1131,11 +1134,7 @@ export function getCellDataByInput(
         cellData.si = null;
         cellData.p = snapshot;
         cellData.t = CellValueType.STRING;
-    } else if (
-        // Text format ('@' or '@@@') has the highest priority
-        newDataStream !== '' && cellData.s && isTextFormat(styles?.get(cellData.s)?.n?.pattern)
-    ) {
-        // If the style is text format ('@'or  '@@@'), the data should be set as a string.
+    } else if (newDataStream !== '' && textFormat) {
         cellData.v = newDataStream;
         cellData.f = null;
         cellData.si = null;

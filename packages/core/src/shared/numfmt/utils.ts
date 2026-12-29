@@ -14,13 +14,15 @@
  * limitations under the License.
  */
 
-import type { ParseData } from './api';
 import type { ParseOptions } from './parse-value';
+import type { ParseData } from './types';
 import { getStoredLocaleTag } from '../../types/enum/locale-type';
-import { parseDate, parseNumber, parseTime, tokenize, tokenTypes } from './api';
+import { tokenTypes } from './api';
 import { reCurrencySymbols } from './constants';
 import { currencySymbolFromLiteral } from './currency-symbols';
-import { resolveNormalizedLocaleKey } from './locale';
+import { resolveEffectiveLocale, resolveNormalizedLocaleKey } from './locale';
+import { parseDate, parseNumber, parseTime } from './parse-value';
+import { tokenize } from './tokenize';
 
 export const DEFAULT_TEXT_FORMAT = '@@@'; // Compatible with old data
 export const DEFAULT_TEXT_FORMAT_EXCEL = '@'; // The default text format in Excel, recommended
@@ -56,6 +58,7 @@ const NUMFMT_LOCALE_TAGS = [
     'en-GB',
     'en-IE',
     'es',
+    'es-419',
     'es-MX',
     'es-PY',
     'es-UY',
@@ -260,9 +263,11 @@ export const getNumfmtParseValueFilter = (value: string, options: ParseOptions =
                 unwrapParens(value).replace(CURRENCY_SYMBOL_PREFIX_REG, '').trim()
             );
 
-            if (normalized.includes(',')) {
-                const validGrouping = /^-?\d{1,3}(,\d{3})*(\.\d+)?$/.test(normalized);
-                if (!validGrouping) return null;
+            const decimal = resolveEffectiveLocale(options.locale ?? '')?.decimal;
+            if (decimal === ',') {
+                if (normalized.includes('.') && !/^-?\d{1,3}(?:\.\d{3})+(?:,\d+)?$/.test(normalized)) return null;
+            } else if (normalized.includes(',') && !/^-?\d{1,3}(?:,\d{3})+(?:\.\d+)?$/.test(normalized)) {
+                return null;
             }
         }
     }

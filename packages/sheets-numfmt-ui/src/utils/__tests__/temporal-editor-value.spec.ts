@@ -39,6 +39,23 @@ describe('temporal editor values', () => {
         expect(serializeTemporalEditorValue({ serial: 0.5, pattern: 'h:mm AM/PM', locale: 'en', dateSystem })).toBe('12:00:00 PM');
     });
 
+    it.each([
+        ['en-GB', 'mm/dd/yyyy', '08/05/2026', '08/05/2027'],
+        ['en', 'dd/mm/yyyy', '05/08/2026', '05/08/2027'],
+        ['en-GB', 'm-d-yyyy', '8-5-2026', '8-5-2027'],
+    ] as const)('preserves the displayed day and month when editing the year in %s with %s', (locale, pattern, before, content) => {
+        const originalSerial = serial(2026, 8, 5, 13, 30);
+        expect(serializeTemporalEditorValue({ serial: originalSerial, pattern, locale, dateSystem })).toBe(before);
+        expect(parseTemporalEditorValue({ content, originalSerial, pattern, locale, dateSystem })).toBe(serial(2027, 8, 5, 13, 30));
+    });
+
+    it('preserves an explicit month-first date when editing only seconds in a day-first workbook', () => {
+        const originalSerial = serial(2026, 8, 5, 13, 30);
+        const options = { originalSerial, pattern: 'mm/dd/yyyy h:mm', locale: 'en-GB', dateSystem } as const;
+        expect(parseTemporalEditorValue({ ...options, content: '08/05/2026 13:30:05' })).toBe(serial(2026, 8, 5, 13, 30, 5));
+        expect(parseTemporalEditorValue({ ...options, content: '13/04/2026' })).toBe(serial(2026, 4, 13));
+    });
+
     it('preserves Excel date-system edge values', () => {
         expect(serializeTemporalEditorValue({ serial: 0, pattern: 'mm/dd', locale: 'en', dateSystem })).toBe('1900/01/00');
         expect(parseTemporalEditorValue({ content: '1900/01/00', originalSerial: 0, pattern: 'mm/dd', locale: 'en', dateSystem })).toBe(0);

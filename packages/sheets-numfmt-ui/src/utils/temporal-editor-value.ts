@@ -127,7 +127,20 @@ export function parseTemporalEditorValue(options: IParseTemporalEditorValueOptio
         return parsed ? Math.floor(originalSerial) + Number(parsed.v) : null;
     }
 
-    const parsed = numfmt.parseDate(content, { locale, dateSystem });
+    // Respect the numeric order shown on entry. A year or time edit must not swap day and month.
+    const editPattern = numfmt.getDateTimeEditPattern(pattern, originalSerial);
+    const order = editPattern?.match(/^(m{1,2}|d{1,2})([/-])(?:m{1,2}|d{1,2})\2yyyy/);
+    const date = content.match(/^(\d{1,2})([/-])(\d{1,2})\2(\d{4})(?=\s|$)/);
+    let input = content;
+    if (order && date && order[2] === date[2]) {
+        const monthFirst = order[1].startsWith('m');
+        const month = monthFirst ? date[1] : date[3];
+        const day = monthFirst ? date[3] : date[1];
+        if (Number(month) <= 12) {
+            input = `${date[4]}/${month}/${day}${content.slice(date[0].length)}`;
+        }
+    }
+    const parsed = numfmt.parseDate(input, { locale, dateSystem });
     if (!parsed || typeof parsed.v !== 'number') {
         return null;
     }

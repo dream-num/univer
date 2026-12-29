@@ -76,7 +76,8 @@ export function runPart(
     part: FormatSection,
     options: ResolvedFormatOptions,
     locale?: LocaleData | null,
-    decimalValue: IDecimalValue | null = null
+    decimalValue: IDecimalValue | null = null,
+    dateLocale?: LocaleData | null
 ): string {
     // Error sections intentionally contain only tokens and an error. The
     // upstream renderer treats every other property as undefined until the
@@ -118,6 +119,8 @@ export function runPart(
     let subsec = 0;
 
     const l10n = locale || defaultLocale;
+    // Inline tags select calendar names and day periods. Fractional seconds use the workbook decimal.
+    const dateNames = dateLocale ?? l10n;
 
     let decimal = decimalValue;
     if (!decimal && typeof value === 'number' && Number.isFinite(value)) {
@@ -503,26 +506,26 @@ export function runPart(
             // Simplified Chinese goes:
             //  from [ 1月, ... 9月, 10月, 11月, 12月 ] to [ 1, ... 9, 1, 1, 1 ]
             if (section.date_system === EPOCH_1317) {
-                output.push(l10n.mmmm6[month - 1].charAt(0));
+                output.push(dateNames.mmmm6[month - 1].charAt(0));
             } else {
-                output.push(l10n.mmmm[month - 1].charAt(0));
+                output.push(dateNames.mmmm[month - 1].charAt(0));
             }
         } else if (tokenType === 'monthname-short') {
             if (section.date_system === EPOCH_1317) {
-                output.push(l10n.mmm6[month - 1]);
+                output.push(dateNames.mmm6[month - 1]);
             } else {
-                output.push(l10n.mmm[month - 1]);
+                output.push(dateNames.mmm[month - 1]);
             }
         } else if (tokenType === 'monthname') {
             if (section.date_system === EPOCH_1317) {
-                output.push(l10n.mmmm6[month - 1]);
+                output.push(dateNames.mmmm6[month - 1]);
             } else {
-                output.push(l10n.mmmm[month - 1]);
+                output.push(dateNames.mmmm[month - 1]);
             }
         } else if (token.type === 'weekday-short') {
-            output.push(l10n.ddd[weekday]);
+            output.push(dateNames.ddd[weekday]);
         } else if (tokenType === 'weekday') {
-            output.push(l10n.dddd[weekday]);
+            output.push(dateNames.dddd[weekday]);
         } else if (tokenType === 'day') {
             output.push(token.pad && day < 10 ? '0' : '', day);
         } else if (tokenType === 'hour') {
@@ -540,10 +543,10 @@ export function runPart(
             output.push(formattedSubseconds.slice(2, 2 + token.decimals!));
         } else if (tokenType === 'ampm') {
             const index = hour < 12 ? 0 : 1;
-            if (token.short && !locale) {
+            if (token.short && !locale && !dateLocale) {
                 output.push('AP'[index]);
             } else {
-                output.push(l10n.ampm[index]);
+                output.push(dateNames.ampm[index]);
             }
         } else if (tokenType === 'hour-elap') {
             if (numericValue < 0) {

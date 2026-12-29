@@ -16,7 +16,7 @@
 
 import type { ParseData } from './api';
 import type { ParseOptions } from './parse-value';
-import { getStoredLocaleTag, LocaleType } from '../../types/enum/locale-type';
+import { getRegionLocale, getStoredLocaleTag } from '../../types/enum/locale-type';
 import { parseDate, parseNumber, parseTime, tokenize, tokenTypes } from './api';
 import { reCurrencySymbols } from './constants';
 import { currencySymbolFromLiteral } from './currency-symbols';
@@ -33,81 +33,118 @@ export function isDefaultFormat(pattern?: string | null) {
     return pattern === null || pattern === undefined || pattern === DEFAULT_NUMBER_FORMAT;
 }
 
-export type INumfmtLocaleTag =
-    | 'zh-CN'
-    | 'zh-TW'
-    | 'zh-HK'
-    | 'ar'
-    | 'cs'
-    | 'da'
-    | 'nl'
-    | 'en'
-    | 'fi'
-    | 'fr'
-    | 'de'
-    | 'el'
-    | 'hu'
-    | 'is'
-    | 'id'
-    | 'it'
-    | 'ja'
-    | 'ko'
-    | 'nb'
-    | 'pl'
-    | 'pt'
-    | 'ru'
-    | 'sk'
-    | 'es'
-    | 'sv'
-    | 'th'
-    | 'tr'
-    | 'vi';
+const NUMFMT_LOCALE_TAGS = [
+    'zh-CN',
+    'zh-TW',
+    'zh-HK',
+    'ar',
+    'az',
+    'be',
+    'bg',
+    'bn',
+    'ca',
+    'cs',
+    'cy',
+    'da',
+    'de',
+    'de-CH',
+    'el',
+    'en',
+    'en-AU',
+    'en-CA',
+    'en-GB',
+    'en-IE',
+    'es',
+    'es-MX',
+    'es-PY',
+    'es-UY',
+    'es-VE',
+    'fi',
+    'fil',
+    'fr',
+    'fr-CA',
+    'fr-CH',
+    'gu',
+    'he',
+    'hi',
+    'hr',
+    'hu',
+    'hy',
+    'id',
+    'is',
+    'it',
+    'it-CH',
+    'ja',
+    'ka',
+    'kk',
+    'kn',
+    'ko',
+    'lt',
+    'lv',
+    'ml',
+    'mn',
+    'mr',
+    'my',
+    'nb',
+    'nl',
+    'pa',
+    'pl',
+    'pt',
+    'ro',
+    'ru',
+    'sk',
+    'sl',
+    'sr',
+    'sv',
+    'ta',
+    'te',
+    'th',
+    'tr',
+    'uk',
+    'vi',
+] as const;
+
+export type INumfmtLocaleTag = (typeof NUMFMT_LOCALE_TAGS)[number];
+
+const NUMFMT_LOCALE_TAG_SET: ReadonlySet<string> = new Set(NUMFMT_LOCALE_TAGS);
+
+function isNumfmtLocaleTag(tag: string): tag is INumfmtLocaleTag {
+    return NUMFMT_LOCALE_TAG_SET.has(tag);
+}
 
 export function getNumfmtLocaleTag(locale: string): INumfmtLocaleTag {
     // Compatibility: remove compact-tag conversion when legacy workbook snapshots are retired.
-    switch (getStoredLocaleTag(locale)) {
-        case LocaleType.FR_FR:
-            return 'fr';
-        case LocaleType.RU_RU:
-            return 'ru';
-        case LocaleType.VI_VN:
-            return 'vi';
-        case LocaleType.ZH_CN:
-            return 'zh-CN';
-        case LocaleType.KO_KR:
-            return 'ko';
-        case LocaleType.ZH_TW:
-            return 'zh-TW';
-        case LocaleType.ZH_HK:
-            return 'zh-HK';
-        case LocaleType.ES_ES:
-        case LocaleType.CA_ES:
-            return 'es';
-        case LocaleType.SK_SK:
-            return 'sk';
-        case LocaleType.JA_JP:
-            return 'ja';
-        case LocaleType.PT_BR:
-            return 'pt';
-        case LocaleType.DE_DE:
-            return 'de';
-        case LocaleType.IT_IT:
-            return 'it';
-        case LocaleType.ID_ID:
-            return 'id';
-        case LocaleType.PL_PL:
-            return 'pl';
-        case LocaleType.AR_SA:
-            return 'ar';
-        case LocaleType.TH_TH:
-            return 'th';
-        case LocaleType.TR_TR:
-            return 'tr';
-        case LocaleType.EN_US:
-        case LocaleType.FA_IR:
-        default:
-            return 'en';
+    const stored = getStoredLocaleTag(locale);
+    if (!stored) {
+        return 'en';
     }
+
+    const parsed = getRegionLocale(stored);
+    if (!parsed) {
+        return 'en';
+    }
+
+    const language = parsed.language;
+    if (language === 'zh') {
+        const maximized = parsed.maximize();
+        if (maximized.script === 'Hant') {
+            return maximized.region === 'HK' || maximized.region === 'MO' ? 'zh-HK' : 'zh-TW';
+        }
+        return 'zh-CN';
+    }
+
+    if (parsed.region) {
+        const regionalTag = `${language}-${parsed.region}`;
+        if (isNumfmtLocaleTag(regionalTag)) {
+            return regionalTag;
+        }
+    }
+
+    if (language === 'no') {
+        return 'nb';
+    }
+
+    return isNumfmtLocaleTag(language) ? language : 'en';
 }
 
 /**

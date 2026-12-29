@@ -15,6 +15,7 @@
  */
 
 import { describe, expect, it } from 'vitest';
+import { getLocale } from '../locale';
 import { getNumfmtLocaleTag, isPatternEqualWithoutDecimal } from '../utils';
 
 describe('getNumfmtLocaleTag', () => {
@@ -22,12 +23,66 @@ describe('getNumfmtLocaleTag', () => {
         ['zhCN', 'zh-CN'],
         ['zh-cn', 'zh-CN'],
         ['ZH-CN', 'zh-CN'],
+        ['zh-Hans', 'zh-CN'],
+        ['zh-Hans-CN', 'zh-CN'],
+        ['zh-SG', 'zh-CN'],
         ['zh-tw', 'zh-TW'],
+        ['zh-Hant', 'zh-TW'],
+        ['zh-Hant-TW', 'zh-TW'],
+        ['zh-HK', 'zh-HK'],
+        ['zh-MO', 'zh-HK'],
+        ['zh-Hant-HK', 'zh-HK'],
+        ['zh-Hans-HK', 'zh-CN'],
+        ['en-US', 'en'],
+        ['en-GB', 'en-GB'],
+        ['en-AU', 'en-AU'],
+        ['en-CA', 'en-CA'],
+        ['en-IE', 'en-IE'],
+        ['en-IN', 'en'],
         ['de-de', 'de'],
+        ['de-AT', 'de'],
+        ['de-CH', 'de-CH'],
         ['FR-fr', 'fr'],
+        ['fr-CA', 'fr-CA'],
+        ['fr-CH', 'fr-CH'],
+        ['fr-BE', 'fr'],
+        ['it-IT', 'it'],
+        ['it-CH', 'it-CH'],
+        ['es-ES', 'es'],
+        ['es-419', 'es'],
+        ['es-MX', 'es-MX'],
+        ['es-VE', 'es-VE'],
+        ['pt-BR', 'pt'],
+        ['pt-PT', 'pt'],
+        ['ca-ES', 'ca'],
+        ['cs-CZ', 'cs'],
+        ['da-DK', 'da'],
+        ['nl-NL', 'nl'],
+        ['fi-FI', 'fi'],
+        ['el-GR', 'el'],
+        ['hu-HU', 'hu'],
+        ['nb-NO', 'nb'],
+        ['no', 'nb'],
+        ['sv-SE', 'sv'],
+        ['tr-TR', 'tr'],
+        ['uk-UA', 'uk'],
+        ['he-IL', 'he'],
+        ['fil-PH', 'fil'],
+        ['sr-Latn-RS', 'sr'],
+        ['th-TH', 'th'],
+        ['fa-IR', 'en'],
         ['x-univer', 'en'],
-    ])('uses the workbook number-format locale for %s', (stored, expected) => {
-        expect(getNumfmtLocaleTag(stored)).toBe(expected);
+        ['', 'en'],
+        ['invalid_locale', 'en'],
+    ])('resolves the number-format locale for %s to %s', (stored, expected) => {
+        const tag = getNumfmtLocaleTag(stored);
+        expect(tag).toBe(expected);
+        expect(getLocale(tag)).not.toBeNull();
+    });
+
+    it('resolves en-GB to a day-first numfmt locale and en-US to a month-first one', () => {
+        expect(getLocale(getNumfmtLocaleTag('en-GB'))?.preferMDY).toBe(false);
+        expect(getLocale(getNumfmtLocaleTag('en-US'))?.preferMDY).toBe(true);
     });
 });
 

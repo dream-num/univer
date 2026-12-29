@@ -16,7 +16,7 @@
 
 /* eslint-disable antfu/consistent-list-newline */
 import type { IFunctionService, ISequenceNode, LexerTreeBuilder } from '@univerjs/engine-formula';
-import { getNumfmtParseValueFilter, LocaleType, numfmt } from '@univerjs/core';
+import { getNumfmtParseValueFilter, getRegionLocale, getStoredLocaleTag, numfmt } from '@univerjs/core';
 import { matchToken, sequenceNodeType } from '@univerjs/engine-formula';
 
 const fullWidthToHalfWidthMap: { [key: string]: string } = {
@@ -46,9 +46,16 @@ const booleanMap: { [key: string]: string } = {
     false: 'FALSE',
 };
 
-// TODO@Dushusir: add more locales
-export function isCJKLocale(locale: string) {
-    return locale === LocaleType.ZH_CN || locale === LocaleType.ZH_TW;
+const CJK_SCRIPTS = new Set(['Hans', 'Hant', 'Jpan', 'Kore']);
+
+export function isCJKLocale(locale: string): boolean {
+    const tag = getStoredLocaleTag(locale);
+    if (!tag) {
+        return false;
+    }
+
+    const script = getRegionLocale(tag)?.maximize().script;
+    return script !== undefined && CJK_SCRIPTS.has(script);
 }
 
 /**

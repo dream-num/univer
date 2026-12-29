@@ -20,6 +20,7 @@
 import type {
     FormatColor,
     FormatSection,
+    IFormatPart,
     ParsedFormatSection,
     ParsedPattern,
     ResolvedFormatOptions,
@@ -104,7 +105,8 @@ export function formatColor(
 export function formatValue(
     value: unknown,
     pattern: ParsedPattern,
-    options: ResolvedFormatOptions
+    options: ResolvedFormatOptions,
+    outputParts?: IFormatPart[]
 ): string {
     const parts = pattern.partitions;
     const locale = getLocale(pattern.locale || options.locale);
@@ -120,7 +122,7 @@ export function formatValue(
     }
     const isBigInt = typeof renderValue === 'bigint';
     if (typeof renderValue !== 'number' && !isBigInt) {
-        return runPart(renderValue, textPart, options, locale);
+        return runPart(renderValue, textPart, options, locale, null, outputParts);
     }
     // guard against non-finite numbers:
     if (!isBigInt && !Number.isFinite(renderValue)) {
@@ -139,5 +141,5 @@ export function formatValue(
 
     if (!part) return options.overflow;
 
-    return runPart(value, part, options, locale, decimalValue);
+    return runPart(value, part, options, locale, decimalValue, outputParts);
 }

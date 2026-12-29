@@ -450,9 +450,11 @@ export class FTextFinder extends Disposable implements IFTextFinder {
 
     async replaceWithAsync(replaceText: string): Promise<boolean> {
         await this._state.changeState({ replaceRevealed: true, replaceString: replaceText });
-        await this._model?.replace();
-        this._state.changeState({ replaceRevealed: false });
-        return true;
+        try {
+            return Boolean(await this._model?.replace());
+        } finally {
+            this._state.changeState({ replaceRevealed: false });
+        }
     }
 
     async ensureCompleteAsync(): Promise<Nullable<IFindComplete>> {

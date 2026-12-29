@@ -456,7 +456,7 @@ export function parseFormatSection(inputTokens: FormatToken[]): ParsedFormatSect
             part.scale = 100;
             part.scaleExponent = 2;
             part.percent = true;
-            add('%', outputTokens);
+            add({ type: 'string', value: '%', percent: true }, outputTokens);
         } else if (type === TOKEN_POINT) {
             add(token, outputTokens);
             if (!part.date) {

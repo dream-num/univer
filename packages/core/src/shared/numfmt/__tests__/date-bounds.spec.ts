@@ -69,6 +69,12 @@ numfmtTest('dateSpanLarge: ON', (t) => {
     t.format('[s]', -2, '-172800', { leap1900: false, dateSpanLarge: true });
     t.format('[m]', -2, '-2880', { leap1900: false, dateSpanLarge: true });
     t.format('[h]', -2, '-48', { leap1900: false, dateSpanLarge: true });
+    t.format('[s]', -1.25, '-108000', { leap1900: false, dateSpanLarge: true });
+    t.format('[m]', -1.25, '-1800', { leap1900: false, dateSpanLarge: true });
+    t.format('[h]', -1.25, '-30', { leap1900: false, dateSpanLarge: true });
+    t.format('[h]', -25 / 24, '-25');
+    t.format('[h]', -1.999999, '-48');
+    t.format('[s]', -1.999999, '-172800');
 
     t.format(ISODATETIME, -0.2, '1899-12-29T19:12:00', { leap1900: false, dateSpanLarge: true });
     t.format(ISODATETIME, -0.3, '1899-12-29T16:48:00', { leap1900: false, dateSpanLarge: true });

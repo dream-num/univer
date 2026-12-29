@@ -118,6 +118,7 @@ export interface FormatToken {
 
 export interface RenderToken {
     currency?: boolean;
+    percent?: boolean;
     type: string;
     raw?: string;
     value?: string | string[];
@@ -133,6 +134,7 @@ export interface RenderToken {
 }
 
 export interface ParsedFormatSection {
+    valueInfo?: IValueFormatInfo;
     scale: number;
     scaleExponent: number;
     percent: boolean;
@@ -236,3 +238,29 @@ export interface FormatInfo {
 export type DateParts = [number, number, number];
 export type DateTimeParts = [number, number, number, number, number, number];
 export type FormatColor = string | number | null;
+
+/** Immutable metadata for the numeric section selected for a particular value. */
+export interface IValueFormatInfo extends Readonly<FormatDateInfo> {
+    readonly type: FormatInfoType;
+    readonly isDate: boolean;
+    readonly isText: boolean;
+    readonly maxDecimals: number;
+    readonly scale: number;
+    readonly isPercent: boolean;
+    readonly elapsedUnit: 'hour' | 'minute' | 'second' | null;
+    /** Minimum displayed digits, or zero for a field omitted by the section. */
+    readonly hourDigits: number;
+    readonly minuteDigits: number;
+    readonly secondDigits: number;
+    readonly fractionalSecondDigits: number;
+    readonly dayPeriod: 'prefix' | 'suffix' | null;
+}
+
+export interface IFormatPart {
+    readonly type:
+        | 'literal' | 'text' | 'general' | 'integer' | 'group' | 'decimal' | 'fraction'
+        | 'percentSign' | 'minusSign' | 'plusSign' | 'exponentSeparator' | 'exponent' | 'numerator' | 'denominator'
+        | 'year' | 'month' | 'monthName' | 'day' | 'weekday' | 'hour' | 'minute' | 'second'
+        | 'fractionalSecond' | 'dayPeriod' | 'elapsedHour' | 'elapsedMinute' | 'elapsedSecond';
+    readonly value: string;
+}

@@ -22,6 +22,7 @@ import type {
     FormatInfo,
     FormatInfoType,
     FormatSection,
+    IValueFormatInfo,
     ParsedFormatSection,
 } from './types';
 import {
@@ -239,4 +240,41 @@ export function dateInfo(partitions: Array<FormatSection | undefined>): FormatDa
         isDuration: positive?.tokens.some((token) => token.type.endsWith('-elap')) ?? false,
         clockType: positive?.clock === 12 ? 12 : 24,
     };
+}
+
+/** Inspect the final render tokens. An ambiguous m can become a minute when a later s is parsed. */
+export function getSectionInfo(section: ParsedFormatSection, textFormat: boolean): IValueFormatInfo {
+    const format = info([section]);
+    const digits = (unit: 'hour' | 'min' | 'sec') => {
+        const field = section.tokens.find(({ type }) => type === unit || type === `${unit}-elap`);
+        if (!field) return 0;
+        return typeof field.pad === 'number' ? field.pad : field.pad ? 2 : 1;
+    };
+    const hourDigits = digits('hour');
+    const minuteDigits = digits('min');
+    const secondDigits = digits('sec');
+    const elapsed = section.tokens.find((token) => token.type.endsWith('-elap'));
+    const period = section.tokens.findIndex((token) => token.type === 'ampm');
+    const hour = section.tokens.findIndex((token) => token.type === 'hour');
+    const date = dateInfo([section]);
+
+    return Object.freeze({
+        ...date,
+        type: textFormat ? 'text' : elapsed ? 'time' : format.type,
+        isDate: format.isDate,
+        isText: textFormat,
+        maxDecimals: format.maxDecimals,
+        scale: section.scale,
+        isPercent: section.percent,
+        month: section.tokens.some((token) => token.type.startsWith('month')),
+        hours: !!hourDigits,
+        minutes: !!minuteDigits,
+        seconds: !!secondDigits,
+        elapsedUnit: !elapsed ? null : elapsed.type === 'hour-elap' ? 'hour' : elapsed.type === 'min-elap' ? 'minute' : 'second',
+        hourDigits,
+        minuteDigits,
+        secondDigits,
+        fractionalSecondDigits: section.sec_decimals,
+        dayPeriod: period < 0 ? null : period < hour ? 'prefix' : 'suffix',
+    });
 }

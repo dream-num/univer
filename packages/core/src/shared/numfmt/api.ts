@@ -22,6 +22,8 @@ import type {
     FormatDateInfo,
     FormatInfo,
     FormatOptions,
+    IFormatPart,
+    IValueFormatInfo,
     ParsedPattern,
     ResolvedFormatOptions,
 } from './types';
@@ -62,8 +64,8 @@ import {
     TOKEN_ZERO,
 } from './constants';
 import { createDateTimeEditPattern } from './date-time-edit-pattern';
-import { dateInfo, info, isDate, isPercent, isText } from './format-info';
-import { formatValue, formatColor as formatValueColor } from './format-number';
+import { dateInfo, getSectionInfo, info, isDate, isPercent, isText } from './format-info';
+import { formatValue, formatColor as formatValueColor, getValueFormatSection } from './format-number';
 import { getNumberGrouping } from './grouping';
 import { defaultOptions } from './options';
 import { parsePattern } from './parse-pattern';
@@ -125,6 +127,23 @@ export function format(
     value: unknown,
     options: FormatOptions = {}
 ): string {
+    return renderFormat(pattern, value, options);
+}
+
+/**
+ * Returns the exact output of format in display order, with literals kept separate
+ * from fields. General, text and non-field fallbacks are opaque strings.
+ */
+export function formatToParts(pattern: string, value: unknown, options: FormatOptions = {}): IFormatPart[] {
+    const parts: IFormatPart[] = [];
+    const text = renderFormat(pattern, value, options, parts);
+    if (!parts.length && text) {
+        parts.push({ type: 'literal', value: text });
+    }
+    return parts;
+}
+
+function renderFormat(pattern: string, value: unknown, options: FormatOptions, parts?: IFormatPart[]): string {
     const resolvedOptions: ResolvedFormatOptions = {
         ...defaultOptions,
         ...options,
@@ -132,7 +151,7 @@ export function format(
     };
     const data = prepareFormatterData(pattern, resolvedOptions.throws);
     const normalizedValue = handleDates(value, resolvedOptions) ?? value;
-    return formatValue(normalizedValue, data, resolvedOptions);
+    return formatValue(normalizedValue, data, resolvedOptions, parts);
 }
 
 /**
@@ -188,6 +207,21 @@ export function getFormatInfo(
         data.info = info(data.partitions);
     }
     return data.info;
+}
+
+/**
+ * Describes the section used by format for this numeric value. Invalid formats,
+ * non-finite numbers and conditional gaps have no applicable section.
+ */
+export function getValueFormatInfo(pattern: string, value: number | bigint): IValueFormatInfo | null {
+    if (typeof value === 'number' && !Number.isFinite(value)) return null;
+    const { partitions } = prepareFormatterData(pattern);
+    const section = getValueFormatSection(value, partitions);
+    if (!section || 'error' in section) return null;
+    if (!section.valueInfo) {
+        section.valueInfo = getSectionInfo(section, isText(partitions));
+    }
+    return section.valueInfo;
 }
 
 /** Gets information about date codes used in a format string. */

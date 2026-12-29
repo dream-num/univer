@@ -21,6 +21,7 @@ const localeLabels: Record<LocaleType, string> = {
     [LocaleType.RU_RU]: 'Русский',
     [LocaleType.SK_SK]: 'Slovenčina',
     [LocaleType.TH_TH]: 'ไทย',
+    [LocaleType.TR_TR]: 'Türkçe',
     [LocaleType.VI_VN]: 'Tiếng Việt',
     [LocaleType.ZH_CN]: '简体中文',
     [LocaleType.ZH_HK]: '繁體中文（香港）',

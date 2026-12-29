@@ -87,6 +87,7 @@ const cldrLocaleMap: Record<string, string> = {
     'ru-RU': 'ru',
     'sk-SK': 'sk',
     'th-TH': 'th',
+    'tr-TR': 'tr',
     'vi-VN': 'vi',
     'zh-CN': 'zh',
     'zh-HK': 'zh-Hant-HK',
